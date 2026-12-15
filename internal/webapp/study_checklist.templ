@@ -1,0 +1,179 @@
+package webapp
+
+import (
+	"fmt"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// StudyChecklistLanding is the Checklist landing page: the sources a language
+// offers and their figures (ADR 0191 §1-§2). Most common starts with one tap; a
+// source with no words says so and offers no start. Until the Coming-up source
+// arrives, its link opens the existing Priming picker.
+templ StudyChecklistLanding(user domain.User, csrf string, view studyChecklistLandingView) {
+	@ShellLayout("Checklist", &user, csrf, NavigationStudy) {
+		@PageHeader("Checklist", "Words from your reading you may already know.", nil)
+		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
+		<section id="study-checklist-sources" class="study-checklist" aria-labelledby="study-checklist-sources-heading">
+			<h2 id="study-checklist-sources-heading">Sources</h2>
+			if view.MostCommon != nil {
+				@studyChecklistMostCommonSource(view)
+			}
+			if view.ComingUp != nil {
+				@studyChecklistComingUpSource(view)
+			}
+		</section>
+	}
+}
+
+// studyChecklistMostCommonSource is the landing page's Most common source: its
+// waiting and checked figures, and a one-tap Start link while words wait.
+templ studyChecklistMostCommonSource(view studyChecklistLandingView) {
+	{{ mostCommon := view.MostCommon }}
+	<section id="study-checklist-most-common" class="study-checklist__source" aria-labelledby="study-checklist-most-common-heading">
+		<h3 id="study-checklist-most-common-heading">Most common</h3>
+		<p>The language's most common words you have met in your reading, most common first.</p>
+		if mostCommon.Waiting == 0 {
+			<p id="study-checklist-most-common-empty">No common words are waiting to check.</p>
+		} else {
+			<p id="study-checklist-most-common-waiting">{ checklistWaitingText(mostCommon.Waiting) }</p>
+			<p><a id="study-checklist-most-common-start" class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklistMostCommon, view.Language)) }>Check most common words</a></p>
+		}
+		<p id="study-checklist-most-common-checked">{ checklistCheckedText(mostCommon.Checked) }</p>
+	</section>
+}
+
+// studyChecklistComingUpSource is the landing page's Coming up source. Until
+// the Coming-up source arrives (#4087), its link opens the existing Priming
+// picker when Priming is offered.
+templ studyChecklistComingUpSource(view studyChecklistLandingView) {
+	<section id="study-checklist-coming-up" class="study-checklist__source" aria-labelledby="study-checklist-coming-up-heading">
+		<h3 id="study-checklist-coming-up-heading">Coming up</h3>
+		<p>Words coming up in the reading ahead, to meet before you read them.</p>
+		<p><a id="study-checklist-coming-up-link" class="button" href={ templ.SafeURL(studyPrimingPath(view.Language)) }>Choose words coming up in your reading</a></p>
+	</section>
+}
+
+// StudyChecklistPage is the shared Checklist page shell: up to 40 words, each
+// starting Already known, with Not yet and Discard per word and one Confirm.
+// The page reads no Study material and makes no provider call (ADR 0191 §3).
+templ StudyChecklistPage(user domain.User, csrf string, view studyChecklistPageView) {
+	@ShellLayout(view.Title, &user, csrf, NavigationStudy) {
+		@PageHeader(view.Title, view.Description, nil)
+		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) }>Back to Checklist</a></p>
+		if view.Skipped > 0 {
+			<p id="study-checklist-skipped">{ checklistSkippedText(view.Skipped) }</p>
+		}
+		if len(view.Words) == 0 {
+			@EmptyStateWithIcon(EmptyIconCheck, view.EmptyTitle, view.EmptyBody) {
+				<a class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) }>Back to Checklist</a>
+			}
+		} else {
+			<section class="study-screening" aria-labelledby="study-checklist-heading">
+				<h2 id="study-checklist-heading">{ view.Heading }</h2>
+				if view.Note != "" {
+					<p id="study-checklist-note">{ view.Note }</p>
+				}
+				<p id="study-checklist-count">{ checklistWordsText(len(view.Words), view.Total) }</p>
+				<p id="study-checklist-hint">Every word is already known unless you tap it. Tap a word you do not know yet; you can change your mind until you confirm.</p>
+				@studyChecklistConfirmForm(csrf, view)
+			</section>
+		}
+	}
+}
+
+// studyChecklistConfirmForm is the page's one Confirm form: hidden CSRF and
+// language fields, the optional session field, the ordered word list and one
+// Confirm button. Every answer is submitted together, with no JavaScript.
+templ studyChecklistConfirmForm(csrf string, view studyChecklistPageView) {
+	<form method="post" action={ templ.SafeURL(view.Action) }>
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		if view.Session != "" {
+			<input type="hidden" name="session" value={ view.Session }/>
+		}
+		<ol id="study-checklist-words" class="study-screening__words">
+			for _, word := range view.Words {
+				@studyChecklistWordRow(view.Language, word)
+			}
+		</ol>
+		<button id="study-checklist-confirm" class="button" type="submit">Confirm</button>
+	</form>
+}
+
+// studyChecklistWordRow is one word on a Checklist page: its opaque form key,
+// citation headword, part of speech, Not yet toggle and Discard control.
+templ studyChecklistWordRow(language string, word studyChecklistWordView) {
+	<li class="study-screening__word">
+		<input type="hidden" name="word" value={ word.Key }/>
+		@studyChecklistAnswerToggle(language, word)
+		@studyChecklistDiscardControl(language, word)
+	</li>
+}
+
+// studyChecklistAnswerToggle turns one word from Already known (its default)
+// into Not yet and back, with no JavaScript. It is a checkbox inside the word's
+// label, so tapping the word toggles it and the keyboard reaches it at a 44px
+// target. An unchecked box posts nothing, which Confirm reads as Already known.
+templ studyChecklistAnswerToggle(language string, word studyChecklistWordView) {
+	<label class="study-screening__answer">
+		<input class="study-screening__answer-input" type="checkbox" name="not_yet" value={ word.Key }/>
+		<span class="study-screening__headword" lang={ language }>{ word.Headword }</span>
+		if word.PartOfSpeech != "" {
+			<span class="study-screening__pos">{ word.PartOfSpeech }</span>
+		}
+		<span class="study-screening__not-yet">Not yet</span>
+	</label>
+}
+
+// studyChecklistDiscardControl is one Checklist word's Discard answer: a quiet,
+// 44px checkbox submitted with Confirm, applying the existing Discard by
+// vocabulary identity in the page's transaction. Every word starts Already
+// known, so an unchecked box is that answer. Its accessible name names the word
+// and ends "everywhere", as the card's Discard control does. A confirmed page
+// has no Undo; Restore is the remedy.
+templ studyChecklistDiscardControl(language string, word studyChecklistWordView) {
+	<label class="study-screening__discard">
+		<input class="study-screening__discard-input" type="checkbox" name="discard" value={ word.Key }/>
+		<span>Discard<span class="sr-only">{ " " + word.DiscardHeadword + " (" + word.DiscardPartOfSpeech + ") everywhere" }</span></span>
+	</label>
+}
+
+// checklistWordsText says how many words the Checklist page shows, and how many
+// wait when the page is full.
+func checklistWordsText(shown, total int) string {
+	if total > shown {
+		return fmt.Sprintf("Showing %d of %d words.", shown, total)
+	}
+	if shown == 1 {
+		return "1 word."
+	}
+	return fmt.Sprintf("%d words.", shown)
+}
+
+// checklistWaitingText is the Most common source's count of words waiting.
+func checklistWaitingText(count int) string {
+	if count == 1 {
+		return "1 word waiting"
+	}
+	return fmt.Sprintf("%d words waiting", count)
+}
+
+// checklistCheckedText is the Most common source's count of words answered
+// Already known on Most-common Checklist pages. Not-yet and Discarded answers
+// are not counted.
+func checklistCheckedText(count int) string {
+	if count == 1 {
+		return "1 word checked"
+	}
+	return fmt.Sprintf("%d words checked", count)
+}
+
+// checklistSkippedText says how many words a confirmation left untouched
+// because they were no longer available.
+func checklistSkippedText(count int) string {
+	if count == 1 {
+		return "1 word was no longer available and was left untouched."
+	}
+	return fmt.Sprintf("%d words were no longer available and were left untouched.", count)
+}

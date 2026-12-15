@@ -154,7 +154,7 @@ func TestUnpreparableWithdrawnWordIsReintroducedByTheBackgroundCheck(t *testing.
 	s := newStudyHarness(t)
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("buch")}))
 	s.seedBook("screening", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1, Fragment: true})
-	s.confirmScreeningPage()
+	s.confirmChecklistMostCommonPage()
 	s.clock.Set(berlinTime(t, 26, 8))
 	s.prepare("de")
 	s.page()

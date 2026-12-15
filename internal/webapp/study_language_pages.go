@@ -21,8 +21,14 @@ const (
 	pageKindStudyKeepGoing studyLanguagePageKind = "study-keep-going"
 	pageKindStudyReports   studyLanguagePageKind = "study-reports"
 	pageKindStudyEvidence  studyLanguagePageKind = "study-evidence"
-	pageKindStudyScreening studyLanguagePageKind = "study-screening"
-	pageKindStudyPriming   studyLanguagePageKind = "study-priming"
+	// pageKindStudyChecklist is the Checklist landing page, listing the
+	// sources the language offers (ADR 0191 §1).
+	pageKindStudyChecklist studyLanguagePageKind = "study-checklist"
+	// pageKindStudyChecklistMostCommon is the Most common Checklist source,
+	// falling back to the Checklist landing page.
+	pageKindStudyChecklistMostCommon studyLanguagePageKind = "study-checklist-most-common"
+	pageKindStudyScreening           studyLanguagePageKind = "study-screening"
+	pageKindStudyPriming             studyLanguagePageKind = "study-priming"
 	// pageKindStudyPrimingSession is one Primer session's cards, addressed by
 	// the ID starting it returned (ADR 0190 §3).
 	pageKindStudyPrimingSession studyLanguagePageKind = "study-priming-session"
@@ -42,15 +48,17 @@ type studyLanguagePage struct {
 // Handler.perLanguage. Reading is not in it: it is one page at /reading, and
 // its retired prefixed addresses redirect there.
 var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
-	pageKindCorpus:         {Path: "corpus", Landing: pageKindConcordance},
-	pageKindConcordance:    {Path: "corpus/concordance", Landing: pageKindConcordance},
-	pageKindSentenceStudy:  {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
-	pageKindStudy:          {Path: "study", Landing: pageKindStudy},
-	pageKindStudyKeepGoing: {Path: "study/keep-going", Landing: pageKindStudy},
-	pageKindStudyReports:   {Path: "study/reports", Landing: pageKindStudy},
-	pageKindStudyEvidence:  {Path: "study/evidence", Landing: pageKindStudy},
-	pageKindStudyScreening: {Path: "study/screening", Landing: pageKindStudy},
-	pageKindStudyPriming:   {Path: "study/priming", Landing: pageKindStudy},
+	pageKindCorpus:                   {Path: "corpus", Landing: pageKindConcordance},
+	pageKindConcordance:              {Path: "corpus/concordance", Landing: pageKindConcordance},
+	pageKindSentenceStudy:            {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
+	pageKindStudy:                    {Path: "study", Landing: pageKindStudy},
+	pageKindStudyKeepGoing:           {Path: "study/keep-going", Landing: pageKindStudy},
+	pageKindStudyReports:             {Path: "study/reports", Landing: pageKindStudy},
+	pageKindStudyEvidence:            {Path: "study/evidence", Landing: pageKindStudy},
+	pageKindStudyChecklist:           {Path: "study/checklist", Landing: pageKindStudyChecklist},
+	pageKindStudyChecklistMostCommon: {Path: "study/checklist/most-common", Landing: pageKindStudyChecklist},
+	pageKindStudyScreening:           {Path: "study/screening", Landing: pageKindStudy},
+	pageKindStudyPriming:             {Path: "study/priming", Landing: pageKindStudy},
 	// A session falls back to the span choice: a session's ID does not survive a
 	// change of language.
 	pageKindStudyPrimingSession: {Path: "study/priming/session", Landing: pageKindStudyPriming},

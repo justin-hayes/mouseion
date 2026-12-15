@@ -144,10 +144,13 @@ Never use coverage as a warning, readiness judgment, or literary evaluation.
 | **Mature** | A word in study whose review interval is at least 21 days. The one claim of knowledge; coverage counts Mature words. | Known, mastered |
 | **In study** | A word Study has introduced and that is not yet Mature. | Learning, enrolled |
 | **Not yet introduced** | A word in a Book that Study has not introduced. | Unknown, new |
-| **Already known** | The answer a learner can give when Study introduces a word, or for a word on a **Screening page**. It enters study Mature, and from then on is ordinary. An answer, not a status. | Known, skip, mark as known |
+| **Already known** | The answer a learner can give when Study introduces a word, or for a word on a **Checklist page** or **Screening page**. It enters study Mature, and from then on is ordinary. An answer, not a status. | Known, skip, mark as known |
+| **Checklist** | The Study surface, apart from Today, where a learner answers Already known for words from their reading; its landing page is `/{language}/study/checklist` and its Most-common source is live. | Placement test, vocabulary test, bulk import |
+| **Checklist page** | Up to 40 words on the Checklist, each starting as Already known, with Not yet and Discard and one Confirm. A page is computed when shown, records the whole page at once and has no undo once confirmed. | Batch, screen, sheet |
+| **Most common** | The Checklist source keeping Screening's rules: the language's most common words met in Read text, most common first, in an Acquiring language with External frequency evidence. Already known makes a word Mature at once. | Common words, frequency deck |
 | **Screening** | The Study surface, apart from Today, where a learner answers Already known for many words at a time, most common first, each shown only as its citation headword and part of speech. Only words met in Read text appear. | Placement test, bulk mark as known, vocabulary import, triage |
 | **Screening page** | Up to 40 words on Screening, each starting as Already known. A page is computed when shown and has no undo once confirmed. | Batch, screen, sheet |
-| **Not yet** | The answer on a Screening page for a word the learner does not know or is not sure of. It claims nothing and removes the word from Screening. | Unknown, don't know, skip |
+| **Not yet** | The answer on a Checklist page or Screening page for a word the learner does not know or is not sure of. From Most common it claims nothing and removes the word from that source. | Unknown, don't know, skip |
 | **Corpus** | The analysed Books in Reading in one study language. Study and Concordance draw on all of it. | Library, collection |
 | **Target coverage** | Retired by ADR 0141: the fixed 98% coverage up to which the Current reading's words used to come first among new words. It orders nothing and no screen shows it. | Goal, readiness |
 

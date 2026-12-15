@@ -71,10 +71,7 @@ func (h *Handler) studyScreening(w http.ResponseWriter, r *http.Request) {
 // serves it, it is Acquiring, and it has External frequency evidence to order
 // the words by (ADR 0179 §1, §12).
 func (h *Handler) studyScreeningOffered(language string, status domain.StudyStatus) bool {
-	if !h.services.StudyAvailable(language) {
-		return false
-	}
-	return status == domain.StudyStatusAcquiring && h.studyFrequencyTable(h.services.Store.Study, language) != nil
+	return h.studyChecklistSources(language, status).MostCommon
 }
 
 // studyScreeningCandidates is the language's eligible words in Screening order.
@@ -170,22 +167,34 @@ func (h *Handler) confirmStudyScreening(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	answer, err := parseScreeningAnswers(r.Form, language)
-	if err != nil || len(answer.Words) == 0 || len(answer.Words) > domain.ScreeningPageSize {
-		http.Error(w, "invalid answer", http.StatusBadRequest)
-		return
-	}
-	answer.AnsweredAt = h.now()
-	skipped, err := h.services.Store.Study.RecordStudyScreeningPage(r.Context(), user(r).ID, language, answer)
-	if err != nil {
-		fail(w, err)
+	skipped, ok := h.recordScreeningAnswer(w, r, language)
+	if !ok {
 		return
 	}
 	target := studyLanguagePath(pageKindStudyScreening, language)
-	if len(skipped) > 0 {
-		target = studyBackWith(target, "skipped="+strconv.Itoa(len(skipped)))
+	if skipped > 0 {
+		target = studyBackWith(target, "skipped="+strconv.Itoa(skipped))
 	}
 	redirect(w, r, target)
+}
+
+// recordScreeningAnswer validates a confirmed Screening-style page and records
+// it through Screening's unchanged transaction, returning how many submitted
+// words were no longer eligible. It answers the request itself on an invalid
+// page (400) or a failed write (500).
+func (h *Handler) recordScreeningAnswer(w http.ResponseWriter, r *http.Request, language string) (skipped int, ok bool) {
+	answer, err := parseScreeningAnswers(r.Form, language)
+	if err != nil || len(answer.Words) == 0 || len(answer.Words) > domain.ScreeningPageSize {
+		http.Error(w, "invalid answer", http.StatusBadRequest)
+		return 0, false
+	}
+	answer.AnsweredAt = h.now()
+	stale, err := h.services.Store.Study.RecordStudyScreeningPage(r.Context(), user(r).ID, language, answer)
+	if err != nil {
+		fail(w, err)
+		return 0, false
+	}
+	return len(stale), true
 }
 
 // screeningWordValue encodes a word's identity in a Screening form: the page
