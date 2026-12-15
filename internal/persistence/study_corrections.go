@@ -273,7 +273,7 @@ func (s *PostgresStore) ListStudyMaterialSentences(ctx context.Context, owner, l
 // set-based read, never one per word.
 func (s *PostgresStore) ListStudyMaterialPositions(ctx context.Context, owner, language string) (map[string]domain.StudyMaterialPosition, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	rows, err := sqlcgen.New(s.pool).ListStudyMaterialCurrentSentences(ctx, sqlcgen.ListStudyMaterialCurrentSentencesParams{Owner: owner, Language: language})
+	rows, err := s.queries().ListStudyMaterialCurrentSentences(ctx, sqlcgen.ListStudyMaterialCurrentSentencesParams{Owner: owner, Language: language})
 	if err != nil {
 		return nil, fmt.Errorf("list study material positions: %w", err)
 	}

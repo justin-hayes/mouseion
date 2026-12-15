@@ -168,6 +168,9 @@ func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
 	word := s.seedProductionWordWithTargets("haus", "a building", "Here stands the house in the sentence.", []string{"house"})
+	// Keep its Production progress due after today, so Today's plan does not
+	// hold the word's Production entry and Keep going serves it.
+	s.seedProductionReviewProgress(word.ID)
 
 	page := s.keepGoingPage()
 	t.Run("the Mature word gets a Production card with its translation cue", func(t *testing.T) {
@@ -310,15 +313,16 @@ func TestStudyKeepGoingKeepsProductionProgressOfAWordOutsideTheBand(t *testing.T
 	t.Parallel()
 	s := newProductionHarness(t)
 	word := s.seedProductionWord()
+	s.seedProductionReviewProgress(word.ID)
 	require.Contains(t, s.keepGoingPage(), `id="study-production-heading"`, "in band the Mature word gets a Production card")
 	form := s.keepGoingForm(word)
-	form.Set("reps", "0")
+	form.Set("reps", "1")
 	form.Set("grade", "got-it")
 	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
 	before, ok := s.productionProgress(word.ID)
 	require.True(t, ok)
 	logsBefore := s.productionLog(word.ID)
-	require.Len(t, logsBefore, 1)
+	require.Len(t, logsBefore, 2)
 
 	for _, tc := range []struct {
 		name string
@@ -366,26 +370,13 @@ func TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand(t *testing.T)
 	t.Parallel()
 	s := newProductionHarness(t)
 	word := s.seedProductionWord()
-	require.Contains(t, s.keepGoingPage(), `id="study-production-heading"`, "the card was rendered while in band")
-	form := s.keepGoingForm(word)
-	form.Set("reps", "0")
-	form.Set("grade", "got-it")
-	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
-
-	// The word now has Production progress. Keep going renders its Production
-	// review card in band, with the production rep count it shows.
-	s.clock.Set(berlinTime(t, 27, 9))
-	page := s.keepGoingPage()
-	require.Contains(t, page, `id="study-production-heading"`, "the in-band Production review card was rendered")
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	require.Contains(t, page, `id="study-production-heading"`, "the card was rendered while in band")
 	stale := productionGradeForm(t, page, "got-it")
+	stale.Del("keep-going")
 	assert.Equal(t, word.ID, stale.Get("progress"), "the rendered form grades the word")
-	assert.Equal(t, "1", stale.Get("reps"), "the rendered form carries the production rep count shown")
-
-	productionBefore, ok := s.productionProgress(word.ID)
-	require.True(t, ok)
-	assert.EqualValues(t, 1, productionBefore.Memory.Reps)
-	logsBefore := s.productionLog(word.ID)
-	require.Len(t, logsBefore, 1)
+	assert.Equal(t, "0", stale.Get("reps"), "the rendered form carries the production rep count shown")
+	planBefore := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	studyBefore := s.progressByID(word.ID)
 	reviewBefore := s.reviewLog(word.ID)
 
@@ -394,12 +385,14 @@ func TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand(t *testing.T)
 	}}))
 	response := s.post("/study/production/grades", stale)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Contains(t, response.Header().Get("Location"), "/de/study/keep-going", "an ineligible grade returns to Keep going")
+	assert.Equal(t, "/de/study", response.Header().Get("Location"), "an ineligible grade returns to Today")
 
-	productionAfter, ok := s.productionProgress(word.ID)
-	require.True(t, ok, "Production progress is kept")
-	assert.Equal(t, productionBefore, productionAfter, "Production progress is unchanged")
-	assert.Equal(t, logsBefore, s.productionLog(word.ID), "the production review log is unchanged")
+	_, ok := s.productionProgress(word.ID)
+	assert.False(t, ok, "no Production progress is created")
+	assert.Empty(t, s.productionLog(word.ID), "the production review log is unchanged")
 	assert.Equal(t, studyBefore, s.progressByID(word.ID), "Study progress is unchanged")
 	assert.Equal(t, reviewBefore, s.reviewLog(word.ID), "the review log is unchanged")
+	planAfter := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	assert.Equal(t, 0, planAfter.AnswerCount)
+	assert.Equal(t, planBefore.Items[0].CompletedAt, planAfter.Items[0].CompletedAt)
 }

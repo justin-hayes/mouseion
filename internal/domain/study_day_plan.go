@@ -107,75 +107,133 @@ func PlanStudyDayReviews(progress []StudyProgress, dayStart time.Time) []StudyDa
 
 // NextStudyDayPlanItem picks the next card to serve from the plan's active
 // incomplete entries only, reusing Today's due, learn-ahead and answerability
-// rules over the plan's members. A review outside the plan is never served. An
-// active entry whose word is currently unanswerable (held, withdrawn,
-// discarded, re-introducing or context-replaced) is skipped so no unservable
-// card is shown. A plan from another Study day is history and serves nothing.
+// rules for recognition entries and the plan's order for Production entries.
+// Plan members are keyed by kind and identity, so a word's recognition and
+// Production entries never stand in for each other. A review outside the plan
+// is never served. An active recognition entry whose word is currently
+// unanswerable (held, withdrawn, discarded, re-introducing or context-replaced)
+// is skipped so no unservable card is shown; a Production entry is served while
+// its word still meets the Production state conditions. A Production entry
+// answered Again waits for its ReturnsAfter answer count unless no other card
+// is left. A plan from another Study day is history and serves nothing.
 func NextStudyDayPlanItem(plan StudyDayPlan, progress []StudyProgress, now time.Time) (StudyDayPlanItem, bool) {
 	if plan.StudyDay != "" && plan.StudyDay != StudyDay(now) {
 		return StudyDayPlanItem{}, false
 	}
-	members, itemOf := planMemberProgress(plan, progress, now)
-	if len(members) == 0 {
-		return StudyDayPlanItem{}, false
-	}
-	selected, ok := NextStudyReview(members, now)
-	if !ok {
-		return StudyDayPlanItem{}, false
-	}
-	item, ok := itemOf[selected.StudyItem]
-	if !ok {
-		return StudyDayPlanItem{}, false
-	}
-	if item.Item.Language == "" {
-		item.Item.Language = plan.Language
-	}
-	return item, true
-}
-
-// planMemberProgress returns the progress of the plan's active, answerable
-// entries and the entry for each progress, ready for NextStudyReview.
-func planMemberProgress(plan StudyDayPlan, progress []StudyProgress, now time.Time) ([]StudyProgress, map[StudyItem]StudyDayPlanItem) {
-	byIdentity := make(map[StudyItem]StudyProgress, len(progress))
-	for _, word := range progress {
-		byIdentity[word.StudyItem] = word
-	}
-	members := make([]StudyProgress, 0, len(plan.Items))
-	itemOf := make(map[StudyItem]StudyDayPlanItem, len(plan.Items))
-	for _, entry := range plan.Items {
+	byIdentity := progressByPlanIdentity(progress)
+	reviewMembers := make([]StudyProgress, 0, len(plan.Items))
+	reviewItems := make(map[studyDayPlanMemberKey]studyDayPlanCandidate, len(plan.Items))
+	var production, blocked []studyDayPlanCandidate
+	for index, entry := range plan.Items {
 		if !entry.CompletedAt.IsZero() || !entry.RemovedAt.IsZero() {
 			continue
 		}
-		identity := entry.Item
-		if identity.Language == "" {
-			identity.Language = plan.Language
-		}
-		word, ok := progressForPlanItem(byIdentity, identity)
-		if !ok || studyCardExcluded(word, now) {
+		key := studyDayPlanMemberKey{Kind: entry.Kind, Item: planItemIdentity(entry.Item)}
+		word, ok := byIdentity[key.Item]
+		if !ok {
 			continue
 		}
-		members = append(members, word)
-		itemOf[word.StudyItem] = entry
-	}
-	return members, itemOf
-}
-
-// progressForPlanItem finds the progress of a plan entry's identity. The plan
-// owns the language, so the language is not compared when one side omits it.
-func progressForPlanItem(byIdentity map[StudyItem]StudyProgress, identity StudyItem) (StudyProgress, bool) {
-	if word, ok := byIdentity[identity]; ok {
-		return word, true
-	}
-	if identity.Language == "" {
-		return StudyProgress{}, false
-	}
-	for wordID, word := range byIdentity {
-		if wordID.ItemKind == identity.ItemKind && wordID.CanonicalLemma == identity.CanonicalLemma &&
-			wordID.UPOS == identity.UPOS && wordID.LexicalDiscriminator == identity.LexicalDiscriminator {
-			return word, true
+		candidate := studyDayPlanCandidate{entry: entry, index: index}
+		switch entry.Kind {
+		case StudyDayPlanReview:
+			if studyCardExcluded(word, now) {
+				continue
+			}
+			reviewMembers = append(reviewMembers, word)
+			reviewItems[key] = candidate
+		case StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
+			if !StudyProductionEligible(word, StudyProductionEligibility{Choice: StudyProductionInclude}) {
+				continue
+			}
+			if productionGapOpen(plan, entry) {
+				production = append(production, candidate)
+			} else {
+				blocked = append(blocked, candidate)
+			}
 		}
 	}
-	return StudyProgress{}, false
+	productionChoice, hasProduction := earliestStudyDayPlanCandidate(production)
+
+	var reviewChoice studyDayPlanCandidate
+	hasReview := false
+	if len(reviewMembers) > 0 {
+		if selected, ok := NextStudyReview(reviewMembers, now); ok {
+			key := studyDayPlanMemberKey{Kind: StudyDayPlanReview, Item: planItemIdentity(selected.StudyItem)}
+			reviewChoice, hasReview = reviewItems[key]
+		}
+	}
+	languageOf := func(candidate studyDayPlanCandidate) studyDayPlanCandidate {
+		if candidate.entry.Item.Language == "" {
+			candidate.entry.Item.Language = plan.Language
+		}
+		return candidate
+	}
+	switch {
+	case hasReview && hasProduction:
+		if studyDayPlanCandidateBefore(productionChoice, reviewChoice) {
+			return languageOf(productionChoice).entry, true
+		}
+		return languageOf(reviewChoice).entry, true
+	case hasReview:
+		return languageOf(reviewChoice).entry, true
+	case hasProduction:
+		return languageOf(productionChoice).entry, true
+	}
+	if only, ok := earliestStudyDayPlanCandidate(blocked); ok {
+		return languageOf(only).entry, true
+	}
+	return StudyDayPlanItem{}, false
+}
+
+// studyDayPlanCandidate is one plan entry with its place in Items, for
+// deterministic ordering when positions tie (legacy tests without positions).
+type studyDayPlanCandidate struct {
+	entry StudyDayPlanItem
+	index int
+}
+
+func earliestStudyDayPlanCandidate(candidates []studyDayPlanCandidate) (studyDayPlanCandidate, bool) {
+	if len(candidates) == 0 {
+		return studyDayPlanCandidate{}, false
+	}
+	best := candidates[0]
+	for _, candidate := range candidates[1:] {
+		if studyDayPlanCandidateBefore(candidate, best) {
+			best = candidate
+		}
+	}
+	return best, true
+}
+
+func studyDayPlanCandidateBefore(a, b studyDayPlanCandidate) bool {
+	if a.entry.Position != b.entry.Position {
+		return a.entry.Position < b.entry.Position
+	}
+	return a.index < b.index
+}
+
+// studyDayPlanMemberKey keys a plan member by kind and vocabulary identity; the
+// plan owns the language, so Language is omitted from the identity.
+type studyDayPlanMemberKey struct {
+	Kind StudyDayPlanItemKind
+	Item StudyItem
+}
+
+func planItemIdentity(item StudyItem) StudyItem {
+	item.Language = ""
+	return item
+}
+
+func progressByPlanIdentity(progress []StudyProgress) map[StudyItem]StudyProgress {
+	byIdentity := make(map[StudyItem]StudyProgress, len(progress))
+	for _, word := range progress {
+		byIdentity[planItemIdentity(word.StudyItem)] = word
+	}
+	return byIdentity
+}
+
+func productionGapOpen(plan StudyDayPlan, entry StudyDayPlanItem) bool {
+	return entry.ReturnsAfter == nil || plan.AnswerCount >= *entry.ReturnsAfter
 }
 
 // Remaining is how many entries of the plan are still incomplete: neither

@@ -51,7 +51,19 @@ func (s *PostgresStore) EnsureStudyDayPlan(ctx context.Context, owner, language 
 		if err != nil {
 			return err
 		}
-		planned := domain.PlanStudyDayReviews(progress, domain.StudyDayStart(now))
+		statuses, err := txStore.StudyLanguageStatuses(ctx, owner)
+		if err != nil {
+			return err
+		}
+		status := domain.StudyStatusOf(statuses, language)
+		dayStart := domain.StudyDayStart(now)
+		reviews := domain.PlanStudyDayReviews(progress, dayStart)
+		production, err := txStore.planStudyDayProduction(ctx, owner, language, status, progress, dayStart)
+		if err != nil {
+			return err
+		}
+		nonReviews := append(append([]domain.StudyDayPlanItem{}, production.ProductionReviews...), production.FirstProductions...)
+		planned := domain.SpreadStudyDayPlanItems(reviews, domain.CombineStudyDayPlanNonReviews(nonReviews))
 		plan.Items = make([]domain.StudyDayPlanItem, 0, len(planned))
 		for _, item := range planned {
 			inserted, err := q.InsertStudyDayPlanItem(ctx, sqlcgen.InsertStudyDayPlanItemParams{
@@ -73,6 +85,85 @@ func (s *PostgresStore) EnsureStudyDayPlan(ctx context.Context, owner, language 
 		return plan, nil
 	}
 	return s.GetStudyDayPlan(ctx, owner, language, studyDay)
+}
+
+// planStudyDayProduction builds the Production planning words from the
+// transaction's reads and plans the day's Production entries under status.
+func (s *PostgresStore) planStudyDayProduction(ctx context.Context, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, dayStart time.Time) (domain.StudyDayPlanProduction, error) {
+	if status != domain.StudyStatusAcquiring && status != domain.StudyStatusMaintaining || len(progress) == 0 {
+		return domain.StudyDayPlanProduction{}, nil
+	}
+	production, err := s.ListStudyProduction(ctx, owner, language)
+	if err != nil {
+		return domain.StudyDayPlanProduction{}, err
+	}
+	choices, err := s.ListStudyProductionChoices(ctx, owner, language)
+	if err != nil {
+		return domain.StudyDayPlanProduction{}, err
+	}
+	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
+	if err != nil {
+		return domain.StudyDayPlanProduction{}, err
+	}
+	positions, err := s.ListStudyMaterialPositions(ctx, owner, language)
+	if err != nil {
+		return domain.StudyDayPlanProduction{}, err
+	}
+	contexts, err := s.listStudyReviewContextsForPlan(ctx, owner, language)
+	if err != nil {
+		return domain.StudyDayPlanProduction{}, err
+	}
+	readText, err := s.StudyReadText(ctx, owner, language)
+	if err != nil {
+		return domain.StudyDayPlanProduction{}, err
+	}
+	table := s.StudyFrequencyTable(language)
+	var forms map[domain.StudyItem][]string
+	if table != nil {
+		identities := make([]domain.StudyItem, 0, len(progress))
+		for _, word := range progress {
+			if domain.StudyProductionEligible(word, domain.StudyProductionEligibility{Choice: domain.StudyProductionInclude}) {
+				identities = append(identities, word.StudyItem)
+			}
+		}
+		forms, err = s.ListStudyFrequencyForms(ctx, owner, language, identities)
+		if err != nil {
+			return domain.StudyDayPlanProduction{}, err
+		}
+	}
+	materialByID := make(map[string]domain.StudyMaterial, len(material))
+	for _, item := range material {
+		materialByID[item.ID] = item
+	}
+	contextsByProgress := make(map[string][]domain.ReviewContext)
+	for _, context := range contexts {
+		contextsByProgress[context.ProgressID] = append(contextsByProgress[context.ProgressID], context)
+	}
+	productionByProgress := make(map[string]domain.ProductionProgress, len(production))
+	for _, item := range production {
+		productionByProgress[item.ProgressID] = item
+	}
+	words := make([]domain.StudyProductionPlanWord, 0, len(progress))
+	for _, word := range progress {
+		eligibility := domain.StudyProductionEligibility{
+			FrequencyMass: domain.StudyFrequencyTotal(word.StudyItem, forms[word.StudyItem], table),
+			Choice:        choices[word.StudyItem],
+		}
+		hasUsable := false
+		if mat, ok := materialByID[word.MaterialID]; ok {
+			for _, sentence := range domain.StudyProductionSentences(mat, positions[word.MaterialID], contextsByProgress[word.ID], readText) {
+				if domain.StudyProductionSentenceBlankable(sentence) {
+					hasUsable = true
+					break
+				}
+			}
+		}
+		words = append(words, domain.StudyProductionPlanWord{
+			Progress: word, Production: productionByProgress[word.ID],
+			Eligibility: eligibility, HasUsableSentence: hasUsable,
+		})
+	}
+	return domain.PlanStudyDayProduction(words, dayStart, status), nil
 }
 
 // GetStudyDayPlan returns the learner's daily plan and its entries in position
@@ -167,6 +258,59 @@ func nullableIntPtr(value pgtype.Int4) *int {
 	}
 	v := int(value.Int32)
 	return &v
+}
+
+// RemoveStudyDayPlanItem removes one active incomplete plan entry with its
+// reason, keeping its position and writing no grade.
+func (s *PostgresStore) RemoveStudyDayPlanItem(ctx context.Context, owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error {
+	if !validUUID(planID) || !validUUID(itemID) {
+		return nil
+	}
+	if _, err := s.queries().RemoveStudyDayPlanItem(ctx, sqlcgen.RemoveStudyDayPlanItemParams{
+		RemovedAt: now.UTC(), Reason: string(reason), Owner: owner, Plan: planID, Item: itemID,
+	}); err != nil {
+		return fmt.Errorf("remove study day plan item: %w", err)
+	}
+	return nil
+}
+
+// RestoreIneligibleStudyDayPlanProductionItem clears a same-day ineligible
+// Production tombstone for the word when its choice is undone.
+func (s *PostgresStore) RestoreIneligibleStudyDayPlanProductionItem(ctx context.Context, owner, language string, item domain.StudyItem, now time.Time) error {
+	return restoreIneligibleStudyDayPlanProductionItemsTx(ctx, s.queries(), owner, language, domain.StudyDay(now), item)
+}
+
+func restoreIneligibleStudyDayPlanProductionItemsTx(ctx context.Context, q *sqlcgen.Queries, owner, language, studyDay string, item domain.StudyItem) error {
+	language = canonicalization.NormalizeLanguage(language)
+	day, err := studyDayDate(studyDay)
+	if err != nil {
+		return err
+	}
+	if _, err := q.RestoreIneligibleStudyDayPlanProductionItems(ctx, sqlcgen.RestoreIneligibleStudyDayPlanProductionItemsParams{
+		Owner: owner, Language: language, StudyDay: day,
+		ItemKind: item.ItemKind.String(), CanonicalLemma: item.CanonicalLemma,
+		Upos: string(item.UPOS), LexicalDiscriminator: item.LexicalDiscriminator,
+	}); err != nil {
+		return fmt.Errorf("restore ineligible study day plan production items: %w", err)
+	}
+	return nil
+}
+
+// removeIneligibleStudyDayPlanProductionItemsTx tombstones every active
+// incomplete Production entry of the word in the Study day's plan.
+func removeIneligibleStudyDayPlanProductionItemsTx(ctx context.Context, q *sqlcgen.Queries, owner, language, studyDay string, item domain.StudyItem, now time.Time) error {
+	day, err := studyDayDate(studyDay)
+	if err != nil {
+		return err
+	}
+	if _, err := q.RemoveIneligibleStudyDayPlanProductionItems(ctx, sqlcgen.RemoveIneligibleStudyDayPlanProductionItemsParams{
+		RemovedAt: now.UTC(), Owner: owner, Language: canonicalization.NormalizeLanguage(language), StudyDay: day,
+		ItemKind: item.ItemKind.String(), CanonicalLemma: item.CanonicalLemma,
+		Upos: string(item.UPOS), LexicalDiscriminator: item.LexicalDiscriminator,
+	}); err != nil {
+		return fmt.Errorf("remove ineligible study day plan production items: %w", err)
+	}
+	return nil
 }
 
 // answerStudyDayPlanItemTx records one committed answer on the plan entry in

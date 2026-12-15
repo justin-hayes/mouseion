@@ -18,7 +18,7 @@ import (
 // ListStudyProduction returns every word's Production progress in the study
 // language, oldest first. A word's language lives on its Study progress.
 func (s *PostgresStore) ListStudyProduction(ctx context.Context, owner, language string) ([]domain.ProductionProgress, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyProduction(ctx, sqlcgen.ListStudyProductionParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
+	rows, err := s.queries().ListStudyProduction(ctx, sqlcgen.ListStudyProductionParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
 	if err != nil {
 		return nil, fmt.Errorf("list study production: %w", err)
 	}
@@ -56,6 +56,11 @@ func (s *PostgresStore) RecordStudyProductionGrade(ctx context.Context, owner st
 	if (kind == domain.ReviewContextReview) != (record.ReviewContextID != "") {
 		return fmt.Errorf("record study production grade: context kind %q does not match review context %q", kind, record.ReviewContextID)
 	}
+	if (record.PlanID == "") != (record.PlanItemID == "") || (record.PlanID == "") != (record.PlanItemKind == "") {
+		if record.PlanID != "" || record.PlanItemID != "" || record.PlanItemKind != "" {
+			return domain.ErrStudyStale
+		}
+	}
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		locked, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: record.ProgressID})
@@ -64,15 +69,68 @@ func (s *PostgresStore) RecordStudyProductionGrade(ctx context.Context, owner st
 		} else if err != nil {
 			return fmt.Errorf("lock study progress: %w", err)
 		}
-		if err := requireProductionChoiceAllowsGrade(ctx, q, owner, studyProgressFromRow(locked)); err != nil {
+		beforeProgress := studyProgressFromRow(locked)
+		if err := requireProductionChoiceAllowsGrade(ctx, q, owner, beforeProgress); err != nil {
 			return err
 		}
 		production, before, err := lockOrCreateStudyProduction(ctx, q, owner, record)
 		if err != nil {
 			return err
 		}
-		return appendStudyProductionReview(ctx, q, owner, record, production, before, day)
+		if err := appendStudyProductionReview(ctx, q, owner, record, production, before, day); err != nil {
+			return err
+		}
+		if record.PlanID != "" {
+			return answerStudyProductionPlanItemTx(ctx, q, owner, beforeProgress, record, day)
+		}
+		return nil
 	})
+}
+
+// answerStudyProductionPlanItemTx records one committed Production answer on
+// the plan entry in the caller's transaction, after the word's progress,
+// choice and Production row are locked and the plan row is locked next. Got
+// it completes the entry and clears its Again gap; Again sets the answer count
+// after which it returns. A removed, completed, foreign or mismatched entry is
+// stale, rolling back the Production grade too.
+func answerStudyProductionPlanItemTx(ctx context.Context, q *sqlcgen.Queries, owner string, before domain.StudyProgress, record domain.StudyProductionGradeRecord, day pgtype.Date) error {
+	if !validUUID(record.PlanID) || !validUUID(record.PlanItemID) {
+		return domain.ErrStudyStale
+	}
+	if record.PlanItemKind != domain.StudyDayPlanProductionReview && record.PlanItemKind != domain.StudyDayPlanFirstProduction {
+		return domain.ErrStudyStale
+	}
+	locked, err := q.LockStudyDayPlan(ctx, sqlcgen.LockStudyDayPlanParams{Owner: owner, ID: record.PlanID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrStudyStale
+	} else if err != nil {
+		return fmt.Errorf("lock study day plan: %w", err)
+	}
+	if locked.StudyDay.Time.Format(time.DateOnly) != record.StudyDay || locked.Language != before.Language {
+		return domain.ErrStudyStale
+	}
+	complete := record.Grade == domain.StudyGradeGotIt
+	returnsAfter := 0
+	if !complete {
+		returnsAfter = int(locked.AnswerCount) + 1 + domain.StudyDayPlanAgainGap
+	}
+	rows, err := q.AnswerStudyProductionPlanItem(ctx, sqlcgen.AnswerStudyProductionPlanItemParams{
+		Complete: complete, AnsweredAt: record.ReviewedAt.UTC(), ReturnsAfter: returnsAfter,
+		Owner: owner, Plan: record.PlanID, Item: record.PlanItemID, StudyDay: day,
+		Kind: string(record.PlanItemKind), ItemKind: before.ItemKind.String(),
+		CanonicalLemma: before.CanonicalLemma, Upos: string(before.UPOS),
+		LexicalDiscriminator: before.LexicalDiscriminator,
+	})
+	if err != nil {
+		return fmt.Errorf("answer study production plan item: %w", err)
+	}
+	if rows == 0 {
+		return domain.ErrStudyStale
+	}
+	if err := q.IncrementStudyDayPlanAnswers(ctx, sqlcgen.IncrementStudyDayPlanAnswersParams{Owner: owner, ID: record.PlanID}); err != nil {
+		return fmt.Errorf("increment study day plan answers: %w", err)
+	}
+	return nil
 }
 
 // requireProductionChoiceAllowsGrade rechecks the word's latest Production
@@ -211,7 +269,7 @@ func (s *PostgresStore) ListStudyProductionReviewLog(ctx context.Context, owner,
 // study language's words. The material is the introducing sentence; a Review
 // context is named by its id. A word with no production grades is absent.
 func (s *PostgresStore) ListStudyProductionSentenceUses(ctx context.Context, owner, language string) (map[string][]domain.StudyProductionSentenceUse, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyProductionSentenceUses(ctx, sqlcgen.ListStudyProductionSentenceUsesParams{
+	rows, err := s.queries().ListStudyProductionSentenceUses(ctx, sqlcgen.ListStudyProductionSentenceUsesParams{
 		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
 	})
 	if err != nil {

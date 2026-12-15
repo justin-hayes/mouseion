@@ -43,12 +43,23 @@ type studySessionStore interface {
 	RetireClosedStudyReports(ctx context.Context, owner, language string, now time.Time) error
 }
 
-// studyDayPlanStore is the Today page's write seam on the daily plan: the
-// start mark on the plan and the shown mark on the entry served as its card
-// (ADR 0193 §4, §6, §11). The Study service makes the plan.
+// studyDayPlanStore is the Today page's seam on the daily plan: the start mark
+// on the plan, the shown mark on the entry served as its card, reading the
+// plan, and the minimal Production tombstone and restore (ADR 0193 §4, §6,
+// §7, §11). The Study service makes the plan.
 type studyDayPlanStore interface {
 	StartStudyDayPlan(ctx context.Context, owner, planID string, now time.Time) error
 	ShowStudyDayPlanItem(ctx context.Context, owner, planID, itemID string, now time.Time) error
+	GetStudyDayPlan(ctx context.Context, owner, language, studyDay string) (domain.StudyDayPlan, error)
+	RemoveStudyDayPlanItem(ctx context.Context, owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error
+	RestoreIneligibleStudyDayPlanProductionItem(ctx context.Context, owner, language string, item domain.StudyItem, now time.Time) error
+}
+
+// studyProductionContextReadStore is the Review contexts and Read text a
+// Production card's sentence choice reads.
+type studyProductionContextReadStore interface {
+	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
+	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
 }
 
 // studyDayPlanEnsurer is the store's idempotent plan make/read, used by a
@@ -79,6 +90,9 @@ type studySessionBatchStore interface {
 	primerStore
 	StudyReportStore
 	studyProductionChoiceStore
+	StudyMaterialPlacementStore
+	studyFrequencyStore
+	studyProductionContextReadStore
 }
 
 // studySentencesStore is the Corpus sentence read behind a card's marking,
@@ -749,8 +763,28 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err := h.loadStudyBatchSummary(r, store, owner, progress, now, view); err != nil {
 		return err
 	}
-	if item, ok := domain.NextStudyDayPlanItem(plan, progress, now); ok {
+	for {
+		item, ok := domain.NextStudyDayPlanItem(plan, progress, now)
+		if !ok {
+			break
+		}
+		if item.Kind == domain.StudyDayPlanProductionReview || item.Kind == domain.StudyDayPlanFirstProduction {
+			served, err := h.loadStudyPlanProductionCard(r, store, owner, &plan, item, progress, now, view)
+			if err != nil {
+				return err
+			}
+			if served {
+				return nil
+			}
+			removePlanItemInMemory(&plan, item.ID, now, domain.StudyDayPlanRemovedIneligible)
+			view.Remaining, view.Finished = plan.Remaining(), plan.Finished()
+			continue
+		}
 		return h.loadStudyPlanCard(r, store, owner, plan, item, progress, now, view)
+	}
+	view.Remaining, view.Finished = plan.Remaining(), plan.Finished()
+	if err := h.markStudyDayPlanStarted(ctx, store, owner, plan, now); err != nil {
+		return err
 	}
 	// New words come only after the day's reviews are finished.
 	if !plan.Finished() {
@@ -766,6 +800,95 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 		return err
 	}
 	return h.loadStudyNewWordOffer(r, store, owner, view, progress, counts, plan, now)
+}
+
+// loadStudyPlanProductionCard loads the Production card for a daily plan
+// entry. A Production entry with no usable candidate before it was first shown
+// leaves the plan with reason ineligible; a reveal request resolves the same
+// still-valid sentence and moves no mark.
+func (h *Handler) loadStudyPlanProductionCard(r *http.Request, store studySessionBatchStore, owner string, plan *domain.StudyDayPlan, item domain.StudyDayPlanItem, progress []domain.StudyProgress, now time.Time, view *studyPageView) (bool, error) {
+	ctx := r.Context()
+	selected, ok := studyProgressForPlanItem(progress, item)
+	if !ok {
+		return false, h.removeIneligiblePlanItemBeforeShown(ctx, store, owner, item, now)
+	}
+	contexts, err := store.ListStudyReviewContexts(ctx, owner, view.Language, selected.ID)
+	if err != nil {
+		return false, err
+	}
+	readText, err := store.StudyReadText(ctx, owner, view.Language)
+	if err != nil {
+		return false, err
+	}
+	candidates, _, err := h.studyProductionCandidates(ctx, store, owner, view.Language, []domain.StudyProgress{selected}, contexts, readText)
+	if err != nil {
+		return false, err
+	}
+	var candidate *domain.StudyProductionCandidate
+	for i := range candidates {
+		if candidates[i].Progress.ID == selected.ID {
+			candidate = &candidates[i]
+			break
+		}
+	}
+	if candidate == nil {
+		return false, h.removeIneligiblePlanItemBeforeShown(ctx, store, owner, item, now)
+	}
+	showAnswer := r.URL.Query().Get("answer") == "1"
+	var sentence domain.StudyProductionSentence
+	found := false
+	if studyProductionReveals(r) {
+		kind, kindOK := domain.ParseReviewContextKind(strings.TrimSpace(r.URL.Query().Get("context_kind")))
+		if !kindOK {
+			kind = domain.ReviewContextIntroducing
+		}
+		sentence, found = productionSentenceNamed(candidate.Sentences, kind, strings.TrimSpace(r.URL.Query().Get("context_id")))
+	}
+	if !found {
+		logs, err := store.ListStudyReviewLog(ctx, owner, selected.ID)
+		if err != nil {
+			return false, err
+		}
+		var latest *domain.StudyReviewLog
+		if len(logs) > 0 {
+			latest = &logs[len(logs)-1]
+		}
+		sentence, found = domain.StudyProductionSentenceChoice(candidate.Sentences, candidate.Uses, latest)
+	}
+	if !found {
+		return false, h.removeIneligiblePlanItemBeforeShown(ctx, store, owner, item, now)
+	}
+	if err := h.presentNeutralStudyProductionCard(r, store, owner, view, *candidate, sentence, showAnswer); err != nil {
+		return false, err
+	}
+	view.Production.PlanItemID = item.ID
+	view.Production.PlanKind = string(item.Kind)
+	view.Card = nil
+	if !showAnswer {
+		if err := h.markStudyDayPlanServed(ctx, store, owner, *plan, item, now); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// removeIneligiblePlanItemBeforeShown tombstones a Production plan entry that
+// can no longer be served when it has never been shown. An entry already shown
+// stays as it is.
+func (h *Handler) removeIneligiblePlanItemBeforeShown(ctx context.Context, store studyDayPlanStore, owner string, item domain.StudyDayPlanItem, now time.Time) error {
+	if !item.ShownAt.IsZero() || item.ID == "" {
+		return nil
+	}
+	return store.RemoveStudyDayPlanItem(ctx, owner, item.PlanID, item.ID, domain.StudyDayPlanRemovedIneligible, now)
+}
+
+func removePlanItemInMemory(plan *domain.StudyDayPlan, itemID string, now time.Time, reason domain.StudyDayPlanRemovalReason) {
+	for i := range plan.Items {
+		if plan.Items[i].ID == itemID && plan.Items[i].RemovedAt.IsZero() && plan.Items[i].CompletedAt.IsZero() {
+			plan.Items[i].RemovedAt = now.UTC()
+			plan.Items[i].RemovedReason = reason
+		}
+	}
 }
 
 // markStudyDayPlanStarted records the day's session first presented: a plan

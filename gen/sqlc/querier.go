@@ -62,6 +62,11 @@ type Querier interface {
 	// row, and a card pre-screened Already known is never graded (ADR 0190 §5,
 	// ADR 0191 §6).
 	AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error)
+	// Records one committed answer on an active Production plan entry: Got it
+	// completes it and clears the Again gap; Again leaves it incomplete and sets
+	// the answer count after which it returns. The entry must belong to a plan for
+	// the answer's Study day and match the word's identity and kind.
+	AnswerStudyProductionPlanItem(ctx context.Context, arg AnswerStudyProductionPlanItemParams) (int64, error)
 	// The production log records the sentence used as the review log does: the
 	// word's Study material always, and the Review context a Review-context
 	// sentence came from. A context is written only when it belongs to the word.
@@ -1850,6 +1855,13 @@ type Querier interface {
 	// the Book's current analysis. The sentence, Gloss and translation are kept. A
 	// target occurrence the word already has a context for keeps the earlier row.
 	RelocateStudyReviewContext(ctx context.Context, arg RelocateStudyReviewContextParams) (int64, error)
+	// Tombstones every active incomplete Production plan entry for one word and
+	// Study day with reason ineligible, without moving its position or faking a
+	// grade.
+	RemoveIneligibleStudyDayPlanProductionItems(ctx context.Context, arg RemoveIneligibleStudyDayPlanProductionItemsParams) (int64, error)
+	// Removes one active incomplete plan entry with its reason, keeping its
+	// position and writing no grade.
+	RemoveStudyDayPlanItem(ctx context.Context, arg RemoveStudyDayPlanItemParams) (int64, error)
 	// Makes a no-dictionary-entry omission pending again when the dictionary's pin
 	// is not the one it was recorded against. An omission for any other reason, or
 	// one made against the current pin, is left alone.
@@ -1874,6 +1886,9 @@ type Querier interface {
 	// open Wrong-word report, or whose material is not ready and current, returns
 	// no row.
 	RestoreDiscardedStudyWord(ctx context.Context, arg RestoreDiscardedStudyWordParams) (StudyProgress, error)
+	// Clears an ineligible Production tombstone on the same Study day when the
+	// word is eligible again (choice undo).
+	RestoreIneligibleStudyDayPlanProductionItems(ctx context.Context, arg RestoreIneligibleStudyDayPlanProductionItemsParams) (int64, error)
 	// Undo of a choice that replaced another writes the previous choice and its
 	// chosen_at back, keeping created_at and strictly advancing updated_at.
 	RestoreStudyProductionChoice(ctx context.Context, arg RestoreStudyProductionChoiceParams) (StudyProductionChoice, error)

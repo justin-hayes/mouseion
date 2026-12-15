@@ -67,6 +67,66 @@ func (q *Queries) AnswerStudyDayPlanItem(ctx context.Context, arg AnswerStudyDay
 	return result.RowsAffected(), nil
 }
 
+const answerStudyProductionPlanItem = `-- name: AnswerStudyProductionPlanItem :execrows
+UPDATE study_day_plan_item i
+   SET completed_at = CASE WHEN $1::boolean
+                           THEN COALESCE(i.completed_at, $2::timestamptz)
+                           ELSE i.completed_at END,
+       returns_after = CASE WHEN $1::boolean
+                            THEN NULL
+                            ELSE $3::integer END
+  FROM study_day_plan p
+ WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
+   AND i.owner_id = $4 AND i.plan_id = $5::uuid AND i.id = $6::uuid
+   AND p.study_day = $7::date
+   AND i.kind = $8::text
+   AND i.item_kind = $9::text
+   AND i.canonical_lemma = $10::text
+   AND i.upos = $11::text
+   AND i.lexical_discriminator = $12::text
+   AND i.removed_at IS NULL AND i.completed_at IS NULL
+`
+
+type AnswerStudyProductionPlanItemParams struct {
+	Complete             bool
+	AnsweredAt           time.Time
+	ReturnsAfter         int
+	Owner                string
+	Plan                 string
+	Item                 string
+	StudyDay             pgtype.Date
+	Kind                 string
+	ItemKind             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// Records one committed answer on an active Production plan entry: Got it
+// completes it and clears the Again gap; Again leaves it incomplete and sets
+// the answer count after which it returns. The entry must belong to a plan for
+// the answer's Study day and match the word's identity and kind.
+func (q *Queries) AnswerStudyProductionPlanItem(ctx context.Context, arg AnswerStudyProductionPlanItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, answerStudyProductionPlanItem,
+		arg.Complete,
+		arg.AnsweredAt,
+		arg.ReturnsAfter,
+		arg.Owner,
+		arg.Plan,
+		arg.Item,
+		arg.StudyDay,
+		arg.Kind,
+		arg.ItemKind,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const claimStudyDayPlan = `-- name: ClaimStudyDayPlan :one
 
 INSERT INTO study_day_plan (owner_id, language, study_day, no_new_words_today, created_at)
@@ -282,6 +342,128 @@ func (q *Queries) LockStudyDayPlan(ctx context.Context, arg LockStudyDayPlanPara
 		&i.StartedAt,
 	)
 	return i, err
+}
+
+const removeIneligibleStudyDayPlanProductionItems = `-- name: RemoveIneligibleStudyDayPlanProductionItems :execrows
+UPDATE study_day_plan_item i
+   SET removed_at = COALESCE(i.removed_at, $1::timestamptz),
+       removed_reason = 'ineligible'
+  FROM study_day_plan p
+ WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
+   AND p.owner_id = $2 AND p.language = $3::text
+   AND p.study_day = $4::date
+   AND i.kind IN ('production-review', 'first-production')
+   AND i.item_kind = $5::text
+   AND i.canonical_lemma = $6::text
+   AND i.upos = $7::text
+   AND i.lexical_discriminator = $8::text
+   AND i.completed_at IS NULL AND i.removed_at IS NULL
+`
+
+type RemoveIneligibleStudyDayPlanProductionItemsParams struct {
+	RemovedAt            time.Time
+	Owner                string
+	Language             string
+	StudyDay             pgtype.Date
+	ItemKind             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// Tombstones every active incomplete Production plan entry for one word and
+// Study day with reason ineligible, without moving its position or faking a
+// grade.
+func (q *Queries) RemoveIneligibleStudyDayPlanProductionItems(ctx context.Context, arg RemoveIneligibleStudyDayPlanProductionItemsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeIneligibleStudyDayPlanProductionItems,
+		arg.RemovedAt,
+		arg.Owner,
+		arg.Language,
+		arg.StudyDay,
+		arg.ItemKind,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const removeStudyDayPlanItem = `-- name: RemoveStudyDayPlanItem :execrows
+UPDATE study_day_plan_item
+   SET removed_at = COALESCE(removed_at, $1::timestamptz),
+       removed_reason = $2::text
+ WHERE owner_id = $3 AND plan_id = $4::uuid AND id = $5::uuid
+   AND completed_at IS NULL AND removed_at IS NULL
+`
+
+type RemoveStudyDayPlanItemParams struct {
+	RemovedAt time.Time
+	Reason    string
+	Owner     string
+	Plan      string
+	Item      string
+}
+
+// Removes one active incomplete plan entry with its reason, keeping its
+// position and writing no grade.
+func (q *Queries) RemoveStudyDayPlanItem(ctx context.Context, arg RemoveStudyDayPlanItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeStudyDayPlanItem,
+		arg.RemovedAt,
+		arg.Reason,
+		arg.Owner,
+		arg.Plan,
+		arg.Item,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const restoreIneligibleStudyDayPlanProductionItems = `-- name: RestoreIneligibleStudyDayPlanProductionItems :execrows
+UPDATE study_day_plan_item i
+   SET removed_at = NULL, removed_reason = NULL
+  FROM study_day_plan p
+ WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
+   AND p.owner_id = $1 AND p.language = $2::text
+   AND p.study_day = $3::date
+   AND i.kind IN ('production-review', 'first-production')
+   AND i.item_kind = $4::text
+   AND i.canonical_lemma = $5::text
+   AND i.upos = $6::text
+   AND i.lexical_discriminator = $7::text
+   AND i.completed_at IS NULL AND i.removed_reason = 'ineligible'
+`
+
+type RestoreIneligibleStudyDayPlanProductionItemsParams struct {
+	Owner                string
+	Language             string
+	StudyDay             pgtype.Date
+	ItemKind             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// Clears an ineligible Production tombstone on the same Study day when the
+// word is eligible again (choice undo).
+func (q *Queries) RestoreIneligibleStudyDayPlanProductionItems(ctx context.Context, arg RestoreIneligibleStudyDayPlanProductionItemsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreIneligibleStudyDayPlanProductionItems,
+		arg.Owner,
+		arg.Language,
+		arg.StudyDay,
+		arg.ItemKind,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const showStudyDayPlanItem = `-- name: ShowStudyDayPlanItem :exec

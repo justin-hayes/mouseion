@@ -27,7 +27,12 @@ func (s *Store) EnsureStudyDayPlan(_ context.Context, owner, language string, no
 		}
 	}
 	progress := s.listStudyProgressLocked(owner, language)
-	planned := domain.PlanStudyDayReviews(progress, domain.StudyDayStart(now))
+	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
+	dayStart := domain.StudyDayStart(now)
+	reviews := domain.PlanStudyDayReviews(progress, dayStart)
+	production := s.planStudyDayProductionLocked(owner, language, status, progress, dayStart)
+	nonReviews := append(append([]domain.StudyDayPlanItem{}, production.ProductionReviews...), production.FirstProductions...)
+	planned := domain.SpreadStudyDayPlanItems(reviews, domain.CombineStudyDayPlanNonReviews(nonReviews))
 	s.planSeq++
 	plan := domain.StudyDayPlan{
 		ID:        fmt.Sprintf("fixture-study-day-plan-%d", s.planSeq),
@@ -48,6 +53,84 @@ func (s *Store) EnsureStudyDayPlan(_ context.Context, owner, language string, no
 	}
 	s.studyDayPlans = append(s.studyDayPlans, plan)
 	return cloneStudyDayPlan(plan), nil
+}
+
+// planStudyDayProductionLocked plans the day's Production entries for the
+// fixture store. The caller holds s.mu.
+func (s *Store) planStudyDayProductionLocked(owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, dayStart time.Time) domain.StudyDayPlanProduction {
+	if status != domain.StudyStatusAcquiring && status != domain.StudyStatusMaintaining || len(progress) == 0 {
+		return domain.StudyDayPlanProduction{}
+	}
+	production := s.listStudyProductionLocked(owner, language)
+	productionByProgress := make(map[string]domain.ProductionProgress, len(production))
+	for _, item := range production {
+		productionByProgress[item.ProgressID] = item
+	}
+	choices := map[domain.StudyItem]domain.StudyProductionChoice{}
+	for _, item := range s.studyProductionChoices {
+		if item.OwnerID == owner && item.Language == language {
+			choices[item.StudyItem] = item.Choice
+		}
+	}
+	materialByID := map[string]domain.StudyMaterial{}
+	for _, item := range s.studyMaterial {
+		if item.OwnerID == owner && item.Language == language && !s.studySuperseded[item.ID] && !item.IsRefresh() {
+			materialByID[item.ID] = item
+		}
+	}
+	bookIDs := map[string]bool{}
+	var readText []domain.StudyBookReadText
+	for _, book := range s.books {
+		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" {
+			continue
+		}
+		bookIDs[book.BookID] = true
+		readText = append(readText, domain.StudyBookReadText{
+			BookID: book.BookID, Ranges: []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}},
+		})
+	}
+	positions := map[string]domain.StudyMaterialPosition{}
+	for id, item := range materialByID {
+		if bookIDs[item.BookID] {
+			positions[id] = domain.StudyMaterialPosition{BookID: item.BookID}
+		}
+	}
+	contextsByProgress := map[string][]domain.ReviewContext{}
+	for _, context := range s.listStudyReviewContextsLocked(owner, language, "") {
+		contextsByProgress[context.ProgressID] = append(contextsByProgress[context.ProgressID], context)
+	}
+	table := s.StudyFrequencyTable(language)
+	var forms map[domain.StudyItem][]string
+	if table != nil {
+		identities := make([]domain.StudyItem, 0, len(progress))
+		for _, word := range progress {
+			if domain.StudyProductionEligible(word, domain.StudyProductionEligibility{Choice: domain.StudyProductionInclude}) {
+				identities = append(identities, word.StudyItem)
+			}
+		}
+		forms = s.studyFrequencyFormsLocked(owner, language, identities)
+	}
+	words := make([]domain.StudyProductionPlanWord, 0, len(progress))
+	for _, word := range progress {
+		eligibility := domain.StudyProductionEligibility{
+			FrequencyMass: domain.StudyFrequencyTotal(word.StudyItem, forms[word.StudyItem], table),
+			Choice:        choices[word.StudyItem],
+		}
+		hasUsable := false
+		if mat, ok := materialByID[word.MaterialID]; ok {
+			for _, sentence := range domain.StudyProductionSentences(mat, positions[word.MaterialID], contextsByProgress[word.ID], readText) {
+				if domain.StudyProductionSentenceBlankable(sentence) {
+					hasUsable = true
+					break
+				}
+			}
+		}
+		words = append(words, domain.StudyProductionPlanWord{
+			Progress: word, Production: productionByProgress[word.ID],
+			Eligibility: eligibility, HasUsableSentence: hasUsable,
+		})
+	}
+	return domain.PlanStudyDayProduction(words, dayStart, status)
 }
 
 // GetStudyDayPlan returns the learner's plan for the language and Study day,
@@ -136,6 +219,115 @@ func studyDayPlanItemByID(plan *domain.StudyDayPlan, itemID string) *domain.Stud
 		}
 	}
 	return nil
+}
+
+// RemoveStudyDayPlanItem removes one active incomplete plan entry with its
+// reason, keeping its position and writing no grade.
+func (s *Store) RemoveStudyDayPlanItem(_ context.Context, owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	plan := s.findStudyDayPlanByIDLocked(owner, planID)
+	if plan == nil {
+		return nil
+	}
+	item := studyDayPlanItemByID(plan, itemID)
+	if item == nil || !item.CompletedAt.IsZero() || !item.RemovedAt.IsZero() {
+		return nil
+	}
+	item.RemovedAt = now.UTC()
+	item.RemovedReason = reason
+	return nil
+}
+
+// RestoreIneligibleStudyDayPlanProductionItem clears a same-day ineligible
+// Production tombstone for the word when its choice is undone.
+func (s *Store) RestoreIneligibleStudyDayPlanProductionItem(_ context.Context, owner, language string, identity domain.StudyItem, now time.Time) error {
+	language = canonicalization.NormalizeLanguage(language)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.restoreIneligibleProductionPlanItemsLocked(owner, language, domain.StudyDay(now), identity)
+	return nil
+}
+
+// markIneligibleProductionPlanItemsLocked tombstones every active incomplete
+// Production entry of the word in the plan for owner, language and Study day.
+// The caller holds s.mu.
+func (s *Store) markIneligibleProductionPlanItemsLocked(owner, language, studyDay string, identity domain.StudyItem, now time.Time) {
+	language = canonicalization.NormalizeLanguage(language)
+	wanted := planItemIdentity(identity)
+	for i := range s.studyDayPlans {
+		plan := &s.studyDayPlans[i]
+		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
+			continue
+		}
+		for j := range plan.Items {
+			item := &plan.Items[j]
+			if !studyDayPlanItemIsProduction(*item) || item.Kind == domain.StudyDayPlanReview {
+				continue
+			}
+			if planItemIdentity(item.Item) != wanted || !item.CompletedAt.IsZero() || !item.RemovedAt.IsZero() {
+				continue
+			}
+			item.RemovedAt = now.UTC()
+			item.RemovedReason = domain.StudyDayPlanRemovedIneligible
+		}
+	}
+}
+
+// restoreIneligibleProductionPlanItemsLocked clears ineligible Production
+// tombstones of the word in the plan for owner, language and Study day. The
+// caller holds s.mu.
+func (s *Store) restoreIneligibleProductionPlanItemsLocked(owner, language, studyDay string, identity domain.StudyItem) {
+	language = canonicalization.NormalizeLanguage(language)
+	wanted := planItemIdentity(identity)
+	for i := range s.studyDayPlans {
+		plan := &s.studyDayPlans[i]
+		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
+			continue
+		}
+		for j := range plan.Items {
+			item := &plan.Items[j]
+			if !studyDayPlanItemIsProduction(*item) || planItemIdentity(item.Item) != wanted {
+				continue
+			}
+			if item.RemovedReason != domain.StudyDayPlanRemovedIneligible || !item.CompletedAt.IsZero() {
+				continue
+			}
+			item.RemovedAt = time.Time{}
+			item.RemovedReason = ""
+		}
+	}
+}
+
+func studyDayPlanItemIsProduction(item domain.StudyDayPlanItem) bool {
+	return item.Kind == domain.StudyDayPlanProductionReview || item.Kind == domain.StudyDayPlanFirstProduction
+}
+
+func planItemIdentity(item domain.StudyItem) domain.StudyItem {
+	item.Language = ""
+	return item
+}
+
+// studyDayPlanProductionAnswerTargetLocked validates the plan entry a
+// Production grade answers. The caller holds s.mu.
+func (s *Store) studyDayPlanProductionAnswerTargetLocked(owner string, progress domain.StudyProgress, record domain.StudyProductionGradeRecord) (*domain.StudyDayPlan, *domain.StudyDayPlanItem, bool) {
+	hasPlan := record.PlanID != "" || record.PlanItemID != "" || record.PlanItemKind != ""
+	if !hasPlan {
+		return nil, nil, false
+	}
+	if record.PlanID == "" || record.PlanItemID == "" ||
+		(record.PlanItemKind != domain.StudyDayPlanProductionReview && record.PlanItemKind != domain.StudyDayPlanFirstProduction) {
+		return nil, nil, true
+	}
+	plan := s.findStudyDayPlanByIDLocked(owner, record.PlanID)
+	if plan == nil || plan.StudyDay != record.StudyDay || plan.Language != progress.Language {
+		return nil, nil, true
+	}
+	item := studyDayPlanItemByID(plan, record.PlanItemID)
+	if item == nil || !studyDayPlanItemAnswers(*item, progress, record.PlanItemKind) {
+		return nil, nil, true
+	}
+	return plan, item, false
 }
 
 // studyDayPlanItemAnswers reports whether the active plan entry matches the

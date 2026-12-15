@@ -77,3 +77,69 @@ UPDATE study_day_plan_item i
 UPDATE study_day_plan
    SET answer_count = answer_count + 1
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
+
+-- name: AnswerStudyProductionPlanItem :execrows
+-- Records one committed answer on an active Production plan entry: Got it
+-- completes it and clears the Again gap; Again leaves it incomplete and sets
+-- the answer count after which it returns. The entry must belong to a plan for
+-- the answer's Study day and match the word's identity and kind.
+UPDATE study_day_plan_item i
+   SET completed_at = CASE WHEN sqlc.arg('complete')::boolean
+                           THEN COALESCE(i.completed_at, sqlc.arg('answered_at')::timestamptz)
+                           ELSE i.completed_at END,
+       returns_after = CASE WHEN sqlc.arg('complete')::boolean
+                            THEN NULL
+                            ELSE sqlc.arg('returns_after')::integer END
+  FROM study_day_plan p
+ WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
+   AND i.owner_id = sqlc.arg('owner') AND i.plan_id = sqlc.arg('plan')::uuid AND i.id = sqlc.arg('item')::uuid
+   AND p.study_day = sqlc.arg('study_day')::date
+   AND i.kind = sqlc.arg('kind')::text
+   AND i.item_kind = sqlc.arg('item_kind')::text
+   AND i.canonical_lemma = sqlc.arg('canonical_lemma')::text
+   AND i.upos = sqlc.arg('upos')::text
+   AND i.lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+   AND i.removed_at IS NULL AND i.completed_at IS NULL;
+
+-- name: RemoveIneligibleStudyDayPlanProductionItems :execrows
+-- Tombstones every active incomplete Production plan entry for one word and
+-- Study day with reason ineligible, without moving its position or faking a
+-- grade.
+UPDATE study_day_plan_item i
+   SET removed_at = COALESCE(i.removed_at, sqlc.arg('removed_at')::timestamptz),
+       removed_reason = 'ineligible'
+  FROM study_day_plan p
+ WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
+   AND p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')::text
+   AND p.study_day = sqlc.arg('study_day')::date
+   AND i.kind IN ('production-review', 'first-production')
+   AND i.item_kind = sqlc.arg('item_kind')::text
+   AND i.canonical_lemma = sqlc.arg('canonical_lemma')::text
+   AND i.upos = sqlc.arg('upos')::text
+   AND i.lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+   AND i.completed_at IS NULL AND i.removed_at IS NULL;
+
+-- name: RestoreIneligibleStudyDayPlanProductionItems :execrows
+-- Clears an ineligible Production tombstone on the same Study day when the
+-- word is eligible again (choice undo).
+UPDATE study_day_plan_item i
+   SET removed_at = NULL, removed_reason = NULL
+  FROM study_day_plan p
+ WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
+   AND p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')::text
+   AND p.study_day = sqlc.arg('study_day')::date
+   AND i.kind IN ('production-review', 'first-production')
+   AND i.item_kind = sqlc.arg('item_kind')::text
+   AND i.canonical_lemma = sqlc.arg('canonical_lemma')::text
+   AND i.upos = sqlc.arg('upos')::text
+   AND i.lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+   AND i.completed_at IS NULL AND i.removed_reason = 'ineligible';
+
+-- name: RemoveStudyDayPlanItem :execrows
+-- Removes one active incomplete plan entry with its reason, keeping its
+-- position and writing no grade.
+UPDATE study_day_plan_item
+   SET removed_at = COALESCE(removed_at, sqlc.arg('removed_at')::timestamptz),
+       removed_reason = sqlc.arg('reason')::text
+ WHERE owner_id = sqlc.arg('owner') AND plan_id = sqlc.arg('plan')::uuid AND id = sqlc.arg('item')::uuid
+   AND completed_at IS NULL AND removed_at IS NULL;

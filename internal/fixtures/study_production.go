@@ -83,6 +83,11 @@ func (s *Store) SeedMatureEarlyReviewWord(owner string, identity domain.StudyIte
 func (s *Store) ListStudyProduction(_ context.Context, owner, language string) ([]domain.ProductionProgress, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.listStudyProductionLocked(owner, language), nil
+}
+
+// listStudyProductionLocked is ListStudyProduction for a caller holding s.mu.
+func (s *Store) listStudyProductionLocked(owner, language string) []domain.ProductionProgress {
 	progress := make([]domain.ProductionProgress, 0, len(s.studyProduction))
 	for _, item := range s.studyProduction {
 		word := s.studyProgressByIDLocked(owner, item.ProgressID)
@@ -97,7 +102,7 @@ func (s *Store) ListStudyProduction(_ context.Context, owner, language string) (
 		}
 		return progress[i].ID < progress[j].ID
 	})
-	return progress, nil
+	return progress
 }
 
 // RecordStudyProductionGrade stores one graded production review: the log row
@@ -131,6 +136,10 @@ func (s *Store) RecordStudyProductionGrade(_ context.Context, owner string, reco
 	if kind == domain.ReviewContextReview && !s.productionContextLocked(owner, record.ProgressID, record.ReviewContextID) {
 		return domain.ErrStudyStale
 	}
+	plan, planItem, planStale := s.studyDayPlanProductionAnswerTargetLocked(owner, *word, record)
+	if planStale {
+		return domain.ErrStudyStale
+	}
 	before := domain.NewProductionMemory(record.ReviewedAt)
 	production := s.studyProductionByWordLocked(owner, record.ProgressID)
 	if production == nil {
@@ -158,6 +167,16 @@ func (s *Store) RecordStudyProductionGrade(_ context.Context, owner string, reco
 		ReviewedAt: record.ReviewedAt.UTC(), StudyDay: record.StudyDay, Before: before, After: record.After,
 		ContextKind: kind, ReviewContextID: record.ReviewContextID,
 	})
+	if plan != nil {
+		if record.Grade == domain.StudyGradeGotIt {
+			planItem.CompletedAt = record.ReviewedAt.UTC()
+			planItem.ReturnsAfter = nil
+		} else {
+			returnsAfter := plan.AnswerCount + 1 + domain.StudyDayPlanAgainGap
+			planItem.ReturnsAfter = &returnsAfter
+		}
+		plan.AnswerCount++
+	}
 	return nil
 }
 

@@ -382,6 +382,13 @@ func (s *PostgresStore) RecordStudyGrade(ctx context.Context, owner string, reco
 		}); err != nil {
 			return fmt.Errorf("update study progress: %w", err)
 		}
+		afterWord := before
+		afterWord.Memory = after
+		if domain.IsStudyMature(before) && !domain.IsStudyMature(afterWord) {
+			if err := removeIneligibleStudyDayPlanProductionItemsTx(ctx, q, owner, before.Language, record.StudyDay, before.StudyItem, record.ReviewedAt); err != nil {
+				return err
+			}
+		}
 		if record.PlanID != "" {
 			return answerStudyDayPlanItemTx(ctx, q, owner, before, record, day)
 		}

@@ -17,7 +17,7 @@ import (
 // study language, keyed by the word's vocabulary identity. The language is
 // normalized, and an identity with no choice is absent.
 func (s *PostgresStore) ListStudyProductionChoices(ctx context.Context, owner, language string) (map[domain.StudyItem]domain.StudyProductionChoice, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyProductionChoices(ctx, sqlcgen.ListStudyProductionChoicesParams{
+	rows, err := s.queries().ListStudyProductionChoices(ctx, sqlcgen.ListStudyProductionChoicesParams{
 		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
 	})
 	if err != nil {
@@ -120,6 +120,13 @@ func setStudyProductionChoiceTx(ctx context.Context, q *sqlcgen.Queries, owner s
 	}
 	change.Current = studyProductionChoiceFromRow(stored)
 	change.Changed = true
+	studyDay := domain.StudyDay(chosenAt)
+	if choice == domain.StudyProductionExclude {
+		return removeIneligibleStudyDayPlanProductionItemsTx(ctx, q, owner, progress.Language, studyDay, progress.StudyItem, chosenAt)
+	}
+	if domain.StudyProductionEligible(progress, domain.StudyProductionEligibility{Choice: domain.StudyProductionInclude}) {
+		return restoreIneligibleStudyDayPlanProductionItemsTx(ctx, q, owner, progress.Language, studyDay, progress.StudyItem)
+	}
 	return nil
 }
 
