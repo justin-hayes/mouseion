@@ -36,7 +36,7 @@ func (h *Handler) undoStudyDiscard(w http.ResponseWriter, r *http.Request) {
 		}
 		back = sessionBack
 	}
-	err := h.services.Store.Study.UndoStudyDiscard(r.Context(), user(r).ID, r.PathValue("id"))
+	err := h.services.Store.Study.UndoStudyDiscard(r.Context(), user(r).ID, r.PathValue("id"), h.now())
 	switch {
 	case err == nil || errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)

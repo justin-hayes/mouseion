@@ -163,11 +163,63 @@ func studyDayPlanItemByID(plan *domain.StudyDayPlan, itemID string) *domain.Stud
 // studyDayPlanItemAnswers reports whether the active plan entry matches the
 // answer's word identity and kind.
 func studyDayPlanItemAnswers(item domain.StudyDayPlanItem, progress domain.StudyProgress, kind domain.StudyDayPlanItemKind) bool {
-	if !item.CompletedAt.IsZero() || !item.RemovedAt.IsZero() || item.Kind != kind {
+	if !item.Active() || item.Kind != kind {
 		return false
 	}
 	return item.Item.ItemKind == progress.ItemKind && item.Item.CanonicalLemma == progress.CanonicalLemma &&
 		item.Item.UPOS == progress.UPOS && item.Item.LexicalDiscriminator == progress.LexicalDiscriminator
+}
+
+// studyDayPlanItemHasIdentity reports whether the entry names the word identity.
+func studyDayPlanItemHasIdentity(item domain.StudyDayPlanItem, identity domain.StudyItem) bool {
+	return item.Item.ItemKind == identity.ItemKind && item.Item.CanonicalLemma == identity.CanonicalLemma &&
+		item.Item.UPOS == identity.UPOS && item.Item.LexicalDiscriminator == identity.LexicalDiscriminator
+}
+
+// removeStudyDayPlanItemsForIdentityLocked marks the word's active entries in
+// the plan for the Study day containing actionAt as removed for reason (ADR
+// 0193 §7). The caller holds s.mu.
+func (s *Store) removeStudyDayPlanItemsForIdentityLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) {
+	language = canonicalization.NormalizeLanguage(language)
+	studyDay := domain.StudyDay(actionAt)
+	removedAt := actionAt.UTC()
+	for i := range s.studyDayPlans {
+		plan := &s.studyDayPlans[i]
+		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
+			continue
+		}
+		for j := range plan.Items {
+			item := &plan.Items[j]
+			if !item.Active() || !studyDayPlanItemHasIdentity(*item, identity) {
+				continue
+			}
+			item.RemovedAt, item.RemovedReason = removedAt, reason
+		}
+	}
+}
+
+// restoreStudyDayPlanItemsForIdentityLocked clears the removal of the word's
+// entries removed for reason in the plan for the Study day containing actionAt,
+// only on that same Study day (ADR 0193 §7). The caller holds s.mu.
+func (s *Store) restoreStudyDayPlanItemsForIdentityLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt, now time.Time) {
+	if !domain.SameStudyDay(actionAt, now) {
+		return
+	}
+	language = canonicalization.NormalizeLanguage(language)
+	studyDay := domain.StudyDay(actionAt)
+	for i := range s.studyDayPlans {
+		plan := &s.studyDayPlans[i]
+		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
+			continue
+		}
+		for j := range plan.Items {
+			item := &plan.Items[j]
+			if item.RemovedAt.IsZero() || item.RemovedReason != reason || !item.CompletedAt.IsZero() || !studyDayPlanItemHasIdentity(*item, identity) {
+				continue
+			}
+			item.RemovedAt, item.RemovedReason = time.Time{}, ""
+		}
+	}
 }
 
 // cloneStudyDayPlan returns a deep copy of the plan and its items.
