@@ -4,6 +4,10 @@
 -- replaces it. Study progress, Study material, the review log, reports,
 -- discards and language settings are untouched.
 --
+-- Compatibility boundary: the previous application version still reads and
+-- writes this table, so stop it before this migration runs; no old and new
+-- application versions may run against the schema at the same time.
+--
 -- Owner: the release operator, through the normal startup migration pass.
 -- Impact: drops one table, public.study_batch_ledger. The rows are the retired
 -- batch counts, which are discarded; the lock is ACCESS EXCLUSIVE on that table
