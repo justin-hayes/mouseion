@@ -38,11 +38,11 @@ func newRecordingPrimerService(store *fixtures.Store) *recordingPrimerService {
 	return recorder
 }
 
-// startPrimingSessionAs posts a span choice and returns the session ID the start
-// redirect names.
-func startPrimingSessionAs(t *testing.T, h http.Handler, cookies []*http.Cookie, csrf, span string) string {
+// startComingUpSessionAs posts a span choice to the Coming-up start endpoint
+// and returns the session ID the start redirect names.
+func startComingUpSessionAs(t *testing.T, h http.Handler, cookies []*http.Cookie, csrf, span string) string {
 	t.Helper()
-	response := readingTestRequest(t, h, "/study/priming/start", url.Values{
+	response := readingTestRequest(t, h, "/study/checklist/coming-up/start", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "span": {span},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
@@ -61,62 +61,6 @@ func primingFixtureStore(t *testing.T) *fixtures.Store {
 	store := fixtures.NewStore()
 	require.NoError(t, store.SeedPrimingScenario(fixtures.OwnerID))
 	return store
-}
-
-// TestStudyPrimingPageOffersTheThreeSpansWithTheDefaultChosen holds the span
-// choice: three spans labelled by approximate pages, the default preselected,
-// and the source Book with the default span's word count (ADR 0190 §2, §9).
-func TestStudyPrimingPageOffersTheThreeSpansWithTheDefaultChosen(t *testing.T) {
-	t.Parallel()
-	store := primingFixtureStore(t)
-	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
-
-	response := getAs(t, h, "/de/study/priming", cookies)
-	require.Equal(t, http.StatusOK, response.Code)
-	page := response.Body.String()
-	assert.Contains(t, page, `id="study-priming-heading"`)
-	assert.Contains(t, page, `id="study-priming-source"`)
-	assert.Contains(t, page, `id="study-priming-words">12 Primer words in the default span.`)
-	assert.Equal(t, 3, strings.Count(page, `name="span"`), "three spans are offered")
-	assert.Contains(t, page, `value="2500"`)
-	assert.Contains(t, page, "About 10 pages")
-	assert.Regexp(t, `value="6000"[^>]*checked`, page, "the default span is preselected")
-	assert.Contains(t, page, `value="15000"`)
-	assert.Contains(t, page, "About 60 pages")
-	assert.Contains(t, page, "Start priming")
-}
-
-// TestStudyPrimingPageSaysNothingToPrime holds a language with no source Book:
-// the page says there is nothing to prime and offers no span (ADR 0190 §9).
-func TestStudyPrimingPageSaysNothingToPrime(t *testing.T) {
-	t.Parallel()
-	h, cookies, _, _ := fixtureSessionWithStore(t, fixtures.NewStore(), nil)
-
-	response := getAs(t, h, "/de/study/priming", cookies)
-	require.Equal(t, http.StatusOK, response.Code)
-	page := response.Body.String()
-	assert.Contains(t, page, "Nothing to prime")
-	assert.NotContains(t, page, `action="/study/priming/start"`)
-	assert.NotContains(t, page, `name="span"`)
-}
-
-// TestStudyPrimingPageOffersTheSpansWhenTheDefaultSpanIsEmpty holds that a
-// source Book always offers the spans, even when the default span holds no
-// Primer word yet: a longer span may hold some, and the session says when none
-// is ready (ADR 0190 §2-§3, §9).
-func TestStudyPrimingPageOffersTheSpansWhenTheDefaultSpanIsEmpty(t *testing.T) {
-	t.Parallel()
-	store := fixtures.NewStore()
-	store.SeedStudyPrimerSignals(fixtures.OwnerID, "de", fixtures.BookID, nil)
-	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
-
-	response := getAs(t, h, "/de/study/priming", cookies)
-	require.Equal(t, http.StatusOK, response.Code)
-	page := response.Body.String()
-	assert.NotContains(t, page, "Nothing to prime")
-	assert.Contains(t, page, `id="study-priming-words">0 Primer words in the default span.`)
-	assert.Equal(t, 3, strings.Count(page, `name="span"`))
-	assert.Contains(t, page, `action="/study/priming/start"`)
 }
 
 // TestDoneTodayShowsOneChecklistLinkAndOffersNoPrimerBatch holds ADR 0190 §1
@@ -152,10 +96,10 @@ func TestStudyPrimingStartQueuesOnlyALongerSpan(t *testing.T) {
 	recorder := newRecordingPrimerService(store)
 	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, func(services *Services) { services.Study = recorder })
 
-	startPrimingSessionAs(t, h, cookies, csrf, "6000")
+	startComingUpSessionAs(t, h, cookies, csrf, "6000")
 	assert.Empty(t, recorder.spans, "the default span is the lane's standing span")
 
-	startPrimingSessionAs(t, h, cookies, csrf, "15000")
+	startComingUpSessionAs(t, h, cookies, csrf, "15000")
 	assert.Equal(t, []int{domain.PrimerSpanLong}, recorder.spans, "the longer span queues its words")
 }
 
@@ -169,7 +113,7 @@ func TestStudyPrimingStartReportsAnEnqueueFailure(t *testing.T) {
 	recorder.err = errors.New("river unavailable")
 	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, func(services *Services) { services.Study = recorder })
 
-	response := readingTestRequest(t, h, "/study/priming/start", url.Values{
+	response := readingTestRequest(t, h, "/study/checklist/coming-up/start", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "span": {"15000"},
 	}, cookies)
 
@@ -236,7 +180,7 @@ func TestStudyPrimingSessionWaitsForUnreadyCardThenTakesItsMaterial(t *testing.T
 	store.SeedStudyPrimerSignals(fixtures.OwnerID, "de", signals.Source.BookID, signals.Words)
 	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, nil)
 
-	sessionID := startPrimingSessionAs(t, h, cookies, csrf, "6000")
+	sessionID := startComingUpSessionAs(t, h, cookies, csrf, "6000")
 	sessionPath := studyChecklistComingUpSessionPath("de", sessionID)
 	checklist := getAs(t, h, sessionPath, cookies).Body.String()
 	values := screeningFormWords(t, checklist)

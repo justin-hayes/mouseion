@@ -120,8 +120,8 @@ var primerScenarioWords = []domain.StudyItem{
 }
 
 // SeedPrimingScenario gives German twelve ready Primer words in a seeded Primer
-// span, so the Priming browser spec can choose a span and start a session. The
-// Study page links to Priming with the source Book and the default span's count,
+// span, so a fixture can choose a span and start a Coming-up Checklist
+// session. The Checklist shows the source Book and the default span's count,
 // and a session serves the words it holds.
 func (s *Store) SeedPrimingScenario(owner string) error {
 	return s.seedPrimerScenarioWords(owner, primerScenarioWords)

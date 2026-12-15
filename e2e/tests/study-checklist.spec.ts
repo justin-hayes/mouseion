@@ -63,7 +63,7 @@ test.describe('Study Checklist', () => {
     await expect(words.nth(1)).toContainText('Hund');
     await expect(words.nth(2)).toContainText('der Tisch');
     await expect(words.nth(3)).toContainText('das Fenster');
-    await expect(words.first().locator('.study-screening__pos')).toHaveText('Noun');
+    await expect(words.first().locator('.study-checklist__pos')).toHaveText('Noun');
     await expect(page.locator('.study-card__sentence')).toHaveCount(0);
   });
 
@@ -75,7 +75,7 @@ test.describe('Study Checklist', () => {
     const spans = page.locator('#study-checklist-coming-up-spans input[type=radio]');
     await expect(spans).toHaveCount(3);
     await expect(spans.nth(1)).toBeChecked();
-    await expect(page.locator('#study-checklist-coming-up-spans .study-priming__span-words')).toHaveText(['12 words', '12 words', '12 words']);
+    await expect(page.locator('#study-checklist-coming-up-spans .study-checklist-coming-up__span-words')).toHaveText(['12 words', '12 words', '12 words']);
     await page.locator('#study-checklist-coming-up-start').click();
 
     await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up\/session\?session=/);
@@ -83,7 +83,7 @@ test.describe('Study Checklist', () => {
     await expect(words).toHaveCount(12);
     await expect(page.locator('#study-checklist-count')).toHaveText('12 words.');
     await expect(words.first()).toContainText('Garten');
-    await expect(words.first().locator('.study-screening__pos')).toHaveText('Noun');
+    await expect(words.first().locator('.study-checklist__pos')).toHaveText('Noun');
     await expect(page.locator('.study-card__sentence')).toHaveCount(0);
 
     // The first word is Not yet, the second Discarded, and the rest Already

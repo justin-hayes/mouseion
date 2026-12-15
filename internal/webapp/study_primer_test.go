@@ -575,10 +575,10 @@ func TestStudyPrimerAnswerRecordsTheAnswer(t *testing.T) {
 	}
 }
 
-// TestStudyPrimerOldAlreadyKnownWritesNothing holds ADR 0191 §6: Already known
-// is answered on the Coming-up Checklist page; the old card grade and old undo
-// record nothing and return to the canonical session.
-func TestStudyPrimerOldAlreadyKnownWritesNothing(t *testing.T) {
+// TestStudyPrimerOldAlreadyKnownGradeWritesNothing holds ADR 0191 §6: Already
+// known is answered on the Coming-up Checklist page; the old card grade
+// records nothing and returns to the canonical session.
+func TestStudyPrimerOldAlreadyKnownGradeWritesNothing(t *testing.T) {
 	t.Parallel()
 	h := newPrimerTestHandler(nil)
 	store := checklistCardStepStore()
@@ -591,18 +591,6 @@ func TestStudyPrimerOldAlreadyKnownWritesNothing(t *testing.T) {
 	assert.Equal(t, "/de/study/checklist/coming-up/session?session=session-1", response.Header().Get("Location"))
 	assert.Empty(t, store.answeredID, "the old Already-known grade writes nothing")
 	assert.Empty(t, store.revealedID, "the old Already-known grade records no other card action")
-
-	undo := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/already-known/undo", strings.NewReader(url.Values{
-		"language": {"de"}, "card": {"card-1"}, studyPrimerSessionParam: {"session-1"},
-		"csrf_token": {strings.Repeat("x", 32)},
-	}.Encode()))
-	undo.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	undo.AddCookie(primerCSRFCookie())
-	undoResponse := httptest.NewRecorder()
-	h.retiredPrimerAlreadyKnownUndo(undoResponse, undo)
-	require.Equal(t, http.StatusSeeOther, undoResponse.Code)
-	assert.Equal(t, "/de/study/checklist/coming-up/session?session=session-1", undoResponse.Header().Get("Location"))
-	assert.Empty(t, store.answeredID, "the old card-level pre-screen undo writes nothing")
 }
 
 // TestStudyPrimerCardStepLoadsItsOwnGlossOnlyView checks the card step's loader

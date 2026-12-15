@@ -11,66 +11,15 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// studyScreeningPageView is what a Screening page renders: the words the
-// learner could screen, in order, and nothing about any of them beyond the
-// citation headword and its part of speech (ADR 0179 §2).
-type studyScreeningPageView struct {
-	Language, LanguageLabel string
-	Words                   []studyScreeningWordView
-	// Total is how many words are eligible, which may be more than Words holds.
-	Total int
-	// Skipped is how many words the last confirmation left untouched because
-	// they were no longer eligible.
-	Skipped int
-}
-
-// studyScreeningWordView is one word on a Screening page: its citation
+// studyScreeningWordView is one word on a Checklist page: its citation
 // headword, with its article for a German noun the dictionary index gives one
 // for, and its part of speech. DiscardHeadword and DiscardPartOfSpeech name the
 // word on its Discard control, as the card's Discard control is named. Identity
-// is what the page's form posts.
+// is what the Most-common page's form posts.
 type studyScreeningWordView struct {
 	Identity                             domain.StudyItem
 	Headword, PartOfSpeech               string
 	DiscardHeadword, DiscardPartOfSpeech string
-}
-
-// studyScreening serves /{language}/study/screening: the next page of words the
-// learner could screen. It reads no Study material, sentence, Gloss or
-// New-word reason and asks for no preparation (ADR 0179 §2). A language that
-// does not offer Screening goes back to its Study page.
-func (h *Handler) studyScreening(w http.ResponseWriter, r *http.Request) {
-	owner := user(r).ID
-	language, label := activeStudyLanguageForContext(r.Context())
-	status, err := h.studyStatus(r.Context(), h.services.Store.Study, owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !h.studyScreeningOffered(language, status) {
-		redirect(w, r, studyLanguagePath(pageKindStudy, language))
-		return
-	}
-	candidates, err := h.studyScreeningCandidates(r.Context(), owner, language, status)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	view := studyScreeningPageView{Language: language, LanguageLabel: label, Total: len(candidates), Skipped: screeningSkipped(r)}
-	if len(candidates) > domain.ScreeningPageSize {
-		candidates = candidates[:domain.ScreeningPageSize]
-	}
-	for _, candidate := range candidates {
-		view.Words = append(view.Words, h.studyScreeningWordView(r.Context(), language, candidate.StudyItem))
-	}
-	render(w, r, StudyScreeningPage(user(r), h.csrf(w, r), view))
-}
-
-// studyScreeningOffered reports whether the language offers Screening: Study
-// serves it, it is Acquiring, and it has External frequency evidence to order
-// the words by (ADR 0179 §1, §12).
-func (h *Handler) studyScreeningOffered(language string, status domain.StudyStatus) bool {
-	return h.studyChecklistSources(language, status).MostCommon
 }
 
 // studyScreeningCandidates is the language's eligible words in Screening order.
@@ -131,25 +80,6 @@ func (h *Handler) studyScreeningWordView(ctx context.Context, language string, i
 	}
 	view.DiscardHeadword, view.DiscardPartOfSpeech = studyDiscardName(language, item)
 	return view
-}
-
-// confirmStudyScreening records a confirmed Screening page's Already-known
-// answers, then sends the learner on to the next page or the empty state. A
-// word no longer eligible is left untouched and the next page says so.
-func (h *Handler) confirmStudyScreening(w http.ResponseWriter, r *http.Request) {
-	language, _, ok := h.studyForm(w, r)
-	if !ok {
-		return
-	}
-	skipped, ok := h.recordScreeningAnswer(w, r, language)
-	if !ok {
-		return
-	}
-	target := studyLanguagePath(pageKindStudyScreening, language)
-	if skipped > 0 {
-		target = studyBackWith(target, "skipped="+strconv.Itoa(skipped))
-	}
-	redirect(w, r, target)
 }
 
 // recordScreeningAnswer validates a confirmed Screening-style page and records

@@ -34,10 +34,10 @@ templ studyChecklistComingUpSection(csrf, lang, bookTitle string, picker *studyC
 			if !studyChecklistComingUpHasWords(picker) {
 				<p id="study-checklist-coming-up-no-words">No Primer words are coming up in the reading ahead.</p>
 			} else {
-				<form class="study-priming__form" method="post" action="/study/checklist/coming-up/start">
+				<form class="study-checklist-coming-up__form" method="post" action="/study/checklist/coming-up/start">
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ lang }/>
-					<fieldset id="study-checklist-coming-up-spans" class="study-priming__spans">
+					<fieldset id="study-checklist-coming-up-spans" class="study-checklist-coming-up__spans">
 						<legend>How far ahead?</legend>
 						for _, span := range picker.Spans {
 							@studyChecklistComingUpSpanChoice(span)
@@ -53,10 +53,10 @@ templ studyChecklistComingUpSection(csrf, lang, bookTitle string, picker *studyC
 // studyChecklistComingUpSpanChoice is one Coming-up span: its approximate page
 // label, its qualifying-word count and whether it is the preselected default.
 templ studyChecklistComingUpSpanChoice(span studyChecklistSpanView) {
-	<label class="study-priming__span">
-		<input class="study-priming__span-input" type="radio" name="span" value={ fmt.Sprint(span.Span) } checked?={ span.Selected }/>
-		<span class="study-priming__span-pages">About { fmt.Sprint(span.Pages) } pages</span>
-		<span class="study-priming__span-words">{ checklistSpanWordsText(span.Words) }</span>
+	<label class="study-checklist-coming-up__span">
+		<input class="study-checklist-coming-up__span-input" type="radio" name="span" value={ fmt.Sprint(span.Span) } checked?={ span.Selected }/>
+		<span class="study-checklist-coming-up__span-pages">About { fmt.Sprint(span.Pages) } pages</span>
+		<span class="study-checklist-coming-up__span-words">{ checklistSpanWordsText(span.Words) }</span>
 	</label>
 }
 
@@ -265,7 +265,7 @@ func studyChecklistComingUpPreparingText(count int) string {
 // all answered, pre-screened or discarded says it is done and offers a fresh
 // start.
 templ studyChecklistComingUpEnd(view studyPageView) {
-	<section class="study-priming__end" aria-labelledby="study-checklist-coming-up-end-heading">
+	<section class="study-checklist-coming-up__end" aria-labelledby="study-checklist-coming-up-end-heading">
 		if view.PrimerSessionTotal == 0 {
 			<h2 id="study-checklist-coming-up-end-heading">No words are coming up</h2>
 			<p id="study-checklist-coming-up-empty">None of the words in this span qualified for a Coming-up session.</p>

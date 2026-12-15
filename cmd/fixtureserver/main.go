@@ -484,10 +484,10 @@ func seedWaitingStudyMaterialIfRequested(store *fixtures.Store) {
 	}
 }
 
-// seedPrimingIfRequested gives German twelve ready Primer words when the
-// Priming browser spec asks for it (MOUSEION_FIXTURE_STUDY_PRIMING), so the
-// Study page links to Priming and a session serves the words it holds. Every
-// other spec keeps its usual Study state.
+// seedPrimingIfRequested gives German twelve ready Primer words when a fixture
+// asks for it (MOUSEION_FIXTURE_STUDY_PRIMING), so a Coming-up Checklist
+// session serves the words it holds. Every other spec keeps its usual Study
+// state.
 func seedPrimingIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_PRIMING") != "1" {
 		return
@@ -498,9 +498,10 @@ func seedPrimingIfRequested(store *fixtures.Store) {
 }
 
 // seedScreeningIfRequested gives German four words the learner has met, with a
-// stated frequency table, when the Screening browser spec asks for it
-// (MOUSEION_FIXTURE_STUDY_SCREENING), so the page's words and order are the
-// spec's own. Every other spec keeps its usual Study state.
+// stated frequency table, when a fixture asks for it
+// (MOUSEION_FIXTURE_STUDY_SCREENING), so the Most-common Checklist page's
+// words and order are the spec's own. Every other spec keeps its usual Study
+// state.
 func seedScreeningIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_SCREENING") != "1" {
 		return

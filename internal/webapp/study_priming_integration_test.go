@@ -62,12 +62,12 @@ func (s *studyHarness) readyPrimingMaterial(t *testing.T, book domain.Book, lemm
 	return id
 }
 
-// startComingUpChecklistSession posts the span to a start endpoint (the new
-// Checklist route or the old Priming picker wrapper) and returns the session
-// ID on the canonical Checklist session redirect.
-func (s *studyHarness) startComingUpChecklistSession(t *testing.T, path, span string) string {
+// startComingUpChecklistSession posts the span to the Checklist Coming-up start
+// endpoint and returns the session ID on the canonical Checklist session
+// redirect.
+func (s *studyHarness) startComingUpChecklistSession(t *testing.T, span string) string {
 	t.Helper()
-	response := s.post(path, url.Values{"language": {"de"}, "span": {span}})
+	response := s.post("/study/checklist/coming-up/start", url.Values{"language": {"de"}, "span": {span}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	location := response.Header().Get("Location")
 	require.Contains(t, location, "/de/study/checklist/coming-up/session?")
@@ -76,13 +76,6 @@ func (s *studyHarness) startComingUpChecklistSession(t *testing.T, path, span st
 	sessionID := parsed.Query().Get(studyPrimerSessionParam)
 	require.NotEmpty(t, sessionID)
 	return sessionID
-}
-
-// startPrimingSession is the old Priming picker's start, which must run the
-// same flow and redirect to the canonical session (ADR 0191 §2, §8).
-func (s *studyHarness) startPrimingSession(t *testing.T, span string) string {
-	t.Helper()
-	return s.startComingUpChecklistSession(t, "/study/priming/start", span)
 }
 
 // primingSessions counts the Primer sessions recorded for a language: a taken
@@ -142,7 +135,7 @@ func TestStudyChecklistComingUpStartsWithLandingPickerAndConfirmsChecklistPages(
 	require.Regexp(t, `value="6000"[^>]*checked`, picker, "the default span is preselected")
 	require.Equal(t, 3, strings.Count(picker, `>3 words<`), "one qualifying count per span, ready or not")
 
-	sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
+	sessionID := s.startComingUpChecklistSession(t, "6000")
 	var outcome string
 	var span int
 	var answeredAtStart bool
@@ -163,7 +156,7 @@ SELECT outcome, span, offered_at = answered_at
 	require.Equal(t, http.StatusOK, page.Code)
 	checklist := page.Body.String()
 	assert.Contains(t, checklist, `id="study-checklist-words"`)
-	assert.Equal(t, 3, strings.Count(checklist, `class="study-screening__word"`))
+	assert.Equal(t, 3, strings.Count(checklist, `class="study-checklist__word"`))
 	assert.Contains(t, checklist, `id="study-checklist-count">3 words.`)
 	assert.Contains(t, checklist, `action="/study/checklist/coming-up/confirm"`)
 	assert.Contains(t, checklist, `id="study-checklist-confirm"`)
@@ -212,34 +205,13 @@ SELECT outcome, span, offered_at = answered_at
 	// Reading position: the pre-screened and Discarded words drop out, the
 	// Not-yet word without a Got it returns.
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study/checklist/coming-up", s.cookies).Code)
-	freshID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
+	freshID := s.startComingUpChecklistSession(t, "6000")
 	require.NotEqual(t, sessionID, freshID)
 	fresh, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", freshID)
 	require.NoError(t, err)
 	require.Len(t, fresh, 1)
 	assert.Equal(t, cards[0].StudyItem, fresh[0].StudyItem)
 	assert.True(t, fresh[0].CheckedAt.IsZero())
-}
-
-// TestStudyChecklistComingUpOldPickerStartsTheSameFlow holds that a session
-// started from the old Priming picker runs the same Checklist pages and
-// redirects to the canonical session (ADR 0191 §2, §8).
-func TestStudyChecklistComingUpOldPickerStartsTheSameFlow(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
-	s.seedPrimingBook(t)
-
-	oldPicker := getAs(t, s.h, "/de/study/priming", s.cookies)
-	require.Equal(t, http.StatusOK, oldPicker.Code)
-	assert.Contains(t, oldPicker.Body.String(), `action="/study/priming/start"`)
-
-	sessionID := s.startPrimingSession(t, "2500")
-	page := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies)
-	require.Equal(t, http.StatusOK, page.Code)
-	assert.Contains(t, page.Body.String(), `id="study-checklist-words"`, "the old picker lands on Checklist pages")
-	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
-	require.NoError(t, err)
-	require.Len(t, cards, 3)
 }
 
 // TestStudyChecklistComingUpSessionHoldsUnreadyWordsAndServesThemAsPrepared
@@ -256,7 +228,7 @@ func TestStudyChecklistComingUpSessionHoldsUnreadyWordsAndServesThemAsPrepared(t
 	landing := getAs(t, s.h, "/de/study/checklist", s.cookies).Body.String()
 	assert.Equal(t, 3, strings.Count(landing, `>3 words<`), "one count per span includes the unready words")
 
-	sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
+	sessionID := s.startComingUpChecklistSession(t, "6000")
 	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
 	require.NoError(t, err)
 	require.Len(t, cards, 3, "every qualifying word in the span has a card")
@@ -267,7 +239,7 @@ func TestStudyChecklistComingUpSessionHoldsUnreadyWordsAndServesThemAsPrepared(t
 
 	checklist := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies).Body.String()
 	assert.Contains(t, checklist, `id="study-checklist-words"`)
-	assert.Equal(t, 3, strings.Count(checklist, `class="study-screening__word"`), "unready words are on the Checklist pages")
+	assert.Equal(t, 3, strings.Count(checklist, `class="study-checklist__word"`), "unready words are on the Checklist pages")
 	assert.Contains(t, checklist, ">Baum<")
 	assert.Contains(t, checklist, ">Blume<")
 	assert.Contains(t, checklist, ">Stern<")
@@ -327,7 +299,7 @@ func TestStudyChecklistComingUpWaitingCardDropsWhenPreparationFindsNoSentence(t 
 		testutil.CorpusWord{Lemma: "nebel", UPOS: "NOUN", Occurrences: 2, Fragment: true},
 	)
 
-	sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
+	sessionID := s.startComingUpChecklistSession(t, "6000")
 	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
 	require.NoError(t, err)
 	require.Len(t, cards, 2)
@@ -381,7 +353,7 @@ func TestStudyChecklistComingUpWithALongerSpanQueuesEachWordOnce(t *testing.T) {
 		assert.Equal(t, 1, jobs, "the lane queues each word once: %s", material)
 	}
 
-	sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "15000")
+	sessionID := s.startComingUpChecklistSession(t, "15000")
 	assert.Equal(t, lane, s.livePrimerJobsByMaterial(t), "a longer span queues no word twice")
 	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
 	require.NoError(t, err)
@@ -423,7 +395,7 @@ func TestStudyChecklistComingUpKeepsAnswersWhenTheLearnerLeavesAndStartsAfresh(t
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
 	s.seedPrimingBook(t)
 
-	sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
+	sessionID := s.startComingUpChecklistSession(t, "6000")
 	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
 	require.NoError(t, err)
 	require.Len(t, cards, 3)
@@ -459,7 +431,7 @@ func TestStudyChecklistComingUpKeepsAnswersWhenTheLearnerLeavesAndStartsAfresh(t
 
 	// A fresh session is worked out from the Reading position now: the retired
 	// and discarded words drop out, the Again word returns.
-	freshID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "2500")
+	freshID := s.startComingUpChecklistSession(t, "2500")
 	require.NotEqual(t, sessionID, freshID, "a new session is a new ledger row")
 	fresh, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", freshID)
 	require.NoError(t, err)
@@ -492,7 +464,7 @@ func TestStudyChecklistComingUpAlreadyKnownPreScreensAndEntersOnReadText(t *test
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
 	book := s.seedPrimingBook(t)
-	sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
+	sessionID := s.startComingUpChecklistSession(t, "6000")
 	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
 	require.NoError(t, err)
 	require.Len(t, cards, 3)
@@ -552,7 +524,7 @@ func TestStudyChecklistComingUpRecordsTheTurnAndAgainRepeat(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
 	s.seedPrimingBook(t)
-	sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
+	sessionID := s.startComingUpChecklistSession(t, "6000")
 	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
 	require.NoError(t, err)
 	require.Len(t, cards, 3)
@@ -609,7 +581,7 @@ func TestStudyChecklistComingUpCardActionsCannotBypassTheChecklist(t *testing.T)
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
 	s.seedPrimingBook(t)
-	sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
+	sessionID := s.startComingUpChecklistSession(t, "6000")
 	sessionPath := studyChecklistComingUpSessionPath("de", sessionID)
 	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
 	require.NoError(t, err)
@@ -683,8 +655,8 @@ func TestStudyChecklistComingUpLeavesOutALanguageThatCannotOfferIt(t *testing.T)
 		assert.Contains(t, landing.Body.String(), `id="study-checklist-coming-up-start"`)
 
 		oldPicker := getAs(t, s.h, "/de/study/priming", s.cookies)
-		require.Equal(t, http.StatusOK, oldPicker.Code)
-		assert.Contains(t, oldPicker.Body.String(), `id="study-priming-heading"`)
+		require.Equal(t, http.StatusSeeOther, oldPicker.Code)
+		assert.Equal(t, studyChecklistComingUpPath("de"), oldPicker.Header().Get("Location"), "the old Priming address redirects to Coming up")
 
 		s.declineNewWordBatch()
 		studyPage := getAs(t, s.h, "/de/study", s.cookies).Body.String()
@@ -693,7 +665,7 @@ func TestStudyChecklistComingUpLeavesOutALanguageThatCannotOfferIt(t *testing.T)
 		assert.NotContains(t, studyPage, `id="study-priming-link"`)
 		assert.NotContains(t, studyPage, `href="/de/study/priming"`)
 
-		sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
+		sessionID := s.startComingUpChecklistSession(t, "6000")
 		cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
 		require.NoError(t, err)
 		assert.Len(t, cards, 3)
@@ -710,13 +682,15 @@ func TestStudyChecklistComingUpLeavesOutALanguageThatCannotOfferIt(t *testing.T)
 		assert.Equal(t, "/de/study", response.Header().Get("Location"))
 		old := getAs(t, s.h, "/de/study/priming", s.cookies)
 		require.Equal(t, http.StatusSeeOther, old.Code)
-		assert.Equal(t, "/de/study", old.Header().Get("Location"))
+		assert.Equal(t, studyChecklistComingUpPath("de"), old.Header().Get("Location"))
 
-		for _, path := range []string{"/study/checklist/coming-up/start", "/study/priming/start"} {
-			start := s.post(path, url.Values{"language": {"de"}, "span": {"6000"}})
-			require.Equal(t, http.StatusSeeOther, start.Code, path)
-			assert.Equal(t, "/de/study", start.Header().Get("Location"), path)
-		}
+		start := s.post("/study/checklist/coming-up/start", url.Values{"language": {"de"}, "span": {"6000"}})
+		require.Equal(t, http.StatusSeeOther, start.Code)
+		assert.Equal(t, "/de/study", start.Header().Get("Location"))
+		oldStart := s.post("/study/priming/start", url.Values{"language": {"de"}, "span": {"6000"}})
+		require.Equal(t, http.StatusSeeOther, oldStart.Code)
+		assert.Equal(t, studyChecklistComingUpPath("de"), oldStart.Header().Get("Location"),
+			"the old picker start redirects to Coming up and records nothing")
 		assert.Zero(t, s.primingSessions("de"), "a refused start records no session")
 	})
 
@@ -729,16 +703,18 @@ func TestStudyChecklistComingUpLeavesOutALanguageThatCannotOfferIt(t *testing.T)
 			require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "la", status, s.clock.Now()))
 			response := getAs(t, s.h, "/la/study/priming", s.cookies)
 			require.Equal(t, http.StatusSeeOther, response.Code)
-			assert.Equal(t, "/la/study", response.Header().Get("Location"), status)
+			assert.Equal(t, studyChecklistComingUpPath("la"), response.Header().Get("Location"), status)
 			page := getAs(t, s.h, "/la/study/checklist/coming-up", s.cookies)
 			require.Equal(t, http.StatusSeeOther, page.Code)
 			assert.Equal(t, "/la/study", page.Header().Get("Location"), status)
 
-			for _, path := range []string{"/study/checklist/coming-up/start", "/study/priming/start"} {
-				start := s.post(path, url.Values{"language": {"la"}, "span": {"6000"}})
-				require.Equal(t, http.StatusSeeOther, start.Code, path)
-				assert.Equal(t, "/la/study", start.Header().Get("Location"), status)
-			}
+			start := s.post("/study/checklist/coming-up/start", url.Values{"language": {"la"}, "span": {"6000"}})
+			require.Equal(t, http.StatusSeeOther, start.Code)
+			assert.Equal(t, "/la/study", start.Header().Get("Location"), status)
+			oldStart := s.post("/study/priming/start", url.Values{"language": {"la"}, "span": {"6000"}})
+			require.Equal(t, http.StatusSeeOther, oldStart.Code)
+			assert.Equal(t, studyChecklistComingUpPath("la"), oldStart.Header().Get("Location"),
+				"the old picker start redirects to Coming up and records nothing")
 		}
 		assert.Zero(t, s.primingSessions("la"), "a refused start records no session")
 	})
@@ -747,12 +723,6 @@ func TestStudyChecklistComingUpLeavesOutALanguageThatCannotOfferIt(t *testing.T)
 		t.Parallel()
 		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
 		s.seedBook("unstarted", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
-
-		response := getAs(t, s.h, "/de/study/priming", s.cookies)
-		require.Equal(t, http.StatusOK, response.Code)
-		page := response.Body.String()
-		assert.Contains(t, page, "Nothing to prime")
-		assert.NotContains(t, page, `action="/study/priming/start"`)
 
 		comingUp := getAs(t, s.h, "/de/study/checklist/coming-up", s.cookies)
 		require.Equal(t, http.StatusOK, comingUp.Code)
@@ -765,9 +735,7 @@ func TestStudyChecklistComingUpLeavesOutALanguageThatCannotOfferIt(t *testing.T)
 		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
 		s.seedPrimingBook(t)
 
-		for _, path := range []string{"/study/checklist/coming-up/start", "/study/priming/start"} {
-			response := s.post(path, url.Values{"language": {"de"}, "span": {"5000"}})
-			require.Equal(t, http.StatusBadRequest, response.Code, path)
-		}
+		response := s.post("/study/checklist/coming-up/start", url.Values{"language": {"de"}, "span": {"5000"}})
+		require.Equal(t, http.StatusBadRequest, response.Code)
 	})
 }

@@ -80,7 +80,7 @@ func screeningScenarioFrequencyTable() domain.StudyFrequencyTable {
 }
 
 // SeedScreeningScenario gives German words the learner has met in Read text,
-// with a small frequency table so the browser spec sees a stated order: Haus,
+// with a small frequency table so a fixture sees a stated order: Haus,
 // Hund, Tisch and Fenster first, then enough further words to fill a page and
 // leave a next one. It changes nothing outside its own fixture server.
 func (s *Store) SeedScreeningScenario(owner string) {

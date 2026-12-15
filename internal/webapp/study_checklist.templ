@@ -64,7 +64,7 @@ templ StudyChecklistPage(user domain.User, csrf string, view studyChecklistPageV
 				<a class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) }>Back to Checklist</a>
 			}
 		} else {
-			<section class="study-screening" aria-labelledby="study-checklist-heading">
+			<section class="study-checklist" aria-labelledby="study-checklist-heading">
 				<h2 id="study-checklist-heading">{ view.Heading }</h2>
 				if view.Note != "" {
 					<p id="study-checklist-note">{ view.Note }</p>
@@ -87,7 +87,7 @@ templ studyChecklistConfirmForm(csrf string, view studyChecklistPageView) {
 		if view.Session != "" {
 			<input type="hidden" name="session" value={ view.Session }/>
 		}
-		<ol id="study-checklist-words" class="study-screening__words">
+		<ol id="study-checklist-words" class="study-checklist__words">
 			for _, word := range view.Words {
 				@studyChecklistWordRow(view.Language, word)
 			}
@@ -99,7 +99,7 @@ templ studyChecklistConfirmForm(csrf string, view studyChecklistPageView) {
 // studyChecklistWordRow is one word on a Checklist page: its opaque form key,
 // citation headword, part of speech, Not yet toggle and Discard control.
 templ studyChecklistWordRow(language string, word studyChecklistWordView) {
-	<li class="study-screening__word">
+	<li class="study-checklist__word">
 		<input type="hidden" name="word" value={ word.Key }/>
 		@studyChecklistAnswerToggle(language, word)
 		@studyChecklistDiscardControl(language, word)
@@ -111,13 +111,13 @@ templ studyChecklistWordRow(language string, word studyChecklistWordView) {
 // label, so tapping the word toggles it and the keyboard reaches it at a 44px
 // target. An unchecked box posts nothing, which Confirm reads as Already known.
 templ studyChecklistAnswerToggle(language string, word studyChecklistWordView) {
-	<label class="study-screening__answer">
-		<input class="study-screening__answer-input" type="checkbox" name="not_yet" value={ word.Key }/>
-		<span class="study-screening__headword" lang={ language }>{ word.Headword }</span>
+	<label class="study-checklist__answer">
+		<input class="study-checklist__answer-input" type="checkbox" name="not_yet" value={ word.Key }/>
+		<span class="study-checklist__headword" lang={ language }>{ word.Headword }</span>
 		if word.PartOfSpeech != "" {
-			<span class="study-screening__pos">{ word.PartOfSpeech }</span>
+			<span class="study-checklist__pos">{ word.PartOfSpeech }</span>
 		}
-		<span class="study-screening__not-yet">Not yet</span>
+		<span class="study-checklist__not-yet">Not yet</span>
 	</label>
 }
 
@@ -128,8 +128,8 @@ templ studyChecklistAnswerToggle(language string, word studyChecklistWordView) {
 // and ends "everywhere", as the card's Discard control does. A confirmed page
 // has no Undo; Restore is the remedy.
 templ studyChecklistDiscardControl(language string, word studyChecklistWordView) {
-	<label class="study-screening__discard">
-		<input class="study-screening__discard-input" type="checkbox" name="discard" value={ word.Key }/>
+	<label class="study-checklist__discard">
+		<input class="study-checklist__discard-input" type="checkbox" name="discard" value={ word.Key }/>
 		<span>Discard<span class="sr-only">{ " " + word.DiscardHeadword + " (" + word.DiscardPartOfSpeech + ") everywhere" }</span></span>
 	</label>
 }

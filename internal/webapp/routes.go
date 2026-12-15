@@ -66,9 +66,6 @@ func (h *Handler) registerStudyRoutes() {
 	h.perLanguage(pageKindStudyChecklistMostCommon, h.studyChecklistMostCommon)
 	h.perLanguage(pageKindStudyChecklistComingUp, h.studyChecklistComingUp)
 	h.perLanguage(pageKindStudyChecklistComingUpSession, h.studyChecklistComingUpSession)
-	h.perLanguage(pageKindStudyScreening, h.studyScreening)
-	h.perLanguage(pageKindStudyPriming, h.studyPriming)
-	h.perLanguage(pageKindStudyPrimingSession, h.studyPrimingSession)
 	h.mux.Handle("POST /study/checklist/coming-up/start", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.startStudyChecklistComingUp(h.services.Store.Study, w, r)
 	})))
@@ -82,9 +79,7 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/checklist/coming-up/cards/discards", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.discardStudyChecklistComingUpCard(h.services.Store.Study, w, r)
 	})))
-	h.mux.Handle("POST /study/priming/start", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.startStudyChecklistComingUp(h.services.Store.Study, w, r)
-	})))
+	h.mux.Handle("POST /study/priming/start", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
 	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.setStudyStatus(h.services.Store.Study, w, r)
 	})))
@@ -100,16 +95,10 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.declineStudyBatch(h.services.Store.Study, w, r)
 	})))
-	h.mux.Handle("POST /study/primer/grades", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.answerStudyChecklistComingUpCard(h.services.Store.Study, w, r)
-	})))
-	h.mux.Handle("POST /study/primer/reveals", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.revealStudyChecklistComingUpCard(h.services.Store.Study, w, r)
-	})))
-	h.mux.Handle("POST /study/primer/already-known/undo", h.user(http.HandlerFunc(h.retiredPrimerAlreadyKnownUndo)))
-	h.mux.Handle("POST /study/primer/discards", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.discardStudyChecklistComingUpCard(h.services.Store.Study, w, r)
-	})))
+	h.mux.Handle("POST /study/primer/grades", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
+	h.mux.Handle("POST /study/primer/reveals", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
+	h.mux.Handle("POST /study/primer/already-known/undo", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
+	h.mux.Handle("POST /study/primer/discards", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
 	h.mux.Handle("POST /study/grades", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.gradeStudyCard(h.services.Store.Study, w, r)
 	})))
@@ -117,7 +106,7 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/already-known", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.alreadyKnownStudyCard(h.services.Store.Study, w, r)
 	})))
-	h.mux.Handle("POST /study/screening", h.user(http.HandlerFunc(h.confirmStudyScreening)))
+	h.mux.Handle("POST /study/screening", h.user(http.HandlerFunc(h.retiredStudyScreeningRedirect)))
 	h.mux.Handle("POST /study/checklist/most-common/confirm", h.user(http.HandlerFunc(h.confirmStudyChecklistMostCommon)))
 	h.mux.Handle("POST /study/reports", h.user(http.HandlerFunc(h.reportStudyCard)))
 	h.mux.Handle("POST /study/reports/{id}/dismiss", h.user(http.HandlerFunc(h.dismissStudyReport)))
@@ -182,8 +171,8 @@ func (h *Handler) registerActivityRoutes() {
 // registerLanguageRoutes serves the study-language switch and the retired
 // per-language addresses.
 func (h *Handler) registerLanguageRoutes() {
-	for path, successor := range legacyLanguagePages {
-		h.legacyLanguage(path, successor)
+	for path, retired := range legacyLanguagePages {
+		h.legacyLanguage(path, retired)
 	}
 	h.mux.Handle("GET /study-language", h.user(http.HandlerFunc(h.studyLanguageSwitch)))
 }

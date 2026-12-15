@@ -141,8 +141,8 @@ func studyChecklistComingUpSessionPath(language, sessionID string) string {
 // every qualifying word in rank order whether or not its material is ready. A
 // ready word records its material and an unready word records none. A longer
 // span queues preparation for its unready words once; a session with no
-// qualifying word is still recorded. It is the one start flow the old Priming
-// picker posts to as well (ADR 0190 §3, §8, §10; ADR 0191 §2, §6).
+// qualifying word is still recorded. The retired old Priming start address
+// redirects here without recording anything (ADR 0191 §2, §6, §7).
 func (h *Handler) startStudyChecklistComingUp(store studyPrimingStartStore, w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
 	if !ok {
@@ -621,17 +621,4 @@ func (h *Handler) guardStudyChecklistComingUpCard(store primerStore, w http.Resp
 		return "", false
 	}
 	return back, true
-}
-
-// retiredPrimerAlreadyKnownUndo is the old card-level Already-known undo route:
-// from #4087 on the answer is given on the Coming-up Checklist page, so it
-// records nothing and returns the learner to the canonical session (ADR 0191
-// §6, §8).
-func (h *Handler) retiredPrimerAlreadyKnownUndo(w http.ResponseWriter, r *http.Request) {
-	language, _, ok := h.studyForm(w, r)
-	if !ok {
-		return
-	}
-	sessionID := strings.TrimSpace(r.FormValue(studyPrimerSessionParam))
-	redirect(w, r, h.studyPrimerSessionFallback(language, sessionID))
 }
