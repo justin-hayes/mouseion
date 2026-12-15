@@ -87,7 +87,7 @@ func studyChecklistSourceRefusalPath(language string, sources domain.StudyCheckl
 // picker. Each span's count uses the one shared qualification rule: every
 // ranked Primer word in the span, ready or not, except one already tried
 // without a passing sentence against the current source.
-func (h *Handler) loadStudyChecklistComingUp(ctx context.Context, store studyPrimingStore, owner, language string) (string, int, studyChecklistComingUpPicker, error) {
+func (h *Handler) loadStudyChecklistComingUp(ctx context.Context, store studyChecklistComingUpStore, owner, language string) (string, int, studyChecklistComingUpPicker, error) {
 	picker := studyChecklistComingUpPicker{}
 	progress, err := store.ListStudyProgress(ctx, owner, language)
 	if err != nil {
@@ -141,9 +141,9 @@ func studyChecklistComingUpSessionPath(language, sessionID string) string {
 // every qualifying word in rank order whether or not its material is ready. A
 // ready word records its material and an unready word records none. A longer
 // span queues preparation for its unready words once; a session with no
-// qualifying word is still recorded. It is the one start flow the old Priming
-// picker posts to as well (ADR 0190 §3, §8, §10; ADR 0191 §2, §6).
-func (h *Handler) startStudyChecklistComingUp(store studyPrimingStartStore, w http.ResponseWriter, r *http.Request) {
+// qualifying word is still recorded. The retired old Priming start address
+// redirects here without recording anything (ADR 0191 §2, §6, §7).
+func (h *Handler) startStudyChecklistComingUp(store studyChecklistComingUpStartStore, w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
 	if !ok {
 		return
@@ -191,7 +191,7 @@ func (h *Handler) startStudyChecklistComingUp(store studyPrimingStartStore, w ht
 // studyChecklistComingUpEligible reads the session's currently eligible Primer
 // words for its span, using the one Primer qualification rule. A language with
 // no current source Book has none.
-func (h *Handler) studyChecklistComingUpEligible(ctx context.Context, store studyPrimingStore, owner, language string, span int) (map[domain.StudyItem]bool, domain.StudyPrimerSignals, []domain.StudyMaterial, error) {
+func (h *Handler) studyChecklistComingUpEligible(ctx context.Context, store studyChecklistComingUpStore, owner, language string, span int) (map[domain.StudyItem]bool, domain.StudyPrimerSignals, []domain.StudyMaterial, error) {
 	progress, err := store.ListStudyProgress(ctx, owner, language)
 	if err != nil {
 		return nil, domain.StudyPrimerSignals{}, nil, err
@@ -621,17 +621,4 @@ func (h *Handler) guardStudyChecklistComingUpCard(store primerStore, w http.Resp
 		return "", false
 	}
 	return back, true
-}
-
-// retiredPrimerAlreadyKnownUndo is the old card-level Already-known undo route:
-// from #4087 on the answer is given on the Coming-up Checklist page, so it
-// records nothing and returns the learner to the canonical session (ADR 0191
-// §6, §8).
-func (h *Handler) retiredPrimerAlreadyKnownUndo(w http.ResponseWriter, r *http.Request) {
-	language, _, ok := h.studyForm(w, r)
-	if !ok {
-		return
-	}
-	sessionID := strings.TrimSpace(r.FormValue(studyPrimerSessionParam))
-	redirect(w, r, h.studyPrimerSessionFallback(language, sessionID))
 }

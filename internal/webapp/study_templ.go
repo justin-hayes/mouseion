@@ -1165,7 +1165,7 @@ func studyRevealForm(view studyPageView, focusTarget string) templ.Component {
 func studyRevealAction(view studyPageView, focusTarget string) string {
 	action := studyLanguagePath(pageKindStudy, view.Language)
 	if view.PrimerSessionID != "" {
-		action = studyLanguagePath(pageKindStudyPrimingSession, view.Language)
+		action = studyChecklistComingUpSessionPath(view.Language, view.PrimerSessionID)
 	} else if view.KeepGoing {
 		action = studyLanguagePath(pageKindStudyKeepGoing, view.Language)
 	}

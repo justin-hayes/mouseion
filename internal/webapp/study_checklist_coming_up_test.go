@@ -207,32 +207,41 @@ func TestStudyChecklistComingUpPageReadFailures(t *testing.T) {
 	}
 }
 
-// TestStudyChecklistComingUpStartAndOldPickerStartRedirectToCanonicalSession
-// holds session start from both the new and old pickers: a taken session with
-// its span, one card per qualifying word in rank order, and a redirect to the
-// canonical Checklist session (ADR 0191 §2, §8).
-func TestStudyChecklistComingUpStartAndOldPickerStartRedirectToCanonicalSession(t *testing.T) {
+// TestStudyChecklistComingUpStartRedirectsToCanonicalSession holds session
+// start: a taken session with its span, one card per qualifying word in rank
+// order, and a redirect to the canonical Checklist session (ADR 0191 §2, §8).
+// The retired old Priming start address answers with a redirect to the picker
+// and records nothing.
+func TestStudyChecklistComingUpStartRedirectsToCanonicalSession(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := checklistFixtureSession(t, nil)
-	for _, path := range []string{"/study/checklist/coming-up/start", "/study/priming/start"} {
-		response := readingTestRequest(t, h, path, url.Values{
-			"csrf_token": {csrf}, "language": {"de"}, "span": {"2500"},
-		}, cookies)
-		require.Equal(t, http.StatusSeeOther, response.Code, path)
-		location := response.Header().Get("Location")
-		assert.Contains(t, location, "/de/study/checklist/coming-up/session?session=", path)
-		parsed, err := url.Parse(location)
-		require.NoError(t, err)
-		sessionID := parsed.Query().Get(studyPrimerSessionParam)
-		require.NotEmpty(t, sessionID)
-		batch, err := store.StudyPrimerSession(t.Context(), fixtures.OwnerID, "de", sessionID)
-		require.NoError(t, err)
-		assert.Equal(t, domain.PrimerSpanShort, batch.Span)
-		cards, err := store.StudyPrimerSessionCards(t.Context(), fixtures.OwnerID, "de", sessionID)
-		require.NoError(t, err)
-		require.Len(t, cards, 12)
-		assert.Equal(t, domain.WordItem("de", "garten", "NOUN", ""), cards[0].StudyItem, "cards are in rank order")
-	}
+	response := readingTestRequest(t, h, "/study/checklist/coming-up/start", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "span": {"2500"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	location := response.Header().Get("Location")
+	assert.Contains(t, location, "/de/study/checklist/coming-up/session?session=")
+	parsed, err := url.Parse(location)
+	require.NoError(t, err)
+	sessionID := parsed.Query().Get(studyPrimerSessionParam)
+	require.NotEmpty(t, sessionID)
+	batch, err := store.StudyPrimerSession(t.Context(), fixtures.OwnerID, "de", sessionID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.PrimerSpanShort, batch.Span)
+	cards, err := store.StudyPrimerSessionCards(t.Context(), fixtures.OwnerID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 12)
+	assert.Equal(t, domain.WordItem("de", "garten", "NOUN", ""), cards[0].StudyItem, "cards are in rank order")
+
+	old := readingTestRequest(t, h, "/study/priming/start", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "span": {"2500"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, old.Code)
+	assert.Equal(t, "/de/study/checklist/coming-up", old.Header().Get("Location"),
+		"the old Priming start address redirects to Coming up")
+	sessions, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, sessions)
 
 	invalid := readingTestRequest(t, h, "/study/checklist/coming-up/start", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "span": {"5000"},
@@ -255,7 +264,7 @@ func TestStudyChecklistComingUpSessionConfirmsChecklistPagesThenServesCards(t *t
 	require.Equal(t, http.StatusOK, page.Code)
 	checklist := page.Body.String()
 	assert.Contains(t, checklist, `id="study-checklist-words"`)
-	assert.Equal(t, 12, strings.Count(checklist, `class="study-screening__word"`))
+	assert.Equal(t, 12, strings.Count(checklist, `class="study-checklist__word"`))
 	assert.Contains(t, checklist, `>Garten<`)
 	assert.Contains(t, checklist, `>Noun<`)
 	assert.Contains(t, checklist, `id="study-checklist-count">12 words.`)
@@ -772,9 +781,8 @@ func (f *checklistDiscardsFailure) ListStudyDiscards(ctx context.Context, owner,
 
 // TestStudyChecklistComingUpCardActionsCannotBypassChecklistPages holds the
 // card-action guard: before the Checklist page is confirmed, a card action
-// writes nothing and returns to the canonical session. After it, the old and
-// new routes share the same guarded logic; the old Already-known grade and undo
-// record nothing (ADR 0191 §3, §6).
+// writes nothing and returns to the canonical session. After it, the old
+// Already-known grade and old card undo record nothing (ADR 0191 §3, §6).
 func TestStudyChecklistComingUpCardActionsCannotBypassChecklistPages(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := checklistFixtureSession(t, nil)
@@ -789,7 +797,7 @@ func TestStudyChecklistComingUpCardActionsCannotBypassChecklistPages(t *testing.
 			"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[0].ID}, "grade": {"got-it"},
 		}, cookies)
 		require.Equal(t, http.StatusSeeOther, response.Code, endpoint)
-		assert.Equal(t, sessionPath, response.Header().Get("Location"))
+		assert.Equal(t, sessionPath, response.Header().Get("Location"), endpoint)
 	}
 	stored, err := store.StudyPrimerSessionCards(t.Context(), fixtures.OwnerID, "de", sessionID)
 	require.NoError(t, err)

@@ -82,7 +82,7 @@ The handoff's shared blocks, as built:
 | Credentials dialog | Show a new login once, with Copy buttons | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
 | Study overview card | One language's review and New-word figures with its Study status switch | Acquiring, Maintaining or Paused; done and empty states | Study overview |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books | Per-language pages: Reading, Today, Study reports, Corpus |
-| Primer card | Show one word from the learner's upcoming reading in a Priming session, without a sentence (ADR 0178, ADR 0190) | Front or answer; session in progress | Priming |
+| Primer card | Show one word from the learner's upcoming reading in a Coming-up Checklist session, without a sentence (ADR 0178, ADR 0190, ADR 0191) | Front or answer; session in progress | Coming up, the Checklist |
 
 ## Corpus page
 
@@ -241,46 +241,16 @@ of a Coming-up Checklist session; Today no longer offers or serves Primer cards
   learner may leave at any page or card. See the Coming-up rows in
   [`screen-inventory.md`](screen-inventory.md).
 
-## Screening page
-
-A Screening page ([ADR 0179](../adr/0179-screening-answers-already-known-many-words-at-a-time.md))
-is the Study surface apart from Today where a learner answers Already known for
-many words at a time. It uses the ordinary page shell, not the focus layout: it
-is a list to read, not a card flow.
-
-- **Words.** One ordered list of up to 40 words, most common in the language
-  first. Each row is one 44px line with the citation headword in Literata (a
-  German noun with its article where the dictionary gives one) and its part of
-  speech, and nothing else: no Gloss, sentence, translation or New-word reason.
-  The word is the tap target.
-- **Answers.** Every word starts **Already known**. Its row holds a **Not yet**
-  checkbox inside the word's label and a quiet **Discard** checkbox named
-  "Discard <word> (<part of speech>) everywhere"; both are ordinary form
-  controls submitted together with **Confirm**, which records the page in one
-  write. A word may name both answers, and Discard wins. A confirmed page has no
-  Undo; Restore is the remedy. A confirmation that left a stale word untouched
-  says how many.
-- **Order and count.** The list says "N words waiting to be screened." above its
-  words, or "Showing 40 of N words waiting to be screened." when it is full.
-  This old page remains at its address as compatibility until #4091 redirects
-  it; the Study page, Done page and Study overview row no longer link here and
-  show the one Checklist entry instead.
-- **Empty state.** The shared `EmptyState` pattern with a check icon: "No words
-  left to screen", telling the learner to read more, and a **Back to Study**
-  action.
-- **Works without JavaScript.** The page is a plain GET with no script behind
-  it; the toggles and Confirm are ordinary form controls.
-
 ## Checklist landing and Checklist page
 
 Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
-The Study page and Done page show one **Checklist** link in place of the old
-Screening and Priming links, with each offered source's figures: Coming up's
-default-span count and source Book ("N coming up in *Book*") and Most common's
-words to check and checked count ("N common words to check · M words checked").
-The link is absent when no source is offered, and a failed figure read is
-logged and omitted, never shown as a zero. The old Screening page and Priming
-picker stay at their old addresses until #4091 redirects them.
+The Study page and Done page show one **Checklist** link, with each offered
+source's figures: Coming up's default-span count and source Book ("N coming up
+in *Book*") and Most common's words to check and checked count ("N common words
+to check · M words checked"). The link is absent when no source is offered, and
+a failed figure read is logged and omitted, never shown as a zero. The retired
+page and form addresses redirect to the Checklist's matching source and record
+nothing.
 
 The **Checklist landing page** (`/{language}/study/checklist`) uses the ordinary
 page shell and lists the sources the language offers. The **Most common**
@@ -293,24 +263,25 @@ qualifying Primer-word count per span, and a Start button while any span holds a
 word; without a source Book or with no words it says so and offers no Start. A
 language with no source offered goes back to Study.
 
-The **Checklist page** reuses the Screening page's ordinary page shell, list
-layout and `.study-screening__*` tap-target classes, with `study-checklist-*`
-element IDs for its own controls. It shows up to 40 words, each row one 44px
-line with the citation headword (with its article where the dictionary gives
-one), its part of speech, a **Not yet** checkbox inside the word's label and a
-quiet **Discard** checkbox named "Discard <word> (<part of speech>) everywhere".
+The **Checklist page** uses the ordinary page shell, the list layout and
+`.study-checklist__*` tap-target classes, with `study-checklist-*` element IDs
+for its controls. It shows up to 40 words, each row one 44px line with the
+citation headword (with its article where the dictionary gives one), its part
+of speech, a **Not yet** checkbox inside the word's label and a quiet
+**Discard** checkbox named "Discard <word> (<part of speech>) everywhere".
 Every word starts Already known and each page has one **Confirm** form; a page
 with no words uses the shared empty state ("No words left to check") and a
 confirmation that left a stale word untouched says how many. It works without
-JavaScript. The old Screening page and its styles stay live until #4091 retires
-them.
+JavaScript.
 
 A **Coming-up Checklist session** (`/{language}/study/checklist/coming-up/session`)
 first shows the shared Checklist page over the session's unchecked cards (card
 IDs as form keys, up to 40 at a time), then once every eligible unchecked card
 is confirmed shows the card-step focus layout with "N of M" progress over its
 checked Not-yet cards, the Primer card and the shared Discard Undo. A card
-action never bypasses the Checklist pages.
+action never bypasses the Checklist pages; the retired Priming and Screening
+page and form addresses redirect to the Checklist's matching source and record
+nothing.
 
 ## Keep going
 

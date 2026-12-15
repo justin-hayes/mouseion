@@ -160,9 +160,8 @@ session, the New-word offer and the Study status lines. **Keep going**
 same card served one item at a time, in the focus layout with its own Keep going
 header and ending view. **Reported words** lists words held by Wrong-word
 reports. **Checklist** (`/{language}/study/checklist`) is the Study surface
-apart from Today that merges Screening and Priming; its landing page lists the
-sources the language offers. **Most common**
-(`/{language}/study/checklist/most-common`, confirm
+apart from Today; its landing page lists the sources the language offers.
+**Most common** (`/{language}/study/checklist/most-common`, confirm
 `POST /study/checklist/most-common/confirm`) checks the most common words met in
 Read text a page at a time. **Coming up**
 (`/{language}/study/checklist/coming-up`, started by
@@ -170,16 +169,12 @@ Read text a page at a time. **Coming up**
 on Checklist pages, confirmed at `POST /study/checklist/coming-up/confirm`, then
 serves their Primer cards at
 `/{language}/study/checklist/coming-up/session?session=…` (card actions under
-`POST /study/checklist/coming-up/cards/…`). **Screening**
-(`/{language}/study/screening`) is the old surface apart from Today where a
-learner answers Already known for many words at a time, most common first; it
-keeps working at its old address until its redirect arrives. **Priming**
-(`/{language}/study/priming`) is the old picker; starting it runs the Coming-up
-flow and its session address goes to the Coming-up picker, until its redirect
-arrives. The language's Study page and its Done page each link once to the
-Checklist with each offered source's figures, and the language's card on the
-Study overview links to the Checklist in place of Priming whenever a source is
-offered; no link appears when none is offered.
+`POST /study/checklist/coming-up/cards/…`). The language's Study page and its
+Done page each link once to the Checklist with each offered source's figures,
+and the language's card on the Study overview links to the Checklist whenever a
+source is offered; no link appears when none is offered. The retired Priming and
+Screening page and form addresses redirect to the Checklist's matching source
+and record nothing.
 **Study evidence** (`/{language}/study/evidence`) shows Lookups
 per 100 Encounters by the word's Study state when the learner met it.
 
@@ -265,9 +260,6 @@ Study (/study)
         Checklist Most common (/{language}/study/checklist/most-common)
         Checklist Coming up (/{language}/study/checklist/coming-up)
             Coming-up session (/{language}/study/checklist/coming-up/session?session=…)
-    Screening (/{language}/study/screening)
-    Priming (/{language}/study/priming)
-        Primer session (/{language}/study/priming/session?session=… redirects to the Coming-up picker)
     Reported words (/{language}/study/reports)
         remediation (/study/reports/{id}/remediation)
     Study evidence (/{language}/study/evidence)
@@ -331,8 +323,9 @@ targets never move back. `/` redirects to `/reading`.
 | `/settings` | `/reading` |
 | `/` | `/reading` (`301`) |
 
-Retired pages without a redirect (the Journey, Known vocabulary, deck
-preparation and Custom deck routes) return 404.
+The retired Priming and Screening page and form addresses redirect to the
+Checklist's matching source. Retired pages without a redirect (the Journey,
+Known vocabulary, deck preparation and Custom deck routes) return 404.
 
 ### Outside the web session
 

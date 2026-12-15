@@ -230,7 +230,7 @@ func TestStudyChecklistMostCommonPageWorksWithoutJavaScript(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Code)
 	page := response.Body.String()
 	assert.Contains(t, page, `id="study-checklist-words"`)
-	assert.Equal(t, 3, strings.Count(page, `class="study-screening__word"`))
+	assert.Equal(t, 3, strings.Count(page, `class="study-checklist__word"`))
 	assert.Contains(t, page, `action="/study/checklist/most-common/confirm"`, "Confirm is one plain form")
 	assert.Contains(t, page, `id="study-checklist-confirm"`)
 	assert.Contains(t, page, `>Confirm<`)
@@ -674,7 +674,7 @@ func TestStudyChecklistMostCommonDiscardLeavesTheWordOutAndRestoreBringsItBack(t
 
 	again := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String()
 	assert.Contains(t, again, "Wiese", "a restored word is eligible again")
-	assert.Equal(t, 1, strings.Count(again, `class="study-screening__word"`))
+	assert.Equal(t, 1, strings.Count(again, `class="study-checklist__word"`))
 }
 
 // TestStudyChecklistMostCommonDiscardWinsOverNotYet holds a word answered both

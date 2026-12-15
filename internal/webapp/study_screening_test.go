@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"regexp"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
@@ -177,132 +175,11 @@ func (screeningWriteFailure) RecordStudyScreeningPage(context.Context, string, s
 	return nil, errors.New("screening unavailable")
 }
 
-// TestStudyScreeningPageStillWorksOnItsOldAddress is the small compatibility
-// cover for the old Screening page and confirm form until #4091 retires them.
-// Substantive coverage lives on the Checklist routes.
-func TestStudyScreeningPageStillWorksOnItsOldAddress(t *testing.T) {
-	t.Parallel()
-	h, cookies, csrf, store, _ := screeningConfirmSession(t)
-
-	page := getAs(t, h, "/de/study/screening", cookies)
-	require.Equal(t, http.StatusOK, page.Code)
-	body := page.Body.String()
-	assert.Contains(t, body, `id="study-screening-words"`)
-	assert.Contains(t, body, `id="study-screening-count">3 words waiting to be screened.`)
-	values := screeningFormWords(t, body)
-	require.Len(t, values, 3)
-
-	response := readingTestRequest(t, h, "/study/screening", url.Values{
-		"csrf_token": {csrf}, "language": {"de"}, "word": values[:2],
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/screening", response.Header().Get("Location"))
-
-	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	require.Len(t, progress, 2)
-}
-
-func TestStudyScreeningPageFailsWhenItsReadFails(t *testing.T) {
-	t.Parallel()
-	base := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
-	seedScreeningOccurrences(base)
-	h, cookies, _, _ := fixtureSessionWithStore(t, base, func(services *Services) {
-		services.Store.Study = screeningReadFailure{StudyStore: services.Store.Study}
-	})
-
-	response := getAs(t, h, "/de/study/screening", cookies)
-	assert.Equal(t, http.StatusInternalServerError, response.Code)
-
-	page := getAs(t, h, "/de/study", cookies)
-	require.Equal(t, http.StatusOK, page.Code, "a failed Screening read leaves Today standing")
-	assert.NotContains(t, page.Body.String(), `id="study-screening-link"`)
-	assert.NotContains(t, page.Body.String(), `id="study-checklist-link-most-common"`,
-		"a failed Screening read leaves no false Most-common figure")
-}
-
-func TestStudyScreeningConfirmFailsWhenTheWriteFails(t *testing.T) {
-	t.Parallel()
-	store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
-	seedScreeningOccurrences(store)
-	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, func(services *Services) {
-		services.Dictionary = fixtures.Dictionary{}
-		services.Store.Study = screeningWriteFailure{StudyStore: services.Store.Study}
-	})
-	values := screeningFormWords(t, getAs(t, h, "/de/study/screening", cookies).Body.String())
-
-	response := readingTestRequest(t, h, "/study/screening", url.Values{
-		"csrf_token": {csrf}, "language": {"de"}, "word": values,
-	}, cookies)
-	assert.Equal(t, http.StatusInternalServerError, response.Code)
-}
-
-func TestStudyScreeningGoesBackToStudyWhenTheLanguageOffersNone(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct {
-		status      domain.StudyStatus
-		frequencies map[string]float64
-	}{
-		"Maintaining":       {status: domain.StudyStatusMaintaining, frequencies: map[string]float64{"haus": 4.0}},
-		"Paused":            {status: domain.StudyStatusPaused, frequencies: map[string]float64{"haus": 4.0}},
-		"no frequency data": {status: domain.StudyStatusAcquiring, frequencies: nil},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(tc.frequencies))
-			seedScreeningOccurrences(store)
-			require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", tc.status, time.Now()))
-			h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
-
-			response := getAs(t, h, "/de/study/screening", cookies)
-
-			require.Equal(t, http.StatusSeeOther, response.Code)
-			assert.Equal(t, "/de/study", response.Header().Get("Location"))
-		})
-	}
-}
-
-func TestStudyScreeningGoesBackToStudyWhenStudyDoesNotServeTheLanguage(t *testing.T) {
-	t.Parallel()
-	store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0}))
-	seedScreeningOccurrences(store)
-	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
-		services.StudyAvailable = func(string) bool { return false }
-	})
-
-	response := getAs(t, h, "/de/study/screening", cookies)
-
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
-}
-
-func TestStudyScreeningPageIsTheEmptyStateWithoutEligibleWords(t *testing.T) {
-	t.Parallel()
-	// The table has data but none of the words the learner has met: both are
-	// below the floor, so the page has nothing to screen.
-	h, cookies := screeningFixtureSession(t, map[string]float64{"tisch": 5.0})
-
-	response := getAs(t, h, "/de/study/screening", cookies)
-
-	require.Equal(t, http.StatusOK, response.Code)
-	page := response.Body.String()
-	assert.Contains(t, page, "No words left to screen")
-	assert.NotContains(t, page, `id="study-screening-words"`)
-	studyPage := getAs(t, h, "/de/study", cookies).Body.String()
-	assert.NotContains(t, studyPage, `id="study-screening-link"`)
-	assert.Contains(t, studyPage, `id="study-checklist-link-most-common">0 common words to check`,
-		"the offered source shows its zero figure")
-}
-
-func TestStudyScreeningPageCountsAWordWithoutAPartOfSpeech(t *testing.T) {
+// TestStudyScreeningWordViewCountsAWordWithoutAPartOfSpeech holds a word with
+// no part of speech shows no capitalised noun form.
+func TestStudyScreeningWordViewCountsAWordWithoutAPartOfSpeech(t *testing.T) {
 	t.Parallel()
 	primer := newPrimerTestHandler(nil)
-
-	assert.Equal(t, "1 word waiting to be screened.", screeningWordsText(1, 1))
-	assert.Equal(t, "2 words waiting to be screened.", screeningWordsText(2, 2))
-	assert.Equal(t, "Showing 40 of 41 words waiting to be screened.", screeningWordsText(40, 41))
-	assert.Equal(t, "1 word was no longer available to screen and was left untouched.", screeningSkippedText(1))
-	assert.Equal(t, "2 words were no longer available to screen and were left untouched.", screeningSkippedText(2))
 
 	word := primer.studyScreeningWordView(t.Context(), "de", domain.WordItem("de", "haus", "", ""))
 	assert.Equal(t, "haus", word.Headword, "a word with no part of speech has no capitalised noun form")

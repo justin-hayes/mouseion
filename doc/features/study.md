@@ -56,8 +56,8 @@ taken or declined. **The Checklist** is the Study surface apart from Today;
 its **Most common** and **Coming up** sources are both live (below). The
 language's Study page, its Done page and its Study overview row each link once
 to the Checklist with each offered source's figures. The old Priming and
-Screening surfaces keep working at their old addresses until their redirects
-arrive.
+Screening page and form addresses redirect to the Checklist with the matching
+source and record nothing.
 
 The work was built in two milestones. Milestone 1 is Today: reviews and
 New-word batches. Milestone 2, Fluency, followed during the pilot's first
@@ -92,7 +92,7 @@ prepared" half of Today's line stays on Today. Every served row, Paused
 included, also links to that
 language's [Study evidence](#study-evidence) page. A served row whose language
 offers at least one Checklist source also links to the **Checklist**, named
-"Checklist for <Language>", in place of the old Priming link; a Paused
+"Checklist for <Language>"; a Paused
 language, Latin and Ancient Greek, and a language with no source offered have
 no Checklist link.
 Each served row shows the language's Study status and a control to change it
@@ -360,21 +360,19 @@ it.
 
 ### Checklist
 
-Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md),
-which merges Priming and Screening into one Study surface, the **Checklist**,
-apart from Today. It has no daily cap and is never part of Today's finish line or
-Keep going. It is offered when at least one of its sources is offered:
-**Most common** and **Coming up**. The old Screening page and Priming picker
-keep working at their old addresses until their tickets redirect them to the
-Checklist; no Study, Done or overview row links to them.
+Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
+The **Checklist** is the Study surface apart from Today. It has no daily cap
+and is never part of Today's finish line or Keep going. It is offered when at
+least one of its sources is offered: **Most common** and **Coming up**. The
+old page and form addresses redirect to the Checklist with the matching source
+and record nothing; no Study, Done or overview row links to a retired page.
 
-- **Entry points.** The language's Study page shows one Checklist link in place
-  of the old Screening and Priming links, with each offered source's figures:
-  Coming up's default-span word count and source Book ("N coming up in
-  *Book*"), and Most common's words waiting and checked ("N common words to
-  check · M words checked"). A zero count is shown as zero. The Done page shows
-  the same one link, never a second, and the Study overview row links to the
-  Checklist in place of Priming whenever the language offers a source. No link
+- **Entry points.** The language's Study page shows one Checklist link, with
+  each offered source's figures: Coming up's default-span word count and source
+  Book ("N coming up in *Book*"), and Most common's words waiting and checked
+  ("N common words to check · M words checked"). A zero count is shown as zero.
+  The Done page shows the same one link, never a second, and the Study overview
+  row links to the Checklist whenever the language offers a source. No link
   appears when no source is offered (Paused, Latin and Ancient Greek). A figure
   whose read fails is omitted and logged, never shown as a false zero; when
   every offered figure is unavailable the link is left out.
@@ -407,8 +405,8 @@ Checklist; no Study, Done or overview row links to them.
   confirmed page has no Undo; Restore from the Corpus page is the remedy. Leaving
   before Confirm records nothing. After Confirm the next page is shown, or the
   empty state says "No words left to check".
-- **What a confirmation records.** Most common writes exactly what Screening
-  writes: an Already-known word becomes Mature at once, counts in coverage, and
+- **What a confirmation records.** Most common writes the existing stored
+  result: an Already-known word becomes Mature at once, counts in coverage, and
   records an Already-known event with source `screening`; its first review comes
   on a later Study day, at most 40 screened first reviews a day, shared with
   Coming-up claims, with real Study material prepared from Read text shortly
@@ -423,6 +421,8 @@ Checklist; no Study, Done or overview row links to them.
   `/study/checklist/most-common/confirm` for Most common. Confirming or opening
   a source when the language no longer offers it records nothing and goes to the
   Checklist landing when another source is still offered, otherwise to Study.
+  The retired Priming and Screening page addresses and form endpoints redirect
+  to the Checklist's matching source and record nothing.
 
 #### Coming up
 
@@ -494,8 +494,8 @@ coverage.
   on the card: the Checklist page already asked. A word not retired by its card
   can return on a later session's Checklist page.
 - **Already known pre-screens the word.** The word becomes a **Pre-screened
-  word**: it claims nothing yet, and leaves the Checklist's Coming-up source
-  and Screening. When the learner first meets it in Read text, in any Book of
+  word**: it claims nothing yet, and leaves the Checklist's Coming-up source.
+  When the learner first meets it in Read text, in any Book of
   the language, it enters study as Already known with source `priming`, its
   first review spread with Most common's and sharing their 40-a-day limit, and
   confirmed from that text. If the learner first meets it by looking it up, the
@@ -504,44 +504,15 @@ coverage.
   page leaves pre-screened words out of both the primed and not-primed rows.
 - **Leaving early.** The learner may leave at any card. Answers given are kept,
   and the next session starts afresh from the Reading position then; a session
-  is never resumed. A session started from the old Priming picker runs the same
-  flow; the old Primer-session address goes to the Coming-up picker.
+  is never resumed.
 - **Across sessions.** Got it at a word's first showing retires it from primer
   cards. A word first answered Again, or left unanswered in a session, may be
-  offered again in a later session. Priming a word ends when the learner first
-  meets it in Read text, it enters study, it is Discarded, or it stops
-  qualifying. A primed word that is then met is introduced through the usual
+  offered again in a later session. A word stops being a Primer word when the
+  learner first meets it in Read text, it enters study, it is Discarded, or it
+  stops qualifying. A word that is then met is introduced through the usual
   new-word order, with no extra boost.
 - **Preparation.** Material is prepared ahead for every word in the default
   span. Opening a longer span queues preparation for the rest of its words.
-
-### Screening
-
-Implemented in [#3682](https://github.com/justin-hayes/mouseion/issues/3682),
-decided by [ADR 0179](../adr/0179-screening-answers-already-known-many-words-at-a-time.md).
-
-A learner who already reads a language well can bring Study up to date on
-**Screening**, without waiting for New-word batches to reach the words they
-know.
-
-- An Acquiring language with External frequency evidence offers it. The old
-  Screening page remains at its old address until #4091 redirects it to the
-  Checklist's Most common source; the Study page now links once to the
-  Checklist. It is apart from Today: not part of the finish line, no New-word
-  batch, no daily cap.
-- A **Screening page** shows up to 40 words not yet in study, most common in
-  the language first, each as its headword (with its article) and part of
-  speech only. Only words met in Read text appear, above the Study frequency
-  floor, and never Idioms.
-- Every word starts as **Already known**. The learner taps a word to make it
-  **Not yet**, or Discards it, then confirms the page, which records it all at
-  once.
-- An Already known word is Mature at once and counts in coverage at once. Its
-  first review comes on a later Study day, at most 40 screened first reviews a
-  day, with real Study material prepared from Read text shortly before it is
-  due. Again on that review lapses it like any word.
-- A Not yet word claims nothing: it never returns to Screening and is
-  introduced in the ordinary way later.
 
 ### Where new words come from
 

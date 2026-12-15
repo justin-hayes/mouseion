@@ -459,7 +459,7 @@ func TestStudyChecklistMostCommonPageShowsTheWordsWaitingInFrequencyOrder(t *tes
 	// stays as written. Both show their part of speech.
 	assert.Contains(t, page, `>das Haus<`)
 	assert.Contains(t, page, `>Hund<`)
-	assert.Regexp(t, `study-screening__headword" lang="de">das Haus</span>\s*<span class="study-screening__pos">Noun</span>`, page)
+	assert.Regexp(t, `study-checklist__headword" lang="de">das Haus</span>\s*<span class="study-checklist__pos">Noun</span>`, page)
 	assert.Less(t, strings.Index(page, "das Haus"), strings.Index(page, "Hund"),
 		"the most common word leads")
 
@@ -477,11 +477,11 @@ func TestStudyChecklistMostCommonPageRendersTheNotYetAndDiscardControls(t *testi
 	require.Equal(t, http.StatusOK, response.Code)
 	page := response.Body.String()
 	assert.Contains(t, page, `id="study-checklist-hint"`, "the page says Already known is the default")
-	assert.Equal(t, 2, strings.Count(page, `class="study-screening__answer-input" type="checkbox" name="not_yet"`),
+	assert.Equal(t, 2, strings.Count(page, `class="study-checklist__answer-input" type="checkbox" name="not_yet"`),
 		"every word has its own answer control")
 	assert.NotRegexp(t, `name="not_yet" value="[^"]*" checked`, page, "every word starts Already known")
 	assert.Equal(t, 2, strings.Count(page, `>Not yet<`), "each control names the answer it gives")
-	assert.Equal(t, 2, strings.Count(page, `class="study-screening__discard-input" type="checkbox" name="discard"`),
+	assert.Equal(t, 2, strings.Count(page, `class="study-checklist__discard-input" type="checkbox" name="discard"`),
 		"every word offers its own Discard answer")
 	assert.NotRegexp(t, `name="discard" value="[^"]*" checked`, page, "no word starts Discarded")
 	assert.ElementsMatch(t, screeningFormWords(t, page), screeningFormDiscards(t, page),
@@ -524,7 +524,7 @@ func TestStudyChecklistMostCommonPageShowsAtMostOnePage(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, response.Code)
 	page := response.Body.String()
-	assert.Equal(t, domain.ScreeningPageSize, strings.Count(page, `class="study-screening__word"`))
+	assert.Equal(t, domain.ScreeningPageSize, strings.Count(page, `class="study-checklist__word"`))
 	assert.Contains(t, page, `id="study-checklist-count">Showing 40 of 41 words.`)
 }
 
