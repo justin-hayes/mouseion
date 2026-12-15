@@ -14,7 +14,9 @@ import (
 )
 
 // preScreenWithMaterials marks the given Primer cards' words Already known, so
-// they are Pre-screened words (ADR 0190 §5).
+// they are Pre-screened words (ADR 0190 §5, ADR 0191 §4). The card-level
+// pre-screen write is gone (#4088): these read-path fixtures set the card rows
+// as a confirmed Coming-up Checklist page records them.
 func preScreenWithMaterials(t *testing.T, ctx context.Context, store *PostgresStore, owner string, now time.Time, items []domain.StudyBatchItem) {
 	t.Helper()
 	session, err := store.StartStudyPrimerSession(ctx, owner, "de", domain.PrimerSpanDefault, now, items)
@@ -23,7 +25,11 @@ func preScreenWithMaterials(t *testing.T, ctx context.Context, store *PostgresSt
 	require.NoError(t, err)
 	require.Len(t, cards, len(items))
 	for _, card := range cards {
-		require.NoError(t, store.PreScreenStudyPrimerCard(ctx, owner, "de", card.ID, now))
+		_, err := store.Pool().Exec(ctx, `
+UPDATE study_primer_card
+   SET checked_at = $1, first_answer = 'already-known', first_answered_at = $1, updated_at = $1
+ WHERE owner_id = $2 AND id = $3`, now.UTC(), owner, card.ID)
+		require.NoError(t, err)
 	}
 }
 

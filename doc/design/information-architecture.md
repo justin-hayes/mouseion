@@ -152,18 +152,29 @@ separate analysis result page.
 The **Study overview** (`/study`) lists each study language as a card in Study
 priority order, with its reviews due, New-word batches left, Study status
 (Acquiring, Maintaining, Paused), Continue, Reported words, Discarded words
-(that language's Discarded section on its Corpus page), and Move up/down.
+(that language's Discarded section on its Corpus page), Checklist (while the
+language offers a source), and Move up/down.
 **Today** (`/{language}/study`) holds the Study
 session, the New-word offer and the Study status lines. **Keep going**
 (`/{language}/study/keep-going`) is the optional stream after Today is Done: the
 same card served one item at a time, in the focus layout with its own Keep going
 header and ending view. **Reported words** lists words held by Wrong-word
-reports. **Screening** (`/{language}/study/screening`) is the surface apart from
-Today where a learner answers Already known for many words at a time, most
-common first. **Priming** (`/{language}/study/priming`) is the surface apart
-from Today where a learner primes the reading ahead in a Primer session; a
-session's cards are served at `/{language}/study/priming/session?session=…`.
-It is entered from the language's Study page or its card on the Study overview.
+reports. **Checklist** (`/{language}/study/checklist`) is the Study surface
+apart from Today; its landing page lists the sources the language offers.
+**Most common** (`/{language}/study/checklist/most-common`, confirm
+`POST /study/checklist/most-common/confirm`) checks the most common words met in
+Read text a page at a time. **Coming up**
+(`/{language}/study/checklist/coming-up`, started by
+`POST /study/checklist/coming-up/start`) checks the reading ahead's Primer words
+on Checklist pages, confirmed at `POST /study/checklist/coming-up/confirm`, then
+serves their Primer cards at
+`/{language}/study/checklist/coming-up/session?session=…` (card actions under
+`POST /study/checklist/coming-up/cards/…`). The language's Study page and its
+Done page each link once to the Checklist with each offered source's figures,
+and the language's card on the Study overview links to the Checklist whenever a
+source is offered; no link appears when none is offered. The retired Priming and
+Screening page and form addresses redirect to the Checklist's matching source
+and record nothing.
 **Study evidence** (`/{language}/study/evidence`) shows Lookups
 per 100 Encounters by the word's Study state when the learner met it.
 
@@ -245,9 +256,10 @@ Reading (/reading; /{language}/reading redirects)
 
 Study (/study)
     Today and the Study session (/{language}/study)
-    Screening (/{language}/study/screening)
-    Priming (/{language}/study/priming)
-        Primer session (/{language}/study/priming/session?session=…)
+    Checklist (/{language}/study/checklist)
+        Checklist Most common (/{language}/study/checklist/most-common)
+        Checklist Coming up (/{language}/study/checklist/coming-up)
+            Coming-up session (/{language}/study/checklist/coming-up/session?session=…)
     Reported words (/{language}/study/reports)
         remediation (/study/reports/{id}/remediation)
     Study evidence (/{language}/study/evidence)
@@ -275,8 +287,9 @@ picker submits to `/study-language`, which redirects to the chosen page.
 
 ### Per-language addresses
 
-Today, Study reports, Study evidence and the Corpus pages live under a
-language prefix (`/de/study`, `/de/study/evidence`, `/de/corpus`). Their
+Today, the Checklist pages, Study reports, Study evidence and the Corpus pages
+live under a language prefix (`/de/study`, `/de/study/checklist`,
+`/de/study/evidence`, `/de/corpus`). Their
 unprefixed forms redirect to the prefixed form in the query's valid
 `?language=`, else the Last study language. Reading is one page at `/reading`;
 its former per-language addresses are compatibility redirects whose prefix
@@ -310,8 +323,9 @@ targets never move back. `/` redirects to `/reading`.
 | `/settings` | `/reading` |
 | `/` | `/reading` (`301`) |
 
-Retired pages without a redirect (the Journey, Known vocabulary, deck
-preparation and Custom deck routes) return 404.
+The retired Priming and Screening page and form addresses redirect to the
+Checklist's matching source. Retired pages without a redirect (the Journey,
+Known vocabulary, deck preparation and Custom deck routes) return 404.
 
 ### Outside the web session
 

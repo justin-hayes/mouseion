@@ -475,33 +475,34 @@ cannot quietly delete the last end-to-end test of a feature.
   by name with the reviews still due in it, links a served language into its
   Today, and marks a language with nothing due as Done. Opening it prepares
   nothing and records no report or batch offer.
-- **Screening the words met in Read text** — an Acquiring language with
-  frequency data links to its Screening page while words wait; the page shows
-  up to 40 words in frequency order (the order is proved at the domain and
-  page-render seams), each only as its citation headword and part
+- **Checking the words met in Read text** — an Acquiring language with
+  frequency data links to its Checklist while Most common words wait; the
+  Checklist page shows up to 40 words in frequency order (the order is proved at
+  the domain and page-render seams), each only as its citation headword and part
   of speech, with words in study and Discarded words left out; Maintaining,
-  Paused and a language without frequency data offer no Screening and no link,
-  and a learner with nothing met sees the empty state.
-- **Confirming a Screening page** — confirming answers every still-eligible
-  word Already known in one transaction, so each is Mature at once and the
-  Book's Mature coverage rises immediately, with its first review due on the
-  next Study day; the batch ledger, the new-word allowance and Today's finish
-  line are unchanged, and a word that became ineligible after the page was
-  shown is left untouched while the rest confirms.
+  Paused and a language without frequency data offer no Most common, and a
+  learner with nothing met sees the empty state.
+- **Confirming a Most-common Checklist page** — confirming answers every
+  still-eligible word Already known in one transaction, so each is Mature at
+  once and the Book's Mature coverage rises immediately, with its first review
+  due on the next Study day; the batch ledger, the new-word allowance and
+  Today's finish line are unchanged, and a word that became ineligible after the
+  page was shown is left untouched while the rest confirms.
 - **A screened word's first review** — when it comes due, its first Study
   material is prepared from a sentence in Read text and serves the review
   without a Corrected mark; Got it keeps it Mature and Again is an ordinary
   lapse, and a word with no passing sentence follows the withdrawn-word path
   until new evidence returns it.
-- **Answering a Screening word Not yet** — tapping a word turns it from Already
-  known to Not yet and back without JavaScript; confirming the Not yet answer
-  writes no Study progress and changes no coverage, the word never returns to
-  Screening, and a New-word batch later introduces it with its ordinary Gloss.
-- **Discarding a word on a Screening page** — ticking a word's Discard and
+- **Answering a Most-common word Not yet** — tapping a word turns it from
+  Already known to Not yet and back without JavaScript; confirming the Not yet
+  answer writes no Study progress and changes no coverage, the word never
+  returns to Most common, and a New-word batch later introduces it with its
+  ordinary Gloss.
+- **Discarding a word on a Checklist page** — ticking a word's Discard and
   confirming applies the existing discard by vocabulary identity in the same
-  transaction: the word claims no knowledge, leaves Screening and Study and the
-  Book's analyzable-token total, and appears in the Corpus page's Discarded
-  list, where Restore makes it eligible for Screening again.
+  transaction: the word claims no knowledge, leaves the Checklist and Study and
+  the Book's analyzable-token total, and appears in the Corpus page's Discarded
+  list, where Restore makes it eligible for Most common again.
 - **A Paused language still serves its reviews** — a Paused language's Today
   still opens and serves its due reviews, while the Study tab's due chip leaves
   the language out.
@@ -572,10 +573,10 @@ cannot quietly delete the last end-to-end test of a feature.
   prepared from an unread upcoming sentence; once a Read span covers that
   sentence, the word is introduced as a new word with the same material and no
   second provider call.
-- **Priming beside Today** — Today no longer offers or waits for Primer
-  batches; a Done Today links quietly to Priming, and a Primer session serves
-  every ready word in the span the learner chose, with no Study progress
-  written.
+- **The Checklist's Coming up source** — Today no longer offers or waits for
+  Primer batches; the Checklist's Coming up source checks every qualifying
+  Primer word in the chosen span on Checklist pages, then serves its Not-yet
+  words as Primer cards in its card step with no Study progress written.
 
 ### Test coverage
 

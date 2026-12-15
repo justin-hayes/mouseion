@@ -72,7 +72,7 @@ type ListStudyProductionChoicesParams struct {
 }
 
 // Study Production choices (ADR 0192 §3, §4, §5; spec #4092). See migration
-// 000155. A choice is keyed by the word's vocabulary identity and the latest
+// 000157. A choice is keyed by the word's vocabulary identity and the latest
 // choice for a word wins; it changes no Study progress or Production progress.
 // A learner's Production choices in one study language, ordered
 // deterministically by identity.

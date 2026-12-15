@@ -108,6 +108,14 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	return bookID
 }
 
+// SeedPrimerSource gives the language a Primer span holding the given words,
+// as a fixture's seeded source Book does.
+func (h *contractHarness) SeedPrimerSource(_ *testing.T, owner, language string, words map[domain.StudyItem]domain.StudyPrimerSignal) string {
+	bookID := "contract-primer-book-" + language
+	h.store.SeedStudyPrimerSignals(owner, language, bookID, words)
+	return bookID
+}
+
 // contractSignals are the analysis signals of a seeded acquired Book: analysed,
 // or with its content only when the seed leaves it unanalysed.
 func contractSignals(seed storecontract.BookSeed) domain.AnalysisSignals {
@@ -348,20 +356,8 @@ func (h *contractHarness) AnswerStudyPrimerCard(owner, language, cardID string, 
 	return h.store.AnswerStudyPrimerCard(context.Background(), owner, language, cardID, answer, now)
 }
 
-func (h *contractHarness) PreScreenStudyPrimerCard(owner, language, cardID string, now time.Time) error {
-	return h.store.PreScreenStudyPrimerCard(context.Background(), owner, language, cardID, now)
-}
-
 func (h *contractHarness) RevealStudyPrimerCard(owner, language, cardID string, now time.Time) error {
 	return h.store.RevealStudyPrimerCard(context.Background(), owner, language, cardID, now)
-}
-
-func (h *contractHarness) ClearStudyPrimerCardFirstAnswer(owner, language, cardID string, now time.Time) error {
-	return h.store.ClearStudyPrimerCardFirstAnswer(context.Background(), owner, language, cardID, now)
-}
-
-func (h *contractHarness) StudyPrimerCardUndoable(owner, language, cardID string) (domain.StudyPrimerCard, bool, error) {
-	return h.store.StudyPrimerCardUndoable(context.Background(), owner, language, cardID)
 }
 
 func (h *contractHarness) StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
@@ -374,6 +370,14 @@ func (h *contractHarness) StudyPrimerSession(owner, language, batchID string) (d
 
 func (h *contractHarness) StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
 	return h.store.StudyPrimerSessionCards(context.Background(), owner, language, batchID)
+}
+
+func (h *contractHarness) TakeStudyPrimerCardMaterial(owner, language, cardID string, now time.Time) (domain.StudyPrimerCard, error) {
+	return h.store.TakeStudyPrimerCardMaterial(context.Background(), owner, language, cardID, now)
+}
+
+func (h *contractHarness) RecordStudyPrimerChecklistPage(owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
+	return h.store.RecordStudyPrimerChecklistPage(context.Background(), owner, language, sessionID, answer)
 }
 
 func (h *contractHarness) IntroduceStudyWord(owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {

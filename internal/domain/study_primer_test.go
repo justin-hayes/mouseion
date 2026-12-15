@@ -354,13 +354,15 @@ func TestStudyPrimerSessionReportsASpanSession(t *testing.T) {
 	assert.False(t, StudyPrimerBatch{Outcome: StudyPrimerBatchDeclined, Span: PrimerSpanDefault}.Session())
 }
 
-// A session holds every ready ranked word, in rank order and with no cap, and
-// leaves a word whose material is not ready for a later session (ADR 0190 §3).
-func TestStudyPrimerSessionItemsHoldsEveryReadyWord(t *testing.T) {
+// A session holds every qualifying ranked word, in rank order and with no cap,
+// ready or not (ADR 0191 §2, §6): a ready word records its material and an
+// unready word records none.
+func TestStudyPrimerSessionItemsHoldsEveryQualifyingWord(t *testing.T) {
 	t.Parallel()
 	many := make([]StudyPrimerWord, 0, 30)
 	for i := range 30 {
-		many = append(many, StudyPrimerWord{StudyItem: WordItem("de", "wort", "NOUN", strconv.Itoa(i)), Ready: true})
+		item := WordItem("de", "wort", "NOUN", strconv.Itoa(i))
+		many = append(many, StudyPrimerWord{StudyItem: item, Ready: i != 2})
 	}
 	material := make([]StudyMaterial, 0, len(many))
 	for i, word := range many {
@@ -371,11 +373,56 @@ func TestStudyPrimerSessionItemsHoldsEveryReadyWord(t *testing.T) {
 		material = append(material, StudyMaterial{ID: "material-" + strconv.Itoa(i), StudyItem: word.StudyItem, State: state})
 	}
 	items := StudyPrimerSessionItems(many, material)
-	require.Len(t, items, len(many)-1, "every ready word, with no size cap")
-	assert.Equal(t, many[0].StudyItem, items[0].StudyItem)
-	assert.Equal(t, many[1].StudyItem, items[1].StudyItem)
-	assert.Equal(t, many[3].StudyItem, items[2].StudyItem, "the unready word is left out in rank order")
+	require.Len(t, items, len(many), "every qualifying word, with no size cap")
+	for i, item := range items {
+		assert.Equal(t, many[i].StudyItem, item.StudyItem, "rank order is kept")
+	}
 	assert.Equal(t, "material-0", items[0].MaterialID)
+	assert.Empty(t, items[2].MaterialID, "an unready word records no material")
+	assert.Equal(t, "material-3", items[3].MaterialID)
 
 	assert.Empty(t, StudyPrimerSessionItems(nil, nil))
+}
+
+// TestStudyPrimerSessionSelectionKeepsUnreadyWordsAndDropsStopped ones holds
+// the session's qualification: the picker's rule drops a word already tried
+// against this source without a passing upcoming sentence and an unpreparable
+// word never qualifies, while a pending word with material still being
+// prepared remains in the session without material (ADR 0191 §2, §6).
+func TestStudyPrimerSessionSelectionKeepsUnreadyWordsAndDropsStoppedOnes(t *testing.T) {
+	t.Parallel()
+	source := StudyPrimerSource{BookID: "book-1", StartOffset: 10}
+	ready := WordItem("de", "bereit", "NOUN", "")
+	pending := WordItem("de", "wartend", "NOUN", "")
+	unpreparable := WordItem("de", "kaputt", "NOUN", "")
+	stopped := WordItem("de", "aufgegeben", "NOUN", "")
+	facts := StudyPrimerFacts{
+		Signals: StudyPrimerSignals{Source: source, Words: map[StudyItem]StudyPrimerSignal{
+			ready:        {Count: 4, First: 0},
+			pending:      {Count: 3, First: 1},
+			unpreparable: {Count: 2, First: 2},
+			stopped:      {Count: 2, First: 3},
+		}},
+		States: map[StudyItem]StudyMaterialState{
+			ready:        StudyMaterialReady,
+			pending:      StudyMaterialPending,
+			unpreparable: StudyMaterialUnpreparable,
+			stopped:      StudyMaterialPending,
+		},
+	}
+	material := []StudyMaterial{
+		{ID: "material-ready", StudyItem: ready, State: StudyMaterialReady},
+		{ID: "material-pending", StudyItem: pending, State: StudyMaterialPending},
+		{ID: "material-unpreparable", StudyItem: unpreparable, State: StudyMaterialUnpreparable},
+		{ID: "material-stopped", StudyItem: stopped, State: StudyMaterialPending, ReadingEvidenceFingerprint: StudyPrimerSourceFingerprint(source)},
+	}
+
+	words := StudyPrimerQualifyingWords(StudyPrimerWords(facts), material, source)
+	items := StudyPrimerSessionItems(words, material)
+
+	require.Len(t, items, 2, "ready and pending qualify; unpreparable and tried-without-sentence do not")
+	assert.Equal(t, ready, items[0].StudyItem)
+	assert.Equal(t, "material-ready", items[0].MaterialID)
+	assert.Equal(t, pending, items[1].StudyItem)
+	assert.Empty(t, items[1].MaterialID, "a pending word's card records no material yet")
 }

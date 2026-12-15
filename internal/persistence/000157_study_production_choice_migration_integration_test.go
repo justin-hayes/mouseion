@@ -12,7 +12,7 @@ import (
 
 // studyProductionChoiceMigration adds a learner's Production choice per word
 // (ADR 0192 §5, ticket #4097).
-const studyProductionChoiceMigration uint = 155
+const studyProductionChoiceMigration uint = 157
 
 func TestStudyProductionChoiceMigrationCreatesTheTableAndItsGuards(t *testing.T) {
 	t.Parallel()

@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// screeningWords are the words the Screening harness seeds: five German nouns
+// screeningWords are the words the Most-common harness seeds: five German nouns
 // whose stated frequencies order them, with one in study and one discarded.
 func screeningWords() []testutil.CorpusWord {
 	return []testutil.CorpusWord{
@@ -69,64 +69,104 @@ SELECT $1, 'de', $2, 'NOUN', id, $3, 'seeded', 'review', $4, 5, 5, 1, 1, $3 FROM
 	require.NoError(s.t, err)
 }
 
-// TestStudyScreeningShowsTheWordsMetInReadText holds the page and its Study
-// link: the words met in Read text wait, a word in study and a Discarded word
-// stay out, and the link counts what waits (ADR 0179 §3-4). The page's
-// frequency order is a domain rule, proved there and in the page render test.
-func TestStudyScreeningShowsTheWordsMetInReadText(t *testing.T) {
+// TestStudyChecklistLandingShowsMostCommonWaitingAndComingUpPicker holds the
+// landing page: it lists Most common with its waiting figure, starts it with a
+// link, and shows the Coming-up source with the source Book and span picker
+// inline (ADR 0191 §1-§2).
+func TestStudyChecklistLandingShowsMostCommonWaitingAndComingUpPicker(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedScreeningWords()
 
-	response := getAs(t, s.h, "/de/study/screening", s.cookies)
+	response := getAs(t, s.h, "/de/study/checklist", s.cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	page := response.Body.String()
-
-	for _, shown := range []string{"Haus", "Buch", "Wiese"} {
-		assert.Contains(t, page, shown)
-	}
-	assert.NotContains(t, page, "Tisch", "a Discarded word stays out")
-	assert.NotContains(t, page, "Baum", "a word in study stays out")
-	assert.Contains(t, page, `id="study-screening-count">3 words waiting to be screened.`)
-
-	studyPage := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, studyPage, `href="/de/study/screening"`)
-	assert.Contains(t, studyPage, `id="study-screening-waiting">3 words waiting`)
+	assert.Contains(t, page, `id="study-checklist-most-common-waiting">3 words waiting`)
+	assert.Contains(t, page, `id="study-checklist-most-common-checked">0 words checked`)
+	assert.Contains(t, page, `id="study-checklist-most-common-start"`)
+	assert.Contains(t, page, `href="/de/study/checklist/most-common"`)
+	assert.Contains(t, page, `id="study-checklist-coming-up-heading">Coming up`)
+	assert.Contains(t, page, `id="study-checklist-coming-up-empty"`, "a language with no source Book says so")
 }
 
-// TestStudyScreeningIsOfferedOnlyForAcquiringLanguagesWithFrequencyData holds
-// that Maintaining, Paused and Latin offer no Screening and link to none
-// (ADR 0179 §1, §12).
-func TestStudyScreeningIsOfferedOnlyForAcquiringLanguagesWithFrequencyData(t *testing.T) {
+// TestStudyChecklistLandingSaysNoWordsAndOffersNoStart holds an offered source
+// with no words waiting: the landing page says so and offers no start, and the
+// direct page shows the Checklist empty state (ADR 0191 §2).
+func TestStudyChecklistLandingSaysNoWordsAndOffersNoStart(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("haus")}))
+	s.seedBook("reading", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
+
+	response := getAs(t, s.h, "/de/study/checklist", s.cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	assert.Contains(t, page, `id="study-checklist-most-common-empty">No common words are waiting to check.`)
+	assert.Contains(t, page, `id="study-checklist-most-common-checked">0 words checked`)
+	assert.NotContains(t, page, `id="study-checklist-most-common-start"`)
+	assert.NotContains(t, page, `href="/de/study/checklist/most-common"`)
+
+	direct := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
+	require.Equal(t, http.StatusOK, direct.Code)
+	assert.Contains(t, direct.Body.String(), "No words left to check")
+	assert.NotContains(t, direct.Body.String(), `id="study-checklist-words"`)
+}
+
+// TestStudyChecklistSourcesFollowStatusPolicyAndFrequency holds availability by
+// Study status, card policy and External frequency evidence: Most common needs
+// Acquiring with frequency evidence, Coming up needs the modern-language route
+// in Acquiring or Maintaining, and a language with no source (Paused, Latin,
+// Ancient Greek) sends both Checklist pages back to Study (ADR 0191 §1-§2).
+func TestStudyChecklistSourcesFollowStatusPolicyAndFrequency(t *testing.T) {
 	t.Parallel()
 	capabilities := staticCapabilities{value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{
 		{Language: "de", DisplayName: "German", SupportedFeatures: []string{analyzer.FeatureDepparse}, Ready: true},
 		{Language: "la", DisplayName: "Latin", Ready: true},
+		{Language: "grc", DisplayName: "Ancient Greek", Ready: true},
 	}}}
 	for name, tc := range map[string]struct {
-		language string
-		status   domain.StudyStatus
-		seed     func(*studyHarness)
+		language           string
+		status             domain.StudyStatus
+		seed               func(*studyHarness)
+		landingOffered     bool
+		mostCommonLocation string
 	}{
-		"German Maintaining": {
+		"German Maintaining offers only Coming up": {
 			language: "de", status: domain.StudyStatusMaintaining,
 			seed: func(s *studyHarness) {
 				s.useFrequencies(screeningFrequenciesForScreening())
 				s.seedBook("reading", screeningWords()...)
 			},
+			landingOffered: true, mostCommonLocation: "/de/study/checklist",
 		},
-		"German Paused": {
+		"German Paused offers no source": {
 			language: "de", status: domain.StudyStatusPaused,
 			seed: func(s *studyHarness) {
 				s.useFrequencies(screeningFrequenciesForScreening())
 				s.seedBook("reading", screeningWords()...)
 			},
+			mostCommonLocation: "/de/study",
 		},
-		"Latin has no frequency data": {
+		"Dutch Acquiring with no frequency data offers only Coming up": {
+			language: "nl", status: domain.StudyStatusAcquiring,
+			seed: func(s *studyHarness) {
+				s.seedBookIn("nl", "dutch", testutil.CorpusWord{Lemma: "huis", UPOS: "NOUN", Occurrences: 2})
+			},
+			landingOffered: true, mostCommonLocation: "/nl/study/checklist",
+		},
+		"Latin offers no source": {
 			language: "la", status: domain.StudyStatusAcquiring,
 			seed: func(s *studyHarness) {
 				s.seedBookIn("la", "latin", testutil.CorpusWord{Lemma: "dico", UPOS: "VERB", Occurrences: 2})
 			},
+			mostCommonLocation: "/la/study",
+		},
+		"Ancient Greek offers no source": {
+			language: "grc", status: domain.StudyStatusAcquiring,
+			seed: func(s *studyHarness) {
+				s.seedBookIn("grc", "greek", testutil.CorpusWord{Lemma: "λόγος", UPOS: "NOUN", Occurrences: 2})
+			},
+			mostCommonLocation: "/grc/study",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -135,32 +175,64 @@ func TestStudyScreeningIsOfferedOnlyForAcquiringLanguagesWithFrequencyData(t *te
 			tc.seed(s)
 			require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, tc.language, tc.status, s.clock.Now()))
 
-			studyPage := getAs(t, s.h, "/"+tc.language+"/study", s.cookies)
-			require.Equal(t, http.StatusOK, studyPage.Code)
-			assert.NotContains(t, studyPage.Body.String(), `id="study-screening-link"`)
+			landing := getAs(t, s.h, "/"+tc.language+"/study/checklist", s.cookies)
+			if tc.landingOffered {
+				require.Equal(t, http.StatusOK, landing.Code)
+				assert.Contains(t, landing.Body.String(), `id="study-checklist-coming-up-heading"`)
+				assert.NotContains(t, landing.Body.String(), `id="study-checklist-most-common"`)
+			} else {
+				require.Equal(t, http.StatusSeeOther, landing.Code)
+				assert.Equal(t, "/"+tc.language+"/study", landing.Header().Get("Location"))
+			}
 
-			response := getAs(t, s.h, "/"+tc.language+"/study/screening", s.cookies)
-			require.Equal(t, http.StatusSeeOther, response.Code, "no Screening page is offered")
-			assert.Equal(t, "/"+tc.language+"/study", response.Header().Get("Location"))
+			mostCommon := getAs(t, s.h, "/"+tc.language+"/study/checklist/most-common", s.cookies)
+			require.Equal(t, http.StatusSeeOther, mostCommon.Code)
+			assert.Equal(t, tc.mostCommonLocation, mostCommon.Header().Get("Location"))
 		})
 	}
 }
 
-// TestStudyScreeningPageWorksWithoutJavaScript holds the page is one plain GET
-// with no script behind it: a learner can open it and answer it with scripting
-// off, every word starting Already known with its own Not yet and Discard
-// controls.
-func TestStudyScreeningPageWorksWithoutJavaScript(t *testing.T) {
+// TestStudyChecklistMostCommonShowsTheWordsMetInReadText holds the page: words
+// met in Read text wait in frequency order, a word in study and a Discarded
+// word stay out, and the page shows no sentence or Gloss (ADR 0179 §2-§4,
+// ADR 0191 §2-§3).
+func TestStudyChecklistMostCommonShowsTheWordsMetInReadText(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedScreeningWords()
 
-	response := getAs(t, s.h, "/de/study/screening", s.cookies)
+	response := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	page := response.Body.String()
-	assert.Contains(t, page, `id="study-screening-words"`)
-	assert.Equal(t, 3, strings.Count(page, `class="study-screening__word"`))
-	assert.Contains(t, page, `action="/study/screening"`, "Confirm is one plain form")
+
+	for _, shown := range []string{"Haus", "Buch", "Wiese"} {
+		assert.Contains(t, page, shown)
+	}
+	assert.NotContains(t, page, "Tisch", "a Discarded word stays out")
+	assert.NotContains(t, page, "Baum", "a word in study stays out")
+	assert.Contains(t, page, `id="study-checklist-count">3 words.`)
+	assert.Contains(t, page, `id="study-checklist-words"`)
+	assert.Less(t, strings.Index(page, "Haus"), strings.Index(page, "Buch"), "the most common word leads")
+	assert.Less(t, strings.Index(page, "Buch"), strings.Index(page, "Wiese"), "frequency orders the page")
+	assert.Contains(t, page, "Noun", "the page shows the part of speech")
+}
+
+// TestStudyChecklistMostCommonPageWorksWithoutJavaScript holds the page is one
+// plain GET with no script behind it: a learner can open it and answer it with
+// scripting off, every word starting Already known with its own Not yet and
+// Discard controls.
+func TestStudyChecklistMostCommonPageWorksWithoutJavaScript(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedScreeningWords()
+
+	response := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	assert.Contains(t, page, `id="study-checklist-words"`)
+	assert.Equal(t, 3, strings.Count(page, `class="study-checklist__word"`))
+	assert.Contains(t, page, `action="/study/checklist/most-common/confirm"`, "Confirm is one plain form")
+	assert.Contains(t, page, `id="study-checklist-confirm"`)
 	assert.Contains(t, page, `>Confirm<`)
 	assert.Equal(t, 3, strings.Count(page, `type="checkbox" name="not_yet"`),
 		"every word has a plain Not yet control")
@@ -168,7 +240,7 @@ func TestStudyScreeningPageWorksWithoutJavaScript(t *testing.T) {
 	assert.Equal(t, 3, strings.Count(page, `type="checkbox" name="discard"`),
 		"every word has a plain Discard control")
 	assert.NotRegexp(t, `name="discard" value="[^"]*" checked`, page, "no word starts Discarded")
-	assert.Contains(t, page, `id="study-screening-hint"`, "the page states the default")
+	assert.Contains(t, page, `id="study-checklist-hint"`, "the page states the default")
 	assert.NotContains(t, page, "study-card__sentence")
 }
 
@@ -182,12 +254,12 @@ func (s *studyHarness) screeningCorpusID(book domain.Book) string {
 	return corpusID
 }
 
-// TestStudyScreeningConfirmAnswersThePageAlreadyKnown holds a whole page
-// answering Already known: its words become Mature at once, raise the Book's
-// Mature coverage, record screening events with the spread's due dates, and
-// leave the batch ledger, the new-word allowance and Today's finish line
-// untouched (ADR 0179 §1, §6-7).
-func TestStudyScreeningConfirmAnswersThePageAlreadyKnown(t *testing.T) {
+// TestStudyChecklistMostCommonConfirmAnswersThePageAlreadyKnown holds a whole
+// page answering Already known: its words become Mature at once, raise the
+// Book's Mature coverage, record screening events with the spread's due dates,
+// and leave the batch ledger, the new-word allowance and Today's finish line
+// untouched (ADR 0179 §1, §6-§7, ADR 0191 §3-§4).
+func TestStudyChecklistMostCommonConfirmAnswersThePageAlreadyKnown(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedScreeningWords()
@@ -197,14 +269,14 @@ func TestStudyScreeningConfirmAnswersThePageAlreadyKnown(t *testing.T) {
 	todayBefore, ledgerBefore := s.today(), s.ledger()
 	allowanceBefore := domain.StudyNewWordCount(s.progress(), s.clock.Now())
 
-	page := getAs(t, s.h, "/de/study/screening", s.cookies)
+	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	values := screeningFormWords(t, page.Body.String())
 	require.Len(t, values, 3, "Haus, Buch and Wiese are eligible")
 
-	response := s.post("/study/screening", url.Values{"language": {"de"}, "word": values})
+	response := s.post("/study/checklist/most-common/confirm", url.Values{"language": {"de"}, "word": values})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/screening", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/checklist/most-common", response.Header().Get("Location"))
 
 	progress := s.progress()
 	require.Len(t, progress, 4, "the three words join Baum in study")
@@ -235,17 +307,22 @@ func TestStudyScreeningConfirmAnswersThePageAlreadyKnown(t *testing.T) {
 	assert.Equal(t, before.MatureTokenCount+9, after.MatureTokenCount, "Haus, Buch and Wiese count Mature at once")
 	assert.Greater(t, after.MatureTokenCount, before.MatureTokenCount)
 
-	assert.Equal(t, todayBefore, s.today(), "Screening is not part of Today's finish line")
-	assert.Equal(t, ledgerBefore, s.ledger(), "Screening writes no batch ledger")
+	assert.Equal(t, todayBefore, s.today(), "the Checklist is not part of Today's finish line")
+	assert.Equal(t, ledgerBefore, s.ledger(), "the Checklist writes no batch ledger")
 	assert.Equal(t, allowanceBefore, domain.StudyNewWordCount(s.progress(), s.clock.Now()),
-		"Screening does not count against the new-word allowance")
+		"the Checklist does not count against the new-word allowance")
+
+	landing := getAs(t, s.h, "/de/study/checklist", s.cookies).Body.String()
+	assert.Contains(t, landing, `id="study-checklist-most-common-empty"`, "no words wait after the page")
+	assert.Contains(t, landing, `id="study-checklist-most-common-checked">3 words checked`)
+	assert.Contains(t, getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String(), "No words left to check")
 }
 
-// TestStudyScreeningConfirmSpreadsFirstReviewsAcrossPages holds the store's
-// first-review load: a full day's 40 words push the next page to the following
-// Study day, and a word that has had its first review frees its place
+// TestStudyChecklistMostCommonConfirmSpreadsFirstReviewsAcrossPages holds the
+// store's first-review load: a full day's 40 words push the next page to the
+// following Study day, and a word that has had its first review frees its place
 // (ADR 0179 §7).
-func TestStudyScreeningConfirmSpreadsFirstReviewsAcrossPages(t *testing.T) {
+func TestStudyChecklistMostCommonConfirmSpreadsFirstReviewsAcrossPages(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	lemmas := make([]string, 0, domain.ScreeningFirstReviewsPerDay+2)
@@ -301,11 +378,11 @@ SELECT $1, p.id, p.material_id, 'got-it', $2, $3, '{}'::jsonb, '{}'::jsonb
 		"a reviewed word frees the next day's place")
 }
 
-// TestStudyScreeningNotYetNeverReturnsAndIsIntroducedOrdinarily holds ADR 0179
-// §9: a Not yet answer writes no Study progress and changes no coverage, the
-// word never returns to Screening, and it is introduced in the ordinary way
-// when a New-word batch reaches it.
-func TestStudyScreeningNotYetNeverReturnsAndIsIntroducedOrdinarily(t *testing.T) {
+// TestStudyChecklistMostCommonNotYetNeverReturnsAndIsIntroducedOrdinarily holds
+// ADR 0179 §9: a Not yet answer writes no Study progress and changes no
+// coverage, the word never returns to the Most-common source, and it is
+// introduced in the ordinary way when a New-word batch reaches it.
+func TestStudyChecklistMostCommonNotYetNeverReturnsAndIsIntroducedOrdinarily(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("haus", "buch")}))
@@ -316,16 +393,16 @@ func TestStudyScreeningNotYetNeverReturnsAndIsIntroducedOrdinarily(t *testing.T)
 	before, err := analysisinsights.NewService(s.store).Coverage(s.ctx, s.owner.ID, corpusID)
 	require.NoError(t, err)
 
-	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String()
 	require.Len(t, screeningFormWords(t, page), 2)
 	assert.Contains(t, strings.ToLower(page), "buch", "the page shows the word before the answer")
 	buch := screeningWordValue(domain.WordItem("de", "buch", "NOUN", ""))
-	response := s.post("/study/screening", url.Values{"language": {"de"}, "word": {buch}, "not_yet": {buch}})
+	response := s.post("/study/checklist/most-common/confirm", url.Values{"language": {"de"}, "word": {buch}, "not_yet": {buch}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
 
 	assert.Empty(t, s.progress(), "Not yet claims nothing: no Study progress")
-	next := strings.ToLower(getAs(t, s.h, "/de/study/screening", s.cookies).Body.String())
-	assert.NotContains(t, next, "buch", "a word answered Not yet never returns to Screening")
+	next := strings.ToLower(getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String())
+	assert.NotContains(t, next, "buch", "a word answered Not yet never returns to the Most-common source")
 	assert.Contains(t, next, "haus", "the rest of the page still waits")
 	after, err := analysisinsights.NewService(s.store).Coverage(s.ctx, s.owner.ID, corpusID)
 	require.NoError(t, err)
@@ -348,22 +425,22 @@ func TestStudyScreeningNotYetNeverReturnsAndIsIntroducedOrdinarily(t *testing.T)
 	assert.False(t, introduced.Screened, "the ordinary introduction is not a screened answer")
 }
 
-// TestStudyScreeningConfirmSkipsAWordNoLongerEligible holds a stale page: a
-// word that entered study after the page was shown is left untouched and
-// reported, and the rest of the page still confirms (ADR 0179 §5).
-func TestStudyScreeningConfirmSkipsAWordNoLongerEligible(t *testing.T) {
+// TestStudyChecklistMostCommonConfirmSkipsAWordNoLongerEligible holds a stale
+// page: a word that entered study after the page was shown is left untouched
+// and reported, and the rest of the page still confirms (ADR 0179 §5).
+func TestStudyChecklistMostCommonConfirmSkipsAWordNoLongerEligible(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedScreeningWords()
-	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String()
 	values := screeningFormWords(t, page)
 
 	// Haus enters study after the page was computed.
 	s.seedScreeningStudyWord("haus")
 
-	response := s.post("/study/screening", url.Values{"language": {"de"}, "word": values})
+	response := s.post("/study/checklist/most-common/confirm", url.Values{"language": {"de"}, "word": values})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/screening?skipped=1", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/checklist/most-common?skipped=1", response.Header().Get("Location"))
 
 	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
@@ -372,16 +449,43 @@ func TestStudyScreeningConfirmSkipsAWordNoLongerEligible(t *testing.T) {
 		assert.Equal(t, domain.StudyAlreadyKnownScreening, event.Source)
 		assert.NotEqual(t, "haus", event.CanonicalLemma, "the stale word is left untouched")
 	}
+
+	next := getAs(t, s.h, "/de/study/checklist/most-common?skipped=1", s.cookies).Body.String()
+	assert.Contains(t, next, `id="study-checklist-skipped"`)
+	assert.Contains(t, next, "1 word was no longer available and was left untouched.")
 }
 
-// confirmScreeningPage submits the words the German Screening page shows.
-func (s *studyHarness) confirmScreeningPage() {
+// TestStudyChecklistMostCommonLeavingBeforeConfirmingRecordsNothing holds that
+// opening a Checklist page and leaving records nothing: no Study progress,
+// events or Discards (ADR 0191 §3).
+func TestStudyChecklistMostCommonLeavingBeforeConfirmingRecordsNothing(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(screeningFrequenciesForScreening())
+	s.seedBook("reading", screeningWords()...)
+
+	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	require.Len(t, screeningFormWords(t, page.Body.String()), 5)
+
+	assert.Empty(t, s.progress(), "leaving before Confirm writes no Study progress")
+	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, events)
+	discards, err := s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, discards)
+}
+
+// confirmChecklistMostCommonPage submits the words the German Most-common
+// Checklist page shows.
+func (s *studyHarness) confirmChecklistMostCommonPage() {
 	s.t.Helper()
-	page := getAs(s.t, s.h, "/de/study/screening", s.cookies)
+	page := getAs(s.t, s.h, "/de/study/checklist/most-common", s.cookies)
 	require.Equal(s.t, http.StatusOK, page.Code)
 	values := screeningFormWords(s.t, page.Body.String())
 	require.NotEmpty(s.t, values)
-	response := s.post("/study/screening", url.Values{"language": {"de"}, "word": values})
+	response := s.post("/study/checklist/most-common/confirm", url.Values{"language": {"de"}, "word": values})
 	require.Equal(s.t, http.StatusSeeOther, response.Code)
 }
 
@@ -395,7 +499,7 @@ func TestScreenedWordsFirstReviewIsPreparedFromReadTextWithoutACorrection(t *tes
 	s := newStudyHarness(t)
 	s.useFrequencies(screeningFrequenciesForScreening())
 	book := s.seedBook("screening", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
-	s.confirmScreeningPage()
+	s.confirmChecklistMostCommonPage()
 
 	screenedLemma := s.word("haus").CanonicalLemma
 	assert.Zero(t, providerCallsFor(s, screenedLemma), "confirming a page calls no provider")
@@ -444,7 +548,7 @@ func TestScreenedWordAgainLapsesAndGotItKeepsMaturity(t *testing.T) {
 	s.seedBook("screening",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},
 		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
-	s.confirmScreeningPage()
+	s.confirmChecklistMostCommonPage()
 
 	s.clock.Set(berlinTime(t, 26, 8))
 	s.prepare("de")
@@ -476,7 +580,7 @@ func TestScreenedWordWithoutAPassingSentenceIsWithdrawnUntilEvidenceReturns(t *t
 	s := newStudyHarness(t)
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("buch")}))
 	s.seedBook("screening", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1, Fragment: true})
-	s.confirmScreeningPage()
+	s.confirmChecklistMostCommonPage()
 
 	s.clock.Set(berlinTime(t, 26, 8))
 	s.prepare("de")
@@ -515,11 +619,11 @@ func TestScreenedWordWithoutAPassingSentenceIsWithdrawnUntilEvidenceReturns(t *t
 	assert.Contains(t, page, sentenceBeforeTarget)
 }
 
-// TestStudyScreeningDiscardLeavesTheWordOutAndRestoreBringsItBack holds a
-// Discard on a Screening page: the word claims no knowledge, leaves the Book's
-// analyzable-token total, never appears on a later page, and returns to the page
-// and coverage after Restore (ADR 0146 §6, ADR 0179 §10).
-func TestStudyScreeningDiscardLeavesTheWordOutAndRestoreBringsItBack(t *testing.T) {
+// TestStudyChecklistMostCommonDiscardLeavesTheWordOutAndRestoreBringsItBack
+// holds a Discard on a Checklist page: the word claims no knowledge, leaves the
+// Book's analyzable-token total, never appears on a later page, and returns to
+// the page and coverage after Restore (ADR 0146 §6, ADR 0179 §10).
+func TestStudyChecklistMostCommonDiscardLeavesTheWordOutAndRestoreBringsItBack(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": {"wiese": 4.0}}))
@@ -528,12 +632,12 @@ func TestStudyScreeningDiscardLeavesTheWordOutAndRestoreBringsItBack(t *testing.
 	before, err := analysisinsights.NewService(s.store).Coverage(s.ctx, s.owner.ID, corpusID)
 	require.NoError(t, err)
 
-	page := getAs(t, s.h, "/de/study/screening", s.cookies)
+	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	values := screeningFormWords(t, page.Body.String())
 	require.Len(t, values, 1)
 
-	response := s.post("/study/screening", url.Values{
+	response := s.post("/study/checklist/most-common/confirm", url.Values{
 		"language": {"de"}, "word": values, "discard": values,
 	})
 	require.Equal(t, http.StatusSeeOther, response.Code)
@@ -553,8 +657,8 @@ func TestStudyScreeningDiscardLeavesTheWordOutAndRestoreBringsItBack(t *testing.
 	assert.Equal(t, before.AnalyzableTokenCount-2, after.AnalyzableTokenCount,
 		"the word's occurrences leave the analyzable-token total")
 
-	later := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
-	assert.Contains(t, later, "No words left to screen")
+	later := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String()
+	assert.Contains(t, later, "No words left to check")
 	assert.NotContains(t, later, "Wiese", "the word never appears on a later page")
 
 	restore := s.post("/study/discards/"+discards[0].ID+"/restore", url.Values{"language": {"de"}})
@@ -568,25 +672,25 @@ func TestStudyScreeningDiscardLeavesTheWordOutAndRestoreBringsItBack(t *testing.
 	assert.Equal(t, before.AnalyzableTokenCount, restored.AnalyzableTokenCount, "Restore returns the coverage")
 	assert.Equal(t, before.MatureTokenCount, restored.MatureTokenCount)
 
-	again := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	again := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String()
 	assert.Contains(t, again, "Wiese", "a restored word is eligible again")
-	assert.Equal(t, 1, strings.Count(again, `class="study-screening__word"`))
+	assert.Equal(t, 1, strings.Count(again, `class="study-checklist__word"`))
 }
 
-// TestStudyScreeningDiscardWinsOverNotYet holds a word answered both ways: the
-// stronger answer records the Discard and nothing else, rather than failing the
-// page (ADR 0179 §5, §9-10).
-func TestStudyScreeningDiscardWinsOverNotYet(t *testing.T) {
+// TestStudyChecklistMostCommonDiscardWinsOverNotYet holds a word answered both
+// ways: the stronger answer records the Discard and nothing else, rather than
+// failing the page (ADR 0179 §5, §9-§10).
+func TestStudyChecklistMostCommonDiscardWinsOverNotYet(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("wiese")}))
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "wiese", UPOS: "NOUN", Occurrences: 1})
 
-	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String()
 	values := screeningFormWords(t, page)
 	require.Len(t, values, 1)
 
-	response := s.post("/study/screening", url.Values{
+	response := s.post("/study/checklist/most-common/confirm", url.Values{
 		"language": {"de"}, "word": values, "not_yet": values, "discard": values,
 	})
 	require.Equal(t, http.StatusSeeOther, response.Code)
@@ -667,11 +771,11 @@ SELECT t.owner_id, $2, t.corpus_id, t.analysis_run_id, s.unit_id, t.start_offset
 	require.NoError(s.t, err)
 }
 
-// TestStudyScreeningEligibilityAtTheWebAppSeam holds the page's whole
-// eligibility rule at the app seam: a held word, a word below the floor and a
-// word never met in Read text stay out, and a confirmed Lemma correction moves
-// the word the page offers (ADR 0179 §3).
-func TestStudyScreeningEligibilityAtTheWebAppSeam(t *testing.T) {
+// TestStudyChecklistMostCommonEligibilityAtTheWebAppSeam holds the page's
+// whole eligibility rule at the app seam: a held word, a word below the floor
+// and a word never met in Read text stay out, and a confirmed Lemma correction
+// moves the word the page offers (ADR 0179 §3).
+func TestStudyChecklistMostCommonEligibilityAtTheWebAppSeam(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": {
@@ -689,7 +793,7 @@ func TestStudyScreeningEligibilityAtTheWebAppSeam(t *testing.T) {
 	s.correctScreeningOccurrence(readBook, "buch", "seite")
 	s.rebuildScreeningCounts(readBook)
 
-	page := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
+	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String()
 
 	assert.Contains(t, page, ">Wiese<", "the word in Read text and above the floor waits")
 	assert.Contains(t, page, ">Seite<", "a corrected word is offered under its corrected lemma")
@@ -699,11 +803,11 @@ func TestStudyScreeningEligibilityAtTheWebAppSeam(t *testing.T) {
 	assert.NotContains(t, page, ">Buch<", "the corrected word no longer appears under its old lemma")
 }
 
-// TestStudyScreeningBacklogBrakeAnswersScreenedReviews holds the brake through
-// the pages: a confirmed Screening page's 100 first reviews lower Today's
-// offer to one batch, and taking it leaves no further batch to offer
+// TestStudyChecklistMostCommonBacklogBrakeAnswersFirstReviews holds the brake
+// through the pages: a confirmed Checklist page's 100 first reviews lower
+// Today's offer to one batch, and taking it leaves no further batch to offer
 // (ADR 0179 §7).
-func TestStudyScreeningBacklogBrakeAnswersScreenedReviews(t *testing.T) {
+func TestStudyChecklistMostCommonBacklogBrakeAnswersFirstReviews(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	screenLemmas := make([]string, 0, domain.StudyBrakeOneBatchForecast)
@@ -724,11 +828,11 @@ func TestStudyScreeningBacklogBrakeAnswersScreenedReviews(t *testing.T) {
 	s.seedBook("screening", screenWords...)
 
 	for range 3 {
-		s.confirmScreeningPage()
+		s.confirmChecklistMostCommonPage()
 	}
-	finalPage := getAs(t, s.h, "/de/study/screening", s.cookies).Body.String()
-	assert.Contains(t, finalPage, "No words left to screen", "the pages are confirmed")
-	assert.NotContains(t, finalPage, `id="study-screening-words"`)
+	finalPage := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String()
+	assert.Contains(t, finalPage, "No words left to check", "the pages are confirmed")
+	assert.NotContains(t, finalPage, `id="study-checklist-words"`)
 	require.Len(t, s.progress(), len(screenLemmas), "every screened word enters Study")
 
 	// The words the brake leaves for tomorrow are ordinary new words, met in

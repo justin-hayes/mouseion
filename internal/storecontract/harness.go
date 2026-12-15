@@ -339,24 +339,26 @@ type StudyProgressStore interface { //nolint:interfacebloat // one seam over Stu
 	// domain.ErrNotFound.
 	ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error)
 	AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
-	// PreScreenStudyPrimerCard records a card's first answer Already known on
-	// an untouched card; already answered is domain.ErrStudyStale. Its undo,
-	// ClearStudyPrimerCardFirstAnswer, clears the answer and its time, and
-	// StudyPrimerCardUndoable reports the card while that undo is offered
-	// (ADR 0190 §5, §10).
-	PreScreenStudyPrimerCard(owner, language, cardID string, now time.Time) error
 	// RevealStudyPrimerCard records that a card's front was turned; a card
 	// answered Already known or Got it is domain.ErrStudyStale (ADR 0190 §5,
-	// §10).
+	// §7, §10).
 	RevealStudyPrimerCard(owner, language, cardID string, now time.Time) error
-	ClearStudyPrimerCardFirstAnswer(owner, language, cardID string, now time.Time) error
-	StudyPrimerCardUndoable(owner, language, cardID string) (domain.StudyPrimerCard, bool, error)
 	// StartStudyPrimerSession records a Primer session taken with its span and
 	// writes its cards; StudyPrimerSession reads one named session, and
 	// StudyPrimerSessionCards its cards in rank order (ADR 0190 §3, §10).
 	StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error)
 	StudyPrimerSession(owner, language, batchID string) (domain.StudyPrimerBatch, error)
 	StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error)
+	// TakeStudyPrimerCardMaterial records the card word's current ready Study
+	// material on a card holding none yet; a card holding material keeps it,
+	// and a word with no current ready material leaves the card waiting. A
+	// missing, foreign or wrong-language card is domain.ErrNotFound.
+	TakeStudyPrimerCardMaterial(owner, language, cardID string, now time.Time) (domain.StudyPrimerCard, error)
+	// RecordStudyPrimerChecklistPage confirms one Coming-up Checklist page in
+	// one transaction: checked_at on every posted word, the pre-screen first
+	// answer for Already known, the identity-keyed discard for Discard, and
+	// Not yet left unanswered; stale posted words are skipped and counted.
+	RecordStudyPrimerChecklistPage(owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error)
 }
 
 // StudyScreeningStore is the Screening page's read (ADR 0179 §3, ADR 0181): the
@@ -468,6 +470,26 @@ type Seeder interface {
 	// names: an occurrence with no identity (an exclusion) or a corrected one.
 	// Adapters store the decision the resolution means, not the resolution.
 	SeedLookupDecision(t *testing.T, owner, bookID, digest, word string, at time.Time, resolution domain.LookupResolution)
+}
+
+// primerSourceSeeder is the seeding seam a store adapter provides when a
+// scenario needs a Primer span from a Started Book.
+type primerSourceSeeder interface {
+	// SeedPrimerSource gives the language a Primer source whose upcoming text
+	// holds each given word with its count, as a Started Book would, and
+	// returns the source Book ID.
+	SeedPrimerSource(t *testing.T, owner, language string, words map[domain.StudyItem]domain.StudyPrimerSignal) string
+}
+
+// seedPrimerSource seeds the language's Primer source through the adapter's
+// seeding seam.
+func seedPrimerSource(t *testing.T, h Harness, owner string, words map[domain.StudyItem]domain.StudyPrimerSignal) {
+	t.Helper()
+	seeder, ok := h.Seeds().(primerSourceSeeder)
+	if !ok {
+		t.Fatalf("store adapter %T does not support seeding a Primer source", h.Seeds())
+	}
+	seeder.SeedPrimerSource(t, owner, Language, words)
 }
 
 // Scenario is one behavior every adapter must hold.

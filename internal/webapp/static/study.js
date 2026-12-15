@@ -17,10 +17,6 @@
   // The question-side parts an answer replaces: a Production card's blanks,
   // and its part-of-speech hint, which the headword row takes over.
   var REPLACED_SELECTOR = '[data-study-replaced]';
-  // A Primer card's front-only answer: Already known is a recognition claim, so
-  // it leaves with the front when the Gloss is revealed in place (ADR 0190 §5).
-  var FRONT_ANSWER_SELECTOR = '[data-study-primer-already-known]';
-
   // A shortcut never fires while the learner types or uses another control's
   // own keys, or with a modifier held, so browser and assistive-technology
   // shortcuts keep working.
@@ -82,13 +78,6 @@
     if (hidden === 0) return false;
     doc.querySelectorAll(REPLACED_SELECTOR).forEach((replaced) => {
       replaced.hidden = true;
-    });
-    doc.querySelectorAll(FRONT_ANSWER_SELECTOR).forEach((control) => {
-      if (control.remove) {
-        control.remove();
-      } else {
-        control.hidden = true;
-      }
     });
     var actions = form.closest?.('.study-session__actions--reveal');
     if (actions?.remove) {

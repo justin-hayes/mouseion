@@ -42,8 +42,8 @@ type AnswerStudyPrimerCardParams struct {
 // one. A later Again is not stored as an answer: it only reorders the batch,
 // moving the card to its end so the other repeats come first, and clears the
 // turn so the repeat starts on the front. A card already completed changes no
-// row, and a card pre-screened Already known is never graded: its answer is
-// cleared by its undo first (ADR 0190 §5, §10).
+// row, and a card pre-screened Already known is never graded (ADR 0190 §5,
+// ADR 0191 §6).
 func (q *Queries) AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error) {
 	result, err := q.db.Exec(ctx, answerStudyPrimerCard,
 		arg.Answer,
@@ -58,38 +58,8 @@ func (q *Queries) AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrim
 	return result.RowsAffected(), nil
 }
 
-const clearStudyPrimerCardFirstAnswer = `-- name: ClearStudyPrimerCardFirstAnswer :execrows
-UPDATE study_primer_card AS card
-   SET first_answer = NULL, first_answered_at = NULL, updated_at = $1::timestamptz
- WHERE card.owner_id = $2 AND card.id = $3 AND card.language = $4
-   AND card.first_answer = 'already-known' AND card.got_it_at IS NULL
-`
-
-type ClearStudyPrimerCardFirstAnswerParams struct {
-	Now      time.Time
-	Owner    string
-	ID       string
-	Language string
-}
-
-// Undo of an Already-known first answer: clears the answer and its time
-// together, so the card is offered again (ADR 0190 §5, §10). Only a card still
-// answered Already known and not completed changes a row.
-func (q *Queries) ClearStudyPrimerCardFirstAnswer(ctx context.Context, arg ClearStudyPrimerCardFirstAnswerParams) (int64, error) {
-	result, err := q.db.Exec(ctx, clearStudyPrimerCardFirstAnswer,
-		arg.Now,
-		arg.Owner,
-		arg.ID,
-		arg.Language,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const getStudyPrimerCard = `-- name: GetStudyPrimerCard :one
-SELECT id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, position, first_answer, first_answered_at, got_it_at, created_at, updated_at, revealed_at FROM study_primer_card
+SELECT id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, position, first_answer, first_answered_at, got_it_at, created_at, updated_at, revealed_at, checked_at FROM study_primer_card
  WHERE owner_id = $1 AND id = $2
 `
 
@@ -117,6 +87,7 @@ func (q *Queries) GetStudyPrimerCard(ctx context.Context, arg GetStudyPrimerCard
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.RevealedAt,
+		&i.CheckedAt,
 	)
 	return i, err
 }
@@ -157,7 +128,7 @@ const insertStudyPrimerCard = `-- name: InsertStudyPrimerCard :one
 INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, "position")
 VALUES ($1, $2, $3, $4, $5,
         $6, $7, $8)
-RETURNING id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, position, first_answer, first_answered_at, got_it_at, created_at, updated_at, revealed_at
+RETURNING id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, position, first_answer, first_answered_at, got_it_at, created_at, updated_at, revealed_at, checked_at
 `
 
 type InsertStudyPrimerCardParams struct {
@@ -167,7 +138,7 @@ type InsertStudyPrimerCardParams struct {
 	CanonicalLemma       string
 	Upos                 string
 	LexicalDiscriminator string
-	Material             string
+	Material             pgtype.UUID
 	Position             int
 }
 
@@ -199,6 +170,7 @@ func (q *Queries) InsertStudyPrimerCard(ctx context.Context, arg InsertStudyPrim
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.RevealedAt,
+		&i.CheckedAt,
 	)
 	return i, err
 }
@@ -591,7 +563,7 @@ func (q *Queries) ListStudyPrimerReadTextOccurrences(ctx context.Context, arg Li
 }
 
 const listStudyPrimerSessionCards = `-- name: ListStudyPrimerSessionCards :many
-SELECT c.id, c.owner_id, c.batch_id, c.language, c.canonical_lemma, c.upos, c.lexical_discriminator, c.material_id, c.position, c.first_answer, c.first_answered_at, c.got_it_at, c.created_at, c.updated_at, c.revealed_at
+SELECT c.id, c.owner_id, c.batch_id, c.language, c.canonical_lemma, c.upos, c.lexical_discriminator, c.material_id, c.position, c.first_answer, c.first_answered_at, c.got_it_at, c.created_at, c.updated_at, c.revealed_at, c.checked_at
   FROM study_primer_card c
   JOIN study_primer_batch b ON b.owner_id = c.owner_id AND b.id = c.batch_id
  WHERE c.owner_id = $1 AND b.id = $2 AND b.language = $3
@@ -633,6 +605,7 @@ func (q *Queries) ListStudyPrimerSessionCards(ctx context.Context, arg ListStudy
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.RevealedAt,
+			&i.CheckedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -644,33 +617,110 @@ func (q *Queries) ListStudyPrimerSessionCards(ctx context.Context, arg ListStudy
 	return items, nil
 }
 
-const preScreenStudyPrimerCard = `-- name: PreScreenStudyPrimerCard :execrows
-UPDATE study_primer_card AS card
-   SET first_answer = 'already-known',
-       first_answered_at = $1::timestamptz,
-       updated_at = $1::timestamptz
- WHERE card.owner_id = $2 AND card.id = $3 AND card.language = $4
-   AND card.first_answer IS NULL AND card.first_answered_at IS NULL AND card.got_it_at IS NULL
-   AND card.revealed_at IS NULL
+const lockStudyPrimerCard = `-- name: LockStudyPrimerCard :one
+SELECT id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, position, first_answer, first_answered_at, got_it_at, created_at, updated_at, revealed_at, checked_at FROM study_primer_card
+ WHERE owner_id = $1 AND id = $2 AND language = $3
+ FOR UPDATE
 `
 
-type PreScreenStudyPrimerCardParams struct {
-	AnsweredAt time.Time
-	Owner      string
-	ID         string
-	Language   string
+type LockStudyPrimerCardParams struct {
+	Owner    string
+	ID       string
+	Language string
 }
 
-// Records a Primer card's first answer Already known, which pre-screens the
-// word (ADR 0190 §5, §10). Only an untouched card takes it: no first answer, no
-// first-answered time, no Got it and no recorded turn, so a card already turned
-// and answered, or answered at all, changes no row. got_it_at stays null:
-// Already known completes the card without it.
-func (q *Queries) PreScreenStudyPrimerCard(ctx context.Context, arg PreScreenStudyPrimerCardParams) (int64, error) {
-	result, err := q.db.Exec(ctx, preScreenStudyPrimerCard,
-		arg.AnsweredAt,
+// One named Primer card locked for taking its material, so two requests
+// serving the same waiting card cannot each take a different material (ADR 0191
+// §6, §8).
+func (q *Queries) LockStudyPrimerCard(ctx context.Context, arg LockStudyPrimerCardParams) (StudyPrimerCard, error) {
+	row := q.db.QueryRow(ctx, lockStudyPrimerCard, arg.Owner, arg.ID, arg.Language)
+	var i StudyPrimerCard
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.BatchID,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.MaterialID,
+		&i.Position,
+		&i.FirstAnswer,
+		&i.FirstAnsweredAt,
+		&i.GotItAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RevealedAt,
+		&i.CheckedAt,
+	)
+	return i, err
+}
+
+const lockStudyPrimerSession = `-- name: LockStudyPrimerSession :one
+SELECT id, owner_id, language, study_day, outcome, offered_at, answered_at, created_at, updated_at, span FROM study_primer_batch
+ WHERE owner_id = $1 AND id = $2 AND language = $3
+   AND outcome = 'taken' AND span IS NOT NULL
+ FOR UPDATE
+`
+
+type LockStudyPrimerSessionParams struct {
+	Owner    string
+	ID       string
+	Language string
+}
+
+// One named Primer session locked for a Checklist page confirmation, so its
+// cards are confirmed against one state (ADR 0191 §3, §8).
+func (q *Queries) LockStudyPrimerSession(ctx context.Context, arg LockStudyPrimerSessionParams) (StudyPrimerBatch, error) {
+	row := q.db.QueryRow(ctx, lockStudyPrimerSession, arg.Owner, arg.ID, arg.Language)
+	var i StudyPrimerBatch
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Language,
+		&i.StudyDay,
+		&i.Outcome,
+		&i.OfferedAt,
+		&i.AnsweredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Span,
+	)
+	return i, err
+}
+
+const recordStudyPrimerChecklistCard = `-- name: RecordStudyPrimerChecklistCard :execrows
+UPDATE study_primer_card AS card
+   SET checked_at = $1::timestamptz,
+       first_answer = CASE WHEN $2::boolean THEN 'already-known' ELSE card.first_answer END,
+       first_answered_at = CASE WHEN $2::boolean
+                                THEN COALESCE(card.first_answered_at, $1::timestamptz)
+                                ELSE card.first_answered_at END,
+       updated_at = $1::timestamptz
+ WHERE card.owner_id = $3 AND card.id = $4 AND card.batch_id = $5
+   AND card.language = $6 AND card.checked_at IS NULL
+`
+
+type RecordStudyPrimerChecklistCardParams struct {
+	CheckedAt    time.Time
+	AlreadyKnown bool
+	Owner        string
+	ID           string
+	Batch        string
+	Language     string
+}
+
+// Confirms one card on a Coming-up Checklist page (ADR 0191 §3, §8): marks it
+// checked and, when the learner left it Already known, writes the pre-screen
+// first answer and its time. A card already checked changes no row. already_known
+// is false for Not yet and Discard; Discard wins over Not yet at the caller.
+func (q *Queries) RecordStudyPrimerChecklistCard(ctx context.Context, arg RecordStudyPrimerChecklistCardParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordStudyPrimerChecklistCard,
+		arg.CheckedAt,
+		arg.AlreadyKnown,
 		arg.Owner,
 		arg.ID,
+		arg.Batch,
 		arg.Language,
 	)
 	if err != nil {
@@ -694,10 +744,10 @@ type RevealStudyPrimerCardParams struct {
 	Language   string
 }
 
-// Records that a Primer card's front was turned, so its Gloss stays shown and
-// Already known is refused afterwards (ADR 0190 §5, §10). A card answered Again
-// starts its repeat on the front and may be turned again; a card answered
-// Already known or Got it is not turned. A repeat keeps the turn's first time.
+// Records that a Primer card's front was turned, so its Gloss stays shown
+// across a reload (ADR 0190 §5, §7, §10). A card answered Again starts its
+// repeat on the front and may be turned again; a card answered Already known or
+// Got it is not turned. A repeat keeps the turn's first time.
 func (q *Queries) RevealStudyPrimerCard(ctx context.Context, arg RevealStudyPrimerCardParams) (int64, error) {
 	result, err := q.db.Exec(ctx, revealStudyPrimerCard,
 		arg.RevealedAt,
@@ -709,4 +759,60 @@ func (q *Queries) RevealStudyPrimerCard(ctx context.Context, arg RevealStudyPrim
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const takeStudyPrimerCardMaterial = `-- name: TakeStudyPrimerCardMaterial :one
+UPDATE study_primer_card AS card
+   SET material_id = m.id,
+       updated_at = $1::timestamptz
+  FROM study_material AS m
+ WHERE card.owner_id = $2 AND card.id = $3
+   AND card.language = $4
+   AND card.material_id IS NULL
+   AND m.owner_id = card.owner_id AND m.language = card.language
+   AND m.item_kind = 'word'
+   AND m.canonical_lemma = card.canonical_lemma
+   AND m.upos = card.upos
+   AND m.lexical_discriminator = card.lexical_discriminator
+   AND m.state = 'ready' AND m.superseded_at IS NULL AND m.refresh_of_id IS NULL
+RETURNING card.id, card.owner_id, card.batch_id, card.language, card.canonical_lemma, card.upos, card.lexical_discriminator, card.material_id, card.position, card.first_answer, card.first_answered_at, card.got_it_at, card.created_at, card.updated_at, card.revealed_at, card.checked_at
+`
+
+type TakeStudyPrimerCardMaterialParams struct {
+	Now      time.Time
+	Owner    string
+	ID       string
+	Language string
+}
+
+// Records the card's word's current ready Study material on a card with none
+// yet (ADR 0191 §6, §8). A card already holding material, or a word with no
+// current ready material, changes no row.
+func (q *Queries) TakeStudyPrimerCardMaterial(ctx context.Context, arg TakeStudyPrimerCardMaterialParams) (StudyPrimerCard, error) {
+	row := q.db.QueryRow(ctx, takeStudyPrimerCardMaterial,
+		arg.Now,
+		arg.Owner,
+		arg.ID,
+		arg.Language,
+	)
+	var i StudyPrimerCard
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.BatchID,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.MaterialID,
+		&i.Position,
+		&i.FirstAnswer,
+		&i.FirstAnsweredAt,
+		&i.GotItAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RevealedAt,
+		&i.CheckedAt,
+	)
+	return i, err
 }
