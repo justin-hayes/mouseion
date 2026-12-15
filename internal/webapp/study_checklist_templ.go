@@ -65,7 +65,7 @@ func StudyChecklistLanding(user domain.User, csrf string, view studyChecklistLan
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\">Back to Study</a></p><section id=\"study-checklist-sources\" class=\"study-checklist\" aria-labelledby=\"study-checklist-sources-heading\"><h2 id=\"study-checklist-sources-heading\">Sources</h2>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\">Back to Study</a></p><section id=\"study-checklist-sources\" aria-labelledby=\"study-checklist-sources-heading\"><h2 id=\"study-checklist-sources-heading\">Sources</h2>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -115,7 +115,7 @@ func studyChecklistMostCommonSource(view studyChecklistLandingView) templ.Compon
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
 		mostCommon := view.MostCommon
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<section id=\"study-checklist-most-common\" class=\"study-checklist__source\" aria-labelledby=\"study-checklist-most-common-heading\"><h3 id=\"study-checklist-most-common-heading\">Most common</h3><p>The language's most common words you have met in your reading, most common first.</p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<section id=\"study-checklist-most-common\" aria-labelledby=\"study-checklist-most-common-heading\"><h3 id=\"study-checklist-most-common-heading\">Most common</h3><p>The language's most common words you have met in your reading, most common first.</p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -197,7 +197,7 @@ func studyChecklistComingUpSource(view studyChecklistLandingView) templ.Componen
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<section id=\"study-checklist-coming-up\" class=\"study-checklist__source\" aria-labelledby=\"study-checklist-coming-up-heading\"><h3 id=\"study-checklist-coming-up-heading\">Coming up</h3><p>Words coming up in the reading ahead, to meet before you read them.</p><p><a id=\"study-checklist-coming-up-link\" class=\"button\" href=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<section id=\"study-checklist-coming-up\" aria-labelledby=\"study-checklist-coming-up-heading\"><h3 id=\"study-checklist-coming-up-heading\">Coming up</h3><p>Words coming up in the reading ahead, to meet before you read them.</p><p><a id=\"study-checklist-coming-up-link\" class=\"button\" href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

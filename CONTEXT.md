@@ -1242,6 +1242,15 @@ returns to Most common and is introduced ordinarily later; Discard leaves Study
 everywhere.
 _Avoid_: batch (a New-word batch), Primer session, screen, sheet.
 
+**Most common**:
+The Checklist source that keeps Screening's rules (ADR 0179, ADR 0181): the
+language's most common words met in Read text, above the Study frequency floor,
+never Idioms, shown in a Checklist page of up to 40 most common first, and
+offered in an Acquiring language with External frequency evidence. An
+Already-known answer makes the word Mature at once; the landing page's checked
+figure counts those Already-known answers, never Not yet or Discarded.
+_Avoid_: common words, frequency deck.
+
 **Screening**:
 The Study surface, apart from Today, where a learner who already reads a
 language answers Already known for many words at a time, each shown only as its

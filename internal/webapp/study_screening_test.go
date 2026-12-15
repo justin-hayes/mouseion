@@ -262,6 +262,38 @@ func TestStudyScreeningLinkSurvivesAFailedScreenedCount(t *testing.T) {
 	assert.NotContains(t, page.Body.String(), `id="study-screening-screened"`)
 }
 
+func TestStudyScreeningPageFailsWhenItsReadFails(t *testing.T) {
+	t.Parallel()
+	base := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
+	seedScreeningOccurrences(base)
+	h, cookies, _, _ := fixtureSessionWithStore(t, base, func(services *Services) {
+		services.Store.Study = screeningReadFailure{StudyStore: services.Store.Study}
+	})
+
+	response := getAs(t, h, "/de/study/screening", cookies)
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
+
+	page := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusOK, page.Code, "a failed Screening read leaves Today standing")
+	assert.NotContains(t, page.Body.String(), `id="study-screening-link"`)
+}
+
+func TestStudyScreeningConfirmFailsWhenTheWriteFails(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
+	seedScreeningOccurrences(store)
+	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.Dictionary = fixtures.Dictionary{}
+		services.Store.Study = screeningWriteFailure{StudyStore: services.Store.Study}
+	})
+	values := screeningFormWords(t, getAs(t, h, "/de/study/screening", cookies).Body.String())
+
+	response := readingTestRequest(t, h, "/study/screening", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "word": values,
+	}, cookies)
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
+}
+
 func TestStudyScreeningGoesBackToStudyWhenTheLanguageOffersNone(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

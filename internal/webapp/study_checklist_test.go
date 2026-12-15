@@ -111,6 +111,21 @@ func TestStudyChecklistLandingGoesBackToStudyWhenNoSourceIsOffered(t *testing.T)
 	}
 }
 
+func TestStudyChecklistUnprefixedAddressesRedirectToTheLastLanguage(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := fixtureSessionWithStore(t, fixtures.NewStore(), func(services *Services) {
+		services.StudyAvailable = func(string) bool { return true }
+	})
+	for path, want := range map[string]string{
+		"/study/checklist":             "/de/study/checklist",
+		"/study/checklist/most-common": "/de/study/checklist/most-common",
+	} {
+		response := getAs(t, h, path, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, want, response.Header().Get("Location"))
+	}
+}
+
 func TestStudyChecklistLandingShowsComingUpOnlyWhenMostCommonIsNotOffered(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

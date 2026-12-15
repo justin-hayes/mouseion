@@ -14,7 +14,7 @@ templ StudyChecklistLanding(user domain.User, csrf string, view studyChecklistLa
 	@ShellLayout("Checklist", &user, csrf, NavigationStudy) {
 		@PageHeader("Checklist", "Words from your reading you may already know.", nil)
 		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
-		<section id="study-checklist-sources" class="study-checklist" aria-labelledby="study-checklist-sources-heading">
+		<section id="study-checklist-sources" aria-labelledby="study-checklist-sources-heading">
 			<h2 id="study-checklist-sources-heading">Sources</h2>
 			if view.MostCommon != nil {
 				@studyChecklistMostCommonSource(view)
@@ -30,7 +30,7 @@ templ StudyChecklistLanding(user domain.User, csrf string, view studyChecklistLa
 // waiting and checked figures, and a one-tap Start link while words wait.
 templ studyChecklistMostCommonSource(view studyChecklistLandingView) {
 	{{ mostCommon := view.MostCommon }}
-	<section id="study-checklist-most-common" class="study-checklist__source" aria-labelledby="study-checklist-most-common-heading">
+	<section id="study-checklist-most-common" aria-labelledby="study-checklist-most-common-heading">
 		<h3 id="study-checklist-most-common-heading">Most common</h3>
 		<p>The language's most common words you have met in your reading, most common first.</p>
 		if mostCommon.Waiting == 0 {
@@ -47,7 +47,7 @@ templ studyChecklistMostCommonSource(view studyChecklistLandingView) {
 // the Coming-up source arrives (#4087), its link opens the existing Priming
 // picker when Priming is offered.
 templ studyChecklistComingUpSource(view studyChecklistLandingView) {
-	<section id="study-checklist-coming-up" class="study-checklist__source" aria-labelledby="study-checklist-coming-up-heading">
+	<section id="study-checklist-coming-up" aria-labelledby="study-checklist-coming-up-heading">
 		<h3 id="study-checklist-coming-up-heading">Coming up</h3>
 		<p>Words coming up in the reading ahead, to meet before you read them.</p>
 		<p><a id="study-checklist-coming-up-link" class="button" href={ templ.SafeURL(studyPrimingPath(view.Language)) }>Choose words coming up in your reading</a></p>
