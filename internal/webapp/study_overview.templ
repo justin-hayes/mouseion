@@ -156,7 +156,7 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 					<a class="study-overview__reported" href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, row.Language)) } aria-label={ "Reported words in " + row.Label }>Reported words</a>
 					@studyOverviewDiscardedLink(row)
 					if row.Checklist != nil {
-						<a class="study-overview__checklist" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, row.Language)) } aria-label={ studyOverviewChecklistLabel(row) }>Checklist{ " " }@studyChecklistLinkFigures(row.Language, *row.Checklist)</a>
+						<a class="study-overview__checklist" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, row.Language)) } aria-label={ studyOverviewChecklistLabel(row) }>Checklist<span class="metadata">@studyChecklistLinkFigures(row.Language, *row.Checklist)</span></a>
 					}
 					<a class="study-overview__evidence" href={ templ.SafeURL(studyLanguagePath(pageKindStudyEvidence, row.Language)) } aria-label={ "Study evidence for " + row.Label }>Study evidence</a>
 					if row.CanMoveUp || row.CanMoveDown {

@@ -1269,7 +1269,8 @@ button.study-overview__option[aria-pressed="true"] {
   align-items: center;
 }
 
-.study-overview__discarded {
+.study-overview__discarded,
+.study-overview__checklist {
   gap: var(--space-2);
 }
 
