@@ -51,7 +51,6 @@ type studyDayPlanStore interface {
 	ShowStudyDayPlanItem(ctx context.Context, owner, planID, itemID string, now time.Time) error
 	GetStudyDayPlan(ctx context.Context, owner, language, studyDay string) (domain.StudyDayPlan, error)
 	RemoveStudyDayPlanItem(ctx context.Context, owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error
-	RestoreIneligibleStudyDayPlanProductionItem(ctx context.Context, owner, language string, item domain.StudyItem, now time.Time) error
 }
 
 // studyProductionContextReadStore is the Review contexts and Read text a
@@ -784,21 +783,21 @@ func (h *Handler) loadStudyTransitionalBatch(r *http.Request, store studySession
 }
 
 // loadStudyPlanProductionCard loads the Production card for a daily plan
-// entry. A Production entry with no usable candidate before it was first shown
-// leaves the plan with reason ineligible; a reveal request resolves the same
-// still-valid sentence and moves no mark.
+// entry. A Production entry with no usable candidate or sentence leaves the
+// plan with reason ineligible; a reveal request resolves the same still-valid
+// sentence and moves no mark.
 func (h *Handler) loadStudyPlanProductionCard(r *http.Request, store studySessionBatchStore, owner string, plan *domain.StudyDayPlan, item domain.StudyDayPlanItem, progress []domain.StudyProgress, now time.Time, view *studyPageView) (bool, error) {
 	ctx := r.Context()
 	selected, ok := studyProgressForPlanItem(progress, item)
 	if !ok {
-		return false, h.removeIneligiblePlanItemBeforeShown(ctx, store, owner, item, now)
+		return false, h.removeIneligiblePlanItem(ctx, store, owner, item, now)
 	}
 	candidate, found, err := h.studyPlanProductionCandidate(ctx, store, owner, view.Language, selected)
 	if err != nil {
 		return false, err
 	}
 	if !found {
-		return false, h.removeIneligiblePlanItemBeforeShown(ctx, store, owner, item, now)
+		return false, h.removeIneligiblePlanItem(ctx, store, owner, item, now)
 	}
 	showAnswer := r.URL.Query().Get("answer") == "1"
 	sentence, found, err := h.studyPlanProductionSentence(r, store, owner, selected.ID, candidate)
@@ -806,7 +805,7 @@ func (h *Handler) loadStudyPlanProductionCard(r *http.Request, store studySessio
 		return false, err
 	}
 	if !found {
-		return false, h.removeIneligiblePlanItemBeforeShown(ctx, store, owner, item, now)
+		return false, h.removeIneligiblePlanItem(ctx, store, owner, item, now)
 	}
 	if err := h.presentNeutralStudyProductionCard(r, store, owner, view, candidate, sentence, showAnswer); err != nil {
 		return false, err
@@ -863,11 +862,13 @@ func (h *Handler) studyPlanProductionSentence(r *http.Request, store studySessio
 	return sentence, found, nil
 }
 
-// removeIneligiblePlanItemBeforeShown tombstones a Production plan entry that
-// can no longer be served when it has never been shown. An entry already shown
-// stays as it is.
-func (h *Handler) removeIneligiblePlanItemBeforeShown(ctx context.Context, store studyDayPlanStore, owner string, item domain.StudyDayPlanItem, now time.Time) error {
-	if !item.ShownAt.IsZero() || item.ID == "" {
+// removeIneligiblePlanItem tombstones a Production plan entry that can no
+// longer be served. A shown entry whose last usable cue disappeared before its
+// answer leaves too, so N left is never stranded; a grade posted from the
+// displayed card before reopening still binds to the sentence and material it
+// showed.
+func (h *Handler) removeIneligiblePlanItem(ctx context.Context, store studyDayPlanStore, owner string, item domain.StudyDayPlanItem, now time.Time) error {
+	if item.ID == "" {
 		return nil
 	}
 	return store.RemoveStudyDayPlanItem(ctx, owner, item.PlanID, item.ID, domain.StudyDayPlanRemovedIneligible, now)

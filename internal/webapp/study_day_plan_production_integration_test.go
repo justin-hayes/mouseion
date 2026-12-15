@@ -503,6 +503,7 @@ func TestStudyTodayRecognitionLapseTombstonesProductionEntry(t *testing.T) {
 	assert.Equal(t, domain.StudyDayPlanRemovedIneligible, prodAfter.RemovedReason)
 	assert.True(t, prodAfter.CompletedAt.IsZero())
 	assert.Equal(t, prodBefore.Position, prodAfter.Position)
+	assert.Equal(t, 1, plan.Remaining(), "the lapsed Production entry leaves the count")
 	productionAfter, ok := s.productionProgress(word.ID)
 	require.True(t, ok)
 	assert.Equal(t, productionBefore, productionAfter, "the lapse changes no Production progress")

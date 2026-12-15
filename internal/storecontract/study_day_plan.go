@@ -48,6 +48,7 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "plan entries leave for their reason, and a same-day Discard undo restores one in its place", Run: studyDayPlanRemovalScenario},
 		{Name: "a Discard undone on the next Study day leaves the old plan unchanged", Run: studyDayPlanNextDayUndoScenario},
 		{Name: "an Unsuitable-context report on a Review context leaves the plan entry", Run: studyDayPlanReviewContextReportScenario},
+		{Name: "a Production exclude leaves today's plan entry ineligible, a same-day undo restores it, and fresh include, other reasons, a lapse and a later day leave guards intact", Run: studyDayPlanProductionIneligibleScenario},
 	}
 }
 

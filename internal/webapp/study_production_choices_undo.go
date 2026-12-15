@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -204,80 +203,15 @@ func (h *Handler) undoStudyProductionChoice(w http.ResponseWriter, r *http.Reque
 		redirect(w, r, studyProductionChoiceUndoBack(r, back))
 		return
 	}
-	err := h.services.Store.Study.UndoStudyProductionChoice(r.Context(), owner, language, receipt)
+	err := h.services.Store.Study.UndoStudyProductionChoice(r.Context(), owner, language, receipt, h.now())
 	switch {
 	case err == nil:
-		if restoreErr := h.restoreStudyProductionPlanAfterChoiceUndo(r, owner, language, receipt); restoreErr != nil {
-			fail(w, restoreErr)
-			return
-		}
 		redirect(w, r, studyProductionChoiceUndoBack(r, back))
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, studyProductionChoiceUndoBack(r, back))
 	default:
 		fail(w, err)
 	}
-}
-
-// restoreStudyProductionPlanAfterChoiceUndo clears a same-day ineligible
-// Production plan tombstone when the undone choice makes the word eligible
-// again.
-func (h *Handler) restoreStudyProductionPlanAfterChoiceUndo(r *http.Request, owner, language string, receipt domain.StudyProductionChoiceReceipt) error {
-	store := h.services.Store.Study
-	if store == nil || receipt.StudyItem.CanonicalLemma == "" {
-		return nil
-	}
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
-	if err != nil {
-		return err
-	}
-	current := findStudyProgressByIdentity(progress, receipt.StudyItem)
-	if current == nil {
-		return nil
-	}
-	eligibility, err := h.studyProductionEligibility(r.Context(), store, owner, language, current.StudyItem)
-	if err != nil {
-		return err
-	}
-	if !domain.StudyProductionEligible(*current, eligibility) {
-		return nil
-	}
-	usable, err := h.studyProductionWordHasUsableCard(r.Context(), store, owner, language, *current)
-	if err != nil || !usable {
-		return err
-	}
-	return store.RestoreIneligibleStudyDayPlanProductionItem(r.Context(), owner, language, current.StudyItem, h.now())
-}
-
-func (h *Handler) studyProductionWordHasUsableCard(ctx context.Context, store StudyStore, owner, language string, current domain.StudyProgress) (bool, error) {
-	contexts, err := store.ListStudyReviewContexts(ctx, owner, language, current.ID)
-	if err != nil {
-		return false, err
-	}
-	readText, err := store.StudyReadText(ctx, owner, language)
-	if err != nil {
-		return false, err
-	}
-	candidates, _, err := h.studyProductionCandidates(ctx, store, owner, language, []domain.StudyProgress{current}, contexts, readText)
-	if err != nil {
-		return false, err
-	}
-	for _, candidate := range candidates {
-		if candidate.Progress.ID == current.ID {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func findStudyProgressByIdentity(progress []domain.StudyProgress, identity domain.StudyItem) *domain.StudyProgress {
-	for i := range progress {
-		if progress[i].ItemKind == identity.ItemKind && progress[i].CanonicalLemma == identity.CanonicalLemma &&
-			progress[i].UPOS == identity.UPOS && progress[i].LexicalDiscriminator == identity.LexicalDiscriminator {
-			return &progress[i]
-		}
-	}
-	return nil
 }
 
 // studyProductionChoiceUndoBack rebuilds the page the Undo form was posted
