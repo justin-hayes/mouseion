@@ -237,18 +237,29 @@ An entry leaves the plan with a reason when its word is Discarded
 (`discarded`), held by a Wrong-word report (`held`), withdrawn by a correction
 (`withdrawn`), or sent to re-introduction by an Unsuitable-context report on
 its introducing material (`reintroduced`); a Production entry also leaves as
-`ineligible` when it loses its last usable sentence before first shown, when
-its word is excluded by Don't practise producing, or when a recognition review
-lapses it. The removal is written in the same transaction as that action. A
-removed entry is not served, does not count in Today's finish line or
-"N left", and nothing replaces it; a shown Production entry is removed without
-moving its position or faking a grade. Undoing a Discard or a Don't practise
-producing choice the same Study day clears the removal and the entry is served
-again in its place; an Undo on a later Study day leaves the old plan as it
-stands. Ending or undoing a report, or a withdrawn word returning when evidence
-reappears, does not restore a removed entry. An active entry whose word is
-unanswerable is skipped when serving, so no unservable card is shown. Once the
-plan has no active entry, the transitional New-word batches follow as today.
+`ineligible` when it loses its last usable sentence, when its word is excluded
+by Don't practise producing, or when a recognition review lapses it. An
+exclude or a lapse that ends maturity tombstones every active incomplete
+Production entry of the word, including one already shown or answered Again;
+losing its last usable sentence before first shown removes an entry too, and a
+shown entry whose last usable sentence disappears before its answer leaves
+when Today cannot serve it again, while a grade posted from the displayed card
+still binds to the sentence and material context it showed. The removal is
+written in the same transaction as that action and keeps the entry's position,
+shown mark and history without faking a grade; Production progress and the
+Production log are untouched. A removed entry is not served, does not count in
+Today's finish line or "N left", and nothing replaces it. Undoing a Discard the
+same Study day clears its removal and the entry is served again in its place.
+Undoing a Don't practise producing choice does the same in the same transaction
+as the choice undo, but only for the word's `ineligible` Production tombstones:
+the word must still practise production with a usable sentence when the undo
+clears them, another removal reason is never cleared, and a fresh Practise
+producing choice does not restore them. An Undo on a later Study day leaves the
+old plan as it stands. Ending or undoing a report, or a withdrawn word
+returning when evidence reappears, does not restore a removed entry. An active
+entry whose word is unanswerable is skipped when serving, so no unservable card
+is shown. Once the plan has no active entry, the transitional New-word batches
+follow as today.
 
 An answer at 04:59 belongs to the Study day ending; a card rendered before
 05:00 and answered after it counts towards the new Study day. After 05:00 the
@@ -792,19 +803,28 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   Choosing it records *exclude* and works without JavaScript. The word stops
   practising production at once: its Production cards stop, and neither a
   first production attempt nor a due Production review is served while it is
-  excluded. Today's active Production plan entry for the word leaves the plan
-  with reason `ineligible`, keeping its position and faking no grade. The latest
-  choice wins; the word keeps its Production progress and log, so choosing
-  Practise producing later resumes them. The page after the choice offers an
-  immediate **Undo**, following the Discard undo pattern:
-  Undo puts the previous choice back (including its chosen time) or deletes
-  the row when there was none, and closes once another Study action, a later
-  Production choice for the same word or a Production grade in the language
-  follows. The recognition card of an excluded word offers Practise
-  producing again.
+  excluded. Every active incomplete Production plan entry for the word —
+  including one already shown or answered Again — leaves the plan with reason
+  `ineligible`, keeping its position, shown mark and history and faking no
+  grade; a recognition review graded Again that ends the word's maturity does
+  the same in its grade transaction. The latest choice wins; the word keeps
+  its Production progress and log, so choosing Practise producing later
+  resumes them. The page after the choice offers an immediate **Undo**,
+  following the Discard undo pattern: Undo puts the previous choice back
+  (including its chosen time) or deletes the row when there was none, and
+  closes once another Study action, a later Production choice for the same
+  word or a Production grade in the language follows. In the same transaction
+  a same-day Undo clears the word's `ineligible` Production plan tombstones
+  when the restored choice makes it practise production and it still has a
+  usable Production sentence; it never clears another removal reason, and a
+  next-day Undo leaves the old plan as it stands. Choosing Practise producing
+  afresh mid-day does not restore a tombstone; the next day's plan picks the
+  word up. The recognition card of an excluded word offers Practise producing
+  again.
 - **Unchanged by a choice.** Choosing to practise (or not) changes no Study
-  progress, coverage or evidence page, and never removes Production progress:
-  a word that stops practising resumes with its progress when included again.
+  progress, coverage or evidence page, and never removes Production progress
+  or its log: a word that stops practising, including one whose recognition
+  review lapses its maturity, resumes with its progress when included again.
 - **Not offered.** Already known, Discard and the Study reports; they belong to
   the word's recognition card. The Production card's only secondary action is
   Don't practise producing.

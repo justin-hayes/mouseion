@@ -411,10 +411,38 @@ func (s *PostgresStore) RemoveStudyDayPlanItem(ctx context.Context, owner, planI
 	})
 }
 
-// RestoreIneligibleStudyDayPlanProductionItem clears a same-day ineligible
-// Production tombstone for the word when its choice is undone.
-func (s *PostgresStore) RestoreIneligibleStudyDayPlanProductionItem(ctx context.Context, owner, language string, item domain.StudyItem, now time.Time) error {
-	return restoreIneligibleStudyDayPlanProductionItemsTx(ctx, s.queries(), owner, language, domain.StudyDay(now), item)
+// restoreEligibleIneligibleProductionPlanItemsTx clears the word's ineligible
+// Production tombstones in the current Study day's plan when the word currently
+// practises production and still has a usable Production sentence, in the
+// caller's transaction. A word that lapsed, stays excluded or lost its last cue
+// keeps its tombstone; other removal reasons and other days are untouched.
+func (s *PostgresStore) restoreEligibleIneligibleProductionPlanItemsTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, now time.Time) error {
+	progress, err := s.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	var word *domain.StudyProgress
+	for i := range progress {
+		if studyProductionIdentity(progress[i].StudyItem) == studyProductionIdentity(identity) {
+			word = &progress[i]
+			break
+		}
+	}
+	if word == nil {
+		return nil
+	}
+	reads, err := s.readStudyProductionPlanInputs(ctx, owner, language, []domain.StudyProgress{*word})
+	if err != nil {
+		return err
+	}
+	eligibility := domain.StudyProductionEligibility{
+		FrequencyMass: domain.StudyFrequencyTotal(word.StudyItem, reads.forms[word.StudyItem], reads.table),
+		Choice:        reads.choices[word.StudyItem],
+	}
+	if !domain.StudyProductionEligible(*word, eligibility) || !studyProductionSentenceUsable(reads, *word) {
+		return nil
+	}
+	return restoreIneligibleStudyDayPlanProductionItemsTx(ctx, q, owner, language, domain.StudyDay(now), word.StudyItem)
 }
 
 func restoreIneligibleStudyDayPlanProductionItemsTx(ctx context.Context, q *sqlcgen.Queries, owner, language, studyDay string, item domain.StudyItem) error {

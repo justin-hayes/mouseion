@@ -296,16 +296,6 @@ func (s *Store) RemoveStudyDayPlanItem(_ context.Context, owner, planID, itemID 
 	return nil
 }
 
-// RestoreIneligibleStudyDayPlanProductionItem clears a same-day ineligible
-// Production tombstone for the word when its choice is undone.
-func (s *Store) RestoreIneligibleStudyDayPlanProductionItem(_ context.Context, owner, language string, identity domain.StudyItem, now time.Time) error {
-	language = canonicalization.NormalizeLanguage(language)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.restoreIneligibleProductionPlanItemsLocked(owner, language, domain.StudyDay(now), identity)
-	return nil
-}
-
 // markIneligibleProductionPlanItemsLocked tombstones every active incomplete
 // Production entry of the word in the plan for owner, language and Study day.
 // The caller holds s.mu.

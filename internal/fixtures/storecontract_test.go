@@ -235,8 +235,8 @@ func (h *contractHarness) StudyProductionChoiceUndoable(owner, language string, 
 	return h.store.StudyProductionChoiceUndoable(context.Background(), owner, language, receipt)
 }
 
-func (h *contractHarness) UndoStudyProductionChoice(owner, language string, receipt domain.StudyProductionChoiceReceipt) error {
-	return h.store.UndoStudyProductionChoice(context.Background(), owner, language, receipt)
+func (h *contractHarness) UndoStudyProductionChoice(owner, language string, receipt domain.StudyProductionChoiceReceipt, now time.Time) error {
+	return h.store.UndoStudyProductionChoice(context.Background(), owner, language, receipt, now)
 }
 
 func (h *contractHarness) ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error) {
