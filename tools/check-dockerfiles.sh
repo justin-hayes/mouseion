@@ -103,24 +103,101 @@ if [[ ! $uv_mise =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 
-uv_matches=$(grep -v '^[[:space:]]*#' "$nlp_dockerfile" | grep -oE 'uv==[0-9][0-9A-Za-z.+_-]*' || true)
+# Only a uv== requirement on an actual pip install command counts: comments,
+# ENV/LABEL values and other non-install text cannot satisfy the check.
+uv_matches=$(awk '
+  function trim(s) {
+    sub(/^[[:space:]]+/, "", s)
+    sub(/[[:space:]]+$/, "", s)
+    return s
+  }
+  function strip_comment(s,   i, n, q, c) {
+    n = length(s); q = ""
+    for (i = 1; i <= n; i++) {
+      c = substr(s, i, 1)
+      if (q == "") {
+        if (c == "\"" || c == "\047") q = c
+        else if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[[:space:]]/)) return substr(s, 1, i - 1)
+      } else if (q == "\"" && c == "\\") {
+        i++
+      } else if (c == q) {
+        q = ""
+      }
+    }
+    return s
+  }
+  function pip_install_tokens(cmd,   segs, nseg, s, segment, tok, ntok, i, j, t) {
+    cmd = strip_comment(cmd)
+    nseg = split(cmd, segs, /[;&|]+/)
+    for (s = 1; s <= nseg; s++) {
+      segment = trim(segs[s])
+      if (segment == "") continue
+      ntok = split(segment, tok, /[[:space:]]+/)
+      i = 1
+      while (i <= ntok && (tok[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/ || tok[i] ~ /^--[A-Za-z]/)) i++
+      if (i > ntok) continue
+      if (tok[i] ~ /(^|\/)pip[0-9]*(\.[0-9]+)?$/ && tok[i + 1] == "install") {
+        j = i + 2
+      } else if (tok[i] ~ /(^|\/)python[0-9]*(\.[0-9]+)?$/ && tok[i + 1] == "-m" && tok[i + 2] ~ /^pip[0-9]*(\.[0-9]+)?$/ && tok[i + 3] == "install") {
+        j = i + 4
+      } else {
+        continue
+      }
+      for (; j <= ntok; j++) {
+        t = tok[j]
+        if (t ~ /^#/) break
+        gsub(/^["\047]+|["\047]+$/, "", t)
+        if (t ~ /^uv==./) print t
+      }
+    }
+  }
+  function handle_instruction(inst,   low, cmd) {
+    low = tolower(inst)
+    if (low !~ /^[[:space:]]*run([[:space:]]|$)/) return
+    match(low, /^[[:space:]]*run/)
+    cmd = substr(inst, RLENGTH + 1)
+    pip_install_tokens(cmd)
+  }
+  {
+    line = $0
+    sub(/\r$/, "", line)
+    if (line ~ /^[[:space:]]*#/) next
+    if (line ~ /\\[[:space:]]*$/) {
+      sub(/\\[[:space:]]*$/, "", line)
+      buf = buf line
+      next
+    }
+    buf = buf line
+    handle_instruction(buf)
+    buf = ""
+  }
+  END {
+    if (buf != "") handle_instruction(buf)
+  }
+' "$nlp_dockerfile" || true)
 if [[ -z "$uv_matches" ]]; then
   echo "no uv==<version> install found in $nlp_dockerfile; install uv==$uv_mise to match $mise_toml" >&2
   exit 1
 fi
-uv_count=$(printf '%s\n' "$uv_matches" | wc -l | tr -d ' ')
+uv_count=0
+uv_image=""
+while IFS= read -r match; do
+  [[ -n "$match" ]] || continue
+  image=${match#uv==}
+  uv_count=$((uv_count + 1))
+  uv_image="$image"
+  if [[ ! $image =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "$nlp_dockerfile installs uv==$image, not an exact major.minor.patch version; set it to uv==$uv_mise to match $mise_toml" >&2
+    exit 1
+  fi
+  if [[ "$image" != "$uv_mise" ]]; then
+    echo "$nlp_dockerfile installs uv==$image, but $mise_toml pins uv = \"$uv_mise\"." >&2
+    echo "Set the uv== pin in $nlp_dockerfile to uv==$uv_mise, or update [tools] uv in $mise_toml." >&2
+    exit 1
+  fi
+done <<<"$uv_matches"
 if ((uv_count > 1)); then
   echo "multiple uv== pins found in $nlp_dockerfile; keep a single uv==$uv_mise install matching $mise_toml" >&2
-  exit 1
-fi
-uv_image=${uv_matches#uv==}
-if [[ ! $uv_image =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "$nlp_dockerfile installs uv==$uv_image, not an exact major.minor.patch version; set it to uv==$uv_mise to match $mise_toml" >&2
-  exit 1
-fi
-if [[ "$uv_image" != "$uv_mise" ]]; then
-  echo "$nlp_dockerfile installs uv==$uv_image, but $mise_toml pins uv = \"$uv_mise\"." >&2
-  echo "Set the uv== pin in $nlp_dockerfile to uv==$uv_mise, or update [tools] uv in $mise_toml." >&2
   exit 1
 fi
 echo "$nlp_dockerfile uv==$uv_image satisfies $mise_toml uv $uv_mise"

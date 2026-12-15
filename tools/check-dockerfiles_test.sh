@@ -114,6 +114,24 @@ run_check fail "missing uv pin"
 expect_stderr "missing uv pin" \
   "no uv==<version> install found" "nlp/Dockerfile" "mise.toml"
 
+reset
+printf 'FROM python:3.13-slim\nENV UV_PIN=uv==0.13.14\nRUN uv sync\n' > "$work/repo/nlp/Dockerfile"
+run_check fail "missing uv pin despite ENV decoy"
+expect_stderr "missing uv pin despite ENV decoy" \
+  "no uv==<version> install found" "nlp/Dockerfile" "mise.toml"
+
+reset
+printf 'FROM python:3.13-slim\nENV UV_PIN=uv==0.13.14\nRUN python -m pip install --no-cache-dir uv==0.13.13 && uv sync\n' \
+  > "$work/repo/nlp/Dockerfile"
+run_check fail "mismatched uv is not masked by ENV decoy"
+expect_stderr "mismatched uv is not masked by ENV decoy" \
+  "uv==0.13.13" 'uv = "0.13.14"' "Set the uv== pin" "nlp/Dockerfile" "mise.toml"
+
+reset
+printf 'FROM python:3.13-slim\nRUN python -m pip install \\\n    uv==0.13.14 && uv sync\n' \
+  > "$work/repo/nlp/Dockerfile"
+run_check pass "uv pin on continued RUN line"
+
 if ((failures > 0)); then
   exit 1
 fi
