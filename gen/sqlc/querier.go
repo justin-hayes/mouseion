@@ -51,9 +51,11 @@ type Querier interface {
 	// including the digest the run is identified by.
 	AnalysisSubmissionInputs(ctx context.Context, arg AnalysisSubmissionInputsParams) (AnalysisSubmissionInputsRow, error)
 	// Records one committed answer on an active plan entry: Got it stamps
-	// completed_at; Again leaves it incomplete. The entry must belong to a plan for
-	// the answer's Study day and match the graded word's identity and kind, so an
-	// old form never updates yesterday's entry.
+	// completed_at and clears any return threshold; Again leaves it incomplete and
+	// sets returns_after to the post-increment plan answer count plus AgainGap, the
+	// answer count at which it returns. The entry must belong to a plan for the
+	// answer's Study day and match the graded word's identity and kind, so an old
+	// form never updates yesterday's entry.
 	AnswerStudyDayPlanItem(ctx context.Context, arg AnswerStudyDayPlanItemParams) (int64, error)
 	// Records a Primer card's answer: the first when it has none, otherwise a later
 	// one. A later Again is not stored as an answer: it only reorders the batch,

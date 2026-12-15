@@ -378,7 +378,8 @@ func studyDayPlanCompletionScenario(t *testing.T, h Harness) {
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
 	assert.True(t, stored.Items[1].CompletedAt.IsZero(), "Again leaves the entry incomplete")
-	assert.Nil(t, stored.Items[1].ReturnsAfter)
+	require.NotNil(t, stored.Items[1].ReturnsAfter)
+	assert.Equal(t, 7, *stored.Items[1].ReturnsAfter, "post-increment answer count 2 plus AgainGap 5")
 	assert.Equal(t, 2, stored.AnswerCount, "Again counts as an answer")
 	assert.Equal(t, 1, stored.Remaining(), "Again is counted once")
 	assert.False(t, stored.Finished())
@@ -394,6 +395,8 @@ func studyDayPlanCompletionScenario(t *testing.T, h Harness) {
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
 	assert.Equal(t, 2, stored.AnswerCount, "a stale answer does not count")
+	require.NotNil(t, stored.Items[1].ReturnsAfter)
+	assert.Equal(t, 7, *stored.Items[1].ReturnsAfter, "a stale answer does not move the return threshold")
 
 	// The entry stays active for its repeat; Got it completes it.
 	progress, err = progressStore.ListStudyProgress(owner, Language)
@@ -416,6 +419,7 @@ func studyDayPlanCompletionScenario(t *testing.T, h Harness) {
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
 	assert.True(t, now.Add(time.Minute).Equal(stored.Items[1].CompletedAt))
+	assert.Nil(t, stored.Items[1].ReturnsAfter, "completing the entry clears its return threshold")
 	assert.Equal(t, 3, stored.AnswerCount)
 	assert.True(t, stored.Finished())
 	assert.Equal(t, 0, stored.Remaining())

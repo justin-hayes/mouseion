@@ -54,13 +54,18 @@ UPDATE study_day_plan_item
 
 -- name: AnswerStudyDayPlanItem :execrows
 -- Records one committed answer on an active plan entry: Got it stamps
--- completed_at; Again leaves it incomplete. The entry must belong to a plan for
--- the answer's Study day and match the graded word's identity and kind, so an
--- old form never updates yesterday's entry.
+-- completed_at and clears any return threshold; Again leaves it incomplete and
+-- sets returns_after to the post-increment plan answer count plus AgainGap, the
+-- answer count at which it returns. The entry must belong to a plan for the
+-- answer's Study day and match the graded word's identity and kind, so an old
+-- form never updates yesterday's entry.
 UPDATE study_day_plan_item i
    SET completed_at = CASE WHEN sqlc.arg('complete')::boolean
                            THEN COALESCE(i.completed_at, sqlc.arg('answered_at')::timestamptz)
-                           ELSE i.completed_at END
+                           ELSE i.completed_at END,
+       returns_after = CASE WHEN sqlc.arg('complete')::boolean
+                            THEN NULL
+                            ELSE p.answer_count + 1 + sqlc.arg('again_gap')::integer END
   FROM study_day_plan p
  WHERE p.owner_id = i.owner_id AND p.id = i.plan_id
    AND i.owner_id = sqlc.arg('owner') AND i.plan_id = sqlc.arg('plan')::uuid AND i.id = sqlc.arg('item')::uuid
