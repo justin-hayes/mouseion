@@ -1262,7 +1262,7 @@ button.study-overview__option[aria-pressed="true"] {
 
 .study-overview__reported,
 .study-overview__discarded,
-.study-overview__priming,
+.study-overview__checklist,
 .study-overview__evidence {
   display: inline-flex;
   min-height: 44px;

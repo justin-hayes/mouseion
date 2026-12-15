@@ -272,6 +272,14 @@ is a list to read, not a card flow.
 ## Checklist landing and Checklist page
 
 Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
+The Study page and Done page show one **Checklist** link in place of the old
+Screening and Priming links, with each offered source's figures: Coming up's
+default-span count and source Book ("N coming up in *Book*") and Most common's
+words to check and checked count ("N common words to check · M words checked").
+The link is absent when no source is offered, and a failed figure read is
+logged and omitted, never shown as a zero. The old Screening page and Priming
+picker stay at their old addresses until #4091 redirects them.
+
 The **Checklist landing page** (`/{language}/study/checklist`) uses the ordinary
 page shell and lists the sources the language offers. The **Most common**
 section shows how many words wait and how many are already checked (words
@@ -1563,12 +1571,14 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   on its Corpus page (`/de/corpus#study-discards-heading`). Its figure counts
   Study items, so an Idiom is not called a word; it says "none" when nothing is
   discarded and "unavailable" when the count could not be read. The
-  **Priming** link (named "Priming for German") goes to the language's Priming
-  page and shows only while the language offers Priming: Acquiring or
-  Maintaining, on the modern-language card policy (ADR 0190 §4). It reads
-  nothing else, so a language with no source Book still links, and Priming
-  says there is nothing to prime. Paused cards
-  stay in the collapsed "N paused" group after the others; a language Study
+  **Checklist** link (named "Checklist for German") goes to the language's
+  Checklist landing page and shows only while the language offers at least one
+  Checklist source (ADR 0191 §1-§2, §7): Acquiring or Maintaining on the
+  modern-language card policy, or Acquiring with External frequency evidence.
+  It carries no figures and reads only those inputs, so a language with no
+  source Book still links while Coming up is offered, and the landing page says
+  nothing is coming up. Paused cards, Latin and Ancient Greek have no link.
+  Paused cards stay in the collapsed "N paused" group after the others; a language Study
   does not serve comes last. A dashed note links to the Catalog to study
   another language.
 - **Done state.** When no language Study serves has a review due (a Paused

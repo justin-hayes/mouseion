@@ -295,18 +295,10 @@ type studyPageView struct {
 	// KeepGoing is true on the Keep going page and on the forms it renders, so
 	// every action returns there instead of Today. It is never part of a run.
 	KeepGoing bool
-	// ScreeningWaiting is how many words Screening would offer now; zero leaves
-	// the link out. ScreeningScreened is how many words the learner has already
-	// screened in the language.
-	ScreeningWaiting  int
-	ScreeningScreened int
-	// Priming reports that Priming is offered and the language has a source
-	// Book, so the links show even when the default span holds no word. Priming
-	// Book is the source Book's title, which may be empty when its read fails,
-	// and PrimerWords the default span's Primer word count (ADR 0190 §9).
-	Priming     bool
-	PrimingBook string
-	PrimerWords int
+	// Checklist is the one Checklist entry Today's details show: each offered
+	// source's figures, nil when no source is offered or every offered source's
+	// figures could not be read (ADR 0191 §7).
+	Checklist *studyChecklistEntry
 }
 
 // cardFace is what a graded card and a reported card present alike: the
@@ -550,12 +542,11 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 	if err := h.loadStudyView(r, store, owner, view); err != nil {
 		return err
 	}
-	// Screening's count reads Read text, and a card page promises none while a
-	// batch offer promises exactly one (spec #3452, #3453). It is Today's
-	// details page, which shows the link, that pays for it.
+	// The Checklist entry reads Read text and the Primer span, and a card page
+	// promises none while a batch offer promises exactly one (spec #3452,
+	// #3453). It is Today's details page, which shows the link, that pays for it.
 	if !studyFocused(*view) {
-		h.loadStudyScreeningLink(r.Context(), owner, view)
-		h.loadStudyPrimingLink(r.Context(), owner, view)
+		h.loadStudyChecklistLink(r.Context(), owner, view)
 	}
 	return nil
 }

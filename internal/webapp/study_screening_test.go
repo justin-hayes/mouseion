@@ -203,65 +203,6 @@ func TestStudyScreeningPageStillWorksOnItsOldAddress(t *testing.T) {
 	require.Len(t, progress, 2)
 }
 
-func TestStudyPageLinksToScreeningWhileWordsWait(t *testing.T) {
-	t.Parallel()
-	h, cookies := screeningFixtureSession(t, map[string]float64{"haus": 4.0, "hund": 3.5})
-
-	response := getAs(t, h, "/de/study", cookies)
-
-	require.Equal(t, http.StatusOK, response.Code)
-	page := response.Body.String()
-	assert.Contains(t, page, `id="study-screening-link"`)
-	assert.Contains(t, page, `href="/de/study/screening"`)
-	assert.Contains(t, page, `id="study-screening-waiting">2 words waiting`)
-}
-
-func TestStudyPageLeavesScreeningOutWhenNoneIsOffered(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct {
-		status       domain.StudyStatus
-		frequencies  map[string]float64
-		expectLinked bool
-	}{
-		"Maintaining":          {status: domain.StudyStatusMaintaining, frequencies: map[string]float64{"haus": 4.0, "hund": 3.5}},
-		"Paused":               {status: domain.StudyStatusPaused, frequencies: map[string]float64{"haus": 4.0, "hund": 3.5}},
-		"no frequency data":    {status: domain.StudyStatusAcquiring, frequencies: nil},
-		"no words waiting":     {status: domain.StudyStatusAcquiring, frequencies: map[string]float64{"tisch": 5.0}},
-		"Acquiring with words": {status: domain.StudyStatusAcquiring, frequencies: map[string]float64{"haus": 4.0, "hund": 3.5}, expectLinked: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(tc.frequencies))
-			seedScreeningOccurrences(store)
-			require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", tc.status, time.Now()))
-			h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
-
-			page := getAs(t, h, "/de/study", cookies).Body.String()
-
-			if tc.expectLinked {
-				assert.Contains(t, page, `id="study-screening-link"`)
-				return
-			}
-			assert.NotContains(t, page, `id="study-screening-link"`)
-		})
-	}
-}
-
-func TestStudyScreeningLinkSurvivesAFailedScreenedCount(t *testing.T) {
-	t.Parallel()
-	store := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
-	seedScreeningOccurrences(store)
-	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
-		services.Dictionary = fixtures.Dictionary{}
-		services.Store.Study = screeningCountFailure{StudyStore: services.Store.Study}
-	})
-
-	page := getAs(t, h, "/de/study", cookies)
-	require.Equal(t, http.StatusOK, page.Code)
-	assert.Contains(t, page.Body.String(), `id="study-screening-link"`, "a failed count leaves the link to the words waiting")
-	assert.NotContains(t, page.Body.String(), `id="study-screening-screened"`)
-}
-
 func TestStudyScreeningPageFailsWhenItsReadFails(t *testing.T) {
 	t.Parallel()
 	base := fixtures.NewStore().WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
@@ -276,6 +217,8 @@ func TestStudyScreeningPageFailsWhenItsReadFails(t *testing.T) {
 	page := getAs(t, h, "/de/study", cookies)
 	require.Equal(t, http.StatusOK, page.Code, "a failed Screening read leaves Today standing")
 	assert.NotContains(t, page.Body.String(), `id="study-screening-link"`)
+	assert.NotContains(t, page.Body.String(), `id="study-checklist-link-most-common"`,
+		"a failed Screening read leaves no false Most-common figure")
 }
 
 func TestStudyScreeningConfirmFailsWhenTheWriteFails(t *testing.T) {
@@ -345,8 +288,10 @@ func TestStudyScreeningPageIsTheEmptyStateWithoutEligibleWords(t *testing.T) {
 	page := response.Body.String()
 	assert.Contains(t, page, "No words left to screen")
 	assert.NotContains(t, page, `id="study-screening-words"`)
-	assert.NotContains(t, getAs(t, h, "/de/study", cookies).Body.String(), `id="study-screening-link"`,
-		"the Study page gives no link to an empty page")
+	studyPage := getAs(t, h, "/de/study", cookies).Body.String()
+	assert.NotContains(t, studyPage, `id="study-screening-link"`)
+	assert.Contains(t, studyPage, `id="study-checklist-link-most-common">0 common words to check`,
+		"the offered source shows its zero figure")
 }
 
 func TestStudyScreeningPageCountsAWordWithoutAPartOfSpeech(t *testing.T) {
@@ -356,10 +301,6 @@ func TestStudyScreeningPageCountsAWordWithoutAPartOfSpeech(t *testing.T) {
 	assert.Equal(t, "1 word waiting to be screened.", screeningWordsText(1, 1))
 	assert.Equal(t, "2 words waiting to be screened.", screeningWordsText(2, 2))
 	assert.Equal(t, "Showing 40 of 41 words waiting to be screened.", screeningWordsText(40, 41))
-	assert.Equal(t, "1 word waiting", screeningWaitingText(1))
-	assert.Equal(t, "2 words waiting", screeningWaitingText(2))
-	assert.Equal(t, "1 word screened", screeningScreenedText(1))
-	assert.Equal(t, "2 words screened", screeningScreenedText(2))
 	assert.Equal(t, "1 word was no longer available to screen and was left untouched.", screeningSkippedText(1))
 	assert.Equal(t, "2 words were no longer available to screen and were left untouched.", screeningSkippedText(2))
 

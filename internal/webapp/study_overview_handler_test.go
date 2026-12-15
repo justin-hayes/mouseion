@@ -248,9 +248,9 @@ func TestStudyOverviewListsALanguageWithProgressAndNoBooks(t *testing.T) {
 	require.Contains(t, rows["fr"], `href="/fr/study"`)
 }
 
-// A language card links to Priming while the language offers it, and a Paused
-// language's card does not (ADR 0190 §4).
-func TestStudyOverviewLinksToPrimingWhileTheLanguageOffersIt(t *testing.T) {
+// A language card links to the Checklist while the language offers a source,
+// and a Paused language's card does not (ADR 0191 §1-§2, §7).
+func TestStudyOverviewLinksToChecklistWhileTheLanguageOffersASource(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
@@ -258,12 +258,14 @@ func TestStudyOverviewLinksToPrimingWhileTheLanguageOffersIt(t *testing.T) {
 	})
 
 	_, rows := overviewRowsFromPage(t, getAs(t, h, "/study", cookies).Body.String())
-	require.Contains(t, rows["de"], `href="/de/study/priming"`, "an Acquiring German offers Priming")
-	require.Contains(t, rows["de"], `aria-label="Priming for German"`)
+	require.Contains(t, rows["de"], `href="/de/study/checklist"`, "an Acquiring German offers a Checklist source")
+	require.Contains(t, rows["de"], `aria-label="Checklist for German"`)
+	require.NotContains(t, rows["de"], `href="/de/study/priming"`)
+	require.NotContains(t, rows["de"], `href="/de/study/screening"`)
 
 	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusPaused, now))
 	_, rows = overviewRowsFromPage(t, getAs(t, h, "/study", cookies).Body.String())
-	require.NotContains(t, rows["de"], `href="/de/study/priming"`, "a Paused German does not")
+	require.NotContains(t, rows["de"], `href="/de/study/checklist"`, "a Paused German offers no Checklist source")
 }
 
 // /study is the overview and a language's /<language>/study is its Today: the

@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"strconv"
 
@@ -103,6 +104,59 @@ func (h *Handler) studyChecklistMostCommonFigures(ctx context.Context, owner, la
 		return nil, err
 	}
 	return &studyChecklistMostCommonFigures{Waiting: len(candidates), Checked: checked}, nil
+}
+
+// loadStudyChecklistLink fills the Study page's one Checklist entry with each
+// offered source's figures. A failed read is a degraded capability, not a
+// failed page: the failed source's figure is omitted and the error logged,
+// never shown as a false zero, and the entry is left nil when every offered
+// source's figure is unavailable or no source is offered (ADR 0191 §7).
+func (h *Handler) loadStudyChecklistLink(ctx context.Context, owner string, view *studyPageView) {
+	sources := h.studyChecklistSources(view.Language, view.Status)
+	if !sources.MostCommon && !sources.ComingUp {
+		return
+	}
+	entry := &studyChecklistEntry{}
+	if sources.MostCommon {
+		figures, err := h.studyChecklistMostCommonFigures(ctx, owner, view.Language, view.Status)
+		if err != nil {
+			log.Printf("mouseion: list Most common figures for the Checklist link: %v", err)
+		} else {
+			entry.MostCommon = figures
+		}
+	}
+	if sources.ComingUp {
+		figures, err := h.loadStudyChecklistComingUpLink(ctx, owner, view.Language)
+		if err != nil {
+			log.Printf("mouseion: load Coming up figures for the Checklist link: %v", err)
+		} else {
+			entry.ComingUp = figures
+		}
+	}
+	if entry.MostCommon == nil && entry.ComingUp == nil {
+		return
+	}
+	view.Checklist = entry
+}
+
+// loadStudyChecklistComingUpLink reads the Coming up source's entry figures: the
+// source Book's title and the default span's qualifying Primer word count
+// (ADR 0191 §2).
+func (h *Handler) loadStudyChecklistComingUpLink(ctx context.Context, owner, language string) (*studyChecklistComingUpFigures, error) {
+	store := h.services.Store.Study
+	progress, err := store.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	signals, words, _, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, language), progress, domain.PrimerSpanDefault)
+	if err != nil {
+		return nil, err
+	}
+	bookTitle := ""
+	if signals.Source.BookID != "" {
+		bookTitle = h.studyBookTitle(ctx, owner, signals.Source.BookID)
+	}
+	return &studyChecklistComingUpFigures{BookTitle: bookTitle, Words: len(words)}, nil
 }
 
 // studyChecklist serves /{language}/study/checklist: the Checklist landing

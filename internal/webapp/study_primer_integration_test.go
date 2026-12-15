@@ -5,6 +5,7 @@ package webapp
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -113,9 +114,12 @@ func TestTodayOffersNoPrimerBatchAndIsDoneWithoutThem(t *testing.T) {
 	page = s.page()
 	assert.NotContains(t, page, `id="study-primer-batch-heading"`)
 	assert.Contains(t, page, `id="study-finished"`, "Today is Done without any Primer step")
-	assert.Contains(t, page, `id="study-done-priming"`)
-	assert.Contains(t, page, `href="/de/study/priming"`, "a Done Today links quietly to Priming")
-	assert.Contains(t, page, "Prime for upcoming reading")
+	assert.Equal(t, 1, strings.Count(page, `id="study-checklist-link"`), "a Done Today shows one Checklist link")
+	assert.Contains(t, page, `href="/de/study/checklist"`)
+	assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
+	assert.NotContains(t, page, `id="study-done-priming"`)
+	assert.NotContains(t, page, `href="/de/study/priming"`)
+	assert.NotContains(t, page, "Prime for upcoming reading")
 }
 
 // readRangesFor is the Book's Read text in the harness's language.

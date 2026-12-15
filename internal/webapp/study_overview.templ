@@ -155,8 +155,8 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 				<div class="study-overview__more-actions">
 					<a class="study-overview__reported" href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, row.Language)) } aria-label={ "Reported words in " + row.Label }>Reported words</a>
 					@studyOverviewDiscardedLink(row)
-					if row.Priming {
-						<a class="study-overview__priming" href={ templ.SafeURL(studyPrimingPath(row.Language)) } aria-label={ "Priming for " + row.Label }>Priming</a>
+					if row.Checklist.ComingUp || row.Checklist.MostCommon {
+						<a class="study-overview__checklist" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, row.Language)) } aria-label={ "Checklist for " + row.Label }>Checklist</a>
 					}
 					<a class="study-overview__evidence" href={ templ.SafeURL(studyLanguagePath(pageKindStudyEvidence, row.Language)) } aria-label={ "Study evidence for " + row.Label }>Study evidence</a>
 					if row.CanMoveUp || row.CanMoveDown {

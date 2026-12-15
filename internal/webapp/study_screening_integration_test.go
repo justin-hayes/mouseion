@@ -28,9 +28,11 @@ func TestStudyScreeningOldAddressStillWorks(t *testing.T) {
 	assert.Contains(t, body, `id="study-screening-count">3 words waiting to be screened.`)
 
 	studyPage := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, studyPage, `id="study-screening-link"`)
-	assert.Contains(t, studyPage, `href="/de/study/screening"`)
-	assert.Contains(t, studyPage, `id="study-screening-waiting">3 words waiting`)
+	assert.Contains(t, studyPage, `id="study-checklist-link"`)
+	assert.Contains(t, studyPage, `href="/de/study/checklist"`)
+	assert.Contains(t, studyPage, `id="study-checklist-link-most-common">3 common words to check · 0 words checked`)
+	assert.NotContains(t, studyPage, `id="study-screening-link"`)
+	assert.NotContains(t, studyPage, `href="/de/study/screening"`)
 
 	values := screeningFormWords(t, body)
 	require.Len(t, values, 3)

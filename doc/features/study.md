@@ -53,8 +53,11 @@ surface, in two phases each Study day:
 
 Today finishes once the reviews are answered and the day's New-word batches are
 taken or declined. **The Checklist** is the Study surface apart from Today;
-its **Most common** and **Coming up** sources are both live (below). The old
-Priming and Screening surfaces keep working until their redirects arrive.
+its **Most common** and **Coming up** sources are both live (below). The
+language's Study page, its Done page and its Study overview row each link once
+to the Checklist with each offered source's figures. The old Priming and
+Screening surfaces keep working at their old addresses until their redirects
+arrive.
 
 The work was built in two milestones. Milestone 1 is Today: reviews and
 New-word batches. Milestone 2, Fluency, followed during the pilot's first
@@ -87,7 +90,11 @@ Study frequency floor, Read text and the Books in Reading, so it can run above
 what Today would offer. The "being
 prepared" half of Today's line stays on Today. Every served row, Paused
 included, also links to that
-language's [Study evidence](#study-evidence) page.
+language's [Study evidence](#study-evidence) page. A served row whose language
+offers at least one Checklist source also links to the **Checklist**, named
+"Checklist for <Language>", in place of the old Priming link; a Paused
+language, Latin and Ancient Greek, and a language with no source offered have
+no Checklist link.
 Each served row shows the language's Study status and a control to change it
 (see Study status below); the rows follow the learner's Study priority (see Study priority below), and Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
 stay and each says its count is unavailable.
@@ -357,9 +364,20 @@ Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md)
 which merges Priming and Screening into one Study surface, the **Checklist**,
 apart from Today. It has no daily cap and is never part of Today's finish line or
 Keep going. It is offered when at least one of its sources is offered:
-**Most common** and **Coming up**. The old Screening page, Priming picker and
-their links keep working until their tickets redirect them to the Checklist.
+**Most common** and **Coming up**. The old Screening page and Priming picker
+keep working at their old addresses until their tickets redirect them to the
+Checklist; no Study, Done or overview row links to them.
 
+- **Entry points.** The language's Study page shows one Checklist link in place
+  of the old Screening and Priming links, with each offered source's figures:
+  Coming up's default-span word count and source Book ("N coming up in
+  *Book*"), and Most common's words waiting and checked ("N common words to
+  check · M words checked"). A zero count is shown as zero. The Done page shows
+  the same one link, never a second, and the Study overview row links to the
+  Checklist in place of Priming whenever the language offers a source. No link
+  appears when no source is offered (Paused, Latin and Ancient Greek). A figure
+  whose read fails is omitted and logged, never shown as a false zero; when
+  every offered figure is unavailable the link is left out.
 - **Landing page.** `/{language}/study/checklist` lists the sources the language
   offers. The Most common source appears only for an Acquiring language with
   External frequency evidence. It shows how many words are waiting and how many
@@ -496,9 +514,11 @@ A learner who already reads a language well can bring Study up to date on
 **Screening**, without waiting for New-word batches to reach the words they
 know.
 
-- An Acquiring language with External frequency evidence offers it, linked
-  from its Study page with the number of words waiting. It is apart from
-  Today: not part of the finish line, no New-word batch, no daily cap.
+- An Acquiring language with External frequency evidence offers it. The old
+  Screening page remains at its old address until #4091 redirects it to the
+  Checklist's Most common source; the Study page now links once to the
+  Checklist. It is apart from Today: not part of the finish line, no New-word
+  batch, no daily cap.
 - A **Screening page** shows up to 40 words not yet in study, most common in
   the language first, each as its headword (with its article) and part of
   speech only. Only words met in Read text appear, above the Study frequency

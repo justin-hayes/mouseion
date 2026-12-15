@@ -409,23 +409,6 @@ func screeningWordsText(shown, total int) string {
 	return fmt.Sprintf("%d words waiting to be screened.", shown)
 }
 
-// screeningWaitingText is the Study page link's count.
-func screeningWaitingText(count int) string {
-	if count == 1 {
-		return "1 word waiting"
-	}
-	return fmt.Sprintf("%d words waiting", count)
-}
-
-// screeningScreenedText is the Study page link's count of words already
-// screened.
-func screeningScreenedText(count int) string {
-	if count == 1 {
-		return "1 word screened"
-	}
-	return fmt.Sprintf("%d words screened", count)
-}
-
 // screeningSkippedText says how many words a confirmation left untouched
 // because they are no longer eligible.
 func screeningSkippedText(count int) string {

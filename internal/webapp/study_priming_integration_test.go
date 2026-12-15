@@ -551,7 +551,11 @@ func TestStudyChecklistComingUpLeavesOutALanguageThatCannotOfferIt(t *testing.T)
 		assert.Contains(t, oldPicker.Body.String(), `id="study-priming-heading"`)
 
 		s.declineNewWordBatch()
-		assert.Contains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), `id="study-priming-link"`)
+		studyPage := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+		assert.Contains(t, studyPage, `id="study-checklist-link"`)
+		assert.Contains(t, studyPage, `id="study-checklist-link-coming-up"`)
+		assert.NotContains(t, studyPage, `id="study-priming-link"`)
+		assert.NotContains(t, studyPage, `href="/de/study/priming"`)
 
 		sessionID := s.startComingUpChecklistSession(t, "/study/checklist/coming-up/start", "6000")
 		cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)

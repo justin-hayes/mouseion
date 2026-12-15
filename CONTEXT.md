@@ -1173,7 +1173,9 @@ studies vocabulary. New words come from the reading tiers:
 words coming up in the Current reading, in another Started Book, or kept
 Lookups, and only then by frequency across the Books in Reading (ADR 0156).
 Starting, putting aside or finishing a Book never changes what the learner
-knows, but reading it reorders new words. It is
+knows, but reading it reorders new words. The language's Study page, its Done
+page and the Study overview row each show one link to the Checklist while a
+source is offered. It is
 separate from Sentence study, which studies one sentence's grammar.
 _Avoid_: review deck, practice, SRS, vocabulary study, Explore (a retired idea
 for browsing upcoming words).
@@ -1224,8 +1226,11 @@ Primer words of the reading ahead. Its landing page, `/{language}/study/checklis
 lists the offered sources: Most common shows how many words are waiting and how
 many are checked and starts in one tap; Coming up shows the source Book and span
 picker inline, with the default span preselected; a source with no words says so
-and offers no start. The old Screening page, Priming picker and their links keep
-working until their redirects arrive. It has no daily cap and is never part of
+and offers no start. The language's Study page and its Done page show one
+Checklist link with each offered source's figures, and its Study overview row
+links to the Checklist whenever a source is offered; no link appears when none
+is offered. The old Screening page and Priming picker keep working at their old
+addresses until their redirects arrive. It has no daily cap and is never part of
 Today's finish line or Keep going.
 _Avoid_: placement test, vocabulary test, bulk import.
 
@@ -1314,7 +1319,8 @@ The graded part of Study with a daily finish line: it is finished once the
 reviews due at the start of the Study day are answered. New words are offered
 in New-word batches afterwards and are never part of the finish line. Today
 offers no Primer words; the learner checks words on the Checklist. Once
-finished, Today stays finished until the next Study day.
+finished, Today stays finished until the next Study day, and the Done page
+shows at most one Checklist link.
 _Avoid_: session, queue, daily deck.
 
 **New-word batch**:
@@ -1347,9 +1353,9 @@ _Avoid_: preview card, introduction card (a new word's first card).
 
 **Priming**:
 The former Study surface, apart from Today, where the learner met the **Primer
-words** of the reading ahead. Its picker still starts a Coming-up Checklist
-session and its links keep working until their redirects arrive; the Coming-up
-source of the Checklist replaces it.
+words** of the reading ahead. Its old picker remains at its old address and
+still starts a Coming-up Checklist session until its redirect arrives; the
+Coming-up source of the Checklist replaces it.
 _Avoid_: Primer batch (retired), pre-reading round, warm-up.
 
 **Primer session**:

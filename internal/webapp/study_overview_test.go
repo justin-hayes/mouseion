@@ -113,16 +113,19 @@ func TestStudyOverviewDiscardedFigure(t *testing.T) {
 	}
 }
 
-func TestStudyOverviewCardLinksToPrimingOnlyWhenOffered(t *testing.T) {
+func TestStudyOverviewCardLinksToChecklistOnlyWhenOffered(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
-		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive, Priming: true},
+		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive, Checklist: domain.StudyChecklistSources{ComingUp: true, MostCommon: true}},
 		{Language: "la", Label: "Latin", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
 	})
 
-	assert.Contains(t, page, `href="/de/study/priming"`)
-	assert.Contains(t, page, `aria-label="Priming for German"`)
-	assert.NotContains(t, page, `href="/la/study/priming"`, "a language not offered Priming has no link")
+	assert.Contains(t, page, `href="/de/study/checklist"`)
+	assert.Contains(t, page, `aria-label="Checklist for German"`)
+	assert.Contains(t, page, `>Checklist</a>`)
+	assert.NotContains(t, page, `href="/la/study/checklist"`, "a language not offered a Checklist source has no link")
+	assert.NotContains(t, page, `href="/de/study/priming"`, "the Priming link is gone")
+	assert.NotContains(t, page, `href="/de/study/screening"`, "the Screening link is gone")
 }
 
 func TestStudyOverviewPausedLanguageOffersItsStudyEvidence(t *testing.T) {

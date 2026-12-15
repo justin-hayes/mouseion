@@ -119,49 +119,10 @@ func TestStudyPrimingPageOffersTheSpansWhenTheDefaultSpanIsEmpty(t *testing.T) {
 	assert.Contains(t, page, `action="/study/priming/start"`)
 }
 
-// TestStudyPageLinksToPrimingForAcquiringAndMaintainingLanguages holds the entry
-// point: an Acquiring or Maintaining language links to Priming with the source
-// Book and the default span's Primer word count (ADR 0190 §4, §9).
-func TestStudyPageLinksToPrimingForAcquiringAndMaintainingLanguages(t *testing.T) {
-	t.Parallel()
-	for _, status := range []domain.StudyStatus{domain.StudyStatusAcquiring, domain.StudyStatusMaintaining} {
-		t.Run(string(status), func(t *testing.T) {
-			t.Parallel()
-			store := primingFixtureStore(t)
-			require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", status, time.Now()))
-			h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
-
-			page := getAs(t, h, "/de/study", cookies).Body.String()
-			assert.Contains(t, page, `id="study-priming-link"`)
-			assert.Contains(t, page, `href="/de/study/priming"`)
-			assert.Contains(t, page, "Prime for upcoming reading")
-			assert.Contains(t, page, `id="study-priming-source"`)
-			assert.Contains(t, page, `id="study-priming-words">12 words to prime`)
-		})
-	}
-}
-
-// TestStudyPageLinksToPrimingWhenTheDefaultSpanIsEmpty holds that a source Book
-// with no word in the default span still shows the links, with a zero count: a
-// longer span may hold some, and a session says when none is ready (ADR 0190
-// §2-§3, §9).
-func TestStudyPageLinksToPrimingWhenTheDefaultSpanIsEmpty(t *testing.T) {
-	t.Parallel()
-	store := fixtures.NewStore()
-	store.SeedStudyPrimerSignals(fixtures.OwnerID, "de", fixtures.BookID, nil)
-	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
-
-	page := getAs(t, h, "/de/study", cookies).Body.String()
-
-	require.Contains(t, page, `id="study-priming-link"`, "a source Book keeps the link")
-	require.Contains(t, page, `id="study-priming-words">0 words to prime`)
-	require.Contains(t, page, `id="study-done-priming"`, "a Done Today still links to Priming")
-}
-
-// TestDoneTodayLinksToPrimingAndOffersNoPrimerBatch holds ADR 0190 §1 and §9:
-// Today no longer shows a Primer batch offer, and a Done Today links quietly to
-// Priming.
-func TestDoneTodayLinksToPrimingAndOffersNoPrimerBatch(t *testing.T) {
+// TestDoneTodayShowsOneChecklistLinkAndOffersNoPrimerBatch holds ADR 0190 §1
+// and ADR 0191 §7: Today no longer shows a Primer batch offer, and a Done Today
+// shows one Checklist link instead of the old duplicate Priming links.
+func TestDoneTodayShowsOneChecklistLinkAndOffersNoPrimerBatch(t *testing.T) {
 	t.Parallel()
 	store := primingFixtureStore(t)
 	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
@@ -171,37 +132,15 @@ func TestDoneTodayLinksToPrimingAndOffersNoPrimerBatch(t *testing.T) {
 	assert.NotContains(t, page, `id="study-primer-offer"`)
 	assert.NotContains(t, page, `action="/study/primer/batches/take"`)
 	assert.Contains(t, page, `id="study-finished"`)
-	assert.Contains(t, page, `id="study-done-priming"`)
-	assert.Contains(t, page, `href="/de/study/priming"`)
-	assert.Contains(t, page, `>Priming</a>`)
-	assert.Contains(t, page, "Prime for upcoming reading")
-}
-
-// TestStudyPageLeavesPrimingOutWhenItCannotBeOffered holds the remaining gates:
-// a Paused language and a language with no source Book link to none (ADR 0190
-// §4, §9).
-func TestStudyPageLeavesPrimingOutWhenItCannotBeOffered(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct {
-		status         domain.StudyStatus
-		seedPrimerSpan bool
-	}{
-		"Paused":         {status: domain.StudyStatusPaused, seedPrimerSpan: true},
-		"no source Book": {status: domain.StudyStatusAcquiring},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			store := fixtures.NewStore()
-			if tc.seedPrimerSpan {
-				require.NoError(t, store.SeedPrimingScenario(fixtures.OwnerID))
-			}
-			require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", tc.status, time.Now()))
-			h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
-
-			page := getAs(t, h, "/de/study", cookies).Body.String()
-			assert.NotContains(t, page, `id="study-priming-link"`)
-		})
-	}
+	assert.Equal(t, 1, strings.Count(page, `id="study-checklist-link"`), "one Checklist link on Done")
+	assert.Contains(t, page, `href="/de/study/checklist"`)
+	assert.Contains(t, page, `>Checklist</a>`)
+	assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
+	assert.Contains(t, page, "12 coming up")
+	assert.NotContains(t, page, `id="study-done-priming"`)
+	assert.NotContains(t, page, `id="study-priming-link"`)
+	assert.NotContains(t, page, `href="/de/study/priming"`)
+	assert.NotContains(t, page, "Prime for upcoming reading")
 }
 
 // Starting a session with a longer span asks Study to prepare the rest of its

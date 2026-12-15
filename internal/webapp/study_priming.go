@@ -136,11 +136,6 @@ func (h *Handler) studyBookTitle(ctx context.Context, owner, bookID string) stri
 	return strings.TrimSpace(book.Title)
 }
 
-// studyPrimingPath is the span choice's address in a language.
-func studyPrimingPath(language string) string {
-	return studyLanguagePath(pageKindStudyPriming, language)
-}
-
 // studySessionFormBack reads the session a Primer form was scoped to and checks
 // the posted card belongs to it. scoped is false for a form that carries no
 // session, which keeps its own return page. ok is false when the session is not
@@ -164,33 +159,4 @@ func (h *Handler) studySessionFormBack(ctx context.Context, store primerSessionS
 		}
 	}
 	return studyChecklistComingUpSessionPath(language, sessionID), true, true
-}
-
-// loadStudyPrimingLink fills the Study page's link to Priming: the source Book
-// and the default span's Primer word count. A source Book with no word in the
-// default span still shows the link, with a zero count, since a longer span may
-// hold some and the session says when none is ready; only a language with no
-// source Book hides it (ADR 0190 §9). A failed read is a degraded capability,
-// not a failed page: the link is left out and the error logged.
-func (h *Handler) loadStudyPrimingLink(ctx context.Context, owner string, view *studyPageView) {
-	if !h.studyPrimingOffered(view.Language, view.Status) {
-		return
-	}
-	store := h.services.Store.Study
-	progress, err := store.ListStudyProgress(ctx, owner, view.Language)
-	if err != nil {
-		log.Printf("mouseion: list progress for the Priming link: %v", err)
-		return
-	}
-	signals, words, _, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, view.Language), progress, domain.PrimerSpanDefault)
-	if err != nil {
-		log.Printf("mouseion: select Primer words for the Study link: %v", err)
-		return
-	}
-	if signals.Source.BookID == "" {
-		return
-	}
-	view.Priming = true
-	view.PrimingBook = h.studyBookTitle(ctx, owner, signals.Source.BookID)
-	view.PrimerWords = len(words)
 }

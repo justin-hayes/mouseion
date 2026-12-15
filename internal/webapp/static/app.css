@@ -7364,7 +7364,7 @@
     justify-content: space-between;
     gap: var(--space-3) var(--space-4);
   }
-  .study-overview__reported, .study-overview__discarded, .study-overview__priming, .study-overview__evidence {
+  .study-overview__reported, .study-overview__discarded, .study-overview__checklist, .study-overview__evidence {
     display: inline-flex;
     min-height: 44px;
     align-items: center;
