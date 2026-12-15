@@ -67,7 +67,7 @@ func studyDayPlanRemovalScenario(t *testing.T, h Harness) {
 	owner := h.Seeds().Owner()
 	now := studyReportDay
 	actionAt := now.Add(time.Hour)
-	progress := dueReviewProgress(t, h, owner, now, "discard", "held", "reintroduced", "stay", "withdrawn")
+	progress := dueReviewProgress(t, h, owner, now, "discard", "held", "reintroduced", "stay", "unprepared", "withdrawn")
 	byLemma := map[string]domain.StudyProgress{}
 	for _, word := range progress {
 		byLemma[word.CanonicalLemma] = word
@@ -75,7 +75,7 @@ func studyDayPlanRemovalScenario(t *testing.T, h Harness) {
 	planStore := h.StudyDayPlan()
 	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
 	require.NoError(t, err)
-	require.Len(t, plan.Items, 5)
+	require.Len(t, plan.Items, 6)
 	positions := map[string]int64{}
 	for _, item := range plan.Items {
 		positions[item.Item.CanonicalLemma] = item.Position
@@ -91,7 +91,7 @@ func studyDayPlanRemovalScenario(t *testing.T, h Harness) {
 	assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, removed.RemovedReason)
 	assert.True(t, discard.DiscardedAt.Equal(removed.RemovedAt))
 	assert.Equal(t, positions["discard"], removed.Position)
-	assert.Equal(t, 4, stored.Remaining())
+	assert.Equal(t, 5, stored.Remaining())
 	require.NoError(t, h.StudyDiscards().UndoStudyDiscard(owner, discard.ID, actionAt.Add(time.Minute)))
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
@@ -100,20 +100,31 @@ func studyDayPlanRemovalScenario(t *testing.T, h Harness) {
 	assert.Empty(t, restored.RemovedReason)
 	assert.True(t, restored.Active())
 	assert.Equal(t, positions["discard"], restored.Position, "the restored entry keeps its place")
-	assert.Equal(t, 5, stored.Remaining())
+	assert.Equal(t, 6, stored.Remaining())
 
-	// A Wrong-word report holds the entry.
-	report, err := h.StudyReports().CreateStudyReport(owner, reportRecord(byLemma["held"], domain.StudyReportWrongWord, "wrong word"))
+	// A Wrong-word report holds the entry; a repeat of the report does not
+	// re-remove it or move its removal time.
+	heldReport, err := h.StudyReports().CreateStudyReport(owner, reportRecord(byLemma["held"], domain.StudyReportWrongWord, "wrong word"))
 	require.NoError(t, err)
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
 	held := planEntry(t, stored, "held")
 	assert.Equal(t, domain.StudyDayPlanRemovedHeld, held.RemovedReason)
-	assert.True(t, report.CreatedAt.Equal(held.RemovedAt))
+	assert.True(t, heldReport.CreatedAt.Equal(held.RemovedAt))
+	laterReport := reportRecord(byLemma["held"], domain.StudyReportWrongWord, "again")
+	laterReport.CreatedAt = actionAt.Add(time.Hour)
+	repeat, err := h.StudyReports().CreateStudyReport(owner, laterReport)
+	require.NoError(t, err)
+	assert.Equal(t, heldReport.ID, repeat.ID)
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	heldAgain := planEntry(t, stored, "held")
+	assert.Equal(t, domain.StudyDayPlanRemovedHeld, heldAgain.RemovedReason)
+	assert.True(t, held.RemovedAt.Equal(heldAgain.RemovedAt), "a repeated report leaves the removal as first written")
 
 	// An Unsuitable-context report on the introducing material sends the entry
 	// to re-introduction.
-	report, err = h.StudyReports().CreateStudyReport(owner, reportRecord(byLemma["reintroduced"], domain.StudyReportUnsuitableContext, "bad sentence"))
+	report, err := h.StudyReports().CreateStudyReport(owner, reportRecord(byLemma["reintroduced"], domain.StudyReportUnsuitableContext, "bad sentence"))
 	require.NoError(t, err)
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
@@ -129,6 +140,21 @@ func studyDayPlanRemovalScenario(t *testing.T, h Harness) {
 	assert.Equal(t, domain.StudyDayPlanRemovedWithdrawn, withdrawn.RemovedReason)
 	assert.True(t, actionAt.Equal(withdrawn.RemovedAt))
 
+	// An unpreparable re-introduction's withdrawal also removes the entry in
+	// the same transaction.
+	prep := byLemma["unprepared"]
+	require.NoError(t, h.StudyCorrections().SupersedeStudyMaterial(owner, prep.MaterialID))
+	replacement, created, err := h.Study().ReserveStudyMaterial(owner, prep.StudyItem)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, h.Study().RecordStudyMaterialUnpreparable(owner, replacement, domain.StudyOmissionSentenceQuality))
+	require.NoError(t, h.StudyCorrections().CompleteStudyReintroductions(owner, Language, actionAt))
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	unprepared := planEntry(t, stored, "unprepared")
+	assert.Equal(t, domain.StudyDayPlanRemovedWithdrawn, unprepared.RemovedReason)
+	assert.True(t, actionAt.Equal(unprepared.RemovedAt))
+
 	// Removed entries do not count and nothing replaces them; the untouched
 	// entry and the restored Discard still count.
 	assert.Equal(t, 2, stored.Remaining())
@@ -138,6 +164,15 @@ func studyDayPlanRemovalScenario(t *testing.T, h Harness) {
 	for _, item := range stored.Items {
 		assert.Equal(t, positions[item.Item.CanonicalLemma], item.Position, "no removal moves another entry")
 	}
+
+	// A withdrawn word returning does not restore its removed entry.
+	require.NoError(t, h.StudyCorrections().SetStudyWordWithdrawn(owner, byLemma["withdrawn"].ID, false, actionAt.Add(time.Minute)))
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	returned := planEntry(t, stored, "withdrawn")
+	assert.Equal(t, domain.StudyDayPlanRemovedWithdrawn, returned.RemovedReason)
+	assert.True(t, actionAt.Equal(returned.RemovedAt))
+	assert.Equal(t, 2, stored.Remaining())
 }
 
 func studyDayPlanNextDayUndoScenario(t *testing.T, h Harness) {

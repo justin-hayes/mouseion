@@ -426,8 +426,8 @@ func (s *PostgresStore) SetStudyWordWithdrawn(ctx context.Context, owner, progre
 // material is ready onto it: the new Gloss becomes the learned meaning and the
 // word is marked corrected at now, with its FSRS state untouched. A word whose
 // replacement material cannot be prepared has no usable occurrence left and is
-// withdrawn, and the check of the learner's withdrawn words is queued in the
-// same transaction.
+// withdrawn, its active daily plan entries leaving with reason withdrawn, and
+// the check of the learner's withdrawn words is queued in the same transaction.
 func (s *PostgresStore) CompleteStudyReintroductions(ctx context.Context, owner, language string, now time.Time) error {
 	language = canonicalization.NormalizeLanguage(language)
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
@@ -439,8 +439,14 @@ func (s *PostgresStore) CompleteStudyReintroductions(ctx context.Context, owner,
 		if err != nil {
 			return fmt.Errorf("withdraw unpreparable study reintroductions: %w", err)
 		}
-		if withdrawn == 0 {
+		if len(withdrawn) == 0 {
 			return nil
+		}
+		for _, row := range withdrawn {
+			identity := studyItemOfPlanIdentity(row.ItemKind, row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
+			if err := removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, row.Language, identity, domain.StudyDayPlanRemovedWithdrawn, now); err != nil {
+				return err
+			}
 		}
 		return s.queueStudyWithdrawalReviewTx(ctx, tx, owner, language)
 	})

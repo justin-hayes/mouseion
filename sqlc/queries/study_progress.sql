@@ -283,12 +283,13 @@ UPDATE study_material r
    AND r.refresh_of_id IS NOT NULL AND r.state = 'ready' AND r.superseded_at IS NULL
    AND EXISTS (SELECT 1 FROM study_progress p WHERE p.owner_id = r.owner_id AND p.material_id = r.id);
 
--- name: WithdrawUnpreparableStudyReintroductions :execrows
+-- name: WithdrawUnpreparableStudyReintroductions :many
 -- A word whose replacement material cannot be prepared has no usable
 -- occurrence left: it is withdrawn, with its progress kept. A word whose
 -- contexts the learner reported as unsuitable is withdrawn with the reason
 -- 'no_suitable_context' (ADR 0135 §3): its other contexts are retired or fail
--- the sentence-quality gate.
+-- the sentence-quality gate. The withdrawn identities are returned so the
+-- caller can remove their daily plan entries.
 UPDATE study_progress p
    SET withdrawn_at = sqlc.arg('now')::timestamptz, updated_at = now(),
        withdrawn_reason = CASE WHEN EXISTS (SELECT 1 FROM study_report r
@@ -300,7 +301,8 @@ UPDATE study_progress p
    AND m.owner_id = p.owner_id AND m.item_kind = p.item_kind AND m.language = p.language AND m.canonical_lemma = p.canonical_lemma
    AND m.upos = p.upos AND m.lexical_discriminator = p.lexical_discriminator
    AND m.refresh_of_id IS NULL
-   AND m.superseded_at IS NULL AND m.state = 'unpreparable' AND m.id <> p.material_id;
+   AND m.superseded_at IS NULL AND m.state = 'unpreparable' AND m.id <> p.material_id
+RETURNING p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator;
 
 -- name: InsertStudyAlreadyKnownEvent :exec
 -- An Already-known answer or backfilled word: an event, never a grade. The

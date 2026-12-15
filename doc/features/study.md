@@ -211,7 +211,9 @@ its introducing material (`reintroduced`). The removal is written in the same
 transaction as that action. A removed entry is not served, does not count in
 Today's finish line or "N left", and nothing replaces it. Undoing a Discard the
 same Study day clears the removal and the entry is served again in its place;
-an Undo on a later Study day leaves the old plan as it stands. An active entry
+an Undo on a later Study day leaves the old plan as it stands. Ending or
+undoing a report, or a withdrawn word returning when evidence reappears, does
+not restore a removed entry. An active entry
 whose word is unanswerable is skipped when serving, so no unservable card is
 shown. Once the plan has no active review, the transitional New-word batches
 follow as today.

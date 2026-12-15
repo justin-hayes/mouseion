@@ -201,12 +201,12 @@ func (s *PostgresStore) UndoStudyDiscard(ctx context.Context, owner, id string, 
 		if _, err := q.DeleteStudyDiscard(ctx, sqlcgen.DeleteStudyDiscardParams{Owner: owner, ID: id}); err != nil {
 			return fmt.Errorf("delete study discard: %w", err)
 		}
-		if err := restoreStudyDayPlanItemsForIdentityTx(ctx, q, owner, locked.Language,
-			studyItemOfPlanIdentity(locked.ItemKind, locked.Language, locked.CanonicalLemma, locked.Upos, locked.LexicalDiscriminator),
-			domain.StudyDayPlanRemovedDiscarded, locked.DiscardedAt, now); err != nil {
+		if err := restoreDiscardedStudyWord(ctx, q, owner, locked); err != nil {
 			return err
 		}
-		return restoreDiscardedStudyWord(ctx, q, owner, locked)
+		return restoreStudyDayPlanItemsForIdentityTx(ctx, q, owner, locked.Language,
+			studyItemOfPlanIdentity(locked.ItemKind, locked.Language, locked.CanonicalLemma, locked.Upos, locked.LexicalDiscriminator),
+			domain.StudyDayPlanRemovedDiscarded, locked.DiscardedAt, now)
 	})
 }
 

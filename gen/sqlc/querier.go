@@ -2049,8 +2049,9 @@ type Querier interface {
 	// occurrence left: it is withdrawn, with its progress kept. A word whose
 	// contexts the learner reported as unsuitable is withdrawn with the reason
 	// 'no_suitable_context' (ADR 0135 §3): its other contexts are retired or fail
-	// the sentence-quality gate.
-	WithdrawUnpreparableStudyReintroductions(ctx context.Context, arg WithdrawUnpreparableStudyReintroductionsParams) (int64, error)
+	// the sentence-quality gate. The withdrawn identities are returned so the
+	// caller can remove their daily plan entries.
+	WithdrawUnpreparableStudyReintroductions(ctx context.Context, arg WithdrawUnpreparableStudyReintroductionsParams) ([]WithdrawUnpreparableStudyReintroductionsRow, error)
 }
 
 var _ Querier = (*Queries)(nil)
