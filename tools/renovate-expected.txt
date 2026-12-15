@@ -23,8 +23,6 @@ github-actions	.github/workflows/sonarqube.yml	SonarSource/sonarqube-scan-action
 github-actions	.github/workflows/sonarqube.yml	actions/cache
 github-actions	.github/workflows/sonarqube.yml	actions/checkout
 github-actions	.github/workflows/sonarqube.yml	actions/setup-go
-github-actions	.github/workflows/sonarqube.yml	golangci/golangci-lint
-github-actions	.github/workflows/sonarqube.yml	golangci/golangci-lint-action
 github-actions	.github/workflows/sonarqube.yml	ubuntu
 github-actions	.github/workflows/wall-clock-budget.yml	actions/checkout
 github-actions	.github/workflows/wall-clock-budget.yml	actions/setup-go

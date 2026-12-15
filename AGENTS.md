@@ -27,7 +27,7 @@ make test-integration # go test -count=1 -tags=integration ./internal/...
 make test-budget      # wall-clock budget tests, sequential with no race detector or coverage
 make coverage-new     # make coverage, then preview Sonar's 80% new-code coverage gate (~4.5 min)
 make coverage-new-ci PR=<n> # the same preview against PR <n>'s CI coverage reports, in seconds (needs the .venv from make setup for diff-cover)
-make lint-go          # pinned golangci-lint over the complete Go module
+make lint-go          # mise-installed golangci-lint over the complete Go module
 make lint             # lint-go + ruff check/format and mypy over the NLP sources/scripts and tools/*.py + Biome lint/format + the Playwright type check + the Calibre and KOReader plugin checks
 make koreader-plugin-check # pinned luacheck + busted over koreader/; builds its own LuaJIT toolchain on first use (uv from mise; needs a C compiler)
 make deadcode         # fail on functions no main package reaches (tests don't count), minus tools/deadcode-allowlist.txt
@@ -65,7 +65,7 @@ Before handoff:
   uncovered lines from that run's reports in seconds.
 
 SonarQube Cloud's gate stays the authority.
-`make lint-go` verifies `.golangci.yml` with the pinned binary's
+`make lint-go` verifies `.golangci.yml` with mise-installed golangci-lint's
 `config verify` before it lints; `golangci-lint run --fast-only ./...` is
 optional fast feedback, not a replacement for the final full-tree run.
 
