@@ -158,9 +158,15 @@ session, the New-word offer and the Study status lines. **Keep going**
 (`/{language}/study/keep-going`) is the optional stream after Today is Done: the
 same card served one item at a time, in the focus layout with its own Keep going
 header and ending view. **Reported words** lists words held by Wrong-word
-reports. **Screening** (`/{language}/study/screening`) is the surface apart from
-Today where a learner answers Already known for many words at a time, most
-common first. **Priming** (`/{language}/study/priming`) is the surface apart
+reports. **Checklist** (`/{language}/study/checklist`) is the Study surface
+apart from Today that merges Screening and Priming; its landing page lists the
+sources the language offers, and **Most common**
+(`/{language}/study/checklist/most-common`, confirm
+`POST /study/checklist/most-common/confirm`) checks the most common words met in
+Read text a page at a time. **Screening** (`/{language}/study/screening`) is the
+old surface apart from Today where a learner answers Already known for many
+words at a time, most common first; it and its links keep working until their
+redirects arrive. **Priming** (`/{language}/study/priming`) is the surface apart
 from Today where a learner primes the reading ahead in a Primer session; a
 session's cards are served at `/{language}/study/priming/session?session=…`.
 It is entered from the language's Study page or its card on the Study overview.
@@ -245,6 +251,8 @@ Reading (/reading; /{language}/reading redirects)
 
 Study (/study)
     Today and the Study session (/{language}/study)
+    Checklist (/{language}/study/checklist)
+        Checklist Most common (/{language}/study/checklist/most-common)
     Screening (/{language}/study/screening)
     Priming (/{language}/study/priming)
         Primer session (/{language}/study/priming/session?session=…)
@@ -275,8 +283,9 @@ picker submits to `/study-language`, which redirects to the chosen page.
 
 ### Per-language addresses
 
-Today, Study reports, Study evidence and the Corpus pages live under a
-language prefix (`/de/study`, `/de/study/evidence`, `/de/corpus`). Their
+Today, the Checklist pages, Study reports, Study evidence and the Corpus pages
+live under a language prefix (`/de/study`, `/de/study/checklist`,
+`/de/study/evidence`, `/de/corpus`). Their
 unprefixed forms redirect to the prefixed form in the query's valid
 `?language=`, else the Last study language. Reading is one page at `/reading`;
 its former per-language addresses are compatibility redirects whose prefix

@@ -1,0 +1,220 @@
+package webapp
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+
+	"github.com/justin-hayes/mouseion/internal/cardpolicy"
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// studyChecklistEntry is the one Checklist entry shown on the Study page, Done
+// page and Study overview row. A nil source means the source is not offered;
+// zero counts are real figures.
+type studyChecklistEntry struct {
+	MostCommon *studyChecklistMostCommonFigures
+	ComingUp   *studyChecklistComingUpFigures
+}
+
+// studyChecklistMostCommonFigures holds the Most common source's figures:
+// Waiting is how many eligible most-common words wait, and Checked is the
+// CountStudyScreenedWords figure: the words answered Already known on
+// Most-common Checklist pages. Not-yet and Discarded answers are not counted as
+// checked.
+type studyChecklistMostCommonFigures struct {
+	Waiting int
+	Checked int
+}
+
+// studyChecklistComingUpFigures holds the Coming up source's figures: the
+// source Book and the default span's Primer word count (every qualifying Primer
+// word, ready or not).
+type studyChecklistComingUpFigures struct {
+	BookTitle string
+	Words     int
+}
+
+// studyChecklistLandingView is the Checklist landing page: the sources the
+// language offers and their figures.
+type studyChecklistLandingView struct {
+	Language, LanguageLabel string
+	studyChecklistEntry
+}
+
+// studyChecklistPageView is the shared Checklist page: a source-agnostic list
+// of up to 40 words, each starting Already known, with one Confirm form.
+type studyChecklistPageView struct {
+	Language, LanguageLabel string
+	Title, Description      string
+	Heading                 string
+	Note                    string
+	Action                  string
+	Session                 string
+	Words                   []studyChecklistWordView
+	Total                   int
+	Skipped                 int
+	EmptyTitle, EmptyBody   string
+}
+
+// studyChecklistWordView is one word on a Checklist page: the opaque form key
+// in source order, its citation headword and part of speech, and the name its
+// Discard control carries.
+type studyChecklistWordView struct {
+	Key                                  string
+	Headword, PartOfSpeech               string
+	DiscardHeadword, DiscardPartOfSpeech string
+}
+
+// checklistWordView turns a Screening word view into a Checklist row, encoding
+// its vocabulary identity as the form key.
+func checklistWordView(word studyScreeningWordView) studyChecklistWordView {
+	return studyChecklistWordView{
+		Key:                 screeningWordValue(word.Identity),
+		Headword:            word.Headword,
+		PartOfSpeech:        word.PartOfSpeech,
+		DiscardHeadword:     word.DiscardHeadword,
+		DiscardPartOfSpeech: word.DiscardPartOfSpeech,
+	}
+}
+
+// studyChecklistSources reports which Checklist sources a language offers,
+// reading Study availability, card policy and External frequency evidence
+// through the one domain rule.
+func (h *Handler) studyChecklistSources(language string, status domain.StudyStatus) domain.StudyChecklistSources {
+	return domain.StudyChecklistOffered(
+		status,
+		h.services.StudyAvailable(language),
+		cardpolicy.For(language).SourceEvidence,
+		h.studyFrequencyTable(h.services.Store.Study, language) != nil,
+	)
+}
+
+// studyChecklistMostCommonFigures reads the Most common source's waiting and
+// checked figures for the given language and status.
+func (h *Handler) studyChecklistMostCommonFigures(ctx context.Context, owner, language string, status domain.StudyStatus) (*studyChecklistMostCommonFigures, error) {
+	candidates, err := h.studyScreeningCandidates(ctx, owner, language, status)
+	if err != nil {
+		return nil, err
+	}
+	checked, err := h.services.Store.Study.CountStudyScreenedWords(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	return &studyChecklistMostCommonFigures{Waiting: len(candidates), Checked: checked}, nil
+}
+
+// studyChecklist serves /{language}/study/checklist: the Checklist landing
+// page listing the sources the language offers. A language with no source
+// offered goes back to its Study page.
+func (h *Handler) studyChecklist(w http.ResponseWriter, r *http.Request) {
+	owner := user(r).ID
+	language, label := activeStudyLanguageForContext(r.Context())
+	status, err := h.studyStatus(r.Context(), h.services.Store.Study, owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sources := h.studyChecklistSources(language, status)
+	if !sources.MostCommon && !sources.ComingUp {
+		redirect(w, r, studyLanguagePath(pageKindStudy, language))
+		return
+	}
+	view := studyChecklistLandingView{Language: language, LanguageLabel: label}
+	if sources.MostCommon {
+		figures, err := h.studyChecklistMostCommonFigures(r.Context(), owner, language, status)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		view.MostCommon = figures
+	}
+	if sources.ComingUp {
+		// Until the Coming-up source arrives, the landing page links to the
+		// existing Priming picker (#4087 fills the picker figures here).
+		view.ComingUp = &studyChecklistComingUpFigures{}
+	}
+	render(w, r, StudyChecklistLanding(user(r), h.csrf(w, r), view))
+}
+
+// studyChecklistMostCommon serves /{language}/study/checklist/most-common: the
+// next Checklist page of the language's most common met words, computed and
+// ordered as Screening is. It reads no Study material and makes no provider call.
+// A language that does not offer the source goes to the landing page when
+// another source is offered, otherwise to its Study page.
+func (h *Handler) studyChecklistMostCommon(w http.ResponseWriter, r *http.Request) {
+	owner := user(r).ID
+	language, label := activeStudyLanguageForContext(r.Context())
+	status, err := h.studyStatus(r.Context(), h.services.Store.Study, owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sources := h.studyChecklistSources(language, status)
+	if !sources.MostCommon {
+		target := studyLanguagePath(pageKindStudy, language)
+		if sources.ComingUp {
+			target = studyLanguagePath(pageKindStudyChecklist, language)
+		}
+		redirect(w, r, target)
+		return
+	}
+	candidates, err := h.studyScreeningCandidates(r.Context(), owner, language, status)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	view := studyChecklistPageView{
+		Language: language, LanguageLabel: label,
+		Title:       "Checklist",
+		Description: "Words from your reading, most common in the language first.",
+		Heading:     "Most common",
+		Note:        "Words you confirm as Already known become Mature at once.",
+		Action:      "/study/checklist/most-common/confirm",
+		Total:       len(candidates),
+		Skipped:     screeningSkipped(r),
+		EmptyTitle:  "No words left to check",
+		EmptyBody:   "You have checked every word you have met in this language. Read more, and the words you meet will appear here.",
+	}
+	if len(candidates) > domain.ScreeningPageSize {
+		candidates = candidates[:domain.ScreeningPageSize]
+	}
+	for _, candidate := range candidates {
+		view.Words = append(view.Words, checklistWordView(h.studyScreeningWordView(r.Context(), language, candidate.StudyItem)))
+	}
+	render(w, r, StudyChecklistPage(user(r), h.csrf(w, r), view))
+}
+
+// confirmStudyChecklistMostCommon records a confirmed Most-common Checklist
+// page with Screening's unchanged transaction, then sends the learner on to the
+// next page or the empty state. A language that no longer offers the source
+// records nothing and goes back to the landing page or Study.
+func (h *Handler) confirmStudyChecklistMostCommon(w http.ResponseWriter, r *http.Request) {
+	language, _, ok := h.studyForm(w, r)
+	if !ok {
+		return
+	}
+	status, err := h.studyStatus(r.Context(), h.services.Store.Study, user(r).ID, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sources := h.studyChecklistSources(language, status)
+	if !sources.MostCommon {
+		target := studyLanguagePath(pageKindStudy, language)
+		if sources.ComingUp {
+			target = studyLanguagePath(pageKindStudyChecklist, language)
+		}
+		redirect(w, r, target)
+		return
+	}
+	skipped, ok := h.recordScreeningAnswer(w, r, language)
+	if !ok {
+		return
+	}
+	target := studyLanguagePath(pageKindStudyChecklistMostCommon, language)
+	if skipped > 0 {
+		target = studyBackWith(target, "skipped="+strconv.Itoa(skipped))
+	}
+	redirect(w, r, target)
+}

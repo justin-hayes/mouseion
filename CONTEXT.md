@@ -1166,7 +1166,7 @@ _Avoid_: look-up word, vocabulary builder word, saved word.
 **Study**:
 The learner's in-Mouseion review of vocabulary from their reading, on one card
 surface: Today's due reviews, then New-word batches, with Priming and Screening
-beside Today. A Mature
+beside Today and the Checklist merging them. A Mature
 word's review rotates through Review contexts. It is one continuous stream per
 study language, drawn from the Corpus, and it is the only way the learner
 studies vocabulary. New words come from the reading tiers:
@@ -1206,12 +1206,50 @@ _Avoid_: readiness, goal, threshold (alone).
 
 **Already known**:
 An answer the learner can give when Study introduces a word, for a word on a
-**Screening page** (ADR 0179), or on the front of a **Primer card**. The word
+**Checklist page** (ADR 0191) or a **Screening page** (ADR 0179), or on the front
+of a **Primer card**. The word
 enters study already Mature, and from then on is an ordinary word: a lapse ends
 its maturity. On a Primer card the answer waits: the word is a **Pre-screened
 word** and enters study only once the learner meets it in **Read text**. It is
 an answer, not a status, and nothing else marks a word as known.
 _Avoid_: Known (a retired fact), skip, ignore, mark as known.
+
+**Checklist**:
+The Study surface, apart from Today, where a learner answers Already known for
+words from their reading (ADR 0191). It replaces Screening, Screening page and
+Priming as surface terms and is offered when at least one of its sources is
+offered: **Most common**, the language's most common words met in Read text
+(Acquiring languages with External frequency evidence), and **Coming up**, the
+Primer words of the reading ahead. Its landing page, `/{language}/study/checklist`,
+lists the offered sources: Most common shows how many words are waiting and how
+many are checked and starts in one tap, a source with no words says so and
+offers no start, and until the Coming-up source arrives its link opens the
+existing Priming picker when Priming is offered. The old Screening page, Priming
+picker and their links keep working until their redirects arrive. It has no daily
+cap and is never part of Today's finish line or Keep going.
+_Avoid_: placement test, vocabulary test, bulk import.
+
+**Checklist page**:
+Up to 40 words on the Checklist, each shown as its headword (with its article
+where the dictionary gives one) and part of speech, each starting as Already
+known, which the learner may turn into Not yet or Discard before confirming the
+page. Confirming records the whole page at once in one transaction; nothing
+before it and no undo after it. A word that stopped qualifying is left
+untouched, and Discard wins over Not yet. A Most-common Checklist page writes
+what a Screening page writes: Already known makes the word Mature at once and
+shares the 40-a-day first-review spread; Not yet stores the word so it never
+returns to Most common and is introduced ordinarily later; Discard leaves Study
+everywhere.
+_Avoid_: batch (a New-word batch), Primer session, screen, sheet.
+
+**Most common**:
+The Checklist source that keeps Screening's rules (ADR 0179, ADR 0181): the
+language's most common words met in Read text, above the Study frequency floor,
+never Idioms, shown in a Checklist page of up to 40 most common first, and
+offered in an Acquiring language with External frequency evidence. An
+Already-known answer makes the word Mature at once; the landing page's checked
+figure counts those Already-known answers, never Not yet or Discarded.
+_Avoid_: common words, frequency deck.
 
 **Screening**:
 The Study surface, apart from Today, where a learner who already reads a
@@ -1231,9 +1269,9 @@ the whole page at once; nothing before it.
 _Avoid_: batch (a New-word batch), Primer session, screen, sheet.
 
 **Not yet**:
-The answer on a Screening page for a word the learner does not know or is not
-sure of. It claims nothing: the word never returns to Screening and is
-introduced in the ordinary way later.
+The answer on a Checklist page or Screening page for a word the learner does not
+know or is not sure of. From the Most common source it claims nothing: the word
+never returns there and is introduced in the ordinary way later.
 _Avoid_: unknown, don't know, skip.
 
 **Discarded**:

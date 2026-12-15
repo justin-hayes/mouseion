@@ -53,7 +53,10 @@ surface, in two phases each Study day:
 
 Today finishes once the reviews are answered and the day's New-word batches are
 taken or declined. **Priming** stands beside Today, opened whenever the learner
-chooses (below).
+chooses (below). **The Checklist** is the Study surface apart from Today that
+merges Priming and Screening; its **Most common** source is live now, and the
+old Priming and Screening surfaces keep working until their redirects arrive
+(below).
 
 The work was built in two milestones. Milestone 1 is Today: reviews and
 New-word batches. Milestone 2, Fluency, followed during the pilot's first
@@ -417,6 +420,60 @@ does reaches FSRS, the forecast, the finish line or coverage.
   the stream on the next Study day.
 - A batch contains only words whose Study material is ready. When words are
   still being prepared, Today says so, which is why fewer words may be offered.
+
+### Checklist
+
+Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md),
+which merges Priming and Screening into one Study surface, the **Checklist**,
+apart from Today. It has no daily cap and is never part of Today's finish line or
+Keep going. It is offered when at least one of its sources is offered: **Most
+common** now, and **Coming up** when its Checklist pages arrive. The old
+Screening page, Priming picker and their links keep working until their tickets
+redirect them to the Checklist.
+
+- **Landing page.** `/{language}/study/checklist` lists the sources the language
+  offers. The Most common source appears only for an Acquiring language with
+  External frequency evidence. It shows how many words are waiting and how many
+  are already checked. The checked figure counts the words answered Already
+  known on Most-common Checklist pages; words answered Not yet or Discarded are
+  not counted as checked. A source with no words says so and offers no Start
+  link; while words wait, starting Most common is one link. Until the Coming-up
+  source arrives, its link opens the existing Priming picker when Priming is
+  offered. A language with no source offered (including Paused languages, Latin
+  and Ancient Greek) has no Checklist landing page and goes back to its Study
+  page.
+- **Most common.** `/{language}/study/checklist/most-common` shows a **Checklist
+  page** of up to 40 words not yet in study, most common in the language first:
+  ordered by the External frequency evidence of the lemma's own form weighted by
+  the word's Part-of-speech share (ADR 0181). Only words met in Read text,
+  above the Study frequency floor, and never Idioms appear. Each word is shown
+  as its citation headword (with its article for a German noun where the
+  dictionary gives one) and its part of speech only; no Gloss, sentence,
+  translation or New-word reason, and no provider call.
+- **Answers.** Every word starts **Already known**. The learner may turn a word
+  into **Not yet** or **Discard**, then Confirms the page, which records the
+  whole page in one transaction. A word that stopped qualifying while the page
+  was open is left untouched and the next page says how many; Discard wins over
+  Not yet. The controls are plain forms and work without JavaScript. A
+  confirmed page has no Undo; Restore from the Corpus page is the remedy. Leaving
+  before Confirm records nothing. After Confirm the next page is shown, or the
+  empty state says "No words left to check".
+- **What a confirmation records.** Most common writes exactly what Screening
+  writes: an Already-known word becomes Mature at once, counts in coverage, and
+  records an Already-known event with source `screening`; its first review comes
+  on a later Study day, at most 40 screened first reviews a day, shared with
+  Coming-up claims, with real Study material prepared from Read text shortly
+  before it is due. Again on that review lapses it like any word. A Not-yet word
+  claims nothing, stores its Not-yet answer, never returns to the Most-common
+  source, and is introduced in the ordinary way later. A Discarded word leaves
+  Study everywhere and claims no knowledge. Confirming calls no provider and
+  prepares no material, writes no batch ledger and does not change the new-word
+  allowance.
+- **Addresses.** The Checklist landing and Most common page live under the
+  language's Study path; Confirm posts to
+  `/study/checklist/most-common/confirm`. Confirming or opening Most common when
+  the language no longer offers it records nothing and goes to the Checklist
+  landing when Coming up is still offered, otherwise to Study.
 
 ### Screening
 

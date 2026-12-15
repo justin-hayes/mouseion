@@ -269,6 +269,30 @@ is a list to read, not a card flow.
 - **Works without JavaScript.** The page is a plain GET with no script behind
   it; the toggles and Confirm are ordinary form controls.
 
+## Checklist landing and Checklist page
+
+Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
+The **Checklist landing page** (`/{language}/study/checklist`) uses the ordinary
+page shell and lists the sources the language offers. The **Most common**
+section shows how many words wait and how many are already checked (words
+answered Already known on Most-common Checklist pages, never Not yet or
+Discarded), with a one-tap **Check most common words** link while words wait;
+with no words it says so and offers no link. **Coming up** links to the existing Priming
+picker until its Checklist source arrives. A language with no source offered
+goes back to Study.
+
+The **Checklist page** reuses the Screening page's ordinary page shell, list
+layout and `.study-screening__*` tap-target classes, with `study-checklist-*`
+element IDs for its own controls. It shows up to 40 words, each row one 44px
+line with the citation headword (with its article where the dictionary gives
+one), its part of speech, a **Not yet** checkbox inside the word's label and a
+quiet **Discard** checkbox named "Discard <word> (<part of speech>) everywhere".
+Every word starts Already known and each page has one **Confirm** form; a page
+with no words uses the shared empty state ("No words left to check") and a
+confirmation that left a stale word untouched says how many. It works without
+JavaScript. The old Screening page and its styles stay live until #4091 retires
+them.
+
 ## Keep going
 
 **Keep going** (`/{language}/study/keep-going`, ADR 0164) is the optional stream

@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -64,8 +63,7 @@ type studyPrimingSpanView struct {
 // language whose card policy is the modern-language one (never Latin or Ancient
 // Greek).
 func (h *Handler) studyPrimingOffered(language string, status domain.StudyStatus) bool {
-	return h.services.StudyAvailable(language) &&
-		domain.StudyPrimingOffered(status, cardpolicy.For(language).SourceEvidence)
+	return h.studyChecklistSources(language, status).ComingUp
 }
 
 // studyPriming serves /{language}/study/priming: the span choice, computed afresh

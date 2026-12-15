@@ -1,0 +1,104 @@
+import { expect, Page, test } from '../support/test';
+
+async function signIn(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel('Username').fill('fixture-learner');
+  await page.getByLabel('Password').fill('fixture-password');
+  await page.getByRole('button', { name: /sign in|log in/i }).click();
+  await expect(page).toHaveURL(/\/reading/);
+}
+
+// The Checklist landing page lists the language's sources, and the Most common
+// source starts with one tap on its present-tense Checklist page (ADR 0191
+// §1-§3).
+test.describe('Study Checklist', () => {
+  test('the landing page starts Most common, which shows the words in order', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/de/study/checklist');
+
+    await expect(page.locator('#study-checklist-most-common-waiting')).toHaveText('42 words waiting');
+    await expect(page.locator('#study-checklist-most-common-checked')).toHaveText('0 words checked');
+    await expect(page.locator('#study-checklist-coming-up-link')).toHaveAttribute('href', '/de/study/priming');
+    await page.locator('#study-checklist-most-common-start').click();
+
+    await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
+    await expect(page.locator('#study-checklist-heading')).toHaveText('Most common');
+    await expect(page.locator('#study-checklist-count')).toHaveText('Showing 40 of 42 words.');
+    const words = page.locator('#study-checklist-words > li');
+    await expect(words).toHaveCount(40);
+    await expect(words.nth(0)).toContainText('das Haus');
+    await expect(words.nth(1)).toContainText('Hund');
+    await expect(words.nth(2)).toContainText('der Tisch');
+    await expect(words.nth(3)).toContainText('das Fenster');
+    await expect(words.first().locator('.study-screening__pos')).toHaveText('Noun');
+    await expect(page.locator('.study-card__sentence')).toHaveCount(0);
+  });
+
+  test.describe('without JavaScript', () => {
+    test.use({ javaScriptEnabled: false });
+
+    test('the landing and Checklist page are plain links and forms', async ({ page }) => {
+      await signIn(page);
+      await page.goto('/de/study/checklist');
+      await expect(page.locator('#study-checklist-most-common-waiting')).toHaveText('42 words waiting');
+      await page.locator('#study-checklist-most-common-start').click();
+
+      await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
+      await expect(page.locator('#study-checklist-words > li')).toHaveCount(40);
+      await expect(page.locator('#study-checklist-count')).toHaveText('Showing 40 of 42 words.');
+      await expect(page.locator('#study-checklist-words input[type=checkbox]:checked')).toHaveCount(0);
+
+      // A word toggles to Not yet and back with no script behind it.
+      const toggle = page.locator('#study-checklist-words > li').first().getByRole('checkbox', { name: /Not yet/ });
+      await toggle.check();
+      await expect(toggle).toBeChecked();
+      await toggle.uncheck();
+      await expect(toggle).not.toBeChecked();
+
+      // Every word also offers its own Discard answer, unchecked by default.
+      await expect(page.getByRole('checkbox', { name: 'Discard Tisch (noun) everywhere' })).not.toBeChecked();
+    });
+  });
+
+  // This test answers the whole source, so it runs last: the fixture server is
+  // shared by every test in this file and keeps the confirmed state.
+  test('a word turns to Not yet, another is discarded, and confirming answers the rest', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/de/study/checklist');
+    await page.locator('#study-checklist-most-common-start').click();
+    await expect(page.locator('#study-checklist-words > li')).toHaveCount(40);
+
+    // A word turns to Not yet and back before the page is confirmed.
+    const toggle = page.locator('#study-checklist-words > li').nth(1).getByRole('checkbox', { name: /Not yet/ });
+    await toggle.check();
+    await expect(toggle).toBeChecked();
+    await toggle.uncheck();
+    await expect(toggle).not.toBeChecked();
+
+    // One word is Discarded, so it leaves the source and Study with the rest
+    // answered Already known (ADR 0179 §10).
+    await page.getByRole('checkbox', { name: 'Discard Tisch (noun) everywhere' }).check();
+    await page.locator('#study-checklist-confirm').click();
+
+    // Confirming a full page lands on the next one, which holds the words the
+    // page could not show.
+    await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
+    await expect(page.locator('#study-checklist-words > li')).toHaveCount(2);
+    await expect(page.locator('#study-checklist-count')).toHaveText('2 words.');
+
+    // Confirming the next page reaches the empty state: every waiting word was
+    // answered.
+    await page.locator('#study-checklist-confirm').click();
+    await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
+    await expect(page.getByRole('heading', { name: 'No words left to check' })).toBeVisible();
+    await expect(page.locator('#study-checklist-words')).toHaveCount(0);
+
+    await page.goto('/de/corpus');
+    await expect(page.locator('#study-discards')).toContainText('Tisch');
+
+    await page.goto('/de/study/checklist');
+    await expect(page.locator('#study-checklist-most-common-empty')).toHaveText('No common words are waiting to check.');
+    await expect(page.locator('#study-checklist-most-common-checked')).toHaveText('41 words checked');
+    await expect(page.locator('#study-checklist-most-common-start')).toHaveCount(0);
+  });
+});
