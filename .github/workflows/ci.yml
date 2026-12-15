@@ -228,10 +228,12 @@ jobs:
         if: needs.changes.outputs.go == 'true'
         run: make deadcode
 
-      # go.mod and Dockerfile changes both mark the go class.
-      - name: Verify Dockerfile Go image satisfies go.mod
-        if: needs.changes.outputs.go == 'true'
-        run: make check-dockerfile-go
+      # go.mod and Dockerfile changes mark the go class; nlp/Dockerfile marks
+      # the python class; .python-version and mise.toml are unmatched and mark
+      # every class.
+      - name: Verify Dockerfile images match their sources of truth
+        if: needs.changes.outputs.go == 'true' || needs.changes.outputs.python == 'true'
+        run: make check-dockerfiles
 
       # .golangci.yml changes mark the go class. An exclusion without text:
       # would silence every forbidigo rule, including ones added later.

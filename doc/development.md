@@ -99,7 +99,7 @@ rather than suppressing it.
 | `make browser-smoke` | Playwright suite against the in-memory fixture server |
 | `make browser-smoke-webkit` | Only the WebKit projects of that suite |
 | `make screenshot-my-books` | Regenerate the README screenshots in `doc/images/` (see "Regenerating screenshots"; not part of CI) |
-| `make check-dockerfile-go` | Fail when the `Dockerfile`'s `golang` image is older than `go.mod`'s `go` directive; CI runs it on Go changes |
+| `make check-dockerfiles` | Fail when the `Dockerfile`'s `golang` image is older than `go.mod`'s `go` directive, when `nlp/Dockerfile`'s `python` image's major.minor differs from `.python-version`, or when `nlp/Dockerfile`'s `uv==` pin differs from `mise.toml`'s `uv`; CI runs it on Go and Python changes |
 | `make check-go-mod-tidy` | Fail when `go mod tidy` would change `go.mod` or `go.sum`, printing the diff; CI runs it on Go changes |
 | `make check-tools` | Run every `tools/*_test.sh`, failing if any fails. CI's `changes` job runs it when `tools/` changes, so a new tool test runs with no workflow edit |
 | `make check-migrations` | Fail when a shipped migration was edited, deleted or renamed, the baseline included, and name each offending file; add a new migration instead. Compares with `main` locally, or with the pull request's base commit in CI, which runs it on Go changes |
@@ -1128,11 +1128,11 @@ as listed.
 - **Go toolchain** (the `go` directive in `go.mod`, the `golang:` tag in the
   `Dockerfile`, and the `<1.28` bound in `renovate.json5`): raise all three
   together. CI reads `go.mod`, so it follows without a separate edit;
-  `make check-dockerfile-go`, which CI runs on Go changes, fails when the image
-  is older than the `go` directive. A `make vuln` finding that is fixed only in
-  a newer Go release, in the standard library or toolchain, is cleared the same
-  way. A patch raise inside 1.27 arrives as a normal `go-toolchain` pull
-  request.
+  `make check-dockerfiles`, which CI runs on Go and Python changes, fails when
+  the image is older than the `go` directive. A `make vuln` finding that is
+  fixed only in a newer Go release, in the standard library or toolchain, is
+  cleared the same way. A patch raise inside 1.27 arrives as a normal
+  `go-toolchain` pull request.
 - **NLP image uv** (the `uv==` pin in `nlp/Dockerfile`): the image installs uv
   before syncing the lock, so the pin stays; keep it equal to `uv` in
   `mise.toml`.
