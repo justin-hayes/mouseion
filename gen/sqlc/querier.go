@@ -304,6 +304,8 @@ type Querier interface {
 	// one a fuller day's visits replace.
 	DeleteStatisticsPositionReport(ctx context.Context, arg DeleteStatisticsPositionReportParams) error
 	DeleteStudyDiscard(ctx context.Context, arg DeleteStudyDiscardParams) (int64, error)
+	// Undo of a choice that replaced none deletes the row (ADR 0192 §4, §5).
+	DeleteStudyProductionChoice(ctx context.Context, arg DeleteStudyProductionChoiceParams) (int64, error)
 	// Discards an in-flight replacement that can never be used: its preparation
 	// failed, or its sentence was retired. The earlier material stays current and a
 	// later attempt for different evidence may start again.
@@ -589,6 +591,9 @@ type Querier interface {
 	// One named Primer session: taken with a span. A session is always addressed by
 	// the ID starting it returned, never as "the latest" (ADR 0190 §3).
 	GetStudyPrimerSession(ctx context.Context, arg GetStudyPrimerSessionParams) (StudyPrimerBatch, error)
+	// A learner's Production choice row by id, unlocked, so an undo can read the
+	// word's identity before it locks the word's Study progress.
+	GetStudyProductionChoiceByID(ctx context.Context, arg GetStudyProductionChoiceByIDParams) (StudyProductionChoice, error)
 	GetStudyProgress(ctx context.Context, arg GetStudyProgressParams) (StudyProgress, error)
 	GetStudyReport(ctx context.Context, arg GetStudyReportParams) (StudyReport, error)
 	GetUserByID(ctx context.Context, id string) (GetUserByIDRow, error)
@@ -1379,6 +1384,12 @@ type Querier interface {
 	// A learner's Production progress in one study language, oldest first. The
 	// language lives on the Study progress the row belongs to.
 	ListStudyProduction(ctx context.Context, arg ListStudyProductionParams) ([]StudyProductionProgress, error)
+	// Study Production choices (ADR 0192 §3, §4, §5; spec #4092). See migration
+	// 000157. A choice is keyed by the word's vocabulary identity and the latest
+	// choice for a word wins; it changes no Study progress or Production progress.
+	// A learner's Production choices in one study language, ordered
+	// deterministically by identity.
+	ListStudyProductionChoices(ctx context.Context, arg ListStudyProductionChoicesParams) ([]StudyProductionChoice, error)
 	ListStudyProductionReviewLog(ctx context.Context, arg ListStudyProductionReviewLogParams) ([]StudyProductionReviewLog, error)
 	// Each sentence the owner's Production log has shown in the study language, and
 	// when a production card last showed it: the word's Study material under
@@ -1703,6 +1714,12 @@ type Querier interface {
 	// cards are confirmed against one state (ADR 0191 §3, §8).
 	LockStudyPrimerSession(ctx context.Context, arg LockStudyPrimerSessionParams) (StudyPrimerBatch, error)
 	LockStudyProductionByProgress(ctx context.Context, arg LockStudyProductionByProgressParams) (StudyProductionProgress, error)
+	// A learner's Production choice row by id, locked after the word's Study
+	// progress so an undo and a setting see the same serialized row.
+	LockStudyProductionChoiceByID(ctx context.Context, arg LockStudyProductionChoiceByIDParams) (StudyProductionChoice, error)
+	// The learner's choice for a word, locked so setting or undoing it sees the
+	// choice that stands and no concurrent write changes it first.
+	LockStudyProductionChoiceOfIdentity(ctx context.Context, arg LockStudyProductionChoiceOfIdentityParams) (StudyProductionChoice, error)
 	LockStudyProgress(ctx context.Context, arg LockStudyProgressParams) (StudyProgress, error)
 	// The Study progress an item keeps while it is discarded, locked so restoring
 	// the item moves its due time without racing a grade.
@@ -1834,6 +1851,9 @@ type Querier interface {
 	// open Wrong-word report, or whose material is not ready and current, returns
 	// no row.
 	RestoreDiscardedStudyWord(ctx context.Context, arg RestoreDiscardedStudyWordParams) (StudyProgress, error)
+	// Undo of a choice that replaced another writes the previous choice and its
+	// chosen_at back, keeping created_at and strictly advancing updated_at.
+	RestoreStudyProductionChoice(ctx context.Context, arg RestoreStudyProductionChoiceParams) (StudyProductionChoice, error)
 	// Undo of an Unsuitable-context report: the word goes back to the material,
 	// learned meaning and correction time it had, and a withdrawal for want of a
 	// suitable context ends. The FSRS state was never touched.
@@ -1893,6 +1913,10 @@ type Querier interface {
 	// Whether the material the word is reviewed in has been replaced, so a grade of
 	// its card is stale.
 	StudyMaterialIsSuperseded(ctx context.Context, arg StudyMaterialIsSupersededParams) (bool, error)
+	// Whether any Production card was graded in the study language after the
+	// instant, so a Production choice's undo window has closed. Times are the
+	// database's own clock.
+	StudyProductionReviewSince(ctx context.Context, arg StudyProductionReviewSinceParams) (bool, error)
 	// Which of the given words the learner has Study progress in, so a page can
 	// mark a handful of words without reading every progress row in the language.
 	// An Idiom is no word here.
@@ -1967,6 +1991,11 @@ type Querier interface {
 	// status; an existing row keeps its status.
 	UpsertStudyLanguagePriority(ctx context.Context, arg UpsertStudyLanguagePriorityParams) error
 	UpsertStudyLanguageStatus(ctx context.Context, arg UpsertStudyLanguageStatusParams) error
+	// Records the learner's choice for a word. The latest choice wins: a new
+	// choice replaces the stored one and strictly advances updated_at. A repeat of
+	// the same choice updates no row, so it changes neither chosen_at nor
+	// updated_at and returns no row.
+	UpsertStudyProductionChoice(ctx context.Context, arg UpsertStudyProductionChoiceParams) (StudyProductionChoice, error)
 	// Records that a scan of the word found no unassessed Review-context
 	// candidate. A later scan replaces the time; a word that is not the owner's
 	// records nothing.

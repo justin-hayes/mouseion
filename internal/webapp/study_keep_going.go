@@ -157,8 +157,18 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 	}
 	if view.Reported != nil {
 		// The reported card is shown with Undo; it is not a new card or offer.
+		if err := h.loadStudyProductionChoiceUndo(r, owner, view); err != nil {
+			return false, err
+		}
 		return true, nil
 	}
+	// The reported card and Undo offer are read, so the page's frequency reads
+	// can share one read of each word's Corpus forms for the Study frequency
+	// floor and the Production band, and its Production choice reads can share
+	// one read of the language's choices (ADR 0192).
+	r = r.WithContext(withStudyFormsRead(r.Context(), owner, view.Language))
+	r = r.WithContext(withStudyProductionChoicesRead(r.Context(), owner, view.Language))
+	ctx = r.Context()
 	progress, err := store.ListStudyProgress(ctx, owner, view.Language)
 	if err != nil {
 		return false, err
@@ -171,7 +181,14 @@ func (h *Handler) loadStudyKeepGoingView(r *http.Request, store keepGoingStore, 
 	if err != nil || !open {
 		return open, err
 	}
-	return h.loadStudyKeepGoingCard(r, store, owner, view, status, progress, offer, now)
+	open, err = h.loadStudyKeepGoingCard(r, store, owner, view, status, progress, offer, now)
+	if err != nil || !open {
+		return open, err
+	}
+	if err := h.loadStudyProductionChoiceUndo(r, owner, view); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // studyKeepGoingReady reports whether the learner may be in Keep going now: the
@@ -199,6 +216,14 @@ func (h *Handler) studyKeepGoingReady(r *http.Request, store studyBatchOfferStor
 // marker; Today's does not.
 func studyKeepGoingReveals(r *http.Request) bool {
 	return r.URL.Query().Get("answer") == "1" && studyKeepGoingOf(r.URL.Query())
+}
+
+// studyKeepGoingNamesCard reports whether a Keep going request names the card to
+// show: a Show answer, or a form returning to the card it came from (such as
+// the Production choice's Undo). The card is revealed only when answer=1.
+func studyKeepGoingNamesCard(r *http.Request) bool {
+	query := r.URL.Query()
+	return studyKeepGoingOf(query) && strings.TrimSpace(query.Get(studyKeepGoingCardParam)) != ""
 }
 
 // loadStudyKeepGoingCard loads the card Keep going serves next, or leaves the view
@@ -252,13 +277,13 @@ func (h *Handler) loadStudyKeepGoingCard(r *http.Request, store keepGoingStore, 
 	return h.showStudyKeepGoingCard(r, store, owner, view, card, progress, readyContexts, reading, now)
 }
 
-// loadStudyKeepGoingReveal shows the answer of the card a Show answer without
-// the script named, and reports whether it did. A Production card's answer
-// shows its own sentence; a recognition card's is revealed while it is still one
-// Keep going may show. ok is false when the request reveals no card or the card
-// is no longer eligible, so the selector picks the next one.
+// loadStudyKeepGoingReveal shows the card a Keep going request names, revealed
+// when it is a Show answer, and reports whether it did. A Production card shows
+// its own sentence; a recognition card is shown while it is still one Keep going
+// may serve. ok is false when the request names no card or the card is no
+// longer eligible, so the selector picks the next one.
 func (h *Handler) loadStudyKeepGoingReveal(r *http.Request, store keepGoingStore, owner string, view *studyPageView, progress []domain.StudyProgress, selection studyReviewSelectionInput, readyContexts map[string]domain.ReviewContext, now time.Time) (bool, error) {
-	if !studyKeepGoingReveals(r) {
+	if !studyKeepGoingNamesCard(r) {
 		return false, nil
 	}
 	if studyProductionReveals(r) {
@@ -275,14 +300,11 @@ func (h *Handler) loadStudyKeepGoingReveal(r *http.Request, store keepGoingStore
 	return h.showStudyKeepGoingCard(r, store, owner, view, card, progress, readyContexts, reading, now)
 }
 
-// keepGoingRevealCard is the card a Show answer without the script names, when
+// keepGoingRevealCard is the recognition card a Keep going request names, when
 // the card is still one Keep going may show: due in Today, or an Early review
 // with its ready Review context. ok is false when the request names no card, or
 // the card is no longer eligible and the selector must choose another.
 func (h *Handler) keepGoingRevealCard(r *http.Request, store keepGoingMaterialStore, owner string, progress []domain.StudyProgress, readyContexts map[string]domain.ReviewContext, now time.Time) (domain.StudyCard, bool, error) {
-	if !studyKeepGoingReveals(r) {
-		return domain.StudyCard{}, false, nil
-	}
 	id := strings.TrimSpace(r.URL.Query().Get(studyKeepGoingCardParam))
 	if id == "" {
 		return domain.StudyCard{}, false, nil

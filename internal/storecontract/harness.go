@@ -167,6 +167,7 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	Study() StudyStore
 	StudyProgress() StudyProgressStore
 	StudyProduction() StudyProductionStore
+	StudyProductionChoices() StudyProductionChoiceStore
 	StudyLanguageSettings() StudyLanguageSettingStore
 	StudyCorrections() StudyCorrectionsStore
 	StudyReports() StudyReportStore
@@ -515,6 +516,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, studyFrequencyFormsScenarios()...)
 	scenarios = append(scenarios, studyReviewContextScenarios()...)
 	scenarios = append(scenarios, studyProductionScenarios()...)
+	scenarios = append(scenarios, studyProductionChoiceScenarios()...)
 	scenarios = append(scenarios, chosenBookScenarios()...)
 	scenarios = append(scenarios, readingPositionScenarios()...)
 	scenarios = append(scenarios, positionThinningScenarios()...)

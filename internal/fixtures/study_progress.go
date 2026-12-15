@@ -171,6 +171,28 @@ func (s *Store) SeedSeparableStudyCard(owner string, now time.Time) {
 	}
 }
 
+// SeedProductionIdiomRecognitionCard puts a German Mature Idiom in study with
+// its Study material and a review due now, so a browser fixture can see an
+// Idiom recognition card offered no Production choice (ADR 0192 §4).
+func (s *Store) SeedProductionIdiomRecognitionCard(owner string, now time.Time) {
+	identity := domain.IdiomItem("de", "ins Gras beißen")
+	id := s.SeedMatureStudyWord(owner, identity, domain.StudyMaterialReadyContent{
+		BookID: fixtureStudyDefaultSource.BookID, AnalysisRunID: fixtureStudyDefaultSource.AnalysisRunID, CorpusID: fixtureStudyDefaultSource.CorpusID,
+		SentenceOrdinal: fixtureStudyDefaultSource.SentenceOrdinal, TokenOrdinal: fixtureStudyDefaultSource.TokenOrdinal,
+		Sentence: "Er muss ins Gras beißen.", TargetWord: "ins Gras beißen",
+		Gloss: "to bite the dust", SentenceTranslation: "He has to bite the dust.",
+		SentenceTranslationTargets: []string{"bite the dust"},
+	}, now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.studyProgress {
+		if s.studyProgress[i].ID == id {
+			s.studyProgress[i].Memory.Due = now.Add(-time.Hour)
+			s.studyProgress[i].Memory.LastReview = now.Add(-72 * time.Hour)
+		}
+	}
+}
+
 // CountStudyReviewsDue counts the reviews still due on the Study day containing
 // now: Today's finish line over the language's progress.
 func (s *Store) CountStudyReviewsDue(ctx context.Context, owner, language string, now time.Time) (int, error) {
@@ -535,6 +557,23 @@ func (s *Store) SeedMatureStudyWord(owner string, identity domain.StudyItem, con
 		},
 		CreatedAt: now, UpdatedAt: now,
 	})
+	return id
+}
+
+// SeedDueRecognitionCard puts a Mature word in study with ready Study material
+// and a recognition review due now, so a browser fixture can show a recognition
+// card without a Production card taking its place.
+func (s *Store) SeedDueRecognitionCard(owner string, identity domain.StudyItem, content domain.StudyMaterialReadyContent, now time.Time) string {
+	id := s.SeedMatureStudyWord(owner, identity, content, now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.studyProgress {
+		if s.studyProgress[i].OwnerID != owner || s.studyProgress[i].ID != id {
+			continue
+		}
+		s.studyProgress[i].Memory.Due = now.Add(-time.Hour)
+		s.studyProgress[i].Memory.LastReview = now.Add(-72 * time.Hour)
+	}
 	return id
 }
 

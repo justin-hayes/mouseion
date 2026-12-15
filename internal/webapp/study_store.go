@@ -33,6 +33,9 @@ type studyWiringStore interface {
 	// studyFrequencyFormsStore is the Frequency forms and Book Lookups seam
 	// (study_frequency_forms.go).
 	studyFrequencyFormsStore
+	// studyProductionChoiceStore is the Production choice read and write seam
+	// (study_production_choices.go).
+	studyProductionChoiceStore
 }
 
 // StudyScreeningStore is the Screening page's read and write (ADR 0179 §3-7):

@@ -2,13 +2,16 @@ package webapp
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,8 +19,9 @@ import (
 // productionRevealStore answers exactly the reads a Production card's Show
 // answer makes: it is the reveal seam, so an unexpected read fails to compile.
 type productionRevealStore struct {
-	materials []domain.StudyMaterial
-	positions map[string]domain.StudyMaterialPosition
+	materials   []domain.StudyMaterial
+	positions   map[string]domain.StudyMaterialPosition
+	frequencies domain.StudyFrequencyTable
 }
 
 func (s *productionRevealStore) ListStudyProduction(context.Context, string, string) ([]domain.ProductionProgress, error) {
@@ -36,6 +40,18 @@ func (s *productionRevealStore) ListStudyProductionSentenceUses(context.Context,
 	return map[string][]domain.StudyProductionSentenceUse{}, nil
 }
 
+func (s *productionRevealStore) ListStudyProductionChoices(context.Context, string, string) (map[domain.StudyItem]domain.StudyProductionChoice, error) {
+	return map[domain.StudyItem]domain.StudyProductionChoice{}, nil
+}
+
+func (s *productionRevealStore) ListStudyFrequencyForms(context.Context, string, string, []domain.StudyItem) (map[domain.StudyItem][]string, error) {
+	return map[domain.StudyItem][]string{}, nil
+}
+
+func (s *productionRevealStore) StudyFrequencyTable(string) domain.StudyFrequencyTable {
+	return s.frequencies
+}
+
 func (s *productionRevealStore) StudyReadingSignals(context.Context, string, string) (domain.StudyReadingSignals, error) {
 	return domain.StudyReadingSignals{}, nil
 }
@@ -50,6 +66,17 @@ func (s *productionRevealStore) ListCorpusSentences(context.Context, string, str
 
 func (s *productionRevealStore) ListStudyReviewLog(context.Context, string, string) ([]domain.StudyReviewLog, error) {
 	return nil, nil
+}
+
+// failingProductionFormsStore answers the Production reveal's reads except the
+// frequency forms, which fail.
+type failingProductionFormsStore struct {
+	*productionRevealStore
+	err error
+}
+
+func (s failingProductionFormsStore) ListStudyFrequencyForms(context.Context, string, string, []domain.StudyItem) (map[domain.StudyItem][]string, error) {
+	return nil, s.err
 }
 
 // revealWord is a Mature word with one translated Study material, so Keep going
@@ -83,6 +110,7 @@ func TestStudyProductionRevealShowsTheCardItsFormNamed(t *testing.T) {
 			"m-1": {BookID: "book"},
 			"m-2": {BookID: "book"},
 		},
+		frequencies: domain.StudyFrequencyTable{"haus": 4.2, "buch": 4.2},
 	}
 	h := &Handler{}
 	view := studyPageView{Language: "de", KeepGoing: true}
@@ -130,6 +158,39 @@ func TestStudyProductionRevealShowsTheCardItsFormNamed(t *testing.T) {
 		assert.Equal(t, secondMaterial.SentenceTranslation, next.Production.Translation)
 	})
 
+	t.Run("a frequency read failure is returned", func(t *testing.T) {
+		t.Parallel()
+		failing := failingProductionFormsStore{productionRevealStore: store, err: errors.New("database down")}
+		view := view
+		_, err := h.showStudyProductionReveal(request("p-1", "introducing", ""), failing, "owner", &view,
+			[]domain.StudyProgress{first}, nil, selection, now)
+		require.Error(t, err)
+	})
+
+	t.Run("a card outside the Production band is refused", func(t *testing.T) {
+		t.Parallel()
+		outside := *store
+		outside.frequencies = domain.StudyFrequencyTable{"haus": 5.0, "buch": 4.2}
+		view := view
+		ok, err := h.showStudyProductionReveal(request("p-1", "introducing", ""), &outside, "owner", &view,
+			[]domain.StudyProgress{first, second}, nil, selection, now)
+		require.NoError(t, err)
+		assert.False(t, ok, "a word outside the band gets no Production card")
+	})
+
+	t.Run("a word without current material is skipped", func(t *testing.T) {
+		t.Parallel()
+		orphan := domain.StudyProgress{
+			ID: "p-3", StudyItem: domain.WordItem("de", "maus", "NOUN", ""), MaterialID: "m-3",
+			Memory: domain.StudyMemory{State: domain.StudyStateReview, Stability: 5, ScheduledDays: domain.MatureDays},
+		}
+		view := view
+		ok, err := h.showStudyProductionReveal(request("p-1", "introducing", ""), store, "owner", &view,
+			[]domain.StudyProgress{orphan}, nil, selection, now)
+		require.NoError(t, err)
+		assert.False(t, ok)
+	})
+
 	t.Run("a named Review context reveals its own sentence", func(t *testing.T) {
 		t.Parallel()
 		context := domain.ReviewContext{
@@ -153,4 +214,71 @@ func TestStudyProductionRevealShowsTheCardItsFormNamed(t *testing.T) {
 		assert.Equal(t, context.ID, view.Production.ContextID)
 		assert.Equal(t, context.SentenceTranslation, view.Production.Translation)
 	})
+}
+
+// A Production grade refuses a language with no frequency table, recording
+// nothing: it has no Production band.
+func TestStudyProductionGradeRefusesAWordWithoutAFrequencyTable(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+		inner, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		inner.WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
+	})
+	progressID := store.SeedMatureStudyWord(fixtures.OwnerID, domain.WordItem("de", "haus", "NOUN", ""), domain.StudyMaterialReadyContent{
+		Sentence: "Hier steht das Haus.", TargetWord: "Haus", Gloss: "a building", SentenceTranslation: "Here stands the house.",
+	}, time.Now())
+
+	form := url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {progressID}, "reps": {"0"}, "grade": {"got-it"},
+	}
+	response := readingTestRequest(t, h, "/study/production/grades", form, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+
+	production, err := store.ListStudyProduction(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, production, "a language without frequency data records no Production progress")
+}
+
+// A Production grade for a word not in the learner's Study progress returns to
+// Keep going.
+func TestStudyProductionGradeRedirectsForAWordNotInStudy(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, _, _ := studyFixtureSessionWith(t, nil)
+	form := url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {"missing"}, "reps": {"0"}, "grade": {"got-it"},
+	}
+	response := readingTestRequest(t, h, "/study/production/grades", form, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Contains(t, response.Header().Get("Location"), "/de/study")
+}
+
+// A Production grade answers a frequency read failure with an error and
+// records nothing.
+func TestStudyProductionGradeFailsWhenFrequencyCannotBeRead(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+		inner, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		inner.WithStudyFrequencies(func(string) domain.StudyFrequencyTable {
+			return domain.StudyFrequencyTable{"haus": 4.2}
+		})
+		services.Store.Study = failingPageStudy{
+			Store: inner,
+			floor: failingStudy{studyFrequencyFormsStore: inner, frequencyFormsErr: errors.New("database down")},
+		}
+	})
+	progressID := store.SeedMatureStudyWord(fixtures.OwnerID, domain.WordItem("de", "haus", "NOUN", ""), domain.StudyMaterialReadyContent{
+		Sentence: "Hier steht das Haus.", TargetWord: "Haus", Gloss: "a building", SentenceTranslation: "Here stands the house.",
+	}, time.Now())
+
+	form := url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {progressID}, "reps": {"0"}, "grade": {"got-it"},
+	}
+	response := readingTestRequest(t, h, "/study/production/grades", form, cookies)
+	require.Equal(t, http.StatusInternalServerError, response.Code)
+
+	production, err := store.ListStudyProduction(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, production, "a failed frequency read records no Production progress")
 }

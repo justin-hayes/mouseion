@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -14,6 +15,12 @@ func productionEligibleWord() StudyProgress {
 		ID: "word", StudyItem: WordItem("de", "haus", "NOUN", ""),
 		Memory: StudyMemory{State: StudyStateReview, Stability: 5, Due: time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC), ScheduledDays: MatureDays},
 	}
+}
+
+// productionInBand is the eligibility of a word well inside the Production
+// band.
+func productionInBand() StudyProductionEligibility {
+	return StudyProductionEligibility{FrequencyMass: math.Pow(10, 4.0)}
 }
 
 // productionEligibleMaterial is a translated Study material sentence.
@@ -182,10 +189,33 @@ func TestStudyProductionSentencesOrdersTheMaterialThenContextsDeterministically(
 	assert.Equal(t, sameOccurrence.ID, sentences[1].ReviewContextID, "the lower id breaks a complete tie")
 }
 
-func TestStudyProductionEligibleNeedsAMatureEligibleWordAndAUsableSentence(t *testing.T) {
+func TestStudyProductionEligibleNeedsAMatureEligibleWordInTheProductionBand(t *testing.T) {
 	t.Parallel()
-	sentences := productionTestSentences()
-	assert.True(t, StudyProductionEligible(productionEligibleWord(), sentences))
+	assert.InDelta(t, 3.5, ProductionBandLow, 0, "the band's low edge is provisional and named")
+	assert.InDelta(t, 5.0, ProductionBandHigh, 0, "the band's high edge is provisional and named")
+	assert.True(t, StudyProductionEligible(productionEligibleWord(), productionInBand()))
+
+	t.Run("the band edges", func(t *testing.T) {
+		t.Parallel()
+		cases := []struct {
+			name     string
+			mass     float64
+			eligible bool
+		}{
+			{"just below the low edge", math.Pow(10, ProductionBandLow) - 1, false},
+			{"at the low edge", math.Pow(10, ProductionBandLow), true},
+			{"just below the high edge", math.Pow(10, ProductionBandHigh) - 1, true},
+			{"at the high edge", math.Pow(10, ProductionBandHigh), false},
+			{"missing frequency", 0, false},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				eligibility := StudyProductionEligibility{FrequencyMass: tc.mass}
+				assert.Equal(t, tc.eligible, StudyProductionEligible(productionEligibleWord(), eligibility))
+			})
+		}
+	})
 
 	cases := []struct {
 		name   string
@@ -194,6 +224,7 @@ func TestStudyProductionEligibleNeedsAMatureEligibleWordAndAUsableSentence(t *te
 		{"not Mature", func(p *StudyProgress) { p.Memory.ScheduledDays = MatureDays - 1 }},
 		{"lapsed", func(p *StudyProgress) { p.Memory.State = StudyStateRelearning }},
 		{"held", func(p *StudyProgress) { p.Held = true }},
+		{"discarded", func(p *StudyProgress) { p.Held = true }},
 		{"withdrawn", func(p *StudyProgress) { p.Withdrawn = true }},
 		{"reintroducing", func(p *StudyProgress) { p.Reintroducing = true }},
 		{"an Idiom", func(p *StudyProgress) { p.StudyItem = IdiomItem("de", "auf jeden fall") }},
@@ -203,11 +234,108 @@ func TestStudyProductionEligibleNeedsAMatureEligibleWordAndAUsableSentence(t *te
 			t.Parallel()
 			word := productionEligibleWord()
 			tc.mutate(&word)
-			assert.False(t, StudyProductionEligible(word, sentences))
+			assert.False(t, StudyProductionEligible(word, productionInBand()))
 		})
 	}
+}
 
-	assert.False(t, StudyProductionEligible(productionEligibleWord(), nil), "a word with no usable sentence gets no Production card")
+func TestStudyProductionChoiceOverridesTheBandAfterTheStateGuard(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, StudyProductionInclude, StudyProductionChoice("include"))
+	assert.Equal(t, StudyProductionExclude, StudyProductionChoice("exclude"))
+
+	for name, want := range map[string]struct {
+		choice StudyProductionChoice
+		ok     bool
+	}{
+		"include": {StudyProductionInclude, true},
+		"exclude": {StudyProductionExclude, true},
+		"":        {"", false},
+		"maybe":   {"", false},
+	} {
+		choice, ok := ParseStudyProductionChoice(name)
+		assert.Equal(t, want.ok, ok)
+		assert.Equal(t, want.choice, choice)
+	}
+
+	t.Run("include overrides the band whatever the frequency", func(t *testing.T) {
+		t.Parallel()
+		for name, mass := range map[string]float64{
+			"below the band": math.Pow(10, ProductionBandLow) / 2,
+			"above the band": math.Pow(10, ProductionBandHigh) * 2,
+			"no frequency":   0,
+		} {
+			assert.True(t, StudyProductionEligible(productionEligibleWord(), StudyProductionEligibility{FrequencyMass: mass, Choice: StudyProductionInclude}), name)
+		}
+	})
+	t.Run("include works for a language without frequency data", func(t *testing.T) {
+		t.Parallel()
+		latin := productionEligibleWord()
+		latin.StudyItem = WordItem("la", "dico", "VERB", "")
+		assert.True(t, StudyProductionEligible(latin, StudyProductionEligibility{Choice: StudyProductionInclude}))
+	})
+	t.Run("exclude overrides the band and an earlier include", func(t *testing.T) {
+		t.Parallel()
+		for name, mass := range map[string]float64{
+			"in the band":    math.Pow(10, 4.0),
+			"below the band": math.Pow(10, ProductionBandLow) / 2,
+			"above the band": math.Pow(10, ProductionBandHigh) * 2,
+			"no frequency":   0,
+		} {
+			assert.False(t, StudyProductionEligible(productionEligibleWord(), StudyProductionEligibility{FrequencyMass: mass, Choice: StudyProductionExclude}), name)
+		}
+	})
+	t.Run("exclude keeps the state conditions ineligible", func(t *testing.T) {
+		t.Parallel()
+		for name, mutate := range map[string]func(*StudyProgress){
+			"not Mature":    func(p *StudyProgress) { p.Memory.ScheduledDays = MatureDays - 1 },
+			"lapsed":        func(p *StudyProgress) { p.Memory.State = StudyStateRelearning },
+			"held":          func(p *StudyProgress) { p.Held = true },
+			"withdrawn":     func(p *StudyProgress) { p.Withdrawn = true },
+			"reintroducing": func(p *StudyProgress) { p.Reintroducing = true },
+			"an Idiom":      func(p *StudyProgress) { p.StudyItem = IdiomItem("de", "auf jeden fall") },
+		} {
+			word := productionEligibleWord()
+			mutate(&word)
+			assert.False(t, StudyProductionEligible(word, StudyProductionEligibility{FrequencyMass: math.Pow(10, 4.0), Choice: StudyProductionExclude}), name)
+		}
+	})
+	t.Run("an invalid choice never practises production", func(t *testing.T) {
+		t.Parallel()
+		assert.False(t, StudyProductionEligible(productionEligibleWord(), StudyProductionEligibility{FrequencyMass: math.Pow(10, 4.0), Choice: StudyProductionChoice("maybe")}))
+	})
+	t.Run("include still needs the state conditions", func(t *testing.T) {
+		t.Parallel()
+		include := StudyProductionEligibility{Choice: StudyProductionInclude}
+		immature := productionEligibleWord()
+		immature.Memory.ScheduledDays = MatureDays - 1
+		assert.False(t, StudyProductionEligible(immature, include), "an included word starts once Mature")
+		for _, mutate := range []func(*StudyProgress){
+			func(p *StudyProgress) { p.Memory.State = StudyStateRelearning },
+			func(p *StudyProgress) { p.Held = true },
+			func(p *StudyProgress) { p.Withdrawn = true },
+			func(p *StudyProgress) { p.Reintroducing = true },
+			func(p *StudyProgress) { p.StudyItem = IdiomItem("de", "auf jeden fall") },
+		} {
+			word := productionEligibleWord()
+			mutate(&word)
+			assert.False(t, StudyProductionEligible(word, include))
+		}
+	})
+	t.Run("exclude overrides the band and an earlier include", func(t *testing.T) {
+		t.Parallel()
+		exclude := StudyProductionEligibility{FrequencyMass: math.Pow(10, 4.0), Choice: StudyProductionExclude}
+		assert.False(t, StudyProductionEligible(productionEligibleWord(), exclude))
+	})
+	t.Run("an unknown choice never practises production", func(t *testing.T) {
+		t.Parallel()
+		assert.False(t, StudyProductionEligible(productionEligibleWord(), StudyProductionEligibility{FrequencyMass: math.Pow(10, 4.0), Choice: "maybe"}))
+	})
+	t.Run("no choice keeps the band rule", func(t *testing.T) {
+		t.Parallel()
+		assert.True(t, StudyProductionEligible(productionEligibleWord(), productionInBand()))
+		assert.False(t, StudyProductionEligible(productionEligibleWord(), StudyProductionEligibility{}))
+	})
 }
 
 // firstProductionAt is Production progress created at the given time: a first
@@ -276,7 +404,7 @@ func TestStudyKeepGoingFirstProductionsAllowedUsesTheStudyDayBoundaryAcrossDayli
 	}
 }
 
-func TestStudyProductionEligibleForAWordWhoseOnlySentenceIsAReviewContext(t *testing.T) {
+func TestKeepGoingProductionCandidatesRequireAUsableSentence(t *testing.T) {
 	t.Parallel()
 	material := productionEligibleMaterial()
 	material.SentenceTranslation = " "
@@ -285,7 +413,15 @@ func TestStudyProductionEligibleForAWordWhoseOnlySentenceIsAReviewContext(t *tes
 	sentences := StudyProductionSentences(material, StudyMaterialPosition{}, []ReviewContext{context}, productionReadText())
 	require.Len(t, sentences, 1)
 	assert.Equal(t, ReviewContextReview, sentences[0].ContextKind)
-	assert.True(t, StudyProductionEligible(productionEligibleWord(), sentences), "a used Review context alone makes the word eligible")
+	candidate := StudyProductionCandidate{
+		Progress: productionEligibleWord(), Eligibility: productionInBand(), Sentences: sentences,
+	}
+	assert.Len(t, keepGoingProductionCandidates([]StudyProductionCandidate{candidate}), 1,
+		"a used Review context alone makes the word eligible")
+
+	candidate.Sentences = nil
+	assert.Empty(t, keepGoingProductionCandidates([]StudyProductionCandidate{candidate}),
+		"a word with no usable sentence gets no Production card")
 }
 
 func TestStudyProductionSentenceChoicePutsTheOldestProductionUseFirst(t *testing.T) {

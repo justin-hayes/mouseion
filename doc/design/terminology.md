@@ -54,7 +54,7 @@ Owned by [ADR 0135](../adr/0135-study-reports.md).
 | **Held** | A word an open Wrong-word report keeps out of Today; counted in plain words ("1 word is held because you reported it"). | Suspended, Paused |
 | **Discard** | The control that removes a word or Idiom from Study everywhere, with Undo on the next card and Restore from the Corpus page or Book detail. A discard is never a grade and claims no knowledge. See [`study.md` § Discarding](../features/study.md#discarding). | Delete, Ignore, Suspend |
 | **Discarded** | The state of an item the learner discarded, shown on Book detail and in the Corpus page's list. | Removed, Known |
-| **Undo** | Takes back an Unsuitable-context report while its card is still shown. **Next** moves on and ends the offer. | Revert, Cancel report |
+| **Undo** | Takes back a Study action while its offer is shown: an Unsuitable-context report (**Next** moves on and ends it), a discard (any other Study action ends it), or **Don't practise producing** (another Study action, a later Production choice for the same word or a Production grade in the language ends it). | Revert, Cancel report |
 
 ## Study cards and the Checklist
 
@@ -67,6 +67,19 @@ and [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
 | **Primer word** | A word coming up in the Current reading that the learner has never met, offered before it is read. A Primer word is not in study and a Primer session writes no Study progress. | Pre-taught word, upcoming word (as a kind of card), warm-up word |
 | **Primer card** | The card for a Primer word in a Primer session's card step: the headword and New-word reason on the front, the Meaning, part-of-speech and forms line on the back, and never a sentence. Again and Got it answer it; Already known is on the Checklist page. | Preview card, pre-reading card, Priming |
 | **Primer session** | One run of Coming up on the Checklist: every qualifying Primer word in the span of upcoming reading the learner chose, from their current Reading position, ready or not, checked on Checklist pages then served as Primer cards with waiting cards after ready ones. Leaving keeps what was answered; the next session starts afresh from wherever they are then. | Primer batch (retired), batch (a New-word batch), Priming, round |
+
+## Production practice
+
+Owned by [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
+[ADR 0192](../adr/0192-production-cards-activate-intermediate-vocabulary.md).
+
+| Canonical term | Meaning and usage | Avoid |
+|---|---|---|
+| **Production card** | A Keep going card that asks the learner to produce a Mature word that practises production from a sentence Study has shown for it, with the word blanked and the sentence's translation as the cue. **Again** and **Got it** answer it; nothing is typed. | Cloze card, reverse card, recall card |
+| **Production band** | The language-frequency range in which a Mature word practises production by default (ADR 0192 §2): its language frequency is at least Zipf 3.5 and below Zipf 5.0. A language without frequency data has no band. | Frequency band, intermediate band, production range |
+| **Production choice** | The learner's answer to whether a word practises production, kept per word vocabulary identity in one study language: *include* or *exclude*. The latest choice wins, and a choice changes no Study progress, coverage, evidence or Production progress. | Production override, production setting, opt-in |
+| **Practise producing** | The quiet control in a word's recognition card secondary actions that records *include* for a word item that does not practise production, naming the word and its part of speech ("Practise producing *Gewissheit* (noun)"). It is never offered for an Idiom and works without JavaScript. | Add to production, force production, production card (the card it leads to) |
+| **Don't practise producing** | The quiet control on a Production card's answer side and in the recognition card's secondary actions of a word that practises production, recording *exclude* and naming the word and its part of speech ("Don't practise producing *Gewissheit* (noun)"). It is never offered for an Idiom, keeps the word's Production progress and works without JavaScript; the next card carries its **Undo** status line. | Stop production, remove from production, exclude card |
 
 ## Books and acquisition
 

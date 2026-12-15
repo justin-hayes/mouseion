@@ -63,6 +63,7 @@ type studySessionBatchStore interface {
 	studyBatchStore
 	primerStore
 	StudyReportStore
+	studyProductionChoiceStore
 }
 
 // studySentencesStore is the Corpus sentence read behind a card's marking,
@@ -152,10 +153,13 @@ type studyNewWordCountsStore interface {
 }
 
 // studyCardStore is the store a rendered card reads: why the word was offered,
-// and the sentence its markings come from.
+// the sentence its markings come from, and the Production choice control's
+// choices and frequency.
 type studyCardStore interface {
 	studyReasonStore
 	studySentencesStore
+	studyProductionChoiceReadStore
+	studyFrequencyStore
 }
 
 // studyBatchTakeStore is what taking the day's batch takes: the learner's
@@ -274,6 +278,9 @@ type studyPageView struct {
 	// Discarded is the Undo offer of the discard the learner has just made,
 	// shown above the next card.
 	Discarded *studyDiscardedView
+	// ProductionChoiceUndo is the Undo offer of the "Don't practise producing"
+	// choice the learner has just made, shown above the next card.
+	ProductionChoiceUndo *studyProductionChoiceUndoView
 	// WaitingForSentence names the words a correction left with valid
 	// occurrences but no usable sentence yet, so their replacement material
 	// could not be prepared. They stay out of Today, and return when the
@@ -382,6 +389,9 @@ type studyCardView struct {
 	// DiscardName and DiscardPartOfSpeech name the item on the Never study
 	// control; both are empty where Discard is not offered.
 	DiscardName, DiscardPartOfSpeech string
+	// ProductionChoice is the recognition card's Production choice control, or
+	// nil where the item is an Idiom or already practises production.
+	ProductionChoice *productionChoiceActionView
 	// Corrected marks the re-introduction of a word after a correction.
 	Corrected bool
 	// MeaningChanged marks a refreshed word whose Learned meaning changed and
@@ -529,8 +539,10 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 		return err
 	}
 	// The corrections are made, so the page's counts and batch offer can share
-	// one read of each word's Corpus forms for the frequency floor.
+	// one read of each word's Corpus forms for the frequency floor, and its
+	// cards can share one read of the language's Production choices.
 	r = r.WithContext(withStudyFormsRead(r.Context(), owner, language))
+	r = r.WithContext(withStudyProductionChoicesRead(r.Context(), owner, language))
 	// The reported card is read first: while its Undo offer is shown, the page
 	// offers no new batch behind it.
 	if err := h.loadReportedCard(r, owner, view); err != nil {
@@ -540,6 +552,9 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 		return err
 	}
 	if err := h.loadStudyView(r, store, owner, view); err != nil {
+		return err
+	}
+	if err := h.loadStudyProductionChoiceUndo(r, owner, view); err != nil {
 		return err
 	}
 	// The Checklist entry reads Read text and the Primer span, and a card page
@@ -733,6 +748,9 @@ func (h *Handler) loadStudyCard(r *http.Request, store studyCardStore, owner str
 	view.Card = newStudyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
 	view.Batch = studyBatchProgressOf(progress, card.Progress.ID, now)
 	view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
+	if err := h.loadStudyProductionChoice(r, store, owner, view.Language, card.Progress, view.Card); err != nil {
+		return err
+	}
 	h.loadCardEncounters(ctx, owner, view.Language, card.Progress, &view.Card.cardFace)
 	h.loadCardForms(ctx, view.Language, card.Progress, &view.Card.cardFace)
 	// A Review context's sentence comes from its own Book; every other card's

@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"errors"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -85,13 +87,94 @@ type StudyProductionSentenceUse struct {
 	LastUsedAt      time.Time
 }
 
+// ProductionBandLow and ProductionBandHigh are the Production band's Zipf
+// edges: a word in the band has language frequency at least ProductionBandLow
+// and below ProductionBandHigh (ADR 0192 §2). They are provisional starting
+// values; changing them is a one-line change.
+const (
+	ProductionBandLow  = 3.5
+	ProductionBandHigh = 5.0
+)
+
+// StudyProductionChoice is the learner's choice for a word's production
+// practice (ADR 0192 §3, §4). The zero value means the learner has made no
+// choice, so the Production band decides.
+type StudyProductionChoice string
+
+const (
+	// StudyProductionInclude makes the word practise production whatever its
+	// frequency, once it meets ADR 0166 §4's state conditions.
+	StudyProductionInclude StudyProductionChoice = "include"
+	// StudyProductionExclude stops the word practising production, whatever its
+	// frequency, band or earlier include.
+	StudyProductionExclude StudyProductionChoice = "exclude"
+)
+
+// ParseStudyProductionChoice reads a choice from its stored or submitted name.
+func ParseStudyProductionChoice(name string) (StudyProductionChoice, bool) {
+	switch choice := StudyProductionChoice(name); choice {
+	case StudyProductionInclude, StudyProductionExclude:
+		return choice, true
+	}
+	return "", false
+}
+
+// ErrInvalidStudyProductionChoice refuses a Production choice for an item that
+// cannot have one (an Idiom) or a value that is not include or exclude.
+var ErrInvalidStudyProductionChoice = errors.New("study: a production choice needs a word and a valid choice")
+
+// StudyProductionChoiceRecord is one stored Production choice: the word's
+// vocabulary identity, the learner's latest choice and when it was chosen, made
+// and last updated. The learner owns it.
+type StudyProductionChoiceRecord struct {
+	ID, OwnerID string
+	StudyItem
+	Choice                         StudyProductionChoice
+	ChosenAt, CreatedAt, UpdatedAt time.Time
+}
+
+// StudyProductionChoiceChange is what setting a choice did: the stored row,
+// the choice it replaced (empty when there was none) and whether anything
+// changed. A same-value repeat is a no-op that changes no time.
+type StudyProductionChoiceChange struct {
+	Current          StudyProductionChoiceRecord
+	PreviousChoice   StudyProductionChoice
+	PreviousChosenAt time.Time
+	Changed          bool
+}
+
+// StudyProductionChoiceReceipt names a stored choice version for undo: the
+// row, the exact updated_at the browser saw, and the choice it replaced. It is
+// carried in a server-signed token and re-checked under lock.
+type StudyProductionChoiceReceipt struct {
+	ID                string
+	ExpectedUpdatedAt time.Time
+	PreviousChoice    StudyProductionChoice
+	PreviousChosenAt  time.Time
+}
+
+// StudyProductionEligibility is the word's current Production circumstances:
+// its language frequency (ADR 0192 §2) and the learner's latest Production
+// choice (ADR 0192 §3). A word without frequency data, or with no matching
+// evidence, has zero mass and is outside the band. An empty Choice means the
+// learner has made no choice.
+type StudyProductionEligibility struct {
+	// FrequencyMass is StudyFrequencyTotal for the word's identity.
+	FrequencyMass float64
+	// Choice is the learner's latest Production choice for the word.
+	Choice StudyProductionChoice
+}
+
 // StudyProductionCandidate is one word Keep going may serve a Production card
 // for: its Study progress, its Production progress (ID empty for a first
-// production attempt), the usable sentences the card may show and when each was
-// last shown for production.
+// production attempt), its Production eligibility, the usable sentences the
+// card may show and when each was last shown for production.
 type StudyProductionCandidate struct {
 	Progress   StudyProgress
 	Production ProductionProgress
+	// Eligibility is the word's Production circumstances, which
+	// StudyProductionEligible checks with its Study state.
+	Eligibility StudyProductionEligibility
 	// Sentences are the word's usable sentences, the Study material first and
 	// then its used Review contexts in their deterministic order.
 	Sentences []StudyProductionSentence
@@ -99,12 +182,36 @@ type StudyProductionCandidate struct {
 	Uses []StudyProductionSentenceUse
 }
 
-// StudyProductionEligible reports whether a word may be served a Production card
-// (ADR 0166 decision 4): it is in study and Mature, not held, withdrawn,
-// discarded or re-introducing, not an Idiom, and at least one sentence is
-// usable. A word that stops being eligible keeps its Production progress.
-func StudyProductionEligible(p StudyProgress, sentences []StudyProductionSentence) bool {
-	return StudyProductionStateEligible(p) && len(sentences) > 0
+// StudyProductionEligible reports whether the word practises production
+// (ADR 0192 §3): it first meets ADR 0166 §4's conditions - in study and Mature,
+// not held, withdrawn, discarded or re-introducing, not an Idiom - and then
+// either the learner's latest choice is include (whatever its frequency, even
+// a language without frequency data), or it has no choice and its language
+// frequency is in the Production band. An exclude choice, or an invalid one,
+// never practises production. Usable sentences are a separate card-serving
+// prerequisite, checked by the caller. A word that stops being eligible keeps
+// its Production progress.
+func StudyProductionEligible(p StudyProgress, eligibility StudyProductionEligibility) bool {
+	if !IsStudyMature(p) || p.IsIdiom() || p.Held || p.Reintroducing {
+		return false
+	}
+	switch eligibility.Choice {
+	case StudyProductionInclude:
+		return true
+	case StudyProductionExclude:
+		return false
+	case "":
+		return inProductionBand(eligibility.FrequencyMass)
+	default:
+		return false
+	}
+}
+
+// inProductionBand reports whether a word's summed probability mass lies in the
+// Production band: at least ProductionBandLow and below ProductionBandHigh in
+// Zipf units, compared in the probability mass StudyFrequencyTotal returns.
+func inProductionBand(mass float64) bool {
+	return mass >= math.Pow(10, ProductionBandLow) && mass < math.Pow(10, ProductionBandHigh)
 }
 
 // StudyProductionSentences returns the sentences a Production card may show for
@@ -237,14 +344,6 @@ func (log StudyReviewLog) showsProductionSentence(sentence StudyProductionSenten
 		return sentence.ContextKind == ReviewContextReview && sentence.ReviewContextID == log.ReviewContextID
 	}
 	return sentence.ContextKind == ReviewContextIntroducing
-}
-
-// StudyProductionStateEligible reports whether the word's own state allows a
-// Production card: in study, Mature, not held, withdrawn, discarded or
-// re-introducing, and not an Idiom. It is the part of StudyProductionEligible
-// that reads no sentence.
-func StudyProductionStateEligible(p StudyProgress) bool {
-	return IsStudyMature(p) && !p.IsIdiom() && !p.Held && !p.Reintroducing
 }
 
 // StudyProductionSentenceUsable reports whether a Study material can cue a

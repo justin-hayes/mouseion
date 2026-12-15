@@ -58,10 +58,14 @@ func (s *PostgresStore) RecordStudyProductionGrade(ctx context.Context, owner st
 	}
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
-		if _, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: record.ProgressID}); errors.Is(err, pgx.ErrNoRows) {
+		locked, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: record.ProgressID})
+		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return fmt.Errorf("lock study progress: %w", err)
+		}
+		if err := requireProductionChoiceAllowsGrade(ctx, q, owner, studyProgressFromRow(locked)); err != nil {
+			return err
 		}
 		production, before, err := lockOrCreateStudyProduction(ctx, q, owner, record)
 		if err != nil {
@@ -69,6 +73,26 @@ func (s *PostgresStore) RecordStudyProductionGrade(ctx context.Context, owner st
 		}
 		return appendStudyProductionReview(ctx, q, owner, record, production, before, day)
 	})
+}
+
+// requireProductionChoiceAllowsGrade rechecks the word's latest Production
+// choice under its locked Study progress row, so an exclude cannot race a
+// grade. An excluded word's Production card is stale.
+func requireProductionChoiceAllowsGrade(ctx context.Context, q *sqlcgen.Queries, owner string, progress domain.StudyProgress) error {
+	choice, err := q.LockStudyProductionChoiceOfIdentity(ctx, sqlcgen.LockStudyProductionChoiceOfIdentityParams{
+		Owner: owner, Language: progress.Language, CanonicalLemma: progress.CanonicalLemma,
+		Upos: string(progress.UPOS), LexicalDiscriminator: progress.LexicalDiscriminator,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("lock study production choice: %w", err)
+	}
+	if domain.StudyProductionChoice(choice.Choice) == domain.StudyProductionExclude {
+		return domain.ErrStudyStale
+	}
+	return nil
 }
 
 // lockOrCreateStudyProduction reads a word's Production progress under lock, or

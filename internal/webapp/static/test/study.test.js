@@ -87,6 +87,7 @@ function fakeDocument({
   cancels = [],
   answers = [],
   blanks = [],
+  undoAnswers = [],
   back = null,
   answerRegion = null,
   readyState = 'complete',
@@ -103,6 +104,7 @@ function fakeDocument({
       if (selector === '[data-study-report-cancel]') return cancels;
       if (selector === '[data-study-answer]') return answers;
       if (selector === '[data-study-replaced]') return blanks;
+      if (selector === '[data-study-undo-answer]') return undoAnswers;
       if (selector === 'button') return allButtons;
       return [];
     },
@@ -298,6 +300,16 @@ test('the reveal form hides the blanks its answer fills in place', () => {
     blanks.map((blank) => blank.hidden),
     [true, true],
   );
+});
+
+test("the reveal marks a Production choice's Undo answer shown", () => {
+  const undoAnswer = { value: '' };
+  const doc = fakeDocument({ answers: [{ hidden: true }], undoAnswers: [undoAnswer] });
+  install(doc);
+  const evt = submit(fakeRevealForm());
+  doc.listeners.submit(evt);
+  assert.equal(evt.prevented, true);
+  assert.equal(undoAnswer.value, '1');
 });
 
 test("a Production card's reveal focuses its answer region", () => {

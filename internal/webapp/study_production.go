@@ -33,6 +33,9 @@ type studyProductionCardView struct {
 	// Reason is why Keep going offered the card, under the Early review's
 	// rules (ADR 0166 decision 7).
 	Reason *studyCardReason
+	// ProductionChoice is the answer side's Don't practise producing control
+	// (ADR 0192 §4).
+	ProductionChoice *productionChoiceActionView
 }
 
 // newStudyProductionCardView builds the card from the word, the sentence the
@@ -49,8 +52,9 @@ func newStudyProductionCardView(language string, candidate domain.StudyProductio
 
 // studyKeepGoingProduction reads the Production candidates Keep going may serve
 // now: the language's Production progress and each word's last production use,
-// the current Study material and its position, and the used Review contexts the
-// page already read. It returns every Production progress row too, because the
+// the current Study material and its position, the used Review contexts the
+// page already read, and the candidates' language frequency for the Production
+// band (ADR 0192). It returns every Production progress row too, because the
 // day's first-attempt cap counts them, including the rows of words that are no
 // longer candidates. Only a Mature word can produce, so a page with none reads
 // nothing here.
@@ -74,7 +78,21 @@ func (h *Handler) studyKeepGoingProduction(ctx context.Context, store studyKeepG
 	if err != nil {
 		return nil, nil, err
 	}
-	inputs := newStudyProductionInputs(material, positions, contexts, production, uses, readText)
+	choices, err := h.studyProductionChoices(ctx, store, owner, language)
+	if err != nil {
+		return nil, nil, err
+	}
+	table := h.studyFrequencyTable(store, language)
+	inputs := newStudyProductionInputs(material, positions, contexts, production, uses, readText, table, choices)
+	identities, usable := inputs.prospectiveSentences(progress)
+	inputs.usable = usable
+	if table != nil && len(identities) > 0 {
+		forms, err := h.studyFrequencyForms(ctx, store, owner, language, identities)
+		if err != nil {
+			return nil, nil, err
+		}
+		inputs.forms = forms
+	}
 	candidates := make([]domain.StudyProductionCandidate, 0, len(progress))
 	for _, item := range progress {
 		if candidate, ok := inputs.candidate(item); ok {
@@ -98,12 +116,15 @@ type studyProductionUsesStore interface {
 
 // studyKeepGoingProductionStore is what choosing Production candidates reads:
 // the language's Production progress, its current Study material and the
-// material's place in its Book, and each progress's sentence uses.
+// material's place in its Book, each progress's sentence uses, and the Study
+// frequency floor's table and forms reads.
 type studyKeepGoingProductionStore interface {
 	studyProductionReadStore
 	studyProductionUsesStore
 	studyCurrentMaterialStore
 	StudyMaterialPlacementStore
+	studyFrequencyStore
+	studyProductionChoiceReadStore
 }
 
 // studyProductionCardStore is what one Production card reads: the Corpus
@@ -148,10 +169,14 @@ type studyProductionInputs struct {
 	production map[string]domain.ProductionProgress
 	uses       map[string][]domain.StudyProductionSentenceUse
 	readText   []domain.StudyBookReadText
+	table      domain.StudyFrequencyTable
+	forms      map[domain.StudyItem][]string
+	choices    map[domain.StudyItem]domain.StudyProductionChoice
+	usable     map[string][]domain.StudyProductionSentence
 }
 
 // newStudyProductionInputs indexes the reads by word.
-func newStudyProductionInputs(material []domain.StudyMaterial, positions map[string]domain.StudyMaterialPosition, contexts []domain.ReviewContext, production []domain.ProductionProgress, uses map[string][]domain.StudyProductionSentenceUse, readText []domain.StudyBookReadText) studyProductionInputs {
+func newStudyProductionInputs(material []domain.StudyMaterial, positions map[string]domain.StudyMaterialPosition, contexts []domain.ReviewContext, production []domain.ProductionProgress, uses map[string][]domain.StudyProductionSentenceUse, readText []domain.StudyBookReadText, table domain.StudyFrequencyTable, choices map[domain.StudyItem]domain.StudyProductionChoice) studyProductionInputs {
 	inputs := studyProductionInputs{
 		material:   make(map[string]domain.StudyMaterial, len(material)),
 		positions:  positions,
@@ -159,6 +184,8 @@ func newStudyProductionInputs(material []domain.StudyMaterial, positions map[str
 		production: make(map[string]domain.ProductionProgress, len(production)),
 		uses:       uses,
 		readText:   readText,
+		table:      table,
+		choices:    choices,
 	}
 	for _, item := range material {
 		inputs.material[item.ID] = item
@@ -172,23 +199,60 @@ func newStudyProductionInputs(material []domain.StudyMaterial, positions map[str
 	return inputs
 }
 
-// candidate is one word's Production candidate: its usable sentences and the
-// last production use of each. ok is false when the word has no usable sentence
-// or its state no longer allows a Production card.
-func (in studyProductionInputs) candidate(item domain.StudyProgress) (domain.StudyProductionCandidate, bool) {
+// sentences is the word's usable blankable sentences, if it has a current
+// Study material and at least one. A sentence the card cannot blank would give
+// the answer away.
+func (in studyProductionInputs) sentences(item domain.StudyProgress) ([]domain.StudyProductionSentence, bool) {
 	material, ok := in.material[item.MaterialID]
+	if !ok {
+		return nil, false
+	}
+	sentences := domain.StudyProductionSentences(material, in.positions[item.MaterialID], in.contexts[item.ID], in.readText)
+	sentences = blankableProductionSentences(sentences)
+	return sentences, len(sentences) > 0
+}
+
+// prospectiveSentences are each progress word's usable blankable sentences, by
+// progress ID, and the distinct identities whose Corpus forms the Production
+// band reads in one batch before the candidates are built.
+func (in studyProductionInputs) prospectiveSentences(progress []domain.StudyProgress) ([]domain.StudyItem, map[string][]domain.StudyProductionSentence) {
+	identities := make([]domain.StudyItem, 0, len(progress))
+	usable := make(map[string][]domain.StudyProductionSentence, len(progress))
+	seen := make(map[domain.StudyItem]bool, len(progress))
+	for _, item := range progress {
+		sentences, ok := in.sentences(item)
+		if !ok {
+			continue
+		}
+		usable[item.ID] = sentences
+		if seen[item.StudyItem] {
+			continue
+		}
+		seen[item.StudyItem] = true
+		identities = append(identities, item.StudyItem)
+	}
+	return identities, usable
+}
+
+// candidate is one word's Production candidate: its eligibility, usable
+// sentences and the last production use of each. ok is false when the word has
+// no usable sentence or no longer practises production.
+func (in studyProductionInputs) candidate(item domain.StudyProgress) (domain.StudyProductionCandidate, bool) {
+	sentences, ok := in.usable[item.ID]
 	if !ok {
 		return domain.StudyProductionCandidate{}, false
 	}
-	sentences := domain.StudyProductionSentences(material, in.positions[item.MaterialID], in.contexts[item.ID], in.readText)
-	// A sentence the card cannot blank would give the answer away.
-	sentences = blankableProductionSentences(sentences)
-	if !domain.StudyProductionEligible(item, sentences) {
+	eligibility := domain.StudyProductionEligibility{
+		FrequencyMass: domain.StudyFrequencyTotal(item.StudyItem, in.forms[item.StudyItem], in.table),
+		Choice:        in.choices[item.StudyItem],
+	}
+	if !domain.StudyProductionEligible(item, eligibility) {
 		return domain.StudyProductionCandidate{}, false
 	}
 	production := in.production[item.ID]
 	return domain.StudyProductionCandidate{
-		Progress: item, Production: production, Sentences: sentences, Uses: in.uses[production.ID],
+		Progress: item, Production: production, Eligibility: eligibility,
+		Sentences: sentences, Uses: in.uses[production.ID],
 	}, true
 }
 
@@ -248,29 +312,34 @@ func (h *Handler) presentStudyProductionCard(r *http.Request, store studySentenc
 		return false, err
 	}
 	view.Production.Reason = reason
+	headword, partOfSpeech := studyDiscardName(view.Language, candidate.Progress.StudyItem)
+	view.Production.ProductionChoice = &productionChoiceActionView{
+		ProgressID: candidate.Progress.ID, Choice: string(domain.StudyProductionExclude),
+		Source: studyProductionChoiceSourceProduction, Headword: headword, PartOfSpeech: partOfSpeech,
+	}
 	view.Batch = nil
 	return true, nil
 }
 
-// studyProductionRevealParam marks a Show answer from a Production card: the
-// answer page shows that card's sentence, not the recognition card the selector
-// would choose for the same word.
+// studyProductionRevealParam marks a request from a Production card: the page
+// shows that card's sentence, not the recognition card the selector would
+// choose for the same word, revealed when it is a Show answer.
 const (
 	studyProductionRevealParam = "production"
 	studyProductionRevealOn    = "1"
 )
 
-// studyProductionReveals reports whether the request reveals a Production card.
-// Its Show answer carries the marker and the card's identity.
+// studyProductionReveals reports whether the request names a Production card.
+// Its Show answer and a card return both carry the marker and the card's
+// identity.
 func studyProductionReveals(r *http.Request) bool {
 	return r.URL.Query().Get(studyProductionRevealParam) == studyProductionRevealOn
 }
 
-// showStudyProductionReveal shows the answer side of the Production card a Show
-// answer names, while the word is still eligible and the named sentence is
-// still usable. The caller has checked that the request is a Keep going Show
-// answer. ok is false when the named sentence is gone, so the selector picks the
-// next card.
+// showStudyProductionReveal shows the Production card a Keep going request
+// names, its answer side open when answer=1, while the word is still eligible
+// and the named sentence is still usable. ok is false when the named sentence is
+// gone, so the selector picks the next card.
 func (h *Handler) showStudyProductionReveal(r *http.Request, store studyProductionRevealStore, owner string, view *studyPageView, progress []domain.StudyProgress, readyContexts map[string]domain.ReviewContext, selection studyReviewSelectionInput, now time.Time) (bool, error) {
 	id := strings.TrimSpace(r.URL.Query().Get(studyKeepGoingCardParam))
 	if id == "" {
@@ -297,7 +366,8 @@ func (h *Handler) showStudyProductionReveal(r *http.Request, store studyProducti
 		if err != nil {
 			return false, err
 		}
-		return h.presentStudyProductionCard(r, store, owner, view, candidate, sentence, true, reading, now)
+		showAnswer := r.URL.Query().Get("answer") == "1"
+		return h.presentStudyProductionCard(r, store, owner, view, candidate, sentence, showAnswer, reading, now)
 	}
 	return false, nil
 }
@@ -372,7 +442,16 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	current := findStudyProgress(progress, progressID)
-	if current == nil || !domain.StudyProductionStateEligible(*current) {
+	if current == nil {
+		redirect(w, r, back)
+		return
+	}
+	eligibility, err := h.studyProductionEligibility(r.Context(), store, owner, language, current.StudyItem)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !domain.StudyProductionEligible(*current, eligibility) {
 		redirect(w, r, back)
 		return
 	}
@@ -402,6 +481,41 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 	default:
 		fail(w, err)
 	}
+}
+
+// studyProductionEligibilityStore is what the grade path's eligibility read
+// takes: the language's frequency table and forms, and its Production choices.
+type studyProductionEligibilityStore interface {
+	studyFrequencyStore
+	studyProductionChoiceReadStore
+}
+
+// studyProductionEligibility is the word's Production eligibility from its
+// latest Production choice and, when it has none, its language frequency: the
+// language's table and the identity's Corpus forms, read in one singleton call.
+// A choice decides without reading frequency; a language without frequency
+// data reads no forms and has zero mass, outside the Production band (ADR 0192
+// §2, §3).
+func (h *Handler) studyProductionEligibility(ctx context.Context, store studyProductionEligibilityStore, owner, language string, identity domain.StudyItem) (domain.StudyProductionEligibility, error) {
+	choices, err := h.studyProductionChoices(ctx, store, owner, language)
+	if err != nil {
+		return domain.StudyProductionEligibility{}, err
+	}
+	choice := choices[identity]
+	if choice != "" {
+		return domain.StudyProductionEligibility{Choice: choice}, nil
+	}
+	table := h.studyFrequencyTable(store, language)
+	if table == nil {
+		return domain.StudyProductionEligibility{}, nil
+	}
+	forms, err := h.studyFrequencyForms(ctx, store, owner, language, []domain.StudyItem{identity})
+	if err != nil {
+		return domain.StudyProductionEligibility{}, err
+	}
+	return domain.StudyProductionEligibility{
+		FrequencyMass: domain.StudyFrequencyTotal(identity, forms[identity], table),
+	}, nil
 }
 
 // productionMemoryForGrade is the production memory the grade schedules from: the

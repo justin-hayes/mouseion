@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -235,6 +236,100 @@ func TestSeedDueReviewsIfRequested(t *testing.T) {
 		due, err := store.CountStudyReviewsDue(context.Background(), fixtures.OwnerID, "de", now)
 		require.NoError(t, err)
 		assert.Zero(t, due)
+	})
+}
+
+func TestSeedProductionIfRequested(t *testing.T) {
+	t.Run("seeds haus in the Production band with a stated German table", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION", "1")
+		store := fixtures.NewStore()
+		now := time.Now()
+		seedProductionIfRequested(store)
+		table := store.StudyFrequencyTable("de")
+		require.InDelta(t, 4.2, table["haus"], 1e-9)
+		mass := domain.StudyFrequencyTotal(domain.WordItem("de", "haus", "NOUN", ""), nil, table)
+		assert.GreaterOrEqual(t, mass, math.Pow(10, domain.ProductionBandLow), "haus clears the band's low edge")
+		assert.Less(t, mass, math.Pow(10, domain.ProductionBandHigh), "haus stays below the band's high edge")
+		require.InDelta(t, 3.2, table["wald"], 1e-9)
+		waldMass := domain.StudyFrequencyTotal(domain.WordItem("de", "wald", "NOUN", ""), nil, table)
+		assert.GreaterOrEqual(t, waldMass, math.Pow(10, domain.StudyFrequencyFloor), "wald clears the Study frequency floor")
+		assert.Less(t, waldMass, math.Pow(10, domain.ProductionBandLow), "wald stays below the Production band")
+		require.InDelta(t, domain.StudyFrequencyTableFor("de")["buch"], table["buch"], 1e-9, "the rest of the German table is kept")
+		require.Equal(t, domain.StudyFrequencyTableFor("it"), store.StudyFrequencyTable("it"), "another language keeps its own table")
+
+		progress, err := store.ListStudyProgress(context.Background(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		var wald *domain.StudyProgress
+		for i := range progress {
+			if progress[i].CanonicalLemma == "wald" {
+				wald = &progress[i]
+			}
+		}
+		require.NotNil(t, wald, "the out-of-band recognition word is in study")
+		assert.True(t, domain.IsStudyMature(*wald), "the recognition word is Mature")
+		assert.True(t, wald.Memory.Due.After(now), "the recognition word is not due in Today")
+		contexts, err := store.ListStudyReviewContexts(context.Background(), fixtures.OwnerID, "de", wald.ID)
+		require.NoError(t, err)
+		require.Len(t, contexts, 1, "the Mature recognition word has a ready Review context")
+		assert.Equal(t, "Der Wald ist ruhig.", contexts[0].Sentence)
+	})
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION", "")
+		store := fixtures.NewStore()
+		seedProductionIfRequested(store)
+		require.Equal(t, domain.StudyFrequencyTableFor("de"), store.StudyFrequencyTable("de"))
+	})
+}
+
+func TestSeedProductionChoiceIfRequested(t *testing.T) {
+	t.Run("seeds buch in the Production band as a recognition card due now", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION_CHOICE", "1")
+		store := fixtures.NewStore()
+		now := time.Now()
+		seedProductionChoiceIfRequested(store)
+		table := store.StudyFrequencyTable("de")
+		require.InDelta(t, 4.2, table["buch"], 1e-9)
+		mass := domain.StudyFrequencyTotal(domain.WordItem("de", "buch", "NOUN", ""), nil, table)
+		assert.GreaterOrEqual(t, mass, math.Pow(10, domain.ProductionBandLow), "buch clears the band's low edge")
+		assert.Less(t, mass, math.Pow(10, domain.ProductionBandHigh), "buch stays below the band's high edge")
+		require.InDelta(t, domain.StudyFrequencyTableFor("de")["haus"], table["haus"], 1e-9, "the rest of the German table is kept")
+		require.Equal(t, domain.StudyFrequencyTableFor("it"), store.StudyFrequencyTable("it"), "another language keeps its own table")
+
+		card, err := store.NextStudyCard(context.Background(), fixtures.OwnerID, "de", now)
+		require.NoError(t, err)
+		assert.Equal(t, "buch", card.Progress.CanonicalLemma)
+		assert.True(t, domain.IsStudyMature(card.Progress), "the recognition card word is Mature")
+		assert.True(t, card.Progress.Memory.Due.Before(now), "the recognition card word is due in Today")
+	})
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION_CHOICE", "")
+		store := fixtures.NewStore()
+		seedProductionChoiceIfRequested(store)
+		require.Equal(t, domain.StudyFrequencyTableFor("de"), store.StudyFrequencyTable("de"))
+		_, err := store.NextStudyCard(context.Background(), fixtures.OwnerID, "de", time.Now())
+		require.ErrorIs(t, err, domain.ErrNotFound, "no recognition card is seeded")
+	})
+}
+
+func TestSeedProductionIdiomIfRequested(t *testing.T) {
+	t.Run("seeds a Mature Idiom recognition card due now", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION_IDIOM", "1")
+		store := fixtures.NewStore()
+		now := time.Now()
+		seedProductionIdiomIfRequested(store)
+		card, err := store.NextStudyCard(context.Background(), fixtures.OwnerID, "de", now)
+		require.NoError(t, err)
+		require.True(t, card.Progress.IsIdiom(), "the due card is the Idiom")
+		assert.Equal(t, "ins Gras beißen", card.Progress.CanonicalLemma)
+		assert.True(t, domain.IsStudyMature(card.Progress), "the Idiom card is Mature")
+		assert.True(t, card.Progress.Memory.Due.Before(now), "the Idiom card is due in Today")
+	})
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION_IDIOM", "")
+		store := fixtures.NewStore()
+		seedProductionIdiomIfRequested(store)
+		_, err := store.NextStudyCard(context.Background(), fixtures.OwnerID, "de", time.Now())
+		require.ErrorIs(t, err, domain.ErrNotFound, "no Idiom card is seeded")
 	})
 }
 

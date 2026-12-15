@@ -597,8 +597,8 @@ Boost keeps its Study progress and is ordered like any other.
   part of the finish line. It is per language.
 - **What it serves.** Each pull serves the highest-scoring item: an Early
   review of a word in study that is not yet due, a Production card for a
-  Mature word (below), or, under Acquiring, a new word whose Study material
-  is ready. Same-day repeats of words it introduced or that were answered
+  Mature word that practises production (below), or, under Acquiring, a new word
+  whose Study material is ready. Same-day repeats of words it introduced or that were answered
   Again in it come first. A same-day repeat that is not due yet waits behind
   every scored card; once nothing worth the time is left, it is served before
   Keep going ends.
@@ -654,28 +654,68 @@ Boost keeps its Study progress and is ordered like any other.
 
 ### Production cards
 
-Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md).
+Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
+[ADR 0192](../adr/0192-production-cards-activate-intermediate-vocabulary.md).
 
-- **What they are.** Keep going may serve a **Production card** for a Mature
-  word: a sentence Study has shown for it (its Study material or a used Review
-  context) with the word blanked, every part of a separable verb or multiword
-  token included. The sentence's translation follows as the cue, with its
-  English target alignment emphasised, and the word's part of speech below it.
-  The learner recalls the word, shows the answer and grades **Again** or
-  **Got it**; Got it means they recalled the word, in any form. Nothing is
-  typed. Show answer fills each blank in place with the word, so the sentence
-  is not repeated; the part-of-speech hint becomes the citation headword row
-  with its part of speech and forms, and the Meaning follows in the same face,
-  with no back panel.
+- **What they are.** Keep going may serve a **Production card** for a word
+  that practises production: a sentence Study has shown for it (its Study
+  material or a used Review context) with the word blanked, every part of a
+  separable verb or multiword token included. The sentence's translation
+  follows as the cue, with its English target alignment emphasised, and the
+  word's part of speech below it. The learner recalls the word, shows the
+  answer and grades **Again** or **Got it**; Got it means they recalled the
+  word, in any form. Nothing is typed. Show answer fills each blank in place
+  with the word, so the sentence is not repeated; the part-of-speech hint
+  becomes the citation headword row with its part of speech and forms, and the
+  Meaning follows in the same face, with no back panel.
 - **Which sentence.** The one used least recently for production, a never-used
   sentence first of all; among equally recent sentences it avoids the sentence
   shown in the word's latest recognition review when another is equally recent.
   A sentence without a translation is never used.
-- **Which words.** Mature words only, in every Study language. Idioms get none,
-  and a word that stops being Mature, or is held, withdrawn, re-introducing or
-  Discarded, gets none until it is eligible again.
+- **Which words.** A word practises production when it is Mature, is a word
+  not an Idiom, is not held, withdrawn, re-introducing or Discarded, and
+  either its latest **Production choice** is *include* or it has no choice and
+  is in the **Production band** (ADR 0192 §2, §3): its language frequency —
+  wordfreq's Zipf evidence for its canonical lemma and its distinct Corpus
+  forms summed, worked out from current evidence as the Study frequency floor
+  is (ADR 0160) — is at least `ProductionBandLow` (Zipf 3.5) and below
+  `ProductionBandHigh` (Zipf 5.0). Languages without frequency data (Latin and
+  Ancient Greek) have no band, so their words practise production only when
+  included. A word outside the band keeps its Production progress but gets no
+  Production cards, first attempts or reviews unless included. An *exclude*
+  choice never practises production, even in the band or after an earlier
+  include. The latest choice wins; a choice belongs to the word's vocabulary
+  identity in one study language, so another part of speech of the same lemma
+  stays separate.
+- **Practise producing.** A word item's recognition card — an introduction or
+  a review — offers **Practise producing** *word* (part of speech) in its
+  secondary actions whenever the word does not practise production. It is
+  never offered for an Idiom. Choosing it records *include* and returns the
+  learner to the card they came from; it works without JavaScript. Include
+  makes a word practise production whatever its frequency, Latin and Ancient
+  Greek included, once it meets the conditions above: a word added before it
+  is Mature starts once it is Mature.
+- **Don't practise producing.** A word item's **Production card** answer side —
+  beneath its grades — and the recognition card's secondary actions of a word
+  that practises production (through the band or an include) offer **Don't
+  practise producing** *word* (part of speech); an Idiom is never offered it.
+  Choosing it records *exclude* and works without JavaScript. The word stops
+  practising production at once: its Production cards stop, and neither a
+  first production attempt nor a due Production review is served while it is
+  excluded. The latest choice wins; the word keeps its Production progress and
+  log, so choosing Practise producing later resumes them. The page after the
+  choice offers an immediate **Undo**, following the Discard undo pattern:
+  Undo puts the previous choice back (including its chosen time) or deletes
+  the row when there was none, and closes once another Study action, a later
+  Production choice for the same word or a Production grade in the language
+  follows. The recognition card of an excluded word offers Practise
+  producing again.
+- **Unchanged by a choice.** Choosing to practise (or not) changes no Study
+  progress, coverage or evidence page, and never removes Production progress:
+  a word that stops practising resumes with its progress when included again.
 - **Not offered.** Already known, Discard and the Study reports; they belong to
-  the word's recognition card.
+  the word's recognition card. The Production card's only secondary action is
+  Don't practise producing.
 - **Production progress.** Each word's production has its own FSRS memory,
   created by its first attempt. A production grade never changes Study
   progress, so it never makes a word Mature, ends its maturity, or changes

@@ -1,0 +1,28 @@
+package webapp
+
+// StudyProductionChoiceUndo is the Undo of "Don't practise producing", shown
+// above the next card (ADR 0192 §4). It names the word, posts the signed token
+// and preserves the card and revealed answer the learner was on.
+templ StudyProductionChoiceUndo(csrf string, view studyPageView) {
+	<form id="study-production-choice-undo" class="study-status" role="status" method="post" action="/study/production/choices/undo">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="undo_token" value={ view.ProductionChoiceUndo.Token }/>
+		<input type="hidden" name="answer" value={ view.ProductionChoiceUndo.AnswerValue() } data-study-undo-answer/>
+		if view.KeepGoing && view.ProductionChoiceUndo.Card != "" {
+			<input type="hidden" name="card" value={ view.ProductionChoiceUndo.Card }/>
+		}
+		if view.KeepGoing && view.ProductionChoiceUndo.Production {
+			<input type="hidden" name="production" value="1"/>
+		}
+		if view.KeepGoing && view.ProductionChoiceUndo.ContextKind != "" {
+			<input type="hidden" name="context_kind" value={ view.ProductionChoiceUndo.ContextKind }/>
+		}
+		if view.KeepGoing && view.ProductionChoiceUndo.ContextID != "" {
+			<input type="hidden" name="context_id" value={ view.ProductionChoiceUndo.ContextID }/>
+		}
+		@studyVisitFields(view)
+		<span>Stopped practising producing { view.ProductionChoiceUndo.Name }.</span>
+		<button id="study-production-choice-undo-button" class="button button--outline" type="submit">Undo</button>
+	</form>
+}

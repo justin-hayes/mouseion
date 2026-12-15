@@ -1453,11 +1453,57 @@ _Avoid_: production memory, reverse progress, Study progress (the recognition
 record).
 
 **Production card**:
-A Keep going card that asks the learner to produce a Mature word from a
-sentence Study has shown for it, with the word blanked and the sentence's
-translation as the cue (ADR 0166).
+A Keep going card that asks the learner to produce a word that practises
+production from a sentence Study has shown for it, with the word blanked and
+the sentence's translation as the cue (ADR 0166, ADR 0192).
 _Avoid_: cloze card (names its current shape, not the concept), reverse card,
 recall card (recognition recalls too).
+
+**Production band**:
+The language-frequency range in which a Mature word practises production by
+default (ADR 0192 §2): its language frequency — ADR 0160's summed wordfreq
+evidence for its canonical lemma and its distinct Corpus forms — is at least
+`ProductionBandLow` (Zipf 3.5) and below `ProductionBandHigh` (Zipf 5.0). A
+language without frequency data (Latin, Ancient Greek) has no band. A word
+outside the band keeps its Production progress but gets no Production cards
+unless included by the learner's Production choice.
+_Avoid_: frequency band, intermediate band, production range.
+
+**Production choice**:
+The learner's answer to whether a word practises production (ADR 0192 §3,
+§4), kept per word vocabulary identity in one study language: *include*
+(Practise producing) or *exclude* (Don't practise producing). The latest
+choice wins. Include makes a word practise production whatever its language
+frequency, Latin and Ancient Greek included, once it is Mature; exclude stops
+it practising production even in the band or after an earlier include, so no
+first attempt or due Production review is served while it stands; with no
+choice the Production band decides. An exclude offers an immediate **Undo**
+on the next card, restoring the previous choice and its chosen time or
+deleting the row when there was none; Undo closes once another Study action,
+a later Production choice for the same word or a Production grade in the
+language follows. A choice changes no Study progress, coverage, evidence or
+Production progress.
+_Avoid_: production override, production setting, opt-in.
+
+**Practise producing**:
+The control in a word's recognition card secondary actions that records
+*include* for a word item that does not practise production, naming the word
+and its part of speech ("Practise producing *Gewissheit* (noun)"). It is never
+offered for an Idiom, returns the learner to the card they came from, and
+works without JavaScript. The recognition card of an excluded word offers it
+again. A word added before it is Mature starts production practice once it is
+Mature (ADR 0192 §4).
+_Avoid_: add to production, force production, production card (the card it
+leads to).
+
+**Don't practise producing**:
+The control on a Production card's answer side and in the recognition card's
+secondary actions of a word that practises production that records *exclude*,
+naming the word and its part of speech ("Don't practise producing
+*Gewissheit* (noun)"). It is never offered for an Idiom, returns the learner
+to the card they came from, keeps the word's Production progress, and works
+without JavaScript (ADR 0192 §4).
+_Avoid_: stop production, remove from production, exclude card.
 
 **Mature**:
 A word in study whose current review interval is at least 21 days. A lapse
