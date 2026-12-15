@@ -161,7 +161,7 @@
       minimumReleaseAgeBehaviour: "timestamp-optional",
     },
     // The Go toolchain: go.mod's go directive and the Dockerfile's golang image
-    // move together (tools/check-dockerfile-go.sh fails when the image is older).
+    // move together (tools/check-dockerfiles.sh fails when the image is older).
     // minimumGroupSize waits for both updates, so a split PR cannot fail the check.
     {
       description: "go.mod's go directive and the Dockerfile's golang image move together; both stay on 1.27 until Go is raised by hand (doc/development.md, Dependency updates; ADR 0189 §9)",
