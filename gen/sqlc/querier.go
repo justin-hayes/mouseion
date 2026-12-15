@@ -54,8 +54,8 @@ type Querier interface {
 	// one. A later Again is not stored as an answer: it only reorders the batch,
 	// moving the card to its end so the other repeats come first, and clears the
 	// turn so the repeat starts on the front. A card already completed changes no
-	// row, and a card pre-screened Already known is never graded: its answer is
-	// cleared by its undo first (ADR 0190 §5, §10).
+	// row, and a card pre-screened Already known is never graded (ADR 0190 §5,
+	// ADR 0191 §6).
 	AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error)
 	// The production log records the sentence used as the review log does: the
 	// word's Study material always, and the Review context a Review-context
@@ -139,10 +139,6 @@ type Querier interface {
 	// Removes a span's placements, so a placement pass stores exactly what it
 	// places and a span that is no longer placed keeps no stale piece.
 	ClearReadSpanPlacements(ctx context.Context, arg ClearReadSpanPlacementsParams) error
-	// Undo of an Already-known first answer: clears the answer and its time
-	// together, so the card is offered again (ADR 0190 §5, §10). Only a card still
-	// answered Already known and not completed changes a row.
-	ClearStudyPrimerCardFirstAnswer(ctx context.Context, arg ClearStudyPrimerCardFirstAnswerParams) (int64, error)
 	CompleteAnalysisJob(ctx context.Context, arg CompleteAnalysisJobParams) error
 	// Completes the attempt that published the run.
 	CompleteAnalysisPublicationAttempt(ctx context.Context, arg CompleteAnalysisPublicationAttemptParams) error
@@ -1733,12 +1729,6 @@ type Querier interface {
 	// restored (ADR 0167), so creation time stands in for the retired membership
 	// activation time.
 	MostRecentlyActivatedStudyLanguage(ctx context.Context, ownerID string) (string, error)
-	// Records a Primer card's first answer Already known, which pre-screens the
-	// word (ADR 0190 §5, §10). Only an untouched card takes it: no first answer, no
-	// first-answered time, no Got it and no recorded turn, so a card already turned
-	// and answered, or answered at all, changes no row. got_it_at stays null:
-	// Already known completes the card without it.
-	PreScreenStudyPrimerCard(ctx context.Context, arg PreScreenStudyPrimerCardParams) (int64, error)
 	// Promotes the run to the Book's current analysis, changing nothing when it is
 	// already current.
 	PromoteBookCurrentAnalysis(ctx context.Context, arg PromoteBookCurrentAnalysisParams) error
@@ -1848,10 +1838,10 @@ type Querier interface {
 	// learned meaning and correction time it had, and a withdrawal for want of a
 	// suitable context ends. The FSRS state was never touched.
 	RestoreStudyProgressMaterial(ctx context.Context, arg RestoreStudyProgressMaterialParams) error
-	// Records that a Primer card's front was turned, so its Gloss stays shown and
-	// Already known is refused afterwards (ADR 0190 §5, §10). A card answered Again
-	// starts its repeat on the front and may be turned again; a card answered
-	// Already known or Got it is not turned. A repeat keeps the turn's first time.
+	// Records that a Primer card's front was turned, so its Gloss stays shown
+	// across a reload (ADR 0190 §5, §7, §10). A card answered Again starts its
+	// repeat on the front and may be turned again; a card answered Already known or
+	// Got it is not turned. A repeat keeps the turn's first time.
 	RevealStudyPrimerCard(ctx context.Context, arg RevealStudyPrimerCardParams) (int64, error)
 	// Revokes the owner's active Calibre library; a foreign, unknown or already revoked id matches no row.
 	// The row is kept: its Books and Library files are unchanged.

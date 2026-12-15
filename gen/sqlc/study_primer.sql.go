@@ -42,42 +42,12 @@ type AnswerStudyPrimerCardParams struct {
 // one. A later Again is not stored as an answer: it only reorders the batch,
 // moving the card to its end so the other repeats come first, and clears the
 // turn so the repeat starts on the front. A card already completed changes no
-// row, and a card pre-screened Already known is never graded: its answer is
-// cleared by its undo first (ADR 0190 §5, §10).
+// row, and a card pre-screened Already known is never graded (ADR 0190 §5,
+// ADR 0191 §6).
 func (q *Queries) AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error) {
 	result, err := q.db.Exec(ctx, answerStudyPrimerCard,
 		arg.Answer,
 		arg.AnsweredAt,
-		arg.Owner,
-		arg.ID,
-		arg.Language,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const clearStudyPrimerCardFirstAnswer = `-- name: ClearStudyPrimerCardFirstAnswer :execrows
-UPDATE study_primer_card AS card
-   SET first_answer = NULL, first_answered_at = NULL, updated_at = $1::timestamptz
- WHERE card.owner_id = $2 AND card.id = $3 AND card.language = $4
-   AND card.first_answer = 'already-known' AND card.got_it_at IS NULL
-`
-
-type ClearStudyPrimerCardFirstAnswerParams struct {
-	Now      time.Time
-	Owner    string
-	ID       string
-	Language string
-}
-
-// Undo of an Already-known first answer: clears the answer and its time
-// together, so the card is offered again (ADR 0190 §5, §10). Only a card still
-// answered Already known and not completed changes a row.
-func (q *Queries) ClearStudyPrimerCardFirstAnswer(ctx context.Context, arg ClearStudyPrimerCardFirstAnswerParams) (int64, error) {
-	result, err := q.db.Exec(ctx, clearStudyPrimerCardFirstAnswer,
-		arg.Now,
 		arg.Owner,
 		arg.ID,
 		arg.Language,
@@ -719,41 +689,6 @@ func (q *Queries) LockStudyPrimerSession(ctx context.Context, arg LockStudyPrime
 	return i, err
 }
 
-const preScreenStudyPrimerCard = `-- name: PreScreenStudyPrimerCard :execrows
-UPDATE study_primer_card AS card
-   SET first_answer = 'already-known',
-       first_answered_at = $1::timestamptz,
-       updated_at = $1::timestamptz
- WHERE card.owner_id = $2 AND card.id = $3 AND card.language = $4
-   AND card.first_answer IS NULL AND card.first_answered_at IS NULL AND card.got_it_at IS NULL
-   AND card.revealed_at IS NULL
-`
-
-type PreScreenStudyPrimerCardParams struct {
-	AnsweredAt time.Time
-	Owner      string
-	ID         string
-	Language   string
-}
-
-// Records a Primer card's first answer Already known, which pre-screens the
-// word (ADR 0190 §5, §10). Only an untouched card takes it: no first answer, no
-// first-answered time, no Got it and no recorded turn, so a card already turned
-// and answered, or answered at all, changes no row. got_it_at stays null:
-// Already known completes the card without it.
-func (q *Queries) PreScreenStudyPrimerCard(ctx context.Context, arg PreScreenStudyPrimerCardParams) (int64, error) {
-	result, err := q.db.Exec(ctx, preScreenStudyPrimerCard,
-		arg.AnsweredAt,
-		arg.Owner,
-		arg.ID,
-		arg.Language,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const recordStudyPrimerChecklistCard = `-- name: RecordStudyPrimerChecklistCard :execrows
 UPDATE study_primer_card AS card
    SET checked_at = $1::timestamptz,
@@ -809,10 +744,10 @@ type RevealStudyPrimerCardParams struct {
 	Language   string
 }
 
-// Records that a Primer card's front was turned, so its Gloss stays shown and
-// Already known is refused afterwards (ADR 0190 §5, §10). A card answered Again
-// starts its repeat on the front and may be turned again; a card answered
-// Already known or Got it is not turned. A repeat keeps the turn's first time.
+// Records that a Primer card's front was turned, so its Gloss stays shown
+// across a reload (ADR 0190 §5, §7, §10). A card answered Again starts its
+// repeat on the front and may be turned again; a card answered Already known or
+// Got it is not turned. A repeat keeps the turn's first time.
 func (q *Queries) RevealStudyPrimerCard(ctx context.Context, arg RevealStudyPrimerCardParams) (int64, error) {
 	result, err := q.db.Exec(ctx, revealStudyPrimerCard,
 		arg.RevealedAt,

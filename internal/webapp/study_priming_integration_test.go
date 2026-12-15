@@ -628,26 +628,42 @@ func TestStudyChecklistComingUpCardActionsCannotBypassTheChecklist(t *testing.T)
 	assert.True(t, stored[0].GotItAt.IsZero())
 
 	s.confirmComingUp(t, sessionID, []string{cards[0].ID}, nil)
+	before, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, before, 3)
 
 	// Old Already-known and undo endpoints write nothing and return to the
-	// canonical session.
+	// canonical session. Cards[0] was answered Not yet; cards[1] is one of the
+	// page's pre-screened words, so the old undo must not clear its claim.
 	already := s.post("/study/primer/grades", url.Values{
 		"language": {"de"}, "card": {cards[0].ID}, "grade": {"already-known"}, studyPrimerSessionParam: {sessionID},
 	})
 	require.Equal(t, http.StatusSeeOther, already.Code)
 	assert.Equal(t, sessionPath, already.Header().Get("Location"))
 	undo := s.post("/study/primer/already-known/undo", url.Values{
-		"language": {"de"}, "card": {cards[0].ID}, studyPrimerSessionParam: {sessionID},
+		"language": {"de"}, "card": {cards[1].ID}, studyPrimerSessionParam: {sessionID},
 	})
 	require.Equal(t, http.StatusSeeOther, undo.Code)
 	assert.Equal(t, sessionPath, undo.Header().Get("Location"))
 	stored, err = s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
 	require.NoError(t, err)
-	for _, card := range stored {
-		if card.ID == cards[0].ID {
-			assert.Empty(t, card.FirstAnswer, "Already known was not recorded on the card")
-		}
+	priorByID := make(map[string]domain.StudyPrimerCard, len(before))
+	for _, card := range before {
+		priorByID[card.ID] = card
 	}
+	byID := make(map[string]domain.StudyPrimerCard, len(stored))
+	for _, card := range stored {
+		prior, ok := priorByID[card.ID]
+		require.True(t, ok)
+		assert.Equal(t, prior.FirstAnswer, card.FirstAnswer, "the old actions leave the first answer unchanged")
+		assert.True(t, prior.FirstAnsweredAt.Equal(card.FirstAnsweredAt), "the old actions leave the answer time unchanged")
+		assert.Equal(t, prior.GotItAt, card.GotItAt)
+		assert.Equal(t, prior.RevealedAt, card.RevealedAt)
+		assert.True(t, prior.CheckedAt.Equal(card.CheckedAt), "the old actions leave checked_at unchanged")
+		byID[card.ID] = card
+	}
+	assert.Equal(t, domain.StudyPrimerAnswerAlreadyKnown, byID[cards[1].ID].FirstAnswer,
+		"the old undo never clears a Checklist pre-screen")
 }
 
 // TestStudyChecklistComingUpLeavesOutALanguageThatCannotOfferIt holds the gates

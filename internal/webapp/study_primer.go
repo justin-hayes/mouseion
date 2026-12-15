@@ -14,24 +14,17 @@ import (
 )
 
 // primerCardStore is a Primer card's history and answers: every card record
-// across sessions, recording an answer, and the Already-known answer with its
-// undo (ADR 0178 §5, ADR 0190 §5).
+// across sessions, recording an answer, and the durable turn (ADR 0178 §5,
+// ADR 0190 §5, §7).
 type primerCardStore interface {
 	// ListStudyPrimerCardRecords is every card of the language with its
 	// session's Study day and first answer, the facts Primer selection takes
 	// from the card rows across Study days (ADR 0178 §5).
 	// AnswerStudyPrimerCard records one card's first answer, or a later one; a
 	// completed card is domain.ErrStudyStale.
-	// PreScreenStudyPrimerCard records Already known on an untouched card, and
-	// ClearStudyPrimerCardFirstAnswer is its immediate undo;
-	// StudyPrimerCardUndoable reports the card while that undo is offered
-	// (ADR 0190 §5, §10).
 	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
 	AnswerStudyPrimerCard(ctx context.Context, owner, language, cardID string, answer domain.StudyGrade, now time.Time) error
-	PreScreenStudyPrimerCard(ctx context.Context, owner, language, cardID string, now time.Time) error
 	RevealStudyPrimerCard(ctx context.Context, owner, language, cardID string, now time.Time) error
-	ClearStudyPrimerCardFirstAnswer(ctx context.Context, owner, language, cardID string, now time.Time) error
-	StudyPrimerCardUndoable(ctx context.Context, owner, language, cardID string) (domain.StudyPrimerCard, bool, error)
 }
 
 // primerReadingStore is the reading evidence Primer selection reads: the
@@ -111,17 +104,14 @@ type primerStore interface {
 // studyPrimerCardView is a Primer card: the word and its notes, never a
 // sentence. The front is the citation headword (with its article where the
 // dictionary gives one) and why the word is coming up; the back is the
-// material's Gloss, the part-of-speech line and the dictionary forms line.
+// material's Gloss, the part-of-speech line and the dictionary forms line. The
+// card offers no Already known: that question was answered on the Checklist
+// page (ADR 0191 §6).
 type studyPrimerCardView struct {
 	CardID, BatchID string
 	ShowAnswer      bool
-	// OfferAlreadyKnown reports that the card has no first answer and no
-	// recorded turn, so its front offers Already known. A repeat front (an Again
-	// answer) still shows the word but does not offer the claim again, and a
-	// turned card's back never does (ADR 0190 §5, §10).
-	OfferAlreadyKnown bool
-	Headword          string
-	Gloss             string
+	Headword        string
+	Gloss           string
 	// PartOfSpeech is the word's part of speech under its headword; Forms is
 	// the dictionary forms line. Both are empty where the language or index
 	// gives none.
@@ -174,10 +164,9 @@ func (h *Handler) loadStudyPrimerCard(r *http.Request, store primerCardViewStore
 	primer := &studyPrimerCardView{
 		CardID: card.ID, BatchID: card.BatchID,
 		// The server records the turn, so the back stays shown across a reload
-		// and Already known is refused after it (ADR 0190 §5, §10).
-		ShowAnswer:        !card.RevealedAt.IsZero(),
-		OfferAlreadyKnown: card.FirstAnswer == "" && card.RevealedAt.IsZero(),
-		Headword:          headword, Gloss: material.Gloss, Forms: forms,
+		// and an Again repeat starts on the front (ADR 0190 §5, §7, §10).
+		ShowAnswer: !card.RevealedAt.IsZero(),
+		Headword:   headword, Gloss: material.Gloss, Forms: forms,
 		DiscardName: discardName, DiscardPartOfSpeech: discardPartOfSpeech,
 	}
 	if hasReason {

@@ -87,7 +87,6 @@ function fakeDocument({
   cancels = [],
   answers = [],
   blanks = [],
-  frontAnswers = [],
   back = null,
   answerRegion = null,
   readyState = 'complete',
@@ -104,7 +103,6 @@ function fakeDocument({
       if (selector === '[data-study-report-cancel]') return cancels;
       if (selector === '[data-study-answer]') return answers;
       if (selector === '[data-study-replaced]') return blanks;
-      if (selector === '[data-study-primer-already-known]') return frontAnswers;
       if (selector === 'button') return allButtons;
       return [];
     },
@@ -300,21 +298,6 @@ test('the reveal form hides the blanks its answer fills in place', () => {
     blanks.map((blank) => blank.hidden),
     [true, true],
   );
-});
-
-test('the reveal removes the Primer card front-only Already known control', () => {
-  const control = {
-    removed: 0,
-    remove() {
-      this.removed += 1;
-    },
-  };
-  const doc = fakeDocument({ answers: [{ hidden: true }], frontAnswers: [control] });
-  install(doc);
-  const evt = submit(fakeRevealForm());
-  doc.listeners.submit(evt);
-  assert.equal(evt.prevented, true);
-  assert.equal(control.removed, 1, 'the front-only answer is gone once the Gloss shows (ADR 0190 §5)');
 });
 
 test("a Production card's reveal focuses its answer region", () => {

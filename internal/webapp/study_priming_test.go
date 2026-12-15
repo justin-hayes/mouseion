@@ -238,8 +238,9 @@ func TestStudyPrimingStartReportsAnEnqueueFailure(t *testing.T) {
 }
 
 // TestTodayLeavesAPreScreenedWordOutOfNewWords holds that a word answered
-// Already known on a Primer card is not introduced as new: the batch that
-// selects it drops it, and the new-word count leaves it out (ADR 0190 §5).
+// Already known on a Coming-up Checklist page is not introduced as new: the
+// batch that selects it drops it, and the new-word count leaves it out
+// (ADR 0190 §5, ADR 0191 §4).
 func TestTodayLeavesAPreScreenedWordOutOfNewWords(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore()
@@ -267,7 +268,9 @@ func TestTodayLeavesAPreScreenedWordOutOfNewWords(t *testing.T) {
 	cards, err := store.StudyPrimerSessionCards(t.Context(), fixtures.OwnerID, "de", session.ID)
 	require.NoError(t, err)
 	require.Len(t, cards, 1)
-	require.NoError(t, store.PreScreenStudyPrimerCard(t.Context(), fixtures.OwnerID, "de", cards[0].ID, now))
+	_, err = store.RecordStudyPrimerChecklistPage(t.Context(), fixtures.OwnerID, "de", session.ID,
+		domain.StudyPrimerChecklistAnswer{Cards: []string{cards[0].ID}, AnsweredAt: now})
+	require.NoError(t, err)
 
 	batch, err := h.nextStudyBatch(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, fixtures.OwnerID, "de", nil, now)
 	require.NoError(t, err)

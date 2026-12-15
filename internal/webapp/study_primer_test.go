@@ -40,15 +40,8 @@ type primerStudyStore struct {
 	answered      domain.StudyGrade
 	answeredID    string
 	answerErr     error
-	preScreenedID string
-	preScreenErr  error
 	revealedID    string
 	revealErr     error
-	clearedID     string
-	clearErr      error
-	undoableCard  domain.StudyPrimerCard
-	undoable      bool
-	undoableErr   error
 	session       domain.StudyPrimerBatch
 	sessionErr    error
 	cardsErr      error
@@ -173,23 +166,9 @@ func (s *primerStudyStore) AnswerStudyPrimerCard(_ context.Context, _, _, cardID
 	return s.answerErr
 }
 
-func (s *primerStudyStore) PreScreenStudyPrimerCard(_ context.Context, _, _, cardID string, _ time.Time) error {
-	s.preScreenedID = cardID
-	return s.preScreenErr
-}
-
 func (s *primerStudyStore) RevealStudyPrimerCard(_ context.Context, _, _, cardID string, _ time.Time) error {
 	s.revealedID = cardID
 	return s.revealErr
-}
-
-func (s *primerStudyStore) ClearStudyPrimerCardFirstAnswer(_ context.Context, _, _, cardID string, _ time.Time) error {
-	s.clearedID = cardID
-	return s.clearErr
-}
-
-func (s *primerStudyStore) StudyPrimerCardUndoable(context.Context, string, string, string) (domain.StudyPrimerCard, bool, error) {
-	return s.undoableCard, s.undoable, s.undoableErr
 }
 
 func newPrimerTestHandler(dictionary enrichment.LexicalProvider) *Handler {
@@ -277,7 +256,7 @@ func TestStudyChecklistComingUpCardStepIsTheWordAndItsNotes(t *testing.T) {
 		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
 		PrimerSessionID: "session-1",
 		PrimerCard: &studyPrimerCardView{
-			CardID: "card-1", BatchID: "session-1", ShowAnswer: false, OfferAlreadyKnown: true,
+			CardID: "card-1", BatchID: "session-1", ShowAnswer: false,
 			Headword: "der Tisch", Gloss: "table", PartOfSpeech: "Noun", Forms: "der Tisch, die Tische",
 			Reason:      &studyCardReason{Count: 12, BookTitle: "Study reading", Language: "de"},
 			DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
@@ -299,7 +278,7 @@ func TestStudyChecklistComingUpCardStepIsTheWordAndItsNotes(t *testing.T) {
 	}
 	for _, hidden := range []string{
 		"study-card__sentence", "study-card__translation", "data-study-encounters", ">From <",
-		"Something wrong with this card?",
+		"Something wrong with this card?", "Already known", "Undo",
 		"data-study-primer-already-known", `id="study-primer-already-known"`, `value="already-known"`,
 		`id="study-pre-screened"`, `name="turned"`,
 	} {
@@ -319,7 +298,7 @@ func TestStudyChecklistComingUpCardStepNeverOffersAlreadyKnown(t *testing.T) {
 				Language: "de", LanguageLabel: "German", Available: true, Finished: true,
 				PrimerSessionID: "session-1",
 				PrimerCard: &studyPrimerCardView{
-					CardID: "card-1", BatchID: "session-1", ShowAnswer: showAnswer, OfferAlreadyKnown: true,
+					CardID: "card-1", BatchID: "session-1", ShowAnswer: showAnswer,
 					Headword: "der Tisch", Gloss: "table", DiscardName: "Tisch", DiscardPartOfSpeech: "noun",
 				},
 			}
@@ -327,6 +306,8 @@ func TestStudyChecklistComingUpCardStepNeverOffersAlreadyKnown(t *testing.T) {
 			assert.NotContains(t, page, `study-primer-already-known`)
 			assert.NotContains(t, page, `study-pre-screened`)
 			assert.NotContains(t, page, `value="already-known"`)
+			assert.NotContains(t, page, "Already known")
+			assert.NotContains(t, page, "Undo")
 			if showAnswer {
 				assert.NotContains(t, page, `data-study-answer hidden`, "a revealed back stays shown")
 				assert.Contains(t, page, `id="study-primer-gloss"`)
@@ -363,23 +344,17 @@ func TestStudyPrimerCardLoadsItsOwnGlossOnlyView(t *testing.T) {
 	assert.Equal(t, "der Tisch, die Tische", primer.Forms)
 	assert.Equal(t, "table", primer.Gloss)
 	assert.Equal(t, "Noun", primer.PartOfSpeech)
-	assert.True(t, primer.OfferAlreadyKnown, "an unanswered card offers Already known")
 	require.NotNil(t, primer.Reason)
 	assert.Equal(t, 12, primer.Reason.Count)
 	assert.NotContains(t, primer.Gloss, "Holz")
 
-	card.FirstAnswer = domain.StudyPrimerAnswerAgain
-	view = &studyPageView{Language: "de"}
-	require.NoError(t, h.loadStudyPrimerCard(request, store, "owner", view, card))
-	assert.False(t, view.PrimerCard.OfferAlreadyKnown, "an Again repeat does not offer Already known")
-
 	// The server records the turn, so the loader shows the back even on a plain
-	// page load and stops offering the recognition claim (ADR 0190 §5, §10).
+	// page load and an Again answer starts the repeat on the front (ADR 0190
+	// §5, §7, §10).
 	card = domain.StudyPrimerCard{ID: "card-1", BatchID: "batch-1", StudyItem: tisch, MaterialID: "material-1", RevealedAt: primerTestNow}
 	view = &studyPageView{Language: "de"}
 	require.NoError(t, h.loadStudyPrimerCard(request, store, "owner", view, card))
 	assert.True(t, view.PrimerCard.ShowAnswer, "a revealed card keeps its back")
-	assert.False(t, view.PrimerCard.OfferAlreadyKnown, "a revealed card does not offer Already known")
 }
 
 // checklistCardStepStore is a guarded card-step fake: one checked eligible
@@ -614,8 +589,8 @@ func TestStudyPrimerOldAlreadyKnownWritesNothing(t *testing.T) {
 	response := cardActionPost(t, h.answerStudyChecklistComingUpCard, store, "/study/primer/grades", form)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "/de/study/checklist/coming-up/session?session=session-1", response.Header().Get("Location"))
-	assert.Empty(t, store.answeredID)
-	assert.Empty(t, store.preScreenedID)
+	assert.Empty(t, store.answeredID, "the old Already-known grade writes nothing")
+	assert.Empty(t, store.revealedID, "the old Already-known grade records no other card action")
 
 	undo := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/primer/already-known/undo", strings.NewReader(url.Values{
 		"language": {"de"}, "card": {"card-1"}, studyPrimerSessionParam: {"session-1"},
@@ -627,7 +602,7 @@ func TestStudyPrimerOldAlreadyKnownWritesNothing(t *testing.T) {
 	h.retiredPrimerAlreadyKnownUndo(undoResponse, undo)
 	require.Equal(t, http.StatusSeeOther, undoResponse.Code)
 	assert.Equal(t, "/de/study/checklist/coming-up/session?session=session-1", undoResponse.Header().Get("Location"))
-	assert.Empty(t, store.clearedID, "the old card-level pre-screen undo writes nothing")
+	assert.Empty(t, store.answeredID, "the old card-level pre-screen undo writes nothing")
 }
 
 // TestStudyPrimerCardStepLoadsItsOwnGlossOnlyView checks the card step's loader

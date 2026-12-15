@@ -97,15 +97,18 @@ test.describe('Study Priming', () => {
     expect(firstRow ?? '').toContain(first ?? '');
     await expect(page.locator('#study-primer-already-known')).toHaveCount(0);
     await expect(page.locator('#study-pre-screened')).toHaveCount(0);
+    await expect(page.getByText('Already known')).toHaveCount(0);
     await expect(page.getByRole('button', { name: placeName(first) })).toBeVisible();
     await page.getByRole('button', { name: 'Show answer' }).click();
     await expect(page.locator('#study-primer-already-known')).toHaveCount(0);
+    await expect(page.getByText('Already known')).toHaveCount(0);
     await expect(page.locator('#study-primer-gloss')).toHaveText(`the meaning of ${nameOf(first).toLowerCase()}`);
 
     // Again repeats the card on the front, without Already known.
     await page.getByRole('button', { name: /^Again/ }).click();
     await expect(headword).toHaveText(first ?? '');
     await expect(page.locator('#study-primer-already-known')).toHaveCount(0);
+    await expect(page.getByText('Already known')).toHaveCount(0);
     await expect(page.locator('.study-card__back')).toBeHidden();
   });
 });
