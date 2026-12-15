@@ -204,7 +204,7 @@ func TestStudyKeepGoingReadsTheReadingSignalsOnce(t *testing.T) {
 	store := &keepGoingReadingFake{candidates: []domain.StudyCandidate{{StudyItem: first.StudyItem, Occurrences: 3}}}
 	h := &Handler{}
 
-	reading, err := h.loadStudyKeepGoingReading(t.Context(), store, "owner", "de", []domain.StudyProgress{first, second}, nil, nil, nil, keepGoingHandlerNow)
+	reading, err := h.loadStudyKeepGoingReading(t.Context(), store, "owner", "de", []domain.StudyProgress{first, second}, nil, nil, keepGoingHandlerNow)
 	require.NoError(t, err)
 	assert.Equal(t, 1, store.signalsReads, "one language-wide read weights every candidate")
 	assert.Equal(t, 1, store.candidateReads, "the card's occurrences are one read")
@@ -221,7 +221,7 @@ func TestStudyKeepGoingReadsNoReadingSignalsWithNothingToScore(t *testing.T) {
 	store := &keepGoingReadingFake{}
 	h := &Handler{}
 
-	reading, err := h.loadStudyKeepGoingReading(t.Context(), store, "owner", "de", []domain.StudyProgress{dueToday}, nil, nil, nil, keepGoingHandlerNow)
+	reading, err := h.loadStudyKeepGoingReading(t.Context(), store, "owner", "de", []domain.StudyProgress{dueToday}, nil, nil, keepGoingHandlerNow)
 	require.NoError(t, err)
 	assert.Zero(t, store.signalsReads)
 	assert.Zero(t, store.candidateReads)
@@ -285,7 +285,7 @@ func TestStudyCardStateAcceptsAnEarlyReviewOnlyInKeepGoing(t *testing.T) {
 			if tc.keepGoing {
 				request.Form.Set("keep-going", "1")
 			}
-			state, err := h.studyCardState(request, store, "owner", "de", tc.id, keepGoingHandlerNow)
+			_, state, err := h.studyCardState(request, store, "owner", "de", tc.id, keepGoingHandlerNow)
 			require.NoError(t, err)
 			require.Equal(t, tc.want, state)
 		})
@@ -297,7 +297,7 @@ func TestStudyCardStateAcceptsAnEarlyReviewOnlyInKeepGoing(t *testing.T) {
 func TestStudyKeepGoingSendsAPausedLanguageBackToToday(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
-	declineStudyHandlerBatch(t, h, cookies, csrf, "1")
+	declineStudyHandlerBatch(t, h, cookies, csrf)
 	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusPaused, clock.Now()))
 
 	page := getAs(t, h, "/de/study/keep-going", cookies)
@@ -320,7 +320,7 @@ func keepGoingServedProgress(t *testing.T, page string) string {
 func TestStudyKeepGoingRevealsTheCardItNames(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
-	declineStudyHandlerBatch(t, h, cookies, csrf, "1")
+	declineStudyHandlerBatch(t, h, cookies, csrf)
 	// Maintaining offers Early reviews only, so the two seeded words are the
 	// page's whole field.
 	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusMaintaining, clock.Now()))
@@ -375,55 +375,12 @@ func TestStudyKeepGoingRevealCardCarriesItsReadyReviewContext(t *testing.T) {
 	assert.Equal(t, item.ID, card.Progress.ID)
 }
 
-// A pending repeat is served instead of stopping, and its grade is accepted. A
-// learning repeat comes from a word Keep going introduced: Again leaves it in a
-// learning step, and Today does not count it.
-func TestStudyKeepGoingServesAPendingLearningRepeatAndGradesIt(t *testing.T) {
-	t.Parallel()
-	h, cookies, csrf, store, clock := studyFixtureSession(t)
-	// Opening Today prepares the day's New-word batch; declining it leaves
-	// Today Done with the word ready for a Keep going introduction.
-	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
-	declineStudyHandlerBatch(t, h, cookies, csrf, "1")
-	opening := getAs(t, h, "/de/study/keep-going", cookies)
-	require.Equal(t, http.StatusOK, opening.Code)
-	introducedID := keepGoingServedProgress(t, opening.Body.String())
-	introduced := studySeededWord(t, studyHandlerProgress(t, store), introducedID)
-	require.Equal(t, domain.StudyStateNew, introduced.Memory.State, "Keep going introduces a new word")
-
-	again := readingTestRequest(t, h, "/study/grades", url.Values{
-		"csrf_token": {csrf}, "language": {"de"}, "keep-going": {"1"},
-		"progress": {introduced.ID}, "reps": {strconv.FormatInt(introduced.Memory.Reps, 10)}, "grade": {"again"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, again.Code)
-	require.Equal(t, "/de/study/keep-going", again.Header().Get("Location"))
-
-	graded := studySeededWord(t, studyHandlerProgress(t, store), introducedID)
-	require.Equal(t, domain.StudyStateLearning, graded.Memory.State)
-	require.True(t, graded.Memory.Due.After(clock.Now()), "the repeat is not due yet")
-
-	// Maintaining leaves no new word to outrank the pending repeat.
-	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusMaintaining, clock.Now()))
-	page := getAs(t, h, "/de/study/keep-going", cookies).Body.String()
-	require.Contains(t, page, `name="progress" value="`+introducedID+`"`, "Keep going serves the pending learning repeat")
-	assert.NotContains(t, page, "Nothing worth studying now")
-
-	gotIt := readingTestRequest(t, h, "/study/grades", url.Values{
-		"csrf_token": {csrf}, "language": {"de"}, "keep-going": {"1"},
-		"progress": {graded.ID}, "reps": {strconv.FormatInt(graded.Memory.Reps, 10)}, "grade": {"got-it"},
-	}, cookies)
-	require.Equal(t, http.StatusSeeOther, gotIt.Code)
-	answered := studySeededWord(t, studyHandlerProgress(t, store), introducedID)
-	assert.Greater(t, answered.Memory.Reps, graded.Memory.Reps, "the pending repeat's grade is stored")
-	assert.Equal(t, domain.StudyStateReview, answered.Memory.State)
-}
-
 // Again on an Early review leaves a relearning repeat pending: Keep going
 // serves it at once and accepts its grade.
 func TestStudyKeepGoingServesAPendingRelearningRepeatAndGradesIt(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
-	declineStudyHandlerBatch(t, h, cookies, csrf, "1")
+	declineStudyHandlerBatch(t, h, cookies, csrf)
 	// Maintaining offers Early reviews only, so the seeded word is the page's
 	// whole field.
 	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusMaintaining, clock.Now()))
@@ -469,7 +426,7 @@ func studySeededWord(t *testing.T, progress []domain.StudyProgress, id string) d
 func TestStudyKeepGoingReportsAndDiscardsReturnToKeepGoing(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
-	declineStudyHandlerBatch(t, h, cookies, csrf, "1")
+	declineStudyHandlerBatch(t, h, cookies, csrf)
 	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusMaintaining, clock.Now()))
 	reportedID := store.SeedEarlyStudyWord(fixtures.OwnerID, "de", "gemeldet", 5, clock.Now())
 	discardedID := store.SeedEarlyStudyWord(fixtures.OwnerID, "de", "verworfen", 5, clock.Now())
@@ -497,14 +454,13 @@ func TestStudyKeepGoingReportsAndDiscardsReturnToKeepGoing(t *testing.T) {
 	require.True(t, studySeededWord(t, studyHandlerProgress(t, store), discarded.ID).Held, "a discarded word is held")
 }
 
-// A taken batch's unanswered cards are Today's: neither the plain Keep going
-// page nor a reveal without Keep going's marker may serve them.
-func TestStudyKeepGoingLeavesATakenBatchInToday(t *testing.T) {
+// Today's active planned new words are Today's: neither the plain Keep going
+// page nor a reveal without Keep going's marker may serve them while the plan
+// is unfinished.
+func TestStudyKeepGoingLeavesTodayPlanInToday(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, _, _ := studyFixtureSession(t)
-	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
-	takeStudyHandlerBatch(t, h, cookies, csrf)
-
+	h, cookies, _, _, _ := studyFixtureSession(t)
+	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Show answer")
 	for _, path := range []string{"/de/study/keep-going", "/de/study/keep-going?answer=1"} {
 		page := getAs(t, h, path, cookies)
 		require.Equal(t, http.StatusSeeOther, page.Code, path)
@@ -517,9 +473,8 @@ func TestStudyKeepGoingLeavesATakenBatchInToday(t *testing.T) {
 func TestStudyKeepGoingIsOfferedOnARetiredRunsAddress(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, _, _ := studyFixtureSession(t)
-	// Opening Study records the day's offer; declining it makes Today Done.
-	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
-	declineStudyHandlerBatch(t, h, cookies, csrf, "1")
+	// Finish today's plan so Today is Done.
+	declineStudyHandlerBatch(t, h, cookies, csrf)
 
 	page := getAs(t, h, "/de/study?run=1", cookies)
 	require.Equal(t, http.StatusOK, page.Code)

@@ -5,8 +5,9 @@ const contrast = (element: Locator) => element.evaluate(renderedTextContrast);
 const isCompact = isCompactProject;
 
 test.describe('Study overview focus card', () => {
-  test('shows the next language with its New-word action at compact width only', async ({ page }) => {
+  test('shows the next language with its cards left at compact width only', async ({ page }) => {
     await signIn(page);
+    await page.goto('/de/study');
     await page.goto('/study');
 
     const hero = page.locator('#study-hero');
@@ -16,36 +17,20 @@ test.describe('Study overview focus card', () => {
     }
 
     await expect(hero).toBeVisible();
-    await expect(hero).toHaveAttribute('data-language', 'fr');
-    await expect(hero.locator('.study-hero__language')).toHaveText('French');
-    await expect(hero).toContainText('Reviews done');
-    await expect(hero).toContainText('new-word batches left');
-    // The card repeats the French row's real batch count.
-    const rowBatches = await page.locator('#study-overview .study-overview__row[data-language="fr"] .study-overview__batches').innerText();
-    const batches = rowBatches.match(/^\d+/)?.[0];
-    expect(batches).toBeTruthy();
-    await expect(hero.locator('.study-hero__count')).toHaveText(batches!);
-    // The learner's Current reading is in another language, so French has none.
-    await expect(hero).not.toContainText('Reading:');
+    await expect(hero).toHaveAttribute('data-language', 'de');
+    await expect(hero.locator('.study-hero__language')).toHaveText('German');
+    await expect(hero).toContainText('cards left');
+    const rowCards = await page.locator('#study-overview .study-overview__row[data-language="de"] .study-overview__due').innerText();
+    const cards = rowCards.match(/^\d+/)?.[0];
+    expect(cards).toBeTruthy();
+    await expect(hero.locator('.study-hero__count')).toHaveText(cards!);
 
-    // The card's action opens the language's ordinary Today.
-    const learn = hero.getByRole('link', { name: 'Learn new words' });
-    await expect(learn).toHaveAttribute('href', '/fr/study');
-
-    // Every kind of text on the card keeps 4.5:1 on the focus surface.
-    for (const text of [hero.locator('.study-hero__language'), hero.locator('.study-hero__done'), hero.locator('.study-hero__figure'), learn]) {
+    const action = hero.getByRole('link', { name: 'Continue' });
+    await expect(action).toHaveAttribute('href', '/de/study');
+    for (const text of [hero.locator('.study-hero__language'), hero.locator('.study-hero__figure'), action]) {
       expect(await contrast(text), await text.innerText()).toBeGreaterThanOrEqual(4.5);
     }
-
-    await learn.click();
-    await expect(page).toHaveURL(url => url.pathname === '/fr/study' && !url.searchParams.has('run'));
-
-    // Opening German's Today prepares its batch; Pausing French then makes
-    // German lead, and its Current reading is named on the card.
-    await page.goto('/de/study');
-    await page.goto('/study');
-    await page.locator('#study-overview .study-overview__row[data-language="fr"]').getByRole('button', { name: 'Paused' }).click();
-    await expect(hero).toHaveAttribute('data-language', 'de');
-    await expect(hero).toContainText('Reading: Der lange Weg nach Hause');
+    await action.click();
+    await expect(page).toHaveURL(url => url.pathname === '/de/study' && !url.searchParams.has('run'));
   });
 });

@@ -3,10 +3,7 @@
 package webapp
 
 import (
-	"context"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -56,18 +53,17 @@ VALUES($1,$2,$3,$4,$5,$6,$7,'exact',now())`, report, s.owner.ID, runID, corpusID
 	require.NoError(t, err)
 }
 
-// nextBatch is the New-word batch Today would offer now, in stream order.
+// nextBatch is the new words today's freshly made plan holds, in plan order.
 func (s *studyHarness) nextBatch(t *testing.T) []string {
 	t.Helper()
-	ctx := context.Background()
-	progress, err := s.h.unintroducedAboveStudyFrequencyFloor(ctx, s.h.services.Store.Study, s.owner.ID, "de", s.progress())
+	s.clearTodayPlan()
+	plan, err := s.store.EnsureStudyDayPlan(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
-	request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/de/study", nil)
-	batch, err := s.h.nextStudyBatch(request, s.h.services.Store.Study, s.owner.ID, "de", progress, s.clock.Now())
-	require.NoError(t, err)
-	lemmas := make([]string, len(batch))
-	for i, item := range batch {
-		lemmas[i] = item.CanonicalLemma
+	lemmas := make([]string, 0)
+	for _, item := range plan.Items {
+		if item.Kind == domain.StudyDayPlanNewWord && item.Active() {
+			lemmas = append(lemmas, item.Item.CanonicalLemma)
+		}
 	}
 	return lemmas
 }

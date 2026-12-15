@@ -50,8 +50,15 @@ func (h *Handler) studyScreeningCandidates(ctx context.Context, owner, language 
 	heldSet := screeningItemSet(held)
 	discardedSet := screeningItemSet(discarded)
 	table := h.studyFrequencyTable(store, language)
+	reserved, err := h.activePlannedNewWords(ctx, owner, language, h.now())
+	if err != nil {
+		return nil, err
+	}
 	eligible := make([]domain.StudyScreeningCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
+		if reservedPlannedNewWord(reserved, language, candidate.StudyItem) {
+			continue
+		}
 		candidate.InStudy = inStudy[candidate.StudyItem]
 		candidate.Held = heldSet[candidate.StudyItem]
 		candidate.Discarded = discardedSet[candidate.StudyItem]

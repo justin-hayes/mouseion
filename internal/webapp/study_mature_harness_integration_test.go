@@ -4,7 +4,6 @@ package webapp
 
 import (
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -74,7 +73,6 @@ func (s *studyHarness) matureHaus() domain.StudyProgress {
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
 	s.prepare("de")
 	s.clock.Set(berlinTime(s.t, 25, 9))
-	require.Equal(s.t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
 	s.grade(s.currentCard(), "got-it")
 	return s.makeMature()
 }

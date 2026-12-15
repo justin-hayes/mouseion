@@ -144,10 +144,6 @@ func studyReportScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Equal(t, report.Source, material.Source(), "the material the report names survives")
 
-			stale, err := progress.TakeStudyBatch(owner, Language, "2026-11-25", studyReportDay, 3, []domain.StudyBatchItem{{StudyItem: word.StudyItem, MaterialID: word.MaterialID}})
-			require.ErrorIs(t, err, domain.ErrNotFound, "a batch taken after the report cannot introduce the held word")
-			assert.Empty(t, stale)
-
 			require.NoError(t, reports.DismissStudyReport(owner, report.ID, studyReportDay.Add(2*time.Hour)))
 			open, err = reports.ListOpenStudyReports(owner, Language, domain.StudyReportWrongWord)
 			require.NoError(t, err)
@@ -325,9 +321,7 @@ func studyReportScenarios() []Scenario {
 			word := gradedStudyWord(t, h, owner, studyNoun("haus"))
 			unsuitable, err := reports.CreateStudyReport(owner, reportRecord(word, domain.StudyReportUnsuitableContext, ""))
 			require.NoError(t, err)
-			require.NoError(t, progress.RecordStudyBatchOffer(owner, Language, "2026-11-25", 1))
-			require.NoError(t, progress.RecordStudyBatchOffer(owner, Language, "2026-11-26", 1))
-			require.NoError(t, reports.UndoStudyReport(owner, unsuitable.ID, studyReportDay.Add(2*time.Hour)), "showing an offer is not a Study action")
+			require.NoError(t, reports.UndoStudyReport(owner, unsuitable.ID, studyReportDay.Add(2*time.Hour)), "nothing followed the report")
 
 			_, err = reports.CreateStudyReport(owner, reportRecord(word, domain.StudyReportWrongWord, ""))
 			require.NoError(t, err)
@@ -569,8 +563,8 @@ func unsuitableStaleGradeScenario(t *testing.T, h Harness) {
 	assert.Len(t, logs, 1, "and writes no review-log row")
 }
 
-// undoRefusedAfterActionScenario checks that a batch taken and a batch declined
-// each close the Undo window (ADR 0135 §3).
+// undoRefusedAfterActionScenario checks that another Study action after a
+// report closes its Undo window (ADR 0135 §3).
 func undoRefusedAfterActionScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, reports, progress := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress()
@@ -586,13 +580,21 @@ func undoRefusedAfterActionScenario(t *testing.T, h Harness) {
 		assert.True(t, got.Open(), "%s: the report stands", name)
 	}
 
-	taken := readyStudyWord(t, h.Study(), owner, studyNoun("baum"))
-	refused("a batch taken", gradedStudyWord(t, h, owner, studyNoun("haus")), func() {
-		_, err := progress.TakeStudyBatch(owner, Language, "2026-11-26", later, 3, []domain.StudyBatchItem{{StudyItem: studyNoun("baum"), MaterialID: taken}})
-		require.NoError(t, err)
+	other := gradedStudyWord(t, h, owner, studyNoun("baum"))
+	refused("a review graded", gradedStudyWord(t, h, owner, studyNoun("haus")), func() {
+		after := other.Memory
+		after.Reps++
+		require.NoError(t, progress.RecordStudyGrade(owner, domain.StudyGradeRecord{
+			ProgressID: other.ID, ExpectedReps: other.Memory.Reps, Grade: domain.StudyGradeGotIt,
+			ReviewedAt: later, StudyDay: "2026-11-25", After: after,
+		}))
 	})
-	refused("a batch declined", gradedStudyWord(t, h, owner, studyNoun("hund")), func() {
-		require.NoError(t, progress.DeclineStudyBatch(owner, Language, "2026-11-27", 3))
+	refused("a discard", gradedStudyWord(t, h, owner, studyNoun("hund")), func() {
+		discarded := introducedStudyWord(t, h, owner, studyNoun("katze"))
+		record := discardRecord(discarded)
+		record.DiscardedAt = later
+		_, err := h.StudyDiscards().DiscardStudyItem(owner, record)
+		require.NoError(t, err)
 	})
 }
 
@@ -712,10 +714,7 @@ func citedLearnedMeaningScenario(t *testing.T, h Harness) {
 	assert.Equal(t, "lsj-1", stored.Cited.DictionaryPin)
 	assert.Equal(t, domain.StudyPassage{Text: "He went home.", Citation: "1.2", TranslationPin: "sha256:abc"}, stored.Passage)
 
-	introduced, err := progress.TakeStudyBatch(owner, Language, "2026-11-25", studyReportDay, 3, []domain.StudyBatchItem{{StudyItem: identity, MaterialID: pending}})
-	require.NoError(t, err)
-	require.Len(t, introduced, 1)
-	word := introduced[0]
+	word := seedIntroducedStudyWord(t, h, owner, identity, pending, studyReportDay)
 	assert.Equal(t, "lsj-1", word.LearnedCitations.DictionaryPin, "the pin is copied at introduction")
 	assert.Equal(t, []string{"s1", "s2"}, word.LearnedCitations.SenseIDs)
 	after := domain.StudyMemory{State: domain.StudyStateReview, Due: studyReportDay.Add(72 * time.Hour), Stability: 4.2, Difficulty: 5.1, ScheduledDays: 3, Reps: 1, LastReview: studyReportDay}

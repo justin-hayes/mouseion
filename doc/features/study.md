@@ -12,7 +12,7 @@ Mature reviews)
 
 Specified in
 [Spec: Study pilot](https://github.com/justin-hayes/mouseion/issues/2691).
-The terms **Study**, **Study day**, **Today**, **New-word batch**, **In study**,
+The terms **Study**, **Study day**, **Today**, **New words a day**, **In study**,
 **Study progress**, **Mature**, **Study material**, **Learned meaning**,
 **Review context** and **Study report** are defined in
 [`CONTEXT.md`](../../CONTEXT.md), together with **Upcoming text**,
@@ -43,28 +43,28 @@ Study is a phone-first page for each study language, at `/{language}/study`
 (`/study` is the overview of every language, below), laid out
 for a compact screen with large tap targets so it can be used one-handed. Today's
 cards open in a focus layout: the main navigation gives way to a header with
-**End session** (back to the overview) and the batch's progress, so one card is
+**End session** (back to the overview), so one card is
 on screen at a time. It is used online only, over the tailnet like the rest of Mouseion. It is one
 continuous stream of words from the learner's analysed library, on one card
 surface, in two phases each Study day:
 
-1. **Today's plan cards**: recognition reviews and Production cards, graded.
-2. **New-word batches**, optional.
+1. **Today's plan cards**: recognition reviews, planned new words and Production cards, graded.
 
 Each study language has one **daily plan** per Study day holding that day's
-cards: its recognition reviews in due order and its Production cards, spread
-evenly among the reviews, with each entry completed in the same transaction as
-its answer ([ADR 0193](../adr/0193-one-daily-session-works-from-a-daily-plan.md)).
-Today finishes once the plan has no incomplete entries and the day's New-word
-batches are taken or declined. Production entries count towards finishing. **The Checklist** is the Study surface apart from Today;
+cards: its recognition reviews in due order, its Production cards under
+Acquiring or Maintaining, and, under Acquiring, its planned new words up to
+**New words a day**, spread evenly among the reviews, with each entry completed
+in the same transaction as its answer ([ADR 0193](../adr/0193-one-daily-session-works-from-a-daily-plan.md)).
+Today finishes once the plan has no incomplete entries, planned new words and
+Production entries included. **The Checklist** is the Study surface apart from Today;
 its **Most common** and **Coming up** sources are both live (below). The
 language's Study page, its Done page and its Study overview row each link once
 to the Checklist with each offered source's figures. The old Priming and
 Screening page and form addresses redirect to the Checklist with the matching
 source and record nothing.
 
-The work was built in two milestones. Milestone 1 is Today: reviews and
-New-word batches. Milestone 2, Fluency, followed during the pilot's first
+The work was built in two milestones. Milestone 1 is Today: reviews and planned
+new words. Milestone 2, Fluency, followed during the pilot's first
 month, because a word that never lapses first becomes mature about four weeks
 after it is introduced; it has since been retired (ADR 0157). The pilot runs
 for about eight weeks on German.
@@ -72,28 +72,16 @@ for about eight weeks on German.
 ## The Study overview
 
 `/study` lists every study language the learner has, in the learner's Study
-priority order, each a card with a **Continue** link to that language's Today at `/{language}/study`. A card shows the
-incomplete entries of today's daily plan in that language, counted by the rule Today and the
+priority order, each a card with a **Continue** link to that language's Today at `/{language}/study`. A card shows the incomplete entries of today's daily plan in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows, leaving out Paused languages), or **Done** when none are. A language Study does
 not serve yet comes last, after the Paused group, with no count and no link, marked "Study not
-available yet". A served row also shows the New-word batches still on offer
-today, such as "2 batches left", or "None today" when the daily cap is reached
-or the backlog brake allows no more. Batches taken or declined count against
-it, and before the reviews are finished it is the figure on offer after them.
-A Maintaining or Paused language shows "No new words (Maintaining)" or "No new
-words (Paused)" instead. An Acquiring row also says how many prepared new words
-wait beyond today's batches, "12 more new words are ready" ("1 more new word is
-ready"), naming Idioms when some wait. It counts words whose current material
-is ready and that a later batch could still offer: not in study (a word taken
-into a batch but not yet introduced is in study), not held by an open
-Wrong-word report, not Discarded, and not an Idiom while the language's idiom
-switch is off. The batches left today take ten each from it, words before
-Idioms, and the line is absent at zero, for Maintaining and Paused languages
-and when the count cannot be read. It is one aggregate read and leaves out the
-Study frequency floor, Read text and the Books in Reading, so it can run above
-what Today would offer. The "being
-prepared" half of Today's line stays on Today. Every served row, Paused
-included, also links to that
+available yet". A served row also shows **New words left in today's plan**,
+the active incomplete `new-word` entries of today's plan in that language
+("2 words", "1 word", "none"), in any Study status. It is not masked by the
+current status: a plan made under Acquiring keeps counting its remaining new
+words after the status changes. The retired batch figures and the "more new
+words are ready" waiting line are gone; the "being prepared" half of Today's
+line stays on Today. Every served row, Paused included, also links to that
 language's [Study evidence](#study-evidence) page. A served row whose language
 offers at least one Checklist source also links to the **Checklist**, named
 "Checklist for <Language>"; a Paused
@@ -112,13 +100,14 @@ on Study reports and remediation pages.
 The overview is only a list. Opening it makes today's daily plan for every
 served language, Paused ones included, when none exists; it prepares no Study
 material, reconciles nothing, records no batch offer and does not change the
-Last study language. It is not a shared Today: each language's reviews and
-batches stay on its own page.
+Last study language. It is not a shared Today: each language's cards stay on
+its own page.
 
 Below 48rem the overview opens with one focus card above the list: the first
-language in Study priority order with work left. It shows that language's
-incomplete plan entries or New-word batches left, and an action that opens that
-language's ordinary Today.
+language in the active priority group with work left. It shows that language's
+incomplete plan entries (labelled **Cards**) or, when none remain, the new
+words left in today's plan, and a **Continue** action that opens that language's
+ordinary Today.
 
 ### Study status
 
@@ -130,7 +119,7 @@ nothing changes until the learner chooses. A status is the learner's own and
 never adds a study language: the set stays derived from Books and Study progress,
 and a chosen status is kept when the language's last Book is removed and is there
 when a Book of that language returns. A language Study does not serve has no
-control and refuses a status. Choosing a status changes no progress or material; the status decides what is prepared (see Preparation), and choosing Acquiring queues planning at once.
+control and refuses a status. Choosing a status changes no progress or material; the status decides what is prepared (see Preparation), and choosing Acquiring queues planning at once. A plan made under Acquiring keeps its new words when the status changes; only a fresh Maintaining or Paused plan holds none (re-planning on a status change is a later ticket).
 
 A **Paused** language moves into a group at the end of the overview, after the
 other served languages and before those Study does not serve. The group is
@@ -149,9 +138,8 @@ reviews that were not in the morning plan.
 
 The learner orders their study languages with **Move up** and **Move down** on
 each Study overview row, after the row's status control. The overview keeps that
-order every day. Priority orders things only: it never shares out New words, the
-cap, the backlog brake or preparation between languages, and the due chip, Today
-and the Last study language ignore it.
+order every day. Priority orders things only: it never shares out New words a day or preparation
+between languages, and the due chip, Today and the Last study language ignore it.
 
 The order is one rule: served languages that are not Paused first, placed ones by
 their position and then unplaced ones by language name; then the Paused group,
@@ -198,13 +186,39 @@ missing plan for every served language, Paused ones included, when any page
 renders it. Making it is idempotent: a language has at most one plan for a
 Study day, and an existing plan, even an empty one, is returned unchanged.
 Under Acquiring or Maintaining a plan holds the day's recognition reviews, due
-Production reviews and first Production attempts; new words join it in a later
-ticket. Under Paused it holds recognition reviews only.
+Production reviews and first Production attempts; under Acquiring it also holds
+planned new words up to **New words a day**. Under Paused it holds recognition
+reviews only.
 
-The plan holds every recognition review due at the start of the Study day, in
-due order (most overdue first, ties broken by introduction and then identity).
-A review that becomes due or is added later in the day is not added to the plan.
-Reading during the day does not change the plan. Plans are kept as history.
+The plan holds the day's recognition reviews and, under Acquiring, up to **New
+words a day** new-word entries. Reviews are every recognition review due at the
+start of the Study day, in due order (most overdue first, ties broken by
+introduction and then identity). A day-scale review due anywhere in the Study
+day or earlier, and not answered that Study day, belongs to it, as does a
+prior-day relearning repeat due by the day's start and a prior-day graded
+learning card whose repeat the boundary caps (an Again just before 05:00).
+Held, withdrawn, re-introducing, context-replaced, new words and learning cards
+graded today are left out. A review that becomes due or is added later in the
+day is not added to the plan. Reading during the day does not change the plan.
+Plans are kept as history.
+
+New-word entries come from the language's **New words a day** setting
+(`0`, `5`, `10`, `20` or `30`; default `10`). The setting is shown on Today as a
+plain labelled `<select>` form (`POST /study/new-words-per-day`) in every Study
+status and works without JavaScript. Changing it changes the **next** plan
+made; today's plan keeps its cards. Under Acquiring, the plan takes up to the
+setting's number of new-word entries in reading-driven stream order (ADR 0156)
+from candidates whose current ready Study material is usable and fully in Read
+text. Held, discarded, withdrawn, re-introducing, context-replaced and in-study
+words are left out, as are active Pre-screened words; the Study frequency floor
+applies to words before tiers (ADR 0160), while Idioms join tier 5 one slot
+each only when the idiom switch is on and current candidate evidence exists. A
+legacy taken-batch progress row with `state=new, reps=0` is not reinterpreted
+as Study membership and stays eligible for ordinary selection under the same
+checks. An untouched such row may be rebound when its planned word is first
+presented. Maintaining and Paused plans hold no new words. There is no
+preparation-window cutoff, no lookup overriding the floor, and no backlog
+brake.
 
 Under Acquiring or Maintaining the plan also holds a `production-review` entry
 for each Production review due at the start of the Study day for a word that
@@ -218,20 +232,32 @@ include-choice words. A first attempt answered Again stays the same entry. The
 cap counts completed rows and tombstones when the plan is recomputed, and
 restores the same row on a choice undo, setting or status change.
 
-Recognition reviews are the plan's anchors in due order; new, Production review
-and first-attempt entries are combined round-robin across kinds and spread
-evenly among the reviews, each kind keeping its order. One entry follows
-`ceil((j+1) × R / (K+1))` reviews for R reviews and K combined entries.
+Reviews and new words and Production entries are blended when the plan is made:
+recognition reviews are anchors in due order; new-word, production-review and
+first-production entries are combined round-robin across kinds in that fixed
+tie order, each kind keeping its order, and placed by the shared spread rule so
+that entry `j` of `K` follows `ceil((j+1)*R/(K+1))` reviews for `R` reviews. Each
+entry stores its position sparsely as `int64(index) << 32`, leaving gaps for a
+later re-spread without moving anchors.
 
-Today serves the plan's next active incomplete Production or recognition entry.
-A word can have both a recognition and a Production entry, keyed by kind and
-identity. Presenting a card marks the plan started and the entry shown; Show
-answer and grading do not move those marks. An entry is complete when its card
-is answered Got it; an answer Again leaves it incomplete and returns it after
-five further answers in the session, as below. A grade is recorded on the plan
-day's entry and increments the plan's answer count in the same transaction as
-the review; an Again also records the plan answer count at which the entry
-returns.
+Today serves the plan's next active incomplete entry: eligible Again returns
+first, then the stored blend, then the earliest pending return. A word can have
+both a recognition and a Production entry, keyed by kind and identity.
+Presenting a card marks the plan started and the entry shown; Show answer and
+grading do not move those marks. Presenting a planned new word for the first
+time resolves its current ready material in Read text, introduces its progress
+row or rebinds an untouched legacy row, and writes the marks in the same
+transaction with the progress row locked before the plan. A repeat or reveal
+serves the progress and material already bound; a stale or removed entry fails
+closed with no off-plan substitute and no false Done. A new word's first answer
+is graded as today: Got it completes its entry, Again leaves the entry
+incomplete with a return after five further answers, and Already known completes
+the entry without a grade log. An entry is complete when its card is answered
+Got it (or Already known for a new word); a grade is recorded on the plan day's
+entry and increments the plan's answer count in the same transaction. An answer
+after 05:00 counts on the new day's plan only when a matching active same-kind
+entry is still answerable; an old batch-introduction form carries no plan
+identity and is refused without recording anything.
 
 An entry leaves the plan with a reason when its word is Discarded
 (`discarded`), held by a Wrong-word report (`held`), withdrawn by a correction
@@ -249,17 +275,26 @@ written in the same transaction as that action and keeps the entry's position,
 shown mark and history without faking a grade; Production progress and the
 Production log are untouched. A removed entry is not served, does not count in
 Today's finish line or "N left", and nothing replaces it. Undoing a Discard the
-same Study day clears its removal and the entry is served again in its place.
-Undoing a Don't practise producing choice does the same in the same transaction
-as the choice undo, but only for the word's `ineligible` Production tombstones:
-the word must still practise production with a usable sentence when the undo
-clears them, another removal reason is never cleared, and a fresh Practise
-producing choice does not restore them. An Undo on a later Study day leaves the
-old plan as it stands. Ending or undoing a report, or a withdrawn word
-returning when evidence reappears, does not restore a removed entry. An active
-entry whose word is unanswerable is skipped when serving, so no unservable card
-is shown. Once the plan has no active entry, the transitional New-word batches
-follow as today.
+same Study day clears the removal and the entry is served again in its place.
+A Production entry also leaves as `ineligible` when it loses its last usable
+sentence, when its word is excluded by Don't practise producing, or when a
+recognition review lapses it. An exclude or a lapse that ends maturity
+tombstones every active incomplete Production entry of the word, including one
+already shown or answered Again; losing its last usable sentence before first
+shown removes an entry too, and a shown entry whose last usable sentence
+disappears before its answer leaves when Today cannot serve it again, while a
+grade posted from the displayed card still binds to the sentence and material
+context it showed. The removal is written in the same transaction as that
+action and keeps the entry's position, shown mark and history without faking a
+grade; Production progress and the Production log are untouched. Undoing a
+Don't practise producing choice does the same in the same transaction as the
+choice undo, but only for the word's `ineligible` Production tombstones: the
+word must still practise production with a usable sentence when the undo clears
+them, another removal reason is never cleared, and a fresh Practise producing
+choice does not restore them. An Undo on a later Study day leaves the old plan
+as it stands. Ending or undoing a report, or a withdrawn word returning when
+evidence reappears, does not restore a removed entry. An active entry whose
+word is unanswerable is skipped when serving, so no unservable card is shown.
 
 An answer at 04:59 belongs to the Study day ending; a card rendered before
 05:00 and answered after it counts towards the new Study day. After 05:00 the
@@ -418,37 +453,49 @@ included, including the same-day repeats the plan's reviews cause: a card
 answered Again returns after five further answers, before the next entry in
 plan order, or at once when none is left, so a session ends only on a Got it.
 It stays finished for the rest of the Study day, even if more material becomes
-ready or another review comes due. New-word introductions and their repeats
-come after the finish line and are never part of it.
+ready or another review comes due. New-word entries are part of the plan and
+its finish line: one answered Again stays incomplete until its repeat is
+complete, and one answered Got it or Already known is complete. The overview's
+New words left count reads the active incomplete `new-word` entries the same
+way.
 
-### New-word batches
+### New words a day
 
-- After the reviews, Today offers optional batches of 10 new words, up to 3
-  (30 words) a day. Declining a batch is a single tap, so the learner is never
-  forced to learn new words to move on.
-- **Backlog brake.** Mouseion forecasts the reviews due on the next Study day.
-  At 100 or more, at most one batch is offered; at 150 or more, none. These
-  thresholds are starting values for the pilot to tune.
-- **Study status.** Only an Acquiring language is offered batches. Under
-  Maintaining or Paused no batch is offered, whatever the cap or brake: Today
-  serves the due reviews, then a line naming the status with a link to the
-  overview to change it. Today finishes after its reviews. The finish line is
-  unchanged. Taking a batch is refused with a message. A batch already taken
-  that day still introduces its words; words carried over from earlier days
-  wait at the front of the stream, as under the brake; and switching back to
-  Acquiring the same day leaves the day's earlier batches counting against the
-  cap.
-- A new word's first appearance is graded: Got it makes it due on the next
-  Study day, and Again repeats it later in the same session, after the batch's
-  other cards and at once when none is left. The batch summary appears once
-  every word has been answered at least once and counts those first answers;
-  the batch itself ends only when every word in it is Got it, and the next
-  batch is offered only once those repeats are answered. A repeat is never
-  offered Already known.
-- Words from a taken batch that are not yet introduced return to the front of
-  the stream on the next Study day.
-- A batch contains only words whose Study material is ready. When words are
-  still being prepared, Today says so, which is why fewer words may be offered.
+- **Setting.** Each language has a **New words a day** setting: `0`, `5`, `10`,
+  `20` or `30`, default `10`. It is stored per learner and language, shown on
+  Today in every Study status as a labelled native select form with **Save**
+  (`POST /study/new-words-per-day`), and changes only the next daily plan made.
+  Today's plan keeps its existing cards. Invalid or missing values are refused
+  with 400, unsupported or foreign languages with 404, and the form is
+  CSRF-checked.
+- **Planning.** Under Acquiring, making the day's plan takes up to the setting's
+  number of new-word entries from ready, usable Study material in the
+  reading-driven stream order, after the rules in [The daily plan](#the-daily-plan).
+  Under Maintaining and Paused a fresh plan holds no new words. The old fixed
+  batches of 10, the 3-batch daily cap, the backlog brake, carry-over of taken
+  words, and the batch summary are retired; `study_batch_ledger` is no longer
+  read or written.
+- **Presentation and answers.** Today serves planned new words blended with the
+  reviews. The first presentation binds the word's progress and material, and a
+  repeat or Show answer reveal keeps that binding. A new word's first appearance
+  is graded as any introduction: Got it makes it due the next Study day, Again
+  repeats it later in the same session, and Already known completes the entry
+  as a Mature word without a grade. A repeat is never offered Already known.
+- **Discard.** Discarding a planned new word removes its entry (`discarded`) and
+  the word is never offered again until restored; same-day undo restores the
+  entry in its place. A report on the new word holds or re-introduces it by the
+  ordinary report rules.
+- **Old batch addresses.** `/study/batches/take` and `/study/batches/decline`
+  redirect to the language's Today, recording nothing; forged posts stay 403.
+  A page left open from before the cutover cannot take or decline a batch, and
+  an old batch-introduction form is refused on the shared answer routes.
+- **Checklist overlap.** While a new-word entry is active in today's plan, its
+  word identity is reserved against a competing Checklist or Pre-screen
+  entrance: Most common and Coming up do not offer it, Checklist confirmation
+  leaves its card untouched, a new Checklist session writes no card for it, and
+  a Pre-screened entrance writes nothing for it. The reservation is checked
+  again at write time, is not Study progress and does not use a Checklist page
+  cap. Checklist Discard keeps its existing Discard/restore path.
 
 ### Checklist
 
@@ -506,8 +553,7 @@ and record nothing; no Study, Done or overview row links to a retired page.
   claims nothing, stores its Not-yet answer, never returns to the Most-common
   source, and is introduced in the ordinary way later. A Discarded word leaves
   Study everywhere and claims no knowledge. Confirming calls no provider and
-  prepares no material, writes no batch ledger and does not change the new-word
-  allowance.
+  prepares no material and changes no new-word plan.
 - **Addresses.** The Checklist landing and its source pages live under the
   language's Study path; Confirm posts to
   `/study/checklist/most-common/confirm` for Most common. Confirming or opening
@@ -683,21 +729,21 @@ Boost keeps its Study progress and is ordered like any other.
 
 ### Keep going
 
-- **When it appears.** Once a language's Today is Done, its Study page offers
-  **Keep going**: an optional stream that serves one item at a time. Today,
-  its finish line and New-word batches are unchanged, and Keep going is never
-  part of the finish line. It is per language. While Keep going coexists with
-  the daily plan, it does not serve a Production card for a word whose
-  Production entry is in today's plan (completed or not); Keep going answers
-  never update plan state. Production progress made in Keep going is kept and
-  scheduled for a later day.
+- **When it appears.** Once a language's Today's plan is finished, its Study
+  page offers **Keep going**: an optional stream that serves one item at a time.
+  Today and its finish line are unchanged, New-word batches are retired, and
+  Keep going is never part of the finish line. It is per language; a Paused
+  language has none. While Keep going coexists with the daily plan, it does not
+  serve a Production card for a word whose Production entry is in today's plan
+  (completed or not); Keep going answers never update plan state. Production
+  progress made in Keep going is kept and scheduled for a later day.
 - **What it serves.** Each pull serves the highest-scoring item: an Early
-  review of a word in study that is not yet due, a Production card for a
-  Mature word that practises production (below), or, under Acquiring, a new word
-  whose Study material is ready. Same-day repeats of words it introduced or that were answered
-  Again in it come first. A same-day repeat that is not due yet waits behind
-  every scored card; once nothing worth the time is left, it is served before
-  Keep going ends.
+  review of a word in study that is not yet due, or a Production card for a
+  Mature word that practises production (below). Keep going no longer
+  introduces new words: planned new words belong to Today's plan. Same-day
+  repeats of words answered Again in Keep going come first. A same-day repeat
+  that is not due yet waits behind every scored card; once nothing worth the
+  time is left, it is served before Keep going ends.
   - All kinds of item are scored as expected memory gained per second, times
     the word's reading weight.
   - A review scores the memory gain FSRS predicts for reviewing it now, over
@@ -709,7 +755,7 @@ Boost keeps its Study progress and is ordered like any other.
     counts, Lookups and library frequency. It is 1 plus the log of each signal,
     scaled by provisional coefficients: 1.0 for the Current reading's upcoming
     count, 0.5 for the sum of other Started Books' counts, 0.5 for Lookups and
-    0.25 for library occurrences. Today's batches keep the tiers.
+    0.25 for library occurrences. Today's plan keeps the tiers.
   - The other constants are provisional too, and named together in the domain
     package:
     `KeepGoingRecallFloor` 0.97, `KeepGoingReviewSeconds` 8,
@@ -735,15 +781,11 @@ Boost keeps its Study progress and is ordered like any other.
     names the form instead of the word's reading reason: "Coming up: "sah" 3×
     in *Der Process*" when a Started Book is about to need it, with the form's
     count in that Book, or "New form: "sah"" when none is.
-- **New words.** They arrive one at a time on the introduction card Today
-  uses, **Already known** included, and count against the same daily cap as
-  batches: 30 words a Study day in all. The backlog brake applies to the
-  total: at 100 or more reviews forecast for the next Study day no more than
-  10 new words that day, at 150 or more none. Today offers a batch only while
-  the day's count leaves room for a full one, so the two paths share the cap.
-- **Study status.** Acquiring offers Early reviews, Production cards and new
-  words, Maintaining Early reviews and Production cards, and Paused no Keep
-  going.
+- **New words.** Keep going no longer introduces new words: planned new words
+  belong to Today's daily plan, spread among its reviews up to New words a day.
+- **Study status.** Acquiring and Maintaining offer Early reviews and
+  Production cards; Paused has no Keep going. Keep going appears only once the
+  day's plan is finished.
 - **How it ends.** When nothing left is worth the time, Keep going says
   "Nothing worth studying now" and ends; a same-day repeat still to come that
   day is served first. **End session** ends it at any time.
@@ -877,7 +919,7 @@ when one is ready.
   prepare and offer other new words, so a waiting head does not by itself leave
   the learner without new words. A word not yet introduced whose ready material
   now lies outside Read text is prepared again before it is offered, and
-  meanwhile the batch uses other ready words. Material for a word already in
+  meanwhile the plan uses other ready words. Material for a word already in
   study is never replaced by this rule, and a Study material refresh keeps the
   same occurrence.
 - **Primer words** (ADR 0178; #3646). A Primer word's
@@ -898,7 +940,7 @@ when one is ready.
   for it; its waiting card leaves the card step.
 - Preparation is demand-led and stays about one Study day's maximum offer (30
   words) ahead of the learner, so providers are not paid for words the learner
-  may never reach. It is triggered when Today is opened, when a batch is taken,
+  may never reach. It is triggered when Today is opened, when a new-word plan is prepared,
   at the Study day rollover, when a Book's analysis is published with its
   Browse counts, when a Device report moves a Started Book's Reading position or
   records Lookups for a Book in a study language, and when a Read span is
@@ -1017,8 +1059,7 @@ picks one of two kinds and may add a note.
   - The word is **held**. It gets no reviews, leaves today's daily plan
     (`held`), is not part of Today's
     finish line, and does not fall overdue. Its Study progress is kept. A new word that
-    is held is not offered in New-word batches, and the batch takes the next
-    candidate.
+    is held leaves today's plan (`held`) and is not planned again while held.
   - The repair happens on the report's **remediation screen**, which previews
     and confirms a Lemma correction or Occurrence exclusion on the reported
     occurrence and offers the matching occurrences in the Corpus to correct too.
@@ -1067,10 +1108,10 @@ on one of its reviews in Today, and a word on its Primer card (ADR 0178).
   another part of speech of the same lemma stays separate. An occurrence
   corrected to a Discarded identity is Discarded.
 - **It claims no knowledge.** A Discarded item is never Mature by being
-  discarded, and it is never a candidate for New-word batches or Study material
+  discarded, and it is never a candidate for planned new words or Study material
   preparation.
-- **In a taken batch**, a discarded new word shrinks the batch: nothing
-  replaces it, and it does not count against the day's cap.
+- **In today's plan**, a discarded planned new word leaves its entry: nothing
+  replaces it, and it does not count in Today's finish line.
 - **An item in study is held.** It keeps its Study progress and Learned
   meaning, leaves today's daily plan (`discarded`), gets no reviews, is not
   part of Today's finish line and does not fall overdue. Undoing the Discard
@@ -1096,7 +1137,7 @@ ungraded practice.
 
 ### Reading is the practice
 
-Study has two aims in Today: acquiring new words (New-word batches) and
+Study has two aims in Today: acquiring new words (planned new words) and
 retaining them (reviews). Recognising a retained word in an unfamiliar context
 is the learner's reading practice, and Today checks it: a Mature review shows
 the word in a **Review context**, and its grade says whether the transfer
@@ -1244,7 +1285,7 @@ and introduced Idioms as items with their own Study progress
 - **Already known** is an answer the learner can give when Study introduces a
   word, on its own control beside the two grades. It makes the word Mature at
   once, is recorded as an event and never as a grade, completes the word's place
-  in the taken New-word batch, and is offered only at introduction. After that
+  in today's daily plan, and is offered only at introduction. After that
   the word is ordinary: a lapse ends its maturity.
 - New words come from the **Corpus**, the analysed Books in Reading. Study
   draws Study material and Review contexts from all of it, Read Books included.
@@ -1279,7 +1320,6 @@ These were open after the pilot.
 1. ~~Should Study progress eventually feed or replace Known vocabulary?~~
    **Closed** by [ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md):
    Study replaces it.
-2. Should batches use a fixed split between the Book and the library?
 3. Should words learned only for one Book fade after the learner finishes it?
 4. ~~Should repeated Didn't recognise it in Fluency pull a word back into
    Today?~~ **Closed: no** (2026-11-26). A retention failure already shows as
@@ -1307,13 +1347,12 @@ These were open after the pilot.
    ADR for a stable meaning identity, because a Learned meaning is a Gloss, not
    an identity. Until then, Study progress belongs to the vocabulary identity
    alone.
-8. What are the right backlog thresholds?
 9. Should the Study day hour be a learner setting?
 
 ## What to observe in the pilot
 
-Daily time spent; whether the third batch is taken; whether tomorrow ever feels
-like a penalty.
+Daily time spent; whether the day's plan is completed; whether tomorrow ever
+feels like a penalty.
 
 For Keep going (ADR 0164 decision 9): how often it is used and for how long;
 the Again rate of Early reviews against reviews answered when due; and the size

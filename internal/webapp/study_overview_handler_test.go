@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"regexp"
-	"strconv"
 	"testing"
 	"time"
 
@@ -16,83 +14,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// overviewBatchesStore answers the two reads the overview's New-word figure
-// makes, so a test can hold the day's ledger and progress fixed.
-type overviewBatchesStore struct {
-	ledger   domain.StudyBatchLedger
-	progress []domain.StudyProgress
-}
-
-func (s overviewBatchesStore) StudyBatchLedger(context.Context, string, string, string) (domain.StudyBatchLedger, error) {
-	return s.ledger, nil
-}
-
-func (s overviewBatchesStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
-	return s.progress, nil
-}
-
-// overviewIntroducedToday is count distinct words introduced on the Study day
-// at now.
-func overviewIntroducedToday(count int, now time.Time) []domain.StudyProgress {
-	progress := make([]domain.StudyProgress, 0, count)
-	for i := range count {
-		progress = append(progress, domain.StudyProgress{
-			StudyItem:    domain.WordItem("de", "today-"+strconv.Itoa(i), "NOUN", ""),
-			IntroducedAt: now.Add(-time.Hour),
-			Memory:       domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(48 * time.Hour)},
-		})
-	}
-	return progress
-}
-
-// overviewForecastReviews is count review words, introduced a month ago, whose
-// next review falls on the coming Study day, so they load the backlog brake.
-func overviewForecastReviews(count int, now time.Time) []domain.StudyProgress {
-	progress := make([]domain.StudyProgress, 0, count)
-	for i := range count {
-		progress = append(progress, domain.StudyProgress{
-			StudyItem:    domain.WordItem("de", "forecast-"+strconv.Itoa(i), "NOUN", ""),
-			IntroducedAt: now.AddDate(0, -1, 0),
-			Memory:       domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(12 * time.Hour), Reps: 1},
-		})
-	}
-	return progress
-}
-
-// The overview's New-word figure is Today's offer: the batch cap less what the
-// day's ledger used, the day's new-word allowance less what was already
-// introduced, and the backlog brake's forecast, whichever leaves fewest.
-func TestStudyOverviewBatchesLeftAppliesTheDaysNewWordCount(t *testing.T) {
+func TestStudyOverviewNewWordsLeftText(t *testing.T) {
 	t.Parallel()
-	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
-	cases := map[string]struct {
-		ledger     domain.StudyBatchLedger
-		introduced int
-		forecast   int
-		status     domain.StudyStatus
-		want       int
-	}{
-		"the full cap":                                    {domain.StudyBatchLedger{}, 0, 0, domain.StudyStatusAcquiring, 3},
-		"a taken batch is used":                           {domain.StudyBatchLedger{Taken: 1}, 0, 0, domain.StudyStatusAcquiring, 2},
-		"twenty introduced leave one batch":               {domain.StudyBatchLedger{}, 20, 0, domain.StudyStatusAcquiring, 1},
-		"twenty-one introduced leave no full batch":       {domain.StudyBatchLedger{}, 21, 0, domain.StudyStatusAcquiring, 0},
-		"the count withholds the batch the ledger allows": {domain.StudyBatchLedger{Taken: 1, Declined: 1}, 21, 0, domain.StudyStatusAcquiring, 0},
-		"a forecast of 100 leaves one batch":              {domain.StudyBatchLedger{}, 0, 100, domain.StudyStatusAcquiring, 1},
-		"a forecast of 150 leaves none":                   {domain.StudyBatchLedger{}, 0, 150, domain.StudyStatusAcquiring, 0},
-		"a Paused language offers none":                   {domain.StudyBatchLedger{}, 0, 0, domain.StudyStatusPaused, 0},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
+	cases := map[int]string{0: "none", 1: "1 word", 4: "4 words"}
+	for count, want := range cases {
+		t.Run(want, func(t *testing.T) {
 			t.Parallel()
-			progress := append(overviewIntroducedToday(tc.introduced, now), overviewForecastReviews(tc.forecast, now)...)
-			h := &Handler{}
-			store := overviewBatchesStore{ledger: tc.ledger, progress: progress}
-			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/study", nil)
-
-			left, err := h.studyOverviewBatchesLeft(request, store, "owner", "de", tc.status, now)
-
-			require.NoError(t, err)
-			require.Equal(t, tc.want, left)
+			require.Equal(t, want, studyOverviewNewWordsLeftText(count))
 		})
 	}
 }
@@ -214,6 +142,7 @@ func TestStudyOverviewHeroFollowsTheStoredPriorityAndStatus(t *testing.T) {
 	})
 	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "de", 1, now)
 	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "it", 1, now)
+	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "fr", 1, now)
 
 	language, ok := overviewHeroLanguage(t, h, cookies)
 	require.True(t, ok)
@@ -244,7 +173,7 @@ func TestStudyOverviewListsALanguageWithProgressAndNoBooks(t *testing.T) {
 	languages, rows := overviewRowsFromPage(t, page)
 
 	require.Contains(t, languages, "fr", "French has progress and no Book")
-	require.Contains(t, rows["fr"], "1 review due")
+	require.Contains(t, rows["fr"], "1 card left")
 	require.Contains(t, rows["fr"], `href="/fr/study"`)
 }
 

@@ -500,6 +500,11 @@ func TestVocabularyConcordanceTimesOutWithRetryInsteadOfReportingNoMatches(t *te
 	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour, InteractiveReadTimeout: 500 * time.Millisecond})
 	cookies, _ := loginCookies(t, h, "concordance-timeout", "timeout-password")
+	// The page's Study due chip makes a missing daily plan on first render, and
+	// new-word planning reads the Corpus, which the lock below blocks. Make
+	// today's plan before taking the lock so the error page renders under it.
+	_, err = store.EnsureStudyDayPlan(ctx, account.ID, "de", time.Now())
+	require.NoError(t, err)
 	lockConn, err := store.Pool().Acquire(ctx)
 	require.NoError(t, err)
 	defer lockConn.Release()

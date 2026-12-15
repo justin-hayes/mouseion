@@ -1,8 +1,6 @@
 package study
 
 import (
-	"fmt"
-	"slices"
 	"testing"
 	"time"
 
@@ -31,17 +29,6 @@ func earlyWord(lemma string, stability float64, elapsed int) domain.StudyProgres
 		},
 	}
 	return word
-}
-
-// unintroducedWordAt is a word introduced at the given time and not yet
-// answered, so it is unintroduced on the current Study day.
-func unintroducedWordAt(lemma string, at time.Time) domain.StudyProgress {
-	return domain.StudyProgress{
-		ID:           lemma,
-		StudyItem:    domain.WordItem("de", lemma, "NOUN", ""),
-		IntroducedAt: at,
-		Memory:       domain.StudyMemory{State: domain.StudyStateNew, Due: at},
-	}
 }
 
 // keepGoing picks what Keep going serves with the real FSRS scheduler, with no
@@ -81,18 +68,11 @@ func keepGoingChoice(t *testing.T, progress []domain.StudyProgress, newWords []d
 
 // keepGoingChoiceWithProduction picks what Keep going serves with the given
 // Production candidates too.
-func keepGoingChoiceWithProduction(t *testing.T, progress []domain.StudyProgress, newWords []domain.StudyBatchItem, production []domain.StudyProductionCandidate, status domain.StudyStatus, readyContexts map[string]domain.ReviewContext, reading domain.KeepGoingReading) (domain.StudyKeepGoingChoice, bool) {
+func keepGoingChoiceWithProduction(t *testing.T, progress []domain.StudyProgress, _ []domain.StudyBatchItem, production []domain.StudyProductionCandidate, status domain.StudyStatus, readyContexts map[string]domain.ReviewContext, reading domain.KeepGoingReading) (domain.StudyKeepGoingChoice, bool) {
 	t.Helper()
-	choice, ok, err := domain.NextStudyKeepGoing(progress, newWords, production, nil, status, readyContexts, reading, keepGoingNow, NewScheduler(), NewScheduler())
+	choice, ok, err := domain.NextStudyKeepGoing(progress, production, nil, status, readyContexts, reading, keepGoingNow, NewScheduler(), NewScheduler())
 	require.NoError(t, err)
 	return choice, ok
-}
-
-// keepGoingWithNewWords picks what Keep going serves with no ready Review
-// contexts and no reading evidence.
-func keepGoingWithNewWords(t *testing.T, progress []domain.StudyProgress, newWords []domain.StudyBatchItem, status domain.StudyStatus) (domain.StudyKeepGoingChoice, bool) {
-	t.Helper()
-	return keepGoingChoice(t, progress, newWords, status, nil, domain.KeepGoingReading{})
 }
 
 func TestNextStudyKeepGoingServesADueSameDayRepeatFirst(t *testing.T) {
@@ -106,11 +86,6 @@ func TestNextStudyKeepGoingServesADueSameDayRepeatFirst(t *testing.T) {
 	item, ok := keepGoing(t, []domain.StudyProgress{candidate, repeat}, domain.StudyStatusAcquiring)
 	require.True(t, ok)
 	assert.Equal(t, "wiederholung", item.CanonicalLemma, "a due same-day repeat is served before an Early review")
-
-	assert.True(t, domain.StudyKeepGoingDueRepeat([]domain.StudyProgress{candidate, repeat}, keepGoingNow))
-	assert.False(t, domain.StudyKeepGoingDueRepeat([]domain.StudyProgress{candidate}, keepGoingNow))
-	repeat.Memory.Due = keepGoingNow.Add(time.Minute)
-	assert.False(t, domain.StudyKeepGoingDueRepeat([]domain.StudyProgress{repeat}, keepGoingNow), "a repeat not yet due is not served first")
 }
 
 // pendingRepeat is a word still repeating on the same day, due in fromNow: a
@@ -301,48 +276,6 @@ func TestNextStudyKeepGoingOffersNothingForAPausedLanguage(t *testing.T) {
 
 	_, ok := keepGoing(t, []domain.StudyProgress{word}, domain.StudyStatusPaused)
 	assert.False(t, ok, "a Paused language has no Keep going")
-}
-
-func TestStudyUnintroducedBatchWordsLeavesKeepGoingIntroductionsToKeepGoing(t *testing.T) {
-	t.Parallel()
-	// A word introduced by a batch and one introduced from Keep going, both
-	// still unanswered. The batch recorded a take; the Keep going introduction
-	// did not and has an introduction instant of its own.
-	batchAt := keepGoingNow.Add(-2 * time.Hour)
-	batchA := unintroducedWordAt("stapel-a", batchAt)
-	batchB := unintroducedWordAt("stapel-b", batchAt)
-	lone := unintroducedWordAt("einzeln", keepGoingNow.Add(-time.Hour))
-
-	t.Run("a taken batch's unanswered words are Today's", func(t *testing.T) {
-		t.Parallel()
-		got := domain.StudyUnintroducedBatchWords([]domain.StudyProgress{batchA, batchB}, domain.StudyBatchLedger{Taken: 1}, keepGoingNow)
-		require.Len(t, got, 2)
-	})
-	t.Run("a Keep going introduction is its own card", func(t *testing.T) {
-		t.Parallel()
-		got := domain.StudyUnintroducedBatchWords([]domain.StudyProgress{batchA, batchB, lone}, domain.StudyBatchLedger{Taken: 1}, keepGoingNow)
-		require.Len(t, got, 2, "only the batch's words are Today's")
-		ids := make([]string, 0, len(got))
-		for _, word := range got {
-			ids = append(ids, word.ID)
-		}
-		assert.NotContains(t, ids, "einzeln")
-	})
-	t.Run("a day with no take has no batch words", func(t *testing.T) {
-		t.Parallel()
-		got := domain.StudyUnintroducedBatchWords([]domain.StudyProgress{lone}, domain.StudyBatchLedger{}, keepGoingNow)
-		assert.Empty(t, got)
-	})
-}
-
-func TestStudyUnintroducedBatchWordsTreatsEveryInstantAsABatchWhenNoMoreExist(t *testing.T) {
-	t.Parallel()
-	// A one-word batch and a Keep going introduction share the manual clock's
-	// instant in a test; the ledger says only one take exists, so the instant
-	// is the batch's and the word is Today's.
-	word := unintroducedWordAt("einzeln", keepGoingNow)
-	got := domain.StudyUnintroducedBatchWords([]domain.StudyProgress{word}, domain.StudyBatchLedger{Taken: 1}, keepGoingNow)
-	require.Len(t, got, 1)
 }
 
 // matureWord is earlyWord on a Mature schedule: an Early review candidate that
@@ -710,148 +643,4 @@ func TestStudyKeepGoingFormReasonNamesTheFormAndItsBook(t *testing.T) {
 		reason, _ := domain.StudyKeepGoingFormReason(word, context, current)
 		require.Equal(t, "beta", reason.BookID)
 	})
-}
-
-// newWord is a ready new word in stream order, with ProgressID set for a word
-// carried over from an earlier Study day.
-func newWord(lemma string) domain.StudyBatchItem {
-	return domain.StudyBatchItem{StudyItem: domain.WordItem("de", lemma, "NOUN", ""), MaterialID: lemma}
-}
-
-// introducedToday is a word introduced on the current Study day, not due now,
-// so it counts against the allowance without being a repeat or an Early review.
-func introducedToday(lemma string) domain.StudyProgress {
-	return domain.StudyProgress{
-		ID:           lemma,
-		StudyItem:    domain.WordItem("de", lemma, "NOUN", ""),
-		IntroducedAt: keepGoingNow,
-		Memory:       domain.StudyMemory{State: domain.StudyStateNew, Due: keepGoingNow.AddDate(0, 0, 1)},
-	}
-}
-
-// matureReview is a Mature word due on the next Study day: it counts in the
-// forecast without being an Early-review candidate.
-func matureReview(lemma string) domain.StudyProgress {
-	word := earlyWord(lemma, 30, 1)
-	word.Memory.ScheduledDays = domain.MatureDays
-	return word
-}
-
-func TestNextStudyKeepGoingOffersANewWordOnlyUnderAcquiring(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		status    domain.StudyStatus
-		wantNew   bool
-		wantFound bool
-	}{
-		{domain.StudyStatusAcquiring, true, true},
-		{domain.StudyStatusMaintaining, false, false},
-		{domain.StudyStatusPaused, false, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.status.Label(), func(t *testing.T) {
-			t.Parallel()
-			choice, ok := keepGoingWithNewWords(t, nil, []domain.StudyBatchItem{newWord("neu")}, tc.status)
-			assert.Equal(t, tc.wantFound, ok)
-			assert.Equal(t, tc.wantNew, choice.NewWord != nil)
-			if tc.wantNew {
-				assert.Equal(t, "neu", choice.NewWord.CanonicalLemma)
-			}
-		})
-	}
-}
-
-func TestNextStudyKeepGoingOffersANewWordOnlyBelowTheDailyAllowance(t *testing.T) {
-	t.Parallel()
-	below := make([]domain.StudyProgress, 0, domain.StudyNewWordAllowance(domain.StudyStatusAcquiring, 0)-1)
-	for i := range domain.StudyNewWordAllowance(domain.StudyStatusAcquiring, 0) - 1 {
-		below = append(below, introducedToday(fmt.Sprintf("heute-%d", i)))
-	}
-	choice, ok := keepGoingWithNewWords(t, below, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
-	require.True(t, ok)
-	require.NotNil(t, choice.NewWord)
-	assert.Equal(t, "neu", choice.NewWord.CanonicalLemma, "one word below the allowance is still offered")
-
-	atCap := slices.Clone(below)
-	atCap = append(atCap, introducedToday("letztes"))
-	_, ok = keepGoingWithNewWords(t, atCap, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
-	assert.False(t, ok, "the day's allowance is reached")
-}
-
-func TestNextStudyKeepGoingAppliesTheBacklogBrakeToNewWords(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name    string
-		reviews int
-		room    bool
-	}{
-		{"below the first brake", 99, true},
-		{"at the one-batch brake", 100, true},
-		{"at the no-batch brake", 150, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			forecast := make([]domain.StudyProgress, 0, tc.reviews)
-			for i := range tc.reviews {
-				forecast = append(forecast, matureReview(fmt.Sprintf("faellig-%d", i)))
-			}
-			allowance := domain.StudyNewWordAllowance(domain.StudyStatusAcquiring, domain.StudyForecast(forecast, keepGoingNow))
-			if tc.reviews == 100 {
-				assert.Equal(t, 10, allowance)
-			}
-			// Fill every slot the brake leaves but one: the new word still fits.
-			filled := append([]domain.StudyProgress{}, forecast...)
-			for i := range max(allowance-1, 0) {
-				filled = append(filled, introducedToday(fmt.Sprintf("heute-%d", i)))
-			}
-			choice, ok := keepGoingWithNewWords(t, filled, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
-			if tc.room {
-				require.True(t, ok)
-				require.NotNil(t, choice.NewWord)
-			} else {
-				assert.False(t, ok, "the brake leaves no room for a new word")
-			}
-			if allowance > 0 {
-				filled = append(filled, introducedToday("letztes"))
-				_, ok = keepGoingWithNewWords(t, filled, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
-				assert.False(t, ok, "the allowance is reached")
-			}
-		})
-	}
-}
-
-func TestNextStudyKeepGoingTakesNewWordsInStreamOrderWithCarryOverFirst(t *testing.T) {
-	t.Parallel()
-	carried := newWord("uebertragen")
-	carried.ProgressID = "carried"
-	choice, ok := keepGoingWithNewWords(t, nil, []domain.StudyBatchItem{carried, newWord("zuerst")}, domain.StudyStatusAcquiring)
-	require.True(t, ok)
-	require.NotNil(t, choice.NewWord)
-	assert.Equal(t, carried, *choice.NewWord, "a carried-over word is taken first, as a batch would")
-}
-
-func TestNextStudyKeepGoingWeightsANewWordByItsReading(t *testing.T) {
-	t.Parallel()
-	early := newWord("zuerst")
-	weighted := newWord("gelesen")
-	reading := domain.KeepGoingReading{Signals: domain.StudyReadingSignals{
-		LookupCounts: map[domain.StudyItem]int{weighted.StudyItem: 8},
-	}}
-	choice, ok := keepGoingChoice(t, nil, []domain.StudyBatchItem{early, weighted}, domain.StudyStatusAcquiring, nil, reading)
-	require.True(t, ok)
-	require.NotNil(t, choice.NewWord)
-	assert.Equal(t, weighted, *choice.NewWord, "the word the learner keeps looking up is introduced first")
-}
-
-func TestNextStudyKeepGoingPrefersAnEarlyReviewThatOutscoresANewWord(t *testing.T) {
-	t.Parallel()
-	// At a stability of 5 reviewed five days ago the recall is 0.90, and a Got
-	// it now gains about 0.05 memory per second, well above an unweighted new
-	// word's 0.99 / 51.2.
-	early := earlyWord("frueh", 5, 5)
-	choice, ok := keepGoingWithNewWords(t, []domain.StudyProgress{early}, []domain.StudyBatchItem{newWord("neu")}, domain.StudyStatusAcquiring)
-	require.True(t, ok)
-	assert.Nil(t, choice.NewWord, "an Early review worth more of the learner's time comes first")
-	assert.Equal(t, "frueh", choice.Progress.CanonicalLemma)
 }

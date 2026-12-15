@@ -205,7 +205,12 @@ func readyFixtureWord(t *testing.T, store *fixtures.Store, identity domain.Study
 	id, created, err := store.ReserveStudyMaterial(t.Context(), fixtures.OwnerID, identity)
 	require.NoError(t, err)
 	require.True(t, created)
+	bookID := fixtures.BookID
+	if identity.Language != "de" {
+		bookID = ""
+	}
 	require.NoError(t, store.RecordStudyMaterialReady(t.Context(), fixtures.OwnerID, id, domain.StudyMaterialReadyContent{
+		BookID:              bookID,
 		Sentence:            "Hier steht " + identity.CanonicalLemma + ".",
 		TargetWord:          identity.CanonicalLemma,
 		Gloss:               "the meaning",
@@ -240,12 +245,11 @@ func TestStudyNewWordCountsLeaveWordsBelowTheFloorAndInStudyOut(t *testing.T) {
 	assert.Equal(t, domain.StudyMaterialCounts{}, idioms)
 }
 
-// A batch never offers a word below the floor: another ready word fills it
-// instead (ADR 0160).
-func TestNextStudyBatchNeverOffersAWordBelowTheFloor(t *testing.T) {
+// A daily plan never holds a word below the floor: another ready word fills
+// the place instead (ADR 0160, ADR 0193 §3).
+func TestPlanNewWordsNeverIncludesAWordBelowTheFloor(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore().WithStudyFrequencies(bookLookupFrequencies)
-	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
 	below := domain.WordItem("de", "ablaßhändler", "NOUN", "")
 	above := domain.WordItem("de", "theologie", "NOUN", "")
 	readyFixtureWord(t, store, below)
@@ -253,32 +257,43 @@ func TestNextStudyBatchNeverOffersAWordBelowTheFloor(t *testing.T) {
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: below})
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: above})
 
-	batch, err := h.nextStudyBatch(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, fixtures.OwnerID, "de", nil, time.Now())
+	plan, err := store.EnsureStudyDayPlan(t.Context(), fixtures.OwnerID, "de", time.Now())
 
 	require.NoError(t, err)
-	require.Len(t, batch, 1, "the below-floor word takes no place in the batch")
-	assert.Equal(t, above, batch[0].StudyItem, "the above-floor word is offered")
+	var newWords []domain.StudyItem
+	for _, item := range plan.Items {
+		if item.Kind == domain.StudyDayPlanNewWord {
+			newWords = append(newWords, item.Item)
+		}
+	}
+	require.Len(t, newWords, 1, "the below-floor word takes no place in the plan")
+	assert.Equal(t, above, newWords[0], "the above-floor word is offered")
 }
 
 // A hyphenated word wordfreq tokenizes on the hyphen still clears the floor: the
-// absent form combines its parts' frequencies, so a batch can offer it
+// absent form combines its parts' frequencies, so the plan can hold it
 // (ADR 0160). The committed table holds grand and mère but never grand-mère.
-func TestNextStudyBatchOffersAHyphenatedWordAboveTheFloor(t *testing.T) {
+func TestPlanNewWordsOffersAHyphenatedWordAboveTheFloor(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore().WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
-		if language == "fr" {
+		if language == "de" {
 			return domain.StudyFrequencyTable{"grand": 5.79, "mère": 5.45}
 		}
 		return nil
 	})
-	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
-	grandMère := domain.WordItem("fr", "grand-mère", "NOUN", "")
+	grandMère := domain.WordItem("de", "grand-mère", "NOUN", "")
 	readyFixtureWord(t, store, grandMère)
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: grandMère})
 
-	batch, err := h.nextStudyBatch(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/fr/study", nil), store, fixtures.OwnerID, "fr", nil, time.Now())
+	plan, err := store.EnsureStudyDayPlan(t.Context(), fixtures.OwnerID, "de", time.Now())
 
 	require.NoError(t, err)
-	require.Len(t, batch, 1, "the hyphenated word clears the floor")
-	assert.Equal(t, grandMère, batch[0].StudyItem, "the batch offers it")
+	var newWords []domain.StudyItem
+	for _, item := range plan.Items {
+		if item.Kind == domain.StudyDayPlanNewWord {
+			newWords = append(newWords, item.Item)
+		}
+	}
+	require.Len(t, newWords, 1, "the hyphenated word clears the floor")
+	assert.Equal(t, grandMère, newWords[0], "the plan holds it")
 }

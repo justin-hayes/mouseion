@@ -196,9 +196,7 @@ func primerChecklistPageScenario(t *testing.T, h Harness) {
 
 	// A word that stopped qualifying after the page was shown is skipped
 	// untouched: putting Katze in study after the session started leaves it out.
-	_, err = progressStore.IntroduceStudyWord(owner, Language, now.Add(2*time.Minute),
-		domain.StudyBatchItem{StudyItem: katze, MaterialID: katzeMaterial})
-	require.NoError(t, err)
+	seedIntroducedStudyWord(t, h, owner, katze, katzeMaterial, now.Add(2*time.Minute))
 	skipped, err = progressStore.RecordStudyPrimerChecklistPage(owner, Language, second.ID,
 		domain.StudyPrimerChecklistAnswer{Cards: []string{secondCards[0].ID}, AnsweredAt: now.Add(3 * time.Minute)})
 	require.NoError(t, err)

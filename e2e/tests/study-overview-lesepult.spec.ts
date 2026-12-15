@@ -1,4 +1,5 @@
 import { expect, Page, signIn, test } from '../support/test';
+import { finishToday } from '../support/study';
 import { renderedTextContrast } from '../support/contrast';
 
 // The Lesepult Study overview (doc/design/redesign/designs/Study.dc.html and
@@ -39,7 +40,7 @@ test('a card names the Study status control and describes each status in the glo
   await expect(group.getByRole('button', { name: 'Paused' })).toHaveAttribute('aria-pressed', 'false');
   await expect(de.getByText('Study status for German')).toBeVisible();
   await expect(page.getByText(/\bmode\b/i)).toHaveCount(0);
-  await expect(de.getByText('Today offers New-word batches after the reviews.')).toBeVisible();
+  await expect(de.getByText('Today plans new words up to New words a day, blended into the reviews.')).toBeVisible();
   const maintaining = de.getByText('Today offers its reviews and finishes; no new words.');
   const paused = de.getByText('Its reviews still fall due.');
   if (isCompact(test.info().project.name)) {
@@ -52,7 +53,7 @@ test('a card names the Study status control and describes each status in the glo
   }
   await expect(de.getByRole('link', { name: 'Reported words in German' })).toHaveAttribute('href', '/de/study/reports');
   await expect(de.getByRole('link', { name: 'Continue German' })).toHaveAttribute('href', '/de/study');
-  await expect(de.locator('.study-overview__batches')).toHaveText(/^\d+ batches? left$/);
+  await expect(de.locator('.study-overview__new-words')).toHaveText(/^(none|\d+ words?)$/);
 });
 
 test('choosing a Study status posts the form and the card shows it', async ({ page }) => {
@@ -63,7 +64,7 @@ test('choosing a Study status posts the form and the card shows it', async ({ pa
   await expect(page.locator('#study-status-notice')).toHaveText('German is now Maintaining.');
   await expect(card(page, 'de').getByRole('group', { name: 'German Study status: Maintaining' })).toBeVisible();
   await expect(card(page, 'de').getByRole('button', { name: 'Maintaining' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(card(page, 'de').locator('.study-overview__batches')).toHaveText('No new words (Maintaining)');
+  await expect(card(page, 'de').locator('.study-overview__new-words')).toHaveText(/\d+ words?/);
   await expectNoPageOverflow(page);
 });
 
@@ -87,6 +88,8 @@ test('the done state names the next Study day once nothing is left to study', as
   await signIn(page);
   await acquireAll(page);
   await expect(page.locator('#study-overview-done')).toHaveCount(0);
+  await finishToday(page);
+  await page.goto('/study');
   for (const language of ['de', 'it', 'fr', 'grc']) await choose(page, language, 'Maintaining');
   const done = page.locator('#study-overview-done');
   await expect(done.getByRole('heading', { name: "You're done for today" })).toBeVisible();
@@ -120,7 +123,7 @@ test('the overview keeps readable contrast in this colour scheme', async ({ page
     de.locator('.study-overview__language'),
     de.locator('.study-overview__figures dt').first(),
     de.locator('.study-overview__due'),
-    de.locator('.study-overview__batches'),
+    de.locator('.study-overview__new-words'),
     de.locator('.study-overview__status-label'),
     de.getByRole('button', { name: 'Acquiring' }),
     de.getByRole('button', { name: 'Maintaining' }),

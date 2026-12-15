@@ -100,6 +100,13 @@ type PostgresStore struct {
 	// committed, embedded ones. A test sets a small table so its fixtures state
 	// their own numbers (spec #3375 Testing Decisions).
 	studyFrequencies domain.StudyFrequencySource
+	// studyIdiomsActive reports whether a language's idiom switch is on for new
+	// words planned into a daily plan, and studyIdiomIndexVersion is the index
+	// version its candidate counts were built against (ADR 0137 §4, ADR 0193
+	// §3). Nil/empty leaves Idioms out of new plans; existing Idiom reviews are
+	// planned regardless.
+	studyIdiomsActive      func(language string) bool
+	studyIdiomIndexVersion string
 }
 
 // Pool exposes the shared pgx pool to infrastructure packages that need to

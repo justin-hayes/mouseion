@@ -4,7 +4,6 @@ package webapp
 
 import (
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -48,18 +47,12 @@ func (s *studyHarness) seedChecklistLinkSources() {
 	s.prepare("de")
 }
 
-// todayDetailsPage opens a language's Study page and declines a New-word batch
-// offer if one is on offer, so Today's details (and its Done state) are shown.
+// todayDetailsPage sets New words a day to 0 before opening a language's Study
+// page, so Today's plan holds no new words and its Done details are shown.
 func (s *studyHarness) todayDetailsPage(language string) string {
 	s.t.Helper()
-	read := func() string { return getAs(s.t, s.h, "/"+language+"/study", s.cookies).Body.String() }
-	page := read()
-	if strings.Contains(page, `action="/study/batches/decline"`) {
-		response := s.post("/study/batches/decline", url.Values{"language": {language}, "offer": {"1"}})
-		require.Equal(s.t, http.StatusSeeOther, response.Code)
-		page = read()
-	}
-	return page
+	require.NoError(s.t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, language, 0, s.clock.Now()))
+	return getAs(s.t, s.h, "/"+language+"/study", s.cookies).Body.String()
 }
 
 // overviewRow returns one language's rendered Study overview row.
@@ -108,7 +101,8 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		assert.NotContains(t, row, `href="/de/study/screening"`)
 
 		// A focused card page still promises none of Today's details.
-		s.take()
+		require.NoError(t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, "de", 10, s.clock.Now()))
+		s.clearTodayPlan()
 		focused := s.page()
 		assert.NotContains(t, focused, `id="study-checklist-link"`)
 		assert.NotContains(t, focused, `id="study-done-priming"`)

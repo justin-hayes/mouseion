@@ -145,9 +145,16 @@ func (s *studyHarness) setReviewDue(lemma string, due, last time.Time) {
 // for tests that predate daily plans.
 func (s *studyHarness) clearTodayPlan() {
 	s.t.Helper()
+	s.clearTodayPlanFor("de")
+}
+
+// clearTodayPlanFor removes the learner's plan for one language and the current
+// Study day, so a test can let the next page make it from current material.
+func (s *studyHarness) clearTodayPlanFor(language string) {
+	s.t.Helper()
 	_, err := s.store.Pool().Exec(s.ctx,
-		`DELETE FROM study_day_plan WHERE owner_id=$1 AND language='de' AND study_day=$2`,
-		s.owner.ID, domain.StudyDay(s.clock.Now()))
+		`DELETE FROM study_day_plan WHERE owner_id=$1 AND language=$2 AND study_day=$3`,
+		s.owner.ID, language, domain.StudyDay(s.clock.Now()))
 	require.NoError(s.t, err)
 }
 
@@ -160,10 +167,12 @@ func TestStudyTodayServesReviewsFromPlanAndStaysFinished(t *testing.T) {
 		testutil.CorpusWord{Lemma: "neu", UPOS: "NOUN", Occurrences: 1})
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	s.prepare("de")
+	s.clearTodayPlan()
 	s.take()
 	s.clock.Set(time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC))
 	s.setReviewDue("haus", time.Date(2026, 11, 26, 5, 0, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
 	s.setReviewDue("buch", time.Date(2026, 11, 26, 6, 0, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
+	s.setReviewDue("neu", time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	studyDay := "2026-11-26"
 	plan := s.dayPlan("de", studyDay)

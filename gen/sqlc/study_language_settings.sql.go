@@ -10,6 +10,26 @@ import (
 	"time"
 )
 
+const getStudyNewWordsPerDay = `-- name: GetStudyNewWordsPerDay :one
+SELECT COALESCE(new_words_per_day, 10)::int AS new_words_per_day
+  FROM study_language_setting
+ WHERE owner_id = $1 AND language = $2::text
+`
+
+type GetStudyNewWordsPerDayParams struct {
+	Owner    string
+	Language string
+}
+
+// The language's New words a day setting; NULL reads as the default 10. No row
+// means the caller uses the default too.
+func (q *Queries) GetStudyNewWordsPerDay(ctx context.Context, arg GetStudyNewWordsPerDayParams) (int, error) {
+	row := q.db.QueryRow(ctx, getStudyNewWordsPerDay, arg.Owner, arg.Language)
+	var new_words_per_day int
+	err := row.Scan(&new_words_per_day)
+	return new_words_per_day, err
+}
+
 const listStudyLanguagePriorities = `-- name: ListStudyLanguagePriorities :many
 SELECT language::text AS language, priority_position::int AS priority_position
   FROM study_language_setting
@@ -122,6 +142,32 @@ func (q *Queries) UpsertStudyLanguageStatus(ctx context.Context, arg UpsertStudy
 		arg.Owner,
 		arg.Language,
 		arg.Status,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const upsertStudyNewWordsPerDay = `-- name: UpsertStudyNewWordsPerDay :exec
+INSERT INTO study_language_setting (owner_id, language, status, new_words_per_day, updated_at)
+VALUES ($1, $2::text, 'acquiring', $3::int, $4)
+ON CONFLICT (owner_id, language)
+DO UPDATE SET new_words_per_day = EXCLUDED.new_words_per_day, updated_at = EXCLUDED.updated_at
+`
+
+type UpsertStudyNewWordsPerDayParams struct {
+	Owner          string
+	Language       string
+	NewWordsPerDay int
+	UpdatedAt      time.Time
+}
+
+// Records the language's New words a day setting. A language with no row gets
+// one with the Acquiring status; an existing row keeps its status and priority.
+func (q *Queries) UpsertStudyNewWordsPerDay(ctx context.Context, arg UpsertStudyNewWordsPerDayParams) error {
+	_, err := q.db.Exec(ctx, upsertStudyNewWordsPerDay,
+		arg.Owner,
+		arg.Language,
+		arg.NewWordsPerDay,
 		arg.UpdatedAt,
 	)
 	return err

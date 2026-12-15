@@ -10,18 +10,16 @@ type studyNextSummary struct {
 	Status          domain.StudyStatus
 	// Due is the incomplete entries of today's plan; zero means they are done.
 	Due int
-	// BatchesLeft is the New-word batches still on offer. Zero with no plan
-	// entries left means the language's only work is a batch taken and not yet
-	// introduced.
-	BatchesLeft int
+	// NewWordsLeft is the active incomplete new words left in today's plan.
+	NewWordsLeft int
 }
 
 // nextSummary summarises the language the focus card opens: the first with work
-// left; ok is false when no language has work left. batchesLeft reads
-// the New-word batches left for that one language, so a caller that already
+// left; ok is false when no language has work left. newWordsLeft reads the new
+// words left in today's plan for that one language, so a caller that already
 // has the figure passes it back and a caller that does not reads only this
 // language's.
-func (p studyPlan) nextSummary(batchesLeft func(language string) (int, error)) (studyNextSummary, bool, error) {
+func (p studyPlan) nextSummary(newWordsLeft func(language string) (int, error)) (studyNextSummary, bool, error) {
 	turn, ok := p.nextLanguage()
 	if !ok {
 		return studyNextSummary{}, false, nil
@@ -32,10 +30,10 @@ func (p studyPlan) nextSummary(batchesLeft func(language string) (int, error)) (
 			summary.Status = l.Status
 		}
 	}
-	left, err := batchesLeft(turn.Language)
+	left, err := newWordsLeft(turn.Language)
 	if err != nil {
 		return studyNextSummary{}, false, err
 	}
-	summary.BatchesLeft = left
+	summary.NewWordsLeft = left
 	return summary, true, nil
 }

@@ -230,12 +230,6 @@ type Querier interface {
 	// Counts only chosen Books, the same rule BrowseMyBooksEvidence lists by.
 	CountMyBooksAll(ctx context.Context, owner string) (int64, error)
 	CountMyBooksScope(ctx context.Context, arg CountMyBooksScopeParams) (int64, error)
-	// The language's current ready Study material that a future New-word batch
-	// could still offer, by item kind: the word has no Study progress, no open
-	// Wrong-word report and no discard. Idioms count only when the language's
-	// idiom switch is on. One aggregate read; it builds no candidate stream and
-	// reads no Read text, so it stays off the Study frequency floor.
-	CountOfferableStudyMaterial(ctx context.Context, arg CountOfferableStudyMaterialParams) ([]CountOfferableStudyMaterialRow, error)
 	// How many anchors the owner's Book has, over its reports.
 	CountPositionAnchors(ctx context.Context, arg CountPositionAnchorsParams) (int64, error)
 	// The reviews still due on one Study day, per language, for the Study tab's due
@@ -287,7 +281,6 @@ type Querier interface {
 	// Records the outcome for a published run, including 0 of 0, with the River job
 	// that published it (zero means none did).
 	DecisionCarryOverRecord(ctx context.Context, arg DecisionCarryOverRecordParams) error
-	DeclineStudyBatchSlot(ctx context.Context, arg DeclineStudyBatchSlotParams) (int, error)
 	DeleteClassicalPreparationFailure(ctx context.Context, arg DeleteClassicalPreparationFailureParams) error
 	// Deletes the owner's confirmed link of the digest to the Book. An automatic
 	// link, a link of another Book and another owner's link match no row.
@@ -578,7 +571,6 @@ type Querier interface {
 	GetSourceMaterialUnitSnapshotByExtractionIdentity(ctx context.Context, arg GetSourceMaterialUnitSnapshotByExtractionIdentityParams) (string, error)
 	GetSourceStructureCheck(ctx context.Context, arg GetSourceStructureCheckParams) (GetSourceStructureCheckRow, error)
 	GetStoredActiveStudyLanguage(ctx context.Context, id string) (pgtype.Text, error)
-	GetStudyBatchLedger(ctx context.Context, arg GetStudyBatchLedgerParams) (GetStudyBatchLedgerRow, error)
 	// The newest change to the Corpus of the study language: a Book of the
 	// language created, or an analysis run of one of its Books completing, or a
 	// confirmed Lemma correction or Occurrence exclusion that changes which
@@ -590,11 +582,17 @@ type Querier interface {
 	GetStudyCorpusChangedAt(ctx context.Context, arg GetStudyCorpusChangedAtParams) (time.Time, error)
 	// The learner's plan for one language and Study day, or no row.
 	GetStudyDayPlan(ctx context.Context, arg GetStudyDayPlanParams) (StudyDayPlan, error)
+	// One learner's plan by its ID, so a presentation can find the entry's
+	// identity before locking the word's progress row.
+	GetStudyDayPlanByID(ctx context.Context, arg GetStudyDayPlanByIDParams) (StudyDayPlan, error)
 	GetStudyDiscard(ctx context.Context, arg GetStudyDiscardParams) (StudyDiscard, error)
 	// The discard that removed the never-graded progress introduced with the
 	// material, so a repeated tap finds it after the progress is gone.
 	GetStudyDiscardOfMaterial(ctx context.Context, arg GetStudyDiscardOfMaterialParams) (StudyDiscard, error)
 	GetStudyMaterial(ctx context.Context, arg GetStudyMaterialParams) (GetStudyMaterialRow, error)
+	// The language's New words a day setting; NULL reads as the default 10. No row
+	// means the caller uses the default too.
+	GetStudyNewWordsPerDay(ctx context.Context, arg GetStudyNewWordsPerDayParams) (int, error)
 	// Where an analyzed token sits in its Book's extracted unit: the locator an
 	// Analysis update carries decisions across runs by.
 	GetStudyOccurrenceLocator(ctx context.Context, arg GetStudyOccurrenceLocatorParams) (GetStudyOccurrenceLocatorRow, error)
@@ -795,6 +793,10 @@ type Querier interface {
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
 	LibraryFileSHA256Referenced(ctx context.Context, sha256 string) (bool, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
+	// The word identities holding an active new-word entry in a language's plan for
+	// one Study day, so a competing Checklist or Pre-screen entrance reserves them
+	// while their entry is active (ADR 0193 §3, §10).
+	ListActiveStudyDayPlanNewWords(ctx context.Context, arg ListActiveStudyDayPlanNewWordsParams) ([]ListActiveStudyDayPlanNewWordsRow, error)
 	// Ambiguous documents (ADR 0143, spec #2873, spec #2908): a pushed Document
 	// digest that two or more of the owner's Books carry in a content revision,
 	// current or superseded, or that statistics report under several titles. The
@@ -1823,6 +1825,11 @@ type Querier interface {
 	PutSourceMaterial(ctx context.Context, arg PutSourceMaterialParams) (string, error)
 	PutSupportedLanguage(ctx context.Context, arg PutSupportedLanguageParams) (SupportedLanguage, error)
 	PutSupportedLanguageOrIgnore(ctx context.Context, language string) error
+	// Rebinds an untouched new-word progress row (state new, no reps) to its
+	// current ready, usable material when its plan entry is first presented. A
+	// legacy row taken in a retired batch is rebound without a second progress row
+	// (ADR 0193 §10).
+	RebindUntouchedStudyProgress(ctx context.Context, arg RebindUntouchedStudyProgressParams) (StudyProgress, error)
 	// A cancelled attempt keeps its state and failure code; every other open or
 	// just-completed attempt fails with the work's code.
 	RecordAnalysisAttemptFailure(ctx context.Context, arg RecordAnalysisAttemptFailureParams) error
@@ -1831,12 +1838,6 @@ type Querier interface {
 	// A cancelled run keeps its state and failure code; every other queued or
 	// running run fails with the work's code.
 	RecordAnalysisRunFailure(ctx context.Context, arg RecordAnalysisRunFailureParams) error
-	// Records that Today has offered this many batches on the Study day. The count
-	// only grows, so showing the same offer again changes nothing.
-	// An offer is not a Study action, so it leaves updated_at, which Undo reads as
-	// the time of the last batch taken or declined, alone (a new row starts at the
-	// epoch).
-	RecordStudyBatchOffer(ctx context.Context, arg RecordStudyBatchOfferParams) error
 	// Study lemma mismatches (issue #2723): the occurrences the provider answered
 	// lemma_mismatch for a word, which material preparation never sends again.
 	// Records one rejected occurrence. Recording it again changes nothing.
@@ -1969,9 +1970,9 @@ type Querier interface {
 	// later call changes nothing.
 	StartStudyDayPlan(ctx context.Context, arg StartStudyDayPlanParams) error
 	// Whether the learner took any Study action in the language after the instant:
-	// a graded review, an Already-known answer, a batch taken or declined, or another
-	// report or discard. Times are the database's own clock. The report or
-	// discard being undone is named so it does not count as its own follower.
+	// a graded review, an Already-known answer, or another report or discard.
+	// Times are the database's own clock. The report or discard being undone is
+	// named so it does not count as its own follower.
 	StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error)
 	// Whether the material the word is reviewed in has been replaced, so a grade of
 	// its card is stale.
@@ -1995,15 +1996,6 @@ type Querier interface {
 	// its current material is replaced, so the word has none and new material is
 	// prepared. The superseded record is kept for the review log.
 	SupersedeStudyMaterial(ctx context.Context, arg SupersedeStudyMaterialParams) (int64, error)
-	// Takes a word again in today's batch: a word introduced on an earlier Study
-	// day and never answered is introduced afresh, new and due now. A word that
-	// was answered, withdrawn or introduced today returns no row.
-	TakeCarriedStudyWord(ctx context.Context, arg TakeCarriedStudyWordParams) (StudyProgress, error)
-	// Records one batch taken on the Study day under the limit on distinct batches
-	// offered. A batch declined earlier is taken in place of the declined one and
-	// consumes no other. No row means none is left. Mirrors
-	// domain.StudyBatchLedger.Take.
-	TakeStudyBatchSlot(ctx context.Context, arg TakeStudyBatchSlotParams) (int, error)
 	// Records the card's word's current ready Study material on a card with none
 	// yet (ADR 0191 §6, §8). A card already holding material, or a word with no
 	// current ready material, changes no row.
@@ -2054,6 +2046,9 @@ type Querier interface {
 	// status; an existing row keeps its status.
 	UpsertStudyLanguagePriority(ctx context.Context, arg UpsertStudyLanguagePriorityParams) error
 	UpsertStudyLanguageStatus(ctx context.Context, arg UpsertStudyLanguageStatusParams) error
+	// Records the language's New words a day setting. A language with no row gets
+	// one with the Acquiring status; an existing row keeps its status and priority.
+	UpsertStudyNewWordsPerDay(ctx context.Context, arg UpsertStudyNewWordsPerDayParams) error
 	// Records the learner's choice for a word. The latest choice wins: a new
 	// choice replaces the stored one and strictly advances updated_at. A repeat of
 	// the same choice updates no row, so it changes neither chosen_at nor

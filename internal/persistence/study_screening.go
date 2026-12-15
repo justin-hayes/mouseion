@@ -326,7 +326,7 @@ func (s *PostgresStore) RecordStudyScreeningPage(ctx context.Context, owner, lan
 		}
 		q := sqlcgen.New(tx)
 		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
-		confirmed, pageSkipped, err := txStore.screeningPageWords(ctx, owner, language, answer.Words)
+		confirmed, pageSkipped, err := txStore.screeningPageWords(ctx, owner, language, answer.Words, answer.AnsweredAt)
 		if err != nil {
 			return err
 		}
@@ -370,8 +370,8 @@ func screeningNormalizedItems(items []domain.StudyItem, language string) []domai
 // shown before a change confirms only the words it still has. It reads only the
 // submitted words. It returns the eligible words in Screening order and the
 // skipped ones in submitted order.
-func (s *PostgresStore) screeningPageWords(ctx context.Context, owner, language string, submitted []domain.StudyItem) (confirmed, skipped []domain.StudyItem, err error) {
-	eligible, err := s.screeningEligibleAmong(ctx, owner, language, submitted)
+func (s *PostgresStore) screeningPageWords(ctx context.Context, owner, language string, submitted []domain.StudyItem, now time.Time) (confirmed, skipped []domain.StudyItem, err error) {
+	eligible, err := s.screeningEligibleAmong(ctx, owner, language, submitted, now)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -509,7 +509,9 @@ func screeningReviewLoad(ctx context.Context, q *sqlcgen.Queries, owner, languag
 // Study progress (#3828); the order is the page's, because a word's Screening
 // order key depends on that word alone. The write calls it inside its
 // transaction, so eligibility is decided and stored against one state.
-func (s *PostgresStore) screeningEligibleAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyScreeningCandidate, error) {
+//
+//nolint:gocognit // one recheck combines candidate facts with live learner state.
+func (s *PostgresStore) screeningEligibleAmong(ctx context.Context, owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyScreeningCandidate, error) {
 	statuses, err := s.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return nil, err
@@ -549,8 +551,15 @@ func (s *PostgresStore) screeningEligibleAmong(ctx context.Context, owner, langu
 	for _, item := range domain.StudyDiscardedIdentities(discards) {
 		discarded[item] = true
 	}
+	reserved, err := s.activePlannedNewWordIdentities(ctx, owner, language, now)
+	if err != nil {
+		return nil, err
+	}
 	eligible := make([]domain.StudyScreeningCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
+		if reserved[domain.WordItem(language, candidate.CanonicalLemma, candidate.UPOS, candidate.LexicalDiscriminator)] {
+			continue
+		}
 		candidate.InStudy = inStudy[candidate.StudyItem]
 		candidate.Held = held[candidate.StudyItem]
 		candidate.Discarded = discarded[candidate.StudyItem]

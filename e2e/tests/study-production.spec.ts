@@ -1,12 +1,10 @@
 import { expect, Page, signIn, test } from '../support/test';
-import { revealInPlace } from '../support/study';
+import { finishToday, revealInPlace } from '../support/study';
 
-// done declines the fixture's New-word batch, so German's Today is Done and
-// offers Keep going.
+// done empties today's plan, so German's Today is Done and offers Keep going.
 async function done(page: Page) {
   await signIn(page);
-  await page.goto('/de/study');
-  await page.getByRole('button', { name: 'Not today' }).click();
+  await finishToday(page);
   await expect(page.getByRole('link', { name: 'Keep going' })).toBeVisible();
 }
 

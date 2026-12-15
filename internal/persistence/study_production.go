@@ -107,9 +107,10 @@ func answerStudyProductionPlanItemTx(ctx context.Context, q *sqlcgen.Queries, ow
 	if record.PlanItemKind != domain.StudyDayPlanProductionReview && record.PlanItemKind != domain.StudyDayPlanFirstProduction {
 		return domain.ErrStudyStale
 	}
-	return answerStudyDayPlanItemTx(ctx, q, owner, before, domain.StudyGradeRecord{
-		PlanID: record.PlanID, PlanItemID: record.PlanItemID, PlanItemKind: record.PlanItemKind,
-		Grade: record.Grade, ReviewedAt: record.ReviewedAt, StudyDay: record.StudyDay,
+	return answerStudyDayPlanItemTx(ctx, q, owner, before, studyPlanAnswer{
+		PlanID: record.PlanID, PlanItemID: record.PlanItemID, Kind: record.PlanItemKind,
+		StudyDay: record.StudyDay, AnsweredAt: record.ReviewedAt,
+		Complete: record.Grade == domain.StudyGradeGotIt,
 	}, day)
 }
 

@@ -22,7 +22,7 @@ test.describe('site header', () => {
     else await expect(navigation.locator('.site-header__submark')).toBeVisible();
 
     const sections = navigation.locator('.site-header__navigation a');
-    await expect(sections).toHaveText(['Reading', 'Study', 'Corpus', 'Catalog']);
+    await expect(sections).toHaveText(['Reading', /^Study(?: \d+)?$/, 'Corpus', 'Catalog']);
     const current = navigation.getByRole('link', { name: 'Reading', exact: true });
     await expect(current).toHaveAttribute('aria-current', 'page');
     const fill = await page.evaluate(() => {
@@ -182,7 +182,7 @@ test.describe('site header', () => {
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
     expect(await navigation.locator('.site-header__wordmark').evaluate(node => getComputedStyle(node).color)).toBe('rgb(232, 236, 234)');
     for (const name of ['Reading', 'Study', 'Corpus', 'Catalog']) {
-      expect(await contrast(navigation.getByRole('link', { name, exact: true })), name).toBeGreaterThanOrEqual(4.5);
+      expect(await contrast(navigation.getByRole('link', { name: name === 'Study' ? /^Study/ : name, exact: name !== 'Study' })), name).toBeGreaterThanOrEqual(4.5);
     }
     await page.goto('/de/corpus');
     expect(await contrast(page.getByLabel('Study language'))).toBeGreaterThanOrEqual(4.5);

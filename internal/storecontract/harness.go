@@ -267,10 +267,6 @@ type StudyStore interface { //nolint:interfacebloat // the Study stream and Stud
 	StudyPrimerSignals(owner, language string, span int) (domain.StudyPrimerSignals, error)
 	GetStudyMaterial(owner, id string) (domain.StudyMaterial, error)
 	CountStudyMaterial(owner, language string) (domain.StudyMaterialCounts, error)
-	// CountOfferableStudyMaterial counts, by kind, the ready material of words
-	// a future batch could still offer: not in study, not held by an open
-	// Wrong-word report and not Discarded. Idioms count only when idioms is true.
-	CountOfferableStudyMaterial(owner, language string, idioms bool) (domain.StudyWaitingCounts, error)
 	// ReserveStudyMaterial starts a word's material as pending. It reports
 	// false when the word already has current material.
 	ReserveStudyMaterial(owner string, identity domain.StudyItem) (string, bool, error)
@@ -289,6 +285,7 @@ type StudyDayPlanStore interface {
 	CountIncompleteStudyDayPlanItemsByLanguage(owner string, now time.Time) (map[string]int, error)
 	StartStudyDayPlan(owner, planID string, now time.Time) error
 	ShowStudyDayPlanItem(owner, planID, itemID string, now time.Time) error
+	PresentStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
 }
 
 // StudyLanguageSettingStore is the Study status surface under test (ADR 0145).
@@ -302,29 +299,18 @@ type StudyLanguageSettingStore interface {
 	// together and changes no status.
 	StudyLanguagePriorities(owner string) (map[string]int, error)
 	SetStudyLanguagePriorities(owner string, positions map[string]int, now time.Time) error
+	// StudyNewWordsPerDay is the language's New words a day setting; a NULL
+	// column and no row read as the default 10, preserving an explicit 0.
+	// SetStudyNewWordsPerDay records one and changes no status or priority.
+	StudyNewWordsPerDay(owner, language string) (domain.StudyNewWordsPerDay, error)
+	SetStudyNewWordsPerDay(owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
 }
 
-// StudyProgressStore is the Study progress, batch and review-log surface under
-// test (ADR 0134): taking and declining a New-word batch and grading a card.
+// StudyProgressStore is the Study progress and review-log surface under test
+// (ADR 0134): grading a card and reading its progress.
 type StudyProgressStore interface { //nolint:interfacebloat // one seam over Study progress, its review log and its Review contexts
-	// ListStudyProgress returns the words in study. StudyBatchLedger reports the
-	// batches taken and declined on a Study day.
+	// ListStudyProgress returns the words in study.
 	ListStudyProgress(owner, language string) ([]domain.StudyProgress, error)
-	StudyBatchLedger(owner, language, studyDay string) (domain.StudyBatchLedger, error)
-	// RecordStudyBatchOffer raises the day's offered count and never lowers it.
-	RecordStudyBatchOffer(owner, language, studyDay string, offered int) error
-	// TakeStudyBatch introduces the words of one batch from their ready
-	// material, due now with the Gloss as learned meaning; a batch that
-	// introduces nothing is domain.ErrNotFound. DeclineStudyBatch introduces no
-	// word. Both are domain.ErrStudyBatchLimit once the day's batches are
-	// answered.
-	TakeStudyBatch(owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error)
-	DeclineStudyBatch(owner, language, studyDay string, batchLimit int) error
-	// IntroduceStudyWord introduces one word from its ready Study material, due
-	// now with the Gloss as learned meaning, without taking a batch slot. A
-	// carried-over word is taken again rather than introduced; one that
-	// introduces nothing is domain.ErrNotFound.
-	IntroduceStudyWord(owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error)
 	// NextStudyCard is the earliest due word with its material, or
 	// domain.ErrNotFound. RecordStudyGrade appends a review-log row and stores
 	// the word's new state; a card graded twice is domain.ErrStudyStale.
@@ -492,6 +478,24 @@ type primerSourceSeeder interface {
 	SeedPrimerSource(t *testing.T, owner, language string, words map[domain.StudyItem]domain.StudyPrimerSignal) string
 }
 
+// studyWordSeeder is the seeding seam a store adapter provides to put a word
+// into Study for scenarios that are not about the plan's new-word selection.
+type studyWordSeeder interface {
+	SeedIntroducedStudyWord(t *testing.T, owner string, identity domain.StudyItem, materialID string, now time.Time) domain.StudyProgress
+}
+
+// seedIntroducedStudyWord puts a word with ready material into Study, new and
+// due now, through the adapter's seeding seam. It is for scenarios whose
+// subject is not new-word selection.
+func seedIntroducedStudyWord(t *testing.T, h Harness, owner string, identity domain.StudyItem, materialID string, now time.Time) domain.StudyProgress {
+	t.Helper()
+	seeder, ok := h.Seeds().(studyWordSeeder)
+	if !ok {
+		t.Fatalf("store adapter %T does not support seeding an introduced Study word", h.Seeds())
+	}
+	return seeder.SeedIntroducedStudyWord(t, owner, identity, materialID, now)
+}
+
 // seedPrimerSource seeds the language's Primer source through the adapter's
 // seeding seam.
 func seedPrimerSource(t *testing.T, h Harness, owner string, words map[domain.StudyItem]domain.StudyPrimerSignal) {
@@ -518,7 +522,6 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, classicalPreparationFailureScenarios()...)
 	scenarios = append(scenarios, studyScenarios()...)
 	scenarios = append(scenarios, studyDayPlanScenarios()...)
-	scenarios = append(scenarios, studyOfferableScenarios()...)
 	scenarios = append(scenarios, studyLanguageSettingScenarios()...)
 	scenarios = append(scenarios, studyCorrectionsScenarios()...)
 	scenarios = append(scenarios, studyReportScenarios()...)

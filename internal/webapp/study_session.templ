@@ -6,8 +6,8 @@ import (
 )
 
 // StudySession is Today's card flow in the focus layout: its own header with
-// the way out and the batch progress, in place of the main navigation, then
-// the card, the card just reported or the batch summary.
+// the way out and the session's progress, in place of the main navigation, then
+// the card or the card just reported.
 templ StudySession(csrf string, view studyPageView) {
 	@studySessionHeader(view)
 	<main id="main-content" class="study-session" tabindex="-1">
@@ -16,9 +16,6 @@ templ StudySession(csrf string, view studyPageView) {
 			<div class="study-session__notices">
 				if studySessionProgress(view) != nil && view.Remaining > 0 {
 					<p id="study-remaining" class="study-status">{ studyRemainingText(view.Remaining) }</p>
-				}
-				if view.TakeRefused {
-					<p id="study-take-refused" class="study-status" role="status">No batch was taken.</p>
 				}
 				if view.FirstMaterial > 0 {
 					<p id="study-preparing" class="study-status">{ studyFirstMaterialText(view.FirstMaterial) }</p>
@@ -37,26 +34,22 @@ templ StudySession(csrf string, view studyPageView) {
 				}
 			</div>
 		}
-		if view.Summary != nil {
-			@StudyBatchSummary(csrf, view)
-		} else if view.Reported != nil {
+		if view.Reported != nil {
 			@StudyReportedCard(csrf, view)
 		} else if view.Production != nil {
 			@StudyProductionCard(csrf, view)
-		} else if studyOfferOnly(view) {
-			@StudyBatchOffer(csrf, view)
 		} else {
 			@StudyCard(csrf, view)
 		}
 		<footer class="study-session__footer">
-			@studyTodayDetails(view)
+			@studyTodayDetails(csrf, view)
 		</footer>
 	</main>
 	@studyShortcutsScript()
 }
 
 func studySessionHasNotices(view studyPageView) bool {
-	return (studySessionProgress(view) != nil && view.Remaining > 0) || view.TakeRefused ||
+	return (studySessionProgress(view) != nil && view.Remaining > 0) ||
 		view.FirstMaterial > 0 || view.Reintroducing > 0 || view.Held > 0 || view.Discarded != nil ||
 		view.ProductionChoiceUndo != nil
 }
@@ -72,9 +65,8 @@ templ studyEndSessionLink() {
 }
 
 // studySessionHeader is the focus layout's header: End session back to Study,
-// the batch's segmented progress when the card is a word of the current batch
-// (one segment per word, as many as the batch holds) with the progress in
-// words, or else the reviews left today.
+// the Primer session's segmented progress when the card belongs to one, or else
+// the cards left today.
 templ studySessionHeader(view studyPageView) {
 	{{ progress := studySessionProgress(view) }}
 	<header class="study-session-header">
@@ -105,22 +97,19 @@ templ studySessionHeader(view studyPageView) {
 	</header>
 }
 
-// studySessionProgress is the segmented progress the header shows: the batch's
-// on a card of it, every segment answered on the summary, none otherwise.
-func studySessionProgress(view studyPageView) *studyBatchProgressView {
+// studySessionProgress is the segmented progress the header shows: the Primer
+// session's on a card of it, none otherwise.
+func studySessionProgress(view studyPageView) *studyProgressView {
 	switch {
-	case view.Summary != nil:
-		total := view.Summary.Words + view.Summary.Idioms
-		return &studyBatchProgressView{Total: total, Answered: total}
 	case view.Reported != nil:
 		return nil
 	case view.PrimerBatch != nil:
 		return view.PrimerBatch
 	}
-	return view.Batch
+	return nil
 }
 
-func studySegmentClass(segment studyBatchSegment) string {
+func studySegmentClass(segment studyProgressSegment) string {
 	switch {
 	case segment.Answered:
 		return "study-progress__segment study-progress__segment--answered"
@@ -142,42 +131,6 @@ templ studyGradeButton(key, label, hint, variant string) {
 			<span class="study-grade__hint">{ hint }</span>
 		}
 	</button>
-}
-
-// StudyBatchSummary is the end of a New-word batch, shown once after the answer
-// that completed it: how many words it added to study and how each was first
-// answered, then the ways on.
-templ StudyBatchSummary(csrf string, view studyPageView) {
-	<section id="study-summary" class="study-summary" aria-labelledby="study-summary-heading">
-		<div class="study-summary__head">
-			<p class="study-summary__eyebrow">Batch done</p>
-			<h2 id="study-summary-heading">{ view.Summary.Heading() }</h2>
-		</div>
-		<dl class="study-summary__counts">
-			@studySummaryCount("again", "Again", view.Summary.Again)
-			@studySummaryCount("got-it", "Got it", view.Summary.GotIt)
-			@studySummaryCount("known", "Already known", view.Summary.AlreadyKnown)
-		</dl>
-		<div class="study-summary__actions">
-			<a id="study-summary-continue" class="study-action study-action--primary" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Continue</a>
-			if view.Offer > 0 {
-				<form method="post" action="/study/batches/take">
-					<input type="hidden" name="csrf_token" value={ csrf }/>
-					<input type="hidden" name="language" value={ view.Language }/>
-					@studyVisitFields(view)
-					<button id="study-summary-take" class="study-action" type="submit">Take another batch</button>
-				</form>
-			}
-			<a id="study-summary-reading" class="study-action" href={ templ.SafeURL(readingPagePath(ctx)) }>Back to reading</a>
-		</div>
-	</section>
-}
-
-templ studySummaryCount(variant, label string, count int) {
-	<div class={ "study-summary__count study-summary__count--" + variant }>
-		<dt>{ label }</dt>
-		<dd>{ fmt.Sprint(count) }</dd>
-	</div>
 }
 
 // studyShortcutsScript enhances the card flow with keyboard shortcuts: Space

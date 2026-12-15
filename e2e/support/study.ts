@@ -18,3 +18,20 @@ export async function revealInPlace(page: Page, reveal: () => Promise<void>, ans
   await expect(answer).toBeFocused();
   expect(await page.evaluate(() => history.length)).toBe(historyLength);
 }
+
+// finishToday empties Today's plan through its card controls, so the ordinary
+// Done details and Keep going are available.
+export async function finishToday(page: Page) {
+  await page.goto('/de/study');
+  for (let i = 0; i < 20; i++) {
+    const show = page.getByRole('button', { name: 'Show answer' });
+    if ((await show.count()) === 0) return;
+    await show.first().click();
+    const discard = page.locator('#study-discard');
+    if ((await discard.count()) > 0) {
+      await discard.click();
+    } else {
+      await page.getByRole('button', { name: 'Got it' }).click();
+    }
+  }
+}

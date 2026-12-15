@@ -185,7 +185,7 @@ func (s *PostgresStore) recordPreScreenedEntrancesTx(ctx context.Context, tx pgx
 	}
 	q := sqlcgen.New(tx)
 	txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
-	eligible, err := txStore.preScreenedEligibleAmong(ctx, owner, language, identities)
+	eligible, err := txStore.preScreenedEligibleAmong(ctx, owner, language, identities, now)
 	if err != nil || len(eligible) == 0 {
 		return nil, err
 	}
@@ -236,7 +236,7 @@ func writePreScreenedEntrance(ctx context.Context, q *sqlcgen.Queries, owner, la
 // transaction. It reads the raw Primer answers, Study progress, resolved
 // Lookups, discards and Read-text occurrences once each, then applies the one
 // domain rule.
-func (s *PostgresStore) preScreenedEligibleAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyPreScreenedWord, error) {
+func (s *PostgresStore) preScreenedEligibleAmong(ctx context.Context, owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedWord, error) {
 	_, asked := preScreenedWanted(identities, language)
 	if len(asked) == 0 {
 		return nil, nil
@@ -265,8 +265,15 @@ func (s *PostgresStore) preScreenedEligibleAmong(ctx context.Context, owner, lan
 	for _, discard := range discards {
 		discarded[normalizedStudyIdentity(discard.StudyItem)] = true
 	}
+	reserved, err := s.activePlannedNewWordIdentities(ctx, owner, language, now)
+	if err != nil {
+		return nil, err
+	}
 	eligible := make([]domain.StudyPreScreenedWord, 0, len(asked))
 	for _, identity := range asked {
+		if reserved[identity] {
+			continue
+		}
 		word := domain.StudyPreScreenedWord{
 			StudyItem:         identity,
 			InStudy:           inStudy[identity],
@@ -281,41 +288,6 @@ func (s *PostgresStore) preScreenedEligibleAmong(ctx context.Context, owner, lan
 		return domain.StudyItemBefore(eligible[i].StudyItem, eligible[j].StudyItem)
 	})
 	return eligible, nil
-}
-
-// studyPreScreenedAmong is the Pre-screened words among the given identities,
-// read on the caller's store (inside its transaction for a batch write): the raw
-// Primer answers, Study progress and resolved Lookups, with
-// domain.StudyPreScreened the rule (ADR 0190 §5). Occurrences are not read: they
-// decide entry, not whether a word is Pre-screened.
-func (s *PostgresStore) studyPreScreenedAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error) {
-	_, asked := preScreenedWanted(identities, language)
-	preScreened := make(map[domain.StudyItem]bool, len(asked))
-	if len(asked) == 0 {
-		return preScreened, nil
-	}
-	answers, err := s.studyPrimerAlreadyKnownAmong(ctx, owner, language, asked)
-	if err != nil {
-		return nil, err
-	}
-	inStudy, err := s.StudyWordsInStudy(ctx, owner, language, asked)
-	if err != nil {
-		return nil, err
-	}
-	lookups, err := s.IdentityLookupCounts(ctx, owner, language, asked)
-	if err != nil {
-		return nil, err
-	}
-	for _, identity := range asked {
-		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
-			AlreadyKnownAnswer: answers[identity],
-			InStudy:            inStudy[identity],
-			HasResolvedLookup:  lookups[identity] > 0,
-		}) {
-			preScreened[identity] = true
-		}
-	}
-	return preScreened, nil
 }
 
 // screeningFirstReviewsLockSalt namespaces the per-owner/language advisory lock

@@ -145,3 +145,45 @@ func (s *Store) SetStudyLanguagePriorities(_ context.Context, owner string, posi
 	maps.Copy(s.studyPriorities[owner], positions)
 	return nil
 }
+
+// StudyNewWordsPerDay returns the language's New words a day setting; a NULL
+// setting and a language with no row both read as the default 10, while an
+// explicit 0 is preserved (ADR 0193 §3, §9).
+func (s *Store) StudyNewWordsPerDay(_ context.Context, owner, language string) (domain.StudyNewWordsPerDay, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if value, ok := s.studyNewWordsPerDay[owner][language]; ok {
+		return value, nil
+	}
+	return domain.DefaultStudyNewWordsPerDay, nil
+}
+
+// SetStudyNewWordsPerDay records the language's New words a day setting. A
+// language with no setting row gets one with the Acquiring status; an existing
+// row keeps its status and priority.
+func (s *Store) SetStudyNewWordsPerDay(_ context.Context, owner, language string, value domain.StudyNewWordsPerDay, _ time.Time) error {
+	if !value.Valid() {
+		return fmt.Errorf("set Study new words per day: invalid value %d", value)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.studyNewWordsPerDay == nil {
+		s.studyNewWordsPerDay = map[string]map[string]domain.StudyNewWordsPerDay{}
+	}
+	if s.studyNewWordsPerDay[owner] == nil {
+		s.studyNewWordsPerDay[owner] = map[string]domain.StudyNewWordsPerDay{}
+	}
+	if s.studyStatuses[owner] == nil {
+		// A row written here carries the Acquiring status, as the Postgres
+		// upsert's insert branch does.
+		if s.studyStatuses == nil {
+			s.studyStatuses = map[string]map[string]domain.StudyStatus{}
+		}
+		s.studyStatuses[owner] = map[string]domain.StudyStatus{}
+	}
+	if _, exists := s.studyStatuses[owner][language]; !exists {
+		s.studyStatuses[owner][language] = domain.StudyStatusAcquiring
+	}
+	s.studyNewWordsPerDay[owner][language] = value
+	return nil
+}

@@ -64,7 +64,7 @@ test.describe('Reading pins the Current reading', () => {
   test('Reading is the first shell destination and the retired Switch address returns to Reading', async ({ page }) => {
     await signIn(page);
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
-    await expect(navigation.locator('.site-header__navigation a')).toHaveText(['Reading', 'Study', 'Corpus', 'Catalog']);
+    await expect(navigation.locator('.site-header__navigation a')).toHaveText(['Reading', /^Study(?: \d+)?$/, 'Corpus', 'Catalog']);
 
     for (const [path, expected] of [
       ['/reading', /\/reading$/],

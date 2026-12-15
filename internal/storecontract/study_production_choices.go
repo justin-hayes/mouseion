@@ -501,9 +501,7 @@ func matureProductionPlanWord(t *testing.T, h Harness, owner, lemma string) doma
 		SentenceOrdinal: occurrences[0].SentenceOrdinal, TokenOrdinal: occurrences[0].TokenOrdinal,
 		Sentence: sentence.Text, TargetWord: lemma, Gloss: "a " + lemma, SentenceTranslation: "The " + lemma + ".",
 	}))
-	introduced, err := h.StudyProgress().IntroduceStudyWord(owner, Language, studyReportDay,
-		domain.StudyBatchItem{StudyItem: identity, MaterialID: materialID})
-	require.NoError(t, err)
+	introduced := seedIntroducedStudyWord(t, h, owner, identity, materialID, studyReportDay)
 	after := domain.StudyMemory{
 		State: domain.StudyStateReview, Due: studyReportDay.Add(30 * 24 * time.Hour),
 		Stability: 30, Difficulty: 5.1, ScheduledDays: 30, Reps: 1, LastReview: studyReportDay,

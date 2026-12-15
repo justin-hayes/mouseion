@@ -16,23 +16,40 @@ import (
 // EnsureStudyDayPlan returns the learner's daily plan for the language and
 // Study day containing now, making it once if none exists (ADR 0193 §2, §3,
 // §11). An existing plan, including an empty one, is returned unchanged.
-func (s *Store) EnsureStudyDayPlan(_ context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error) {
+func (s *Store) EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	studyDay := domain.StudyDay(now)
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for i := range s.studyDayPlans {
-		plan := &s.studyDayPlans[i]
-		if plan.OwnerID == owner && plan.Language == language && plan.StudyDay == studyDay {
-			return cloneStudyDayPlan(*plan), nil
+		if s.studyDayPlans[i].OwnerID == owner && s.studyDayPlans[i].Language == language && s.studyDayPlans[i].StudyDay == studyDay {
+			plan := cloneStudyDayPlan(s.studyDayPlans[i])
+			s.mu.Unlock()
+			return plan, nil
 		}
 	}
-	progress := s.listStudyProgressLocked(owner, language)
-	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
+	s.mu.Unlock()
+
+	progress, err := s.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return domain.StudyDayPlan{}, err
+	}
 	dayStart := domain.StudyDayStart(now)
 	reviews := domain.PlanStudyDayReviews(progress, dayStart)
+	newWords, err := s.planNewWords(ctx, owner, language, progress, now)
+	if err != nil {
+		return domain.StudyDayPlan{}, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.studyDayPlans {
+		if s.studyDayPlans[i].OwnerID == owner && s.studyDayPlans[i].Language == language && s.studyDayPlans[i].StudyDay == studyDay {
+			return cloneStudyDayPlan(s.studyDayPlans[i]), nil
+		}
+	}
+	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
 	production := s.planStudyDayProductionLocked(owner, language, status, progress, dayStart)
-	planned := domain.SpreadStudyDayPlanItems(reviews, nil, production.ProductionReviews, production.FirstProductions)
+	planned := domain.SpreadStudyDayPlanItems(reviews, newWords, production.ProductionReviews, production.FirstProductions)
 	s.planSeq++
 	plan := domain.StudyDayPlan{
 		ID:        fmt.Sprintf("fixture-study-day-plan-%d", s.planSeq),
@@ -46,13 +63,135 @@ func (s *Store) EnsureStudyDayPlan(_ context.Context, owner, language string, no
 		s.planItemSeq++
 		item.ID = fmt.Sprintf("fixture-study-day-plan-item-%d", s.planItemSeq)
 		item.PlanID = plan.ID
-		if item.Item.Language == "" {
-			item.Item.Language = language
-		}
+		item.Item.Language = language
 		plan.Items = append(plan.Items, item)
 	}
 	s.studyDayPlans = append(s.studyDayPlans, plan)
 	return cloneStudyDayPlan(plan), nil
+}
+
+// planNewWords chooses the fixture plan's new-word entries under Acquiring: up
+// to the New words a day setting, in the fixture stream order, from words whose
+// current ready material is usable in Read text. The fixture has no idiom
+// switch, so Idioms are left out.
+//
+//nolint:gocognit // the candidate eligibility checks share one read of fixture state.
+func (s *Store) planNewWords(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyDayPlanItem, error) {
+	s.mu.Lock()
+	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
+	limit := domain.DefaultStudyNewWordsPerDay
+	if values := s.studyNewWordsPerDay[owner]; values != nil {
+		if value, ok := values[language]; ok {
+			limit = value
+		}
+	}
+	s.mu.Unlock()
+	if status != domain.StudyStatusAcquiring || limit <= 0 {
+		return nil, nil
+	}
+	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	positions, err := s.ListStudyMaterialPositions(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	readText, err := s.StudyReadText(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	blocked, err := s.newWordBlockedIdentities(ctx, owner, language, progress, now)
+	if err != nil {
+		return nil, err
+	}
+	identities := make([]domain.StudyItem, 0, len(material))
+	seen := make(map[domain.StudyItem]bool, len(material))
+	for _, item := range material {
+		identity := item.StudyItem
+		identity.Language = language
+		if identity.IsIdiom() || blocked[identity] || item.State != domain.StudyMaterialReady || seen[identity] {
+			continue
+		}
+		if !domain.StudyNewWordMaterialUsable(item, positions[item.ID], readText) {
+			continue
+		}
+		seen[identity] = true
+		identities = append(identities, identity)
+	}
+	if len(identities) == 0 {
+		return nil, nil
+	}
+	table := s.StudyFrequencyTable(language)
+	if table != nil {
+		forms, err := s.ListStudyFrequencyForms(ctx, owner, language, identities)
+		if err != nil {
+			return nil, err
+		}
+		above := identities[:0:0]
+		for _, identity := range identities {
+			if !domain.StudyFrequencyBelowFloor(identity, forms[identity], table) {
+				above = append(above, identity)
+			}
+		}
+		identities = above
+		if len(identities) == 0 {
+			return nil, nil
+		}
+	}
+	eligibleReady := make(map[domain.StudyItem]bool, len(identities))
+	for _, identity := range identities {
+		eligibleReady[identity] = true
+	}
+	stream, err := s.GetStudyStreamAmong(ctx, owner, language, identities)
+	if err != nil {
+		return nil, err
+	}
+	ordered := stream.Ordered(nil)
+	words := ordered[:0:0]
+	for _, candidate := range ordered {
+		if !candidate.IsIdiom() {
+			words = append(words, candidate)
+		}
+	}
+	return domain.PlanStudyDayNewWords(words, eligibleReady, limit), nil
+}
+
+func (s *Store) newWordBlockedIdentities(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) (map[domain.StudyItem]bool, error) {
+	blocked := map[domain.StudyItem]bool{}
+	reports, err := s.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	if err != nil {
+		return nil, err
+	}
+	discards, err := s.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	for _, identity := range append(domain.StudyHeldIdentities(reports), domain.StudyDiscardedIdentities(discards)...) {
+		identity.Language = language
+		blocked[identity] = true
+	}
+	preScreenedWords, err := s.ListStudyPreScreenedWords(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	for _, word := range preScreenedWords {
+		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
+			AlreadyKnownAnswer: true, InStudy: word.InStudy, HasResolvedLookup: word.HasResolvedLookup,
+		}) {
+			identity := word.StudyItem
+			identity.Language = language
+			blocked[identity] = true
+		}
+	}
+	for _, word := range progress {
+		if domain.StudyNewWordProgressExcluded(word, now) {
+			identity := word.StudyItem
+			identity.Language = language
+			blocked[identity] = true
+		}
+	}
+	return blocked, nil
 }
 
 // planStudyDayProductionLocked plans the day's Production entries for the
@@ -437,6 +576,166 @@ func (s *Store) restoreStudyDayPlanItemsForIdentityLocked(owner, language string
 			item.RemovedAt, item.RemovedReason = time.Time{}, ""
 		}
 	}
+}
+
+// PresentStudyDayPlanNewWord serves a planned new-word entry as the session's
+// current card and marks the entry shown and its plan started, in one locked
+// step (ADR 0193 §4, §5, §11). The fixture store's first presentation creates
+// the word's progress or rebinds its untouched legacy row (state new, no reps)
+// to its current usable material; a repeat or reveal uses the bound progress and
+// material without rebinding. domain.ErrNotFound means the entry is not active
+// in today's plan or has no usable material.
+//
+//nolint:gocognit // one locked step validates, resolves or rebinds progress, and marks the plan.
+func (s *Store) PresentStudyDayPlanNewWord(_ context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now = now.UTC()
+	plan := s.findStudyDayPlanByIDLocked(owner, planID)
+	if plan == nil || plan.StudyDay != domain.StudyDay(now) {
+		return domain.StudyCard{}, errNotFound
+	}
+	item := studyDayPlanItemByID(plan, itemID)
+	if item == nil || item.Kind != domain.StudyDayPlanNewWord || !item.Active() {
+		return domain.StudyCard{}, errNotFound
+	}
+	identity := item.Item
+	identity.Language = plan.Language
+	if s.studyHeldLocked(owner, identity) {
+		return domain.StudyCard{}, errNotFound
+	}
+	index := s.progressIndexLocked(owner, identity)
+	var progress *domain.StudyProgress
+	if index >= 0 {
+		progress = &s.studyProgress[index]
+	}
+	var material domain.StudyMaterial
+	switch {
+	case progress == nil:
+		resolved, ok := s.resolveNewWordMaterialLocked(owner, plan.Language, identity)
+		if !ok {
+			return domain.StudyCard{}, errNotFound
+		}
+		material = resolved
+		created := domain.StudyProgress{
+			ID:               s.nextStudyProgressIDLocked(),
+			OwnerID:          owner,
+			StudyItem:        identity,
+			MaterialID:       material.ID,
+			IntroducedAt:     now,
+			LearnedMeaning:   material.Gloss,
+			LearnedCitations: material.Cited.Clone(),
+			Memory:           domain.NewStudyMemory(now),
+			CreatedAt:        now,
+			UpdatedAt:        now,
+		}
+		s.studyProgress = append(s.studyProgress, created)
+		progress = &s.studyProgress[len(s.studyProgress)-1]
+	case domain.StudyUntouchedNewWord(*progress):
+		if progress.Withdrawn || progress.StudyContextReplaced(now) {
+			return domain.StudyCard{}, errNotFound
+		}
+		if !item.ShownAt.IsZero() {
+			bound, ok := s.boundNewWordMaterialLocked(owner, progress.MaterialID)
+			if !ok {
+				return domain.StudyCard{}, errNotFound
+			}
+			material = bound
+		} else {
+			resolved, ok := s.resolveNewWordMaterialLocked(owner, plan.Language, identity)
+			if !ok {
+				return domain.StudyCard{}, errNotFound
+			}
+			material = resolved
+			progress.MaterialID = material.ID
+			progress.IntroducedAt = now
+			progress.LearnedMeaning = material.Gloss
+			progress.LearnedCitations = material.Cited.Clone()
+			progress.Memory = domain.NewStudyMemory(now)
+			progress.UpdatedAt = now
+		}
+	default:
+		if item.ShownAt.IsZero() || progress.Withdrawn || progress.Reintroducing || progress.StudyContextReplaced(now) {
+			return domain.StudyCard{}, errNotFound
+		}
+		bound, ok := s.boundNewWordMaterialLocked(owner, progress.MaterialID)
+		if !ok {
+			return domain.StudyCard{}, errNotFound
+		}
+		material = bound
+	}
+	if plan.StartedAt.IsZero() {
+		plan.StartedAt = now
+	}
+	if item.ShownAt.IsZero() {
+		item.ShownAt = now
+	}
+	return domain.StudyCard{Progress: *progress, Material: cloneStudyMaterial(material)}, nil
+}
+
+// resolveNewWordMaterialLocked finds the word's current ready material usable in
+// the fixture's whole-Book Read text. The caller holds s.mu.
+func (s *Store) resolveNewWordMaterialLocked(owner, language string, identity domain.StudyItem) (domain.StudyMaterial, bool) {
+	for _, item := range s.studyMaterial {
+		if item.OwnerID != owner || item.Language != language || item.StudyItem != identity ||
+			item.State != domain.StudyMaterialReady || s.studySuperseded[item.ID] || item.IsRefresh() {
+			continue
+		}
+		if s.fixtureMaterialInReadTextLocked(owner, language, item) {
+			return cloneStudyMaterial(item), true
+		}
+	}
+	return domain.StudyMaterial{}, false
+}
+
+// fixtureMaterialInReadTextLocked reports whether the material's Book lies in
+// the language's Read text: the fixture's Read text is the whole of every Book
+// it lists, and material for a Book it does not list has no position.
+func (s *Store) fixtureMaterialInReadTextLocked(owner, language string, material domain.StudyMaterial) bool {
+	if material.BookID == "" {
+		return false
+	}
+	for _, book := range s.books {
+		if book.Source.OwnerID == owner && book.Source.Language == language && book.BookID == material.BookID {
+			return true
+		}
+	}
+	return false
+}
+
+// boundNewWordMaterialLocked returns the ready material a progress row is
+// bound to, for its Again repeat or reveal. The caller holds s.mu.
+func (s *Store) boundNewWordMaterialLocked(owner, materialID string) (domain.StudyMaterial, bool) {
+	for _, item := range s.studyMaterial {
+		if item.OwnerID == owner && item.ID == materialID && item.State == domain.StudyMaterialReady {
+			return cloneStudyMaterial(item), true
+		}
+	}
+	return domain.StudyMaterial{}, false
+}
+
+// activePlannedNewWordsLocked is the set of word identities holding an active
+// new-word entry in the language's plan for the Study day containing now
+// (ADR 0193 §3, §10). The caller holds s.mu.
+func (s *Store) activePlannedNewWordsLocked(owner, language string, now time.Time) map[domain.StudyItem]bool {
+	language = canonicalization.NormalizeLanguage(language)
+	studyDay := domain.StudyDay(now)
+	reserved := map[domain.StudyItem]bool{}
+	for i := range s.studyDayPlans {
+		plan := &s.studyDayPlans[i]
+		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
+			continue
+		}
+		for _, item := range plan.Items {
+			if item.Kind != domain.StudyDayPlanNewWord || !item.Active() {
+				continue
+			}
+			identity := item.Item
+			identity.Language = language
+			reserved[identity] = true
+		}
+	}
+	return reserved
 }
 
 // cloneStudyDayPlan returns a deep copy of the plan and its items.

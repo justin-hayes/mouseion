@@ -19,42 +19,36 @@ func (s *studyHarness) answer(path string, card domain.StudyProgress, form url.V
 	form.Set("language", "de")
 	form.Set("progress", card.ID)
 	form.Set("reps", strconv.FormatInt(card.Memory.Reps, 10))
+	s.withPlanFields(form, card)
 	response := s.post(path, form)
 	require.Equal(s.t, http.StatusSeeOther, response.Code)
 	return response.Header().Get("Location")
 }
 
-func TestStudySessionShowsTheBatchProgressAndItsSummaryOnce(t *testing.T) {
+func TestStudySessionServesPlannedNewWordsWithoutBatchProgressOrSummary(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	s.prepared() // a batch of two words
+	s.prepared()
 	s.take()
 
 	page := s.page()
 	assert.NotContains(t, page, `aria-label="Primary navigation"`, "the card flow is the focus layout")
-	assert.Contains(t, page, `aria-valuemax="2" aria-valuenow="0" aria-valuetext="Word 1 of 2"`, "one segment per word of the real batch")
+	assert.NotContains(t, page, `role="progressbar"`, "the batch progress is retired")
+	assert.Contains(t, page, "New word")
+	assert.Contains(t, page, `name="plan_item"`)
 
 	first := s.currentCard()
-	assert.Equal(t, "/de/study", s.answer("/study/grades", first, url.Values{"grade": {"again"}}), "the batch is not done yet")
-	assert.Contains(t, s.page(), `aria-valuemax="2" aria-valuenow="1" aria-valuetext="Word 2 of 2"`)
+	assert.Equal(t, "/de/study", s.answer("/study/grades", first, url.Values{"grade": {"again"}}), "the card flow stays on Today")
+	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	assert.False(t, plan.Finished(), "Again leaves the entry active")
 
 	second := s.currentCard()
 	require.NotEqual(t, first.ID, second.ID, "the unanswered word comes before the repeat")
-	done := s.answer("/study/already-known", second, url.Values{})
-	assert.Equal(t, "/de/study?batch=done", done, "the answer that completes the batch leads to its summary")
-
-	summary := getAs(t, s.h, done, s.cookies).Body.String()
-	assert.Contains(t, summary, `id="study-summary"`)
-	assert.Contains(t, summary, "2 words added to your study")
-	assert.Contains(t, summary, `<dt>Again</dt><dd>1</dd>`, "the first answer counts, not the repeat")
-	assert.Contains(t, summary, `<dt>Got it</dt><dd>0</dd>`)
-	assert.Contains(t, summary, `<dt>Already known</dt><dd>1</dd>`)
-	assert.NotContains(t, summary, "comes back later today", "the repeat is served, not announced")
-
-	assert.NotContains(t, s.page(), `id="study-summary"`, "the summary is shown once, after the answer")
+	assert.Equal(t, "/de/study", s.answer("/study/already-known", second, url.Values{}))
+	assert.Contains(t, s.page(), "Show answer", "the pending repeat is served")
+	assert.NotContains(t, s.page(), `id="study-summary"`, "the batch summary is retired")
 	repeat := s.currentCard()
 	require.Equal(t, first.ID, repeat.ID, "Continue serves the pending repeat")
-	assert.Contains(t, s.page(), "Show answer")
 	assert.Equal(t, "/de/study", s.answer("/study/grades", repeat, url.Values{"grade": {"got-it"}}))
 	assert.Len(t, s.reviewLog(first.ID), 2, "the repeat is graded")
 	stale := s.answer("/study/already-known", second, url.Values{})

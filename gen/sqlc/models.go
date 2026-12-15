@@ -1029,6 +1029,7 @@ type StudyLanguageSetting struct {
 	Status           string
 	UpdatedAt        time.Time
 	PriorityPosition pgtype.Int4
+	NewWordsPerDay   pgtype.Int4
 }
 
 type StudyLemmaMismatch struct {

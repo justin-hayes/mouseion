@@ -57,6 +57,7 @@ func (s *studyHarness) prepareStudyBooks() {
 	s.t.Helper()
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
 	s.prepare("de")
+	s.clearTodayPlan()
 }
 
 // A card shows its met line ("Met N× in your reading · last …") and its forms

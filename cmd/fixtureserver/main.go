@@ -105,6 +105,7 @@ func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore)
 	seedAncientGreekNounIfRequested(store)
 	seedAncientGreekAdjectiveIfRequested(store)
 	seedAncientGreekVerbIfRequested(store)
+	seedReportStudyWordsIfRequested(store)
 	seedWaitingStudyMaterialIfRequested(store)
 	seedPrimingIfRequested(store)
 	seedScreeningIfRequested(store)
@@ -113,6 +114,20 @@ func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore)
 	removeAllBooksIfRequested(store)
 	seedReadingSixBooksIfRequested(store)
 	seedUnavailableBookIfRequested(store)
+	// New words join today's plan, and the Study tab's due chip makes a missing
+	// plan on the first page after sign-in. Prepare the seeded candidates now so
+	// that first plan holds the words a spec expects Today to serve.
+	// The Checklist and due-chip scenarios test their own word sets and counts
+	// without planned new words, so they keep their plans empty.
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_CHECKLIST") != "1" &&
+		os.Getenv("MOUSEION_FIXTURE_STUDY_DUE") == "" && os.Getenv("MOUSEION_FIXTURE_STUDY_DUE_IT") == "" {
+		fixtureStudy := fixtures.Study{Store: store}
+		for _, language := range []string{"de", "it", "grc"} {
+			if err := fixtureStudy.EnqueueStudyPreparation(context.Background(), fixtures.OwnerID, language); err != nil {
+				log.Fatalf("prepare fixture Study material for %s: %v", language, err)
+			}
+		}
+	}
 }
 
 // newFixtureWebapp builds the fixture web app on the seeded stores.
@@ -521,6 +536,7 @@ func seedStudyCandidate(store *fixtures.Store, language, lemma string, rank int)
 // seedStudyCandidateAs is seedStudyCandidate for a word of the given part of
 // speech.
 func seedStudyCandidateAs(store *fixtures.Store, language, lemma string, upos domain.UPOS, rank int) {
+	store.SeedStudyLanguageBook(fixtures.OwnerID, language)
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{
 		Language: language, CanonicalLemma: lemma, UPOS: upos,
 		Occurrences: int64(10 - rank),
@@ -564,13 +580,31 @@ func seedAncientGreekVerbIfRequested(store *fixtures.Store) {
 	}
 }
 
+// seedReportStudyWordsIfRequested gives the Study reports spec extra planned
+// new words when it asks for them (MOUSEION_FIXTURE_STUDY_REPORTS), so its
+// tests can each report a word without using up another's card.
+func seedReportStudyWordsIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_REPORTS") != "1" {
+		return
+	}
+	for i, lemma := range []string{"katze", "lamm", "maus"} {
+		surface := strings.ToUpper(lemma[:1]) + lemma[1:]
+		store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+			OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
+			SourceDocumentID: "fixture-unit", StartOffset: int64(60 + 10*i), EndOffset: int64(60 + 10*i + len(lemma)),
+			SentenceOrdinal: int64(4 + i), TokenOrdinal: 1, Surface: surface, RawLemma: lemma,
+			CanonicalLemma: lemma, UPOS: "NOUN", SentenceText: "Hier steht " + surface + " im Satz.",
+		})
+	}
+}
+
 // seedWaitingStudyMaterialIfRequested gives German more ready new words than
 // today's batches take when the Study overview spec asks for them
 // (MOUSEION_FIXTURE_STUDY_WAITING), so every other spec keeps its usual Study
 // state.
 func seedWaitingStudyMaterialIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_WAITING") == "1" {
-		if err := store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 4*domain.StudyBatchSize); err != nil {
+		if err := store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 40); err != nil {
 			log.Fatalf("seed ready Study material: %v", err)
 		}
 	}

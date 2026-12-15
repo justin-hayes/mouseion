@@ -66,17 +66,6 @@ type studyDayPlanEnsurer interface {
 	EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error)
 }
 
-// studyBatchStore is the New-word batch's seam (study.go): the day's ledger and
-// offer, taking or declining it, the material and stream the offer is chosen
-// from, the holds and frequency floor it passes over, and the learner's
-// progress. The offer reads are narrower seams of their own, because Keep going
-// asks them without the writes.
-type studyBatchStore interface {
-	studyBatchOfferStore
-	studyBatchWriteStore
-	studyProgressStore
-}
-
 // studySessionBatchStore is the aggregate the Today handler group holds: the
 // card's seam, the New-word batch's, the Primer surface's, and the report
 // reconciliation the page runs before it loads. Today reads one store value
@@ -84,7 +73,8 @@ type studyBatchStore interface {
 // one value to every family.
 type studySessionBatchStore interface {
 	studySessionStore
-	studyBatchStore
+	studyNewWordCountsStore
+	studyNewWordsPerDayStore
 	primerStore
 	StudyReportStore
 	studyProductionChoiceStore
@@ -122,32 +112,17 @@ type studyCurrentMaterialStore interface {
 	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
 }
 
-// studyBatchWriteStore is the batch questions Today writes: the offered count,
-// and taking or declining the day's batch.
-type studyBatchWriteStore interface {
-	RecordStudyBatchOffer(ctx context.Context, owner, language, studyDay string, offered int) error
-	TakeStudyBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error)
-	DeclineStudyBatch(ctx context.Context, owner, language, studyDay string, batchLimit int) error
+// studyNewWordsPerDayStore reads and records a language's New words a day
+// setting (ADR 0193 §3, §9).
+type studyNewWordsPerDayStore interface {
+	StudyNewWordsPerDay(ctx context.Context, owner, language string) (domain.StudyNewWordsPerDay, error)
+	SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
 }
 
-// studyBatchOfferStore is what choosing the day's New-word batch reads: the
-// day's ledger and the candidate reads the batch is chosen from. Keep going
-// and the Study plan ask it without the batch writes.
-type studyBatchOfferStore interface {
-	StudyBatchLedger(ctx context.Context, owner, language, studyDay string) (domain.StudyBatchLedger, error)
-	studyBatchNextStore
-}
-
-// studyBatchNextStore is the batch's candidate reads: the language's ready
-// material, the Read text that keeps it live, the items a batch passes over, the
-// frequency floor, and the stream that orders the words.
-type studyBatchNextStore interface {
-	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
-	studyLiveMaterialStore
-	studyHoldsStore
-	studyPreScreenedStore
-	studyFrequencyStore
-	GetStudyStreamAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
+// studyDayPlanPresenter serves a planned new-word entry as Today's card and
+// marks it shown, for a handler built with the store alone.
+type studyDayPlanPresenter interface {
+	PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
 }
 
 // studyPreScreenedStore reads the language's Pre-screened words, which a
@@ -155,13 +130,6 @@ type studyBatchNextStore interface {
 // §5).
 type studyPreScreenedStore interface {
 	ListStudyPreScreenedWords(ctx context.Context, owner, language string) ([]domain.StudyPreScreenedWord, error)
-}
-
-// studyLiveMaterialStore keeps ready material to the text the learner has
-// reached: every Book's Read text and each material's place in its Book.
-type studyLiveMaterialStore interface {
-	StudyReadText(ctx context.Context, owner, language string) ([]domain.StudyBookReadText, error)
-	ListStudyMaterialPositions(ctx context.Context, owner, language string) (map[string]domain.StudyMaterialPosition, error)
 }
 
 // studyNewWordCountsStore is the new-word count's reads: the current material,
@@ -181,26 +149,6 @@ type studyCardStore interface {
 	studySentencesStore
 	studyProductionChoiceReadStore
 	studyFrequencyStore
-}
-
-// studyBatchTakeStore is what taking the day's batch takes: the learner's
-// progress above the floor, the status the rules read, the offer, and the write.
-type studyBatchTakeStore interface {
-	studyProgressStore
-	studyFrequencyStore
-	studyStatusReadStore
-	studyBatchOfferStore
-	TakeStudyBatch(ctx context.Context, owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error)
-}
-
-// studyBatchDeclineStore is what declining the day's batch takes: the same reads
-// as taking it, and the decline write.
-type studyBatchDeclineStore interface {
-	studyProgressStore
-	studyFrequencyStore
-	studyStatusReadStore
-	studyBatchOfferStore
-	DeclineStudyBatch(ctx context.Context, owner, language, studyDay string, batchLimit int) error
 }
 
 // studyCardGradeStore is what grading a card takes: the learner's progress
@@ -245,7 +193,7 @@ type studyPageView struct {
 	// place in the session. PrimerSession is the ID of the session the card
 	// belongs to, which every form then carries (ADR 0190 §3).
 	PrimerCard      *studyPrimerCardView
-	PrimerBatch     *studyBatchProgressView
+	PrimerBatch     *studyProgressView
 	PrimerSessionID string
 	// PrimerSessionSpan is the session's span in word tokens and
 	// PrimerSessionTotal its cards after discards, zero when none was ready.
@@ -258,22 +206,12 @@ type studyPageView struct {
 	// going card for a Mature word (ADR 0166). At most one of Card, Production
 	// and Reported is set.
 	Production *studyProductionCardView
-	// Offer is how many words the day's New-word batch holds; zero means no
-	// batch is on offer. ShortBatch is true when the batch holds fewer words
-	// than a full batch because more are still being prepared.
-	Offer      int
-	ShortBatch bool
-	// OfferIdioms is how many of the Offer are Idioms.
-	OfferIdioms int
-	// OfferNumber is the ordinal of the batch on offer among the day's
-	// batches. Declining presents it back, so a stale tap on a batch that is no
-	// longer the one offered is ignored.
-	OfferNumber int
+	// NewWordsPerDay is the language's New words a day setting (ADR 0193 §3,
+	// §9), shown by the settings form on Today.
+	NewWordsPerDay domain.StudyNewWordsPerDay
 	// Status is the language's Study status (ADR 0145). Under Maintaining or
-	// Paused Today offers no New-word batch and says so; TakeRefused is true on
-	// the page a refused take returns to.
-	Status      domain.StudyStatus
-	TakeRefused bool
+	// Paused Today's plan holds no new words.
+	Status domain.StudyStatus
 	// Remaining is how many of Today's due reviews are still unanswered, the
 	// same-day repeats included. Finished is true once none is left, and stays
 	// true until the next Study day.
@@ -307,19 +245,6 @@ type studyPageView struct {
 	// could not be prepared. They stay out of Today, and return when the
 	// evidence changes.
 	WaitingForSentence []string
-	// OfferDeclined is true when the New-word batch on offer is one the
-	// learner already declined. It stays takeable, but Today offers no further
-	// decline.
-	OfferDeclined bool
-	// TodayDone is domain.TodayDone: the finish line is reached and no offered
-	// batch awaits an answer. Today's finished view reads it to offer Keep going.
-	TodayDone bool
-	// Batch is where the card shown stands in the current New-word batch, nil
-	// when the card is not a word of it.
-	Batch *studyBatchProgressView
-	// Summary is the end of the batch an answer has just completed, shown once
-	// in place of the next card.
-	Summary *studyBatchSummaryView
 	// KeepGoing is true on the Keep going page and on the forms it renders, so
 	// every action returns there instead of Today. It is never part of a run.
 	KeepGoing bool
@@ -637,36 +562,30 @@ func (h *Handler) studyHeldCount(ctx context.Context, store studyOpenReportsStor
 	return len(held), nil
 }
 
-// studyIdiomsOf counts the Idioms among a batch.
-func studyIdiomsOf(batch []domain.StudyBatchItem) int {
-	idioms := 0
-	for _, item := range batch {
-		if item.IsIdiom() {
-			idioms++
-		}
-	}
-	return idioms
-}
-
 // loadStudyCounts reads the learner's Study progress, the material counts the
 // page shows, Idioms included, and the language's Study status.
-func (h *Handler) loadStudyCounts(r *http.Request, store studySessionBatchStore, owner string, view *studyPageView) ([]domain.StudyProgress, domain.StudyMaterialCounts, error) {
+func (h *Handler) loadStudyCounts(r *http.Request, store studySessionBatchStore, owner string, view *studyPageView) ([]domain.StudyProgress, error) {
 	ctx := r.Context()
 	progress, err := store.ListStudyProgress(ctx, owner, view.Language)
 	if err != nil {
-		return nil, domain.StudyMaterialCounts{}, err
+		return nil, err
 	}
 	view.IdiomsInStudy = studyHoldsIdioms(progress)
 	counts, idiomCounts, err := h.newWordMaterialCounts(r, store, owner, view.Language, progress)
 	if err != nil {
-		return nil, counts, err
+		return nil, err
 	}
 	view.IdiomCounts = idiomCounts
 	view.Counts = counts
 	if err := h.loadStudyStatus(r, store, owner, view); err != nil {
-		return nil, counts, err
+		return nil, err
 	}
-	return progress, counts, nil
+	setting, err := store.StudyNewWordsPerDay(ctx, owner, view.Language)
+	if err != nil {
+		return nil, err
+	}
+	view.NewWordsPerDay = setting
+	return progress, nil
 }
 
 // ensureStudyDayPlan makes or reads the language's daily plan for the Study
@@ -691,7 +610,7 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err != nil {
 		return err
 	}
-	progress, counts, err := h.loadStudyCounts(r, store, owner, view)
+	progress, err := h.loadStudyCounts(r, store, owner, view)
 	if err != nil {
 		return err
 	}
@@ -711,10 +630,10 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err := h.markStudyDayPlanStarted(ctx, store, owner, plan, now); err != nil {
 		return err
 	}
-	return h.loadStudyTodayBody(r, store, owner, &plan, progress, counts, now, view)
+	return h.loadStudyTodayBody(r, store, owner, &plan, progress, now, view)
 }
 
-func (h *Handler) loadStudyTodayBody(r *http.Request, store studySessionBatchStore, owner string, plan *domain.StudyDayPlan, progress []domain.StudyProgress, counts domain.StudyMaterialCounts, now time.Time, view *studyPageView) error {
+func (h *Handler) loadStudyTodayBody(r *http.Request, store studySessionBatchStore, owner string, plan *domain.StudyDayPlan, progress []domain.StudyProgress, now time.Time, view *studyPageView) error {
 	ctx := r.Context()
 	held, err := h.studyHeldCount(ctx, store, owner, view.Language)
 	if err != nil {
@@ -725,24 +644,15 @@ func (h *Handler) loadStudyTodayBody(r *http.Request, store studySessionBatchSto
 		return err
 	}
 	if view.Reported != nil {
-		// The reported card is shown with Undo; it is not a new card or offer.
+		// The reported card is shown with Undo; it is not a new card.
 		return nil
-	}
-	if err := h.loadStudyBatchSummary(r, store, owner, progress, now, view); err != nil {
-		return err
 	}
 	served, err := h.loadStudyPlanCards(r, store, owner, plan, progress, now, view)
 	if err != nil || served {
 		return err
 	}
 	view.Remaining, view.Finished = plan.Remaining(), plan.Finished()
-	if err := h.markStudyDayPlanStarted(ctx, store, owner, *plan, now); err != nil {
-		return err
-	}
-	if !plan.Finished() {
-		return nil
-	}
-	return h.loadStudyTransitionalBatch(r, store, owner, *plan, progress, counts, now, view)
+	return h.markStudyDayPlanStarted(ctx, store, owner, *plan, now)
 }
 
 func (h *Handler) loadStudyPlanCards(r *http.Request, store studySessionBatchStore, owner string, plan *domain.StudyDayPlan, progress []domain.StudyProgress, now time.Time, view *studyPageView) (bool, error) {
@@ -766,20 +676,6 @@ func (h *Handler) loadStudyPlanCards(r *http.Request, store studySessionBatchSto
 
 func isProductionPlanItem(kind domain.StudyDayPlanItemKind) bool {
 	return kind == domain.StudyDayPlanProductionReview || kind == domain.StudyDayPlanFirstProduction
-}
-
-func (h *Handler) loadStudyTransitionalBatch(r *http.Request, store studySessionBatchStore, owner string, plan domain.StudyDayPlan, progress []domain.StudyProgress, counts domain.StudyMaterialCounts, now time.Time, view *studyPageView) error {
-	ctx := r.Context()
-	// Once the plan holds no active entry, the transitional batch cards still
-	// serve the batch's own introductions and repeats, never an off-plan review.
-	card, err := store.NextStudyCardAmong(ctx, owner, view.Language, studyBatchCardProgress(progress), now)
-	switch {
-	case err == nil:
-		return h.loadStudyCard(r, store, owner, card, progress, now, view)
-	case !errors.Is(err, domain.ErrNotFound):
-		return err
-	}
-	return h.loadStudyNewWordOffer(r, store, owner, view, progress, counts, plan, now)
 }
 
 // loadStudyPlanProductionCard loads the Production card for a daily plan
@@ -892,10 +788,33 @@ func (h *Handler) markStudyDayPlanStarted(ctx context.Context, store studyDayPla
 	return store.StartStudyDayPlan(ctx, owner, plan.ID, now)
 }
 
-// loadStudyPlanCard loads the plan entry's card and marks the plan started and
-// the entry shown, idempotently, once the card is presented.
+// loadStudyPlanCard loads the served plan entry's card and marks the plan
+// started and the entry shown, idempotently, once the card is presented. A new
+// word is presented through the store or service so its progress row and
+// material are bound in the same transaction as its marks; a review is loaded
+// from the plan member's progress.
 func (h *Handler) loadStudyPlanCard(r *http.Request, store studySessionBatchStore, owner string, plan domain.StudyDayPlan, item domain.StudyDayPlanItem, progress []domain.StudyProgress, now time.Time, view *studyPageView) error {
 	ctx := r.Context()
+	if item.Kind == domain.StudyDayPlanNewWord {
+		card, err := h.presentStudyDayPlanNewWord(ctx, owner, plan, item, now)
+		if errors.Is(err, domain.ErrNotFound) {
+			// Stale material fails closed: no off-plan substitute and no false
+			// Done (ADR 0193 §6; #4106 adds the swap).
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := h.loadStudyCard(r, store, owner, card, now, view); err != nil {
+			return err
+		}
+		view.Card.PlanItemID = item.ID
+		view.Card.PlanKind = string(item.Kind)
+		return nil
+	}
+	if item.Kind != domain.StudyDayPlanReview {
+		return nil
+	}
 	selected, ok := studyProgressForPlanItem(progress, item)
 	if !ok {
 		return nil
@@ -907,7 +826,7 @@ func (h *Handler) loadStudyPlanCard(r *http.Request, store studySessionBatchStor
 	if err != nil {
 		return err
 	}
-	if err := h.loadStudyCard(r, store, owner, card, progress, now, view); err != nil {
+	if err := h.loadStudyCard(r, store, owner, card, now, view); err != nil {
 		return err
 	}
 	if err := h.markStudyDayPlanServed(ctx, store, owner, plan, item, now); err != nil {
@@ -916,6 +835,18 @@ func (h *Handler) loadStudyPlanCard(r *http.Request, store studySessionBatchStor
 	view.Card.PlanItemID = item.ID
 	view.Card.PlanKind = string(item.Kind)
 	return nil
+}
+
+// presentStudyDayPlanNewWord serves a planned new-word entry through the Study
+// service when there is one, else through the store.
+func (h *Handler) presentStudyDayPlanNewWord(ctx context.Context, owner string, plan domain.StudyDayPlan, item domain.StudyDayPlanItem, now time.Time) (domain.StudyCard, error) {
+	if h.services.Study != nil {
+		return h.services.Study.PresentStudyDayPlanNewWord(ctx, owner, plan.ID, item.ID, now)
+	}
+	if store, ok := h.services.Store.Study.(studyDayPlanPresenter); ok && store != nil {
+		return store.PresentStudyDayPlanNewWord(ctx, owner, plan.ID, item.ID, now)
+	}
+	return domain.StudyCard{}, domain.ErrNotFound
 }
 
 // studyProgressForPlanItem finds the progress matching a plan entry's item
@@ -947,46 +878,11 @@ func (h *Handler) markStudyDayPlanServed(ctx context.Context, store studyDayPlan
 	return nil
 }
 
-// studyBatchCardProgress keeps only the batch's own introductions and repeats
-// for the transitional card path once the plan has no active reviews.
-func studyBatchCardProgress(progress []domain.StudyProgress) []domain.StudyProgress {
-	cards := make([]domain.StudyProgress, 0, len(progress))
-	for _, word := range progress {
-		if word.Memory.State == domain.StudyStateNew || word.Memory.State == domain.StudyStateLearning {
-			cards = append(cards, word)
-		}
-	}
-	return cards
-}
-
-// loadStudyNewWordOffer fills Today's New-word batch offer and the day's Done
-// state once the reviews hold nothing more.
-func (h *Handler) loadStudyNewWordOffer(r *http.Request, store studyBatchStore, owner string, view *studyPageView, progress []domain.StudyProgress, counts domain.StudyMaterialCounts, plan domain.StudyDayPlan, now time.Time) error {
-	ctx := r.Context()
-	offer, err := h.studyBatchOffer(r, store, owner, view.Language, view.Status, progress, now, plan)
-	if err != nil {
-		return err
-	}
-	view.Offer, view.OfferIdioms = len(offer.Batch), studyIdiomsOf(offer.Batch)
-	if view.Offer > 0 {
-		view.ShortBatch = domain.StudyBatchIsShort(offer.Batch, counts.Preparing)
-		view.OfferNumber = offer.Ledger.OfferNumber()
-		// The ledger counts a batch as offered the first time Today shows it.
-		if err := store.RecordStudyBatchOffer(ctx, owner, view.Language, domain.StudyDay(now), view.OfferNumber); err != nil {
-			return err
-		}
-	}
-	view.OfferDeclined = view.Offer > 0 && offer.Ledger.Declined > 0
-	view.TodayDone = domain.TodayDone(domain.StudyToday{Remaining: plan.Remaining(), Finished: plan.Finished()}, offer.Ledger, view.Offer > 0)
-	return nil
-}
-
 // loadStudyCard shows the card that is due, with where it stands in the
 // current batch.
-func (h *Handler) loadStudyCard(r *http.Request, store studyCardStore, owner string, card domain.StudyCard, progress []domain.StudyProgress, now time.Time, view *studyPageView) error {
+func (h *Handler) loadStudyCard(r *http.Request, store studyCardStore, owner string, card domain.StudyCard, _ time.Time, view *studyPageView) error {
 	ctx := r.Context()
 	view.Card = newStudyCardView(view.Language, card, r.URL.Query().Get("answer") == "1")
-	view.Batch = studyBatchProgressOf(progress, card.Progress.ID, now)
 	view.Card.NoReport = card.Progress.IsIdiom() && (h.services.Study == nil || !h.services.Study.IdiomsActive(view.Language))
 	if err := h.loadStudyProductionChoice(r, store, owner, view.Language, card.Progress, view.Card); err != nil {
 		return err
@@ -1270,16 +1166,11 @@ func matchedSurfaces(tokens []analyzer.Token, ordinals []int) []string {
 	return forms
 }
 
-// studyTakeRefused is the query value a refused take-batch POST returns with,
-// so Today can say why no batch was taken.
-const studyTakeRefused = "refused"
-
 // loadStudyStatus reads the language's Study status into the view, with whether
 // the page follows a refused take.
 func (h *Handler) loadStudyStatus(r *http.Request, store studyStatusReadStore, owner string, view *studyPageView) error {
 	status, err := h.studyStatus(r.Context(), store, owner, view.Language)
 	view.Status = status
-	view.TakeRefused = r.URL.Query().Get("take") == studyTakeRefused
 	return err
 }
 
@@ -1293,150 +1184,6 @@ func (h *Handler) studyStatus(ctx context.Context, store studyStatusReadStore, o
 		return domain.StudyStatusAcquiring, err
 	}
 	return domain.StudyStatusOf(statuses, language), nil
-}
-
-// studyBatchOffer is what Today offers now: the batch, and the day's ledger
-// and batch limit it was decided under. The batch is empty when none is on
-// offer: the due reviews are not all answered, words taken earlier are not yet
-// introduced, the day's batch cap or new-word allowance is reached, the backlog
-// brake is on, or no word is ready. Declining does not empty it: Today stops
-// offering, but the batch stays takeable. Open tells the first four apart from
-// the last.
-type studyBatchOffer struct {
-	// Open is true when a batch may be offered, whether or not a word is ready.
-	Open   bool
-	Batch  []domain.StudyBatchItem
-	Ledger domain.StudyBatchLedger
-	Limit  int
-}
-
-func (h *Handler) studyBatchOffer(r *http.Request, store studyBatchOfferStore, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, now time.Time, plan domain.StudyDayPlan) (studyBatchOffer, error) {
-	ledger, err := store.StudyBatchLedger(r.Context(), owner, language, domain.StudyDay(now))
-	if err != nil {
-		return studyBatchOffer{}, err
-	}
-	forecast := domain.StudyForecast(progress, now)
-	offer := studyBatchOffer{Ledger: ledger, Limit: domain.StudyBatchesAllowed(status, forecast)}
-	// New words come only after the day's plan holds no active review, and the
-	// words already taken lead them. A full batch must also fit within the
-	// day's new-word allowance, which Keep going's new words count against too
-	// (ADR 0164 decision 3).
-	allowance := domain.StudyNewWordAllowance(status, forecast)
-	batchesLeft := domain.StudyNewWordBatchesLeft(domain.StudyNewWordCount(progress, now), allowance)
-	if !plan.Finished() || len(domain.StudyUnintroduced(progress, now)) > 0 || !domain.StudyBatchOfferable(ledger, status, forecast) || batchesLeft == 0 {
-		return offer, nil
-	}
-	offer.Open = true
-	offer.Batch, err = h.nextStudyBatch(r, store, owner, language, progress, now)
-	return offer, err
-}
-
-// liveStudyMaterial drops current ready material whose introducing sentence now
-// lies outside Read text. Material prepared while its Book was To Read can be in
-// text the learner has not reached since: it must not be offered, and planning
-// is asked to replace it from Read text (spec #3261, #3349). It is one set-based
-// read, never one per word.
-func (h *Handler) liveStudyMaterial(ctx context.Context, store studyLiveMaterialStore, owner, language string, material []domain.StudyMaterial) ([]domain.StudyMaterial, error) {
-	if len(material) == 0 {
-		return material, nil
-	}
-	read, err := store.StudyReadText(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	if !materialBookRestrictsReadText(read, material) {
-		// No Book holding material leaves text outside Read text, so no
-		// material can be outside it. A Book with no material may still be
-		// restricted; it needs no position read.
-		return material, nil
-	}
-	positions, err := store.ListStudyMaterialPositions(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	kept := make([]domain.StudyMaterial, 0, len(material))
-	stale := false
-	for _, item := range material {
-		position, ok := positions[item.ID]
-		if ok && !domain.InStudyReadText(read, position.BookID, position.BookStartOffset) {
-			stale = true
-			continue
-		}
-		kept = append(kept, item)
-	}
-	if stale && h.services.Study != nil {
-		// The page never prepares material; the plan replaces the stale record.
-		if err := h.services.Study.EnqueueStudyPreparation(ctx, owner, language); err != nil {
-			log.Printf("mouseion: enqueue study preparation for unread material: %v", err)
-		}
-	}
-	return kept, nil
-}
-
-// materialBookRestrictsReadText reports whether a Book holding material leaves
-// text outside its Read text. Material without a Book has no occurrence to test,
-// so it never asks for the positions read.
-func materialBookRestrictsReadText(read []domain.StudyBookReadText, material []domain.StudyMaterial) bool {
-	for _, item := range material {
-		if item.BookID != "" && domain.StudyReadTextRestrictsBook(read, item.BookID) {
-			return true
-		}
-	}
-	return false
-}
-
-// nextStudyBatch is the batch Today would offer now: the words carried over
-// from earlier Study days, then the first ready words in stream order that are
-// not in study, not held by a Wrong-word report and not discarded.
-func (h *Handler) nextStudyBatch(r *http.Request, store studyBatchNextStore, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyBatchItem, error) {
-	material, err := store.ListCurrentStudyMaterial(r.Context(), owner, language)
-	if err != nil {
-		return nil, err
-	}
-	material, err = h.liveStudyMaterial(r.Context(), store, owner, language, material)
-	if err != nil {
-		return nil, err
-	}
-	// A word held by a report that left it no Study progress is passed over too,
-	// as is a discarded one; both are few, and their identities are all that is
-	// read. A Pre-screened word is never introduced as new, so it is passed
-	// over as well (ADR 0190 §5).
-	held, err := h.studyUnoffered(r.Context(), store, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	preScreened, err := h.studyPreScreenedIdentities(r.Context(), store, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	held = append(held, preScreened...)
-	// Only a word whose material is ready can be offered, so only those words
-	// need their place in the stream: the rest of the library's candidates are
-	// never read.
-	lookup := domain.StudyBatchLookup(material, progress, held)
-	lookup, err = h.aboveStudyFrequencyFloorItems(r.Context(), store, owner, language, lookup)
-	if err != nil {
-		return nil, err
-	}
-	// progress is already the words Today may show: a taken-but-not-introduced
-	// word below the floor is dropped before it can lead or fill the batch
-	// (ADR 0160 decision 2). A word already introduced keeps its progress and
-	// reviews.
-	if !domain.StudyBatchNeedsStream(lookup, progress, now) {
-		// No ready word to order, or the carried-over words fill the batch:
-		// the stream would change nothing, and its reading signals are the
-		// costliest read on the page.
-		return domain.NextStudyBatch(nil, material, progress, held, now), nil
-	}
-	stream, err := store.GetStudyStreamAmong(r.Context(), owner, language, lookup)
-	if err != nil {
-		return nil, err
-	}
-	idioms, err := h.readyIdiomCandidates(r, owner, language, lookup)
-	if err != nil {
-		return nil, err
-	}
-	return domain.NextStudyBatch(stream.Ordered(idioms), material, progress, held, now), nil
 }
 
 // studyUnoffered names the items a batch and the new-word counts pass over: held
@@ -1633,32 +1380,6 @@ func (h *Handler) newWordMaterialCounts(r *http.Request, store studyNewWordCount
 	return counts, idioms, nil
 }
 
-// readyIdiomCandidates are the Idioms among the lookup that are still Study
-// candidates: Idioms rank in the stream with words (ADR 0137 §4). None are
-// while the language's idiom switch is off, so no new Idiom is offered then.
-func (h *Handler) readyIdiomCandidates(r *http.Request, owner, language string, lookup []domain.StudyItem) ([]domain.StudyCandidate, error) {
-	wanted := map[domain.StudyItem]bool{}
-	for _, item := range lookup {
-		if item.IsIdiom() {
-			wanted[item] = true
-		}
-	}
-	if len(wanted) == 0 || h.services.Study == nil {
-		return nil, nil
-	}
-	all, err := h.services.Study.IdiomCandidates(r.Context(), owner, language)
-	if err != nil {
-		return nil, err
-	}
-	var candidates []domain.StudyCandidate
-	for _, candidate := range all {
-		if wanted[candidate.StudyItem] {
-			candidates = append(candidates, candidate)
-		}
-	}
-	return candidates, nil
-}
-
 func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *studyCardView {
 	memory := card.Progress.Memory
 	discardName, discardPartOfSpeech := studyDiscardParts(language, card.Progress)
@@ -1783,15 +1504,10 @@ func (v studyVisit) back(language string) string {
 	return studyLanguagePath(pageKindStudy, language)
 }
 
-// studyActionBack is where an answer to the word returns to: Keep going when the
-// form carried its marker, else Today, with the batch summary when the answer
-// completed the current batch. A Keep going answer never carries the summary:
-// Keep going has no batch.
-func studyActionBack(values url.Values, back string, progress []domain.StudyProgress, progressID string, now time.Time) string {
-	if studyKeepGoingOf(values) {
-		return back
-	}
-	return studyAnswerBack(back, progress, progressID, now)
+// studyActionBack is where an answer returns to: the page the form named
+// (Keep going for a Keep going form, else Today).
+func studyActionBack(back string) string {
+	return back
 }
 
 // studyKeepGoingReadyContexts is the readiness read a Keep going form needs to
@@ -1806,114 +1522,6 @@ func (h *Handler) studyKeepGoingReadyContexts(r *http.Request, store keepGoingRe
 		return nil, err
 	}
 	return domain.StudyKeepGoingReadyContexts(progress, selection.Contexts, selection.ReadText, selection.Shown), nil
-}
-
-// takeStudyBatch introduces the words of today's New-word batch.
-func (h *Handler) takeStudyBatch(store studyBatchTakeStore, w http.ResponseWriter, r *http.Request) {
-	language, back, ok := h.studyForm(w, r)
-	if !ok {
-		return
-	}
-	owner, now := user(r).ID, h.now()
-	plan, err := h.ensureStudyDayPlan(r.Context(), owner, language, now)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), store, owner, language, progress)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	status, err := h.studyStatus(r.Context(), store, owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if status != domain.StudyStatusAcquiring {
-		// Under Maintaining or Paused no batch is taken; say so rather than
-		// redirecting silently.
-		redirect(w, r, studyBackWith(back, "take="+studyTakeRefused))
-		return
-	}
-	offer, err := h.studyBatchOffer(r, store, owner, language, status, progress, now, plan)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if len(offer.Batch) == 0 {
-		// Nothing is on offer: a repeated tap, or the day's limit is reached.
-		redirect(w, r, back)
-		return
-	}
-	_, err = store.TakeStudyBatch(r.Context(), owner, language, domain.StudyDay(now), now, offer.Limit, offer.Batch)
-	switch {
-	case errors.Is(err, domain.ErrStudyBatchLimit), errors.Is(err, domain.ErrNotFound):
-		// A repeated tap, or a batch that is no longer there: show Today again.
-		redirect(w, r, back)
-		return
-	case err != nil:
-		fail(w, err)
-		return
-	}
-	if h.services.Study != nil {
-		// Taking a batch is one of the moments preparation runs ahead.
-		if err := h.services.Study.EnqueueStudyPreparation(r.Context(), owner, language); err != nil {
-			log.Printf("mouseion: enqueue study preparation: %v", err)
-		}
-	}
-	redirect(w, r, back)
-}
-
-// declineStudyBatch declines today's New-word batch. It introduces no word.
-func (h *Handler) declineStudyBatch(store studyBatchDeclineStore, w http.ResponseWriter, r *http.Request) {
-	language, back, ok := h.studyForm(w, r)
-	if !ok {
-		return
-	}
-	owner, now := user(r).ID, h.now()
-	plan, err := h.ensureStudyDayPlan(r.Context(), owner, language, now)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), store, owner, language, progress)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	status, err := h.studyStatus(r.Context(), store, owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	offer, err := h.studyBatchOffer(r, store, owner, language, status, progress, now, plan)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if number, numberErr := strconv.Atoi(r.FormValue("offer")); !offer.Open || len(offer.Batch) == 0 || offer.Ledger.Declined > 0 || numberErr != nil || number != offer.Ledger.OfferNumber() {
-		// A stale tap: the batch it answers is not the one on offer now, or
-		// Today has already stopped offering.
-		redirect(w, r, back)
-		return
-	}
-	err = store.DeclineStudyBatch(r.Context(), owner, language, domain.StudyDay(now), offer.Limit)
-	if err != nil && !errors.Is(err, domain.ErrStudyBatchLimit) {
-		fail(w, err)
-		return
-	}
-	redirect(w, r, back)
 }
 
 // studyGradeRequest is the grade and card context a grade form submitted.
@@ -1981,7 +1589,8 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	// The answer belongs to the Study day of the server clock that captures it.
 	// Ensure that day's plan so a session crossing 05:00 continues from the new
 	// day's plan and an old form never updates yesterday's plan entry or count.
-	target, ok, err := h.studyGradePlanTarget(r.Context(), owner, language, *current, r.Form, now)
+	keepGoing := studyKeepGoingOf(r.Form)
+	target, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, *current, r.Form, now, keepGoing)
 	if err != nil {
 		fail(w, err)
 		return
@@ -1990,7 +1599,6 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 		redirect(w, r, back)
 		return
 	}
-	keepGoing := studyKeepGoingOf(r.Form)
 	readyContexts, err := h.studyKeepGoingReadyContexts(r, store, owner, language, progress, keepGoing)
 	if err != nil {
 		fail(w, err)
@@ -2009,7 +1617,7 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 		ProgressID: form.progressID, ExpectedReps: form.reps, Grade: form.grade, ReviewedAt: now, StudyDay: domain.StudyDay(now), After: after,
 		ContextKind: form.contextKind, ReviewContextID: form.contextID,
 	}
-	if target.planAnswer {
+	if target.isPlan {
 		record.PlanID = target.plan.ID
 		record.PlanItemID = target.entry.ID
 		record.PlanItemKind = target.entry.Kind
@@ -2018,7 +1626,7 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	switch {
 	case err == nil:
 		h.prepareAfterReviewContext(r, owner, language, current, form.contextKind)
-		redirect(w, r, studyActionBack(r.Form, back, progress, form.progressID, now))
+		redirect(w, r, studyActionBack(back))
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:
@@ -2026,41 +1634,59 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	}
 }
 
-// studyGradePlanTarget is the daily plan entry a grade answers, if any. A card
-// marked from a plan is graded only against an active entry of the current plan
-// day with the same identity and kind; a non-plan card carries no plan fields.
-type studyGradePlanTarget struct {
-	plan       domain.StudyDayPlan
-	entry      domain.StudyDayPlanItem
-	planAnswer bool
+// studyPlanAnswerTarget is the daily plan entry a shared-route answer (grade,
+// Already known, report or discard) answers, if any. A form marked from a plan
+// names the entry's kind and item; the entry is matched by identity and kind in
+// the current day's plan, so a session crossing 05:00 binds the new day's entry
+// instead of yesterday's. An unbound old batch-introduction submission is
+// refused with ok false; a Keep going form is never a plan answer.
+type studyPlanAnswerTarget struct {
+	plan   domain.StudyDayPlan
+	entry  domain.StudyDayPlanItem
+	isPlan bool
 }
 
-func (h *Handler) studyGradePlanTarget(ctx context.Context, owner, language string, current domain.StudyProgress, form url.Values, now time.Time) (studyGradePlanTarget, bool, error) {
+func (h *Handler) studyPlanAnswerTarget(ctx context.Context, owner, language string, current domain.StudyProgress, form url.Values, now time.Time, keepGoing bool) (studyPlanAnswerTarget, bool, error) {
+	if keepGoing {
+		return studyPlanAnswerTarget{}, true, nil
+	}
 	plan, err := h.ensureStudyDayPlan(ctx, owner, language, now)
 	if err != nil {
-		return studyGradePlanTarget{}, false, err
+		return studyPlanAnswerTarget{}, false, err
 	}
-	entry, found := activeStudyDayPlanReview(plan, current)
 	planItem := strings.TrimSpace(form.Get("plan_item"))
 	planKind := strings.TrimSpace(form.Get("plan_kind"))
 	if planItem != "" || planKind != "" {
-		if planKind != string(domain.StudyDayPlanReview) || !found {
-			return studyGradePlanTarget{plan: plan}, false, nil
+		if planItem == "" || planKind == "" {
+			return studyPlanAnswerTarget{plan: plan}, false, nil
 		}
-		return studyGradePlanTarget{plan: plan, entry: entry, planAnswer: true}, true, nil
+		kind := domain.StudyDayPlanItemKind(planKind)
+		if kind != domain.StudyDayPlanReview && kind != domain.StudyDayPlanNewWord {
+			return studyPlanAnswerTarget{plan: plan}, false, nil
+		}
+		entry, found := activeStudyDayPlanEntry(plan, current, kind)
+		if !found {
+			return studyPlanAnswerTarget{plan: plan}, false, nil
+		}
+		return studyPlanAnswerTarget{plan: plan, entry: entry, isPlan: true}, true, nil
 	}
-	if found {
-		return studyGradePlanTarget{plan: plan, entry: entry, planAnswer: true}, true, nil
+	// An old batch introduction's card or repeat carries no plan fields and is
+	// refused, not recorded as a non-plan answer.
+	if current.Memory.State == domain.StudyStateNew || current.Memory.State == domain.StudyStateLearning {
+		return studyPlanAnswerTarget{plan: plan}, false, nil
 	}
-	return studyGradePlanTarget{plan: plan}, true, nil
+	if entry, found := activeStudyDayPlanEntry(plan, current, domain.StudyDayPlanReview); found {
+		return studyPlanAnswerTarget{plan: plan, entry: entry, isPlan: true}, true, nil
+	}
+	return studyPlanAnswerTarget{plan: plan}, true, nil
 }
 
-// activeStudyDayPlanReview finds the plan's active incomplete review entry for
+// activeStudyDayPlanEntry finds the plan's active incomplete entry of kind for
 // the progress word, matching its identity. An old form's plan entry ID is not
 // compared: after 05:00 the answer is recorded on the new day's entry instead.
-func activeStudyDayPlanReview(plan domain.StudyDayPlan, current domain.StudyProgress) (domain.StudyDayPlanItem, bool) {
+func activeStudyDayPlanEntry(plan domain.StudyDayPlan, current domain.StudyProgress, kind domain.StudyDayPlanItemKind) (domain.StudyDayPlanItem, bool) {
 	for _, item := range plan.Items {
-		if item.Kind != domain.StudyDayPlanReview || !item.CompletedAt.IsZero() || !item.RemovedAt.IsZero() {
+		if item.Kind != kind || !item.CompletedAt.IsZero() || !item.RemovedAt.IsZero() {
 			continue
 		}
 		if item.Item.ItemKind == current.ItemKind && item.Item.CanonicalLemma == current.CanonicalLemma &&
@@ -2125,17 +1751,33 @@ func (h *Handler) alreadyKnownStudyCard(store studyAlreadyKnownStore, w http.Res
 		http.NotFound(w, r)
 		return
 	}
-	if current.Memory.Reps != reps || !domain.StudyCardAnswerable(*current, studyKeepGoingOf(r.Form), nil, now) || !domain.StudyAlreadyKnownOffered(*current) {
+	keepGoing := studyKeepGoingOf(r.Form)
+	if current.Memory.Reps != reps || !domain.StudyCardAnswerable(*current, keepGoing, nil, now) || !domain.StudyAlreadyKnownOffered(*current) {
 		redirect(w, r, back)
 		return
 	}
-	err = store.RecordStudyAlreadyKnown(r.Context(), owner, domain.StudyAlreadyKnownRecord{
+	target, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, *current, r.Form, now, keepGoing)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !ok {
+		redirect(w, r, back)
+		return
+	}
+	record := domain.StudyAlreadyKnownRecord{
 		ProgressID: progressID, ExpectedReps: reps, AnsweredAt: now, StudyDay: domain.StudyDay(now),
 		After: domain.StudyAlreadyKnownMemory(current.Memory, now),
-	})
+	}
+	if target.isPlan {
+		record.PlanID = target.plan.ID
+		record.PlanItemID = target.entry.ID
+		record.PlanItemKind = target.entry.Kind
+	}
+	err = store.RecordStudyAlreadyKnown(r.Context(), owner, record)
 	switch {
 	case err == nil:
-		redirect(w, r, studyActionBack(r.Form, back, progress, progressID, now))
+		redirect(w, r, studyActionBack(back))
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:

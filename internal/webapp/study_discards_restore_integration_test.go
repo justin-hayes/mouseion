@@ -21,7 +21,6 @@ func TestStudyRestoringADiscardedWordFromTheCorpusPageMakesItACandidateAgain(t *
 	require.Equal(t, http.StatusOK, empty.Code)
 	assert.Contains(t, empty.Body.String(), "Nothing is discarded.")
 
-	s.post("/study/batches/take", url.Values{"language": {"de"}})
 	card := s.currentCard()
 	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
 	discards := s.discards()
@@ -45,14 +44,9 @@ func TestStudyRestoringADiscardedWordFromTheCorpusPageMakesItACandidateAgain(t *
 	assert.Empty(t, s.discards())
 	assert.Contains(t, getAs(t, s.h, "/de/corpus", s.cookies).Body.String(), "Nothing is discarded.")
 
-	// A second tap finds nothing to restore, and the restored word is
-	// offered by a New-word batch again.
+	// A second tap finds nothing to restore, and a fresh plan offers the
+	// restored word as a new-word candidate again.
 	assert.Equal(t, http.StatusNotFound, s.post("/study/discards/"+discards[0].ID+"/restore", url.Values{"language": {"de"}}).Code)
-	s.post("/study/already-known", url.Values{"language": {"de"}, "progress": {s.currentCard().ID}, "reps": {"0"}})
-	require.Equal(t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"de"}}).Code)
-	introduced := false
-	for _, word := range s.progress() {
-		introduced = introduced || word.StudyItem == card.StudyItem
-	}
-	assert.True(t, introduced, "the restored word is a new-word candidate again")
+	s.clearTodayPlan()
+	require.Contains(t, s.nextBatch(t), card.CanonicalLemma)
 }

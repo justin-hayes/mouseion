@@ -4,7 +4,6 @@ package webapp
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -43,29 +42,28 @@ func (s *studyHarness) useFloorTable() {
 }
 
 // A hyphenated word absent from the table still clears the floor end to end:
-// the batch combines grand-mère's parts' frequencies and offers it (ADR 0160).
-func TestStudyBatchOffersAHyphenatedWordWhosePartsAreFrequent(t *testing.T) {
+// the plan combines grand-mère's parts' frequencies and holds it (ADR 0160).
+func TestStudyPlanOffersAHyphenatedWordWhosePartsAreFrequent(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{
 		"fr": {"grand": 5.79, "mère": 5.45}, // the hyphenated form itself is absent
 	}))
 	s.seedBookIn("fr", "grand-mere", testutil.CorpusWord{Lemma: "grand-mère", UPOS: "NOUN", Occurrences: 1})
-	grandMère := domain.WordItem("fr", "grand-mère", "NOUN", "")
-	_, err := s.store.Pool().Exec(s.ctx, `
-INSERT INTO study_material (owner_id, language, canonical_lemma, upos, state,
-  book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal,
-  sentence, target_word, gloss, sentence_translation)
-VALUES ($1, 'fr', 'grand-mère', 'NOUN', 'ready', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 0, 0,
-  'Elle pense à sa grand-mère.', 'grand-mère', 'grandmother', 'She thinks of her grandmother.')`,
-		s.owner.ID)
-	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/fr/study", s.cookies).Code)
+	s.prepare("fr")
+	s.clearTodayPlanFor("fr")
 
-	batch, err := s.h.nextStudyBatch(httptest.NewRequestWithContext(s.ctx, http.MethodGet, "/fr/study", nil), s.h.services.Store.Study, s.owner.ID, "fr", nil, s.clock.Now())
-
+	plan, err := s.store.EnsureStudyDayPlan(s.ctx, s.owner.ID, "fr", s.clock.Now())
 	require.NoError(t, err)
-	require.Len(t, batch, 1, "the hyphenated word clears the floor")
-	assert.Equal(t, grandMère, batch[0].StudyItem, "the batch offers it")
+	var kept []domain.StudyItem
+	for _, item := range plan.Items {
+		if item.Kind == domain.StudyDayPlanNewWord && item.Active() {
+			kept = append(kept, item.Item)
+		}
+	}
+	require.Len(t, kept, 1, "the hyphenated word clears the floor")
+	assert.Equal(t, domain.WordItem("fr", "grand-mère", "NOUN", ""), kept[0], "the plan holds it")
 }
 
 // seedStudyProgressWord puts one word in study with an unpreparable material

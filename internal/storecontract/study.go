@@ -155,127 +155,16 @@ func studyScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Equal(t, domain.StudyMaterialCounts{}, counts)
 		}},
-		{Name: "taking a batch introduces its ready words and declining introduces none", Run: func(t *testing.T, h Harness) {
-			owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
-			haus, hund, tisch := studyNoun("haus"), studyNoun("hund"), studyNoun("tisch")
-			hausID, hundID := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
-			tischID, _, err := store.ReserveStudyMaterial(owner, tisch)
-			require.NoError(t, err)
-			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-			batch := []domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID}, {StudyItem: hund, MaterialID: hundID}, {StudyItem: tisch, MaterialID: tischID}}
-
-			require.NoError(t, progressStore.DeclineStudyBatch(owner, Language, "2026-11-25", 1))
-			progress, err := progressStore.ListStudyProgress(owner, Language)
-			require.NoError(t, err)
-			assert.Empty(t, progress, "declining introduces no word")
-			ledger, err := progressStore.StudyBatchLedger(owner, Language, "2026-11-25")
-			require.NoError(t, err)
-			assert.Equal(t, domain.StudyBatchLedger{StudyDay: "2026-11-25", Offered: 1, Declined: 1}, ledger)
-			require.ErrorIs(t, progressStore.DeclineStudyBatch(owner, Language, "2026-11-25", 1), domain.ErrStudyBatchLimit, "the day's batch was already answered")
-
-			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-26", now, 1, []domain.StudyBatchItem{{StudyItem: tisch, MaterialID: tischID}})
-			require.ErrorIs(t, err, domain.ErrNotFound, "a word whose material is not ready is not introduced")
-			ledger, err = progressStore.StudyBatchLedger(owner, Language, "2026-11-26")
-			require.NoError(t, err)
-			assert.Zero(t, ledger.Decided(), "a batch that introduced nothing is not recorded")
-
-			introduced, err := progressStore.TakeStudyBatch(owner, Language, "2026-11-26", now, 1, batch)
-			require.NoError(t, err)
-			require.Len(t, introduced, 2, "only the words with ready material are introduced")
-			for _, word := range introduced {
-				assert.Equal(t, "a building", word.LearnedMeaning, "the Gloss shown on introduction is the learned meaning")
-				assert.Equal(t, domain.StudyStateNew, word.Memory.State)
-				assert.True(t, now.Equal(word.Memory.Due), "an introduced word is due now")
-				assert.True(t, now.Equal(word.IntroducedAt))
-				assert.Zero(t, word.Memory.Reps)
-				assert.False(t, word.Graded())
-			}
-			progress, err = progressStore.ListStudyProgress(owner, Language)
-			require.NoError(t, err)
-			require.Len(t, progress, 2)
-			assert.Equal(t, hausID, progress[0].MaterialID)
-			ledger, err = progressStore.StudyBatchLedger(owner, Language, "2026-11-26")
-			require.NoError(t, err)
-			assert.Equal(t, domain.StudyBatchLedger{StudyDay: "2026-11-26", Offered: 1, Taken: 1}, ledger)
-			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-26", now, 1, batch)
-			require.ErrorIs(t, err, domain.ErrStudyBatchLimit)
-
-			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-27", now, 1, []domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID}})
-			require.ErrorIs(t, err, domain.ErrNotFound, "a word already in study is not introduced twice")
-			other, err := progressStore.ListStudyProgress(h.Seeds().OtherOwner(), Language)
-			require.NoError(t, err)
-			assert.Empty(t, other, "progress belongs to its learner")
-			italian, err := progressStore.ListStudyProgress(owner, "it")
-			require.NoError(t, err)
-			assert.Empty(t, italian, "progress belongs to its study language")
-		}},
-		{Name: "a single word is introduced without taking a batch slot and a carried-over word is taken again", Run: singleWordIntroductionScenario},
-		{Name: "a declined batch is taken in place of itself and the day's limit counts distinct batches offered", Run: declinedBatchTakenOnce},
-		{Name: "the ledger counts offers, takes up to the day's limit, and never lowers an offer", Run: func(t *testing.T, h Harness) {
-			owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
-			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-			words := make([]domain.StudyBatchItem, 0, 4)
-			for _, lemma := range []string{"haus", "hund", "tisch", "buch"} {
-				identity := studyNoun(lemma)
-				words = append(words, domain.StudyBatchItem{StudyItem: identity, MaterialID: readyStudyWord(t, store, owner, identity)})
-			}
-			const day = "2026-11-25"
-			ledger := func() domain.StudyBatchLedger {
-				ledger, err := progressStore.StudyBatchLedger(owner, Language, day)
-				require.NoError(t, err)
-				return ledger
-			}
-			require.NoError(t, progressStore.RecordStudyBatchOffer(owner, Language, day, 1))
-			require.NoError(t, progressStore.RecordStudyBatchOffer(owner, Language, day, 1))
-			assert.Equal(t, domain.StudyBatchLedger{StudyDay: day, Offered: 1}, ledger(), "showing an offer again changes nothing")
-			for i := range 3 {
-				_, err := progressStore.TakeStudyBatch(owner, Language, day, now, 3, words[i:i+1])
-				require.NoError(t, err)
-				require.NoError(t, progressStore.RecordStudyBatchOffer(owner, Language, day, i+2))
-			}
-			assert.Equal(t, domain.StudyBatchLedger{StudyDay: day, Offered: 4, Taken: 3}, ledger(), "an offer past the answered batches is kept")
-			_, err := progressStore.TakeStudyBatch(owner, Language, day, now, 3, words[3:])
-			require.ErrorIs(t, err, domain.ErrStudyBatchLimit, "the limit counts the batches taken")
-			other, err := progressStore.StudyBatchLedger(h.Seeds().OtherOwner(), Language, day)
-			require.NoError(t, err)
-			assert.Zero(t, other.Offered, "the ledger belongs to its learner")
-		}},
-		{Name: "a word carried over from an earlier day is taken again in the next batch", Run: func(t *testing.T, h Harness) {
-			owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
-			haus, hund := studyNoun("haus"), studyNoun("hund")
-			hausID, hundID := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
-			dayOne := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-			dayTwo := time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC)
-			taken, err := progressStore.TakeStudyBatch(owner, Language, "2026-11-25", dayOne, 3, []domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID}, {StudyItem: hund, MaterialID: hundID}})
-			require.NoError(t, err)
-			require.Len(t, taken, 2)
-
-			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-25", dayOne, 3, []domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID, ProgressID: taken[0].ID}})
-			require.ErrorIs(t, err, domain.ErrNotFound, "a word introduced today is not carried over")
-
-			again, err := progressStore.TakeStudyBatch(owner, Language, "2026-11-26", dayTwo, 3, []domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID, ProgressID: taken[0].ID}})
-			require.NoError(t, err)
-			require.Len(t, again, 1)
-			assert.Equal(t, taken[0].ID, again[0].ID, "the same progress is taken again, not a second row")
-			assert.True(t, dayTwo.Equal(again[0].IntroducedAt))
-			assert.True(t, dayTwo.Equal(again[0].Memory.Due))
-			progress, err := progressStore.ListStudyProgress(owner, Language)
-			require.NoError(t, err)
-			assert.Len(t, progress, 2)
-			ledger, err := progressStore.StudyBatchLedger(owner, Language, "2026-11-26")
-			require.NoError(t, err)
-			assert.Equal(t, 1, ledger.Taken)
-		}},
 		alreadyKnownScenario(),
 		{Name: "a graded card is logged with its state before and after and is graded once", Run: func(t *testing.T, h Harness) {
 			owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
 			haus, hund := studyNoun("haus"), studyNoun("hund")
 			hausID, hundID := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
 			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-			_, err := progressStore.TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: hund, MaterialID: hundID}, {StudyItem: haus, MaterialID: hausID}})
-			require.NoError(t, err)
+			seedIntroducedStudyWord(t, h, owner, hund, hundID, now)
+			seedIntroducedStudyWord(t, h, owner, haus, hausID, now)
 
-			_, err = progressStore.NextStudyCard(owner, Language, now.Add(-time.Hour))
+			_, err := progressStore.NextStudyCard(owner, Language, now.Add(-time.Hour))
 			require.ErrorIs(t, err, domain.ErrNotFound, "nothing is due before the words were introduced")
 			card, err := progressStore.NextStudyCard(owner, Language, now)
 			require.NoError(t, err)
@@ -368,8 +257,8 @@ func studyScenarios() []Scenario {
 			hausID, hundID := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
 			// 2026-11-25 04:55 Berlin, five minutes before the Study day ends.
 			late := time.Date(2026, 11, 25, 3, 55, 0, 0, time.UTC)
-			_, err := progressStore.TakeStudyBatch(owner, Language, "2026-11-24", late, 1, []domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID}, {StudyItem: hund, MaterialID: hundID}})
-			require.NoError(t, err)
+			seedIntroducedStudyWord(t, h, owner, haus, hausID, late)
+			seedIntroducedStudyWord(t, h, owner, hund, hundID, late)
 			progress, err := progressStore.ListStudyProgress(owner, Language)
 			require.NoError(t, err)
 			byLemma := map[string]domain.StudyProgress{}
@@ -408,7 +297,6 @@ func studyScenarios() []Scenario {
 		{Name: "Already known on a Checklist page pre-screens a Primer word, leaves Priming, and takes no Discard or grade", Run: primerPreScreenScenario},
 		{Name: "a resolved Lookup cancels a Primer word's pre-screen and Screening offers it again", Run: primerPreScreenCancelledByLookupScenario},
 		{Name: "a Lookup after a Pre-screened word enters study leaves the entered claim untouched", Run: primerPreScreenLookupAfterEntryScenario},
-		{Name: "a New-word batch leaves out a word answered Already known after it was chosen", Run: primerPreScreenedBatchRaceScenario},
 		{Name: "a Primer session is taken with its span and serves every ready word", Run: primerSessionScenario},
 		{Name: "a confirmed Coming-up Checklist page records checked_at, the pre-screen and Discards in one transaction", Run: primerChecklistPageScenario},
 		{Name: "a Primer session holds unready words and a waiting card takes its ready material once", Run: primerCardMaterialScenario},
@@ -477,88 +365,6 @@ func recordDueReview(t *testing.T, progressStore StudyProgressStore, owner, prog
 	t.Helper()
 	due := domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(-time.Hour), Stability: 3, Difficulty: 5, Reps: expectedReps + 1, LastReview: now.Add(-72 * time.Hour)}
 	require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: progressID, ExpectedReps: expectedReps, Grade: domain.StudyGradeGotIt, ReviewedAt: now, StudyDay: "2026-11-25", After: due}))
-}
-
-// singleWordIntroductionScenario checks a Keep going introduction: it adds one
-// word from its ready material, due now, without taking a batch slot, and a
-// carried-over word is taken again rather than introduced a second time.
-func singleWordIntroductionScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
-	haus, hund, tisch := studyNoun("haus"), studyNoun("hund"), studyNoun("tisch")
-	hausID, hundID := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
-	tischID, _, err := store.ReserveStudyMaterial(owner, tisch)
-	require.NoError(t, err)
-	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	dayOne := now.AddDate(0, 0, -1)
-
-	introduced, err := progressStore.IntroduceStudyWord(owner, Language, now, domain.StudyBatchItem{StudyItem: haus, MaterialID: hausID})
-	require.NoError(t, err)
-	assert.Equal(t, haus, introduced.StudyItem)
-	assert.Equal(t, "a building", introduced.LearnedMeaning, "the Gloss shown on introduction is the learned meaning")
-	assert.True(t, now.Equal(introduced.IntroducedAt))
-	assert.True(t, now.Equal(introduced.Memory.Due), "an introduced word is due now")
-	assert.Equal(t, domain.StudyStateNew, introduced.Memory.State)
-	assert.Zero(t, introduced.Memory.Reps)
-	assert.False(t, introduced.Graded())
-	ledger, err := progressStore.StudyBatchLedger(owner, Language, "2026-11-25")
-	require.NoError(t, err)
-	assert.Zero(t, ledger.Decided(), "a Keep going introduction takes no batch slot")
-
-	_, err = progressStore.IntroduceStudyWord(owner, Language, now, domain.StudyBatchItem{StudyItem: haus, MaterialID: hausID})
-	require.ErrorIs(t, err, domain.ErrNotFound, "a word already in study is not introduced twice")
-	_, err = progressStore.IntroduceStudyWord(owner, Language, now, domain.StudyBatchItem{StudyItem: tisch, MaterialID: tischID})
-	require.ErrorIs(t, err, domain.ErrNotFound, "a word whose material is not ready is not introduced")
-
-	// A word taken on an earlier day but never answered is re-taken, not
-	// introduced a second time.
-	taken, err := progressStore.TakeStudyBatch(owner, Language, "2026-11-24", dayOne, 1, []domain.StudyBatchItem{{StudyItem: hund, MaterialID: hundID}})
-	require.NoError(t, err)
-	require.Len(t, taken, 1)
-	carried, err := progressStore.IntroduceStudyWord(owner, Language, now, domain.StudyBatchItem{StudyItem: hund, MaterialID: hundID, ProgressID: taken[0].ID})
-	require.NoError(t, err)
-	assert.Equal(t, taken[0].ID, carried.ID, "the same progress is taken again, not a second row")
-	assert.True(t, now.Equal(carried.IntroducedAt))
-	assert.True(t, now.Equal(carried.Memory.Due))
-	progress, err := progressStore.ListStudyProgress(owner, Language)
-	require.NoError(t, err)
-	assert.Len(t, progress, 2)
-}
-
-// declinedBatchTakenOnce checks that taking a batch the learner declined
-// consumes no other batch, so the day's limit counts distinct batches offered.
-func declinedBatchTakenOnce(t *testing.T, h Harness) {
-	t.Helper()
-	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
-	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	words := make([]domain.StudyBatchItem, 0, 4)
-	for _, lemma := range []string{"haus", "hund", "tisch", "buch"} {
-		identity := studyNoun(lemma)
-		words = append(words, domain.StudyBatchItem{StudyItem: identity, MaterialID: readyStudyWord(t, store, owner, identity)})
-	}
-	const day = "2026-11-25"
-	ledger := func() domain.StudyBatchLedger {
-		ledger, err := progressStore.StudyBatchLedger(owner, Language, day)
-		require.NoError(t, err)
-		return ledger
-	}
-	require.NoError(t, progressStore.RecordStudyBatchOffer(owner, Language, day, 1))
-	require.NoError(t, progressStore.DeclineStudyBatch(owner, Language, day, 3))
-	assert.Equal(t, domain.StudyBatchLedger{StudyDay: day, Offered: 1, Declined: 1}, ledger())
-	for i := range 3 {
-		_, err := progressStore.TakeStudyBatch(owner, Language, day, now, 3, words[i:i+1])
-		require.NoError(t, err, "take %d: the declined batch consumes no other", i+1)
-	}
-	assert.Equal(t, domain.StudyBatchLedger{StudyDay: day, Offered: 3, Taken: 3}, ledger(), "three distinct batches were offered")
-	_, err := progressStore.TakeStudyBatch(owner, Language, day, now, 3, words[3:])
-	require.ErrorIs(t, err, domain.ErrStudyBatchLimit)
-
-	const brakeDay = "2026-11-26"
-	require.NoError(t, progressStore.DeclineStudyBatch(owner, Language, brakeDay, 1))
-	_, err = progressStore.TakeStudyBatch(owner, Language, brakeDay, now.Add(24*time.Hour), 1, words[3:])
-	require.NoError(t, err, "under the backlog brake the one batch, declined, can still be taken")
-	_, err = progressStore.TakeStudyBatch(owner, Language, brakeDay, now.Add(24*time.Hour), 1, words[3:])
-	require.ErrorIs(t, err, domain.ErrStudyBatchLimit)
 }
 
 // primerSessionScenario checks a Primer session at the store seam: it is
@@ -977,8 +783,8 @@ func alreadyKnownScenario() Scenario {
 		haus, hund := studyNoun("haus"), studyNoun("hund")
 		hausID, hundID := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
 		now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-		_, err := progressStore.TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID}, {StudyItem: hund, MaterialID: hundID}})
-		require.NoError(t, err)
+		seedIntroducedStudyWord(t, h, owner, haus, hausID, now)
+		seedIntroducedStudyWord(t, h, owner, hund, hundID, now)
 		card, err := progressStore.NextStudyCard(owner, Language, now)
 		require.NoError(t, err)
 		require.Equal(t, haus, card.Progress.StudyItem)
@@ -1099,53 +905,12 @@ func studyPriorityCountsScenario(t *testing.T, h Harness) {
 		"the frequency over every Book of the language decides, including a Read Book's occurrences")
 }
 
-// introducedStudyWord introduces a word and returns its progress.
+// introducedStudyWord puts a word with ready material into Study, new and due
+// now, and returns its progress.
 func introducedStudyWord(t *testing.T, h Harness, owner string, identity domain.StudyItem) domain.StudyProgress {
 	t.Helper()
 	materialID := readyStudyWord(t, h.Study(), owner, identity)
-	introduced, err := h.StudyProgress().TakeStudyBatch(owner, Language, "2026-11-25", time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC), 3, []domain.StudyBatchItem{{StudyItem: identity, MaterialID: materialID}})
-	require.NoError(t, err)
-	require.Len(t, introduced, 1)
-	return introduced[0]
-}
-
-// primerPreScreenedBatchRaceScenario holds the batch-write recheck: a word the
-// learner answers Already known on a Coming-up Checklist page after the batch
-// was chosen is Pre-screened by the time the batch is taken, so the write never
-// introduces it as new (ADR 0190 §5, ADR 0191 §4).
-func primerPreScreenedBatchRaceScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner := h.Seeds().Owner()
-	haus, hund := studyNoun("haus"), studyNoun("hund")
-	hausMaterial := readyStudyWord(t, h.Study(), owner, haus)
-	hundMaterial := readyStudyWord(t, h.Study(), owner, hund)
-	seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
-		haus: {Count: domain.UpcomingMinCount},
-	})
-	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	session, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now,
-		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausMaterial}})
-	require.NoError(t, err)
-	cards, err := h.StudyProgress().StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	require.Len(t, cards, 1)
-	skipped, err := h.StudyProgress().RecordStudyPrimerChecklistPage(owner, Language, session.ID,
-		domain.StudyPrimerChecklistAnswer{Cards: []string{cards[0].ID}, AnsweredAt: now})
-	require.NoError(t, err)
-	require.Zero(t, skipped)
-
-	introduced, err := h.StudyProgress().TakeStudyBatch(owner, Language, "2026-11-25", now, 2,
-		[]domain.StudyBatchItem{
-			{StudyItem: haus, MaterialID: hausMaterial},
-			{StudyItem: hund, MaterialID: hundMaterial},
-		})
-	require.NoError(t, err)
-	require.Len(t, introduced, 1, "the Pre-screened word is skipped")
-	assert.Equal(t, hund, introduced[0].StudyItem)
-	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
-	require.NoError(t, err)
-	require.Len(t, progress, 1)
-	assert.Equal(t, hund, progress[0].StudyItem)
+	return seedIntroducedStudyWord(t, h, owner, identity, materialID, time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC))
 }
 
 // primerPreScreenLookupAfterEntryScenario holds the settled rule that a Lookup

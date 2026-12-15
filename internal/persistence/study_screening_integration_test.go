@@ -166,7 +166,7 @@ func TestListStudyScreeningCandidatesReadsOnlyWordsMetInReadText(t *testing.T) {
 		assert.EqualValues(t, 1, indexed[hund].Occurrences)
 		assert.ElementsMatch(t, []string{"Hund"}, indexed[hund].Forms)
 
-		ordered, err := store.screeningEligibleAmong(ctx, owner.ID, "de", []domain.StudyItem{haus, hund})
+		ordered, err := store.screeningEligibleAmong(ctx, owner.ID, "de", []domain.StudyItem{haus, hund}, time.Now().UTC())
 		require.NoError(t, err)
 		require.Len(t, ordered, 2)
 		assert.Equal(t, hund, ordered[0].StudyItem, "the higher-frequency word leads")
@@ -286,7 +286,7 @@ func TestScreeningPageWordsFailsWhenItsEligibilityReadFails(t *testing.T) {
 	require.NoError(t, err)
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	_, _, err = store.screeningPageWords(canceled, owner.ID, "de", []domain.StudyItem{domain.WordItem("de", "haus", "NOUN", "")})
+	_, _, err = store.screeningPageWords(canceled, owner.ID, "de", []domain.StudyItem{domain.WordItem("de", "haus", "NOUN", "")}, time.Now().UTC())
 	require.Error(t, err)
 }
 

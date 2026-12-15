@@ -141,14 +141,29 @@ func (s *PostgresStore) StartStudyPrimerSession(ctx context.Context, owner, lang
 	language = canonicalization.NormalizeLanguage(language)
 	var batch domain.StudyPrimerBatch
 	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		row, err := sqlcgen.New(tx).InsertStudyPrimerSession(ctx, sqlcgen.InsertStudyPrimerSessionParams{
+		q := sqlcgen.New(tx)
+		txStore := &PostgresStore{pool: s.pool, tx: tx}
+		reserved, err := txStore.activePlannedNewWordIdentities(ctx, owner, language, now)
+		if err != nil {
+			return err
+		}
+		written := make([]domain.StudyBatchItem, 0, len(words))
+		for _, word := range words {
+			identity := domain.WordItem(language, word.CanonicalLemma, word.UPOS, word.LexicalDiscriminator)
+			if reserved[identity] {
+				continue
+			}
+			word.StudyItem = identity
+			written = append(written, word)
+		}
+		row, err := q.InsertStudyPrimerSession(ctx, sqlcgen.InsertStudyPrimerSessionParams{
 			Owner: owner, Language: language, StudyDay: day, Span: span, Now: now.UTC(),
 		})
 		if err != nil {
 			return fmt.Errorf("insert study primer session: %w", err)
 		}
 		batch = studyPrimerBatchFromRow(row)
-		return insertStudyPrimerCards(ctx, sqlcgen.New(tx), owner, language, batch.ID, words)
+		return insertStudyPrimerCards(ctx, q, owner, language, batch.ID, written)
 	})
 	if err != nil {
 		return domain.StudyPrimerBatch{}, err
@@ -275,7 +290,7 @@ func (s *PostgresStore) RecordStudyPrimerChecklistPage(ctx context.Context, owne
 			return err
 		}
 		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
-		eligible, err := txStore.primerChecklistEligibleAmong(ctx, owner, language, session.Span, identities)
+		eligible, err := txStore.primerChecklistEligibleAmong(ctx, owner, language, session.Span, identities, answer.AnsweredAt)
 		if err != nil {
 			return err
 		}
@@ -381,13 +396,26 @@ func writeStudyPrimerChecklistCard(ctx context.Context, q *sqlcgen.Queries, owne
 // domain rule. The span signals are read afresh from the current Primer source,
 // so a word whose Book, Reading position or span no longer qualifies it is left
 // untouched (ADR 0191 §3).
-func (s *PostgresStore) primerChecklistEligibleAmong(ctx context.Context, owner, language string, span int, identities []domain.StudyItem) (map[domain.StudyItem]bool, error) {
+func (s *PostgresStore) primerChecklistEligibleAmong(ctx context.Context, owner, language string, span int, identities []domain.StudyItem, now time.Time) (map[domain.StudyItem]bool, error) {
 	eligible := make(map[domain.StudyItem]bool, len(identities))
 	asked := primerChecklistAsked(identities, language)
 	if len(asked) == 0 {
 		return eligible, nil
 	}
-	facts, material, source, err := s.primerChecklistFacts(ctx, owner, language, span, asked)
+	reserved, err := s.activePlannedNewWordIdentities(ctx, owner, language, now)
+	if err != nil {
+		return nil, err
+	}
+	filtered := make([]domain.StudyItem, 0, len(asked))
+	for _, identity := range asked {
+		if !reserved[identity] {
+			filtered = append(filtered, identity)
+		}
+	}
+	if len(filtered) == 0 {
+		return eligible, nil
+	}
+	facts, material, source, err := s.primerChecklistFacts(ctx, owner, language, span, filtered)
 	if err != nil {
 		return nil, err
 	}

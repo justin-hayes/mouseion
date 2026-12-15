@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
@@ -16,63 +15,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func studySessionWord(id string, introduced time.Time, reps int64) domain.StudyProgress {
-	return domain.StudyProgress{
-		ID:       id,
-		Language: "de", CanonicalLemma: id, UPOS: "NOUN",
-		IntroducedAt: introduced,
-		Memory:       domain.StudyMemory{State: domain.StudyStateLearning, Reps: reps},
-	}
-}
-
-func TestStudyBatchProgressCountsTheCurrentBatchOnly(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 11, 26, 11, 0, 0, 0, time.UTC)
-	taken := now.Add(-time.Hour)
-	progress := []domain.StudyProgress{
-		studySessionWord("a", taken, 1),
-		studySessionWord("b", taken, 1),
-		studySessionWord("c", taken, 0),
-		studySessionWord("d", taken, 0),
-		studySessionWord("old", now.Add(-72*time.Hour), 4),
-	}
-
-	batch := studyBatchProgressOf(progress, "c", now)
-	require.NotNil(t, batch)
-	assert.Equal(t, studyBatchProgressView{Total: 4, Answered: 2, Current: true}, *batch)
-	assert.Equal(t, "Word 3 of 4", batch.Label())
-	assert.Equal(t, "3 / 4", batch.Short())
-	assert.Equal(t, []studyBatchSegment{{Answered: true}, {Answered: true}, {Current: true}, {}}, batch.Segments())
-
-	repeat := studyBatchProgressOf(progress, "a", now)
-	require.NotNil(t, repeat)
-	assert.False(t, repeat.Current, "a repeat of an answered word has no segment in progress")
-	assert.Equal(t, "2 of 4 answered", repeat.Label())
-	assert.Equal(t, "2 / 4", repeat.Short())
-	assert.Equal(t, []studyBatchSegment{{Answered: true}, {Answered: true}, {}, {}}, repeat.Segments())
-
-	assert.Nil(t, studyBatchProgressOf(progress, "old", now), "a review of an earlier day has no batch")
-}
-
-func TestStudyAnswerBackMarksTheAnswerThatCompletesTheBatch(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 11, 26, 11, 0, 0, 0, time.UTC)
-	taken := now.Add(-time.Hour)
-	progress := []domain.StudyProgress{studySessionWord("a", taken, 1), studySessionWord("b", taken, 0)}
-
-	assert.Equal(t, "/de/study?batch=done", studyAnswerBack("/de/study", progress, "b", now))
-	assert.Equal(t, "/de/study", studyAnswerBack("/de/study", progress, "a", now), "a repeat completes nothing")
-}
-
 func TestStudySessionHelpersNameTheirParts(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, "10 words added to your study", studyBatchSummaryView{Words: 10}.Heading())
-	assert.Equal(t, "1 word and 1 idiom added to your study", studyBatchSummaryView{Words: 1, Idioms: 1}.Heading())
 	assert.Equal(t, "Noun", capitalized("noun"))
 	assert.Empty(t, capitalized(""))
 	assert.Equal(t, "The highlighted word isn't Krieg", studyReportWordLabel("Krieg"))
 	assert.Equal(t, "The highlighted word is a different word here", studyReportWordLabel(" "))
-	assert.Equal(t, "Done", studySessionLabel(studyPageView{Summary: &studyBatchSummaryView{Words: 3}}))
 	assert.Empty(t, studySessionLabel(studyPageView{}))
 }
 
@@ -92,7 +40,6 @@ func studySessionCardView() studyPageView {
 			ProgressID: "p-1", MaterialID: "m-1", Introduction: true, AlreadyKnown: true,
 			DiscardLabel: "Discard Krieg (noun) everywhere", DiscardName: "Krieg", DiscardPartOfSpeech: "noun",
 		},
-		Batch: &studyBatchProgressView{Total: 10, Answered: 3, Current: true},
 	}
 }
 
@@ -234,7 +181,7 @@ func (s stubBookDetailStore) GetBookDetail(context.Context, string, string) (dom
 	return s.detail, s.err
 }
 
-func TestStudySessionIsAFocusLayoutWithTheBatchProgressAndThreeGrades(t *testing.T) {
+func TestStudySessionIsAFocusLayoutWithThreeGrades(t *testing.T) {
 	t.Parallel()
 	page := renderStudyPage(t, studySessionCardView())
 
@@ -243,11 +190,7 @@ func TestStudySessionIsAFocusLayoutWithTheBatchProgressAndThreeGrades(t *testing
 	assert.Contains(t, page, `<main id="main-content" class="study-session"`)
 	assert.Contains(t, page, `href="/study">`, "End session goes back to Study")
 	assert.Contains(t, page, "End session")
-	assert.Contains(t, page, `role="progressbar" aria-label="Batch progress" aria-valuemin="0" aria-valuemax="10" aria-valuenow="3" aria-valuetext="Word 4 of 10"`)
-	assert.Equal(t, 10, strings.Count(page, `class="study-progress__segment`), "one segment per word of the batch")
-	assert.Equal(t, 3, strings.Count(page, "study-progress__segment--answered"))
-	assert.Equal(t, 1, strings.Count(page, "study-progress__segment--current"))
-	assert.Contains(t, page, "4 / 10")
+	assert.NotContains(t, page, `role="progressbar"`, "a Today card has no batch progress")
 
 	assert.Contains(t, page, `Die Männer fielen im <mark class="study-card__target">Krieg</mark>.</p>`, "no space is added around the marked word")
 	assert.Contains(t, page, `role="group" aria-label="How did it go?"`)
@@ -262,14 +205,6 @@ func TestStudySessionIsAFocusLayoutWithTheBatchProgressAndThreeGrades(t *testing
 	assert.Contains(t, page, `data-study-report-cancel hidden`, "Cancel needs the script, so it starts hidden")
 	assert.Contains(t, page, `<dd class="study-card__pos">Noun</dd>`)
 	assert.Contains(t, page, `src="/static/study.js"`)
-}
-
-func TestStudyTodayOfferLoadsThePendingScriptBesideItsBatchActions(t *testing.T) {
-	t.Parallel()
-	page := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, Finished: true, Offer: 5, OfferNumber: 1})
-	assert.Contains(t, page, `class="study-batch"`)
-	assert.Contains(t, page, `action="/study/batches/take"`)
-	assert.Contains(t, page, `src="/static/study.js"`, "the offer's buttons show they were pressed only with the script")
 }
 
 func TestStudyWordCardShowsItsSentenceAsSourceLines(t *testing.T) {
@@ -346,64 +281,16 @@ func requireSentenceMarkup(t *testing.T, page, want string) {
 func TestStudySessionShowsTheRemainingReviewsOnAReview(t *testing.T) {
 	t.Parallel()
 	view := studySessionCardView()
-	view.Batch, view.Remaining = nil, 7
+	view.Remaining = 7
 	view.Card.Introduction, view.Card.AlreadyKnown, view.Card.ShowAnswer = false, false, false
 	page := renderStudyPage(t, view)
 
-	assert.NotContains(t, page, `role="progressbar"`, "a review of an earlier day is in no batch")
+	assert.NotContains(t, page, `role="progressbar"`)
 	assert.Contains(t, page, `<span id="study-remaining">7 reviews left today.</span>`)
 	assert.Contains(t, page, `data-study-key="Space"`)
 	assert.Contains(t, page, "Show answer")
 	assert.Contains(t, page, `<div class="study-session__actions" data-study-answer hidden>`)
 	assert.Contains(t, page, `data-study-key="1"`, "the grades are rendered hidden until Show answer")
-}
-
-func TestStudySessionSummaryCountsTheBatchsFirstAnswers(t *testing.T) {
-	t.Parallel()
-	view := studyPageView{
-		Language: "de", LanguageLabel: "German", Available: true,
-		Summary: &studyBatchSummaryView{Words: 3, Again: 1, GotIt: 1, AlreadyKnown: 1},
-		Offer:   2,
-	}
-	page := renderStudyPage(t, view)
-
-	assert.NotContains(t, page, `aria-label="Primary navigation"`)
-	assert.Contains(t, page, "Batch done")
-	assert.Contains(t, page, "3 words added to your study")
-	assert.Contains(t, page, `aria-valuemax="3" aria-valuenow="3" aria-valuetext="Done"`)
-	assert.Contains(t, page, `<dt>Again</dt><dd>1</dd>`)
-	assert.Contains(t, page, `<dt>Got it</dt><dd>1</dd>`)
-	assert.Contains(t, page, `<dt>Already known</dt><dd>1</dd>`)
-	assert.NotContains(t, page, "study-repeating", "a pending repeat is served as a card, not announced")
-	assert.NotContains(t, page, "comes back later today")
-	assert.Contains(t, page, "Take another batch")
-	assert.Contains(t, page, `id="study-summary-continue"`)
-	assert.Contains(t, page, "Back to reading")
-}
-
-func TestStudyOfferTakesTheFocusLayoutUntilDeclined(t *testing.T) {
-	t.Parallel()
-	offer := studyPageView{Available: true, Finished: true, Offer: 10}
-	assert.True(t, studyOfferOnly(offer))
-	assert.True(t, studyFocused(offer))
-
-	declined := offer
-	declined.OfferDeclined = true
-	assert.False(t, studyOfferOnly(declined), "a declined batch lands on the ordinary finished page")
-	assert.False(t, studyFocused(declined))
-	page := renderStudyPage(t, declined)
-	assert.Contains(t, page, `aria-label="Primary navigation"`)
-	assert.Contains(t, page, `id="study-finished"`)
-	assert.Contains(t, page, "Today is finished.")
-	assert.Contains(t, page, "Learn these words", "the declined batch stays takeable")
-	assert.NotContains(t, page, "Reviews done for today", "no session header claims the page")
-
-	waiting := offer
-	waiting.Finished = false
-	assert.False(t, studyOfferOnly(waiting))
-	none := offer
-	none.Offer = 0
-	assert.False(t, studyFocused(none))
 }
 
 func TestStudyKeepGoingLinkNeedsADoneTodayThatTakesReviews(t *testing.T) {
@@ -413,11 +300,11 @@ func TestStudyKeepGoingLinkNeedsADoneTodayThatTakesReviews(t *testing.T) {
 		view studyPageView
 		want bool
 	}{
-		{"Done and Acquiring", studyPageView{Available: true, TodayDone: true, Status: domain.StudyStatusAcquiring}, true},
-		{"Done and Maintaining", studyPageView{Available: true, TodayDone: true, Status: domain.StudyStatusMaintaining}, true},
-		{"Done and Paused", studyPageView{Available: true, TodayDone: true, Status: domain.StudyStatusPaused}, false},
+		{"Done and Acquiring", studyPageView{Available: true, Finished: true, Status: domain.StudyStatusAcquiring}, true},
+		{"Done and Maintaining", studyPageView{Available: true, Finished: true, Status: domain.StudyStatusMaintaining}, true},
+		{"Done and Paused", studyPageView{Available: true, Finished: true, Status: domain.StudyStatusPaused}, false},
 		{"not Done", studyPageView{Available: true, Status: domain.StudyStatusAcquiring}, false},
-		{"unavailable", studyPageView{TodayDone: true, Status: domain.StudyStatusAcquiring}, false},
+		{"unavailable", studyPageView{Finished: true, Status: domain.StudyStatusAcquiring}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -495,10 +382,6 @@ func TestStudyKeepGoingPageShowsTheDiscardsUndo(t *testing.T) {
 
 func TestStudyVisitKeepsKeepGoingThroughAForm(t *testing.T) {
 	t.Parallel()
-	now := time.Date(2026, 11, 26, 11, 0, 0, 0, time.UTC)
-	taken := now.Add(-time.Hour)
-	progress := []domain.StudyProgress{studySessionWord("a", taken, 1), studySessionWord("b", taken, 0)}
-
 	t.Run("the marker is read only from its one value", func(t *testing.T) {
 		t.Parallel()
 		assert.True(t, studyKeepGoingOf(url.Values{"keep-going": {"1"}}))
@@ -510,13 +393,9 @@ func TestStudyVisitKeepsKeepGoingThroughAForm(t *testing.T) {
 		visit := studyVisitOf(url.Values{"keep-going": {"1"}})
 		assert.Equal(t, "/de/study/keep-going", visit.back("de"))
 	})
-	t.Run("an answer never carries the batch summary", func(t *testing.T) {
+	t.Run("an answer returns to the page the form named", func(t *testing.T) {
 		t.Parallel()
-		form := url.Values{"keep-going": {"1"}, "progress": {"b"}}
-		assert.Equal(t, "/de/study/keep-going", studyActionBack(form, "/de/study/keep-going", progress, "b", now))
-	})
-	t.Run("Today's answer still carries it", func(t *testing.T) {
-		t.Parallel()
-		assert.Equal(t, "/de/study?batch=done", studyActionBack(url.Values{}, "/de/study", progress, "b", now))
+		assert.Equal(t, "/de/study/keep-going", studyActionBack("/de/study/keep-going"))
+		assert.Equal(t, "/de/study", studyActionBack("/de/study"))
 	})
 }

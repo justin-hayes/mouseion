@@ -1,23 +1,17 @@
 package fixtures
 
-// Contract status: contractual. Study progress, review log and batch ledger
-// transitions must match internal/storecontract scenarios shared with
-// PostgreSQL (ADR 0088).
+// Contract status: contractual. Study progress and review log transitions
+// must match internal/storecontract scenarios shared with PostgreSQL (ADR 0088).
 
 import (
 	"context"
 	"fmt"
 	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
-
-func studyLedgerKey(owner, language, studyDay string) string {
-	return owner + "\x00" + strings.ToLower(language) + "\x00" + studyDay
-}
 
 // ListStudyProgress returns every word the learner has in study in the study
 // language, oldest introduction first.
@@ -232,130 +226,6 @@ func (s *Store) CountStudyReviewsDueByLanguage(ctx context.Context, owner string
 	return due, nil
 }
 
-// StudyBatchLedger reports the batches taken and declined on a Study day.
-func (s *Store) StudyBatchLedger(_ context.Context, owner, language, studyDay string) (domain.StudyBatchLedger, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ledger := s.studyLedger[studyLedgerKey(owner, language, studyDay)]
-	ledger.StudyDay = studyDay
-	return ledger, nil
-}
-
-// takeCarriedLocked takes a word of an earlier Study day's batch again: it
-// becomes new and due now. A word no longer waiting is skipped. The caller
-// holds s.mu.
-func (s *Store) takeCarriedLocked(owner, language, progressID string, now time.Time) []domain.StudyProgress {
-	for i := range s.studyProgress {
-		item := &s.studyProgress[i]
-		if item.OwnerID != owner || item.ID != progressID || item.Language != language {
-			continue
-		}
-		if item.Memory.State != domain.StudyStateNew || item.Graded() || item.Withdrawn || !item.IntroducedAt.Before(domain.StudyDayStart(now)) {
-			return nil
-		}
-		item.IntroducedAt, item.Memory.Due, item.UpdatedAt = now.UTC(), now.UTC(), now.UTC()
-		return []domain.StudyProgress{*item}
-	}
-	return nil
-}
-
-// RecordStudyBatchOffer records that Today has offered this many batches on the
-// Study day. The count only grows.
-func (s *Store) RecordStudyBatchOffer(_ context.Context, owner, language, studyDay string, offered int) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	key := studyLedgerKey(owner, language, studyDay)
-	ledger := s.studyLedger[key]
-	ledger.Offered = max(ledger.Offered, offered)
-	s.storeLedgerLocked(key, ledger)
-	return nil
-}
-
-func (s *Store) storeLedgerLocked(key string, ledger domain.StudyBatchLedger) {
-	if s.studyLedger == nil {
-		s.studyLedger = map[string]domain.StudyBatchLedger{}
-	}
-	s.studyLedger[key] = ledger
-}
-
-// TakeStudyBatch takes one batch: it records it in the day's ledger and
-// introduces each word from its ready Study material, due now, with the
-// material's Gloss as its learned meaning.
-func (s *Store) TakeStudyBatch(_ context.Context, owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	key := studyLedgerKey(owner, language, studyDay)
-	ledger, err := s.studyLedger[key].Take(batchLimit)
-	if err != nil {
-		return nil, err
-	}
-	var introduced []domain.StudyProgress
-	for _, word := range words {
-		// A word answered Already known after the batch was chosen is
-		// Pre-screened and never reaches a New-word batch (ADR 0190 §5).
-		if word.ProgressID == "" && s.preScreenedLocked(owner, language, word.StudyItem) {
-			continue
-		}
-		introduced = append(introduced, s.introduceStudyWordLocked(owner, language, now, word)...)
-	}
-	if len(introduced) == 0 {
-		return nil, errNotFound
-	}
-	s.noteStudyActionLocked(owner, language)
-	s.storeLedgerLocked(key, ledger)
-	return introduced, nil
-}
-
-// IntroduceStudyWord introduces one word from its ready Study material, due now,
-// without taking a batch slot: a Keep going introduction. A carried-over word
-// is taken again rather than introduced. A word whose material is no longer
-// ready, or that is already in study, held or discarded, is ErrNotFound.
-func (s *Store) IntroduceStudyWord(_ context.Context, owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	introduced := s.introduceStudyWordLocked(owner, language, now, word)
-	if len(introduced) == 0 {
-		return domain.StudyProgress{}, errNotFound
-	}
-	s.noteStudyActionLocked(owner, language)
-	return introduced[0], nil
-}
-
-// introduceStudyWordLocked is one word's part of taking a batch, or one Keep
-// going introduction. It returns nothing when the word cannot be introduced.
-// The caller holds s.mu.
-func (s *Store) introduceStudyWordLocked(owner, language string, now time.Time, word domain.StudyBatchItem) []domain.StudyProgress {
-	if word.ProgressID != "" {
-		return s.takeCarriedLocked(owner, language, word.ProgressID, now)
-	}
-	material, ok := s.currentReadyMaterialLocked(owner, language, word.MaterialID)
-	if !ok || s.progressIndexLocked(owner, material.StudyItem) >= 0 || s.studyHeldLocked(owner, material.StudyItem) || s.studyDiscardedLocked(owner, material.StudyItem) {
-		return nil
-	}
-	item := domain.StudyProgress{
-		ID: s.nextStudyProgressIDLocked(), OwnerID: owner, StudyItem: material.StudyItem,
-		MaterialID: material.ID, IntroducedAt: now.UTC(), LearnedMeaning: material.Gloss, LearnedCitations: material.Cited.Clone(),
-		Memory:    domain.NewStudyMemory(now),
-		CreatedAt: now.UTC(), UpdatedAt: now.UTC(),
-	}
-	s.studyProgress = append(s.studyProgress, item)
-	return []domain.StudyProgress{item}
-}
-
-// DeclineStudyBatch declines one batch. It introduces no word.
-func (s *Store) DeclineStudyBatch(_ context.Context, owner, language, studyDay string, batchLimit int) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	key := studyLedgerKey(owner, language, studyDay)
-	ledger, err := s.studyLedger[key].Decline(batchLimit)
-	if err != nil {
-		return err
-	}
-	s.noteStudyActionLocked(owner, language)
-	s.storeLedgerLocked(key, ledger)
-	return nil
-}
-
 // NextStudyCard returns the word to show next with its Study material, or
 // ErrNotFound when nothing is due at now. What is due is decided by the domain.
 func (s *Store) NextStudyCard(ctx context.Context, owner, language string, now time.Time) (domain.StudyCard, error) {
@@ -499,8 +369,24 @@ func (s *Store) RecordStudyAlreadyKnown(_ context.Context, owner string, record 
 			ProgressID: item.ID, MaterialID: item.MaterialID, Source: domain.StudyAlreadyKnownIntroduction,
 			AnsweredAt: record.AnsweredAt.UTC(), StudyDay: record.StudyDay,
 		})
+		var plan *domain.StudyDayPlan
+		var planItem *domain.StudyDayPlanItem
+		if record.PlanID != "" {
+			targetPlan, targetItem, stale := s.studyDayPlanAnswerTargetLocked(owner, *item, domain.StudyGradeRecord{
+				PlanID: record.PlanID, PlanItemID: record.PlanItemID, PlanItemKind: record.PlanItemKind, StudyDay: record.StudyDay,
+			})
+			if stale {
+				return domain.ErrStudyStale
+			}
+			plan, planItem = targetPlan, targetItem
+		}
 		item.Memory = record.After
 		item.UpdatedAt = record.AnsweredAt.UTC()
+		if plan != nil {
+			plan.AnswerCount++
+			planItem.CompletedAt = record.AnsweredAt.UTC()
+			planItem.ReturnsAfter = nil
+		}
 		s.noteStudyActionLocked(owner, item.Language)
 		return nil
 	}

@@ -22,7 +22,10 @@ func (s *studyHarness) report(card domain.StudyProgress, kind, note string) *htt
 
 // reportForm is the form a card's Report control submits.
 func (s *studyHarness) reportForm(card domain.StudyProgress, kind, note string) url.Values {
-	return url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID}, "kind": {kind}, "note": {note}}
+	return s.withPlanFields(url.Values{
+		"language": {"de"}, "progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)},
+		"material": {card.MaterialID}, "kind": {kind}, "note": {note},
+	}, card)
 }
 
 func (s *studyHarness) openReports() []domain.StudyReport {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -46,7 +47,10 @@ func (s *PostgresStore) EnsureStudyDayPlan(ctx context.Context, owner, language 
 			return fmt.Errorf("claim study day plan: %w", err)
 		}
 		won = true
-		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
+		txStore := &PostgresStore{
+			pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies,
+			studyIdiomsActive: s.studyIdiomsActive, studyIdiomIndexVersion: s.studyIdiomIndexVersion,
+		}
 		plan, err = s.planAndInsertStudyDayPlanTx(ctx, q, txStore, row, owner, language, now)
 		return err
 	})
@@ -57,6 +61,187 @@ func (s *PostgresStore) EnsureStudyDayPlan(ctx context.Context, owner, language 
 		return plan, nil
 	}
 	return s.GetStudyDayPlan(ctx, owner, language, studyDay)
+}
+
+// planStudyDayNewWords chooses the day's new-word entries under Acquiring: up to
+// the language's New words a day setting, in reading-driven stream order, from
+// candidates whose current ready material is usable in Read text (ADR 0193 §3,
+// §9; ADR 0156, ADR 0160). It skips non-Acquiring languages and a setting of
+// zero without reading candidates. The caller's transaction supplies every
+// read, so the plan is built from one snapshot.
+//
+//nolint:gocognit // the candidate eligibility checks share one snapshot read.
+func (s *PostgresStore) planStudyDayNewWords(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyDayPlanItem, error) {
+	statuses, err := s.StudyLanguageStatuses(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	if domain.StudyStatusOf(statuses, language) != domain.StudyStatusAcquiring {
+		return nil, nil
+	}
+	limit, err := s.StudyNewWordsPerDay(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		return nil, nil
+	}
+	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	positions, err := s.ListStudyMaterialPositions(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	readText, err := s.StudyReadText(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	blocked, err := s.newWordBlockedIdentities(ctx, owner, language, progress, now)
+	if err != nil {
+		return nil, err
+	}
+	identities := make([]domain.StudyItem, 0, len(material))
+	seen := make(map[domain.StudyItem]bool, len(material))
+	for _, item := range material {
+		identity := planIdentity(item.StudyItem, language)
+		if blocked[identity] || item.State != domain.StudyMaterialReady || seen[identity] {
+			continue
+		}
+		if !domain.StudyNewWordMaterialUsable(item, positions[item.ID], readText) {
+			continue
+		}
+		seen[identity] = true
+		identities = append(identities, identity)
+	}
+	if len(identities) == 0 {
+		return nil, nil
+	}
+	above, err := s.identitiesAboveStudyFrequencyFloor(ctx, owner, language, identities)
+	if err != nil {
+		return nil, err
+	}
+	if len(above) == 0 {
+		return nil, nil
+	}
+	eligibleReady := make(map[domain.StudyItem]bool, len(above))
+	for _, identity := range above {
+		eligibleReady[identity] = true
+	}
+	stream, err := s.GetStudyStreamAmong(ctx, owner, language, above)
+	if err != nil {
+		return nil, err
+	}
+	var idioms []domain.StudyCandidate
+	if s.studyIdiomsActive != nil && s.studyIdiomsActive(language) && strings.TrimSpace(s.studyIdiomIndexVersion) != "" {
+		candidates, _, err := s.ListStudyIdiomCandidates(ctx, owner, language, s.studyIdiomIndexVersion)
+		if err != nil {
+			return nil, err
+		}
+		for _, candidate := range candidates {
+			identity := planIdentity(candidate.StudyItem, language)
+			if eligibleReady[identity] {
+				candidate.StudyItem = identity
+				idioms = append(idioms, candidate)
+			}
+		}
+	}
+	return domain.PlanStudyDayNewWords(stream.Ordered(idioms), eligibleReady, limit), nil
+}
+
+// newWordBlockedIdentities names the identities today's new-word selection must
+// skip: held, discarded, withdrawn, re-introducing or context-replaced words,
+// words already in study, and active Pre-screened words (including holds with
+// no Study progress). An untouched legacy batch row does not block (ADR 0193
+// §10).
+func (s *PostgresStore) newWordBlockedIdentities(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) (map[domain.StudyItem]bool, error) {
+	blocked := map[domain.StudyItem]bool{}
+	reports, err := s.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	if err != nil {
+		return nil, err
+	}
+	discards, err := s.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	for _, identity := range append(domain.StudyHeldIdentities(reports), domain.StudyDiscardedIdentities(discards)...) {
+		blocked[planIdentity(identity, language)] = true
+	}
+	preScreenedWords, err := s.ListStudyPreScreenedWords(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	for _, word := range preScreenedWords {
+		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
+			AlreadyKnownAnswer: true, InStudy: word.InStudy, HasResolvedLookup: word.HasResolvedLookup,
+		}) {
+			blocked[planIdentity(word.StudyItem, language)] = true
+		}
+	}
+	for _, word := range progress {
+		if domain.StudyNewWordProgressExcluded(word, now) {
+			blocked[planIdentity(word.StudyItem, language)] = true
+		}
+	}
+	return blocked, nil
+}
+
+// planIdentity is the normalized full identity of an item in the plan's
+// language.
+func planIdentity(item domain.StudyItem, language string) domain.StudyItem {
+	item.Language = language
+	return item
+}
+
+// activePlannedNewWordIdentities is the set of word identities holding an
+// active new-word entry in the language's plan for the Study day containing now
+// (ADR 0193 §3, §10). Checklist and Pre-screen entrances reserve these words
+// while their entry is active, without counting them as Study progress.
+func (s *PostgresStore) activePlannedNewWordIdentities(ctx context.Context, owner, language string, now time.Time) (map[domain.StudyItem]bool, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	day, err := studyDayDate(domain.StudyDay(now))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.queries().ListActiveStudyDayPlanNewWords(ctx, sqlcgen.ListActiveStudyDayPlanNewWordsParams{
+		Owner: owner, Language: language, StudyDay: day,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list active planned new words: %w", err)
+	}
+	reserved := make(map[domain.StudyItem]bool, len(rows))
+	for _, row := range rows {
+		reserved[studyItemOfPlanIdentity(row.ItemKind, language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)] = true
+	}
+	return reserved, nil
+}
+
+const newWordFrequencyBatch = 1000
+
+// identitiesAboveStudyFrequencyFloor drops the identities below the Study
+// frequency floor (ADR 0160), reading only their Corpus forms in batches. A
+// language without frequency data keeps every identity, and an Idiom has no
+// floor.
+func (s *PostgresStore) identitiesAboveStudyFrequencyFloor(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyItem, error) {
+	table := s.StudyFrequencyTable(language)
+	if table == nil || len(identities) == 0 {
+		return identities, nil
+	}
+	kept := make([]domain.StudyItem, 0, len(identities))
+	for start := 0; start < len(identities); start += newWordFrequencyBatch {
+		end := min(start+newWordFrequencyBatch, len(identities))
+		forms, err := s.ListStudyFrequencyForms(ctx, owner, language, identities[start:end])
+		if err != nil {
+			return nil, err
+		}
+		for _, identity := range identities[start:end] {
+			if !domain.StudyFrequencyBelowFloor(identity, forms[identity], table) {
+				kept = append(kept, identity)
+			}
+		}
+	}
+	return kept, nil
 }
 
 // planAndInsertStudyDayPlanTx plans the winner's day and inserts its entries in
@@ -71,13 +256,18 @@ func (s *PostgresStore) planAndInsertStudyDayPlanTx(ctx context.Context, q *sqlc
 	if err != nil {
 		return domain.StudyDayPlan{}, err
 	}
+	status := domain.StudyStatusOf(statuses, language)
 	dayStart := domain.StudyDayStart(now)
-	production, err := txStore.planStudyDayProduction(ctx, owner, language, domain.StudyStatusOf(statuses, language), progress, dayStart)
+	production, err := txStore.planStudyDayProduction(ctx, owner, language, status, progress, dayStart)
+	if err != nil {
+		return domain.StudyDayPlan{}, err
+	}
+	newWords, err := txStore.planStudyDayNewWords(ctx, owner, language, progress, now)
 	if err != nil {
 		return domain.StudyDayPlan{}, err
 	}
 	reviews := domain.PlanStudyDayReviews(progress, dayStart)
-	planned := domain.SpreadStudyDayPlanItems(reviews, nil, production.ProductionReviews, production.FirstProductions)
+	planned := domain.SpreadStudyDayPlanItems(reviews, newWords, production.ProductionReviews, production.FirstProductions)
 	plan.Items = make([]domain.StudyDayPlanItem, 0, len(planned))
 	for _, item := range planned {
 		inserted, err := q.InsertStudyDayPlanItem(ctx, sqlcgen.InsertStudyDayPlanItemParams{
@@ -389,6 +579,244 @@ func studyItemOfPlanIdentity(itemKind, language, canonicalLemma, upos, lexicalDi
 	}
 }
 
+// PresentStudyDayPlanNewWord serves a planned new-word entry as the session's
+// current card and marks the entry shown and its plan started in the same
+// transaction (ADR 0193 §4, §5, §11). On the entry's first presentation it
+// resolves the word's current ready material usable in Read text, creates a
+// progress row for it or rebinds an untouched legacy row (state new, no reps),
+// never second-guessing a graded entry. A later presentation, such as the
+// entry's Again repeat or a Show answer reveal, serves the progress and
+// material already bound to it without rebinding or moving its marks. The
+// word's progress row is locked before the plan row, the order every plan
+// mutation follows. ErrNotFound means the entry is not active in today's plan
+// for that word, or its material is no longer usable: nothing is written then.
+//
+//nolint:funlen,gocognit,nestif // one transaction validates, resolves or rebinds progress, and marks the plan.
+func (s *PostgresStore) PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error) {
+	if !validUUID(planID) || !validUUID(itemID) {
+		return domain.StudyCard{}, ErrNotFound
+	}
+	now = now.UTC()
+	var card domain.StudyCard
+	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		planRow, err := q.GetStudyDayPlanByID(ctx, sqlcgen.GetStudyDayPlanByIDParams{Owner: owner, ID: planID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("get study day plan: %w", err)
+		}
+		if planRow.StudyDay.Time.Format(time.DateOnly) != domain.StudyDay(now) {
+			return ErrNotFound
+		}
+		items, err := q.ListStudyDayPlanItems(ctx, sqlcgen.ListStudyDayPlanItemsParams{Owner: owner, Plan: planID})
+		if err != nil {
+			return fmt.Errorf("list study day plan items: %w", err)
+		}
+		entryRow, found := planItemByID(items, itemID)
+		if !found {
+			return ErrNotFound
+		}
+		entry := studyDayPlanItemFromRow(entryRow, planRow.Language)
+		if entry.Kind != domain.StudyDayPlanNewWord || !entry.Active() {
+			return ErrNotFound
+		}
+		identity := planIdentity(entry.Item, planRow.Language)
+		// Lock the word's progress row first where one exists, before the plan.
+		_, err = q.LockStudyProgressOfIdentity(ctx, sqlcgen.LockStudyProgressOfIdentityParams{
+			Owner: owner, ItemKind: identity.ItemKind.String(), Language: identity.Language,
+			CanonicalLemma: identity.CanonicalLemma, Upos: string(identity.UPOS), LexicalDiscriminator: identity.LexicalDiscriminator,
+		})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("lock study progress of identity: %w", err)
+		}
+		lockedPlan, err := q.LockStudyDayPlan(ctx, sqlcgen.LockStudyDayPlanParams{Owner: owner, ID: planID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock study day plan: %w", err)
+		}
+		if lockedPlan.StudyDay.Time.Format(time.DateOnly) != domain.StudyDay(now) {
+			return ErrNotFound
+		}
+		items, err = q.ListStudyDayPlanItems(ctx, sqlcgen.ListStudyDayPlanItemsParams{Owner: owner, Plan: planID})
+		if err != nil {
+			return fmt.Errorf("list study day plan items: %w", err)
+		}
+		entryRow, found = planItemByID(items, itemID)
+		if !found {
+			return ErrNotFound
+		}
+		entry = studyDayPlanItemFromRow(entryRow, planRow.Language)
+		if entry.Kind != domain.StudyDayPlanNewWord || !entry.Active() || entry.Item != identity {
+			return ErrNotFound
+		}
+		held, err := q.IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
+			Owner: owner, ItemKind: identity.ItemKind.String(), Language: identity.Language,
+			CanonicalLemma: identity.CanonicalLemma, Upos: string(identity.UPOS), LexicalDiscriminator: identity.LexicalDiscriminator,
+		})
+		if err != nil {
+			return fmt.Errorf("check study hold: %w", err)
+		}
+		if held {
+			return ErrNotFound
+		}
+		txStore := &PostgresStore{
+			pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies,
+			studyIdiomsActive: s.studyIdiomsActive, studyIdiomIndexVersion: s.studyIdiomIndexVersion,
+		}
+		progressList, err := txStore.ListStudyProgress(ctx, owner, planRow.Language)
+		if err != nil {
+			return err
+		}
+		current := progressByIdentity(progressList, identity)
+		var material domain.StudyMaterial
+		var progress domain.StudyProgress
+		switch {
+		case current == nil:
+			material, err = txStore.resolveNewWordMaterial(ctx, owner, planRow.Language, identity)
+			if err != nil {
+				return err
+			}
+			row, err := q.IntroduceStudyWord(ctx, sqlcgen.IntroduceStudyWordParams{
+				Now: now, Owner: owner, Material: material.ID, Language: planRow.Language,
+			})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return fmt.Errorf("introduce study word: %w", err)
+			}
+			progress = studyProgressFromRow(row)
+		case domain.StudyUntouchedNewWord(*current):
+			if current.Withdrawn || current.StudyContextReplaced(now) {
+				return ErrNotFound
+			}
+			if !entry.ShownAt.IsZero() {
+				material, err = txStore.boundNewWordMaterial(ctx, owner, current.MaterialID)
+				if err != nil {
+					return err
+				}
+				progress = *current
+			} else {
+				material, err = txStore.resolveNewWordMaterial(ctx, owner, planRow.Language, identity)
+				if err != nil {
+					return err
+				}
+				row, err := q.RebindUntouchedStudyProgress(ctx, sqlcgen.RebindUntouchedStudyProgressParams{
+					Now: now, Owner: owner, ID: current.ID, Material: material.ID,
+				})
+				if errors.Is(err, pgx.ErrNoRows) {
+					return ErrNotFound
+				}
+				if err != nil {
+					return fmt.Errorf("rebind untouched study progress: %w", err)
+				}
+				progress = studyProgressFromRow(row)
+			}
+		default:
+			if entry.ShownAt.IsZero() || current.Withdrawn || current.Reintroducing || current.StudyContextReplaced(now) {
+				return ErrNotFound
+			}
+			material, err = txStore.boundNewWordMaterial(ctx, owner, current.MaterialID)
+			if err != nil {
+				return err
+			}
+			progress = *current
+		}
+		if err := q.StartStudyDayPlan(ctx, sqlcgen.StartStudyDayPlanParams{StartedAt: now, Owner: owner, ID: planID}); err != nil {
+			return fmt.Errorf("start study day plan: %w", err)
+		}
+		if err := q.ShowStudyDayPlanItem(ctx, sqlcgen.ShowStudyDayPlanItemParams{ShownAt: now, Owner: owner, Plan: planID, ID: itemID}); err != nil {
+			return fmt.Errorf("show study day plan item: %w", err)
+		}
+		card = domain.StudyCard{Progress: progress, Material: material}
+		return nil
+	})
+	if err != nil {
+		return domain.StudyCard{}, err
+	}
+	return card, nil
+}
+
+// planItemByID finds an entry in a plan's listed items.
+func planItemByID(items []sqlcgen.StudyDayPlanItem, id string) (sqlcgen.StudyDayPlanItem, bool) {
+	for _, item := range items {
+		if item.ID == id {
+			return item, true
+		}
+	}
+	return sqlcgen.StudyDayPlanItem{}, false
+}
+
+// progressByIdentity finds the progress row matching a plan identity.
+func progressByIdentity(progress []domain.StudyProgress, identity domain.StudyItem) *domain.StudyProgress {
+	for i := range progress {
+		if progress[i].ItemKind == identity.ItemKind && progress[i].CanonicalLemma == identity.CanonicalLemma &&
+			progress[i].UPOS == identity.UPOS && progress[i].LexicalDiscriminator == identity.LexicalDiscriminator {
+			return &progress[i]
+		}
+	}
+	return nil
+}
+
+// resolveNewWordMaterial finds the word's current ready material that is usable
+// in Read text. ErrNotFound when there is none, failing closed rather than
+// showing a sentence outside Read text.
+func (s *PostgresStore) resolveNewWordMaterial(ctx context.Context, owner, language string, identity domain.StudyItem) (domain.StudyMaterial, error) {
+	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
+	if err != nil {
+		return domain.StudyMaterial{}, err
+	}
+	positions, err := s.ListStudyMaterialPositions(ctx, owner, language)
+	if err != nil {
+		return domain.StudyMaterial{}, err
+	}
+	readText, err := s.StudyReadText(ctx, owner, language)
+	if err != nil {
+		return domain.StudyMaterial{}, err
+	}
+	for _, item := range material {
+		if planIdentity(item.StudyItem, language) != identity {
+			continue
+		}
+		if domain.StudyNewWordMaterialUsable(item, positions[item.ID], readText) {
+			return item, nil
+		}
+	}
+	return domain.StudyMaterial{}, ErrNotFound
+}
+
+// boundNewWordMaterial returns the material already bound to a new-word plan
+// entry's progress row, for its Again repeat or Show answer reveal. It must
+// still be ready; a material replaced since it was shown is not served.
+func (s *PostgresStore) boundNewWordMaterial(ctx context.Context, owner, materialID string) (domain.StudyMaterial, error) {
+	material, err := s.GetStudyMaterial(ctx, owner, materialID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return domain.StudyMaterial{}, ErrNotFound
+		}
+		return domain.StudyMaterial{}, err
+	}
+	if material.State != domain.StudyMaterialReady {
+		return domain.StudyMaterial{}, ErrNotFound
+	}
+	return material, nil
+}
+
+// studyPlanAnswer is one committed answer on a daily plan entry, shared by
+// grading (Got it completes, Again leaves incomplete with its return gap) and
+// Already known (completes without a grade log).
+type studyPlanAnswer struct {
+	PlanID, PlanItemID string
+	Kind               domain.StudyDayPlanItemKind
+	StudyDay           string
+	AnsweredAt         time.Time
+	Complete           bool
+}
+
 // RemoveStudyDayPlanItem removes one active incomplete plan entry with its
 // reason, keeping its position and writing no grade.
 func (s *PostgresStore) RemoveStudyDayPlanItem(ctx context.Context, owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error {
@@ -492,31 +920,30 @@ func removeIneligibleStudyDayPlanProductionItemsTx(ctx context.Context, q *sqlcg
 // answerStudyDayPlanItemTx records one committed answer on the plan entry in
 // the caller's transaction. The progress row is locked before the plan row, the
 // order every plan mutation follows. An entry that is not active or does not
-// match the graded word's identity and kind for the answer's Study day leaves
-// the transaction stale, so an old form never updates yesterday's entry or
-// counter.
-func answerStudyDayPlanItemTx(ctx context.Context, q *sqlcgen.Queries, owner string, before domain.StudyProgress, record domain.StudyGradeRecord, day pgtype.Date) error {
-	if !validUUID(record.PlanID) || !validUUID(record.PlanItemID) {
+// match the word's identity and kind for the answer's Study day leaves the
+// transaction stale, so an old form never updates yesterday's entry or counter.
+func answerStudyDayPlanItemTx(ctx context.Context, q *sqlcgen.Queries, owner string, before domain.StudyProgress, answer studyPlanAnswer, day pgtype.Date) error {
+	if !validUUID(answer.PlanID) || !validUUID(answer.PlanItemID) {
 		return domain.ErrStudyStale
 	}
-	if record.PlanItemKind == "" {
+	if answer.Kind == "" {
 		return domain.ErrStudyStale
 	}
-	locked, err := q.LockStudyDayPlan(ctx, sqlcgen.LockStudyDayPlanParams{Owner: owner, ID: record.PlanID})
+	locked, err := q.LockStudyDayPlan(ctx, sqlcgen.LockStudyDayPlanParams{Owner: owner, ID: answer.PlanID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrStudyStale
 	}
 	if err != nil {
 		return fmt.Errorf("lock study day plan: %w", err)
 	}
-	if locked.StudyDay.Time.Format(time.DateOnly) != record.StudyDay || locked.Language != before.Language {
+	if locked.StudyDay.Time.Format(time.DateOnly) != answer.StudyDay || locked.Language != before.Language {
 		return domain.ErrStudyStale
 	}
 	rows, err := q.AnswerStudyDayPlanItem(ctx, sqlcgen.AnswerStudyDayPlanItemParams{
-		Complete: record.Grade == domain.StudyGradeGotIt, AnsweredAt: record.ReviewedAt.UTC(),
+		Complete: answer.Complete, AnsweredAt: answer.AnsweredAt.UTC(),
 		AgainGap: domain.AgainGap,
-		Owner:    owner, Plan: record.PlanID, Item: record.PlanItemID, StudyDay: day,
-		Kind: string(record.PlanItemKind), ItemKind: before.ItemKind.String(),
+		Owner:    owner, Plan: answer.PlanID, Item: answer.PlanItemID, StudyDay: day,
+		Kind: string(answer.Kind), ItemKind: before.ItemKind.String(),
 		CanonicalLemma: before.CanonicalLemma, Upos: string(before.UPOS),
 		LexicalDiscriminator: before.LexicalDiscriminator,
 	})
@@ -526,7 +953,7 @@ func answerStudyDayPlanItemTx(ctx context.Context, q *sqlcgen.Queries, owner str
 	if rows == 0 {
 		return domain.ErrStudyStale
 	}
-	if err := q.IncrementStudyDayPlanAnswers(ctx, sqlcgen.IncrementStudyDayPlanAnswersParams{Owner: owner, ID: record.PlanID}); err != nil {
+	if err := q.IncrementStudyDayPlanAnswers(ctx, sqlcgen.IncrementStudyDayPlanAnswersParams{Owner: owner, ID: answer.PlanID}); err != nil {
 		return fmt.Errorf("increment study day plan answers: %w", err)
 	}
 	return nil

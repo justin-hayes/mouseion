@@ -38,7 +38,7 @@ func (s *Store) ListStudyOccurrences(_ context.Context, owner string, identity d
 	}
 	for _, item := range s.studyCandidates {
 		if item.owner == owner && item.StudyItem == identity {
-			refs = append(refs, fixtureStudyDefaultSource)
+			refs = append(refs, s.fixtureStudySourceForLanguageLocked(owner, identity.Language))
 		}
 	}
 	return refs, nil

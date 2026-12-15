@@ -127,6 +127,7 @@ func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWor
 	s := newScaleLibraryStudyHarness(t, identities)
 	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
+	require.NoError(t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, "de", 30, s.clock.Now()))
 	s.introduceAllGotIt()
 	// The first batch holds ten of the twelve prepared words; take and answer
 	// the short second batch so every prepared word is reviewed and reportable.

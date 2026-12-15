@@ -1,11 +1,10 @@
 import { expect, Page, signIn, test } from '../support/test';
+import { finishToday } from '../support/study';
 
-// done declines the fixture's New-word batch, so German's Today is Done and
-// offers Keep going.
+// done empties today's plan, so German's Today is Done and offers Keep going.
 async function done(page: Page) {
   await signIn(page);
-  await page.goto('/de/study');
-  await page.getByRole('button', { name: 'Not today' }).click();
+  await finishToday(page);
   await expect(page.getByRole('link', { name: 'Keep going' })).toBeVisible();
 }
 
@@ -43,17 +42,6 @@ test.describe('Keep going', () => {
     await page.getByRole('button', { name: 'Show answer' }).click();
     await page.getByRole('button', { name: 'Got it' }).click();
     await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going');
-
-    // The Early reviews run out and Keep going introduces its ready new words
-    // one at a time, on the same introduction card.
-    await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
-    for (let i = 0; i < 10; i++) {
-      if (await page.getByRole('heading', { name: 'Nothing worth studying now' }).isVisible()) break;
-      await page.getByRole('button', { name: 'Show answer' }).click();
-      await expect(page.getByRole('button', { name: 'Already known' })).toBeVisible();
-      await page.getByRole('button', { name: 'Got it' }).click();
-      await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going');
-    }
 
     // No candidate remains: Keep going ends itself with its own view.
     await expect(page.getByRole('heading', { name: 'Nothing worth studying now' })).toBeVisible();

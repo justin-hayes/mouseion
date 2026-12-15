@@ -62,7 +62,7 @@ func TestStudyOverviewKeepsItsRowsWhenTheDueCountCannotBeRead(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Code)
 	page := response.Body.String()
 	assert.Contains(t, page, `href="/de/study"`)
-	assert.Contains(t, page, "Reviews due unavailable")
+	assert.Contains(t, page, "Cards unavailable")
 	assert.NotContains(t, page, "Done")
 	assert.NotContains(t, page, `id="study-run-start"`, "the overview offers no Start all when the due count cannot be read")
 	assert.NotContains(t, page, `id="study-run-unavailable"`, "the retired run's unavailable note stays gone")

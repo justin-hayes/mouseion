@@ -16,24 +16,20 @@ test.describe('Study overview focus card with reviews due', () => {
       return;
     }
 
-    // French's New word leads until it is Paused; German's due reviews then do.
     await page.locator('#study-overview .study-overview__row[data-language="fr"]').getByRole('button', { name: 'Paused' }).click();
-
     await expect(hero).toBeVisible();
     await expect(hero).toHaveAttribute('data-language', 'de');
     await expect(hero.locator('.study-hero__language')).toHaveText('German');
     await expect(hero.locator('.study-hero__count')).toHaveText('2');
-    await expect(hero).toContainText('reviews due');
-    await expect(hero).not.toContainText('Reviews done');
+    await expect(hero).toContainText('cards left');
+    await expect(hero).not.toContainText('Cards done');
 
-    const review = hero.getByRole('link', { name: 'Review 2' });
-    await expect(review).toHaveAttribute('href', '/de/study');
-
-    for (const text of [hero.locator('.study-hero__language'), hero.locator('.study-hero__figure'), review]) {
+    const action = hero.getByRole('link', { name: 'Continue' });
+    await expect(action).toHaveAttribute('href', '/de/study');
+    for (const text of [hero.locator('.study-hero__language'), hero.locator('.study-hero__figure'), action]) {
       expect(await contrast(text), await text.innerText()).toBeGreaterThanOrEqual(4.5);
     }
-
-    await review.click();
+    await action.click();
     await expect(page).toHaveURL(url => url.pathname === '/de/study' && !url.searchParams.has('run'));
   });
 });

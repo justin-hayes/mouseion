@@ -190,7 +190,7 @@ func (s *Store) RecordStudyScreeningPage(_ context.Context, owner, language stri
 	for _, item := range answer.Discarded {
 		submittedDiscarded = append(submittedDiscarded, domain.WordItem(language, item.CanonicalLemma, item.UPOS, item.LexicalDiscriminator))
 	}
-	confirmed, skipped := s.screeningPageWordsLocked(owner, language, submitted)
+	confirmed, skipped := s.screeningPageWordsLocked(owner, language, submitted, answer.AnsweredAt)
 	if len(confirmed) > 0 {
 		notYet := domain.StudyScreeningNotYetOnPage(confirmed, submittedNotYet)
 		discarded := domain.StudyScreeningDiscardedOnPage(confirmed, submittedDiscarded)
@@ -203,7 +203,7 @@ func (s *Store) RecordStudyScreeningPage(_ context.Context, owner, language stri
 // screeningPageWordsLocked re-checks a submitted page against the fixture's
 // current state. It returns the eligible words in Screening order and the
 // skipped ones in submitted order. The caller holds s.mu.
-func (s *Store) screeningPageWordsLocked(owner, language string, submitted []domain.StudyItem) (confirmed, skipped []domain.StudyItem) {
+func (s *Store) screeningPageWordsLocked(owner, language string, submitted []domain.StudyItem, now time.Time) (confirmed, skipped []domain.StudyItem) {
 	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
 	table := s.StudyFrequencyTable(language)
 	if status != domain.StudyStatusAcquiring || len(table) == 0 {
@@ -217,7 +217,11 @@ func (s *Store) screeningPageWordsLocked(owner, language string, submitted []dom
 	forms := s.studyFrequencyFormsLocked(owner, language, identities)
 	eligible := make([]domain.StudyScreeningCandidate, 0, len(tallies))
 	lemmaTotals := s.screeningLemmaOccurrencesLocked(owner, language)
+	reserved := s.activePlannedNewWordsLocked(owner, language, now)
 	for identity, candidate := range tallies {
+		if reserved[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)] {
+			continue
+		}
 		candidate.Forms = distinctForms(forms[identity])
 		candidate.LemmaOccurrences = lemmaTotals[identity.CanonicalLemma]
 		candidate.InStudy = s.progressIndexLocked(owner, identity) >= 0

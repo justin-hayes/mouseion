@@ -32,6 +32,7 @@ func (s *studyHarness) startStudy() {
 	s.t.Helper()
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
 	s.prepare("de")
+	s.clearTodayPlan()
 }
 
 // startStudyRiver opens the page and starts the real River client, for a test

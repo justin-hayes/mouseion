@@ -146,8 +146,7 @@ func studyCorrectionsScenarios() []Scenario {
 
 			first := studyCorrectionMaterial(t, material, owner, weg, occurrences[0])
 			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: weg, MaterialID: first}})
-			require.NoError(t, err)
+			seedIntroducedStudyWord(t, h, owner, weg, first, now)
 			kept := domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(72 * time.Hour), Stability: 4.2, Difficulty: 5.1, ScheduledDays: 3, Reps: 2, Lapses: 1, LastReview: now}
 			listed, err := progressStore.ListStudyProgress(owner, Language)
 			require.NoError(t, err)
@@ -233,8 +232,7 @@ func studyCorrectionsScenarios() []Scenario {
 			require.NotEmpty(t, occurrences)
 			id := studyCorrectionMaterial(t, material, owner, weg, occurrences[0])
 			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: weg, MaterialID: id}})
-			require.NoError(t, err)
+			seedIntroducedStudyWord(t, h, owner, weg, id, now)
 			listed, err := progressStore.ListStudyProgress(owner, Language)
 			require.NoError(t, err)
 			require.Len(t, listed, 1)
@@ -264,8 +262,7 @@ func studyCorrectionsScenarios() []Scenario {
 			require.NotEmpty(t, occurrences)
 			id := studyCorrectionMaterial(t, material, owner, weg, occurrences[0])
 			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: weg, MaterialID: id}})
-			require.NoError(t, err)
+			seedIntroducedStudyWord(t, h, owner, weg, id, now)
 
 			require.NoError(t, corrections.SupersedeStudyMaterial(owner, id))
 			replacement, created, err := material.ReserveStudyMaterial(owner, weg)
@@ -375,8 +372,7 @@ func studyCorrectionsScenarios() []Scenario {
 			require.NoError(t, material.RecordStudyMaterialReady(owner, id, content))
 
 			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: weg, MaterialID: id}})
-			require.NoError(t, err)
+			seedIntroducedStudyWord(t, h, owner, weg, id, now)
 			kept := domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(72 * time.Hour), Stability: 4.2, Difficulty: 5.1, ScheduledDays: 3, Reps: 2, Lapses: 1, LastReview: now}
 			listed, err := progressStore.ListStudyProgress(owner, Language)
 			require.NoError(t, err)
@@ -590,8 +586,7 @@ func studyCorrectionsScenarios() []Scenario {
 			require.NoError(t, material.RecordStudyMaterialReady(owner, id, content))
 
 			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-			_, err = progressStore.TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: idiom, MaterialID: id}})
-			require.NoError(t, err)
+			seedIntroducedStudyWord(t, h, owner, idiom, id, now)
 			kept := domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(72 * time.Hour), Stability: 4.2, Difficulty: 5.1, ScheduledDays: 3, Reps: 2, Lapses: 1, LastReview: now}
 			listed, err := progressStore.ListStudyProgress(owner, Language)
 			require.NoError(t, err)
@@ -716,8 +711,7 @@ func studyWordWithChangedSentence(t *testing.T, h Harness) changedStudyWord {
 	require.NotEmpty(t, occurrences)
 	id := studyCorrectionMaterial(t, h.Study(), owner, weg, occurrences[0])
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	_, err = h.StudyProgress().TakeStudyBatch(owner, Language, "2026-11-25", now, 1, []domain.StudyBatchItem{{StudyItem: weg, MaterialID: id}})
-	require.NoError(t, err)
+	seedIntroducedStudyWord(t, h, owner, weg, id, now)
 	h.Seeds().SeedStudySentenceChange(t, owner, bookID, occurrences[0].SentenceOrdinal, "Die Zeitgenossen des Wegs sind heute da.")
 	moved, err := corrections.StudyOccurrenceSentence(owner, occurrences[0])
 	require.NoError(t, err)

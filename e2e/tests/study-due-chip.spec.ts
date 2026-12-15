@@ -57,11 +57,11 @@ test.describe('Study tab due chip', () => {
     await signIn(page);
     await page.goto('/study');
     const italian = page.locator('#study-overview .study-overview__row[data-language="it"]');
-    await expect(italian.locator('.study-overview__due')).toContainText('5 reviews due');
+    await expect(italian.locator('.study-overview__due')).toContainText('5 cards left');
     await italian.getByRole('button', { name: 'Paused' }).click();
 
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
     await expect(navigation.getByRole('link', { name: 'Study, 12 reviews due', exact: true })).toBeVisible();
-    await expect(page.locator('#study-overview .study-overview__row[data-language="it"] .study-overview__due')).toContainText('5 reviews due');
+    await expect(page.locator('#study-overview .study-overview__row[data-language="it"] .study-overview__due')).toContainText('5 cards left');
   });
 });

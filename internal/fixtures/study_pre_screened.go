@@ -53,7 +53,7 @@ func (s *Store) RecordStudyPreScreenedEntrances(_ context.Context, owner, langua
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	eligible := s.eligiblePreScreenedLocked(owner, language, identities)
+	eligible := s.eligiblePreScreenedLocked(owner, language, identities, now)
 	if len(eligible) == 0 {
 		return nil, nil
 	}
@@ -62,12 +62,13 @@ func (s *Store) RecordStudyPreScreenedEntrances(_ context.Context, owner, langua
 
 // eligiblePreScreenedLocked keeps the submitted words the entry recheck still
 // accepts. The caller holds s.mu.
-func (s *Store) eligiblePreScreenedLocked(owner, language string, identities []domain.StudyItem) []domain.StudyPreScreenedWord {
+func (s *Store) eligiblePreScreenedLocked(owner, language string, identities []domain.StudyItem, now time.Time) []domain.StudyPreScreenedWord {
 	eligible := make([]domain.StudyPreScreenedWord, 0, len(identities))
 	seen := make(map[domain.StudyItem]bool)
+	reserved := s.activePlannedNewWordsLocked(owner, language, now)
 	for _, identity := range identities {
 		identity = domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)
-		if identity.IsIdiom() || seen[identity] {
+		if identity.IsIdiom() || seen[identity] || reserved[identity] {
 			continue
 		}
 		seen[identity] = true
