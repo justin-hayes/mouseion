@@ -294,6 +294,73 @@ scan_workflow() {
       sub(/[[:space:]]+$/, "", s)
       return s
     }
+    function strip_comment(s,   i, n, q, c) {
+      n = length(s); q = ""
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (q == "") {
+          if (c == "\"" || c == "\047") q = c
+          else if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[[:space:]]/)) return substr(s, 1, i - 1)
+        } else if (q == "\"" && c == "\\") {
+          i++
+        } else if (c == q) {
+          q = ""
+        }
+      }
+      return s
+    }
+    function action_tool(act, input) {
+      if (act == "astral-sh/setup-uv" && input == "version") return "uv"
+      if (act == "actions/setup-node" && input == "node-version") return "node"
+      if (act == "sqlc-dev/setup-sqlc" && input == "sqlc-version") return "sqlc"
+      if (act == "golangci/golangci-lint-action" && input == "version") return "golangci-lint"
+      return ""
+    }
+    function record_input(act, input,   tool) {
+      tool = action_tool(act, input)
+      if (tool != "" && (tool in token)) {
+        printf "%s\t%s\t%d\t%s input for %s\n", file, tool, NR, input, act
+      }
+    }
+    function handle_with_entry(act, entry,   colon, name, q) {
+      entry = trim(entry)
+      if (entry == "") return
+      colon = index(entry, ":")
+      if (colon == 0) return
+      name = trim(substr(entry, 1, colon - 1))
+      q = substr(name, 1, 1)
+      if (length(name) >= 2 && (q == "\"" || q == "\047") && substr(name, length(name), 1) == q) {
+        name = substr(name, 2, length(name) - 2)
+      }
+      record_input(act, name)
+    }
+    function parse_flow_inputs(act, flow,   inner, len, i, c, q, depth, start, entry) {
+      flow = trim(strip_comment(flow))
+      if (substr(flow, 1, 1) != "{" || substr(flow, length(flow), 1) != "}") return
+      inner = substr(flow, 2, length(flow) - 2)
+      len = length(inner)
+      q = ""; depth = 0; start = 1
+      for (i = 1; i <= len + 1; i++) {
+        if (i <= len) c = substr(inner, i, 1); else c = ""
+        if (q == "") {
+          if (c == "\"" || c == "\047") {
+            q = c
+          } else if (c == "{" || c == "[") {
+            depth++
+          } else if (c == "}" || c == "]") {
+            depth--
+          } else if (depth <= 0 && (c == "," || i == len + 1)) {
+            entry = substr(inner, start, i - start)
+            handle_with_entry(act, entry)
+            start = i + 1
+          }
+        } else if (q == "\"" && c == "\\") {
+          i++
+        } else if (c == q) {
+          q = ""
+        }
+      }
+    }
     # wordmatch treats - and _ alike and requires a non-name character on both
     # sides, so "uv" does not match "uvicorn". A hyphen or underscore after the
     # name only matches a versioned asset (protoc-29.3), not another tool name
@@ -354,8 +421,16 @@ scan_workflow() {
           in_with = 0
         } else if (ind == action_indent) {
           keyname = trim(line)
-          if (keyname ~ /^with:/) in_with = 1
-          else if (in_with) {
+          if (keyname ~ /^with:/) {
+            rest = keyname
+            sub(/^with:[[:space:]]*/, "", rest)
+            if (substr(trim(strip_comment(rest)), 1, 1) == "{") {
+              parse_flow_inputs(action, rest)
+              in_with = 0
+            } else {
+              in_with = 1
+            }
+          } else if (in_with) {
             # The with: block ended at a sibling key such as env:.
             action = ""
             in_with = 0
@@ -363,15 +438,7 @@ scan_workflow() {
           # Other siblings before with: (if:, env:, continue-on-error:)
           # belong to the step and keep the action context.
         } else if (ind > action_indent && in_with && match(keyname = trim(line), /^[A-Za-z0-9_-]+:/)) {
-          input = substr(keyname, 1, RLENGTH - 1)
-          tool = ""
-          if (action == "astral-sh/setup-uv" && input == "version") tool = "uv"
-          else if (action == "actions/setup-node" && input == "node-version") tool = "node"
-          else if (action == "sqlc-dev/setup-sqlc" && input == "sqlc-version") tool = "sqlc"
-          else if (action == "golangci/golangci-lint-action" && input == "version") tool = "golangci-lint"
-          if (tool != "" && (tool in token)) {
-            printf "%s\t%s\t%d\t%s input for %s\n", file, tool, NR, input, action
-          }
+          record_input(action, substr(keyname, 1, RLENGTH - 1))
         }
       }
 

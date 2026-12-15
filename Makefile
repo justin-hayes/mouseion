@@ -339,10 +339,10 @@ check-frontend-css: tools
 	$(MISE_PATH) tools/build-frontend-css.sh
 	git diff --exit-code -- internal/webapp/static/app.css
 
-# Validate the classical generator's golden EPUB fixtures with pinned EPUBCheck
-# 5.3.0, failing on any error or warning. Needs Java; tools/epubcheck.sh
-# downloads and verifies the release under .tmp and checks every .epub under
-# internal/classicalepub.
+# Validate the classical generator's golden EPUB fixtures with the pinned
+# EPUBCheck release, failing on any error or warning. Needs Java;
+# tools/epubcheck.sh downloads and verifies the release under .tmp and checks
+# every .epub under internal/classicalepub.
 check-classical-epub:
 	tools/epubcheck.sh
 
@@ -529,8 +529,10 @@ MISE_BIN_PATHS = $(shell bin/mise bin-paths | tr '\n' ':')
 # mise's tool directories without referring to itself.
 ORIGINAL_PATH := $(PATH)
 # Prepends mise's tool directories for one recipe shell line (exported so
-# scripts and sub-makes on that line inherit it); @ hides the long prefix.
-MISE_PATH = @export PATH="$(MISE_BIN_PATHS)$(ORIGINAL_PATH)";
+# scripts and sub-makes on that line inherit it); @ hides the long prefix. An
+# empty bin-paths result fails the recipe rather than silently falling back to
+# the host PATH.
+MISE_PATH = @mise_paths="$(MISE_BIN_PATHS)"; test -n "$$mise_paths" || { printf '%s\n' "bin/mise bin-paths produced no tool paths" >&2; exit 1; }; export PATH="$$mise_paths$(ORIGINAL_PATH)";
 
 # Shipped migrations are immutable, the baseline included: editing, deleting or
 # renaming one fails and names the file. Compares with main locally; CI passes

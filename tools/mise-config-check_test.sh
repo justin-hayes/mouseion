@@ -433,6 +433,42 @@ EOF
 expect_repo 1 "golangci-lint action input fails" \
   ".github/workflows/ci.yml:7: golangci-lint is pinned outside mise.toml"
 
+# Inline flow mappings on with: lines apply the same duplicate detection.
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up Node
+        uses: actions/setup-node@abc
+        with: {node-version: 20, cache: npm}
+EOF
+expect_repo 1 "inline setup-node input fails" \
+  ".github/workflows/ci.yml:6: node is pinned outside mise.toml"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up uv
+        uses: astral-sh/setup-uv@abc
+        with: { version: '0.13.0' }
+EOF
+expect_repo 1 "inline setup-uv input fails" \
+  ".github/workflows/ci.yml:6: uv is pinned outside mise.toml"
+
+start_repo
+workflow <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: Set up Node
+        uses: actions/setup-node@abc
+        with: {cache: npm}
+EOF
+expect_repo 0 "inline non-mise input passes"
+
 # Blank lines do not end the action context.
 start_repo
 workflow <<'EOF'
