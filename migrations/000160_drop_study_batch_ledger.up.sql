@@ -1,0 +1,31 @@
+-- The per-day New-word batch ledger is retired (ADR 0193 §11; ticket #4120).
+-- New-word batches and the backlog brake retired in #4105; nothing reads or
+-- writes the ledger, so the table is dropped with no archive and nothing
+-- replaces it. Study progress, Study material, the review log, reports,
+-- discards and language settings are untouched.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Impact: drops one table, public.study_batch_ledger. The rows are the retired
+-- batch counts, which are discarded; the lock is ACCESS EXCLUSIVE on that table
+-- for the short DDL.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs as one transaction; a failure leaves the schema unchanged
+-- apart from golang-migrate's dirty version. To tell an unapplied 160 from a
+-- failed 160, read schema_migrations: version 159 with dirty = false means 160
+-- never ran, so restart; version 160 with dirty = true means the failed run
+-- applied nothing, so fix the reported cause, `migrate force 159` (the
+-- migration before 160), and restart so the migration runs 160 again. See
+-- doc/operations.md ("Start the rest of the stack").
+--
+-- Failure detection: a malformed statement makes the migration abort; a
+-- wrong-but-valid shape would surface when a query names the dropped table.
+-- After the migration, to_regclass('public.study_batch_ledger') is NULL.
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration recreates the empty table at the shape migrations 69 and 70
+-- left it; the ledger's rows are not restored. A production rollback restores
+-- the pre-migration backup instead.
+--
+-- Structural DDL only.
+DROP TABLE public.study_batch_ledger;

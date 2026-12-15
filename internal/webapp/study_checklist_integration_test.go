@@ -257,8 +257,8 @@ func (s *studyHarness) screeningCorpusID(book domain.Book) string {
 // TestStudyChecklistMostCommonConfirmAnswersThePageAlreadyKnown holds a whole
 // page answering Already known: its words become Mature at once, raise the
 // Book's Mature coverage, record screening events with the spread's due dates,
-// and leave the batch ledger, the new-word allowance and Today's finish line
-// untouched (ADR 0179 §1, §6-§7, ADR 0191 §3-§4).
+// and leave the new-word allowance and Today's finish line untouched (ADR 0179
+// §1, §6-§7, ADR 0191 §3-§4).
 func TestStudyChecklistMostCommonConfirmAnswersThePageAlreadyKnown(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
