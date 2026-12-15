@@ -7,10 +7,9 @@ PROTO_FILE := proto/mouseion/v1/normalized_corpus.proto
 # prints the binary path that protoc needs for --plugin.
 PROTOC_GEN_GO = $(shell go tool -n protoc-gen-go)
 PROTOC_GEN_GO_GRPC = $(shell go tool -n protoc-gen-go-grpc)
-# sqlc is installed separately (the CI setup action provides the release
-# binary); callers may override this with a locally installed executable.
+# sqlc is installed by `make tools` from mise (`mise.toml` and `mise.lock`);
+# callers may override this with a locally installed executable.
 SQLC ?= sqlc
-SQLC_VERSION := v1.31.1
 # RACE=1 adds the race detector to the Go test targets (`test`, `test-go`,
 # `test-go-integration` and `test-integration`). CI
 # sets it for the unit suite, and the integration-test ticket (#1883) reuses the
@@ -607,11 +606,11 @@ preflight: tools check-adr-only actionlint check-codeowners-only check-mise-boot
 	git diff --exit-code
 
 # Regenerate the committed sqlc query layer (gen/sqlc) from sqlc/queries and
-# the current-state baseline/successor migrations. sqlc is pinned; CI installs
-# the same version and asserts `git diff --exit-code` after regeneration.
-sqlc: go-tmp
-	test "$$($(SQLC) version 2>/dev/null)" = "$(SQLC_VERSION)"
-	$(SQLC) generate
+# the current-state baseline/successor migrations. sqlc is pinned in
+# mise.toml and installed from mise.lock; CI asserts `git diff --exit-code`
+# after regeneration.
+sqlc: go-tmp tools
+	$(MISE_PATH) $(SQLC) generate
 
 # Regenerate the embedded Classical catalog manifest from overrides.jsonl,
 # layers.json and the pinned upstream files. Set CLASSICAL_MANIFEST_UPSTREAM to
