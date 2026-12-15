@@ -92,11 +92,12 @@ func TestStudyProductionChoiceRefusesInvalidForms(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, readingTestRequest(t, h, "/study/production/choices", form, cookies).Code)
 	})
 	for name, mutate := range map[string]func(url.Values){
-		"missing progress": func(f url.Values) { f.Del("progress") },
-		"unknown choice":   func(f url.Values) { f.Set("choice", "maybe") },
-		"exclude":          func(f url.Values) { f.Set("choice", "exclude") },
-		"unknown source":   func(f url.Values) { f.Set("source", "production") },
-		"empty source":     func(f url.Values) { f.Del("source") },
+		"missing progress":        func(f url.Values) { f.Del("progress") },
+		"unknown choice":          func(f url.Values) { f.Set("choice", "maybe") },
+		"include from Production": func(f url.Values) { f.Set("source", "production") },
+		"unknown source":          func(f url.Values) { f.Set("source", "elsewhere") },
+		"empty source":            func(f url.Values) { f.Del("source") },
+		"exclude from nothing":    func(f url.Values) { f.Set("choice", "exclude"); f.Del("source") },
 	} {
 		t.Run(name+" is a bad request", func(t *testing.T) {
 			form := productionChoiceForm(card.ID, csrf)

@@ -222,6 +222,14 @@ func (h *contractHarness) SetStudyProductionChoice(owner, language, progressID s
 	return h.store.SetStudyProductionChoice(context.Background(), owner, language, progressID, choice, chosenAt)
 }
 
+func (h *contractHarness) StudyProductionChoiceUndoable(owner, language string, receipt domain.StudyProductionChoiceReceipt) (domain.StudyProductionChoiceRecord, bool, error) {
+	return h.store.StudyProductionChoiceUndoable(context.Background(), owner, language, receipt)
+}
+
+func (h *contractHarness) UndoStudyProductionChoice(owner, language string, receipt domain.StudyProductionChoiceReceipt) error {
+	return h.store.UndoStudyProductionChoice(context.Background(), owner, language, receipt)
+}
+
 func (h *contractHarness) ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error) {
 	return h.store.ListStudyProduction(context.Background(), owner, language)
 }

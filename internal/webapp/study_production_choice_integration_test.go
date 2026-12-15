@@ -32,6 +32,211 @@ func (s *studyHarness) productionChoices(language string) map[domain.StudyItem]d
 	return choices
 }
 
+// seedProductionReviewProgress gives a word a Production review shape that
+// Keep going serves, with its log row, so an exclude test can check the
+// progress survives.
+func (s *studyHarness) seedProductionReviewProgress(progressID string) {
+	s.t.Helper()
+	now := s.clock.Now()
+	require.NoError(s.t, s.store.RecordStudyProductionGrade(s.ctx, s.owner.ID, domain.StudyProductionGradeRecord{
+		ProgressID: progressID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: now, StudyDay: domain.StudyDay(now),
+		After: domain.StudyMemory{
+			State: domain.StudyStateReview, Due: now.AddDate(0, 0, 2), Stability: 2,
+			Difficulty: 5, ScheduledDays: 1, Reps: 1, LastReview: now.AddDate(0, 0, -2),
+		},
+	}))
+}
+
+// TestStudyProductionChoiceExcludeStopsProductionCardsAndKeepsProgress proves
+// Don't practise producing on a Production card stores exclude, stops the
+// Production card, keeps Production progress and log, changes no Study
+// progress, log or evidence, and that Practise producing on the word's
+// recognition card includes it again with its Production progress resumed.
+func TestStudyProductionChoiceExcludeStopsProductionCardsAndKeepsProgress(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	word := s.seedProductionWord()
+	s.seedProductionReviewProgress(word.ID)
+	productionBefore, ok := s.productionProgress(word.ID)
+	require.True(t, ok)
+	logsBefore := s.productionLog(word.ID)
+	require.Len(t, logsBefore, 1)
+	studyBefore := s.progressByID(word.ID)
+	studyLogsBefore := s.reviewLog(word.ID)
+	evidenceBefore, err := s.store.StudyEvidence(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+
+	page := s.keepGoingPage()
+	require.Contains(t, page, `id="study-production-heading"`, "the in-band word gets a Production card")
+
+	response := s.post("/study/production/choices", url.Values{
+		"language": {"de"}, "progress": {word.ID}, "choice": {"exclude"},
+		"source": {"production"}, "keep-going": {"1"},
+	})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	parsed, token := locationToken(t, response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/keep-going", parsed.Path)
+	require.NotEmpty(t, token)
+	assert.Equal(t, domain.StudyProductionExclude, s.productionChoices("de")[word.StudyItem])
+
+	production, ok := s.productionProgress(word.ID)
+	require.True(t, ok, "exclude keeps Production progress")
+	assert.Equal(t, productionBefore, production, "exclude changes no Production progress")
+	assert.Equal(t, logsBefore, s.productionLog(word.ID), "exclude keeps the production log")
+	assert.Equal(t, studyBefore, s.progressByID(word.ID), "exclude changes no Study progress")
+	assert.Equal(t, studyLogsBefore, s.reviewLog(word.ID), "exclude writes no review log")
+	evidenceAfter, err := s.store.StudyEvidence(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, evidenceBefore, evidenceAfter, "exclude changes no Study evidence")
+
+	next := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
+	require.Contains(t, next, `id="study-production-choice-undo"`, "the next page offers Undo")
+	require.Contains(t, next, "Stopped practising producing Haus (noun).")
+	assert.NotContains(t, next, `id="study-production-heading"`, "the excluded word's Production card is not served")
+	assert.NotContains(t, s.keepGoingPage(), `id="study-production-heading"`)
+
+	// A grade for the excluded word's card is refused without logging it.
+	grade := s.post("/study/production/grades", url.Values{
+		"language": {"de"}, "progress": {word.ID}, "reps": {"1"}, "grade": {"got-it"},
+		"context_kind": {"introducing"}, "keep-going": {"1"},
+	})
+	require.Equal(t, http.StatusSeeOther, grade.Code)
+	assert.Len(t, s.productionLog(word.ID), 1, "an excluded word's Production card does not grade")
+
+	// The recognition card of the excluded word offers Practise producing,
+	// because the word no longer practises production.
+	s.makeRecognitionCardDue(word.ID)
+	recognition := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	require.Contains(t, recognition, `id="study-practise-producing"`)
+	assert.NotContains(t, recognition, `id="study-dont-practise-producing"`)
+	word = s.progressByID(word.ID)
+
+	include := s.post("/study/production/choices", url.Values{
+		"language": {"de"}, "progress": {word.ID}, "choice": {"include"}, "source": {"recognition"},
+	})
+	require.Equal(t, http.StatusSeeOther, include.Code)
+	assert.Equal(t, "/de/study?answer=1", include.Header().Get("Location"))
+	assert.Equal(t, domain.StudyProductionInclude, s.productionChoices("de")[word.StudyItem])
+
+	s.grade(word, "got-it")
+	keepGoing := s.keepGoingPage()
+	require.Contains(t, keepGoing, `id="study-production-heading"`, "including the word resumes its Production card")
+	require.Contains(t, keepGoing, "Here stands the house in the sentence.")
+	resumed, ok := s.productionProgress(word.ID)
+	require.True(t, ok)
+	assert.Equal(t, logsBefore, s.productionLog(word.ID), "the word's Production progress and log survived exclude and include")
+	assert.Equal(t, productionBefore.Memory.Reps, resumed.Memory.Reps)
+}
+
+// TestStudyProductionChoiceExcludeUndoDeletesRowAndReturnsRevealed proves Undo
+// after excluding an in-band word with no earlier choice deletes the row, and
+// works from the revealed no-JS card (`?answer=1`).
+func TestStudyProductionChoiceExcludeUndoDeletesRowAndReturnsRevealed(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	word := s.seedProductionWord()
+	s.makeRecognitionCardDue(word.ID)
+	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	require.Contains(t, page, `id="study-dont-practise-producing"`)
+
+	response := s.post("/study/production/choices", url.Values{
+		"language": {"de"}, "progress": {word.ID}, "choice": {"exclude"}, "source": {"recognition"},
+	})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	parsed, token := locationToken(t, response.Header().Get("Location"))
+	assert.Equal(t, "1", parsed.Query().Get("answer"), "the exclusion returns to the revealed card without JavaScript")
+	require.NotEmpty(t, token)
+	assert.Equal(t, domain.StudyProductionExclude, s.productionChoices("de")[word.StudyItem])
+
+	revealed := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
+	require.Contains(t, revealed, `<div class="study-card__back" data-study-answer>`, "the returned recognition card shows its answer")
+	require.Contains(t, revealed, `id="study-production-choice-undo"`)
+	require.Contains(t, revealed, `name="answer" value="1"`, "the Undo form keeps the revealed answer")
+
+	undoForm := undoProductionChoiceForm(s.cookies[0].Value, token)
+	undoForm.Set("answer", "1")
+	undo := s.post("/study/production/choices/undo", undoForm)
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	assert.Equal(t, "/de/study?answer=1", undo.Header().Get("Location"))
+	choices, err := s.store.ListStudyProductionChoices(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, choices, "Undo deletes the row when there was no earlier choice")
+	assert.NotContains(t, getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String(), `id="study-production-choice-undo"`)
+}
+
+// TestStudyProductionChoiceExcludeUndoRestoresInclude proves Undo after
+// excluding an included out-of-band word restores include.
+func TestStudyProductionChoiceExcludeUndoRestoresInclude(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": {
+		"haus": 4.2, "buch": 4.2, "maus": 3.2,
+	}}))
+	word := s.seedProductionWordFor("maus", "a mouse", "Here stands the mouse in the sentence.")
+	s.makeRecognitionCardDue(word.ID)
+	include := s.post("/study/production/choices", url.Values{
+		"language": {"de"}, "progress": {word.ID}, "choice": {"include"}, "source": {"recognition"},
+	})
+	require.Equal(t, http.StatusSeeOther, include.Code)
+	assert.Equal(t, domain.StudyProductionInclude, s.productionChoices("de")[word.StudyItem])
+
+	exclude := s.post("/study/production/choices", url.Values{
+		"language": {"de"}, "progress": {word.ID}, "choice": {"exclude"}, "source": {"recognition"},
+	})
+	require.Equal(t, http.StatusSeeOther, exclude.Code)
+	_, token := locationToken(t, exclude.Header().Get("Location"))
+	require.NotEmpty(t, token)
+	assert.Equal(t, domain.StudyProductionExclude, s.productionChoices("de")[word.StudyItem])
+
+	undo := s.post("/study/production/choices/undo", undoProductionChoiceForm(s.cookies[0].Value, token))
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	choices, err := s.store.ListStudyProductionChoices(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyProductionInclude, choices[word.StudyItem], "Undo restores the previous include")
+}
+
+// TestStudyProductionChoiceUndoClosesAfterAStudyAction proves another Study
+// action closes the Production choice undo offer.
+func TestStudyProductionChoiceUndoClosesAfterAStudyAction(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	word := s.seedProductionWord()
+	s.makeRecognitionCardDue(word.ID)
+	response := s.post("/study/production/choices", url.Values{
+		"language": {"de"}, "progress": {word.ID}, "choice": {"exclude"}, "source": {"recognition"},
+	})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	location := response.Header().Get("Location")
+	_, token := locationToken(t, location)
+	require.NotEmpty(t, token)
+
+	s.grade(s.progressByID(word.ID), "got-it")
+	page := getAs(t, s.h, location, s.cookies).Body.String()
+	assert.NotContains(t, page, `id="study-production-choice-undo"`, "another Study action ends the undo offer")
+	undo := s.post("/study/production/choices/undo", undoProductionChoiceForm(s.cookies[0].Value, token))
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	choices, err := s.store.ListStudyProductionChoices(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyProductionExclude, choices[word.StudyItem], "a closed undo leaves the exclude standing")
+}
+
+// TestStudyProductionChoiceIncludesOutOfBandWord proves the recognition card
+// of an out-of-band word offers Practise producing, not Don't practise
+// producing, until it is included.
+func TestStudyProductionChoiceOffersPractiseForOutOfBandBeforeInclude(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": {
+		"haus": 4.2, "buch": 4.2, "maus": 3.2,
+	}}))
+	word := s.seedProductionWordFor("maus", "a mouse", "Here stands the mouse in the sentence.")
+	s.makeRecognitionCardDue(word.ID)
+	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	require.Contains(t, page, `id="study-practise-producing"`)
+	assert.NotContains(t, page, `id="study-dont-practise-producing"`)
+}
+
 // TestStudyProductionChoiceIncludeOverridesTheBand proves Practise producing on
 // an out-of-band Mature word's recognition card stores include, returns the
 // learner to the revealed card, changes nothing in Study progress or evidence,
@@ -83,6 +288,8 @@ func TestStudyProductionChoiceIncludeOverridesTheBand(t *testing.T) {
 
 			revealed := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 			assert.NotContains(t, revealed, `id="study-practise-producing"`, "a word that practises production offers no Practise control")
+			assert.Contains(t, revealed, `id="study-dont-practise-producing"`, "an included word offers Don't practise producing")
+			assert.Contains(t, revealed, `Don't practise producing <strong lang="de">Maus</strong> (noun)`)
 
 			s.grade(word, "got-it")
 			keepGoing := s.keepGoingPage()
@@ -121,6 +328,7 @@ func TestStudyProductionChoiceIncludeBeforeMatureStartsOnceMature(t *testing.T) 
 
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	require.Contains(t, page, `id="study-practise-producing"`, "an immature word still offers Practise producing")
+	assert.NotContains(t, page, `id="study-dont-practise-producing"`, "an immature word does not yet practise production")
 	response := s.post("/study/production/choices", url.Values{
 		"language": {"de"}, "progress": {word.ID}, "choice": {"include"}, "source": {"recognition"},
 	})
@@ -187,10 +395,10 @@ func TestStudyProductionChoiceIsNotOfferedForAnIdiom(t *testing.T) {
 	assert.NotContains(t, page, `id="study-dont-practise-producing"`)
 }
 
-// TestStudyProductionChoiceIsNotOfferedForAWordThatPractisesProduction proves a
-// recognition card of a word already practising production (here in the band)
-// has no Practise producing control.
-func TestStudyProductionChoiceIsNotOfferedForAWordThatPractisesProduction(t *testing.T) {
+// TestStudyProductionChoiceOffersExcludeForAWordThatPractisesProduction proves
+// a recognition card of a word already practising production (here in the
+// band) offers Don't practise producing and no Practise control.
+func TestStudyProductionChoiceOffersExcludeForAWordThatPractisesProduction(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
 	word := s.seedProductionWordFor("haus", "a building", "Here stands the house in the sentence.")
@@ -200,7 +408,10 @@ func TestStudyProductionChoiceIsNotOfferedForAWordThatPractisesProduction(t *tes
 	require.Contains(t, page, `id="study-card-heading"`, "the in-band word's recognition card is shown")
 	require.Contains(t, page, "Haus")
 	assert.NotContains(t, page, `id="study-practise-producing"`, "a word that practises production offers no Practise control")
-	assert.NotContains(t, page, `id="study-dont-practise-producing"`)
+	require.Contains(t, page, `id="study-dont-practise-producing"`, "a word that practises production offers Don't practise producing")
+	assert.Contains(t, page, `Don't practise producing <strong lang="de">Haus</strong> (noun)`)
+	assert.Contains(t, page, `<input type="hidden" name="choice" value="exclude">`)
+	assert.Contains(t, page, `<input type="hidden" name="source" value="recognition">`)
 }
 
 // TestStudyProductionChoiceKeepGoingFormReturnsToTheRevealedCard proves a Keep

@@ -560,6 +560,23 @@ func (s *Store) SeedMatureStudyWord(owner string, identity domain.StudyItem, con
 	return id
 }
 
+// SeedDueRecognitionCard puts a Mature word in study with ready Study material
+// and a recognition review due now, so a browser fixture can show a recognition
+// card without a Production card taking its place.
+func (s *Store) SeedDueRecognitionCard(owner string, identity domain.StudyItem, content domain.StudyMaterialReadyContent, now time.Time) string {
+	id := s.SeedMatureStudyWord(owner, identity, content, now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.studyProgress {
+		if s.studyProgress[i].OwnerID != owner || s.studyProgress[i].ID != id {
+			continue
+		}
+		s.studyProgress[i].Memory.Due = now.Add(-time.Hour)
+		s.studyProgress[i].Memory.LastReview = now.Add(-72 * time.Hour)
+	}
+	return id
+}
+
 // SeedEarlyStudyWord puts a word in study in the Review state with ready Study
 // material, not due today and with a predicted recall below Keep going's floor:
 // its review was answered stability days ago and is due stability days from now,

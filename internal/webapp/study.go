@@ -278,6 +278,9 @@ type studyPageView struct {
 	// Discarded is the Undo offer of the discard the learner has just made,
 	// shown above the next card.
 	Discarded *studyDiscardedView
+	// ProductionChoiceUndo is the Undo offer of the "Don't practise producing"
+	// choice the learner has just made, shown above the next card.
+	ProductionChoiceUndo *studyProductionChoiceUndoView
 	// PreScreened is the Undo offer of an Already-known Primer answer, shown
 	// above the next card and on the session's completion screen (ADR 0190 §5).
 	PreScreened *studyPreScreenedView
@@ -557,6 +560,9 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 		return err
 	}
 	if err := h.loadDiscardedOffer(r, owner, view); err != nil {
+		return err
+	}
+	if err := h.loadStudyProductionChoiceUndo(r, owner, view); err != nil {
 		return err
 	}
 	if err := h.loadStudyView(r, store, owner, view); err != nil {

@@ -31,11 +31,13 @@ type studyProductionChoiceReadStore interface {
 	ListStudyProductionChoices(ctx context.Context, owner, language string) (map[domain.StudyItem]domain.StudyProductionChoice, error)
 }
 
-// studyProductionChoiceStore is reading and setting a word's Production
-// choice.
+// studyProductionChoiceStore is reading, setting and undoing a word's
+// Production choice.
 type studyProductionChoiceStore interface {
 	studyProductionChoiceReadStore
 	SetStudyProductionChoice(ctx context.Context, owner, language, progressID string, choice domain.StudyProductionChoice, chosenAt time.Time) (domain.StudyProductionChoiceChange, error)
+	StudyProductionChoiceUndoable(ctx context.Context, owner, language string, receipt domain.StudyProductionChoiceReceipt) (domain.StudyProductionChoiceRecord, bool, error)
+	UndoStudyProductionChoice(ctx context.Context, owner, language string, receipt domain.StudyProductionChoiceReceipt) error
 }
 
 // studyProductionChoicesReadKey carries a studyProductionChoicesRead in a
@@ -103,9 +105,9 @@ func (a productionChoiceActionView) ButtonID() string {
 // loadStudyProductionChoice puts the recognition card's Production choice
 // control on the view. An Idiom never gets one. A word item that does not
 // practise production gets Practise producing (include); a word that does
-// practise production gets none in #4097 (Don't practise producing arrives in
-// #4098). The full domain rule decides, lazily: a state-failing card needs no
-// choice or frequency read, and a choice-decided card needs no frequency read.
+// practise production gets Don't practise producing (exclude) (ADR 0192 §4).
+// The full domain rule decides, lazily: a state-failing card needs no choice or
+// frequency read, and a choice-decided card needs no frequency read.
 func (h *Handler) loadStudyProductionChoice(r *http.Request, store studyCardStore, owner, language string, progress domain.StudyProgress, view *studyCardView) error {
 	if progress.IsIdiom() {
 		view.ProductionChoice = nil
@@ -115,13 +117,13 @@ func (h *Handler) loadStudyProductionChoice(r *http.Request, store studyCardStor
 	if err != nil {
 		return err
 	}
-	if practises {
-		view.ProductionChoice = nil
-		return nil
-	}
 	headword, partOfSpeech := studyDiscardName(language, progress.StudyItem)
+	choice := domain.StudyProductionInclude
+	if practises {
+		choice = domain.StudyProductionExclude
+	}
 	view.ProductionChoice = &productionChoiceActionView{
-		ProgressID: progress.ID, Choice: string(domain.StudyProductionInclude),
+		ProgressID: progress.ID, Choice: string(choice),
 		Source: studyProductionChoiceSourceRecognition, Headword: headword, PartOfSpeech: partOfSpeech,
 	}
 	return nil
@@ -159,12 +161,27 @@ func (h *Handler) studyWordPractisesProduction(ctx context.Context, store studyC
 	return domain.StudyProductionEligible(progress, domain.StudyProductionEligibility{FrequencyMass: mass}), nil
 }
 
-// setStudyProductionChoice records Practise producing on a recognition card
-// (ADR 0192 §3, §4). In #4097 the endpoint accepts only choice=include from
-// source=recognition; any other form is a bad request. The word is scoped to
-// the learner and language; an unknown or foreign word is not found. The
-// learner returns to the card they came from, still revealed: Today with
-// answer=1, or Keep going with answer=1, keep-going=1 and the card's id.
+// validStudyProductionChoiceSource reports whether the choice may be posted
+// from that card: Practise producing only from a recognition card, and Don't
+// practise producing from a recognition or Production card.
+func validStudyProductionChoiceSource(choice domain.StudyProductionChoice, source string) bool {
+	switch choice {
+	case domain.StudyProductionInclude:
+		return source == studyProductionChoiceSourceRecognition
+	case domain.StudyProductionExclude:
+		return source == studyProductionChoiceSourceRecognition || source == studyProductionChoiceSourceProduction
+	}
+	return false
+}
+
+// setStudyProductionChoice records Practise producing (include) on a
+// recognition card, or Don't practise producing (exclude) on a recognition or
+// Production card (ADR 0192 §3, §4). Any other choice/source combination is a
+// bad request. The word is scoped to the learner and language; an unknown or
+// foreign word is not found. An exclude that changed the choice returns with a
+// signed undo token; a recognition form also returns to its card still
+// revealed (Today with answer=1, or Keep going with answer=1, keep-going=1 and
+// the card's id).
 func (h *Handler) setStudyProductionChoice(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -173,7 +190,7 @@ func (h *Handler) setStudyProductionChoice(w http.ResponseWriter, r *http.Reques
 	progressID := strings.TrimSpace(r.FormValue("progress"))
 	choice, choiceOK := domain.ParseStudyProductionChoice(r.FormValue("choice"))
 	source := strings.TrimSpace(r.FormValue("source"))
-	if progressID == "" || !choiceOK || choice != domain.StudyProductionInclude || source != studyProductionChoiceSourceRecognition {
+	if progressID == "" || !choiceOK || !validStudyProductionChoiceSource(choice, source) {
 		http.Error(w, "invalid production choice", http.StatusBadRequest)
 		return
 	}
@@ -192,7 +209,8 @@ func (h *Handler) setStudyProductionChoice(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "invalid production choice", http.StatusBadRequest)
 		return
 	}
-	if _, err := store.SetStudyProductionChoice(r.Context(), owner, language, progressID, choice, now); err != nil {
+	change, err := store.SetStudyProductionChoice(r.Context(), owner, language, progressID, choice, now)
+	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrInvalidStudyProductionChoice):
 			http.Error(w, "invalid production choice", http.StatusBadRequest)
@@ -203,10 +221,32 @@ func (h *Handler) setStudyProductionChoice(w http.ResponseWriter, r *http.Reques
 		}
 		return
 	}
-	query := url.Values{"answer": {"1"}}
-	if studyVisitOf(r.Form).KeepGoing {
-		query.Set(studyKeepGoingParam, studyKeepGoingOn)
-		query.Set(studyKeepGoingCardParam, progressID)
+	query, err := h.studyProductionChoiceRedirectQuery(r, owner, language, progressID, source, choice, change)
+	if err != nil {
+		fail(w, err)
+		return
 	}
 	redirect(w, r, studyBackWith(back, query.Encode()))
+}
+
+// studyProductionChoiceRedirectQuery is the query a set choice returns with:
+// a recognition form returns to its revealed card, and an effective exclude
+// adds the signed undo token.
+func (h *Handler) studyProductionChoiceRedirectQuery(r *http.Request, owner, language, progressID, source string, choice domain.StudyProductionChoice, change domain.StudyProductionChoiceChange) (url.Values, error) {
+	query := url.Values{}
+	if source == studyProductionChoiceSourceRecognition {
+		query.Set("answer", "1")
+		if studyVisitOf(r.Form).KeepGoing {
+			query.Set(studyKeepGoingParam, studyKeepGoingOn)
+			query.Set(studyKeepGoingCardParam, progressID)
+		}
+	}
+	if choice == domain.StudyProductionExclude && change.Changed {
+		token, err := h.signStudyProductionChoiceUndo(owner, language, change)
+		if err != nil {
+			return nil, err
+		}
+		query.Set(studyProductionChoiceUndoParam, token)
+	}
+	return query, nil
 }

@@ -100,6 +100,7 @@ func (h *Handler) registerStudyRoutes() {
 	})))
 	h.mux.Handle("POST /study/production/grades", h.user(http.HandlerFunc(h.gradeStudyProductionCard)))
 	h.mux.Handle("POST /study/production/choices", h.user(http.HandlerFunc(h.setStudyProductionChoice)))
+	h.mux.Handle("POST /study/production/choices/undo", h.user(http.HandlerFunc(h.undoStudyProductionChoice)))
 	h.mux.Handle("POST /study/already-known", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.alreadyKnownStudyCard(h.services.Store.Study, w, r)
 	})))

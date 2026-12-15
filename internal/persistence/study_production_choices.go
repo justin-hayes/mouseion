@@ -123,6 +123,174 @@ func setStudyProductionChoiceTx(ctx context.Context, q *sqlcgen.Queries, owner s
 	return nil
 }
 
+// StudyProductionChoiceUndoable returns the stored choice when Undo is still
+// offered for the receipt: the row is the learner's in the language, its
+// current choice is exclude, its updated_at equals the receipt's, no same-
+// language Study action followed, and no same-language Production review was
+// logged after it. A missing, foreign or stale row is not undoable.
+func (s *PostgresStore) StudyProductionChoiceUndoable(ctx context.Context, owner, language string, receipt domain.StudyProductionChoiceReceipt) (domain.StudyProductionChoiceRecord, bool, error) {
+	if !validUUID(receipt.ID) {
+		return domain.StudyProductionChoiceRecord{}, false, nil
+	}
+	language = canonicalization.NormalizeLanguage(language)
+	q := sqlcgen.New(s.pool)
+	row, err := q.GetStudyProductionChoiceByID(ctx, sqlcgen.GetStudyProductionChoiceByIDParams{Owner: owner, ID: receipt.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudyProductionChoiceRecord{}, false, nil
+	}
+	if err != nil {
+		return domain.StudyProductionChoiceRecord{}, false, fmt.Errorf("get study production choice: %w", err)
+	}
+	record := studyProductionChoiceFromRow(row)
+	if !studyProductionChoiceUndoMatches(record, owner, language, receipt) {
+		return record, false, nil
+	}
+	acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{
+		Owner: owner, Language: language, Since: record.UpdatedAt, Report: nullableUUIDArg(""), Discard: nullableUUIDArg(""),
+	})
+	if err != nil {
+		return domain.StudyProductionChoiceRecord{}, false, fmt.Errorf("study action since: %w", err)
+	}
+	reviewed, err := q.StudyProductionReviewSince(ctx, sqlcgen.StudyProductionReviewSinceParams{Owner: owner, Language: language, Since: record.UpdatedAt})
+	if err != nil {
+		return domain.StudyProductionChoiceRecord{}, false, fmt.Errorf("study production review since: %w", err)
+	}
+	return record, !acted && !reviewed, nil
+}
+
+// UndoStudyProductionChoice reverses the learner's exclude choice for the
+// receipt while Undo is still offered (ADR 0192 §4, §5). It locks the word's
+// Study progress before the choice row, as setting a choice does, and checks
+// the row owner, language, id, updated_at version, exclude choice and the
+// absence of a later same-language Study action or Production review. A
+// previous choice restores that choice and its chosen_at on the same row,
+// keeping created_at and advancing updated_at; no previous choice deletes the
+// row. A missing or foreign row is ErrNotFound; a stale or superseded receipt
+// is ErrStudyStale.
+func (s *PostgresStore) UndoStudyProductionChoice(ctx context.Context, owner, language string, receipt domain.StudyProductionChoiceReceipt) error {
+	if !validUUID(receipt.ID) {
+		return ErrNotFound
+	}
+	language = canonicalization.NormalizeLanguage(language)
+	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		current, err := lockStudyProductionChoiceForUndo(ctx, q, owner, language, receipt)
+		if err != nil {
+			return err
+		}
+		if err := checkStudyProductionChoiceUndoFollowed(ctx, q, owner, language, current); err != nil {
+			return err
+		}
+		return applyStudyProductionChoiceUndo(ctx, q, owner, language, receipt)
+	})
+}
+
+// lockStudyProductionChoiceForUndo resolves and locks the word's Study
+// progress before its choice row, as setting a choice does, and checks the
+// claimed choice version.
+func lockStudyProductionChoiceForUndo(ctx context.Context, q *sqlcgen.Queries, owner, language string, receipt domain.StudyProductionChoiceReceipt) (domain.StudyProductionChoiceRecord, error) {
+	existing, err := q.GetStudyProductionChoiceByID(ctx, sqlcgen.GetStudyProductionChoiceByIDParams{Owner: owner, ID: receipt.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudyProductionChoiceRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.StudyProductionChoiceRecord{}, fmt.Errorf("get study production choice: %w", err)
+	}
+	unlocked := studyProductionChoiceFromRow(existing)
+	if unlocked.Language != language {
+		return domain.StudyProductionChoiceRecord{}, ErrNotFound
+	}
+	_, progressErr := q.LockStudyProgressOfIdentity(ctx, sqlcgen.LockStudyProgressOfIdentityParams{
+		Owner: owner, ItemKind: domain.StudyItemWord.String(), Language: unlocked.Language,
+		CanonicalLemma: unlocked.CanonicalLemma, Upos: string(unlocked.UPOS), LexicalDiscriminator: unlocked.LexicalDiscriminator,
+	})
+	if progressErr != nil && !errors.Is(progressErr, pgx.ErrNoRows) {
+		return domain.StudyProductionChoiceRecord{}, fmt.Errorf("lock study progress: %w", progressErr)
+	}
+	locked, err := q.LockStudyProductionChoiceByID(ctx, sqlcgen.LockStudyProductionChoiceByIDParams{Owner: owner, ID: receipt.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudyProductionChoiceRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.StudyProductionChoiceRecord{}, fmt.Errorf("lock study production choice: %w", err)
+	}
+	current := studyProductionChoiceFromRow(locked)
+	if !studyProductionChoiceUndoMatches(current, owner, language, receipt) {
+		return domain.StudyProductionChoiceRecord{}, domain.ErrStudyStale
+	}
+	return current, nil
+}
+
+// checkStudyProductionChoiceUndoFollowed refuses an undo once a Study action or
+// Production grade followed the choice in the language.
+func checkStudyProductionChoiceUndoFollowed(ctx context.Context, q *sqlcgen.Queries, owner, language string, current domain.StudyProductionChoiceRecord) error {
+	acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{
+		Owner: owner, Language: language, Since: current.UpdatedAt, Report: nullableUUIDArg(""), Discard: nullableUUIDArg(""),
+	})
+	if err != nil {
+		return fmt.Errorf("study action since: %w", err)
+	}
+	if acted {
+		return domain.ErrStudyStale
+	}
+	reviewed, err := q.StudyProductionReviewSince(ctx, sqlcgen.StudyProductionReviewSinceParams{Owner: owner, Language: language, Since: current.UpdatedAt})
+	if err != nil {
+		return fmt.Errorf("study production review since: %w", err)
+	}
+	if reviewed {
+		return domain.ErrStudyStale
+	}
+	return nil
+}
+
+// applyStudyProductionChoiceUndo deletes the row when there was no previous
+// choice, or restores the previous choice and chosen_at.
+func applyStudyProductionChoiceUndo(ctx context.Context, q *sqlcgen.Queries, owner, language string, receipt domain.StudyProductionChoiceReceipt) error {
+	if receipt.PreviousChoice == "" {
+		rows, err := q.DeleteStudyProductionChoice(ctx, sqlcgen.DeleteStudyProductionChoiceParams{Owner: owner, ID: receipt.ID})
+		if err != nil {
+			return fmt.Errorf("delete study production choice: %w", err)
+		}
+		if rows == 0 {
+			return domain.ErrStudyStale
+		}
+		return nil
+	}
+	_, err := q.RestoreStudyProductionChoice(ctx, sqlcgen.RestoreStudyProductionChoiceParams{
+		Owner: owner, Language: language, ID: receipt.ID,
+		Choice: string(receipt.PreviousChoice), ChosenAt: receipt.PreviousChosenAt.UTC(),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrStudyStale
+	}
+	if err != nil {
+		return fmt.Errorf("restore study production choice: %w", err)
+	}
+	return nil
+}
+
+// studyProductionChoiceUndoMatches reports whether a stored choice is the
+// exclude version the receipt names, owned by the learner in the language,
+// with a usable previous choice.
+func studyProductionChoiceUndoMatches(record domain.StudyProductionChoiceRecord, owner, language string, receipt domain.StudyProductionChoiceReceipt) bool {
+	if record.OwnerID != owner || record.Language != language || record.ID != receipt.ID {
+		return false
+	}
+	if record.Choice != domain.StudyProductionExclude {
+		return false
+	}
+	if !record.UpdatedAt.Equal(receipt.ExpectedUpdatedAt) {
+		return false
+	}
+	if receipt.PreviousChoice == "" {
+		return receipt.PreviousChosenAt.IsZero()
+	}
+	if _, ok := domain.ParseStudyProductionChoice(string(receipt.PreviousChoice)); !ok {
+		return false
+	}
+	return !receipt.PreviousChosenAt.IsZero()
+}
+
 func studyProductionChoiceFromRow(row sqlcgen.StudyProductionChoice) domain.StudyProductionChoiceRecord {
 	return domain.StudyProductionChoiceRecord{
 		ID: row.ID, OwnerID: row.OwnerID,

@@ -29,6 +29,36 @@ func (q *Queries) DeleteStudyProductionChoice(ctx context.Context, arg DeleteStu
 	return result.RowsAffected(), nil
 }
 
+const getStudyProductionChoiceByID = `-- name: GetStudyProductionChoiceByID :one
+SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, choice, chosen_at, created_at, updated_at FROM study_production_choice
+ WHERE owner_id = $1 AND id = $2
+`
+
+type GetStudyProductionChoiceByIDParams struct {
+	Owner string
+	ID    string
+}
+
+// A learner's Production choice row by id, unlocked, so an undo can read the
+// word's identity before it locks the word's Study progress.
+func (q *Queries) GetStudyProductionChoiceByID(ctx context.Context, arg GetStudyProductionChoiceByIDParams) (StudyProductionChoice, error) {
+	row := q.db.QueryRow(ctx, getStudyProductionChoiceByID, arg.Owner, arg.ID)
+	var i StudyProductionChoice
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.Choice,
+		&i.ChosenAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listStudyProductionChoices = `-- name: ListStudyProductionChoices :many
 
 SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, choice, chosen_at, created_at, updated_at FROM study_production_choice
@@ -75,6 +105,37 @@ func (q *Queries) ListStudyProductionChoices(ctx context.Context, arg ListStudyP
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockStudyProductionChoiceByID = `-- name: LockStudyProductionChoiceByID :one
+SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, choice, chosen_at, created_at, updated_at FROM study_production_choice
+ WHERE owner_id = $1 AND id = $2
+ FOR UPDATE
+`
+
+type LockStudyProductionChoiceByIDParams struct {
+	Owner string
+	ID    string
+}
+
+// A learner's Production choice row by id, locked after the word's Study
+// progress so an undo and a setting see the same serialized row.
+func (q *Queries) LockStudyProductionChoiceByID(ctx context.Context, arg LockStudyProductionChoiceByIDParams) (StudyProductionChoice, error) {
+	row := q.db.QueryRow(ctx, lockStudyProductionChoiceByID, arg.Owner, arg.ID)
+	var i StudyProductionChoice
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.Choice,
+		&i.ChosenAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const lockStudyProductionChoiceOfIdentity = `-- name: LockStudyProductionChoiceOfIdentity :one
@@ -161,6 +222,33 @@ func (q *Queries) RestoreStudyProductionChoice(ctx context.Context, arg RestoreS
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const studyProductionReviewSince = `-- name: StudyProductionReviewSince :one
+SELECT EXISTS (
+    SELECT 1
+      FROM study_production_review_log l
+      JOIN study_production_progress pp ON pp.owner_id = l.owner_id AND pp.id = l.production_id
+      JOIN study_progress p ON p.owner_id = pp.owner_id AND p.id = pp.progress_id
+     WHERE l.owner_id = $1 AND p.language = $2::text
+       AND l.created_at > $3::timestamptz
+)::boolean AS reviewed
+`
+
+type StudyProductionReviewSinceParams struct {
+	Owner    string
+	Language string
+	Since    time.Time
+}
+
+// Whether any Production card was graded in the study language after the
+// instant, so a Production choice's undo window has closed. Times are the
+// database's own clock.
+func (q *Queries) StudyProductionReviewSince(ctx context.Context, arg StudyProductionReviewSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, studyProductionReviewSince, arg.Owner, arg.Language, arg.Since)
+	var reviewed bool
+	err := row.Scan(&reviewed)
+	return reviewed, err
 }
 
 const upsertStudyProductionChoice = `-- name: UpsertStudyProductionChoice :one

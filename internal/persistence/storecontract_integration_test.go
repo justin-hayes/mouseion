@@ -129,6 +129,14 @@ func (h *postgresHarness) SetStudyProductionChoice(owner, language, progressID s
 	return h.store.SetStudyProductionChoice(h.ctx, owner, language, progressID, choice, chosenAt)
 }
 
+func (h *postgresHarness) StudyProductionChoiceUndoable(owner, language string, receipt domain.StudyProductionChoiceReceipt) (domain.StudyProductionChoiceRecord, bool, error) {
+	return h.store.StudyProductionChoiceUndoable(h.ctx, owner, language, receipt)
+}
+
+func (h *postgresHarness) UndoStudyProductionChoice(owner, language string, receipt domain.StudyProductionChoiceReceipt) error {
+	return h.store.UndoStudyProductionChoice(h.ctx, owner, language, receipt)
+}
+
 func (h *postgresHarness) ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error) {
 	return h.store.ListStudyProduction(h.ctx, owner, language)
 }

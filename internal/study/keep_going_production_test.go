@@ -118,6 +118,20 @@ func TestNextStudyKeepGoingSkipsAProductionSentenceWithoutTranslation(t *testing
 	assert.False(t, ok, "a word with no usable sentence never cues a Production card")
 }
 
+func TestNextStudyKeepGoingExcludesAnExcludedCandidate(t *testing.T) {
+	t.Parallel()
+	candidate := productionCandidate("haus", domain.ProductionProgress{})
+	candidate.Eligibility.Choice = domain.StudyProductionExclude
+	_, ok := keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{candidate}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	assert.False(t, ok, "an excluded word gets no Production card even in the band")
+
+	// A due production review of an excluded word is not served either.
+	review := productionCandidate("haus", productionRepeat())
+	review.Eligibility.Choice = domain.StudyProductionExclude
+	_, ok = keepGoingChoiceWithProduction(t, nil, nil, []domain.StudyProductionCandidate{review}, domain.StudyStatusAcquiring, nil, domain.KeepGoingReading{})
+	assert.False(t, ok, "an excluded word's due production review is not served")
+}
+
 func TestNextStudyKeepGoingExcludesAWordOutsideTheProductionBand(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

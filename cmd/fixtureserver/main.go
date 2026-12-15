@@ -98,6 +98,7 @@ func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore)
 	seedSeparableStudyCardIfRequested(store)
 	seedKeepGoingIfRequested(store)
 	seedProductionIfRequested(store)
+	seedProductionChoiceIfRequested(store)
 	seedProductionIdiomIfRequested(store)
 	seedItalianVerbIfRequested(store)
 	seedAncientGreekNounIfRequested(store)
@@ -445,6 +446,41 @@ func seedProductionIfRequested(store *fixtures.Store) {
 	// never delete it, and once included its production review outranks the
 	// fixture's ready new words.
 	store.SeedProductionProgress(fixtures.OwnerID, waldID, 2, now)
+}
+
+// seedProductionChoiceIfRequested gives German one in-band Mature word whose
+// recognition review is due now when the Production choice browser spec asks
+// for it (MOUSEION_FIXTURE_STUDY_PRODUCTION_CHOICE), so the spec can see an
+// in-band recognition card offering Don't practise producing. The embedded
+// German table puts buch above the Production band, so it states buch at Zipf
+// 4.2, in band (ADR 0192 §2). Every other spec keeps its usual Study state.
+func seedProductionChoiceIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_PRODUCTION_CHOICE") != "1" {
+		return
+	}
+	german := domain.StudyFrequencyTableFor("de")
+	table := make(domain.StudyFrequencyTable, len(german)+1)
+	maps.Copy(table, german)
+	table["buch"] = 4.2
+	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+		if canonicalization.NormalizeLanguage(language) != "de" {
+			return domain.StudyFrequencyTableFor(language)
+		}
+		return table
+	})
+	now := time.Now()
+	store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+		OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
+		SourceDocumentID: "fixture-unit", StartOffset: 300, EndOffset: 304,
+		SentenceOrdinal: 5, TokenOrdinal: 1, Surface: "Buch", RawLemma: "buch",
+		CanonicalLemma: "buch", UPOS: "NOUN", SentenceText: "Das Buch liegt auf dem Tisch.",
+	})
+	store.SeedDueRecognitionCard(fixtures.OwnerID, domain.WordItem("de", "buch", "NOUN", ""), domain.StudyMaterialReadyContent{
+		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
+		SentenceOrdinal: 5, TokenOrdinal: 1, Sentence: "Das Buch liegt auf dem Tisch.", TargetWord: "Buch",
+		Gloss: "a book", SentenceTranslation: "The book lies on the table.",
+		SentenceTranslationTargets: []string{"book"},
+	}, now)
 }
 
 // seedProductionIdiomIfRequested gives German one Mature Idiom whose review is
