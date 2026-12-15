@@ -219,6 +219,6 @@ Forward-only and additive, with no backfill (ADR 0038, ADR 0070):
 - [ADR 0145: Each study language has a Study status and priority](0145-each-study-language-has-a-study-status-and-priority.md)
 - [ADR 0156: Reading-driven new words](0156-reading-driven-new-words.md)
 - [ADR 0164: Keep going after Done](0164-keep-going-after-done.md) (superseded)
-- [ADR 0166: Production cards in Keep going](0166-production-cards-in-keep-going.md) (§2 superseded)
+- [ADR 0166: Production cards in Keep going](0166-production-cards-in-keep-going.md) (§2 amended)
 - [ADR 0192: Production cards activate intermediate vocabulary](0192-production-cards-activate-intermediate-vocabulary.md)
 - [Study](../features/study.md)

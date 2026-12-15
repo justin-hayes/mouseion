@@ -1,6 +1,6 @@
 # ADR 0166: Production cards in Keep going
 
-Status: **Accepted; implemented (#3505 and its tickets); §3 amended 2026-12-09; §1 and §4 amended by [ADR 0192](0192-production-cards-activate-intermediate-vocabulary.md); §2 superseded by [ADR 0193](0193-one-daily-session-works-from-a-daily-plan.md)** · Date: 2026-12-08 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#3505 and its tickets); §3 amended 2026-12-09; §1 and §4 amended by [ADR 0192](0192-production-cards-activate-intermediate-vocabulary.md); §2 amended by [ADR 0193](0193-one-daily-session-works-from-a-daily-plan.md)** · Date: 2026-12-08 · Author: Justin + OpenCode
 
 Extends [ADR 0164](0164-keep-going-after-done.md). Leaves
 [ADR 0136](0136-study-replaces-known-vocabulary-and-prepared-deck.md)'s Mature
