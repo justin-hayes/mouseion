@@ -96,6 +96,11 @@
     } else {
       form.remove?.();
     }
+    // A Production choice's Undo status line above the card keeps the revealed
+    // answer the learner is looking at.
+    doc.querySelectorAll('[data-study-undo-answer]').forEach((field) => {
+      field.value = '1';
+    });
     history?.replaceState?.(null, '', formAddress(form));
     // Focus the revealed answer: a recognition card's back panel, or the
     // Production card's answer region, since that card has no back panel.

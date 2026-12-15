@@ -158,6 +158,61 @@ func TestStudyProductionChoiceStoresIncludeAndReturnsToTheCard(t *testing.T) {
 	assert.Equal(t, "/de/study/keep-going?answer=1&card="+card.ID+"&keep-going=1", response.Header().Get("Location"))
 }
 
+// A Production choice is refused when its card is not due or no longer offers
+// that control for its source, changing nothing.
+func TestStudyProductionChoiceRefusesACardNoLongerOffered(t *testing.T) {
+	t.Parallel()
+	t.Run("a card not due is ignored", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		id := store.SeedMatureStudyWord(fixtures.OwnerID, domain.WordItem("de", "haus", "NOUN", ""), domain.StudyMaterialReadyContent{
+			Sentence: "Hier steht das Haus.", TargetWord: "Haus", Gloss: "a building", SentenceTranslation: "Here stands the house.",
+		}, clock.Now())
+		response := readingTestRequest(t, h, "/study/production/choices", productionChoiceForm(id, csrf), cookies)
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Empty(t, choicesIn(t, store))
+	})
+	t.Run("include is not offered on an in-band recognition card", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+		card := onlyDueStudyWord(t, store)
+		putStudyWordInProductionBand(store, card.StudyItem)
+		response := readingTestRequest(t, h, "/study/production/choices", productionChoiceForm(card.ID, csrf), cookies)
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Empty(t, choicesIn(t, store))
+	})
+	t.Run("exclude is not offered on an out-of-band recognition card", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+		card := onlyDueStudyWord(t, store)
+		form := productionChoiceFormFor(card.ID, csrf, "exclude", "recognition")
+		response := readingTestRequest(t, h, "/study/production/choices", form, cookies)
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Empty(t, choicesIn(t, store))
+	})
+	t.Run("exclude is not offered on an out-of-band Production card", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+		card := onlyDueStudyWord(t, store)
+		form := productionChoiceFormFor(card.ID, csrf, "exclude", "production")
+		form.Set("keep-going", "1")
+		response := readingTestRequest(t, h, "/study/production/choices", form, cookies)
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Empty(t, choicesIn(t, store))
+	})
+}
+
+// choicesIn reads the learner's Production choices in German.
+func choicesIn(t *testing.T, store *fixtures.Store) map[domain.StudyItem]domain.StudyProductionChoice {
+	t.Helper()
+	choices, err := store.ListStudyProductionChoices(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	return choices
+}
+
 // productionChoiceErrorStore answers SetStudyProductionChoice with a fixed
 // error, so the handler's error branches are tested.
 type productionChoiceErrorStore struct {
@@ -189,7 +244,7 @@ func TestStudyProductionChoiceReportsStoreErrors(t *testing.T) {
 			h, cookies, csrf, _, _ := studyFixtureSessionWith(t, func(services *Services) {
 				inner, ok := services.Store.Study.(*fixtures.Store)
 				require.True(t, ok)
-				inner.SeedDueStudyReviews(fixtures.OwnerID, 1, time.Now())
+				inner.SeedDueStudyReviews(fixtures.OwnerID, 1, services.Clock())
 				progressID = onlyDueStudyWord(t, inner).ID
 				services.Store.Study = productionChoiceErrorStore{StudyStore: inner, err: tc.err}
 			})

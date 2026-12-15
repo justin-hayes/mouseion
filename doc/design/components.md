@@ -160,6 +160,18 @@ batch is declined its **Learn these words** stays under Today's finished line.
   introduction, the **Already known** answer (mature outline; an answer, never
   a grade), each with a short hint. Every control is a
   CSRF form that works without JavaScript.
+- **Production choice:** a word item's answer-side secondary actions under the
+  grades hold a quiet `.study-quiet` button beside **Discard** and **Report**:
+  **Practise producing** naming the word and its part of speech when the word
+  does not practise production, or **Don't practise producing** when it does;
+  an Idiom never gets it. The CSRF form works without JavaScript, records the
+  choice without grading and returns to the revealed card, changing no Study
+  progress, evidence or Production progress. After an exclude the next card
+  carries the "Stopped practising producing <word> (<part of speech>)." status
+  line above it in the established Discard pattern (`study-status`,
+  `role="status"`, with an outline **Undo** button); its hidden fields preserve
+  the card and revealed answer actually rendered beneath it, and Undo restores
+  the previous choice or deletes the row.
 - **Keyboard shortcuts** are progressive enhancement (`static/study.js`): Space
   is Show answer, revealing the card in place without a request, 1 and 2 are
   Again and Got it, and 3 is Already known,
@@ -188,9 +200,9 @@ batch is declined its **Learn these words** stays under Today's finished line.
   was answered Already known). **Continue** returns to Today, **Take another
   batch** is shown while one is on offer, and **Back to reading** leaves.
 - The status lines of a card (held words, waiting reviews, the discard's
-  Undo) sit above the card, and the rest of Today (preparation,
-  Reported words, withdrawn words, source notices) at the foot of the
-  session, below the card.
+  Undo and the Production choice's Undo) sit above the card, and the rest of
+  Today (preparation, Reported words, withdrawn words, source notices) at the
+  foot of the session, below the card.
 - **New-word reason.** An introduction card whose word a reading tier placed
   says why under the kind heading, in the quiet `study-card__note` style
   (`data-study-reason`), before the answer: "Coming up 4× in *Der Process*" for
@@ -285,8 +297,9 @@ and forms rather than introducing a second card pattern.
   with the same accessible name on compact widths) with the label "Keep going"
   in place of the batch progress or the reviews left today; the start marker is
   never part of a later pull or a form.
-- **Card.** The card is the Study card: the same kind pill, answer side, grades
-  and Report/Discard controls. **Show answer** stays on the Keep going address,
+- **Card.** The card is the Study card: the same kind pill, answer side, grades,
+  Report/Discard controls and, when offered, the Production choice control.
+  **Show answer** stays on the Keep going address,
   and without the shortcuts script it names the card it reveals (`card={id}`), so
   the answer page shows the card the learner was on even when the selector would
   now choose another; a card that is no longer eligible falls back to the next
@@ -294,8 +307,10 @@ and forms rather than introducing a second card pattern.
   review whose ready Review context shows a Distinct form names it as `Coming
   up: "…" N× in *Book*`, or `New form: "…"` when no Started Book is about to
   need it; otherwise, and for an introduction, the Study card's own reason.
-  A same-day repeat carries no reason. A reported card's **Undo**/**Next** and a
-  discard's **Undo** work as on Today and keep the learner in Keep going.
+  A same-day repeat carries no reason. A reported card's **Undo**/**Next**, a
+  discard's **Undo** and a Production choice's **Undo** status line work as on
+  Today and keep the learner in Keep going; the Production choice's Undo form
+  preserves the rendered card and revealed answer, selecting that card again.
 - **Production card.** A Mature word may be served a Production card in the
   same card layout: the sentence with every marked span of the word blanked at
   a fixed width (a separable verb's verb and particles, or a multiword token,
@@ -308,14 +323,21 @@ and forms rather than introducing a second card pattern.
   beneath it in the same face, and no back panel, divider or tinted answer
   background; focus moves to the revealed answer. The card offers only
   **Again** and **Got it**; Already known, Discard and the reports belong to
-  the recognition card. Show answer keeps the learner in Keep going and names
-  the card and sentence it reveals, as the recognition card does; a card no
-  longer eligible falls back to the next one. See
+  the recognition card. Its one secondary action is a quiet `.study-quiet`
+  **Don't practise producing** button under the grades naming the word and its
+  part of speech, never offered for an Idiom; excluding stops its Production
+  cards, keeps its Production progress, and puts the
+  "Stopped practising producing <word> (<part of speech>)." status line above
+  the next card in the established Discard Undo pattern (`study-status`,
+  `role="status"`, outline **Undo** button) whose form preserves the rendered
+  card and revealed answer. Show answer keeps the learner in Keep going and
+  names the card and sentence it reveals, as the recognition card does; a card
+  no longer eligible falls back to the next one. See
   [ADR 0166](../adr/0166-production-cards-in-keep-going.md).
 - **Ending view.** When nothing left is worth the time Keep going leaves the
   focus layout for the ordinary page and says "Nothing worth studying now", with
-  **Back to Study**; a discard's Undo is shown there when the discard left
-  nothing behind. Keep going has no batch and no batch summary.
+  **Back to Study**; a discard's or Production choice's Undo is shown there
+  when it left nothing behind. Keep going has no batch and no batch summary.
 
 ## Study pending actions
 

@@ -403,6 +403,23 @@ func seedKeepGoingIfRequested(store *fixtures.Store) {
 	}
 }
 
+// withGermanStudyFrequencies states the given German lemmas' Zipf values on top
+// of the embedded German table, so a Production browser spec's words sit where
+// its band expects them (ADR 0192 §2). Every other language keeps its embedded
+// table.
+func withGermanStudyFrequencies(store *fixtures.Store, frequencies map[string]float64) {
+	german := domain.StudyFrequencyTableFor("de")
+	table := make(domain.StudyFrequencyTable, len(german)+len(frequencies))
+	maps.Copy(table, german)
+	maps.Copy(table, frequencies)
+	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+		if canonicalization.NormalizeLanguage(language) != "de" {
+			return domain.StudyFrequencyTableFor(language)
+		}
+		return table
+	})
+}
+
 // seedProductionIfRequested gives German one in-band Mature word whose Study
 // material carries a translated sentence, and one out-of-band Mature word with
 // a ready Review context, when the Production browser spec asks for it
@@ -415,17 +432,7 @@ func seedProductionIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_PRODUCTION") != "1" {
 		return
 	}
-	german := domain.StudyFrequencyTableFor("de")
-	table := make(domain.StudyFrequencyTable, len(german)+2)
-	maps.Copy(table, german)
-	table["haus"] = 4.2
-	table["wald"] = 3.2
-	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
-		if canonicalization.NormalizeLanguage(language) != "de" {
-			return domain.StudyFrequencyTableFor(language)
-		}
-		return table
-	})
+	withGermanStudyFrequencies(store, map[string]float64{"haus": 4.2, "wald": 3.2})
 	now := time.Now()
 	progressID := store.SeedMatureStudyWord(fixtures.OwnerID, domain.StudyItem{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}, domain.StudyMaterialReadyContent{
 		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
@@ -458,16 +465,7 @@ func seedProductionChoiceIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_PRODUCTION_CHOICE") != "1" {
 		return
 	}
-	german := domain.StudyFrequencyTableFor("de")
-	table := make(domain.StudyFrequencyTable, len(german)+1)
-	maps.Copy(table, german)
-	table["buch"] = 4.2
-	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
-		if canonicalization.NormalizeLanguage(language) != "de" {
-			return domain.StudyFrequencyTableFor(language)
-		}
-		return table
-	})
+	withGermanStudyFrequencies(store, map[string]float64{"buch": 4.2})
 	now := time.Now()
 	store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
 		OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,

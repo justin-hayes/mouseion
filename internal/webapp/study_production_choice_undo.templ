@@ -8,9 +8,7 @@ templ StudyProductionChoiceUndo(csrf string, view studyPageView) {
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="undo_token" value={ view.ProductionChoiceUndo.Token }/>
-		if view.ProductionChoiceUndo.Answer {
-			<input type="hidden" name="answer" value="1"/>
-		}
+		<input type="hidden" name="answer" value={ view.ProductionChoiceUndo.AnswerValue() } data-study-undo-answer/>
 		if view.KeepGoing && view.ProductionChoiceUndo.Card != "" {
 			<input type="hidden" name="card" value={ view.ProductionChoiceUndo.Card }/>
 		}
