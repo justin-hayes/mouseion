@@ -1165,8 +1165,8 @@ _Avoid_: look-up word, vocabulary builder word, saved word.
 
 **Study**:
 The learner's in-Mouseion review of vocabulary from their reading, on one card
-surface: Today's due reviews, then New-word batches, with Priming and Screening
-beside Today and the Checklist merging them. A Mature
+surface: Today's due reviews, then New-word batches, with the Checklist beside
+Today. A Mature
 word's review rotates through Review contexts. It is one continuous stream per
 study language, drawn from the Corpus, and it is the only way the learner
 studies vocabulary. New words come from the reading tiers:
@@ -1206,12 +1206,12 @@ _Avoid_: readiness, goal, threshold (alone).
 
 **Already known**:
 An answer the learner can give when Study introduces a word, for a word on a
-**Checklist page** (ADR 0191) or a **Screening page** (ADR 0179), or on the front
-of a **Primer card**. The word
-enters study already Mature, and from then on is an ordinary word: a lapse ends
-its maturity. On a Primer card the answer waits: the word is a **Pre-screened
-word** and enters study only once the learner meets it in **Read text**. It is
-an answer, not a status, and nothing else marks a word as known.
+**Checklist page** (ADR 0191) or a **Screening page** (ADR 0179). On a Most-common
+Checklist page the word enters study already Mature, and from then on is an
+ordinary word: a lapse ends its maturity. On a Coming-up Checklist page the
+answer waits: the word is a **Pre-screened word** and enters study only once the
+learner meets it in **Read text**. It is an answer, not a status, and nothing
+else marks a word as known.
 _Avoid_: Known (a retired fact), skip, ignore, mark as known.
 
 **Checklist**:
@@ -1222,11 +1222,11 @@ offered: **Most common**, the language's most common words met in Read text
 (Acquiring languages with External frequency evidence), and **Coming up**, the
 Primer words of the reading ahead. Its landing page, `/{language}/study/checklist`,
 lists the offered sources: Most common shows how many words are waiting and how
-many are checked and starts in one tap, a source with no words says so and
-offers no start, and until the Coming-up source arrives its link opens the
-existing Priming picker when Priming is offered. The old Screening page, Priming
-picker and their links keep working until their redirects arrive. It has no daily
-cap and is never part of Today's finish line or Keep going.
+many are checked and starts in one tap; Coming up shows the source Book and span
+picker inline, with the default span preselected; a source with no words says so
+and offers no start. The old Screening page, Priming picker and their links keep
+working until their redirects arrive. It has no daily cap and is never part of
+Today's finish line or Keep going.
 _Avoid_: placement test, vocabulary test, bulk import.
 
 **Checklist page**:
@@ -1239,7 +1239,9 @@ untouched, and Discard wins over Not yet. A Most-common Checklist page writes
 what a Screening page writes: Already known makes the word Mature at once and
 shares the 40-a-day first-review spread; Not yet stores the word so it never
 returns to Most common and is introduced ordinarily later; Discard leaves Study
-everywhere.
+everywhere. A Coming-up Checklist page checks its session's words: Already known
+pre-screens the word, Not yet leaves it unanswered for the session's card step,
+and Discard applies the usual discard.
 _Avoid_: batch (a New-word batch), Primer session, screen, sheet.
 
 **Most common**:
@@ -1250,6 +1252,17 @@ offered in an Acquiring language with External frequency evidence. An
 Already-known answer makes the word Mature at once; the landing page's checked
 figure counts those Already-known answers, never Not yet or Discarded.
 _Avoid_: common words, frequency deck.
+
+**Coming up**:
+The Checklist source that keeps Priming's rules (ADR 0178, ADR 0190, ADR 0191
+§2): the Primer words of the reading ahead in the source Book, offered in an
+Acquiring or Maintaining modern language, over a chosen span of about 10, 25
+(default) or 60 pages from the Reading position. Its picker shows one count of
+every qualifying Primer word in each span, ready or not. A session checks its
+words on Checklist pages and then serves the Not-yet words as Primer cards in
+rank order with "N of M" progress. It has no daily cap and is never part of
+Today's finish line or Keep going.
+_Avoid_: pre-reading round, warm-up, Primer batch.
 
 **Screening**:
 The Study surface, apart from Today, where a learner who already reads a
@@ -1271,7 +1284,10 @@ _Avoid_: batch (a New-word batch), Primer session, screen, sheet.
 **Not yet**:
 The answer on a Checklist page or Screening page for a word the learner does not
 know or is not sure of. From the Most common source it claims nothing: the word
-never returns there and is introduced in the ordinary way later.
+never returns there and is introduced in the ordinary way later. From the Coming
+up source it claims nothing and stores nothing beyond the session: the word goes
+to the session's card step, and if its card does not retire it, it may appear on
+a later session's Checklist page.
 _Avoid_: unknown, don't know, skip.
 
 **Discarded**:
@@ -1282,7 +1298,7 @@ it is never Mature by being discarded, and its tokens leave the analyzable-token
 total of Mature coverage. A Discarded item that was in study keeps its Study
 progress but is held, getting no reviews, so restoring it resumes
 where it was. The learner discards an item when Study introduces it, on one
-of its reviews or on its Primer card, by its vocabulary identity, so another part of speech of the
+of its reviews, on a Checklist page or on its Primer card, by its vocabulary identity, so another part of speech of the
 same lemma stays a separate item.
 _Avoid_: ignored, suppressed, skipped, suspended, buried, dismissed (a Study
 report's ending), Already known (a claim of knowledge), Occurrence exclusion
@@ -1297,7 +1313,7 @@ _Avoid_: calendar day, session.
 The graded part of Study with a daily finish line: it is finished once the
 reviews due at the start of the Study day are answered. New words are offered
 in New-word batches afterwards and are never part of the finish line. Today
-offers no Primer words; the learner primes on its own surface. Once
+offers no Primer words; the learner checks words on the Checklist. Once
 finished, Today stays finished until the next Study day.
 _Avoid_: session, queue, daily deck.
 
@@ -1310,43 +1326,47 @@ _Avoid_: daily new allowance, new-card limit, quota.
 
 **Primer word**:
 A word coming up often in the next stretch of the Current reading's Upcoming
-text that the learner has never met, which **Priming** shows on a **Primer
-card**, without any context, before they reach it (ADR 0178). It is not in
-study: priming creates no Study progress and claims no knowledge. It stops being
-a Primer word once the learner meets it in **Read text**, it enters study, it is
-**Discarded**, it is no longer coming up often enough, the learner answered Got
-it the first time a Primer card showed it, or it is a **Pre-screened word**. When the Current reading is in another language, the language's most
-recently read Started Book supplies its Primer words.
+text that the learner has never met, which the Checklist's **Coming up** source
+offers on a **Primer card**, without any context, before they reach it (ADR 0178,
+ADR 0191). It is not in study: priming creates no Study progress and claims no
+knowledge. It stops being a Primer word once the learner meets it in **Read
+text**, it enters study, it is **Discarded**, it is no longer coming up often
+enough, the learner answered Got it the first time a Primer card showed it, or
+it is a **Pre-screened word**. When the Current reading is in another language,
+the language's most recently read Started Book supplies its Primer words.
 _Avoid_: pre-learning word, pre-read list, preview (an incipit), flashcard.
 
 **Primer card**:
-The card for a **Primer word**: the word on the front, and on the back the
-Gloss of its **Study material** with its grammatical notes, never a sentence.
-The learner answers Again or Got it, which decides only whether the card returns
-in its Primer session and whether the word is primed again in a later one; it
-may also Discard the word, or answer **Already known** before turning the card.
+The card for a **Primer word** in a **Primer session**'s card step: the word on
+the front, and on the back the Gloss of its **Study material** with its
+grammatical notes, never a sentence. The learner answers Again or Got it, which
+decides only whether the card returns in its session and whether the word is
+primed again in a later one, and may Discard the word; Already known is answered
+on the Checklist page before the card step.
 _Avoid_: preview card, introduction card (a new word's first card).
 
 **Priming**:
-The Study surface, apart from Today, where the learner meets the **Primer
-words** of the reading ahead whenever they choose. It has no daily cap and is
-never part of Today's finish line or Keep going.
+The former Study surface, apart from Today, where the learner met the **Primer
+words** of the reading ahead. Its picker still starts a Coming-up Checklist
+session and its links keep working until their redirects arrive; the Coming-up
+source of the Checklist replaces it.
 _Avoid_: Primer batch (retired), pre-reading round, warm-up.
 
 **Primer session**:
-One run of **Priming**: every Primer word within the stretch of upcoming reading
-the learner chose, from their current Reading position. The learner may leave at
-any card; what they answered stays answered, and the next session starts afresh
-from wherever they are then.
-_Avoid_: Primer batch (retired), batch (a New-word batch), round.
+One run of the Checklist's **Coming up** source: its Primer words within the
+span of upcoming reading the learner chose, from their current Reading position.
+The session first serves Checklist pages, then the Not-yet cards as Primer
+cards. The learner may leave at any page or card; what they answered stays
+answered, and the next session starts afresh from wherever they are then.
+_Avoid_: Primer batch (retired), batch (a New-word batch), Priming, round.
 
 **Pre-screened word**:
-A word the learner answered **Already known** on a **Primer card** but has not
-yet met. It claims nothing and is neither a Primer word nor on Screening. When
-the learner first meets it in **Read text**, it enters study as Already known,
-and its first review confirms the claim as a screened word's does. If they first
-meet it by looking it up, the claim lapses and the word is introduced in the
-ordinary way.
+A word the learner answered **Already known** on a **Coming up Checklist page**
+but has not yet met. It claims nothing and is neither a Primer word nor on
+Screening. When the learner first meets it in **Read text**, it enters study as
+Already known, and its first review confirms the claim as a screened word's
+does. If they first meet it by looking it up, the claim lapses and the word is
+introduced in the ordinary way.
 _Avoid_: known word, pending known, provisional Mature.
 
 **New-word reason**:

@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"cmp"
 	"fmt"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -49,83 +48,6 @@ templ studyPrimingSpanChoice(span studyPrimingSpanView) {
 		<input class="study-priming__span-input" type="radio" name="span" value={ fmt.Sprint(span.Span) } checked?={ span.Selected }/>
 		<span class="study-priming__span-pages">About { fmt.Sprint(span.Pages) } pages</span>
 	</label>
-}
-
-// StudyPrimingSessionPage is a Primer session's cards in the focus layout: the
-// next card in rank order, "N of M" progress, and a way out at any card that
-// records nothing (ADR 0190 §3).
-templ StudyPrimingSessionPage(user domain.User, csrf string, view studyPageView) {
-	@ShellLayout("Priming", &user, csrf, NavigationStudy, shellStyleFocus) {
-		@studyPrimingSessionHeader(view)
-		<main id="main-content" class="study-session" tabindex="-1">
-			<h1 class="sr-only">Priming · { cmp.Or(view.LanguageLabel, view.Language) }</h1>
-			if view.Discarded != nil || view.PreScreened != nil {
-				<div class="study-session__notices">
-					if view.Discarded != nil {
-						@StudyDiscardedOffer(csrf, view)
-					}
-					if view.PreScreened != nil {
-						@studyPreScreenedUndo(csrf, view)
-					}
-				</div>
-			}
-			if view.PrimerSessionPreparing > 0 {
-				<p id="study-priming-preparing">{ primingPreparingText(view.PrimerSessionPreparing) }</p>
-			}
-			if view.PrimerCard != nil {
-				@StudyPrimerCard(csrf, view)
-			} else {
-				@studyPrimingSessionEnd(view)
-			}
-			<footer class="study-session__footer">
-				@studySourceNotices(view.SourceNotices)
-			</footer>
-		</main>
-	}
-}
-
-// studyPrimingSessionHeader is the focus layout's header for a session: the way
-// out to the span choice, the session's segmented progress, and "N of M" in
-// words. Leaving records nothing and asks nothing.
-templ studyPrimingSessionHeader(view studyPageView) {
-	{{ progress := view.PrimerBatch }}
-	<header class="study-session-header">
-		<div class="study-session-header__inner">
-			<a class="study-session-header__end" href={ templ.SafeURL(studyPrimingPath(view.Language)) }>
-				<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"></path></svg>
-				<span class="study-session-header__end-text">Leave session</span>
-			</a>
-			if progress != nil {
-				<div class="study-session-header__progress">
-					<div id="study-priming-progress" class="study-progress" role="progressbar" aria-label="Session progress" aria-valuemin="0" aria-valuemax={ fmt.Sprint(progress.Total) } aria-valuenow={ fmt.Sprint(progress.Answered) } aria-valuetext={ progress.Label() }>
-						for _, segment := range progress.Segments() {
-							<span class={ studySegmentClass(segment) }></span>
-						}
-					</div>
-				</div>
-				<p class="study-session-header__label" aria-hidden="true">
-					<span id="study-priming-progress-label" class="study-session-header__long">{ progress.Label() }</span>
-					<span class="study-session-header__short">{ progress.Short() }</span>
-				</p>
-			}
-		</div>
-	</header>
-}
-
-// studyPrimingSessionEnd is a session with no card to answer: either it is
-// finished, or none of its words was ready when it started. Either way it says
-// which and offers the span choice for a fresh session.
-templ studyPrimingSessionEnd(view studyPageView) {
-	<section class="study-priming__end" aria-labelledby="study-priming-end-heading">
-		if view.PrimerSessionTotal == 0 {
-			<h2 id="study-priming-end-heading">No words are ready</h2>
-			<p id="study-priming-empty">None of the words in this span has its Study material ready yet.</p>
-		} else {
-			<h2 id="study-priming-end-heading">Session done</h2>
-			<p id="study-priming-done">You answered every card. Starting again works out a fresh session from where you are reading now.</p>
-		}
-		<a class="button" href={ templ.SafeURL(studyPrimingPath(view.Language)) }>Choose a span</a>
-	</section>
 }
 
 // primingWordsText is the Study page link's count of Primer words in the default

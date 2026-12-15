@@ -87,7 +87,7 @@ func (s *PostgresStore) countPrimerBook(ctx context.Context, owner, language str
 			return nil
 		}
 		if !loaded {
-			if structure, err = bookLookupStructure(ctx, s.pool, owner, source.BookID); err != nil {
+			if structure, err = bookLookupStructure(ctx, s.dbtx(), owner, source.BookID); err != nil {
 				return err
 			}
 			loaded = true
@@ -162,7 +162,7 @@ func (s *PostgresStore) StudyPrimerSession(ctx context.Context, owner, language,
 	if !validUUID(batchID) {
 		return domain.StudyPrimerBatch{}, ErrNotFound
 	}
-	row, err := sqlcgen.New(s.pool).GetStudyPrimerSession(ctx, sqlcgen.GetStudyPrimerSessionParams{
+	row, err := s.queries().GetStudyPrimerSession(ctx, sqlcgen.GetStudyPrimerSessionParams{
 		Owner: owner, ID: batchID, Language: canonicalization.NormalizeLanguage(language),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -182,8 +182,14 @@ func (s *PostgresStore) StudyPrimerSessionCards(ctx context.Context, owner, lang
 	if _, err := s.StudyPrimerSession(ctx, owner, language, batchID); err != nil {
 		return nil, err
 	}
-	rows, err := sqlcgen.New(s.pool).ListStudyPrimerSessionCards(ctx, sqlcgen.ListStudyPrimerSessionCardsParams{
-		Owner: owner, Batch: batchID, Language: canonicalization.NormalizeLanguage(language),
+	return listStudyPrimerSessionCards(ctx, s.queries(), owner, canonicalization.NormalizeLanguage(language), batchID)
+}
+
+// listStudyPrimerSessionCards reads a session's cards on the caller's query
+// layer, so a confirmation transaction reads the cards it is about to change.
+func listStudyPrimerSessionCards(ctx context.Context, q *sqlcgen.Queries, owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
+	rows, err := q.ListStudyPrimerSessionCards(ctx, sqlcgen.ListStudyPrimerSessionCardsParams{
+		Owner: owner, Batch: batchID, Language: language,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list study primer session cards: %w", err)
@@ -193,6 +199,266 @@ func (s *PostgresStore) StudyPrimerSessionCards(ctx context.Context, owner, lang
 		cards = append(cards, studyPrimerCardFromRow(row))
 	}
 	return cards, nil
+}
+
+// RecordStudyPrimerChecklistPage confirms one Coming-up Checklist page in one
+// transaction (ADR 0191 §3, §8): the session must be the learner's, in the
+// language and taken; every posted card must belong to it and be unchecked.
+// Each posted card is rechecked against current Primer eligibility; an
+// ineligible card is left untouched and counted in skipped. Every eligible
+// card gets checked_at; one left Already known also gets the pre-screen first
+// answer and its time; one Discarded gets the existing identity-keyed discard
+// (Discard wins over Not yet); one Not yet stays unanswered. No Study progress,
+// Already-known event or review-log row is written. A card already checked or
+// the session missing, foreign or not a session is ErrStudyStale or
+// ErrNotFound.
+func (s *PostgresStore) RecordStudyPrimerChecklistPage(ctx context.Context, owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	if len(answer.Cards) == 0 {
+		return 0, nil
+	}
+	if !validUUID(sessionID) {
+		return 0, ErrNotFound
+	}
+	notYet, discarded := cardIDSet(answer.NotYet), cardIDSet(answer.Discarded)
+	skipped := 0
+	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		session, cardsByID, identities, err := lockStudyPrimerChecklistSession(ctx, q, owner, language, sessionID, answer.Cards)
+		if err != nil {
+			return err
+		}
+		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
+		eligible, err := txStore.primerChecklistEligibleAmong(ctx, owner, language, identities)
+		if err != nil {
+			return err
+		}
+		skipped, err = writeStudyPrimerChecklistPage(ctx, q, owner, language, session.ID, cardsByID, answer, eligible, notYet, discarded)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return skipped, nil
+}
+
+// cardIDSet is the set of the given card IDs.
+func cardIDSet(ids []string) map[string]bool {
+	set := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	return set
+}
+
+// lockStudyPrimerChecklistSession locks the named session in the confirmation
+// transaction and checks every posted card belongs to it and is unchecked.
+func lockStudyPrimerChecklistSession(ctx context.Context, q *sqlcgen.Queries, owner, language, sessionID string, cardIDs []string) (domain.StudyPrimerBatch, map[string]domain.StudyPrimerCard, []domain.StudyItem, error) {
+	sessionRow, err := q.LockStudyPrimerSession(ctx, sqlcgen.LockStudyPrimerSessionParams{
+		Owner: owner, ID: sessionID, Language: language,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudyPrimerBatch{}, nil, nil, ErrNotFound
+	}
+	if err != nil {
+		return domain.StudyPrimerBatch{}, nil, nil, fmt.Errorf("lock study primer session: %w", err)
+	}
+	session := studyPrimerBatchFromRow(sessionRow)
+	cards, err := listStudyPrimerSessionCards(ctx, q, owner, language, session.ID)
+	if err != nil {
+		return domain.StudyPrimerBatch{}, nil, nil, err
+	}
+	cardsByID := make(map[string]domain.StudyPrimerCard, len(cards))
+	for _, card := range cards {
+		cardsByID[card.ID] = card
+	}
+	identities, err := validatePrimerChecklistCards(cardsByID, cardIDs)
+	return session, cardsByID, identities, err
+}
+
+// validatePrimerChecklistCards checks the posted card IDs are unchecked cards
+// of the session and returns their word identities.
+func validatePrimerChecklistCards(cardsByID map[string]domain.StudyPrimerCard, cardIDs []string) ([]domain.StudyItem, error) {
+	seen := make(map[string]bool, len(cardIDs))
+	identities := make([]domain.StudyItem, 0, len(cardIDs))
+	for _, cardID := range cardIDs {
+		card, ok := cardsByID[cardID]
+		if !ok {
+			return nil, ErrNotFound
+		}
+		if seen[cardID] || !card.CheckedAt.IsZero() {
+			return nil, domain.ErrStudyStale
+		}
+		seen[cardID] = true
+		identities = append(identities, card.StudyItem)
+	}
+	return identities, nil
+}
+
+// writeStudyPrimerChecklistPage writes the confirmed cards, counting the
+// ineligible ones left untouched.
+func writeStudyPrimerChecklistPage(ctx context.Context, q *sqlcgen.Queries, owner, language, sessionID string, cardsByID map[string]domain.StudyPrimerCard, answer domain.StudyPrimerChecklistAnswer, eligible map[domain.StudyItem]bool, notYet, discarded map[string]bool) (int, error) {
+	skipped := 0
+	for _, cardID := range answer.Cards {
+		card := cardsByID[cardID]
+		if !eligible[card.StudyItem] {
+			skipped++
+			continue
+		}
+		if err := writeStudyPrimerChecklistCard(ctx, q, owner, language, sessionID, card, answer.AnsweredAt, discarded[cardID], notYet[cardID]); err != nil {
+			return 0, err
+		}
+	}
+	return skipped, nil
+}
+
+// writeStudyPrimerChecklistCard records one confirmed card and any Discard.
+func writeStudyPrimerChecklistCard(ctx context.Context, q *sqlcgen.Queries, owner, language, sessionID string, card domain.StudyPrimerCard, answeredAt time.Time, discard, notYet bool) error {
+	rows, err := q.RecordStudyPrimerChecklistCard(ctx, sqlcgen.RecordStudyPrimerChecklistCardParams{
+		CheckedAt: answeredAt.UTC(), AlreadyKnown: !discard && !notYet,
+		Owner: owner, ID: card.ID, Batch: sessionID, Language: language,
+	})
+	if err != nil {
+		return fmt.Errorf("record study primer checklist card: %w", err)
+	}
+	if rows == 0 {
+		return domain.ErrStudyStale
+	}
+	if discard {
+		return screeningWriteDiscard(ctx, q, owner, language, card.StudyItem, answeredAt)
+	}
+	return nil
+}
+
+// primerChecklistEligibleAmong rechecks the posted session words inside the
+// confirmation transaction against current Primer eligibility, using the one
+// domain rule. The session established that each word comes up in its span;
+// the check is whether the learner's state still qualifies it as a Primer word.
+func (s *PostgresStore) primerChecklistEligibleAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error) {
+	eligible := make(map[domain.StudyItem]bool, len(identities))
+	asked := primerChecklistAsked(identities, language)
+	if len(asked) == 0 {
+		return eligible, nil
+	}
+	facts, material, source, err := s.primerChecklistFacts(ctx, owner, language, asked)
+	if err != nil {
+		return nil, err
+	}
+	for _, word := range domain.StudyPrimerQualifyingWords(domain.StudyPrimerWords(facts), material, source) {
+		eligible[word.StudyItem] = true
+	}
+	return eligible, nil
+}
+
+// primerChecklistAsked normalizes and deduplicates the posted words for the
+// language.
+func primerChecklistAsked(identities []domain.StudyItem, language string) []domain.StudyItem {
+	asked := make([]domain.StudyItem, 0, len(identities))
+	seen := make(map[domain.StudyItem]bool, len(identities))
+	for _, identity := range identities {
+		identity = domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)
+		if identity.IsIdiom() || seen[identity] {
+			continue
+		}
+		seen[identity] = true
+		asked = append(asked, identity)
+	}
+	return asked
+}
+
+// primerChecklistFacts reads the facts Primer eligibility needs for the posted
+// words of a session.
+func (s *PostgresStore) primerChecklistFacts(ctx context.Context, owner, language string, asked []domain.StudyItem) (domain.StudyPrimerFacts, []domain.StudyMaterial, domain.StudyPrimerSource, error) {
+	source, err := s.StudyPrimerSource(ctx, owner, language)
+	if err != nil {
+		return domain.StudyPrimerFacts{}, nil, source, err
+	}
+	signals := domain.StudyPrimerSignals{Source: source, Words: make(map[domain.StudyItem]domain.StudyPrimerSignal, len(asked))}
+	lookupIdentities := make([]domain.LookupIdentity, len(asked))
+	for i, item := range asked {
+		signals.Words[item] = domain.StudyPrimerSignal{Count: domain.UpcomingMinCount}
+		lookupIdentities[i] = item.LookupIdentity()
+	}
+	encounters, err := s.IdentityEncounters(ctx, owner, lookupIdentities)
+	if err != nil {
+		return domain.StudyPrimerFacts{}, nil, source, err
+	}
+	lookups, err := s.IdentityLookupCounts(ctx, owner, language, asked)
+	if err != nil {
+		return domain.StudyPrimerFacts{}, nil, source, err
+	}
+	tooRare, err := s.primerChecklistTooRare(ctx, owner, language, asked)
+	if err != nil {
+		return domain.StudyPrimerFacts{}, nil, source, err
+	}
+	held, discarded, err := s.primerChecklistHolds(ctx, owner, language)
+	if err != nil {
+		return domain.StudyPrimerFacts{}, nil, source, err
+	}
+	candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, asked)
+	if err != nil {
+		return domain.StudyPrimerFacts{}, nil, source, err
+	}
+	cards, err := s.ListStudyPrimerCardRecords(ctx, owner, language)
+	if err != nil {
+		return domain.StudyPrimerFacts{}, nil, source, err
+	}
+	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
+	if err != nil {
+		return domain.StudyPrimerFacts{}, nil, source, err
+	}
+	progress, err := s.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return domain.StudyPrimerFacts{}, nil, source, err
+	}
+	facts := domain.StudyPrimerFactsOf(domain.StudyPrimerEvidence{
+		Signals: signals, Stream: domain.StudyStream{Candidates: candidates},
+		Encounters: encounters, Lookups: lookups, TooRare: tooRare, Progress: progress,
+		Held: held, Discarded: discarded, Cards: cards, States: studyMaterialStates(material),
+	})
+	return facts, material, source, nil
+}
+
+// primerChecklistTooRare names the posted words below the Study frequency floor.
+func (s *PostgresStore) primerChecklistTooRare(ctx context.Context, owner, language string, asked []domain.StudyItem) (map[domain.StudyItem]bool, error) {
+	tooRare := make(map[domain.StudyItem]bool)
+	table := s.StudyFrequencyTable(language)
+	if table == nil {
+		return tooRare, nil
+	}
+	forms, err := s.ListStudyFrequencyForms(ctx, owner, language, asked)
+	if err != nil {
+		return nil, err
+	}
+	for _, identity := range asked {
+		if domain.StudyFrequencyBelowFloor(identity, forms[identity], table) {
+			tooRare[identity] = true
+		}
+	}
+	return tooRare, nil
+}
+
+// primerChecklistHolds names the posted language's open-report-held and
+// discarded words.
+func (s *PostgresStore) primerChecklistHolds(ctx context.Context, owner, language string) (held, discarded []domain.StudyItem, err error) {
+	reports, err := s.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	if err != nil {
+		return nil, nil, err
+	}
+	discards, err := s.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return nil, nil, err
+	}
+	return domain.StudyHeldIdentities(reports), domain.StudyDiscardedIdentities(discards), nil
+}
+
+// studyMaterialStates maps each current material's word to its state.
+func studyMaterialStates(material []domain.StudyMaterial) map[domain.StudyItem]domain.StudyMaterialState {
+	states := make(map[domain.StudyItem]domain.StudyMaterialState, len(material))
+	for _, item := range material {
+		states[item.StudyItem] = item.State
+	}
+	return states
 }
 
 // insertStudyPrimerCards writes one card per word, in the order given, as its
@@ -255,7 +521,7 @@ func (s *PostgresStore) DiscardStudyPrimerCard(ctx context.Context, owner, langu
 // never reads per word. Cards belong to taken batches, so a declined batch
 // contributes none.
 func (s *PostgresStore) ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyPrimerCardRecords(ctx, sqlcgen.ListStudyPrimerCardRecordsParams{
+	rows, err := s.queries().ListStudyPrimerCardRecords(ctx, sqlcgen.ListStudyPrimerCardRecordsParams{
 		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
 	})
 	if err != nil {
@@ -475,6 +741,9 @@ func studyPrimerCardFromRow(row sqlcgen.StudyPrimerCard) domain.StudyPrimerCard 
 	}
 	if row.RevealedAt.Valid {
 		card.RevealedAt = row.RevealedAt.Time
+	}
+	if row.CheckedAt.Valid {
+		card.CheckedAt = row.CheckedAt.Time
 	}
 	return card
 }

@@ -124,9 +124,16 @@ var primerScenarioWords = []domain.StudyItem{
 // Study page links to Priming with the source Book and the default span's count,
 // and a session serves the words it holds.
 func (s *Store) SeedPrimingScenario(owner string) error {
+	return s.seedPrimerScenarioWords(owner, primerScenarioWords)
+}
+
+// seedPrimerScenarioWords seeds ready Study material and Primer span signals
+// for the given words, in rank order: the first seed ranks highest and every
+// word comes up at least UpcomingMinCount times.
+func (s *Store) seedPrimerScenarioWords(owner string, words []domain.StudyItem) error {
 	ctx := context.Background()
-	signals := make(map[domain.StudyItem]domain.StudyPrimerSignal, len(primerScenarioWords))
-	for i, item := range primerScenarioWords {
+	signals := make(map[domain.StudyItem]domain.StudyPrimerSignal, len(words))
+	for i, item := range words {
 		id, created, err := s.ReserveStudyMaterial(ctx, owner, item)
 		if err != nil {
 			return err
@@ -136,9 +143,7 @@ func (s *Store) SeedPrimingScenario(owner string) error {
 				return err
 			}
 		}
-		// Every word comes up at least UpcomingMinCount times, so every seeded
-		// word is a Primer word; the first seed ranks highest.
-		signals[item] = domain.StudyPrimerSignal{Count: len(primerScenarioWords) - i + 1, First: i}
+		signals[item] = domain.StudyPrimerSignal{Count: len(words) - i + 1, First: i}
 	}
 	s.SeedStudyPrimerSignals(owner, "de", BookID, signals)
 	return nil
@@ -256,7 +261,12 @@ func (s *Store) DiscardStudyPrimerCard(_ context.Context, owner, language, cardI
 func (s *Store) ListStudyPrimerCardRecords(_ context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	language = canonicalization.NormalizeLanguage(language)
+	return s.listStudyPrimerCardRecordsLocked(owner, canonicalization.NormalizeLanguage(language)), nil
+}
+
+// listStudyPrimerCardRecordsLocked is ListStudyPrimerCardRecords for a caller
+// holding s.mu.
+func (s *Store) listStudyPrimerCardRecordsLocked(owner, language string) []domain.StudyPrimerCardRecord {
 	sessions := make(map[string]domain.StudyPrimerBatch, len(s.studyPrimerSessions))
 	for _, session := range s.studyPrimerSessions {
 		if session.OwnerID == owner && session.Language == language {
@@ -273,7 +283,286 @@ func (s *Store) ListStudyPrimerCardRecords(_ context.Context, owner, language st
 			StudyItem: card.StudyItem, StudyDay: session.StudyDay, FirstAnswer: card.FirstAnswer,
 		})
 	}
-	return records, nil
+	return records
+}
+
+// RecordStudyPrimerChecklistPage confirms one Coming-up Checklist page with
+// the fixture store's transitions, in one critical section (ADR 0191 §3, §8).
+// The session must be the learner's, in the language and taken; every posted
+// card must belong to it and be unchecked. Each posted card is rechecked
+// against current Primer eligibility with the one domain rule: an ineligible
+// card is left untouched and counted in skipped. Every eligible card gets
+// checked_at; one left Already known also gets the pre-screen first answer and
+// its time; one Discarded gets the existing identity-keyed discard (Discard
+// wins over Not yet); one Not yet stays unanswered. No Study progress,
+// Already-known event or review-log row is written.
+func (s *Store) RecordStudyPrimerChecklistPage(_ context.Context, owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	if len(answer.Cards) == 0 {
+		return 0, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	session, found := s.studyPrimerSessionLocked(owner, language, sessionID)
+	if !found {
+		return 0, errNotFound
+	}
+	cardsByID := s.primerChecklistCardsLocked(owner, session.ID)
+	identities, err := validateFixturePrimerChecklistCards(s.studyPrimerCards, cardsByID, answer.Cards)
+	if err != nil {
+		return 0, err
+	}
+	eligible := s.primerChecklistEligibleLocked(owner, language, identities)
+	notYet, discarded := fixtureCardIDSet(answer.NotYet), fixtureCardIDSet(answer.Discarded)
+	skipped, confirmed := 0, 0
+	for _, cardID := range answer.Cards {
+		card := &s.studyPrimerCards[cardsByID[cardID]]
+		if !eligible[card.StudyItem] {
+			skipped++
+			continue
+		}
+		confirmed++
+		s.confirmPrimerChecklistCardLocked(owner, card, answer.AnsweredAt, discarded[cardID], notYet[cardID])
+	}
+	if confirmed > 0 {
+		s.noteStudyActionLocked(owner, language)
+	}
+	return skipped, nil
+}
+
+// studyPrimerSessionLocked is the learner's named taken session with a span.
+// The caller holds s.mu.
+func (s *Store) studyPrimerSessionLocked(owner, language, sessionID string) (domain.StudyPrimerBatch, bool) {
+	for _, candidate := range s.studyPrimerSessions {
+		if candidate.OwnerID == owner && candidate.Language == language && candidate.ID == sessionID && candidate.Session() {
+			return candidate, true
+		}
+	}
+	return domain.StudyPrimerBatch{}, false
+}
+
+// primerChecklistCardsLocked indexes a session's cards by ID into s.studyPrimerCards.
+// The caller holds s.mu.
+func (s *Store) primerChecklistCardsLocked(owner, batchID string) map[string]int {
+	cardsByID := make(map[string]int)
+	for i := range s.studyPrimerCards {
+		card := &s.studyPrimerCards[i]
+		if card.OwnerID == owner && card.BatchID == batchID {
+			cardsByID[card.ID] = i
+		}
+	}
+	return cardsByID
+}
+
+// validateFixturePrimerChecklistCards checks the posted card IDs are unchecked
+// cards of the session and returns their word identities.
+func validateFixturePrimerChecklistCards(cards []domain.StudyPrimerCard, cardsByID map[string]int, cardIDs []string) ([]domain.StudyItem, error) {
+	seen := make(map[string]bool, len(cardIDs))
+	identities := make([]domain.StudyItem, 0, len(cardIDs))
+	for _, cardID := range cardIDs {
+		index, ok := cardsByID[cardID]
+		if !ok {
+			return nil, errNotFound
+		}
+		if seen[cardID] || !cards[index].CheckedAt.IsZero() {
+			return nil, domain.ErrStudyStale
+		}
+		seen[cardID] = true
+		identities = append(identities, cards[index].StudyItem)
+	}
+	return identities, nil
+}
+
+// fixtureCardIDSet is the set of the given card IDs.
+func fixtureCardIDSet(ids []string) map[string]bool {
+	set := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	return set
+}
+
+// confirmPrimerChecklistCardLocked writes one confirmed card's checked_at and
+// its user answer. The caller holds s.mu.
+func (s *Store) confirmPrimerChecklistCardLocked(owner string, card *domain.StudyPrimerCard, at time.Time, discard, notYet bool) {
+	card.CheckedAt = at.UTC()
+	if discard {
+		s.discardPrimerChecklistWordLocked(owner, card, at)
+		return
+	}
+	if notYet {
+		return
+	}
+	card.FirstAnswer = domain.StudyPrimerAnswerAlreadyKnown
+	if card.FirstAnsweredAt.IsZero() {
+		card.FirstAnsweredAt = at.UTC()
+	}
+}
+
+// discardPrimerChecklistWordLocked applies the existing identity-keyed discard
+// for a Checklist Discard, keeping a standing discard. The caller holds s.mu.
+func (s *Store) discardPrimerChecklistWordLocked(owner string, card *domain.StudyPrimerCard, at time.Time) {
+	for _, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.StudyItem == card.StudyItem {
+			return
+		}
+	}
+	s.storeStudyDiscardLocked(domain.StudyDiscard{
+		ID:      fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1),
+		OwnerID: owner, StudyItem: card.StudyItem, DiscardedAt: at.UTC(),
+	})
+}
+
+// primerChecklistEligibleLocked rechecks posted session words against current
+// Primer eligibility using the one domain rule. The caller holds s.mu.
+func (s *Store) primerChecklistEligibleLocked(owner, language string, identities []domain.StudyItem) map[domain.StudyItem]bool {
+	eligible := make(map[domain.StudyItem]bool, len(identities))
+	asked := fixturePrimerChecklistAsked(identities, language)
+	if len(asked) == 0 {
+		return eligible
+	}
+	source := s.studyPrimerSignals[primerSignalsKey(owner, language)].Source
+	material := s.primerChecklistMaterialLocked(owner, language)
+	facts := s.primerChecklistFactsLocked(owner, language, asked, source, material)
+	for _, word := range domain.StudyPrimerQualifyingWords(domain.StudyPrimerWords(facts), material, source) {
+		eligible[word.StudyItem] = true
+	}
+	return eligible
+}
+
+// fixturePrimerChecklistAsked normalizes and deduplicates the posted words.
+func fixturePrimerChecklistAsked(identities []domain.StudyItem, language string) []domain.StudyItem {
+	asked := make([]domain.StudyItem, 0, len(identities))
+	seen := make(map[domain.StudyItem]bool, len(identities))
+	for _, identity := range identities {
+		identity = domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)
+		if identity.IsIdiom() || seen[identity] {
+			continue
+		}
+		seen[identity] = true
+		asked = append(asked, identity)
+	}
+	return asked
+}
+
+// primerChecklistFactsLocked reads the facts Primer eligibility needs for the
+// posted words of a session. The caller holds s.mu.
+func (s *Store) primerChecklistFactsLocked(owner, language string, asked []domain.StudyItem, source domain.StudyPrimerSource, material []domain.StudyMaterial) domain.StudyPrimerFacts {
+	signals := domain.StudyPrimerSignals{Source: source, Words: make(map[domain.StudyItem]domain.StudyPrimerSignal, len(asked))}
+	lookupIdentities := make([]domain.LookupIdentity, len(asked))
+	wanted := make(map[domain.StudyItem]bool, len(asked))
+	for i, item := range asked {
+		signals.Words[item] = domain.StudyPrimerSignal{Count: domain.UpcomingMinCount}
+		lookupIdentities[i] = item.LookupIdentity()
+		wanted[item] = true
+	}
+	return domain.StudyPrimerFactsOf(domain.StudyPrimerEvidence{
+		Signals:    signals,
+		Stream:     domain.StudyStream{Candidates: s.primerChecklistCandidatesLocked(owner, language, wanted)},
+		Encounters: s.identityEncountersLocked(owner, lookupIdentities),
+		Lookups:    s.primerChecklistLookupsLocked(owner, language, asked),
+		TooRare:    s.primerChecklistTooRareLocked(owner, language, asked),
+		Progress:   s.primerChecklistProgressLocked(owner, language),
+		Held:       domain.StudyHeldIdentities(s.primerChecklistReportsLocked(owner, language)),
+		Discarded:  domain.StudyDiscardedIdentities(s.primerChecklistDiscardsLocked(owner, language)),
+		Cards:      s.listStudyPrimerCardRecordsLocked(owner, language),
+		States:     fixtureMaterialStates(material),
+	})
+}
+
+// primerChecklistLookupsLocked reads the asked words' resolved Lookup counts.
+// The caller holds s.mu.
+func (s *Store) primerChecklistLookupsLocked(owner, language string, asked []domain.StudyItem) map[domain.StudyItem]int64 {
+	lookupFacts := s.resolvedLookupFactsLocked(owner, language)
+	lookups := make(map[domain.StudyItem]int64, len(asked))
+	for _, item := range asked {
+		if count := lookupFacts[item]; count > 0 {
+			lookups[item] = count
+		}
+	}
+	return lookups
+}
+
+// primerChecklistTooRareLocked names the asked words below the Study frequency
+// floor. The caller holds s.mu.
+func (s *Store) primerChecklistTooRareLocked(owner, language string, asked []domain.StudyItem) map[domain.StudyItem]bool {
+	tooRare := make(map[domain.StudyItem]bool)
+	table := s.StudyFrequencyTable(language)
+	if table == nil {
+		return tooRare
+	}
+	forms := s.studyFrequencyFormsLocked(owner, language, asked)
+	for _, identity := range asked {
+		if domain.StudyFrequencyBelowFloor(identity, forms[identity], table) {
+			tooRare[identity] = true
+		}
+	}
+	return tooRare
+}
+
+// primerChecklistCandidatesLocked keeps the asked words' candidates.
+// The caller holds s.mu.
+func (s *Store) primerChecklistCandidatesLocked(owner, language string, wanted map[domain.StudyItem]bool) []domain.StudyCandidate {
+	var candidates []domain.StudyCandidate
+	for _, candidate := range s.listStudyCandidatesLocked(owner, language) {
+		if wanted[candidate.StudyItem] {
+			candidates = append(candidates, candidate)
+		}
+	}
+	return candidates
+}
+
+// primerChecklistReportsLocked reads the language's open Wrong-word reports.
+// The caller holds s.mu.
+func (s *Store) primerChecklistReportsLocked(owner, language string) []domain.StudyReport {
+	return s.openStudyReportsLocked(func(r domain.StudyReport) bool {
+		return r.OwnerID == owner && r.Language == language && r.Kind == domain.StudyReportWrongWord
+	})
+}
+
+// primerChecklistDiscardsLocked reads the language's discards.
+// The caller holds s.mu.
+func (s *Store) primerChecklistDiscardsLocked(owner, language string) []domain.StudyDiscard {
+	var discards []domain.StudyDiscard
+	for _, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.Language == language {
+			discards = append(discards, discard)
+		}
+	}
+	return discards
+}
+
+// primerChecklistProgressLocked reads the language's Study progress.
+// The caller holds s.mu.
+func (s *Store) primerChecklistProgressLocked(owner, language string) []domain.StudyProgress {
+	var progress []domain.StudyProgress
+	for _, item := range s.studyProgress {
+		if item.OwnerID == owner && item.Language == language {
+			progress = append(progress, item)
+		}
+	}
+	return progress
+}
+
+// primerChecklistMaterialLocked reads the language's current material.
+// The caller holds s.mu.
+func (s *Store) primerChecklistMaterialLocked(owner, language string) []domain.StudyMaterial {
+	material := make([]domain.StudyMaterial, 0, len(s.studyMaterial))
+	for _, item := range s.studyMaterial {
+		if item.OwnerID == owner && item.Language == language && !s.studySuperseded[item.ID] && !item.IsRefresh() {
+			material = append(material, item)
+		}
+	}
+	return material
+}
+
+// fixtureMaterialStates maps each current material's word to its state.
+func fixtureMaterialStates(material []domain.StudyMaterial) map[domain.StudyItem]domain.StudyMaterialState {
+	states := make(map[domain.StudyItem]domain.StudyMaterialState, len(material))
+	for _, item := range material {
+		states[item.StudyItem] = item.State
+	}
+	return states
 }
 
 // AnswerStudyPrimerCard records a card's first answer, or a later one. A later

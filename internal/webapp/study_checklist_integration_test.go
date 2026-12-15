@@ -69,11 +69,11 @@ SELECT $1, 'de', $2, 'NOUN', id, $3, 'seeded', 'review', $4, 5, 5, 1, 1, $3 FROM
 	require.NoError(s.t, err)
 }
 
-// TestStudyChecklistLandingShowsMostCommonWaitingAndComingUpLink holds the
+// TestStudyChecklistLandingShowsMostCommonWaitingAndComingUpPicker holds the
 // landing page: it lists Most common with its waiting figure, starts it with a
-// link, and links Coming up to the existing Priming picker while Priming is
-// offered (ADR 0191 §1-§2, §7).
-func TestStudyChecklistLandingShowsMostCommonWaitingAndComingUpLink(t *testing.T) {
+// link, and shows the Coming-up source with the source Book and span picker
+// inline (ADR 0191 §1-§2).
+func TestStudyChecklistLandingShowsMostCommonWaitingAndComingUpPicker(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedScreeningWords()
@@ -85,8 +85,8 @@ func TestStudyChecklistLandingShowsMostCommonWaitingAndComingUpLink(t *testing.T
 	assert.Contains(t, page, `id="study-checklist-most-common-checked">0 words checked`)
 	assert.Contains(t, page, `id="study-checklist-most-common-start"`)
 	assert.Contains(t, page, `href="/de/study/checklist/most-common"`)
-	assert.Contains(t, page, `id="study-checklist-coming-up-link"`)
-	assert.Contains(t, page, `href="/de/study/priming"`)
+	assert.Contains(t, page, `id="study-checklist-coming-up-heading">Coming up`)
+	assert.Contains(t, page, `id="study-checklist-coming-up-empty"`, "a language with no source Book says so")
 }
 
 // TestStudyChecklistLandingSaysNoWordsAndOffersNoStart holds an offered source
@@ -178,7 +178,7 @@ func TestStudyChecklistSourcesFollowStatusPolicyAndFrequency(t *testing.T) {
 			landing := getAs(t, s.h, "/"+tc.language+"/study/checklist", s.cookies)
 			if tc.landingOffered {
 				require.Equal(t, http.StatusOK, landing.Code)
-				assert.Contains(t, landing.Body.String(), `id="study-checklist-coming-up-link"`)
+				assert.Contains(t, landing.Body.String(), `id="study-checklist-coming-up-heading"`)
 				assert.NotContains(t, landing.Body.String(), `id="study-checklist-most-common"`)
 			} else {
 				require.Equal(t, http.StatusSeeOther, landing.Code)

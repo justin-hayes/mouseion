@@ -7,9 +7,9 @@ import (
 )
 
 // StudyChecklistLanding is the Checklist landing page: the sources a language
-// offers and their figures (ADR 0191 §1-§2). Most common starts with one tap; a
-// source with no words says so and offers no start. Until the Coming-up source
-// arrives, its link opens the existing Priming picker.
+// offers and their figures (ADR 0191 §1-§2). Most common starts with one link;
+// Coming up shows the source Book and span picker inline, with one qualifying
+// word count per span; a source with no words says so and offers no start.
 templ StudyChecklistLanding(user domain.User, csrf string, view studyChecklistLandingView) {
 	@ShellLayout("Checklist", &user, csrf, NavigationStudy) {
 		@PageHeader("Checklist", "Words from your reading you may already know.", nil)
@@ -20,7 +20,7 @@ templ StudyChecklistLanding(user domain.User, csrf string, view studyChecklistLa
 				@studyChecklistMostCommonSource(view)
 			}
 			if view.ComingUp != nil {
-				@studyChecklistComingUpSource(view)
+				@studyChecklistComingUpSource(csrf, view)
 			}
 		</section>
 	}
@@ -43,15 +43,10 @@ templ studyChecklistMostCommonSource(view studyChecklistLandingView) {
 	</section>
 }
 
-// studyChecklistComingUpSource is the landing page's Coming up source. Until
-// the Coming-up source arrives (#4087), its link opens the existing Priming
-// picker when Priming is offered.
-templ studyChecklistComingUpSource(view studyChecklistLandingView) {
-	<section id="study-checklist-coming-up" aria-labelledby="study-checklist-coming-up-heading">
-		<h3 id="study-checklist-coming-up-heading">Coming up</h3>
-		<p>Words coming up in the reading ahead, to meet before you read them.</p>
-		<p><a id="study-checklist-coming-up-link" class="button" href={ templ.SafeURL(studyPrimingPath(view.Language)) }>Choose words coming up in your reading</a></p>
-	</section>
+// studyChecklistComingUpSource is the landing page's Coming up source: the
+// same inline picker as the Coming-up page, with the default span preselected.
+templ studyChecklistComingUpSource(csrf string, view studyChecklistLandingView) {
+	@studyChecklistComingUpSection(csrf, view.Language, view.ComingUp.BookTitle, view.ComingUpPicker)
 }
 
 // StudyChecklistPage is the shared Checklist page shell: up to 40 words, each

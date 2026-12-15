@@ -48,6 +48,7 @@ func startPrimingSessionAs(t *testing.T, h http.Handler, cookies []*http.Cookie,
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	parsed, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
+	require.Contains(t, parsed.Path, "/study/checklist/coming-up/session")
 	sessionID := parsed.Query().Get(studyPrimerSessionParam)
 	require.NotEmpty(t, sessionID)
 	return sessionID
@@ -279,21 +280,32 @@ func TestTodayLeavesAPreScreenedWordOutOfNewWords(t *testing.T) {
 	assert.Equal(t, domain.StudyMaterialCounts{}, idioms)
 }
 
-// A session says how many more words in its span are still being prepared, so a
-// session shorter than the span explains itself (ADR 0190 §3, story 12).
+// A Coming-up session's card step says how many more words in its span are
+// still being prepared, so a session shorter than the span explains itself
+// (ADR 0190 §3, story 12; ADR 0191 §2).
 func TestStudyPrimingSessionSaysHowManyWordsAreStillBeingPrepared(t *testing.T) {
 	t.Parallel()
 	store := primingFixtureStore(t)
 	signals, err := store.StudyPrimerSignals(t.Context(), fixtures.OwnerID, "de", domain.PrimerSpanDefault)
 	require.NoError(t, err)
-	signals.Words[domain.WordItem("de", "kamin", "NOUN", "")] = domain.StudyPrimerSignal{Count: 2, First: 12}
+	kamin := domain.WordItem("de", "kamin", "NOUN", "")
+	signals.Words[kamin] = domain.StudyPrimerSignal{Count: 2, First: 12}
 	store.SeedStudyPrimerSignals(fixtures.OwnerID, "de", signals.Source.BookID, signals.Words)
 	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, nil)
 
 	sessionID := startPrimingSessionAs(t, h, cookies, csrf, "6000")
-	page := getAs(t, h, studyPrimingSessionPath("de", sessionID), cookies).Body.String()
+	sessionPath := studyChecklistComingUpSessionPath("de", sessionID)
+	checklist := getAs(t, h, sessionPath, cookies).Body.String()
+	values := screeningFormWords(t, checklist)
+	require.Len(t, values, 12, "the ready words are the session's Checklist page")
+	confirm := readingTestRequest(t, h, "/study/checklist/coming-up/confirm", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID},
+		"word": values, "not_yet": {values[0]},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, confirm.Code)
 
-	assert.Contains(t, page, `id="study-priming-preparing"`)
+	page := getAs(t, h, sessionPath, cookies).Body.String()
+	assert.Contains(t, page, `id="study-checklist-coming-up-preparing"`)
 	assert.Contains(t, page, "1 more word in this span is still being prepared.")
-	assert.Contains(t, page, "Word 1 of 12", "the ready words are the session's cards")
+	assert.Contains(t, page, "Word 1 of 1", "the Not-yet words are the card step")
 }

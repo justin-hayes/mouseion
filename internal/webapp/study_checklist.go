@@ -40,6 +40,7 @@ type studyChecklistComingUpFigures struct {
 type studyChecklistLandingView struct {
 	Language, LanguageLabel string
 	studyChecklistEntry
+	ComingUpPicker *studyChecklistComingUpPicker
 }
 
 // studyChecklistPageView is the shared Checklist page: a source-agnostic list
@@ -130,9 +131,13 @@ func (h *Handler) studyChecklist(w http.ResponseWriter, r *http.Request) {
 		view.MostCommon = figures
 	}
 	if sources.ComingUp {
-		// Until the Coming-up source arrives, the landing page links to the
-		// existing Priming picker (#4087 fills the picker figures here).
-		view.ComingUp = &studyChecklistComingUpFigures{}
+		bookTitle, words, picker, err := h.loadStudyChecklistComingUp(r.Context(), h.services.Store.Study, owner, language)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		view.ComingUp = &studyChecklistComingUpFigures{BookTitle: bookTitle, Words: words}
+		view.ComingUpPicker = &picker
 	}
 	render(w, r, StudyChecklistLanding(user(r), h.csrf(w, r), view))
 }

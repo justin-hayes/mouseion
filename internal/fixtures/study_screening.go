@@ -68,15 +68,29 @@ var screeningScenarioWords = []string{"tisch", "fenster"}
 // words plus these make one more than a page.
 var screeningScenarioPageWords = domain.ScreeningPageSize - 2
 
+// screeningScenarioFrequencyTable is the Screening browser scenario's stated
+// German order: Haus, Hund, Tisch and Fenster first, then enough further words
+// to fill a page and leave a next one.
+func screeningScenarioFrequencyTable() domain.StudyFrequencyTable {
+	table := domain.StudyFrequencyTable{"haus": 5.0, "hund": 4.7, "tisch": 4.5, "fenster": 4.2}
+	for i := range screeningScenarioPageWords {
+		table[fmt.Sprintf("screening%02d", i)] = 3.5
+	}
+	return table
+}
+
 // SeedScreeningScenario gives German words the learner has met in Read text,
 // with a small frequency table so the browser spec sees a stated order: Haus,
 // Hund, Tisch and Fenster first, then enough further words to fill a page and
 // leave a next one. It changes nothing outside its own fixture server.
 func (s *Store) SeedScreeningScenario(owner string) {
-	table := domain.StudyFrequencyTable{"haus": 5.0, "hund": 4.7, "tisch": 4.5, "fenster": 4.2}
-	for i := range screeningScenarioPageWords {
-		table[fmt.Sprintf("screening%02d", i)] = 3.5
-	}
+	s.seedScreeningScenario(owner, screeningScenarioFrequencyTable())
+}
+
+// seedScreeningScenario seeds the Screening occurrences with the given German
+// frequency table, which the combined Checklist scenario extends with its
+// disjoint Primer words.
+func (s *Store) seedScreeningScenario(owner string, table domain.StudyFrequencyTable) {
 	s.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
 		if canonicalization.NormalizeLanguage(language) != "de" {
 			return domain.StudyFrequencyTableFor(language)

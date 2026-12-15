@@ -133,6 +133,11 @@ func (s *Store) BookEncounters(_ context.Context, owner, language, bookID string
 func (s *Store) IdentityEncounters(_ context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.identityEncountersLocked(owner, identities), nil
+}
+
+// identityEncountersLocked is IdentityEncounters for a caller holding s.mu.
+func (s *Store) identityEncountersLocked(owner string, identities []domain.LookupIdentity) map[domain.LookupIdentity]domain.EncounterStats {
 	requested := requestedSeededIdentities(identities)
 	stats := make(map[domain.LookupIdentity]domain.EncounterStats)
 	books := make(map[domain.LookupIdentity]map[string]struct{})
@@ -143,7 +148,7 @@ func (s *Store) IdentityEncounters(_ context.Context, owner string, identities [
 		stat.BookCount = len(books[identity])
 		stats[identity] = stat
 	}
-	return stats, nil
+	return stats
 }
 
 // requestedSeededIdentities keys the asked-for identities by their

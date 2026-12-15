@@ -206,11 +206,12 @@ batch is declined its **Learn these words** stays under Today's finished line.
   exclusive: a refresh never shows the Corrected mark, and when both would
   apply the Corrected mark takes precedence.
 
-## Primer card and Priming
+## Primer card and Coming up
 
 A Primer card reuses the Study session's focus layout but not its
-sentence-bearing card (ADR 0178 §5). Priming serves one while its session holds
-a card to answer; Today no longer offers or serves Primer cards (ADR 0190 §1).
+sentence-bearing card (ADR 0178 §5, ADR 0191 §6). It is served in the card step
+of a Coming-up Checklist session; Today no longer offers or serves Primer cards
+(ADR 0190 §1).
 
 - **Front.** The kind pill "Primer word", the citation headword in Literata with
   its article where the language's dictionary gives one (*der Tisch*), and the
@@ -220,20 +221,19 @@ a card to answer; Today no longer offers or serves Primer cards (ADR 0190 §1).
   dictionary forms line in the established answer panel. No sentence, sentence
   translation, English target alignment, encounter line, From line or source
   sections: those belong to the sentence-bearing card.
-- **Answers.** Again and Got it on the back, each a CSRF form, and Already known
-  on the front only, before the Gloss is shown, with its immediate Undo; there
-  is no Report. Again returns the card later in its session, Got it completes
-  it, and Already known pre-screens the word; none touches Study progress. The
-  server records the turn, so the back stays shown after a reload and Already
-  known is refused afterwards. Discard sits under the grades with its usual Undo
-  on the next card.
-- **Progress.** The focus header shows the session's progress, one segment per
-  word, with "N of M" wording.
-- **Entry and session.** Priming stands beside Screening on the language's Study
-  page, named with the source Book and the default span's Primer-word count, and
-  a Done Today links to it quietly. The page offers three spans by approximate
-  pages with the 25-page default chosen; starting a session serves every ready
-  word in it, and the learner may leave at any card. See the Priming page in
+- **Answers.** Again and Got it on the back, each a CSRF form; there is no
+  Already known on the card (the Checklist page asked) and no Report. Again
+  returns the card later in its session and Got it completes it; neither touches
+  Study progress. The server records the turn, so the back stays shown after a
+  reload and an Again repeat starts on the front. Discard sits under the grades
+  with its usual Undo on the next card.
+- **Progress.** The focus header shows the card step's progress over its
+  checked Not-yet words, one segment per word, with "N of M" wording.
+- **Entry and session.** Coming up is a source of the Checklist landing page
+  (`/{language}/study/checklist`) with the source Book and the span picker
+  inline (about 10, 25 and 60 pages, default 25, one qualifying count per span).
+  Starting serves the session's Checklist pages first, then the card step. The
+  learner may leave at any page or card. See the Coming-up rows in
   [`screen-inventory.md`](screen-inventory.md).
 
 ## Screening page
@@ -277,9 +277,11 @@ page shell and lists the sources the language offers. The **Most common**
 section shows how many words wait and how many are already checked (words
 answered Already known on Most-common Checklist pages, never Not yet or
 Discarded), with a one-tap **Check most common words** link while words wait;
-with no words it says so and offers no link. **Coming up** links to the existing Priming
-picker until its Checklist source arrives. A language with no source offered
-goes back to Study.
+with no words it says so and offers no link. **Coming up** shows the source
+Book and span picker inline, with the default span preselected and one
+qualifying Primer-word count per span, and a Start button while any span holds a
+word; without a source Book or with no words it says so and offers no Start. A
+language with no source offered goes back to Study.
 
 The **Checklist page** reuses the Screening page's ordinary page shell, list
 layout and `.study-screening__*` tap-target classes, with `study-checklist-*`
@@ -292,6 +294,13 @@ with no words uses the shared empty state ("No words left to check") and a
 confirmation that left a stale word untouched says how many. It works without
 JavaScript. The old Screening page and its styles stay live until #4091 retires
 them.
+
+A **Coming-up Checklist session** (`/{language}/study/checklist/coming-up/session`)
+first shows the shared Checklist page over the session's unchecked cards (card
+IDs as form keys, up to 40 at a time), then once every eligible unchecked card
+is confirmed shows the card-step focus layout with "N of M" progress over its
+checked Not-yet cards, the Primer card and the shared Discard Undo. A card
+action never bypasses the Checklist pages.
 
 ## Keep going
 

@@ -2,10 +2,8 @@ package webapp
 
 import (
 	"context"
-	"errors"
 	"log"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -118,171 +116,13 @@ func (h *Handler) loadStudyPrimingView(ctx context.Context, store studyPrimingSt
 	return view, nil
 }
 
-// studyPrimerPreparing is how many more qualifying words in the session's span
-// are still being prepared: the ranked words at the session ledger's span whose
-// material is not ready, leaving out the words the lane has stopped trying
-// against this source, which will never be prepared until the reading moves
-// (ADR 0190 §3, §8, story 12).
-func (h *Handler) studyPrimerPreparing(ctx context.Context, store studyPrimingStore, owner, language string, span int) (int, error) {
-	progress, err := store.ListStudyProgress(ctx, owner, language)
-	if err != nil {
-		return 0, err
-	}
-	signals, words, material, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, language), progress, span)
-	if err != nil {
-		return 0, err
-	}
-	current := make(map[domain.StudyItem]domain.StudyMaterial, len(material))
-	for _, item := range material {
-		current[item.StudyItem] = item
-	}
-	preparing := 0
-	for _, word := range words {
-		if word.Ready || domain.StudyPrimerTriedWithoutSentence(current[word.StudyItem], signals.Source) {
-			continue
-		}
-		preparing++
-	}
-	return preparing, nil
-}
-
-// startStudyPrimerSession records the session the learner started: a taken
-// ledger row with the chosen span, and its cards, every ready qualifying word in
-// rank order. A session with no ready word is still recorded; its view says none
-// is ready (ADR 0190 §3, §10).
-func (h *Handler) startStudyPrimerSession(store studyPrimingStartStore, w http.ResponseWriter, r *http.Request) {
-	language, _, ok := h.studyForm(w, r)
-	if !ok {
-		return
-	}
-	span, spanOK := domain.ParseStudyPrimerSpan(r.FormValue("span"))
-	if !spanOK {
-		http.Error(w, "invalid span", http.StatusBadRequest)
-		return
-	}
-	owner, now := user(r).ID, h.now()
-	status, err := h.studyStatus(r.Context(), h.services.Store.Study, owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !h.studyPrimingOffered(language, status) {
-		redirect(w, r, studyLanguagePath(pageKindStudy, language))
-		return
-	}
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	_, words, material, err := h.primerSpanSelection(r.Context(), store, newPrimerDay(owner, language), progress, span)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	batch, err := store.StartStudyPrimerSession(r.Context(), owner, language, span, now, domain.StudyPrimerSessionItems(words, material))
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	// A longer span asks for its unready words now, once per word; a word the
-	// default-span lane already queued coalesces on its live job (ADR 0190 §8).
-	if span > domain.PrimerSpanDefault {
-		if err := h.services.Study.EnqueuePrimerPreparation(r.Context(), owner, language, span); err != nil {
-			fail(w, err)
-			return
-		}
-	}
-	redirect(w, r, studyPrimingSessionPath(language, batch.ID))
-}
-
-// studyPrimingSession serves one session's cards in the focus layout: the next
-// card in rank order, "N of M" progress, and a way out at any card that records
-// nothing. A session's ID does not survive a reload as "the latest": without it,
-// the page is the span choice (ADR 0190 §3).
+// studyPrimingSession is the old Primer-session address. From #4087 a session
+// is started in the Checklist's Coming-up source and is never resumed from a
+// historical or pre-cutover batch (ADR 0190 §3, ADR 0191 §8), so the old
+// address redirects to the Coming-up picker with the session dropped.
 func (h *Handler) studyPrimingSession(w http.ResponseWriter, r *http.Request) {
-	owner := user(r).ID
-	language, label := activeStudyLanguageForContext(r.Context())
-	status, err := h.studyStatus(r.Context(), h.services.Store.Study, owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !h.studyPrimingOffered(language, status) {
-		redirect(w, r, studyLanguagePath(pageKindStudy, language))
-		return
-	}
-	batchID := strings.TrimSpace(r.URL.Query().Get(studyPrimerSessionParam))
-	batch, err := h.services.Store.Study.StudyPrimerSession(r.Context(), owner, language, batchID)
-	if errors.Is(err, domain.ErrNotFound) {
-		// A stale or foreign session is the span choice, which is where a new
-		// session always starts.
-		redirect(w, r, studyPrimingPath(language))
-		return
-	}
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	cards, err := h.loadStudyPrimerSessionCards(r.Context(), h.services.Store.Study, owner, language, batchID)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	preparing, err := h.studyPrimerPreparing(r.Context(), h.services.Store.Study, owner, language, batch.Span)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	view := studyPageView{
-		Language: language, LanguageLabel: label,
-		PrimerSessionID: batch.ID, PrimerSessionSpan: batch.Span, PrimerSessionTotal: len(cards),
-		PrimerSessionPreparing: preparing,
-	}
-	if err := h.loadDiscardedOffer(r, owner, &view); err != nil {
-		fail(w, err)
-		return
-	}
-	if err := h.loadPreScreenedUndo(r, h.services.Store.Study, owner, &view); err != nil {
-		fail(w, err)
-		return
-	}
-	if card, ok := domain.NextStudyPrimerCard(cards); ok {
-		if err := h.loadStudyPrimerCard(r, h.services.Store.Study, owner, &view, card); err != nil {
-			fail(w, err)
-			return
-		}
-		total, answered, current := domain.StudyPrimerBatchProgress(cards, card.ID)
-		view.PrimerBatch = &studyBatchProgressView{Total: total, Answered: answered, Current: current}
-	}
-	view.SourceNotices = h.pageSourceNotices(r.Context(), h.services.Store.Study, owner, view)
-	render(w, r, StudyPrimingSessionPage(user(r), h.csrf(w, r), view))
-}
-
-// studyPrimerSessionCardsStore is what one session's served cards take: the
-// session's cards and the language's discards, which take a discarded word out
-// of the rest of its session (ADR 0146 §4).
-type studyPrimerSessionCardsStore interface {
-	StudyPrimerSessionCards(ctx context.Context, owner, language, batchID string) ([]domain.StudyPrimerCard, error)
-	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
-}
-
-// loadStudyPrimerSessionCards reads a session's cards without the words the
-// learner discarded: a discard takes the word out of the rest of the session,
-// and Undo returns it where it was.
-func (h *Handler) loadStudyPrimerSessionCards(ctx context.Context, store studyPrimerSessionCardsStore, owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
-	cards, err := store.StudyPrimerSessionCards(ctx, owner, language, batchID)
-	if err != nil {
-		return nil, err
-	}
-	if len(cards) == 0 {
-		return cards, nil
-	}
-	discards, err := store.ListStudyDiscards(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	return domain.StudyPrimerCardsWithoutDiscards(cards, discards), nil
+	language, _ := activeStudyLanguageForContext(r.Context())
+	redirect(w, r, studyChecklistComingUpPath(language))
 }
 
 // studyBookTitle is a Book's title for the Priming pages. A failed read leaves
@@ -299,13 +139,6 @@ func (h *Handler) studyBookTitle(ctx context.Context, owner, bookID string) stri
 // studyPrimingPath is the span choice's address in a language.
 func studyPrimingPath(language string) string {
 	return studyLanguagePath(pageKindStudyPriming, language)
-}
-
-// studyPrimingSessionPath is one session's address: the session view, carrying
-// the ID starting it returned.
-func studyPrimingSessionPath(language, sessionID string) string {
-	return studyBackWith(studyLanguagePath(pageKindStudyPrimingSession, language),
-		url.Values{studyPrimerSessionParam: {sessionID}}.Encode())
 }
 
 // studySessionFormBack reads the session a Primer form was scoped to and checks
@@ -330,7 +163,7 @@ func (h *Handler) studySessionFormBack(ctx context.Context, store primerSessionS
 			return "", true, false
 		}
 	}
-	return studyPrimingSessionPath(language, sessionID), true, true
+	return studyChecklistComingUpSessionPath(language, sessionID), true, true
 }
 
 // loadStudyPrimingLink fills the Study page's link to Priming: the source Book

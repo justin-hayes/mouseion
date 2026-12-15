@@ -21,6 +21,11 @@ import (
 func (s *Store) ListStudyCandidates(_ context.Context, owner, language string) ([]domain.StudyCandidate, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.listStudyCandidatesLocked(owner, language), nil
+}
+
+// listStudyCandidatesLocked is ListStudyCandidates for a caller holding s.mu.
+func (s *Store) listStudyCandidatesLocked(owner, language string) []domain.StudyCandidate {
 	tallies := map[domain.StudyItem]*domain.StudyCandidate{}
 	for _, book := range s.books {
 		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" {
@@ -32,7 +37,7 @@ func (s *Store) ListStudyCandidates(_ context.Context, owner, language string) (
 	for _, entry := range tallies {
 		candidates = append(candidates, *entry)
 	}
-	return append(candidates, s.seededStudyCandidatesLocked(owner, language, tallies)...), nil
+	return append(candidates, s.seededStudyCandidatesLocked(owner, language, tallies)...)
 }
 
 // tallyStudyBookLocked adds one Book's effective occurrences to the candidates'

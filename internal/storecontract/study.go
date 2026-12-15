@@ -410,6 +410,7 @@ func studyScenarios() []Scenario {
 		{Name: "a Lookup after a Pre-screened word enters study leaves the entered claim untouched", Run: primerPreScreenLookupAfterEntryScenario},
 		{Name: "a New-word batch leaves out a word answered Already known after it was chosen", Run: primerPreScreenedBatchRaceScenario},
 		{Name: "a Primer session is taken with its span and serves every ready word", Run: primerSessionScenario},
+		{Name: "a confirmed Coming-up Checklist page records checked_at, the pre-screen and Discards in one transaction", Run: primerChecklistPageScenario},
 		{Name: "the Primer span is empty without a Started Book whose current analysis has upcoming text", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{

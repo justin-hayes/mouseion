@@ -52,7 +52,9 @@ func (b StudyPrimerBatch) Session() bool {
 // is a first answer only, and pre-screens the word (ADR 0190 §5). RevealedAt is
 // when the front was turned, set by the server: the back stays shown, and
 // Already known is refused afterwards. An Again answer clears it, since the
-// repeat starts on the front (ADR 0190 §7, §10).
+// repeat starts on the front (ADR 0190 §7, §10). CheckedAt is when the card's
+// word was confirmed on its Coming-up Checklist page; zero means the card is
+// still waiting for its Checklist page (ADR 0191 §3, §8).
 type StudyPrimerCard struct {
 	ID, OwnerID, BatchID string
 	StudyItem
@@ -61,6 +63,7 @@ type StudyPrimerCard struct {
 	FirstAnswer              StudyPrimerAnswer
 	FirstAnsweredAt, GotItAt time.Time
 	RevealedAt               time.Time
+	CheckedAt                time.Time
 }
 
 // Complete reports whether the card is done: the learner answered it Got it,
