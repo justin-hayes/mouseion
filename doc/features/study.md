@@ -441,8 +441,8 @@ coverage.
   session's selection use this one qualification rule.
 - **A Primer session.** Starting records one taken session with the chosen span
   and its cards, one per ready qualifying word in rank order; a longer span
-  queues preparation for its unready words. The session first serves its **Primer
-  Checklist pages**: up to 40 cards at a time, each shown as its citation
+  queues preparation for its unready words. The session first serves its
+  **Checklist pages**: up to 40 cards at a time, each shown as its citation
   headword with its article where the language has one and its part of speech
   only, starting Already known with **Not yet** and **Discard** per card and one
   **Confirm**. Confirming records the page in one transaction: every word gets
