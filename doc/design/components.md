@@ -231,8 +231,8 @@ of a Coming-up Checklist session; Today no longer offers or serves Primer cards
   checked Not-yet words, one segment per word, with "N of M" wording. Ready
   cards come before waiting cards; while waiting cards remain the step shows
   "N being prepared", and while only waiting cards remain it shows that count
-  instead of a card. A waiting word whose preparation finds no passing upcoming
-  sentence leaves the step and its count. A card takes its word's current ready
+  instead of a card. A waiting word whose material cannot be prepared leaves the
+  step and its count. A card takes its word's current ready
   Study material when first served and keeps it across reloads.
 - **Entry and session.** Coming up is a source of the Checklist landing page
   (`/{language}/study/checklist`) with the source Book and the span picker

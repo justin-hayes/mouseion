@@ -626,7 +626,7 @@ func TestStudyChecklistComingUpSessionErrorsAndRedirects(t *testing.T) {
 		assert.Contains(t, page, `id="study-checklist-coming-up-done"`)
 		assert.Contains(t, page, "Session done")
 	})
-	t.Run("zero-card session says No words are ready", func(t *testing.T) {
+	t.Run("zero-card session says No words are coming up", func(t *testing.T) {
 		t.Parallel()
 		store := fixtures.NewStore()
 		store.SeedStudyPrimerSignals(fixtures.OwnerID, "de", fixtures.BookID, map[domain.StudyItem]domain.StudyPrimerSignal{})
@@ -634,7 +634,7 @@ func TestStudyChecklistComingUpSessionErrorsAndRedirects(t *testing.T) {
 		sessionID := startComingUpSession(t, h, cookies, csrf)
 		page := getAs(t, h, studyChecklistComingUpSessionPath("de", sessionID), cookies).Body.String()
 		assert.Contains(t, page, `id="study-checklist-coming-up-empty"`)
-		assert.Contains(t, page, "No words are ready")
+		assert.Contains(t, page, "No words are coming up")
 	})
 }
 

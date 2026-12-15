@@ -261,12 +261,13 @@ func studyChecklistComingUpPreparingText(count int) string {
 }
 
 // studyChecklistComingUpEnd is the end of a Coming-up session's card step: a
-// session started with no cards says none is ready; one whose cards were all
-// answered, pre-screened or discarded says it is done and offers a fresh start.
+// session started with no cards says none is coming up; one whose cards were
+// all answered, pre-screened or discarded says it is done and offers a fresh
+// start.
 templ studyChecklistComingUpEnd(view studyPageView) {
 	<section class="study-priming__end" aria-labelledby="study-checklist-coming-up-end-heading">
 		if view.PrimerSessionTotal == 0 {
-			<h2 id="study-checklist-coming-up-end-heading">No words are ready</h2>
+			<h2 id="study-checklist-coming-up-end-heading">No words are coming up</h2>
 			<p id="study-checklist-coming-up-empty">None of the words in this span qualified for a Coming-up session.</p>
 		} else {
 			<h2 id="study-checklist-coming-up-end-heading">Session done</h2>

@@ -383,13 +383,13 @@ func TestStudyPrimerCardLoadsItsOwnGlossOnlyView(t *testing.T) {
 }
 
 // checklistCardStepStore is a guarded card-step fake: one checked eligible
-// card with ready material in a taken session.
+// card with its taken material in a taken session.
 func checklistCardStepStore() *primerStudyStore {
 	tisch := primerWord("tisch")
 	return &primerStudyStore{
 		session: domain.StudyPrimerBatch{ID: "session-1", Outcome: domain.StudyPrimerBatchTaken, Span: domain.PrimerSpanDefault},
 		cards: []domain.StudyPrimerCard{{
-			ID: "card-1", BatchID: "session-1", StudyItem: tisch, CheckedAt: primerTestNow,
+			ID: "card-1", BatchID: "session-1", StudyItem: tisch, MaterialID: "material-1", CheckedAt: primerTestNow,
 		}},
 		signals: domain.StudyPrimerSignals{
 			Source: domain.StudyPrimerSource{BookID: "book-1"},
@@ -441,6 +441,12 @@ func TestStudyChecklistComingUpRevealGuardsAndRecordsTheTurn(t *testing.T) {
 	response = cardActionPost(t, h.revealStudyChecklistComingUpCard, unchecked, "/study/checklist/coming-up/cards/reveals", form)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Empty(t, unchecked.revealedID, "a card action never bypasses the Checklist pages")
+
+	unserved := checklistCardStepStore()
+	unserved.cards[0].MaterialID = ""
+	response = cardActionPost(t, h.revealStudyChecklistComingUpCard, unserved, "/study/checklist/coming-up/cards/reveals", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Empty(t, unserved.revealedID, "a card action never reaches a card that has not taken its material")
 
 	early := checklistCardStepStore()
 	early.cards = append(early.cards, domain.StudyPrimerCard{

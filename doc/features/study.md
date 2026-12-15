@@ -463,7 +463,8 @@ coverage.
   then kept; a reload keeps the material the card took. Cards still waiting for
   material are served after every ready card, and the step says how many are
   being prepared; while only waiting cards are left it shows that count instead
-  of a card. A waiting word whose preparation finds no passing upcoming sentence
+  of a card. A waiting word whose material cannot be prepared, because its
+  preparation finds no passing upcoming sentence or was marked unpreparable,
   leaves the card step and its "N of M" count. The front shows the citation
   headword and the New-word reason; the back shows the Gloss of the word's
   Study material, the part-of-speech line and the forms line. There is no

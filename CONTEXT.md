@@ -1263,8 +1263,9 @@ qualifying word in its span whether or not its Study material is ready, checks
 them on Checklist pages and then serves the Not-yet words as Primer cards in
 rank order with "N of M" progress. A card takes its word's current ready Study
 material when first served and keeps it; waiting cards come after ready ones
-with the being-prepared count, and a waiting word whose preparation finds no
-passing upcoming sentence leaves the card step and its count. It has no daily
+with the being-prepared count, and a waiting word whose material cannot be
+prepared (no passing upcoming sentence, or marked unpreparable) leaves the card
+step and its count. It has no daily
 cap and is never part of Today's finish line or Keep going.
 _Avoid_: pre-reading round, warm-up, Primer batch.
 

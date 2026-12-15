@@ -614,7 +614,9 @@ func (h *Handler) guardStudyChecklistComingUpCard(store primerStore, w http.Resp
 		return "", false
 	}
 	queue := domain.StudyPrimerCardStepQueue(domain.StudyPrimerCardStepCards(rawCards, discards), material, signals.Source)
-	if !slices.ContainsFunc(queue.Ready, func(card domain.StudyPrimerCard) bool { return card.ID == cardID }) {
+	if !slices.ContainsFunc(queue.Ready, func(card domain.StudyPrimerCard) bool {
+		return card.ID == cardID && card.MaterialID != ""
+	}) {
 		redirect(w, r, back)
 		return "", false
 	}
