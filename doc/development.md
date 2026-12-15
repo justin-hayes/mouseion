@@ -27,8 +27,8 @@ How to build, test, and change Mouseion. For running an installation, see the
 - Java 8 or newer for `make check-classical-epub`, which downloads the pinned
   EPUBCheck release into `.tmp/epubcheck/` (gitignored)
 - Docker, for Testcontainers-based integration tests
-- Node.js 20, for the JavaScript unit tests (`make test-js`) and the Playwright
-  browser suite
+- Node.js from `make tools`, for the JavaScript unit tests (`make test-js`) and
+  the Playwright browser suite
 
 Go dependencies are pinned in `go.mod`/`go.sum`. Python dependencies are
 declared in `nlp/pyproject.toml` and locked, with hashes, in `nlp/uv.lock`
@@ -189,12 +189,12 @@ build tag is not analysed.
   targets, so `make test`, `make test-go-integration`, and
   `make test-integration` all accept it.
 - **JavaScript unit tests** — `make test-js` (also run by `make test`) runs the
-  tests under `internal/webapp/static/test/` with Node's built-in runner (Node 20
-  or newer, no npm packages), using a hand-rolled fake DOM. `make coverage` also
-  writes `.tmp/coverage/js.lcov`, which SonarQube Cloud reads. CI's Build and
-  test job runs the same suite through `make coverage-js` whenever a frontend
-  file changes, so the report reaches the pull-request analysis. List a new
-  test file in `JS_TESTS` in the Makefile.
+  tests under `internal/webapp/static/test/` with Node's built-in runner (Node
+  from `make tools`, no npm packages), using a hand-rolled fake DOM.
+  `make coverage` also writes `.tmp/coverage/js.lcov`, which SonarQube Cloud
+  reads. CI's Build and test job runs the same suite through `make coverage-js`
+  whenever a frontend file changes, so the report reaches the pull-request
+  analysis. List a new test file in `JS_TESTS` in the Makefile.
 
   First-party JavaScript is also linted and format-checked by a pinned Biome
   binary (`tools/biome.sh`, checksum-verified on download; not an npm
@@ -601,7 +601,7 @@ generated code (`gen/` and `*_templ.go`) from them with
 `tools/coverage-filter.sh`, and write the results to `.tmp/coverage/go-unit.out`
 and `.tmp/coverage/go-integration.out`. `tools/coverage-filter_test.sh` checks
 that filter. `.tmp/` is gitignored, so the reports are never committed. The
-target fails before running any test when `.venv`, pytest, or node is missing.
+target fails before running any test when `.venv` or pytest is missing.
 
 CI writes the same reports from the test runs it already makes: "Build and
 test" runs `make test-go RACE=1 GO_COVERAGE=1`, `make coverage-python`, and
@@ -738,7 +738,8 @@ Prerequisites:
 
 - Docker with Compose v2.24.4 or newer, and a running daemon that your user can
   reach.
-- Node.js 20 or newer with npm. The target installs Playwright's Chromium.
+- The locked Node with npm from `make tools`. The target installs Playwright's
+  Chromium.
 - Network access to `www.gutenberg.org` on the first run, to fetch the pinned
   sources. Later runs use the cache in `.tmp/screenshot/sources`. The first run
   also downloads the Stanza and Hugging Face models into Docker volumes.
@@ -863,7 +864,7 @@ a digest-pinned Playwright image that already contains the browsers and their
 system libraries, so they do not install APT packages or download browsers
 ([e2e/README.md](../e2e/README.md) describes the pin and its coupling to the
 locked `@playwright/test` version). Each job
-starts from a clean machine and restores Go, npm, and golangci-lint
+starts from a clean machine and restores Go and golangci-lint
 dependencies from GitHub Actions caches keyed on the corresponding lock files.
 A `changes` job classifies each pull request once and gates the other jobs on
 the result, so a job a change cannot affect is skipped before any runner,
@@ -1107,7 +1108,7 @@ naming this section.
 | --- | --- | --- |
 | Go below 1.28 | the `go` directive and the `golang` image | The Go toolchain is raised by hand (see "Manual bumps"); move the bound up in the same change. |
 | Python below 3.14 | the `python` image in `nlp/Dockerfile`, `.python-version`, and `requires-python` in `nlp/pyproject.toml` | Moving to the new Python version is decided. Confirm the pinned `grpcio` has wheels for it (1.86.0 has 3.14 wheels), then raise the Python pin and the bound together. |
-| Node below 21 | `node` in `mise.toml` and `node-version` in the workflows | Moving off Node 20 is decided; that change removes the hold. |
+| Node below 21 | `node` in `mise.toml` | Moving off Node 20 is decided; that change removes the hold. |
 | goldmark below 2 | the `github.com/yuin/goldmark` replace in `go.mod` | The replace is dropped (`golang.org/x/tools` requires a fixed goldmark), or a dependency imports `github.com/yuin/goldmark/v2`, which needs its own require, not this replace. |
 
 ### Manual bumps

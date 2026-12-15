@@ -198,16 +198,9 @@ jobs:
         if: needs.changes.outputs.frontend == 'true'
         run: tools/biome.sh format
 
-      # First-party JavaScript runs under Node's built-in test runner, with no
-      # npm packages (doc/development.md). Node is pinned to the browser-smoke
-      # job's major version so both jobs read the scripts the same way.
-      - name: Set up Node
-        if: needs.changes.outputs.frontend == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 20
-
-      # make coverage-js runs the same suite as make test-js and also writes the
+      # First-party JavaScript runs under the mise-installed Node and its
+      # built-in test runner, with no npm packages (doc/development.md). make
+      # coverage-js runs the same suite as make test-js and also writes the
       # LCOV report the SonarQube Cloud job reads.
       - name: JavaScript unit tests
         if: needs.changes.outputs.frontend == 'true'
@@ -828,10 +821,7 @@ jobs:
           test -x .tmp/browser-fixture/fixtureserver
 
       # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
-      # The fixture steps above stay first so a bad artifact fails fast. The
-      # install runs before every setup step because $GITHUB_PATH prepends and
-      # later writes land ahead of earlier ones: Set up Node below therefore
-      # stays ahead of mise's directories.
+      # The fixture steps above stay first so a bad artifact fails fast.
       - name: Restore mise tools cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -850,12 +840,6 @@ jobs:
           make tools
           bin/mise bin-paths >> "$GITHUB_PATH"
 
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: e2e/package-lock.json
       - name: Install Playwright dependency
         working-directory: e2e
         run: npm ci --ignore-scripts

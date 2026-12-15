@@ -221,5 +221,6 @@ The procedure, durations, and clean-up are in the
 - The Stanza and Hugging Face model volumes are reused across runs. Run
   `make screenshot-my-books-clean` to remove the project's containers and
   volumes, including those model caches.
-- Requires Docker with Compose v2.24.4 or newer, Node.js 20 or newer, and
-  network access to www.gutenberg.org on the first run.
+- Requires Docker with Compose v2.24.4 or newer and network access to
+  www.gutenberg.org on the first run; the target installs the locked Node
+  through `make tools`.
