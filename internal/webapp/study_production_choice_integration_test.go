@@ -433,7 +433,7 @@ func TestStudyProductionChoiceIncludeBeforeMatureStartsOnceMature(t *testing.T) 
 	_, err = s.store.Pool().Exec(s.ctx, `UPDATE study_progress SET due=$2 WHERE owner_id=$1 AND id=$3`,
 		s.owner.ID, s.clock.Now().AddDate(0, 0, 10), word.ID)
 	require.NoError(t, err)
-	s.clearTodayPlan("de")
+	s.clearTodayPlan()
 	before := s.keepGoingPage()
 	assert.NotContains(t, before, `id="study-production-heading"`, "an included immature word waits for Mature")
 

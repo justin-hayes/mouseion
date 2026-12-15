@@ -132,15 +132,15 @@ func (s *studyHarness) setReviewDue(lemma string, due, last time.Time) {
 		WHERE owner_id=$1 AND language='de' AND canonical_lemma=$4`, s.owner.ID, due, last, lemma)
 }
 
-// clearTodayPlan removes the learner's plan for the current Study day of a
-// language, so a test that moves a review's schedule after an earlier page
-// made the plan can let the next page plan it among the day's due set. It is a
-// test adapter for tests that predate daily plans.
-func (s *studyHarness) clearTodayPlan(language string) {
+// clearTodayPlan removes the learner's German plan for the current Study day,
+// so a test that moves a review's schedule after an earlier page made the plan
+// can let the next page plan it among the day's due set. It is a test adapter
+// for tests that predate daily plans.
+func (s *studyHarness) clearTodayPlan() {
 	s.t.Helper()
 	_, err := s.store.Pool().Exec(s.ctx,
-		`DELETE FROM study_day_plan WHERE owner_id=$1 AND language=$2 AND study_day=$3`,
-		s.owner.ID, language, domain.StudyDay(s.clock.Now()))
+		`DELETE FROM study_day_plan WHERE owner_id=$1 AND language='de' AND study_day=$2`,
+		s.owner.ID, domain.StudyDay(s.clock.Now()))
 	require.NoError(s.t, err)
 }
 

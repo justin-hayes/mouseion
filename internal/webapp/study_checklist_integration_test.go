@@ -520,7 +520,7 @@ func TestScreenedWordsFirstReviewIsPreparedFromReadTextWithoutACorrection(t *tes
 	assert.Equal(t, 1, providerCallsFor(s, screenedLemma), "one provider call prepares the first material")
 	// The word was awaiting its first material when the day's plan was made;
 	// let the next page plan it as due, as this test predates daily plans.
-	s.clearTodayPlan("de")
+	s.clearTodayPlan()
 
 	page = s.page()
 	haus := s.word("haus")
@@ -610,7 +610,7 @@ func TestScreenedWordWithoutAPassingSentenceIsWithdrawnUntilEvidenceReturns(t *t
 	require.Equal(t, 1, s.reviewWithdrawn())
 	require.False(t, s.word("buch").Withdrawn, "new evidence returns the word")
 	s.prepare("de")
-	s.clearTodayPlan("de")
+	s.clearTodayPlan()
 	page = s.page()
 
 	returned := s.word("buch")
