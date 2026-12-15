@@ -19,8 +19,13 @@ import (
 // Mature schedule that stays Mature when it is graded Got it.
 func (s *studyHarness) makeRecognitionCardDue(progressID string) {
 	s.t.Helper()
+	now := s.clock.Now()
 	_, err := s.store.Pool().Exec(s.ctx, `UPDATE study_progress SET due=$2, last_review=$3, stability=30, scheduled_days=30 WHERE owner_id=$1 AND id=$4`,
-		s.owner.ID, s.clock.Now().Add(-time.Hour), s.clock.Now().Add(-48*time.Hour), progressID)
+		s.owner.ID, now.Add(-time.Hour), now.Add(-48*time.Hour), progressID)
+	require.NoError(s.t, err)
+	_, err = s.store.Pool().Exec(s.ctx, `DELETE FROM study_day_plan p USING study_progress sp
+		WHERE p.owner_id=$1 AND p.study_day=$2 AND sp.owner_id=$1 AND sp.id=$3 AND p.language=sp.language`,
+		s.owner.ID, domain.StudyDay(now), progressID)
 	require.NoError(s.t, err)
 }
 
@@ -428,6 +433,7 @@ func TestStudyProductionChoiceIncludeBeforeMatureStartsOnceMature(t *testing.T) 
 	_, err = s.store.Pool().Exec(s.ctx, `UPDATE study_progress SET due=$2 WHERE owner_id=$1 AND id=$3`,
 		s.owner.ID, s.clock.Now().AddDate(0, 0, 10), word.ID)
 	require.NoError(t, err)
+	s.clearTodayPlan()
 	before := s.keepGoingPage()
 	assert.NotContains(t, before, `id="study-production-heading"`, "an included immature word waits for Mature")
 

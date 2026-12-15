@@ -51,8 +51,11 @@ surface, in two phases each Study day:
 1. **Today's reviews**, graded.
 2. **New-word batches**, optional.
 
-Today finishes once the reviews are answered and the day's New-word batches are
-taken or declined. **The Checklist** is the Study surface apart from Today;
+Each study language has one **daily plan** per Study day holding that day's
+cards: its recognition reviews first, in due order, with each entry completed
+in the same transaction as its answer ([ADR 0193](../adr/0193-one-daily-session-works-from-a-daily-plan.md)).
+Today finishes once the plan has no incomplete entries and the day's New-word
+batches are taken or declined. **The Checklist** is the Study surface apart from Today;
 its **Most common** and **Coming up** sources are both live (below). The
 language's Study page, its Done page and its Study overview row each link once
 to the Checklist with each offered source's figures. The old Priming and
@@ -105,10 +108,11 @@ The Study tab opens the overview from every page, including pages without a
 study language, and is the current destination on the overview, on each Today and
 on Study reports and remediation pages.
 
-The overview is only a list. Opening it prepares no Study material, reconciles
-nothing, records no batch offer and does not change the Last study language. It
-is not a shared Today: each language's reviews and batches stay on its own
-page.
+The overview is only a list. Opening it makes today's daily plan for every
+served language, Paused ones included, when none exists; it prepares no Study
+material, reconciles nothing, records no batch offer and does not change the
+Last study language. It is not a shared Today: each language's reviews and
+batches stay on its own page.
 
 Below 48rem the overview opens with one focus card above the list: the first
 language in Study priority order with work left. It shows that language's
@@ -178,6 +182,37 @@ The Study day begins at 05:00 in Europe/Berlin, so reviews after midnight count
 towards the day the learner is finishing. The boundary stays correct across
 daylight-saving changes: a changeover never makes reviews disappear or doubles
 them. The hour is a pilot constant, not a learner setting.
+
+### The daily plan
+
+Each language Study serves has one **daily plan** per Study day, made by the
+Study-day rollover job and, when it has not run, on opening any Study page for
+the language, the overview included. Making it is idempotent: a language has at
+most one plan for a Study day, and an existing plan, even an empty one, is
+returned unchanged. In this release a plan holds the day's recognition review
+entries; new words and Production cards join it in later tickets.
+
+The plan holds every recognition review due at the start of the Study day, in
+due order (most overdue first, ties broken by introduction and then identity).
+A review that becomes due or is added later in the day is not added to the plan.
+Reading during the day does not change the plan. Plans are kept as history.
+
+Today serves the plan's next active incomplete entry. Presenting a card marks
+the plan started and the entry shown; Show answer and grading do not move those
+marks. An entry is complete when its card is answered Got it; an answer Again
+leaves it incomplete and repeats it later in the session among the plan's
+entries, as below. A grade is recorded on the plan day's entry and increments
+the plan's answer count in the same transaction as the review. An entry whose
+word is held, withdrawn, being re-introduced or whose context was reported is
+skipped when serving, so no unservable card is shown. Once the plan has no
+active review, the transitional New-word batches follow as today.
+
+An answer at 04:59 belongs to the Study day ending; a card rendered before
+05:00 and answered after it counts towards the new Study day. After 05:00 the
+next card comes from the new day's plan: the answer is recorded on that plan's
+matching entry when it still passes the card's stale checks, and otherwise the
+learner returns to today's card without recording anything. The old plan ends
+as it stands, with unfinished entries kept as history.
 
 ### Reviews
 
@@ -321,13 +356,13 @@ them. The hour is a pilot constant, not a learner setting.
 
 ### The finish line
 
-Today shows how many due reviews remain. It is finished once every review due
-at the start of the Study day is answered Got it, including the same-day
-repeats those reviews cause: a repeat waits behind the reviews still due and is
-served at once when none is, so a session ends only on a Got it. It stays
-finished until the next Study day, even if more material becomes ready. New-word
-introductions and their repeats come after the finish line and are never part of
-it.
+Today counts how many of the daily plan's entries are still incomplete. It is
+finished once every entry still in the plan is complete, including the same-day
+repeats the plan's reviews cause: a repeat waits behind the reviews still due
+and is served at once when none is, so a session ends only on a Got it. It stays
+finished for the rest of the Study day, even if more material becomes ready or
+another review comes due. New-word introductions and their repeats come after
+the finish line and are never part of it.
 
 ### New-word batches
 

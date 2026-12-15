@@ -17,6 +17,7 @@ func (s *Store) StartAsNewLearner() {
 	s.jobs = nil
 	s.preparationJobs = nil
 	s.studyProgress = nil
+	s.studyDayPlans = nil
 }
 
 // StartAsLearnerWithAToReadBook is StartAsNewLearner plus one To Read Book that

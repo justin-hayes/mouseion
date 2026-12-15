@@ -166,6 +166,7 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	Classical() ClassicalStore
 	Study() StudyStore
 	StudyProgress() StudyProgressStore
+	StudyDayPlan() StudyDayPlanStore
 	StudyProduction() StudyProductionStore
 	StudyProductionChoices() StudyProductionChoiceStore
 	StudyLanguageSettings() StudyLanguageSettingStore
@@ -278,6 +279,15 @@ type StudyStore interface { //nolint:interfacebloat // the Study stream and Stud
 	// domain.ErrNotFound.
 	RecordStudyMaterialReady(owner, id string, content domain.StudyMaterialReadyContent) error
 	RecordStudyMaterialUnpreparable(owner, id, reason string) error
+}
+
+// StudyDayPlanStore is the daily plan surface under test (ADR 0193 §2, §5,
+// §11): idempotent making, reading in position order, and the start/show marks.
+type StudyDayPlanStore interface {
+	EnsureStudyDayPlan(owner, language string, now time.Time) (domain.StudyDayPlan, error)
+	GetStudyDayPlan(owner, language, studyDay string) (domain.StudyDayPlan, error)
+	StartStudyDayPlan(owner, planID string, now time.Time) error
+	ShowStudyDayPlanItem(owner, planID, itemID string, now time.Time) error
 }
 
 // StudyLanguageSettingStore is the Study status surface under test (ADR 0145).
@@ -506,6 +516,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, classicalScenarios()...)
 	scenarios = append(scenarios, classicalPreparationFailureScenarios()...)
 	scenarios = append(scenarios, studyScenarios()...)
+	scenarios = append(scenarios, studyDayPlanScenarios()...)
 	scenarios = append(scenarios, studyOfferableScenarios()...)
 	scenarios = append(scenarios, studyLanguageSettingScenarios()...)
 	scenarios = append(scenarios, studyCorrectionsScenarios()...)

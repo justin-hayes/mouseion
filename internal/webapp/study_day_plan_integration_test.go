@@ -1,0 +1,277 @@
+//go:build integration
+
+package webapp
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// dayPlan returns the learner's stored plan for a language and Study day.
+func (s *studyHarness) dayPlan(language, studyDay string) domain.StudyDayPlan {
+	s.t.Helper()
+	plan, err := s.store.GetStudyDayPlan(s.ctx, s.owner.ID, language, studyDay)
+	require.NoError(s.t, err)
+	return plan
+}
+
+var pageProgressPattern = regexp.MustCompile(`name="progress" value="([^"]+)"`)
+
+// pageProgressID is the card the page serves now.
+func pageProgressID(t *testing.T, page string) string {
+	t.Helper()
+	match := pageProgressPattern.FindStringSubmatch(page)
+	require.NotNil(t, match, "the page renders a card's progress field")
+	return match[1]
+}
+
+// gradePlanCard grades Got it on the card the Today page shows, using the form
+// fields it rendered (including its daily-plan markers), and returns the response.
+func (s *studyHarness) gradePlanCard(page string) *httptest.ResponseRecorder {
+	s.t.Helper()
+	form := url.Values{"grade": {"got-it"}}
+	hidden := regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)"`).FindAllStringSubmatch(page, -1)
+	for _, match := range hidden {
+		if _, set := form[match[1]]; !set && match[1] != "grade" {
+			form.Set(match[1], match[2])
+		}
+	}
+	if form.Get("progress") == "" {
+		form.Set("progress", pageProgressID(s.t, page))
+	}
+	return s.post("/study/grades", form)
+}
+
+func TestStudyDayRolloverMakesPlansForEveryServedTarget(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedMatureWord("de", "haus")
+	s.seedBookIn("de", "german-book", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
+	s.seedMatureWord("it", "casa")
+	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusMaintaining, s.clock.Now()))
+	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "it", domain.StudyStatusPaused, s.clock.Now()))
+	s.seedBookIn("fr", "french-book", testutil.CorpusWord{Lemma: "maison", UPOS: "NOUN", Occurrences: 1})
+	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "fr", domain.StudyStatusMaintaining, s.clock.Now()))
+
+	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
+
+	studyDay := domain.StudyDay(s.clock.Now())
+	for language, wantItems := range map[string]int{"de": 1, "it": 1, "fr": 0} {
+		plan := s.dayPlan(language, studyDay)
+		assert.Equal(t, studyDay, plan.StudyDay)
+		assert.Equal(t, language, plan.Language)
+		assert.Len(t, plan.Items, wantItems, "%s plan entries", language)
+		assert.True(t, plan.StartedAt.IsZero(), "rollover makes the plan without starting the session")
+	}
+	assert.Equal(t, "haus", s.dayPlan("de", studyDay).Items[0].Item.CanonicalLemma)
+	// Both a Book and progress name German: the target is deduplicated and one
+	// plan exists.
+	var plans int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_day_plan WHERE owner_id=$1 AND language='de' AND study_day=$2`, s.owner.ID, studyDay).Scan(&plans))
+	assert.Equal(t, 1, plans)
+}
+
+func TestStudyPageMakesADailyPlanOnDemandOnce(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	studyDay := domain.StudyDay(s.clock.Now())
+	_, err := s.store.GetStudyDayPlan(s.ctx, s.owner.ID, "de", studyDay)
+	require.ErrorIs(t, err, domain.ErrNotFound, "no plan exists before a Study page opens")
+
+	page := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	plan := s.dayPlan("de", studyDay)
+	require.Len(t, plan.Items, 2)
+	assert.Equal(t, studyDay, plan.StudyDay)
+	assert.True(t, s.clock.Now().Equal(plan.StartedAt), "serving the first card starts the plan")
+	assert.True(t, s.clock.Now().Equal(plan.Items[0].ShownAt), "serving the current entry marks it shown")
+	assert.True(t, plan.Items[1].ShownAt.IsZero())
+	assert.Contains(t, page.Body.String(), "2 reviews left today.")
+
+	s.clock.Advance(time.Minute)
+	second := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusOK, second.Code)
+	again := s.dayPlan("de", studyDay)
+	assert.Equal(t, plan.ID, again.ID, "a second call returns the same plan")
+	assert.Len(t, again.Items, 2, "a second call adds no entries")
+	assert.True(t, plan.StartedAt.Equal(again.StartedAt))
+	assert.True(t, plan.Items[0].ShownAt.Equal(again.Items[0].ShownAt))
+
+	// A report/evidence/checklist page also makes it when it is missing.
+	for _, path := range []string{"/de/study/reports", "/de/study/evidence", "/de/study/checklist"} {
+		t.Run(path, func(t *testing.T) {
+			h := newStudyHarness(t)
+			h.seedWord("de", "haus", h.clock.Now().Add(-time.Hour))
+			response := getAs(t, h.h, path, h.cookies)
+			require.Equal(t, http.StatusOK, response.Code)
+			plan, err := h.store.GetStudyDayPlan(h.ctx, h.owner.ID, "de", domain.StudyDay(h.clock.Now()))
+			require.NoError(t, err)
+			require.Len(t, plan.Items, 1)
+			assert.True(t, plan.StartedAt.IsZero(), "a passive page makes the plan without starting it")
+			assert.True(t, plan.Items[0].ShownAt.IsZero())
+		})
+	}
+}
+
+// setReviewDue moves a word in study onto a day-scale review due at due, last
+// answered at last, so it is due in the Study day containing due.
+func (s *studyHarness) setReviewDue(lemma string, due, last time.Time) {
+	s.t.Helper()
+	s.exec(`UPDATE study_progress SET state='review', due=$2, last_review=$3, scheduled_days=1, stability=5, difficulty=5, reps=1, lapses=0
+		WHERE owner_id=$1 AND language='de' AND canonical_lemma=$4`, s.owner.ID, due, last, lemma)
+}
+
+// clearTodayPlan removes the learner's German plan for the current Study day,
+// so a test that moves a review's schedule after an earlier page made the plan
+// can let the next page plan it among the day's due set. It is a test adapter
+// for tests that predate daily plans.
+func (s *studyHarness) clearTodayPlan() {
+	s.t.Helper()
+	_, err := s.store.Pool().Exec(s.ctx,
+		`DELETE FROM study_day_plan WHERE owner_id=$1 AND language='de' AND study_day=$2`,
+		s.owner.ID, domain.StudyDay(s.clock.Now()))
+	require.NoError(s.t, err)
+}
+
+func TestStudyTodayServesReviewsFromPlanAndStaysFinished(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedBook("reading",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
+		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2},
+		testutil.CorpusWord{Lemma: "neu", UPOS: "NOUN", Occurrences: 1})
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	s.prepare("de")
+	s.take()
+	s.clock.Set(time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC))
+	s.setReviewDue("haus", time.Date(2026, 11, 26, 5, 0, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
+	s.setReviewDue("buch", time.Date(2026, 11, 26, 6, 0, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	studyDay := "2026-11-26"
+	plan := s.dayPlan("de", studyDay)
+	require.Len(t, plan.Items, 2)
+	assert.Equal(t, []string{"haus", "buch"}, []string{plan.Items[0].Item.CanonicalLemma, plan.Items[1].Item.CanonicalLemma}, "due order decides")
+
+	// A review that becomes due today after the plan was made is never added or
+	// served, even though it is now the most overdue.
+	s.setReviewDue("neu", time.Date(2026, 11, 26, 4, 30, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
+	first := s.gradePlanCard(page)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	plan = s.dayPlan("de", studyDay)
+	assert.Equal(t, 1, plan.AnswerCount)
+	assert.False(t, plan.Items[0].CompletedAt.IsZero())
+	assert.True(t, plan.Items[1].CompletedAt.IsZero())
+
+	next := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Equal(t, s.progressByLemma("buch").ID, pageProgressID(t, next), "the plan's next entry is served, not the off-plan review")
+	second := s.gradePlanCard(next)
+	require.Equal(t, http.StatusSeeOther, second.Code)
+	plan = s.dayPlan("de", studyDay)
+	assert.Equal(t, 2, plan.AnswerCount)
+	assert.Len(t, plan.Items, 2, "no off-plan review joins the plan")
+	assert.False(t, plan.Items[1].CompletedAt.IsZero())
+	assert.True(t, plan.Finished())
+
+	finished := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Contains(t, finished, "Today is finished.")
+	assert.NotContains(t, finished, `name="progress"`, "no card is served")
+	assert.NotContains(t, finished, s.progressByLemma("neu").ID, "a review coming due mid-day is not served")
+	assert.True(t, s.dayPlan("de", studyDay).Finished(), "Today stays finished")
+	assert.Empty(t, s.reviewLog(s.progressByLemma("neu").ID), "the off-plan review is not graded")
+	// Keep going is gated by the plan's finished state, not a second live
+	// recognition due set.
+	assert.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study/keep-going", s.cookies).Code)
+}
+
+func TestStudyOverviewMakesPlansForEveryServedRow(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedMatureWord("de", "haus")
+	s.seedMatureWord("it", "casa")
+	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "it", domain.StudyStatusPaused, s.clock.Now()))
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/study", s.cookies).Code)
+	studyDay := domain.StudyDay(s.clock.Now())
+	for _, language := range []string{"de", "it"} {
+		plan := s.dayPlan(language, studyDay)
+		assert.Len(t, plan.Items, 1, "%s plan has its due review", language)
+		assert.True(t, plan.StartedAt.IsZero(), "the overview does not start the session")
+		assert.True(t, plan.Items[0].ShownAt.IsZero())
+	}
+}
+
+func TestStudyDayRolloverQueuesReviewContextsForPlannedReviews(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
+	s.seedMatureWord("de", "haus")
+	s.seedMatureWord("it", "casa")
+	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
+	assert.Equal(t, 2, s.reviewContextJobs(), "one context job for each active planned review")
+	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
+	assert.Equal(t, 2, s.reviewContextJobs(), "a second rollover queues no duplicate")
+}
+
+func TestStudySessionCrossingTheStudyDayContinuesFromTheNewPlan(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.take()
+	s.setReviewDue("haus", time.Date(2026, 11, 26, 6, 30, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
+	s.setReviewDue("buch", time.Date(2026, 11, 26, 7, 30, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
+	// 04:59 Europe/Berlin on 27 November is still the 26 November Study day.
+	s.clock.Set(time.Date(2026, 11, 27, 3, 59, 0, 0, time.UTC))
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	oldDay := s.dayPlan("de", "2026-11-26")
+	require.Len(t, oldDay.Items, 2)
+	served := pageProgressID(t, page)
+	require.Equal(t, s.progressByLemma("haus").ID, served)
+	assert.Contains(t, page, `name="plan_item"`)
+
+	s.clock.Set(time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC)) // 05:00 Berlin
+	grade := s.gradePlanCard(page)
+	require.Equal(t, http.StatusSeeOther, grade.Code)
+
+	oldAfter := s.dayPlan("de", "2026-11-26")
+	assert.Equal(t, 0, oldAfter.AnswerCount, "the old form never updates yesterday's counter")
+	assert.True(t, oldAfter.Items[0].CompletedAt.IsZero(), "nor yesterday's entry")
+	newDay := s.dayPlan("de", "2026-11-27")
+	require.Len(t, newDay.Items, 2)
+	assert.Equal(t, 1, newDay.AnswerCount)
+	require.NotNil(t, newDay.Items[0].CompletedAt)
+	assert.Equal(t, "haus", newDay.Items[0].Item.CanonicalLemma)
+	assert.True(t, newDay.Items[1].CompletedAt.IsZero())
+
+	next := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Equal(t, s.progressByLemma("buch").ID, pageProgressID(t, next), "the next card comes from the new day's plan")
+
+	// A stale re-post of the old day form redirects to today's card without
+	// recording anything on either day or inserting a plan entry.
+	hausLogs := len(s.reviewLog(s.progressByLemma("haus").ID))
+	repost := s.gradePlanCard(page)
+	require.Equal(t, http.StatusSeeOther, repost.Code)
+	assert.Equal(t, 0, s.dayPlan("de", "2026-11-26").AnswerCount)
+	assert.Equal(t, 1, s.dayPlan("de", "2026-11-27").AnswerCount)
+	assert.Len(t, s.reviewLog(s.progressByLemma("haus").ID), hausLogs)
+	assert.Len(t, s.dayPlan("de", "2026-11-27").Items, 2)
+}
+
+func (s *studyHarness) progressByLemma(lemma string) domain.StudyProgress {
+	s.t.Helper()
+	for _, word := range s.progress() {
+		if word.CanonicalLemma == lemma {
+			return word
+		}
+	}
+	s.t.Fatalf("no study progress for %s", lemma)
+	return domain.StudyProgress{}
+}

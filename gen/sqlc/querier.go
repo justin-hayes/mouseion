@@ -50,6 +50,11 @@ type Querier interface {
 	// The immutable source fields a submission turns into River job arguments,
 	// including the digest the run is identified by.
 	AnalysisSubmissionInputs(ctx context.Context, arg AnalysisSubmissionInputsParams) (AnalysisSubmissionInputsRow, error)
+	// Records one committed answer on an active plan entry: Got it stamps
+	// completed_at; Again leaves it incomplete. The entry must belong to a plan for
+	// the answer's Study day and match the graded word's identity and kind, so an
+	// old form never updates yesterday's entry.
+	AnswerStudyDayPlanItem(ctx context.Context, arg AnswerStudyDayPlanItemParams) (int64, error)
 	// Records a Primer card's answer: the first when it has none, otherwise a later
 	// one. A later Again is not stored as an answer: it only reorders the batch,
 	// moving the card to its end so the other repeats come first, and clears the
@@ -118,6 +123,13 @@ type Querier interface {
 	CancelAnalysisRunAttempt(ctx context.Context, arg CancelAnalysisRunAttemptParams) error
 	// Cancels every attempt still open for a cancelled run.
 	CancelOpenAnalysisAttempts(ctx context.Context, runID string) error
+	// Daily Study plans (ADR 0193 §2, §3, §5, §11; spec #4093, ticket #4101).
+	// A learner has one plan per normalized language and Study day; its entries
+	// hold the day's cards in position order.
+	// Creates the day's empty plan unless one already exists for the learner,
+	// language and Study day. A conflict returns no row, so the caller knows it
+	// lost the claim and must read the committed plan separately.
+	ClaimStudyDayPlan(ctx context.Context, arg ClaimStudyDayPlanParams) (StudyDayPlan, error)
 	// Whether the Book has a Reading unit, and so a cut a device file can be
 	// generated from. A classical Book without one queues nothing.
 	ClassicalGenerationBookHasReadingUnit(ctx context.Context, arg ClassicalGenerationBookHasReadingUnitParams) (bool, error)
@@ -569,6 +581,8 @@ type Querier interface {
 	// change (a deleted decision leaves no row of its own) and every completed
 	// analysis; the Unix epoch means none.
 	GetStudyCorpusChangedAt(ctx context.Context, arg GetStudyCorpusChangedAtParams) (time.Time, error)
+	// The learner's plan for one language and Study day, or no row.
+	GetStudyDayPlan(ctx context.Context, arg GetStudyDayPlanParams) (StudyDayPlan, error)
 	GetStudyDiscard(ctx context.Context, arg GetStudyDiscardParams) (StudyDiscard, error)
 	// The discard that removed the never-graded progress introduced with the
 	// material, so a repeated tap finds it after the progress is gone.
@@ -618,6 +632,8 @@ type Querier interface {
 	IdiomCountIdentityIsCurrent(ctx context.Context, arg IdiomCountIdentityIsCurrentParams) (bool, error)
 	// Starts a fresh attempt for a queued run, returning the new attempt number.
 	IncrementAnalysisRunAttempt(ctx context.Context, runID string) (int, error)
+	// Counts one committed answer in the plan's session.
+	IncrementStudyDayPlanAnswers(ctx context.Context, arg IncrementStudyDayPlanAnswersParams) error
 	InsertAnalysisCompleteHistory(ctx context.Context, arg InsertAnalysisCompleteHistoryParams) error
 	InsertAnalysisCompletedCorpus(ctx context.Context, arg InsertAnalysisCompletedCorpusParams) (string, error)
 	InsertAnalysisCorpusMultiwordTokens(ctx context.Context, arg []InsertAnalysisCorpusMultiwordTokensParams) (int64, error)
@@ -714,6 +730,7 @@ type Querier interface {
 	// item identity is copied from the word's progress, so the event is keyed like
 	// Study progress.
 	InsertStudyAlreadyKnownEvent(ctx context.Context, arg InsertStudyAlreadyKnownEventParams) error
+	InsertStudyDayPlanItem(ctx context.Context, arg InsertStudyDayPlanItemParams) (StudyDayPlanItem, error)
 	// Study discards (ADR 0146, spec #3000): a learner's answer that Study never
 	// offers an item. See migration 000106.
 	// Records the discard of an item. Discarding an item already discarded keeps
@@ -1241,6 +1258,8 @@ type Querier interface {
 	// version Study reads: a newly published analysis becomes evidence exactly when
 	// its counts are built, which is when planning is queued for it.
 	ListStudyCurrentAnalyses(ctx context.Context, arg ListStudyCurrentAnalysesParams) ([]ListStudyCurrentAnalysesRow, error)
+	// A plan's entries in position order.
+	ListStudyDayPlanItems(ctx context.Context, arg ListStudyDayPlanItemsParams) ([]StudyDayPlanItem, error)
 	ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsParams) ([]StudyDiscard, error)
 	// Every Already-known answer of the learner's words in the study language, with
 	// the word's identity and the target surface of the material it answered.
@@ -1335,10 +1354,11 @@ type Querier interface {
 	// to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
 	// to decide every refresh (ADR 0154).
 	ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error)
-	// Every learner and Study language with progress or a pending claim, so the
-	// Study-day rollover plans each one: a language whose only claim is a
+	// Every learner and Study language with a Book, Study progress or a pending
+	// claim, so the Study-day rollover makes a plan and plans each one: a
+	// Book-only language gets its plan, and a language whose only claim is a
 	// Pre-screened word still reconciles it (ADR 0190 §5). A language is included
-	// whatever its Study status.
+	// whatever its Study status; the service filters it by the served languages.
 	ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error)
 	// The given words whose Primer card first answer is Already known: the raw
 	// answer that makes a word a Pre-screened-word candidate (ADR 0190 §5, §10).
@@ -1699,6 +1719,9 @@ type Querier interface {
 	// Takes the owner's analysis lock on the caller's transaction. The lock
 	// releases when the transaction ends.
 	LockOwnerAnalysis(ctx context.Context, ownerID string) error
+	// Locks the plan row so plan mutations serialize on it. Callers lock a word's
+	// Study progress first where one is involved, then the plan.
+	LockStudyDayPlan(ctx context.Context, arg LockStudyDayPlanParams) (StudyDayPlan, error)
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
 	// The Study planner's coalesced-trigger lock (ADR 0010). A trigger for one
 	// learner and language serializes with another so a job that has not started
@@ -1886,6 +1909,9 @@ type Querier interface {
 	// longer points at what it replaced, so a later Analysis update can refresh it
 	// again.
 	SettleStudyRefreshes(ctx context.Context, arg SettleStudyRefreshesParams) (int64, error)
+	// Marks when the server first served the entry as the session's current card;
+	// a later call changes nothing.
+	ShowStudyDayPlanItem(ctx context.Context, arg ShowStudyDayPlanItemParams) error
 	SkipOnboardingEreaderStep(ctx context.Context, arg SkipOnboardingEreaderStepParams) (int64, error)
 	// Only a Project Gutenberg snapshot can recognise Distributor text (ADR 0108).
 	SnapshotHasGutenbergHeader(ctx context.Context, arg SnapshotHasGutenbergHeaderParams) (bool, error)
@@ -1905,6 +1931,9 @@ type Querier interface {
 	// an offer only while the source still holds the revision and snapshot it was
 	// checked against, so a stale check is never shown.
 	SourceStructureUpdateOffers(ctx context.Context, arg SourceStructureUpdateOffersParams) ([]SourceStructureUpdateOffersRow, error)
+	// Marks when Today first served a card from the plan or its finished state; a
+	// later call changes nothing.
+	StartStudyDayPlan(ctx context.Context, arg StartStudyDayPlanParams) error
 	// Whether the learner took any Study action in the language after the instant:
 	// a graded review, an Already-known answer, a batch taken or declined, or another
 	// report or discard. Times are the database's own clock. The report or

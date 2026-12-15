@@ -1,0 +1,212 @@
+package persistence
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
+
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// EnsureStudyDayPlan returns the learner's daily plan for the language and
+// Study day containing now, making it once and atomically if none exists
+// (ADR 0193 §2, §3, §11). The winner of the unique parent claim reads the
+// progress snapshot in its transaction, plans the day's review entries and
+// inserts them with the parent in one transaction. A loser reads the committed
+// plan in a separate statement, including an existing empty plan. Concurrent
+// ensures need no advisory lock: the unique constraint settles the race.
+func (s *PostgresStore) EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	studyDay := domain.StudyDay(now)
+	day, err := studyDayDate(studyDay)
+	if err != nil {
+		return domain.StudyDayPlan{}, err
+	}
+	var (
+		plan domain.StudyDayPlan
+		won  bool
+	)
+	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		row, err := q.ClaimStudyDayPlan(ctx, sqlcgen.ClaimStudyDayPlanParams{
+			Owner: owner, Language: language, StudyDay: day,
+			NoNewWordsToday: false, CreatedAt: now.UTC(),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("claim study day plan: %w", err)
+		}
+		won = true
+		plan = studyDayPlanFromRow(row)
+		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
+		progress, err := txStore.ListStudyProgress(ctx, owner, language)
+		if err != nil {
+			return err
+		}
+		planned := domain.PlanStudyDayReviews(progress, domain.StudyDayStart(now))
+		plan.Items = make([]domain.StudyDayPlanItem, 0, len(planned))
+		for _, item := range planned {
+			inserted, err := q.InsertStudyDayPlanItem(ctx, sqlcgen.InsertStudyDayPlanItemParams{
+				Owner: owner, Plan: row.ID, Position: item.Position, Kind: string(item.Kind),
+				ItemKind: item.Item.ItemKind.String(), CanonicalLemma: item.Item.CanonicalLemma,
+				Upos: string(item.Item.UPOS), LexicalDiscriminator: item.Item.LexicalDiscriminator,
+			})
+			if err != nil {
+				return fmt.Errorf("insert study day plan item: %w", err)
+			}
+			plan.Items = append(plan.Items, studyDayPlanItemFromRow(inserted, language))
+		}
+		return nil
+	})
+	if err != nil {
+		return domain.StudyDayPlan{}, err
+	}
+	if won {
+		return plan, nil
+	}
+	return s.GetStudyDayPlan(ctx, owner, language, studyDay)
+}
+
+// GetStudyDayPlan returns the learner's daily plan and its entries in position
+// order. domain.ErrNotFound means no plan exists for the language and day.
+func (s *PostgresStore) GetStudyDayPlan(ctx context.Context, owner, language, studyDay string) (domain.StudyDayPlan, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	day, err := studyDayDate(studyDay)
+	if err != nil {
+		return domain.StudyDayPlan{}, err
+	}
+	q := sqlcgen.New(s.pool)
+	row, err := q.GetStudyDayPlan(ctx, sqlcgen.GetStudyDayPlanParams{Owner: owner, Language: language, StudyDay: day})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudyDayPlan{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.StudyDayPlan{}, fmt.Errorf("get study day plan: %w", err)
+	}
+	plan := studyDayPlanFromRow(row)
+	rows, err := q.ListStudyDayPlanItems(ctx, sqlcgen.ListStudyDayPlanItemsParams{Owner: owner, Plan: plan.ID})
+	if err != nil {
+		return domain.StudyDayPlan{}, fmt.Errorf("list study day plan items: %w", err)
+	}
+	plan.Items = make([]domain.StudyDayPlanItem, 0, len(rows))
+	for _, itemRow := range rows {
+		plan.Items = append(plan.Items, studyDayPlanItemFromRow(itemRow, plan.Language))
+	}
+	return plan, nil
+}
+
+// StartStudyDayPlan records when Today first served a card from the plan or
+// first showed its finished state; a later call changes nothing.
+func (s *PostgresStore) StartStudyDayPlan(ctx context.Context, owner, planID string, now time.Time) error {
+	if !validUUID(planID) {
+		return nil
+	}
+	if err := sqlcgen.New(s.pool).StartStudyDayPlan(ctx, sqlcgen.StartStudyDayPlanParams{StartedAt: now.UTC(), Owner: owner, ID: planID}); err != nil {
+		return fmt.Errorf("start study day plan: %w", err)
+	}
+	return nil
+}
+
+// ShowStudyDayPlanItem records when the server first served the plan entry as
+// the session's current card; a later call changes nothing.
+func (s *PostgresStore) ShowStudyDayPlanItem(ctx context.Context, owner, planID, itemID string, now time.Time) error {
+	if !validUUID(planID) || !validUUID(itemID) {
+		return nil
+	}
+	if err := sqlcgen.New(s.pool).ShowStudyDayPlanItem(ctx, sqlcgen.ShowStudyDayPlanItemParams{ShownAt: now.UTC(), Owner: owner, Plan: planID, ID: itemID}); err != nil {
+		return fmt.Errorf("show study day plan item: %w", err)
+	}
+	return nil
+}
+
+func studyDayPlanFromRow(row sqlcgen.StudyDayPlan) domain.StudyDayPlan {
+	plan := domain.StudyDayPlan{
+		ID: row.ID, OwnerID: row.OwnerID, Language: row.Language,
+		StudyDay:        row.StudyDay.Time.Format(time.DateOnly),
+		NoNewWordsToday: row.NoNewWordsToday, AnswerCount: row.AnswerCount,
+		CreatedAt: row.CreatedAt, StartedAt: timestampTime(row.StartedAt),
+	}
+	return plan
+}
+
+func studyDayPlanItemFromRow(row sqlcgen.StudyDayPlanItem, language string) domain.StudyDayPlanItem {
+	return domain.StudyDayPlanItem{
+		ID: row.ID, PlanID: row.PlanID, Position: row.Position,
+		Kind: domain.StudyDayPlanItemKind(row.Kind),
+		Item: domain.StudyItem{
+			ItemKind: studyItemKind(row.ItemKind), Language: language,
+			CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos),
+			LexicalDiscriminator: row.LexicalDiscriminator,
+		},
+		ShownAt:       timestampTime(row.ShownAt),
+		CompletedAt:   timestampTime(row.CompletedAt),
+		RemovedAt:     timestampTime(row.RemovedAt),
+		RemovedReason: domain.StudyDayPlanRemovalReason(pgText(row.RemovedReason)),
+		ReturnsAfter:  nullableIntPtr(row.ReturnsAfter),
+	}
+}
+
+func timestampTime(value pgtype.Timestamptz) time.Time {
+	if !value.Valid {
+		return time.Time{}
+	}
+	return value.Time
+}
+
+func nullableIntPtr(value pgtype.Int4) *int {
+	if !value.Valid {
+		return nil
+	}
+	v := int(value.Int32)
+	return &v
+}
+
+// answerStudyDayPlanItemTx records one committed answer on the plan entry in
+// the caller's transaction. The progress row is locked before the plan row, the
+// order every plan mutation follows. An entry that is not active or does not
+// match the graded word's identity and kind for the answer's Study day leaves
+// the transaction stale, so an old form never updates yesterday's entry or
+// counter.
+func answerStudyDayPlanItemTx(ctx context.Context, q *sqlcgen.Queries, owner string, before domain.StudyProgress, record domain.StudyGradeRecord, day pgtype.Date) error {
+	if !validUUID(record.PlanID) || !validUUID(record.PlanItemID) {
+		return domain.ErrStudyStale
+	}
+	if record.PlanItemKind == "" {
+		return domain.ErrStudyStale
+	}
+	locked, err := q.LockStudyDayPlan(ctx, sqlcgen.LockStudyDayPlanParams{Owner: owner, ID: record.PlanID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrStudyStale
+	}
+	if err != nil {
+		return fmt.Errorf("lock study day plan: %w", err)
+	}
+	if locked.StudyDay.Time.Format(time.DateOnly) != record.StudyDay {
+		return domain.ErrStudyStale
+	}
+	rows, err := q.AnswerStudyDayPlanItem(ctx, sqlcgen.AnswerStudyDayPlanItemParams{
+		Complete: record.Grade == domain.StudyGradeGotIt, AnsweredAt: record.ReviewedAt.UTC(),
+		Owner: owner, Plan: record.PlanID, Item: record.PlanItemID, StudyDay: day,
+		Kind: string(record.PlanItemKind), ItemKind: before.ItemKind.String(),
+		CanonicalLemma: before.CanonicalLemma, Upos: string(before.UPOS),
+		LexicalDiscriminator: before.LexicalDiscriminator,
+	})
+	if err != nil {
+		return fmt.Errorf("answer study day plan item: %w", err)
+	}
+	if rows == 0 {
+		return domain.ErrStudyStale
+	}
+	if err := q.IncrementStudyDayPlanAnswers(ctx, sqlcgen.IncrementStudyDayPlanAnswersParams{Owner: owner, ID: record.PlanID}); err != nil {
+		return fmt.Errorf("increment study day plan answers: %w", err)
+	}
+	return nil
+}

@@ -1165,8 +1165,8 @@ _Avoid_: look-up word, vocabulary builder word, saved word.
 
 **Study**:
 The learner's in-Mouseion review of vocabulary from their reading, on one card
-surface: Today's due reviews, then New-word batches, with the Checklist beside
-Today. A Mature
+surface: Today's daily plan, whose due reviews come first, then New-word
+batches, with the Checklist beside Today. A Mature
 word's review rotates through Review contexts. It is one continuous stream per
 study language, drawn from the Corpus, and it is the only way the learner
 studies vocabulary. New words come from the reading tiers:
@@ -1179,6 +1179,21 @@ source is offered. It is
 separate from Sentence study, which studies one sentence's grammar.
 _Avoid_: review deck, practice, SRS, vocabulary study, Explore (a retired idea
 for browsing upcoming words).
+
+**Daily plan**:
+One language's cards for one Study day, stored in Mouseion ([ADR 0193](doc/adr/0193-one-daily-session-works-from-a-daily-plan.md)
+§2, §11). It is unique per learner, language and Study day and holds the day's
+recognition reviews in due order, with their kind, position and completion;
+later tickets add new words and Production cards. The Study-day rollover makes
+it, and any Study page that finds none for today makes it with the same
+idempotent operation. A review that comes due later in the day is not added,
+and a plan is kept as history after its day ends. Today serves its next active
+incomplete entry and counts "N left" from it; the plan stays finished for the
+rest of the Study day once every entry is complete. An entry answered Again
+stays incomplete. A card served before 05:00 and answered after it counts
+towards the new day's plan.
+_Avoid_: deck, queue, daily session (Today is the session Today shows), daily
+new allowance.
 
 **Corpus**:
 The analysed Books in Reading in one study language. Study draws Study
@@ -1302,12 +1317,12 @@ than at midnight, so late-night reviews count towards the day just ending.
 _Avoid_: calendar day, session.
 
 **Today**:
-The graded part of Study with a daily finish line: it is finished once the
-reviews due at the start of the Study day are answered. New words are offered
-in New-word batches afterwards and are never part of the finish line. Today
-offers no Primer words; the learner checks words on the Checklist. Once
-finished, Today stays finished until the next Study day, and the Done page
-shows at most one Checklist link.
+The graded part of Study with a daily finish line: it serves the day's **daily
+plan**, and is finished once every entry still in the plan is complete. New
+words are offered in New-word batches afterwards and are never part of the
+finish line. Today offers no Primer words; the learner checks words on the
+Checklist. Once finished, Today stays finished for the rest of the Study day,
+and the Done page shows at most one Checklist link.
 _Avoid_: session, queue, daily deck.
 
 **New-word batch**:
@@ -1419,8 +1434,10 @@ _Avoid_: weight, ranking, preferred language.
 The Study page across languages, at `/study`, listing each study language with
 its Study status in Study priority order, with Paused languages last. Each row
 shows the reviews still due today and, for an Acquiring language, the New-word
-batches still on offer. It has no active study language, and each language's
-Today stays its own page. The Study destination in the navigation opens it.
+batches still on offer. Opening it makes today's **daily plan** for every served
+language that has none, while preparing nothing and changing no Last study
+language. It has no active study language, and each language's Today stays its
+own page. The Study destination in the navigation opens it.
 _Avoid_: hub, dashboard, shared Today, Today (for the overview).
 
 **Study item**:

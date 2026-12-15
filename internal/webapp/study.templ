@@ -548,6 +548,10 @@ templ studyGradeForm(csrf string, view studyPageView, grade, key, label, hint, v
 		if view.Card.ContextID != "" {
 			<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
 		}
+		if view.Card.PlanItemID != "" {
+			<input type="hidden" name="plan_item" value={ view.Card.PlanItemID }/>
+			<input type="hidden" name="plan_kind" value={ view.Card.PlanKind }/>
+		}
 		@studyVisitFields(view)
 		@studyGradeButton(key, label, hint, variant)
 	</form>

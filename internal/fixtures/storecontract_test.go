@@ -214,6 +214,7 @@ func (h *contractHarness) Classical() storecontract.ClassicalStore           { r
 func (h *contractHarness) Study() storecontract.StudyStore                   { return h }
 func (h *contractHarness) StudyScreening() storecontract.StudyScreeningStore { return h }
 func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore   { return h }
+func (h *contractHarness) StudyDayPlan() storecontract.StudyDayPlanStore     { return h }
 func (h *contractHarness) StudyProduction() storecontract.StudyProductionStore {
 	return h
 }
@@ -330,6 +331,22 @@ func (h *contractHarness) Seeds() storecontract.Seeder { return h }
 
 func (h *contractHarness) ListStudyProgress(owner, language string) ([]domain.StudyProgress, error) {
 	return h.store.ListStudyProgress(context.Background(), owner, language)
+}
+
+func (h *contractHarness) EnsureStudyDayPlan(owner, language string, now time.Time) (domain.StudyDayPlan, error) {
+	return h.store.EnsureStudyDayPlan(context.Background(), owner, language, now)
+}
+
+func (h *contractHarness) GetStudyDayPlan(owner, language, studyDay string) (domain.StudyDayPlan, error) {
+	return h.store.GetStudyDayPlan(context.Background(), owner, language, studyDay)
+}
+
+func (h *contractHarness) StartStudyDayPlan(owner, planID string, now time.Time) error {
+	return h.store.StartStudyDayPlan(context.Background(), owner, planID, now)
+}
+
+func (h *contractHarness) ShowStudyDayPlanItem(owner, planID, itemID string, now time.Time) error {
+	return h.store.ShowStudyDayPlanItem(context.Background(), owner, planID, itemID, now)
 }
 
 func (h *contractHarness) StudyBatchLedger(owner, language, studyDay string) (domain.StudyBatchLedger, error) {

@@ -2,8 +2,11 @@ package study
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // serviceStore is the one value NewService receives. It composes the narrow
@@ -22,6 +25,13 @@ type serviceStore interface {
 	plannerRefreshStore
 	plannerMaterialStore
 	plannerTargetStore
+	studyDayPlanStore
+}
+
+// studyDayPlanStore makes or reads the learner's daily plan for one language
+// and Study day (ADR 0193 §2, §11).
+type studyDayPlanStore interface {
+	EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error)
 }
 
 // plannerTriggerStore is the persistence that coalesces a Study trigger with a

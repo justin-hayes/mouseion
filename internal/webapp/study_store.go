@@ -210,6 +210,9 @@ type Study interface {
 	// candidates Keep going scored as if their context were ready (ADR 0164
 	// decision 4).
 	PlanReviewContexts(ctx context.Context, owner, language string, words []domain.StudyProgress, limit int) error
+	// EnsureStudyDayPlan makes or reads the learner's daily plan for the
+	// language and Study day containing now (ADR 0193 §2, §11).
+	EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error)
 	// IdiomCandidates are the language's Idioms in the stream, with their
 	// Corpus candidate counts; none while the language's idiom switch is off.
 	IdiomsActive(language string) bool

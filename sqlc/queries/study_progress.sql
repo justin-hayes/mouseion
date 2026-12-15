@@ -318,12 +318,16 @@ SELECT * FROM study_already_known_event
  ORDER BY answered_at, created_at, id;
 
 -- name: ListStudyPlanningTargets :many
--- Every learner and Study language with progress or a pending claim, so the
--- Study-day rollover plans each one: a language whose only claim is a
+-- Every learner and Study language with a Book, Study progress or a pending
+-- claim, so the Study-day rollover makes a plan and plans each one: a
+-- Book-only language gets its plan, and a language whose only claim is a
 -- Pre-screened word still reconciles it (ADR 0190 §5). A language is included
--- whatever its Study status.
+-- whatever its Study status; the service filters it by the served languages.
 SELECT DISTINCT owner_id::text AS owner_id, language::text AS language
   FROM (
+    SELECT owner_id, language_tag AS language FROM books
+     WHERE language_tag IS NOT NULL AND language_tag <> ''
+    UNION
     SELECT owner_id, language FROM study_progress WHERE language <> ''
     UNION
     SELECT owner_id, language FROM study_primer_card

@@ -113,6 +113,10 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	shell := shellViewFromContext(r.Context())
 	options := shell.Options
 	now := h.now()
+	if err := h.ensureOverviewPlans(r, shell, owner, options, now); err != nil {
+		fail(w, err)
+		return
+	}
 	plan, err := h.studyPlanFor(r, h.services.Store.Study, owner, now)
 	if err != nil {
 		fail(w, err)
@@ -157,6 +161,21 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		h.studyOverviewHeroReading(r.Context(), owner, hero)
 	}
 	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
+}
+
+// ensureOverviewPlans makes today's plan for every served language the
+// overview lists, including a collapsed Paused row; it changes neither the
+// Last study language nor preparation (ADR 0193 §2).
+func (h *Handler) ensureOverviewPlans(r *http.Request, shell *shellView, owner string, options []activeStudyLanguageOption, now time.Time) error {
+	for _, option := range options {
+		if !shell.studyAvailable(option.Language) {
+			continue
+		}
+		if _, err := h.ensureStudyDayPlan(r.Context(), owner, option.Language, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // studyOverviewHero picks the focus card's language and figures: the first

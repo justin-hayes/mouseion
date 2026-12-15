@@ -981,6 +981,34 @@ type StudyBatchLedger struct {
 	BatchesOffered  int
 }
 
+type StudyDayPlan struct {
+	ID              string
+	OwnerID         string
+	Language        string
+	StudyDay        pgtype.Date
+	NoNewWordsToday bool
+	AnswerCount     int
+	CreatedAt       time.Time
+	StartedAt       pgtype.Timestamptz
+}
+
+type StudyDayPlanItem struct {
+	ID                   string
+	OwnerID              string
+	PlanID               string
+	Position             int64
+	Kind                 string
+	ItemKind             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	ShownAt              pgtype.Timestamptz
+	CompletedAt          pgtype.Timestamptz
+	RemovedAt            pgtype.Timestamptz
+	RemovedReason        pgtype.Text
+	ReturnsAfter         pgtype.Int4
+}
+
 type StudyDiscard struct {
 	ID                   string
 	OwnerID              string

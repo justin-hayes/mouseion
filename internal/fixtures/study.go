@@ -871,6 +871,12 @@ func (s *Store) fixtureRefreshContent(owner string, identity domain.StudyItem, c
 	}
 }
 
+// EnsureStudyDayPlan makes or reads the learner's daily plan for the language
+// and Study day, through the fixture store's own idempotent operation.
+func (s Study) EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error) {
+	return s.Store.EnsureStudyDayPlan(ctx, owner, language, now)
+}
+
 // EnqueuePrimerPreparation prepares nothing: the fixture server seeds the
 // Priming scenario's materials up front, since it binds no provider or River.
 func (s Study) EnqueuePrimerPreparation(context.Context, string, string, int) error { return nil }

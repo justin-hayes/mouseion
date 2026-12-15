@@ -38,6 +38,10 @@ func TestStudyUndoRestoresTheReportedWordAndItsCard(t *testing.T) {
 	response := s.undo(report.ID)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "/de/study?answer=1", response.Header().Get("Location"))
+	// Undo restores the reported word outside the day's plan in this ticket;
+	// let the next Today page plan it as due at the start of the day, as this
+	// test predates daily plans.
+	s.clearTodayPlan()
 
 	assert.Empty(t, s.unsuitableReports(), "the report has ended")
 	ended, err := s.store.GetStudyReport(s.ctx, s.owner.ID, report.ID)
