@@ -256,6 +256,9 @@ func TestStudyProductionGradeFailsWhenFrequencyCannotBeRead(t *testing.T) {
 	h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
 		inner, ok := services.Store.Study.(*fixtures.Store)
 		require.True(t, ok)
+		inner.WithStudyFrequencies(func(string) domain.StudyFrequencyTable {
+			return domain.StudyFrequencyTable{"haus": 4.2}
+		})
 		services.Store.Study = failingPageStudy{
 			Store: inner,
 			floor: failingStudy{studyFrequencyFormsStore: inner, frequencyFormsErr: errors.New("database down")},

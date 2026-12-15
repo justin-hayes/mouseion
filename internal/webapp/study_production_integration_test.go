@@ -4,8 +4,10 @@ package webapp
 
 import (
 	"encoding/json"
+	"html"
 	"net/http"
-	"strconv"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -335,6 +337,25 @@ func TestStudyKeepGoingKeepsProductionProgressOfAWordOutsideTheBand(t *testing.T
 	}
 }
 
+// productionGradeForm reads the rendered Production grade form for grade from
+// the page's HTML, as the browser would submit it.
+func productionGradeForm(t *testing.T, page, grade string) url.Values {
+	t.Helper()
+	forms := regexp.MustCompile(`(?s)<form[^>]*action="/study/production/grades"[^>]*>(.*?)</form>`).FindAllStringSubmatch(page, -1)
+	inputs := regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)"\s*/?>`)
+	for _, match := range forms {
+		form := url.Values{}
+		for _, input := range inputs.FindAllStringSubmatch(match[1], -1) {
+			form.Set(input[1], html.UnescapeString(input[2]))
+		}
+		if form.Get("grade") == grade {
+			return form
+		}
+	}
+	t.Fatalf("no Production grade form for %q on the page", grade)
+	return nil
+}
+
 // TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand proves a card
 // rendered while the word was in band writes nothing once the word leaves it.
 func TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand(t *testing.T) {
@@ -346,8 +367,19 @@ func TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand(t *testing.T)
 	form.Set("reps", "0")
 	form.Set("grade", "got-it")
 	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
+
+	// The word now has Production progress. Keep going renders its Production
+	// review card in band, with the production rep count it shows.
+	s.clock.Set(berlinTime(t, 27, 9))
+	page := s.keepGoingPage()
+	require.Contains(t, page, `id="study-production-heading"`, "the in-band Production review card was rendered")
+	stale := productionGradeForm(t, page, "got-it")
+	assert.Equal(t, word.ID, stale.Get("progress"), "the rendered form grades the word")
+	assert.Equal(t, "1", stale.Get("reps"), "the rendered form carries the production rep count shown")
+
 	productionBefore, ok := s.productionProgress(word.ID)
 	require.True(t, ok)
+	assert.EqualValues(t, 1, productionBefore.Memory.Reps)
 	logsBefore := s.productionLog(word.ID)
 	require.Len(t, logsBefore, 1)
 	studyBefore := s.progressByID(word.ID)
@@ -356,11 +388,6 @@ func TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand(t *testing.T)
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": {
 		"haus": 5.0, "buch": 4.2, "maus": 4.2,
 	}}))
-	// The form carries the current production rep count, so only the band guard
-	// can refuse the grade.
-	stale := s.keepGoingForm(word)
-	stale.Set("reps", strconv.FormatInt(productionBefore.Memory.Reps, 10))
-	stale.Set("grade", "got-it")
 	response := s.post("/study/production/grades", stale)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Contains(t, response.Header().Get("Location"), "/de/study/keep-going", "an ineligible grade returns to Keep going")
