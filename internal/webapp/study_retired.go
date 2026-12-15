@@ -2,7 +2,6 @@ package webapp
 
 import (
 	"net/http"
-	"strings"
 )
 
 // The Study run is retired, but its addresses still work for a learner's old
@@ -37,14 +36,13 @@ func (h *Handler) retiredStudyScreeningRedirect(w http.ResponseWriter, r *http.R
 }
 
 // retiredStudyComingUpPostRedirect sends an old Priming picker start or old
-// Primer card form post to the Checklist's Coming up source: the canonical
-// session when the old form carried one, otherwise the Coming-up picker. It
-// records nothing (ADR 0191 §7).
+// Primer card form post to the Checklist's Coming-up picker. It drops any old
+// session ID, because sessions from before the Checklist are never resumed
+// (ADR 0191 §7-§8), and it records nothing.
 func (h *Handler) retiredStudyComingUpPostRedirect(w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
 	if !ok {
 		return
 	}
-	sessionID := strings.TrimSpace(r.FormValue(studyPrimerSessionParam))
-	redirect(w, r, h.studyPrimerSessionFallback(language, sessionID))
+	redirect(w, r, studyChecklistComingUpPath(language))
 }

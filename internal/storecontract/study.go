@@ -405,7 +405,7 @@ func studyScenarios() []Scenario {
 		}},
 		{Name: "Primer card records retire a first-showing Got it and return a first Again to a later session", Run: primerCardRecordsScenario},
 		{Name: "a Primer card's turn is stored, and an Again repeat starts on the front", Run: primerRevealScenario},
-		{Name: "Already known on a Checklist page pre-screens a Primer word, leaves Primer and Screening, and takes no Discard or grade", Run: primerPreScreenScenario},
+		{Name: "Already known on a Checklist page pre-screens a Primer word, leaves Priming, and takes no Discard or grade", Run: primerPreScreenScenario},
 		{Name: "a resolved Lookup cancels a Primer word's pre-screen and Screening offers it again", Run: primerPreScreenCancelledByLookupScenario},
 		{Name: "a Lookup after a Pre-screened word enters study leaves the entered claim untouched", Run: primerPreScreenLookupAfterEntryScenario},
 		{Name: "a New-word batch leaves out a word answered Already known after it was chosen", Run: primerPreScreenedBatchRaceScenario},
@@ -715,13 +715,16 @@ func primerRevealScenario(t *testing.T, h Harness) {
 // primerPreScreenScenario holds Already known on a Coming-up Checklist page
 // (ADR 0190 §5, §10; ADR 0191 §3-§4): it is a first answer that pre-screens
 // the word, claims no Study progress, completes the card so a Discard or grade
-// is refused, leaves Primer and Screening, and Screening's confirmation skips
+// is refused, leaves Priming, and Screening's confirmation skips
 // it.
 func primerPreScreenScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
 	haus, hund := studyNoun("haus"), studyNoun("hund")
 	hausID, hundID := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
+	seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
+		haus: {Count: domain.UpcomingMinCount}, hund: {Count: domain.UpcomingMinCount},
+	})
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	session, err := progressStore.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
 		{StudyItem: haus, MaterialID: hausID}, {StudyItem: hund, MaterialID: hundID},
@@ -811,6 +814,9 @@ func primerPreScreenCancelledByLookupScenario(t *testing.T, h Harness) {
 	}})
 	haus := studyNoun("haus")
 	hausID := readyStudyWord(t, h.Study(), owner, haus)
+	seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
+		haus: {Count: domain.UpcomingMinCount},
+	})
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	session, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now,
 		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID}})
@@ -1113,6 +1119,9 @@ func primerPreScreenedBatchRaceScenario(t *testing.T, h Harness) {
 	haus, hund := studyNoun("haus"), studyNoun("hund")
 	hausMaterial := readyStudyWord(t, h.Study(), owner, haus)
 	hundMaterial := readyStudyWord(t, h.Study(), owner, hund)
+	seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
+		haus: {Count: domain.UpcomingMinCount},
+	})
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	session, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now,
 		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausMaterial}})
@@ -1152,6 +1161,9 @@ func primerPreScreenLookupAfterEntryScenario(t *testing.T, h Harness) {
 	}})
 	haus := studyNoun("haus")
 	hausID := readyStudyWord(t, h.Study(), owner, haus)
+	seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
+		haus: {Count: domain.UpcomingMinCount},
+	})
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	session, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now,
 		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID}})

@@ -89,7 +89,11 @@ func primerCardMaterialScenario(t *testing.T, h Harness) {
 func primerChecklistPageScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
-	haus, hund, tisch := studyNoun("haus"), studyNoun("hund"), studyNoun("tisch")
+	haus, hund, tisch, katze := studyNoun("haus"), studyNoun("hund"), studyNoun("tisch"), studyNoun("katze")
+	seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
+		haus: {Count: domain.UpcomingMinCount}, hund: {Count: domain.UpcomingMinCount},
+		tisch: {Count: domain.UpcomingMinCount}, katze: {Count: domain.UpcomingMinCount},
+	})
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	words := []domain.StudyBatchItem{
 		{StudyItem: haus, MaterialID: readyStudyWord(t, store, owner, haus)},
@@ -173,7 +177,6 @@ func primerChecklistPageScenario(t *testing.T, h Harness) {
 	_, err = progressStore.RecordStudyPrimerChecklistPage(owner, Language, uuid.NewString(), answer)
 	require.ErrorIs(t, err, domain.ErrNotFound)
 
-	katze := studyNoun("katze")
 	katzeMaterial := readyStudyWord(t, store, owner, katze)
 	second, err := progressStore.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now.Add(time.Minute),
 		[]domain.StudyBatchItem{{StudyItem: katze, MaterialID: katzeMaterial}})

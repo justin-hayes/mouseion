@@ -342,6 +342,32 @@ func TestStudyPrimerCardTakesItsReadyMaterial(t *testing.T) {
 	}
 }
 
+// primerChecklistUpcomingBook seeds a Started Book whose upcoming text has two
+// occurrences of each word, in the given order, so the Primer span names them.
+func primerChecklistUpcomingBook(t *testing.T, ctx context.Context, store *PostgresStore, owner, suffix string, words ...string) *upcomingBook {
+	t.Helper()
+	const unit = "epub-unit-v1:0:chapter"
+	var text strings.Builder
+	sentences := make([]concordanceSentence, 0, len(words)*2)
+	offset, ordinal := int64(0), int64(0)
+	for _, word := range words {
+		for range 2 {
+			if text.Len() > 0 {
+				text.WriteByte(' ')
+				offset++
+			}
+			start := offset
+			text.WriteString(word)
+			offset += int64(len([]rune(word)))
+			sentences = append(sentences, upcomingSentence(unit, ordinal, start, word, noun(word, start, offset)))
+			ordinal++
+		}
+	}
+	full := text.String()
+	return newUpcomingBook(t, ctx, store, owner, suffix, "reading",
+		[]domain.ExtractedUnit{concordanceUnit(0, "chapter", full, 0, uint64(len([]rune(full))))}, sentences)
+}
+
 // TestStudyPrimerChecklistConfirmRejectsBadInput holds the confirmation's
 // transaction boundaries and errors (ADR 0191 §3, §8): an empty page writes
 // nothing, a missing/foreign/wrong-language session and a card outside the
@@ -356,6 +382,7 @@ func TestStudyPrimerChecklistConfirmRejectsBadInput(t *testing.T) {
 	require.NoError(t, err)
 	other, err := store.CreateUser(ctx, "primer-checklist-other")
 	require.NoError(t, err)
+	primerChecklistUpcomingBook(t, ctx, store, owner.ID, "checklistconfirm", "haus", "hund")
 	haus := domain.WordItem("de", "haus", "NOUN", "")
 	hund := domain.WordItem("de", "hund", "NOUN", "")
 	ready := func(item domain.StudyItem) string {
@@ -419,6 +446,69 @@ func TestStudyPrimerChecklistConfirmRejectsBadInput(t *testing.T) {
 	assert.Equal(t, domain.StudyPrimerAnswerAlreadyKnown, stored[0].FirstAnswer)
 	_, err = store.RecordStudyPrimerChecklistPage(ctx, owner.ID, "de", session.ID, page)
 	require.ErrorIs(t, err, domain.ErrStudyStale, "an already-checked card rejects the page")
+}
+
+// TestStudyPrimerChecklistConfirmSkipsAWordThatLeftTheSpan holds ADR 0191 §3:
+// the confirmation rechecks each posted card against the session span's current
+// signals, so a word the Reading position moved past is left untouched (no
+// checked_at, first answer, Discard or event) and counted in skipped, while the
+// other posted word confirms in the same transaction.
+func TestStudyPrimerChecklistConfirmSkipsAWordThatLeftTheSpan(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	store.WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
+	owner, err := store.CreateUser(ctx, "primer-checklist-stale")
+	require.NoError(t, err)
+	f := primerChecklistUpcomingBook(t, ctx, store, owner.ID, "checkliststale", "haus", "hund")
+	haus := domain.WordItem("de", "haus", "NOUN", "")
+	hund := domain.WordItem("de", "hund", "NOUN", "")
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+
+	session, err := store.StartStudyPrimerSession(ctx, owner.ID, "de", domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
+		{StudyItem: haus}, {StudyItem: hund},
+	})
+	require.NoError(t, err)
+	cards, err := store.StudyPrimerSessionCards(ctx, owner.ID, "de", session.ID)
+	require.NoError(t, err)
+	require.Len(t, cards, 2)
+	hausCard, hundCard := cards[0], cards[1]
+
+	// Move the Reading position past Haus's two sentences, leaving Hund upcoming.
+	f.anchorAt(2, domain.PositionPrecisionExact)
+	skipped, err := store.RecordStudyPrimerChecklistPage(ctx, owner.ID, "de", session.ID, domain.StudyPrimerChecklistAnswer{
+		Cards: []string{hausCard.ID, hundCard.ID}, Discarded: []string{hausCard.ID}, AnsweredAt: now.Add(time.Minute),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, skipped, "the word that left the span is skipped")
+
+	stored, err := store.StudyPrimerSessionCards(ctx, owner.ID, "de", session.ID)
+	require.NoError(t, err)
+	byID := map[string]domain.StudyPrimerCard{}
+	for _, card := range stored {
+		byID[card.ID] = card
+	}
+	stale := byID[hausCard.ID]
+	assert.True(t, stale.CheckedAt.IsZero(), "the stale card keeps checked_at null")
+	assert.Empty(t, stale.FirstAnswer, "the stale card takes no pre-screen answer")
+	assert.True(t, stale.FirstAnsweredAt.IsZero())
+	confirmed := byID[hundCard.ID]
+	assert.True(t, now.Add(time.Minute).Equal(confirmed.CheckedAt), "the eligible card still confirms")
+	assert.Equal(t, domain.StudyPrimerAnswerAlreadyKnown, confirmed.FirstAnswer)
+	assert.True(t, now.Add(time.Minute).Equal(confirmed.FirstAnsweredAt))
+
+	discards, err := store.ListStudyDiscards(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, discards, "the stale word's Discard is not written")
+	events, err := store.ListStudyAlreadyKnownEvents(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, events)
+	progress, err := store.ListStudyProgress(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, progress)
+	var reviews int
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_review_log WHERE owner_id=$1`, owner.ID).Scan(&reviews))
+	assert.Zero(t, reviews)
 }
 
 // TestStudyPrimerCardRecordsReadTheRetirement holds the card read Primer

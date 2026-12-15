@@ -587,12 +587,15 @@ func TestStudyChecklistComingUpCardActionsCannotBypassTheChecklist(t *testing.T)
 	require.NoError(t, err)
 	require.Len(t, cards, 3)
 
-	for _, endpoint := range []string{"/study/checklist/coming-up/cards/grades", "/study/primer/grades"} {
-		response := s.post(endpoint, url.Values{
+	for _, tc := range []struct{ endpoint, want string }{
+		{"/study/checklist/coming-up/cards/grades", sessionPath},
+		{"/study/primer/grades", studyChecklistComingUpPath("de")},
+	} {
+		response := s.post(tc.endpoint, url.Values{
 			"language": {"de"}, "card": {cards[0].ID}, "grade": {"got-it"}, studyPrimerSessionParam: {sessionID},
 		})
-		require.Equal(t, http.StatusSeeOther, response.Code, endpoint)
-		assert.Equal(t, sessionPath, response.Header().Get("Location"))
+		require.Equal(t, http.StatusSeeOther, response.Code, tc.endpoint)
+		assert.Equal(t, tc.want, response.Header().Get("Location"))
 	}
 	stored, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
 	require.NoError(t, err)
@@ -605,18 +608,19 @@ func TestStudyChecklistComingUpCardActionsCannotBypassTheChecklist(t *testing.T)
 	require.Len(t, before, 3)
 
 	// Old Already-known and undo endpoints write nothing and return to the
-	// canonical session. Cards[0] was answered Not yet; cards[1] is one of the
-	// page's pre-screened words, so the old undo must not clear its claim.
+	// Coming-up picker without the old session. Cards[0] was answered Not yet;
+	// cards[1] is one of the page's pre-screened words, so the old undo must not
+	// clear its claim.
 	already := s.post("/study/primer/grades", url.Values{
 		"language": {"de"}, "card": {cards[0].ID}, "grade": {"already-known"}, studyPrimerSessionParam: {sessionID},
 	})
 	require.Equal(t, http.StatusSeeOther, already.Code)
-	assert.Equal(t, sessionPath, already.Header().Get("Location"))
+	assert.Equal(t, studyChecklistComingUpPath("de"), already.Header().Get("Location"))
 	undo := s.post("/study/primer/already-known/undo", url.Values{
 		"language": {"de"}, "card": {cards[1].ID}, studyPrimerSessionParam: {sessionID},
 	})
 	require.Equal(t, http.StatusSeeOther, undo.Code)
-	assert.Equal(t, sessionPath, undo.Header().Get("Location"))
+	assert.Equal(t, studyChecklistComingUpPath("de"), undo.Header().Get("Location"))
 	stored, err = s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
 	require.NoError(t, err)
 	priorByID := make(map[string]domain.StudyPrimerCard, len(before))
@@ -738,4 +742,198 @@ func TestStudyChecklistComingUpLeavesOutALanguageThatCannotOfferIt(t *testing.T)
 		response := s.post("/study/checklist/coming-up/start", url.Values{"language": {"de"}, "span": {"5000"}})
 		require.Equal(t, http.StatusBadRequest, response.Code)
 	})
+}
+
+// TestStudyChecklistComingUpConfirmLeavesStaleWordsUntouched holds ADR 0191 §3:
+// a posted word whose reading position moved past the span before Confirm is
+// skipped with no checked_at, first answer, Discard or event, while the posted
+// words still in the span confirm in the same page transaction.
+func TestStudyChecklistComingUpConfirmLeavesStaleWordsUntouched(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	book := s.seedPrimingBook(t)
+	sessionID := s.startComingUpChecklistSession(t, "6000")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3)
+	stale, eligible := cards[0], cards[1:]
+
+	page := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	values := screeningFormWords(t, page.Body.String())
+	require.Len(t, values, 3)
+
+	// Move the Reading position past the first word's two occurrences.
+	s.seedCurrentReadingPosition(t, book, 2)
+	fresh := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.NotContains(t, fresh, ">Baum<", "a fresh GET omits the word that stopped qualifying")
+	assert.Contains(t, fresh, ">Blume<")
+
+	// Post the stale page: Discard the stale word and leave the rest Already
+	// known. The stale word is left untouched and reported.
+	response := s.post("/study/checklist/coming-up/confirm", url.Values{
+		"language": {"de"}, "session": {sessionID}, "word": values, "discard": {stale.ID},
+	})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Contains(t, response.Header().Get("Location"), "skipped=1")
+
+	stored, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	byID := map[string]domain.StudyPrimerCard{}
+	for _, card := range stored {
+		byID[card.ID] = card
+	}
+	staleCard := byID[stale.ID]
+	assert.True(t, staleCard.CheckedAt.IsZero(), "the stale word's checked_at is untouched")
+	assert.Empty(t, staleCard.FirstAnswer, "the stale word takes no pre-screen answer")
+	assert.True(t, staleCard.FirstAnsweredAt.IsZero())
+	for _, card := range eligible {
+		confirmed := byID[card.ID]
+		assert.False(t, confirmed.CheckedAt.IsZero(), "an eligible word still confirms")
+		assert.Equal(t, domain.StudyPrimerAnswerAlreadyKnown, confirmed.FirstAnswer)
+		assert.False(t, confirmed.FirstAnsweredAt.IsZero())
+	}
+	discards, err := s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, discards, "the stale word's Discard is not written")
+	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, events)
+	assert.Empty(t, s.progress())
+	next := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
+	assert.Contains(t, next, `id="study-checklist-skipped"`)
+}
+
+// TestStudyChecklistComingUpPreScreenLapsesOnLookup holds #4084 Seam 1: when a
+// Pre-screened word is first met through a resolved Lookup rather than Read
+// text, the pre-screen lapses and the word is introduced normally as a new
+// word, not as an Already-known claim (ADR 0190 §5, ADR 0191 §4).
+func TestStudyChecklistComingUpPreScreenLapsesOnLookup(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	book := s.seedPrimingBook(t)
+	sessionID := s.startComingUpChecklistSession(t, "6000")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3)
+	first := cards[0]
+
+	words := s.confirmComingUp(t, sessionID, []string{cards[1].ID, cards[2].ID}, nil)
+	require.Len(t, words, 3)
+	stored, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	for _, card := range stored {
+		if card.ID == first.ID {
+			assert.Equal(t, domain.StudyPrimerAnswerAlreadyKnown, card.FirstAnswer)
+		}
+	}
+	assert.Empty(t, s.progress(), "the pre-screen claims no Study progress")
+
+	// The learner's first meeting with the word is a Lookup, not Read text.
+	s.seedWordLookups(t, book, first.CanonicalLemma, 1)
+	// Make the Book's text readable so Study can prepare the ordinary new word
+	// from it; the resolved Lookup still keeps the pre-screen from entering.
+	s.readWholeBook(t, book)
+	s.page()
+	s.prepare("de")
+
+	preScreened, err := s.store.ListStudyPreScreenedWords(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	var lapsed *domain.StudyPreScreenedWord
+	for i := range preScreened {
+		if preScreened[i].StudyItem == first.StudyItem {
+			lapsed = &preScreened[i]
+		}
+	}
+	require.NotNil(t, lapsed)
+	assert.True(t, lapsed.HasResolvedLookup, "the resolved Lookup is read")
+	assert.False(t, domain.StudyPreScreenedEnters(*lapsed), "a looked-up word does not enter as Pre-screened")
+	assert.Empty(t, s.progress(), "the lapsed pre-screen enters no Mature claim")
+
+	// The word is an ordinary new word and is introduced with its Gloss.
+	s.page()
+	s.take()
+	var introduced *domain.StudyProgress
+	for _, word := range s.progress() {
+		if word.StudyItem == first.StudyItem {
+			word := word
+			introduced = &word
+		}
+	}
+	require.NotNil(t, introduced, "the word is introduced normally after its pre-screen lapses")
+	assert.False(t, introduced.Screened, "an ordinary introduction is not an Already-known claim")
+	assert.False(t, domain.IsStudyMature(*introduced), "a normal introduction is not Mature")
+	assert.Equal(t, "the "+first.CanonicalLemma+" (gloss)", introduced.LearnedMeaning)
+	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, events, "the lapsed claim writes no Already-known event")
+}
+
+// TestStudyChecklistComingUpServesReadyCardWithNoSpanSignals holds ADR 0191 §6:
+// a waiting card whose material becomes ready is served once ready even when
+// the current span has no signals.
+func TestStudyChecklistComingUpServesReadyCardWithNoSpanSignals(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.seedUnreadyPrimingBook(t, "priming-no-signals", primingBook()...)
+	sessionID := s.startComingUpChecklistSession(t, "6000")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3)
+	ids := []string{cards[0].ID, cards[1].ID, cards[2].ID}
+	s.confirmComingUp(t, sessionID, ids, nil)
+	waiting := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.Contains(t, waiting, "3 being prepared")
+
+	s.prepare("de")
+	empty := s.seedBook("empty-current", testutil.CorpusWord{Lemma: "der", UPOS: "DET", Occurrences: 1})
+	s.markStarted(t, empty)
+	s.seedCurrentReadingPosition(t, empty, 0)
+
+	served := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies)
+	require.Equal(t, http.StatusOK, served.Code)
+	body := served.Body.String()
+	assert.Contains(t, body, `id="study-primer-headword"`, "the ready card is served with no span signals")
+	assert.NotContains(t, body, `id="study-checklist-coming-up-preparing"`)
+	assert.Contains(t, body, "the baum (gloss)")
+}
+
+// TestStudyChecklistComingUpStartRefusesASpanWithNoQualifyingWords holds ADR
+// 0191 §2: POSTing a span with no qualifying word records no session, card or
+// preparation job and returns to the picker with a notice, while a span holding
+// words still starts.
+func TestStudyChecklistComingUpStartRefusesASpanWithNoQualifyingWords(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.seedUnreadyPrimingBook(t, "empty-short-span",
+		testutil.CorpusWord{Lemma: "füll", UPOS: "NOUN", Occurrences: domain.PrimerSpanShort},
+		testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 2},
+	)
+	s.seedScreeningStudyWord("füll")
+	var sessionsBefore, cardsBefore, jobsBefore int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_primer_batch WHERE owner_id=$1`, s.owner.ID).Scan(&sessionsBefore))
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_primer_card WHERE owner_id=$1`, s.owner.ID).Scan(&cardsBefore))
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM river_job`).Scan(&jobsBefore))
+
+	response := s.post("/study/checklist/coming-up/start", url.Values{"language": {"de"}, "span": {"2500"}})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, studyChecklistComingUpPath("de")+"?notice="+studyChecklistNoWordsNotice, response.Header().Get("Location"))
+
+	var sessionsAfter, cardsAfter, jobsAfter int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_primer_batch WHERE owner_id=$1`, s.owner.ID).Scan(&sessionsAfter))
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_primer_card WHERE owner_id=$1`, s.owner.ID).Scan(&cardsAfter))
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM river_job`).Scan(&jobsAfter))
+	assert.Equal(t, sessionsBefore, sessionsAfter, "an empty span records no session")
+	assert.Equal(t, cardsBefore, cardsAfter, "an empty span records no cards")
+	assert.Equal(t, jobsBefore, jobsAfter, "an empty span queues nothing")
+
+	notice := getAs(t, s.h, response.Header().Get("Location"), s.cookies)
+	require.Equal(t, http.StatusOK, notice.Code)
+	assert.Contains(t, notice.Body.String(), `id="study-checklist-coming-up-notice"`)
+
+	sessionID := s.startComingUpChecklistSession(t, "6000")
+	started, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, started, 1)
+	assert.Equal(t, domain.WordItem("de", "baum", "NOUN", ""), started[0].StudyItem)
 }

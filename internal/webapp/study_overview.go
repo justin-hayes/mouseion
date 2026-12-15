@@ -98,11 +98,10 @@ type studyOverviewRow struct {
 	// stays and says so instead of claiming none.
 	Discarded           int
 	DiscardsUnavailable bool
-	// Checklist is the Checklist sources the language offers (ADR 0191 §1-§2),
-	// so its card links to the Checklist in place of Priming whenever a source
-	// is offered. It reads no figures and only Study availability, card policy
-	// and External frequency evidence.
-	Checklist domain.StudyChecklistSources
+	// Checklist is the one Checklist entry shown on the card (ADR 0191 §1-§2,
+	// §7): each offered source's figures, or nil when no source is offered or
+	// every figure read failed. The card links to the Checklist when non-nil.
+	Checklist *studyChecklistEntry
 }
 
 // studyOverview serves /study: every study language with the reviews still due
@@ -135,7 +134,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		if row.Available {
 			row.Due, row.DueUnavailable = plan.Due[option.Language], plan.DueErr != nil
 			row.Status = entry.Status
-			row.Checklist = h.studyChecklistSources(option.Language, row.Status)
+			h.studyChecklistLinkForOverview(r.Context(), owner, option.Language, &row)
 			var batchesErr error
 			if row.BatchesLeft, batchesErr = h.studyOverviewBatchesLeft(r, h.services.Store.Study, owner, option.Language, row.Status, now); batchesErr != nil {
 				fail(w, batchesErr)
@@ -254,6 +253,26 @@ func studyOverviewHeroAction(hero *studyOverviewHeroView) string {
 		return "Learn new words"
 	}
 	return "Continue"
+}
+
+// studyChecklistLinkForOverview fills the row's one Checklist entry with each
+// offered source's figures, using the same loader as the Study page. The
+// overview stays a pure read; a failed figure read is omitted rather than
+// failing the page.
+func (h *Handler) studyChecklistLinkForOverview(ctx context.Context, owner, language string, row *studyOverviewRow) {
+	row.Checklist = h.studyChecklistLink(ctx, owner, language, row.Status)
+}
+
+// studyOverviewChecklistLabel names the Checklist link, language and figures
+// included, as its accessible name.
+func studyOverviewChecklistLabel(row studyOverviewRow) string {
+	if row.Checklist == nil {
+		return "Checklist for " + row.Label
+	}
+	if figures := studyChecklistEntryPlainText(*row.Checklist); figures != "" {
+		return "Checklist for " + row.Label + ": " + figures
+	}
+	return "Checklist for " + row.Label
 }
 
 // studyOverviewDiscarded fills in how many items the learner discarded in the

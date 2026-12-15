@@ -471,6 +471,26 @@ type Seeder interface {
 	SeedLookupDecision(t *testing.T, owner, bookID, digest, word string, at time.Time, resolution domain.LookupResolution)
 }
 
+// primerSourceSeeder is the seeding seam a store adapter provides when a
+// scenario needs a Primer span from a Started Book.
+type primerSourceSeeder interface {
+	// SeedPrimerSource gives the language a Primer source whose upcoming text
+	// holds each given word with its count, as a Started Book would, and
+	// returns the source Book ID.
+	SeedPrimerSource(t *testing.T, owner, language string, words map[domain.StudyItem]domain.StudyPrimerSignal) string
+}
+
+// seedPrimerSource seeds the language's Primer source through the adapter's
+// seeding seam.
+func seedPrimerSource(t *testing.T, h Harness, owner string, words map[domain.StudyItem]domain.StudyPrimerSignal) {
+	t.Helper()
+	seeder, ok := h.Seeds().(primerSourceSeeder)
+	if !ok {
+		t.Fatalf("store adapter %T does not support seeding a Primer source", h.Seeds())
+	}
+	seeder.SeedPrimerSource(t, owner, Language, words)
+}
+
 // Scenario is one behavior every adapter must hold.
 type Scenario struct {
 	Name string

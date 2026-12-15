@@ -36,6 +36,8 @@ type studyChecklistComingUpPageView struct {
 	Language, LanguageLabel string
 	BookTitle               string
 	Picker                  studyChecklistComingUpPicker
+	// NoWords reports that the last start chose a span with no qualifying word.
+	NoWords bool
 }
 
 // studyChecklistComingUpSessionView is one Coming-up session: during the
@@ -69,7 +71,10 @@ func (h *Handler) studyChecklistComingUp(w http.ResponseWriter, r *http.Request)
 		fail(w, err)
 		return
 	}
-	view := studyChecklistComingUpPageView{Language: language, LanguageLabel: label, BookTitle: bookTitle, Picker: picker}
+	view := studyChecklistComingUpPageView{
+		Language: language, LanguageLabel: label, BookTitle: bookTitle, Picker: picker,
+		NoWords: r.URL.Query().Get("notice") == studyChecklistNoWordsNotice,
+	}
 	render(w, r, StudyChecklistComingUp(user(r), h.csrf(w, r), view))
 }
 
@@ -129,6 +134,10 @@ func studyChecklistComingUpPath(language string) string {
 	return studyLanguagePath(pageKindStudyChecklistComingUp, language)
 }
 
+// studyChecklistNoWordsNotice is the Coming-up notice shown when a start chose
+// a span holding no qualifying word.
+const studyChecklistNoWordsNotice = "no-words"
+
 // studyChecklistComingUpSessionPath is one Coming-up session's address: the
 // canonical Checklist session view, carrying the ID starting it returned.
 func studyChecklistComingUpSessionPath(language, sessionID string) string {
@@ -140,9 +149,9 @@ func studyChecklistComingUpSessionPath(language, sessionID string) string {
 // Coming-up picker: one taken ledger row with the chosen span, and its cards,
 // every qualifying word in rank order whether or not its material is ready. A
 // ready word records its material and an unready word records none. A longer
-// span queues preparation for its unready words once; a session with no
-// qualifying word is still recorded. The retired old Priming start address
-// redirects here without recording anything (ADR 0191 §2, §6, §7).
+// span queues preparation for its unready words once. A selected span holding
+// no qualifying word records nothing and returns to the Coming-up picker with
+// a notice (ADR 0191 §2, §6, §7).
 func (h *Handler) startStudyChecklistComingUp(store studyChecklistComingUpStartStore, w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
 	if !ok {
@@ -174,6 +183,10 @@ func (h *Handler) startStudyChecklistComingUp(store studyChecklistComingUpStartS
 		fail(w, err)
 		return
 	}
+	if len(words) == 0 {
+		redirect(w, r, studyChecklistComingUpPath(language)+"?"+url.Values{"notice": {studyChecklistNoWordsNotice}}.Encode())
+		return
+	}
 	batch, err := store.StartStudyPrimerSession(r.Context(), owner, language, span, now, domain.StudyPrimerSessionItems(words, material))
 	if err != nil {
 		fail(w, err)
@@ -189,8 +202,10 @@ func (h *Handler) startStudyChecklistComingUp(store studyChecklistComingUpStartS
 }
 
 // studyChecklistComingUpEligible reads the session's currently eligible Primer
-// words for its span, using the one Primer qualification rule. A language with
-// no current source Book has none.
+// words for its span, using the one Primer qualification rule, and the
+// language's current material. A language with no current source Book has no
+// eligible words; the card step still reads current material so a waiting card
+// is served once preparation makes its material ready (ADR 0191 §6).
 func (h *Handler) studyChecklistComingUpEligible(ctx context.Context, store studyChecklistComingUpStore, owner, language string, span int) (map[domain.StudyItem]bool, domain.StudyPrimerSignals, []domain.StudyMaterial, error) {
 	progress, err := store.ListStudyProgress(ctx, owner, language)
 	if err != nil {
@@ -199,6 +214,12 @@ func (h *Handler) studyChecklistComingUpEligible(ctx context.Context, store stud
 	signals, words, material, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, language), progress, span)
 	if err != nil {
 		return nil, domain.StudyPrimerSignals{}, nil, err
+	}
+	if material == nil {
+		material, err = store.ListCurrentStudyMaterial(ctx, owner, language)
+		if err != nil {
+			return nil, domain.StudyPrimerSignals{}, nil, err
+		}
 	}
 	eligible := make(map[domain.StudyItem]bool, len(words))
 	for _, word := range words {

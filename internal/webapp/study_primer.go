@@ -241,6 +241,10 @@ type primerOfferStore interface {
 // primerSpanSelection is one span's ranked Primer words and the material that
 // can serve them, with the signals the source Book's span gave. A language with
 // no Primer source Book, or one whose span names no word, selects nothing.
+// primerSpanSelection returns the span's signals, its ranked qualifying words
+// and the language's current material. A language with no source Book, or one
+// whose span names no word, selects no words and reads no material; a caller
+// that serves existing cards reads material independently.
 func (h *Handler) primerSpanSelection(ctx context.Context, store primerOfferStore, day primerDay, progress []domain.StudyProgress, span int) (domain.StudyPrimerSignals, []domain.StudyPrimerWord, []domain.StudyMaterial, error) {
 	signals, err := store.StudyPrimerSignals(ctx, day.Owner, day.Language, span)
 	if err != nil {

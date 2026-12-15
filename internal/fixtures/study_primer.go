@@ -443,16 +443,18 @@ func (s *Store) discardPrimerChecklistWordLocked(owner string, card *domain.Stud
 }
 
 // primerChecklistEligibleLocked rechecks posted session words against current
-// Primer eligibility using the one domain rule. The caller holds s.mu.
+// Primer eligibility and the current span's signals using the one domain rule.
+// The caller holds s.mu.
 func (s *Store) primerChecklistEligibleLocked(owner, language string, identities []domain.StudyItem) map[domain.StudyItem]bool {
 	eligible := make(map[domain.StudyItem]bool, len(identities))
 	asked := fixturePrimerChecklistAsked(identities, language)
 	if len(asked) == 0 {
 		return eligible
 	}
-	source := s.studyPrimerSignals[primerSignalsKey(owner, language)].Source
+	actual := s.studyPrimerSignals[primerSignalsKey(owner, language)]
+	source := actual.Source
 	material := s.primerChecklistMaterialLocked(owner, language)
-	facts := s.primerChecklistFactsLocked(owner, language, asked, source, material)
+	facts := s.primerChecklistFactsLocked(owner, language, asked, actual, material)
 	for _, word := range domain.StudyPrimerQualifyingWords(domain.StudyPrimerWords(facts), material, source) {
 		eligible[word.StudyItem] = true
 	}
@@ -475,13 +477,16 @@ func fixturePrimerChecklistAsked(identities []domain.StudyItem, language string)
 }
 
 // primerChecklistFactsLocked reads the facts Primer eligibility needs for the
-// posted words of a session. The caller holds s.mu.
-func (s *Store) primerChecklistFactsLocked(owner, language string, asked []domain.StudyItem, source domain.StudyPrimerSource, material []domain.StudyMaterial) domain.StudyPrimerFacts {
-	signals := domain.StudyPrimerSignals{Source: source, Words: make(map[domain.StudyItem]domain.StudyPrimerSignal, len(asked))}
+// posted words of a session, using the current span's actual signals. The
+// caller holds s.mu.
+func (s *Store) primerChecklistFactsLocked(owner, language string, asked []domain.StudyItem, actual domain.StudyPrimerSignals, material []domain.StudyMaterial) domain.StudyPrimerFacts {
+	signals := domain.StudyPrimerSignals{Source: actual.Source, Words: make(map[domain.StudyItem]domain.StudyPrimerSignal, len(asked))}
 	lookupIdentities := make([]domain.LookupIdentity, len(asked))
 	wanted := make(map[domain.StudyItem]bool, len(asked))
 	for i, item := range asked {
-		signals.Words[item] = domain.StudyPrimerSignal{Count: domain.UpcomingMinCount}
+		if signal, ok := actual.Words[item]; ok {
+			signals.Words[item] = signal
+		}
 		lookupIdentities[i] = item.LookupIdentity()
 		wanted[item] = true
 	}

@@ -249,8 +249,9 @@ func listStudyPrimerSessionCards(ctx context.Context, q *sqlcgen.Queries, owner,
 // RecordStudyPrimerChecklistPage confirms one Coming-up Checklist page in one
 // transaction (ADR 0191 §3, §8): the session must be the learner's, in the
 // language and taken; every posted card must belong to it and be unchecked.
-// Each posted card is rechecked against current Primer eligibility; an
-// ineligible card is left untouched and counted in skipped. Every eligible
+// Each posted card is rechecked against current Primer eligibility and the
+// session span's current signals from the current source; an ineligible card is
+// left untouched and counted in skipped. Every eligible
 // card gets checked_at; one left Already known also gets the pre-screen first
 // answer and its time; one Discarded gets the existing identity-keyed discard
 // (Discard wins over Not yet); one Not yet stays unanswered. No Study progress,
@@ -274,7 +275,7 @@ func (s *PostgresStore) RecordStudyPrimerChecklistPage(ctx context.Context, owne
 			return err
 		}
 		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
-		eligible, err := txStore.primerChecklistEligibleAmong(ctx, owner, language, identities)
+		eligible, err := txStore.primerChecklistEligibleAmong(ctx, owner, language, session.Span, identities)
 		if err != nil {
 			return err
 		}
@@ -377,15 +378,16 @@ func writeStudyPrimerChecklistCard(ctx context.Context, q *sqlcgen.Queries, owne
 
 // primerChecklistEligibleAmong rechecks the posted session words inside the
 // confirmation transaction against current Primer eligibility, using the one
-// domain rule. The session established that each word comes up in its span;
-// the check is whether the learner's state still qualifies it as a Primer word.
-func (s *PostgresStore) primerChecklistEligibleAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]bool, error) {
+// domain rule. The span signals are read afresh from the current Primer source,
+// so a word whose Book, Reading position or span no longer qualifies it is left
+// untouched (ADR 0191 §3).
+func (s *PostgresStore) primerChecklistEligibleAmong(ctx context.Context, owner, language string, span int, identities []domain.StudyItem) (map[domain.StudyItem]bool, error) {
 	eligible := make(map[domain.StudyItem]bool, len(identities))
 	asked := primerChecklistAsked(identities, language)
 	if len(asked) == 0 {
 		return eligible, nil
 	}
-	facts, material, source, err := s.primerChecklistFacts(ctx, owner, language, asked)
+	facts, material, source, err := s.primerChecklistFacts(ctx, owner, language, span, asked)
 	if err != nil {
 		return nil, err
 	}
@@ -412,16 +414,21 @@ func primerChecklistAsked(identities []domain.StudyItem, language string) []doma
 }
 
 // primerChecklistFacts reads the facts Primer eligibility needs for the posted
-// words of a session.
-func (s *PostgresStore) primerChecklistFacts(ctx context.Context, owner, language string, asked []domain.StudyItem) (domain.StudyPrimerFacts, []domain.StudyMaterial, domain.StudyPrimerSource, error) {
-	source, err := s.StudyPrimerSource(ctx, owner, language)
+// words of a session, using the session span's current signals from the current
+// Primer source. A posted word absent from the span keeps no signal, so it
+// cannot qualify through a synthesized count.
+func (s *PostgresStore) primerChecklistFacts(ctx context.Context, owner, language string, span int, asked []domain.StudyItem) (domain.StudyPrimerFacts, []domain.StudyMaterial, domain.StudyPrimerSource, error) {
+	actual, err := s.StudyPrimerSignals(ctx, owner, language, span)
 	if err != nil {
-		return domain.StudyPrimerFacts{}, nil, source, err
+		return domain.StudyPrimerFacts{}, nil, actual.Source, err
 	}
+	source := actual.Source
 	signals := domain.StudyPrimerSignals{Source: source, Words: make(map[domain.StudyItem]domain.StudyPrimerSignal, len(asked))}
 	lookupIdentities := make([]domain.LookupIdentity, len(asked))
 	for i, item := range asked {
-		signals.Words[item] = domain.StudyPrimerSignal{Count: domain.UpcomingMinCount}
+		if signal, ok := actual.Words[item]; ok {
+			signals.Words[item] = signal
+		}
 		lookupIdentities[i] = item.LookupIdentity()
 	}
 	encounters, err := s.IdentityEncounters(ctx, owner, lookupIdentities)

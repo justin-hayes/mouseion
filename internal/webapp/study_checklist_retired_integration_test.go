@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -144,32 +145,32 @@ func TestRetiredStudyChecklistFormEndpointsRedirectAndRecordNothing(t *testing.T
 		{
 			"old Primer grade", "/study/primer/grades",
 			url.Values{"language": {"de"}, "session": {sessionID}, "card": {cardID}, "grade": {"got-it"}},
-			sessionPath,
+			"/de/study/checklist/coming-up",
 		},
 		{
 			"old Primer Again grade", "/study/primer/grades",
 			url.Values{"language": {"de"}, "session": {sessionID}, "card": {cardID}, "grade": {"again"}},
-			sessionPath,
+			"/de/study/checklist/coming-up",
 		},
 		{
 			"old Primer Already-known grade", "/study/primer/grades",
 			url.Values{"language": {"de"}, "session": {sessionID}, "card": {cardID}, "grade": {"already-known"}},
-			sessionPath,
+			"/de/study/checklist/coming-up",
 		},
 		{
 			"old Primer reveal", "/study/primer/reveals",
 			url.Values{"language": {"de"}, "session": {sessionID}, "card": {cardID}},
-			sessionPath,
+			"/de/study/checklist/coming-up",
 		},
 		{
 			"old Primer discard", "/study/primer/discards",
 			url.Values{"language": {"de"}, "session": {sessionID}, "card": {cardID}},
-			sessionPath,
+			"/de/study/checklist/coming-up",
 		},
 		{
 			"old Primer Already-known undo", "/study/primer/already-known/undo",
 			url.Values{"language": {"de"}, "session": {sessionID}, "card": {cardID}},
-			sessionPath,
+			"/de/study/checklist/coming-up",
 		},
 	} {
 		response := s.post(tc.path, tc.form)
@@ -199,4 +200,68 @@ func TestRetiredStudyChecklistFormEndpointsRedirectAndRecordNothing(t *testing.T
 	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
 	assert.Empty(t, events, "a confirmed old page does not write an event")
+}
+
+// TestRetiredStudyAddressesNeverReopenAPreCutoverSession holds ADR 0191 §8:
+// rows from before checked_at keep a null value and their sessions are never
+// resumed. An old page or card-form URL carrying a pre-cutover session ID
+// redirects to the Coming-up picker with no session, renders no cards and
+// writes nothing; a fresh Checklist session URL still works.
+func TestRetiredStudyAddressesNeverReopenAPreCutoverSession(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
+	s.seedChecklistLinkSources()
+	require.NoError(t, s.store.SetActiveStudyLanguage(s.ctx, s.owner.ID, "de"))
+
+	historicalItem := domain.WordItem("de", "alt", "NOUN", "")
+	materialID, created, err := s.store.ReserveStudyMaterial(s.ctx, s.owner.ID, historicalItem)
+	require.NoError(t, err)
+	require.True(t, created)
+	now := s.clock.Now().UTC()
+	var batchID, cardID string
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, span, offered_at, answered_at, updated_at)
+VALUES ($1, 'de', $2::date, 'taken', $3, $4, $4, $4)
+RETURNING id::text`, s.owner.ID, domain.StudyDay(now), domain.PrimerSpanDefault, now).Scan(&batchID))
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, "position")
+VALUES ($1, $2, 'de', 'alt', 'NOUN', '', $3, 0)
+RETURNING id::text`, s.owner.ID, batchID, materialID).Scan(&cardID))
+	before := retiredStudyStateSnapshot(t, s)
+
+	for _, path := range []string{
+		"/de/study/priming?session=" + batchID,
+		"/de/study/priming/session?session=" + batchID,
+	} {
+		response := getAs(t, s.h, path, s.cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code, path)
+		assert.Equal(t, "/de/study/checklist/coming-up", response.Header().Get("Location"), path)
+		assert.NotContains(t, response.Header().Get("Location"), "session=", path)
+		assert.NotContains(t, response.Body.String(), "study-primer-headword", path)
+		assert.NotContains(t, response.Body.String(), "study-checklist-words", path)
+		assert.Equal(t, before, retiredStudyStateSnapshot(t, s), path)
+	}
+	for _, endpoint := range []string{
+		"/study/priming/start",
+		"/study/primer/grades",
+		"/study/primer/reveals",
+		"/study/primer/discards",
+		"/study/primer/already-known/undo",
+	} {
+		form := url.Values{
+			"language": {"de"}, studyPrimerSessionParam: {batchID}, "card": {cardID},
+			"grade": {"got-it"}, "span": {"6000"},
+		}
+		response := s.post(endpoint, form)
+		require.Equal(t, http.StatusSeeOther, response.Code, endpoint)
+		assert.Equal(t, "/de/study/checklist/coming-up", response.Header().Get("Location"), endpoint)
+		assert.NotContains(t, response.Header().Get("Location"), "session=", endpoint)
+		assert.Equal(t, before, retiredStudyStateSnapshot(t, s), endpoint+" records nothing")
+	}
+
+	sessionID := s.startComingUpChecklistSession(t, "6000")
+	require.NotEqual(t, batchID, sessionID)
+	page := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), `id="study-checklist-words"`)
 }

@@ -305,6 +305,9 @@ func studyScreeningScenarios() []Scenario {
 		{Name: "a Pre-screened word met in Read text enters study with source priming and shares Screening's spread", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			haus, hund := studyNoun("haus"), studyNoun("hund")
+			seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
+				haus: {Count: domain.UpcomingMinCount}, hund: {Count: domain.UpcomingMinCount},
+			})
 			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 			session, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
 				{StudyItem: haus, MaterialID: readyStudyWord(t, h.Study(), owner, haus)},

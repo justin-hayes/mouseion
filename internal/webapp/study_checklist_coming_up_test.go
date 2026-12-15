@@ -35,9 +35,11 @@ func seedDirectComingUpSession(t *testing.T, store *fixtures.Store) string {
 	t.Helper()
 	material, err := store.ListCurrentStudyMaterial(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
+	signals, err := store.StudyPrimerSignals(t.Context(), fixtures.OwnerID, "de", domain.PrimerSpanDefault)
+	require.NoError(t, err)
 	words := make([]domain.StudyBatchItem, 0, len(material))
 	for _, item := range material {
-		if item.State == domain.StudyMaterialReady {
+		if item.State == domain.StudyMaterialReady && signals.Words[item.StudyItem].Count >= domain.UpcomingMinCount {
 			words = append(words, domain.StudyBatchItem{StudyItem: item.StudyItem, MaterialID: item.ID})
 		}
 	}
@@ -121,6 +123,55 @@ func TestStudyChecklistComingUpHasWordsHoldsTheStartGate(t *testing.T) {
 	assert.False(t, studyChecklistComingUpHasWords(&studyChecklistComingUpPicker{Spans: []studyChecklistSpanView{{Words: 0}, {Words: 0}, {Words: 0}}}))
 	assert.True(t, studyChecklistComingUpHasWords(&studyChecklistComingUpPicker{Spans: []studyChecklistSpanView{{Words: 0}, {Words: 2}, {Words: 0}}}),
 		"a longer span holding words keeps Start even when the default span is empty")
+}
+
+// checklistSpanSignalsStore returns no signals for one span while delegating
+// every other read and write to the fixture store.
+type checklistSpanSignalsStore struct {
+	StudyStore
+	emptySpan int
+}
+
+func (s checklistSpanSignalsStore) StudyPrimerSignals(ctx context.Context, owner, language string, span int) (domain.StudyPrimerSignals, error) {
+	if span == s.emptySpan {
+		signals, err := s.StudyStore.StudyPrimerSignals(ctx, owner, language, span)
+		return domain.StudyPrimerSignals{Source: signals.Source, Words: nil}, err
+	}
+	return s.StudyStore.StudyPrimerSignals(ctx, owner, language, span)
+}
+
+// TestStudyChecklistComingUpStartRefusesAnEmptySpan holds that choosing a span
+// with no qualifying word records nothing: no session, card or preparation
+// queue, and the Coming-up picker comes back with a notice; a span with words
+// still starts (ADR 0191 §2).
+func TestStudyChecklistComingUpStartRefusesAnEmptySpan(t *testing.T) {
+	t.Parallel()
+	store := primingFixtureStore(t)
+	recorder := newRecordingPrimerService(store)
+	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.Study = recorder
+		services.Store.Study = checklistSpanSignalsStore{StudyStore: services.Store.Study, emptySpan: domain.PrimerSpanShort}
+	})
+
+	empty := readingTestRequest(t, h, "/study/checklist/coming-up/start", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "span": {"2500"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, empty.Code)
+	assert.Equal(t, studyChecklistComingUpPath("de")+"?notice="+studyChecklistNoWordsNotice, empty.Header().Get("Location"))
+	assert.Empty(t, recorder.spans, "an empty span queues no preparation")
+	records, err := store.ListStudyPrimerCardRecords(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, records, "an empty span records no session or cards")
+
+	notice := getAs(t, h, empty.Header().Get("Location"), cookies)
+	require.Equal(t, http.StatusOK, notice.Code)
+	assert.Contains(t, notice.Body.String(), `id="study-checklist-coming-up-notice"`)
+	assert.Contains(t, notice.Body.String(), "That span has no qualifying words. Choose another span.")
+
+	started := startComingUpSession(t, h, cookies, csrf)
+	batch, err := store.StudyPrimerSession(t.Context(), fixtures.OwnerID, "de", started)
+	require.NoError(t, err)
+	assert.Equal(t, domain.PrimerSpanDefault, batch.Span, "a nonempty span still starts")
 }
 
 // TestStudyChecklistComingUpPageWhenNoSourceBookHasNoWords covers a source Book
@@ -639,9 +690,10 @@ func TestStudyChecklistComingUpSessionErrorsAndRedirects(t *testing.T) {
 		t.Parallel()
 		store := fixtures.NewStore()
 		store.SeedStudyPrimerSignals(fixtures.OwnerID, "de", fixtures.BookID, map[domain.StudyItem]domain.StudyPrimerSignal{})
-		h, cookies, csrf, _ := fixtureSessionWithStore(t, store, nil)
-		sessionID := startComingUpSession(t, h, cookies, csrf)
-		page := getAs(t, h, studyChecklistComingUpSessionPath("de", sessionID), cookies).Body.String()
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+		batch, err := store.StartStudyPrimerSession(t.Context(), fixtures.OwnerID, "de", domain.PrimerSpanDefault, time.Now(), nil)
+		require.NoError(t, err)
+		page := getAs(t, h, studyChecklistComingUpSessionPath("de", batch.ID), cookies).Body.String()
 		assert.Contains(t, page, `id="study-checklist-coming-up-empty"`)
 		assert.Contains(t, page, "No words are coming up")
 	})
@@ -781,8 +833,10 @@ func (f *checklistDiscardsFailure) ListStudyDiscards(ctx context.Context, owner,
 
 // TestStudyChecklistComingUpCardActionsCannotBypassChecklistPages holds the
 // card-action guard: before the Checklist page is confirmed, a card action
-// writes nothing and returns to the canonical session. After it, the old
-// Already-known grade and old card undo record nothing (ADR 0191 §3, §6).
+// writes nothing and returns to the canonical session; the retired old card
+// endpoints return to the Coming-up picker. After it, the old Already-known
+// grade and old card undo record nothing and return to the picker (ADR 0191 §3,
+// §6-§7).
 func TestStudyChecklistComingUpCardActionsCannotBypassChecklistPages(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := checklistFixtureSession(t, nil)
@@ -792,12 +846,15 @@ func TestStudyChecklistComingUpCardActionsCannotBypassChecklistPages(t *testing.
 	require.NoError(t, err)
 	require.NotEmpty(t, cards)
 
-	for _, endpoint := range []string{"/study/checklist/coming-up/cards/grades", "/study/primer/grades"} {
-		response := readingTestRequest(t, h, endpoint, url.Values{
+	for _, tc := range []struct{ endpoint, want string }{
+		{"/study/checklist/coming-up/cards/grades", sessionPath},
+		{"/study/primer/grades", studyChecklistComingUpPath("de")},
+	} {
+		response := readingTestRequest(t, h, tc.endpoint, url.Values{
 			"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[0].ID}, "grade": {"got-it"},
 		}, cookies)
-		require.Equal(t, http.StatusSeeOther, response.Code, endpoint)
-		assert.Equal(t, sessionPath, response.Header().Get("Location"), endpoint)
+		require.Equal(t, http.StatusSeeOther, response.Code, tc.endpoint)
+		assert.Equal(t, tc.want, response.Header().Get("Location"), tc.endpoint)
 	}
 	stored, err := store.StudyPrimerSessionCards(t.Context(), fixtures.OwnerID, "de", sessionID)
 	require.NoError(t, err)
@@ -809,17 +866,18 @@ func TestStudyChecklistComingUpCardActionsCannotBypassChecklistPages(t *testing.
 		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "word": values, "not_yet": {values[0]},
 	}, cookies).Code)
 
-	// The old Already-known grade and old card undo write nothing.
+	// The old Already-known grade and old card undo write nothing and drop the
+	// old session.
 	already := readingTestRequest(t, h, "/study/primer/grades", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[0].ID}, "grade": {"already-known"},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, already.Code)
-	assert.Equal(t, sessionPath, already.Header().Get("Location"))
+	assert.Equal(t, studyChecklistComingUpPath("de"), already.Header().Get("Location"))
 	undo := readingTestRequest(t, h, "/study/primer/already-known/undo", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[0].ID},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, undo.Code)
-	assert.Equal(t, sessionPath, undo.Header().Get("Location"))
+	assert.Equal(t, studyChecklistComingUpPath("de"), undo.Header().Get("Location"))
 	stored, err = store.StudyPrimerSessionCards(t.Context(), fixtures.OwnerID, "de", sessionID)
 	require.NoError(t, err)
 	assert.Empty(t, stored[0].FirstAnswer)
