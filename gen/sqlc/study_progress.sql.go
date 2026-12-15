@@ -526,8 +526,7 @@ type ListStudyProgressRow struct {
 	ContextReportedAt     time.Time
 }
 
-// Study progress, the review log and the per-day batch ledger (ADR 0134, spec
-// #2691).
+// Study progress and the review log (ADR 0134, spec #2691).
 // reintroducing is true while the word's own Study material has been
 // superseded by a correction and its replacement is not yet in place.
 // awaiting_first_material is true while the word, answered Already known from

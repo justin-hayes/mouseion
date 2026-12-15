@@ -1,5 +1,4 @@
--- Study progress, the review log and the per-day batch ledger (ADR 0134, spec
--- #2691).
+-- Study progress and the review log (ADR 0134, spec #2691).
 
 -- name: ListStudyProgress :many
 -- reintroducing is true while the word's own Study material has been
