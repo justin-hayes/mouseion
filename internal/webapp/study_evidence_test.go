@@ -22,8 +22,7 @@ func populatedStudyEvidenceView() studyEvidenceView {
 		HasEvents:  true,
 		HasReviews: true,
 		Rows: []studyEvidenceRow{
-			{Label: "Not in study, primed", Encounters: 2, Lookups: 0, Rate: "0.0"},
-			{Label: "Not in study, not primed", Encounters: 4, Lookups: 2, Rate: "50.0"},
+			{Label: "Not in study", Encounters: 6, Lookups: 2, Rate: "33.3"},
 			{Label: "In study, not Mature", Encounters: 3, Lookups: 1, Rate: "33.3"},
 			{Label: "Mature, in a form Study has shown", Encounters: 4, Lookups: 0, Rate: "0.0"},
 			{Label: "Mature, in a Distinct form Study has not shown", Encounters: 2, Lookups: 1, Rate: "50.0"},
@@ -63,7 +62,7 @@ func TestStudyEvidencePageRendersARealTableWithHeaders(t *testing.T) {
 	t.Run("every row has a row header", func(t *testing.T) {
 		t.Parallel()
 		for _, label := range []string{
-			"Not in study, primed", "Not in study, not primed", "In study, not Mature",
+			"Not in study", "In study, not Mature",
 			"Mature, in a form Study has shown",
 			"Mature, in a Distinct form Study has not shown",
 			"Mature, in another form Study has not shown",
@@ -71,19 +70,11 @@ func TestStudyEvidencePageRendersARealTableWithHeaders(t *testing.T) {
 			require.Contains(t, page, `<th scope="row">`+label+`</th>`)
 		}
 	})
-	t.Run("the two not-in-study rows carry their counts and rates", func(t *testing.T) {
+	t.Run("the one not-in-study row carries its counts and rate", func(t *testing.T) {
 		t.Parallel()
-		require.Contains(t, page, `<tr data-study-state="Not in study, primed"><th scope="row">Not in study, primed</th>`+
-			`<td class="study-evidence__number">2</td><td class="study-evidence__number">0</td>`+
-			`<td class="study-evidence__number">0.0</td></tr>`)
-		require.Contains(t, page, `<tr data-study-state="Not in study, not primed"><th scope="row">Not in study, not primed</th>`+
-			`<td class="study-evidence__number">4</td><td class="study-evidence__number">2</td>`+
-			`<td class="study-evidence__number">50.0</td></tr>`)
-	})
-	t.Run("the note says the groups are not matched", func(t *testing.T) {
-		t.Parallel()
-		require.Contains(t, page, `data-study-evidence-primed-note`)
-		require.Contains(t, page, "The primed and not-primed groups are not matched, so the comparison is indicative.")
+		require.Contains(t, page, `<tr data-study-state="Not in study"><th scope="row">Not in study</th>`+
+			`<td class="study-evidence__number">6</td><td class="study-evidence__number">2</td>`+
+			`<td class="study-evidence__number">33.3</td></tr>`)
 	})
 	t.Run("the rates are shown", func(t *testing.T) {
 		t.Parallel()
@@ -240,10 +231,10 @@ func TestStudyEvidencePageNamesEachTablesMissingEvidence(t *testing.T) {
 		page := renderStudyEvidence(t, studyEvidenceView{
 			Language:  "de",
 			HasEvents: true,
-			Rows:      []studyEvidenceRow{{Label: "Not in study, not primed", Encounters: 1, Rate: "0.0"}},
+			Rows:      []studyEvidenceRow{{Label: "Not in study", Encounters: 1, Rate: "0.0"}},
 		})
 		require.NotContains(t, page, `data-study-evidence-events`)
-		require.Contains(t, page, `data-study-state="Not in study, not primed"`)
+		require.Contains(t, page, `data-study-state="Not in study"`)
 		require.Contains(t, page, `data-study-evidence-reviews`)
 		require.NotContains(t, page, `data-study-context="`)
 	})
