@@ -241,6 +241,13 @@ jobs:
         if: needs.changes.outputs.go == 'true'
         run: make check-forbidigo-exclusions
 
+      # golangci-lint skips generated files, so a time.Now written in a .templ
+      # template would reach the generated Go with no forbidigo finding.
+      # Template changes mark the go class, so this runs on them.
+      - name: Check templates read time through the injected clock
+        if: needs.changes.outputs.go == 'true'
+        run: make check-template-clock
+
       - name: Test coverage filter behavior
         if: needs.changes.outputs.go == 'true'
         run: tools/coverage-filter_test.sh
