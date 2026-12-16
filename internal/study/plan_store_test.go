@@ -355,49 +355,58 @@ func (s *planStore) StudyCurrentAnalyses(context.Context, string, string) ([]dom
 	return s.analyses, nil
 }
 
-func (s *planStore) StudyPrimerSignals(_ context.Context, _, _ string, span int) (domain.StudyPrimerSignals, error) {
+// primerPlanStore wires the Primer seam onto a planStore for the Primer lane
+// tests. The ordinary planner store leaves it unexercised, so reaching it fails
+// with its name.
+type primerPlanStore struct {
+	*planStore
+}
+
+func (s *primerPlanStore) StudyPrimerSignals(_ context.Context, _, _ string, span int) (domain.StudyPrimerSignals, error) {
 	s.primerSpan = span
 	return s.primerBySpan[span], s.primerSignalsErr
 }
 
-func (s *planStore) ListStudyPrimerCardRecords(context.Context, string, string) ([]domain.StudyPrimerCardRecord, error) {
+func (s *primerPlanStore) ListStudyPrimerCardRecords(context.Context, string, string) ([]domain.StudyPrimerCardRecord, error) {
 	return s.primerCards, nil
 }
 
-func (s *planStore) ListStudyPreScreenedWords(context.Context, string, string) ([]domain.StudyPreScreenedWord, error) {
-	inStudy := make(map[domain.StudyItem]bool, len(s.progress))
-	for _, word := range s.progress {
+func (s *primerPlanStore) ListStudyPreScreenedWords(context.Context, string, string) ([]domain.StudyPreScreenedWord, error) {
+	store := s.planStore
+	inStudy := make(map[domain.StudyItem]bool, len(store.progress))
+	for _, word := range store.progress {
 		inStudy[word.StudyItem] = true
 	}
-	words := make([]domain.StudyPreScreenedWord, 0, len(s.preScreened))
-	for _, word := range s.preScreened {
+	words := make([]domain.StudyPreScreenedWord, 0, len(store.preScreened))
+	for _, word := range store.preScreened {
 		if inStudy[word.StudyItem] {
 			word.InStudy = true
 		}
 		words = append(words, word)
 	}
-	return words, s.preScreenedErr
+	return words, store.preScreenedErr
 }
 
-func (s *planStore) RecordStudyPreScreenedEntrances(_ context.Context, _, _ string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error) {
-	if s.enteredErr != nil {
-		return nil, s.enteredErr
+func (s *primerPlanStore) RecordStudyPreScreenedEntrances(_ context.Context, _, _ string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error) {
+	store := s.planStore
+	if store.enteredErr != nil {
+		return nil, store.enteredErr
 	}
 	entrances := make([]domain.StudyPreScreenedEntrance, 0, len(identities))
 	due := domain.NextStudyDayStart(now)
 	for _, identity := range identities {
-		kept := s.keptMaterial[identity]
+		kept := store.keptMaterial[identity]
 		if !kept {
-			for _, material := range s.material {
-				if material.StudyItem == identity && !slices.Contains(s.superseded, material.ID) {
-					s.superseded = append(s.superseded, material.ID)
+			for _, material := range store.material {
+				if material.StudyItem == identity && !slices.Contains(store.superseded, material.ID) {
+					store.superseded = append(store.superseded, material.ID)
 					break
 				}
 			}
 		}
-		s.entered = append(s.entered, identity)
+		store.entered = append(store.entered, identity)
 		entrances = append(entrances, domain.StudyPreScreenedEntrance{StudyItem: identity, MaterialKept: kept})
-		s.progress = append(s.progress, domain.StudyProgress{
+		store.progress = append(store.progress, domain.StudyProgress{
 			StudyItem: identity, AwaitingFirstMaterial: true,
 			Memory: domain.StudyMemory{State: domain.StudyStateReview, Due: due},
 		})
@@ -555,7 +564,14 @@ func (r *recordingRiver) InsertTx(_ context.Context, _ pgx.Tx, args river.JobArg
 // reaches one fails loudly.
 func newPlanner(t *testing.T, store *planStore) (*Service, *recordingRiver) {
 	t.Helper()
-	client := &recordingRiver{store: store}
+	return newPlannerWithStore(t, store, store)
+}
+
+// newPlannerWithStore is newPlanner over the given service store, while the
+// recording River client still records what the underlying planStore wrote.
+func newPlannerWithStore(t *testing.T, store serviceStore, recorded *planStore) (*Service, *recordingRiver) {
+	t.Helper()
+	client := &recordingRiver{store: recorded}
 	service := NewService(store, client, testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)).Func())
 	return service.WithPrimer(false).WithReviewContexts(false), client
 }
@@ -577,6 +593,15 @@ func TestStudyTestHelpersFailLoudlyOnAnUnexercisedSeam(t *testing.T) {
 		t.Parallel()
 		require.PanicsWithValue(t, unexercisedSeam("studyDayPlanStore.EnsureStudyDayPlan"), func() {
 			if _, err := planner.EnsureStudyDayPlan(t.Context(), "owner", "de", time.Time{}); err != nil {
+				t.Errorf("unexpected error: %v", err)
+			}
+		})
+	})
+	t.Run("planner primer seam", func(t *testing.T) {
+		t.Parallel()
+		planner, _ := newPlanner(t, &planStore{})
+		require.PanicsWithValue(t, unexercisedSeam("plannerPrimerStore.StudyPrimerSignals"), func() {
+			if err := planner.enqueuePrimerSpan(t.Context(), "owner", "de", domain.PrimerSpanDefault, domain.StudyStream{}, nil, nil, nil, nil, nil); err != nil {
 				t.Errorf("unexpected error: %v", err)
 			}
 		})
