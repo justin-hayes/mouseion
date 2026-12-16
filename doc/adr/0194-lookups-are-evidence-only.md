@@ -103,8 +103,9 @@ expires.
 Pre-screening is worked out on read, never stored, so a word a Lookup released
 before this change and not yet in study becomes Pre-screened again, with no
 backfill and no new flag. A word already in study keeps its progress, and a
-word already in a daily plan stays planned for that Study day: becoming Pre-screened again is not a reason
-an entry leaves the plan (ADR 0193 §6 and §7).
+word already in a daily plan stays planned for that Study day: becoming
+Pre-screened again is not a reason an entry leaves the plan (ADR 0193 §6 and
+§7).
 
 ### §5 Review-context preparation reads no Lookups
 
