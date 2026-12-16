@@ -7,11 +7,10 @@ package sqlc
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const listStudyPrimerAlreadyKnownIdentities = `-- name: ListStudyPrimerAlreadyKnownIdentities :many
+
 WITH wanted AS MATERIALIZED (
   SELECT ($3::text[])[i]::text AS canonical_lemma,
          ($4::text[])[i]::text AS upos,
@@ -40,6 +39,8 @@ type ListStudyPrimerAlreadyKnownIdentitiesRow struct {
 	LexicalDiscriminator string
 }
 
+// Primer reads kept for the retired pre-screen compatibility (#4142). Priming
+// creates no Study progress, review log, forecast or coverage change.
 // The given words whose Primer card first answer is Already known: the raw
 // answer that makes a word a Pre-screened-word candidate (ADR 0190 §5, §10).
 // The caller applies the rest of the definition, no Study progress and no
@@ -113,65 +114,6 @@ func (q *Queries) ListStudyPrimerAlreadyKnownWords(ctx context.Context, arg List
 			&i.CanonicalLemma,
 			&i.Upos,
 			&i.LexicalDiscriminator,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listStudyPrimerCardRecords = `-- name: ListStudyPrimerCardRecords :many
-
-SELECT c.language, c.canonical_lemma, c.upos, c.lexical_discriminator,
-       b.study_day, c.first_answer
-  FROM study_primer_card c
-  JOIN study_primer_batch b ON b.owner_id = c.owner_id AND b.id = c.batch_id
- WHERE c.owner_id = $1 AND b.language = $2
-   AND b.outcome = 'taken'
- ORDER BY b.study_day, b.offered_at, b.id, c."position"
-`
-
-type ListStudyPrimerCardRecordsParams struct {
-	Owner    string
-	Language string
-}
-
-type ListStudyPrimerCardRecordsRow struct {
-	Language             string
-	CanonicalLemma       string
-	Upos                 string
-	LexicalDiscriminator string
-	StudyDay             pgtype.Date
-	FirstAnswer          pgtype.Text
-}
-
-// Primer reads kept for the preparation lane and the retired pre-screen
-// compatibility (#4142). Priming creates no Study progress, review log,
-// forecast or coverage change.
-// Every Primer card of the language with its batch's Study day and first
-// answer: the inputs Primer selection reads from the card rows across Study
-// days (ADR 0178 §5). Cards belong to taken batches, so a declined batch
-// contributes none.
-func (q *Queries) ListStudyPrimerCardRecords(ctx context.Context, arg ListStudyPrimerCardRecordsParams) ([]ListStudyPrimerCardRecordsRow, error) {
-	rows, err := q.db.Query(ctx, listStudyPrimerCardRecords, arg.Owner, arg.Language)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListStudyPrimerCardRecordsRow{}
-	for rows.Next() {
-		var i ListStudyPrimerCardRecordsRow
-		if err := rows.Scan(
-			&i.Language,
-			&i.CanonicalLemma,
-			&i.Upos,
-			&i.LexicalDiscriminator,
-			&i.StudyDay,
-			&i.FirstAnswer,
 		); err != nil {
 			return nil, err
 		}

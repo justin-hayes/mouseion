@@ -276,8 +276,9 @@ type studyHarnessOptions struct {
 	// reviewContexts registers Review-context preparation. It is off by
 	// default so unrelated harness tests make no extra provider calls.
 	reviewContexts bool
-	// primer registers Primer preparation. It is off by default so unrelated
-	// harness tests' jobs and material stay as the feature under test expects.
+	// primer enables the temporary Pre-screened entrance kept until #4147
+	// retires it. It is off by default so unrelated harness tests stay as the
+	// feature under test expects.
 	primer bool
 	// scaleLibrary, when non-nil, replaces the migrated template with the
 	// scale-library template it returns. That template already holds the
@@ -340,7 +341,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	// return nothing, so the prepare step can work the same workers in-process.
 	materialWorker := &study.MaterialWorker{Store: store, Prefer: store, Settle: store, Enricher: enricher, Evidence: evidence, Idioms: options.idioms}
 	river.AddWorker(workers, materialWorker)
-	primerWorker := &study.PrimerMaterialWorker{Material: materialWorker}
+	primerWorker := &study.PrimerMaterialWorker{}
 	river.AddWorker(workers, primerWorker)
 	reviewContextWorker := &study.ReviewContextWorker{
 		Store: store, Enricher: enricher, MaySend: func(string) error { return nil },

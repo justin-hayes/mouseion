@@ -73,7 +73,7 @@ func (s *studyHarness) retiredStudySeedState(t *testing.T) retiredStudySeed {
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
 INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, span, offered_at, answered_at, updated_at)
 VALUES ($1, 'de', $2::date, 'taken', $3, $4, $4, $4)
-RETURNING id::text`, s.owner.ID, domain.StudyDay(now), domain.PrimerSpanDefault, now).Scan(&batchID))
+RETURNING id::text`, s.owner.ID, domain.StudyDay(now), 6000, now).Scan(&batchID))
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
 INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, "position",
                                first_answer, first_answered_at, checked_at)

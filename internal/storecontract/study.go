@@ -295,17 +295,6 @@ func studyScenarios() []Scenario {
 		{Name: "a historical Primer card first answered Already known pre-screens the word, and Screening skips it", Run: primerPreScreenScenario},
 		{Name: "a resolved Lookup does not cancel a Pre-screened word and Screening still skips it", Run: primerPreScreenSurvivesLookupScenario},
 		{Name: "a Lookup after a Pre-screened word enters study leaves the entered claim untouched", Run: primerPreScreenLookupAfterEntryScenario},
-		{Name: "the Primer span is empty without a Started Book whose current analysis has upcoming text", Run: func(t *testing.T, h Harness) {
-			owner := h.Seeds().Owner()
-			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
-				{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"}, {Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
-			}})
-
-			signals, err := h.Study().StudyPrimerSignals(owner, Language, domain.PrimerSpanDefault)
-			require.NoError(t, err)
-			assert.Empty(t, signals.Source.BookID, "a To Read Book is no Primer source Book")
-			assert.Empty(t, signals.Words)
-		}},
 	}
 }
 

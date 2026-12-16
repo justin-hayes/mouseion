@@ -12,7 +12,7 @@ import (
 
 // TestSeedChecklistScenarioSeedsMostCommon holds the Checklist browser
 // scenario's seed: Most common's words met in Read text with the stated
-// frequency table, and no Primer span or material seeded.
+// frequency table, and no Primer material seeded.
 func TestSeedChecklistScenarioSeedsMostCommon(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()
@@ -21,9 +21,6 @@ func TestSeedChecklistScenarioSeedsMostCommon(t *testing.T) {
 	candidates, err := store.ListStudyScreeningCandidates(ctx, OwnerID, "de")
 	require.NoError(t, err)
 	require.NotEmpty(t, candidates)
-	signals, err := store.StudyPrimerSignals(ctx, OwnerID, "de", domain.PrimerSpanDefault)
-	require.NoError(t, err)
-	assert.Empty(t, signals.Words, "no Coming-up seed remains")
 	table := store.StudyFrequencyTable("de")
 	assert.InDelta(t, 4.5, table["tisch"], 1e-9, "the Most-common order stays stated")
 

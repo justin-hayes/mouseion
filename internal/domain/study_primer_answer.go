@@ -1,33 +1,16 @@
 package domain
 
-// StudyPrimerAnswer is a historical Primer card answer: the two Study grades,
-// or Already known, which a confirmed Coming-up Checklist page recorded and
-// which pre-screens the word rather than grading it (ADR 0190 §5, §10;
-// ADR 0191 §4, §6). It is kept for reading stored card rows and the retained
-// pre-screen and preparation reads.
+// StudyPrimerAnswer is a historical Primer card answer. Only Already known's
+// value remains, for the pre-screen fixture state kept until #4147 retires the
+// Pre-screened entrance.
 type StudyPrimerAnswer string
 
 const (
-	// StudyPrimerAnswerAgain is the historical Again answer that repeated a card.
-	StudyPrimerAnswerAgain StudyPrimerAnswer = "again"
-	// StudyPrimerAnswerGotIt is the historical Got it answer that retired a word
-	// from priming.
-	StudyPrimerAnswerGotIt StudyPrimerAnswer = "got-it"
 	// StudyPrimerAnswerAlreadyKnown pre-screens the word: it claims nothing yet
 	// and leaves Priming; a confirmed Coming-up Checklist page recorded it
 	// (ADR 0190 §5; ADR 0191 §4, §6).
 	StudyPrimerAnswerAlreadyKnown StudyPrimerAnswer = "already-known"
 )
-
-// ParseStudyPrimerAnswer reads a Primer card answer from its stored or submitted
-// name.
-func ParseStudyPrimerAnswer(name string) (StudyPrimerAnswer, bool) {
-	switch answer := StudyPrimerAnswer(name); answer {
-	case StudyPrimerAnswerAgain, StudyPrimerAnswerGotIt, StudyPrimerAnswerAlreadyKnown:
-		return answer, true
-	}
-	return "", false
-}
 
 // StudyPreScreenedFacts are the facts that decide whether a word is a
 // Pre-screened word.
