@@ -693,9 +693,14 @@ Fork pull requests cannot read repository secrets, so `SONAR_TOKEN` is
 unavailable there. The scan step is skipped for them, and the coverage steps
 still run, so the job succeeds without an analysis. Those pull requests get no
 SonarQube Cloud analysis, so the required quality gate never reports and they
-cannot merge as they are. Renovate pushes its branches to this repository, so
-its pull requests read repository secrets and get an analysis like any other
-branch.
+cannot merge as they are.
+
+A same-repository pull request without `SONAR_TOKEN` fails the
+`SonarQube Cloud analysis` job with a message naming the missing `SONAR_TOKEN`
+secret and saying it belongs in repository Actions secrets, not Dependabot
+secrets, instead of skipping the scan and leaving the required quality gate
+unreported. Renovate pushes its branches to this repository, so its pull
+requests read repository secrets and get an analysis like any other branch.
 
 ## Regenerating screenshots
 
