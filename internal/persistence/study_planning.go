@@ -54,9 +54,10 @@ func queueStartedBookStudyPlanningTx(ctx context.Context, tx pgx.Tx, owner, book
 }
 
 // queueBookStudyPlanningTx queues, in the caller's transaction, planning for the
-// chosen language of the Book, whatever its reading bucket: a resolved Lookup in
-// a Read or To Read Book still counts in tier 4. A Book whose language is empty
-// queues nothing.
+// chosen language of the Book, whatever its reading bucket (ADR 0156 §6,
+// unchanged by ADR 0194 §6). Resolving Lookups still queues planning, though
+// the plan no longer depends on them (ADR 0194 §1). A Book whose language is
+// empty queues nothing.
 func queueBookStudyPlanningTx(ctx context.Context, tx pgx.Tx, owner, bookID string, enqueue StudyPlanningEnqueuer) error {
 	if enqueue == nil {
 		return nil

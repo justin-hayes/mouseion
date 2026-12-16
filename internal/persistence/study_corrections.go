@@ -34,7 +34,7 @@ func (s *PostgresStore) ListStudyOccurrences(ctx context.Context, owner string, 
 	for page := 1; ; page++ {
 		result, err := s.ListVocabularyConcordance(ctx, owner, identity.Language, domain.ConcordanceLookup{
 			Language: identity.Language, Term: identity.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
-			UPOS: identity.UPOS, Priority: domain.ConcordancePriorityNone, Page: page,
+			UPOS: identity.UPOS, Priority: domain.ConcordancePriorityNone, Page: page, OmitLookupCounts: true,
 		})
 		if err != nil {
 			return nil, err
@@ -67,7 +67,7 @@ func (s *PostgresStore) FindStudyOccurrences(ctx context.Context, owner string, 
 	for page := 1; ; page++ {
 		result, err := s.ListVocabularyConcordance(ctx, owner, identity.Language, domain.ConcordanceLookup{
 			Language: identity.Language, Term: identity.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
-			UPOS: identity.UPOS, Priority: domain.ConcordancePriorityNone, Page: page,
+			UPOS: identity.UPOS, Priority: domain.ConcordancePriorityNone, Page: page, OmitLookupCounts: true,
 		})
 		if err != nil {
 			return nil, err

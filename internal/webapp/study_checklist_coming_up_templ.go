@@ -1246,7 +1246,7 @@ func studyChecklistComingUpPreparingText(count int) string {
 
 // studyChecklistComingUpEmpty is a session started with no cards: it says none
 // is coming up and offers a fresh start. A real session that finishes returns to
-// the Study overview instead of rendering an end state (ADR 0194 §1).
+// the Study overview instead of rendering an end state (ADR 0195 §1).
 func studyChecklistComingUpEmpty(view studyPageView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

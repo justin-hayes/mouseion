@@ -87,8 +87,14 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	view.FeedHint = h.loadBookFeedHint(r, owner.ID, detail)
 	status := http.StatusOK
 	if language != "" {
-		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)
+		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID, bookWordsComingUpOfferOf(detail))
 		view.Words, status = &words, wordsStatus
+	} else if query := r.URL.Query(); query.Has("upcoming") {
+		view.Words = &bookWordsView{
+			BookID: detail.Book.ID, RequestedUpcoming: upcomingQueryValue(query),
+			Problem: bookWordsUpcomingMalformed,
+		}
+		status = http.StatusBadRequest
 	}
 	csrf := h.csrf(w, r)
 	if view.Words != nil {

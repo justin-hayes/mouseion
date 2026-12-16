@@ -48,7 +48,7 @@ func (s *studyHarness) seedChecklistLinkSources() {
 }
 
 // detailsPageForChecklist sets New words a day to 0 and opens the language's
-// Study details page, where the Checklist link and its figures live (ADR 0194
+// Study details page, where the Checklist link and its figures live (ADR 0195
 // §2).
 func (s *studyHarness) detailsPageForChecklist(language string) string {
 	s.t.Helper()

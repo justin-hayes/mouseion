@@ -15,10 +15,10 @@ import (
 )
 
 // ListStudyPreScreenedWords reads every word a Primer card first answered
-// Already known, with the facts entry decides on: Study progress, a cancelling
-// resolved Lookup, and the word's occurrences in Read text (ADR 0190 §5). The
-// fixture store's Read text is the whole of every Book it lists, so every
-// seeded occurrence of a Book in the language is met.
+// Already known, with the facts entry decides on: Study progress and the word's
+// occurrences in Read text (ADR 0190 §5, ADR 0194 §4). A Lookup does not cancel
+// the pre-screen. The fixture store's Read text is the whole of every Book it
+// lists, so every seeded occurrence of a Book in the language is met.
 func (s *Store) ListStudyPreScreenedWords(_ context.Context, owner, language string) ([]domain.StudyPreScreenedWord, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	if language == "" {
@@ -131,10 +131,9 @@ func (s *Store) writePreScreenedLocked(owner, language string, eligible []domain
 // s.mu.
 func (s *Store) preScreenedWordLocked(owner, language string, identity domain.StudyItem) domain.StudyPreScreenedWord {
 	return domain.StudyPreScreenedWord{
-		StudyItem:         identity,
-		InStudy:           s.progressIndexLocked(owner, identity) >= 0,
-		HasResolvedLookup: s.resolvedLookupOfLocked(owner, language, identity),
-		Occurrences:       s.preScreenedOccurrencesLocked(owner, language, identity),
+		StudyItem:   identity,
+		InStudy:     s.progressIndexLocked(owner, identity) >= 0,
+		Occurrences: s.preScreenedOccurrencesLocked(owner, language, identity),
 	}
 }
 

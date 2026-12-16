@@ -59,6 +59,7 @@ func browseScaleViews(current, other, prefix string) []browseScaleView {
 		{"library NOUN", domain.VocabularyBrowseQuery{UPOS: []string{"NOUN"}, Page: 1}},
 		{"one Book", domain.VocabularyBrowseQuery{BookIDs: []string{other}, Page: 1}},
 		{"prefix", domain.VocabularyBrowseQuery{Prefix: prefix, Page: 1}},
+		{"current reading coming up", domain.VocabularyBrowseQuery{CurrentBookID: current, Upcoming: true, Page: 1}},
 	}
 }
 
@@ -179,7 +180,7 @@ func explainBrowseRescans(t *testing.T, ctx context.Context, store *PostgresStor
 	_, err = tx.Exec(ctx, `SET LOCAL enable_hashjoin=off; SET LOCAL enable_mergejoin=off`)
 	require.NoError(t, err)
 	var raw []byte
-	require.NoError(t, tx.QueryRow(ctx, `EXPLAIN (ANALYZE, FORMAT JSON) `+vocabularyBrowseSQL, vocabularyBrowseArgs(owner, language, view)...).Scan(&raw))
+	require.NoError(t, tx.QueryRow(ctx, `EXPLAIN (ANALYZE, FORMAT JSON) `+vocabularyBrowseSQL, vocabularyBrowseArgs(owner, language, view, BookUpcomingText{})...).Scan(&raw))
 	var explained []struct {
 		Plan browsePlanNode `json:"Plan"`
 	}

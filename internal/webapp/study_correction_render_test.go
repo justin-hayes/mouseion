@@ -7,7 +7,7 @@ import (
 )
 
 // Today no longer shows the correction notices: they live on its Study
-// details page (ADR 0194 §2).
+// details page (ADR 0195 §2).
 func TestStudyDetailsPageRendersTheCorrectionNotices(t *testing.T) {
 	t.Parallel()
 	view := studyDetailsView{

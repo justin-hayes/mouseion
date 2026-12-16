@@ -199,7 +199,7 @@ returning restores).
 
 ### Study order
 
-Study priority is retired (ADR 0194 §4-§5): the overview orders itself from
+Study priority is retired (ADR 0195 §4-§5): the overview orders itself from
 what the learner is doing. One rule orders the rows: non-Paused languages Study
 serves with cards left today first, then the rest of those languages without;
 within each, the most recently studied first (the latest recognition or
@@ -262,7 +262,7 @@ stream order (ADR 0156) from candidates whose current ready Study material is
 usable and fully in Read text. Held, discarded, withdrawn, re-introducing,
 context-replaced and in-study words are left out, as are active Pre-screened
 words; the Study frequency floor applies to words before tiers (ADR 0160),
-while Idioms join tier 5 one slot each only when the idiom switch is on and
+while Idioms join tier 3 one slot each only when the idiom switch is on and
 current candidate evidence exists. A legacy taken-batch progress row with
 `state=new, reps=0` is not reinterpreted as Study membership and stays eligible
 for ordinary selection under the same checks. An untouched such row may be
@@ -742,12 +742,12 @@ coverage.
   chosen span of the Current reading's Upcoming text, counted as Upcoming text
   counts them. When the Current reading is in another language, the language's
   most recently read Started Book takes its place. The learner has no
-  Encounter and no resolved Lookup of the word in any Book of the language. It
+  Encounter of the word in any Book of the language. It
   passes the Study frequency floor, is not in study, Discarded or held, and is a
   word, never an Idiom. A word already tried against this source and found to
   have no passing upcoming sentence does not qualify. A **Pre-screened word** is
   not a Primer word. Primer words rank by their count in the span, then by the
-  soonest first occurrence, then by tier 5's order. The picker's counts and the
+  soonest first occurrence, then by tier 3's order. The picker's counts and the
   session's selection use this one qualification rule.
 - **A Primer session.** Starting records one taken session with the chosen span
   and its cards, one per qualifying word in rank order, whether or not its Study
@@ -790,10 +790,10 @@ coverage.
   When the learner first meets it in Read text, in any Book of
   the language, it enters study as Already known with source `priming`, its
   first review spread with Most common's and sharing their 40-a-day limit, and
-  confirmed from that text. If the learner first meets it by looking it up, the
-  claim lapses and the word is introduced in the ordinary way. A Pre-screened
-  word the learner never meets claims nothing indefinitely. The Study evidence
-  page leaves pre-screened words out of both the primed and not-primed rows.
+  confirmed from that text. A Lookup does not lift the pre-screen: the word
+  still enters study only once met in Read text. A Pre-screened word the
+  learner never meets claims nothing indefinitely. The Study evidence page
+  leaves pre-screened words out of both the primed and not-primed rows.
 - **End and leaving.** A session started from the picker with cards finishes
   when it has no unchecked, ready or waiting card left and no actionable Discard
   Undo receipt is on screen: opening the session, including after the action
@@ -822,32 +822,27 @@ coverage.
 - Before any tier applies, a word must pass the **Study frequency floor**
   (ADR 0160): its language frequency, wordfreq's Zipf score for its canonical
   lemma plus every distinct surface form in the Corpus summed, is at least 3.0
-  (about once per million words). Upcoming counts, Lookups and library
-  frequency only order the words that pass; none admits a word below the floor.
+  (about once per million words). Upcoming counts and library frequency only
+  order the words that pass; none admits a word below the floor.
   Idioms and languages without frequency data (Latin and Ancient Greek) have no
   floor. A word below the floor is never prepared or offered, its prepared
   material is left unused, and a word already in study keeps its progress and
   reviews. The tables are generated from wordfreq 3.1.1 for German, Italian,
   French and Modern Greek, embedded in the server, and read from current
   evidence, so they follow the Corpus and Lemma corrections.
-- The stream has five tiers, and a word takes the first tier it qualifies for
-  (ADR 0156):
-  1. **Upcoming and looked up:** coming up in the Current reading and looked up
-     at least once.
-  2. **Upcoming in the Current reading:** coming up there at least
+- The stream has three tiers, and a word takes the first tier it qualifies for
+  (ADR 0194 §2):
+  1. **Upcoming in the Current reading:** coming up there at least
      `UpcomingMinCount` (2) times.
-  3. **Upcoming in another Started Book:** coming up in one other Started Book
+  2. **Upcoming in another Started Book:** coming up in one other Started Book
      at least `UpcomingMinCount` times.
-  4. **Looked up repeatedly:** looked up at least `LookupMinCount` (2) times in
-     any Book of the language.
-  5. **Everything else:** ordered by Personal analyzed-Book occurrences summed
-     over the Books in Reading, most frequent first, with a deterministic
-     tie-break.
-- Within tiers 1 and 2 a word ranks by its upcoming count in the Current
-  reading; within tier 3 by the largest upcoming count in any one other Started
-  Book, whose Book is its **tier Book** and, on a tie, the one read most
-  recently; within tier 4 by its Lookup count. Remaining ties use tier 5's
-  order.
+  3. **Frequency:** ordered by Personal analyzed-Book occurrences summed over
+     the Books in Reading, most frequent first, with a deterministic tie-break.
+     Words and Idioms share this tier.
+- Within tier 1 a word ranks by its upcoming count in the Current reading;
+  within tier 2 by the largest upcoming count in any one other Started Book,
+  whose Book is its **tier Book** and, on a tie, the one read most recently.
+  Remaining ties use tier 3's order.
 - **Upcoming text** is the part of a Started Book's current analysis after its
   Reading position, up to the next 15,000 word tokens in reading order. It
   counts the occurrences that count towards Personal analyzed-Book occurrences,
@@ -858,21 +853,18 @@ coverage.
   in its current analysis starts at its beginning, and a Reading fraction or
   page never starts it. On hold, Read and To Read Books have none, and neither
   has a Started Book without a current completed analysis or one in another
-  language. The horizon and both thresholds are named constants, not settings.
-- A Lookup counts once it resolves to an occurrence of the word. Unresolved
-  Lookups count nothing, and every Lookup counts whatever its date.
+  language. The horizon and threshold are named constants, not settings.
 - The Current reading orders only in its own study language. While it is in
-  another language, tiers 1 and 2 are empty there and that language's Started
-  Books fall in tier 3.
-- Idioms take no part in tiers 1 to 4: they stay in tier 5 with the Corpus
+  another language, tier 1 is empty there and that language's Started Books
+  fall in tier 2.
+- Idioms take no part in tiers 1 and 2: they stay in tier 3 with the Corpus
   frequency order, because Idiom counts are per Book, not per position.
 - The introduction card says why a reading-driven word was offered, before the
-  answer and in the card's header area: "Coming up N× in *Title*", "You looked
-  this up M×", or both. Frequency-ordered words show no reason,
-  and a review never shows one; the reason is worked out from current evidence
-  when the card is shown.
+  answer and in the card's header area: "Coming up N× in *Title*". Frequency-
+  ordered words show no reason, and a review never shows one; the reason is
+  worked out from current evidence when the card is shown.
 - The order is computed from current evidence, not a frozen snapshot. With no
-  Started Book, tiers 1 to 3 are empty; with no Device data the order is tier 5.
+  Started Book, tiers 1 and 2 are empty; with no Device data the order is tier 3.
   Ordering frequency comes only from the learner's own Books (ADR 0018); the
   floor's language frequency is the external wordfreq evidence above.
 - Apart from the floor, nothing else excludes a word: there is no Known or
@@ -884,8 +876,8 @@ coverage.
 
 ### Boosts
 
-Boosts are retired: new words are ordered only by the reading-driven tiers and
-Lookups (ADR 0156), and no surface offers or lists them. A word that was on a
+Boosts are retired: new words are ordered only by the reading-driven tiers
+(ADR 0156), and no surface offers or lists them. A word that was on a
 Boost keeps its Study progress and is ordered like any other.
 
 ### Production cards
@@ -996,8 +988,8 @@ when one is ready.
 - The sentence is chosen among those that pass the existing sentence-quality
   rules, in this order (ADR 0156): a sentence the learner has already met, one
   holding an Encounter of the word, the most recent Encounter first; then the
-  Book that earned the word its tier (the Current reading for tiers 1 and 2, the
-  tier Book for tier 3, and none for tiers 4 and 5); then the best in the Corpus.
+  Book that earned the word its tier (the Current reading for tier 1, the
+  tier Book for tier 2, and none for tier 3); then the best in the Corpus.
 - **No spoiler.** Study quotes only a Book's **Read text**: the sentences its
   counting, placed Read spans cover entirely, taken together across spans
   (ADR 0159). A counting span lasts at least the Encounter threshold, so a
@@ -1259,7 +1251,7 @@ happened.
 
 Each study language has a read-only page at `/{language}/study/evidence`,
 linked from the language's Study details page, Paused languages included
-(ADR 0156, ADR 0194 §2). It shows whether Study is reducing the learner's dictionary use. It
+(ADR 0156, ADR 0195 §2). It shows whether Study is reducing the learner's dictionary use. It
 is computed from current data every time it is read and stored nowhere, so it
 always agrees with the learner's Devices and analyses. It is not a Study report:
 that is a learner's Wrong-word or Unsuitable-context report (see

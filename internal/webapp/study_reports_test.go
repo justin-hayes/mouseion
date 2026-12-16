@@ -168,7 +168,7 @@ func TestStudyReportedCardNamesHowTheWordComesBack(t *testing.T) {
 }
 
 // A word with no suitable context is listed on its Study details page, apart
-// from the words corrected out of their sentence (ADR 0194 §2).
+// from the words corrected out of their sentence (ADR 0195 §2).
 func TestStudyDetailsPageNamesWordsWithNoSuitableContext(t *testing.T) {
 	t.Parallel()
 	page := renderStudyDetailsPage(t, studyDetailsView{Language: "de", LanguageLabel: "German", NoSuitableContext: []string{"Buch"}})

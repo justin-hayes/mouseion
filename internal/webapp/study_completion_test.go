@@ -69,7 +69,7 @@ func TestStudyCompletionURL(t *testing.T) {
 
 // A finished receipt-only Today page offers the link to the overview's
 // completion message only when the plan has nothing left and an Undo receipt
-// is shown on the ordinary page (ADR 0194 §1).
+// is shown on the ordinary page (ADR 0195 §1).
 func TestStudyFinishedReceiptOnly(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {

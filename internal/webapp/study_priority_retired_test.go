@@ -12,7 +12,7 @@ import (
 )
 
 // The retired Study priority form checks CSRF, records nothing and sends the
-// learner back to the overview (ADR 0194 §4-§5).
+// learner back to the overview (ADR 0195 §4-§5).
 func TestRetiredStudyPriorityRedirectsToTheOverview(t *testing.T) {
 	t.Parallel()
 	h, cookies, token, store := fixtureSessionWithStore(t, fixtures.NewStore(), nil)

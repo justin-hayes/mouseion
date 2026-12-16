@@ -213,6 +213,11 @@ func (s *Store) applyFixtureBookEvidence(books []domain.MyBook, buckets map[stri
 // the fixture models. Callers hold s.mu.
 func (s *Store) applyFixtureBookEvidenceLocked(book *domain.MyBook, buckets map[string]domain.ReadingBucket, current map[string]bool, lastReads map[string]*time.Time) {
 	s.applyEPUBAcquisitionFailure(book)
+	if book.Book.ID == BookID && s.browseScenario == VocabularyBrowseScenarioNoAnalysis && book.Acquired != nil {
+		// Keep Book detail's eligibility consistent with the scenario's withheld
+		// Browse page: the fixture Book has no completed analysis.
+		book.Acquired.Signals = notAnalyzedSignals
+	}
 	if book.Book.ID == BookID {
 		book.CoverageMatureTokens = 974
 		book.CoverageTotalTokens = 1000

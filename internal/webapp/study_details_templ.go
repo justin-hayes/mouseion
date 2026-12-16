@@ -14,7 +14,7 @@ import "github.com/justin-hayes/mouseion/internal/domain"
 // StudyDetailsPage holds one language's Study settings and links: its Study
 // status control, New words a day, the Checklist link with its figures,
 // Reported words, Discarded words and Study evidence, and what Study is
-// preparing and what has left it (ADR 0194 §2). Opening it prepares nothing
+// preparing and what has left it (ADR 0195 §2). Opening it prepares nothing
 // and records nothing.
 func StudyDetailsPage(user domain.User, csrf string, view studyDetailsView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {

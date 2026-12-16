@@ -54,7 +54,7 @@ func (h *Handler) dismissStudyReport(w http.ResponseWriter, r *http.Request) {
 
 // redirectAfterEndingStudyReport sends a successful report dismissal or repair
 // to Reported words, or to the Study overview with its completion message when
-// no open Wrong-word report is left in the language (ADR 0194 §1). A failed
+// no open Wrong-word report is left in the language (ADR 0195 §1). A failed
 // open-report read falls back to Reported words without a completion message.
 func (h *Handler) redirectAfterEndingStudyReport(w http.ResponseWriter, r *http.Request, owner, language string) {
 	target := studyLanguagePath(pageKindStudyReports, language)

@@ -150,7 +150,7 @@ func (s *studyHarness) remediate(reportID, decision, lemma string) string {
 // TestStudyReportRepairLeavesReportedWordsUntilTheLastIsRepaired holds that a
 // remediation confirmation returns to Reported words while another Wrong-word
 // report is still open, and reaches the overview with the completion message
-// only when no open report is left (ADR 0194 §1).
+// only when no open report is left (ADR 0195 §1).
 func TestStudyReportRepairLeavesReportedWordsUntilTheLastIsRepaired(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

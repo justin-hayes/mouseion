@@ -66,7 +66,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 
 // studyPreparationSection is what Study is preparing, shown on the language's
 // Study details page. It shows the section only when it has something to
-// count; an empty preparation section is omitted (ADR 0194 §2).
+// count; an empty preparation section is omitted (ADR 0195 §2).
 templ studyPreparationSection(counts, idiomCounts domain.StudyMaterialCounts, emptyMessage bool) {
 	if emptyMessage || counts.Ready > 0 || counts.Preparing > 0 || counts.Unpreparable > 0 {
 		<section class="study-preparation" aria-labelledby="study-preparation-heading">
@@ -87,7 +87,7 @@ templ studyPreparationSection(counts, idiomCounts domain.StudyMaterialCounts, em
 
 // studyCorrectionSections are the words a correction or report took out of
 // Today, each absent when its list is empty, shown on the Study details page
-// (ADR 0194 §2).
+// (ADR 0195 §2).
 templ studyCorrectionSections(language string, waitingForSentence, noSuitableContext, withdrawn []string) {
 	if len(waitingForSentence) > 0 {
 		<section class="study-waiting-sentence" aria-labelledby="study-waiting-sentence-heading">
@@ -126,7 +126,7 @@ templ studyCorrectionSections(language string, waitingForSentence, noSuitableCon
 
 // studyWaitingForReadSentenceSection is how many new words wait for a sentence
 // in Read text, shared copy with the Study evidence page and absent at zero
-// (ADR 0194 §2).
+// (ADR 0195 §2).
 templ studyWaitingForReadSentenceSection(count int) {
 	if count > 0 {
 		<p id="study-waiting-read" class="study-status">
@@ -169,7 +169,7 @@ templ studyNoNewWordsTodayControl(csrf string, view studyPageView) {
 
 // studyNewWordsPerDayForm is the language's New words a day setting on its
 // Study details page: a plain form that saves the intake and re-plans the rest
-// of today (ADR 0193 §3, §6, §9; ADR 0194 §2).
+// of today (ADR 0193 §3, §6, §9; ADR 0195 §2).
 templ studyNewWordsPerDayForm(csrf, language string, setting domain.StudyNewWordsPerDay) {
 	<section class="study-new-words-per-day" aria-labelledby="study-new-words-per-day-heading">
 		<h2 id="study-new-words-per-day-heading">New words a day</h2>
@@ -265,17 +265,10 @@ func studyCardKindClass(introduction bool) string {
 }
 
 // studyCardReasonView is why Study offered a card, in the words a card uses: a
-// Book about to need the word, or a Lookup count.
+// Book about to need the word.
 templ studyCardReasonView(reason *studyCardReason) {
 	<p id="study-reason" class="study-card__note" data-study-reason>
-		if reason.LookupCount > 0 && reason.Count == 0 {
-			You looked this up { fmt.Sprint(reason.LookupCount) }×
-		} else {
-			Coming up { fmt.Sprint(reason.Count) }× in <em lang={ reason.Language }>{ reason.BookTitle }</em>
-			if reason.LookupCount > 0 {
-				· you looked this up { fmt.Sprint(reason.LookupCount) }×
-			}
-		}
+		Coming up { fmt.Sprint(reason.Count) }× in <em lang={ reason.Language }>{ reason.BookTitle }</em>
 	</p>
 }
 

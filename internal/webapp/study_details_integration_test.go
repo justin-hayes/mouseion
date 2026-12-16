@@ -147,7 +147,7 @@ func TestStudyDetailsChangingSettingsReturnsWithMessage(t *testing.T) {
 
 // Opening Study details reads Checklist reservations from an existing plan:
 // words holding an active planned new-word entry are not counted as waiting to
-// check in the Most common source (ADR 0193 §10, ADR 0194 §2).
+// check in the Most common source (ADR 0193 §10, ADR 0195 §2).
 func TestStudyDetailsChecklistFiguresReserveAnExistingPlansNewWords(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
@@ -166,7 +166,7 @@ func TestStudyDetailsChecklistFiguresReserveAnExistingPlansNewWords(t *testing.T
 
 // Opening Study details with both Checklist sources seeded and no plan makes
 // and records nothing: no plan, report, discard, progress, material or job
-// changes, and the Last study language stays as it was (ADR 0194 §2).
+// changes, and the Last study language stays as it was (ADR 0195 §2).
 func TestStudyDetailsOpeningIsReadOnly(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
@@ -241,7 +241,7 @@ func TestStudyDetailsOpeningIsReadOnly(t *testing.T) {
 
 // The details page shows what Study is preparing: ready, being prepared and
 // skipped words, and leaves the preparation section out when none exists
-// (ADR 0194 §2).
+// (ADR 0195 §2).
 func TestStudyDetailsShowsPreparationCounts(t *testing.T) {
 	t.Parallel()
 	t.Run("seeded preparation states", func(t *testing.T) {
@@ -285,7 +285,7 @@ func TestStudyDetailsShowsPreparationCounts(t *testing.T) {
 
 // The details page shows the words waiting for a usable sentence after a
 // correction, the words with no suitable context left, and the words withdrawn
-// by a correction, each absent when its list is empty (ADR 0194 §2).
+// by a correction, each absent when its list is empty (ADR 0195 §2).
 func TestStudyDetailsShowsWordsThatLeftToday(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -315,7 +315,7 @@ func TestStudyDetailsShowsWordsThatLeftToday(t *testing.T) {
 }
 
 // The details page shows how many new words wait for a sentence in Read text,
-// in the Study evidence page's words, and leaves the line out at zero (ADR 0194
+// in the Study evidence page's words, and leaves the line out at zero (ADR 0195
 // §2).
 func TestStudyDetailsShowsWordsWaitingForAReadSentence(t *testing.T) {
 	t.Parallel()
@@ -343,7 +343,7 @@ func TestStudyDetailsShowsWordsWaitingForAReadSentence(t *testing.T) {
 }
 
 // The details page credits the imported sources, and a language with no source
-// policy has no Sources section (ADR 0194 §2).
+// policy has no Sources section (ADR 0195 §2).
 func TestStudyDetailsShowsSourceNotices(t *testing.T) {
 	t.Parallel()
 	t.Run("Ancient Greek", func(t *testing.T) {

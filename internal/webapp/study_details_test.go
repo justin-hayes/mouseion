@@ -75,7 +75,7 @@ func TestStudyDetailsPageOmitsTheChecklistLinkWhenNoSourceIsOffered(t *testing.T
 
 // The details page shows what Study is preparing and what has left it: the
 // preparation counts, the words waiting for a usable sentence or a read
-// sentence, the withdrawn words and the Sources notices (ADR 0194 §2).
+// sentence, the withdrawn words and the Sources notices (ADR 0195 §2).
 func TestStudyDetailsPageRendersPreparationLeaveAndSourceSections(t *testing.T) {
 	t.Parallel()
 	page := renderStudyDetailsPage(t, studyDetailsView{
@@ -119,7 +119,7 @@ func TestStudyDetailsPageNamesOneWordWaitingForAReadSentence(t *testing.T) {
 }
 
 // Each section of what Study is preparing and what has left it is absent when
-// it has nothing to show (ADR 0194 §2), and Today no longer carries them.
+// it has nothing to show (ADR 0195 §2), and Today no longer carries them.
 func TestStudyDetailsPageOmitsEmptyPreparationLeaveAndSourceSections(t *testing.T) {
 	t.Parallel()
 	page := renderStudyDetailsPage(t, studyDetailsView{

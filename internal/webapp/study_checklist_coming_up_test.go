@@ -734,7 +734,7 @@ func TestStudyChecklistComingUpSessionRendersWaitingCountInsteadOfCard(t *testin
 // TestStudyChecklistComingUpFinished locks the finished-session rule: only a
 // real session with cards and nothing left to serve or undo is complete; a
 // zero-card session, a served card, a waiting count and an actionable Undo
-// receipt are not (ADR 0194 §1).
+// receipt are not (ADR 0195 §1).
 func TestStudyChecklistComingUpFinished(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {

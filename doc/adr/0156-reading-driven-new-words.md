@@ -1,6 +1,6 @@
 # ADR 0156: Reading-driven new words
 
-Status: **Accepted; implemented (#3261); Boosts retired (#3280); decision 8 amended by ADR 0159; decision 4 amended by ADR 0160; decision 1 amended by ADR 0164; decisions 5 and 10 amended by ADR 0177** · Date: 2026-12-04 ·
+Status: **Accepted; implemented (#3261); Boosts retired (#3280); decision 8 amended by ADR 0159; decision 4 amended by ADR 0160; decision 1 amended by ADR 0164; decisions 5 and 10 amended by ADR 0177; §1 (Lookup-driven ordering), §4 (Lookup tiers), §5 (Lookup counts for ordering), and §9 (Lookup reasons) superseded by [ADR 0194](0194-lookups-are-evidence-only.md)** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
 
 Decided in [#3149](https://github.com/justin-hayes/mouseion/issues/3149),

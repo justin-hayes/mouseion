@@ -13,7 +13,7 @@ import (
 )
 
 // dropStudyLanguagePriorityMigration drops the retired Study priority column
-// (ADR 0194 §5, ticket #4121).
+// (ADR 0195 §5, ticket #4121).
 const dropStudyLanguagePriorityMigration uint = 161
 
 // TestDropStudyLanguagePriorityMigration holds the retirement of the column:

@@ -125,7 +125,7 @@ func (s *Store) productionEligibilityForPlanLocked(owner, language string, ident
 }
 
 // StudyLanguageLastStudied returns each study language's latest recognition or
-// Production review time; a language with no review is absent (ADR 0194 §4).
+// Production review time; a language with no review is absent (ADR 0195 §4).
 func (s *Store) StudyLanguageLastStudied(_ context.Context, owner string) (map[string]time.Time, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

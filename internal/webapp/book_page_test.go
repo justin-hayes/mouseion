@@ -384,14 +384,14 @@ func TestBookAnalysisTechnicalDetailsShowTheActiveJobInUTC(t *testing.T) {
 
 func TestBookWordsStateFilterIsARealFilter(t *testing.T) {
 	t.Parallel()
-	view, problem, status := parseBookWordsRequest(url.Values{"state": {"in-study"}, "q": {"ha"}}, "de", "book")
+	view, problem, status := parseBookWordsRequest(url.Values{"state": {"in-study"}, "q": {"ha"}}, "de", "book", bookWordsComingUpOffered)
 	assert.Equal(t, bookWordsReady, problem)
 	assert.Equal(t, http.StatusOK, status)
 	assert.Equal(t, domain.VocabularyStudyInStudy, view.Query.StudyState)
 	assert.True(t, view.Filtered())
 
 	for _, malformed := range []string{"known", " mature", "Mature"} {
-		_, problem, status = parseBookWordsRequest(url.Values{"state": {malformed}}, "de", "book")
+		_, problem, status = parseBookWordsRequest(url.Values{"state": {malformed}}, "de", "book", bookWordsComingUpOffered)
 		assert.Equal(t, bookWordsStateMalformed, problem, malformed)
 		assert.Equal(t, http.StatusBadRequest, status, malformed)
 	}

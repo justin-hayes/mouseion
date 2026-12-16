@@ -1,6 +1,6 @@
 # ADR 0177: Lookups count once per occurrence
 
-Status: **Accepted; implemented by [#3599](https://github.com/justin-hayes/mouseion/issues/3599) and [#3600](https://github.com/justin-hayes/mouseion/issues/3600) (spec [#3598](https://github.com/justin-hayes/mouseion/issues/3598))** · Date: 2026-12-09 · Author: Justin + OpenCode
+Status: **Accepted; implemented by [#3599](https://github.com/justin-hayes/mouseion/issues/3599) and [#3600](https://github.com/justin-hayes/mouseion/issues/3600) (spec [#3598](https://github.com/justin-hayes/mouseion/issues/3598)); superseded by [ADR 0194](0194-lookups-are-evidence-only.md) for ordering only; once-per-occurrence evidence counting stands** · Date: 2026-12-09 · Author: Justin + OpenCode
 
 Amends [ADR 0156](0156-reading-driven-new-words.md) decisions 5 (Lookups
 count by resolved identity) and 10 (the Study evidence page). It changes no

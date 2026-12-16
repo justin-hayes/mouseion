@@ -65,7 +65,7 @@ func primingFixtureStore(t *testing.T) *fixtures.Store {
 
 // Today no longer offers a Primer batch and redirects to the overview when
 // nothing is left; its Study details page carries one Checklist link instead
-// of the old duplicate Priming links (ADR 0190 §1, ADR 0191 §7, ADR 0194 §1).
+// of the old duplicate Priming links (ADR 0190 §1, ADR 0191 §7, ADR 0195 §1).
 func TestDoneTodayRedirectsAndOffersNoPrimerBatch(t *testing.T) {
 	t.Parallel()
 	store := primingFixtureStore(t)

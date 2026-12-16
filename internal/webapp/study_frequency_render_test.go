@@ -8,7 +8,7 @@ import (
 )
 
 // The Study details page names the words being prepared and the words skipped
-// for having no usable sentence (ADR 0160, ADR 0159, ADR 0194 §2).
+// for having no usable sentence (ADR 0160, ADR 0159, ADR 0195 §2).
 func TestStudyDetailsPageNamesPreparingAndSkippedWords(t *testing.T) {
 	t.Parallel()
 	page := renderStudyDetailsPage(t, studyDetailsView{

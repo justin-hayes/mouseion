@@ -27,7 +27,7 @@ type studyStatusWriteStore interface {
 }
 
 // studyLastStudiedStore is each study language's latest recognition or
-// Production review time; a language with none is absent (ADR 0194 §4).
+// Production review time; a language with none is absent (ADR 0195 §4).
 type studyLastStudiedStore interface {
 	StudyLanguageLastStudied(ctx context.Context, owner string) (map[string]time.Time, error)
 }
@@ -62,7 +62,7 @@ type studyStatusStore interface {
 }
 
 // setStudyStatus records the Study status the learner chose for a study
-// language on its Study details page (ADR 0145, ADR 0194 §2). It changes no
+// language on its Study details page (ADR 0145, ADR 0195 §2). It changes no
 // progress or material, and choosing Acquiring queues planning. A language
 // Study does not serve, or that is not one of the learner's study languages,
 // is refused: a status never adds a study language.

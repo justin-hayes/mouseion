@@ -107,9 +107,8 @@ type materialSettlementStore interface {
 // tierBookReader names the Book that earned an item's reading tier (spec
 // #3261).
 type tierBookReader interface {
-	// StudyTierBook is the Current reading for tiers 1 and 2, the tier-3 Book
-	// whose upcoming text placed the item, or "" when its tier has no Book
-	// preference.
+	// StudyTierBook is the Current reading for tier 1, the tier-2 Book whose
+	// upcoming text placed the item, or "" when its tier has no Book preference.
 	StudyTierBook(ctx context.Context, owner string, item domain.StudyItem) (string, error)
 }
 
@@ -752,7 +751,7 @@ func (w *MaterialWorker) recordPrimerSource(ctx context.Context, owner string, m
 func (w *MaterialWorker) primerPageChoices(ctx context.Context, owner string, material domain.StudyMaterial, source domain.StudyPrimerSource, retired []domain.StudyOccurrenceRef, reader *idiomReader, read readText, page int) ([]sentenceChoice, bool, bool, error) {
 	result, err := w.Store.ListVocabularyConcordance(ctx, owner, material.Language, domain.ConcordanceLookup{
 		Language: material.Language, Term: material.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
-		UPOS: material.UPOS, Priority: source.BookID, Page: page,
+		UPOS: material.UPOS, Priority: source.BookID, Page: page, OmitLookupCounts: true,
 	})
 	if err != nil {
 		return nil, false, false, err
@@ -794,7 +793,7 @@ func primerSoonest(choices []sentenceChoice, soonest, soonestOutside *sentenceCh
 // sentence the learner has met while reading, the latest Encounter first, then
 // the Book that earned its reading tier, and finally the whole Corpus's best
 // (ADR 0156, spec #3261). A book preference is only the Book's already-read
-// part; an item in a tier with no Book preference, such as tier 4 or 5, falls
+// part; an item in a tier with no Book preference, such as tier 3, falls
 // straight through to the Corpus. The concordance lists the preferred Book's
 // occurrences first and is read page by page until the choice is settled or the
 // evidence is exhausted. A met sentence can appear later, so the search reads on
@@ -851,7 +850,7 @@ func (w *MaterialWorker) scanConcordance(ctx context.Context, owner string, iden
 	for page := 1; ; page++ {
 		result, err := w.Store.ListVocabularyConcordance(ctx, owner, identity.Language, domain.ConcordanceLookup{
 			Language: identity.Language, Term: identity.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
-			UPOS: identity.UPOS, Priority: lookupPriority, Page: page, Encounters: met.encounters,
+			UPOS: identity.UPOS, Priority: lookupPriority, Page: page, Encounters: met.encounters, OmitLookupCounts: true,
 		})
 		if err != nil {
 			return 0, err
@@ -1130,7 +1129,7 @@ func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owne
 	for page := 1; page <= maxPages; page++ {
 		result, err := store.ListVocabularyConcordance(ctx, owner, word.Language, domain.ConcordanceLookup{
 			Language: word.Language, Term: word.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
-			UPOS: word.UPOS, Priority: domain.ConcordancePriorityNone, Page: page,
+			UPOS: word.UPOS, Priority: domain.ConcordancePriorityNone, Page: page, OmitLookupCounts: true,
 		})
 		if err != nil {
 			return nil, false, 0, err

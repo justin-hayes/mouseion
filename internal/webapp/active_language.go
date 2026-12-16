@@ -319,7 +319,7 @@ func (h *Handler) studyDueLoader(view *shellView, owner string) func(context.Con
 
 // studyDueReadOnlyLoader reads the grouped incomplete-entry counts without
 // making any language's missing plan. The Study details page prepares nothing
-// when opened (ADR 0194 §2).
+// when opened (ADR 0195 §2).
 func (h *Handler) studyDueReadOnlyLoader(owner string) func(context.Context, time.Time) (map[string]int, error) {
 	return h.studyDueCountLoader(owner, nil)
 }

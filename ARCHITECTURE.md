@@ -369,7 +369,7 @@ flowchart TD
   from current evidence each time.
 - **Study languages** each have a Study status; the Study overview orders itself
   from each language's status, cards left today and latest recognition or
-  Production review (ADR 0194 §4), and lists them at `/study`, each with its own
+  Production review (ADR 0195 §4), and lists them at `/study`, each with its own
   Today ([ADR 0145](doc/adr/0145-each-study-language-has-a-study-status-and-priority.md)).
 - **Candidates** are effective vocabulary identities
   ([`internal/domain`](internal/domain) owns the eligibility rule;

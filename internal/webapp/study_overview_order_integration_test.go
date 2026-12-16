@@ -111,7 +111,7 @@ func TestStudyOverviewFocusCardFallsBackToPausedWithCardsLeft(t *testing.T) {
 }
 
 // The old Study priority form is retired: it checks CSRF, records nothing and
-// redirects to the overview (ADR 0194 §4-§5).
+// redirects to the overview (ADR 0195 §4-§5).
 func TestRetiredStudyPriorityPostRedirectsAndRecordsNothing(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

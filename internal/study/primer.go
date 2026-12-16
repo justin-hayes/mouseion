@@ -14,14 +14,13 @@ import (
 )
 
 // plannerPrimerStore is the Primer-specific evidence planning reads: the
-// language's Primer span, the Lookup counts selection ranks by, the card
-// records that name the words already retired or taken today (ADR 0178 §4–5),
-// and the Pre-screened words that enter study once met in Read text (ADR 0190
-// §5). The stream, status and frequency reads come from plannerStreamStore; the
-// Encounter read comes from plannerMaterialReadStore.
+// language's Primer span, the card records that name the words already retired
+// or taken today (ADR 0178 §4–5), and the Pre-screened words that enter study
+// once met in Read text (ADR 0190 §5, ADR 0194 §4). The stream, status and
+// frequency reads come from plannerStreamStore; the Encounter read comes from
+// plannerMaterialReadStore.
 type plannerPrimerStore interface {
 	StudyPrimerSignals(ctx context.Context, owner, language string, span int) (domain.StudyPrimerSignals, error)
-	IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error)
 	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
 	ListStudyPreScreenedWords(ctx context.Context, owner, language string) ([]domain.StudyPreScreenedWord, error)
 	RecordStudyPreScreenedEntrances(ctx context.Context, owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error)
@@ -178,10 +177,6 @@ func (s *Service) enqueuePrimerSpan(ctx context.Context, owner, language string,
 	if err != nil {
 		return err
 	}
-	lookups, err := s.primerRead.IdentityLookupCounts(ctx, owner, language, identities)
-	if err != nil {
-		return err
-	}
 	tooRare, err := s.primerTooRare(ctx, owner, language, identities)
 	if err != nil {
 		return err
@@ -197,7 +192,6 @@ func (s *Service) enqueuePrimerSpan(ctx context.Context, owner, language string,
 		Signals:    signals,
 		Stream:     stream,
 		Encounters: encounters,
-		Lookups:    lookups,
 		TooRare:    tooRare,
 		Progress:   progress,
 		Held:       held,

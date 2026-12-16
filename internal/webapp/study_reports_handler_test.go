@@ -335,7 +335,7 @@ func dismissReportForm(t *testing.T, h http.Handler, cookies []*http.Cookie, tok
 // TestStudyReportDismissReturnsToReportedWordsWhileAnotherRemains holds that
 // dismissing a report lands on the overview only when it was the last open
 // Wrong-word report: another open report keeps Reported words, and a repeat
-// dismiss carries no completion message (ADR 0194 §1).
+// dismiss carries no completion message (ADR 0195 §1).
 func TestStudyReportDismissReturnsToReportedWordsWhileAnotherRemains(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore()

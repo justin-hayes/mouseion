@@ -290,7 +290,7 @@ func (h *Handler) studyChecklistMostCommon(w http.ResponseWriter, r *http.Reques
 // confirmStudyChecklistMostCommon records a confirmed Most-common Checklist
 // page with Screening's unchanged transaction, then sends the learner on to the
 // next page, or to the Study overview with its completion message when no word
-// remains waiting (ADR 0194 §1). A language that no longer offers the source
+// remains waiting (ADR 0195 §1). A language that no longer offers the source
 // records nothing and goes back to the landing page or Study.
 func (h *Handler) confirmStudyChecklistMostCommon(w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
