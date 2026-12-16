@@ -43,29 +43,20 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 			if view.Held > 0 {
 				<p id="study-held" class="study-status">{ studyHeldText(view.Held) }</p>
 			}
-			if view.TakeRefused {
-				<p id="study-take-refused" class="study-status" role="status">No batch was taken.</p>
-			}
 			if view.Discarded != nil {
 				@StudyDiscardedOffer(csrf, view)
 			}
 			if view.ProductionChoiceUndo != nil {
 				@StudyProductionChoiceUndo(csrf, view)
 			}
-			@StudyStatusLine(view)
-			if view.Offer > 0 {
-				@StudyBatchOffer(csrf, view)
-			}
-			if view.Offer == 0 && view.Status == domain.StudyStatusAcquiring {
+			@studyNoNewWordsTodayControl(csrf, view)
+			if view.Status == domain.StudyStatusAcquiring {
 				<section class="study-today" aria-labelledby="study-today-heading">
 					<h2 id="study-today-heading">Today</h2>
 					<p id="study-idle">Nothing to study right now.</p>
 				</section>
 			}
-			if studyKeepGoingLink(view) {
-				<p id="study-keep-going"><a class="button button--outline" href={ templ.SafeURL(studyKeepGoingPath(view.Language)) }>Keep going</a></p>
-			}
-			@studyTodayDetails(view)
+			@studyTodayDetails(csrf, view)
 		}
 		@studyShortcutsScript()
 	}
@@ -75,7 +66,8 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 // being prepared, Reported words, the words a correction or report took out of
 // Today, and the source notices. The Study session keeps them at its foot,
 // under the card.
-templ studyTodayDetails(view studyPageView) {
+templ studyTodayDetails(csrf string, view studyPageView) {
+	@StudyStatusLine(view)
 	<section class="study-preparation" aria-labelledby="study-preparation-heading">
 		<h2 id="study-preparation-heading">{ studyPreparationHeading(view.IdiomCounts) }</h2>
 		<p id="study-ready">{ studyReadyText(view.Counts.Ready-view.IdiomCounts.Ready, view.IdiomCounts.Ready) }</p>
@@ -130,7 +122,51 @@ templ studyTodayDetails(view studyPageView) {
 			</ul>
 		</section>
 	}
+	@studyNewWordsPerDayForm(csrf, view)
 	@studySourceNotices(view.SourceNotices)
+}
+
+// studyNoNewWordsTodayControl sets or undoes No new words today on today's
+// plan from a plain form, with tomorrow's forecast line beside it (ADR 0193
+// §6, §9). Both forms work without JavaScript.
+templ studyNoNewWordsTodayControl(csrf string, view studyPageView) {
+	<div class="study-no-new-words">
+		<p id="study-forecast" class="study-no-new-words__forecast">{ studyForecastText(view.Forecast) }</p>
+		if view.NoNewWordsToday {
+			<form class="study-no-new-words__form" method="post" action="/study/no-new-words-today/undo">
+				<input type="hidden" name="language" value={ view.Language }/>
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				<button class="button button--outline" type="submit">Undo No new words today</button>
+			</form>
+		} else {
+			<form class="study-no-new-words__form" method="post" action="/study/no-new-words-today">
+				<input type="hidden" name="language" value={ view.Language }/>
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				<button class="button button--outline" type="submit">No new words today</button>
+			</form>
+		}
+	</div>
+}
+
+// studyNewWordsPerDayForm is the language's New words a day setting: a plain
+// form that saves the intake and re-plans the rest of today (ADR 0193 §3, §6,
+// §9).
+templ studyNewWordsPerDayForm(csrf string, view studyPageView) {
+	<section class="study-new-words-per-day" aria-labelledby="study-new-words-per-day-heading">
+		<h2 id="study-new-words-per-day-heading">New words a day</h2>
+		<p>Changes the next plan and the new words you have not seen yet today.</p>
+		<form method="post" action="/study/new-words-per-day">
+			<input type="hidden" name="language" value={ view.Language }/>
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<label for="study-new-words-per-day">New words a day</label>
+			<select id="study-new-words-per-day" name="new_words_per_day">
+				for _, option := range domain.StudyNewWordsPerDayOptions() {
+					<option value={ fmt.Sprint(option) } selected?={ option == view.NewWordsPerDay }>{ fmt.Sprint(option) }</option>
+				}
+			</select>
+			<button class="button button--outline" type="submit">Save</button>
+		</form>
+	</section>
 }
 
 // studySourceNotices are the imported-source notices at the foot of Today,
@@ -209,20 +245,11 @@ func studyCardKindClass(introduction bool) string {
 	return "study-card__kind study-card__kind--review"
 }
 
-// studyCardReasonView is why Study offered a card, in the words a card uses: the
-// Distinct form Keep going would show, a Book about to need the word or form, a
-// Lookup count, or the days until it is due.
+// studyCardReasonView is why Study offered a card, in the words a card uses: a
+// Book about to need the word, or a Lookup count.
 templ studyCardReasonView(reason *studyCardReason) {
 	<p id="study-reason" class="study-card__note" data-study-reason>
-		if reason.Form != "" {
-			if reason.Count > 0 {
-				Coming up: "{ reason.Form }" { fmt.Sprint(reason.Count) }× in <em lang={ reason.Language }>{ reason.BookTitle }</em>
-			} else {
-				New form: "{ reason.Form }"
-			}
-		} else if reason.DueInDays > 0 {
-			Due in { countNoun(reason.DueInDays, "day", "days") }
-		} else if reason.LookupCount > 0 && reason.Count == 0 {
+		if reason.LookupCount > 0 && reason.Count == 0 {
 			You looked this up { fmt.Sprint(reason.LookupCount) }×
 		} else {
 			Coming up { fmt.Sprint(reason.Count) }× in <em lang={ reason.Language }>{ reason.BookTitle }</em>
@@ -235,18 +262,13 @@ templ studyCardReasonView(reason *studyCardReason) {
 
 // studyRevealForm is a card's Show answer form: the marker the script hooks,
 // the answer page's address, and the workflow's own hidden fields as children.
-// Without the script it loads the answer page. The address is the page on
-// screen, so Show answer keeps a Keep going card in Keep going, and it carries
-// the card's identity so the answer page reveals that card. focusTarget, when
-// set, is the id of the revealed answer the address names as its fragment, so
-// without the script the browser's focus navigation starts at the answer.
+// Without the script it loads the answer page. focusTarget, when set, is the id
+// of the revealed answer the address names as its fragment, so without the
+// script the browser's focus navigation starts at the answer.
 templ studyRevealForm(view studyPageView, focusTarget string) {
 	<div class="study-session__actions study-session__actions--reveal">
 		<form method="get" action={ templ.SafeURL(studyRevealAction(view, focusTarget)) } data-study-reveal-form>
 			<input type="hidden" name="answer" value="1"/>
-			if view.KeepGoing && view.Card != nil {
-				<input type="hidden" name={ studyKeepGoingCardParam } value={ view.Card.ProgressID }/>
-			}
 			if view.ProductionChoiceUndo != nil {
 				<input type="hidden" name={ studyProductionChoiceUndoParam } value={ view.ProductionChoiceUndo.Token }/>
 			}
@@ -263,8 +285,6 @@ func studyRevealAction(view studyPageView, focusTarget string) string {
 	action := studyLanguagePath(pageKindStudy, view.Language)
 	if view.PrimerSessionID != "" {
 		action = studyChecklistComingUpSessionPath(view.Language, view.PrimerSessionID)
-	} else if view.KeepGoing {
-		action = studyLanguagePath(pageKindStudyKeepGoing, view.Language)
 	}
 	if focusTarget != "" {
 		action += "#" + focusTarget
@@ -502,6 +522,7 @@ templ studyReportForm(csrf string, view studyPageView) {
 			if view.Card.ContextID != "" {
 				<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
 			}
+			@studyPlanFields(view)
 			@studyVisitFields(view)
 			<fieldset class="study-report__kinds">
 				<legend>What's wrong?</legend>
@@ -543,11 +564,13 @@ templ studyGradeForm(csrf string, view studyPageView, grade, key, label, hint, v
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
+		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
 		<input type="hidden" name="grade" value={ grade }/>
 		<input type="hidden" name="context_kind" value={ view.Card.ContextKind }/>
 		if view.Card.ContextID != "" {
 			<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
 		}
+		@studyPlanFields(view)
 		@studyVisitFields(view)
 		@studyGradeButton(key, label, hint, variant)
 	</form>
@@ -561,44 +584,15 @@ templ studyAlreadyKnownForm(csrf string, view studyPageView) {
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
+		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
+		@studyPlanFields(view)
 		@studyVisitFields(view)
 		@studyGradeButton("3", "Already known", "Mark as Mature", "known")
 	</form>
 }
 
-templ StudyBatchOffer(csrf string, view studyPageView) {
-	<section class="study-batch" aria-labelledby="study-batch-heading">
-		<h2 id="study-batch-heading">New-word batch</h2>
-		<p id="study-offer">{ studyOfferText(view.Offer-view.OfferIdioms, view.OfferIdioms) }</p>
-		if view.ShortBatch {
-			<p id="study-short-batch">This batch is short: more are still being prepared.</p>
-		}
-		<div class="study-batch__actions">
-			<form method="post" action="/study/batches/take">
-				<input type="hidden" name="csrf_token" value={ csrf }/>
-				<input type="hidden" name="language" value={ view.Language }/>
-				@studyVisitFields(view)
-				<button class="button" type="submit">Learn these words</button>
-			</form>
-			if !view.OfferDeclined {
-				<form method="post" action="/study/batches/decline">
-					<input type="hidden" name="csrf_token" value={ csrf }/>
-					<input type="hidden" name="language" value={ view.Language }/>
-					<input type="hidden" name="offer" value={ fmt.Sprint(view.OfferNumber) }/>
-					@studyVisitFields(view)
-					<button class="button button--outline" type="submit">Not today</button>
-				</form>
-			}
-		</div>
-	</section>
-}
-
 func studyPageDescription(view studyPageView) string {
 	return "Review vocabulary from your reading."
-}
-
-func studyOfferText(words, idioms int) string {
-	return studyKindsText(words, idioms, "new ", "", "is ready to learn.", "are ready to learn.")
 }
 
 func studyRemainingText(count int) string {
@@ -820,23 +814,27 @@ templ StudyRemediationMatchPreview(match studyRemediationMatchPreview) {
 	</section>
 }
 
-// StudyStatusLine says why Today offers no New-word batch when the language is
+// StudyStatusLine says why Today's plan holds no new words when the language is
 // Maintaining or Paused, with a link to the overview to change it.
 templ StudyStatusLine(view studyPageView) {
 	if view.Status != domain.StudyStatusAcquiring {
 		<p id="study-status-line" class="study-status" role="status">
-			This language is { view.Status.Label() }, so Today offers no new words. <a href="/study">Change its status on the Study overview</a>.
+			This language is { view.Status.Label() }, so Today's plan holds no new words. <a href="/study">Change its status on the Study overview</a>.
 		</p>
 	}
 }
 
-// studyVisitFields keeps the request's Keep going marker through a Study form,
-// so the form's redirect returns to Keep going, and a Primer session's ID so a
+// studyPlanFields carries the daily plan entry's kind on every answer form of a
+// card served from the plan (ADR 0193 §5; ticket #4105).
+templ studyPlanFields(view studyPageView) {
+	if view.Card != nil && view.Card.PlanKind != "" {
+		<input type="hidden" name="plan_kind" value={ view.Card.PlanKind }/>
+	}
+}
+
+// studyVisitFields keeps a Primer session's ID through a Study form, so a
 // session-scoped form returns to that session. Every Study form includes it.
 templ studyVisitFields(view studyPageView) {
-	if view.KeepGoing {
-		<input type="hidden" name={ studyKeepGoingParam } value={ studyKeepGoingOn }/>
-	}
 	if view.PrimerSessionID != "" {
 		<input type="hidden" name={ studyPrimerSessionParam } value={ view.PrimerSessionID }/>
 	}

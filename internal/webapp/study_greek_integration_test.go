@@ -5,7 +5,6 @@ package webapp
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -159,11 +158,9 @@ func TestGreekStudyIntroducesAWordWithItsCitedMeaning(t *testing.T) {
 	require.Len(t, requests[0].CandidateSenses, 2)
 	assert.Equal(t, enrichment.EntryEvidenceID("lsj-logos", "lsj-logos.0"), requests[0].CandidateSenses[0].EvidenceID)
 
-	// Today offers the word; taking it introduces it with its citations.
+	// Today's plan serves the word and introduces it with its citations.
 	page := getAs(t, g.h, "/grc/study", g.cookies).Body.String()
-	assert.Contains(t, page, "Learn these words")
-	response := g.post("/study/batches/take", url.Values{"language": {"grc"}})
-	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Contains(t, page, "Show answer", "the planned new word is served as Today's card")
 	progress := g.greekProgress()
 	require.Len(t, progress, 1)
 	assert.Equal(t, "word (gloss)", progress[0].LearnedMeaning)

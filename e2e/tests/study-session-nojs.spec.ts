@@ -4,13 +4,18 @@ import { expect, signIn, test } from '../support/test';
 // revealed and graded, and no shortcut hint or script-only control is shown.
 test.use({ javaScriptEnabled: false });
 
-test('the Study session reveals and grades a card without JavaScript', async ({ page }) => {
+test('the Study session reveals and grades a blended review, new word and Production card without JavaScript', async ({ page }) => {
   await signIn(page);
   await page.goto('/de/study');
-  await page.getByRole('button', { name: 'Learn these words' }).click();
+  await expect(page.getByRole('progressbar', { name: 'Batch progress' })).toHaveCount(0);
+  await expect(page.locator('#study-forecast')).toHaveText(/^About \d+ reviews? tomorrow$/);
+  await page.getByRole('button', { name: 'No new words today' }).click();
+  await expect(page.getByRole('button', { name: 'Undo No new words today' })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo No new words today' }).click();
+  await expect(page.getByRole('button', { name: 'No new words today' })).toBeVisible();
 
-  const progress = page.getByRole('progressbar', { name: 'Batch progress' });
-  await expect(progress).toHaveAttribute('aria-valuenow', '0');
+  // The blended session starts with the recognition review.
+  await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();
   const show = page.getByRole('button', { name: 'Show answer' });
   await expect(show.locator('.study-key')).toBeHidden();
   await expect(show).not.toHaveAttribute('aria-keyshortcuts', /.*/);
@@ -24,6 +29,17 @@ test('the Study session reveals and grades a card without JavaScript', async ({ 
   await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
 
   await gotIt.click();
-  await expect(progress).toHaveAttribute('aria-valuenow', '1');
+  await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
   await expect(page.locator('#study-gloss')).toBeHidden();
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await expect(page.locator('#study-gloss')).toBeVisible();
+  await page.getByRole('button', { name: /^Got it/ }).click();
+
+  // The Production card follows in the same session, and its Show answer
+  // renders its answer in place.
+  await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
+  await expect(page.locator('#study-production-sentence')).toContainText('Wald');
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await expect(page.locator('#study-production-answer')).toBeVisible();
+  await expect(page.locator('#study-production-gloss')).toHaveText('forest');
 });

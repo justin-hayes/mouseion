@@ -134,9 +134,8 @@ type Store struct {
 	// studyMaterial is every Study material record, current and superseded,
 	// keyed by owner and record ID order of creation.
 	studyMaterial []domain.StudyMaterial
-	// studyProgress is every word in study, studyReviewLog the append-only log
-	// of its graded reviews and studyLedger the batches answered per owner,
-	// language and Study day.
+	// studyProgress is every word in study and studyReviewLog the append-only
+	// log of its graded reviews.
 	studyProgress []domain.StudyProgress
 	// studyCandidates are extra Study candidates a browser fixture seeds
 	// without an analyzed Book behind them.
@@ -144,7 +143,11 @@ type Store struct {
 	studyReviewLog  []domain.StudyReviewLog
 	// studyAlreadyKnown is the Already-known events, never grades.
 	studyAlreadyKnown []domain.StudyAlreadyKnownEvent
-	studyLedger       map[string]domain.StudyBatchLedger
+	// studyDayPlans is every learner's daily plans, as history. planSeq and
+	// planItemSeq number their IDs, which are never reused.
+	studyDayPlans []domain.StudyDayPlan
+	planSeq       int
+	planItemSeq   int
 	// studyPrimerSessions is the Primer sessions started (ADR 0190 §10), and
 	// studyPrimerCards their cards. studyPrimerSignals is the seeded Primer span
 	// per owner and language, empty without one.
@@ -173,6 +176,9 @@ type Store struct {
 	studyStatuses map[string]map[string]domain.StudyStatus
 	// studyPriorities is the Study priority position per owner and language.
 	studyPriorities map[string]map[string]int
+	// studyNewWordsPerDay is the New words a day setting per owner and language;
+	// a language absent here reads as the default 10.
+	studyNewWordsPerDay map[string]map[string]domain.StudyNewWordsPerDay
 	// studyProduction is every word's Production memory, and studyProductionLog
 	// its append-only graded reviews.
 	studyProduction    []domain.ProductionProgress

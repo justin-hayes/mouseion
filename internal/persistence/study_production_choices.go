@@ -17,7 +17,7 @@ import (
 // study language, keyed by the word's vocabulary identity. The language is
 // normalized, and an identity with no choice is absent.
 func (s *PostgresStore) ListStudyProductionChoices(ctx context.Context, owner, language string) (map[domain.StudyItem]domain.StudyProductionChoice, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyProductionChoices(ctx, sqlcgen.ListStudyProductionChoicesParams{
+	rows, err := s.queries().ListStudyProductionChoices(ctx, sqlcgen.ListStudyProductionChoicesParams{
 		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
 	})
 	if err != nil {
@@ -120,6 +120,10 @@ func setStudyProductionChoiceTx(ctx context.Context, q *sqlcgen.Queries, owner s
 	}
 	change.Current = studyProductionChoiceFromRow(stored)
 	change.Changed = true
+	studyDay := domain.StudyDay(chosenAt)
+	if choice == domain.StudyProductionExclude {
+		return removeIneligibleStudyDayPlanProductionItemsTx(ctx, q, owner, progress.Language, studyDay, progress.StudyItem, chosenAt)
+	}
 	return nil
 }
 
@@ -165,9 +169,12 @@ func (s *PostgresStore) StudyProductionChoiceUndoable(ctx context.Context, owner
 // absence of a later same-language Study action or Production review. A
 // previous choice restores that choice and its chosen_at on the same row,
 // keeping created_at and advancing updated_at; no previous choice deletes the
-// row. A missing or foreign row is ErrNotFound; a stale or superseded receipt
-// is ErrStudyStale.
-func (s *PostgresStore) UndoStudyProductionChoice(ctx context.Context, owner, language string, receipt domain.StudyProductionChoiceReceipt) error {
+// row. On the same Study day as the exclude, in the same transaction, it also
+// clears the word's ineligible Production tombstones in that day's plan when
+// the restored choice makes it practise production and it still has a usable
+// sentence. A missing or foreign row is ErrNotFound; a stale or superseded
+// receipt is ErrStudyStale.
+func (s *PostgresStore) UndoStudyProductionChoice(ctx context.Context, owner, language string, receipt domain.StudyProductionChoiceReceipt, now time.Time) error {
 	if !validUUID(receipt.ID) {
 		return ErrNotFound
 	}
@@ -181,7 +188,14 @@ func (s *PostgresStore) UndoStudyProductionChoice(ctx context.Context, owner, la
 		if err := checkStudyProductionChoiceUndoFollowed(ctx, q, owner, language, current); err != nil {
 			return err
 		}
-		return applyStudyProductionChoiceUndo(ctx, q, owner, language, receipt)
+		if err := applyStudyProductionChoiceUndo(ctx, q, owner, language, receipt); err != nil {
+			return err
+		}
+		if !domain.SameStudyDay(current.ChosenAt, now) {
+			return nil
+		}
+		txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
+		return txStore.restoreEligibleIneligibleProductionPlanItemsTx(ctx, q, owner, language, current.StudyItem, now)
 	})
 }
 

@@ -136,8 +136,8 @@ func TestStudyProductionChoiceRefusesAnIdiom(t *testing.T) {
 	assert.Empty(t, choices)
 }
 
-// A successful Practise producing stores include and returns to the card it came
-// from, revealed: Today with answer=1, or Keep going with its marker and card.
+// A successful Practise producing stores include and returns to the revealed
+// card on Today.
 func TestStudyProductionChoiceStoresIncludeAndReturnsToTheCard(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
@@ -150,12 +150,6 @@ func TestStudyProductionChoiceStoresIncludeAndReturnsToTheCard(t *testing.T) {
 	choices, err := store.ListStudyProductionChoices(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, map[domain.StudyItem]domain.StudyProductionChoice{card.StudyItem: domain.StudyProductionInclude}, choices)
-
-	keepGoing := productionChoiceForm(card.ID, csrf)
-	keepGoing.Set("keep-going", "1")
-	response = readingTestRequest(t, h, "/study/production/choices", keepGoing, cookies)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/keep-going?answer=1&card="+card.ID+"&keep-going=1", response.Header().Get("Location"))
 }
 
 // A Production choice is refused when its card is not due or no longer offers
@@ -198,7 +192,6 @@ func TestStudyProductionChoiceRefusesACardNoLongerOffered(t *testing.T) {
 		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
 		card := onlyDueStudyWord(t, store)
 		form := productionChoiceFormFor(card.ID, csrf, "exclude", "production")
-		form.Set("keep-going", "1")
 		response := readingTestRequest(t, h, "/study/production/choices", form, cookies)
 		assert.Equal(t, http.StatusSeeOther, response.Code)
 		assert.Empty(t, choicesIn(t, store))

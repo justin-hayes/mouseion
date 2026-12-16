@@ -14,34 +14,11 @@ import (
 )
 
 // studyOverviewStore is the aggregate the Study overview handler group reads
-// beyond its status plan (ADR 0131, ADR 0145): each language's Discarded items,
-// the day's batch ledger and the learner's progress, and the ready items a
-// future batch could still offer. Helpers take only the seam they call, and the
-// Study store embeds the aggregate, so wiring still passes one value (ADR
-// 0088).
+// beyond its status plan (ADR 0131, ADR 0145): each language's Discarded items.
+// Helpers take only the seam they call, and the Study store embeds the
+// aggregate, so wiring still passes one value (ADR 0088).
 type studyOverviewStore interface {
-	studyOverviewDiscardsStore
-	studyOverviewBatchesStore
-	studyOverviewWaitingStore
-}
-
-// studyOverviewDiscardsStore is the overview's Discarded count read.
-type studyOverviewDiscardsStore interface {
 	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
-}
-
-// studyOverviewBatchesStore is the overview's New-word figure reads: the day's
-// batch ledger and the learner's progress.
-type studyOverviewBatchesStore interface {
-	StudyBatchLedger(ctx context.Context, owner, language, studyDay string) (domain.StudyBatchLedger, error)
-	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
-}
-
-// studyOverviewWaitingStore is the overview's waiting count: by kind, the
-// language's ready new items a future batch could still offer, in one aggregate
-// read.
-type studyOverviewWaitingStore interface {
-	CountOfferableStudyMaterial(ctx context.Context, owner, language string, idioms bool) (domain.StudyWaitingCounts, error)
 }
 
 // studyOverviewHeroView is the compact-width focus card at the top of the Study
@@ -50,11 +27,10 @@ type studyOverviewWaitingStore interface {
 // width and study.css shows it only at compact widths.
 type studyOverviewHeroView struct {
 	Language, Label string
-	// Due is the reviews still due today; zero means they are done.
+	// Due is the incomplete entries of today's plan; zero means they are done.
 	Due int
-	// BatchesLeft is the New-word batches still on offer. Only an Acquiring
-	// language's are shown; another status never has work left on new words.
-	BatchesLeft int
+	// NewWordsLeft is the active incomplete new words left in today's plan.
+	NewWordsLeft int
 	// Reading is the title of the language's Current reading, empty when the
 	// learner's one Current reading is in another language or there is none.
 	Reading string
@@ -67,19 +43,14 @@ type studyOverviewRow struct {
 	// Available is whether Study serves the language. An unserved language has
 	// no count and does not link to Today.
 	Available bool
-	// Due is the reviews still due today; zero is Done.
+	// Due is the incomplete entries of today's plan; zero is Done.
 	Due int
 	// DueUnavailable is true when the due count could not be read: the row
 	// keeps its link and says so instead of a count.
 	DueUnavailable bool
-	// BatchesLeft is the New-word batches the cap and the backlog brake still
-	// allow in the language today, less those taken or declined; zero is "None
-	// today".
-	BatchesLeft int
-	// Waiting is the prepared new items beyond today's batches, an Acquiring
-	// language's only; it is zero when none wait, for any other status, and when
-	// the count could not be read (the card then drops the line).
-	Waiting domain.StudyWaitingCounts
+	// NewWordsLeft is how many active incomplete new-word entries today's plan
+	// holds, in any Study status (ADR 0193 §5, §9).
+	NewWordsLeft int
 	// Status is the language's Study status (ADR 0145); Acquiring when none was
 	// chosen. A language Study does not serve has none and no control.
 	Status domain.StudyStatus
@@ -104,15 +75,21 @@ type studyOverviewRow struct {
 	Checklist *studyChecklistEntry
 }
 
-// studyOverview serves /study: every study language with the reviews still due
-// today, in the learner's Study priority order, languages Study does not serve last. It is a
-// pure read: it prepares nothing, reconciles nothing, records no batch offer
-// and leaves the Last study language alone (ADR 0131).
+// studyOverview serves /study: every study language with its incomplete plan
+// entries, in the learner's Study priority order, languages Study does not
+// serve last. It makes missing plans and is otherwise a pure read: it prepares
+// nothing, reconciles nothing, records no batch offer and leaves the Last study
+// language alone (ADR 0131, ADR 0193 §2).
 func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	shell := shellViewFromContext(r.Context())
 	options := shell.Options
 	now := h.now()
+	plans, err := h.ensureOverviewPlans(r, shell, owner, options, now)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	plan, err := h.studyPlanFor(r, h.services.Store.Study, owner, now)
 	if err != nil {
 		fail(w, err)
@@ -134,15 +111,8 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		if row.Available {
 			row.Due, row.DueUnavailable = plan.Due[option.Language], plan.DueErr != nil
 			row.Status = entry.Status
+			row.NewWordsLeft = plans[option.Language].RemainingNewWords()
 			h.studyChecklistLinkForOverview(r.Context(), owner, option.Language, &row)
-			var batchesErr error
-			if row.BatchesLeft, batchesErr = h.studyOverviewBatchesLeft(r, h.services.Store.Study, owner, option.Language, row.Status, now); batchesErr != nil {
-				fail(w, batchesErr)
-				return
-			}
-			if row.Status == domain.StudyStatusAcquiring {
-				row.Waiting = h.studyOverviewWaiting(r.Context(), h.services.Store.Study, owner, option.Language, row.BatchesLeft)
-			}
 		}
 		// Every language card links to its Discarded items, including one Study
 		// does not serve: a discard can outlive the language's Study availability,
@@ -159,18 +129,35 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
 }
 
+// ensureOverviewPlans makes today's plan for every served language the
+// overview lists, including a collapsed Paused row; it changes neither the
+// Last study language nor preparation (ADR 0193 §2).
+func (h *Handler) ensureOverviewPlans(r *http.Request, shell *shellView, owner string, options []activeStudyLanguageOption, now time.Time) (map[string]domain.StudyDayPlan, error) {
+	plans := make(map[string]domain.StudyDayPlan, len(options))
+	for _, option := range options {
+		if !shell.studyAvailable(option.Language) {
+			continue
+		}
+		plan, err := h.ensureStudyDayPlan(r.Context(), owner, option.Language, now)
+		if err != nil {
+			return nil, err
+		}
+		plans[option.Language] = plan
+	}
+	return plans, nil
+}
+
 // studyOverviewHero picks the focus card's language and figures: the first
 // language with work left in Study priority order. That leaves out Paused
-// languages and languages Study does not serve, since only an Acquiring or
-// Maintaining language's work is in the plan. Nil means no language has work
+// languages and languages Study does not serve. Nil means no language has work
 // left.
 func studyOverviewHero(rows []studyOverviewRow, plan studyPlan) *studyOverviewHeroView {
-	// The rows already hold every language's batches left, so the summary reads
-	// no more.
+	// The rows already hold every language's new words left, so the summary
+	// reads no more.
 	summary, ok, err := plan.nextSummary(func(language string) (int, error) {
 		for _, row := range rows {
 			if row.Language == language {
-				return row.BatchesLeft, nil
+				return row.NewWordsLeft, nil
 			}
 		}
 		return 0, errStudyRowMissing
@@ -180,7 +167,7 @@ func studyOverviewHero(rows []studyOverviewRow, plan studyPlan) *studyOverviewHe
 	}
 	return &studyOverviewHeroView{
 		Language: summary.Language, Label: summary.Label,
-		Due: summary.Due, BatchesLeft: summary.BatchesLeft,
+		Due: summary.Due, NewWordsLeft: summary.NewWordsLeft,
 	}
 }
 
@@ -210,48 +197,35 @@ func (h *Handler) studyOverviewHeroReading(ctx context.Context, owner string, he
 	hero.Reading = book.Book.Title
 }
 
-// studyOverviewHeroCount is the hero figure's number: its reviews due, or the
-// New-word batches left.
+// studyOverviewHeroCount is the hero figure's number: its incomplete cards, or
+// the new words left in today's plan when no cards remain.
 func studyOverviewHeroCount(hero *studyOverviewHeroView) string {
 	if hero.Due > 0 {
 		return strconv.Itoa(hero.Due)
 	}
-	return strconv.Itoa(hero.BatchesLeft)
+	return strconv.Itoa(hero.NewWordsLeft)
 }
 
-// studyOverviewHeroFigure names the hero's count. It is empty when the
-// language's only work is a batch taken earlier and not yet introduced: no
-// reviews are due and no batch is left to offer, so the card continues that
-// batch instead of naming a figure.
+// studyOverviewHeroFigure names the hero's count.
 func studyOverviewHeroFigure(hero *studyOverviewHeroView) string {
 	if hero.Due > 0 {
 		if hero.Due == 1 {
-			return "review due"
+			return "card left"
 		}
-		return "reviews due"
+		return "cards left"
 	}
-	switch hero.BatchesLeft {
+	switch hero.NewWordsLeft {
 	case 0:
 		return ""
 	case 1:
-		return "new-word batch left"
+		return "new word left in today's plan"
 	default:
-		return "new-word batches left"
+		return "new words left in today's plan"
 	}
 }
 
-// studyOverviewHeroAction is the hero's action: the due count, or "Learn new
-// words" with no number because a batch is built only on Today. A batch taken
-// earlier and not yet introduced has no figure, so the action continues it.
-func studyOverviewHeroAction(hero *studyOverviewHeroView) string {
-	if hero.Due > 0 {
-		// A due count is a number of reviews, never "words": a due review can
-		// be an Idiom (CONTEXT.md, Study item).
-		return "Review " + strconv.Itoa(hero.Due)
-	}
-	if hero.BatchesLeft > 0 {
-		return "Learn new words"
-	}
+// studyOverviewHeroAction is the hero's action: Continue into Today.
+func studyOverviewHeroAction(_ *studyOverviewHeroView) string {
 	return "Continue"
 }
 
@@ -278,7 +252,7 @@ func studyOverviewChecklistLabel(row studyOverviewRow) string {
 // studyOverviewDiscarded fills in how many items the learner discarded in the
 // row's language. A failed read is a degraded capability, not a failed page: the
 // row keeps its link and says the count is unavailable.
-func (h *Handler) studyOverviewDiscarded(ctx context.Context, store studyOverviewDiscardsStore, owner string, row *studyOverviewRow) {
+func (h *Handler) studyOverviewDiscarded(ctx context.Context, store studyOverviewStore, owner string, row *studyOverviewRow) {
 	discards, err := store.ListStudyDiscards(ctx, owner, row.Language)
 	if err != nil {
 		log.Printf("mouseion: count Discarded items for the Study overview: %v", err)
@@ -346,79 +320,32 @@ func studyOverviewPaused(count int) string {
 	return strconv.Itoa(count) + " paused"
 }
 
-// studyOverviewBatchesLeft reads the day's ledger and the language's progress,
-// never recording an offer, and applies the rules Today's offer reads: the
-// batch ledger, and the day's new-word allowance.
-func (h *Handler) studyOverviewBatchesLeft(r *http.Request, store studyOverviewBatchesStore, owner, language string, status domain.StudyStatus, now time.Time) (int, error) {
-	ledger, err := store.StudyBatchLedger(r.Context(), owner, language, domain.StudyDay(now))
-	if err != nil {
-		return 0, err
-	}
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
-	if err != nil {
-		return 0, err
-	}
-	forecast := domain.StudyForecast(progress, now)
-	byLedger := domain.StudyBatchesLeft(ledger, status, forecast)
-	byCount := domain.StudyNewWordBatchesLeft(domain.StudyNewWordCount(progress, now), domain.StudyNewWordAllowance(status, forecast))
-	return min(byLedger, byCount), nil
-}
-
-// studyOverviewWaiting counts the ready new items a future batch could still
-// offer beyond today's batches, with one aggregate read and no candidate stream
-// or Read text. It leaves out the Study frequency floor (ADR 0160), which needs
-// the Corpus surface forms of every candidate: the figure can run above what
-// Today would offer. A failed read is a degraded capability, not a failed page:
-// the line is left out and the error logged.
-func (h *Handler) studyOverviewWaiting(ctx context.Context, store studyOverviewWaitingStore, owner, language string, batchesLeft int) domain.StudyWaitingCounts {
-	idioms := h.services.Study != nil && h.services.Study.IdiomsActive(language)
-	offerable, err := store.CountOfferableStudyMaterial(ctx, owner, language, idioms)
-	if err != nil {
-		log.Printf("mouseion: count the new words waiting for the Study overview: %v", err)
-		return domain.StudyWaitingCounts{}
-	}
-	return domain.StudyWaitingBeyondToday(offerable, batchesLeft)
-}
-
-// studyOverviewWaitingText is the card's "N more new words are ready" line,
-// naming Idioms when some wait. It is empty when nothing waits or the language
-// is not Acquiring.
-func studyOverviewWaitingText(row studyOverviewRow) string {
-	if row.Status != domain.StudyStatusAcquiring || row.Waiting.Total() == 0 {
-		return ""
-	}
-	return studyKindsText(row.Waiting.Words, row.Waiting.Idioms, "more new ", "more ", "is ready", "are ready")
-}
-
-// studyOverviewBatches is the batches still on offer today: under Maintaining
-// or Paused it says no new words are offered, whatever the cap.
-func studyOverviewBatches(left int, status domain.StudyStatus) string {
-	if status != domain.StudyStatusAcquiring {
-		return "No new words (" + status.Label() + ")"
-	}
-	switch left {
+// studyOverviewNewWordsLeftText is the row's count of new words left in today's
+// plan, in any Study status.
+func studyOverviewNewWordsLeftText(count int) string {
+	switch count {
 	case 0:
-		return "None today"
+		return "none"
 	case 1:
-		return "1 batch left"
+		return "1 word"
 	default:
-		return strconv.Itoa(left) + " batches left"
+		return strconv.Itoa(count) + " words"
 	}
 }
 
-// studyOverviewDue is a served language's status: its count, Done, or that the
-// count is unavailable.
+// studyOverviewDue is a served language's total incomplete plan entries: its
+// count, Done, or that the count is unavailable.
 func studyOverviewDue(row studyOverviewRow) string {
 	if row.DueUnavailable {
-		return "Reviews due unavailable"
+		return "Cards unavailable"
 	}
 	switch due := row.Due; due {
 	case 0:
 		return "Done"
 	case 1:
-		return "1 review due"
+		return "1 card left"
 	default:
-		return strconv.Itoa(due) + " reviews due"
+		return strconv.Itoa(due) + " cards left"
 	}
 }
 
@@ -482,13 +409,13 @@ func studyOverviewMeaning(status domain.StudyStatus) string {
 		return "No new words, and left out of the counts across languages. Its reviews still fall due."
 	case domain.StudyStatusAcquiring:
 	}
-	return "Today offers New-word batches after the reviews."
+	return "Today plans new words up to New words a day, blended into the reviews."
 }
 
 // studyOverviewAllDone is whether nothing is left to study in any language
-// Study serves: no review due (a Paused language's reviews still count), none
-// unreadable, and no New-word batch on offer. A page with no served language
-// is not done, it has nothing to study.
+// Study serves: no incomplete plan entry (a Paused language's entries still
+// count), none unreadable, and no new word left in today's plan. A page with no
+// served language is not done, it has nothing to study.
 func studyOverviewAllDone(rows []studyOverviewRow) bool {
 	served := false
 	for _, row := range rows {
@@ -496,7 +423,7 @@ func studyOverviewAllDone(rows []studyOverviewRow) bool {
 			continue
 		}
 		served = true
-		if row.Due > 0 || row.DueUnavailable || (row.Status == domain.StudyStatusAcquiring && row.BatchesLeft > 0) {
+		if row.Due > 0 || row.DueUnavailable || row.NewWordsLeft > 0 {
 			return false
 		}
 	}

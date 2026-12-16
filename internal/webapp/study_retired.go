@@ -2,6 +2,9 @@ package webapp
 
 import (
 	"net/http"
+	"net/url"
+
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 )
 
 // The Study run is retired, but its addresses still work for a learner's old
@@ -45,4 +48,50 @@ func (h *Handler) retiredStudyComingUpPostRedirect(w http.ResponseWriter, r *htt
 		return
 	}
 	redirect(w, r, studyChecklistComingUpPath(language))
+}
+
+// retiredStudyBatchPostRedirect retires the old New-word batch take and decline
+// form posts: they check CSRF and the language, ignore any old retired marker
+// and visit query, and send the learner to that language's session. They record
+// nothing (ADR 0193 §10).
+func (h *Handler) retiredStudyBatchPostRedirect(w http.ResponseWriter, r *http.Request) {
+	language, _, ok := h.studyForm(w, r)
+	if !ok {
+		return
+	}
+	redirect(w, r, studyLanguagePath(pageKindStudy, language))
+}
+
+// retiredStudyBatchPageRedirect retires the old GET addresses of the batch take
+// and decline pages, sending a learner to their session in the valid language
+// the old bookmark named or else the normal active Study language.
+func (h *Handler) retiredStudyBatchPageRedirect(w http.ResponseWriter, r *http.Request) {
+	language := canonicalization.NormalizeLanguage(r.URL.Query().Get("language"))
+	if language == "" || !h.services.StudyAvailable(language) {
+		language, _ = activeStudyLanguageForContext(r.Context())
+	}
+	http.Redirect(w, r, studyLanguagePath(pageKindStudy, language), http.StatusFound) //nolint:gosec // language is a canonical study language and the path is fixed.
+}
+
+// retiredStudyStreamFormMarker reports whether an old post-Done stream form
+// carries the retired marker that once kept the learner on that stream.
+func retiredStudyStreamFormMarker(values url.Values) bool {
+	return values.Get("keep-going") == "1" || values.Get("keep-going-start") == "1"
+}
+
+// retiredStudyStreamPageRedirect retires the unprefixed old GET address of
+// the post-Done stream: the learner goes to the session in the valid language
+// the old query named or else the Last study language, dropping the old query;
+// with no language to resolve, the learner lands on the Study overview.
+func retiredStudyStreamPageRedirect(w http.ResponseWriter, r *http.Request) {
+	view := shellViewFromContext(r.Context())
+	language := canonicalization.NormalizeLanguage(r.URL.Query().Get("language"))
+	if view == nil || !view.hasLanguage(language) {
+		language = view.lastLanguage()
+	}
+	if language == "" {
+		redirect(w, r, "/study")
+		return
+	}
+	redirect(w, r, studyLanguagePath(pageKindStudy, language))
 }

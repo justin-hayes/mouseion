@@ -17,7 +17,6 @@ type StudyStore interface {
 	primerStore
 	studySessionBatchStore
 	studyStatusStore
-	keepGoingStore
 }
 
 // studyWiringStore groups the narrow stores the composite still carries so
@@ -30,6 +29,7 @@ type studyWiringStore interface {
 	StudyDiscardUndoStore
 	StudyMaterialPlacementStore
 	StudyScreeningStore
+	StudyEvidenceStore
 	// studyFrequencyFormsStore is the Frequency forms and Book Lookups seam
 	// (study_frequency_forms.go).
 	studyFrequencyFormsStore
@@ -63,9 +63,8 @@ type StudyMaterialPlacementStore interface {
 // StudyEvidenceStore is the Study evidence page's language-wide read: every
 // Encounter and resolved Lookup with its moment and written form, and each
 // word's Study history, computed from current facts and stored nowhere (#3272).
-// StudyEvidenceForms is the same forms alone. Review-context preparation ranks
-// against it, and Keep going weighs and names the Distinct form a ready context
-// would show (ADR 0165 decisions 3-4).
+// StudyEvidenceForms is the same forms alone; Review-context preparation ranks
+// against it (ADR 0165 decisions 3-4).
 type StudyEvidenceStore interface {
 	StudyEvidence(ctx context.Context, owner, language string) (domain.StudyEvidenceFacts, error)
 	StudyEvidenceForms(ctx context.Context, owner, language string) (domain.StudyEvidenceForms, error)
@@ -196,6 +195,8 @@ type StudyReportEvidenceStore interface {
 // Study is the seam through which the page asks for Study material to be
 // prepared ahead. It only enqueues durable work: a page request never calls a
 // provider (ADR 0134 §8).
+//
+//nolint:interfacebloat // the one Study service seam pages call for preparation, planning and forecast.
 type Study interface {
 	EnqueueStudyPreparation(ctx context.Context, owner, language string) error
 	// EnqueuePrimerPreparation asks for Study material for every unready
@@ -205,11 +206,32 @@ type Study interface {
 	// EnqueueReviewContextPreparation asks for one Review context ahead for the
 	// mature words whose next review is due by the end of the next Study day.
 	EnqueueReviewContextPreparation(ctx context.Context, owner, language string) error
-	// PlanReviewContexts asks for a Review context for at most limit of the given
-	// Mature words that still need one, in the order given: the leading
-	// candidates Keep going scored as if their context were ready (ADR 0164
-	// decision 4).
-	PlanReviewContexts(ctx context.Context, owner, language string, words []domain.StudyProgress, limit int) error
+	// EnsureStudyDayPlan makes or reads the learner's daily plan for the
+	// language and Study day containing now (ADR 0193 §2, §11).
+	EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error)
+	// TopUpStudyDayPlanNewWords tops today's plan up to New words a day from
+	// candidates whose material has since become ready, until the first card
+	// has been shown (ADR 0193 §6).
+	TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error)
+	// SwapStaleStudyDayPlanNewWord swaps an unshown stale planned new word at
+	// its turn for the next ready candidate, in place (ADR 0193 §6).
+	SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error)
+	// PresentStudyDayPlanNewWord serves a planned new-word entry as Today's
+	// card, binding its progress and material and marking it shown (ADR 0193
+	// §4, §5).
+	PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
+	// SetStudyNewWordsPerDay records the New words a day setting and amends
+	// today's plan in the same operation (ADR 0193 §6, §9).
+	SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
+	// SetNoNewWordsToday sets or undoes No new words today on today's plan
+	// (ADR 0193 §6, §9).
+	SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error
+	// SetStudyStatus records the language's Study status and ensures and amends
+	// today's plan in the same operation (ADR 0193 §3, §6, §9).
+	SetStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
+	// StudyReviewForecast returns tomorrow's forecast count: recognition and
+	// Production reviews due on the next Study day (ADR 0193 §9).
+	StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error)
 	// IdiomCandidates are the language's Idioms in the stream, with their
 	// Corpus candidate counts; none while the language's idiom switch is off.
 	IdiomsActive(language string) bool
@@ -248,6 +270,6 @@ type StudyDiscardStore interface {
 // domain.ErrStudyStale once another Study action of the learner in the language
 // followed. StudyDiscardUndoable returns the discard while Undo is offered.
 type StudyDiscardUndoStore interface {
-	UndoStudyDiscard(ctx context.Context, owner, id string) error
+	UndoStudyDiscard(ctx context.Context, owner, id string, now time.Time) error
 	StudyDiscardUndoable(ctx context.Context, owner, id string) (domain.StudyDiscard, bool, error)
 }

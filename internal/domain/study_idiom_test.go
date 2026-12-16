@@ -6,21 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// An Idiom introduced on a Study day is one of that day's new items, so it
-// counts against the same daily allowance as a word (ADR 0137 §1).
-func TestStudyNewWordCountCountsAnIdiomIntroduction(t *testing.T) {
-	t.Parallel()
-	now := berlin(11, 26, 9, 0)
-	word := untouched("buch", berlin(11, 26, 5, 0))
-	idiom := untouched("mit dem haus", berlin(11, 26, 5, 0))
-	idiom.StudyItem = IdiomItem("de", "mit dem haus")
-	carried := untouched("alt", berlin(11, 25, 9, 0))
-
-	assert.Equal(t, 1, StudyNewWordCount([]StudyProgress{word}, now))
-	assert.Equal(t, 2, StudyNewWordCount([]StudyProgress{word, idiom}, now), "the Idiom counts beside a word")
-	assert.Equal(t, 1, StudyNewWordCount([]StudyProgress{carried, idiom}, now), "only the day's introductions count, whatever their kind")
-}
-
 // A pending Idiom is still being prepared, so it counts as one item, and it is
 // no candidate while the switch is off (ADR 0137 §1).
 func TestCountStudyNewWordsCountsAPendingIdiom(t *testing.T) {

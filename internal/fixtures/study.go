@@ -349,29 +349,6 @@ func (s *Store) CountStudyMaterial(_ context.Context, owner, language string) (d
 	return counts, nil
 }
 
-// CountOfferableStudyMaterial reports the ready words and Idioms a future batch
-// could still offer: not in study, not held by an open Wrong-word report and
-// not Discarded. Idioms count only when idioms is true.
-func (s *Store) CountOfferableStudyMaterial(_ context.Context, owner, language string, idioms bool) (domain.StudyWaitingCounts, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var counts domain.StudyWaitingCounts
-	for _, item := range s.studyMaterial {
-		if item.OwnerID != owner || item.Language != language || s.studySuperseded[item.ID] || item.IsRefresh() || item.State != domain.StudyMaterialReady {
-			continue
-		}
-		if (item.IsIdiom() && !idioms) || s.progressIndexLocked(owner, item.StudyItem) >= 0 || s.studyHeldLocked(owner, item.StudyItem) {
-			continue
-		}
-		if item.IsIdiom() {
-			counts.Idioms++
-		} else {
-			counts.Words++
-		}
-	}
-	return counts, nil
-}
-
 // ReserveStudyMaterial starts a word's material as pending, reporting false
 // when the word already has current material.
 func (s *Store) ReserveStudyMaterial(_ context.Context, owner string, identity domain.StudyItem) (string, bool, error) {
@@ -871,6 +848,58 @@ func (s *Store) fixtureRefreshContent(owner string, identity domain.StudyItem, c
 	}
 }
 
+// EnsureStudyDayPlan makes or reads the learner's daily plan for the language
+// and Study day, through the fixture store's own idempotent operation.
+func (s Study) EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error) {
+	return s.Store.EnsureStudyDayPlan(ctx, owner, language, now)
+}
+
+// PresentStudyDayPlanNewWord serves a planned new-word entry through the
+// fixture store.
+func (s Study) PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error) {
+	return s.Store.PresentStudyDayPlanNewWord(ctx, owner, planID, itemID, now)
+}
+
+// TopUpStudyDayPlanNewWords tops today's fixture plan up to New words a day
+// through the fixture store.
+func (s Study) TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
+	return s.Store.TopUpStudyDayPlanNewWords(ctx, owner, planID, now)
+}
+
+// SwapStaleStudyDayPlanNewWord swaps an unshown stale planned new-word entry
+// through the fixture store.
+func (s Study) SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {
+	return s.Store.SwapStaleStudyDayPlanNewWord(ctx, owner, planID, itemID, now)
+}
+
+// SetStudyNewWordsPerDay records the setting and amends today's plan through
+// the fixture store.
+func (s Study) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+	return s.Store.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
+}
+
+// SetStudyStatus records the Study status and re-plans today's plan through
+// the fixture store, ensuring it exists under the new status as the Study
+// service does.
+func (s Study) SetStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
+	return s.Store.SetStudyStatusAndReplan(ctx, owner, language, status, now)
+}
+
+// SetNoNewWordsToday sets or undoes No new words today through the fixture
+// store, ensuring today's plan exists first as the Study service does.
+func (s Study) SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error {
+	if _, err := s.Store.EnsureStudyDayPlan(ctx, owner, language, now); err != nil {
+		return err
+	}
+	return s.Store.SetNoNewWordsToday(ctx, owner, language, disabled, now)
+}
+
+// StudyReviewForecast returns tomorrow's recognition and Production review
+// forecast through the fixture store.
+func (s Study) StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error) {
+	return s.Store.StudyReviewForecast(ctx, owner, language, now)
+}
+
 // EnqueuePrimerPreparation prepares nothing: the fixture server seeds the
 // Priming scenario's materials up front, since it binds no provider or River.
 func (s Study) EnqueuePrimerPreparation(context.Context, string, string, int) error { return nil }
@@ -878,12 +907,6 @@ func (s Study) EnqueuePrimerPreparation(context.Context, string, string, int) er
 // EnqueueReviewContextPreparation prepares nothing: the fixture server seeds a
 // mature word's Review contexts up front, since it binds no provider or River.
 func (s Study) EnqueueReviewContextPreparation(context.Context, string, string) error { return nil }
-
-// PlanReviewContexts prepares nothing: the fixture server seeds a mature word's
-// Review contexts up front, since it binds no provider or River.
-func (s Study) PlanReviewContexts(context.Context, string, string, []domain.StudyProgress, int) error {
-	return nil
-}
 
 // IdiomsActive is false: the fixture server has no idiom switch.
 func (s Study) IdiomsActive(string) bool { return false }
@@ -907,7 +930,7 @@ func (s Study) ReviewIdiom(context.Context, string, domain.StudyProgress, time.T
 // word: a short sentence around its lemma, taken from the first occurrence
 // that resolves to the word under current evidence.
 func (s *Store) fixtureStudyContent(owner string, identity domain.StudyItem) domain.StudyMaterialReadyContent {
-	source := fixtureStudyDefaultSource
+	source := s.fixtureStudySourceForLanguage(owner, identity.Language)
 	if refs, err := s.ListStudyOccurrences(context.Background(), owner, identity); err == nil && len(refs) > 0 {
 		source = refs[0]
 	}
@@ -929,6 +952,52 @@ func (s *Store) fixtureStudyContent(owner string, identity domain.StudyItem) dom
 		SentenceTranslation:        "Here " + identity.CanonicalLemma + " stands in the sentence.",
 		SentenceTranslationTargets: []string{identity.CanonicalLemma},
 	}
+}
+
+// fixtureStudySourceForLanguage is an occurrence in a Book of the language,
+// so canned material lies in that language's Read text; with no Book it falls
+// back to the default German occurrence.
+func (s *Store) fixtureStudySourceForLanguage(owner, language string) domain.StudyOccurrenceRef {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fixtureStudySourceForLanguageLocked(owner, language)
+}
+
+// fixtureStudySourceForLanguageLocked is fixtureStudySourceForLanguage for a
+// caller holding s.mu.
+func (s *Store) fixtureStudySourceForLanguageLocked(owner, language string) domain.StudyOccurrenceRef {
+	for _, book := range s.books {
+		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" {
+			continue
+		}
+		return domain.StudyOccurrenceRef{
+			BookID: book.BookID, AnalysisRunID: book.AnalysisRunID, CorpusID: book.CorpusID,
+			SentenceOrdinal: fixtureStudyDefaultSource.SentenceOrdinal, TokenOrdinal: fixtureStudyDefaultSource.TokenOrdinal,
+		}
+	}
+	return fixtureStudyDefaultSource
+}
+
+// SeedStudyLanguageBook gives a language a fixture Book with Read text when it
+// has none, so a browser fixture's seeded Study candidates have material
+// located in Read text.
+func (s *Store) SeedStudyLanguageBook(owner, language string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, book := range s.books {
+		if book.Source.OwnerID == owner && book.Source.Language == language && book.BookID != "" {
+			return
+		}
+	}
+	id := "fixture-study-book-" + language
+	s.books = append(s.books, domain.SourceMaterialSummary{
+		Source: domain.SourceMaterial{
+			ID: id + "-source", OwnerID: owner, Language: language, Title: "Study " + language,
+			MediaType: "text/plain",
+		},
+		BookID: id, BookTitle: "Study " + language, Signals: analyzedSignals,
+		AnalysisRunID: id + "-run", CorpusID: id + "-corpus",
+	})
 }
 
 // ListCorpusSentences reads no sentence but the separable-verb card's, which

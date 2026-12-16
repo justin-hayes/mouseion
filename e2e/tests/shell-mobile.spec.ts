@@ -65,7 +65,7 @@ test('the sections are a bottom tab bar below 768px and in the header from 768px
   expect(bar.y + bar.height).toBeCloseTo(800, 0);
 
   const links = tabBar(page).getByRole('link');
-  await expect(links).toHaveText(['Reading', 'Study', 'Corpus', 'Catalog']);
+  await expect(links).toHaveText(['Reading', /^Study(?: \d+)?$/, 'Corpus', 'Catalog']);
   await expect(tabBar(page).locator('[aria-current="page"]')).toHaveCount(1);
   await expect(links.nth(2)).toHaveAttribute('aria-current', 'page');
   const boxes = await links.evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
@@ -107,7 +107,7 @@ test('the current tab follows the page, and sub-pages keep Reading or none curre
     const marked = tabBar(page).locator('[aria-current="page"]');
     if (current) {
       await expect(marked, path).toHaveCount(1);
-      await expect(marked, path).toHaveText(current);
+      await expect(marked, path).toHaveText(current === 'Study' ? /^Study(?: \d+)?$/ : current);
     } else {
       await expect(marked, path).toHaveCount(0);
     }
@@ -129,7 +129,7 @@ test('the keyboard reaches the header, then the tabs, then the tools, then the p
   }
   expect(order[0]).toBe('Skip to main content');
   expect(order[1]).toMatch(/^Mouseion/);
-  expect(order.slice(2, 6)).toEqual(['Reading', 'Study', 'Corpus', 'Catalog']);
+  expect(order.slice(2, 6).map(text => text.replace(/^Study(?:, .*)?$/, 'Study'))).toEqual(['Reading', 'Study', 'Corpus', 'Catalog']);
   expect(order[6]).toMatch(/^Background activity:/);
   expect(order[7]).toBe('Account: fixture-learner');
 
@@ -284,23 +284,13 @@ test('the Classical work contents fit the card on compact screens', async ({ pag
   }
 });
 
-// Last: it takes the fixture's one New-word batch.
+// Last: the Study session keeps its focus layout without the tab bar.
 test('the Study session keeps its focus layout without the tab bar', async ({ page }) => {
   await signIn(page);
   await page.goto('/de/study');
-  // The New-word offer is part of the focus layout: no tab bar.
+  // The planned card is the focus layout: no main navigation or tab bar.
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
-  const offer = page.locator('.study-batch__actions');
-  const take = offer.getByRole('button', { name: 'Learn these words' });
-  const decline = offer.getByRole('button', { name: 'Not today' });
-  const [a, b] = [(await take.boundingBox())!, (await decline.boundingBox())!];
-  // The paired actions sit side by side; on compact screens at equal width.
-  expect(Math.abs(a.y - b.y)).toBeLessThan(1);
-  if (isCompact()) expect(Math.abs(a.width - b.width)).toBeLessThan(1);
-
-  await take.click();
   await expect(page.locator('.study-card__target')).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
   await expect(page.locator('.site-header__navigation')).toHaveCount(0);
   await expectNoPageOverflow(page, 'Study session');
 });

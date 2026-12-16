@@ -34,6 +34,30 @@ func (s *PostgresStore) ListStudyReviewContexts(ctx context.Context, owner, lang
 	return s.retiredStudyReviewContexts(ctx, owner, contexts)
 }
 
+// listStudyReviewContextsForPlan reads the language's Review contexts for plan
+// creation inside the caller's transaction, without the unused-context repair
+// writes a Study page makes. Only used contexts need their current Book offset,
+// because a Production sentence is chosen from used contexts.
+func (s *PostgresStore) listStudyReviewContextsForPlan(ctx context.Context, owner, language string) ([]domain.ReviewContext, error) {
+	contexts, err := s.allStudyReviewContexts(ctx, owner, language, "")
+	if err != nil {
+		return nil, err
+	}
+	if len(contexts) == 0 {
+		return contexts, nil
+	}
+	sentences, err := s.studyReviewContextSentences(ctx, owner, language, "")
+	if err != nil {
+		return nil, err
+	}
+	for i := range contexts {
+		if contexts[i].Used {
+			contexts[i].BookStartOffset = usedContextBookStartOffset(sentences, contexts[i].ID)
+		}
+	}
+	return s.retiredStudyReviewContexts(ctx, owner, contexts)
+}
+
 // retiredStudyReviewContexts marks the contexts whose sentence an
 // Unsuitable-context report retired for the word (ADR 0157 §12), in every run
 // the retirement is known in. It reads the retirements from the reports, so a
@@ -62,7 +86,7 @@ func (s *PostgresStore) retiredStudyReviewContexts(ctx context.Context, owner st
 
 // allStudyReviewContexts lists every stored context, as it was written.
 func (s *PostgresStore) allStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyReviewContexts(ctx, sqlcgen.ListStudyReviewContextsParams{
+	rows, err := s.queries().ListStudyReviewContexts(ctx, sqlcgen.ListStudyReviewContextsParams{
 		Owner: owner, Language: language, Progress: progressID,
 	})
 	if err != nil {
@@ -242,7 +266,7 @@ func (row studyReviewContextSentence) evidence(sentence string) domain.StudySent
 // studyReviewContextSentences reads every context's current sentence in one
 // set-based query, for the whole language or for one word's contexts.
 func (s *PostgresStore) studyReviewContextSentences(ctx context.Context, owner, language, progressID string) (map[string]studyReviewContextSentence, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyReviewContextCurrentSentences(ctx, sqlcgen.ListStudyReviewContextCurrentSentencesParams{
+	rows, err := s.queries().ListStudyReviewContextCurrentSentences(ctx, sqlcgen.ListStudyReviewContextCurrentSentencesParams{
 		Owner: owner, Language: language, Progress: progressID,
 	})
 	if err != nil {
@@ -413,7 +437,7 @@ func (s *PostgresStore) RecordStudyReviewContext(ctx context.Context, owner stri
 
 // retiredStudyOccurrences reads the retirements of the words that have contexts.
 func (s *PostgresStore) retiredStudyOccurrences(ctx context.Context, owner string, words []string) (map[string][]domain.StudyOccurrenceRef, error) {
-	rows, err := sqlcgen.New(s.pool).ListRetiredStudyReportsOfWords(ctx, sqlcgen.ListRetiredStudyReportsOfWordsParams{Owner: owner, Progress: words})
+	rows, err := s.queries().ListRetiredStudyReportsOfWords(ctx, sqlcgen.ListRetiredStudyReportsOfWordsParams{Owner: owner, Progress: words})
 	if err != nil {
 		return nil, wrapRetiredReports(err)
 	}

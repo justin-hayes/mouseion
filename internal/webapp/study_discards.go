@@ -41,6 +41,8 @@ func studyDiscardName(language string, item domain.StudyItem) (headword, partOfS
 // a discard of a card that is no longer the one due is ignored, and a repeat of
 // a discard is the discard, so a double tap changes nothing more (the store
 // compares the card's material and reps under the word's lock).
+//
+//nolint:gocognit,nestif // the shared discard route validates a card, plan entry and offered control.
 func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -53,7 +55,7 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
-	state, err := h.studyCardState(r, store, owner, language, progressID, now)
+	current, state, err := h.studyCardState(r, store, owner, language, progressID, now)
 	if err != nil {
 		fail(w, err)
 		return
@@ -63,6 +65,15 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if state == studyCardDue {
+		_, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, current, r.Form, now)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if !ok {
+			redirect(w, r, back)
+			return
+		}
 		// A request for a card that never offered Discard (a held item's) is
 		// not a discard.
 		offered, err := h.studyDiscardOffered(r, owner, language, progressID)
@@ -75,23 +86,12 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Discarding the batch's last unanswered word completes the batch too.
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), store, owner, language, progress)
-	if err != nil {
-		fail(w, err)
-		return
-	}
 	discard, err := store.DiscardStudyItem(r.Context(), owner, domain.StudyDiscardRecord{
 		ProgressID: progressID, MaterialID: strings.TrimSpace(r.FormValue("material")), ExpectedReps: reps, DiscardedAt: now,
 	})
 	switch {
 	case err == nil:
-		redirectAfterDiscard(w, r, studyActionBack(r.Form, back, progress, progressID, now), discard)
+		redirectAfterDiscard(w, r, back, discard)
 	case errors.Is(err, domain.ErrNotFound) && state == studyCardUnknown:
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):

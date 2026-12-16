@@ -206,60 +206,6 @@ func (q *Queries) CountStudyReviewsDueByLanguage(ctx context.Context, arg CountS
 	return items, nil
 }
 
-const declineStudyBatchSlot = `-- name: DeclineStudyBatchSlot :one
-INSERT INTO study_batch_ledger (owner_id, language, study_day, batches_offered, batches_declined)
-VALUES ($1, $2, $3::date, 1, 1)
-ON CONFLICT (owner_id, language, study_day) DO UPDATE
-   SET batches_declined = study_batch_ledger.batches_declined + 1,
-       batches_offered = GREATEST(study_batch_ledger.batches_offered, study_batch_ledger.batches_taken + study_batch_ledger.batches_declined + 1),
-       updated_at = now()
- WHERE study_batch_ledger.batches_taken + study_batch_ledger.batches_declined < $4::int
-RETURNING batches_declined
-`
-
-type DeclineStudyBatchSlotParams struct {
-	Owner      string
-	Language   string
-	StudyDay   pgtype.Date
-	BatchLimit int
-}
-
-func (q *Queries) DeclineStudyBatchSlot(ctx context.Context, arg DeclineStudyBatchSlotParams) (int, error) {
-	row := q.db.QueryRow(ctx, declineStudyBatchSlot,
-		arg.Owner,
-		arg.Language,
-		arg.StudyDay,
-		arg.BatchLimit,
-	)
-	var batches_declined int
-	err := row.Scan(&batches_declined)
-	return batches_declined, err
-}
-
-const getStudyBatchLedger = `-- name: GetStudyBatchLedger :one
-SELECT batches_offered, batches_taken, batches_declined FROM study_batch_ledger
- WHERE owner_id = $1 AND language = $2 AND study_day = $3::date
-`
-
-type GetStudyBatchLedgerParams struct {
-	Owner    string
-	Language string
-	StudyDay pgtype.Date
-}
-
-type GetStudyBatchLedgerRow struct {
-	BatchesOffered  int
-	BatchesTaken    int
-	BatchesDeclined int
-}
-
-func (q *Queries) GetStudyBatchLedger(ctx context.Context, arg GetStudyBatchLedgerParams) (GetStudyBatchLedgerRow, error) {
-	row := q.db.QueryRow(ctx, getStudyBatchLedger, arg.Owner, arg.Language, arg.StudyDay)
-	var i GetStudyBatchLedgerRow
-	err := row.Scan(&i.BatchesOffered, &i.BatchesTaken, &i.BatchesDeclined)
-	return i, err
-}
-
 const getStudyCorpusChangedAt = `-- name: GetStudyCorpusChangedAt :one
 SELECT GREATEST(
   COALESCE((SELECT max(d.updated_at)
@@ -502,6 +448,9 @@ func (q *Queries) ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudy
 const listStudyPlanningTargets = `-- name: ListStudyPlanningTargets :many
 SELECT DISTINCT owner_id::text AS owner_id, language::text AS language
   FROM (
+    SELECT owner_id, language_tag AS language FROM books
+     WHERE language_tag IS NOT NULL AND language_tag <> ''
+    UNION
     SELECT owner_id, language FROM study_progress WHERE language <> ''
     UNION
     SELECT owner_id, language FROM study_primer_card
@@ -515,10 +464,11 @@ type ListStudyPlanningTargetsRow struct {
 	Language string
 }
 
-// Every learner and Study language with progress or a pending claim, so the
-// Study-day rollover plans each one: a language whose only claim is a
+// Every learner and Study language with a Book, Study progress or a pending
+// claim, so the Study-day rollover makes a plan and plans each one: a
+// Book-only language gets its plan, and a language whose only claim is a
 // Pre-screened word still reconciles it (ADR 0190 §5). A language is included
-// whatever its Study status.
+// whatever its Study status; the service filters it by the served languages.
 func (q *Queries) ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error) {
 	rows, err := q.db.Query(ctx, listStudyPlanningTargets)
 	if err != nil {
@@ -576,8 +526,7 @@ type ListStudyProgressRow struct {
 	ContextReportedAt     time.Time
 }
 
-// Study progress, the review log and the per-day batch ledger (ADR 0134, spec
-// #2691).
+// Study progress and the review log (ADR 0134, spec #2691).
 // reintroducing is true while the word's own Study material has been
 // superseded by a correction and its replacement is not yet in place.
 // awaiting_first_material is true while the word, answered Already known from
@@ -737,33 +686,83 @@ func (q *Queries) LockStudyProgress(ctx context.Context, arg LockStudyProgressPa
 	return i, err
 }
 
-const recordStudyBatchOffer = `-- name: RecordStudyBatchOffer :exec
-INSERT INTO study_batch_ledger (owner_id, language, study_day, batches_offered, updated_at)
-VALUES ($1, $2, $3::date, $4::int, 'epoch'::timestamptz)
-ON CONFLICT (owner_id, language, study_day) DO UPDATE
-   SET batches_offered = GREATEST(study_batch_ledger.batches_offered, EXCLUDED.batches_offered)
+const rebindUntouchedStudyProgress = `-- name: RebindUntouchedStudyProgress :one
+UPDATE study_progress p
+   SET material_id = m.id,
+       introduced_at = $1::timestamptz,
+       learned_meaning = m.gloss,
+       learned_sense_ids = m.cited_sense_ids,
+       learned_entry_ids = m.cited_entry_ids,
+       learned_dictionary_pin = m.dictionary_pin,
+       state = 'new',
+       due = $1::timestamptz,
+       stability = 0,
+       difficulty = 0,
+       scheduled_days = 0,
+       reps = 0,
+       remaining_steps = 0,
+       last_review = NULL,
+       updated_at = $1::timestamptz
+  FROM study_material m
+ WHERE p.owner_id = $2 AND p.id = $3::uuid
+   AND p.state = 'new' AND p.reps = 0 AND p.withdrawn_at IS NULL
+   AND m.owner_id = p.owner_id AND m.id = $4::uuid
+   AND m.item_kind = p.item_kind AND m.language = p.language AND m.canonical_lemma = p.canonical_lemma
+   AND m.upos = p.upos AND m.lexical_discriminator = p.lexical_discriminator
+   AND m.state = 'ready' AND m.superseded_at IS NULL
+RETURNING p.id, p.owner_id, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator, p.material_id, p.introduced_at, p.learned_meaning, p.state, p.due, p.stability, p.difficulty, p.scheduled_days, p.reps, p.lapses, p.remaining_steps, p.last_review, p.withdrawn_at, p.created_at, p.updated_at, p.corrected_at, p.withdrawn_reason, p.learned_sense_ids, p.learned_entry_ids, p.learned_dictionary_pin, p.item_kind, p.meaning_refreshed_at
 `
 
-type RecordStudyBatchOfferParams struct {
+type RebindUntouchedStudyProgressParams struct {
+	Now      time.Time
 	Owner    string
-	Language string
-	StudyDay pgtype.Date
-	Offered  int
+	ID       string
+	Material string
 }
 
-// Records that Today has offered this many batches on the Study day. The count
-// only grows, so showing the same offer again changes nothing.
-// An offer is not a Study action, so it leaves updated_at, which Undo reads as
-// the time of the last batch taken or declined, alone (a new row starts at the
-// epoch).
-func (q *Queries) RecordStudyBatchOffer(ctx context.Context, arg RecordStudyBatchOfferParams) error {
-	_, err := q.db.Exec(ctx, recordStudyBatchOffer,
+// Rebinds an untouched new-word progress row (state new, no reps) to its
+// current ready, usable material when its plan entry is first presented. A
+// legacy row taken in a retired batch is rebound without a second progress row
+// (ADR 0193 §10).
+func (q *Queries) RebindUntouchedStudyProgress(ctx context.Context, arg RebindUntouchedStudyProgressParams) (StudyProgress, error) {
+	row := q.db.QueryRow(ctx, rebindUntouchedStudyProgress,
+		arg.Now,
 		arg.Owner,
-		arg.Language,
-		arg.StudyDay,
-		arg.Offered,
+		arg.ID,
+		arg.Material,
 	)
-	return err
+	var i StudyProgress
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.MaterialID,
+		&i.IntroducedAt,
+		&i.LearnedMeaning,
+		&i.State,
+		&i.Due,
+		&i.Stability,
+		&i.Difficulty,
+		&i.ScheduledDays,
+		&i.Reps,
+		&i.Lapses,
+		&i.RemainingSteps,
+		&i.LastReview,
+		&i.WithdrawnAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CorrectedAt,
+		&i.WithdrawnReason,
+		&i.LearnedSenseIds,
+		&i.LearnedEntryIds,
+		&i.LearnedDictionaryPin,
+		&i.ItemKind,
+		&i.MeaningRefreshedAt,
+	)
+	return i, err
 }
 
 const setStudyProgressWithdrawn = `-- name: SetStudyProgressWithdrawn :execrows
@@ -918,105 +917,6 @@ func (q *Queries) SupersedeStudyMaterial(ctx context.Context, arg SupersedeStudy
 	return result.RowsAffected(), nil
 }
 
-const takeCarriedStudyWord = `-- name: TakeCarriedStudyWord :one
-UPDATE study_progress
-   SET introduced_at = $1::timestamptz, due = $1::timestamptz, updated_at = now()
- WHERE owner_id = $2 AND id = $3 AND language = $4
-   AND state = 'new' AND reps = 0 AND withdrawn_at IS NULL
-   AND introduced_at < $5::timestamptz
-RETURNING id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind, meaning_refreshed_at
-`
-
-type TakeCarriedStudyWordParams struct {
-	Now      time.Time
-	Owner    string
-	ID       string
-	Language string
-	DayStart time.Time
-}
-
-// Takes a word again in today's batch: a word introduced on an earlier Study
-// day and never answered is introduced afresh, new and due now. A word that
-// was answered, withdrawn or introduced today returns no row.
-func (q *Queries) TakeCarriedStudyWord(ctx context.Context, arg TakeCarriedStudyWordParams) (StudyProgress, error) {
-	row := q.db.QueryRow(ctx, takeCarriedStudyWord,
-		arg.Now,
-		arg.Owner,
-		arg.ID,
-		arg.Language,
-		arg.DayStart,
-	)
-	var i StudyProgress
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.Language,
-		&i.CanonicalLemma,
-		&i.Upos,
-		&i.LexicalDiscriminator,
-		&i.MaterialID,
-		&i.IntroducedAt,
-		&i.LearnedMeaning,
-		&i.State,
-		&i.Due,
-		&i.Stability,
-		&i.Difficulty,
-		&i.ScheduledDays,
-		&i.Reps,
-		&i.Lapses,
-		&i.RemainingSteps,
-		&i.LastReview,
-		&i.WithdrawnAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.CorrectedAt,
-		&i.WithdrawnReason,
-		&i.LearnedSenseIds,
-		&i.LearnedEntryIds,
-		&i.LearnedDictionaryPin,
-		&i.ItemKind,
-		&i.MeaningRefreshedAt,
-	)
-	return i, err
-}
-
-const takeStudyBatchSlot = `-- name: TakeStudyBatchSlot :one
-INSERT INTO study_batch_ledger (owner_id, language, study_day, batches_offered, batches_taken)
-VALUES ($1, $2, $3::date, 1, 1)
-ON CONFLICT (owner_id, language, study_day) DO UPDATE
-   SET batches_taken = study_batch_ledger.batches_taken + 1,
-       batches_declined = GREATEST(study_batch_ledger.batches_declined - 1, 0),
-       batches_offered = GREATEST(study_batch_ledger.batches_offered,
-           study_batch_ledger.batches_taken + study_batch_ledger.batches_declined + CASE WHEN study_batch_ledger.batches_declined > 0 THEN 0 ELSE 1 END),
-       updated_at = now()
- WHERE study_batch_ledger.batches_taken + study_batch_ledger.batches_declined < $4::int
-    OR (study_batch_ledger.batches_declined > 0 AND study_batch_ledger.batches_taken < $4::int)
-RETURNING batches_taken
-`
-
-type TakeStudyBatchSlotParams struct {
-	Owner      string
-	Language   string
-	StudyDay   pgtype.Date
-	BatchLimit int
-}
-
-// Records one batch taken on the Study day under the limit on distinct batches
-// offered. A batch declined earlier is taken in place of the declined one and
-// consumes no other. No row means none is left. Mirrors
-// domain.StudyBatchLedger.Take.
-func (q *Queries) TakeStudyBatchSlot(ctx context.Context, arg TakeStudyBatchSlotParams) (int, error) {
-	row := q.db.QueryRow(ctx, takeStudyBatchSlot,
-		arg.Owner,
-		arg.Language,
-		arg.StudyDay,
-		arg.BatchLimit,
-	)
-	var batches_taken int
-	err := row.Scan(&batches_taken)
-	return batches_taken, err
-}
-
 const updateStudyProgressMemory = `-- name: UpdateStudyProgressMemory :exec
 UPDATE study_progress
    SET state = $1, due = $2, stability = $3,
@@ -1057,7 +957,7 @@ func (q *Queries) UpdateStudyProgressMemory(ctx context.Context, arg UpdateStudy
 	return err
 }
 
-const withdrawUnpreparableStudyReintroductions = `-- name: WithdrawUnpreparableStudyReintroductions :execrows
+const withdrawUnpreparableStudyReintroductions = `-- name: WithdrawUnpreparableStudyReintroductions :many
 UPDATE study_progress p
    SET withdrawn_at = $1::timestamptz, updated_at = now(),
        withdrawn_reason = CASE WHEN EXISTS (SELECT 1 FROM study_report r
@@ -1070,6 +970,7 @@ UPDATE study_progress p
    AND m.upos = p.upos AND m.lexical_discriminator = p.lexical_discriminator
    AND m.refresh_of_id IS NULL
    AND m.superseded_at IS NULL AND m.state = 'unpreparable' AND m.id <> p.material_id
+RETURNING p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator
 `
 
 type WithdrawUnpreparableStudyReintroductionsParams struct {
@@ -1078,15 +979,42 @@ type WithdrawUnpreparableStudyReintroductionsParams struct {
 	Language string
 }
 
+type WithdrawUnpreparableStudyReintroductionsRow struct {
+	ItemKind             string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
 // A word whose replacement material cannot be prepared has no usable
 // occurrence left: it is withdrawn, with its progress kept. A word whose
 // contexts the learner reported as unsuitable is withdrawn with the reason
 // 'no_suitable_context' (ADR 0135 §3): its other contexts are retired or fail
-// the sentence-quality gate.
-func (q *Queries) WithdrawUnpreparableStudyReintroductions(ctx context.Context, arg WithdrawUnpreparableStudyReintroductionsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, withdrawUnpreparableStudyReintroductions, arg.Now, arg.Owner, arg.Language)
+// the sentence-quality gate. The withdrawn identities are returned so the
+// caller can remove their daily plan entries.
+func (q *Queries) WithdrawUnpreparableStudyReintroductions(ctx context.Context, arg WithdrawUnpreparableStudyReintroductionsParams) ([]WithdrawUnpreparableStudyReintroductionsRow, error) {
+	rows, err := q.db.Query(ctx, withdrawUnpreparableStudyReintroductions, arg.Now, arg.Owner, arg.Language)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	items := []WithdrawUnpreparableStudyReintroductionsRow{}
+	for rows.Next() {
+		var i WithdrawUnpreparableStudyReintroductionsRow
+		if err := rows.Scan(
+			&i.ItemKind,
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

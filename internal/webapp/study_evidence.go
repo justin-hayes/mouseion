@@ -65,6 +65,10 @@ func (h *Handler) studyEvidence(w http.ResponseWriter, r *http.Request) {
 	language, _ := activeStudyLanguageForContext(r.Context())
 	view := studyEvidenceView{Language: language}
 	if h.services.StudyAvailable(language) {
+		if _, err := h.ensureStudyDayPlan(r.Context(), owner, language, h.now()); err != nil {
+			fail(w, err)
+			return
+		}
 		facts, err := h.services.Store.Study.StudyEvidence(r.Context(), owner, language)
 		if err != nil {
 			log.Printf("mouseion: read Study evidence: %v", err)

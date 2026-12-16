@@ -1165,8 +1165,8 @@ _Avoid_: look-up word, vocabulary builder word, saved word.
 
 **Study**:
 The learner's in-Mouseion review of vocabulary from their reading, on one card
-surface: Today's due reviews, then New-word batches, with the Checklist beside
-Today. A Mature
+surface: Today's daily plan of reviews and planned new words blended together,
+with the Checklist beside Today. A Mature
 word's review rotates through Review contexts. It is one continuous stream per
 study language, drawn from the Corpus, and it is the only way the learner
 studies vocabulary. New words come from the reading tiers:
@@ -1179,6 +1179,30 @@ source is offered. It is
 separate from Sentence study, which studies one sentence's grammar.
 _Avoid_: review deck, practice, SRS, vocabulary study, Explore (a retired idea
 for browsing upcoming words).
+
+**Daily plan**:
+One language's cards for one Study day, stored in Mouseion ([ADR 0193](doc/adr/0193-one-daily-session-works-from-a-daily-plan.md)
+§2, §11). It is unique per learner, language and Study day and holds the day's
+recognition reviews in due order, and under Acquiring or Maintaining its due
+Production reviews and up to five First Production attempts, and under Acquiring
+up to the language's **New words a day** setting of new-word entries, with their
+kind, position and completion. Recognition reviews are the anchors, and
+Production and new-word entries are spread evenly among them with sparse
+positions, each kind keeping its order. A Paused plan holds recognition reviews
+only. The Study-day rollover makes it, any Study page that finds none for today
+makes it with the same idempotent operation, and the due chip's read does so on
+any page. A review that comes due later in the day is not added, and a plan is
+kept as history after its day ends. Today serves its next active incomplete
+entry and counts "N left" from it; the plan stays finished for the rest of the
+Study day once every entry is complete, Production entries included. An entry
+answered Again stays incomplete and returns after five further answers in the
+session, before the next entry in plan order, or at once when no other card is
+left. A card served before 05:00 and answered after it counts towards the new
+day's plan. A Production entry that stops being eligible leaves the plan as
+`ineligible` without moving its position or faking a grade, and a same-day
+choice Undo restores it when the word is eligible again.
+_Avoid_: deck, queue, daily session (Today is the session Today shows), daily
+new allowance.
 
 **Corpus**:
 The analysed Books in Reading in one study language. Study draws Study
@@ -1230,7 +1254,7 @@ Study page and its Done page show one Checklist link with each offered source's
 figures, and its Study overview row links to the Checklist whenever a source is
 offered; no link appears when none is offered. The old page and form addresses
 redirect to the Checklist with the matching source and record nothing. It has
-no daily cap and is never part of Today's finish line or Keep going.
+no daily cap and is never part of Today's finish line.
 _Avoid_: Screening, Screening page, Priming, placement test, vocabulary test, bulk import.
 
 **Checklist page**:
@@ -1270,7 +1294,7 @@ material when first served and keeps it; waiting cards come after ready ones
 with the being-prepared count, and a waiting word whose material cannot be
 prepared (no passing upcoming sentence, or marked unpreparable) leaves the card
 step and its count. It has no daily
-cap and is never part of Today's finish line or Keep going.
+cap and is never part of Today's finish line.
 _Avoid_: Priming, pre-reading round, warm-up, Primer batch.
 
 **Not yet**:
@@ -1302,20 +1326,58 @@ than at midnight, so late-night reviews count towards the day just ending.
 _Avoid_: calendar day, session.
 
 **Today**:
-The graded part of Study with a daily finish line: it is finished once the
-reviews due at the start of the Study day are answered. New words are offered
-in New-word batches afterwards and are never part of the finish line. Today
+The graded part of Study with a daily finish line: it serves the day's **daily
+plan** of recognition reviews, planned new words and Production cards blended
+together, and is finished once every entry still in the plan is complete,
+Production entries included. Planned new words are part of the plan and its
+finish line; their first presentation binds progress and material, Got it
+completes the entry, Again leaves it incomplete and Already known completes it
+without a grade. The session header carries **No new words today** or its undo
+and tomorrow's review forecast; changing New words a day, No new words today or
+the Study status re-plans only the unshown entries and re-spreads the rest of
+the day, and a §7 removal or its same-day undo also re-spreads the unshown
+rest. Today
 offers no Primer words; the learner checks words on the Checklist. Once
-finished, Today stays finished until the next Study day, and the Done page
+finished, Today stays finished for the rest of the Study day, and the Done page
 shows at most one Checklist link.
 _Avoid_: session, queue, daily deck.
 
-**New-word batch**:
-A fixed-size group of new words that Today offers after its reviews and the
-learner may take or decline. Taking one introduces its words. A daily cap
-limits how many are offered, and fewer, or none, are offered when the
-forecast review load is high.
+**New-word batch** (retired):
+A fixed-size group of new words that Today once offered after its reviews for
+the learner to take or decline, limited by a daily cap and the backlog brake.
+New words now join the daily plan up to **New words a day**; the batch offer,
+take, decline, summary and carry-over are retired, and the old
+batch addresses redirect to Today recording nothing.
 _Avoid_: daily new allowance, new-card limit, quota.
+
+**New words a day**:
+A per-language setting of `0`, `5`, `10`, `20` or `30` (default `10`) that
+decides how many **new-word** entries an Acquiring **daily plan** takes,
+blended among its reviews in reading-driven order from ready material usable in
+Read text. It is set on Today with a plain form (`POST
+/study/new-words-per-day`); changing it saves the setting for future days and
+re-plans today's unshown new words at once: raising adds ready candidates,
+lowering removes unshown entries from the end with reason `setting` and
+re-spreads the rest of the session. Shown and completed entries count and stay.
+Maintaining and Paused plans hold none. While a planned new-word entry is
+active, its identity is reserved against a competing Checklist or Pre-screen
+entrance without counting as progress or a Checklist page cap.
+_Avoid_: new-word allowance, batch cap, quota.
+
+**No new words today**:
+A one-tap choice on today's **daily plan** that skips new words for the rest of
+this **Study day** without changing **New words a day**. The session header's
+plain form (`POST /study/no-new-words-today`) sets the flag and removes every
+active unshown new word with reason `setting` in the same operation; its undo
+(`POST /study/no-new-words-today/undo`) clears the flag and restores those same
+entries up to the current setting, filling from ready candidates, then
+re-spreads the remaining unshown part. Shown new words and reviews never move.
+The flag expires with the Study day, persists across Study status changes, and
+is harmless with New words a day at 0. Beside the control the session shows
+tomorrow's forecast line ("About N reviews tomorrow"): recognition reviews and
+eligible Production reviews due on the next Study day or earlier, with Paused
+languages forecasting no Production reviews.
+_Avoid_: new-word freeze, pause new words, new-word quota.
 
 **Primer word**:
 A word coming up often in the next stretch of the Current reading's Upcoming
@@ -1372,17 +1434,17 @@ nowhere (ADR 0156).
 _Avoid_: tier (the ordering's internal place), reason line, explanation (the
 Gloss explains the word).
 
-**Keep going**:
-An optional stream a language's Study offers once its Today is Done. Each
-item is the one most worth the learner's time next, an Early review, a
-Production card or a new word, and it ends by itself when nothing left is worth
-studying. It is never part of Today's finish line (ADR 0164).
+**Keep going** (retired):
+The optional stream after Today that served Early reviews and Production cards
+(ADR 0164). Retired by ADR 0193 §10: Today's daily plan is the only Study
+session; its page and form addresses redirect to the language's Today and
+record nothing, and Production progress is kept and scheduled through the plan.
 _Avoid_: extra study, bonus round, review ahead, custom study, session (which
 any Study visit is).
 
-**Early review**:
-A graded review, in Keep going, of a word that is not yet due. It counts as a
-review like any other and moves the word's next due date.
+**Early review** (retired):
+A graded review, in Keep going, of a word that was not yet due (ADR 0164).
+Retired with Keep going by ADR 0193 §10.
 _Avoid_: review ahead, cramming, extra review, practice (ungraded Fluency's
 word).
 
@@ -1390,24 +1452,34 @@ word).
 A study language's standing in Study, chosen by the learner: **Acquiring**,
 **Maintaining** or **Paused**. It decides whether the language takes new words,
 never whether its reviews fall due. It configures how a language is studied,
-not which languages are studied.
+not which languages are studied. Changing it mid-day re-plans the rest of
+today's plan: only unshown entries are recomputed, shown or completed entries
+and recognition reviews never change, removals use reason `status`, and the
+rest re-spreads.
 _Avoid_: In study (a word's state), active (the Active study language's word),
 mode, Maintenance.
 
 **Acquiring**:
-The Study status in which a language's Today offers New-word batches after its
-reviews.
+The Study status in which a language's fresh daily plan holds recognition
+reviews, Production cards and planned new words up to its **New words a day**
+setting, blended among its reviews.
 _Avoid_: active, learning, In study.
 
 **Maintaining**:
-The Study status in which a language's Today offers its reviews but no
-New-word batches, so no new words are introduced or prepared for it.
+The Study status in which a language's fresh daily plan holds recognition
+reviews and Production cards; it holds no new words and none are prepared for
+it.
 _Avoid_: Maintenance, review-only mode, frozen.
 
 **Paused**:
-The Study status of a language the learner is not studying for now. It takes
-no new words and is left out of the counts that gather the day's
-Study across languages. Its reviews still fall due, and its Today still opens.
+The Study status of a language the learner is not studying for now. Its plan
+holds recognition reviews only while it stays Paused: pausing removes unshown
+new words and unshown Production entries with reason `status`, while cards
+already shown remain answerable. Returning restores eligible status rows and
+fills first-attempt slots as a status change; no Production review absent from
+the morning plan is added. It takes no new words and is left out of the counts
+that gather the day's Study across languages. Its reviews still fall due, and
+its Today still opens.
 _Avoid_: suspended, frozen, inactive, archived.
 
 **Study priority**:
@@ -1418,16 +1490,18 @@ _Avoid_: weight, ranking, preferred language.
 **Study overview**:
 The Study page across languages, at `/study`, listing each study language with
 its Study status in Study priority order, with Paused languages last. Each row
-shows the reviews still due today and, for an Acquiring language, the New-word
-batches still on offer. It has no active study language, and each language's
-Today stays its own page. The Study destination in the navigation opens it.
+shows the incomplete entries of today's daily plan (labelled **Cards**) and how
+many **new words are left in today's plan**, in any Study status. Opening it
+makes today's **daily plan** for every served language that has none, while
+preparing nothing and changing no Last study language. It has no active study
+language, and each language's Today stays its own page. The Study destination in
+the navigation opens it.
 _Avoid_: hub, dashboard, shared Today, Today (for the overview).
 
 **Study item**:
 What Study introduces and reviews: a word (a vocabulary identity) or an Idiom,
 which is identified by its study language and dictionary headword. Each Study
-item has its own Study progress and Learned meaning, and takes one place in a
-New-word batch. Neither kind needs the other: an Idiom is introduced whether or
+item has its own Study progress and Learned meaning, and takes one place in the daily plan. Neither kind needs the other: an Idiom is introduced whether or
 not its member words are in study. "Word" means a vocabulary identity only, so
 coverage, which counts word tokens, is unchanged by Idioms.
 _Avoid_: learning item, card, entry, word (for an Idiom).
@@ -1453,11 +1527,25 @@ _Avoid_: production memory, reverse progress, Study progress (the recognition
 record).
 
 **Production card**:
-A Keep going card that asks the learner to produce a word that practises
-production from a sentence Study has shown for it, with the word blanked and
-the sentence's translation as the cue (ADR 0166, ADR 0192).
+A card in Today's daily plan that asks the learner to produce a word that
+practises production from a sentence Study has shown for it, with the word
+blanked and the sentence's translation as the cue (ADR 0166, ADR 0192). Today
+serves a planned production-review or first-production entry in its focus
+layout, where it counts in "N left" and finishing.
 _Avoid_: cloze card (names its current shape, not the concept), reverse card,
 recall card (recognition recalls too).
+
+**First Production attempt**:
+The first graded Production card for an eligible word with no Production
+progress. Either grade creates the word's separate Production progress, and an
+Again repeats the original plan entry. Today plans up to five first attempts a
+Study day per language (ADR 0193 §3): *include* choices first, then highest
+language frequency, then the deterministic Study key, with a language without
+frequency data admitting include-choice words only. The cap counts completed
+rows and tombstones when the plan is recomputed, restores the same row on a
+choice undo, setting or status change, and fills unused slots only on an
+authorised plan recomputation.
+_Avoid_: new Production card, first production review, production new word.
 
 **Production band**:
 The language-frequency range in which a Mature word practises production by
@@ -1481,8 +1569,10 @@ choice the Production band decides. An exclude offers an immediate **Undo**
 on the next card, restoring the previous choice and its chosen time or
 deleting the row when there was none; Undo closes once another Study action,
 a later Production choice for the same word or a Production grade in the
-language follows. A choice changes no Study progress, coverage, evidence or
-Production progress.
+language follows. Excluding a word removes any affected active Production
+entry from today's plan as `ineligible` without moving its position or faking
+a grade; a same-day Undo restores it when the word is eligible again. A choice
+changes no Study progress, coverage, evidence or Production progress.
 _Avoid_: production override, production setting, opt-in.
 
 **Practise producing**:
@@ -1581,10 +1671,10 @@ is one of two kinds:
   teach the word's own meaning, for example because it is part of an Idiom
   (`immer` in *immer wieder*) or because its Gloss or translation is wrong. The
   word is not held. That sentence is never used again as this word's Study
-  material or Review context. On the introducing material the
-  word is re-introduced from another context; on a Review context its Study
-  material is unaffected, nothing is re-introduced, and the next Mature review
-  uses the next Review context.
+  material or Review context, and the reported card leaves today's daily plan.
+  On the introducing material the word is re-introduced from another context;
+  on a Review context its Study material is unaffected, nothing is re-introduced,
+  and the next Mature review uses the next Review context.
 
 _Avoid_: flag, suspend, bury, bug report.
 

@@ -42,17 +42,24 @@ type StudyProductionReviewLog struct {
 // state the scheduler computed for it. ExpectedReps is the number of production
 // grades the learner saw recorded when the card was shown, so a repeated tap of
 // the same card is rejected rather than graded twice; a first production attempt
-// presents 0. ContextKind and ReviewContextID say which sentence the card
-// showed.
+// presents 0. MaterialID is the material the learner was shown: when it is set,
+// a grade for a card whose material was replaced since is ErrStudyStale.
+// ContextKind and ReviewContextID say which sentence the card showed.
 type StudyProductionGradeRecord struct {
 	ProgressID      string
 	ExpectedReps    int64
+	MaterialID      string
 	Grade           StudyGrade
 	ReviewedAt      time.Time
 	StudyDay        string
 	After           StudyMemory
 	ContextKind     ReviewContextKind
 	ReviewContextID string
+	// PlanID, PlanItemID and PlanItemKind name the daily plan Production entry
+	// this answer completes or counts, empty for an answer outside the plan.
+	PlanID       string
+	PlanItemID   string
+	PlanItemKind StudyDayPlanItemKind
 }
 
 // StudyProductionSentence is one sentence a Production card may show: the
@@ -151,6 +158,9 @@ type StudyProductionChoiceReceipt struct {
 	ExpectedUpdatedAt time.Time
 	PreviousChoice    StudyProductionChoice
 	PreviousChosenAt  time.Time
+	// StudyItem is the word the choice belongs to, carried so a same-day choice
+	// undo can restore the word's ineligible Production plan entry.
+	StudyItem StudyItem
 }
 
 // StudyProductionEligibility is the word's current Production circumstances:
@@ -165,10 +175,10 @@ type StudyProductionEligibility struct {
 	Choice StudyProductionChoice
 }
 
-// StudyProductionCandidate is one word Keep going may serve a Production card
-// for: its Study progress, its Production progress (ID empty for a first
-// production attempt), its Production eligibility, the usable sentences the
-// card may show and when each was last shown for production.
+// StudyProductionCandidate is one word a Production card may be served for:
+// its Study progress, its Production progress (ID empty for a first production
+// attempt), its Production eligibility, the usable sentences the card may show
+// and when each was last shown for production.
 type StudyProductionCandidate struct {
 	Progress   StudyProgress
 	Production ProductionProgress
@@ -362,99 +372,9 @@ func StudyProductionSentenceUsable(material StudyMaterial, position StudyMateria
 	return InStudyReadText(readText, position.BookID, position.BookStartOffset)
 }
 
-// StudyFirstProductionCount is how many first production attempts the learner
-// made on the current Study day: the Production progress rows created on or
-// after the day's start and before the next day's start. Counting Study day
-// starts keeps it right across daylight-saving changes, and it reads the rows
-// Keep going already loaded, so it needs no stored count.
-func StudyFirstProductionCount(production []ProductionProgress, now time.Time) int {
-	start, end := StudyDayStart(now), NextStudyDayStart(now)
-	count := 0
-	for _, item := range production {
-		if !item.CreatedAt.Before(start) && item.CreatedAt.Before(end) {
-			count++
-		}
-	}
-	return count
-}
-
-// StudyKeepGoingFirstProductionsAllowed reports whether Keep going may offer a
-// first production attempt at now: the day's first production attempts are
-// below KeepGoingFirstProductionsPerDay. A production review is a word with
-// Production progress, so it never counts and is never capped (ADR 0166
-// decision 7).
-func StudyKeepGoingFirstProductionsAllowed(production []ProductionProgress, now time.Time) bool {
-	return StudyFirstProductionCount(production, now) < KeepGoingFirstProductionsPerDay
-}
-
 // NewProductionMemory is the state of a word's production before its first
 // attempt: new and due now, as a word's introduction is. The scheduler's
 // introducing rule gives a Got it on it the next Study day.
 func NewProductionMemory(now time.Time) StudyMemory {
 	return NewStudyMemory(now)
-}
-
-// productionDueRepeat reports whether the Production progress is a due
-// same-day repeat: a learning or relearning memory whose card is due now. A
-// Review-state production memory is scored as an Early review instead.
-func productionDueRepeat(p ProductionProgress, now time.Time) bool {
-	return p.ID != "" && p.Memory.State != StudyStateReview && !p.Memory.Due.After(now.UTC())
-}
-
-// productionPendingRepeat reports whether the Production progress is a
-// same-day repeat that is not due yet but comes back later in the current Study
-// day. The guards are productionDueRepeat's, with the due-time check relaxed:
-// a repeat due exactly at the next Study-day boundary is still a same-day
-// repeat.
-func productionPendingRepeat(p ProductionProgress, now time.Time) bool {
-	if p.ID == "" || p.Memory.State == StudyStateReview {
-		return false
-	}
-	due := p.Memory.Due.UTC()
-	return due.After(now.UTC()) && !due.After(NextStudyDayStart(now))
-}
-
-// productionPendingRepeatChoice is the soonest Production repeat that is not due
-// yet, or none. Equal due times keep the candidate order by Production ID, as
-// productionRepeats does.
-func productionPendingRepeatChoice(candidates []StudyProductionCandidate, now time.Time) (StudyProductionCandidate, bool) {
-	soonest := StudyProductionCandidate{}
-	found := false
-	for _, candidate := range candidates {
-		if !productionPendingRepeat(candidate.Production, now) {
-			continue
-		}
-		if !found || productionPendingBefore(candidate.Production, soonest.Production) {
-			soonest, found = candidate, true
-		}
-	}
-	return soonest, found
-}
-
-// productionPendingBefore orders two pending Production repeats: the sooner due
-// first, ties by Production ID.
-func productionPendingBefore(a, b ProductionProgress) bool {
-	if !a.Memory.Due.Equal(b.Memory.Due) {
-		return a.Memory.Due.Before(b.Memory.Due)
-	}
-	return a.ID < b.ID
-}
-
-// productionRepeats are the due production repeats Keep going serves first,
-// among the candidates that are still eligible, earliest due first.
-func productionRepeats(candidates []StudyProductionCandidate, now time.Time) []StudyProductionCandidate {
-	var repeats []StudyProductionCandidate
-	for _, candidate := range candidates {
-		if productionDueRepeat(candidate.Production, now) {
-			repeats = append(repeats, candidate)
-		}
-	}
-	sort.SliceStable(repeats, func(i, j int) bool {
-		a, b := repeats[i].Production, repeats[j].Production
-		if !a.Memory.Due.Equal(b.Memory.Due) {
-			return a.Memory.Due.Before(b.Memory.Due)
-		}
-		return a.ID < b.ID
-	})
-	return repeats
 }

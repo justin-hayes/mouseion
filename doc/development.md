@@ -485,9 +485,9 @@ cannot quietly delete the last end-to-end test of a feature.
 - **Confirming a Most-common Checklist page** — confirming answers every
   still-eligible word Already known in one transaction, so each is Mature at
   once and the Book's Mature coverage rises immediately, with its first review
-  due on the next Study day; the batch ledger, the new-word allowance and
-  Today's finish line are unchanged, and a word that became ineligible after the
-  page was shown is left untouched while the rest confirms.
+  due on the next Study day; Today's daily plan membership and finish line are
+  unchanged, and a word that became ineligible after the page was shown is left
+  untouched while the rest confirms.
 - **A screened word's first review** — when it comes due, its first Study
   material is prepared from a sentence in Read text and serves the review
   without a Corrected mark; Got it keeps it Mature and Again is an ordinary
@@ -527,21 +527,11 @@ cannot quietly delete the last end-to-end test of a feature.
   material at the start of the next Study day with the same Study progress.
 - **Undo of a reported context** — an Unsuitable-context report's card offers
   Undo; Undo restores the word's reported material, schedule and card.
-- **Keep going after Today** — once Today is Done, Keep going serves the card
-  most worth the learner's time: it introduces a new word on Today's
-  introduction card one at a time and stays in the stream as each is answered,
-  and an Early review that is not due today is graded there and returns to Keep
-  going.
-- **Keep going with nothing left** — with no candidate worth the time, Keep
-  going says "Nothing worth studying now" and links back to Study.
-- **A Mature review in Keep going** — a Mature word not due today is served
-  there with its ready Review context, and grading it records the context it
-  showed.
 - **Mature reviews rotate contexts** — a Mature review shows a ready Review
   context from text the learner has read, grades on the same schedule as an
   introducing sentence, and the next Mature review uses the next context; with
   none ready the review falls back to the introducing sentence.
-- **The Production card** — a Mature word in Keep going is offered a Production
+- **The Production card** — Today's plan offers a Mature word a Production
   card with its sentence's word blanked and its translation's English target
   emphasised; Show answer fills the blank and names the word, and a grade
   writes only the word's Production state, leaving Study progress, maturity and

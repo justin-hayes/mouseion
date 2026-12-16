@@ -39,6 +39,10 @@ func (h *Handler) studyReports(w http.ResponseWriter, r *http.Request) {
 	language, _ := activeStudyLanguageForContext(r.Context())
 	view := studyReportsView{Language: language}
 	if h.services.StudyAvailable(language) {
+		if _, err := h.ensureStudyDayPlan(r.Context(), owner, language, h.now()); err != nil {
+			fail(w, err)
+			return
+		}
 		reports, err := h.services.Store.Study.ListOpenStudyReports(r.Context(), owner, language, domain.StudyReportWrongWord)
 		if err != nil {
 			fail(w, err)
@@ -91,6 +95,8 @@ func (h *Handler) studyReportBookTitles(ctx context.Context, owner string, repor
 // that is no longer the one due is ignored, and a repeat of a report is the
 // report, so a double tap changes nothing more (the store compares the card's
 // material and reps under the word's lock).
+//
+//nolint:gocognit // the shared report route validates the card, plan entry and report kind together.
 func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -124,7 +130,7 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	state, err := h.studyCardState(r, store, owner, language, progressID, now)
+	current, state, err := h.studyCardState(r, store, owner, language, progressID, now)
 	if err != nil {
 		fail(w, err)
 		return
@@ -132,6 +138,17 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	if state == studyCardNotDue {
 		redirect(w, r, back)
 		return
+	}
+	if state == studyCardDue {
+		_, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, current, r.Form, now)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if !ok {
+			redirect(w, r, back)
+			return
+		}
 	}
 	report, err := store.CreateStudyReport(r.Context(), owner, domain.StudyReportRecord{
 		ProgressID: progressID, MaterialID: material, ExpectedReps: reps, Kind: kind, Note: note, CreatedAt: now,
@@ -170,37 +187,24 @@ const (
 	studyCardDue
 )
 
-// studyCardStateStore is what deciding whether a form may answer a card reads:
-// the learner's Study progress and, for a Keep going form, the Review-context
-// data a Mature word's answer needs.
-type studyCardStateStore interface {
-	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
-	keepGoingReviewStore
-}
-
 // studyCardState says whether the report's card may be answered now: a card due
-// in Today, or, in Keep going, an Early review or a pending same-day repeat,
-// both by definition not due. The reps and the material the card showed are
-// compared by the store, under the word's lock.
-func (h *Handler) studyCardState(r *http.Request, store studyCardStateStore, owner, language, progressID string, now time.Time) (studyCardStateOf, error) {
+// in Today or a pending same-day repeat, both of which Study may serve. The
+// reps and the material the card showed are compared by the store, under the
+// word's lock.
+func (h *Handler) studyCardState(r *http.Request, store studyProgressStore, owner, language, progressID string, now time.Time) (domain.StudyProgress, studyCardStateOf, error) {
 	progress, err := store.ListStudyProgress(r.Context(), owner, language)
 	if err != nil {
-		return studyCardUnknown, err
-	}
-	keepGoing := studyKeepGoingOf(r.Form)
-	readyContexts, err := h.studyKeepGoingReadyContexts(r, store, owner, language, progress, keepGoing)
-	if err != nil {
-		return studyCardUnknown, err
+		return domain.StudyProgress{}, studyCardUnknown, err
 	}
 	for _, item := range progress {
 		if item.ID == progressID {
-			if domain.StudyCardAnswerable(item, keepGoing, readyContexts, now) {
-				return studyCardDue, nil
+			if domain.StudyCardAnswerable(item, now) {
+				return item, studyCardDue, nil
 			}
-			return studyCardNotDue, nil
+			return item, studyCardNotDue, nil
 		}
 	}
-	return studyCardUnknown, nil
+	return domain.StudyProgress{}, studyCardUnknown, nil
 }
 
 // studyReportedParam names the report whose card the Study page shows once more

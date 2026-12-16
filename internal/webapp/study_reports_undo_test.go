@@ -11,9 +11,7 @@ import (
 func reportedStudyView(reviewContext bool) studyPageView {
 	view := studyPageView{
 		Language: "de", LanguageLabel: "German", Available: true,
-		// A batch is waiting, but the Undo screen takes the page: no offer is
-		// shown behind it.
-		Finished: true, Offer: 3, OfferNumber: 1,
+		Finished: true,
 		Reported: &studyReportedView{ReportID: "report-1", ReviewContext: reviewContext},
 	}
 	view.Reported.cardFace = cardFace{
@@ -37,7 +35,6 @@ func TestStudyReportedCardOffersUndoAndNextForItsReport(t *testing.T) {
 		require.Contains(t, page, `action="/study/reports/report-1/next"`)
 		require.Contains(t, page, `id="study-reported-next"`)
 		require.Contains(t, page, `<input type="hidden" name="language" value="de">`)
-		require.NotContains(t, page, `id="study-offer"`, "no New-word batch is offered behind the Undo screen")
 	})
 
 	t.Run("a Review-context report rotates the next Mature review", func(t *testing.T) {

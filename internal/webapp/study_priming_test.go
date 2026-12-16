@@ -158,10 +158,16 @@ func TestTodayLeavesAPreScreenedWordOutOfNewWords(t *testing.T) {
 		domain.StudyPrimerChecklistAnswer{Cards: []string{cards[0].ID}, AnsweredAt: now})
 	require.NoError(t, err)
 
-	batch, err := h.nextStudyBatch(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, fixtures.OwnerID, "de", nil, now)
+	plan, err := store.EnsureStudyDayPlan(t.Context(), fixtures.OwnerID, "de", now)
 	require.NoError(t, err)
-	require.Len(t, batch, 1)
-	assert.Equal(t, ordinary, batch[0].StudyItem, "the Pre-screened word is never introduced as new")
+	var newWords []domain.StudyItem
+	for _, item := range plan.Items {
+		if item.Kind == domain.StudyDayPlanNewWord {
+			newWords = append(newWords, item.Item)
+		}
+	}
+	require.Len(t, newWords, 1)
+	assert.Equal(t, ordinary, newWords[0], "the Pre-screened word is never introduced as new")
 
 	counts, idioms, err := h.newWordMaterialCounts(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, fixtures.OwnerID, "de", nil)
 	require.NoError(t, err)

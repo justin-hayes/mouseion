@@ -213,13 +213,6 @@ func TestNextStudyReviewServesAWaitingFinishLineRepeat(t *testing.T) {
 		_, ok := NextStudyReview([]StudyProgress{replaced}, now)
 		assert.False(t, ok)
 	})
-	t.Run("a carried-over word is never served", func(t *testing.T) {
-		carried := reviewWord("alt", StudyStateNew, berlin(11, 25, 8, 0), time.Time{})
-		carried.Memory.Reps = 0
-		carried.IntroducedAt = berlin(11, 24, 9, 0)
-		_, ok := NextStudyReview([]StudyProgress{carried}, now)
-		assert.False(t, ok)
-	})
 }
 
 // An Again on an introduction leaves it in a learning step. Its repeat is

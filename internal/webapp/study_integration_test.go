@@ -573,6 +573,7 @@ func (s *studyHarness) prepared() {
 	s.seedBook("reading", studyWordPair()...)
 	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
 	s.prepare("de")
+	s.clearTodayPlan()
 }
 
 func (s *studyHarness) post(path string, form url.Values) *httptest.ResponseRecorder {
@@ -599,21 +600,20 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
-	require.Contains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), "Learn these words", "Today offers the day's batch")
+	s.clearTodayPlan()
+	require.Contains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), "Show answer", "Today serves the first planned new word")
 	taken := s.clock.Now()
 
-	response := s.post("/study/batches/take", url.Values{"language": {"de"}})
-	require.Equal(t, http.StatusSeeOther, response.Code)
+	// Serving each planned entry introduces its word, with the Gloss as its
+	// learned meaning and state new, and marks the plan started.
+	s.take()
 	progress := s.progress()
-	require.Len(t, progress, 2, "taking the batch introduces its words")
+	require.Len(t, progress, 2, "today's plan introduces its two new words")
 	for _, word := range progress {
 		assert.Equal(t, "the "+word.CanonicalLemma+" (gloss)", word.LearnedMeaning, "the Gloss shown on introduction is the learned meaning")
 		assert.True(t, taken.Equal(word.IntroducedAt))
 		assert.Equal(t, domain.StudyStateNew, word.Memory.State)
 	}
-	// Taking again on the same day introduces nothing more.
-	s.post("/study/batches/take", url.Values{"language": {"de"}})
-	assert.Len(t, s.progress(), 2)
 
 	// The card shows the sentence with the word marked, and the answer only
 	// after Show answer.
@@ -635,7 +635,8 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 
 	// Got it on first sight: due at the start of the next Study day.
 	grade := func(card domain.StudyProgress, grade string) *httptest.ResponseRecorder {
-		return s.post("/study/grades", url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "grade": {grade}})
+		form := url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID}, "grade": {grade}}
+		return s.post("/study/grades", s.withPlanFields(form, card))
 	}
 	require.Equal(t, http.StatusSeeOther, grade(first, "got-it").Code)
 	after := s.progressByID(first.ID)
@@ -653,28 +654,22 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 	grade(first, "again")
 	assert.Len(t, s.reviewLog(first.ID), 1)
 
-	// Again on the other word repeats it the same day. It is the batch's last
-	// unanswered word, so the answer completes the batch and returns to its
-	// summary.
+	// Again on the other word repeats it the same day and keeps it in the plan.
 	second := s.currentCard()
 	require.NotEqual(t, first.ID, second.ID)
 	done := grade(second, "again")
 	require.Equal(t, http.StatusSeeOther, done.Code)
-	require.Equal(t, "/de/study?batch=done", done.Header().Get("Location"))
+	require.Equal(t, "/de/study", done.Header().Get("Location"))
 	repeated := s.progressByID(second.ID)
 	assert.Equal(t, domain.StudyStateLearning, repeated.Memory.State)
 	assert.True(t, repeated.Memory.Due.After(taken))
 	assert.True(t, repeated.Memory.Due.Before(domain.NextStudyDayStart(taken)), "Again repeats the word the same Study day")
-	summary := getAs(t, s.h, done.Header().Get("Location"), s.cookies).Body.String()
-	assert.Contains(t, summary, `id="study-summary"`)
-	assert.NotContains(t, summary, "comes back later today", "the repeat is served, not announced")
-	assert.NotContains(t, summary, "Take another batch", "the next batch waits for the repeat")
+	assert.NotContains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), `id="study-summary"`)
 
 	// Continue serves the pending repeat at once.
 	assert.Equal(t, second.ID, s.currentCard().ID, "the repeat is served when nothing else is due")
 	page = getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	assert.Contains(t, page, "Show answer")
-	assert.NotContains(t, page, "comes back later today")
 	require.Equal(t, http.StatusSeeOther, grade(s.currentCard(), "got-it").Code)
 	assert.Len(t, s.reviewLog(second.ID), 2, "every grade writes a review-log row")
 	assert.True(t, domain.NextStudyDayStart(taken).Equal(s.progressByID(second.ID).Memory.Due))
@@ -692,12 +687,19 @@ func (s *studyHarness) progressByID(id string) domain.StudyProgress {
 	return domain.StudyProgress{}
 }
 
-// currentCard is the word the Study page would show now.
+// currentCard is the word the Study page shows now, read from the page itself
+// so a planned new word is presented through the production path.
 func (s *studyHarness) currentCard() domain.StudyProgress {
 	s.t.Helper()
-	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
-	require.NoError(s.t, err)
-	return card.Progress
+	page := s.page()
+	if !pageHasCard(page) {
+		if _, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now()); err == nil {
+			s.clearTodayPlan()
+			page = s.page()
+		}
+	}
+	require.True(s.t, pageHasCard(page), "Today serves a card")
+	return s.progressByID(pageProgressID(s.t, page))
 }
 
 func TestStudyPlanningIsNotQueuedForUnavailableLanguages(t *testing.T) {

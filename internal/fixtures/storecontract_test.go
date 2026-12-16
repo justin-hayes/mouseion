@@ -214,6 +214,7 @@ func (h *contractHarness) Classical() storecontract.ClassicalStore           { r
 func (h *contractHarness) Study() storecontract.StudyStore                   { return h }
 func (h *contractHarness) StudyScreening() storecontract.StudyScreeningStore { return h }
 func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore   { return h }
+func (h *contractHarness) StudyDayPlan() storecontract.StudyDayPlanStore     { return h }
 func (h *contractHarness) StudyProduction() storecontract.StudyProductionStore {
 	return h
 }
@@ -234,8 +235,8 @@ func (h *contractHarness) StudyProductionChoiceUndoable(owner, language string, 
 	return h.store.StudyProductionChoiceUndoable(context.Background(), owner, language, receipt)
 }
 
-func (h *contractHarness) UndoStudyProductionChoice(owner, language string, receipt domain.StudyProductionChoiceReceipt) error {
-	return h.store.UndoStudyProductionChoice(context.Background(), owner, language, receipt)
+func (h *contractHarness) UndoStudyProductionChoice(owner, language string, receipt domain.StudyProductionChoiceReceipt, now time.Time) error {
+	return h.store.UndoStudyProductionChoice(context.Background(), owner, language, receipt, now)
 }
 
 func (h *contractHarness) ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error) {
@@ -266,12 +267,24 @@ func (h *contractHarness) SetStudyLanguageStatus(owner, language string, status 
 	return h.store.SetStudyLanguageStatus(context.Background(), owner, language, status, now)
 }
 
+func (h *contractHarness) SetStudyStatusAndReplan(owner, language string, status domain.StudyStatus, now time.Time) error {
+	return h.store.SetStudyStatusAndReplan(context.Background(), owner, language, status, now)
+}
+
 func (h *contractHarness) StudyLanguagePriorities(owner string) (map[string]int, error) {
 	return h.store.StudyLanguagePriorities(context.Background(), owner)
 }
 
 func (h *contractHarness) SetStudyLanguagePriorities(owner string, positions map[string]int, now time.Time) error {
 	return h.store.SetStudyLanguagePriorities(context.Background(), owner, positions, now)
+}
+
+func (h *contractHarness) StudyNewWordsPerDay(owner, language string) (domain.StudyNewWordsPerDay, error) {
+	return h.store.StudyNewWordsPerDay(context.Background(), owner, language)
+}
+
+func (h *contractHarness) SetStudyNewWordsPerDay(owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+	return h.store.SetStudyNewWordsPerDay(context.Background(), owner, language, value, now)
 }
 func (h *contractHarness) Positions() storecontract.PositionStore        { return h }
 func (h *contractHarness) Kosync() storecontract.KosyncProgressStore     { return h }
@@ -332,20 +345,68 @@ func (h *contractHarness) ListStudyProgress(owner, language string) ([]domain.St
 	return h.store.ListStudyProgress(context.Background(), owner, language)
 }
 
-func (h *contractHarness) StudyBatchLedger(owner, language, studyDay string) (domain.StudyBatchLedger, error) {
-	return h.store.StudyBatchLedger(context.Background(), owner, language, studyDay)
+func (h *contractHarness) EnsureStudyDayPlan(owner, language string, now time.Time) (domain.StudyDayPlan, error) {
+	return h.store.EnsureStudyDayPlan(context.Background(), owner, language, now)
 }
 
-func (h *contractHarness) RecordStudyBatchOffer(owner, language, studyDay string, offered int) error {
-	return h.store.RecordStudyBatchOffer(context.Background(), owner, language, studyDay, offered)
+func (h *contractHarness) GetStudyDayPlan(owner, language, studyDay string) (domain.StudyDayPlan, error) {
+	return h.store.GetStudyDayPlan(context.Background(), owner, language, studyDay)
 }
 
-func (h *contractHarness) TakeStudyBatch(owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error) {
-	return h.store.TakeStudyBatch(context.Background(), owner, language, studyDay, now, batchLimit, words)
+func (h *contractHarness) CountIncompleteStudyDayPlanItemsByLanguage(owner string, now time.Time) (map[string]int, error) {
+	return h.store.CountIncompleteStudyDayPlanItemsByLanguage(context.Background(), owner, now)
 }
 
-func (h *contractHarness) DeclineStudyBatch(owner, language, studyDay string, batchLimit int) error {
-	return h.store.DeclineStudyBatch(context.Background(), owner, language, studyDay, batchLimit)
+func (h *contractHarness) StartStudyDayPlan(owner, planID string, now time.Time) error {
+	return h.store.StartStudyDayPlan(context.Background(), owner, planID, now)
+}
+
+func (h *contractHarness) ShowStudyDayPlanItem(owner, planID, itemID string, now time.Time) error {
+	return h.store.ShowStudyDayPlanItem(context.Background(), owner, planID, itemID, now)
+}
+
+func (h *contractHarness) RemoveStudyDayPlanItem(owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error {
+	return h.store.RemoveStudyDayPlanItem(context.Background(), owner, planID, itemID, reason, now)
+}
+
+func (h *contractHarness) TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
+	return h.store.TopUpStudyDayPlanNewWords(context.Background(), owner, planID, now)
+}
+
+func (h *contractHarness) SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {
+	return h.store.SwapStaleStudyDayPlanNewWord(context.Background(), owner, planID, itemID, now)
+}
+
+func (h *contractHarness) PresentStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyCard, error) {
+	return h.store.PresentStudyDayPlanNewWord(context.Background(), owner, planID, itemID, now)
+}
+
+func (h *contractHarness) SetNoNewWordsToday(owner, language string, disabled bool, now time.Time) error {
+	return h.store.SetNoNewWordsToday(context.Background(), owner, language, disabled, now)
+}
+
+func (h *contractHarness) StudyReviewForecast(owner, language string, now time.Time) (int, error) {
+	return h.store.StudyReviewForecast(context.Background(), owner, language, now)
+}
+
+func (h *contractHarness) SeedIntroducedStudyWord(t *testing.T, owner string, _ domain.StudyItem, materialID string, now time.Time) domain.StudyProgress {
+	t.Helper()
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	for _, material := range h.store.studyMaterial {
+		if material.OwnerID != owner || material.ID != materialID {
+			continue
+		}
+		created := domain.StudyProgress{
+			ID: h.store.nextStudyProgressIDLocked(), OwnerID: owner, StudyItem: material.StudyItem,
+			MaterialID: material.ID, IntroducedAt: now.UTC(), LearnedMeaning: material.Gloss, LearnedCitations: material.Cited.Clone(),
+			Memory: domain.NewStudyMemory(now), CreatedAt: now.UTC(), UpdatedAt: now.UTC(),
+		}
+		h.store.studyProgress = append(h.store.studyProgress, created)
+		return created
+	}
+	require.FailNow(t, "material not found for seeding an introduced word")
+	return domain.StudyProgress{}
 }
 
 func (h *contractHarness) ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error) {
@@ -378,10 +439,6 @@ func (h *contractHarness) TakeStudyPrimerCardMaterial(owner, language, cardID st
 
 func (h *contractHarness) RecordStudyPrimerChecklistPage(owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
 	return h.store.RecordStudyPrimerChecklistPage(context.Background(), owner, language, sessionID, answer)
-}
-
-func (h *contractHarness) IntroduceStudyWord(owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
-	return h.store.IntroduceStudyWord(context.Background(), owner, language, now, word)
 }
 
 func (h *contractHarness) NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error) {
@@ -466,10 +523,6 @@ func (h *contractHarness) GetStudyMaterial(owner, id string) (domain.StudyMateri
 
 func (h *contractHarness) CountStudyMaterial(owner, language string) (domain.StudyMaterialCounts, error) {
 	return h.store.CountStudyMaterial(context.Background(), owner, language)
-}
-
-func (h *contractHarness) CountOfferableStudyMaterial(owner, language string, idioms bool) (domain.StudyWaitingCounts, error) {
-	return h.store.CountOfferableStudyMaterial(context.Background(), owner, language, idioms)
 }
 
 func (h *contractHarness) ReserveStudyMaterial(owner string, identity domain.StudyItem) (string, bool, error) {

@@ -61,6 +61,32 @@ body.focus-shell {
   display: none;
 }
 
+.study-no-new-words {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.study-no-new-words__forecast {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.study-no-new-words__form {
+  margin: 0;
+}
+
+.study-no-new-words .button {
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  font-size: 0.8125rem;
+}
+
 /* One segment per word of the batch. */
 .study-progress {
   display: grid;
@@ -788,8 +814,19 @@ a.study-action--primary:hover {
 @media (max-width: 47.99rem) {
   .study-session-header__inner {
     min-height: 0;
+    flex-wrap: wrap;
     gap: var(--space-3);
     padding: var(--space-3) max(var(--space-4), var(--safe-right)) var(--space-3) max(var(--space-4), var(--safe-left));
+  }
+
+  .study-no-new-words {
+    order: 4;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .study-no-new-words .button {
+    min-height: 44px;
   }
 
   .study-session-header__end {

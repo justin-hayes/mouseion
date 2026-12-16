@@ -96,14 +96,15 @@ func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore)
 	seedDueReviewsIfRequested(store)
 	seedPoetryStudyCardIfRequested(store)
 	seedSeparableStudyCardIfRequested(store)
-	seedKeepGoingIfRequested(store)
 	seedProductionIfRequested(store)
+	seedStudySessionIfRequested(store)
 	seedProductionChoiceIfRequested(store)
 	seedProductionIdiomIfRequested(store)
 	seedItalianVerbIfRequested(store)
 	seedAncientGreekNounIfRequested(store)
 	seedAncientGreekAdjectiveIfRequested(store)
 	seedAncientGreekVerbIfRequested(store)
+	seedReportStudyWordsIfRequested(store)
 	seedWaitingStudyMaterialIfRequested(store)
 	seedPrimingIfRequested(store)
 	seedScreeningIfRequested(store)
@@ -112,6 +113,20 @@ func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore)
 	removeAllBooksIfRequested(store)
 	seedReadingSixBooksIfRequested(store)
 	seedUnavailableBookIfRequested(store)
+	// New words join today's plan, and the Study tab's due chip makes a missing
+	// plan on the first page after sign-in. Prepare the seeded candidates now so
+	// that first plan holds the words a spec expects Today to serve.
+	// The Checklist and due-chip scenarios test their own word sets and counts
+	// without planned new words, so they keep their plans empty.
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_CHECKLIST") != "1" &&
+		os.Getenv("MOUSEION_FIXTURE_STUDY_DUE") == "" && os.Getenv("MOUSEION_FIXTURE_STUDY_DUE_IT") == "" {
+		fixtureStudy := fixtures.Study{Store: store}
+		for _, language := range []string{"de", "it", "grc"} {
+			if err := fixtureStudy.EnqueueStudyPreparation(context.Background(), fixtures.OwnerID, language); err != nil {
+				log.Fatalf("prepare fixture Study material for %s: %v", language, err)
+			}
+		}
+	}
 }
 
 // newFixtureWebapp builds the fixture web app on the seeded stores.
@@ -390,20 +405,6 @@ func seedSeparableStudyCardIfRequested(store *fixtures.Store) {
 	}
 }
 
-// seedKeepGoingIfRequested gives German two Early reviews when the Keep going
-// browser spec asks for them (MOUSEION_FIXTURE_STUDY_KEEP_GOING), so the spec can
-// grade one and find the next, then the ending view. Every other spec keeps its
-// usual Study state.
-func seedKeepGoingIfRequested(store *fixtures.Store) {
-	if os.Getenv("MOUSEION_FIXTURE_STUDY_KEEP_GOING") != "1" {
-		return
-	}
-	now := time.Now()
-	for _, lemma := range []string{"frueh", "spaet"} {
-		store.SeedEarlyStudyWord(fixtures.OwnerID, "de", lemma, 5, now)
-	}
-}
-
 // withGermanStudyFrequencies states the given German lemmas' Zipf values on top
 // of the embedded German table, so a Production browser spec's words sit where
 // its band expects them (ADR 0192 §2). Every other language keeps its embedded
@@ -421,39 +422,72 @@ func withGermanStudyFrequencies(store *fixtures.Store, frequencies map[string]fl
 	})
 }
 
-// seedProductionIfRequested gives German one in-band Mature word whose Study
-// material carries a translated sentence, and one out-of-band Mature word with
-// a ready Review context, when the Production browser spec asks for it
-// (MOUSEION_FIXTURE_STUDY_PRODUCTION), so the spec can see a Production card
-// and a recognition card offering Practise producing. The embedded German table
-// puts haus above the Production band, so it states haus at Zipf 4.2, in band,
-// and wald at Zipf 3.2, below the band but above the Study frequency floor
-// (ADR 0192 §2). Every other spec keeps its usual Study state.
+// seedProductionIfRequested gives German two in-band Mature words with
+// readable Production sentences and no Production progress when the Production
+// browser spec asks for it (MOUSEION_FIXTURE_STUDY_PRODUCTION), so Today's plan
+// serves two first Production attempts. The embedded German table puts both
+// words outside the Production band, so it states them at Zipf 4.2, in band
+// (ADR 0192 §2), and plans no new words so the Production cards lead Today.
+// Every other spec keeps its usual Study state.
 func seedProductionIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_PRODUCTION") != "1" {
 		return
 	}
-	withGermanStudyFrequencies(store, map[string]float64{"haus": 4.2, "wald": 3.2})
+	withGermanStudyFrequencies(store, map[string]float64{"haus": 4.2, "wald": 4.2})
 	now := time.Now()
-	progressID := store.SeedMatureStudyWord(fixtures.OwnerID, domain.StudyItem{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}, domain.StudyMaterialReadyContent{
+	if err := store.SetStudyNewWordsPerDay(context.Background(), fixtures.OwnerID, "de", 0, now); err != nil {
+		log.Fatalf("disable fixture new words for the Production spec: %v", err)
+	}
+	store.SeedMatureStudyWord(fixtures.OwnerID, domain.StudyItem{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN"}, domain.StudyMaterialReadyContent{
 		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
 		SentenceOrdinal: 1, TokenOrdinal: 1, Sentence: "Hier steht das Haus im Satz.", TargetWord: "Haus",
 		Gloss: "a building", SentenceTranslation: "Here stands the house in the sentence.",
 		SentenceTranslationTargets: []string{"house"},
 	}, now)
-	// A review of the word outranks the fixture's ready new words, so the spec
-	// sees the Production card rather than an introduction.
-	store.SeedProductionProgress(fixtures.OwnerID, progressID, 2, now)
-	waldID := store.SeedMatureEarlyReviewWord(fixtures.OwnerID, domain.WordItem("de", "wald", "NOUN", ""), domain.StudyMaterialReadyContent{
+	store.SeedMatureStudyWord(fixtures.OwnerID, domain.WordItem("de", "wald", "NOUN", ""), domain.StudyMaterialReadyContent{
 		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
 		SentenceOrdinal: 2, TokenOrdinal: 2, Sentence: "Der Wald ist ruhig.", TargetWord: "Wald",
 		Gloss: "forest", SentenceTranslation: "The forest is quiet.",
 		SentenceTranslationTargets: []string{"forest"},
 	}, now)
-	// Keep Production progress on the out-of-band word: exclude and include
-	// never delete it, and once included its production review outranks the
-	// fixture's ready new words.
-	store.SeedProductionProgress(fixtures.OwnerID, waldID, 2, now)
+}
+
+// seedStudySessionIfRequested gives German a blended Today session when the
+// Study session browser specs ask for it (MOUSEION_FIXTURE_STUDY_SESSION): one
+// due recognition review (buch), the default planned new words (haus and hund)
+// and one in-band Mature first Production attempt (wald). The embedded German
+// table puts buch above the Production band, so buch is only a review; wald is
+// stated in band (ADR 0192 §2). Every other spec keeps its usual Study state.
+func seedStudySessionIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_SESSION") != "1" {
+		return
+	}
+	withGermanStudyFrequencies(store, map[string]float64{"buch": 6.0, "wald": 4.2})
+	now := time.Now()
+	store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+		OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
+		SourceDocumentID: "fixture-unit", StartOffset: 300, EndOffset: 304,
+		SentenceOrdinal: 5, TokenOrdinal: 1, Surface: "Buch", RawLemma: "Buch",
+		CanonicalLemma: "buch", UPOS: "NOUN", SentenceText: "Das Buch liegt auf dem Tisch.",
+	})
+	store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+		OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
+		SourceDocumentID: "fixture-unit", StartOffset: 320, EndOffset: 324,
+		SentenceOrdinal: 2, TokenOrdinal: 2, Surface: "Wald", RawLemma: "Wald",
+		CanonicalLemma: "wald", UPOS: "NOUN", SentenceText: "Der Wald ist ruhig.",
+	})
+	store.SeedDueRecognitionCard(fixtures.OwnerID, domain.WordItem("de", "buch", "NOUN", ""), domain.StudyMaterialReadyContent{
+		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
+		SentenceOrdinal: 5, TokenOrdinal: 1, Sentence: "Das Buch liegt auf dem Tisch.", TargetWord: "Buch",
+		Gloss: "a book", SentenceTranslation: "The book lies on the table.",
+		SentenceTranslationTargets: []string{"book"},
+	}, now)
+	store.SeedMatureStudyWord(fixtures.OwnerID, domain.WordItem("de", "wald", "NOUN", ""), domain.StudyMaterialReadyContent{
+		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
+		SentenceOrdinal: 2, TokenOrdinal: 2, Sentence: "Der Wald ist ruhig.", TargetWord: "Wald",
+		Gloss: "forest", SentenceTranslation: "The forest is quiet.",
+		SentenceTranslationTargets: []string{"forest"},
+	}, now)
 }
 
 // seedProductionChoiceIfRequested gives German one in-band Mature word whose
@@ -502,6 +536,7 @@ func seedStudyCandidate(store *fixtures.Store, language, lemma string, rank int)
 // seedStudyCandidateAs is seedStudyCandidate for a word of the given part of
 // speech.
 func seedStudyCandidateAs(store *fixtures.Store, language, lemma string, upos domain.UPOS, rank int) {
+	store.SeedStudyLanguageBook(fixtures.OwnerID, language)
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{
 		Language: language, CanonicalLemma: lemma, UPOS: upos,
 		Occurrences: int64(10 - rank),
@@ -545,13 +580,31 @@ func seedAncientGreekVerbIfRequested(store *fixtures.Store) {
 	}
 }
 
+// seedReportStudyWordsIfRequested gives the Study reports spec extra planned
+// new words when it asks for them (MOUSEION_FIXTURE_STUDY_REPORTS), so its
+// tests can each report a word without using up another's card.
+func seedReportStudyWordsIfRequested(store *fixtures.Store) {
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_REPORTS") != "1" {
+		return
+	}
+	for i, lemma := range []string{"katze", "lamm", "maus"} {
+		surface := strings.ToUpper(lemma[:1]) + lemma[1:]
+		store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+			OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
+			SourceDocumentID: "fixture-unit", StartOffset: int64(60 + 10*i), EndOffset: int64(60 + 10*i + len(lemma)),
+			SentenceOrdinal: int64(4 + i), TokenOrdinal: 1, Surface: surface, RawLemma: lemma,
+			CanonicalLemma: lemma, UPOS: "NOUN", SentenceText: "Hier steht " + surface + " im Satz.",
+		})
+	}
+}
+
 // seedWaitingStudyMaterialIfRequested gives German more ready new words than
 // today's batches take when the Study overview spec asks for them
 // (MOUSEION_FIXTURE_STUDY_WAITING), so every other spec keeps its usual Study
 // state.
 func seedWaitingStudyMaterialIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_WAITING") == "1" {
-		if err := store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 4*domain.StudyBatchSize); err != nil {
+		if err := store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 40); err != nil {
 			log.Fatalf("seed ready Study material: %v", err)
 		}
 	}
@@ -593,6 +646,11 @@ func seedChecklistIfRequested(store *fixtures.Store) {
 	}
 	if err := store.SeedChecklistScenario(fixtures.OwnerID); err != nil {
 		log.Fatalf("seed Checklist scenario: %v", err)
+	}
+	// The Checklist scenario expects today's plan to be empty, so Today shows
+	// its Done page with the Checklist links rather than new-word cards.
+	if err := store.SetStudyNewWordsPerDay(context.Background(), fixtures.OwnerID, "de", 0, time.Now()); err != nil {
+		log.Fatalf("keep the Checklist scenario's plan free of new words: %v", err)
 	}
 }
 

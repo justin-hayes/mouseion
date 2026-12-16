@@ -169,17 +169,18 @@ func TestStudyStatusNoticeFollowsTheSavedStatus(t *testing.T) {
 	}
 }
 
-// Today offers no New-word batch under Maintaining or Paused: it says why,
-// records no offer, and the overview's row says no new words while an Acquiring
-// Today would offer the ready words.
-func TestTodayOffersNoNewBatchUnderMaintainingOrPaused(t *testing.T) {
+// Today plans its ready new words under Acquiring; a fresh Maintaining or
+// Paused plan holds none, and the overview's row counts the plan's new words.
+func TestTodayPlansNoNewWordsUnderMaintainingOrPaused(t *testing.T) {
 	t.Parallel()
-	t.Run("an Acquiring Today offers the batch", func(t *testing.T) {
+	t.Run("an Acquiring Today plans and serves its ready new words", func(t *testing.T) {
 		t.Parallel()
 		store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
 		h, cookies, _, store := fixtureSessionWithStore(t, store, nil)
 		seedReadyBatch(t, store)
-		assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
+		page := getAs(t, h, "/de/study", cookies).Body.String()
+		assert.Contains(t, page, `id="study-card-heading"`, "Today serves the first planned new word")
+		assert.NotContains(t, page, "Learn these words", "the batch offer is retired")
 	})
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
@@ -200,121 +201,109 @@ func TestTodayOffersNoNewBatchUnderMaintainingOrPaused(t *testing.T) {
 			progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 			require.NoError(t, err)
 			assert.Empty(t, progress, "no word is introduced")
-			ledger, err := store.StudyBatchLedger(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(time.Now()))
-			require.NoError(t, err)
-			assert.Zero(t, ledger.Offered, "no offer is recorded")
-
 			overview := getAs(t, h, "/study", cookies).Body.String()
 			row := studyOverviewLanguageRow(t, overview, "de")
-			assert.Contains(t, row, "No new words ("+status.Label()+")")
+			assert.Contains(t, row, "New words left in today's plan")
+			assert.Contains(t, row, `study-overview__new-words">none`)
 			assert.NotContains(t, row, "batches left")
 		})
 	}
 }
 
-// Taking a batch is refused with a message under Maintaining and Paused, with
-// no word introduced and no ledger change, whether Today has finished or a
-// review is still due.
-func TestTakingABatchIsRefusedUnderMaintainingOrPaused(t *testing.T) {
+// The retired batch take POST redirects to Today and records nothing under
+// Maintaining and Paused.
+func TestRetiredTakePostRedirectsAndRecordsNothing(t *testing.T) {
 	t.Parallel()
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(string(status), func(t *testing.T) {
 			t.Parallel()
-			for _, reviewDue := range []bool{false, true} {
-				name := "a finished Today"
-				if reviewDue {
-					name = "while a review is due"
-				}
-				t.Run(name, func(t *testing.T) {
-					t.Parallel()
-					store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
-					h, cookies, token, store := fixtureSessionWithStore(t, store, nil)
-					seedReadyBatch(t, store)
-					if reviewDue {
-						store.SeedPoetryStudyCard(fixtures.OwnerID, time.Now())
-					}
-					before := getAs(t, h, "/de/study", cookies).Body.String()
-					if reviewDue {
-						require.Contains(t, before, `id="study-card-heading"`, "a review is due before the status changes")
-					} else {
-						require.Contains(t, before, "Learn these words", "an Acquiring Today offers the batch before the status changes")
-					}
-					require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", string(status)).Code)
-					progressBefore, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
-					require.NoError(t, err)
+			store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
+			h, cookies, token, store := fixtureSessionWithStore(t, store, nil)
+			seedReadyBatch(t, store)
+			require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", string(status)).Code)
+			require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+			progressBefore, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			planBefore, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(time.Now()))
+			require.NoError(t, err)
 
-					response := performReadingRequest(t, h, http.MethodPost, "/study/batches/take", url.Values{"language": {"de"}, "csrf_token": {token}}, cookies)
-					require.Equal(t, http.StatusSeeOther, response.Code)
-					location := response.Header().Get("Location")
-					assert.Equal(t, "/de/study?take=refused", location)
-					progressAfter, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
-					require.NoError(t, err)
-					assert.Equal(t, progressBefore, progressAfter, "no word is introduced")
-					ledger, err := store.StudyBatchLedger(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(time.Now()))
-					require.NoError(t, err)
-					assert.Zero(t, ledger.Taken)
-
-					page := getAs(t, h, location, cookies).Body.String()
-					assert.Contains(t, page, "No batch was taken.")
-					if reviewDue {
-						assert.Contains(t, page, `id="study-card-heading"`, "a card is still due")
-					} else {
-						assert.Contains(t, page, `id="study-status-line"`)
-						assert.Contains(t, page, `id="study-finished"`, "Today finishes after its reviews")
-					}
-				})
-			}
+			response := performReadingRequest(t, h, http.MethodPost, "/study/batches/take", url.Values{"language": {"de"}, "csrf_token": {token}}, cookies)
+			require.Equal(t, http.StatusSeeOther, response.Code)
+			assert.Equal(t, "/de/study", response.Header().Get("Location"))
+			progressAfter, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			assert.Equal(t, progressBefore, progressAfter, "no progress is written")
+			planAfter, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(time.Now()))
+			require.NoError(t, err)
+			assert.Equal(t, planBefore, planAfter, "the plan is unchanged")
 		})
 	}
 }
 
-// A batch taken on an earlier Study day and never answered waits under
-// Maintaining and leads the batch when the language returns to Acquiring.
-func TestCarriedOverWordsWaitUnderMaintainingAndLeadOnAcquiring(t *testing.T) {
+// A status change re-plans the rest of today through the store-alone path
+// used by a session with no Study service: unchosen new words leave with reason
+// status, a shown card stays, and no progress is written. Switching back to
+// Acquiring restores the same tombstoned row.
+func TestStatusChangeReplansTodayAndLeavesProgressAlone(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
-	store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
-	h, cookies, token, store := fixtureSessionWithStore(t, store, func(services *Services) {
-		services.Clock = func() time.Time { return now }
-	})
-	seedReadyBatch(t, store)
-	response := performReadingRequest(t, h, http.MethodPost, "/study/batches/take", url.Values{"language": {"de"}, "csrf_token": {token}}, cookies)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	require.Len(t, progress, 2, "the batch is taken")
+	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
+		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
+			store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
+			h, cookies, token, store := fixtureSessionWithStore(t, store, func(services *Services) {
+				services.Clock = func() time.Time { return now }
+			})
+			seedReadyBatch(t, store)
+			page := getAs(t, h, "/de/study", cookies).Body.String()
+			require.Contains(t, page, `id="study-card-heading"`, "the Acquiring Today serves its plan's first new word")
+			progressBefore, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			require.Len(t, progressBefore, 1)
+			planBefore, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now))
+			require.NoError(t, err)
+			require.Len(t, planBefore.Items, 2)
+			require.False(t, planBefore.Items[0].ShownAt.IsZero(), "the first entry was served and shown")
 
-	now = now.Add(24 * time.Hour)
-	require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", "maintaining").Code)
-	page := getAs(t, h, "/de/study", cookies).Body.String()
-	assert.Contains(t, page, `id="study-status-line"`)
-	assert.NotContains(t, page, "Learn these words")
-	assert.NotContains(t, page, `id="study-card-heading"`, "the carried-over words wait instead of being shown")
-	after, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, progress, after, "nothing more is introduced")
+			require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", string(status)).Code)
+			progressAfter, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			assert.Equal(t, progressBefore, progressAfter, "the status change writes no progress")
+			planAfter, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now))
+			require.NoError(t, err)
+			require.Len(t, planAfter.Items, 2, "the plan keeps its history")
+			assert.True(t, planAfter.Items[0].Active(), "a shown new word stays active")
+			assert.Equal(t, planBefore.Items[0].Position, planAfter.Items[0].Position)
+			assert.Equal(t, domain.StudyDayPlanRemovedStatus, planAfter.Items[1].RemovedReason, "the unshown new word leaves with reason status")
+			assert.True(t, now.Equal(planAfter.Items[1].RemovedAt))
+			assert.Equal(t, planBefore.Items[1].Position, planAfter.Items[1].Position, "the tombstone keeps its position")
+			assert.Equal(t, 1, planAfter.Remaining())
 
-	require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", "acquiring").Code)
-	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words", "the carried-over words lead the next batch")
+			require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", "acquiring").Code)
+			restored, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now))
+			require.NoError(t, err)
+			assert.True(t, restored.Items[1].Active(), "switching back restores the same row")
+			assert.Equal(t, planBefore.Items[1].ID, restored.Items[1].ID)
+			assert.Equal(t, 2, restored.Remaining())
+		})
+	}
 }
 
-// A batch taken before the status changed keeps its words: the status changes
-// no progress, and the taken words stay due cards on Today.
-func TestABatchTakenBeforeAStatusChangeStillServesItsWords(t *testing.T) {
+// A status change through the fixture Study service re-plans today's plan,
+// ensuring it exists under the new status when none was made yet.
+func TestStudyStatusChangeThroughFixtureStudyServiceReplans(t *testing.T) {
 	t.Parallel()
-	store := fixtures.NewStore().WithStudyFrequencies(func(string) domain.StudyFrequencyTable { return nil })
-	h, cookies, token, store := fixtureSessionWithStore(t, store, nil)
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
 	seedReadyBatch(t, store)
-
-	response := performReadingRequest(t, h, http.MethodPost, "/study/batches/take", url.Values{"language": {"de"}, "csrf_token": {token}}, cookies)
-	require.Equal(t, http.StatusSeeOther, response.Code)
+	now := clock.Now()
+	require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, csrf, "de", "maintaining").Code)
+	statuses, err := store.StudyLanguageStatuses(t.Context(), fixtures.OwnerID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyStatusMaintaining, statuses["de"])
+	plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now))
+	require.NoError(t, err)
+	assert.Empty(t, plan.Items, "a fresh Maintaining plan holds no new words")
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
-	require.Len(t, progress, 2, "taking the batch introduces its words")
-
-	require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", "maintaining").Code)
-	after, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, progress, after, "the status changes no progress")
-	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), `id="study-card-heading"`, "its words are still served as cards")
+	assert.Empty(t, progress, "no progress is written")
 }

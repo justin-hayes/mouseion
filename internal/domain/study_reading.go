@@ -243,30 +243,6 @@ type StudyMaterialPosition struct {
 	BookStartOffset int64
 }
 
-// StudyReadTextRestrictsBook reports whether a listed Book's Read text leaves
-// text outside it. A Book absent from the Read text restricts all of it: the
-// store lists every Book it can quote, and a Book it does not list has no Read
-// text, so Study may quote nothing from it (spec #3349).
-func StudyReadTextRestrictsBook(readText []StudyBookReadText, bookID string) bool {
-	for _, book := range readText {
-		if book.BookID == bookID {
-			return !readTextCoversWholeBook(book)
-		}
-	}
-	return true
-}
-
-// readTextCoversWholeBook reports whether one Book's Read text is the whole
-// Book.
-func readTextCoversWholeBook(book StudyBookReadText) bool {
-	for _, read := range book.Ranges {
-		if read.Start <= 0 && read.End >= StudyReadToEnd {
-			return true
-		}
-	}
-	return false
-}
-
 // InStudyReadText reports whether an offset in a Book lies in the Book's Read
 // text. A Book with no range covering the offset, including a Book absent from
 // the Read text, is not Read text: Study must not quote it (spec #3349).
@@ -313,7 +289,7 @@ type StudyReadingSignals struct {
 	// UpcomingForms is, for each word, the forms it takes in the Started Books'
 	// upcoming text and each Book's count: whether the Current reading or
 	// another Book. It is read for the Review-context ranking (ADR 0157 §4 step
-	// 2) and to name a Distinct form Keep going would show (ADR 0165 decision
+	// 2) and to name a Distinct form a Review context would show (ADR 0165 decision
 	// 4), and stored nowhere.
 	UpcomingForms map[StudyItem]StudyUpcomingFormSet
 	// LookupCounts is each word's resolved Lookup count across every Book of

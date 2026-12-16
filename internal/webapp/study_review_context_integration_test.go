@@ -82,11 +82,17 @@ func (s *studyHarness) reviewContextAtOrdinal(progress domain.StudyProgress, ord
 }
 
 // makeReviewDue makes a word due now and answered before the current Study day,
-// as a review due today is.
+// as a review due today is. The day's plan, if an earlier page made one before
+// the review was due, is removed so the next page plans the review among the
+// day's due set; this test helper predates daily plans.
 func (s *studyHarness) makeReviewDue(progressID string) {
 	s.t.Helper()
+	now := s.clock.Now()
 	_, err := s.store.Pool().Exec(s.ctx, `UPDATE study_progress SET due=$2, last_review=$3 WHERE owner_id=$1 AND id=$4`,
-		s.owner.ID, s.clock.Now().Add(-time.Hour), s.clock.Now().Add(-48*time.Hour), progressID)
+		s.owner.ID, now.Add(-time.Hour), now.Add(-48*time.Hour), progressID)
+	require.NoError(s.t, err)
+	_, err = s.store.Pool().Exec(s.ctx, `DELETE FROM study_day_plan WHERE owner_id=$1 AND language='de' AND study_day=$2`,
+		s.owner.ID, domain.StudyDay(now))
 	require.NoError(s.t, err)
 }
 
@@ -94,7 +100,8 @@ func (s *studyHarness) makeReviewDue(progressID string) {
 func (s *studyHarness) gradeShown(card domain.StudyCard, grade string) {
 	s.t.Helper()
 	form := url.Values{
-		"language": {"de"}, "progress": {card.Progress.ID}, "reps": {strconv.FormatInt(card.Progress.Memory.Reps, 10)}, "grade": {grade},
+		"language": {"de"}, "progress": {card.Progress.ID}, "reps": {strconv.FormatInt(card.Progress.Memory.Reps, 10)},
+		"material": {card.Progress.MaterialID}, "grade": {grade},
 	}
 	if card.Context != nil {
 		form.Set("context_kind", string(domain.ReviewContextReview))
@@ -238,29 +245,4 @@ func TestStudyTodayQueuesReviewContextPreparationInEveryStatus(t *testing.T) {
 			assert.Equal(t, 1, queued, "review contexts are prepared in every Study status")
 		})
 	}
-}
-
-// reviewedContext returns the stored Review context with the given ID.
-func (s *studyHarness) reviewedContext(id string) domain.ReviewContext {
-	s.t.Helper()
-	context, ok := s.contextByID(id)
-	require.True(s.t, ok, "no review context %s", id)
-	return context
-}
-
-// contextByID reports whether a Review context with the ID is still stored.
-func (s *studyHarness) contextByID(id string) (domain.ReviewContext, bool) {
-	s.t.Helper()
-	for _, context := range s.reviewContexts() {
-		if context.ID == id {
-			return context, true
-		}
-	}
-	return domain.ReviewContext{}, false
-}
-
-// newReviewContextHarness is a German harness that prepares Review contexts.
-func newReviewContextHarness(t *testing.T) *studyHarness {
-	t.Helper()
-	return newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
 }

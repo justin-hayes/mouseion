@@ -34,7 +34,7 @@ func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language
 	}
 	// Tier 4 needs no Started Book: a Lookup in a Read or To Read Book still
 	// counts.
-	lookups, err := languageLookupCounts(ctx, s.pool, owner, language)
+	lookups, err := languageLookupCounts(ctx, s.dbtx(), owner, language)
 	if err != nil {
 		return domain.StudyReadingSignals{}, err
 	}
@@ -244,7 +244,7 @@ func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, 
 			return read, nil
 		}
 		if !loaded {
-			if structure, err = bookLookupStructure(ctx, s.pool, owner, bookID); err != nil {
+			if structure, err = bookLookupStructure(ctx, s.dbtx(), owner, bookID); err != nil {
 				return nil, err
 			}
 			loaded = true
@@ -355,7 +355,7 @@ func upcomingOccurrenceIdentity(language string, structure domain.SnapshotStruct
 
 // addUpcomingForms records the forms the Book's counted occurrences take, and
 // each Book's count of them, so a Review context can prefer a form in the
-// upcoming text and Keep going can name where a Distinct form is coming up. It
+// upcoming text and a Review context can name where a Distinct form is coming up. It
 // runs after the read so a separable prefix on a later page still splits its
 // verb. morphology decodes each distinct stored feature set once for the whole
 // language-wide read.

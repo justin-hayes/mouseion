@@ -17,10 +17,6 @@ test.describe('Study Checklist', () => {
 
     // A New-word batch on offer takes the focus layout; declining it reaches
     // the Done page with Today's details.
-    const decline = page.getByRole('button', { name: 'Not today' });
-    if ((await decline.count()) > 0) {
-      await decline.first().click();
-    }
     await expect(page.locator('#study-finished')).toBeVisible();
     await expect(page.locator('#study-done-priming')).toHaveCount(0);
     await expect(page.locator('#study-checklist-link')).toHaveCount(1);

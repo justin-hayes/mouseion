@@ -6,7 +6,6 @@ import { expect, signIn, test } from '../support/test';
 test('Study card shows the word forms on the answer side only', async ({ page }) => {
   await signIn(page);
   await page.goto('/de/study');
-  await page.getByRole('button', { name: 'Learn these words' }).click();
 
   let found = false;
   for (let i = 0; i < 4; i++) {

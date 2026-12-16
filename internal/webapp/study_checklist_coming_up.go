@@ -66,6 +66,10 @@ func (h *Handler) studyChecklistComingUp(w http.ResponseWriter, r *http.Request)
 		redirect(w, r, studyChecklistSourceRefusalPath(language, sources))
 		return
 	}
+	if _, err := h.ensureStudyDayPlan(r.Context(), owner, language, h.now()); err != nil {
+		fail(w, err)
+		return
+	}
 	bookTitle, _, picker, err := h.loadStudyChecklistComingUp(r.Context(), h.services.Store.Study, owner, language)
 	if err != nil {
 		fail(w, err)
@@ -245,6 +249,10 @@ func (h *Handler) studyChecklistComingUpSession(w http.ResponseWriter, r *http.R
 	if !ok {
 		return
 	}
+	if _, err := h.ensureStudyDayPlan(r.Context(), owner, language, h.now()); err != nil {
+		fail(w, err)
+		return
+	}
 	rawCards, err := h.services.Store.Study.StudyPrimerSessionCards(r.Context(), owner, language, batch.ID)
 	if err != nil {
 		fail(w, err)
@@ -372,7 +380,7 @@ func (h *Handler) loadStudyChecklistComingUpNextCard(r *http.Request, store prim
 		return err
 	}
 	total, answered, current := domain.StudyPrimerBatchProgress(queue.Cohort, card.ID)
-	view.PrimerBatch = &studyBatchProgressView{Total: total, Answered: answered, Current: current}
+	view.PrimerBatch = &studyProgressView{Total: total, Answered: answered, Current: current}
 	return nil
 }
 

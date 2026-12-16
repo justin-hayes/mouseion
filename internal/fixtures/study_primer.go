@@ -168,8 +168,18 @@ func (s *Store) StartStudyPrimerSession(_ context.Context, owner, language strin
 		OfferedAt:  now.UTC(),
 		AnsweredAt: now.UTC(),
 	}
+	reserved := s.activePlannedNewWordsLocked(owner, language, now)
+	written := make([]domain.StudyBatchItem, 0, len(words))
+	for _, word := range words {
+		identity := domain.WordItem(language, word.CanonicalLemma, word.UPOS, word.LexicalDiscriminator)
+		if reserved[identity] {
+			continue
+		}
+		word.StudyItem = identity
+		written = append(written, word)
+	}
 	s.studyPrimerSessions = append(s.studyPrimerSessions, batch)
-	s.appendPrimerCardsLocked(batch, words)
+	s.appendPrimerCardsLocked(batch, written)
 	return batch, nil
 }
 
@@ -341,7 +351,7 @@ func (s *Store) RecordStudyPrimerChecklistPage(_ context.Context, owner, languag
 	if err != nil {
 		return 0, err
 	}
-	eligible := s.primerChecklistEligibleLocked(owner, language, identities)
+	eligible := s.primerChecklistEligibleLocked(owner, language, identities, answer.AnsweredAt)
 	notYet, discarded := fixtureCardIDSet(answer.NotYet), fixtureCardIDSet(answer.Discarded)
 	skipped, confirmed := 0, 0
 	for _, cardID := range answer.Cards {
@@ -445,16 +455,26 @@ func (s *Store) discardPrimerChecklistWordLocked(owner string, card *domain.Stud
 // primerChecklistEligibleLocked rechecks posted session words against current
 // Primer eligibility and the current span's signals using the one domain rule.
 // The caller holds s.mu.
-func (s *Store) primerChecklistEligibleLocked(owner, language string, identities []domain.StudyItem) map[domain.StudyItem]bool {
+func (s *Store) primerChecklistEligibleLocked(owner, language string, identities []domain.StudyItem, now time.Time) map[domain.StudyItem]bool {
 	eligible := make(map[domain.StudyItem]bool, len(identities))
 	asked := fixturePrimerChecklistAsked(identities, language)
 	if len(asked) == 0 {
 		return eligible
 	}
+	reserved := s.activePlannedNewWordsLocked(owner, language, now)
+	filtered := make([]domain.StudyItem, 0, len(asked))
+	for _, identity := range asked {
+		if !reserved[identity] {
+			filtered = append(filtered, identity)
+		}
+	}
+	if len(filtered) == 0 {
+		return eligible
+	}
 	actual := s.studyPrimerSignals[primerSignalsKey(owner, language)]
 	source := actual.Source
 	material := s.primerChecklistMaterialLocked(owner, language)
-	facts := s.primerChecklistFactsLocked(owner, language, asked, actual, material)
+	facts := s.primerChecklistFactsLocked(owner, language, filtered, actual, material)
 	for _, word := range domain.StudyPrimerQualifyingWords(domain.StudyPrimerWords(facts), material, source) {
 		eligible[word.StudyItem] = true
 	}

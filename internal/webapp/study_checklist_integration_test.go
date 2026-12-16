@@ -257,8 +257,8 @@ func (s *studyHarness) screeningCorpusID(book domain.Book) string {
 // TestStudyChecklistMostCommonConfirmAnswersThePageAlreadyKnown holds a whole
 // page answering Already known: its words become Mature at once, raise the
 // Book's Mature coverage, record screening events with the spread's due dates,
-// and leave the batch ledger, the new-word allowance and Today's finish line
-// untouched (ADR 0179 §1, §6-§7, ADR 0191 §3-§4).
+// and leave the new-word allowance and Today's finish line untouched (ADR 0179
+// §1, §6-§7, ADR 0191 §3-§4).
 func TestStudyChecklistMostCommonConfirmAnswersThePageAlreadyKnown(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -266,11 +266,10 @@ func TestStudyChecklistMostCommonConfirmAnswersThePageAlreadyKnown(t *testing.T)
 	corpusID := s.screeningCorpusID(book)
 	before, err := analysisinsights.NewService(s.store).Coverage(s.ctx, s.owner.ID, corpusID)
 	require.NoError(t, err)
-	todayBefore, ledgerBefore := s.today(), s.ledger()
-	allowanceBefore := domain.StudyNewWordCount(s.progress(), s.clock.Now())
-
 	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
+	todayBefore := s.today()
+	planBefore := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	values := screeningFormWords(t, page.Body.String())
 	require.Len(t, values, 3, "Haus, Buch and Wiese are eligible")
 
@@ -308,9 +307,8 @@ func TestStudyChecklistMostCommonConfirmAnswersThePageAlreadyKnown(t *testing.T)
 	assert.Greater(t, after.MatureTokenCount, before.MatureTokenCount)
 
 	assert.Equal(t, todayBefore, s.today(), "the Checklist is not part of Today's finish line")
-	assert.Equal(t, ledgerBefore, s.ledger(), "the Checklist writes no batch ledger")
-	assert.Equal(t, allowanceBefore, domain.StudyNewWordCount(s.progress(), s.clock.Now()),
-		"the Checklist does not count against the new-word allowance")
+	planAfter := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	assert.Equal(t, planBefore.Items, planAfter.Items, "the Checklist changes neither today's plan membership nor its count")
 
 	landing := getAs(t, s.h, "/de/study/checklist", s.cookies).Body.String()
 	assert.Contains(t, landing, `id="study-checklist-most-common-empty"`, "no words wait after the page")
@@ -411,6 +409,7 @@ func TestStudyChecklistMostCommonNotYetNeverReturnsAndIsIntroducedOrdinarily(t *
 	// The word is still an ordinary New-word candidate, introduced with its Gloss.
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	s.prepare("de")
+	s.clearTodayPlan()
 	s.take()
 	progress := s.progress()
 	require.Len(t, progress, 2, "the batch introduces both words")
@@ -518,6 +517,9 @@ func TestScreenedWordsFirstReviewIsPreparedFromReadTextWithoutACorrection(t *tes
 
 	s.prepare("de")
 	assert.Equal(t, 1, providerCallsFor(s, screenedLemma), "one provider call prepares the first material")
+	// The word was awaiting its first material when the day's plan was made;
+	// let the next page plan it as due, as this test predates daily plans.
+	s.clearTodayPlan()
 
 	page = s.page()
 	haus := s.word("haus")
@@ -607,6 +609,7 @@ func TestScreenedWordWithoutAPassingSentenceIsWithdrawnUntilEvidenceReturns(t *t
 	require.Equal(t, 1, s.reviewWithdrawn())
 	require.False(t, s.word("buch").Withdrawn, "new evidence returns the word")
 	s.prepare("de")
+	s.clearTodayPlan()
 	page = s.page()
 
 	returned := s.word("buch")
@@ -801,51 +804,4 @@ func TestStudyChecklistMostCommonEligibilityAtTheWebAppSeam(t *testing.T) {
 	assert.NotContains(t, page, "Tisch", "a word below the floor stays out")
 	assert.NotContains(t, page, "Fenster", "a word never met in Read text stays out")
 	assert.NotContains(t, page, ">Buch<", "the corrected word no longer appears under its old lemma")
-}
-
-// TestStudyChecklistMostCommonBacklogBrakeAnswersFirstReviews holds the brake
-// through the pages: a confirmed Checklist page's 100 first reviews lower
-// Today's offer to one batch, and taking it leaves no further batch to offer
-// (ADR 0179 §7).
-func TestStudyChecklistMostCommonBacklogBrakeAnswersFirstReviews(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	screenLemmas := make([]string, 0, domain.StudyBrakeOneBatchForecast)
-	screenWords := make([]testutil.CorpusWord, 0, cap(screenLemmas))
-	for i := range cap(screenLemmas) {
-		lemma := fmt.Sprintf("screening%03d", i)
-		screenLemmas = append(screenLemmas, lemma)
-		screenWords = append(screenWords, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 1})
-	}
-	newLemmas := make([]string, 0, domain.StudyBatchSize)
-	newWords := make([]testutil.CorpusWord, 0, cap(newLemmas))
-	for i := range cap(newLemmas) {
-		lemma := fmt.Sprintf("new%03d", i)
-		newLemmas = append(newLemmas, lemma)
-		newWords = append(newWords, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 1})
-	}
-	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor(append(screenLemmas, newLemmas...)...)}))
-	s.seedBook("screening", screenWords...)
-
-	for range 3 {
-		s.confirmChecklistMostCommonPage()
-	}
-	finalPage := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String()
-	assert.Contains(t, finalPage, "No words left to check", "the pages are confirmed")
-	assert.NotContains(t, finalPage, `id="study-checklist-words"`)
-	require.Len(t, s.progress(), len(screenLemmas), "every screened word enters Study")
-
-	// The words the brake leaves for tomorrow are ordinary new words, met in
-	// Read text so their material can be prepared.
-	s.seedBook("new-words", newWords...)
-	s.page()
-	s.prepare("de")
-	page := s.page()
-	assert.Contains(t, page, "Learn these words", "the brake still allows one batch")
-	s.take()
-	s.gradeAll()
-
-	page = s.page()
-	assert.NotContains(t, page, "Learn these words",
-		"the one batch the brake allowed is taken, so Today offers no second")
 }

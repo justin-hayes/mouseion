@@ -39,7 +39,7 @@ type StudyDiscardStore interface {
 	DiscardStudyItem(owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error)
 	DiscardStudyPrimerCard(owner, language, cardID string, now time.Time) (domain.StudyDiscard, error)
 	ListStudyDiscards(owner, language string) ([]domain.StudyDiscard, error)
-	UndoStudyDiscard(owner, id string) error
+	UndoStudyDiscard(owner, id string, now time.Time) error
 	StudyDiscardUndoable(owner, id string) (domain.StudyDiscard, bool, error)
 	RestoreStudyDiscard(owner, id string, now time.Time) error
 }
@@ -68,10 +68,6 @@ func studyDiscardScenarios() []Scenario {
 			require.NoError(t, err)
 			require.Len(t, listed, 1, "the discarded word is no longer in study")
 			assert.Equal(t, kept.ID, listed[0].ID)
-			ledger, err := h.StudyProgress().StudyBatchLedger(owner, Language, "2026-11-25")
-			require.NoError(t, err)
-			assert.Equal(t, 2, ledger.Taken, "discarding takes no batch from the day's cap and gives none back")
-
 			stored, err := discards.ListStudyDiscards(owner, Language)
 			require.NoError(t, err)
 			require.Len(t, stored, 1)
@@ -101,7 +97,7 @@ func studyDiscardScenarios() []Scenario {
 			_, undoable, err := discards.StudyDiscardUndoable(owner, discard.ID)
 			require.NoError(t, err)
 			assert.True(t, undoable)
-			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID))
+			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID, discard.DiscardedAt))
 			stored, err := discards.ListStudyDiscards(owner, Language)
 			require.NoError(t, err)
 			assert.Empty(t, stored, "Undo lifts the discard, so the card returns to its session")
@@ -155,7 +151,7 @@ func studyDiscardScenarios() []Scenario {
 			require.ErrorIs(t, err, domain.ErrStudyStale, "a held word is not graded")
 
 			// Undo just lifts the hold: the word keeps its progress and due time.
-			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID))
+			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID, discard.DiscardedAt))
 			listed, err = progress.ListStudyProgress(owner, Language)
 			require.NoError(t, err)
 			require.Len(t, listed, 1)
@@ -180,12 +176,10 @@ func studyDiscardScenarios() []Scenario {
 			_, err := discards.DiscardStudyItem(owner, discardRecord(word))
 			require.NoError(t, err)
 
-			_, err = h.StudyProgress().TakeStudyBatch(owner, Language, "2026-11-25", studyReportDay, 3, []domain.StudyBatchItem{{StudyItem: word.StudyItem, MaterialID: word.MaterialID}})
-			require.ErrorIs(t, err, domain.ErrNotFound, "a discarded word is not introduced")
-			introduced, err := h.StudyProgress().TakeStudyBatch(owner, Language, "2026-11-25", studyReportDay, 3, []domain.StudyBatchItem{{StudyItem: verb, MaterialID: verbMaterial}})
+			reviewed, err := h.StudyProgress().ListStudyProgress(owner, Language)
 			require.NoError(t, err)
-			require.Len(t, introduced, 1)
-			assert.Equal(t, verb, introduced[0].StudyItem)
+			assert.Empty(t, reviewed, "the discarded word is out of study and another part of speech stays out until offered")
+			seedIntroducedStudyWord(t, h, owner, verb, verbMaterial, studyReportDay)
 		}},
 		{Name: "a discard of a card answered or replaced since it was shown is stale", Run: func(t *testing.T, h Harness) {
 			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
@@ -304,7 +298,7 @@ func studyDiscardScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.True(t, undoable)
 
-			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID))
+			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID, discard.DiscardedAt))
 			stored, err := discards.ListStudyDiscards(owner, Language)
 			require.NoError(t, err)
 			assert.Empty(t, stored, "the discard is gone")
@@ -315,12 +309,8 @@ func studyDiscardScenarios() []Scenario {
 			assert.Equal(t, word.MaterialID, listed[0].MaterialID)
 			assert.True(t, word.IntroducedAt.Equal(listed[0].IntroducedAt), "introduced %v, want %v", listed[0].IntroducedAt, word.IntroducedAt)
 			requireSameMemory(t, word.Memory, listed[0].Memory)
-			ledger, err := h.StudyProgress().StudyBatchLedger(owner, Language, "2026-11-25")
-			require.NoError(t, err)
-			assert.Equal(t, 1, ledger.Taken, "Undo takes no batch from the day's cap")
-
-			require.ErrorIs(t, discards.UndoStudyDiscard(owner, discard.ID), domain.ErrNotFound, "a second Undo finds nothing")
-			require.ErrorIs(t, discards.UndoStudyDiscard(h.Seeds().OtherOwner(), discard.ID), domain.ErrNotFound)
+			require.ErrorIs(t, discards.UndoStudyDiscard(owner, discard.ID, discard.DiscardedAt), domain.ErrNotFound, "a second Undo finds nothing")
+			require.ErrorIs(t, discards.UndoStudyDiscard(h.Seeds().OtherOwner(), discard.ID, discard.DiscardedAt), domain.ErrNotFound)
 			_, undoable, err = discards.StudyDiscardUndoable(owner, discard.ID)
 			require.NoError(t, err)
 			assert.False(t, undoable)
@@ -331,7 +321,7 @@ func studyDiscardScenarios() []Scenario {
 			discard, err := discards.DiscardStudyItem(owner, discardRecord(word))
 			require.NoError(t, err)
 
-			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID))
+			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID, discard.DiscardedAt))
 			stored, err := discards.ListStudyDiscards(owner, Language)
 			require.NoError(t, err)
 			assert.Empty(t, stored)
@@ -348,7 +338,7 @@ func studyDiscardScenarios() []Scenario {
 			other := introducedStudyWord(t, h, owner, studyNoun("hund"))
 			grade := domain.StudyGradeRecord{ProgressID: other.ID, ExpectedReps: other.Memory.Reps, Grade: domain.StudyGradeGotIt, ReviewedAt: studyReportDay.Add(2 * time.Hour), StudyDay: "2026-11-25", After: other.Memory}
 			require.NoError(t, h.StudyProgress().RecordStudyGrade(owner, grade))
-			require.ErrorIs(t, discards.UndoStudyDiscard(owner, discard.ID), domain.ErrStudyStale, "another word was taken and graded since")
+			require.ErrorIs(t, discards.UndoStudyDiscard(owner, discard.ID, discard.DiscardedAt), domain.ErrStudyStale, "another word was taken and graded since")
 			_, undoable, err := discards.StudyDiscardUndoable(owner, discard.ID)
 			require.NoError(t, err)
 			assert.False(t, undoable)
@@ -361,23 +351,7 @@ func studyDiscardScenarios() []Scenario {
 			require.NoError(t, err)
 			_, err = discards.DiscardStudyItem(owner, discardRecord(other))
 			require.NoError(t, err)
-			require.ErrorIs(t, discards.UndoStudyDiscard(owner, second.ID), domain.ErrStudyStale, "another discard followed")
-		}},
-		{Name: "restoring a discard of a word never graded makes it a candidate for a batch again", Run: func(t *testing.T, h Harness) {
-			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
-			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
-			discard, err := discards.DiscardStudyItem(owner, discardRecord(word))
-			require.NoError(t, err)
-
-			require.NoError(t, discards.RestoreStudyDiscard(owner, discard.ID, studyReportDay.Add(2*time.Hour)))
-			stored, err := discards.ListStudyDiscards(owner, Language)
-			require.NoError(t, err)
-			assert.Empty(t, stored)
-			introduced, err := h.StudyProgress().TakeStudyBatch(owner, Language, "2026-11-25", studyReportDay, 3, []domain.StudyBatchItem{{StudyItem: word.StudyItem, MaterialID: word.MaterialID}})
-			require.NoError(t, err)
-			require.Len(t, introduced, 1, "the restored word is introduced again")
-			assert.Equal(t, word.StudyItem, introduced[0].StudyItem)
-			require.ErrorIs(t, discards.RestoreStudyDiscard(owner, discard.ID, studyReportDay), domain.ErrNotFound, "a second restore finds nothing")
+			require.ErrorIs(t, discards.UndoStudyDiscard(owner, second.ID, second.DiscardedAt), domain.ErrStudyStale, "another discard followed")
 		}},
 		{Name: "restoring a discard of a word in study moves its due time later by the time it was discarded", Run: func(t *testing.T, h Harness) {
 			owner, discards := h.Seeds().Owner(), h.StudyDiscards()
@@ -423,7 +397,7 @@ func studyDiscardScenarios() []Scenario {
 			assert.False(t, listed[0].Held, "discarding an Idiom does not hold a word")
 
 			// Undo puts the Idiom back into its batch beside the word.
-			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID))
+			require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID, discard.DiscardedAt))
 			listed, err = progress.ListStudyProgress(owner, Language)
 			require.NoError(t, err)
 			require.Len(t, listed, 2)
@@ -448,9 +422,6 @@ func studyDiscardScenarios() []Scenario {
 			for _, item := range listed {
 				assert.Equal(t, item.ID == idiom.ID, item.Held, "only the Idiom is held")
 			}
-			_, err = progress.TakeStudyBatch(owner, Language, "2026-11-25", studyReportDay, 3, []domain.StudyBatchItem{{StudyItem: idiom.StudyItem, MaterialID: idiom.MaterialID}})
-			require.ErrorIs(t, err, domain.ErrNotFound, "a discarded Idiom is not introduced")
-
 			require.NoError(t, discards.RestoreStudyDiscard(owner, discard.ID, discard.DiscardedAt.Add(30*time.Hour)))
 			listed, err = progress.ListStudyProgress(owner, Language)
 			require.NoError(t, err)

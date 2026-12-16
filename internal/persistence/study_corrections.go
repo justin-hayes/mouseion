@@ -273,7 +273,7 @@ func (s *PostgresStore) ListStudyMaterialSentences(ctx context.Context, owner, l
 // set-based read, never one per word.
 func (s *PostgresStore) ListStudyMaterialPositions(ctx context.Context, owner, language string) (map[string]domain.StudyMaterialPosition, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	rows, err := sqlcgen.New(s.pool).ListStudyMaterialCurrentSentences(ctx, sqlcgen.ListStudyMaterialCurrentSentencesParams{Owner: owner, Language: language})
+	rows, err := s.queries().ListStudyMaterialCurrentSentences(ctx, sqlcgen.ListStudyMaterialCurrentSentencesParams{Owner: owner, Language: language})
 	if err != nil {
 		return nil, fmt.Errorf("list study material positions: %w", err)
 	}
@@ -387,10 +387,11 @@ func isCurrentStudyMaterialConflict(err error) bool {
 }
 
 // SetStudyWordWithdrawn withdraws a word by a correction at now, or returns it
-// when withdrawn is false. Its progress is kept either way. A word already in
-// that state is left as it is; a missing or foreign word is ErrNotFound. A
-// withdrawal queues the check of the learner's withdrawn words in the same
-// transaction; see SetStudyWithdrawalReviewEnqueuer.
+// when withdrawn is false. Its progress is kept either way, and a withdrawal
+// removes the word's active entries from the day's daily plan (ADR 0193 §7). A
+// word already in that state is left as it is; a missing or foreign word is
+// ErrNotFound. A withdrawal queues the check of the learner's withdrawn words
+// in the same transaction; see SetStudyWithdrawalReviewEnqueuer.
 func (s *PostgresStore) SetStudyWordWithdrawn(ctx context.Context, owner, progressID string, withdrawn bool, now time.Time) error {
 	if !validUUID(progressID) {
 		return ErrNotFound
@@ -412,6 +413,11 @@ func (s *PostgresStore) SetStudyWordWithdrawn(ctx context.Context, owner, progre
 		if !withdrawn || changed == 0 {
 			return nil
 		}
+		if err := removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, progress.Language,
+			studyItemOfPlanIdentity(progress.ItemKind, progress.Language, progress.CanonicalLemma, progress.Upos, progress.LexicalDiscriminator),
+			domain.StudyDayPlanRemovedWithdrawn, now); err != nil {
+			return err
+		}
 		return s.queueStudyWithdrawalReviewTx(ctx, tx, owner, progress.Language)
 	})
 }
@@ -420,8 +426,8 @@ func (s *PostgresStore) SetStudyWordWithdrawn(ctx context.Context, owner, progre
 // material is ready onto it: the new Gloss becomes the learned meaning and the
 // word is marked corrected at now, with its FSRS state untouched. A word whose
 // replacement material cannot be prepared has no usable occurrence left and is
-// withdrawn, and the check of the learner's withdrawn words is queued in the
-// same transaction.
+// withdrawn, its active daily plan entries leaving with reason withdrawn, and
+// the check of the learner's withdrawn words is queued in the same transaction.
 func (s *PostgresStore) CompleteStudyReintroductions(ctx context.Context, owner, language string, now time.Time) error {
 	language = canonicalization.NormalizeLanguage(language)
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
@@ -433,8 +439,14 @@ func (s *PostgresStore) CompleteStudyReintroductions(ctx context.Context, owner,
 		if err != nil {
 			return fmt.Errorf("withdraw unpreparable study reintroductions: %w", err)
 		}
-		if withdrawn == 0 {
+		if len(withdrawn) == 0 {
 			return nil
+		}
+		for _, row := range withdrawn {
+			identity := studyItemOfPlanIdentity(row.ItemKind, row.Language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)
+			if err := removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, row.Language, identity, domain.StudyDayPlanRemovedWithdrawn, now); err != nil {
+				return err
+			}
 		}
 		return s.queueStudyWithdrawalReviewTx(ctx, tx, owner, language)
 	})

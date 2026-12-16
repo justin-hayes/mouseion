@@ -39,9 +39,8 @@ func TestStudyTabOpensTheOverviewAndIsCurrentOnStudyPages(t *testing.T) {
 // The Study tab is current on the remediation page a Wrong-word report opens.
 func TestStudyTabIsCurrentOnTheRemediationPage(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store, clock := studyFixtureSession(t)
-	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
-	takeStudyHandlerBatch(t, h, cookies, csrf)
+	h, cookies, _, store, clock := studyFixtureSession(t)
+	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Show answer", "opening Today presents its first planned new word")
 	progress := studyHandlerProgress(t, store)
 	require.NotEmpty(t, progress)
 

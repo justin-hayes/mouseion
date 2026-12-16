@@ -2,23 +2,20 @@ package webapp
 
 import "fmt"
 
-// StudyProductionCard is Keep going's Production card (ADR 0166): one card
-// face whose sentence leads, with the word blanked, its translation below it
-// as the cue with its English target alignment emphasised, and its part of
-// speech below the translation. Show answer fills each blank in place with the
-// word marked, replaces the part-of-speech hint with the citation headword,
-// part of speech and forms row, and shows the Gloss beneath them in the same
-// face, with no back panel. Don't practise producing is its one secondary
-// action; Already known, Discard and the reports belong to the word's
-// recognition card and are not offered here.
+// StudyProductionCard is Today's Production card (ADR 0166): one card face
+// whose sentence leads, with the word blanked, its translation below it as the
+// cue with its English target alignment emphasised, and its part of speech
+// below the translation. Show answer fills each blank in place with the word
+// marked, replaces the part-of-speech hint with the citation headword, part of
+// speech and forms row, and shows the Gloss beneath them in the same face, with
+// no back panel. Don't practise producing is its one secondary action; Already
+// known, Discard and the reports belong to the word's recognition card and are
+// not offered here.
 templ StudyProductionCard(csrf string, view studyPageView) {
 	<section class="study-card study-card--production" aria-labelledby="study-production-heading">
 		<div class="study-card__face">
 			<div class="study-card__front">
 				<h2 id="study-production-heading" class="study-card__kind study-card__kind--review">Production</h2>
-				if view.Production.Reason != nil {
-					@studyCardReasonView(view.Production.Reason)
-				}
 				<p id="study-production-sentence" class="study-card__sentence" lang={ view.Language }>
 					@sourceTextLinesView(sourceTextLines(productionFrontSegments(view.Production.cardFace)...), "study-card__source-line", productionTarget(view.Production.ShowAnswer))
 				</p>
@@ -59,10 +56,12 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 		if !view.Production.ShowAnswer {
 			@studyRevealForm(view, "study-production-answer") {
 				<input type="hidden" name={ studyProductionRevealParam } value={ studyProductionRevealOn }/>
-				<input type="hidden" name={ studyKeepGoingCardParam } value={ view.Production.ProgressID }/>
 				<input type="hidden" name="context_kind" value={ view.Production.ContextKind }/>
 				if view.Production.ContextID != "" {
 					<input type="hidden" name="context_id" value={ view.Production.ContextID }/>
+				}
+				if view.Production.PlanKind != "" {
+					<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
 				}
 				@studyVisitFields(view)
 			}
@@ -77,19 +76,25 @@ templ studyProductionTarget(text string, showAnswer bool) {
 	<span class="study-card__blank" data-study-replaced hidden?={ showAnswer }><span class="sr-only">Blank</span></span><mark class="study-card__target" data-study-answer hidden?={ !showAnswer }>{ text }</mark>
 }
 
-// studyProductionGradeForm answers a Production card. It names the word and the
-// production rep count shown, so a repeated tap grades once, and carries the
-// Keep going marker, so the answer returns there.
+// studyProductionGradeForm answers a Production card. It names the word, the
+// production rep count shown and the material/context identity, so a repeated
+// or stale tap grades once; a Today plan card also carries its plan entry.
 templ studyProductionGradeForm(csrf string, view studyPageView, grade, key, label, hint, variant string) {
 	<form method="post" action="/study/production/grades">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
+		if view.Production.MaterialID != "" {
+			<input type="hidden" name="material" value={ view.Production.MaterialID }/>
+		}
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Production.Reps) }/>
 		<input type="hidden" name="grade" value={ grade }/>
 		<input type="hidden" name="context_kind" value={ view.Production.ContextKind }/>
 		if view.Production.ContextID != "" {
 			<input type="hidden" name="context_id" value={ view.Production.ContextID }/>
+		}
+		if view.Production.PlanKind != "" {
+			<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
 		}
 		@studyVisitFields(view)
 		@studyGradeButton(key, label, hint, variant)

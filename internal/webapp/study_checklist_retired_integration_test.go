@@ -23,7 +23,7 @@ func retiredStudyStateSnapshot(t *testing.T, s *studyHarness) string {
 	for _, table := range []string{
 		"study_progress", "study_primer_batch", "study_primer_card",
 		"study_discard", "study_already_known_event", "study_screening_not_yet",
-		"study_material", "study_review_log", "study_batch_ledger",
+		"study_material", "study_review_log",
 	} {
 		var rows string
 		query := fmt.Sprintf(`SELECT COALESCE(string_agg(t::text, E'\n' ORDER BY t::text), '') FROM %s t WHERE owner_id=$1`, table)
@@ -42,6 +42,7 @@ func retiredStudyStateSnapshot(t *testing.T, s *studyHarness) string {
 // anything would change the snapshot.
 func (s *studyHarness) retiredStudySeedState(t *testing.T) (string, []string) {
 	t.Helper()
+	require.NoError(t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, "de", 0, s.clock.Now()))
 	s.seedChecklistLinkSources()
 	sessionID := s.startComingUpChecklistSession(t, "6000")
 	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)

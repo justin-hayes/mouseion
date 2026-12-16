@@ -7,7 +7,6 @@ import { expect, signIn, test } from '../support/test';
 test('Ancient Greek adjective card shows its feminine and neuter on the answer side', async ({ page }) => {
   await signIn(page);
   await page.goto('/grc/study');
-  await page.getByRole('button', { name: 'Learn these words' }).click();
 
   await expect(page.locator('[data-study-forms]')).not.toBeVisible();
   await page.getByRole('button', { name: 'Show answer' }).click();

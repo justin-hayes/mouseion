@@ -13,7 +13,7 @@ import (
 )
 
 // reviewContextCheckBudget is what the language-wide Review-context check may
-// cost. Every Today render, Keep going and Keep going grade runs it; it
+// cost. Every Today render and grade runs it; it
 // measured about 1.4 s for 512 German contexts when it read each context's
 // whole unit of sentences (#3606).
 const reviewContextCheckBudget = 100 * time.Millisecond

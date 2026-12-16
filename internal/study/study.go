@@ -114,6 +114,7 @@ type Service struct {
 	targets           plannerTargetStore
 	reports           ReportStore
 	idiomReview       idiomReviewStore
+	dayPlan           studyDayPlanStore
 	client            riverClient
 	// dictionaryPin reports the loaded dictionary's pin for a language, or empty
 	// when none is loaded; see WithDictionaryPin.
@@ -142,9 +143,22 @@ func (s *Service) WithDictionaryPin(pin func(language string) string) *Service {
 
 // WithIdioms sets Study's idiom switch. With a language's switch on, its Idioms
 // join the new-word stream (ADR 0137 §4); without it no Idiom is a candidate.
+// The day-plan store learns the switch too, since a daily plan's new words are
+// chosen inside its making transaction (ADR 0193 §3).
 func (s *Service) WithIdioms(idioms *IdiomAvoidance) *Service {
 	s.idioms = idioms
+	if s.dayPlan != nil {
+		s.dayPlan.WithStudyIdioms(func(language string) bool { return idioms.active(language) }, idiomsIndexVersion(idioms))
+	}
 	return s
+}
+
+// idiomsIndexVersion is the idiom index version, empty for a nil switch.
+func idiomsIndexVersion(idioms *IdiomAvoidance) string {
+	if idioms == nil {
+		return ""
+	}
+	return strings.TrimSpace(idioms.IndexVersion)
 }
 
 // WithReviewContexts turns Review-context preparation on or off. It is on by
@@ -199,6 +213,7 @@ func NewService(store serviceStore, client riverClient, now func() time.Time) *S
 		targets:           store,
 		reports:           store,
 		idiomReview:       store,
+		dayPlan:           store,
 		client:            client, now: now, reviewContexts: true, primer: true,
 	}
 }
@@ -591,6 +606,12 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence, read readText) ([]domain.StudyMaterial, map[domain.StudyItem]bool, error) {
 	inStudy := make(map[domain.StudyItem]struct{}, len(progress))
 	for _, item := range progress {
+		// An untouched legacy batch row is not yet in study: its obsolete
+		// material may be refreshed or prepared again like a new word's
+		// (ADR 0193 §10).
+		if !domain.StudyNewWordProgressBlocks(item) {
+			continue
+		}
 		inStudy[item.StudyItem] = struct{}{}
 	}
 	// One read of what the learner has met decides every word whose material

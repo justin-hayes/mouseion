@@ -20,6 +20,7 @@ func (s *studyHarness) preparedBook(words ...testutil.CorpusWord) string {
 	book := s.seedBook("reading", words...)
 	s.page()
 	s.prepare("de")
+	s.clearTodayPlan()
 	return book.ID
 }
 

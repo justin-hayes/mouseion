@@ -114,6 +114,7 @@ func (h *postgresHarness) Classical() storecontract.ClassicalStore           { r
 func (h *postgresHarness) Study() storecontract.StudyStore                   { return h }
 func (h *postgresHarness) StudyScreening() storecontract.StudyScreeningStore { return h }
 func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore   { return h }
+func (h *postgresHarness) StudyDayPlan() storecontract.StudyDayPlanStore     { return h }
 func (h *postgresHarness) StudyProduction() storecontract.StudyProductionStore {
 	return h
 }
@@ -134,8 +135,8 @@ func (h *postgresHarness) StudyProductionChoiceUndoable(owner, language string, 
 	return h.store.StudyProductionChoiceUndoable(h.ctx, owner, language, receipt)
 }
 
-func (h *postgresHarness) UndoStudyProductionChoice(owner, language string, receipt domain.StudyProductionChoiceReceipt) error {
-	return h.store.UndoStudyProductionChoice(h.ctx, owner, language, receipt)
+func (h *postgresHarness) UndoStudyProductionChoice(owner, language string, receipt domain.StudyProductionChoiceReceipt, now time.Time) error {
+	return h.store.UndoStudyProductionChoice(h.ctx, owner, language, receipt, now)
 }
 
 func (h *postgresHarness) ListStudyProduction(owner, language string) ([]domain.ProductionProgress, error) {
@@ -166,12 +167,24 @@ func (h *postgresHarness) SetStudyLanguageStatus(owner, language string, status 
 	return h.store.SetStudyLanguageStatus(h.ctx, owner, language, status, now)
 }
 
+func (h *postgresHarness) SetStudyStatusAndReplan(owner, language string, status domain.StudyStatus, now time.Time) error {
+	return h.store.SetStudyStatusAndReplan(h.ctx, owner, language, status, now)
+}
+
 func (h *postgresHarness) StudyLanguagePriorities(owner string) (map[string]int, error) {
 	return h.store.StudyLanguagePriorities(h.ctx, owner)
 }
 
 func (h *postgresHarness) SetStudyLanguagePriorities(owner string, positions map[string]int, now time.Time) error {
 	return h.store.SetStudyLanguagePriorities(h.ctx, owner, positions, now)
+}
+
+func (h *postgresHarness) StudyNewWordsPerDay(owner, language string) (domain.StudyNewWordsPerDay, error) {
+	return h.store.StudyNewWordsPerDay(h.ctx, owner, language)
+}
+
+func (h *postgresHarness) SetStudyNewWordsPerDay(owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+	return h.store.SetStudyNewWordsPerDay(h.ctx, owner, language, value, now)
 }
 func (h *postgresHarness) Positions() storecontract.PositionStore        { return h }
 func (h *postgresHarness) Kosync() storecontract.KosyncProgressStore     { return h }
@@ -548,10 +561,6 @@ func (h *postgresHarness) GetStudyMaterial(owner, id string) (domain.StudyMateri
 	return h.store.GetStudyMaterial(h.ctx, owner, id)
 }
 
-func (h *postgresHarness) CountOfferableStudyMaterial(owner, language string, idioms bool) (domain.StudyWaitingCounts, error) {
-	return h.store.CountOfferableStudyMaterial(h.ctx, owner, language, idioms)
-}
-
 func (h *postgresHarness) CountStudyMaterial(owner, language string) (domain.StudyMaterialCounts, error) {
 	return h.store.CountStudyMaterial(h.ctx, owner, language)
 }
@@ -568,16 +577,66 @@ func (h *postgresHarness) ListStudyProgress(owner, language string) ([]domain.St
 	return h.store.ListStudyProgress(h.ctx, owner, language)
 }
 
-func (h *postgresHarness) StudyBatchLedger(owner, language, studyDay string) (domain.StudyBatchLedger, error) {
-	return h.store.StudyBatchLedger(h.ctx, owner, language, studyDay)
+func (h *postgresHarness) EnsureStudyDayPlan(owner, language string, now time.Time) (domain.StudyDayPlan, error) {
+	return h.store.EnsureStudyDayPlan(h.ctx, owner, language, now)
 }
 
-func (h *postgresHarness) RecordStudyBatchOffer(owner, language, studyDay string, offered int) error {
-	return h.store.RecordStudyBatchOffer(h.ctx, owner, language, studyDay, offered)
+func (h *postgresHarness) GetStudyDayPlan(owner, language, studyDay string) (domain.StudyDayPlan, error) {
+	return h.store.GetStudyDayPlan(h.ctx, owner, language, studyDay)
 }
 
-func (h *postgresHarness) TakeStudyBatch(owner, language, studyDay string, now time.Time, batchLimit int, words []domain.StudyBatchItem) ([]domain.StudyProgress, error) {
-	return h.store.TakeStudyBatch(h.ctx, owner, language, studyDay, now, batchLimit, words)
+func (h *postgresHarness) CountIncompleteStudyDayPlanItemsByLanguage(owner string, now time.Time) (map[string]int, error) {
+	return h.store.CountIncompleteStudyDayPlanItemsByLanguage(h.ctx, owner, now)
+}
+
+func (h *postgresHarness) StartStudyDayPlan(owner, planID string, now time.Time) error {
+	return h.store.StartStudyDayPlan(h.ctx, owner, planID, now)
+}
+
+func (h *postgresHarness) ShowStudyDayPlanItem(owner, planID, itemID string, now time.Time) error {
+	return h.store.ShowStudyDayPlanItem(h.ctx, owner, planID, itemID, now)
+}
+
+func (h *postgresHarness) RemoveStudyDayPlanItem(owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error {
+	return h.store.RemoveStudyDayPlanItem(h.ctx, owner, planID, itemID, reason, now)
+}
+
+func (h *postgresHarness) TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
+	return h.store.TopUpStudyDayPlanNewWords(h.ctx, owner, planID, now)
+}
+
+func (h *postgresHarness) SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {
+	return h.store.SwapStaleStudyDayPlanNewWord(h.ctx, owner, planID, itemID, now)
+}
+
+func (h *postgresHarness) PresentStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyCard, error) {
+	return h.store.PresentStudyDayPlanNewWord(h.ctx, owner, planID, itemID, now)
+}
+
+func (h *postgresHarness) SetNoNewWordsToday(owner, language string, disabled bool, now time.Time) error {
+	return h.store.SetNoNewWordsToday(h.ctx, owner, language, disabled, now)
+}
+
+func (h *postgresHarness) StudyReviewForecast(owner, language string, now time.Time) (int, error) {
+	return h.store.StudyReviewForecast(h.ctx, owner, language, now)
+}
+
+func (h *postgresHarness) SeedIntroducedStudyWord(t *testing.T, owner string, identity domain.StudyItem, materialID string, now time.Time) domain.StudyProgress {
+	t.Helper()
+	var id string
+	err := h.store.Pool().QueryRow(h.ctx, `
+INSERT INTO study_progress (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning,
+                            learned_sense_ids, learned_entry_ids, learned_dictionary_pin, state, due, created_at, updated_at)
+SELECT m.owner_id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical_discriminator, m.id, $2, m.gloss,
+       m.cited_sense_ids, m.cited_entry_ids, m.dictionary_pin, 'new', $2, $2, $2
+  FROM study_material m WHERE m.owner_id = $1 AND m.id = $3::uuid
+ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING
+RETURNING id::text`, owner, now.UTC(), materialID).Scan(&id)
+	require.NoError(t, err)
+	progress, err := h.store.GetStudyProgress(h.ctx, owner, id)
+	require.NoError(t, err)
+	progress.StudyItem = identity
+	return progress
 }
 
 func (h *postgresHarness) ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error) {
@@ -610,14 +669,6 @@ func (h *postgresHarness) TakeStudyPrimerCardMaterial(owner, language, cardID st
 
 func (h *postgresHarness) RecordStudyPrimerChecklistPage(owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
 	return h.store.RecordStudyPrimerChecklistPage(h.ctx, owner, language, sessionID, answer)
-}
-
-func (h *postgresHarness) DeclineStudyBatch(owner, language, studyDay string, batchLimit int) error {
-	return h.store.DeclineStudyBatch(h.ctx, owner, language, studyDay, batchLimit)
-}
-
-func (h *postgresHarness) IntroduceStudyWord(owner, language string, now time.Time, word domain.StudyBatchItem) (domain.StudyProgress, error) {
-	return h.store.IntroduceStudyWord(h.ctx, owner, language, now, word)
 }
 
 func (h *postgresHarness) NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error) {

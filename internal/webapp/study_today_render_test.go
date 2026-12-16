@@ -19,35 +19,58 @@ func TestStudyTodayShowsNoBoostsWhateverTheStudyStatus(t *testing.T) {
 			require.NotContains(t, page, `data-study-boost`)
 			require.NotContains(t, page, "Waiting:")
 			require.NotContains(t, page, "Boost removed.")
+			require.NotContains(t, page, "Learn these words", "the batch offer is retired")
 		})
 	}
 }
 
-// A Done Today with a batch on offer is the session: its header states the
-// reviews are done even though the batch is still there to take.
-func TestStudyFinishedSessionSaysReviewsAreDoneBesideItsBatch(t *testing.T) {
+// Today's New words a day setting is a plain form in Today's details, shown in
+// every Study status, that changes the next plan and today's unseen new words.
+func TestStudyTodayDetailsShowTheNewWordsPerDayForm(t *testing.T) {
 	t.Parallel()
-	page := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, Finished: true, Offer: 4})
-	require.Contains(t, page, `id="study-session-finished">Reviews done for today`)
-	require.Contains(t, page, "4 new words are ready to learn.")
-	require.Contains(t, page, "Learn these words")
+	for _, status := range domain.StudyStatuses() {
+		t.Run(status.Label(), func(t *testing.T) {
+			t.Parallel()
+			page := renderStudyPage(t, studyPageView{
+				Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+				Status: status, NewWordsPerDay: 20,
+			})
+			require.Contains(t, page, `action="/study/new-words-per-day"`)
+			require.Contains(t, page, `name="new_words_per_day"`)
+			require.Contains(t, page, `id="study-new-words-per-day-heading"`)
+			require.Contains(t, page, "New words a day")
+			require.Contains(t, page, `<option value="20" selected>20</option>`)
+			require.Contains(t, page, "Changes the next plan and the new words you have not seen yet today.")
+			require.Contains(t, page, `action="/study/new-words-per-day"`)
+		})
+	}
 }
 
-// A batch short because more words are still being prepared says so; a full one
-// needs no explanation.
-func TestStudyShortBatchSaysNewWordsAreStillBeingPrepared(t *testing.T) {
+// The session header carries No new words today or its undo beside tomorrow's
+// forecast line, in both states, as plain forms.
+func TestStudySessionHeaderShowsNoNewWordsTodayAndForecast(t *testing.T) {
 	t.Parallel()
-	t.Run("a short batch is explained", func(t *testing.T) {
-		t.Parallel()
-		page := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, Finished: true, Offer: 2, ShortBatch: true})
-		require.Contains(t, page, "2 new words are ready to learn.")
-		require.Contains(t, page, `id="study-short-batch"`)
-		require.Contains(t, page, "still being prepared")
-	})
-	t.Run("a full batch needs no explanation", func(t *testing.T) {
-		t.Parallel()
-		page := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, Finished: true, Offer: 10})
-		require.Contains(t, page, "10 new words are ready to learn.")
-		require.NotContains(t, page, "study-short-batch")
-	})
+	for _, noNewWords := range []bool{false, true} {
+		name := "off"
+		action := "/study/no-new-words-today"
+		button := "No new words today"
+		if noNewWords {
+			name = "on"
+			action = "/study/no-new-words-today/undo"
+			button = "Undo No new words today"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			view := studySessionCardView()
+			view.Remaining = 1
+			view.NoNewWordsToday = noNewWords
+			view.Forecast = 2
+			page := renderStudyPage(t, view)
+			require.Contains(t, page, `id="study-forecast"`)
+			require.Contains(t, page, "About 2 reviews tomorrow")
+			require.Contains(t, page, `action="`+action+`"`)
+			require.Contains(t, page, button)
+			require.Contains(t, page, `name="language" value="de"`)
+		})
+	}
 }

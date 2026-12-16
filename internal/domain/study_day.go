@@ -51,6 +51,11 @@ func StudyDay(t time.Time) string {
 	return StudyDayStart(t).Format(time.DateOnly)
 }
 
+// SameStudyDay reports whether two instants belong to the same Study day.
+func SameStudyDay(first, second time.Time) bool {
+	return StudyDay(first) == StudyDay(second)
+}
+
 // StudyLocation is Europe/Berlin, the zone the learner's local times are shown
 // in.
 func StudyLocation() *time.Location {

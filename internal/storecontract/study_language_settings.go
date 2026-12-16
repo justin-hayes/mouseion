@@ -17,7 +17,56 @@ func studyLanguageSettingScenarios() []Scenario {
 		{Name: "a placed position is read back, replaced and kept apart from the Study status", Run: studyPriorityScenario},
 		{Name: "a Study priority is the learner's own and never adds a study language", Run: studyPriorityOwnerScenario},
 		{Name: "a Study status is the learner's own and never adds a study language", Run: studyStatusOwnerScenario},
+		{Name: "New words a day defaults to 10, preserves an explicit 0, validates its value and keeps status and priority", Run: studyNewWordsPerDayScenario},
 	}
+}
+
+func studyNewWordsPerDayScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, other, store := h.Seeds().Owner(), h.Seeds().OtherOwner(), h.StudyLanguageSettings()
+	value, err := store.StudyNewWordsPerDay(owner, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.DefaultStudyNewWordsPerDay, value, "a language with no row reads as 10")
+
+	require.NoError(t, store.SetStudyLanguageStatus(owner, "de", domain.StudyStatusPaused, studyStatusDay))
+	value, err = store.StudyNewWordsPerDay(owner, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.DefaultStudyNewWordsPerDay, value, "a NULL setting reads as 10")
+
+	require.NoError(t, store.SetStudyNewWordsPerDay(owner, "de", 0, studyStatusDay.Add(time.Minute)))
+	value, err = store.StudyNewWordsPerDay(owner, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyNewWordsPerDay(0), value, "an explicit 0 is preserved")
+	statuses, err := store.StudyLanguageStatuses(owner)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyStatusPaused, statuses["de"], "setting the intake leaves the status alone")
+
+	require.NoError(t, store.SetStudyLanguagePriorities(owner, map[string]int{"de": 2}, studyStatusDay))
+	require.NoError(t, store.SetStudyNewWordsPerDay(owner, "it", 30, studyStatusDay))
+	statuses, err = store.StudyLanguageStatuses(owner)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyStatusAcquiring, statuses["it"], "a new setting row is Acquiring")
+	require.NoError(t, store.SetStudyLanguageStatus(owner, "it", domain.StudyStatusMaintaining, studyStatusDay))
+	require.NoError(t, store.SetStudyLanguagePriorities(owner, map[string]int{"it": 1}, studyStatusDay))
+	value, err = store.StudyNewWordsPerDay(owner, "it")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyNewWordsPerDay(30), value, "status and priority upserts preserve the intake")
+	positions, err := store.StudyLanguagePriorities(owner)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"de": 2, "it": 1}, positions)
+	require.NoError(t, store.SetStudyLanguageStatus(owner, "de", domain.StudyStatusAcquiring, studyStatusDay.Add(2*time.Minute)))
+	value, err = store.StudyNewWordsPerDay(owner, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyNewWordsPerDay(0), value, "a status change preserves the intake")
+
+	require.Error(t, store.SetStudyNewWordsPerDay(owner, "de", 7, studyStatusDay))
+	value, err = store.StudyNewWordsPerDay(owner, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyNewWordsPerDay(0), value, "an invalid value changes nothing")
+
+	otherValue, err := store.StudyNewWordsPerDay(other, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.DefaultStudyNewWordsPerDay, otherValue, "another learner's setting is not visible")
 }
 
 func studyStatusChooseScenario(t *testing.T, h Harness) {

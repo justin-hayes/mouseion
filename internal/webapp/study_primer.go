@@ -300,6 +300,14 @@ func (h *Handler) primerFacts(ctx context.Context, store primerSelectionStore, d
 	if err != nil {
 		return domain.StudyPrimerFacts{}, err
 	}
+	reserved, err := h.activePlannedNewWords(ctx, day.Owner, day.Language, h.now())
+	if err != nil {
+		return domain.StudyPrimerFacts{}, err
+	}
+	normalizedReserved := make(map[domain.StudyItem]bool, len(reserved))
+	for identity := range reserved {
+		normalizedReserved[domain.WordItem(day.Language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)] = true
+	}
 	return domain.StudyPrimerFactsOf(domain.StudyPrimerEvidence{
 		Signals:    signals,
 		Stream:     domain.StudyStream{Candidates: candidates},
@@ -311,6 +319,7 @@ func (h *Handler) primerFacts(ctx context.Context, store primerSelectionStore, d
 		Discarded:  discarded,
 		Cards:      cards,
 		States:     primerMaterialStates(material),
+		Reserved:   normalizedReserved,
 	}), nil
 }
 

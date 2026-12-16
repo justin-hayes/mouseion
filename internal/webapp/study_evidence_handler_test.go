@@ -26,7 +26,7 @@ func (s evidenceStudyStore) StudyEvidence(context.Context, string, string) (doma
 }
 
 // The shell reads the Study chip on every page; it shows nothing here.
-func (evidenceStudyStore) CountStudyReviewsDueByLanguage(context.Context, string, time.Time) (map[string]int, error) {
+func (evidenceStudyStore) CountIncompleteStudyDayPlanItemsByLanguage(context.Context, string, time.Time) (map[string]int, error) {
 	return map[string]int{}, nil
 }
 

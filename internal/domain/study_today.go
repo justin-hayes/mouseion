@@ -120,10 +120,10 @@ func StudyRepeatWaiting(p StudyProgress, now time.Time) bool {
 }
 
 // studyCardExcluded reports the words StudyCardIsDue never shows whatever
-// their due time: held, withdrawn, re-introducing, carried over, or with a
-// context reported today.
+// their due time: held, withdrawn, re-introducing, or with a context reported
+// today.
 func studyCardExcluded(p StudyProgress, now time.Time) bool {
-	return p.Withdrawn || p.Held || p.StudyContextReplaced(now) || p.Reintroducing || studyCarriedOver(p, now)
+	return p.Withdrawn || p.Held || p.StudyContextReplaced(now) || p.Reintroducing
 }
 
 // NextStudyReview picks the word to show at now: the earliest due, ties
@@ -160,16 +160,10 @@ func NextStudyReview(progress []StudyProgress, now time.Time) (StudyProgress, bo
 }
 
 // StudyCardAnswerable reports whether an answer may be recorded for the card a
-// request names: a card due in Today, a waiting same-day repeat either page may
-// serve ahead of its step, or, in Keep going, an Early review. It never loosens
-// Today's own protection: a stale, finished or held card is still refused
-// there. readyContexts is the Keep going page's bulk readiness read; a Mature
-// word's form is only answerable while its Review context is ready.
-func StudyCardAnswerable(p StudyProgress, keepGoing bool, readyContexts map[string]ReviewContext, now time.Time) bool {
-	if StudyCardIsDue(p, now) || StudyRepeatWaiting(p, now) {
-		return true
-	}
-	return keepGoing && StudyKeepGoingCandidate(p, readyContexts, now)
+// request names: a card due in Today or a waiting same-day repeat Today serves
+// ahead of its step. A stale, finished or held card is refused.
+func StudyCardAnswerable(p StudyProgress, now time.Time) bool {
+	return StudyCardIsDue(p, now) || StudyRepeatWaiting(p, now)
 }
 
 // finishLineWords keeps the words that count towards Today's finish line.

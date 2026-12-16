@@ -240,44 +240,123 @@ func TestSeedDueReviewsIfRequested(t *testing.T) {
 }
 
 func TestSeedProductionIfRequested(t *testing.T) {
-	t.Run("seeds haus in the Production band with a stated German table", func(t *testing.T) {
+	t.Run("seeds haus and wald in the Production band as Today's first attempts", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION", "1")
 		store := fixtures.NewStore()
 		now := time.Now()
 		seedProductionIfRequested(store)
 		table := store.StudyFrequencyTable("de")
 		require.InDelta(t, 4.2, table["haus"], 1e-9)
-		mass := domain.StudyFrequencyTotal(domain.WordItem("de", "haus", "NOUN", ""), nil, table)
-		assert.GreaterOrEqual(t, mass, math.Pow(10, domain.ProductionBandLow), "haus clears the band's low edge")
-		assert.Less(t, mass, math.Pow(10, domain.ProductionBandHigh), "haus stays below the band's high edge")
-		require.InDelta(t, 3.2, table["wald"], 1e-9)
-		waldMass := domain.StudyFrequencyTotal(domain.WordItem("de", "wald", "NOUN", ""), nil, table)
-		assert.GreaterOrEqual(t, waldMass, math.Pow(10, domain.StudyFrequencyFloor), "wald clears the Study frequency floor")
-		assert.Less(t, waldMass, math.Pow(10, domain.ProductionBandLow), "wald stays below the Production band")
+		require.InDelta(t, 4.2, table["wald"], 1e-9)
+		for _, lemma := range []string{"haus", "wald"} {
+			mass := domain.StudyFrequencyTotal(domain.WordItem("de", lemma, "NOUN", ""), nil, table)
+			assert.GreaterOrEqual(t, mass, math.Pow(10, domain.ProductionBandLow), "%s clears the band's low edge", lemma)
+			assert.Less(t, mass, math.Pow(10, domain.ProductionBandHigh), "%s stays below the band's high edge", lemma)
+		}
 		require.InDelta(t, domain.StudyFrequencyTableFor("de")["buch"], table["buch"], 1e-9, "the rest of the German table is kept")
 		require.Equal(t, domain.StudyFrequencyTableFor("it"), store.StudyFrequencyTable("it"), "another language keeps its own table")
 
+		setting, err := store.StudyNewWordsPerDay(context.Background(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		assert.Zero(t, setting, "the Production spec keeps new words out of today's plan")
+
 		progress, err := store.ListStudyProgress(context.Background(), fixtures.OwnerID, "de")
 		require.NoError(t, err)
-		var wald *domain.StudyProgress
-		for i := range progress {
-			if progress[i].CanonicalLemma == "wald" {
-				wald = &progress[i]
+		for _, lemma := range []string{"haus", "wald"} {
+			found := false
+			for _, item := range progress {
+				if item.CanonicalLemma == lemma {
+					found = true
+					assert.True(t, domain.IsStudyMature(item), "%s is Mature", lemma)
+					assert.True(t, item.Memory.Due.After(now), "%s is not due for recognition in Today", lemma)
+				}
 			}
+			require.True(t, found, "%s is in study", lemma)
 		}
-		require.NotNil(t, wald, "the out-of-band recognition word is in study")
-		assert.True(t, domain.IsStudyMature(*wald), "the recognition word is Mature")
-		assert.True(t, wald.Memory.Due.After(now), "the recognition word is not due in Today")
-		contexts, err := store.ListStudyReviewContexts(context.Background(), fixtures.OwnerID, "de", wald.ID)
+		production, err := store.ListStudyProduction(context.Background(), fixtures.OwnerID, "de")
 		require.NoError(t, err)
-		require.Len(t, contexts, 1, "the Mature recognition word has a ready Review context")
-		assert.Equal(t, "Der Wald ist ruhig.", contexts[0].Sentence)
+		assert.Empty(t, production, "both words are first attempts")
+		plan, err := store.EnsureStudyDayPlan(context.Background(), fixtures.OwnerID, "de", now)
+		require.NoError(t, err)
+		first := make([]string, 0, len(plan.Items))
+		for _, item := range plan.Items {
+			assert.Equal(t, domain.StudyDayPlanFirstProduction, item.Kind, "Today plans only the two Production attempts")
+			first = append(first, item.Item.CanonicalLemma)
+		}
+		assert.Equal(t, []string{"haus", "wald"}, first)
 	})
 	t.Run("seeds nothing otherwise", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_STUDY_PRODUCTION", "")
 		store := fixtures.NewStore()
 		seedProductionIfRequested(store)
 		require.Equal(t, domain.StudyFrequencyTableFor("de"), store.StudyFrequencyTable("de"))
+	})
+}
+
+func TestSeedStudySessionIfRequested(t *testing.T) {
+	t.Run("seeds a blended review, new words and first Production attempt", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_SESSION", "1")
+		store := fixtures.NewStore()
+		now := time.Now()
+		seedStudySessionIfRequested(store)
+		progress, err := store.ListStudyProgress(context.Background(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		byLemma := map[string]domain.StudyProgress{}
+		for _, word := range progress {
+			byLemma[word.CanonicalLemma] = word
+		}
+		require.Contains(t, byLemma, "buch")
+		assert.True(t, byLemma["buch"].Memory.Due.Before(now), "buch is a due recognition review")
+		assert.True(t, domain.IsStudyMature(byLemma["buch"]), "buch is Mature")
+		require.Contains(t, byLemma, "wald")
+		assert.True(t, domain.IsStudyMature(byLemma["wald"]), "wald is Mature")
+		assert.False(t, byLemma["wald"].Memory.Due.Before(now), "wald is not a due recognition review")
+		table := store.StudyFrequencyTable("de")
+		assert.GreaterOrEqual(t, domain.StudyFrequencyTotal(byLemma["wald"].StudyItem, nil, table), math.Pow(10, domain.ProductionBandLow))
+		assert.Less(t, domain.StudyFrequencyTotal(byLemma["wald"].StudyItem, nil, table), math.Pow(10, domain.ProductionBandHigh), "wald is in the Production band")
+		assert.GreaterOrEqual(t, domain.StudyFrequencyTotal(byLemma["buch"].StudyItem, nil, table), math.Pow(10, domain.ProductionBandHigh), "buch is outside the Production band")
+		for _, lemma := range []string{"haus", "hund"} {
+			seedStudyCandidate(store, "de", lemma, 0)
+		}
+		fixtureStudy := fixtures.Study{Store: store}
+		require.NoError(t, fixtureStudy.EnqueueStudyPreparation(context.Background(), fixtures.OwnerID, "de"))
+		plan, err := store.EnsureStudyDayPlan(context.Background(), fixtures.OwnerID, "de", now)
+		require.NoError(t, err)
+		kinds := map[domain.StudyDayPlanItemKind][]string{}
+		for _, item := range plan.Items {
+			kinds[item.Kind] = append(kinds[item.Kind], item.Item.CanonicalLemma)
+		}
+		assert.Contains(t, kinds[domain.StudyDayPlanReview], "buch")
+		assert.NotEmpty(t, kinds[domain.StudyDayPlanNewWord])
+		assert.Equal(t, []string{"wald"}, kinds[domain.StudyDayPlanFirstProduction])
+	})
+	t.Run("survives the full fixture seed as a blended plan", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_SESSION", "1")
+		store := fixtures.NewStore()
+		seedFixtureStores(store, fixtures.NewDeviceStore())
+		progress, err := store.ListStudyProgress(context.Background(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		for _, word := range progress {
+			t.Logf("progress %s withdrawn=%v due=%v material=%s reintroducing=%v", word.CanonicalLemma, word.Withdrawn, word.Memory.Due, word.MaterialID, word.Reintroducing)
+		}
+		plan, err := store.EnsureStudyDayPlan(context.Background(), fixtures.OwnerID, "de", time.Now())
+		require.NoError(t, err)
+		kinds := map[domain.StudyDayPlanItemKind][]string{}
+		for _, item := range plan.Items {
+			kinds[item.Kind] = append(kinds[item.Kind], item.Item.CanonicalLemma)
+		}
+		t.Logf("kinds %#v", kinds)
+		assert.NotEmpty(t, kinds[domain.StudyDayPlanReview])
+		assert.NotEmpty(t, kinds[domain.StudyDayPlanNewWord])
+		assert.NotEmpty(t, kinds[domain.StudyDayPlanFirstProduction])
+	})
+	t.Run("seeds nothing otherwise", func(t *testing.T) {
+		t.Setenv("MOUSEION_FIXTURE_STUDY_SESSION", "")
+		store := fixtures.NewStore()
+		seedStudySessionIfRequested(store)
+		progress, err := store.ListStudyProgress(context.Background(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		assert.Empty(t, progress)
 	})
 }
 

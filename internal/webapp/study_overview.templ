@@ -58,8 +58,8 @@ templ StudyOverviewPage(user domain.User, csrf string, hero *studyOverviewHeroVi
 }
 
 // studyOverviewHeroCard is the one focus card on compact widths: the first
-// language in Study priority order with work left, its reviews due or the
-// New-word batches left, the action that opens that language's Today, and its
+// language in Study priority order with work left, its cards left and the new
+// words left in today's plan, the action that opens that language's Today, and its
 // Current reading when the learner has one there. study.css shows it only
 // below 48rem; the card's action is the compact screen's way into Study.
 templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
@@ -69,7 +69,7 @@ templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
 			if hero.Due == 0 {
 				<span class="study-hero__done">
 					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
-					Reviews done
+					Cards done
 				</span>
 			}
 		</div>
@@ -97,7 +97,7 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 			if row.Available {
 				<dl class="study-overview__figures">
 					<div>
-						<dt>Reviews</dt>
+						<dt>Cards</dt>
 						<dd class={ "study-overview__due", templ.KV("study-overview__due--done", !row.DueUnavailable && row.Due == 0) }>
 							if !row.DueUnavailable && row.Due == 0 {
 								<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
@@ -106,11 +106,8 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 						</dd>
 					</div>
 					<div>
-						<dt>New words</dt>
-						<dd class="study-overview__batches">{ studyOverviewBatches(row.BatchesLeft, row.Status) }</dd>
-						if waiting := studyOverviewWaitingText(row); waiting != "" {
-							<dd class="study-overview__waiting">{ waiting }</dd>
-						}
+						<dt>New words left in today's plan</dt>
+						<dd class="study-overview__new-words">{ studyOverviewNewWordsLeftText(row.NewWordsLeft) }</dd>
 					</div>
 				</dl>
 				<a class="button button--outline study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) } aria-label={ "Continue " + row.Label }>Continue</a>

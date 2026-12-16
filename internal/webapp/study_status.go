@@ -14,16 +14,17 @@ import (
 
 // studyStatusReadStore is the Study status read alone: the status the learner
 // chose for each language, a language with none absent. The shared studyStatus
-// helper takes it, so Today, Keep going and Screening read the status without
-// the family's writes (ADR 0145).
+// helper takes it, so Today and Screening read the status without the family's
+// writes (ADR 0145).
 type studyStatusReadStore interface {
 	StudyLanguageStatuses(ctx context.Context, owner string) (map[string]domain.StudyStatus, error)
 }
 
 // studyStatusWriteStore is the one write choosing a language's status makes
-// (ADR 0145).
+// and the operation that re-plans today's plan for it (ADR 0145, ADR 0193 §6).
 type studyStatusWriteStore interface {
 	SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
+	SetStudyStatusAndReplan(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
 }
 
 // studyPriorityStore is the order the learner placed their study languages in
@@ -33,11 +34,11 @@ type studyPriorityStore interface {
 	SetStudyLanguagePriorities(ctx context.Context, owner string, positions map[string]int, now time.Time) error
 }
 
-// studyDueCountStore is the grouped due count, every language with some due in
-// one query: the figure the Study tab's chip and the overview's rows share
-// (ADR 0145 decision 6).
+// studyDueCountStore is the grouped count of today's plans' incomplete entries,
+// every language with some left in one query: the figure the Study tab's chip,
+// the overview's rows and Today share (ADR 0193 §5).
 type studyDueCountStore interface {
-	CountStudyReviewsDueByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error)
+	CountIncompleteStudyDayPlanItemsByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error)
 }
 
 // studyProgressStore is the learner's Study progress in one language: the read
@@ -90,7 +91,7 @@ func (h *Handler) setStudyStatus(store studyStatusWriteStore, w http.ResponseWri
 		http.NotFound(w, r)
 		return
 	}
-	if err := store.SetStudyLanguageStatus(r.Context(), owner, language, status, h.now()); err != nil {
+	if err := h.setStudyStatusValue(r.Context(), store, owner, language, status, h.now()); err != nil {
 		fail(w, err)
 		return
 	}
@@ -102,6 +103,15 @@ func (h *Handler) setStudyStatus(store studyStatusWriteStore, w http.ResponseWri
 		}
 	}
 	redirect(w, r, "/study?"+url.Values{"status_language": {language}, "status": {string(status)}}.Encode())
+}
+
+// setStudyStatusValue records the status and re-plans today's plan through the
+// Study service when there is one, else through the store.
+func (h *Handler) setStudyStatusValue(ctx context.Context, store studyStatusWriteStore, owner, language string, status domain.StudyStatus, now time.Time) error {
+	if h.services.Study != nil {
+		return h.services.Study.SetStudyStatus(ctx, owner, language, status, now)
+	}
+	return store.SetStudyStatusAndReplan(ctx, owner, language, status, now)
 }
 
 // studyStatusNotice is the confirmation the overview shows after a status was

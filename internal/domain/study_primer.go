@@ -155,6 +155,10 @@ type StudyPrimerFacts struct {
 	// Study progress and no cancelling Lookup (ADR 0190 §5, §10).
 	AlreadyKnown map[StudyItem]bool
 	PreScreened  map[StudyItem]bool
+	// Reserved names the active new words planned in today's daily plan; they
+	// are held out of Primer selection while their entry is active (ADR 0193
+	// §3, §10). Reserved words are not Study progress.
+	Reserved map[StudyItem]bool
 	// States is each word's current Study material state. A word whose material
 	// is unpreparable can never be a Primer word; a word whose material is
 	// ready carries that fact to the caller.
@@ -217,6 +221,7 @@ type StudyPrimerEvidence struct {
 	Discarded  []StudyItem
 	Cards      []StudyPrimerCardRecord
 	States     map[StudyItem]StudyMaterialState
+	Reserved   map[StudyItem]bool
 }
 
 // StudyPrimerFactsOf assembles the fact sets Primer selection reads. An input
@@ -238,6 +243,7 @@ func StudyPrimerFactsOf(evidence StudyPrimerEvidence) StudyPrimerFacts {
 		AlreadyKnown: cards.AlreadyKnown,
 		PreScreened:  studyPreScreenedSet(cards.AlreadyKnown, inStudy, lookedUp),
 		States:       evidence.States,
+		Reserved:     evidence.Reserved,
 	}
 }
 
@@ -375,7 +381,7 @@ func studyPrimerEligible(item StudyItem, facts StudyPrimerFacts) bool {
 	if facts.Met[item] || facts.LookedUp[item] || facts.TooRare[item] {
 		return false
 	}
-	if facts.InStudy[item] || facts.Held[item] || facts.Discarded[item] || facts.Retired[item] || facts.PreScreened[item] {
+	if facts.InStudy[item] || facts.Held[item] || facts.Discarded[item] || facts.Retired[item] || facts.PreScreened[item] || facts.Reserved[item] {
 		return false
 	}
 	return facts.States[item] != StudyMaterialUnpreparable

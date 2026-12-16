@@ -268,7 +268,8 @@ func destinationAttributes(current, destination NavigationContext) templ.Attribu
 }
 
 // studyDestinationAttributes is the Study tab's link: the destination, plus an
-// accessible name that carries the due count while reviews are due.
+// accessible name that carries the due count while today's plan has entries
+// left.
 func studyDestinationAttributes(ctx context.Context, current NavigationContext, view *shellView) templ.Attributes {
 	attributes := destinationAttributes(current, NavigationStudy)
 	if due := view.studyDue(ctx); due > 0 {

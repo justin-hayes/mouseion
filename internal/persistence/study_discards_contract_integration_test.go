@@ -27,8 +27,8 @@ func (h *postgresHarness) RestoreStudyDiscard(owner, id string, now time.Time) e
 	return h.store.RestoreStudyDiscard(h.ctx, owner, id, now)
 }
 
-func (h *postgresHarness) UndoStudyDiscard(owner, id string) error {
-	return h.store.UndoStudyDiscard(h.ctx, owner, id)
+func (h *postgresHarness) UndoStudyDiscard(owner, id string, now time.Time) error {
+	return h.store.UndoStudyDiscard(h.ctx, owner, id, now)
 }
 
 func (h *postgresHarness) StudyDiscardUndoable(owner, id string) (domain.StudyDiscard, bool, error) {

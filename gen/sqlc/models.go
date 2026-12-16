@@ -971,14 +971,32 @@ type StudyAlreadyKnownEvent struct {
 	CreatedAt            time.Time
 }
 
-type StudyBatchLedger struct {
+type StudyDayPlan struct {
+	ID              string
 	OwnerID         string
 	Language        string
 	StudyDay        pgtype.Date
-	BatchesTaken    int
-	BatchesDeclined int
-	UpdatedAt       time.Time
-	BatchesOffered  int
+	NoNewWordsToday bool
+	AnswerCount     int
+	CreatedAt       time.Time
+	StartedAt       pgtype.Timestamptz
+}
+
+type StudyDayPlanItem struct {
+	ID                   string
+	OwnerID              string
+	PlanID               string
+	Position             int64
+	Kind                 string
+	ItemKind             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	ShownAt              pgtype.Timestamptz
+	CompletedAt          pgtype.Timestamptz
+	RemovedAt            pgtype.Timestamptz
+	RemovedReason        pgtype.Text
+	ReturnsAfter         pgtype.Int4
 }
 
 type StudyDiscard struct {
@@ -1001,6 +1019,7 @@ type StudyLanguageSetting struct {
 	Status           string
 	UpdatedAt        time.Time
 	PriorityPosition pgtype.Int4
+	NewWordsPerDay   pgtype.Int4
 }
 
 type StudyLemmaMismatch struct {

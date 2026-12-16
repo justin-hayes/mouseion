@@ -486,7 +486,7 @@ test.describe('responsive and theme regression coverage', () => {
       const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
       const destinations = navigation.locator('.site-header__navigation a');
       await expect(destinations).toHaveCount(4);
-      await expect(destinations).toHaveText(['Reading', 'Study', 'Corpus', 'Catalog']);
+      await expect(destinations).toHaveText(['Reading', /^Study(?: \d+)?$/, 'Corpus', 'Catalog']);
       await expect(navigation.getByRole('link', { name: current, exact: true })).toHaveAttribute('aria-current', 'page');
       // Only per-language pages carry the picker; the Catalog and job status
       // have no page language (ADR 0131).

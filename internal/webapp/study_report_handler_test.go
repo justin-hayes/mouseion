@@ -104,17 +104,25 @@ func TestStudyReportRefusesACardThatIsNotTheOneShown(t *testing.T) {
 // stands is the answer, and Today goes on.
 func TestStudyReportOfANewWordIsRepeatedHarmlessly(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store, _ := studyFixtureSession(t)
-	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Learn these words")
-	take := url.Values{"csrf_token": {csrf}, "language": {"de"}}
-	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/batches/take", take, cookies).Code)
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Show answer", "opening Today presents its first planned new word")
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	require.Len(t, progress, 1)
 	card := progress[0]
 	require.Zero(t, card.Memory.Reps, "the introduction card has no graded review")
+	plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+	require.NoError(t, err)
+	var entry domain.StudyDayPlanItem
+	for _, item := range plan.Items {
+		if item.Kind == domain.StudyDayPlanNewWord && item.Active() {
+			entry = item
+		}
+	}
+	require.NotEmpty(t, entry.ID)
 
 	form := reportCardForm(card, csrf, "wrong_word", "not a tree")
+	form.Set("plan_kind", string(entry.Kind))
 	first := readingTestRequest(t, h, "/study/reports", form, cookies)
 	require.Equal(t, http.StatusSeeOther, first.Code)
 	again := readingTestRequest(t, h, "/study/reports", form, cookies)
@@ -195,7 +203,7 @@ func (s openReportsStore) ListOpenStudyReports(context.Context, string, string, 
 }
 
 // The shell reads the Study chip on every page; it shows nothing here.
-func (openReportsStore) CountStudyReviewsDueByLanguage(context.Context, string, time.Time) (map[string]int, error) {
+func (openReportsStore) CountIncompleteStudyDayPlanItemsByLanguage(context.Context, string, time.Time) (map[string]int, error) {
 	return map[string]int{}, nil
 }
 

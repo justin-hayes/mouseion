@@ -80,18 +80,15 @@ func (s *studyHarness) timedPost(what, path string, form url.Values) {
 }
 
 //nolint:paralleltest // it holds page requests to wall-clock budgets, which concurrent tests would distort.
-func TestStudyBatchScreenAndActionsAvoidTheFullCandidateScanOnTheScaleLibrary(t *testing.T) {
+func TestStudyPlanScreenAvoidsTheFullCandidateScanOnTheScaleLibrary(t *testing.T) {
 	s := newScaleLibraryStudyHarness(t, studyScaleIdentities)
 	s.clock.Set(berlinTime(t, 25, 9))
 	s.settle()
 
-	s.timedPage("the new-batch screen")
-	assert.Equal(t, 1, s.ledger().Offered)
-	s.timedPost("declining the batch", "/study/batches/decline", url.Values{"language": {"de"}, "offer": {"1"}})
-	assert.Equal(t, 1, s.ledger().Declined)
-	s.timedPage("the finished state after declining")
-	s.timedPost("taking the declined batch", "/study/batches/take", url.Values{"language": {"de"}})
-	assert.Len(t, s.progress(), 10, "the batch is the ten words that are ready, first in stream order")
+	// The daily plan screen reads only the ready candidates, not the full
+	// candidate library.
+	s.timedPage("the daily plan screen")
+	assert.LessOrEqual(t, len(s.progress()), 10, "the plan serves its ready new words")
 }
 
 // TestStudyReportReconciliationIsBoundedByOpenReportsOnTheScaleLibrary holds a

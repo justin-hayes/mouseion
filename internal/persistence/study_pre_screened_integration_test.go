@@ -139,38 +139,6 @@ func TestListStudyPreScreenedWordsReadsOnlyWholeReadSentences(t *testing.T) {
 	assert.Empty(t, none, "another language reads nothing")
 }
 
-// TestTakeStudyBatchSkipsAPreScreenedWord holds the batch write's recheck: a
-// word answered Already known after the batch was chosen is Pre-screened by the
-// time the batch is taken, so the write skips it transactionally instead of
-// introducing it as new (ADR 0190 §5).
-func TestTakeStudyBatchSkipsAPreScreenedWord(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "pre-screened-batch")
-	require.NoError(t, err)
-	_, refs := preScreenedBook(t, ctx, store, owner.ID, "batch")
-	haus, hund := domain.WordItem("de", "haus", "NOUN", ""), domain.WordItem("de", "hund", "NOUN", "")
-	hausMaterial := preScreenReadyMaterial(t, ctx, store, owner.ID, haus, refs[0])
-	hundMaterial := preScreenReadyMaterial(t, ctx, store, owner.ID, hund, refs[1])
-	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	// The batch was chosen with both words, then the learner answered haus
-	// Already known on a Primer card.
-	preScreenWithMaterials(t, ctx, store, owner.ID, now, []domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausMaterial}})
-
-	introduced, err := store.TakeStudyBatch(ctx, owner.ID, "de", domain.StudyDay(now), now, 2, []domain.StudyBatchItem{
-		{StudyItem: haus, MaterialID: hausMaterial},
-		{StudyItem: hund, MaterialID: hundMaterial},
-	})
-	require.NoError(t, err)
-	require.Len(t, introduced, 1, "the Pre-screened word is skipped")
-	assert.Equal(t, hund, introduced[0].StudyItem)
-	progress, err := store.ListStudyProgress(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	require.Len(t, progress, 1)
-	assert.Equal(t, hund, progress[0].StudyItem, "no progress is written for the Pre-screened word")
-}
-
 // TestRecordStudyPreScreenedEntrancesWritesScreeningShape holds the entry's
 // stored shape (ADR 0190 §5, ADR 0179 §6): Mature progress at the shared
 // spread's next Study day, a superseded placeholder, an Already-known event
@@ -293,7 +261,9 @@ func TestRecordStudyPreScreenedEntrancesSkipsACancelledOrStudiedWord(t *testing.
 	require.NoError(t, err)
 	require.True(t, created)
 	hundMaterial := preScreenReadyMaterial(t, ctx, store, owner.ID, hund, occurrences[1])
-	_, err = store.IntroduceStudyWord(ctx, owner.ID, "de", now, domain.StudyBatchItem{StudyItem: hund, MaterialID: hundMaterial})
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning, state, due)
+VALUES ($1, 'de', 'hund', 'NOUN', $2, $3, 'hund', 'new', $3)`, owner.ID, hundMaterial, now)
 	require.NoError(t, err)
 	preScreenWithMaterials(t, ctx, store, owner.ID, now, []domain.StudyBatchItem{
 		{StudyItem: haus, MaterialID: hausMaterial},

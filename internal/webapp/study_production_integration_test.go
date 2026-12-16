@@ -25,7 +25,7 @@ var productionBandTable = domain.StudyFrequencyTable{"haus": 4.2, "buch": 4.2, "
 // newProductionHarness is a German harness whose dictionary index holds "haus",
 // so a Production answer shows the word's forms. Its analyzed Book carries the
 // words the Production seeds use, with Read text over the whole Book. No word
-// is due and no batch is on offer, so Today is Done and Keep going is open.
+// is due and no new word waits, so Today's plan can show a Production card.
 func newProductionHarness(t *testing.T) *studyHarness {
 	t.Helper()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), dictionary: germanFormsIndex(t)})
@@ -68,9 +68,8 @@ SELECT cai.book_id::text, cs.analysis_run_id::text, cs.corpus_id::text,
 }
 
 // seedProductionWord puts "haus" in study on a Mature schedule, with ready
-// material carrying a translated sentence, not due today. Its recall is below
-// Keep going's floor, so a production review would be worth offering once the
-// word has Production progress.
+// material carrying a translated sentence, not due today, so Today's plan can
+// offer its first Production attempt.
 func (s *studyHarness) seedProductionWord() domain.StudyProgress {
 	s.t.Helper()
 	return s.seedProductionWordFor("haus", "a building", "Here stands the house in the sentence.")
@@ -160,16 +159,20 @@ func (s *studyHarness) productionLog(progressID string) []domain.StudyProduction
 	return logs
 }
 
-// TestStudyKeepGoingServesAProductionCardForAMatureWord is the Production area's
-// essential end-to-end path (spec #3620): Keep going offers a Mature word its
-// Production card, blanking the word over the sentence's translation cue. The
-// card's exact markup, its reveal and its rotation are render and domain tests.
-func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
+// TestStudyTodayServesAProductionCardForAMatureWord is the Production area's
+// essential end-to-end path (spec #3620): Today's daily plan offers a Mature
+// word its Production card, blanking the word over the sentence's translation
+// cue. The card's exact markup, its reveal and its rotation are render and
+// domain tests.
+func TestStudyTodayServesAProductionCardForAMatureWord(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
-	word := s.seedProductionWordWithTargets("haus", "a building", "Here stands the house in the sentence.", []string{"house"})
+	s.seedProductionWordWithTargets("haus", "a building", "Here stands the house in the sentence.", []string{"house"})
 
-	page := s.keepGoingPage()
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	item, ok := planItemForLemmaKind(plan, "haus", domain.StudyDayPlanFirstProduction)
+	require.True(t, ok, "Today's plan holds the Mature word's first Production attempt")
 	t.Run("the Mature word gets a Production card with its translation cue", func(t *testing.T) {
 		t.Parallel()
 		require.Contains(t, page, `id="study-production-heading"`, "the Mature word gets a Production card")
@@ -192,43 +195,45 @@ func TestStudyKeepGoingServesAProductionCardForAMatureWord(t *testing.T) {
 		require.NotContains(t, page, `id="study-discard"`, "a Production card offers no Discard")
 		require.NotContains(t, page, `id="study-report"`, "a Production card offers no report")
 	})
-	t.Run("the reason follows the Early review's rules", func(t *testing.T) {
+	t.Run("the card carries no retired reason line or marker", func(t *testing.T) {
 		t.Parallel()
-		require.Contains(t, page, "Due in 30 days", "the reason line follows the Early review's rules")
+		require.NotContains(t, page, "data-study-reason")
+		require.NotContains(t, page, `name="keep-going"`)
+		require.NotContains(t, page, `name="card"`)
 	})
 	t.Run("Show answer fills the blank and names the word", func(t *testing.T) {
 		t.Parallel()
-		revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1", s.cookies).Body.String()
+		revealed := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 		require.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>haus</mark>`, "Show answer marks the word in its sentence")
 		require.Contains(t, revealed, `<span class="study-card__blank" data-study-replaced hidden>`, "the answer hides the blank it fills")
 		require.Contains(t, revealed, `id="study-production-headword"`, "the answer names the citation headword")
 		require.Contains(t, revealed, "das Haus, die Häuser", "the answer gives the dictionary forms the question side did not")
 		require.NotContains(t, revealed, `id="study-production-pos"`, "the part-of-speech hint gives way to the headword row")
 	})
-	t.Run("the Production form's Show answer reveals the card it named", func(t *testing.T) {
+	t.Run("the Production form's Show answer reveals the planned card", func(t *testing.T) {
 		t.Parallel()
-		revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1&production=1&card="+word.ID+"&context_kind=introducing", s.cookies).Body.String()
+		revealed := getAs(t, s.h, "/de/study?answer=1&production=1&context_kind=introducing&plan_kind="+string(item.Kind), s.cookies).Body.String()
 		require.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>haus</mark>`, "the named Production card's answer is shown")
 		require.Contains(t, revealed, `id="study-production-headword"`)
 	})
 }
 
-// TestStudyKeepGoingProductionGradeWritesOnlyProductionState is the Production
+// TestStudyTodayProductionGradeWritesOnlyProductionState is the Production
 // area's second essential end-to-end path (spec #3620): grading the card the
 // page served creates the word's Production progress and leaves Study progress,
 // maturity and the review log untouched.
-func TestStudyKeepGoingProductionGradeWritesOnlyProductionState(t *testing.T) {
+func TestStudyTodayProductionGradeWritesOnlyProductionState(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
 	word := s.seedProductionWord()
 	require.Empty(t, s.productionLog(word.ID), "no production grade yet")
 
-	form := s.keepGoingForm(word)
-	form.Set("reps", "0")
-	form.Set("grade", "got-it")
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	require.Contains(t, page, `id="study-production-heading"`)
+	form := productionGradeForm(t, page, "got-it")
 	response := s.post("/study/production/grades", form)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Contains(t, response.Header().Get("Location"), "/de/study/keep-going", "the grade returns to Keep going")
+	assert.Equal(t, "/de/study", response.Header().Get("Location"), "the grade returns to Today")
 
 	production, ok := s.productionProgress(word.ID)
 	require.True(t, ok, "the first grade creates Production progress")
@@ -255,10 +260,10 @@ func TestStudyKeepGoingProductionGradeWritesOnlyProductionState(t *testing.T) {
 	assert.Len(t, s.productionLog(word.ID), 1, "a repeated tap grades once")
 }
 
-// TestStudyKeepGoingServesNoProductionCardOutsideTheProductionBand proves Keep
-// going withholds Production cards for a Mature word above the band, below the
+// TestStudyTodayServesNoProductionCardOutsideTheProductionBand proves Today's
+// plan withholds Production cards for a Mature word above the band, below the
 // band, or absent from its covered language's table.
-func TestStudyKeepGoingServesNoProductionCardOutsideTheProductionBand(t *testing.T) {
+func TestStudyTodayServesNoProductionCardOutsideTheProductionBand(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
@@ -275,17 +280,19 @@ func TestStudyKeepGoingServesNoProductionCardOutsideTheProductionBand(t *testing
 			s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": tc.table}))
 			s.seedProductionWord()
 
-			page := s.keepGoingPage()
+			page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 			assert.NotContains(t, page, `id="study-production-heading"`, "a word outside the band gets no Production card")
 			assert.NotContains(t, page, `id="study-card-heading"`)
+			plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+			assert.Empty(t, planProductionItems(plan))
 		})
 	}
 }
 
-// TestStudyKeepGoingServesNoProductionCardForLatinWord proves a language without
+// TestStudyTodayServesNoProductionCardForLatinWord proves a language without
 // frequency data has no Production band, so even a card-ready Mature Latin word
 // gets no Production card (ADR 0192 §2, §3).
-func TestStudyKeepGoingServesNoProductionCardForLatinWord(t *testing.T) {
+func TestStudyTodayServesNoProductionCardForLatinWord(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyLatin()})
 	s.clock.Set(berlinTime(t, 25, 9))
@@ -296,30 +303,31 @@ func TestStudyKeepGoingServesNoProductionCardForLatinWord(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, domain.StudyMaterialReady, material.State)
 
-	response := getAs(t, s.h, "/la/study/keep-going", s.cookies)
+	response := getAs(t, s.h, "/la/study", s.cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	page := response.Body.String()
-	require.Contains(t, page, "Nothing worth studying now", "Keep going is open with no card to serve")
 	assert.NotContains(t, page, `id="study-production-heading"`, "a language without frequency data has no Production band")
+	plan := s.dayPlan("la", domain.StudyDay(s.clock.Now()))
+	assert.Empty(t, planProductionItems(plan))
 }
 
-// TestStudyKeepGoingKeepsProductionProgressOfAWordOutsideTheBand proves a word
+// TestStudyTodayKeepsProductionProgressOfAWordOutsideTheBand proves a word
 // that leaves the Production band stops getting cards but keeps its Production
 // progress and review log untouched (ADR 0192 §3, §4).
-func TestStudyKeepGoingKeepsProductionProgressOfAWordOutsideTheBand(t *testing.T) {
+func TestStudyTodayKeepsProductionProgressOfAWordOutsideTheBand(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
 	word := s.seedProductionWord()
-	require.Contains(t, s.keepGoingPage(), `id="study-production-heading"`, "in band the Mature word gets a Production card")
-	form := s.keepGoingForm(word)
-	form.Set("reps", "0")
-	form.Set("grade", "got-it")
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	require.Contains(t, page, `id="study-production-heading"`, "in band the Mature word gets a Production card")
+	form := productionGradeForm(t, page, "got-it")
 	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
 	before, ok := s.productionProgress(word.ID)
 	require.True(t, ok)
 	logsBefore := s.productionLog(word.ID)
 	require.Len(t, logsBefore, 1)
 
+	s.clock.Set(berlinTime(t, 26, 9))
 	for _, tc := range []struct {
 		name string
 		zipf float64
@@ -328,10 +336,11 @@ func TestStudyKeepGoingKeepsProductionProgressOfAWordOutsideTheBand(t *testing.T
 		{"below the band", 3.4},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			s.clearTodayPlanFor("de")
 			s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": {
 				"haus": tc.zipf, "buch": 4.2, "maus": 4.2,
 			}}))
-			page := s.keepGoingPage()
+			page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 			assert.NotContains(t, page, `id="study-production-heading"`, "an out-of-band word gets no Production card")
 			after, ok := s.productionProgress(word.ID)
 			require.True(t, ok, "the word keeps its Production progress")
@@ -360,32 +369,40 @@ func productionGradeForm(t *testing.T, page, grade string) url.Values {
 	return nil
 }
 
+// TestStudyTodayProductionGradeRequiresAPlannedEntry proves a Production grade
+// without its plan entry records nothing: Production is served only through
+// Today's daily plan.
+func TestStudyTodayProductionGradeRequiresAPlannedEntry(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	word := s.seedProductionWord()
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	require.Contains(t, page, `id="study-production-heading"`)
+	form := productionGradeForm(t, page, "got-it")
+	form.Del("plan_kind")
+	response := s.post("/study/production/grades", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	_, ok := s.productionProgress(word.ID)
+	assert.False(t, ok, "a grade outside the plan creates no Production progress")
+	assert.Empty(t, s.productionLog(word.ID), "a grade outside the plan writes no Production log")
+	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	assert.Equal(t, 0, plan.AnswerCount)
+	assert.True(t, plan.Items[0].CompletedAt.IsZero())
+}
+
 // TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand proves a card
 // rendered while the word was in band writes nothing once the word leaves it.
 func TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
 	word := s.seedProductionWord()
-	require.Contains(t, s.keepGoingPage(), `id="study-production-heading"`, "the card was rendered while in band")
-	form := s.keepGoingForm(word)
-	form.Set("reps", "0")
-	form.Set("grade", "got-it")
-	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
-
-	// The word now has Production progress. Keep going renders its Production
-	// review card in band, with the production rep count it shows.
-	s.clock.Set(berlinTime(t, 27, 9))
-	page := s.keepGoingPage()
-	require.Contains(t, page, `id="study-production-heading"`, "the in-band Production review card was rendered")
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	require.Contains(t, page, `id="study-production-heading"`, "the card was rendered while in band")
 	stale := productionGradeForm(t, page, "got-it")
 	assert.Equal(t, word.ID, stale.Get("progress"), "the rendered form grades the word")
-	assert.Equal(t, "1", stale.Get("reps"), "the rendered form carries the production rep count shown")
-
-	productionBefore, ok := s.productionProgress(word.ID)
-	require.True(t, ok)
-	assert.EqualValues(t, 1, productionBefore.Memory.Reps)
-	logsBefore := s.productionLog(word.ID)
-	require.Len(t, logsBefore, 1)
+	assert.Equal(t, "0", stale.Get("reps"), "the rendered form carries the production rep count shown")
+	planBefore := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	studyBefore := s.progressByID(word.ID)
 	reviewBefore := s.reviewLog(word.ID)
 
@@ -394,12 +411,14 @@ func TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand(t *testing.T)
 	}}))
 	response := s.post("/study/production/grades", stale)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Contains(t, response.Header().Get("Location"), "/de/study/keep-going", "an ineligible grade returns to Keep going")
+	assert.Equal(t, "/de/study", response.Header().Get("Location"), "an ineligible grade returns to Today")
 
-	productionAfter, ok := s.productionProgress(word.ID)
-	require.True(t, ok, "Production progress is kept")
-	assert.Equal(t, productionBefore, productionAfter, "Production progress is unchanged")
-	assert.Equal(t, logsBefore, s.productionLog(word.ID), "the production review log is unchanged")
+	_, ok := s.productionProgress(word.ID)
+	assert.False(t, ok, "no Production progress is created")
+	assert.Empty(t, s.productionLog(word.ID), "the production review log is unchanged")
 	assert.Equal(t, studyBefore, s.progressByID(word.ID), "Study progress is unchanged")
 	assert.Equal(t, reviewBefore, s.reviewLog(word.ID), "the review log is unchanged")
+	planAfter := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	assert.Equal(t, 0, planAfter.AnswerCount)
+	assert.Equal(t, planBefore.Items[0].CompletedAt, planAfter.Items[0].CompletedAt)
 }

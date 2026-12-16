@@ -1,5 +1,4 @@
--- Study progress, the review log and the per-day batch ledger (ADR 0134, spec
--- #2691).
+-- Study progress and the review log (ADR 0134, spec #2691).
 
 -- name: ListStudyProgress :many
 -- reintroducing is true while the word's own Study material has been
@@ -91,48 +90,6 @@ SELECT * FROM study_progress
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id')
  FOR UPDATE;
 
--- name: GetStudyBatchLedger :one
-SELECT batches_offered, batches_taken, batches_declined FROM study_batch_ledger
- WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language') AND study_day = sqlc.arg('study_day')::date;
-
--- name: TakeStudyBatchSlot :one
--- Records one batch taken on the Study day under the limit on distinct batches
--- offered. A batch declined earlier is taken in place of the declined one and
--- consumes no other. No row means none is left. Mirrors
--- domain.StudyBatchLedger.Take.
-INSERT INTO study_batch_ledger (owner_id, language, study_day, batches_offered, batches_taken)
-VALUES (sqlc.arg('owner'), sqlc.arg('language'), sqlc.arg('study_day')::date, 1, 1)
-ON CONFLICT (owner_id, language, study_day) DO UPDATE
-   SET batches_taken = study_batch_ledger.batches_taken + 1,
-       batches_declined = GREATEST(study_batch_ledger.batches_declined - 1, 0),
-       batches_offered = GREATEST(study_batch_ledger.batches_offered,
-           study_batch_ledger.batches_taken + study_batch_ledger.batches_declined + CASE WHEN study_batch_ledger.batches_declined > 0 THEN 0 ELSE 1 END),
-       updated_at = now()
- WHERE study_batch_ledger.batches_taken + study_batch_ledger.batches_declined < sqlc.arg('batch_limit')::int
-    OR (study_batch_ledger.batches_declined > 0 AND study_batch_ledger.batches_taken < sqlc.arg('batch_limit')::int)
-RETURNING batches_taken;
-
--- name: DeclineStudyBatchSlot :one
-INSERT INTO study_batch_ledger (owner_id, language, study_day, batches_offered, batches_declined)
-VALUES (sqlc.arg('owner'), sqlc.arg('language'), sqlc.arg('study_day')::date, 1, 1)
-ON CONFLICT (owner_id, language, study_day) DO UPDATE
-   SET batches_declined = study_batch_ledger.batches_declined + 1,
-       batches_offered = GREATEST(study_batch_ledger.batches_offered, study_batch_ledger.batches_taken + study_batch_ledger.batches_declined + 1),
-       updated_at = now()
- WHERE study_batch_ledger.batches_taken + study_batch_ledger.batches_declined < sqlc.arg('batch_limit')::int
-RETURNING batches_declined;
-
--- name: RecordStudyBatchOffer :exec
--- Records that Today has offered this many batches on the Study day. The count
--- only grows, so showing the same offer again changes nothing.
--- An offer is not a Study action, so it leaves updated_at, which Undo reads as
--- the time of the last batch taken or declined, alone (a new row starts at the
--- epoch).
-INSERT INTO study_batch_ledger (owner_id, language, study_day, batches_offered, updated_at)
-VALUES (sqlc.arg('owner'), sqlc.arg('language'), sqlc.arg('study_day')::date, sqlc.arg('offered')::int, 'epoch'::timestamptz)
-ON CONFLICT (owner_id, language, study_day) DO UPDATE
-   SET batches_offered = GREATEST(study_batch_ledger.batches_offered, EXCLUDED.batches_offered);
-
 -- name: IntroduceStudyWord :one
 -- Introduces a word from its ready, current Study material: the word enters
 -- study new and due now, with the material's Gloss, citations and dictionary
@@ -156,16 +113,35 @@ SELECT m.owner_id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical
 ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING
 RETURNING *;
 
--- name: TakeCarriedStudyWord :one
--- Takes a word again in today's batch: a word introduced on an earlier Study
--- day and never answered is introduced afresh, new and due now. A word that
--- was answered, withdrawn or introduced today returns no row.
-UPDATE study_progress
-   SET introduced_at = sqlc.arg('now')::timestamptz, due = sqlc.arg('now')::timestamptz, updated_at = now()
- WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND language = sqlc.arg('language')
-   AND state = 'new' AND reps = 0 AND withdrawn_at IS NULL
-   AND introduced_at < sqlc.arg('day_start')::timestamptz
-RETURNING *;
+-- name: RebindUntouchedStudyProgress :one
+-- Rebinds an untouched new-word progress row (state new, no reps) to its
+-- current ready, usable material when its plan entry is first presented. A
+-- legacy row taken in a retired batch is rebound without a second progress row
+-- (ADR 0193 §10).
+UPDATE study_progress p
+   SET material_id = m.id,
+       introduced_at = sqlc.arg('now')::timestamptz,
+       learned_meaning = m.gloss,
+       learned_sense_ids = m.cited_sense_ids,
+       learned_entry_ids = m.cited_entry_ids,
+       learned_dictionary_pin = m.dictionary_pin,
+       state = 'new',
+       due = sqlc.arg('now')::timestamptz,
+       stability = 0,
+       difficulty = 0,
+       scheduled_days = 0,
+       reps = 0,
+       remaining_steps = 0,
+       last_review = NULL,
+       updated_at = sqlc.arg('now')::timestamptz
+  FROM study_material m
+ WHERE p.owner_id = sqlc.arg('owner') AND p.id = sqlc.arg('id')::uuid
+   AND p.state = 'new' AND p.reps = 0 AND p.withdrawn_at IS NULL
+   AND m.owner_id = p.owner_id AND m.id = sqlc.arg('material')::uuid
+   AND m.item_kind = p.item_kind AND m.language = p.language AND m.canonical_lemma = p.canonical_lemma
+   AND m.upos = p.upos AND m.lexical_discriminator = p.lexical_discriminator
+   AND m.state = 'ready' AND m.superseded_at IS NULL
+RETURNING p.*;
 
 -- name: UpdateStudyProgressMemory :exec
 UPDATE study_progress
@@ -283,12 +259,13 @@ UPDATE study_material r
    AND r.refresh_of_id IS NOT NULL AND r.state = 'ready' AND r.superseded_at IS NULL
    AND EXISTS (SELECT 1 FROM study_progress p WHERE p.owner_id = r.owner_id AND p.material_id = r.id);
 
--- name: WithdrawUnpreparableStudyReintroductions :execrows
+-- name: WithdrawUnpreparableStudyReintroductions :many
 -- A word whose replacement material cannot be prepared has no usable
 -- occurrence left: it is withdrawn, with its progress kept. A word whose
 -- contexts the learner reported as unsuitable is withdrawn with the reason
 -- 'no_suitable_context' (ADR 0135 §3): its other contexts are retired or fail
--- the sentence-quality gate.
+-- the sentence-quality gate. The withdrawn identities are returned so the
+-- caller can remove their daily plan entries.
 UPDATE study_progress p
    SET withdrawn_at = sqlc.arg('now')::timestamptz, updated_at = now(),
        withdrawn_reason = CASE WHEN EXISTS (SELECT 1 FROM study_report r
@@ -300,7 +277,8 @@ UPDATE study_progress p
    AND m.owner_id = p.owner_id AND m.item_kind = p.item_kind AND m.language = p.language AND m.canonical_lemma = p.canonical_lemma
    AND m.upos = p.upos AND m.lexical_discriminator = p.lexical_discriminator
    AND m.refresh_of_id IS NULL
-   AND m.superseded_at IS NULL AND m.state = 'unpreparable' AND m.id <> p.material_id;
+   AND m.superseded_at IS NULL AND m.state = 'unpreparable' AND m.id <> p.material_id
+RETURNING p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator;
 
 -- name: InsertStudyAlreadyKnownEvent :exec
 -- An Already-known answer or backfilled word: an event, never a grade. The
@@ -318,12 +296,16 @@ SELECT * FROM study_already_known_event
  ORDER BY answered_at, created_at, id;
 
 -- name: ListStudyPlanningTargets :many
--- Every learner and Study language with progress or a pending claim, so the
--- Study-day rollover plans each one: a language whose only claim is a
+-- Every learner and Study language with a Book, Study progress or a pending
+-- claim, so the Study-day rollover makes a plan and plans each one: a
+-- Book-only language gets its plan, and a language whose only claim is a
 -- Pre-screened word still reconciles it (ADR 0190 §5). A language is included
--- whatever its Study status.
+-- whatever its Study status; the service filters it by the served languages.
 SELECT DISTINCT owner_id::text AS owner_id, language::text AS language
   FROM (
+    SELECT owner_id, language_tag AS language FROM books
+     WHERE language_tag IS NOT NULL AND language_tag <> ''
+    UNION
     SELECT owner_id, language FROM study_progress WHERE language <> ''
     UNION
     SELECT owner_id, language FROM study_primer_card

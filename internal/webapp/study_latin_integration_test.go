@@ -5,7 +5,6 @@ package webapp
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
@@ -76,8 +75,7 @@ func TestLatinStudyIntroducesAWordWithItsCitedEntry(t *testing.T) {
 
 	page := getAs(t, s.h, "/la/study", s.cookies).Body.String()
 	assert.NotContains(t, page, "Study isn't available for this language yet")
-	assert.Contains(t, page, "Learn these words")
-	require.Equal(t, http.StatusSeeOther, s.post("/study/batches/take", url.Values{"language": {"la"}}).Code)
+	assert.Contains(t, page, "Show answer", "the planned new word is served as Today's card")
 	progress, err := s.store.ListStudyProgress(s.ctx, s.owner.ID, "la")
 	require.NoError(t, err)
 	require.Len(t, progress, 1)

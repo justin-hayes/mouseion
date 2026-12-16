@@ -143,7 +143,7 @@ func TestStudyUndoRefusesAnOfferThatIsGone(t *testing.T) {
 	t.Run("another Study action ends the offer", func(t *testing.T) {
 		grade := url.Values{
 			"csrf_token": {csrf}, "language": {"de"}, "progress": {other.ID},
-			"reps": {strconv.FormatInt(other.Memory.Reps, 10)}, "grade": {"got-it"},
+			"reps": {strconv.FormatInt(other.Memory.Reps, 10)}, "material": {other.MaterialID}, "grade": {"got-it"},
 		}
 		require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/grades", grade, cookies).Code)
 		assert.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/discards/"+discards[0].ID+"/undo", undo, cookies).Code)

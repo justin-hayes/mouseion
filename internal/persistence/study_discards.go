@@ -69,6 +69,9 @@ func discardStudyItem(ctx context.Context, q *sqlcgen.Queries, owner string, rec
 	if err != nil {
 		return domain.StudyDiscard{}, fmt.Errorf("insert study discard: %w", err)
 	}
+	if err := removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedDiscarded, record.DiscardedAt); err != nil {
+		return domain.StudyDiscard{}, err
+	}
 	return studyDiscardFromRow(created), nil
 }
 
@@ -166,14 +169,16 @@ func studyDiscardFromRow(row sqlcgen.StudyDiscard) domain.StudyDiscard {
 }
 
 // UndoStudyDiscard reverses a discard as if it never happened (ADR 0146): the
-// discard is deleted, and a word whose never-graded progress it removed is put
-// back into its batch, new and due as it was introduced. It is refused with
+// discard is deleted, a word whose never-graded progress it removed is put
+// back into its batch, new and due as it was introduced, and an entry the
+// discard removed from the same Study day's daily plan is restored in its place
+// (ADR 0193 §7). A later day's undo leaves the old plan as it stands. It is refused with
 // domain.ErrStudyStale once any other Study action of the learner in the
 // language followed the discard: a graded review, a batch taken or declined, a
 // report or another discard. A discard that is missing or foreign is
 // ErrNotFound. When the word's material is no longer ready and current the
 // discard is still lifted: the word is a new-word candidate again.
-func (s *PostgresStore) UndoStudyDiscard(ctx context.Context, owner, id string) error {
+func (s *PostgresStore) UndoStudyDiscard(ctx context.Context, owner, id string, now time.Time) error {
 	if !validUUID(id) {
 		return ErrNotFound
 	}
@@ -196,7 +201,12 @@ func (s *PostgresStore) UndoStudyDiscard(ctx context.Context, owner, id string) 
 		if _, err := q.DeleteStudyDiscard(ctx, sqlcgen.DeleteStudyDiscardParams{Owner: owner, ID: id}); err != nil {
 			return fmt.Errorf("delete study discard: %w", err)
 		}
-		return restoreDiscardedStudyWord(ctx, q, owner, locked)
+		if err := restoreDiscardedStudyWord(ctx, q, owner, locked); err != nil {
+			return err
+		}
+		return restoreStudyDayPlanItemsForIdentityTx(ctx, q, owner, locked.Language,
+			studyItemOfPlanIdentity(locked.ItemKind, locked.Language, locked.CanonicalLemma, locked.Upos, locked.LexicalDiscriminator),
+			domain.StudyDayPlanRemovedDiscarded, locked.DiscardedAt, now)
 	})
 }
 
