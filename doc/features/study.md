@@ -720,10 +720,9 @@ creates no Study progress and claims no knowledge: a Primer word is not in
 study, and nothing it does reaches FSRS, the forecast, the finish line or
 coverage.
 
-- **Its own source.** `/{language}/study/checklist/coming-up` shows the same
-  picker as the landing page: the source Book and the three spans of about 10,
-  25 (the default) and 60 pages, that is 2,500, 6,000 or 15,000 word tokens from
-  the Reading position. Each span shows one count of every qualifying Primer
+- **Its own source.** `/{language}/study/checklist/coming-up` shows the source
+  Book and the three spans of about 10, 25 (the default) and 60 pages, that is
+  2,500, 6,000 or 15,000 word tokens from the Reading position. Each span shows one count of every qualifying Primer
   word in it, ready or not; a longer span holds more words, not rarer ones. A
   language with no source Book says so and offers no Start; a source Book with
   no qualifying word in any span offers no Start either. Starting posts the

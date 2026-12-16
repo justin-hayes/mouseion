@@ -247,9 +247,9 @@ of a Coming-up Checklist session; Today no longer offers or serves Primer cards
   instead of a card. A waiting word whose material cannot be prepared leaves the
   step and its count. A card takes its word's current ready
   Study material when first served and keeps it across reloads.
-- **Entry and session.** Coming up is a source of the Checklist landing page
-  (`/{language}/study/checklist`) with the source Book and the span picker
-  inline (about 10, 25 and 60 pages, default 25, one qualifying count per span).
+- **Entry and session.** Coming up is offered at its own Checklist address
+  (`/{language}/study/checklist/coming-up`) with the source Book and the span
+  picker (about 10, 25 and 60 pages, default 25, one qualifying count per span).
   Starting serves the session's Checklist pages first, then the card step. The
   learner may leave at any page or card. See the Coming-up rows in
   [`screen-inventory.md`](screen-inventory.md).

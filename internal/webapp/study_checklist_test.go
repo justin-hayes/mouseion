@@ -604,6 +604,8 @@ func TestStudyChecklistPageRendersItsSharedSessionAndEmptyNote(t *testing.T) {
 	html := page.String()
 	assert.Contains(t, html, `name="session" value="session-1"`)
 	assert.Contains(t, html, `action="/study/checklist/coming-up/confirm"`)
+	assert.Contains(t, html, `href="/de/study">Back to Study</a>`)
+	assert.NotContains(t, html, "Back to Checklist")
 	assert.NotContains(t, html, `id="study-checklist-note"`)
 	assert.Contains(t, html, `value="card-1"`)
 }

@@ -69,9 +69,9 @@ SELECT $1, 'de', $2, 'NOUN', id, $3, 'seeded', 'review', $4, 5, 5, 1, 1, $3 FROM
 	require.NoError(s.t, err)
 }
 
-// TestStudyChecklistLandingRedirectsToMostCommon holds the Checklist landing
-// address: with Most common offered it redirects straight to the Most-common
-// page, which shows the words waiting (ADR 0196 §5).
+// TestStudyChecklistLandingRedirectsToMostCommonOverTheDatabase holds the
+// Checklist landing address: with Most common offered it redirects straight to
+// the Most-common page, which shows the words waiting (ADR 0196 §5).
 func TestStudyChecklistLandingRedirectsToMostCommonOverTheDatabase(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -88,9 +88,9 @@ func TestStudyChecklistLandingRedirectsToMostCommonOverTheDatabase(t *testing.T)
 	assert.Equal(t, 3, strings.Count(page.Body.String(), `class="study-checklist__word"`))
 }
 
-// TestStudyChecklistLandingWithNoWordsRedirectsToMostCommonEmptyPage holds an
-// offered source with no words waiting: the landing redirects to Most common,
-// which shows the Checklist empty state (ADR 0196 §5).
+// TestStudyChecklistLandingWithNoWordsRedirectsToMostCommonEmptyPageOverTheDatabase
+// holds an offered source with no words waiting: the landing redirects to Most
+// common, which shows the Checklist empty state (ADR 0196 §5).
 func TestStudyChecklistLandingWithNoWordsRedirectsToMostCommonEmptyPageOverTheDatabase(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

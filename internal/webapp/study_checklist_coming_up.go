@@ -30,8 +30,8 @@ type studyChecklistSpanView struct {
 	Selected           bool
 }
 
-// studyChecklistComingUpPageView is the Coming-up source's own page: the same
-// picker the Checklist landing shows.
+// studyChecklistComingUpPageView is the Coming-up source's own page: the
+// source Book and span picker.
 type studyChecklistComingUpPageView struct {
 	Language, LanguageLabel string
 	BookTitle               string
@@ -83,8 +83,9 @@ func (h *Handler) studyChecklistComingUp(w http.ResponseWriter, r *http.Request)
 }
 
 // studyChecklistSourceRefusalPath is where a request for a source the
-// language no longer offers goes: the Checklist landing when another source is
-// offered, otherwise Study (ADR 0191 §1-§2).
+// language no longer offers goes: the Checklist landing address when another
+// source is offered, otherwise Study (ADR 0191 §1-§2). The landing address
+// itself redirects to Most common or Study (ADR 0196 §5).
 func studyChecklistSourceRefusalPath(language string, sources domain.StudyChecklistSources) string {
 	if sources.MostCommon || sources.ComingUp {
 		return studyLanguagePath(pageKindStudyChecklist, language)

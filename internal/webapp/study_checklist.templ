@@ -12,13 +12,13 @@ import (
 templ StudyChecklistPage(user domain.User, csrf string, view studyChecklistPageView) {
 	@ShellLayout(view.Title, &user, csrf, NavigationStudy) {
 		@PageHeader(view.Title, view.Description, nil)
-		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) }>Back to Checklist</a></p>
+		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
 		if view.Skipped > 0 {
 			<p id="study-checklist-skipped">{ checklistSkippedText(view.Skipped) }</p>
 		}
 		if len(view.Words) == 0 {
 			@EmptyStateWithIcon(EmptyIconCheck, view.EmptyTitle, view.EmptyBody) {
-				<a class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) }>Back to Checklist</a>
+				<a class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a>
 			}
 		} else {
 			<section class="study-checklist" aria-labelledby="study-checklist-heading">
