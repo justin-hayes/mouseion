@@ -11,7 +11,6 @@ templ studyProductionChoiceForm(csrf string, view studyPageView, action producti
 		<input type="hidden" name="progress" value={ action.ProgressID }/>
 		<input type="hidden" name="choice" value={ action.Choice }/>
 		<input type="hidden" name="source" value={ action.Source }/>
-		@studyVisitFields(view)
 		<button id={ action.ButtonID() } class="study-quiet" type="submit">
 			if action.Include() {
 				<span>Practise producing <strong lang={ view.Language }>{ action.Headword }</strong> ({ action.PartOfSpeech })</span>

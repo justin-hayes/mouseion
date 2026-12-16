@@ -382,8 +382,8 @@ func (s *Store) preScreenedLocked(owner, language string, identity domain.StudyI
 // known for the word. The caller holds s.mu.
 func (s *Store) alreadyKnownPrimerAnswerLocked(owner, language string, identity domain.StudyItem) bool {
 	for _, card := range s.studyPrimerCards {
-		if card.OwnerID == owner && card.Language == language && card.StudyItem == identity &&
-			card.FirstAnswer == domain.StudyPrimerAnswerAlreadyKnown {
+		if card.OwnerID == owner && card.Record.Language == language && card.Record.StudyItem == identity &&
+			card.Record.FirstAnswer == domain.StudyPrimerAnswerAlreadyKnown {
 			return true
 		}
 	}

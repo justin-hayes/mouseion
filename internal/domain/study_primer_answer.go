@@ -1,18 +1,20 @@
 package domain
 
-// StudyPrimerAnswer is the learner's answer to a Primer card: the two Study
-// grades, or Already known, which a confirmed Coming-up Checklist page records
-// and which pre-screens the word rather than grading it (ADR 0190 §5, §10;
-// ADR 0191 §4, §6).
+// StudyPrimerAnswer is a historical Primer card answer: the two Study grades,
+// or Already known, which a confirmed Coming-up Checklist page recorded and
+// which pre-screens the word rather than grading it (ADR 0190 §5, §10;
+// ADR 0191 §4, §6). It is kept for reading stored card rows and the retained
+// pre-screen and preparation reads.
 type StudyPrimerAnswer string
 
 const (
-	// StudyPrimerAnswerAgain keeps the card in its session and repeats it.
+	// StudyPrimerAnswerAgain is the historical Again answer that repeated a card.
 	StudyPrimerAnswerAgain StudyPrimerAnswer = "again"
-	// StudyPrimerAnswerGotIt retires the word from priming.
+	// StudyPrimerAnswerGotIt is the historical Got it answer that retired a word
+	// from priming.
 	StudyPrimerAnswerGotIt StudyPrimerAnswer = "got-it"
 	// StudyPrimerAnswerAlreadyKnown pre-screens the word: it claims nothing yet
-	// and leaves Priming; a confirmed Coming-up Checklist page records it
+	// and leaves Priming; a confirmed Coming-up Checklist page recorded it
 	// (ADR 0190 §5; ADR 0191 §4, §6).
 	StudyPrimerAnswerAlreadyKnown StudyPrimerAnswer = "already-known"
 )
@@ -23,20 +25,6 @@ func ParseStudyPrimerAnswer(name string) (StudyPrimerAnswer, bool) {
 	switch answer := StudyPrimerAnswer(name); answer {
 	case StudyPrimerAnswerAgain, StudyPrimerAnswerGotIt, StudyPrimerAnswerAlreadyKnown:
 		return answer, true
-	}
-	return "", false
-}
-
-// Grade is the Study grade a card answer gives, and whether the answer gives
-// one: Already known pre-screens the word instead of grading it.
-func (a StudyPrimerAnswer) Grade() (StudyGrade, bool) {
-	switch a {
-	case StudyPrimerAnswerAgain:
-		return StudyGradeAgain, true
-	case StudyPrimerAnswerGotIt:
-		return StudyGradeGotIt, true
-	case StudyPrimerAnswerAlreadyKnown:
-		return "", false
 	}
 	return "", false
 }

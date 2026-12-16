@@ -297,13 +297,6 @@ type StudyRecaller interface {
 	Recall(memory StudyMemory, now time.Time) (float64, error)
 }
 
-// StudyBatchItem is one item a Primer session takes with the Study material it
-// is shown in. The Primer is the only remaining user of the shape.
-type StudyBatchItem struct {
-	StudyItem
-	MaterialID string
-}
-
 // Errors of the Study progress store.
 var (
 	// ErrStudyStale rejects a grade for a card that was already graded or is

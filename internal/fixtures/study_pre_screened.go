@@ -29,12 +29,13 @@ func (s *Store) ListStudyPreScreenedWords(_ context.Context, owner, language str
 	words := make([]domain.StudyPreScreenedWord, 0)
 	seen := make(map[domain.StudyItem]bool)
 	for _, card := range s.studyPrimerCards {
-		card.Language = canonicalization.NormalizeLanguage(card.Language)
-		if card.OwnerID != owner || card.Language != language || card.FirstAnswer != domain.StudyPrimerAnswerAlreadyKnown || seen[card.StudyItem] {
+		item := card.Record.StudyItem
+		item.Language = canonicalization.NormalizeLanguage(item.Language)
+		if card.OwnerID != owner || item.Language != language || card.Record.FirstAnswer != domain.StudyPrimerAnswerAlreadyKnown || seen[item] {
 			continue
 		}
-		seen[card.StudyItem] = true
-		words = append(words, s.preScreenedWordLocked(owner, language, card.StudyItem))
+		seen[item] = true
+		words = append(words, s.preScreenedWordLocked(owner, language, item))
 	}
 	sortPreScreenedWords(words)
 	return words, nil

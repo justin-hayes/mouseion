@@ -63,7 +63,6 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 				if view.Production.PlanKind != "" {
 					<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
 				}
-				@studyVisitFields(view)
 			}
 		}
 	</section>
@@ -96,7 +95,6 @@ templ studyProductionGradeForm(csrf string, view studyPageView, grade, key, labe
 		if view.Production.PlanKind != "" {
 			<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
 		}
-		@studyVisitFields(view)
 		@studyGradeButton(key, label, hint, variant)
 	</form>
 }

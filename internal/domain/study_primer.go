@@ -2,54 +2,23 @@ package domain
 
 import (
 	"fmt"
-	"slices"
 	"sort"
-	"strconv"
-	"strings"
 	"time"
 )
 
 // The Primer span constants are how many word tokens of a Book's upcoming text
-// a Primer word may come up in: the stretch of reading ahead a Primer session
-// covers (ADR 0190 §2). They count the occurrences Upcoming text counts, so
-// punctuation, non-vocabulary and excluded tokens do not use them up. The page
-// labels assume 250 word tokens a page.
+// a Primer word may come up in: the stretch of reading ahead the Primer
+// preparation lane covers (ADR 0190 §2). They count the occurrences Upcoming
+// text counts, so punctuation, non-vocabulary and excluded tokens do not use
+// them up.
 const (
-	// PrimerSpanShort is about 10 pages of reading ahead.
+	// PrimerSpanShort is the short preparation span.
 	PrimerSpanShort = 2500
-	// PrimerSpanDefault is about 25 pages, and is the span a Primer session
-	// starts with.
+	// PrimerSpanDefault is the default preparation span.
 	PrimerSpanDefault = 6000
-	// PrimerSpanLong is about 60 pages: the whole Upcoming text.
+	// PrimerSpanLong is the long preparation span.
 	PrimerSpanLong = 15000
 )
-
-// studyPrimerWordsPerPage is how many word tokens a page is taken to hold when
-// a span is labelled by approximate pages (ADR 0190 §2).
-const studyPrimerWordsPerPage = 250
-
-// StudyPrimerSpans are the spans a Primer session may cover, in the order the
-// picker offers them: short, default, long (ADR 0190 §2).
-var StudyPrimerSpans = []int{PrimerSpanShort, PrimerSpanDefault, PrimerSpanLong}
-
-// StudyPrimerSpanPages is a span's approximate page count at 250 word tokens a
-// page, rounded to the nearest five so the labels read about 10, 25 and 60
-// (ADR 0190 §2).
-func StudyPrimerSpanPages(span int) int {
-	pages := span / studyPrimerWordsPerPage
-	return max(5, (pages+2)/5*5)
-}
-
-// ParseStudyPrimerSpan reads the span a Primer form posted. Only the three named
-// spans are offered, so any other value is rejected rather than clamped
-// (ADR 0190 §2).
-func ParseStudyPrimerSpan(text string) (int, bool) {
-	span, err := strconv.Atoi(strings.TrimSpace(text))
-	if err != nil || !slices.Contains(StudyPrimerSpans, span) {
-		return 0, false
-	}
-	return span, true
-}
 
 // StudyPrimerSignal is one word's facts within the Primer span: how often it
 // comes up there and the position of its first occurrence, as the zero-based
@@ -384,28 +353,4 @@ func studyPrimerBefore(a, b StudyPrimerWord) bool {
 		StudyCandidate{StudyItem: a.StudyItem},
 		StudyCandidate{StudyItem: b.StudyItem},
 	)
-}
-
-// StudyPrimerSessionItems returns the cards a Primer session holds: every
-// qualifying ranked Primer word, in rank order, whether or not its material is
-// ready (ADR 0191 §2, §6). A ready word records its material; an unready word
-// records none. There is no size cap. The slice is empty when the span holds no
-// qualifying word; words, already filtered by StudyPrimerQualifyingWords, keep
-// their order.
-func StudyPrimerSessionItems(words []StudyPrimerWord, material []StudyMaterial) []StudyBatchItem {
-	ready := make(map[StudyItem]string, len(material))
-	for _, item := range material {
-		if item.State == StudyMaterialReady {
-			ready[item.StudyItem] = item.ID
-		}
-	}
-	items := make([]StudyBatchItem, 0, len(words))
-	for _, word := range words {
-		id := ""
-		if word.Ready {
-			id = ready[word.StudyItem]
-		}
-		items = append(items, StudyBatchItem{StudyItem: word.StudyItem, MaterialID: id})
-	}
-	return items
 }

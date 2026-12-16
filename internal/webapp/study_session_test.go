@@ -20,7 +20,6 @@ func TestStudySessionHelpersNameTheirParts(t *testing.T) {
 	assert.Empty(t, capitalized(""))
 	assert.Equal(t, "The highlighted word isn't Krieg", studyReportWordLabel("Krieg"))
 	assert.Equal(t, "The highlighted word is a different word here", studyReportWordLabel(" "))
-	assert.Empty(t, studySessionLabel(studyPageView{}))
 }
 
 func renderStudyPage(t *testing.T, view studyPageView) string {

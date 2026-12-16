@@ -50,7 +50,7 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "a planned new word is presented once, keeps its progress and material on a repeat, and completes on Again, Got it and Already known", Run: studyDayPlanNewWordAnswerScenario},
 		{Name: "a daily plan tops up new words only before it starts, swaps a stale unshown new word in place after it starts, and leaves a stale entry with no candidate unshown", Run: studyDayPlanNewWordTopUpAndSwapScenario},
 		{Name: "top-up and raising do not replace a new word removed for a §7 reason", Run: studyDayPlanTopUpAfterRemovalScenario},
-		{Name: "active planned new words reserve their word from a Primer session start and Checklist confirmation", Run: studyDayPlanNewWordReservationScenario},
+		{Name: "active planned new words reserve their word from a Most-common Checklist confirmation", Run: studyDayPlanNewWordReservationScenario},
 		{Name: "a planned new word stays planned when its pre-screen returns, while a restored pre-screened word not in the plan is not offered as new", Run: studyDayPlanPreScreenedScenario},
 		{Name: "a Production exclude leaves today's plan entry ineligible, a same-day undo restores it, and fresh include, other reasons, a lapse and a later day leave guards intact", Run: studyDayPlanProductionIneligibleScenario},
 		{Name: "a New words a day change re-plans today's unshown new words, restoring setting tombstones and re-spreading without moving reviews or shown entries", Run: studyDayPlanSettingRecomputeScenario},
@@ -983,9 +983,9 @@ func studyDayPlanPreScreenedScenario(t *testing.T, h Harness) {
 	// The planned word's pre-screen returns on read, as it does for a word a
 	// Lookup released before ADR 0194, and a second ready word's pre-screen
 	// stands with no slot in today's plan.
-	seedStudyPreScreen(t, h, owner, Language, haus, now)
+	seedStudyPreScreen(t, h, owner, haus, now)
 	readyNewWordCandidate(t, h, owner, buch)
-	seedStudyPreScreen(t, h, owner, Language, buch, now)
+	seedStudyPreScreen(t, h, owner, buch, now)
 
 	topped, err := h.StudyDayPlan().TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(time.Minute))
 	require.NoError(t, err)
@@ -1010,45 +1010,30 @@ func studyDayPlanNewWordReservationScenario(t *testing.T, h Harness) {
 	haus, hund := studyNoun("haus"), studyNoun("hund")
 	readyNewWordCandidate(t, h, owner, haus)
 	readyNewWordCandidate(t, h, owner, hund)
-	seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
-		haus: {Count: domain.UpcomingMinCount}, hund: {Count: domain.UpcomingMinCount},
-	})
-
-	// Start a Checklist session before the plan exists, so its cards predate the
-	// reservation and the confirmation has to recheck it.
-	session, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
-		{StudyItem: haus}, {StudyItem: hund},
-	})
-	require.NoError(t, err)
-	cards, err := h.StudyProgress().StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	require.Len(t, cards, 2)
+	// The Most-common Checklist can offer both words too: they are met in Read
+	// text and above the frequency floor.
+	h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+		{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+	}})
 
 	plan, err := h.StudyDayPlan().EnsureStudyDayPlan(owner, Language, now)
 	require.NoError(t, err)
 	require.Len(t, plan.Items, 2, "both ready words are planned as new words")
 
-	// A write started while the words are active leaves their cards untouched.
-	skipped, err := h.StudyProgress().RecordStudyPrimerChecklistPage(owner, Language, session.ID, domain.StudyPrimerChecklistAnswer{
-		Cards: []string{cards[0].ID}, AnsweredAt: now,
+	// A Most-common Checklist confirmation started while the words are active
+	// skips the reserved planned new word.
+	skipped, err := h.StudyScreening().RecordStudyScreeningPage(owner, Language, domain.StudyScreeningAnswer{
+		Words: []domain.StudyItem{haus}, AnsweredAt: now,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 1, skipped, "the reserved planned new word is skipped at the write check")
-	cards, err = h.StudyProgress().StudyPrimerSessionCards(owner, Language, session.ID)
+	assert.Equal(t, []domain.StudyItem{haus}, skipped, "the reserved planned new word is skipped at the write check")
+	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
 	require.NoError(t, err)
-	assert.True(t, cards[0].CheckedAt.IsZero())
-	assert.Empty(t, cards[0].FirstAnswer)
-
-	// A new session started while the words are active writes no card for them.
-	reservedSession, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now.Add(time.Minute), []domain.StudyBatchItem{
-		{StudyItem: haus}, {StudyItem: hund},
-	})
-	require.NoError(t, err)
-	reservedCards, err := h.StudyProgress().StudyPrimerSessionCards(owner, Language, reservedSession.ID)
-	require.NoError(t, err)
-	assert.Empty(t, reservedCards, "active planned new words are reserved from a new Checklist session")
+	assert.Empty(t, progress, "the skipped confirmation writes nothing")
 
 	// A Pre-screened entrance also records nothing for a reserved word.
+	seedStudyPreScreen(t, h, owner, haus, now)
 	entries, err := h.StudyScreening().RecordStudyPreScreenedEntrances(owner, Language, []domain.StudyItem{haus}, now.Add(2*time.Minute))
 	require.NoError(t, err)
 	assert.Empty(t, entries, "the reserved word does not enter from a Pre-screen")

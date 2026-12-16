@@ -108,11 +108,10 @@ func TestStudyChecklistLandingWithNoWordsRedirectsToMostCommonEmptyPageOverTheDa
 }
 
 // TestStudyChecklistSourcesFollowStatusPolicyAndFrequency holds availability by
-// Study status, card policy and External frequency evidence: the Checklist
-// offers only Most common, which needs an Acquiring language with External
-// frequency evidence; Maintaining, Paused, a language without frequency
-// evidence, Latin and Ancient Greek have no Checklist and both addresses go
-// to Study (ADR 0196 §5).
+// Study status and External frequency evidence: the Checklist offers only Most
+// common, which needs an Acquiring language with External frequency evidence;
+// Maintaining, Paused, a language without frequency evidence, Latin and
+// Ancient Greek have no Checklist and both addresses go to Study (ADR 0196 §5).
 func TestStudyChecklistSourcesFollowStatusPolicyAndFrequency(t *testing.T) {
 	t.Parallel()
 	capabilities := staticCapabilities{value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{

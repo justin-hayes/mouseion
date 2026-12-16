@@ -65,45 +65,6 @@ func (s *Service) planPrimerWords(ctx context.Context, owner, language string, s
 	return s.enqueuePrimerSpan(ctx, owner, language, domain.PrimerSpanDefault, stream, progress, held, discarded, states, current)
 }
 
-// EnqueuePrimerPreparation asks for Study material for every unready qualifying
-// word within span, once per word: the queueing a session start with a longer
-// span does (ADR 0190 §8). A word the default-span lane already queued coalesces
-// on its live River job, so the two requests prepare it once. A language not
-// offered Primer preparation queues nothing. The lane's normal triggers cover a
-// missed call.
-func (s *Service) EnqueuePrimerPreparation(ctx context.Context, owner, language string, span int) error {
-	if !s.primer {
-		return nil
-	}
-	offered, err := s.primerLaneOffered(ctx, owner, language)
-	if err != nil || !offered {
-		return err
-	}
-	stream, err := s.planning.GetStudyStream(ctx, owner, language)
-	if err != nil {
-		return err
-	}
-	progress, err := s.planning.ListStudyProgress(ctx, owner, language)
-	if err != nil {
-		return err
-	}
-	material, err := s.materialRead.ListCurrentStudyMaterial(ctx, owner, language)
-	if err != nil {
-		return err
-	}
-	current := make(map[domain.StudyItem]domain.StudyMaterial, len(material))
-	states := make(map[domain.StudyItem]domain.StudyMaterialState, len(material))
-	for _, item := range material {
-		current[item.StudyItem] = item
-		states[item.StudyItem] = item.State
-	}
-	held, discarded, err := s.studyHolds(ctx, owner, language)
-	if err != nil {
-		return err
-	}
-	return s.enqueuePrimerSpan(ctx, owner, language, span, stream, progress, held, discarded, states, current)
-}
-
 // primerLaneOffered reports whether the language gets Primer preparation at all:
 // its status allows the lane and its card policy is the modern-language route.
 func (s *Service) primerLaneOffered(ctx context.Context, owner, language string) (bool, error) {
