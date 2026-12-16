@@ -495,7 +495,7 @@ func safeConcordanceReturnKeys(values url.Values) bool {
 			if values.Get("as") != domain.ConcordanceMatchConstruction {
 				return false
 			}
-		case originKeyBook, originKeyPrefix, originKeyPage, originKeyRow, originKeyRevision, originKeyState:
+		case originKeyBook, originKeyPrefix, originKeyPage, originKeyRow, originKeyRevision, originKeyState, originKeyUpcoming:
 		default:
 			return false
 		}

@@ -68,6 +68,10 @@ type VocabularyBrowseRow struct {
 	BareLemmaWithNumberedSibling bool
 	LookedUpCount                int64
 	EncounterCount               int64
+	// UpcomingCount is how many times this identity occurs in the Book's
+	// upcoming text. It is set only under the Book's upcoming filter and is
+	// display only.
+	UpcomingCount int64
 }
 
 type VocabularyBrowsePage struct {
@@ -104,6 +108,11 @@ type VocabularyBrowseQuery struct {
 	// StudyState keeps only the words in that Study state, before paging; empty
 	// keeps every word. It is a real filter: Total counts the kept words.
 	StudyState VocabularyStudyState
+	// Upcoming keeps only the words that occur in the Book's upcoming text,
+	// ordered by upcoming count descending, then earliest first occurrence, then
+	// the existing Browse order, before paging. It is a real filter: Total counts
+	// the kept words.
+	Upcoming bool
 }
 
 type VocabularyBrowseBook struct {

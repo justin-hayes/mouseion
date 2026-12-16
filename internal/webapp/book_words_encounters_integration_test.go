@@ -85,10 +85,10 @@ SELECT owner_id, language, $3, $4, sentence_ordinal, token_ordinal, surface, raw
 }
 
 // placeWholeUnit stores one Read span over the whole analysed unit.
-func placeWholeUnit(t *testing.T, store *persistence.PostgresStore, owner, device, digest, runID, bookID string) string {
+func placeWholeUnit(t *testing.T, store *persistence.PostgresStore, owner, device, runID, bookID string) string {
 	t.Helper()
 	corpusID, unitID := analysisUnit(t, store, owner, bookID)
-	return placeEncounterSpan(t, store, owner, device, digest, runID, corpusID, unitID, 0, int64(len([]rune(lookupResolutionText))))
+	return placeEncounterSpan(t, store, owner, device, lookupsDigest, runID, corpusID, unitID, 0, int64(len([]rune(lookupResolutionText))))
 }
 
 func TestWordListMarksTheWordsMetInTheBooksReading(t *testing.T) {
@@ -112,7 +112,7 @@ func TestMetCountFollowsLemmaCorrectionsAndOccurrenceExclusions(t *testing.T) {
 	t.Parallel()
 	s := newReadSpansSetup(t)
 	s.buildWordList(t)
-	placeWholeUnit(t, s.store, s.alice.ID, s.aliceDevice, lookupsDigest, s.runID, s.book.ID)
+	placeWholeUnit(t, s.store, s.alice.ID, s.aliceDevice, s.runID, s.book.ID)
 
 	page := s.words(t, "")
 	assert.Equal(t, "met 2×", metMark(wordRow(page, "haus")), "Haus is in the text twice")
@@ -142,7 +142,7 @@ func TestUnlinkingADocumentRemovesItsMetCountsAndRelinkingRestoresThem(t *testin
 	s := newResolutionSetup(t)
 	s.buildWordList(t)
 	s.pushUnlinked(t)
-	placeWholeUnit(t, s.store, s.alice.ID, s.aliceDevice, lookupsDigest, s.runID, s.book.ID)
+	placeWholeUnit(t, s.store, s.alice.ID, s.aliceDevice, s.runID, s.book.ID)
 	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.book.ID))
 
 	assert.Equal(t, "met 2×", metMark(wordRow(s.detail(t), "haus")))
@@ -158,7 +158,7 @@ func TestANewAnalysisRunIgnoresEarlierPlacements(t *testing.T) {
 	t.Parallel()
 	s := newReadSpansSetup(t)
 	s.buildWordList(t)
-	span := placeWholeUnit(t, s.store, s.alice.ID, s.aliceDevice, lookupsDigest, s.runID, s.book.ID)
+	span := placeWholeUnit(t, s.store, s.alice.ID, s.aliceDevice, s.runID, s.book.ID)
 
 	newRun := s.reanalyse(t)
 	var newCorpus string
