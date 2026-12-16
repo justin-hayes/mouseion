@@ -368,7 +368,8 @@ func (s *Store) studyScreeningNotYetLocked(owner string, identity domain.StudyIt
 }
 
 // screenedLocked reports whether the word was answered Already known on a
-// Screening page or entered study from a pre-screen. The caller holds s.mu.
+// Screening page or entered study from a now-retired pre-screen. The caller
+// holds s.mu.
 func (s *Store) screenedLocked(owner, progressID string) bool {
 	for _, event := range s.studyAlreadyKnown {
 		if event.OwnerID == owner && event.ProgressID == progressID &&

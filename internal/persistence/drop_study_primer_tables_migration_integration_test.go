@@ -7,19 +7,42 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-const dropStudyPrimerTablesMigration = 162
+const (
+	dropStudyPrimerTablesMigration  = 162
+	discardStudyPrimerJobsMigration = 163
+	dropStudyPrimerJobKind          = "study_prepare_primer_material"
+	dropStudyPrimerUnrelatedKind    = "epub_acquisition"
+)
+
+// studyPrimerRelationExists reports whether a public table or index exists.
+func studyPrimerRelationExists(t *testing.T, ctx context.Context, pool *pgxpool.Pool, relation string) bool {
+	t.Helper()
+	var present bool
+	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "public."+relation).Scan(&present))
+	return present
+}
+
+// studyPrimerJobCount counts River jobs of one kind in every state.
+func studyPrimerJobCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, kind string) int {
+	t.Helper()
+	var count int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = $1`, kind).Scan(&count))
+	return count
+}
 
 // TestDropStudyPrimerTablesMigrationDropsTablesAndRetiredJobs seeds the Primer
 // tables, Most common's Not-yet storage, Already-known events including a
 // source='priming' row, and River jobs of the retired Primer preparation kind in
-// every state next to an unrelated kind; it then runs migration 162 and proves
-// the tables are gone, the surviving storage and events are intact, and every
-// job of the retired kind is gone while other kinds stay. It also rehearses the
-// development down migration and runs the drop again.
+// every state next to an unrelated kind; it then runs migration 162, proves the
+// tables are gone while the jobs wait for 163, runs 163 and proves every job of
+// the retired kind is gone while the surviving storage, events and other kinds
+// stay. It also rehearses both development down migrations and runs both up
+// migrations again.
 func TestDropStudyPrimerTablesMigrationDropsTablesAndRetiredJobs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -62,17 +85,28 @@ VALUES ($1, 'word', 'de', 'baum', 'NOUN', '', 'priming', $2, CURRENT_DATE),
 		require.NoError(t, err)
 	}
 	for _, state := range jobStates {
-		insertJob("study_prepare_primer_material", state)
-		insertJob("epub_acquisition", state)
+		insertJob(dropStudyPrimerJobKind, state)
+		insertJob(dropStudyPrimerUnrelatedKind, state)
 	}
+
+	require.True(t, studyPrimerRelationExists(t, ctx, pool, "study_primer_card"))
+	require.True(t, studyPrimerRelationExists(t, ctx, pool, "study_primer_batch"))
+	require.Equal(t, len(jobStates), studyPrimerJobCount(t, ctx, pool, dropStudyPrimerJobKind))
 
 	moveApplicationMigrationsTo(t, databaseURL, dropStudyPrimerTablesMigration)
 
+	t.Run("migration 162 drops the tables and leaves jobs for 163", func(t *testing.T) {
+		for _, table := range []string{"study_primer_card", "study_primer_batch"} {
+			assert.False(t, studyPrimerRelationExists(t, ctx, pool, table), "%s survived migration 162", table)
+		}
+		assert.Equal(t, len(jobStates), studyPrimerJobCount(t, ctx, pool, dropStudyPrimerJobKind), "the structural migration must not delete jobs")
+	})
+
+	moveApplicationMigrationsTo(t, databaseURL, discardStudyPrimerJobsMigration)
+
 	t.Run("Primer tables are gone", func(t *testing.T) {
 		for _, table := range []string{"study_primer_card", "study_primer_batch"} {
-			var present bool
-			require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "public."+table).Scan(&present))
-			assert.False(t, present, "%s survived migration 162", table)
+			assert.False(t, studyPrimerRelationExists(t, ctx, pool, table), "%s survived migrations 162-163", table)
 		}
 	})
 
@@ -111,26 +145,26 @@ SELECT count(*) FROM study_already_known_event WHERE owner_id = $1 AND source = 
 			"study_progress", "study_material", "study_review_log", "study_already_known_event",
 			"study_screening_not_yet", "study_discard", "study_day_plan",
 		} {
-			var present bool
-			require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "public."+table).Scan(&present))
-			assert.True(t, present, "%s was dropped with the Primer tables", table)
+			assert.True(t, studyPrimerRelationExists(t, ctx, pool, table), "%s was dropped with the Primer tables", table)
 		}
 	})
 
 	t.Run("no River job of the retired kind remains and other kinds stay", func(t *testing.T) {
-		var retired, unrelated int
-		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = 'study_prepare_primer_material'`).Scan(&retired))
-		assert.Zero(t, retired, "a job of the retired kind survived")
-		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = 'epub_acquisition'`).Scan(&unrelated))
-		assert.Equal(t, len(jobStates), unrelated, "another kind must stay untouched")
+		assert.Zero(t, studyPrimerJobCount(t, ctx, pool, dropStudyPrimerJobKind), "a job of the retired kind survived in some state")
+		assert.Equal(t, len(jobStates), studyPrimerJobCount(t, ctx, pool, dropStudyPrimerUnrelatedKind), "another kind must stay untouched")
 	})
 
-	t.Run("the down migration recreates empty tables and up drops them again", func(t *testing.T) {
+	t.Run("both down migrations are harmless and 162 recreates empty tables", func(t *testing.T) {
+		moveApplicationMigrationsTo(t, databaseURL, dropStudyPrimerTablesMigration)
+		for _, table := range []string{"study_primer_card", "study_primer_batch"} {
+			assert.False(t, studyPrimerRelationExists(t, ctx, pool, table), "%s must stay gone after only 163's down", table)
+		}
+		assert.Zero(t, studyPrimerJobCount(t, ctx, pool, dropStudyPrimerJobKind), "163's down restores no jobs")
+		assert.Equal(t, len(jobStates), studyPrimerJobCount(t, ctx, pool, dropStudyPrimerUnrelatedKind))
+
 		moveApplicationMigrationsTo(t, databaseURL, dropStudyPrimerTablesMigration-1)
 		for _, table := range []string{"study_primer_batch", "study_primer_card"} {
-			var present bool
-			require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "public."+table).Scan(&present))
-			assert.True(t, present, "%s missing after the down migration", table)
+			assert.True(t, studyPrimerRelationExists(t, ctx, pool, table), "%s missing after the down migration", table)
 			var count int
 			require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&count))
 			assert.Zero(t, count, "%s must be empty after the down migration", table)
@@ -150,42 +184,35 @@ SELECT count(*) FROM information_schema.columns
  WHERE table_schema = 'public' AND table_name = 'study_primer_card' AND column_name IN ('revealed_at', 'checked_at')`).Scan(&cardColumns))
 		assert.Equal(t, 2, cardColumns)
 		for _, index := range []string{"study_primer_batch_day_idx", "study_primer_card_identity_idx", "study_primer_card_position_idx"} {
-			var present bool
-			require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "public."+index).Scan(&present))
-			assert.True(t, present, "%s missing after the down migration", index)
+			assert.True(t, studyPrimerRelationExists(t, ctx, pool, index), "%s missing after the down migration", index)
 		}
 
-		var retired, unrelated, screening int
-		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = 'study_prepare_primer_material'`).Scan(&retired))
-		assert.Zero(t, retired, "the down migration does not restore retired jobs")
-		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = 'epub_acquisition'`).Scan(&unrelated))
-		assert.Equal(t, len(jobStates), unrelated)
+		assert.Zero(t, studyPrimerJobCount(t, ctx, pool, dropStudyPrimerJobKind), "the down migrations restore no retired jobs")
+		assert.Equal(t, len(jobStates), studyPrimerJobCount(t, ctx, pool, dropStudyPrimerUnrelatedKind))
+		var screening int
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM study_screening_not_yet WHERE owner_id = $1`, owner.ID).Scan(&screening))
 		assert.Equal(t, 1, screening)
 
-		moveApplicationMigrationsTo(t, databaseURL, dropStudyPrimerTablesMigration)
+		moveApplicationMigrationsTo(t, databaseURL, discardStudyPrimerJobsMigration)
 		for _, table := range []string{"study_primer_card", "study_primer_batch"} {
-			var present bool
-			require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "public."+table).Scan(&present))
-			assert.False(t, present, "%s survived the second drop", table)
+			assert.False(t, studyPrimerRelationExists(t, ctx, pool, table), "%s survived the second drop", table)
 		}
+		assert.Zero(t, studyPrimerJobCount(t, ctx, pool, dropStudyPrimerJobKind))
+		assert.Equal(t, len(jobStates), studyPrimerJobCount(t, ctx, pool, dropStudyPrimerUnrelatedKind))
 	})
 }
 
 // TestDropStudyPrimerTablesMigrationSucceedsBeforeRiverSchemaExists covers a
 // fresh install, where application migrations run before River creates its
-// tables.
+// tables, applying both 162 and 163 without a river_job table.
 func TestDropStudyPrimerTablesMigrationSucceedsBeforeRiverSchemaExists(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := postgresBefore(t, ctx, dropStudyPrimerTablesMigration)
-	var riverPresent bool
-	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('public.river_job') IS NOT NULL`).Scan(&riverPresent))
-	require.False(t, riverPresent, "a fresh install has no River schema yet")
-	moveApplicationMigrationsTo(t, databaseURL, dropStudyPrimerTablesMigration)
+	require.False(t, studyPrimerRelationExists(t, ctx, pool, "river_job"), "a fresh install has no River schema yet")
+	moveApplicationMigrationsTo(t, databaseURL, discardStudyPrimerJobsMigration)
+	require.False(t, studyPrimerRelationExists(t, ctx, pool, "river_job"), "application migrations create no River schema")
 	for _, table := range []string{"study_primer_card", "study_primer_batch"} {
-		var present bool
-		require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "public."+table).Scan(&present))
-		assert.False(t, present, "%s survived migration 162 before River exists", table)
+		assert.False(t, studyPrimerRelationExists(t, ctx, pool, table), "%s survived migrations 162-163 before River exists", table)
 	}
 }

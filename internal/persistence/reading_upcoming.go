@@ -66,8 +66,8 @@ const upcomingMinPage = 5000
 // room for the given number of word tokens. Some tokens do not count (a
 // person's name, an exclusion, a stopword), so a page reads a quarter past the
 // room, which usually reaches the horizon in one page. A page never reads a fixed
-// 20,000 tokens: the Primer's span sets the room, so even its longest span
-// reads under 19,000 (#3677, ADR 0190 §2).
+// 20,000 tokens: the remaining horizon sets the room, so even a full horizon
+// reads under 19,000 (#3677).
 func upcomingPageSize(room int) int {
 	return max(room+room/4, upcomingMinPage)
 }
@@ -369,8 +369,8 @@ func countUpcomingOccurrence(counts map[domain.StudyItem]int, language string, s
 
 // upcomingOccurrenceIdentity is one upcoming token's effective vocabulary
 // identity. A token that does not count (an exclusion, a non-vocabulary token, a
-// person entity without a correction, a speaker label) has none. The counting
-// read and the Primer-horizon read share it, so they count the same occurrences.
+// person entity without a correction, a speaker label) has none. The per-Book
+// count and the single-word count share it, so they count the same occurrences.
 func upcomingOccurrenceIdentity(language string, structure domain.SnapshotStructure, occurrence sqlcgen.ListStudyUpcomingOccurrencePageRow) (domain.StudyItem, bool) {
 	identity := lookupIdentity(structure, lookupOccurrence{
 		Unit: occurrence.UnitID, TokenStart: occurrence.TokenStart, TokenEnd: occurrence.TokenEnd,

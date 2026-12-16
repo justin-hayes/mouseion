@@ -187,6 +187,7 @@ func TestStudySessionIsAFocusLayoutWithThreeGrades(t *testing.T) {
 	assert.Contains(t, page, `class="skip-link" href="#main-content"`)
 	assert.Contains(t, page, `<main id="main-content" class="study-session"`)
 	assert.Contains(t, page, `href="/study">`, "End session goes back to Study")
+	assert.Contains(t, page, `<div class="study-session-header__spacer" aria-hidden="true"></div>`, "the header keeps its flexible spacer before the right-side controls")
 	assert.Contains(t, page, "End session")
 	assert.NotContains(t, page, `role="progressbar"`, "a Today card has no batch progress")
 

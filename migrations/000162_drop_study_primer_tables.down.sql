@@ -2,9 +2,10 @@
 -- public.study_primer_batch and public.study_primer_card empty in their shape
 -- as of migration 000161 (combining 000147 and alterations 000151, 000152,
 -- 000154, 000155 and 000156). Their rows are not restored: both tables are
--- empty. The deleted study_prepare_primer_material River jobs are not restored
--- either; the job cleanup's down is the SELECT 1 below. public.study_screening_not_yet
--- and public.study_already_known_event are not touched.
+-- empty. The paired data-only migration 000163 discards leftover
+-- study_prepare_primer_material River jobs; this down recreates only the
+-- tables and restores none of the jobs. public.study_screening_not_yet and
+-- public.study_already_known_event are not touched.
 --
 -- Forward-only in production. A production rollback restores the pre-migration
 -- backup instead, never relies on this down migration.
@@ -62,6 +63,3 @@ CREATE UNIQUE INDEX study_primer_card_identity_idx
 
 CREATE UNIQUE INDEX study_primer_card_position_idx
     ON public.study_primer_card(owner_id, batch_id, "position");
-
--- The job cleanup is data-only discard; the deleted rows are not restored.
-SELECT 1;

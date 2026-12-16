@@ -74,6 +74,7 @@ templ studySessionHeader(csrf string, view studyPageView) {
 				@studyEndSessionLink()
 				@studyDetailsLink(view.Language)
 			</div>
+			<div class="study-session-header__spacer" aria-hidden="true"></div>
 			@studyNoNewWordsTodayControl(csrf, view)
 			if view.Reported != nil && view.Remaining == 0 {
 				<p class="study-session-header__label">Reported</p>

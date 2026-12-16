@@ -1271,8 +1271,8 @@ The Checklist source defined by ADR 0179 and ADR 0181: the language's most
 common words met in Read text, above the Study frequency floor, never Idioms,
 shown in a Checklist page of up to 40 most common first, and offered in an
 Acquiring language with External frequency evidence. An Already-known answer
-makes the word Mature at once; the landing page's checked figure counts those
-Already-known answers, never Not yet or Discarded.
+makes the word Mature at once; Most common's checked figure, shown on the
+Checklist link, counts those Already-known answers, never Not yet or Discarded.
 _Avoid_: Screening, common words, frequency deck.
 
 **Coming up** (retired):
