@@ -227,7 +227,8 @@ func TestStudyIdiomCardMoreMenuOffersDiscardThenReportWithoutProductionChoice(t 
 // choice.
 func TestStudyIdiomCardMoreMenuWithholdsReportWhileTheSwitchIsOff(t *testing.T) {
 	t.Parallel()
-	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
+	headword := strings.Join([]string{"mit", "dem", "haus"}, " ")
+	lookup := newFakeIdiomLookup(germanIdiom(headword))
 	on := true
 	avoidance := germanIdiomAvoidance(t, lookup, true)
 	switchOn := avoidance.Enabled
