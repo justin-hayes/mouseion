@@ -1345,13 +1345,6 @@ type Querier interface {
 	// its plan (ADR 0196 §4). A language is included whatever its Study status; the
 	// service filters it by the served languages.
 	ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error)
-	// Primer reads kept for the preparation lane (#4142). Priming creates no Study
-	// progress, review log, forecast or coverage change.
-	// Every Primer card of the language with its batch's Study day and first
-	// answer: the inputs Primer selection reads from the card rows across Study
-	// days (ADR 0178 §5). Cards belong to taken batches, so a declined batch
-	// contributes none.
-	ListStudyPrimerCardRecords(ctx context.Context, arg ListStudyPrimerCardRecordsParams) ([]ListStudyPrimerCardRecordsRow, error)
 	// Study Production progress and its review log (ADR 0166, spec #3505, ticket
 	// #3506). Production progress is a word's second, separate FSRS memory; a
 	// production grade never writes Study progress or the review log.

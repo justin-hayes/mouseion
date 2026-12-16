@@ -107,7 +107,6 @@ type plannerMaterialStore interface {
 type Service struct {
 	planning          plannerStreamStore
 	materialRead      plannerMaterialReadStore
-	primerRead        plannerPrimerStore
 	reviewContextRead plannerReviewContextStore
 	refresh           plannerRefreshStore
 	material          plannerMaterialStore
@@ -127,10 +126,6 @@ type Service struct {
 	// a harness that does not exercise rotation turns it off so its jobs and
 	// provider calls stay out of the way.
 	reviewContexts bool
-	// primer enables Primer preparation. It is on by default; a harness that
-	// does not exercise priming turns it off so its own twenty-word window of
-	// extra jobs and provider calls stay out of the way.
-	primer bool
 }
 
 // WithDictionaryPin sets how planning learns the loaded dictionary's pin for a
@@ -168,15 +163,6 @@ func (s *Service) WithReviewContexts(enabled bool) *Service {
 	return s
 }
 
-// WithPrimer turns Primer preparation on or off. It is on by default. It is the
-// harness's switch only: a test that does not exercise priming turns it off, so
-// the lane's twenty-word window does not change the material states the test
-// asserts on.
-func (s *Service) WithPrimer(enabled bool) *Service {
-	s.primer = enabled
-	return s
-}
-
 // pinOf is the pin a no-dictionary-entry omission of the item is compared with:
 // an Idiom's is the idiom index version, a word's the language's dictionary pin.
 func (s *Service) pinOf(item domain.StudyItem, languagePin string) string {
@@ -206,7 +192,6 @@ func NewService(store serviceStore, client riverClient, now func() time.Time) *S
 	return &Service{
 		planning:          store,
 		materialRead:      store,
-		primerRead:        store,
 		reviewContextRead: store,
 		refresh:           store,
 		material:          store,
@@ -214,7 +199,7 @@ func NewService(store serviceStore, client riverClient, now func() time.Time) *S
 		reports:           store,
 		idiomReview:       store,
 		dayPlan:           store,
-		client:            client, now: now, reviewContexts: true, primer: true,
+		client:            client, now: now, reviewContexts: true,
 	}
 }
 
@@ -437,19 +422,10 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	// preparation window, so the window reaches the next new words (issue
 	// #3315). Once the evidence changes it counts again. A word whose ready
 	// material lies outside Read text takes no place either: it cannot be
-	// offered until the learner reads it, and its material may be Primer
-	// material the other lane prepared (ADR 0178 §6).
+	// offered until the learner reads it.
 	places := domain.StudyPreparationPlaces{
 		Waiting:         domain.StudyWaitingOnReading(material, readingEvidence),
 		OutsideReadText: outsideReadText,
-	}
-	// Primer preparation runs in its own lane with its own target count, so
-	// neither lane holds the other's preparation window (ADR 0178 §6). It
-	// reserves its material first, so a word both lanes want is prepared with
-	// the Primer lane's lifted Read-text rule.
-	progress, err = s.planPrimerLane(ctx, owner, language, stream, progress, held, discarded, states, current)
-	if err != nil {
-		return err
 	}
 	if err := s.planNewWords(ctx, owner, language, stream, idiomCandidates, progress, unoffered, states, places, current, pin, readingEvidence); err != nil {
 		return err
@@ -543,8 +519,7 @@ func (s *Service) reconcileBeforePlanning(ctx context.Context, owner, language s
 
 // studyHolds names the items a New-word batch passes over without a Study
 // progress to say so: the words an open Wrong-word report holds and the items
-// the learner discarded. They are returned separately because Primer selection
-// keeps the two rules apart (ADR 0178 §3).
+// the learner discarded.
 func (s *Service) studyHolds(ctx context.Context, owner, language string) (held, discarded []domain.StudyItem, err error) {
 	reports, err := s.reports.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
 	if err != nil {
@@ -592,8 +567,7 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 // yet in study whose sentence an Analysis update changed or, for an Idiom, now
 // lies outside Read text, so it is prepared again like a new item, and moves one
 // whose sentence is unchanged onto the new analysis. A word's material outside
-// Read text is kept until the learner meets the word elsewhere, so Primer
-// material prepared from unread text survives (ADR 0178 §6). An item in study
+// Read text is kept until the learner meets the word elsewhere. An item in study
 // keeps its material here and is refreshed separately (ADR 0154 §3); an Idiom is
 // left as it is while its language's switch is off (ADR 0154 §7). An occurrence
 // the stored material cannot locate, or one the current analysis no longer

@@ -347,6 +347,8 @@ func TestRegisterStudyWorkerRegistersTheJobKind(t *testing.T) {
 		require.Error(t, river.AddWorkerSafely(workers, &study.MaterialWorker{}))
 		require.Error(t, river.AddWorkerSafely(workers, &study.PlanWorker{}))
 		require.Error(t, river.AddWorkerSafely(workers, &study.DayRolloverWorker{}))
+		require.Error(t, river.AddWorkerSafely(workers, &study.PrimerMaterialWorker{}),
+			"the retired Primer kind stays registered as a no-op until #4150 deletes leftover jobs")
 	})
 	t.Run("the workers whose dependencies are attached later are returned", func(t *testing.T) {
 		require.NotNil(t, registered.plan)

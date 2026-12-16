@@ -108,14 +108,6 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	return bookID
 }
 
-// SeedPrimerSource gives the language a Primer span holding the given words,
-// as a fixture's seeded source Book does.
-func (h *contractHarness) SeedPrimerSource(_ *testing.T, owner, language string, words map[domain.StudyItem]domain.StudyPrimerSignal) string {
-	bookID := "contract-primer-book-" + language
-	h.store.SeedStudyPrimerSignals(owner, language, bookID, words)
-	return bookID
-}
-
 // contractSignals are the analysis signals of a seeded acquired Book: analysed,
 // or with its content only when the seed leaves it unanalysed.
 func contractSignals(seed storecontract.BookSeed) domain.AnalysisSignals {
@@ -405,10 +397,6 @@ func (h *contractHarness) SeedIntroducedStudyWord(t *testing.T, owner string, _ 
 	return domain.StudyProgress{}
 }
 
-func (h *contractHarness) ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error) {
-	return h.store.ListStudyPrimerCardRecords(context.Background(), owner, language)
-}
-
 func (h *contractHarness) NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error) {
 	return h.store.NextStudyCard(context.Background(), owner, language, now)
 }
@@ -443,10 +431,6 @@ func (h *contractHarness) GetStudyStream(owner, language string) (domain.StudySt
 
 func (h *contractHarness) GetStudyStreamAmong(owner, language string, identities []domain.StudyItem) (domain.StudyStream, error) {
 	return h.store.GetStudyStreamAmong(context.Background(), owner, language, identities)
-}
-
-func (h *contractHarness) StudyPrimerSignals(owner, language string, span int) (domain.StudyPrimerSignals, error) {
-	return h.store.StudyPrimerSignals(context.Background(), owner, language, span)
 }
 
 func (h *contractHarness) ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error) {

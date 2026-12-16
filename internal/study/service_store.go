@@ -11,16 +11,14 @@ import (
 
 // serviceStore is the one value NewService receives. It composes the narrow
 // seams the planner reads by responsibility: the stream and status reads,
-// the material and reading evidence reads, the Primer and Review-context
-// reads, the refresh reservation and deletion, the material enqueueing, the
-// day-rollover targets and the trigger coalescing. The Postgres store
-// satisfies it.
+// the material and reading evidence reads, the Review-context reads, the
+// refresh reservation and deletion, the material enqueueing, the day-rollover
+// targets and the trigger coalescing. The Postgres store satisfies it.
 type serviceStore interface {
 	ReportStore
 	idiomReviewStore
 	plannerStreamStore
 	plannerMaterialReadStore
-	plannerPrimerStore
 	plannerReviewContextStore
 	plannerRefreshStore
 	plannerMaterialStore

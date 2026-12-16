@@ -260,11 +260,6 @@ type StudyStore interface { //nolint:interfacebloat // the Study stream and Stud
 	GetStudyStream(owner, language string) (domain.StudyStream, error)
 	GetStudyStreamAmong(owner, language string, identities []domain.StudyItem) (domain.StudyStream, error)
 	ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error)
-	// StudyPrimerSignals is the Primer span of the language's Primer source
-	// Book: each word's count and first position within the next span word
-	// tokens (ADR 0178 §3, ADR 0190 §2). It is empty without a Started Book
-	// whose current analysis has ready upcoming text.
-	StudyPrimerSignals(owner, language string, span int) (domain.StudyPrimerSignals, error)
 	GetStudyMaterial(owner, id string) (domain.StudyMaterial, error)
 	CountStudyMaterial(owner, language string) (domain.StudyMaterialCounts, error)
 	// ReserveStudyMaterial starts a word's material as pending. It reports
@@ -341,9 +336,6 @@ type StudyProgressStore interface {
 	// domain.ErrReviewContextNotStored.
 	ListStudyReviewContexts(owner, language, progressID string) ([]domain.ReviewContext, error)
 	RecordStudyReviewContext(owner string, record domain.ReviewContextRecord) error
-	// ListStudyPrimerCardRecords is every card with its batch's Study day and
-	// first answer, the facts Primer selection reads across Study days.
-	ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error)
 }
 
 // StudyScreeningStore is the Screening page's read (ADR 0179 §3, ADR 0181): the

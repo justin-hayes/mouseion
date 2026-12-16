@@ -38,14 +38,6 @@ type planStore struct {
 	refreshes   []domain.StudyRefresh
 	retired     []domain.StudyOccurrenceRef
 
-	// primerBySpan is the Primer span each asked-for span names, and primerSpan
-	// the last span asked for. primerSignalsErr fails the read. primerCards are
-	// the card records selection reads.
-	primerBySpan     map[int]domain.StudyPrimerSignals
-	primerSignalsErr error
-	primerSpan       int
-	primerCards      []domain.StudyPrimerCardRecord
-
 	// The writes the planner made.
 	superseded        []string
 	relocated         map[string]domain.StudyOccurrenceRef
@@ -112,15 +104,6 @@ func (s *planStore) StudyReadText(context.Context, string, string) ([]domain.Stu
 
 func (s *planStore) StudyCurrentAnalyses(context.Context, string, string) ([]domain.StudyAnalysisRef, error) {
 	return s.analyses, nil
-}
-
-func (s *planStore) StudyPrimerSignals(_ context.Context, _, _ string, span int) (domain.StudyPrimerSignals, error) {
-	s.primerSpan = span
-	return s.primerBySpan[span], s.primerSignalsErr
-}
-
-func (s *planStore) ListStudyPrimerCardRecords(context.Context, string, string) ([]domain.StudyPrimerCardRecord, error) {
-	return s.primerCards, nil
 }
 
 func (s *planStore) IdentityEncounters(_ context.Context, _ string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error) {
@@ -277,7 +260,7 @@ func newPlanner(t *testing.T, store *planStore) (*Service, *recordingRiver) {
 		planning: store, materialRead: store, refresh: store, material: store,
 		reports: store, client: client, now: testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)).Func(),
 	}
-	return service.WithPrimer(false).WithReviewContexts(false), client
+	return service.WithReviewContexts(false), client
 }
 
 // plan runs one planning pass for the learner's German.

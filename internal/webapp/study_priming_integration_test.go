@@ -39,7 +39,7 @@ VALUES ($1, $2, $3, $4, $5, $6, 0, 'already-known', $7, $7)`,
 // as an ordinary introduction.
 func TestStudyStoredPreScreenAnswerLeavesAnOrdinaryNewWord(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman()})
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
 	word := domain.WordItem("de", "baum", "NOUN", "")
@@ -75,7 +75,7 @@ func TestStudyStoredPreScreenAnswerLeavesAnOrdinaryNewWord(t *testing.T) {
 // text no longer brings it into study or records an Already-known event.
 func TestStudyMeetingAStoredPreScreenWordInReadTextDoesNotEnterIt(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman()})
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
 	word := domain.WordItem("de", "baum", "NOUN", "")
@@ -97,7 +97,7 @@ func TestStudyMeetingAStoredPreScreenWordInReadTextDoesNotEnterIt(t *testing.T) 
 // Already-known event with source priming and its reviews untouched.
 func TestStudyAWordEnteredFromAPreScreenKeepsItsProgressEventAndReviews(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman()})
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
 	word := domain.WordItem("de", "baum", "NOUN", "")
