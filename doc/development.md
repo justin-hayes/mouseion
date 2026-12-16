@@ -899,9 +899,10 @@ matters. A path no rule matches runs every check, and manual dispatch does too.
 Mise tool pins (`mise.toml`, `mise.lock`) and build tooling (`Makefile`,
 `tools/**`, `.github/workflows/**`) also run every check. "Build and test"
 runs the Go steps for `go`, the Python steps for `python`, and the regeneration
-checks for `generated`; `frontend` adds the stylesheet check. The `changes` job classifies first, then runs its own checks
-on that result: every pull request runs the classifier's test
-(`tools/ci-changes_test.sh`), checks the ADR files themselves with
+checks for `generated`; `frontend` adds the stylesheet check. The `changes`
+job classifies first, then runs its own checks on that result: every pull
+request runs the classifier's test (`tools/ci-changes_test.sh`), checks the ADR
+files themselves with
 `make check-adr-only`, and checks CODEOWNERS coverage. A `tools/` change runs
 `make check-tools`, which runs every `tools/*_test.sh`, so a new tool test is
 picked up with no workflow edit; the classifier test then runs there instead of
