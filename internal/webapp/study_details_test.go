@@ -42,7 +42,6 @@ func TestStudyDetailsPageRendersSettingsAndLinks(t *testing.T) {
 	assert.Contains(t, page, `id="study-details-notice"`)
 	assert.Contains(t, page, "German is now Paused.")
 	assert.Contains(t, page, `action="/study/status"`)
-	assert.Contains(t, page, `name="origin" value="details"`)
 	assert.Contains(t, page, `aria-label="German Study status: Paused"`)
 	assert.Contains(t, page, `name="status" value="paused" aria-pressed="true" disabled`)
 	assert.Contains(t, page, "Today offers its reviews and finishes; no new words.")
@@ -104,12 +103,12 @@ func TestStudyDetailsNoticeComesOnlyFromAllowlistedSavedState(t *testing.T) {
 }
 
 // The Study status form on the details page returns there with a message from
-// the persisted status; the overview form keeps its own return.
-func TestStudyStatusFormReturnsToDetailsWhenOriginIsDetails(t *testing.T) {
+// the persisted status; the overview row has no status control.
+func TestStudyStatusFormReturnsToDetails(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, _ := studyFixtureSession(t)
 	response := readingTestRequest(t, h, "/study/status", url.Values{
-		"csrf_token": {csrf}, "language": {"de"}, "status": {"paused"}, "origin": {"details"},
+		"csrf_token": {csrf}, "language": {"de"}, "status": {"paused"},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "/de/study/details?saved=status", response.Header().Get("Location"))
@@ -120,12 +119,11 @@ func TestStudyStatusFormReturnsToDetailsWhenOriginIsDetails(t *testing.T) {
 	assert.Contains(t, page, "German is now Paused.")
 	assert.Contains(t, page, `name="status" value="paused" aria-pressed="true" disabled`)
 
-	// Without origin=details the overview form redirects to the overview.
 	response = readingTestRequest(t, h, "/study/status", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "status": {"acquiring"},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/study?status=acquiring&status_language=de", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/details?saved=status", response.Header().Get("Location"))
 }
 
 // Opening Study details prepares nothing, records nothing, and keeps the Last

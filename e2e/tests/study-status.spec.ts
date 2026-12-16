@@ -1,12 +1,18 @@
 import { expect, signIn, test } from '../support/test';
 
 test.describe('A status change re-plans the rest of today', () => {
-  test('removes unshown new words and shows the status line', async ({ page }) => {
+  test('removes unshown new words and shows the status line on Today and the overview', async ({ page }) => {
     await signIn(page);
+    await page.goto('/de/study/details');
+    const group = page.getByRole('group', { name: /^German Study status:/ });
+    await group.getByRole('button', { name: 'Maintaining', exact: true }).click();
+    await expect(page).toHaveURL(/\/de\/study\/details\?saved=status$/);
+    await expect(page.locator('#study-details-notice')).toHaveText('German is now Maintaining.');
+
     await page.goto('/study');
     const row = page.locator('#study-overview .study-overview__row[data-language="de"]');
-    await row.getByRole('button', { name: 'Maintaining' }).click();
-    await expect(row.locator('.study-overview__new-words')).toHaveText('none');
+    await expect(row.locator('.study-overview__status-label')).toHaveText('Study status: Maintaining');
+    await expect(row.locator('.study-overview__new-words')).toHaveCount(0);
 
     await row.locator('.study-overview__link').click();
     await expect(page).toHaveURL(/\/de\/study$/);

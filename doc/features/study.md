@@ -72,25 +72,26 @@ for about eight weeks on German.
 ## The Study overview
 
 `/study` lists every study language the learner has, in the learner's Study
-priority order, each a card with a **Continue** link to that language's Today at `/{language}/study`. A card shows the incomplete entries of today's daily plan in that language, counted by the rule Today and the
-Study tab's due chip count by (the chip is the sum of these rows, leaving out Paused languages), or **Done** when none are. A language Study does
-not serve yet comes last, after the Paused group, with no count and no link, marked "Study not
-available yet". A served row also shows **New words left in today's plan**,
-the active incomplete `new-word` entries of today's plan in that language
-("2 words", "1 word", "none"), in any Study status. It is not masked by the
-current status: a shown new word keeps counting after the status changes,
-while a status change tombstones the unshown new words. The retired batch
-figures and the "more new words are ready" waiting line are gone; the "being
-prepared" half of Today's line stays on Today. Every served row, Paused included, also links to that
-language's [Study evidence](#study-evidence) page. A served row whose language
-offers at least one Checklist source also links to the **Checklist**, named
-"Checklist for <Language>"; a Paused
-language, Latin and Ancient Greek, and a language with no source offered have
-no Checklist link.
-Each served row shows the language's Study status and a control to change it
-(see Study status below), and links to its **Study details page** as
-**Details**; the rows follow the learner's Study priority (see Study priority below), and Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
-stay and each says its count is unavailable.
+priority order, each a card with one **Continue** link to that language's Today
+at `/{language}/study`. A served row shows the language, the incomplete entries
+of today's daily plan in that language, counted by the rule Today and the
+Study tab's due chip count by (the chip is the sum of these rows, leaving out
+Paused languages), or **Done** when none are, its **Study status** only when
+not Acquiring, the **Checklist** link with each offered source's figures while
+the language offers a source (named "Checklist for <Language>"; absent for
+Paused, Latin and Ancient Greek), and a **Details** link to its
+[Study details page](#study-details-page). The new-word figures, the Study
+status control, the Study evidence link, Reported words and Discarded words are
+reached through Details; the retired batch figures and the "more new words are
+ready" waiting line are gone, and the "being prepared" half of Today's line
+stays on Today. A language Study does not serve yet comes last, after the
+Paused group, with no count and no link to Today, marked "Study not available
+yet", and keeps its Discarded words link to the Corpus page's list, where
+Restore lives and a discard can outlive the language's Study availability.
+Paused languages sit in a collapsed group after the others, each row still
+showing its count and Study status label. The rows follow the learner's Study
+priority (see Study priority below). When the due counts cannot be read, the
+rows and links stay and each says its count is unavailable.
 The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
 
@@ -121,17 +122,15 @@ its own page.
 
 Below 48rem the overview opens with one focus card above the list: the first
 language in the active priority group with work left. It shows that language's
-incomplete plan entries (labelled **Cards**) or, when none remain, the new
-words left in today's plan, and a **Continue** action that opens that language's
-ordinary Today.
+incomplete plan entries (labelled **Cards**), or **Cards done** when none
+remain, and a **Continue** action that opens that language's ordinary Today.
 
 ### Study status
 
 Each study language Study serves has a **Study status**: Acquiring, Maintaining
 or Paused ([ADR 0145](../adr/0145-each-study-language-has-a-study-status-and-priority.md)).
-The learner chooses it on the language's Study details page (the overview row
-also keeps its status control for now), and a message names the language and
-its new status. A language never chosen is Acquiring, so
+The learner chooses it on the language's Study details page, and a message
+names the language and its new status. A language never chosen is Acquiring, so
 nothing changes until the learner chooses. A status is the learner's own and
 never adds a study language: the set stays derived from Books and Study progress,
 and a chosen status is kept when the language's last Book is removed and is there
@@ -160,7 +159,7 @@ around reviews and shown entries using the shared spread rule.
 A **Paused** language moves into a group at the end of the overview, after the
 other served languages and before those Study does not serve. The group is
 collapsed and says how many languages it holds; each Paused row inside it still
-shows its own due count and status control. A Paused language's reviews still
+shows its own due count and status label. A Paused language's reviews still
 fall due, its Today still opens and serves them, its plan still exists, and the
 Study tab's due chip leaves it out: the chip is the total incomplete entries of
 today's plans over Acquiring and Maintaining languages, and is absent when none
@@ -172,8 +171,7 @@ returning restores).
 ### Study priority
 
 The learner orders their study languages with **Move up** and **Move down** on
-each Study overview row, after the row's status control. The overview keeps that
-order every day. Priority orders things only: it never shares out New words a day or preparation
+each Study overview row. The overview keeps that order every day. Priority orders things only: it never shares out New words a day or preparation
 between languages, and the due chip, Today and the Last study language ignore it.
 
 The order is one rule: served languages that are not Paused first, placed ones by
@@ -572,9 +570,7 @@ plan order, or at once when none is left, so a session ends only on a Got it.
 It stays finished for the rest of the Study day, even if more material becomes
 ready or another review comes due. New-word entries are part of the plan and
 its finish line: one answered Again stays incomplete until its repeat is
-complete, and one answered Got it or Already known is complete. The overview's
-New words left count reads the active incomplete `new-word` entries the same
-way.
+complete, and one answered Got it or Already known is complete.
 
 ### New words a day
 

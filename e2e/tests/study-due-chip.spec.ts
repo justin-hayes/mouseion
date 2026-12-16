@@ -55,11 +55,11 @@ test.describe('Study tab due chip', () => {
 
   test('leaves a Paused language out of the chip while its overview row keeps its plan count', async ({ page }) => {
     await signIn(page);
-    await page.goto('/study');
-    const italian = page.locator('#study-overview .study-overview__row[data-language="it"]');
-    await expect(italian.locator('.study-overview__due')).toContainText('5 cards left');
-    await italian.getByRole('button', { name: 'Paused' }).click();
+    await page.goto('/it/study/details');
+    await page.getByRole('group', { name: /^Italian Study status:/ }).getByRole('button', { name: 'Paused', exact: true }).click();
+    await expect(page).toHaveURL(/\/it\/study\/details\?saved=status$/);
 
+    await page.goto('/study');
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
     await expect(navigation.getByRole('link', { name: 'Study, 12 reviews due', exact: true })).toBeVisible();
     await expect(page.locator('#study-overview .study-overview__row[data-language="it"] .study-overview__due')).toContainText('5 cards left');

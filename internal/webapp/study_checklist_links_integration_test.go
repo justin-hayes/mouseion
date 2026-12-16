@@ -99,6 +99,15 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		assert.Contains(t, row, `id="study-checklist-link-most-common">3 common words to check · 0 words checked`)
 		assert.NotContains(t, row, `href="/de/study/priming"`)
 		assert.NotContains(t, row, `href="/de/study/screening"`)
+		assert.NotContains(t, row, "Study status:", "an Acquiring row hides its status")
+		assert.Contains(t, row, `href="/de/study/details"`)
+		assert.Contains(t, row, `aria-label="Continue German"`)
+		assert.NotContains(t, row, `action="/study/status"`)
+		assert.NotContains(t, row, `href="/de/study/evidence"`)
+		assert.NotContains(t, row, `href="/de/study/reports"`)
+		assert.NotContains(t, row, `href="/de/corpus#study-discards-heading"`)
+		assert.NotContains(t, row, "New words left in today's plan")
+		assert.NotContains(t, row, `study-overview__new-words`)
 
 		// A focused card page still promises none of Today's details.
 		require.NoError(t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, "de", 10, s.clock.Now()))
@@ -126,6 +135,8 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		assert.Contains(t, row, `aria-label="Checklist for German: 2 coming up in Study priming"`)
 		assert.Contains(t, row, "2 coming up")
 		assert.Contains(t, row, "Study priming")
+		assert.Contains(t, row, "Study status: Maintaining")
+		assert.Contains(t, row, `href="/de/study/details"`)
 		assert.NotContains(t, row, `id="study-checklist-link-most-common"`, "Most common is not offered")
 	})
 
@@ -146,6 +157,9 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		assert.NotContains(t, row, `href="/de/study/checklist"`)
 		assert.NotContains(t, row, `href="/de/study/priming"`)
 		assert.NotContains(t, row, "common words to check")
+		assert.Contains(t, row, "Study status: Paused")
+		assert.Contains(t, row, `href="/de/study/details"`)
+		assert.Contains(t, row, `aria-label="Continue German"`)
 	})
 
 	t.Run("a language without External frequency evidence offers only Coming up", func(t *testing.T) {
@@ -195,6 +209,8 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 			assert.NotContains(t, row, `href="/`+language+`/study/priming"`)
 			assert.NotContains(t, row, "coming up")
 			assert.NotContains(t, row, "common words to check")
+			assert.NotContains(t, row, "Study status:")
+			assert.Contains(t, row, `href="/`+language+`/study/details"`)
 		})
 	}
 }

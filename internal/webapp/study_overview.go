@@ -2,7 +2,6 @@ package webapp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -29,8 +28,6 @@ type studyOverviewHeroView struct {
 	Language, Label string
 	// Due is the incomplete entries of today's plan; zero means they are done.
 	Due int
-	// NewWordsLeft is the active incomplete new words left in today's plan.
-	NewWordsLeft int
 	// Reading is the title of the language's Current reading, empty when the
 	// learner's one Current reading is in another language or there is none.
 	Reading string
@@ -48,9 +45,6 @@ type studyOverviewRow struct {
 	// DueUnavailable is true when the due count could not be read: the row
 	// keeps its link and says so instead of a count.
 	DueUnavailable bool
-	// NewWordsLeft is how many active incomplete new-word entries today's plan
-	// holds, in any Study status (ADR 0193 §5, §9).
-	NewWordsLeft int
 	// Status is the language's Study status (ADR 0145); Acquiring when none was
 	// chosen. A language Study does not serve has none and no control.
 	Status domain.StudyStatus
@@ -85,8 +79,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	shell := shellViewFromContext(r.Context())
 	options := shell.Options
 	now := h.now()
-	plans, err := h.ensureOverviewPlans(r, shell, owner, options, now)
-	if err != nil {
+	if err := h.ensureOverviewPlans(r, shell, owner, options, now); err != nil {
 		fail(w, err)
 		return
 	}
@@ -111,69 +104,53 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		if row.Available {
 			row.Due, row.DueUnavailable = plan.Due[option.Language], plan.DueErr != nil
 			row.Status = entry.Status
-			row.NewWordsLeft = plans[option.Language].RemainingNewWords()
 			h.studyChecklistLinkForOverview(r.Context(), owner, option.Language, &row)
+		} else {
+			// An unserved language keeps its Discarded words link: a discard can
+			// outlive the language's Study availability, and Restore lives on the
+			// Corpus page.
+			h.studyOverviewDiscarded(r.Context(), h.services.Store.Study, owner, &row)
 		}
-		// Every language card links to its Discarded items, including one Study
-		// does not serve: a discard can outlive the language's Study availability,
-		// and Restore lives on the Corpus page.
-		h.studyOverviewDiscarded(r.Context(), h.services.Store.Study, owner, &row)
 		rows = append(rows, row)
 	}
 	studyOverviewPlaces(rows)
 	query := r.URL.Query()
-	hero := studyOverviewHero(rows, plan)
+	hero := studyOverviewHero(plan)
 	if hero != nil {
 		h.studyOverviewHeroReading(r.Context(), owner, hero)
 	}
-	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
+	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows, "", studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
 }
 
 // ensureOverviewPlans makes today's plan for every served language the
 // overview lists, including a collapsed Paused row; it changes neither the
 // Last study language nor preparation (ADR 0193 §2).
-func (h *Handler) ensureOverviewPlans(r *http.Request, shell *shellView, owner string, options []activeStudyLanguageOption, now time.Time) (map[string]domain.StudyDayPlan, error) {
-	plans := make(map[string]domain.StudyDayPlan, len(options))
+func (h *Handler) ensureOverviewPlans(r *http.Request, shell *shellView, owner string, options []activeStudyLanguageOption, now time.Time) error {
 	for _, option := range options {
 		if !shell.studyAvailable(option.Language) {
 			continue
 		}
-		plan, err := h.ensureStudyDayPlan(r.Context(), owner, option.Language, now)
-		if err != nil {
-			return nil, err
+		if _, err := h.ensureStudyDayPlan(r.Context(), owner, option.Language, now); err != nil {
+			return err
 		}
-		plans[option.Language] = plan
 	}
-	return plans, nil
+	return nil
 }
 
 // studyOverviewHero picks the focus card's language and figures: the first
 // language with work left in Study priority order. That leaves out Paused
 // languages and languages Study does not serve. Nil means no language has work
 // left.
-func studyOverviewHero(rows []studyOverviewRow, plan studyPlan) *studyOverviewHeroView {
-	// The rows already hold every language's new words left, so the summary
-	// reads no more.
-	summary, ok, err := plan.nextSummary(func(language string) (int, error) {
-		for _, row := range rows {
-			if row.Language == language {
-				return row.NewWordsLeft, nil
-			}
-		}
-		return 0, errStudyRowMissing
-	})
-	if err != nil || !ok {
+func studyOverviewHero(plan studyPlan) *studyOverviewHeroView {
+	summary, ok := plan.nextSummary()
+	if !ok {
 		return nil
 	}
 	return &studyOverviewHeroView{
 		Language: summary.Language, Label: summary.Label,
-		Due: summary.Due, NewWordsLeft: summary.NewWordsLeft,
+		Due: summary.Due,
 	}
 }
-
-// errStudyRowMissing is the hero's language having no row: the hero is left
-// out, as it always was.
-var errStudyRowMissing = errors.New("study overview row missing")
 
 // studyOverviewHeroReading fills in the hero language's Current reading title.
 // The learner has one Current reading across every language, so a reading in
@@ -197,31 +174,20 @@ func (h *Handler) studyOverviewHeroReading(ctx context.Context, owner string, he
 	hero.Reading = book.Book.Title
 }
 
-// studyOverviewHeroCount is the hero figure's number: its incomplete cards, or
-// the new words left in today's plan when no cards remain.
+// studyOverviewHeroCount is the hero figure's number: its incomplete cards.
 func studyOverviewHeroCount(hero *studyOverviewHeroView) string {
-	if hero.Due > 0 {
-		return strconv.Itoa(hero.Due)
-	}
-	return strconv.Itoa(hero.NewWordsLeft)
+	return strconv.Itoa(hero.Due)
 }
 
-// studyOverviewHeroFigure names the hero's count.
+// studyOverviewHeroFigure names the hero's count; zero means Cards done.
 func studyOverviewHeroFigure(hero *studyOverviewHeroView) string {
-	if hero.Due > 0 {
-		if hero.Due == 1 {
-			return "card left"
-		}
-		return "cards left"
-	}
-	switch hero.NewWordsLeft {
-	case 0:
+	if hero.Due == 0 {
 		return ""
-	case 1:
-		return "new word left in today's plan"
-	default:
-		return "new words left in today's plan"
 	}
+	if hero.Due == 1 {
+		return "card left"
+	}
+	return "cards left"
 }
 
 // studyOverviewHeroAction is the hero's action: Continue into Today.
@@ -320,19 +286,6 @@ func studyOverviewPaused(count int) string {
 	return strconv.Itoa(count) + " paused"
 }
 
-// studyOverviewNewWordsLeftText is the row's count of new words left in today's
-// plan, in any Study status.
-func studyOverviewNewWordsLeftText(count int) string {
-	switch count {
-	case 0:
-		return "none"
-	case 1:
-		return "1 word"
-	default:
-		return strconv.Itoa(count) + " words"
-	}
-}
-
 // studyOverviewDue is a served language's total incomplete plan entries: its
 // count, Done, or that the count is unavailable.
 func studyOverviewDue(row studyOverviewRow) string {
@@ -414,8 +367,8 @@ func studyOverviewMeaning(status domain.StudyStatus) string {
 
 // studyOverviewAllDone is whether nothing is left to study in any language
 // Study serves: no incomplete plan entry (a Paused language's entries still
-// count), none unreadable, and no new word left in today's plan. A page with no
-// served language is not done, it has nothing to study.
+// count) and none unreadable. A page with no served language is not done, it
+// has nothing to study.
 func studyOverviewAllDone(rows []studyOverviewRow) bool {
 	served := false
 	for _, row := range rows {
@@ -423,7 +376,7 @@ func studyOverviewAllDone(rows []studyOverviewRow) bool {
 			continue
 		}
 		served = true
-		if row.Due > 0 || row.DueUnavailable || row.NewWordsLeft > 0 {
+		if row.Due > 0 || row.DueUnavailable {
 			return false
 		}
 	}
