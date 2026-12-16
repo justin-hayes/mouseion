@@ -193,7 +193,7 @@ func TestTodayPlansNoNewWordsUnderMaintainingOrPaused(t *testing.T) {
 			page := getAs(t, h, "/de/study", cookies).Body.String()
 			assert.Contains(t, page, `id="study-status-line"`)
 			assert.Contains(t, page, "This language is "+status.Label())
-			assert.Contains(t, page, `<a href="/study">`, "the line links to the overview to change it")
+			assert.Contains(t, page, `href="/de/study/details"`, "the line links to Study details to change it")
 			assert.Contains(t, page, `id="study-finished"`, "no review is due, so Today is finished")
 			assert.NotContains(t, page, "Learn these words")
 			assert.NotContains(t, page, `id="study-idle"`)

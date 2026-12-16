@@ -1,0 +1,44 @@
+package webapp
+
+import "github.com/justin-hayes/mouseion/internal/domain"
+
+// StudyDetailsPage holds one language's Study settings and links: its Study
+// status control, New words a day, the Checklist link with its figures,
+// Reported words, Discarded words and Study evidence (ADR 0194 §2). Opening it
+// prepares nothing and records nothing.
+templ StudyDetailsPage(user domain.User, csrf string, view studyDetailsView) {
+	@ShellLayout("Study details", &user, csrf, NavigationStudy) {
+		@PageHeader("Study details", "Settings and links for "+view.LanguageLabel+".", nil)
+		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
+		if view.Notice != "" {
+			<p id="study-details-notice" class="study-status" role="status">{ view.Notice }</p>
+		}
+		{{ row := view.overviewRow() }}
+		<div class="study-details">
+			<section aria-labelledby="study-details-status-heading">
+				<h2 id="study-details-status-heading">Study status</h2>
+				@studyStatusControl(csrf, view.Language, view.LanguageLabel, view.Status, "details")
+			</section>
+			@studyNewWordsPerDayForm(csrf, view.Language, view.NewWordsPerDay)
+			<section aria-labelledby="study-details-links-heading">
+				<h2 id="study-details-links-heading">More for this language</h2>
+				<ul class="study-details__links">
+					<li>
+						<a class="study-overview__reported" href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, view.Language)) } aria-label={ "Reported words in " + row.Label }>Reported words</a>
+					</li>
+					if row.Checklist != nil {
+						<li>
+							<a class="study-overview__checklist" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) } aria-label={ studyOverviewChecklistLabel(row) }>Checklist<span class="metadata">@studyChecklistLinkFigures(view.Language, *row.Checklist)</span></a>
+						</li>
+					}
+					<li>
+						@studyOverviewDiscardedLink(row)
+					</li>
+					<li>
+						<a class="study-overview__evidence" href={ templ.SafeURL(studyLanguagePath(pageKindStudyEvidence, view.Language)) } aria-label={ "Study evidence for " + row.Label }>Study evidence</a>
+					</li>
+				</ul>
+			</section>
+		</div>
+	}
+}

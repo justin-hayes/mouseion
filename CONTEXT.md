@@ -90,8 +90,10 @@ _Avoid_: current language, mode, active profile, stored language.
 
 **Last study language**:
 The study language of the per-language page the learner most recently viewed,
-remembered only to choose where an address without a language leads. Reading
-has no language, so it neither sets nor follows it, and `/` leads to Reading.
+remembered only to choose where an address without a language leads. The
+**Study details page** is the exception: opening it prepares and records
+nothing, so it leaves it unchanged. Reading has no language, so it neither sets
+nor follows it, and `/` leads to Reading.
 It points
 into the derived study-language set: when the set is unambiguous it defaults
 deterministically, and if it leaves the set it resets. Its absence is never a
@@ -1354,8 +1356,8 @@ _Avoid_: daily new allowance, new-card limit, quota.
 A per-language setting of `0`, `5`, `10`, `20` or `30` (default `10`) that
 decides how many **new-word** entries an Acquiring **daily plan** takes,
 blended among its reviews in reading-driven order from ready material usable in
-Read text. It is set on Today with a plain form (`POST
-/study/new-words-per-day`); changing it saves the setting for future days and
+Read text. It is set on the language's **Study details page** with a plain form (`POST
+/study/new-words-per-day`) in every Study status; changing it saves the setting for future days and
 re-plans today's unshown new words at once: raising adds ready candidates,
 lowering removes unshown entries from the end with reason `setting` and
 re-spreads the rest of the session. Shown and completed entries count and stay.
@@ -1449,8 +1451,8 @@ _Avoid_: review ahead, cramming, extra review, practice (ungraded Fluency's
 word).
 
 **Study status**:
-A study language's standing in Study, chosen by the learner: **Acquiring**,
-**Maintaining** or **Paused**. It decides whether the language takes new words,
+A study language's standing in Study, chosen by the learner on the language's
+**Study details page**: **Acquiring**, **Maintaining** or **Paused**. It decides whether the language takes new words,
 never whether its reviews fall due. It configures how a language is studied,
 not which languages are studied. Changing it mid-day re-plans the rest of
 today's plan: only unshown entries are recomputed, shown or completed entries
@@ -1491,12 +1493,27 @@ _Avoid_: weight, ranking, preferred language.
 The Study page across languages, at `/study`, listing each study language with
 its Study status in Study priority order, with Paused languages last. Each row
 shows the incomplete entries of today's daily plan (labelled **Cards**) and how
-many **new words are left in today's plan**, in any Study status. Opening it
+many **new words are left in today's plan**, in any Study status, and links to
+its **Study details page** as **Details**. Opening it
 makes today's **daily plan** for every served language that has none, while
 preparing nothing and changing no Last study language. It has no active study
 language, and each language's Today stays its own page. The Study destination in
 the navigation opens it.
 _Avoid_: hub, dashboard, shared Today, Today (for the overview).
+
+**Study details page**:
+The per-language page under Study, at `/{language}/study/details`, for a
+language Study serves (ADR 0194 §2). It holds the language's **Study status**
+control, **New words a day** setting, Checklist link with its offered source
+figures, Reported words, a link to its Discarded words on the Corpus page, and
+Study evidence, and links back to Study. Each served overview row links to it
+as **Details**, and Today's session header links beside **End session**.
+Opening it prepares nothing and records nothing: it makes no daily plan,
+reconciles no reports, queues no preparation and leaves the Last study language
+unchanged. Its plain forms work without JavaScript and return there with a
+message naming the saved value. A language Study does not serve has no Study
+details page.
+_Avoid_: settings page, preferences, language hub.
 
 **Study item**:
 What Study introduces and reviews: a word (a vocabulary identity) or an Idiom,

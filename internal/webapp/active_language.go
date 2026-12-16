@@ -320,3 +320,16 @@ func (h *Handler) studyDueLoader(view *shellView, owner string) func(context.Con
 		return store.CountIncompleteStudyDayPlanItemsByLanguage(ctx, owner, now)
 	}
 }
+
+// studyDueReadOnlyLoader reads the grouped incomplete-entry counts without
+// making any language's missing plan. The Study details page prepares nothing
+// when opened (ADR 0194 §2).
+func (h *Handler) studyDueReadOnlyLoader(owner string) func(context.Context, time.Time) (map[string]int, error) {
+	return func(ctx context.Context, now time.Time) (map[string]int, error) {
+		store := h.services.Store.Study
+		if store == nil {
+			return nil, nil
+		}
+		return store.CountIncompleteStudyDayPlanItemsByLanguage(ctx, owner, now)
+	}
+}

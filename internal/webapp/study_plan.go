@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -53,6 +54,28 @@ func (p studyPlan) nextLanguage() (studyNextLanguage, bool) {
 // counting them as Study progress.
 func (h *Handler) activePlannedNewWords(ctx context.Context, owner, language string, now time.Time) (map[domain.StudyItem]bool, error) {
 	plan, err := h.ensureStudyDayPlan(ctx, owner, language, now)
+	if err != nil {
+		return nil, err
+	}
+	return plan.ActiveNewWordIdentities(), nil
+}
+
+// plannedNewWordsRead reads the active planned new-word set at now.
+type plannedNewWordsRead func(ctx context.Context, owner, language string, now time.Time) (map[domain.StudyItem]bool, error)
+
+// plannedNewWordsReadOnly reads the active new-word identities from the
+// language's existing plan for today, without making a missing plan. The Study
+// details page reads Checklist figures with it so opening it prepares nothing
+// (ADR 0194 §2).
+func (h *Handler) plannedNewWordsReadOnly(ctx context.Context, owner, language string, now time.Time) (map[domain.StudyItem]bool, error) {
+	store := h.services.Store.Study
+	if store == nil {
+		return map[domain.StudyItem]bool{}, nil
+	}
+	plan, err := store.GetStudyDayPlan(ctx, owner, language, domain.StudyDay(now))
+	if errors.Is(err, domain.ErrNotFound) {
+		return map[domain.StudyItem]bool{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

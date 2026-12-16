@@ -7,9 +7,10 @@ import (
 )
 
 // setStudyNewWordsPerDay stores the language's New words a day setting from the
-// plain form on its Study page and re-plans the rest of today in the same
-// operation (ADR 0193 §3, §6, §9). The language must be one Study serves and
-// one of the learner's study languages; an unknown value is a bad request.
+// plain form on its Study details page and re-plans the rest of today in the
+// same operation (ADR 0193 §3, §6, §9; ADR 0194 §2). The language must be one
+// Study serves and one of the learner's study languages; an unknown value is a
+// bad request.
 func (h *Handler) setStudyNewWordsPerDay(store studyNewWordsPerDayStore, w http.ResponseWriter, r *http.Request) {
 	owner, language, ok := h.studyLanguageForm(w, r)
 	if !ok {
@@ -24,5 +25,5 @@ func (h *Handler) setStudyNewWordsPerDay(store studyNewWordsPerDayStore, w http.
 		fail(w, err)
 		return
 	}
-	redirect(w, r, studyLanguagePath(pageKindStudy, language))
+	redirect(w, r, studyLanguagePath(pageKindStudyDetails, language)+"?saved=new-words-per-day")
 }

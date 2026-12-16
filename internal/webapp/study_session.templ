@@ -64,14 +64,23 @@ templ studyEndSessionLink() {
 	</a>
 }
 
-// studySessionHeader is the focus layout's header: End session back to Study,
-// the Primer session's segmented progress when the card belongs to one, or else
-// the cards left today.
+// studyDetailsLink is the session header's way into the language's Study
+// details page, beside End session.
+templ studyDetailsLink(language string) {
+	<a class="button--quiet study-session-header__details" href={ templ.SafeURL(studyLanguagePath(pageKindStudyDetails, language)) }>Details</a>
+}
+
+// studySessionHeader is the focus layout's header: End session back to Study
+// beside Details, the Primer session's segmented progress when the card belongs
+// to one, or else the cards left today.
 templ studySessionHeader(csrf string, view studyPageView) {
 	{{ progress := studySessionProgress(view) }}
 	<header class="study-session-header">
 		<div class="study-session-header__inner">
-			@studyEndSessionLink()
+			<div class="study-session-header__start">
+				@studyEndSessionLink()
+				@studyDetailsLink(view.Language)
+			</div>
 			<div class="study-session-header__progress">
 				if progress != nil {
 					<div id="study-batch-progress" class="study-progress" role="progressbar" aria-label="Batch progress" aria-valuemin="0" aria-valuemax={ fmt.Sprint(progress.Total) } aria-valuenow={ fmt.Sprint(progress.Answered) } aria-valuetext={ studySessionLabel(view) }>

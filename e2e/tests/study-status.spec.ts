@@ -12,7 +12,7 @@ test.describe('A status change re-plans the rest of today', () => {
     await expect(page).toHaveURL(/\/de\/study$/);
     await expect(page.locator('#study-status-line')).toContainText('Maintaining');
     await expect(page.locator('#study-status-line')).toContainText("Today's plan holds no new words");
-    await expect(page.locator('#study-status-line a')).toHaveAttribute('href', '/study');
+    await expect(page.locator('#study-status-line a')).toHaveAttribute('href', '/de/study/details');
     await expect(page.getByRole('button', { name: 'Learn these words' })).toHaveCount(0);
   });
 });

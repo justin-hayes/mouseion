@@ -254,7 +254,7 @@ func TestStudyChecklistComingUpLinkReadFailures(t *testing.T) {
 			t.Parallel()
 			store := wrap(fixtures.NewStore())
 			h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
-			_, err := h.loadStudyChecklistComingUpLink(t.Context(), fixtures.OwnerID, "de")
+			_, err := h.loadStudyChecklistComingUpLinkWithReservations(t.Context(), fixtures.OwnerID, "de", h.activePlannedNewWords)
 			require.Error(t, err)
 		})
 	}

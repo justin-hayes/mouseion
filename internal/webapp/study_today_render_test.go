@@ -24,24 +24,20 @@ func TestStudyTodayShowsNoBoostsWhateverTheStudyStatus(t *testing.T) {
 	}
 }
 
-// Today's New words a day setting is a plain form in Today's details, shown in
-// every Study status, that changes the next plan and today's unseen new words.
-func TestStudyTodayDetailsShowTheNewWordsPerDayForm(t *testing.T) {
+// New words a day moved off Today to the language's Study details page: no
+// Today state renders the form.
+func TestStudyTodayDoesNotShowTheNewWordsPerDayForm(t *testing.T) {
 	t.Parallel()
 	for _, status := range domain.StudyStatuses() {
 		t.Run(status.Label(), func(t *testing.T) {
 			t.Parallel()
 			page := renderStudyPage(t, studyPageView{
 				Language: "de", LanguageLabel: "German", Available: true, Finished: true,
-				Status: status, NewWordsPerDay: 20,
+				Status: status,
 			})
-			require.Contains(t, page, `action="/study/new-words-per-day"`)
-			require.Contains(t, page, `name="new_words_per_day"`)
-			require.Contains(t, page, `id="study-new-words-per-day-heading"`)
-			require.Contains(t, page, "New words a day")
-			require.Contains(t, page, `<option value="20" selected>20</option>`)
-			require.Contains(t, page, "Changes the next plan and the new words you have not seen yet today.")
-			require.Contains(t, page, `action="/study/new-words-per-day"`)
+			require.NotContains(t, page, `action="/study/new-words-per-day"`)
+			require.NotContains(t, page, `name="new_words_per_day"`)
+			require.NotContains(t, page, `id="study-new-words-per-day-heading"`)
 		})
 	}
 }

@@ -18,6 +18,7 @@ const (
 	pageKindConcordance   studyLanguagePageKind = "concordance"
 	pageKindSentenceStudy studyLanguagePageKind = "sentence-study"
 	pageKindStudy         studyLanguagePageKind = "study"
+	pageKindStudyDetails  studyLanguagePageKind = "study-details"
 	pageKindStudyReports  studyLanguagePageKind = "study-reports"
 	pageKindStudyEvidence studyLanguagePageKind = "study-evidence"
 	// pageKindStudyChecklist is the Checklist landing page, listing the
@@ -53,6 +54,7 @@ var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
 	pageKindConcordance:                   {Path: "corpus/concordance", Landing: pageKindConcordance},
 	pageKindSentenceStudy:                 {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
 	pageKindStudy:                         {Path: "study", Landing: pageKindStudy},
+	pageKindStudyDetails:                  {Path: "study/details", Landing: pageKindStudy},
 	pageKindStudyReports:                  {Path: "study/reports", Landing: pageKindStudy},
 	pageKindStudyEvidence:                 {Path: "study/evidence", Landing: pageKindStudy},
 	pageKindStudyChecklist:                {Path: "study/checklist", Landing: pageKindStudyChecklist},
@@ -142,6 +144,9 @@ func studyLanguagePickerTarget(kind studyLanguagePageKind, language string) stri
 type languagePrefixed struct {
 	kind    studyLanguagePageKind
 	handler http.Handler
+	// keepLastLanguage leaves the Last study language unchanged when the page
+	// renders, for a page that records nothing when opened (ADR 0194 §2).
+	keepLastLanguage bool
 }
 
 // retiredReadingRedirect permanently sends a retired prefixed Reading address
@@ -185,14 +190,27 @@ func (h *Handler) perLanguage(kind studyLanguagePageKind, handler http.HandlerFu
 	h.mux.Handle("GET /"+page.Path, h.user(h.unprefixedLanguagePage(kind)))
 }
 
+// perLanguageReadOnly registers a GET surface like perLanguage but keeps the
+// Last study language unchanged when the page renders. The Study details page
+// records nothing when opened (ADR 0194 §2).
+func (h *Handler) perLanguageReadOnly(kind studyLanguagePageKind, handler http.HandlerFunc) {
+	h.registerLanguagePage(kind, handler, true)
+	page := studyLanguagePages[kind]
+	h.mux.Handle("GET /"+page.Path, h.user(h.unprefixedLanguagePage(kind)))
+}
+
 // perLanguagePrefixedOnly registers a GET surface served only under
 // /{language}/<path>; its unprefixed route is registered by the caller.
 func (h *Handler) perLanguagePrefixedOnly(kind studyLanguagePageKind, handler http.HandlerFunc) {
+	h.registerLanguagePage(kind, handler, false)
+}
+
+func (h *Handler) registerLanguagePage(kind studyLanguagePageKind, handler http.HandlerFunc, keepLastLanguage bool) {
 	page := studyLanguagePages[kind]
 	if h.languagePages == nil {
 		h.languagePages = map[string]languagePrefixed{}
 	}
-	h.languagePages[page.Path] = languagePrefixed{kind: kind, handler: handler}
+	h.languagePages[page.Path] = languagePrefixed{kind: kind, handler: handler, keepLastLanguage: keepLastLanguage}
 }
 
 // isLanguageSegment reports whether a path segment has the shape of a language
@@ -275,7 +293,7 @@ func (h *Handler) prefixedLanguagePage(page languagePrefixed) http.Handler {
 		view.LastLanguage = language
 		view.PageLanguage = language
 		view.PageKind = page.kind
-		if !changed {
+		if page.keepLastLanguage || !changed {
 			page.handler.ServeHTTP(w, r)
 			return
 		}
