@@ -650,6 +650,29 @@ func (q *Queries) RestoreIneligibleStudyDayPlanProductionItems(ctx context.Conte
 	return result.RowsAffected(), nil
 }
 
+const restoreRemovedStudyDayPlanItem = `-- name: RestoreRemovedStudyDayPlanItem :execrows
+UPDATE study_day_plan_item
+   SET removed_at = NULL, removed_reason = NULL
+ WHERE owner_id = $1 AND plan_id = $2::uuid AND id = $3::uuid
+   AND shown_at IS NULL AND completed_at IS NULL AND removed_at IS NOT NULL
+`
+
+type RestoreRemovedStudyDayPlanItemParams struct {
+	Owner string
+	Plan  string
+	Item  string
+}
+
+// Restores one removed unshown plan entry in its place, used by a new-word
+// top-up when a candidate already has a removed row in the plan (ADR 0193 §6).
+func (q *Queries) RestoreRemovedStudyDayPlanItem(ctx context.Context, arg RestoreRemovedStudyDayPlanItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreRemovedStudyDayPlanItem, arg.Owner, arg.Plan, arg.Item)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const restoreStudyDayPlanItem = `-- name: RestoreStudyDayPlanItem :execrows
 UPDATE study_day_plan_item
    SET removed_at = NULL, removed_reason = NULL
@@ -788,6 +811,56 @@ type StartStudyDayPlanParams struct {
 func (q *Queries) StartStudyDayPlan(ctx context.Context, arg StartStudyDayPlanParams) error {
 	_, err := q.db.Exec(ctx, startStudyDayPlan, arg.StartedAt, arg.Owner, arg.ID)
 	return err
+}
+
+const swapStudyDayPlanNewWordItem = `-- name: SwapStudyDayPlanNewWordItem :execrows
+UPDATE study_day_plan_item
+   SET item_kind = $1::text,
+       canonical_lemma = $2::text,
+       upos = $3::text,
+       lexical_discriminator = $4::text
+ WHERE owner_id = $5 AND plan_id = $6::uuid AND id = $7::uuid
+   AND kind = 'new-word' AND shown_at IS NULL AND completed_at IS NULL AND removed_at IS NULL
+   AND item_kind = $8::text
+   AND canonical_lemma = $9::text
+   AND upos = $10::text
+   AND lexical_discriminator = $11::text
+`
+
+type SwapStudyDayPlanNewWordItemParams struct {
+	NewItemKind             string
+	NewCanonicalLemma       string
+	NewUpos                 string
+	NewLexicalDiscriminator string
+	Owner                   string
+	Plan                    string
+	Item                    string
+	OldItemKind             string
+	OldCanonicalLemma       string
+	OldUpos                 string
+	OldLexicalDiscriminator string
+}
+
+// Replaces a stale unshown new-word entry's identity in place, keeping its item
+// row, position and marks (ADR 0193 §6).
+func (q *Queries) SwapStudyDayPlanNewWordItem(ctx context.Context, arg SwapStudyDayPlanNewWordItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, swapStudyDayPlanNewWordItem,
+		arg.NewItemKind,
+		arg.NewCanonicalLemma,
+		arg.NewUpos,
+		arg.NewLexicalDiscriminator,
+		arg.Owner,
+		arg.Plan,
+		arg.Item,
+		arg.OldItemKind,
+		arg.OldCanonicalLemma,
+		arg.OldUpos,
+		arg.OldLexicalDiscriminator,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateStudyDayPlanItemPosition = `-- name: UpdateStudyDayPlanItemPosition :execrows

@@ -132,6 +132,28 @@ func (s *studyHarness) prepare(language string) {
 // assert the report.
 func (s *studyHarness) prepareErr(language string) error {
 	s.t.Helper()
+	if err := s.prepareJobs(language); err != nil {
+		return err
+	}
+	// Tests that prepare after a page open expect the next page to plan from the
+	// freshly prepared material, so clear the day's plan for that language.
+	s.clearTodayPlanFor(language)
+	return nil
+}
+
+// prepareKeepingPlan works the real preparation jobs without clearing today's
+// plan, so a test can make material ready for an existing plan.
+func (s *studyHarness) prepareKeepingPlan() {
+	s.t.Helper()
+	if err := s.prepareJobs("de"); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// prepareJobs works every runnable Study preparation job for the language,
+// leaving the language's daily plan as it stands.
+func (s *studyHarness) prepareJobs(language string) error {
+	s.t.Helper()
 	// A page open queues a plan job, and working it plans the same way an
 	// explicit call would, so plan directly only when no runnable plan is
 	// waiting. Planning twice read the whole candidate stream twice for one
@@ -171,9 +193,6 @@ func (s *studyHarness) prepareErr(language string) error {
 	if report := s.pendingStudyJobs(); report != "" {
 		return fmt.Errorf("preparation did not settle: %s", report)
 	}
-	// Tests that prepare after a page open expect the next page to plan from the
-	// freshly prepared material, so clear the day's plan for that language.
-	s.clearTodayPlanFor(language)
 	return nil
 }
 

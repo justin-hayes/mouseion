@@ -29,10 +29,12 @@ type serviceStore interface {
 }
 
 // studyDayPlanStore makes, amends and reads the learner's daily plan for one
-// language and Study day, serves a planned new word, and forecasts tomorrow's
-// reviews (ADR 0193 §2, §6, §9, §11).
+// language and Study day, tops up or swaps its new words, serves a planned new
+// word, and forecasts tomorrow's reviews (ADR 0193 §2, §6, §9, §11).
 type studyDayPlanStore interface {
 	EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error)
+	TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error)
+	SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error)
 	PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
 	SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
 	SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error

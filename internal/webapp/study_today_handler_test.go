@@ -30,6 +30,7 @@ func studyHandlerProgress(t *testing.T, store *fixtures.Store) []domain.StudyPro
 func TestStudyAgainOnTheLastDueReviewServesTheSameCardAgain(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	require.NoError(t, store.SetStudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de", 0, clock.Now()))
 	store.SeedPoetryStudyCard(fixtures.OwnerID, clock.Now())
 	card := onlyDueStudyWord(t, store)
 
