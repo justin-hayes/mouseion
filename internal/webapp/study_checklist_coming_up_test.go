@@ -448,6 +448,15 @@ func TestStudyChecklistComingUpCardStepProgressAndDiscardUndo(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, undo.Code)
 	assert.Equal(t, sessionPath, undo.Header().Get("Location"))
 	require.Contains(t, getAs(t, h, sessionPath, cookies).Body.String(), "Word 2 of 2", "Undo restores the discarded card")
+
+	// Answering the restored last card ends the real session on the overview
+	// once the receipt is gone.
+	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/checklist/coming-up/cards/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[1].ID}, "grade": {"got-it"},
+	}, cookies).Code)
+	finished := getAs(t, h, sessionPath, cookies)
+	require.Equal(t, http.StatusSeeOther, finished.Code)
+	assert.Equal(t, "/study?finished=checklist&language=de", finished.Header().Get("Location"))
 }
 
 // TestStudyChecklistComingUpConfirmBadRequestsAndErrors holds the confirm

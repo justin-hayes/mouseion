@@ -433,31 +433,37 @@ func TestStudyChecklistMostCommonNotYetNeverReturnsAndIsIntroducedOrdinarily(t *
 
 // TestStudyChecklistMostCommonConfirmSkipsAWordNoLongerEligible holds a stale
 // page: a word that entered study after the page was shown is left untouched
-// and reported, and the rest of the page still confirms (ADR 0179 §5).
+// and reported, and the posted words still confirm (ADR 0179 §5).
 func TestStudyChecklistMostCommonConfirmSkipsAWordNoLongerEligible(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedScreeningWords()
 	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String()
 	values := screeningFormWords(t, page)
+	require.Len(t, values, 3)
 
 	// Haus enters study after the page was computed.
 	s.seedScreeningStudyWord("haus")
 
-	response := s.post("/study/checklist/most-common/confirm", url.Values{"language": {"de"}, "word": values})
+	// Post Haus (now stale) and Buch only, leaving Wiese for the next page.
+	response := s.post("/study/checklist/most-common/confirm", url.Values{
+		"language": {"de"}, "word": values[:2],
+	})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/study?finished=checklist&language=de", response.Header().Get("Location"),
-		"the last page lands on the overview with the completion message")
-	overview := completionOverview(t, s, response.Header().Get("Location"))
-	assert.Contains(t, overview, "German: checklist complete.")
+	assert.Equal(t, "/de/study/checklist/most-common?skipped=1", response.Header().Get("Location"),
+		"a remaining word keeps the next Most-common page with the skipped count")
 
 	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	require.Len(t, events, 2, "the rest of the page still confirms")
-	for _, event := range events {
-		assert.Equal(t, domain.StudyAlreadyKnownScreening, event.Source)
-		assert.NotEqual(t, "haus", event.CanonicalLemma, "the stale word is left untouched")
-	}
+	require.Len(t, events, 1, "the posted eligible word still confirms")
+	assert.Equal(t, domain.StudyAlreadyKnownScreening, events[0].Source)
+	assert.Equal(t, "buch", events[0].CanonicalLemma)
+
+	next := getAs(t, s.h, response.Header().Get("Location"), s.cookies)
+	require.Equal(t, http.StatusOK, next.Code)
+	assert.Contains(t, next.Body.String(), `id="study-checklist-skipped"`)
+	assert.Contains(t, next.Body.String(), "1 word was no longer available and was left untouched.")
+	assert.Contains(t, next.Body.String(), "Wiese")
 }
 
 // TestStudyChecklistMostCommonLeavingBeforeConfirmingRecordsNothing holds that
