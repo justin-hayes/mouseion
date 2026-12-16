@@ -36,6 +36,14 @@ const (
 	StudyTierFrequency StudyTier = 3
 )
 
+// StudyUpcomingWord is one effective word's place in a Book's upcoming text:
+// how often it occurs there and the counted-token index of its earliest
+// occurrence, starting from zero for the first counted token.
+type StudyUpcomingWord struct {
+	Count int
+	First int
+}
+
 // StudyPlacement is where the stream placed one item and the evidence behind its
 // New-word reason.
 type StudyPlacement struct {

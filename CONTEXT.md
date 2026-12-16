@@ -1934,7 +1934,8 @@ _Avoid_: consent flag, provider allowlist.
 The collection of effective vocabulary identities evidenced by one analysed
 Book, including single occurrences, each shown as Mature, in study or not yet
 introduced. It is the read-only word list of the Book detail page, and is
-distinct from the filtered Browse results.
+distinct from the filtered Browse results. The list can be narrowed by Study
+state, lemma prefix, or the Coming up filter over the Book's Upcoming text.
 _Avoid_: prepared-deck candidates, known-vocabulary list.
 
 **Browse selection** (retired):
