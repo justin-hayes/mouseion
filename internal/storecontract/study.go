@@ -608,7 +608,7 @@ func primerPreScreenScenario(t *testing.T, h Harness) {
 }
 
 // primerPreScreenSurvivesLookupScenario holds ADR 0194 §4: a resolved Lookup
-// does not cancel the pre-screen, so the Pre-screened word stays offline from
+// does not cancel the pre-screen, so the Pre-screened word stays out of
 // Screening's listing and its confirmation and claims nothing yet.
 func primerPreScreenSurvivesLookupScenario(t *testing.T, h Harness) {
 	t.Helper()

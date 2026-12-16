@@ -867,7 +867,11 @@ func TestStudyChecklistComingUpPreScreenSurvivesLookup(t *testing.T) {
 	assert.False(t, domain.StudyPreScreenedEnters(preScreened[0]),
 		"a looked-up word stays Pre-screened until met in Read text")
 
-	// The Pre-screened word is not offered as a new word.
+	// Once the Book's Read text is readable, the Pre-screened word is still not
+	// offered as a new word: today's plan leaves it out even though its
+	// material is usable, and the planning job enters it as Already known.
+	s.readWholeBook(t, book)
+	assert.Empty(t, s.progress(), "meeting the word in Read text enters nothing until planning")
 	s.page()
 	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	for _, item := range plan.Items {
@@ -875,17 +879,6 @@ func TestStudyChecklistComingUpPreScreenSurvivesLookup(t *testing.T) {
 			assert.NotEqual(t, first.StudyItem, item.Item, "a Pre-screened word is never a new word")
 		}
 	}
-	s.take()
-	for _, word := range s.progress() {
-		assert.NotEqual(t, first.StudyItem, word.StudyItem, "a looked-up Pre-screened word is not introduced")
-	}
-	assert.Empty(t, s.progress(), "no new word is introduced while the word is Pre-screened")
-
-	// Meeting the word in Read text enters study as Already known with source
-	// priming.
-	s.clearTodayPlan()
-	s.readWholeBook(t, book)
-	s.page()
 	s.prepare("de")
 	progress := s.progress()
 	var entered *domain.StudyProgress

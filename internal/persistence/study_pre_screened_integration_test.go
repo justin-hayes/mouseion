@@ -313,6 +313,11 @@ VALUES ($1, 'de', 'hund', 'NOUN', $2, $3, 'hund', 'new', $3)`, owner.ID, hundMat
 	}
 	assert.True(t, eventWords[haus])
 	assert.True(t, eventWords[tisch])
+	var placeholders int
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+SELECT count(*) FROM study_material
+ WHERE owner_id=$1 AND canonical_lemma='hund' AND omission_reason='screening'`, owner.ID).Scan(&placeholders))
+	assert.Zero(t, placeholders, "the skipped studied word leaves no placeholder behind")
 }
 
 // TestListStudyPlanningTargetsIncludesAPreScreenedOnlyLanguage holds the day
