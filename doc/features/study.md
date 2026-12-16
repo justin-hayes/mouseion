@@ -129,9 +129,10 @@ unshown new words. Switching to Paused removes unshown new words and unshown
 Production entries, while Production cards already shown remain answerable.
 Switching back to Acquiring restores status-tombstoned new words in original
 position order while they are still ready candidates, then fills up to New
-words a day from the ready candidates in reading order, respecting No new words
-today (the flag persists across status changes and neither restores nor adds
-new words). Unpausing or switching to Maintaining from Paused restores
+words a day from the ready candidates in reading order, restoring a ready
+candidate's own `setting` tombstone instead of duplicating it once the flag is
+clear, and respecting No new words today (the flag persists across status
+changes and neither restores nor adds new words). Unpausing or switching to Maintaining from Paused restores
 status-tombstoned Production entries that were in today's plan while their word
 still practises production and has a usable Production cue, fills unused
 first-attempt slots up to five from ready candidates in the first-attempt order,

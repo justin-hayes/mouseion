@@ -186,10 +186,13 @@ func restoreStatusNewWords(items *[]StudyDayPlanItem, candidates []StudyItem, se
 	if count >= target {
 		return changed
 	}
-	existing := make(map[studyStatusItemKey]bool, len(*items))
-	for _, item := range *items {
+	existing := make(map[studyStatusItemKey]int, len(*items))
+	for index, item := range *items {
 		if item.Kind == StudyDayPlanNewWord {
-			existing[studyStatusKey(item.Item)] = true
+			key := studyStatusKey(item.Item)
+			if _, seen := existing[key]; !seen {
+				existing[key] = index
+			}
 		}
 	}
 	nextPosition := maxStudyDayPlanPosition(*items) + 1
@@ -198,14 +201,24 @@ func restoreStatusNewWords(items *[]StudyDayPlanItem, candidates []StudyItem, se
 			break
 		}
 		key := studyStatusKey(candidate)
-		if existing[key] {
+		if index, seen := existing[key]; seen {
+			// A candidate whose identity is a setting tombstone from a flag or
+			// lowered setting restores that same row once the slot is free and
+			// the flag is clear; other removal reasons stay out and keep their
+			// slot or history.
+			item := &(*items)[index]
+			if item.RemovedReason == StudyDayPlanRemovedSetting && item.CompletedAt.IsZero() && item.ShownAt.IsZero() {
+				item.RemovedAt, item.RemovedReason = time.Time{}, ""
+				count++
+				changed = true
+			}
 			continue
 		}
-		existing[key] = true
 		*items = append(*items, StudyDayPlanItem{
 			Position: nextPosition, Kind: StudyDayPlanNewWord,
 			Item: studyStatusItemWithLanguage(candidate, language),
 		})
+		existing[key] = len(*items) - 1
 		nextPosition++
 		count++
 		changed = true

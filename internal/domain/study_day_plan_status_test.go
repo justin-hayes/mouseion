@@ -382,3 +382,36 @@ func TestRecomputeStudyDayPlanForStatusFirstProductionCapLeavesNoRoom(t *testing
 	require.NoError(t, err)
 	assert.Equal(t, StudyDayPlanRemovedStatus, emptyPrevious.Items[0].RemovedReason, "an empty previous status is Acquiring")
 }
+
+func TestRecomputeStudyDayPlanForStatusRestoresSettingTombstonesFromTheLoader(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	statusAt := now.Add(time.Minute)
+	items := []StudyDayPlanItem{
+		statusPlanReview("r1", 0),
+		statusPlanNewWord("n1", 1<<32),
+		statusPlanNewWord("n2", 2<<32),
+	}
+	for i := 1; i < len(items); i++ {
+		items[i].RemovedAt, items[i].RemovedReason = statusAt, StudyDayPlanRemovedSetting
+	}
+	plan := StudyDayPlan{Language: "de", Items: items}
+	candidates := []StudyItem{
+		WordItem("de", "n1", "NOUN", ""), WordItem("de", "n2", "NOUN", ""),
+		WordItem("de", "n3", "NOUN", ""),
+	}
+	restored, err := RecomputeStudyDayPlanForStatus(plan, StudyStatusMaintaining, StudyStatusAcquiring, 5, candidates, nil, now)
+	require.NoError(t, err)
+	byID := statusPlanByID(restored)
+	assert.True(t, byID["n1"].Active(), "the first setting tombstone restores its original row")
+	assert.True(t, byID["n2"].Active(), "the second setting tombstone restores its original row")
+	added := 0
+	for _, item := range restored.Items {
+		if item.Kind == StudyDayPlanNewWord && item.Item.CanonicalLemma == "n3" {
+			assert.True(t, item.Active())
+			added++
+		}
+	}
+	assert.Equal(t, 1, added, "one more ready candidate fills the remaining slot")
+	assert.Len(t, planNewWordItemsForTest(restored), 3, "no duplicate identity is created")
+}

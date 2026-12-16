@@ -388,3 +388,45 @@ func activeItemCount(plan domain.StudyDayPlan, kind domain.StudyDayPlanItemKind)
 	}
 	return count
 }
+
+func TestStudyStatusChangeRestoresSettingTombstonesAfterFlagCleared(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedReadyWords(10)
+	now := s.clock.Now()
+	s.seedReviewedWords(1)
+	studyDay := domain.StudyDay(now)
+	_, err := s.store.EnsureStudyDayPlan(s.ctx, s.owner.ID, "de", now)
+	require.NoError(t, err)
+	original := s.dayPlan("de", studyDay)
+	newWords := replanNewWordItems(original)
+	require.Len(t, newWords, 10)
+
+	// Flag under Acquiring tombstones the new words with reason setting.
+	require.Equal(t, http.StatusSeeOther, s.post("/study/no-new-words-today", url.Values{"language": {"de"}}).Code)
+	flagged := s.dayPlan("de", studyDay)
+	for _, id := range replanNewWordItems(flagged) {
+		assert.Equal(t, domain.StudyDayPlanRemovedSetting, id.RemovedReason)
+	}
+	// Switching to Maintaining leaves the setting tombstones; undoing the flag
+	// under Maintaining clears it but restores nothing yet.
+	require.Equal(t, http.StatusSeeOther, s.postStatus(domain.StudyStatusMaintaining))
+	require.Equal(t, http.StatusSeeOther, s.post("/study/no-new-words-today/undo", url.Values{"language": {"de"}}).Code)
+	cleared := s.dayPlan("de", studyDay)
+	assert.False(t, cleared.NoNewWordsToday)
+	assert.Equal(t, 0, planNonRemovedNewWordCount(cleared))
+
+	// Switching back to Acquiring restores the exact original rows from the
+	// loader, with no duplicated identities.
+	require.Equal(t, http.StatusSeeOther, s.postStatus(domain.StudyStatusAcquiring))
+	restored := s.dayPlan("de", studyDay)
+	require.Len(t, replanNewWordItems(restored), 10)
+	seen := map[domain.StudyItem]bool{}
+	for _, item := range replanNewWordItems(restored) {
+		assert.True(t, item.Active())
+		assert.False(t, seen[item.Item], "no duplicate new-word identity")
+		seen[item.Item] = true
+	}
+	assert.Equal(t, 11, restored.Remaining(), "ten restored new words and one review")
+	assert.Contains(t, s.page(), "11 reviews left today.")
+}
