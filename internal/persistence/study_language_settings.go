@@ -12,7 +12,6 @@ import (
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
 // StudyLanguageStatuses is the Study status the learner chose for each study
@@ -142,8 +141,8 @@ func (s *PostgresStore) StudyNewWordsPerDay(ctx context.Context, owner, language
 // amends today's plan in the same transaction (ADR 0193 §6, §9): raising it
 // adds ready candidates, lowering it removes unshown new-word entries from the
 // end, and both re-spread the rest of the session. A language with no setting
-// row gets one with the Acquiring status, and an existing row keeps its status
-// and priority; a day with no plan has nothing to amend.
+// row gets one with the Acquiring status, and an existing row keeps its status;
+// a day with no plan has nothing to amend.
 func (s *PostgresStore) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
 	if !value.Valid() {
 		return fmt.Errorf("set Study new words per day: invalid value %d", value)
@@ -160,44 +159,18 @@ func (s *PostgresStore) SetStudyNewWordsPerDay(ctx context.Context, owner, langu
 	})
 }
 
-// StudyLanguagePriorities is the position the learner gave each study language;
-// a language not placed is absent (ADR 0145).
-func (s *PostgresStore) StudyLanguagePriorities(ctx context.Context, owner string) (map[string]int, error) {
-	rows, err := sqlcgen.New(s.pool).ListStudyLanguagePriorities(ctx, owner)
+// StudyLanguageLastStudied returns each study language's latest recognition or
+// Production review time; a language with no review is absent (ADR 0194 §4).
+func (s *PostgresStore) StudyLanguageLastStudied(ctx context.Context, owner string) (map[string]time.Time, error) {
+	rows, err := sqlcgen.New(s.pool).ListStudyLanguageLastStudied(ctx, owner)
 	if err != nil {
-		return nil, fmt.Errorf("list Study priorities: %w", err)
+		return nil, fmt.Errorf("list Study last studied times: %w", err)
 	}
-	positions := make(map[string]int, len(rows))
+	last := make(map[string]time.Time, len(rows))
 	for _, row := range rows {
-		positions[row.Language] = row.PriorityPosition
+		last[row.Language] = row.LastStudied
 	}
-	return positions, nil
-}
-
-// SetStudyLanguagePriorities records the positions together or not at all. A
-// language with no setting row gets one with the Acquiring status; the status
-// of an existing row is left alone.
-func (s *PostgresStore) SetStudyLanguagePriorities(ctx context.Context, owner string, positions map[string]int, now time.Time) (err error) {
-	for language, position := range positions {
-		if position < 1 {
-			return fmt.Errorf("set Study priorities: position %d of %q is not positive", position, language)
-		}
-	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("set Study priorities: %w", err)
-	}
-	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	q := sqlcgen.New(tx)
-	for language, position := range positions {
-		if err := q.UpsertStudyLanguagePriority(ctx, sqlcgen.UpsertStudyLanguagePriorityParams{Owner: owner, Language: language, Position: position, UpdatedAt: now}); err != nil {
-			return fmt.Errorf("set Study priorities: %w", err)
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("set Study priorities: %w", err)
-	}
-	return nil
+	return last, nil
 }
 
 // GetStoredActiveStudyLanguage returns the nullable learner context without

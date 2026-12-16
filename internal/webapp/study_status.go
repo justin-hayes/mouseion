@@ -26,11 +26,10 @@ type studyStatusWriteStore interface {
 	SetStudyStatusAndReplan(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
 }
 
-// studyPriorityStore is the order the learner placed their study languages in
-// and the write that records it (ADR 0145).
-type studyPriorityStore interface {
-	StudyLanguagePriorities(ctx context.Context, owner string) (map[string]int, error)
-	SetStudyLanguagePriorities(ctx context.Context, owner string, positions map[string]int, now time.Time) error
+// studyLastStudiedStore is each study language's latest recognition or
+// Production review time; a language with none is absent (ADR 0194 §4).
+type studyLastStudiedStore interface {
+	StudyLanguageLastStudied(ctx context.Context, owner string) (map[string]time.Time, error)
 }
 
 // studyDueCountStore is the grouped count of today's plans' incomplete entries,
@@ -47,17 +46,17 @@ type studyProgressStore interface {
 	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
 }
 
-// studyStatusStore is the aggregate the Study status and priority handlers hold
-// (ADR 0145): the status and priority the learner chose per language, the
-// grouped due count, and the progress read the overview's work-left rule makes.
-// Helpers take only the seam they call — the shared studyStatus helper reads
-// through studyStatusReadStore, and studyWorkLeft through studyProgressStore —
-// and the Study store embeds the aggregate, so wiring still passes one value
+// studyStatusStore is the aggregate the Study status reads and handlers hold
+// (ADR 0145): the status and last-studied time the learner chose per language,
+// the grouped due count, and the progress read the Study pages make. Helpers
+// take only the seam they call — the shared studyStatus helper reads through
+// studyStatusReadStore, and the overview's order through studyLastStudiedStore
+// — and the Study store embeds the aggregate, so wiring still passes one value
 // (ADR 0088). No interface grows past ten entries.
 type studyStatusStore interface {
 	studyStatusReadStore
 	studyStatusWriteStore
-	studyPriorityStore
+	studyLastStudiedStore
 	studyDueCountStore
 	studyProgressStore
 }

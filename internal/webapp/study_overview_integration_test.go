@@ -51,8 +51,9 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	s.seedWord("xx", "unserved", berlinTime(t, 26, 8))
 
 	languages, rows := s.overviewRows()
-	// French, German, Italian by language name; the unserved language last.
-	assert.Equal(t, []string{"fr", "de", "it", "xx"}, languages)
+	// German and Italian have cards left today, ordered by name; French has
+	// none left, so comes after them; the unserved language last.
+	assert.Equal(t, []string{"de", "it", "fr", "xx"}, languages)
 	assert.Contains(t, s.overviewDeRow(), "5 cards left")
 	assert.NotContains(t, rows["de"], "New words left in today's plan")
 	assert.NotContains(t, rows["de"], `study-overview__new-words`)

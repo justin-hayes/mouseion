@@ -187,7 +187,6 @@ func studyDayPlanStatusReplanScenario(t *testing.T, h Harness) {
 		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
 	}
 	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 5, now))
-	require.NoError(t, settings.SetStudyLanguagePriorities(owner, map[string]int{Language: 2}, now))
 	reviewed := matureProductionPlanWord(t, h, owner, "review")
 	_, err := h.StudyProductionChoices().SetStudyProductionChoice(owner, Language, reviewed.ID, domain.StudyProductionInclude, now)
 	require.NoError(t, err)
@@ -222,7 +221,7 @@ func studyDayPlanStatusReplanScenario(t *testing.T, h Harness) {
 	require.NoError(t, planStore.ShowStudyDayPlanItem(owner, plan.ID, shownFirst.ID, now.Add(time.Minute)))
 
 	// Acquiring -> Maintaining: unshown new words leave with reason status;
-	// shown entries, reviews and Production stay; setting and priority remain.
+	// shown entries, reviews and Production stay; setting remains.
 	maintainAt := now.Add(2 * time.Minute)
 	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatusMaintaining, maintainAt))
 	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
@@ -245,9 +244,6 @@ func studyDayPlanStatusReplanScenario(t *testing.T, h Harness) {
 	value, err := settings.StudyNewWordsPerDay(owner, Language)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyNewWordsPerDay(5), value, "the status change keeps New words a day")
-	positions, err := settings.StudyLanguagePriorities(owner)
-	require.NoError(t, err)
-	assert.Equal(t, 2, positions[Language], "the status change keeps priority")
 
 	// Maintaining -> Acquiring: the status tombstone restores the same row
 	// without duplicating it; Production stays.

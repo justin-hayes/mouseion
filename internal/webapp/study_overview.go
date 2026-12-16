@@ -21,9 +21,9 @@ type studyOverviewStore interface {
 }
 
 // studyOverviewHeroView is the compact-width focus card at the top of the Study
-// overview (StudyMobile): the first language in Study priority order with work
-// left, and the line into that language's Today. The page renders it at every
-// width and study.css shows it only at compact widths.
+// overview (StudyMobile): the first served language with cards left in the
+// overview's automatic order, and the line into that language's Today. The page
+// renders it at every width and study.css shows it only at compact widths.
 type studyOverviewHeroView struct {
 	Language, Label string
 	// Due is the incomplete entries of today's plan; zero means they are done.
@@ -49,15 +49,7 @@ type studyOverviewRow struct {
 	// chosen. A language Study does not serve has none and no control.
 	Status domain.StudyStatus
 	// Group is the part of the order the row is shown in.
-	Group domain.StudyPriorityGroup
-	// Position is the learner's Study priority position; zero is not placed.
-	Position int
-	// Place is the row's place among the served languages of its group (the
-	// Paused ones or the rest) and GroupSize that group's size; CanMoveUp and
-	// CanMoveDown are whether a move applies. All are zero for a language Study
-	// does not serve.
-	Place, GroupSize       int
-	CanMoveUp, CanMoveDown bool
+	Group domain.StudyOverviewGroup
 	// Discarded is how many items the learner discarded in the language.
 	// DiscardsUnavailable is true when that count could not be read: the link
 	// stays and says so instead of claiming none.
@@ -70,10 +62,10 @@ type studyOverviewRow struct {
 }
 
 // studyOverview serves /study: every study language with its incomplete plan
-// entries, in the learner's Study priority order, languages Study does not
-// serve last. It makes missing plans and is otherwise a pure read: it prepares
-// nothing, reconciles nothing, records no batch offer and leaves the Last study
-// language alone (ADR 0131, ADR 0193 §2).
+// entries, in the automatic order, languages Study does not serve last. It
+// makes missing plans and is otherwise a pure read: it prepares nothing,
+// reconciles nothing, records no batch offer and leaves the Last study
+// language alone (ADR 0131, ADR 0193 §2, ADR 0194 §4-§5).
 func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	shell := shellViewFromContext(r.Context())
@@ -100,7 +92,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	rows := make([]studyOverviewRow, 0, len(ordered))
 	for _, entry := range ordered {
 		option := byLanguage[entry.Language]
-		row := studyOverviewRow{Language: option.Language, Label: entry.Name, Available: entry.Served, Group: entry.Group(), Position: entry.Position}
+		row := studyOverviewRow{Language: option.Language, Label: entry.Name, Available: entry.Served, Group: entry.Group()}
 		if row.Available {
 			row.Due, row.DueUnavailable = plan.Due[option.Language], plan.DueErr != nil
 			row.Status = entry.Status
@@ -113,13 +105,11 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, row)
 	}
-	studyOverviewPlaces(rows)
-	query := r.URL.Query()
 	hero := studyOverviewHero(plan)
 	if hero != nil {
 		h.studyOverviewHeroReading(r.Context(), owner, hero)
 	}
-	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows, studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
+	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows))
 }
 
 // ensureOverviewPlans makes today's plan for every served language the
@@ -138,9 +128,9 @@ func (h *Handler) ensureOverviewPlans(r *http.Request, shell *shellView, owner s
 }
 
 // studyOverviewHero picks the focus card's language and figures: the first
-// language with work left in Study priority order. That leaves out Paused
-// languages and languages Study does not serve. Nil means no language has work
-// left.
+// served language with cards left in the overview's order, including a Paused
+// language when no non-Paused one has cards left. Languages Study does not
+// serve are left out. Nil means no language has cards left.
 func studyOverviewHero(plan studyPlan) *studyOverviewHeroView {
 	summary, ok := plan.nextSummary()
 	if !ok {
@@ -228,51 +218,15 @@ func (h *Handler) studyOverviewDiscarded(ctx context.Context, store studyOvervie
 	row.Discarded = len(discards)
 }
 
-// studyPriorityLanguages is every listed language as the ordering rule sees it.
-func studyPriorityLanguages(options []activeStudyLanguageOption, statuses map[string]domain.StudyStatus, positions map[string]int, available func(language string) bool) []domain.StudyPriorityLanguage {
-	languages := make([]domain.StudyPriorityLanguage, 0, len(options))
-	for _, option := range options {
-		languages = append(languages, domain.StudyPriorityLanguage{
-			Language: option.Language,
-			Name:     studyOverviewLabel(option),
-			Served:   available(option.Language),
-			Status:   domain.StudyStatusOf(statuses, option.Language),
-			Position: positions[option.Language],
-		})
-	}
-	return languages
-}
-
-// studyOverviewPlaces records each served row's place in its group and whether
-// it can move, for rows already in the overview's order.
-func studyOverviewPlaces(rows []studyOverviewRow) {
-	sizes := map[domain.StudyPriorityGroup]int{}
-	for i := range rows {
-		if rows[i].Available {
-			sizes[rows[i].Group]++
-		}
-	}
-	seen := map[domain.StudyPriorityGroup]int{}
-	for i := range rows {
-		if !rows[i].Available {
-			continue
-		}
-		group := rows[i].Group
-		seen[group]++
-		rows[i].Place, rows[i].GroupSize = seen[group], sizes[group]
-		rows[i].CanMoveUp, rows[i].CanMoveDown = rows[i].Place > 1, rows[i].Place < rows[i].GroupSize
-	}
-}
-
 // studyOverviewGroups splits ordered rows into the groups the page shows.
 func studyOverviewGroups(rows []studyOverviewRow) (active, paused, unserved []studyOverviewRow) {
 	for _, row := range rows {
 		switch row.Group {
-		case domain.StudyPriorityActive:
+		case domain.StudyOverviewActive:
 			active = append(active, row)
-		case domain.StudyPriorityPaused:
+		case domain.StudyOverviewPaused:
 			paused = append(paused, row)
-		case domain.StudyPriorityUnserved:
+		case domain.StudyOverviewUnserved:
 			unserved = append(unserved, row)
 		default:
 			unserved = append(unserved, row)
@@ -332,6 +286,11 @@ func studyOverviewDiscardedLabel(row studyOverviewRow) string {
 func studyOverviewLabel(option activeStudyLanguageOption) string {
 	option.HasBooks, option.NewArrival = true, false
 	return activeStudyLanguageLabel(option)
+}
+
+// studyOverviewRowID is the anchor of a language's row on the Study overview.
+func studyOverviewRowID(language string) string {
+	return "study-language-" + language
 }
 
 // studyOverviewBadge is the language code as the card's badge spells it, at

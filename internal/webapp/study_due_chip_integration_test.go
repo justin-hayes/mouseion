@@ -65,30 +65,6 @@ func todayRemaining(t *testing.T, page string) int {
 	return count
 }
 
-// assertChipIsTodaysCount is the parity proof: the chip is the count the Today
-// page renders, on Today itself and, once Today has reconciled, elsewhere.
-// Today with a card is the Study session, whose focus layout has no main
-// navigation and so no chip.
-func (s *studyHarness) assertChipIsTodaysCount(why string) int {
-	s.t.Helper()
-	today := getAs(s.t, s.h, "/de/study", s.cookies).Body.String()
-	want := todayRemaining(s.t, today)
-	pages := map[string]string{"Reading": getAs(s.t, s.h, "/reading", s.cookies).Body.String()}
-	if strings.Contains(today, `aria-label="Primary navigation"`) {
-		pages["Today"] = today
-	}
-	for name, page := range pages {
-		count, ok := dueChip(s.t, page)
-		if want == 0 {
-			assert.False(s.t, ok, why+": no chip at zero on "+name)
-			continue
-		}
-		require.True(s.t, ok, why+": chip present on "+name)
-		assert.Equal(s.t, want, count, why+": chip equals Today's count on "+name)
-	}
-	return want
-}
-
 // The due chip counts the incomplete entries of today's plans across
 // languages, in one read: entries of every kind that are neither completed nor
 // removed count, and the overview rows use the same figure.

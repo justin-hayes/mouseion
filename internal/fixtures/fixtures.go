@@ -174,8 +174,6 @@ type Store struct {
 	studySuperseded map[string]bool
 	// studyStatuses is the Study status chosen per owner and language.
 	studyStatuses map[string]map[string]domain.StudyStatus
-	// studyPriorities is the Study priority position per owner and language.
-	studyPriorities map[string]map[string]int
 	// studyNewWordsPerDay is the New words a day setting per owner and language;
 	// a language absent here reads as the default 10.
 	studyNewWordsPerDay map[string]map[string]domain.StudyNewWordsPerDay

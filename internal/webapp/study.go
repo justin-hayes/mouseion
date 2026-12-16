@@ -1296,7 +1296,7 @@ func (h *Handler) loadStudyStatus(r *http.Request, store studyStatusReadStore, o
 // studyStatus is the language's Study status: Acquiring when none was chosen.
 // It is read once per request and passed to the batch rules, which never read
 // it themselves. Every family that needs it passes the read seam, so none of
-// them takes the status and priority family's writes.
+// them takes the status family's writes.
 func (h *Handler) studyStatus(ctx context.Context, store studyStatusReadStore, owner, language string) (domain.StudyStatus, error) {
 	statuses, err := store.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
