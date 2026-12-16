@@ -15,6 +15,9 @@ fi
 daisyui_version=5.8.3
 daisyui_sha256=b1e758e7a719ca213ec51b2ebcc58678dd5b79a845b2853cb8a7426b53680762
 daisyui="$cache/daisyui-$daisyui_version.mjs"
+# The stylesheet and verifier load this unversioned path, so a version bump only
+# changes the two lines above.
+daisyui_plugin="$cache/daisyui.mjs"
 
 download_verified() {
   local repo="$1" tag="$2" asset="$3" path="$4" checksum="$5"
@@ -51,6 +54,8 @@ download_verified() {
 download_verified \
   saadeghi/daisyui "v$daisyui_version" "daisyui.mjs" \
   "$daisyui" "$daisyui_sha256"
+cp "$daisyui" "$daisyui_plugin.tmp.$$"
+mv -f "$daisyui_plugin.tmp.$$" "$daisyui_plugin"
 
 if [[ "${1:-}" == "--print-tailwind-path" ]]; then
   printf '%s\n' "$tailwind"

@@ -17,7 +17,7 @@
 @import "./book.css" layer(components);
 @import "./activity.css" layer(components);
 @import "./devices.css" layer(components);
-@plugin "../../../.tmp/frontend-css/daisyui-5.8.3.mjs" {
+@plugin "../../../.tmp/frontend-css/daisyui.mjs" {
   themes: false;
   include: button, input, alert;
 }

@@ -44,18 +44,14 @@ the two font OFL texts are alongside the font assets in [`fonts/`](fonts/).
 
 ## Frontend build tools
 
-These exact build-time bundles are downloaded by `tools/build-frontend-css.sh`
-into ignored `.tmp/` storage and verified before the plugin is used. Tailwind
+`tools/build-frontend-css.sh` downloads the daisyUI standalone plugin into
+ignored `.tmp/` storage and verifies it before use; the pinned version and
+SHA-256 are in that script (`daisyui_version`, `daisyui_sha256`). Tailwind
 itself comes from mise (`mise.toml` and `mise.lock`). None of these tools are
 served to browsers or needed at runtime.
 
-| Build input | Version | Upstream release asset | SHA-256 |
-| --- | ---: | --- | --- |
-| daisyUI standalone plugin | 5.8.3 | [daisyui.mjs](https://github.com/saadeghi/daisyui/releases/download/v5.8.3/daisyui.mjs) | `b1e758e7a719ca213ec51b2ebcc58678dd5b79a845b2853cb8a7426b53680762` |
-
 The plugin is MIT-licensed; its notice is under
-[`licenses/`](licenses/). Build-tool versions and checksums must agree with the
-script before a bundle is used.
+[`licenses/`](licenses/).
 
 ## Update procedure
 
@@ -66,7 +62,8 @@ script before a bundle is used.
    ambiguous name.
 5. Update the build entry point or owned stylesheet source, then run
    `make frontend-css`.
-6. Update the version, origin, and SHA-256 in this file.
+6. Record the version, origin, and SHA-256 in this file for a served asset, or
+   in `tools/build-frontend-css.sh` for the daisyUI build plugin.
 7. Run `make check-frontend-css`, `go test ./internal/webapp`, and the complete
    repository verification.
 
