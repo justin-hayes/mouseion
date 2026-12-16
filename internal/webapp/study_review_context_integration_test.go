@@ -81,6 +81,16 @@ func (s *studyHarness) reviewContextAtOrdinal(progress domain.StudyProgress, ord
 	return domain.ReviewContext{}
 }
 
+// markedTargetSentence renders a Review context's sentence with its target
+// word marked, as the card does.
+func markedTargetSentence(sentence, target string) string {
+	index := strings.Index(sentence, target)
+	if index < 0 {
+		return sentence
+	}
+	return sentence[:index] + `<mark class="study-card__target">` + target + `</mark>` + sentence[index+len(target):]
+}
+
 // makeReviewDue makes a word due now and answered before the current Study day,
 // as a review due today is. The day's plan, if an earlier page made one before
 // the review was due, is removed so the next page plans the review among the
@@ -131,10 +141,7 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	require.NotNil(t, card.Context)
 	assert.Equal(t, second.ID, card.Context.ID)
 	page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-	marked := second.Sentence
-	if index := strings.Index(marked, second.TargetWord); index >= 0 {
-		marked = marked[:index] + `<mark class="study-card__target">` + second.TargetWord + `</mark>` + marked[index+len(second.TargetWord):]
-	}
+	marked := markedTargetSentence(second.Sentence, second.TargetWord)
 	assert.Contains(t, page, marked, "the card shows the context's sentence with its target marked")
 	assert.Contains(t, page, word.LearnedMeaning, "the card shows the Learned meaning as its Gloss")
 	assert.NotContains(t, page, second.Gloss, "the context's stored Gloss is evidence, not shown")
@@ -193,20 +200,17 @@ func TestStudyMatureReviewShowsTheLearnedMeaningAsTheGlossOnEveryRevealPath(t *t
 	t.Parallel()
 	s := newStudyHarness(t)
 	word := s.matureHaus()
-	context := s.seedReviewContext(word)
-	require.NotEqual(t, word.LearnedMeaning, context.Gloss, "the stored context Gloss differs from the Learned meaning")
+	reviewContext := s.seedReviewContext(word)
+	require.NotEqual(t, word.LearnedMeaning, reviewContext.Gloss, "the stored context Gloss differs from the Learned meaning")
 	s.makeReviewDue(word.ID)
 
 	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
 	require.NotNil(t, card.Context)
-	require.Equal(t, context.ID, card.Context.ID)
+	require.Equal(t, reviewContext.ID, card.Context.ID)
 	learned := card.Progress.LearnedMeaning
 
-	marked := context.Sentence
-	if index := strings.Index(marked, context.TargetWord); index >= 0 {
-		marked = marked[:index] + `<mark class="study-card__target">` + context.TargetWord + `</mark>` + marked[index+len(context.TargetWord):]
-	}
+	marked := markedTargetSentence(reviewContext.Sentence, reviewContext.TargetWord)
 	for _, tc := range []struct {
 		name, path string
 		revealed   bool
@@ -217,7 +221,7 @@ func TestStudyMatureReviewShowsTheLearnedMeaningAsTheGlossOnEveryRevealPath(t *t
 		t.Run(tc.name, func(t *testing.T) {
 			page := getAs(t, s.h, tc.path, s.cookies).Body.String()
 			assert.Contains(t, page, `<dd id="study-gloss" class="study-card__gloss">`+learned+`</dd>`, "the Gloss is the Learned meaning")
-			assert.NotContains(t, page, `>`+context.Gloss+`<`, "the context's stored Gloss is agreement evidence, not shown")
+			assert.NotContains(t, page, `>`+reviewContext.Gloss+`<`, "the context's stored Gloss is agreement evidence, not shown")
 			assert.Contains(t, page, marked, "the sentence and highlighted target are the Review context's")
 			assert.Contains(t, page, "A <mark>translation</mark>.", "the translation and highlighted target are the Review context's")
 			assert.Regexp(t, `id="study-headword"[^>]*>Haus</dd>`, page, "the citation headword is shown as before")
