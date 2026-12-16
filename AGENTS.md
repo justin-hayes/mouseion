@@ -21,6 +21,13 @@ or any target that needs a tool: it installs the tool from the lock. Run a
 tool directly with `bin/mise exec -- <tool>`. Java for EPUBCheck and Docker
 for integration tests.
 
+Python is held below 3.14 by a hold in `renovate.json5`: moving to it is its
+own change, lifted by confirming the `grpcio` pinned in `nlp/pyproject.toml`
+has wheels for it and raising the `python` image tag in `nlp/Dockerfile`,
+`.python-version`, `requires-python`, and the hold bound together
+(`doc/development.md`, Holds). templ's minimum Go version must stay at or
+below the `go` directive in `go.mod`.
+
 ```sh
 make setup            # .venv from nlp/uv.lock (locked, binary-only, CPU torch; uv from mise)
 make tools            # install the standalone tools through bin/mise (ADR 0189)
@@ -46,7 +53,7 @@ Non-obvious setup:
 - Python commands require `PYTHONPATH=nlp/src:gen/python` and the `.venv` from `make setup`.
 - Format first-party JavaScript with `bin/mise exec -- biome format --write`; `make lint` checks lint and format with the Biome binary mise installs.
 - Integration tests use Testcontainers (needs a working Docker daemon) or fall back to `MOUSEION_TEST_DATABASE_URL` (default `postgres://postgres@localhost:5432/mouseion_test`). Every supported integration command uses Go's `-count=1` flag, so repeated runs execute the packages again and never report `(cached)`; ordinary unit-test commands retain Go's normal result caching.
-- Integration tests use one named, reusable Testcontainers PostgreSQL instance. `testutil.Postgres` migrates a template database once per migration set and gives every test its own clone, so tests are isolated and run in parallel, within and across packages; a full `make test-integration` takes about two minutes on a 16-core machine once compiled. An external `MOUSEION_TEST_DATABASE_URL` role therefore needs `CREATEDB`. A test that changes process-wide state stays sequential, opted out with a `//nolint:paralleltest // <reason>` comment (`doc/development.md`, Tests). Remove the reusable container with `docker rm -fv mouseion-test-postgres-19` when it is no longer needed; the name carries the PostgreSQL major version (matching `compose.yaml`), so also remove an old `mouseion-test-postgres` container (this also discards stale template databases; `-v` removes its data volume, which `-f` alone leaves behind).
+- Integration tests use one named, reusable Testcontainers PostgreSQL instance. `testutil.Postgres` migrates a template database once per migration set and gives every test its own clone, so tests are isolated and run in parallel, within and across packages; a full `make test-integration` takes about two minutes on a 16-core machine once compiled. An external `MOUSEION_TEST_DATABASE_URL` role therefore needs `CREATEDB`. A test that changes process-wide state stays sequential, opted out with a `//nolint:paralleltest // <reason>` comment (`doc/development.md`, Tests). Remove the reusable container with `docker rm -fv <container-name>` when it is no longer needed, using the name in `internal/testutil/postgres_integration.go` (it carries the PostgreSQL major version matching `compose.yaml`); also remove an old `mouseion-test-postgres` container (this also discards stale template databases; `-v` removes its data volume, which `-f` alone leaves behind).
 - `make dev` requires a running Postgres (`MOUSEION_DATABASE_URL`) and NLP gRPC (`MOUSEION_NLP_ADDR`, default `localhost:50051`).
 
 `make deadcode` runs the pinned `deadcode` (a `go.mod` tool) with `-generated -test=false` over every `main` package; `gen/` reports are ignored. To keep a function nothing reaches, add `<package path>.<Func or Type.Method> <one-line reason>` to `tools/deadcode-allowlist.txt`; an entry that no longer matches a report also fails, so delete it when the function goes. Otherwise delete the dead code. CI runs it on Go changes.

@@ -184,6 +184,25 @@ def test_spot_checks_fill_the_sample_with_repeated_forms(monkeypatch) -> None:
     assert [row.surface for row in measurement.spot_checks] == ["dillo", "fallo", "dillo"]
 
 
+def test_render_report_states_insufficient_sample_for_a_thin_closed_list() -> None:
+    report = render_report(
+        measure(corpus()),
+        ReportProvenance(
+            source_title="title",
+            source_url="url",
+            source_sha256="hash",
+            stanza_version="stanza",
+            generator_command="command",
+        ),
+    )
+
+    assert "| Precision on the reviewed rows | insufficient sample (" in report
+    assert "2 of 15 reviewed rewrites" in report
+    assert "5 of 7 listed lemmas have no reviewed rewrite" in report
+    assert "`stare`" in report
+    assert "| Precision on the reviewed rows | 100.0% |" not in report
+
+
 def test_render_report_escapes_pipes_in_the_spot_check_context() -> None:
     corpus = SimpleNamespace(
         sentences=[

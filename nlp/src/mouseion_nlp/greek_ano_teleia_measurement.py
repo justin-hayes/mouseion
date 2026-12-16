@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .precision_evidence import assess_precision, precision_policy_lines
 from .producer import GREEK_ANO_TELEIA, Producer, SourceDocument
 
 SOURCE_TITLE = "Βέρθερος: Μυθιστόρημα"
@@ -261,12 +262,9 @@ class ReportProvenance:
 
 def render_report(measurement: Measurement, provenance: ReportProvenance) -> str:
     """Render the committed Markdown evidence report."""
-    precision = (
-        100
-        * (measurement.reviewed_rows - measurement.reviewed_false_positives)
-        / measurement.reviewed_rows
-        if measurement.reviewed_rows
-        else 0.0
+    sample = assess_precision(
+        measurement.reviewed_rows,
+        measurement.reviewed_false_positives,
     )
     split_rate = (
         100 * measurement.split_count / measurement.glued_count if measurement.glued_count else 0.0
@@ -307,7 +305,9 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         f"| Split rate on fused marks | {split_rate:.1f}% |",
         f"| Spot-check rows reviewed | {measurement.reviewed_rows} |",
         f"| False positives in the reviewed rows | {measurement.reviewed_false_positives} |",
-        f"| Precision on the reviewed rows | {precision:.1f}% |",
+        f"| Precision on the reviewed rows | {sample.cell()} |",
+        "",
+        *precision_policy_lines(),
         "",
         "A fused occurrence is an ano teleia with a letter immediately before it",
         "and no letter immediately after it: the Greek convention of attaching it",

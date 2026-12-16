@@ -58,8 +58,8 @@ the application.
 
 `tools/build-frontend-css.sh` (run by `make frontend-css`, which installs the
 locked tools through `make tools` and puts them on PATH) runs the mise-pinned
-Tailwind standalone CLI and downloads the daisyUI plugin **5.8.3** into the
-ignored `.tmp/frontend-css/`, verifies its SHA-256 digest, and compiles
+Tailwind standalone CLI and downloads the daisyUI plugin pinned in that script
+into the ignored `.tmp/frontend-css/`, verifies its SHA-256 digest, and compiles
 `styles/app.css` into `static/app.css`. It needs Bash, `curl` (or `gh`) and
 `sha256sum` or `shasum -a 256` on Linux or macOS, x64 or arm64.
 `make check-frontend-css` first runs `tools/verify-frontend-css-sources.py`,
@@ -91,13 +91,11 @@ Tailwind and daisyUI play a bounded role:
 
 Served dependency versions appear in asset file names; build-tool versions are
 pinned in `mise.toml` and `mise.lock` or, for the daisyUI plugin, in the build
-script and the
-[vendor inventory](../../internal/webapp/static/vendor/README.md). Upgrades are
-explicit repository changes: review upstream changes, update the pinned
-version and digest, review the licence, regenerate Templ and CSS output, and
-run verification. HTMX enhances real server-rendered links and forms; neither
-HTMX nor the CSS dependencies define Mouseion's semantics, terminology or
-component APIs.
+script. Upgrades are explicit repository changes: review upstream changes,
+update the pinned version and digest, review the licence, regenerate Templ and
+CSS output, and run verification. HTMX enhances real server-rendered links and
+forms; neither HTMX nor the CSS dependencies define Mouseion's semantics,
+terminology or component APIs.
 
 The app-wide [Concordance rendering decision](../adr/0083-concordance-server-rendering-and-htmx-4.md)
 keeps rendering on the server: HTMX enhances requests, not rendering. HTTP

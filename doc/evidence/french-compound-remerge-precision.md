@@ -26,7 +26,11 @@ text stay untouched.
 | Re-merge events | 10 |
 | Spot-check rows reviewed | 10 |
 | False merges in the reviewed rows | 0 |
-| Precision on the reviewed rows | 100.0% |
+| Precision on the reviewed rows | insufficient sample (10 of 15 reviewed rewrites) |
+
+A precision percentage is claimed only when at least 15 rewrites are
+reviewed; otherwise the report states insufficient sample and the count
+that fell short.
 
 A re-merge event is a place where two or more analyzer tokens became one
 word because the dictionary holds the joined written form. The sample is

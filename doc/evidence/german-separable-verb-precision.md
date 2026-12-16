@@ -25,6 +25,8 @@ German separable-prefix set.
 | ADVMod particle recoveries | 0 |
 | Particle observations reviewed by the guard | 13 |
 | Spot-check rows flagged debatable | 1 |
+| Spot-check rows reviewed | 0 |
+| Precision on the reviewed rows | insufficient sample (0 of 15 reviewed rewrites) |
 
 `Skipped particle observations` are `compound:prt` dependents whose
 surface was not in the curated prefix set. `ADVMod particle recoveries`
@@ -71,6 +73,9 @@ reattached through the explicit evidence table. Blank flags are not an
 assertion that the row is correct.
 Reviewers can determine the false-positive rate by judging these rows
 and counting any false positives against the reattachment-event count.
+A precision percentage is claimed only when at least 15 rewrites are
+reviewed; otherwise the report states insufficient sample and the count
+that fell short.
 
 | Sentence | Particles | Base -> full lemma | Review flag | Full sentence context |
 | ---: | --- | --- | --- | --- |

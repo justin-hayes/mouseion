@@ -389,6 +389,17 @@ found under *anfangen* whether it appears as *anfangen* or *fängt … an*
 
 ## 9. Evaluation and limitations
 
+**Precision evidence.** Recovery precision reports are reproducible
+measurements over real prose; they commit provenance, counts and reviewed
+sample rows, never the measured book text. A report claims a precision
+percentage only when its reviewed sample has at least **15 reviewed rewrites**
+and every lemma on the rule's closed list has at least one reviewed rewrite.
+When either condition fails, the report states **"insufficient sample"** in
+place of the percentage, with the reviewed count and the uncovered lemmas
+that fell short. The shared gate lives in
+`nlp/src/mouseion_nlp/precision_evidence.py`, so new recovery reports inherit
+the same rule.
+
 **Measured.** The separable-verb rule is evaluated by a script that runs the
 real producer over a committed public-domain sample: a 99-sentence excerpt
 (2,090 tokens) from Goethe's *Die Leiden des jungen Werther*. On that sample, it made 10

@@ -90,6 +90,8 @@ jobs:
         env:
           MOUSEION_TEST_BUDGET_REPETITIONS: '5'
           GOFLAGS: -json
+          # Pull Docker Hub images through Google's mirror, as ci.yml does.
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io
         run: |
           mkdir -p .tmp
           set +e

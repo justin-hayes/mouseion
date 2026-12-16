@@ -27,6 +27,7 @@ from .greek_measurement import (
     analyze_sample,
     bind_verdicts,
     format_rule,
+    precision_assessment,
     precision_rows,
     provenance,
     provenance_rows,
@@ -35,7 +36,8 @@ from .greek_measurement import (
     spot_check_rows,
     write_report,
 )
-from .producer import Producer, SourceDocument
+from .precision_evidence import precision_policy_lines
+from .producer import GREEK_MEDIOPASSIVE_HEADWORDS, Producer, SourceDocument
 
 GENERATOR_COMMAND = (
     "PYTHONPATH=nlp/src:gen/python .venv/bin/python "
@@ -186,11 +188,31 @@ def render_report(
     the ending rule's precision is not claimed, as the book alone offered no
     active-tagged second-person form of a listed active.
     """
-    voice_rows = [row for row in measurement.spot_checks if row.rule == VOICE_PASSIVE]
-    ending_rows = [row for row in measurement.spot_checks if row.rule == MEDIOPASSIVE_ENDING]
-    if probes is not None:
-        ending_rows.extend(probes.spot_checks)
+    voice_rows = (
+        [row for row in measurement.spot_checks if row.rule == VOICE_PASSIVE]
+        if measurement.reviewed_corpus
+        else []
+    )
+    ending_rows = (
+        [row for row in measurement.spot_checks if row.rule == MEDIOPASSIVE_ENDING]
+        if measurement.reviewed_corpus
+        else []
+    )
+    if probes is not None and probes.reviewed_corpus:
+        ending_rows.extend(row for row in probes.spot_checks if row.rule == MEDIOPASSIVE_ENDING)
     ending_reviewed = measurement.reviewed_corpus or (probes is not None and probes.reviewed_corpus)
+    listed_lemmas = tuple(sorted(set(GREEK_MEDIOPASSIVE_HEADWORDS.values())))
+    reviewed_lemmas: list[str] = []
+    if measurement.reviewed_corpus:
+        reviewed_lemmas.extend(row.canonical_lemma for row in measurement.spot_checks)
+    if probes is not None and probes.reviewed_corpus:
+        reviewed_lemmas.extend(row.canonical_lemma for row in probes.spot_checks)
+    overall_sample = precision_assessment(
+        measurement,
+        listed_lemmas=listed_lemmas,
+        reviewed_lemmas=reviewed_lemmas,
+    )
+    report_sufficient = overall_sample.sufficient
     lines = [
         "# Greek Mediopassive Full-Lemma Recovery Precision Evidence",
         "",
@@ -209,12 +231,28 @@ def render_report(
         f"| Tokens | {measurement.token_count} |",
         f"| Recovered mediopassives | {measurement.recovery_count} |",
         f"| … whose Full lemma differs from the analyzer lemma | {measurement.lemma_change_count} |",
-        *precision_rows(measurement),
+        *precision_rows(
+            measurement,
+            listed_lemmas=listed_lemmas,
+            reviewed_lemmas=reviewed_lemmas,
+        ),
         "",
         "| Rule | Reviewed | False positives | Precision |",
         "| --- | ---: | ---: | ---: |",
-        format_rule(VOICE_PASSIVE, voice_rows, measurement.reviewed_corpus),
-        format_rule(MEDIOPASSIVE_ENDING, ending_rows, ending_reviewed),
+        format_rule(
+            VOICE_PASSIVE,
+            voice_rows,
+            measurement.reviewed_corpus,
+            report_sufficient=report_sufficient,
+        ),
+        format_rule(
+            MEDIOPASSIVE_ENDING,
+            ending_rows,
+            ending_reviewed,
+            report_sufficient=report_sufficient,
+        ),
+        "",
+        *precision_policy_lines(listed_lemmas=True),
         "",
         "A recovered token is one whose listed active lemma and mediopassive",
         "surface morphology met the closed list: `Voice=Pass` or a written",

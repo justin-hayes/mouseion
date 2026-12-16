@@ -28,3 +28,13 @@ func TestGermanNormalizationMatchesDictionaryParityFixture(t *testing.T) {
 	}
 	require.NoError(t, scanner.Err())
 }
+
+// TestGermanProfileVersionMatchesProducer fails when Go has not registered the
+// profile name and version the producer stamps on German analyses. Version 1 is
+// not part of the check because the producer introduced the German profile at
+// version 2.
+func TestGermanProfileVersionMatchesProducer(t *testing.T) {
+	assertProfileVersionMatchesProducerFrom(t, "de",
+		"GERMAN_NORMALIZATION_PROFILE", "GERMAN_NORMALIZATION_VERSION",
+		GermanProfileName, GermanProfileVersion, 2)
+}

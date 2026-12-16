@@ -84,6 +84,20 @@ docker run --rm --init --ipc=host --network=host --user "$(id -u):$(id -g)" \
   npx playwright test --shard=1/4
 ```
 
+A shard must not wait out the whole job before saying where it stalled. Each
+shard pulls the Playwright image through `tools/browser-image-pull.sh` with a
+five-minute deadline; a pull that times out or fails names the image step
+instead of consuming the job's 20-minute timeout. The container run is bounded
+at 11 minutes by `tools/browser-smoke-run.sh`: Playwright's `globalTimeout` in
+`playwright.config.ts` stops a stalled CI test run at 10 minutes and reports the
+tests still in progress as interrupted, while the outer limit catches a
+container that stalls before Playwright starts or before its report is written,
+naming the start-up step. The fixture server has its own 30-second readiness
+check whose message names the server as the step that did not become ready; the
+worker and `baseURL` fixture timeouts sit above it so the generic 15-second
+per-test timeout cannot mask that message. Normal shards take about 3 to 8
+minutes.
+
 A missing browser or library makes the job fail, because Playwright stops at
 launch rather than skipping the project. The `Browser smoke` aggregate check
 still requires every shard to pass.
