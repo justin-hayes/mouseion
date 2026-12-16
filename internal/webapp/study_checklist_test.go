@@ -518,6 +518,11 @@ func TestStudyChecklistMostCommonPageLeavesOutAWordBelowTheFloorOrNeverMet(t *te
 	})
 }
 
+func TestStudyChecklistEntryPlainTextWithoutFiguresIsEmpty(t *testing.T) {
+	t.Parallel()
+	assert.Empty(t, studyChecklistEntryPlainText(studyChecklistEntry{}))
+}
+
 func TestStudyChecklistTextHelpers(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "1 word.", checklistWordsText(1, 1))
