@@ -547,6 +547,16 @@ cannot quietly delete the last end-to-end test of a feature.
   material at the start of the next Study day with the same Study progress.
 - **Undo of a reported context** — an Unsuitable-context report's card offers
   Undo; Undo restores the word's reported material, schedule and card.
+- **Discarding and reporting from a Production card** — a Production card's
+  More menu offers Discard and Report: Discard holds the word and removes its
+  Production plan entry with a same-day Undo, while Report validates the card's
+  cue and holds the word, retires a used Review context (leaving recognition
+  entries active), or re-introduces the material; Undo restores it while
+  offered (proved in
+  `internal/webapp/study_production_more_menu_integration_test.go`,
+  `internal/webapp/study_reports_production_integration_test.go`,
+  `e2e/tests/study-production.spec.ts` and
+  `e2e/tests/study-production-nojs.spec.ts`).
 - **Mature reviews rotate contexts** — a Mature review shows a ready Review
   context from text the learner has read, shows the word's Learned meaning as
   its Gloss, grades on the same schedule as an introducing sentence, and the

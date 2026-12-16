@@ -560,6 +560,18 @@ as it stands, with unfinished entries kept as history.
     verbs and adjectives, Modern Greek adjectives, and an Idiom show none.
   - The forms are Wiktionary content, so a card showing them also shows the
     Wiktionary notice under Sources.
+- **More menu.** Once the answer is shown, a word card's secondary actions
+  gather in one **More** disclosure beneath the grades, in this order:
+  **Practise producing** or **Don't practise producing** (word items only,
+  when offered), **Discard** *word* (part of speech) everywhere, then
+  **Report** *word* (part of speech), whose nested disclosure offers **Wrong
+  word** and **Unsuitable context**. Before the answer is shown the menu is
+  not offered. The grade row holds only **Again** and **Got it**, with
+  **Already known** on an introduction. An Idiom's menu offers Discard and
+  Report only, and withholds Report while the language's idiom switch is off.
+  The menu is a native disclosure that works without JavaScript, the shortcuts
+  script opens and closes it with `m`, and every action's effect and Undo
+  offer are unchanged.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
   back after five further answers in the session, before the next entry in plan
   order, or at once when no other card is left. When Study introduces a word, a
@@ -801,8 +813,9 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   with no back panel. Today's card sits in the focus layout and header, counts
   in "N left" and finishing, and an Again returns after five further answers
   or at once when no other card is left; without JavaScript, Show answer
-  reaches the same still-valid sentence. Already known, Discard and the Study
-  reports are not offered on a Production card.
+  reaches the same still-valid sentence. Already known is not offered on a
+  Production card; once its answer is shown its More menu offers Don't practise
+  producing, then Discard, then Report (see below).
 - **Which sentence.** The one used least recently for production, a never-used
   sentence first of all; among equally recent sentences it avoids the sentence
   shown in the word's latest recognition review when another is equally recent.
@@ -831,7 +844,7 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   Greek included, once it meets the conditions above: a word added before it
   is Mature starts once it is Mature.
 - **Don't practise producing.** A word item's **Production card** answer side —
-  beneath its grades — and the recognition card's secondary actions of a word
+  in its More menu — and the recognition card's More menu of a word
   that practises production (through the band or an include) offer **Don't
   practise producing** *word* (part of speech); an Idiom is never offered it.
   Choosing it records *exclude* and works without JavaScript. The word stops
@@ -855,13 +868,28 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   afresh mid-day does not restore a tombstone; the next day's plan picks the
   word up. The recognition card of an excluded word offers Practise producing
   again.
+- **Discard.** Once the answer is shown, the Production card's More menu also
+  offers **Discard** *word* (part of speech) everywhere, after Don't practise
+  producing: the same Discard by vocabulary identity as a recognition card's
+  (ADR 0146), with its Undo on the next card. Discarding holds the word and
+  removes every active entry of its identity from today's daily plan with
+  reason `discarded`; it keeps Study progress and Production progress and log,
+  and a same-day Undo restores the plan entries in place.
+- **Report.** Once the answer is shown, the Production card's More menu also
+  offers **Report** *word* (part of speech), after Discard. The report applies to
+  the sentence the card showed, its Study material or a used Review context:
+  **Wrong word** holds the word and its active daily-plan entries leave as
+  `held`; **Unsuitable context** on a Review context retires that context while
+  leaving the material alone, and on the Study material supersedes the material
+  so the word is re-introduced from another context, its entry leaving as
+  `reintroduced`. Production progress and its log are kept, a retired sentence
+  is never chosen again for production, and the report's Undo works as on
+  Today's cards (see [Study reports](#study-reports)).
 - **Unchanged by a choice.** Choosing to practise (or not) changes no Study
   progress, coverage or evidence page, and never removes Production progress
   or its log: a word that stops practising, including one whose recognition
   review lapses its maturity, resumes with its progress when included again.
-- **Not offered.** Already known, Discard and the Study reports; they belong to
-  the word's recognition card. The Production card's only secondary action is
-  Don't practise producing.
+- **Not offered.** Already known; it belongs to the word's recognition card.
 - **Production progress.** Each word's production has its own FSRS memory,
   created by its first attempt: the first graded Production card for an
   eligible word with no Production progress. Either grade creates that separate
@@ -1025,9 +1053,10 @@ checks that its introducing occurrence still resolves to the word's identity.
 ### Study reports
 
 Decided in [ADR 0135](../adr/0135-study-reports.md). When Study material is
-wrong, the learner reports it from Today. **Report** appears after **Show
-answer**, beside the grades. The reported review is not graded. The learner
-picks one of two kinds and may add a note.
+wrong, the learner reports it from Today's cards. **Report** appears after
+**Show answer**, in the card's More menu (see [Reviews](#reviews)). The
+reported review is not graded. The learner picks one of two kinds and may add a
+note.
 
 - **Wrong word.** The occurrence belongs to another vocabulary identity, for
   example `kam … umhin` studied as `kommen` rather than `umhinkommen`.
@@ -1057,12 +1086,26 @@ picks one of two kinds and may add a note.
   the word's own meaning, for example `immer` inside the Idiom *immer wieder*,
   or a wrong Gloss or translation.
   - The word is not held. The sentence is never used again as the word's Study
-    material or Review context. The reported card leaves today's daily plan
-    (`reintroduced`), keeping "N left" honest. On the introducing material the
-    word is re-introduced from another context on the next Study day; on a
-    Review context the word's Study material is unaffected, nothing is
-    re-introduced, and the next Mature review uses the next Review context.
-  - The learner can undo the report while the card is still shown.
+    material, Review context or Production cue. The reported card leaves
+    today's daily plan (`reintroduced`), keeping "N left" honest. On the
+    introducing material the word is re-introduced from another context on the
+    next Study day; on a Review context the word's Study material is unaffected,
+    nothing is re-introduced, and the next Mature review uses the next Review
+    context.
+  - A Production card's report applies to the sentence the card showed, its
+    Study material or a used Review context, and keeps the word's Production
+    progress and log. On the introducing material it replaces the material and
+    leaves the active Production entry `reintroduced`: for a Production-only
+    word whose recognition review is not due, the reported Study day keeps no
+    Production plan entry and serves no Production card once the replacement
+    material lands, while on the next Study day the daily plan includes the
+    word's Production entry again with the replacement sentence and the
+    recognition due time stays what it was. On a used Review context it retires
+    that context, leaves the material alone, and the sentence is never chosen
+    for production again.
+  - The learner can undo the report while the card is still shown, as on
+    Today's cards; the Undo restores the material or ends the report as undone,
+    while the plan entry stays removed.
   - The rejected context's Gloss and translation are kept as evidence.
 - **Nothing left.** If no valid context remains for the word's introducing
   material, the word is withdrawn as after a correction, with its own reason
@@ -1071,19 +1114,19 @@ picks one of two kinds and may add a note.
   continues to rotate from the next one.
 - **Reported words.** Study lists open Wrong-word reports, each with a link to
   its occurrence and **Dismiss**.
-- Reports are made in Today only.
+- Reports are made on Today's cards (recognition and Production).
 
 ### Discarding
 
 Decided in [ADR 0146](../adr/0146-learners-can-discard-study-items.md). Some
 words are real but not worth learning, such as German *31er* ("the number 31
 bus"). The learner can **Discard** a word or Idiom when Study introduces it or
-on one of its reviews in Today.
+on one of its reviews in Today, and on its Production card.
 
 - **The action names what it discards**, for example "Discard *31er* (noun)
-  everywhere", and sits beside **Report**, not in its place: a wrong identity
-  is a Wrong-word report, not a discard. It takes effect at once, with an undo
-  on the next card.
+  everywhere". It sits in the card's More menu — on a recognition card before
+  **Report**, not in its place: a wrong identity is a Wrong-word report, not a
+  discard; on a Production card after Don't practise producing. It takes effect at once, with an undo on the next card.
 - **It applies to the item everywhere** in the study language's Corpus,
   including Books added later. A word is keyed by its vocabulary identity, so
   another part of speech of the same lemma stays separate. An occurrence
@@ -1099,13 +1142,19 @@ on one of its reviews in Today.
   the same Study day restores the plan entry in its place; an Undo on a later
   Study day leaves the old plan as it stands. Restoring it resumes where it
   was, its due date moved later by the time it was Discarded.
+- **Production progress is kept.** Discarding a word from its Production card
+  keeps its Study progress and its Production progress and log; every active
+  entry of the word's identity in today's daily plan — recognition and
+  Production — leaves with reason `discarded`, and a same-day Undo restores
+  them in place.
 - **Coverage.** Discarded words leave a Book's analyzable-token total, so they
   count neither for nor against its coverage. Occurrence exclusions still stay
   in the total.
 - **Restoring.** The Corpus page lists the language's Discarded items, each
   with **Restore**. A Book's detail page shows Discarded beside Mature, in
   study and not yet introduced, with **Restore**.
-- Discarding is in Today only.
+- Discarding is offered in Today's recognition and Production cards; it is not
+  offered elsewhere.
 
 ## Fluency (retired)
 

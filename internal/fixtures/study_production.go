@@ -104,6 +104,7 @@ func (s *Store) applyStudyProductionGradeLocked(owner string, word *domain.Study
 		ContextKind: kind, ReviewContextID: record.ReviewContextID,
 	})
 	applyStudyProductionPlanAnswer(plan, planItem, record)
+	s.noteStudyActionLocked(owner, word.Language)
 	return nil
 }
 

@@ -1,5 +1,5 @@
 import { expect, signIn, test } from '../support/test';
-import { revealInPlace } from '../support/study';
+import { openMore, revealInPlace } from '../support/study';
 
 test.describe('Production cards', () => {
   test('blank a Mature word, reveal its answer, choose, undo and grade it in Today', async ({ page }) => {
@@ -31,6 +31,12 @@ test.describe('Production cards', () => {
     const blankBox = await sentence.locator('.study-card__blank').boundingBox();
     expect(translationBox!.y).toBeGreaterThan(sentenceBox!.y);
     expect(posBox!.y).toBeGreaterThan(translationBox!.y);
+
+    // Before the answer the More menu is hidden with the answer side, and the
+    // m shortcut does nothing.
+    await expect(page.locator('#study-more')).toBeHidden();
+    await page.keyboard.press('m');
+    await expect(page.locator('#study-more')).not.toHaveAttribute('open', '');
 
     // Show answer fills the blank in place: the word shows where the blank was
     // and the sentence is not repeated.
@@ -64,8 +70,55 @@ test.describe('Production cards', () => {
     expect(answerStyle.borderTopWidth).toBe('0px');
     expect(answerStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
-    // Don't practise producing on the answer side excludes the word and offers
-    // an immediate Undo above the next Production card.
+    // Once the answer is shown the More menu gathers the card's secondary
+    // actions in order, and m opens it and moves focus to its summary.
+    const more = page.locator('#study-more');
+    await expect(more).toBeVisible();
+    const moreSummary = page.locator('#study-more > summary');
+    await expect(moreSummary).toHaveAttribute('aria-keyshortcuts', 'm');
+    await page.keyboard.press('m');
+    await expect(more).toHaveAttribute('open', '');
+    await expect(moreSummary).toBeFocused();
+    await page.keyboard.press('m');
+    await expect(more).not.toHaveAttribute('open', '');
+    await openMore(page);
+    const moreActions = more.locator('.study-more__actions > *');
+    await expect(moreActions).toHaveCount(3);
+    await expect(moreActions.nth(0).locator('#study-dont-practise-producing')).toBeVisible();
+    await expect(moreActions.nth(1).locator('#study-discard')).toBeVisible();
+    await expect(moreActions.nth(2)).toHaveAttribute('id', 'study-report');
+    await expect(moreActions.nth(2).locator('summary')).toBeVisible();
+    const report = more.locator('#study-report');
+    await expect(report.locator('summary')).toHaveText('Report Haus (noun)');
+    await report.locator('summary').click();
+    await expect(report).toHaveAttribute('open', '');
+    await expect(report.locator('form')).toBeVisible();
+    await expect(report.locator('input[name="kind"][value="wrong_word"]')).toBeChecked();
+    await expect(report.locator('input[name="kind"][value="unsuitable_context"]')).toBeVisible();
+    await report.locator('summary').click();
+    await expect(report).not.toHaveAttribute('open', '');
+
+    // Discard from the menu holds the word, removes its Production plan entry
+    // and offers Undo; Undo restores the card.
+    const discard = page.locator('#study-discard');
+    await expect(discard).toContainText('Never study Haus (noun)');
+    await discard.click();
+    await expect(page).toHaveURL(url => url.pathname === '/de/study' && !!url.searchParams.get('discarded'));
+    await expect(page.locator('#study-discarded')).toBeVisible();
+    await expect(page.locator('#study-discarded')).toContainText('Discarded Haus (noun) everywhere.');
+    await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
+    await expect(page.locator('#study-production-sentence')).toContainText('Wald');
+    await page.locator('#study-discarded-undo').click();
+    await expect(page).toHaveURL(url => url.pathname === '/de/study' && !url.searchParams.has('discarded'));
+    await expect(page.locator('#study-discarded')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
+    await expect(page.locator('#study-production-sentence')).toContainText('Haus');
+
+    // Reveal the restored card again; Don't practise producing on the answer
+    // side excludes the word and offers an immediate Undo above the next
+    // Production card.
+    await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click(), page.locator('#study-production-answer'));
+    await openMore(page);
     const dontPractise = page.locator('#study-dont-practise-producing');
     await expect(dontPractise).toBeVisible();
     await expect(dontPractise).toContainText("Don't practise producing Haus (noun)");

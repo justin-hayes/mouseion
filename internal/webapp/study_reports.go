@@ -102,6 +102,16 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	source := strings.TrimSpace(r.FormValue("source"))
+	switch source {
+	case studyReportSourceProduction:
+		h.reportStudyProductionCard(w, r, language, back)
+		return
+	case "", studyReportSourceRecognition:
+	default:
+		renderStatus(w, r, http.StatusBadRequest, StudyReportInvalidPage(user(r), h.csrf(w, r), language))
+		return
+	}
 	kind, kindOK := domain.ParseStudyReportKind(r.FormValue("kind"))
 	reps, repsErr := strconv.ParseInt(r.FormValue("reps"), 10, 64)
 	progressID := strings.TrimSpace(r.FormValue("progress"))
@@ -121,13 +131,13 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	}
 	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
 	material := strings.TrimSpace(r.FormValue("material"))
-	// A repeat of a report that stands is that report, whatever the word has
-	// become since: a double tap is harmless (story 50).
-	if repeated, err := store.GetOpenStudyReportOfMaterial(r.Context(), owner, material, kind); err == nil {
-		h.redirectAfterReport(w, r, back, repeated, owner, language, now)
-		return
-	} else if !errors.Is(err, domain.ErrNotFound) {
+	// A repeat of a report that stands on the same cue is that report, whatever
+	// the word has become since: a double tap is harmless (story 50). Another
+	// cue on the same material is a conflict and changes nothing.
+	if handled, err := h.repeatRecognitionStudyReport(w, r, back, store, owner, language, progressID, material, contextID, kind, now); err != nil {
 		fail(w, err)
+		return
+	} else if handled {
 		return
 	}
 	current, state, err := h.studyCardState(r, store, owner, language, progressID, now)
@@ -166,17 +176,76 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// repeatRecognitionStudyReport answers a recognition report that repeats an
+// open report of the material: the exact same cue returns that report, another
+// cue is a conflict that changes nothing. handled is true when the response is
+// written.
+func (h *Handler) repeatRecognitionStudyReport(w http.ResponseWriter, r *http.Request, back string, store StudyStore, owner, language, progressID, material, contextID string, kind domain.StudyReportKind, now time.Time) (bool, error) {
+	repeated, err := store.GetOpenStudyReportOfMaterial(r.Context(), owner, material, kind)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	matches, err := h.recognitionReportCueMatches(r.Context(), store, owner, language, progressID, material, contextID, repeated)
+	if err != nil {
+		return false, err
+	}
+	if !matches {
+		redirect(w, r, back)
+		return true, nil
+	}
+	h.redirectAfterReport(w, r, back, repeated, owner, language, now)
+	return true, nil
+}
+
+// recognitionReportCueMatches reports whether an open report repeats the
+// recognition card's material and shown sentence cue exactly: its material or
+// Review context occurrence.
+func (h *Handler) recognitionReportCueMatches(ctx context.Context, store StudyStore, owner, language, progressID, material, contextID string, report domain.StudyReport) (bool, error) {
+	if contextID == "" {
+		source, err := store.GetStudyMaterial(ctx, owner, material)
+		if errors.Is(err, domain.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return domain.StudyReportMatchesCue(report, material, source.Source()), nil
+	}
+	contexts, err := store.ListStudyReviewContexts(ctx, owner, language, progressID)
+	if err != nil {
+		return false, err
+	}
+	for _, reviewContext := range contexts {
+		if reviewContext.ID == contextID {
+			return domain.StudyReportMatchesCue(report, material, reviewContext.Source()), nil
+		}
+	}
+	return false, nil
+}
+
 // redirectAfterReport sends the learner on after a report: an Unsuitable-context
 // report stays on its card with Undo, any other goes to the next card or, when
 // the report emptied the plan, to the overview with today's completion message
 // (ADR 0195 §1).
 func (h *Handler) redirectAfterReport(w http.ResponseWriter, r *http.Request, back string, report domain.StudyReport, owner, language string, now time.Time) {
 	if report.Kind == domain.StudyReportUnsuitableContext {
-		back = studyBackWith(back, url.Values{studyReportedParam: {report.ID}}.Encode())
-		redirect(w, r, back)
+		redirect(w, r, studyBackAfterReport(back, report))
 		return
 	}
 	h.redirectToStudyBackOrCompletion(w, r, h.services.Store.Study, owner, language, domain.StudyDay(now), back)
+}
+
+// studyBackAfterReport is where a report returns on its own page: an
+// Unsuitable-context report's page shows the reported card with Undo, any other
+// report's page serves the next card.
+func studyBackAfterReport(back string, report domain.StudyReport) string {
+	if report.Kind == domain.StudyReportUnsuitableContext {
+		return studyBackWith(back, url.Values{studyReportedParam: {report.ID}}.Encode())
+	}
+	return back
 }
 
 // studyCardStateOf is what the Study progress says of the card a report names.
@@ -196,19 +265,27 @@ const (
 // reps and the material the card showed are compared by the store, under the
 // word's lock.
 func (h *Handler) studyCardState(r *http.Request, store studyProgressStore, owner, language, progressID string, now time.Time) (domain.StudyProgress, studyCardStateOf, error) {
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
+	current, err := h.loadStudyProgressByID(r, store, owner, language, progressID)
 	if err != nil {
 		return domain.StudyProgress{}, studyCardUnknown, err
 	}
-	for _, item := range progress {
-		if item.ID == progressID {
-			if domain.StudyCardAnswerable(item, now) {
-				return item, studyCardDue, nil
-			}
-			return item, studyCardNotDue, nil
-		}
+	if current == nil {
+		return domain.StudyProgress{}, studyCardUnknown, nil
 	}
-	return domain.StudyProgress{}, studyCardUnknown, nil
+	if domain.StudyCardAnswerable(*current, now) {
+		return *current, studyCardDue, nil
+	}
+	return *current, studyCardNotDue, nil
+}
+
+// loadStudyProgressByID reads the learner's Study progress in the language and
+// returns the word with the ID, or nil when it is not the learner's.
+func (h *Handler) loadStudyProgressByID(r *http.Request, store studyProgressStore, owner, language, progressID string) (*domain.StudyProgress, error) {
+	progress, err := store.ListStudyProgress(r.Context(), owner, language)
+	if err != nil {
+		return nil, err
+	}
+	return findStudyProgress(progress, progressID), nil
 }
 
 // studyReportedParam names the report whose card the Study page shows once more
@@ -243,7 +320,7 @@ func (h *Handler) loadReportedCard(r *http.Request, owner string, view *studyPag
 	if err != nil {
 		return err
 	}
-	if report.Kind != domain.StudyReportUnsuitableContext || !report.Open() || report.Language != view.Language {
+	if report.Kind != domain.StudyReportUnsuitableContext || !report.Open() || report.Language != view.Language || report.ProgressID == "" {
 		return nil
 	}
 	undoable, err := h.services.Store.Study.StudyReportUndoable(r.Context(), owner, id)

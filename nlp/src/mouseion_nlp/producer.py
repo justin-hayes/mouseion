@@ -216,6 +216,18 @@ ITALIAN_NORMALIZATION_PROFILE = "italian"
 # existing Italian Book is offered an Analysis update without touching another
 # language.
 ITALIAN_NORMALIZATION_VERSION = "14"
+# The shared unicode-casefold version Italian analyses stamped before the
+# dedicated profile existed (internal/canonicalization/italian.go). A lookup by
+# this stamp keeps the language-neutral normalization it actually recorded.
+ITALIAN_LEGACY_NORMALIZATION_VERSION = "1.5.0"
+# German canonicalization version gates (internal/canonicalization/german.go):
+# version 3 selects the first analyzer lemma alternative, version 4 strips edge
+# decoration, and version 6 adds the reviewed pre-1996 equivalences. The
+# producer's active version is later than 6 because analysis-level repairs
+# raise it too, so every numeric version at or above each gate applies that rule.
+GERMAN_PRIMARY_LEMMA_VERSION = 3
+GERMAN_EDGE_CLEANUP_VERSION = 4
+GERMAN_V6_EQUIVALENCES_VERSION = 6
 # Each Native tag scheme is the language-specific tagset the producer emits
 # beside Universal POS. A language with no declared scheme emits no Native tag.
 GERMAN_NATIVE_TAG_SCHEME = "stts"
@@ -1899,10 +1911,6 @@ def load_german_normalization_policy() -> dict[str, dict[str, str]]:
 
 
 GERMAN_NORMALIZATION_POLICY = load_german_normalization_policy()
-GERMAN_POST_1996_EQUIVALENCES = {
-    **GERMAN_NORMALIZATION_POLICY["equivalences"],
-    **GERMAN_NORMALIZATION_POLICY.get("v6_equivalences", {}),
-}
 
 
 def french_spelling_variants() -> dict[str, str]:
@@ -3037,30 +3045,72 @@ def _morphology(feats: str | None) -> dict[str, str]:
     }
 
 
-def _clean_surface(surface: str) -> str:
-    """Remove Unicode punctuation/symbol edges while preserving lexical internals."""
+def _clean_edges(value: str, preserved: Collection[str], categories: Collection[str]) -> str:
+    """Strip Unicode category decoration from both edges, keeping standalone tokens."""
 
     def is_edge_decoration(character: str) -> bool:
-        # Apostrophes are lexical in elided forms such as Italian L' and dell'.
-        return character not in {"'", "’"} and unicodedata.category(character)[0] in {"P", "S"}
+        return character not in preserved and unicodedata.category(character)[0] in categories
 
-    start, end = 0, len(surface)
-    while start < end and is_edge_decoration(surface[start]):
+    start, end = 0, len(value)
+    while start < end and is_edge_decoration(value[start]):
         start += 1
-    while end > start and is_edge_decoration(surface[end - 1]):
+    while end > start and is_edge_decoration(value[end - 1]):
         end -= 1
-    # Preserve standalone punctuation tokens; only lexical surfaces are derived.
-    return surface[start:end] or surface
+    return value[start:end] or value
+
+
+def _clean_surface(surface: str) -> str:
+    """Remove Unicode punctuation/symbol edges while preserving lexical internals."""
+    # Apostrophes are lexical in elided forms such as Italian L' and dell'.
+    return _clean_edges(surface, {"'", "’"}, {"P", "S"})
+
+
+def _clean_german_edges(value: str) -> str:
+    """Strip the German policy's configured edge decoration, as Go does."""
+    edge_cleanup = GERMAN_NORMALIZATION_POLICY["edge_cleanup"]
+    return _clean_edges(
+        value,
+        edge_cleanup["preserve_characters"],
+        edge_cleanup["strip_unicode_categories"],
+    )
+
+
+def _simple_lower(value: str) -> str:
+    """Lowercase code point by code point, matching Go's strings.ToLower.
+
+    Unicode's only lowercase expansion is U+0130, whose simple mapping is i;
+    Python's str.lower would expand it to i plus a combining dot above.
+    """
+    return "".join("i" if character == "\u0130" else character.lower() for character in value)
+
+
+def _canonical_unicode_casefold_lemma(lemma: str) -> str:
+    """Apply the language-neutral profile's whitespace, NFC, and case folding."""
+    joined = " ".join(lemma.split())
+    return unicodedata.normalize("NFC", joined).casefold()
+
+
+def _lemma_alternatives(lemma: str) -> list[str]:
+    """Return the usable pipe-separated lemma alternatives in order."""
+    return [
+        alternative for alternative in (part.strip() for part in lemma.split("|")) if alternative
+    ]
 
 
 def _primary_lemma(lemma: str) -> str:
     """Return the first usable alternative from Stanza's pipe lemma form."""
-    alternatives = [alternative.strip() for alternative in lemma.split("|") if alternative.strip()]
+    alternatives = _lemma_alternatives(lemma)
     if len(set(alternatives)) > 1:
         logger.warning(
             "analyzer returned differing lemma alternatives; using the first",
             extra={"raw_lemma": lemma, "lemma_alternatives": alternatives},
         )
+    return alternatives[0] if alternatives else ""
+
+
+def _first_lemma_alternative(lemma: str) -> str:
+    """Return the first usable pipe-separated alternative without logging."""
+    alternatives = _lemma_alternatives(lemma)
     return alternatives[0] if alternatives else ""
 
 
@@ -5277,17 +5327,25 @@ class Producer:
     @staticmethod
     def _canonical_lemma(language: str, lemma: str, *, version: str | None = None) -> str:
         if Producer._is_german(language):
-            lowered = lemma.lower()
-            return GERMAN_POST_1996_EQUIVALENCES.get(lowered, lowered)
-        if Producer._is_french(language) or Producer._is_italian(language):
+            return Producer._canonical_german_lemma(lemma, version)
+        if _language_family(language) == "grc":
+            return Producer._canonical_ancient_greek_lemma(lemma)
+        if _language_family(language) == "la":
+            return Producer._canonical_latin_lemma(lemma)
+        if Producer._is_italian(language) and version == ITALIAN_LEGACY_NORMALIZATION_VERSION:
+            return _canonical_unicode_casefold_lemma(lemma)
+        return Producer._canonical_folded_lemma(language, lemma, version)
+
+    @staticmethod
+    def _canonical_folded_lemma(language: str, lemma: str, version: str | None) -> str:
+        if (
+            Producer._is_french(language)
+            or Producer._is_italian(language)
+            or Producer._is_greek(language)
+        ):
             # Clean the edges before normalizing as well as after: the analyst
             # may leave decoration separated by whitespace (*« S. »*), and the
             # Go profiles apply the same two-step cleaning.
-            lemma = _clean_surface(lemma)
-        if Producer._is_greek(language):
-            # The Greek profile applies the same lemma-edge cleaning as Go, so
-            # an abbreviation's trailing full stop (κ.) and a glued ano teleia
-            # (δίνει·) stay out of the canonical lemma.
             lemma = _clean_surface(lemma)
         value = " ".join(unicodedata.normalize("NFC", lemma).casefold().split())
         if Producer._is_french(language):
@@ -5300,6 +5358,45 @@ class Producer:
             # folds a formal or variant headword to the dictionary's main one.
             return Producer._canonical_greek_lemma(value, version)
         return value
+
+    @staticmethod
+    def _canonical_german_lemma(lemma: str, version: str | None) -> str:
+        """Apply the German profile, including its historical version gates."""
+        german_version = version if version is not None else GERMAN_NORMALIZATION_VERSION
+        if _version_at_least(german_version, GERMAN_PRIMARY_LEMMA_VERSION):
+            lemma = _first_lemma_alternative(lemma)
+        if _version_at_least(german_version, GERMAN_EDGE_CLEANUP_VERSION):
+            lemma = _clean_german_edges(lemma)
+        value = lemma.strip().lower()
+        equivalences = GERMAN_NORMALIZATION_POLICY["equivalences"]
+        if value in equivalences:
+            return equivalences[value]
+        if _version_at_least(german_version, GERMAN_V6_EQUIVALENCES_VERSION):
+            return GERMAN_NORMALIZATION_POLICY.get("v6_equivalences", {}).get(value, value)
+        return value
+
+    @staticmethod
+    def _canonical_ancient_greek_lemma(lemma: str) -> str:
+        """Apply the Ancient Greek profile: NFC, simple lowercase, fold final sigma."""
+        value = unicodedata.normalize("NFC", lemma)
+        value = _simple_lower(value).replace("ς", "σ")
+        return unicodedata.normalize("NFC", value)
+
+    @staticmethod
+    def _canonical_latin_lemma(lemma: str) -> str:
+        """Apply the Latin profile: drop combining marks, lowercase, fold u/v and i/j."""
+        decomposed = unicodedata.normalize("NFD", lemma)
+        characters = []
+        for character in decomposed:
+            if unicodedata.category(character).startswith("M"):
+                continue
+            lowered = _simple_lower(character)
+            if lowered == "v":
+                lowered = "u"
+            elif lowered == "j":
+                lowered = "i"
+            characters.append(lowered)
+        return unicodedata.normalize("NFC", "".join(characters))
 
     @staticmethod
     def _greek_folded_surface(value: str) -> str:
@@ -5381,9 +5478,10 @@ class Producer:
 def canonical_lemma(language: str, lemma: str, *, version: str | None = None) -> str:
     """Return a language's canonical lemma for an analyzer lemma.
 
-    ``version`` selects the French or Italian normalization version whose
-    closed tables apply; omit it for the active version. This is the public form
-    of ``Producer._canonical_lemma`` for readers that re-derive an analyzer
-    lemma from an already normalized artifact.
+    ``version`` selects the normalization profile version whose rules apply
+    (including the historical French, Italian, German, and Greek versions);
+    omit it for the active version. This is the public form of
+    ``Producer._canonical_lemma`` for readers that re-derive an analyzer lemma
+    from an already normalized artifact.
     """
     return Producer._canonical_lemma(language, lemma, version=version)

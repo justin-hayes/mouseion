@@ -1,6 +1,6 @@
 # ADR 0178: Primer words prepare the learner for upcoming reading
 
-Status: **Superseded by [ADR 0196](0196-coming-up-is-retired.md); was implemented by [#3646](https://github.com/justin-hayes/mouseion/issues/3646) and its tickets; §2–§8 were amended by [ADR 0190](0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md); §3's resolved-Lookup exclusion was superseded by [ADR 0194](0194-lookups-are-evidence-only.md) §3** · Date: 2026-12-09 · Author: Justin + OpenCode
+Status: **Superseded by [ADR 0196](0196-coming-up-is-retired.md); was implemented by [#3646](https://github.com/justin-hayes/mouseion/issues/3646) and its tickets; §2–§8 were amended by [ADR 0190](0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md); §3's resolved-Lookup exclusion was superseded by [ADR 0194](0194-lookups-are-evidence-only.md) §3; §5 was amended [2026-12-16](#amendment-2026-12-16-report-on-a-primer-card-and-discard-only-on-its-back)** · Date: 2026-12-09 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Decided in a grilling session on
 pre-learning the words of the next stretch of reading. The stored shape is
@@ -124,6 +124,9 @@ beside it.
      undo. Already known is not: it would claim knowledge without a context,
      and the learner can still answer it when the word is introduced. Study
      reports are not offered, because there is no context to report on.
+     Superseded by the
+     [2026-12-16 amendment](#amendment-2026-12-16-report-on-a-primer-card-and-discard-only-on-its-back):
+     Discard and Report are offered in the More menu on the back.
    - **Across Study days:** Got it at a word's first showing in a batch retires
      it from priming, so a word the learner already knows does not return. A
      word first answered Again is offered again on a later Study day. Priming a
@@ -265,3 +268,30 @@ beside it.
 - [ADR 0160: Study frequency floor](0160-study-frequency-floor.md)
 - [ADR 0169: Study preparation moves past a lemma mismatch](0169-study-preparation-moves-past-a-lemma-mismatch.md)
 - [Study](../features/study.md)
+
+## Amendment (2026-12-16): Report on a Primer card, and Discard only on its back
+
+§5 is amended for [spec
+#4119](https://github.com/justin-hayes/mouseion/issues/4119).
+
+A Primer card's secondary actions move into the **More menu**, the one
+disclosure every word card uses, shown only once the card's answer is shown:
+on a Primer card, its revealed back. It offers **Discard** *word* (part of
+speech) everywhere, then **Report**. Discard is offered once, in the menu, and
+no longer on the front. Already known stays off the card.
+
+§5's "Study reports are not offered, because there is no context to report on"
+is withdrawn. The card's Gloss is the Gloss of the Study material the word will
+be introduced with, so a wrong Gloss is worth reporting before that happens.
+A report applies to the Primer material's occurrence:
+
+- **Wrong word** opens a Wrong-word Study report on that occurrence. The word
+  is held, which already ends its priming, and it is repaired as for any
+  report ([ADR 0135](0135-study-reports.md) §2).
+- **Unsuitable context** retires the Primer material's sentence for the word,
+  as on an introducing sentence ([ADR 0135](0135-study-reports.md) §3), so
+  the word is prepared again before it is shown or introduced.
+
+Either way the card leaves the Primer session. The card still shows no
+sentence (§5, §6). What Discard and each report kind do is unchanged, and
+nothing stored changes.

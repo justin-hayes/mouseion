@@ -330,6 +330,7 @@ type studyProductionPlanReads struct {
 	material   map[string]domain.StudyMaterial
 	positions  map[string]domain.StudyMaterialPosition
 	contexts   map[string][]domain.ReviewContext
+	retired    map[string][]domain.StudyOccurrenceRef
 	readText   []domain.StudyBookReadText
 	table      domain.StudyFrequencyTable
 	forms      map[domain.StudyItem][]string
@@ -379,6 +380,10 @@ func (s *PostgresStore) readStudyProductionPlanInputs(ctx context.Context, owner
 	if err != nil {
 		return studyProductionPlanReads{}, err
 	}
+	retiredByIdentity, err := s.retiredStudyOccurrencesByIdentity(ctx, owner, language)
+	if err != nil {
+		return studyProductionPlanReads{}, err
+	}
 	readText, err := s.StudyReadText(ctx, owner, language)
 	if err != nil {
 		return studyProductionPlanReads{}, err
@@ -400,9 +405,14 @@ func (s *PostgresStore) readStudyProductionPlanInputs(ctx context.Context, owner
 	for _, reviewContext := range contexts {
 		contextsByProgress[reviewContext.ProgressID] = append(contextsByProgress[reviewContext.ProgressID], reviewContext)
 	}
+	retiredByProgress := make(map[string][]domain.StudyOccurrenceRef, len(progress))
+	for _, word := range progress {
+		retiredByProgress[word.ID] = retiredByIdentity[word.StudyItem]
+	}
 	return studyProductionPlanReads{
 		production: productionByProgress, choices: choices, material: materialByID,
-		positions: positions, contexts: contextsByProgress, readText: readText, table: table, forms: forms,
+		positions: positions, contexts: contextsByProgress, retired: retiredByProgress,
+		readText: readText, table: table, forms: forms,
 	}, nil
 }
 
@@ -424,7 +434,7 @@ func studyProductionSentenceUsable(reads studyProductionPlanReads, word domain.S
 	if !ok {
 		return false
 	}
-	sentences := domain.StudyProductionSentences(material, reads.positions[word.MaterialID], reads.contexts[word.ID], reads.readText)
+	sentences := domain.StudyProductionSentences(material, reads.positions[word.MaterialID], reads.contexts[word.ID], reads.readText, reads.retired[word.ID])
 	return slices.ContainsFunc(sentences, domain.StudyProductionSentenceBlankable)
 }
 
@@ -853,6 +863,25 @@ func respreadStudyDayPlanItems(items []domain.StudyDayPlanItem) ([]domain.StudyD
 // §4, §7). The word's progress row is locked before the plan row, the order
 // every plan mutation follows; a day with no plan has nothing to remove.
 func removeStudyDayPlanItemsForIdentityTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
+	return removeStudyDayPlanItemsForIdentityMatchingTx(ctx, q, owner, language, identity, reason, actionAt,
+		func(domain.StudyDayPlanItem) bool { return true })
+}
+
+// removeStudyDayPlanProductionItemsForIdentityTx removes only the word's active
+// Production entries (production-review, first-production) from the plan for
+// the Study day containing actionAt, leaving recognition and new-word entries
+// active. It is what an Unsuitable-context report of a Production card's Review
+// context does (ADR 0157 §12): nothing is re-introduced, and the recognition
+// review still to be served stays in Today.
+func removeStudyDayPlanProductionItemsForIdentityTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
+	return removeStudyDayPlanItemsForIdentityMatchingTx(ctx, q, owner, language, identity, reason, actionAt, studyDayPlanItemIsProduction)
+}
+
+// removeStudyDayPlanItemsForIdentityMatchingTx marks the word's active entries
+// matching remove in the plan for the Study day containing actionAt as removed
+// for reason, then re-spreads the active unshown entries, in the caller's
+// transaction (ADR 0193 §4, §7).
+func removeStudyDayPlanItemsForIdentityMatchingTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time, remove func(domain.StudyDayPlanItem) bool) error {
 	language = canonicalization.NormalizeLanguage(language)
 	day, err := studyDayDate(domain.StudyDay(actionAt))
 	if err != nil {
@@ -873,7 +902,7 @@ func removeStudyDayPlanItemsForIdentityTx(ctx context.Context, q *sqlcgen.Querie
 	changed := false
 	for i := range plan.Items {
 		item := &plan.Items[i]
-		if !item.Active() || !planItemHasIdentity(*item, identity) {
+		if !item.Active() || !planItemHasIdentity(*item, identity) || !remove(*item) {
 			continue
 		}
 		item.RemovedAt, item.RemovedReason = actionAt.UTC(), reason

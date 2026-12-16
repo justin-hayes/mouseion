@@ -199,7 +199,9 @@ func TestStudySessionIsAFocusLayoutWithThreeGrades(t *testing.T) {
 		assert.Contains(t, page, label)
 	}
 	assert.Contains(t, page, `<span>Never study <strong lang="de">Krieg</strong> (noun)<span class="sr-only"> everywhere</span>`)
-	assert.Contains(t, page, "Something wrong with this card?")
+	assert.Contains(t, page, `<details class="study-more" id="study-more" data-study-more>`)
+	assert.Contains(t, page, `<summary class="study-more__summary" data-study-key="m">More <kbd class="study-key">M</kbd></summary>`)
+	assert.Contains(t, page, `<summary class="study-quiet">Report Krieg (noun)</summary>`)
 	assert.Contains(t, page, "The highlighted word isn&#39;t Krieg")
 	assert.Contains(t, page, `data-study-report-cancel hidden`, "Cancel needs the script, so it starts hidden")
 	assert.Contains(t, page, `<dd class="study-card__pos">Noun</dd>`)

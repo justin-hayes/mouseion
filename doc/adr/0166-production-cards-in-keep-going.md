@@ -1,6 +1,6 @@
 # ADR 0166: Production cards in Keep going
 
-Status: **Accepted; implemented (#3505 and its tickets); §3 amended 2026-12-09; §1 and §4 amended by [ADR 0192](0192-production-cards-activate-intermediate-vocabulary.md); §2 amended by [ADR 0193](0193-one-daily-session-works-from-a-daily-plan.md)** · Date: 2026-12-08 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#3505 and its tickets); §3 amended 2026-12-09 and 2026-12-16; §1 and §4 amended by [ADR 0192](0192-production-cards-activate-intermediate-vocabulary.md); §2 amended by [ADR 0193](0193-one-daily-session-works-from-a-daily-plan.md)** · Date: 2026-12-08 · Author: Justin + OpenCode
 
 Extends [ADR 0164](0164-keep-going-after-done.md). Leaves
 [ADR 0136](0136-study-replaces-known-vocabulary-and-prepared-deck.md)'s Mature
@@ -43,7 +43,8 @@ without touching Today.
    The **Before the answer** and **After the answer** presentation below is
    superseded by the
    [2026-12-09 amendment](#amendment-2026-12-09-one-face-and-the-english-target-alignment);
-   the rest of this decision stands.
+   the rest of this decision stands. **Not offered** is superseded by the
+   [2026-12-16 amendment](#amendment-2026-12-16-the-more-menu).
    - **Before the answer:** a sentence Study has shown for the word, its Study
      material or a used Review context, with every part of the word blanked (a
      separable verb or multiword token included). Above it is the sentence's
@@ -208,3 +209,37 @@ blanks the answer fills and moves focus to the revealed answer; without the
 script the server renders the same revealed card, and Show answer's address
 names the answer region so the browser's focus navigation starts there. The
 grades stay outside the face, as before.
+
+## Amendment (2026-12-16): the More menu
+
+§3 is amended for [spec
+#4119](https://github.com/justin-hayes/mouseion/issues/4119).
+
+§3's **Not offered** is replaced by the **More menu**, the one disclosure every
+word card uses for its secondary actions. Once its answer is shown, a
+Production card offers, in this order:
+
+1. the production choice ([ADR 0192](0192-production-cards-activate-intermediate-vocabulary.md));
+2. **Discard** *word* (part of speech) everywhere;
+3. **Report**, as **Wrong word** or **Unsuitable context**.
+
+Before the answer is shown the menu is not offered. Already known is still not
+offered, and Idioms still get no Production card.
+
+- **Discard** is the existing Discard by vocabulary identity
+  ([ADR 0146](0146-learners-can-discard-study-items.md)), with the same undo.
+  The word's daily-plan entries leave with reason `discarded`.
+- **Report** applies to the sentence the card showed: the word's Study material
+  or a used Review context. A **Wrong-word** report holds the word. An
+  **Unsuitable-context** report on a Review context retires that context, as
+  on a Mature review; on the Study material it re-introduces the word, as on
+  an introduction.
+- **The Production entry** leaves the daily plan with its existing reason
+  (`held` or `reintroduced`), and the word keeps its Production progress
+  (§5), as §4 already decides for a held or Discarded word.
+
+What Discard and each report kind do is unchanged
+([ADR 0135](0135-study-reports.md)), and nothing stored changes. The
+Consequences line "Without the Wrong-word report, a bad cloze is reported on
+the word's next recognition card" no longer holds: a bad cloze is reported on
+the Production card itself.

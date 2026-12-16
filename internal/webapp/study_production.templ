@@ -1,6 +1,10 @@
 package webapp
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
 
 // StudyProductionCard is Today's Production card (ADR 0166): one card face
 // whose sentence leads, with the word blanked, its translation below it as the
@@ -8,9 +12,9 @@ import "fmt"
 // below the translation. Show answer fills each blank in place with the word
 // marked, replaces the part-of-speech hint with the citation headword, part of
 // speech and forms row, and shows the Gloss beneath them in the same face, with
-// no back panel. Don't practise producing is its one secondary action; Already
-// known, Discard and the reports belong to the word's recognition card and are
-// not offered here.
+// no back panel. Once the answer is shown its More menu gathers its secondary
+// actions: Don't practise producing, then Discard (ADR 0166 §3, ADR 0146).
+// Already known is not offered here.
 templ StudyProductionCard(csrf string, view studyPageView) {
 	<section class="study-card study-card--production" aria-labelledby="study-production-heading">
 		<div class="study-card__face">
@@ -47,11 +51,7 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 				@studyProductionGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
 				@studyProductionGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
 			</div>
-			if view.Production.ProductionChoice != nil {
-				<div class="study-session__more">
-					@studyProductionChoiceForm(csrf, view, *view.Production.ProductionChoice)
-				</div>
-			}
+			@studyMoreMenu(csrf, view, view.Production.moreMenu())
 		</div>
 		if !view.Production.ShowAnswer {
 			@studyRevealForm(view, "study-production-answer") {
@@ -73,6 +73,47 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 // answer swaps them inside the same sentence line.
 templ studyProductionTarget(text string, showAnswer bool) {
 	<span class="study-card__blank" data-study-replaced hidden?={ showAnswer }><span class="sr-only">Blank</span></span><mark class="study-card__target" data-study-answer hidden?={ !showAnswer }>{ text }</mark>
+}
+
+// studyProductionReportForm is the Report action of a revealed Production
+// card's More menu: a quiet nested disclosure naming the word and part of
+// speech. Its report applies to the sentence the card showed, and its signed
+// cue token binds the shown sentence and state.
+templ studyProductionReportForm(csrf string, view studyPageView, summary string) {
+	<details class="study-report" id="study-report">
+		<summary class="study-quiet">{ summary }</summary>
+		<form class="study-report__form" method="post" action="/study/reports">
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<input type="hidden" name="language" value={ view.Language }/>
+			<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
+			<input type="hidden" name="reps" value={ fmt.Sprint(view.Production.StudyReps) }/>
+			<input type="hidden" name="material" value={ view.Production.MaterialID }/>
+			<input type="hidden" name="context_kind" value={ view.Production.ContextKind }/>
+			if view.Production.ContextID != "" {
+				<input type="hidden" name="context_id" value={ view.Production.ContextID }/>
+			}
+			if view.Production.PlanKind != "" {
+				<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
+			}
+			<input type="hidden" name="production_reps" value={ fmt.Sprint(view.Production.Reps) }/>
+			<input type="hidden" name="source" value="production"/>
+			<input type="hidden" name="cue_token" value={ view.Production.ReportToken }/>
+			<fieldset class="study-report__kinds">
+				<legend>What's wrong?</legend>
+				@studyReportKind("wrong_word", true, studyReportWordLabel(view.Production.Headword), "Wrong word: the highlighted word is a different word here, so the Gloss does not fit. The word is held and gets no reviews until you repair the occurrence.")
+				if view.Production.ContextID != "" {
+					@studyReportKind("unsuitable_context", false, "The sentence isn't good for learning this word", "Unsuitable context: the word is right, but this sentence does not teach its own meaning, for example inside an Idiom. The sentence is never used for this word again, and its next Mature review uses another one.")
+				} else {
+					@studyReportKind("unsuitable_context", false, "The sentence isn't good for learning this word", "Unsuitable context: the word is right, but this sentence does not teach its own meaning, for example inside an Idiom. The sentence is never used for this word again, and the word comes back on the next Study day from another one.")
+				}
+			</fieldset>
+			<label class="study-report__note">Note (optional)<textarea name="note" maxlength={ fmt.Sprint(domain.StudyReportNoteMax) } rows="2"></textarea></label>
+			<div class="study-report__actions">
+				<button class="study-report__cancel" type="button" data-study-report-cancel hidden>Cancel</button>
+				<button class="study-report__send" type="submit">Send report</button>
+			</div>
+		</form>
+	</details>
 }
 
 // studyProductionGradeForm answers a Production card. It names the word, the

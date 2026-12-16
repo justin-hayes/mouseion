@@ -140,6 +140,7 @@ func retiredStudyFormCases(language, destination string) []struct {
 		{"Coming-up card grade", "/study/checklist/coming-up/cards/grades", form(nil), destination},
 		{"Coming-up card reveal", "/study/checklist/coming-up/cards/reveals", form(nil), destination},
 		{"Coming-up card discard", "/study/checklist/coming-up/cards/discards", form(nil), destination},
+		{"Coming-up card report", "/study/checklist/coming-up/cards/reports", form(nil), destination},
 		{"old Priming start ignores an invalid span", "/study/priming/start", form(url.Values{"span": {"5000"}}), destination},
 		{"old Primer grade", "/study/primer/grades", form(nil), destination},
 		{"old Primer Already-known grade", "/study/primer/grades", form(url.Values{"grade": {"already-known"}}), destination},

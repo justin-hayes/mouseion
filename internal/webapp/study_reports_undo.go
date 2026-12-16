@@ -43,6 +43,10 @@ func (h *Handler) nextAfterStudyReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if report.Kind != domain.StudyReportUnsuitableContext {
+		redirect(w, r, back)
+		return
+	}
 	now := h.now()
 	if err := h.services.Store.Study.EndStudyReport(r.Context(), user(r).ID, report.ID, domain.StudyReportEndRetired, now); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		fail(w, err)

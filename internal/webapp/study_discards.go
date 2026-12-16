@@ -33,6 +33,33 @@ func studyDiscardName(language string, item domain.StudyItem) (headword, partOfS
 	return lemmadisplay.Format(language, item.CanonicalLemma, item.UPOS), concordancePartOfSpeechName(item.UPOS)
 }
 
+// The source of a Discard form: a recognition card or a Production card, so the
+// shared discard route validates the card the form came from.
+const (
+	studyDiscardSourceRecognition = "recognition"
+	studyDiscardSourceProduction  = "production"
+)
+
+// studyDiscardFormFields are the shared fields of a card Discard form: the
+// word's Study progress ID, its material ID and the Study rep count shown.
+type studyDiscardFormFields struct {
+	ProgressID, MaterialID string
+	Reps                   int64
+}
+
+// parseStudyDiscardFormFields reads the shared fields a card's Discard form
+// posts. ok is false for a malformed rep count or a missing progress ID; each
+// branch applies its own rep floor and material requirement.
+func parseStudyDiscardFormFields(r *http.Request) (studyDiscardFormFields, bool) {
+	reps, err := strconv.ParseInt(r.FormValue("reps"), 10, 64)
+	fields := studyDiscardFormFields{
+		ProgressID: strings.TrimSpace(r.FormValue("progress")),
+		MaterialID: strings.TrimSpace(r.FormValue("material")),
+		Reps:       reps,
+	}
+	return fields, err == nil && fields.ProgressID != ""
+}
+
 // discardStudyCard records the learner's discard of the word whose card, an
 // introduction or a review, they were shown (ADR 0146). The discard is an
 // answer, never a grade: no review-log row or schedule change is written. A new
@@ -48,14 +75,23 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	reps, repsErr := strconv.ParseInt(r.FormValue("reps"), 10, 64)
-	progressID := strings.TrimSpace(r.FormValue("progress"))
-	if repsErr != nil || reps < 0 || progressID == "" {
+	source := strings.TrimSpace(r.FormValue("source"))
+	switch source {
+	case studyDiscardSourceProduction:
+		h.discardStudyProductionCard(w, r, language, back)
+		return
+	case "", studyDiscardSourceRecognition:
+	default:
+		http.Error(w, "invalid discard", http.StatusBadRequest)
+		return
+	}
+	fields, fieldsOK := parseStudyDiscardFormFields(r)
+	if !fieldsOK || fields.Reps < 0 {
 		http.Error(w, "invalid discard", http.StatusBadRequest)
 		return
 	}
 	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
-	current, state, err := h.studyCardState(r, store, owner, language, progressID, now)
+	current, state, err := h.studyCardState(r, store, owner, language, fields.ProgressID, now)
 	if err != nil {
 		fail(w, err)
 		return
@@ -76,7 +112,7 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		}
 		// A request for a card that never offered Discard (a held item's) is
 		// not a discard.
-		offered, err := h.studyDiscardOffered(r, owner, language, progressID)
+		offered, err := h.studyDiscardOffered(r, owner, language, fields.ProgressID)
 		if err != nil {
 			fail(w, err)
 			return
@@ -87,7 +123,7 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	discard, err := store.DiscardStudyItem(r.Context(), owner, domain.StudyDiscardRecord{
-		ProgressID: progressID, MaterialID: strings.TrimSpace(r.FormValue("material")), ExpectedReps: reps, DiscardedAt: now,
+		ProgressID: fields.ProgressID, MaterialID: fields.MaterialID, ExpectedReps: fields.Reps, DiscardedAt: now,
 	})
 	switch {
 	case err == nil:
@@ -101,16 +137,75 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// discardStudyProductionCard records the learner's Discard of the word whose
+// Production card they were shown (ADR 0146, ADR 0166 §3). It is the same
+// discard by vocabulary identity as a recognition card's, validated against the
+// Production card's Study progress, material, Production eligibility and active
+// Production plan entry instead of a due recognition card. A stale, unknown or
+// no-longer-offered form returns to Today without writing.
+func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Request, language, back string) {
+	fields, fieldsOK := parseStudyDiscardFormFields(r)
+	planKind := domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind")))
+	// A Production word is Mature with Study reps, and the store treats an
+	// empty material as a wildcard; both must be present on its discard.
+	if !fieldsOK || fields.Reps <= 0 || fields.MaterialID == "" {
+		http.Error(w, "invalid discard", http.StatusBadRequest)
+		return
+	}
+	if planKind != domain.StudyDayPlanProductionReview && planKind != domain.StudyDayPlanFirstProduction {
+		redirect(w, r, back)
+		return
+	}
+	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
+	current, err := h.loadStudyProgressByID(r, store, owner, language, fields.ProgressID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if current == nil || current.Memory.Reps != fields.Reps || current.MaterialID != fields.MaterialID || studyDiscardLabel(language, *current) == "" {
+		redirect(w, r, back)
+		return
+	}
+	eligible, err := h.studyProductionEligibility(r.Context(), store, owner, language, current.StudyItem)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !domain.StudyProductionEligible(*current, eligible) {
+		redirect(w, r, back)
+		return
+	}
+	plan, err := store.GetStudyDayPlan(r.Context(), owner, language, domain.StudyDay(now))
+	if errors.Is(err, domain.ErrNotFound) {
+		redirect(w, r, back)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if _, found := activeStudyDayPlanProduction(plan, *current, planKind); !found {
+		redirect(w, r, back)
+		return
+	}
+	discard, err := store.DiscardStudyItem(r.Context(), owner, domain.StudyDiscardRecord{
+		ProgressID: fields.ProgressID, MaterialID: fields.MaterialID, ExpectedReps: fields.Reps, DiscardedAt: now,
+	})
+	switch {
+	case err == nil:
+		redirectAfterDiscard(w, r, back, discard)
+	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
+		redirect(w, r, back)
+	default:
+		fail(w, err)
+	}
+}
+
 // studyDiscardOffered reports whether the word's card offers Discard.
 func (h *Handler) studyDiscardOffered(r *http.Request, owner, language, progressID string) (bool, error) {
-	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, language)
+	current, err := h.loadStudyProgressByID(r, h.services.Store.Study, owner, language, progressID)
 	if err != nil {
 		return false, err
 	}
-	for _, item := range progress {
-		if item.ID == progressID {
-			return studyDiscardLabel(language, item) != "", nil
-		}
-	}
-	return false, nil
+	return current != nil && studyDiscardLabel(language, *current) != "", nil
 }

@@ -1,0 +1,474 @@
+package webapp
+
+import (
+	"html"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// productionReportFormFromPage reads the rendered Production report form's
+// hidden fields, as the browser would submit them, with Wrong word selected.
+func productionReportFormFromPage(t *testing.T, page string) url.Values {
+	t.Helper()
+	forms := regexp.MustCompile(`(?s)<form[^>]*action="/study/reports"[^>]*>(.*?)</form>`).FindAllStringSubmatch(page, -1)
+	require.NotEmpty(t, forms, "the Production card renders its report form")
+	inputs := regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)"\s*/?>`)
+	form := url.Values{}
+	for _, input := range inputs.FindAllStringSubmatch(forms[0][1], -1) {
+		form.Set(input[1], html.UnescapeString(input[2]))
+	}
+	form.Set("kind", "wrong_word")
+	form.Set("note", "")
+	return form
+}
+
+// fixtureProductionReportPage serves Today, returning the rendered report form
+// and the Production card's Study progress and plan entry.
+func fixtureProductionReportPage(t *testing.T, h http.Handler, cookies []*http.Cookie, store *fixtures.Store, now func() time.Time) (domain.StudyProgress, domain.StudyDayPlan, domain.StudyDayPlanItem, url.Values) {
+	t.Helper()
+	page := getAs(t, h, "/de/study", cookies).Body.String()
+	require.Contains(t, page, `id="study-production-heading"`)
+	form := productionReportFormFromPage(t, page)
+	card, entry := fixtureProductionDiscardCard(t, h, cookies, store, now)
+	plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now()))
+	require.NoError(t, err)
+	return card, plan, entry, form
+}
+
+// productionTestProductionProgress builds a Production memory after one grade
+// at now, for a fixture Production grade.
+func productionTestProductionProgress(now time.Time, reps int64) domain.StudyMemory {
+	return domain.StudyMemory{
+		State: domain.StudyStateReview, Due: domain.NextStudyDayStart(now), Stability: 5,
+		Difficulty: 5, ScheduledDays: 30, Reps: reps, LastReview: now,
+	}
+}
+
+// TestStudyProductionReportCreatesReportsFromTheProductionCard covers both
+// report kinds from a Production card showing the word's Study material, with
+// the form the card rendered.
+func TestStudyProductionReportCreatesReportsFromTheProductionCard(t *testing.T) {
+	t.Parallel()
+
+	t.Run("Wrong word holds the word and removes its Production entry as held", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			fixtureProductionWordSetup(t, services)
+		})
+		card, plan, entry, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		assert.Equal(t, "production", form.Get("source"))
+		assert.Equal(t, card.ID, form.Get("progress"))
+		assert.Equal(t, strconv.FormatInt(card.Memory.Reps, 10), form.Get("reps"))
+		assert.NotEmpty(t, form.Get("cue_token"))
+
+		response := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/study?finished=today&language=de", response.Header().Get("Location"))
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+		require.NoError(t, err)
+		require.Len(t, reports, 1)
+		assert.Equal(t, card.ID, reports[0].ProgressID)
+		assert.Equal(t, card.MaterialID, reports[0].MaterialID)
+		assert.Equal(t, "Hier steht das Haus.", reports[0].Sentence)
+		held, err := store.GetStudyProgress(t.Context(), fixtures.OwnerID, card.ID)
+		require.NoError(t, err)
+		assert.True(t, held.Held, "the word is held")
+		assert.Equal(t, card.Memory.Reps, held.Memory.Reps, "the report grades nothing")
+		stored, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+		require.NoError(t, err)
+		removed := planEntryByIDFixture(t, stored, entry.ID)
+		assert.Equal(t, domain.StudyDayPlanRemovedHeld, removed.RemovedReason)
+		assert.True(t, removed.CompletedAt.IsZero(), "a report fakes no grade")
+		assert.Equal(t, plan.ID, stored.ID)
+
+		// The Reported words list names the held word.
+		assert.Contains(t, getAs(t, h, "/de/study/reports", cookies).Body.String(), "Haus")
+
+		// A double tap returns the same report and writes nothing more.
+		again := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, again.Code)
+		assert.Equal(t, "/study?finished=today&language=de", again.Header().Get("Location"))
+		reports, err = store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+		require.NoError(t, err)
+		assert.Len(t, reports, 1)
+	})
+
+	t.Run("Unsuitable context re-introduces the word and offers Undo", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			fixtureProductionWordSetup(t, services)
+		})
+		card, plan, entry, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		form.Set("kind", "unsuitable_context")
+		form.Set("note", "wrong sense")
+
+		response := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		location := response.Header().Get("Location")
+		assert.True(t, strings.HasPrefix(location, "/de/study?reported="), location)
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportUnsuitableContext)
+		require.NoError(t, err)
+		require.Len(t, reports, 1)
+		assert.Equal(t, "wrong sense", reports[0].Note)
+		assert.Equal(t, card.MaterialID, reports[0].MaterialID)
+		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, progress, 1)
+		assert.True(t, progress[0].Reintroducing, "the material is replaced")
+		assert.False(t, progress[0].Held)
+		assert.Equal(t, card.Memory.Reps, progress[0].Memory.Reps, "the report grades nothing")
+		stored, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+		require.NoError(t, err)
+		assert.Equal(t, domain.StudyDayPlanRemovedReintroduced, planEntryByIDFixture(t, stored, entry.ID).RemovedReason)
+
+		// A double tap returns the same report and Undo offer; an open report on
+		// the same material with a different cue is a conflict that changes
+		// nothing.
+		again := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, again.Code)
+		assert.Equal(t, location, again.Header().Get("Location"), "an exact repeat returns the same Undo offer")
+		handler, ok := h.(*Handler)
+		require.True(t, ok)
+		conflictView := studyPageView{
+			Language: "de",
+			Production: &studyProductionCardView{
+				ProgressID: card.ID, MaterialID: card.MaterialID, StudyReps: card.Memory.Reps,
+				Reps: 0, ContextKind: string(domain.ReviewContextIntroducing),
+				PlanID: plan.ID, PlanItemID: entry.ID, PlanKind: string(entry.Kind),
+			},
+		}
+		conflictSentence := productionMaterialSentence()
+		conflictSentence.BookID, conflictSentence.CorpusID = fixtures.BookID, "fixture-corpus"
+		conflictSentence.SentenceOrdinal, conflictSentence.TokenOrdinal = 7, 1
+		conflictToken, err := handler.signStudyProductionReportCue(fixtures.OwnerID, conflictView, conflictSentence)
+		require.NoError(t, err)
+		conflict := url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+			"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID},
+			"context_kind": {"introducing"}, "plan_kind": {string(entry.Kind)},
+			"production_reps": {"0"}, "source": {"production"}, "cue_token": {conflictToken},
+			"kind": {"unsuitable_context"}, "note": {""},
+		}
+		conflictResponse := readingTestRequest(t, h, "/study/reports", conflict, cookies)
+		require.Equal(t, http.StatusSeeOther, conflictResponse.Code)
+		assert.Equal(t, "/de/study", conflictResponse.Header().Get("Location"), "a different cue is a conflict, not a repeat")
+		reports, err = store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportUnsuitableContext)
+		require.NoError(t, err)
+		require.Len(t, reports, 1, "the conflict wrote no report")
+
+		// The reported card is shown once more with Undo; Undo restores the word.
+		shown := getAs(t, h, location, cookies).Body.String()
+		assert.Contains(t, shown, `id="study-reported"`)
+		assert.Contains(t, shown, `id="study-reported-undo"`)
+		undo := readingTestRequest(t, h, "/study/reports/"+reports[0].ID+"/undo", url.Values{
+			"csrf_token": {csrf}, "language": {"de"},
+		}, cookies)
+		require.Equal(t, http.StatusSeeOther, undo.Code)
+		assert.Equal(t, "/de/study?answer=1", undo.Header().Get("Location"))
+		ended, err := store.GetStudyReport(t.Context(), fixtures.OwnerID, reports[0].ID)
+		require.NoError(t, err)
+		assert.Equal(t, domain.StudyReportEndUndone, ended.EndReason)
+		restored, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, restored, 1)
+		assert.False(t, restored[0].Reintroducing)
+	})
+
+	t.Run("Unsuitable context on a used Review context retires it", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			fixtureProductionWordSetup(t, services)
+		})
+		card, _, _, _ := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		// A used Review context of the same word, with a Production card showing
+		// it: use the context, then serve the Production card again.
+		context := fixtureUsedProductionReviewContext(t, store, card, clock.Now())
+		form := productionReviewContextReportForm(t, h, cookies, store, clock.Now, context)
+		response := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.True(t, strings.HasPrefix(response.Header().Get("Location"), "/de/study?reported="), response.Header().Get("Location"))
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportUnsuitableContext)
+		require.NoError(t, err)
+		require.Len(t, reports, 1)
+		assert.Equal(t, card.MaterialID, reports[0].MaterialID, "the report still names the word's material")
+		require.NotEmpty(t, context.ID)
+		contexts, err := store.ListStudyReviewContexts(t.Context(), fixtures.OwnerID, "de", "")
+		require.NoError(t, err)
+		require.Len(t, contexts, 1)
+		assert.True(t, contexts[0].Retired, "the Review context is retired")
+		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, progress, 1)
+		assert.Equal(t, card.MaterialID, progress[0].MaterialID, "the material is unaffected")
+		assert.False(t, progress[0].Reintroducing)
+	})
+}
+
+// fixtureUsedProductionReviewContext stores a used Review context on the
+// fixture word and marks it used by a graded review.
+func fixtureUsedProductionReviewContext(t *testing.T, store *fixtures.Store, card domain.StudyProgress, now time.Time) domain.ReviewContext {
+	t.Helper()
+	store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+		OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
+		SourceDocumentID: "fixture-unit", StartOffset: 500, EndOffset: 504,
+		SentenceOrdinal: 7, TokenOrdinal: 1, Surface: "Haus", RawLemma: "haus",
+		CanonicalLemma: "haus", UPOS: "NOUN", SentenceText: "Ein Haus steht am Fluss.",
+	})
+	require.NoError(t, store.RecordStudyReviewContext(t.Context(), fixtures.OwnerID, domain.ReviewContextRecord{
+		ProgressID: card.ID, Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
+		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
+		SentenceOrdinal: 7, TokenOrdinal: 1, Sentence: "Ein Haus steht am Fluss.", TargetWord: "Haus",
+		Gloss: "a house", SentenceTranslation: "A house stands by the river.", SentenceTranslationTargets: []string{"house"},
+		Form: domain.StudyContextForm{Surface: "Haus"}, RankingStep: 3,
+	}))
+	contexts, err := store.ListStudyReviewContexts(t.Context(), fixtures.OwnerID, "de", card.ID)
+	require.NoError(t, err)
+	require.Len(t, contexts, 1)
+	context := contexts[0]
+	after := card.Memory
+	after.Reps++
+	after.LastReview = now
+	require.NoError(t, store.RecordStudyGrade(t.Context(), fixtures.OwnerID, domain.StudyGradeRecord{
+		ProgressID: card.ID, ExpectedReps: card.Memory.Reps, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: now, StudyDay: domain.StudyDay(now), After: after,
+		ContextKind: domain.ReviewContextReview, ReviewContextID: context.ID,
+	}))
+	return context
+}
+
+// productionReviewContextReportForm serves Today's Production card showing the
+// used Review context and reads its report form.
+func productionReviewContextReportForm(t *testing.T, h http.Handler, cookies []*http.Cookie, store *fixtures.Store, now func() time.Time, context domain.ReviewContext) url.Values {
+	t.Helper()
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1)
+	// Use the material as a Production sentence so the unused-for-production
+	// Review context is the least recent sentence and gets served.
+	require.NoError(t, store.RecordStudyProductionGrade(t.Context(), fixtures.OwnerID, domain.StudyProductionGradeRecord{
+		ProgressID: progress[0].ID, ExpectedReps: 0, MaterialID: progress[0].MaterialID,
+		Grade: domain.StudyGradeAgain, ReviewedAt: now(), StudyDay: domain.StudyDay(now()),
+		After: productionTestProductionProgress(now(), 1),
+	}))
+	page := getAs(t, h, "/de/study", cookies).Body.String()
+	require.Contains(t, page, `id="study-production-heading"`)
+	form := productionReportFormFromPage(t, page)
+	require.Equal(t, "review-context", form.Get("context_kind"))
+	require.Equal(t, context.ID, form.Get("context_id"))
+	form.Set("kind", "unsuitable_context")
+	return form
+}
+
+// planEntryByIDFixture finds a plan entry by ID.
+func planEntryByIDFixture(t *testing.T, plan domain.StudyDayPlan, id string) domain.StudyDayPlanItem {
+	t.Helper()
+	for _, item := range plan.Items {
+		if item.ID == id {
+			return item
+		}
+	}
+	t.Fatalf("plan has no entry %s", id)
+	return domain.StudyDayPlanItem{}
+}
+
+// TestStudyProductionReportRefusesInvalidTamperedAndStaleForms proves the
+// route refuses malformed fields, a missing or tampered cue token and fields
+// that disagree with the token as a bad request, and stale state with a
+// redirect that writes nothing.
+func TestStudyProductionReportRefusesInvalidTamperedAndStaleForms(t *testing.T) {
+	t.Parallel()
+
+	t.Run("malformed, tampered and mismatched forms are bad requests and write nothing", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			fixtureProductionWordSetup(t, services)
+		})
+		card, _, _, base := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		cases := map[string]struct {
+			mutate func(url.Values)
+			want   int
+		}{
+			"unknown source":           {func(f url.Values) { f.Set("source", "elsewhere") }, http.StatusBadRequest},
+			"missing token":            {func(f url.Values) { f.Del("cue_token") }, http.StatusBadRequest},
+			"tampered token":           {func(f url.Values) { f.Set("cue_token", tamperedSignature(t, f.Get("cue_token"))) }, http.StatusBadRequest},
+			"malformed token":          {func(f url.Values) { f.Set("cue_token", "not-a-token") }, http.StatusBadRequest},
+			"mismatched reps":          {func(f url.Values) { f.Set("reps", strconv.FormatInt(card.Memory.Reps+1, 10)) }, http.StatusBadRequest},
+			"mismatched material":      {func(f url.Values) { f.Set("material", "00000000-0000-4000-8000-000000000001") }, http.StatusBadRequest},
+			"mismatched context kind":  {func(f url.Values) { f.Set("context_kind", "review-context"); f.Set("context_id", "context-other") }, http.StatusBadRequest},
+			"empty material":           {func(f url.Values) { f.Set("material", "") }, http.StatusBadRequest},
+			"zero reps":                {func(f url.Values) { f.Set("reps", "0") }, http.StatusBadRequest},
+			"negative production reps": {func(f url.Values) { f.Set("production_reps", "-1") }, http.StatusBadRequest},
+			"non-production plan kind": {func(f url.Values) { f.Set("plan_kind", "review") }, http.StatusBadRequest},
+			"unknown kind":             {func(f url.Values) { f.Set("kind", "elsewhere") }, http.StatusBadRequest},
+			"note too long":            {func(f url.Values) { f.Set("note", strings.Repeat("x", domain.StudyReportNoteMax+1)) }, http.StatusBadRequest},
+		}
+		for name, tc := range cases {
+			t.Run(name, func(t *testing.T) {
+				form := url.Values{}
+				for key, values := range base {
+					form[key] = append([]string(nil), values...)
+				}
+				tc.mutate(form)
+				response := readingTestRequest(t, h, "/study/reports", form, cookies)
+				assert.Equal(t, tc.want, response.Code)
+			})
+		}
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+		require.NoError(t, err)
+		assert.Empty(t, reports, "no refused form writes a report")
+		other, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportUnsuitableContext)
+		require.NoError(t, err)
+		assert.Empty(t, other)
+	})
+
+	t.Run("an ineligible word redirects without writing", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			fixtureProductionWordSetup(t, services)
+		})
+		_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		store.WithStudyFrequencies(func(string) domain.StudyFrequencyTable {
+			return domain.StudyFrequencyTable{"haus": 5.0}
+		})
+		response := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+		require.NoError(t, err)
+		assert.Empty(t, reports)
+	})
+
+	for _, tc := range []struct {
+		name  string
+		grade domain.StudyGrade
+	}{
+		{name: "a stale Production Again makes the rendered form stale", grade: domain.StudyGradeAgain},
+		{name: "a completed plan entry makes the rendered form stale", grade: domain.StudyGradeGotIt},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+				fixtureProductionWordSetup(t, services)
+			})
+			card, plan, entry, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+			require.NoError(t, store.RecordStudyProductionGrade(t.Context(), fixtures.OwnerID, domain.StudyProductionGradeRecord{
+				ProgressID: card.ID, ExpectedReps: 0, MaterialID: card.MaterialID, Grade: tc.grade,
+				ReviewedAt: clock.Now(), StudyDay: domain.StudyDay(clock.Now()), After: productionTestProductionProgress(clock.Now(), 1),
+				PlanID: plan.ID, PlanItemID: entry.ID, PlanItemKind: entry.Kind,
+			}))
+			response := readingTestRequest(t, h, "/study/reports", form, cookies)
+			require.Equal(t, http.StatusSeeOther, response.Code)
+			assert.Equal(t, "/de/study", response.Header().Get("Location"))
+			reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+			require.NoError(t, err)
+			assert.Empty(t, reports)
+		})
+	}
+
+	t.Run("an intervening Discard removes the plan entry and makes the form stale", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			fixtureProductionWordSetup(t, services)
+		})
+		card, _, entry, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		discard := readingTestRequest(t, h, "/study/discards", productionDiscardForm(csrf, card, entry), cookies)
+		require.Equal(t, http.StatusSeeOther, discard.Code)
+		response := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+		require.NoError(t, err)
+		assert.Empty(t, reports)
+	})
+
+	t.Run("a validly signed form naming another cue changes nothing", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			fixtureProductionWordSetup(t, services)
+		})
+		card, plan, entry, _ := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		handler, ok := h.(*Handler)
+		require.True(t, ok)
+		view := studyPageView{
+			Language: "de",
+			Production: &studyProductionCardView{
+				ProgressID: card.ID, MaterialID: card.MaterialID, StudyReps: card.Memory.Reps,
+				Reps: 0, ContextKind: string(domain.ReviewContextReview), ContextID: "context-other",
+				PlanID: plan.ID, PlanItemID: entry.ID, PlanKind: string(entry.Kind),
+			},
+		}
+		sentence := domain.StudyProductionSentence{
+			ContextKind: domain.ReviewContextReview, ReviewContextID: "context-other",
+			BookID: fixtures.BookID, CorpusID: "fixture-corpus", SentenceOrdinal: 1, TokenOrdinal: 1,
+		}
+		token, err := handler.signStudyProductionReportCue(fixtures.OwnerID, view, sentence)
+		require.NoError(t, err)
+		form := url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+			"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID},
+			"context_kind": {"review-context"}, "context_id": {"context-other"},
+			"plan_kind": {string(entry.Kind)}, "production_reps": {"0"}, "source": {"production"},
+			"cue_token": {token}, "kind": {"unsuitable_context"}, "note": {""},
+		}
+		response := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportUnsuitableContext)
+		require.NoError(t, err)
+		assert.Empty(t, reports)
+	})
+}
+
+// TestStudyProductionReportCueTokenRoundTripsAndRejectsTampering checks the
+// signed cue token binds the card's state and sentence and refuses tampering.
+func TestStudyProductionReportCueTokenRoundTripsAndRejectsTampering(t *testing.T) {
+	t.Parallel()
+	h := &Handler{}
+	progress := productionCardWord()
+	progress.MaterialID = "material-1"
+	progress.Memory.Reps = 6
+	sentence := productionMaterialSentence()
+	sentence.BookID, sentence.CorpusID, sentence.SentenceOrdinal, sentence.TokenOrdinal = "book-1", "corpus-1", 4, 2
+	view := productionCardView(progress, sentence, true)
+	view.Production.PlanID, view.Production.PlanItemID = "plan-1", "item-1"
+	view.Production.PlanKind = string(domain.StudyDayPlanFirstProduction)
+	token, err := h.signStudyProductionReportCue("owner-1", view, sentence)
+	require.NoError(t, err)
+	cue, ok := h.verifyStudyProductionReportCueToken(token)
+	require.True(t, ok)
+	assert.Equal(t, "owner-1", cue.Owner)
+	assert.Equal(t, "de", cue.Language)
+	assert.Equal(t, progress.ID, cue.ProgressID)
+	assert.EqualValues(t, 6, cue.StudyReps)
+	assert.EqualValues(t, 2, cue.ProductionReps)
+	assert.Equal(t, "material-1", cue.MaterialID)
+	assert.Equal(t, sentence.BookID, cue.BookID)
+	assert.Equal(t, sentence.CorpusID, cue.CorpusID)
+	assert.Equal(t, sentence.SentenceOrdinal, cue.SentenceOrdinal)
+	assert.Equal(t, sentence.TokenOrdinal, cue.TokenOrdinal)
+
+	for name, bad := range map[string]string{
+		"empty":              "",
+		"no dot":             "onlypayload",
+		"extra dot":          token + ".x",
+		"modified payload":   "x" + token,
+		"modified signature": tamperedSignature(t, token),
+		"bad base64":         "!!!.!!!",
+	} {
+		_, ok := h.verifyStudyProductionReportCueToken(bad)
+		assert.False(t, ok, name)
+	}
+	other := &Handler{}
+	_, ok = other.verifyStudyProductionReportCueToken(token)
+	assert.False(t, ok, "a token signed with another key is refused")
+}
