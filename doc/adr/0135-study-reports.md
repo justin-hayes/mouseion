@@ -1,6 +1,6 @@
 # ADR 0135: Study reports hold a word or replace its context
 
-Status: **Accepted; implemented (#2725); amended by ADR 0136 (§2 repair path), ADR 0137 (Idiom reports)** · Date: 2026-11-26 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2725); amended by ADR 0136 (§2 repair path), ADR 0137 (Idiom reports); §1 and §4 amended 2026-12-16 (reports in a Primer session)** · Date: 2026-11-26 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Justin decided it in a grilling
 session prompted by two faulty Study cards seen in the pilot.
@@ -125,3 +125,23 @@ little. Reporting in Fluency is left out of this decision.
   - Study highlights only the verb token of a separable verb;
   - Study material preparation does not reject idiomatic or not-this-lemma
     contexts as the Fluency check does.
+
+## Amendment (2026-12-16): reports in a Primer session
+
+§1 and §4 are amended for [spec
+#4119](https://github.com/justin-hayes/mouseion/issues/4119).
+
+Reports are no longer made in Today only: they may also be made in a Primer
+session ([ADR 0190](0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md)),
+from a Primer card's More menu once its back is shown. A Primer card shows the
+Gloss of the word's Study material, so the report applies to that material's
+occurrence:
+
+- a **Wrong-word** report holds the word, as §2 decides;
+- an **Unsuitable-context** report retires the material's sentence for the
+  word, as on an introducing sentence, so the word is prepared again before it
+  is shown or introduced, as §3 decides.
+
+The reported card leaves the Primer session. A Primer card's answers feed no
+schedule, so there is no grade to withhold. What each report kind does is
+unchanged, and Reporting in Fluency stays out of scope.
