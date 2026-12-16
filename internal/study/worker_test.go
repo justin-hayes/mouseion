@@ -782,3 +782,10 @@ func TestRecordReadingEvidenceReportsAStoreError(t *testing.T) {
 	err := worker.recordReadingEvidence(context.Background(), "owner", domain.StudyMaterial{ID: "m1"}, readingEvidence{})
 	require.EqualError(t, err, "write unavailable")
 }
+
+// A worker with no dependencies reports a configuration failure rather than
+// panicking.
+func TestMaterialWorkersRequireConfiguration(t *testing.T) {
+	t.Parallel()
+	require.Error(t, (&MaterialWorker{}).Work(context.Background(), nil))
+}

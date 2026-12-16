@@ -88,8 +88,8 @@ func (s *Store) SeedScreeningScenario(owner string) {
 }
 
 // seedScreeningScenario seeds the Screening occurrences with the given German
-// frequency table, which the combined Checklist scenario extends with its
-// disjoint Primer words.
+// frequency table, which the combined Checklist scenario extends with its own
+// disjoint words.
 func (s *Store) seedScreeningScenario(owner string, table domain.StudyFrequencyTable) {
 	s.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
 		if canonicalization.NormalizeLanguage(language) != "de" {

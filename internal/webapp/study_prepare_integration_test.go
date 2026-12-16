@@ -19,7 +19,6 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertest"
 	"github.com/riverqueue/river/rivertype"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -63,7 +62,6 @@ const runnablePreparationFilter = `kind = ANY($1::text[]) AND state::text = ANY(
 type preparationWorkers struct {
 	plan          *rivertest.Worker[study.PlanPreparationArgs, pgx.Tx]
 	material      *rivertest.Worker[study.PrepareMaterialArgs, pgx.Tx]
-	primer        *rivertest.Worker[study.PreparePrimerMaterialArgs, pgx.Tx]
 	reviewContext *rivertest.Worker[study.PrepareReviewContextArgs, pgx.Tx]
 	// withdrawn works the check of withdrawn words. It is not in byKind: the
 	// Study page still checks withdrawn words itself, so the prepare step leaves
@@ -93,20 +91,18 @@ func (w preparationWorkers) kinds() []string {
 // quickRetryPolicy applies). The harness constructs the material and
 // Review-context workers itself rather than through AddMaterialWorker and
 // AddReviewContextWorker because those return nothing to hold.
-func newPreparationWorkers(t *testing.T, store *persistence.PostgresStore, config *river.Config, plan *study.PlanWorker, material *study.MaterialWorker, primer *study.PrimerMaterialWorker, reviewContext *study.ReviewContextWorker) preparationWorkers {
+func newPreparationWorkers(t *testing.T, store *persistence.PostgresStore, config *river.Config, plan *study.PlanWorker, material *study.MaterialWorker, reviewContext *study.ReviewContextWorker) preparationWorkers {
 	t.Helper()
 	driver := riverpgxv5.New(store.Pool())
 	workers := preparationWorkers{
 		plan:          rivertest.NewWorker(t, driver, config, plan),
 		material:      rivertest.NewWorker(t, driver, config, material),
-		primer:        rivertest.NewWorker(t, driver, config, primer),
 		reviewContext: rivertest.NewWorker(t, driver, config, reviewContext),
 	}
 	workers.byKind = map[string]prepareJob{
-		(study.PlanPreparationArgs{}).Kind():       workers.plan.WorkJob,
-		(study.PrepareMaterialArgs{}).Kind():       workers.material.WorkJob,
-		(study.PreparePrimerMaterialArgs{}).Kind(): workers.primer.WorkJob,
-		(study.PrepareReviewContextArgs{}).Kind():  workers.reviewContext.WorkJob,
+		(study.PlanPreparationArgs{}).Kind():      workers.plan.WorkJob,
+		(study.PrepareMaterialArgs{}).Kind():      workers.material.WorkJob,
+		(study.PrepareReviewContextArgs{}).Kind(): workers.reviewContext.WorkJob,
 	}
 	return workers
 }
@@ -414,63 +410,6 @@ func TestStudyPrepareFailsWhenPreparationDoesNotConverge(t *testing.T) {
 	// rather than retryable, which the harness's quick retry always is.
 	require.ErrorContains(t, prepareErr, "state=available")
 	require.ErrorContains(t, prepareErr, "word=haus")
-}
-
-// TestQueuedRetiredPrimerJobCompletesWithoutWritingAnything holds the retired
-// Primer preparation kind's no-op worker on a real queued River job: a job left
-// in the queue before its migration completes without touching material,
-// progress, events or the provider.
-func TestQueuedRetiredPrimerJobCompletesWithoutWritingAnything(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	identity := domain.WordItem("de", "haus", "NOUN", "")
-	materialID, created, err := s.store.ReserveStudyMaterial(s.ctx, s.owner.ID, identity)
-	require.NoError(t, err)
-	require.True(t, created)
-
-	beforeMaterial, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	beforeProgress, err := s.store.ListStudyProgress(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	beforeEvents, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	beforeCalls := s.provider.Calls()
-
-	var jobID int64
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
-INSERT INTO river_job(kind, args, state, queue, max_attempts, priority, attempt)
-VALUES ('study_prepare_primer_material',
-        jsonb_build_object('owner_id', $1::text, 'material_id', $2::text),
-        'available', $3, 8, 1, 0)
-RETURNING id`, s.owner.ID, materialID, study.Queue).Scan(&jobID))
-
-	tx, job, ok := s.nextPreparationJob()
-	require.True(t, ok, "the queued retired kind is fetched as a preparation job")
-	require.Equal(t, jobID, job.ID)
-	result, err := s.workPreparationJob(tx, job)
-	require.NoError(t, err)
-	require.Equal(t, rivertype.JobStateCompleted, result.Job.State, "the retired kind completes")
-
-	var state string
-	var attempt int
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
-		`SELECT state::text, attempt FROM river_job WHERE id=$1`, jobID).Scan(&state, &attempt))
-	require.Equal(t, string(rivertype.JobStateCompleted), state)
-	require.Equal(t, 1, attempt, "the job completed on its first attempt")
-
-	require.Equal(t, beforeCalls, s.provider.Calls(), "the retired kind asks no provider")
-	afterMaterial, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	require.Equal(t, beforeMaterial, afterMaterial, "the material is unchanged")
-	require.Len(t, afterMaterial, 1)
-	assert.Equal(t, materialID, afterMaterial[0].ID)
-	assert.Equal(t, domain.StudyMaterialPending, afterMaterial[0].State)
-	afterProgress, err := s.store.ListStudyProgress(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	require.Equal(t, beforeProgress, afterProgress, "no Study progress is written")
-	afterEvents, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	require.Equal(t, beforeEvents, afterEvents, "no Study event is written")
 }
 
 // TestStudyPrepareLeavesADayRolloverScheduled holds that a day-rollover job is
