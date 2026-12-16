@@ -69,23 +69,35 @@ func TestAddWithdrawnReviewWorkerRegistersTheCheck(t *testing.T) {
 	assert.Equal(t, "study_review_withdrawn", (WithdrawnReviewArgs{}).Kind())
 }
 
-// withdrawnReviewStore is a planStore whose words' material lookups answer
-// with a fixed error, so a test reaches the check's handling of a store
-// answer without a database.
+// withdrawnReviewStore answers only the seams the withdrawn check exercises.
+// The words' material lookups answer with a fixed error, so a test reaches the
+// check's handling of a store answer without a database; every other seam
+// fails loudly with its name.
 type withdrawnReviewStore struct {
-	*planStore
+	unexercisedSeamStore
+	planStore   *planStore
 	materialErr error
 	listErr     error
 }
 
-// newWithdrawnReviewer builds the Service over the seams the withdrawn check
-// reads. The Primer, Review-context, rollover and Idiom-review seams stay nil,
-// so reaching one panics.
+// unexercisedRiver fails a River insert a test does not exercise, naming the
+// seam instead of dereferencing a nil client.
+type unexercisedRiver struct{}
+
+func (unexercisedRiver) Insert(context.Context, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error) {
+	panic(unexercisedSeam("riverClient.Insert"))
+}
+
+func (unexercisedRiver) InsertTx(context.Context, pgx.Tx, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error) {
+	panic(unexercisedSeam("riverClient.InsertTx"))
+}
+
+// newWithdrawnReviewer builds the Service through its constructor over the
+// seams the withdrawn check reads, with the lanes it does not exercise turned
+// off. Unexercised seams fail with their name, so reaching one fails loudly.
 func newWithdrawnReviewer(store *withdrawnReviewStore) *Service {
-	return &Service{
-		planning: store, reports: store, material: store,
-		now: testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)).Func(),
-	}
+	return NewService(store, unexercisedRiver{}, testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)).Func()).
+		WithPrimer(false).WithReviewContexts(false)
 }
 
 func (s *withdrawnReviewStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
@@ -115,7 +127,7 @@ func TestReviewWithdrawnWordsLeavesAWordInStudyAlone(t *testing.T) {
 
 	require.NoError(t, service.ReviewWithdrawnWords(t.Context(), "owner", "de", false))
 
-	assert.Empty(t, store.txs, "nothing changed, so no plan is queued")
+	assert.Empty(t, store.planStore.txs, "nothing changed, so no plan is queued")
 }
 
 func TestReviewWithdrawnWordsSkipsAWordAnotherRequestChanged(t *testing.T) {
@@ -125,7 +137,7 @@ func TestReviewWithdrawnWordsSkipsAWordAnotherRequestChanged(t *testing.T) {
 
 	require.NoError(t, service.ReviewWithdrawnWords(t.Context(), "owner", "de", false))
 
-	assert.Empty(t, store.txs, "a word that is gone changes nothing")
+	assert.Empty(t, store.planStore.txs, "a word that is gone changes nothing")
 }
 
 func TestReviewWithdrawnWordsReturnsAStoreFailureSoRiverRetries(t *testing.T) {
@@ -154,7 +166,7 @@ func TestReviewWithdrawnWordsLeavesAnIdiomWithoutAnIndexAlone(t *testing.T) {
 
 	require.NoError(t, newWithdrawnReviewer(store).ReviewWithdrawnWords(t.Context(), "owner", "de", false))
 
-	assert.Empty(t, store.txs)
+	assert.Empty(t, store.planStore.txs)
 }
 
 func TestEnqueueWithdrawnReviewTxQueuesNothingWithoutALanguage(t *testing.T) {
