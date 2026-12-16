@@ -133,7 +133,7 @@ type StudyPrimerFacts struct {
 	// occurrences.
 	Signals StudyPrimerSignals
 	// Occurrences is each word's count across the language's Books, the first
-	// key of ADR 0156's tier-5 order. A missing word counts zero.
+	// key of ADR 0194 §2's tier-3 order. A missing word counts zero.
 	Occurrences map[StudyItem]int64
 	// Met names the identities the learner has met while reading, in any Book
 	// of the language.
@@ -262,7 +262,7 @@ func studyPreScreenedSet(alreadyKnown, inStudy, lookedUp map[StudyItem]bool) map
 }
 
 // studyOccurrences is each candidate's count across the language's Books, the
-// first key of ADR 0156's tier-5 order.
+// first key of ADR 0194 §2's tier-3 order.
 func studyOccurrences(stream StudyStream) map[StudyItem]int64 {
 	occurrences := make(map[StudyItem]int64, len(stream.Candidates))
 	for _, candidate := range stream.Candidates {
@@ -347,7 +347,7 @@ type StudyPrimerWord struct {
 // that are never met, above the frequency floor, not in study,
 // held, Discarded or retired, and whose material is not unpreparable. It ranks
 // by count within the Primer span, then by the soonest first occurrence, then
-// by ADR 0156's tier-5 order. Words only. The slice is empty when the language
+// by ADR 0194 §2's tier-3 order. Words only. The slice is empty when the language
 // has no Primer source Book.
 func StudyPrimerWords(facts StudyPrimerFacts) []StudyPrimerWord {
 	words := make([]StudyPrimerWord, 0, len(facts.Signals.Words))
@@ -384,7 +384,7 @@ func studyPrimerEligible(item StudyItem, facts StudyPrimerFacts) bool {
 }
 
 // studyPrimerBefore ranks two Primer words: more counts first, then the soonest
-// first occurrence, then ADR 0156's tier-5 order (occurrence count, then key).
+// first occurrence, then ADR 0194 §2's tier-3 order (occurrence count, then key).
 func studyPrimerBefore(a, b StudyPrimerWord) bool {
 	if a.Count != b.Count {
 		return a.Count > b.Count

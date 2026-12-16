@@ -102,7 +102,7 @@ func TestStudyReadingSignalsStayInteractiveOnNovelLengthBooks(t *testing.T) {
 	tierElapsed := testutil.FastestRun(tierRuns)
 	t.Log(testutil.BudgetVerdictLog("StudyTierBook", tierElapsed, repetitions, studyReadingSignalsBudget))
 	t.Run("StudyTierBook names the Current reading", func(t *testing.T) {
-		require.Equal(t, books[0], tierBook, "a tier-2 word names the Current reading")
+		require.Equal(t, books[0], tierBook, "a tier-1 word names the Current reading")
 	})
 	t.Run("StudyTierBook stays within the deadline", func(t *testing.T) {
 		require.Less(t, tierElapsed, studyReadingSignalsBudget)

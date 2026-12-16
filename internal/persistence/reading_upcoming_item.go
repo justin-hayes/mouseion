@@ -20,15 +20,10 @@ import (
 // identity's count and reads StudyReadingSignals.
 func (s *PostgresStore) StudyPlacement(ctx context.Context, owner string, item domain.StudyItem) (domain.StudyPlacement, error) {
 	language := canonicalization.NormalizeLanguage(item.Language)
-	signals := domain.StudyReadingSignals{UpcomingCurrent: map[domain.StudyItem]int{}, LookupCounts: map[domain.StudyItem]int{}}
+	signals := domain.StudyReadingSignals{UpcomingCurrent: map[domain.StudyItem]int{}}
 	if language == "" || item.IsIdiom() {
 		return domain.StudyPlacementOf(item, signals), nil
 	}
-	lookups, err := languageLookupCounts(ctx, s.pool, owner, language)
-	if err != nil {
-		return domain.StudyPlacement{}, err
-	}
-	signals.LookupCounts = lookups
 	projection, err := s.ReadingProjection(ctx, owner)
 	if err != nil {
 		return domain.StudyPlacement{}, err

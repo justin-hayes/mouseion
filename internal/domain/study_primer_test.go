@@ -230,8 +230,8 @@ func TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer(t *testing.T) {
 	}
 }
 
-func TestStudyPrimerWordsRanksByCountThenSoonestThenTierFive(t *testing.T) {
-	// All four words pass every rule. "rare" would lead tier 5 on its own
+func TestStudyPrimerWordsRanksByCountThenSoonestThenTierThree(t *testing.T) {
+	// All four words pass every rule. "rare" would lead tier 3 on its own
 	// count, but the span count and then the first occurrence decide first.
 	words := map[StudyItem]StudyPrimerSignal{
 		studyID("often"):      {Count: 4, First: 40},
@@ -284,7 +284,7 @@ func TestStudyPrimerWordsRanksEqualCountAndPositionByOccurrences(t *testing.T) {
 	ranked := StudyPrimerWords(facts)
 
 	assert.Equal(t, []string{"rare", "often"}, primerLemmas(ranked),
-		"the tier-5 occurrence count breaks an equal span count and position")
+		"the tier-3 occurrence count breaks an equal span count and position")
 }
 
 func TestStudyPrimerWordsIsEmptyWithoutASourceBook(t *testing.T) {
