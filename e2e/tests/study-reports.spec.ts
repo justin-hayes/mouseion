@@ -67,10 +67,12 @@ test.describe('Study reports', () => {
     await expect(page.getByRole('button', { name: 'Preview correction' })).toBeVisible();
     await page.goto('/de/study/reports');
 
-    // Dismiss ends the report: the entry leaves the list and the word is no
-    // longer held.
+    // Dismissing the last report ends it and returns to the overview with the
+    // completion message; the reported words list is empty afterwards.
     await entry.getByRole('button', { name: 'Dismiss' }).click();
-    await expect(page).toHaveURL(/\/de\/study\/reports$/);
+    await expect(page).toHaveURL(/\/study\?finished=reports&language=de$/);
+    await expect(page.locator('#study-completion-notice')).toHaveText('German: no reported words left.');
+    await page.goto('/de/study/reports');
     await expect(page.locator('#study-reports')).toHaveCount(0);
     await expect(page.locator('#study-reports-empty')).toBeVisible();
     await page.goto('/de/study');

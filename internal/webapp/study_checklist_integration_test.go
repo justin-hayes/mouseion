@@ -275,7 +275,11 @@ func TestStudyChecklistMostCommonConfirmAnswersThePageAlreadyKnown(t *testing.T)
 
 	response := s.post("/study/checklist/most-common/confirm", url.Values{"language": {"de"}, "word": values})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/checklist/most-common", response.Header().Get("Location"))
+	assert.Equal(t, "/study?finished=checklist&language=de", response.Header().Get("Location"),
+		"confirming the last page lands on the overview with the completion message")
+	overview := completionOverview(t, s, response.Header().Get("Location"))
+	assert.Contains(t, overview, `id="study-completion-notice"`)
+	assert.Contains(t, overview, "German: checklist complete.")
 
 	progress := s.progress()
 	require.Len(t, progress, 4, "the three words join Baum in study")
@@ -313,7 +317,9 @@ func TestStudyChecklistMostCommonConfirmAnswersThePageAlreadyKnown(t *testing.T)
 	landing := getAs(t, s.h, "/de/study/checklist", s.cookies).Body.String()
 	assert.Contains(t, landing, `id="study-checklist-most-common-empty"`, "no words wait after the page")
 	assert.Contains(t, landing, `id="study-checklist-most-common-checked">3 words checked`)
-	assert.Contains(t, getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Body.String(), "No words left to check")
+	empty := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
+	require.Equal(t, http.StatusOK, empty.Code, "opening the empty page is not itself a completion")
+	assert.Contains(t, empty.Body.String(), "No words left to check")
 }
 
 // TestStudyChecklistMostCommonConfirmSpreadsFirstReviewsAcrossPages holds the
@@ -440,7 +446,10 @@ func TestStudyChecklistMostCommonConfirmSkipsAWordNoLongerEligible(t *testing.T)
 
 	response := s.post("/study/checklist/most-common/confirm", url.Values{"language": {"de"}, "word": values})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/checklist/most-common?skipped=1", response.Header().Get("Location"))
+	assert.Equal(t, "/study?finished=checklist&language=de", response.Header().Get("Location"),
+		"the last page lands on the overview with the completion message")
+	overview := completionOverview(t, s, response.Header().Get("Location"))
+	assert.Contains(t, overview, "German: checklist complete.")
 
 	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
@@ -449,10 +458,6 @@ func TestStudyChecklistMostCommonConfirmSkipsAWordNoLongerEligible(t *testing.T)
 		assert.Equal(t, domain.StudyAlreadyKnownScreening, event.Source)
 		assert.NotEqual(t, "haus", event.CanonicalLemma, "the stale word is left untouched")
 	}
-
-	next := getAs(t, s.h, "/de/study/checklist/most-common?skipped=1", s.cookies).Body.String()
-	assert.Contains(t, next, `id="study-checklist-skipped"`)
-	assert.Contains(t, next, "1 word was no longer available and was left untouched.")
 }
 
 // TestStudyChecklistMostCommonLeavingBeforeConfirmingRecordsNothing holds that

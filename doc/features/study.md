@@ -688,8 +688,11 @@ and record nothing; no Study, Details or overview row links to a retired page.
   was open is left untouched and the next page says how many; Discard wins over
   Not yet. The controls are plain forms and work without JavaScript. A
   confirmed page has no Undo; Restore from the Corpus page is the remedy. Leaving
-  before Confirm records nothing. After Confirm the next page is shown, or the
-  empty state says "No words left to check".
+  before Confirm records nothing. After Confirm the next page is shown; a
+  confirmation that leaves no word waiting returns to the Study overview with
+  the completion message. A skipped count is shown on the next Most-common page.
+  Opening an empty Most-common page shows "No words left to check" and is not
+  itself a completion.
 - **What a confirmation records.** Most common writes the existing stored
   result: an Already-known word becomes Mature at once, counts in coverage, and
   records an Already-known event with source `screening`; its first review comes
@@ -786,9 +789,16 @@ coverage.
   claim lapses and the word is introduced in the ordinary way. A Pre-screened
   word the learner never meets claims nothing indefinitely. The Study evidence
   page leaves pre-screened words out of both the primed and not-primed rows.
-- **Leaving early.** The learner may leave at any card. Answers given are kept,
-  and the next session starts afresh from the Reading position then; a session
-  is never resumed.
+- **End and leaving.** A session started from the picker with cards finishes
+  when it has no unchecked, ready or waiting card left and no actionable Discard
+  Undo receipt is on screen: opening the session, including after the action
+  that left that state, returns to the Study overview with the checklist
+  completion message instead of showing a Session done page. A zero-card session
+  says "No words are coming up" and is not a completion, and a session with a
+  valid Discard Undo receipt stays on screen so the receipt remains actionable.
+  The learner may leave at any card; leaving is not a completion. Answers given
+  are kept, and the next session starts afresh from the Reading position then; a
+  session is never resumed.
 - **Across sessions.** Got it at a word's first showing retires it from primer
   cards. A word first answered Again, or left unanswered in a session, may be
   offered again in a later session. A word stops being a Primer word when the
@@ -1148,9 +1158,16 @@ picks one of two kinds and may add a note.
     confirmed on the occurrence. It also ends when an Analysis update gives the
     occurrence a different effective vocabulary identity, or when the
     occurrence no longer exists. The word is then re-introduced on the next
-    Study day, as after a correction.
+    Study day, as after a correction. Confirming a repair that leaves no open
+    Wrong-word report in the language returns to the Study overview with the
+    reported-words completion message; while another open report remains it
+    returns to Reported words.
   - **Dismiss** ends the report without a repair. The word's due date moves
-    later by the time it was held.
+    later by the time it was held. Dismissing the last open Wrong-word report
+    returns to the Study overview with the reported-words completion message;
+    while another open report remains it returns to Reported words. A repeat
+    dismissal of an ended report changes nothing and returns to Reported words
+    with no completion message.
 - **Unsuitable context.** The identity is right, but the context does not teach
   the word's own meaning, for example `immer` inside the Idiom *immer wieder*,
   or a wrong Gloss or translation.

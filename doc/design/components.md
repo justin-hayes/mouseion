@@ -283,17 +283,21 @@ of speech, a **Not yet** checkbox inside the word's label and a quiet
 **Discard** checkbox named "Discard <word> (<part of speech>) everywhere".
 Every word starts Already known and each page has one **Confirm** form; a page
 with no words uses the shared empty state ("No words left to check") and a
-confirmation that left a stale word untouched says how many. It works without
-JavaScript.
+confirmation that left a stale word untouched says how many. The confirmation
+that leaves no word waiting returns to the Study overview with the checklist
+completion message. It works without JavaScript.
 
 A **Coming-up Checklist session** (`/{language}/study/checklist/coming-up/session`)
 first shows the shared Checklist page over the session's unchecked cards (card
 IDs as form keys, up to 40 at a time), then once every eligible unchecked card
 is confirmed shows the card-step focus layout with "N of M" progress over its
-checked Not-yet cards, the Primer card and the shared Discard Undo. A card
-action never bypasses the Checklist pages; the retired Priming and Screening
-page and form addresses redirect to the Checklist's matching source and record
-nothing.
+checked Not-yet cards, the Primer card and the shared Discard Undo. A real
+session with cards finishes when nothing remains to serve or prepare and no
+actionable Discard Undo receipt is on screen, returning to the Study overview
+with the checklist completion message; a zero-card session says no words are
+coming up. A card action never bypasses the Checklist pages; the retired
+Priming and Screening page and form addresses redirect to the Checklist's
+matching source and record nothing.
 
 ## Production card
 
