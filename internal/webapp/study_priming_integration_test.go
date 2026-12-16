@@ -3,10 +3,12 @@
 package webapp
 
 import (
+	"net/http"
 	"net/url"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -148,4 +150,46 @@ SELECT p.owner_id, p.id, p.material_id, 'got-it', $2, $3, '{}'::jsonb, '{}'::jso
 	assert.Equal(t, beforeLogs[0].Grade, afterLogs[0].Grade)
 	assert.Equal(t, beforeLogs[0].ReviewedAt, afterLogs[0].ReviewedAt)
 	assert.Equal(t, word, before[0].StudyItem)
+}
+
+// TestStudyStoredPreScreenAnswerIsNotAPlanningTarget holds ADR 0196 §4: a
+// language whose only stored Primer answer is Already known is not a Study
+// planning target until it has a Book or Study progress.
+func TestStudyStoredPreScreenAnswerIsNotAPlanningTarget(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedStoredPreScreenAnswer(t, domain.WordItem("de", "baum", "NOUN", ""))
+
+	targets, err := s.store.ListStudyPlanningTargets(s.ctx)
+	require.NoError(t, err)
+	assert.Empty(t, targets)
+	assert.NotContains(t, targets, persistence.StudyPlanningTarget{Owner: s.owner.ID, Language: "de"})
+}
+
+// TestStudyMostCommonStillOffersAWordWithAStoredPreScreenAnswer holds ADR 0196
+// §4: a stored Primer Already-known answer no longer holds a word out of Most
+// common's listing or its confirmation.
+func TestStudyMostCommonStillOffersAWordWithAStoredPreScreenAnswer(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
+	s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
+	word := domain.WordItem("de", "baum", "NOUN", "")
+	s.seedStoredPreScreenAnswer(t, word)
+
+	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	values := screeningFormWords(t, page.Body.String())
+	require.Equal(t, []string{screeningWordValue(word)}, values, "Most common offers the word")
+
+	response := s.post("/study/checklist/most-common/confirm", url.Values{"language": {"de"}, "word": values})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	progress := s.progress()
+	require.Len(t, progress, 1)
+	assert.True(t, domain.IsStudyMature(progress[0]))
+	assert.True(t, progress[0].Screened)
+	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, domain.StudyAlreadyKnownScreening, events[0].Source)
 }
