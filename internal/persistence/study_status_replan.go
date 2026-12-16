@@ -32,7 +32,7 @@ func (s *PostgresStore) SetStudyStatusAndReplan(ctx context.Context, owner, lang
 	}
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
-		txStore := s.transactionStore(tx)
+		txStore := s.txStore(tx)
 		previous, err := lockAndRecordStudyStatusTx(ctx, q, owner, language, status, now)
 		if err != nil {
 			return err

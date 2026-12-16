@@ -36,7 +36,7 @@ func TestStudyAgainOnTheLastDueReviewServesTheSameCardAgain(t *testing.T) {
 
 	response := readingTestRequest(t, h, "/study/grades", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
-		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "grade": {"again"},
+		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID}, "grade": {"again"},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 

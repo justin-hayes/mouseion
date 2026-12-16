@@ -275,7 +275,7 @@ func planMembers(plan StudyDayPlan, progress []StudyProgress, now time.Time) []p
 			continue
 		}
 		identity := planItemIdentity(entry.Item, plan.Language)
-		word, found := progressForPlanItem(progress, identity)
+		word, found := ProgressForPlanItem(progress, identity)
 		switch entry.Kind {
 		case StudyDayPlanReview:
 			if !found || studyCardExcluded(word, now) {
@@ -345,9 +345,9 @@ func planItemWithLanguage(item StudyDayPlanItem, plan StudyDayPlan) StudyDayPlan
 	return item
 }
 
-// progressForPlanItem finds the progress of a plan entry's identity. The plan
+// ProgressForPlanItem finds the progress of a plan entry's identity. The plan
 // owns the language, so the language is not compared when one side omits it.
-func progressForPlanItem(progress []StudyProgress, identity StudyItem) (StudyProgress, bool) {
+func ProgressForPlanItem(progress []StudyProgress, identity StudyItem) (StudyProgress, bool) {
 	for _, word := range progress {
 		if word.ItemKind == identity.ItemKind && word.CanonicalLemma == identity.CanonicalLemma &&
 			word.UPOS == identity.UPOS && word.LexicalDiscriminator == identity.LexicalDiscriminator {

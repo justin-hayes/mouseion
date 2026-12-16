@@ -28,7 +28,6 @@ func (s *studyHarness) planFormFields(card domain.StudyProgress) url.Values {
 		}
 		if item.Item.ItemKind == card.ItemKind && item.Item.CanonicalLemma == card.CanonicalLemma &&
 			item.Item.UPOS == card.UPOS && item.Item.LexicalDiscriminator == card.LexicalDiscriminator {
-			fields.Set("plan_item", item.ID)
 			fields.Set("plan_kind", string(item.Kind))
 			return fields
 		}
@@ -49,7 +48,7 @@ func (s *studyHarness) withPlanFields(form url.Values, card domain.StudyProgress
 
 func (s *studyHarness) grade(card domain.StudyProgress, grade string) {
 	s.t.Helper()
-	form := url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "grade": {grade}}
+	form := url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID}, "grade": {grade}}
 	response := s.post("/study/grades", s.withPlanFields(form, card))
 	require.Equal(s.t, http.StatusSeeOther, response.Code)
 }

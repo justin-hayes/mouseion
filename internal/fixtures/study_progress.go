@@ -294,8 +294,7 @@ func (s *Store) RecordStudyGrade(_ context.Context, owner string, record domain.
 		if stale {
 			return domain.ErrStudyStale
 		}
-		s.applyStudyGradeLocked(owner, item, plan, planItem, record, kind)
-		return nil
+		return s.applyStudyGradeLocked(owner, item, plan, planItem, record, kind)
 	}
 	return errNotFound
 }
@@ -305,13 +304,14 @@ func (s *Store) RecordStudyGrade(_ context.Context, owner string, record domain.
 // holds s.mu.
 func (s *Store) studyGradeStaleLocked(owner string, item *domain.StudyProgress, record domain.StudyGradeRecord) bool {
 	return item.Withdrawn || item.Memory.Reps != record.ExpectedReps ||
+		(record.MaterialID != "" && item.MaterialID != record.MaterialID) ||
 		s.studyHeldLocked(owner, item.StudyItem) || s.studySuperseded[item.MaterialID]
 }
 
 // applyStudyGradeLocked stores a graded review and advances the word's state
 // and, when the answer is on a daily plan entry, the entry and plan count.
 // The caller holds s.mu.
-func (s *Store) applyStudyGradeLocked(owner string, item *domain.StudyProgress, plan *domain.StudyDayPlan, planItem *domain.StudyDayPlanItem, record domain.StudyGradeRecord, kind domain.ReviewContextKind) {
+func (s *Store) applyStudyGradeLocked(owner string, item *domain.StudyProgress, plan *domain.StudyDayPlan, planItem *domain.StudyDayPlanItem, record domain.StudyGradeRecord, kind domain.ReviewContextKind) error {
 	wasMature := domain.IsStudyMature(*item)
 	s.studyReviewLog = append(s.studyReviewLog, domain.StudyReviewLog{
 		ID: fmt.Sprintf("fixture-study-review-%d", len(s.studyReviewLog)+1), OwnerID: owner, ProgressID: item.ID, MaterialID: item.MaterialID,
@@ -321,7 +321,9 @@ func (s *Store) applyStudyGradeLocked(owner string, item *domain.StudyProgress, 
 	item.Memory = record.After
 	item.UpdatedAt = record.ReviewedAt.UTC()
 	if wasMature && !domain.IsStudyMature(*item) {
-		s.markIneligibleProductionPlanItemsLocked(owner, item.Language, record.StudyDay, item.StudyItem, record.ReviewedAt)
+		if err := s.markIneligibleProductionPlanItemsLocked(owner, item.Language, record.StudyDay, item.StudyItem, record.ReviewedAt); err != nil {
+			return err
+		}
 	}
 	if plan != nil {
 		plan.AnswerCount++
@@ -334,6 +336,7 @@ func (s *Store) applyStudyGradeLocked(owner string, item *domain.StudyProgress, 
 		}
 	}
 	s.noteStudyActionLocked(owner, item.Language)
+	return nil
 }
 
 // reviewContextUsableLocked reports whether a context belongs to the word,
@@ -353,6 +356,8 @@ func (s *Store) reviewContextUsableLocked(owner, progressID, contextID string) b
 // new scheduling state. An introduction answered twice is answered once: the
 // second answer, or an answer to a card that is not an introduction, is
 // domain.ErrStudyStale.
+//
+//nolint:gocognit // the already-known event, state update and plan completion commit together.
 func (s *Store) RecordStudyAlreadyKnown(_ context.Context, owner string, record domain.StudyAlreadyKnownRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -361,7 +366,8 @@ func (s *Store) RecordStudyAlreadyKnown(_ context.Context, owner string, record 
 		if item.OwnerID != owner || item.ID != record.ProgressID {
 			continue
 		}
-		if item.Withdrawn || item.Memory.Reps != record.ExpectedReps || s.studyHeldLocked(owner, item.StudyItem) || s.studySuperseded[item.MaterialID] || !domain.StudyAlreadyKnownOffered(*item) {
+		if item.Withdrawn || item.Memory.Reps != record.ExpectedReps || (record.MaterialID != "" && item.MaterialID != record.MaterialID) ||
+			s.studyHeldLocked(owner, item.StudyItem) || s.studySuperseded[item.MaterialID] || !domain.StudyAlreadyKnownOffered(*item) {
 			return domain.ErrStudyStale
 		}
 		s.studyAlreadyKnown = append(s.studyAlreadyKnown, domain.StudyAlreadyKnownEvent{

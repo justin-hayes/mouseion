@@ -10,17 +10,18 @@ async function expectNoOverflow(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-test('the Study session serves the planned new words with keyboard shortcuts', async ({ page }) => {
+test('the Study session serves a blended review, new word and Production card with keyboard shortcuts', async ({ page }) => {
   await signIn(page);
   await page.goto('/de/study');
 
-  // Today opens directly on the first planned new word in the focus layout.
+  // Today opens directly on the blended session's first card, the recognition
+  // review, in the focus layout.
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'End session' })).toHaveAttribute('href', '/study');
   await expect(page.locator('a.skip-link')).toHaveAttribute('href', '#main-content');
   await expect(page.locator('main#main-content')).toHaveCount(1);
   await expect(page.getByRole('progressbar', { name: 'Batch progress' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();
   await expect(page.locator('.study-card__target')).toBeVisible();
   await expect(page.locator('.study-card__sentence')).toHaveCSS('font-family', /Literata/);
   await expect(page.locator('#study-forecast')).toHaveText(/^About \d+ reviews? tomorrow$/);
@@ -28,7 +29,7 @@ test('the Study session serves the planned new words with keyboard shortcuts', a
   await expect(page.getByRole('button', { name: 'Undo No new words today' })).toBeVisible();
   await page.getByRole('button', { name: 'Undo No new words today' }).click();
   await expect(page.getByRole('button', { name: 'No new words today' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();
   await expectNoOverflow(page);
 
   // Before Show answer the answer side and grades are hidden.
@@ -44,20 +45,33 @@ test('the Study session serves the planned new words with keyboard shortcuts', a
   await expect(page).toHaveURL(url => url.pathname === '/de/study' && url.searchParams.get('answer') === '1' && !url.searchParams.has('run'));
   const again = page.getByRole('button', { name: /^Again/ });
   const gotIt = page.getByRole('button', { name: /^Got it/ });
-  const known = page.getByRole('button', { name: /^Already known/ });
   await expect(again).toHaveAttribute('aria-keyshortcuts', '1');
   await expect(gotIt).toHaveAttribute('aria-keyshortcuts', '2');
-  await expect(known).toHaveAttribute('aria-keyshortcuts', '3');
-
+  await expect(page.getByRole('button', { name: /^Already known/ })).toHaveCount(0);
   if (isCompact()) {
-    for (const grade of [again, gotIt, known]) expect((await grade.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    for (const grade of [again, gotIt]) expect((await grade.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   } else {
     await expect(again.locator('.study-key')).toBeVisible();
   }
   await expectNoOverflow(page);
 
-  // 2 is Got it; the next planned card is served.
+  // 2 is Got it; the blended session serves the planned new word next.
   await page.keyboard.press('2');
   await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
   await expect(page.locator('#study-gloss')).toBeHidden();
+  await revealInPlace(page, () => page.getByRole('button', { name: /Show answer/ }).click());
+  const known = page.getByRole('button', { name: /^Already known/ });
+  await expect(known).toHaveAttribute('aria-keyshortcuts', '3');
+  if (isCompact()) {
+    for (const grade of [page.getByRole('button', { name: /^Again/ }), page.getByRole('button', { name: /^Got it/ }), known]) {
+      expect((await grade.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+  }
+  await page.keyboard.press('2');
+
+  // The Production card follows in the same blended session.
+  await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
+  await expect(page.locator('#study-production-sentence')).toContainText('Wald');
+  await expect(page.locator('#study-production-translation')).toHaveText('The forest is quiet.');
+  await expectNoOverflow(page);
 });

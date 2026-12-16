@@ -550,10 +550,21 @@ func studyDayPlanProductionIneligibleScenario(t *testing.T, h Harness) {
 	require.NoError(t, planStore.ShowStudyDayPlanItem(owner, plan.ID, itemIDs["weg"], shownAt))
 
 	// Complete haus's first attempt: its completed entry and Production
-	// progress must survive every later removal, undo and lapse.
+	// progress must survive every later removal, undo and lapse. A grade naming
+	// a replaced material is stale first.
 	prodAt := at.Add(2 * time.Minute)
+	stale := domain.StudyProductionGradeRecord{
+		ProgressID: haus.ID, ExpectedReps: 0, MaterialID: "00000000-0000-4000-8000-0000000000aa",
+		Grade: domain.StudyGradeGotIt, ReviewedAt: prodAt, StudyDay: "2026-11-25", After: productionAfter(prodAt, 1),
+		PlanID: plan.ID, PlanItemID: itemIDs["haus"], PlanItemKind: domain.StudyDayPlanFirstProduction,
+	}
+	require.ErrorIs(t, productionStore.RecordStudyProductionGrade(owner, stale), domain.ErrStudyStale)
+	storedStale, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, 0, storedStale.AnswerCount, "a stale-material Production grade counts no answer")
+	assert.True(t, planEntry(t, storedStale, "haus").Active())
 	require.NoError(t, productionStore.RecordStudyProductionGrade(owner, domain.StudyProductionGradeRecord{
-		ProgressID: haus.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
+		ProgressID: haus.ID, ExpectedReps: 0, MaterialID: haus.MaterialID, Grade: domain.StudyGradeGotIt,
 		ReviewedAt: prodAt, StudyDay: "2026-11-25", After: productionAfter(prodAt, 1),
 		PlanID: plan.ID, PlanItemID: itemIDs["haus"], PlanItemKind: domain.StudyDayPlanFirstProduction,
 	}))

@@ -221,10 +221,12 @@ type StudyAlreadyKnownEvent struct {
 
 // StudyAlreadyKnownRecord is an Already-known answer ready to be stored: the
 // state the word starts study with. ExpectedReps guards a repeated tap, as for
-// a grade.
+// a grade. MaterialID is the material the learner was shown: when it is set, an
+// answer for a card whose material was replaced since is ErrStudyStale.
 type StudyAlreadyKnownRecord struct {
 	ProgressID   string
 	ExpectedReps int64
+	MaterialID   string
 	AnsweredAt   time.Time
 	StudyDay     string
 	After        StudyMemory
@@ -260,11 +262,14 @@ type StudyReviewLog struct {
 // StudyGradeRecord is a grade ready to be stored: the state the scheduler
 // computed for it. ExpectedReps is the number of grades the learner saw
 // recorded when the card was shown, so a repeated tap of the same card is
-// rejected rather than graded twice. ContextKind and ReviewContextID say which
-// sentence the card showed.
+// rejected rather than graded twice. MaterialID is the material the learner was
+// shown: when it is set, a grade for a card whose material was replaced since
+// is ErrStudyStale. ContextKind and ReviewContextID say which sentence the card
+// showed.
 type StudyGradeRecord struct {
 	ProgressID      string
 	ExpectedReps    int64
+	MaterialID      string
 	Grade           StudyGrade
 	ReviewedAt      time.Time
 	StudyDay        string

@@ -100,7 +100,8 @@ func (s *studyHarness) makeReviewDue(progressID string) {
 func (s *studyHarness) gradeShown(card domain.StudyCard, grade string) {
 	s.t.Helper()
 	form := url.Values{
-		"language": {"de"}, "progress": {card.Progress.ID}, "reps": {strconv.FormatInt(card.Progress.Memory.Reps, 10)}, "grade": {grade},
+		"language": {"de"}, "progress": {card.Progress.ID}, "reps": {strconv.FormatInt(card.Progress.Memory.Reps, 10)},
+		"material": {card.Progress.MaterialID}, "grade": {grade},
 	}
 	if card.Context != nil {
 		form.Set("context_kind", string(domain.ReviewContextReview))

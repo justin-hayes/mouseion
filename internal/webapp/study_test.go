@@ -114,7 +114,7 @@ func fixtureActiveNewWord(t *testing.T, store *fixtures.Store, clock *testutil.M
 
 // fixturePlanFields is the plan marker set for one entry.
 func fixturePlanFields(entry domain.StudyDayPlanItem) url.Values {
-	return url.Values{"plan_item": {entry.ID}, "plan_kind": {string(entry.Kind)}}
+	return url.Values{"plan_kind": {string(entry.Kind)}}
 }
 
 func TestStudyRetiredBatchRoutesOverTheFixtureStoreRecordNothing(t *testing.T) {

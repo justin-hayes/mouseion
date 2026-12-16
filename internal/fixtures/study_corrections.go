@@ -87,7 +87,7 @@ func (s *Store) SetStudyWordWithdrawn(_ context.Context, owner, progressID strin
 			changed := item.Withdrawn != withdrawn
 			item.Withdrawn, item.WithdrawnReason = withdrawn, ""
 			if withdrawn && changed {
-				s.removeStudyDayPlanItemsForIdentityLocked(owner, item.Language, item.StudyItem, domain.StudyDayPlanRemovedWithdrawn, now)
+				return s.removeStudyDayPlanItemsForIdentityLocked(owner, item.Language, item.StudyItem, domain.StudyDayPlanRemovedWithdrawn, now)
 			}
 			return nil
 		}
@@ -99,6 +99,8 @@ func (s *Store) SetStudyWordWithdrawn(_ context.Context, owner, progressID strin
 // material is ready onto it, with the new Gloss as its learned meaning and the
 // word marked corrected at now. A word whose replacement material cannot be
 // prepared is withdrawn. The FSRS state is untouched.
+//
+//nolint:gocognit // one pass applies each reintroduction and handles a withdrawal error.
 func (s *Store) CompleteStudyReintroductions(_ context.Context, owner, language string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -116,7 +118,9 @@ func (s *Store) CompleteStudyReintroductions(_ context.Context, owner, language 
 				item.MaterialID, item.LearnedMeaning, item.CorrectedAt, item.UpdatedAt = material.ID, material.Gloss, now.UTC(), now.UTC()
 				item.LearnedCitations = material.Cited.Clone()
 			case domain.StudyMaterialUnpreparable:
-				s.withdrawUnpreparableLocked(owner, item, now)
+				if err := s.withdrawUnpreparableLocked(owner, item, now); err != nil {
+					return err
+				}
 			case domain.StudyMaterialPending:
 			}
 		}
@@ -128,12 +132,12 @@ func (s *Store) CompleteStudyReintroductions(_ context.Context, owner, language 
 // be prepared, removing its active plan entries with reason withdrawn, with the
 // reason "no suitable context left" when its contexts were reported as
 // unsuitable. The caller holds s.mu.
-func (s *Store) withdrawUnpreparableLocked(owner string, item *domain.StudyProgress, now time.Time) {
+func (s *Store) withdrawUnpreparableLocked(owner string, item *domain.StudyProgress, now time.Time) error {
 	item.Withdrawn, item.UpdatedAt = true, now.UTC()
 	if s.hasRetiringReportLocked(owner, item.ID) {
 		item.WithdrawnReason = domain.StudyWithdrawnNoSuitableContext
 	}
-	s.removeStudyDayPlanItemsForIdentityLocked(owner, item.Language, item.StudyItem, domain.StudyDayPlanRemovedWithdrawn, now)
+	return s.removeStudyDayPlanItemsForIdentityLocked(owner, item.Language, item.StudyItem, domain.StudyDayPlanRemovedWithdrawn, now)
 }
 
 // StudyOccurrenceLocator completes an occurrence with its locator. A token the

@@ -147,10 +147,8 @@ func (s *Service) WithDictionaryPin(pin func(language string) string) *Service {
 // chosen inside its making transaction (ADR 0193 §3).
 func (s *Service) WithIdioms(idioms *IdiomAvoidance) *Service {
 	s.idioms = idioms
-	if configurer, ok := s.dayPlan.(interface {
-		WithStudyIdioms(active func(language string) bool, indexVersion string)
-	}); ok {
-		configurer.WithStudyIdioms(func(language string) bool { return idioms.active(language) }, idiomsIndexVersion(idioms))
+	if s.dayPlan != nil {
+		s.dayPlan.WithStudyIdioms(func(language string) bool { return idioms.active(language) }, idiomsIndexVersion(idioms))
 	}
 	return s
 }

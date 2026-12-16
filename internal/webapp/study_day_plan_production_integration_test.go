@@ -388,7 +388,7 @@ func TestStudyTodayProductionRevealAndGradeWithoutJavaScript(t *testing.T) {
 	require.Equal(t, domain.StudyDayPlanFirstProduction, item.Kind)
 
 	reveal := getAs(t, s.h,
-		"/de/study?answer=1&production=1&card="+word.ID+"&context_kind=introducing&plan_item="+item.ID+"&plan_kind="+string(item.Kind),
+		"/de/study?answer=1&production=1&card="+word.ID+"&context_kind=introducing&plan_kind="+string(item.Kind),
 		s.cookies).Body.String()
 	require.Contains(t, reveal, `id="study-production-heading"`)
 	require.Contains(t, reveal, `<mark class="study-card__target" data-study-answer>haus</mark>`, "no-JS reveal fills the blank")
@@ -400,7 +400,7 @@ func TestStudyTodayProductionRevealAndGradeWithoutJavaScript(t *testing.T) {
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	require.Contains(t, page, `id="study-production-heading"`)
 	require.Contains(t, page, `id="study-production-sentence"`)
-	require.Contains(t, page, `name="plan_item"`)
+	require.Contains(t, page, `name="plan_kind"`)
 	require.Contains(t, page, "1 review left today.")
 	form := productionGradeForm(t, page, "got-it")
 	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)

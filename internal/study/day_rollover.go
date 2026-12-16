@@ -121,21 +121,13 @@ func (s *Service) PlanDayRollover(ctx context.Context) error {
 // incomplete review entries, in plan position order, so the rollover queues
 // their Review contexts in that order.
 func plannedReviewProgress(plan domain.StudyDayPlan, progress []domain.StudyProgress) []domain.StudyProgress {
-	byIdentity := make(map[domain.StudyItem]domain.StudyProgress, len(progress))
-	for _, word := range progress {
-		byIdentity[word.StudyItem] = word
-	}
 	planned := make([]domain.StudyProgress, 0, len(plan.Items))
 	for _, entry := range plan.Items {
 		if entry.Kind != domain.StudyDayPlanReview || !entry.CompletedAt.IsZero() || !entry.RemovedAt.IsZero() {
 			continue
 		}
-		for identity, word := range byIdentity {
-			if identity.ItemKind == entry.Item.ItemKind && identity.CanonicalLemma == entry.Item.CanonicalLemma &&
-				identity.UPOS == entry.Item.UPOS && identity.LexicalDiscriminator == entry.Item.LexicalDiscriminator {
-				planned = append(planned, word)
-				break
-			}
+		if word, found := domain.ProgressForPlanItem(progress, entry.Item); found {
+			planned = append(planned, word)
 		}
 	}
 	return planned

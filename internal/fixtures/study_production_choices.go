@@ -33,6 +33,8 @@ func (s *Store) ListStudyProductionChoices(_ context.Context, owner, language st
 // is a no-op that moves no time. ErrNotFound means the word is not the
 // learner's in the language; ErrInvalidStudyProductionChoice means the item is
 // an Idiom or the choice is not include or exclude.
+//
+//nolint:gocognit // the choice update and its ineligible plan amendment stay in one locked pass.
 func (s *Store) SetStudyProductionChoice(_ context.Context, owner, language, progressID string, choice domain.StudyProductionChoice, chosenAt time.Time) (domain.StudyProductionChoiceChange, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -70,7 +72,9 @@ func (s *Store) SetStudyProductionChoice(_ context.Context, owner, language, pro
 		item.UpdatedAt = updated
 		s.setStudyProductionChoiceActionLocked(item.ID)
 		if choice == domain.StudyProductionExclude {
-			s.markIneligibleProductionPlanItemsLocked(owner, progress.Language, domain.StudyDay(chosenAt), progress.StudyItem, chosenAt)
+			if err := s.markIneligibleProductionPlanItemsLocked(owner, progress.Language, domain.StudyDay(chosenAt), progress.StudyItem, chosenAt); err != nil {
+				return domain.StudyProductionChoiceChange{}, err
+			}
 		}
 		change.Current, change.Changed = *item, true
 		return change, nil
@@ -84,7 +88,9 @@ func (s *Store) SetStudyProductionChoice(_ context.Context, owner, language, pro
 	s.studyProductionChoices = append(s.studyProductionChoices, item)
 	s.setStudyProductionChoiceActionLocked(item.ID)
 	if choice == domain.StudyProductionExclude {
-		s.markIneligibleProductionPlanItemsLocked(owner, progress.Language, domain.StudyDay(chosenAt), progress.StudyItem, chosenAt)
+		if err := s.markIneligibleProductionPlanItemsLocked(owner, progress.Language, domain.StudyDay(chosenAt), progress.StudyItem, chosenAt); err != nil {
+			return domain.StudyProductionChoiceChange{}, err
+		}
 	}
 	return domain.StudyProductionChoiceChange{Current: item, Changed: true}, nil
 }
@@ -151,7 +157,9 @@ func (s *Store) UndoStudyProductionChoice(_ context.Context, owner, language str
 		delete(s.studyProductionChoiceActions, receipt.ID)
 	}
 	if domain.SameStudyDay(excludedAt, now) {
-		s.restoreEligibleIneligibleProductionPlanItemsLocked(owner, language, identity, now)
+		if err := s.restoreEligibleIneligibleProductionPlanItemsLocked(owner, language, identity, now); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -160,7 +168,7 @@ func (s *Store) UndoStudyProductionChoice(_ context.Context, owner, language str
 // ineligible Production tombstones in the current Study day's plan when the
 // restored choice makes it practise production and it still has a usable
 // Production sentence. The caller holds s.mu.
-func (s *Store) restoreEligibleIneligibleProductionPlanItemsLocked(owner, language string, identity domain.StudyItem, now time.Time) {
+func (s *Store) restoreEligibleIneligibleProductionPlanItemsLocked(owner, language string, identity domain.StudyItem, now time.Time) error {
 	progress := s.listStudyProgressLocked(owner, language)
 	var word *domain.StudyProgress
 	for i := range progress {
@@ -170,7 +178,7 @@ func (s *Store) restoreEligibleIneligibleProductionPlanItemsLocked(owner, langua
 		}
 	}
 	if word == nil {
-		return
+		return nil
 	}
 	reads := s.readProductionPlanInputsLocked(owner, language, []domain.StudyProgress{*word})
 	eligibility := domain.StudyProductionEligibility{
@@ -178,9 +186,9 @@ func (s *Store) restoreEligibleIneligibleProductionPlanItemsLocked(owner, langua
 		Choice:        reads.choices[word.StudyItem],
 	}
 	if !domain.StudyProductionEligible(*word, eligibility) || !fixtureHasUsableProductionSentence(reads, *word) {
-		return
+		return nil
 	}
-	s.restoreIneligibleProductionPlanItemsLocked(owner, language, domain.StudyDay(now), word.StudyItem)
+	return s.restoreIneligibleProductionPlanItemsLocked(owner, language, domain.StudyDay(now), word.StudyItem)
 }
 
 // studyProductionChoiceForItemLocked is the learner's stored choice for a

@@ -245,12 +245,13 @@ lookup overriding the floor, and no backlog brake.
 While the plan has not started (no card has been shown), opening Today tops its
 new words up to **New words a day** from candidates whose material has since
 become ready. The top-up never exceeds the setting: active and completed new-word
-entries count, a candidate already holding a removed new-word row is restored
-in that row, and the unseen entries are spread again with recognition reviews,
-shown entries and history positions left in place. Material that becomes ready
-after the first card of the day has been shown adds nothing; making the plan,
-the overview, the due chip and other pages never top it up. Rollover and passive
-Study pages only make a missing plan.
+entries count, and an entry removed for a §7 reason keeps its slot and is never
+replaced; a candidate already holding a setting- or status-tombstoned row is
+restored in that row, and the unseen entries are spread again with recognition
+reviews, shown entries and history positions left in place. Material that
+becomes ready after the first card of the day has been shown adds nothing;
+making the plan, the overview, the due chip and other pages never top it up.
+Rollover and passive Study pages only make a missing plan.
 
 A planned new word whose material stops being usable before it is shown (its
 current material is gone, superseded or no longer ready, its sentence has left
@@ -285,17 +286,17 @@ entry stores its position sparsely as `int64(index) << 32`, leaving gaps for a
 later re-spread without moving anchors.
 
 When a setting or Study status change, No new words today or its undo changes
-the entries not yet shown, the active unshown new-word and Production entries
-are spread evenly again over the rest of the session using the same tie order
-and rule. Recognition
+the entries not yet shown, or a §7 removal or its same-day undo changes them,
+the active unshown new-word and Production entries are spread evenly again over
+the rest of the session using the same tie order and rule. Recognition
 reviews and every shown, completed or removed entry keep their exact positions
 and relative order; each movable kind keeps its order. An old dense or exhausted
 gap overflows into the next feasible gap, and entries with no gap left are
 appended after the last fixed entry; anchors are never renumbered. A candidate
-whose identity already has a `setting`-tombstoned entry in the plan restores
-that same row instead of creating a duplicate. A `setting` tombstone frees its
-slot under the setting, while a new word removed for another reason keeps
-occupying its slot and is never replaced.
+whose identity already has a `setting`- or `status`-tombstoned entry in the plan
+restores that same row instead of creating a duplicate. A `setting` or `status`
+tombstone frees its slot under the setting, while a new word removed for another
+reason keeps occupying its slot and is never replaced.
 
 ### No new words today and tomorrow's forecast
 
@@ -351,12 +352,15 @@ Got it (or Already known for a new word); a grade is recorded on the plan day's
 entry and increments the plan's answer count in the same transaction. An answer
 after 05:00 counts on the new day's plan only when a matching active same-kind
 entry is still answerable; an old batch-introduction form carries no plan
-identity and is refused without recording anything.
+identity and is refused without recording anything. A form whose card's reps,
+material or sentence context changed since it was shown records nothing and
+redirects.
 
 An entry leaves the plan with a reason when its word is Discarded
 (`discarded`), held by a Wrong-word report (`held`), withdrawn by a correction
-(`withdrawn`), or sent to re-introduction by an Unsuitable-context report on
-its introducing material (`reintroduced`); a Production entry also leaves as
+(`withdrawn`), or reported as an Unsuitable context (`reintroduced`: on the
+introducing material the word is re-introduced, while on a Review context only
+the reported day's card leaves and the material is untouched); a Production entry also leaves as
 `ineligible` when it loses its last usable sentence, when its word is excluded
 by Don't practise producing, or when a recognition review lapses it. An
 exclude or a lapse that ends maturity tombstones every active incomplete
@@ -1111,11 +1115,10 @@ picks one of two kinds and may add a note.
   the word's own meaning, for example `immer` inside the Idiom *immer wieder*,
   or a wrong Gloss or translation.
   - The word is not held. The sentence is never used again as the word's Study
-    material or Review context. On the introducing material the
-    word leaves today's daily plan (`reintroduced`) and is re-introduced from
-    another context on the next Study day; on a
-    Review context the word's Study material is unaffected, its daily plan entry
-    stays, nothing is
+    material or Review context. The reported card leaves today's daily plan
+    (`reintroduced`), keeping "N left" honest. On the introducing material the
+    word is re-introduced from another context on the next Study day; on a
+    Review context the word's Study material is unaffected, nothing is
     re-introduced, and the next Mature review uses the next Review context.
   - The learner can undo the report while the card is still shown.
   - The rejected context's Gloss and translation are kept as evidence.

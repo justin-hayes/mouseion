@@ -383,6 +383,58 @@ func TestRecomputeStudyDayPlanForSettingDoesNotReplaceAnOtherwiseRemovedNewWord(
 	assert.Equal(t, int64(4)<<32, discarded.Position, "the removed entry stays history in its place")
 }
 
+func TestRecomputeStudyDayPlanForSettingRaisesAfterAStatusCycleAndLowerSetting(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	items := []StudyDayPlanItem{
+		{ID: "r1", Position: 0, Kind: StudyDayPlanReview, Item: WordItem("de", "r1", "NOUN", "")},
+	}
+	candidates := make([]StudyItem, 0, 10)
+	for i := 1; i <= 10; i++ {
+		lemma := "n" + string(rune('0'+i))
+		if i == 10 {
+			lemma = "n10"
+		}
+		items = append(items, recomputeNewWord(lemma, int64(i)<<32))
+		candidates = append(candidates, WordItem("de", lemma, "NOUN", ""))
+	}
+	plan := StudyDayPlan{Language: "de", Items: items}
+
+	// Start at 10, switch to Maintaining, lower to 5, resume Acquiring, then
+	// raise to 10 again: the five status tombstones free their slots, so the
+	// raise adds them back rather than doing nothing.
+	maintaining, err := RecomputeStudyDayPlanForStatus(plan, StudyStatusAcquiring, StudyStatusMaintaining, 10, nil, nil, now)
+	require.NoError(t, err)
+	for _, item := range planNewWordItemsForTest(maintaining) {
+		require.Equal(t, StudyDayPlanRemovedStatus, item.RemovedReason)
+	}
+	lowered, err := RecomputeStudyDayPlanForSetting(maintaining, nil, 5, StudyStatusMaintaining, now)
+	require.NoError(t, err)
+	assert.Equal(t, maintaining, lowered, "a setting change under Maintaining amends nothing")
+	acquiring, err := RecomputeStudyDayPlanForStatus(lowered, StudyStatusMaintaining, StudyStatusAcquiring, 5, candidates, nil, now)
+	require.NoError(t, err)
+	assert.Equal(t, 5, countSettingNewWords(acquiring.Items))
+	activeAfterResume := 0
+	for _, item := range planNewWordItemsForTest(acquiring) {
+		if item.Active() {
+			activeAfterResume++
+		}
+	}
+	assert.Equal(t, 5, activeAfterResume, "resuming restores only the lowered setting's five")
+
+	raised, err := RecomputeStudyDayPlanForSetting(acquiring, candidates, 10, StudyStatusAcquiring, now)
+	require.NoError(t, err)
+	activeAfterRaise := 0
+	for _, item := range planNewWordItemsForTest(raised) {
+		if item.Active() {
+			activeAfterRaise++
+		}
+	}
+	assert.Equal(t, 10, activeAfterRaise, "raising to ten refills the five status-tombstoned slots")
+	assert.Equal(t, 10, countSettingNewWords(raised.Items))
+	assert.Len(t, planNewWordItemsForTest(raised), 10, "no duplicate new-word entries appear")
+}
+
 func planNewWordItemsForTest(plan StudyDayPlan) []StudyDayPlanItem {
 	var items []StudyDayPlanItem
 	for _, item := range plan.Items {

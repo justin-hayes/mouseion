@@ -131,6 +131,40 @@ func studyDayPlanSettingRecomputeScenario(t *testing.T, h Harness) {
 	assert.Equal(t, domain.StudyNewWordsPerDay(30), setting)
 }
 
+func studyDayPlanSettingRaisesAfterStatusCycleScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	planStore, settings := h.StudyDayPlan(), h.StudyLanguageSettings()
+	dueReviewProgress(t, h, owner, now, "weg")
+	for _, lemma := range []string{"haus", "buch", "tisch", "kind", "wasser", "zeit", "tag", "jahr", "hand", "welt"} {
+		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
+	}
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	require.Equal(t, 10, planActiveNewWordCount(plan))
+
+	// Start at 10, switch to Maintaining, lower to 5, resume Acquiring, then
+	// raise to 10: the five status tombstones must not block the raise.
+	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatusMaintaining, now.Add(time.Minute)))
+	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, 0, planActiveNewWordCount(stored))
+	for _, item := range planNewWordEntries(stored) {
+		assert.Equal(t, domain.StudyDayPlanRemovedStatus, item.RemovedReason)
+	}
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 5, now.Add(2*time.Minute)))
+	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatusAcquiring, now.Add(3*time.Minute)))
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, 5, planActiveNewWordCount(stored))
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 10, now.Add(4*time.Minute)))
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, 10, planActiveNewWordCount(stored), "raising to ten refills the five status-tombstoned slots")
+	assert.Len(t, planNewWordEntries(stored), 10, "no duplicate entry is created")
+}
+
 func planEntryByID(t *testing.T, plan domain.StudyDayPlan, id string) domain.StudyDayPlanItem {
 	t.Helper()
 	for _, item := range plan.Items {

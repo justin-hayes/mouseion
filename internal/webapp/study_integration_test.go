@@ -635,7 +635,7 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 
 	// Got it on first sight: due at the start of the next Study day.
 	grade := func(card domain.StudyProgress, grade string) *httptest.ResponseRecorder {
-		form := url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "grade": {grade}}
+		form := url.Values{"language": {"de"}, "progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID}, "grade": {grade}}
 		return s.post("/study/grades", s.withPlanFields(form, card))
 	}
 	require.Equal(t, http.StatusSeeOther, grade(first, "got-it").Code)
