@@ -487,3 +487,119 @@ func TestStudyPrimerReportRefusesIncompleteAndOutOfScopeRequests(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, badSession.Code)
 	assert.Equal(t, "/de/study", badSession.Header().Get("Location"))
 }
+
+// A Primer card keeps the material it took across an ordinary replacement, and
+// both report kinds still work on that stored material after it was superseded
+// (ADR 0191 §6): Wrong word holds the word, Unsuitable context retires the
+// sentence and Undo makes the card's material current again.
+func TestStudyPrimerReportHandlerWorksOnSupersededCardMaterial(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store := checklistFixtureSession(t, nil)
+	sessionID, cards := readyComingUpCard(t, h, cookies, csrf, store, 1)
+	card := cards[0]
+	material, err := store.GetStudyMaterial(t.Context(), fixtures.OwnerID, card.MaterialID)
+	require.NoError(t, err)
+	require.NoError(t, store.SupersedeStudyMaterial(t.Context(), fixtures.OwnerID, card.MaterialID))
+
+	wrong := readingTestRequest(t, h, "/study/checklist/coming-up/cards/reports",
+		primerReportForm(csrf, sessionID, card.ID, "wrong_word", "wrong"), cookies)
+	require.Equal(t, http.StatusSeeOther, wrong.Code)
+	open, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	require.Len(t, open, 1)
+	report := open[0]
+	assert.Equal(t, card.MaterialID, report.MaterialID)
+	assert.Equal(t, material.Source(), report.Source)
+	assert.Equal(t, material.Sentence, report.Sentence)
+	assert.Equal(t, material.Gloss, report.Gloss)
+	assert.Equal(t, material.SentenceTranslation, report.SentenceTranslation)
+	dismiss := readingTestRequest(t, h, "/study/reports/"+report.ID+"/dismiss", url.Values{
+		"csrf_token": {csrf}, "language": {"de"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, dismiss.Code)
+
+	unsuitable := readingTestRequest(t, h, "/study/checklist/coming-up/cards/reports",
+		primerReportForm(csrf, sessionID, card.ID, "unsuitable_context", "bad sentence"), cookies)
+	require.Equal(t, http.StatusSeeOther, unsuitable.Code)
+	parsed, err := url.Parse(unsuitable.Header().Get("Location"))
+	require.NoError(t, err)
+	reportID := parsed.Query().Get(studyReportedParam)
+	require.NotEmpty(t, reportID)
+	open, err = store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportUnsuitableContext)
+	require.NoError(t, err)
+	require.Len(t, open, 1)
+	assert.Equal(t, card.MaterialID, open[0].MaterialID)
+	assert.Equal(t, material.Source(), open[0].Source)
+	assert.Equal(t, material.Gloss, open[0].Gloss)
+
+	undo := readingTestRequest(t, h, "/study/reports/"+reportID+"/undo", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {card.ID},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	assert.Equal(t, studyChecklistComingUpSessionPath("de", sessionID), undo.Header().Get("Location"))
+	current, err := store.ListCurrentStudyMaterial(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	found := false
+	for _, item := range current {
+		if item.ID == card.MaterialID {
+			found = true
+		}
+	}
+	assert.True(t, found, "Undo makes the card's stored material current again")
+}
+
+// TestStudyPrimerReportUndoAndNextRequirePrimerSessionAndCardScope proves a
+// Primer report (no Study progress row) is undone or advanced only from a form
+// scoped to its own session and card; a missing, unknown or wrong scope changes
+// nothing, while the correct scope still works.
+func TestStudyPrimerReportUndoAndNextRequirePrimerSessionAndCardScope(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store := checklistFixtureSession(t, nil)
+	sessionID, cards := readyComingUpCard(t, h, cookies, csrf, store, 2)
+	sessionPath := studyChecklistComingUpSessionPath("de", sessionID)
+	response := readingTestRequest(t, h, "/study/checklist/coming-up/cards/reports",
+		primerReportForm(csrf, sessionID, cards[0].ID, "unsuitable_context", ""), cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	parsed, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	reportID := parsed.Query().Get(studyReportedParam)
+	require.NotEmpty(t, reportID)
+	open := func(t *testing.T) domain.StudyReport {
+		t.Helper()
+		report, err := store.GetStudyReport(t.Context(), fixtures.OwnerID, reportID)
+		require.NoError(t, err)
+		return report
+	}
+
+	refused := []struct {
+		name, path string
+		form       url.Values
+		location   string
+	}{
+		{"Undo without session or card", "/undo", url.Values{"csrf_token": {csrf}, "language": {"de"}}, "/de/study"},
+		{"Next without session or card", "/next", url.Values{"csrf_token": {csrf}, "language": {"de"}}, "/de/study"},
+		{"Undo without card", "/undo", url.Values{"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}}, sessionPath},
+		{"Next without card", "/next", url.Values{"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}}, sessionPath},
+		{"Undo with unknown session", "/undo", url.Values{"csrf_token": {csrf}, "language": {"de"}, "session": {"missing"}, "card": {cards[0].ID}}, "/de/study"},
+		{"Next with unknown session", "/next", url.Values{"csrf_token": {csrf}, "language": {"de"}, "session": {"missing"}, "card": {cards[0].ID}}, "/de/study"},
+		{"Undo with another card of the session", "/undo", url.Values{"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[1].ID}}, sessionPath},
+		{"Next with another card of the session", "/next", url.Values{"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[1].ID}}, sessionPath},
+	}
+	for _, tc := range refused {
+		t.Run(tc.name, func(t *testing.T) {
+			response := readingTestRequest(t, h, "/study/reports/"+reportID+tc.path, tc.form, cookies)
+			require.Equal(t, http.StatusSeeOther, response.Code)
+			assert.Equal(t, tc.location, response.Header().Get("Location"))
+			assert.True(t, open(t).Open(), "the refused form ends nothing")
+		})
+	}
+
+	undo := readingTestRequest(t, h, "/study/reports/"+reportID+"/undo", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[0].ID},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	assert.Equal(t, sessionPath, undo.Header().Get("Location"))
+	ended, err := store.GetStudyReport(t.Context(), fixtures.OwnerID, reportID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyReportEndUndone, ended.EndReason, "the correct scope undoes the report")
+}

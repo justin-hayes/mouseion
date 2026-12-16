@@ -134,10 +134,8 @@ func (h *Handler) primerReportOpenReport(ctx context.Context, store StudyStore, 
 			if reports[i].StudyItem != card.StudyItem {
 				continue
 			}
-			if studyReportMatchesCue(reports[i], card.MaterialID, material.Source()) {
-				return &reports[i], false, nil
-			}
-			return nil, true, nil
+			report, conflict := studyReportRepeatOrConflict(reports[i], card.MaterialID, material.Source())
+			return report, conflict, nil
 		}
 		return nil, false, nil
 	}
@@ -148,10 +146,8 @@ func (h *Handler) primerReportOpenReport(ctx context.Context, store StudyStore, 
 	if err != nil {
 		return nil, false, err
 	}
-	if studyReportMatchesCue(report, card.MaterialID, material.Source()) {
-		return &report, false, nil
-	}
-	return nil, true, nil
+	repeated, conflict := studyReportRepeatOrConflict(report, card.MaterialID, material.Source())
+	return repeated, conflict, nil
 }
 
 // studyPrimerSessionCard finds a session's card with the ID.

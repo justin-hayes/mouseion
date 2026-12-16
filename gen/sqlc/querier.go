@@ -261,9 +261,10 @@ type Querier interface {
 	// shown sentence is not ready and current.
 	CreateStudyReport(ctx context.Context, arg CreateStudyReportParams) (StudyReport, error)
 	// Records a material-only report (a Primer card's report) copying the
-	// occurrence, sentence, Gloss and translation from the ready current material,
-	// with no Study progress row and no previous-state fields. No row means the
-	// material is not ready and current.
+	// occurrence, sentence, Gloss and translation from the card's ready word
+	// material, which may have been superseded since the card took it, with no
+	// Study progress row and no previous-state fields. No row means the material is
+	// not ready, is a refresh row, or is not the learner's.
 	CreateStudyReportFromMaterial(ctx context.Context, arg CreateStudyReportFromMaterialParams) (StudyReport, error)
 	CreateUser(ctx context.Context, username string) (CreateUserRow, error)
 	CreateUserWithPassword(ctx context.Context, arg CreateUserWithPasswordParams) (CreateUserWithPasswordRow, error)
@@ -1795,7 +1796,8 @@ type Querier interface {
 	LockStudyReport(ctx context.Context, arg LockStudyReportParams) (StudyReport, error)
 	// Locks one Study material record for a material-only report (a Primer card's
 	// report, whose word has no Study progress row), with the facts the report
-	// copies and whether the material is still one a report may name.
+	// copies and whether the material is a refresh row. A card keeps the material
+	// it took (ADR 0191 §6), so a material superseded since may still be reported.
 	LockStudyReportMaterial(ctx context.Context, arg LockStudyReportMaterialParams) (LockStudyReportMaterialRow, error)
 	// Locks the owner's pushed, undismissed Document so a push or another link of
 	// the digest waits. No row means nothing to link.
@@ -2012,11 +2014,15 @@ type Querier interface {
 	// later call changes nothing.
 	StartStudyDayPlan(ctx context.Context, arg StartStudyDayPlanParams) error
 	// Whether the learner took any Study action in the language after the instant:
-	// a graded review, an Already-known answer, another report or discard, or a
-	// Primer card action (reveal, answer or Checklist confirmation). Times are the
-	// database's own clock; a Primer card's updated_at advances only when the
-	// learner acts on it, not when serving records a taken material. The report or
-	// discard being undone is named so it does not count as its own follower.
+	// a graded review, a Production grade, an Already-known answer, another report
+	// or discard, or a Primer card action (reveal, answer or Checklist confirmation)
+	// when the undone target is a Primer report (the named report has no Study
+	// progress row). A Primer card action does not close a Discard or
+	// Production-choice Undo, which name no report, nor a Today report's Undo, so
+	// their existing offers behave as before. Times are the database's own clock; a
+	// Primer card's updated_at advances only when the learner acts on it, not when
+	// serving records a taken material. The report or discard being undone is named
+	// so it does not count as its own follower.
 	StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error)
 	// Whether the material the word is reviewed in has been replaced, so a grade of
 	// its card is stale.

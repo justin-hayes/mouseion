@@ -116,11 +116,18 @@
     return found;
   }
 
-  // toggleDisclosure toggles a summary's parent details; opening focuses the
-  // summary so Tab moves into the menu.
+  // isDetails reports whether a node is a real <details> element.
+  function isDetails(node) {
+    return node?.tagName?.toUpperCase?.() === 'DETAILS';
+  }
+
+  // toggleDisclosure toggles the real <details> that holds a summary, whether
+  // it is the summary's parent or nearest ancestor; opening focuses the summary
+  // so Tab moves into the menu.
   function toggleDisclosure(summary) {
-    var details = summary.parentElement || summary.closest?.('details');
-    if (!details) return;
+    var parent = summary.parentElement;
+    var details = isDetails(parent) ? parent : summary.closest?.('details');
+    if (!isDetails(details)) return;
     details.open = !details.open;
     if (details.open) summary.focus?.();
   }

@@ -888,6 +888,25 @@ func respreadStudyDayPlanItems(items []domain.StudyDayPlanItem) ([]domain.StudyD
 // §4, §7). The word's progress row is locked before the plan row, the order
 // every plan mutation follows; a day with no plan has nothing to remove.
 func removeStudyDayPlanItemsForIdentityTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
+	return removeStudyDayPlanItemsForIdentityMatchingTx(ctx, q, owner, language, identity, reason, actionAt,
+		func(domain.StudyDayPlanItem) bool { return true })
+}
+
+// removeStudyDayPlanProductionItemsForIdentityTx removes only the word's active
+// Production entries (production-review, first-production) from the plan for
+// the Study day containing actionAt, leaving recognition and new-word entries
+// active. It is what an Unsuitable-context report of a Production card's Review
+// context does (ADR 0157 §12): nothing is re-introduced, and the recognition
+// review still to be served stays in Today.
+func removeStudyDayPlanProductionItemsForIdentityTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
+	return removeStudyDayPlanItemsForIdentityMatchingTx(ctx, q, owner, language, identity, reason, actionAt, studyDayPlanItemIsProduction)
+}
+
+// removeStudyDayPlanItemsForIdentityMatchingTx marks the word's active entries
+// matching remove in the plan for the Study day containing actionAt as removed
+// for reason, then re-spreads the active unshown entries, in the caller's
+// transaction (ADR 0193 §4, §7).
+func removeStudyDayPlanItemsForIdentityMatchingTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time, remove func(domain.StudyDayPlanItem) bool) error {
 	language = canonicalization.NormalizeLanguage(language)
 	day, err := studyDayDate(domain.StudyDay(actionAt))
 	if err != nil {
@@ -908,7 +927,7 @@ func removeStudyDayPlanItemsForIdentityTx(ctx context.Context, q *sqlcgen.Querie
 	changed := false
 	for i := range plan.Items {
 		item := &plan.Items[i]
-		if !item.Active() || !planItemHasIdentity(*item, identity) {
+		if !item.Active() || !planItemHasIdentity(*item, identity) || !remove(*item) {
 			continue
 		}
 		item.RemovedAt, item.RemovedReason = actionAt.UTC(), reason

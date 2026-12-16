@@ -73,6 +73,19 @@ func CleanStudyReportNote(note string) (string, bool) {
 	return note, utf8.RuneCountInString(note) <= StudyReportNoteMax
 }
 
+// SameCueOccurrence reports whether two occurrences name the same sentence
+// token in a card's cue: the Book, corpus, sentence and token.
+func (r StudyOccurrenceRef) SameCueOccurrence(o StudyOccurrenceRef) bool {
+	return r.BookID == o.BookID && r.CorpusID == o.CorpusID &&
+		r.SentenceOrdinal == o.SentenceOrdinal && r.TokenOrdinal == o.TokenOrdinal
+}
+
+// StudyReportMatchesCue reports whether an open report is exactly the report a
+// card's cue would make: the same material and reported sentence token.
+func StudyReportMatchesCue(report StudyReport, materialID string, source StudyOccurrenceRef) bool {
+	return report.MaterialID == materialID && report.Source.SameCueOccurrence(source)
+}
+
 // StudyReport is a learner's report that a sentence shown for a word is wrong
 // (ADR 0135). It names the word, the material and the occurrence reported,
 // copied from the sentence the card showed when the report was made. It is open

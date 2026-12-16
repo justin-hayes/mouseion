@@ -30,11 +30,8 @@ func (h *Handler) undoStudyReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if scoped {
-		if !h.reportBelongsToPrimerSessionCard(r.Context(), store, owner, language, r, report) {
-			redirect(w, r, back)
-			return
-		}
+	if !h.requireStudyReportScope(w, r, store, owner, language, back, scoped, report) {
+		return
 	}
 	err := store.UndoStudyReport(r.Context(), owner, report.ID, h.now())
 	switch {
@@ -75,11 +72,8 @@ func (h *Handler) nextAfterStudyReport(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, back)
 		return
 	}
-	if scoped {
-		if !h.reportBelongsToPrimerSessionCard(r.Context(), store, owner, language, r, report) {
-			redirect(w, r, back)
-			return
-		}
+	if !h.requireStudyReportScope(w, r, store, owner, language, back, scoped, report) {
+		return
 	}
 	now := h.now()
 	if err := store.EndStudyReport(r.Context(), owner, report.ID, domain.StudyReportEndRetired, now); err != nil && !errors.Is(err, domain.ErrNotFound) {
@@ -106,6 +100,22 @@ func (h *Handler) scopedStudyReportBack(w http.ResponseWriter, r *http.Request, 
 		return "", true, false
 	}
 	return sessionBack, true, true
+}
+
+// requireStudyReportScope enforces a report form's Primer session and card
+// scope: a Primer report (no Study progress row) must name its session and card
+// and belong to that card, while a scoped form on any other report is refused.
+// A Today report with no session keeps Today's return path. When the scope is
+// refused it answers with a redirect and changes nothing.
+func (h *Handler) requireStudyReportScope(w http.ResponseWriter, r *http.Request, store StudyStore, owner, language, back string, scoped bool, report domain.StudyReport) bool {
+	if !scoped && report.ProgressID != "" {
+		return true
+	}
+	if !h.reportBelongsToPrimerSessionCard(r.Context(), store, owner, language, r, report) {
+		redirect(w, r, back)
+		return false
+	}
+	return true
 }
 
 // reportBelongsToPrimerSessionCard reports whether a scoped Primer report form
