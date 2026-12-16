@@ -9,8 +9,7 @@ How to build, test, and change Mouseion. For running an installation, see the
   the build runs is a `tool` directive in `go.mod`, invoked through `go tool`
   with no install step: templ, govulncheck, actionlint, deadcode, and the
   protobuf plugins `protoc-gen-go` and `protoc-gen-go-grpc`. The pinned templ's
-  minimum Go version must stay at or below that `go` directive; raise the Go
-  toolchain first if a templ update needs a newer one.
+  minimum Go version must stay at or below that `go` directive.
 - Python: the exact interpreter is in `.python-version`, which uv reads for
   `uv sync`, `uv run`, `uv tool run` and `uv python install`; `requires-python`
   in `nlp/pyproject.toml` stays the package's compatibility range. Python is
@@ -209,9 +208,10 @@ build tag is not analysed.
   measurement must not see another test's statements evicted. Leave it unset locally, where the named container is reused
   and skipped drops would accumulate `mouseion_t_*` databases until the 6-hour
   cleanup. Remove the
-  reusable container and its data volume with `docker rm -fv mouseion-test-postgres-19`. The name carries the PostgreSQL
-  major version (matching `compose.yaml`); remove an old `mouseion-test-postgres`
-  container, which tested against PostgreSQL 16.
+  reusable container and its data volume with `docker rm -fv <container-name>`,
+  using the name in `internal/testutil/postgres_integration.go` (it carries the
+  PostgreSQL major version matching `compose.yaml`); also remove an old
+  `mouseion-test-postgres` container.
   The harness cleans up after itself: the first time a process prepares a
   template, it drops `mouseion_t_*` test databases that have no
   open connection and are older than 6 hours (abandoned by a killed test
@@ -1098,7 +1098,7 @@ naming this section.
 | Hold | Applies to | Lift when |
 | --- | --- | --- |
 | Go hold (`allowedVersions` in `renovate.json5`) | the `go` directive and the `golang` image | The Go toolchain is raised by hand (see "Manual bumps"); move the bound up in the same change. |
-| Python below 3.14 | the `python` image in `nlp/Dockerfile`, `.python-version`, and `requires-python` in `nlp/pyproject.toml` | Moving to 3.14 is its own change, not a dependency update. Confirm the `grpcio` pinned in `nlp/pyproject.toml` has wheels for it, then raise the Python pin and the bound together. |
+| Python below 3.14 (`allowedVersions` in `renovate.json5`) | the `python` image in `nlp/Dockerfile`, `.python-version`, and `requires-python` in `nlp/pyproject.toml` | Moving to 3.14 is its own change, not a dependency update. Confirm the `grpcio` pinned in `nlp/pyproject.toml` has wheels for it, then raise the `python` image tag, `.python-version`, `requires-python`, and the bound together. |
 | Node hold (`allowedVersions` in `renovate.json5`) | `node` in `mise.toml` | Moving off the held Node major is decided; that change removes the hold. |
 | goldmark hold (`allowedVersions` in `renovate.json5`) | the `github.com/yuin/goldmark` replace in `go.mod` | The replace is dropped (`golang.org/x/tools` requires a fixed goldmark), or a dependency imports goldmark's next major module path, which needs its own require, not this replace. |
 
