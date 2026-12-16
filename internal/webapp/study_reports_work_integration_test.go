@@ -5,6 +5,7 @@ package webapp
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 	"time"
@@ -149,8 +150,12 @@ func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWor
 
 	// measured 1,236-1,247 blocks on 10,000, 50,000 and 250,000 identities;
 	// a per-report candidate scan measured 11,172-11,726 blocks on 50,000, so
-	// about three times headroom
-	work, _ := s.workPage(fmt.Sprintf("Today with every word reported on %d identities", identities), 3_700)
+	// about three times headroom. With every word reported nothing is left to
+	// serve, so Today reconciles the reports and then returns to the overview
+	// (ADR 0195 §1).
+	work, response := s.workWithin(fmt.Sprintf("Today with every word reported on %d identities", identities), 3_700,
+		func() *httptest.ResponseRecorder { return getAs(s.t, s.h, "/de/study", s.cookies) }, http.StatusSeeOther)
+	require.Equal(t, "/study", response.Header().Get("Location"), "Today with nothing left to serve returns to the overview")
 	require.Len(t, s.openReports(), reported, "the occurrences are unchanged, so every report stays open")
 	return work, reported
 }
