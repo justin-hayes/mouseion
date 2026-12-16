@@ -86,6 +86,12 @@ func TestStudyPreparationTargets(t *testing.T) {
 		assert.Equal(t, ordered[2*StudyPreparationWindow-1].StudyItem, targets[len(targets)-1].StudyItem,
 			"a whole waiting head still leaves a full window of other words")
 	})
+	t.Run("a ready word is not held out of the window by its place", func(t *testing.T) {
+		states := map[StudyItem]StudyMaterialState{ordered[0].StudyItem: StudyMaterialReady}
+		targets := StudyPreparationTargets(ordered, states, StudyPreparationPlaces{})
+		require.Len(t, targets, StudyPreparationWindow)
+		assert.Equal(t, ordered[0].StudyItem, targets[0].StudyItem)
+	})
 	t.Run("an unpreparable waiting word follows both rules", func(t *testing.T) {
 		states := map[StudyItem]StudyMaterialState{ordered[0].StudyItem: StudyMaterialUnpreparable}
 		waiting := map[StudyItem]bool{ordered[0].StudyItem: true, ordered[1].StudyItem: true}
@@ -103,17 +109,16 @@ func TestStudyTakesPreparationPlace(t *testing.T) {
 	word := studyID("wort")
 	pending := studyID("in-arbeit")
 	waiting := studyID("wartet")
-	outside := studyID("ungelesen")
+	ready := studyID("fertig")
 	unpreparable := studyID("unbrauchbar")
 	states := map[StudyItem]StudyMaterialState{
 		pending:      StudyMaterialPending,
 		waiting:      StudyMaterialPending,
-		outside:      StudyMaterialReady,
+		ready:        StudyMaterialReady,
 		unpreparable: StudyMaterialUnpreparable,
 	}
 	places := StudyPreparationPlaces{
-		Waiting:         map[StudyItem]bool{waiting: true},
-		OutsideReadText: map[StudyItem]bool{outside: true},
+		Waiting: map[StudyItem]bool{waiting: true},
 	}
 	tests := []struct {
 		name      string
@@ -122,8 +127,8 @@ func TestStudyTakesPreparationPlace(t *testing.T) {
 	}{
 		{"a word with no material takes a place", word, true},
 		{"a pending word takes a place", pending, true},
+		{"a ready word takes a place", ready, true},
 		{"a word waiting on unchanged reading evidence takes none", waiting, false},
-		{"a word whose ready material lies outside Read text takes none", outside, false},
 		{"an unpreparable word takes none", unpreparable, false},
 	}
 	for _, test := range tests {

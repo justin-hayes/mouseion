@@ -904,11 +904,14 @@ when one is ready.
   change, not on every plan. A waiting word also does not hold the preparation
   window: until its reading evidence changes, planning reaches past it to
   prepare and offer other new words, so a waiting head does not by itself leave
-  the learner without new words. A word not yet introduced whose ready material
-  now lies outside Read text is prepared again before it is offered, and
-  meanwhile the plan uses other ready words. Material for a word already in
-  study is never replaced by this rule, and a Study material refresh keeps the
-  same occurrence.
+  the learner without new words. A word not yet introduced whose ready
+  material's sentence now lies outside Read text has that material superseded
+  on the next plan and is prepared again from Read text like any new word, as
+  an Idiom's is; it then counts in the preparation window like any new word
+  that is not waiting on unchanged reading evidence. Material already inside
+  Read text is unchanged, material for a word already in study is never
+  replaced by this rule, and a Study material refresh keeps the same occurrence
+  (ADR 0154).
 - Preparation is demand-led and stays about one Study day's maximum offer (30
   words) ahead of the learner, so providers are not paid for words the learner
   may never reach. It is triggered when Today is opened, when a new-word plan is prepared,
