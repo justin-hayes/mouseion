@@ -146,7 +146,7 @@ func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.Stu
 
 // StudyPlacement places a word by the empty signals StudyReadingSignals gives:
 // the fixture store records no Reading signals, so every word is tier 3.
-func (s *Store) StudyPlacement(_ context.Context, owner string, item domain.StudyItem) (domain.StudyPlacement, error) {
+func (s *Store) StudyPlacement(_ context.Context, _ string, item domain.StudyItem) (domain.StudyPlacement, error) {
 	return domain.StudyPlacementOf(item, domain.StudyReadingSignals{}), nil
 }
 
