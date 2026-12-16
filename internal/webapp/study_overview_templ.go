@@ -544,7 +544,7 @@ func studyOverviewItem(row studyOverviewRow) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = studyOverviewDiscardedLink(row).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = studyOverviewDiscardedLink(row.Language, row.Label, row.Discarded, row.DiscardsUnavailable).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -594,9 +594,9 @@ func studyOverviewItem(row studyOverviewRow) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var28 string
-				templ_7745c5c3_Var28, templ_7745c5c3_Err = templruntime.NewAttributeExpression(studyOverviewChecklistLabel(row)).Resolve(ctx)
+				templ_7745c5c3_Var28, templ_7745c5c3_Err = templruntime.NewAttributeExpression(studyChecklistLinkLabel(row.Label, row.Checklist)).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_overview.templ`, Line: 123, Col: 168}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_overview.templ`, Line: 123, Col: 185}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var28)
 				if templ_7745c5c3_Err != nil {
@@ -834,7 +834,7 @@ func studyStatusControl(csrf, language, label string, status domain.StudyStatus)
 // page's list, where Restore lives. Its figure says "none" when nothing is
 // discarded. It is on an unserved language's overview row and on the Study
 // details page: a discard can outlive a language's Study availability.
-func studyOverviewDiscardedLink(row studyOverviewRow) templ.Component {
+func studyOverviewDiscardedLink(language, label string, discarded int, unavailable bool) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -856,9 +856,9 @@ func studyOverviewDiscardedLink(row studyOverviewRow) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var41 string
-		templ_7745c5c3_Var41, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(studyLanguagePath(pageKindCorpus, row.Language) + "#study-discards-heading")).ResolveURL(ctx)
+		templ_7745c5c3_Var41, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(studyLanguagePath(pageKindCorpus, language) + "#study-discards-heading")).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_overview.templ`, Line: 170, Col: 135}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_overview.templ`, Line: 170, Col: 131}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var41)
 		if templ_7745c5c3_Err != nil {
@@ -869,9 +869,9 @@ func studyOverviewDiscardedLink(row studyOverviewRow) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var42 string
-		templ_7745c5c3_Var42, templ_7745c5c3_Err = templruntime.NewAttributeExpression(studyOverviewDiscardedLabel(row)).Resolve(ctx)
+		templ_7745c5c3_Var42, templ_7745c5c3_Err = templruntime.NewAttributeExpression(studyDiscardedLinkLabel(label, discarded, unavailable)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_overview.templ`, Line: 170, Col: 183}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_overview.templ`, Line: 170, Col: 201}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var42)
 		if templ_7745c5c3_Err != nil {
@@ -882,9 +882,9 @@ func studyOverviewDiscardedLink(row studyOverviewRow) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var43 string
-		templ_7745c5c3_Var43, templ_7745c5c3_Err = templ.JoinStringErrs(studyOverviewDiscarded(row))
+		templ_7745c5c3_Var43, templ_7745c5c3_Err = templ.JoinStringErrs(studyDiscardedLinkFigure(discarded, unavailable))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_overview.templ`, Line: 170, Col: 253}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_overview.templ`, Line: 170, Col: 292}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var43))
 		if templ_7745c5c3_Err != nil {

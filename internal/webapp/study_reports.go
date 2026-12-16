@@ -176,16 +176,7 @@ func (h *Handler) redirectAfterReport(w http.ResponseWriter, r *http.Request, ba
 		redirect(w, r, back)
 		return
 	}
-	overview, err := h.studyFinishedOverview(r.Context(), h.services.Store.Study, owner, language, domain.StudyDay(now))
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if overview != "" {
-		redirect(w, r, overview)
-		return
-	}
-	redirect(w, r, back)
+	h.redirectToStudyBackOrCompletion(w, r, h.services.Store.Study, owner, language, domain.StudyDay(now), back)
 }
 
 // studyCardStateOf is what the Study progress says of the card a report names.

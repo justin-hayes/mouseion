@@ -14,7 +14,6 @@ templ StudyDetailsPage(user domain.User, csrf string, view studyDetailsView) {
 		if view.Notice != "" {
 			<p id="study-details-notice" class="study-status" role="status">{ view.Notice }</p>
 		}
-		{{ row := view.overviewRow() }}
 		<div class="study-details">
 			<section aria-labelledby="study-details-status-heading">
 				<h2 id="study-details-status-heading">Study status</h2>
@@ -25,18 +24,18 @@ templ StudyDetailsPage(user domain.User, csrf string, view studyDetailsView) {
 				<h2 id="study-details-links-heading">More for this language</h2>
 				<ul class="study-details__links">
 					<li>
-						<a class="study-overview__reported" href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, view.Language)) } aria-label={ "Reported words in " + row.Label }>Reported words</a>
+						<a class="study-overview__reported" href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, view.Language)) } aria-label={ "Reported words in " + view.LanguageLabel }>Reported words</a>
 					</li>
-					if row.Checklist != nil {
+					if view.Checklist != nil {
 						<li>
-							<a class="study-overview__checklist" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) } aria-label={ studyOverviewChecklistLabel(row) }>Checklist<span class="metadata">@studyChecklistLinkFigures(view.Language, *row.Checklist)</span></a>
+							<a class="study-overview__checklist" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) } aria-label={ studyChecklistLinkLabel(view.LanguageLabel, view.Checklist) }>Checklist<span class="metadata">@studyChecklistLinkFigures(view.Language, *view.Checklist)</span></a>
 						</li>
 					}
 					<li>
-						@studyOverviewDiscardedLink(row)
+						@studyOverviewDiscardedLink(view.Language, view.LanguageLabel, view.Discarded, view.DiscardsUnavailable)
 					</li>
 					<li>
-						<a class="study-overview__evidence" href={ templ.SafeURL(studyLanguagePath(pageKindStudyEvidence, view.Language)) } aria-label={ "Study evidence for " + row.Label }>Study evidence</a>
+						<a class="study-overview__evidence" href={ templ.SafeURL(studyLanguagePath(pageKindStudyEvidence, view.Language)) } aria-label={ "Study evidence for " + view.LanguageLabel }>Study evidence</a>
 					</li>
 				</ul>
 			</section>

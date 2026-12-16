@@ -37,16 +37,6 @@ type studyDetailsView struct {
 	Notice string
 }
 
-// overviewRow is the language's rendered row facts, for the shared Checklist
-// and Discarded link helpers.
-func (v studyDetailsView) overviewRow() studyOverviewRow {
-	return studyOverviewRow{
-		Language: v.Language, Label: v.LanguageLabel, Available: true,
-		Status: v.Status, Checklist: v.Checklist,
-		Discarded: v.Discarded, DiscardsUnavailable: v.DiscardsUnavailable,
-	}
-}
-
 // studyDetails serves /{language}/study/details: the language's settings and
 // links (ADR 0194 §2). Opening it prepares nothing and records nothing: it
 // makes or tops up no daily plan, reconciles no reports, enqueues no work and

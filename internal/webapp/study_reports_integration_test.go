@@ -73,17 +73,53 @@ func TestStudyReportingADueWordHoldsItWithoutGradingAndAdvances(t *testing.T) {
 	assert.Contains(t, page, "1 review left today.")
 	assert.Contains(t, page, "1 word is held because you reported it.")
 
-	// The other word is answered: Today finishes with the held word outstanding.
+	// The other word is answered: Today finishes with the held word
+	// outstanding, and the finished Study page redirects silently to the
+	// overview even though a word is held (ADR 0194 §1).
 	s.grade(s.currentCard(), "got-it")
 	assert.True(t, s.today().Finished)
 	finished := getAs(t, s.h, "/de/study", s.cookies)
-	require.Equal(t, http.StatusOK, finished.Code, "the held word keeps its notice on Today")
-	assert.Contains(t, finished.Body.String(), "1 word is held because you reported it.")
-	assert.NotContains(t, finished.Body.String(), `id="study-finished"`)
+	require.Equal(t, http.StatusSeeOther, finished.Code, "the held word does not keep a finished Today open")
+	assert.Equal(t, "/study", finished.Header().Get("Location"))
+	assert.NotContains(t, getAs(t, s.h, "/study", s.cookies).Body.String(), "1 word is held because you reported it.")
 
 	// Reporting the same card again, or after the word is held, yields one report.
 	require.Equal(t, http.StatusSeeOther, s.report(card, "wrong_word", "again").Code)
 	assert.Len(t, s.openReports(), 1)
+}
+
+// TestStudyReportNextAfterRolloverFallsBackToToday holds that Next after
+// 05:00, when the new Study day's plan has not been made yet, retires the
+// report and returns to Today instead of failing; the following GET makes and
+// serves the new day (ADR 0194 §1).
+func TestStudyReportNextAfterRolloverFallsBackToToday(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	card := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.report(card, "unsuitable_context", "not this sentence").Code)
+	reports := s.unsuitableReports()
+	require.Len(t, reports, 1)
+
+	// 05:01 on the next Study day: the new day's plan does not exist yet.
+	s.clock.Set(berlinTime(t, 27, 5).Add(time.Minute))
+	_, err := s.store.GetStudyDayPlan(s.ctx, s.owner.ID, "de", domain.StudyDay(s.clock.Now()))
+	require.ErrorIs(t, err, domain.ErrNotFound, "no plan exists for the new Study day yet")
+
+	next := s.post("/study/reports/"+reports[0].ID+"/next", url.Values{"language": {"de"}})
+	require.Equal(t, http.StatusSeeOther, next.Code)
+	assert.Equal(t, "/de/study", next.Header().Get("Location"), "a missing new-day plan falls back to Today rather than a server error")
+	ended, err := s.store.GetStudyReport(s.ctx, s.owner.ID, reports[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyReportEndRetired, ended.EndReason, "the report still retires")
+
+	opened := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusOK, opened.Code)
+	assert.Contains(t, opened.Body.String(), "Show answer", "the new day's plan is made and serves its card")
+	plan, err := s.store.GetStudyDayPlan(s.ctx, s.owner.ID, "de", domain.StudyDay(s.clock.Now()))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyDay(s.clock.Now()), plan.StudyDay)
 }
 
 func (s *studyHarness) dismiss(report domain.StudyReport) *httptest.ResponseRecorder {

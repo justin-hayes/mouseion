@@ -48,14 +48,5 @@ func (h *Handler) nextAfterStudyReport(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	overview, err := h.studyFinishedOverview(r.Context(), h.services.Store.Study, user(r).ID, language, domain.StudyDay(now))
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if overview != "" {
-		redirect(w, r, overview)
-		return
-	}
-	redirect(w, r, back)
+	h.redirectToStudyBackOrCompletion(w, r, h.services.Store.Study, user(r).ID, language, domain.StudyDay(now), back)
 }

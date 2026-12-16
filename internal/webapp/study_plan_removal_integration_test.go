@@ -50,7 +50,9 @@ func TestStudyPlanDiscardRemovesEntryAndSameDayUndoRestoresItInPlace(t *testing.
 	assert.False(t, removed.RemovedAt.IsZero())
 	assert.Equal(t, plan.Items[0].Position, removed.Position)
 	assert.Equal(t, 1, stored.Remaining(), "the removed entry does not count")
-	assert.Equal(t, 1, todayRemaining(t, s.page()), "N left drops by the removed entry")
+	nextPage := s.page()
+	assert.Equal(t, 1, todayRemaining(t, nextPage), "N left drops by the removed entry")
+	assert.NotContains(t, nextPage, `id="study-finished-continue"`, "a receipt with work left offers no overview link")
 	assert.NotEqual(t, card.ID, s.currentCard().ID, "the removed entry is not served")
 
 	discards := s.discards()

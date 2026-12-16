@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -111,6 +112,31 @@ func TestStudyUndoRoutesRedirectAndEndTheOffer(t *testing.T) {
 		assert.Equal(t, domain.StudyReportEndRetired, ended.EndReason)
 		assert.NotContains(t, getAs(t, h, "/de/study?reported="+report.ID, cookies).Body.String(), `id="study-reported-undo"`)
 	})
+
+	t.Run("a failed plan read after Next falls back to Today", func(t *testing.T) {
+		t.Parallel()
+		store := fixtures.NewStore()
+		report := seedStudyReport(t, store, "weg", domain.StudyReportUnsuitableContext)
+		h, cookies, token, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+			services.Store.Study = planReadFailure{StudyStore: services.Store.Study}
+		})
+
+		response := postReportForm(t, h, "/study/reports/"+report.ID+"/next", url.Values{
+			"csrf_token": {token}, "language": {"de"},
+		}, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"), "a failed plan read degrades to Today")
+		ended, err := store.GetStudyReport(t.Context(), fixtures.OwnerID, report.ID)
+		require.NoError(t, err)
+		assert.Equal(t, domain.StudyReportEndRetired, ended.EndReason, "the report still retires")
+	})
+}
+
+// planReadFailure is a Study store whose committed-plan read fails.
+type planReadFailure struct{ StudyStore }
+
+func (planReadFailure) GetStudyDayPlan(context.Context, string, string, string) (domain.StudyDayPlan, error) {
+	return domain.StudyDayPlan{}, errors.New("plan unavailable")
 }
 
 // remediationMatchValues lists the ticks a remediation page offers or carries.

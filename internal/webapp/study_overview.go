@@ -243,16 +243,16 @@ func (h *Handler) studyChecklistLinkForOverview(ctx context.Context, owner, lang
 	row.Checklist = h.studyChecklistLink(ctx, owner, language, row.Status)
 }
 
-// studyOverviewChecklistLabel names the Checklist link, language and figures
-// included, as its accessible name.
-func studyOverviewChecklistLabel(row studyOverviewRow) string {
-	if row.Checklist == nil {
-		return "Checklist for " + row.Label
+// studyChecklistLinkLabel names a language's Checklist link, language and
+// figures included, as its accessible name.
+func studyChecklistLinkLabel(label string, entry *studyChecklistEntry) string {
+	if entry == nil {
+		return "Checklist for " + label
 	}
-	if figures := studyChecklistEntryPlainText(*row.Checklist); figures != "" {
-		return "Checklist for " + row.Label + ": " + figures
+	if figures := studyChecklistEntryPlainText(*entry); figures != "" {
+		return "Checklist for " + label + ": " + figures
 	}
-	return "Checklist for " + row.Label
+	return "Checklist for " + label
 }
 
 // studyOverviewDiscarded fills in how many items the learner discarded in the
@@ -306,28 +306,28 @@ func studyOverviewDue(row studyOverviewRow) string {
 	}
 }
 
-// studyOverviewDiscarded is the Discarded words link's figure: "none" when
+// studyDiscardedLinkFigure is the Discarded words link's figure: "none" when
 // nothing is discarded, how many Study items otherwise, or that the count could
 // not be read. It says "items" because a discard may be an Idiom, not only a
 // word (CONTEXT.md, Study item).
-func studyOverviewDiscarded(row studyOverviewRow) string {
-	if row.DiscardsUnavailable {
+func studyDiscardedLinkFigure(discarded int, unavailable bool) string {
+	if unavailable {
 		return "unavailable"
 	}
-	switch row.Discarded {
+	switch discarded {
 	case 0:
 		return "none"
 	case 1:
 		return "1 item"
 	default:
-		return strconv.Itoa(row.Discarded) + " items"
+		return strconv.Itoa(discarded) + " items"
 	}
 }
 
-// studyOverviewDiscardedLabel names the Discarded words link, figure included,
-// as its accessible name.
-func studyOverviewDiscardedLabel(row studyOverviewRow) string {
-	return "Discarded words in " + row.Label + ", " + studyOverviewDiscarded(row)
+// studyDiscardedLinkLabel names the Discarded words link, figure included, as
+// its accessible name.
+func studyDiscardedLinkLabel(label string, discarded int, unavailable bool) string {
+	return "Discarded words in " + label + ", " + studyDiscardedLinkFigure(discarded, unavailable)
 }
 
 // studyOverviewLabel is the language's name as the picker spells it, without

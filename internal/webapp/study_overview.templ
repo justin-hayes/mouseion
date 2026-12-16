@@ -111,7 +111,7 @@ templ studyOverviewItem(row studyOverviewRow) {
 			} else {
 				<p class="study-overview__due">Study not available yet</p>
 				<div class="study-overview__more-actions">
-					@studyOverviewDiscardedLink(row)
+					@studyOverviewDiscardedLink(row.Language, row.Label, row.Discarded, row.DiscardsUnavailable)
 				</div>
 			}
 		</div>
@@ -120,7 +120,7 @@ templ studyOverviewItem(row studyOverviewRow) {
 				<div class="study-overview__more-actions">
 					<a class="button--quiet study-overview__details" href={ templ.SafeURL(studyLanguagePath(pageKindStudyDetails, row.Language)) }>Details</a>
 					if row.Checklist != nil {
-						<a class="study-overview__checklist" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, row.Language)) } aria-label={ studyOverviewChecklistLabel(row) }>Checklist<span class="metadata">@studyChecklistLinkFigures(row.Language, *row.Checklist)</span></a>
+						<a class="study-overview__checklist" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, row.Language)) } aria-label={ studyChecklistLinkLabel(row.Label, row.Checklist) }>Checklist<span class="metadata">@studyChecklistLinkFigures(row.Language, *row.Checklist)</span></a>
 					}
 				</div>
 			</div>
@@ -166,6 +166,6 @@ templ studyStatusControl(csrf, language, label string, status domain.StudyStatus
 // page's list, where Restore lives. Its figure says "none" when nothing is
 // discarded. It is on an unserved language's overview row and on the Study
 // details page: a discard can outlive a language's Study availability.
-templ studyOverviewDiscardedLink(row studyOverviewRow) {
-	<a class="study-overview__discarded" href={ templ.SafeURL(studyLanguagePath(pageKindCorpus, row.Language) + "#study-discards-heading") } aria-label={ studyOverviewDiscardedLabel(row) }>Discarded words<span class="metadata">{ studyOverviewDiscarded(row) }</span></a>
+templ studyOverviewDiscardedLink(language, label string, discarded int, unavailable bool) {
+	<a class="study-overview__discarded" href={ templ.SafeURL(studyLanguagePath(pageKindCorpus, language) + "#study-discards-heading") } aria-label={ studyDiscardedLinkLabel(label, discarded, unavailable) }>Discarded words<span class="metadata">{ studyDiscardedLinkFigure(discarded, unavailable) }</span></a>
 }

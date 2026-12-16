@@ -304,31 +304,39 @@ func studyStatusLoader(store studyStatusReadStore, owner string) func(context.Co
 // query across languages (ADR 0193 §5). The chip is absent, the counts empty,
 // when there is no Study store.
 func (h *Handler) studyDueLoader(view *shellView, owner string) func(context.Context, time.Time) (map[string]int, error) {
-	return func(ctx context.Context, now time.Time) (map[string]int, error) {
-		store := h.services.Store.Study
-		if store == nil {
-			return nil, nil
-		}
+	return h.studyDueCountLoader(owner, func(ctx context.Context, now time.Time) error {
 		for _, option := range view.Options {
 			if !view.studyAvailable(option.Language) {
 				continue
 			}
 			if _, err := h.ensureStudyDayPlan(ctx, owner, option.Language, now); err != nil {
-				return nil, err
+				return err
 			}
 		}
-		return store.CountIncompleteStudyDayPlanItemsByLanguage(ctx, owner, now)
-	}
+		return nil
+	})
 }
 
 // studyDueReadOnlyLoader reads the grouped incomplete-entry counts without
 // making any language's missing plan. The Study details page prepares nothing
 // when opened (ADR 0194 §2).
 func (h *Handler) studyDueReadOnlyLoader(owner string) func(context.Context, time.Time) (map[string]int, error) {
+	return h.studyDueCountLoader(owner, nil)
+}
+
+// studyDueCountLoader reads the grouped incomplete entries of today's plans
+// in one query across languages after an optional ensure step. The chip is
+// absent, the counts empty, when there is no Study store.
+func (h *Handler) studyDueCountLoader(owner string, ensure func(context.Context, time.Time) error) func(context.Context, time.Time) (map[string]int, error) {
 	return func(ctx context.Context, now time.Time) (map[string]int, error) {
 		store := h.services.Store.Study
 		if store == nil {
 			return nil, nil
+		}
+		if ensure != nil {
+			if err := ensure(ctx, now); err != nil {
+				return nil, err
+			}
 		}
 		return store.CountIncompleteStudyDayPlanItemsByLanguage(ctx, owner, now)
 	}

@@ -119,18 +119,19 @@ func TestStudyOverviewServedRowLeavesDiscardedWordsToDetails(t *testing.T) {
 func TestStudyOverviewDiscardedFigure(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
-		row  studyOverviewRow
-		want string
+		count       int
+		unavailable bool
+		want        string
 	}{
-		"nothing discarded":       {studyOverviewRow{}, "none"},
-		"one item":                {studyOverviewRow{Discarded: 1}, "1 item"},
-		"several items":           {studyOverviewRow{Discarded: 3}, "3 items"},
-		"the count is unreadable": {studyOverviewRow{DiscardsUnavailable: true}, "unavailable"},
+		"nothing discarded":       {want: "none"},
+		"one item":                {count: 1, want: "1 item"},
+		"several items":           {count: 3, want: "3 items"},
+		"the count is unreadable": {unavailable: true, want: "unavailable"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			require.Equal(t, tc.want, studyOverviewDiscarded(tc.row))
+			require.Equal(t, tc.want, studyDiscardedLinkFigure(tc.count, tc.unavailable))
 		})
 	}
 }

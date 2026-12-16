@@ -64,9 +64,10 @@ derived languages but blocks unsupported new operations.
 ## Study status per language
 
 Each study language has a **Study status** (Acquiring, Maintaining or Paused;
-`CONTEXT.md`), set on the Study overview with `POST /study/status`. It governs
-whether Today offers New-word batches and whether the language counts toward the
-cross-language totals; it never changes which languages exist.
+`CONTEXT.md`), set on its Study details page with `POST /study/status` and
+shown on its Study overview row when not Acquiring. It governs whether Today
+plans new words up to **New words a day** and whether the language counts
+toward the cross-language totals; it never changes which languages exist.
 
 ## Knowledge and correction boundary
 

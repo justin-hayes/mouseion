@@ -48,6 +48,11 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 				@StudyProductionChoiceUndo(csrf, view)
 			}
 			@studyNoNewWordsTodayControl(csrf, view)
+			if view.FinishedReceiptOnly {
+				<p id="study-finished-continue" class="study-status">
+					<a class="button" href={ templ.SafeURL(studyCompletionURL(studyCompletionToday, view.Language)) }>Back to Study overview</a>
+				</p>
+			}
 			if view.Status == domain.StudyStatusAcquiring {
 				<section class="study-today" aria-labelledby="study-today-heading">
 					<h2 id="study-today-heading">Today</h2>

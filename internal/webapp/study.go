@@ -236,6 +236,11 @@ type studyPageView struct {
 	// Remaining is how many of Today's plan entries are still incomplete,
 	// same-day repeats included; zero once the plan is finished for the day.
 	Remaining int
+	// FinishedReceiptOnly is true when a finished Today is shown only for an
+	// Undo receipt—a discard or Production-choice Undo, or the No new words
+	// today Undo the setting just reached—so the ordinary page links on to
+	// the overview with today's completion message (ADR 0194 §1).
+	FinishedReceiptOnly bool
 	// Reintroducing is how many due reviews wait for new Study material after a
 	// correction; Withdrawn names the words a correction left with no valid
 	// occurrence. Their progress is kept.
@@ -403,6 +408,7 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
+		view.FinishedReceiptOnly = studyFinishedReceiptOnly(r, view)
 		if view.Remaining == 0 && !studyFinishedViewKept(r, view) {
 			redirect(w, r, "/study")
 			return
@@ -415,16 +421,33 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 // studyFinishedViewKept reports whether a finished Today still has something
 // actionable to show before the overview redirect: a card or offer, a
 // validated receipt for a just-reported card, a discard or Production-choice
-// Undo, a card waiting for its first material or re-introduction, a held word,
-// or the No new words today Undo the setting just reached (ADR 0194 §1).
+// Undo, a card waiting for its first material or re-introduction, or the No
+// new words today Undo the setting just reached (ADR 0194 §1). A held word is
+// not actionable here: with nothing left to serve, opening Study redirects to
+// the overview and its held notice is shown on Today while work remains.
 // Naked or stale receipt parameters keep nothing.
 func studyFinishedViewKept(r *http.Request, view studyPageView) bool {
 	if view.Card != nil || view.Production != nil || view.PrimerCard != nil ||
 		view.Reported != nil || view.Discarded != nil || view.ProductionChoiceUndo != nil ||
-		view.FirstMaterial > 0 || view.Reintroducing > 0 || view.Held > 0 {
+		view.FirstMaterial > 0 || view.Reintroducing > 0 {
 		return true
 	}
+	return studyNoNewWordsTodayUndoShown(r, view)
+}
+
+// studyNoNewWordsTodayUndoShown reports whether Today shows the Undo offer the
+// No new words today setting just returned to (ADR 0193 §6, ADR 0194 §1).
+func studyNoNewWordsTodayUndoShown(r *http.Request, view studyPageView) bool {
 	return view.NoNewWordsToday && r.URL.Query().Get(studyNoNewWordsTodayParam) == "1"
+}
+
+// studyFinishedReceiptOnly reports whether a finished Today shows only an Undo
+// receipt—a discard or Production-choice Undo, or the No new words today Undo
+// just reached—so its ordinary page offers the way on to the overview's
+// completion message (ADR 0194 §1).
+func studyFinishedReceiptOnly(r *http.Request, view studyPageView) bool {
+	return view.Remaining == 0 && (view.Discarded != nil || view.ProductionChoiceUndo != nil ||
+		studyNoNewWordsTodayUndoShown(r, view))
 }
 
 // pageSourceNotices are the notices of a source-evidence language's Study page,
@@ -1659,16 +1682,33 @@ func parseStudyGradeRequest(r *http.Request) (studyGradeRequest, string) {
 
 // studyFinishedOverview is the Study overview address with today's completion
 // message when the committed plan for the answer's captured Study day has
-// nothing left, or empty while work remains (ADR 0193 §5, ADR 0194 §1).
-func (h *Handler) studyFinishedOverview(ctx context.Context, store studyDayPlanReadStore, owner, language, studyDay string) (string, error) {
+// nothing left, or empty while work remains or the plan cannot be read
+// (ADR 0193 §5, ADR 0194 §1). The read follows a successful Study write, so a
+// failed read—including ErrNotFound for a new Study day's not-yet-made plan
+// after the 05:00 rollover—is logged and treated as not finished, leaving the
+// caller's normal return path to answer rather than failing the request.
+func (h *Handler) studyFinishedOverview(ctx context.Context, store studyDayPlanReadStore, owner, language, studyDay string) string {
 	plan, err := store.GetStudyDayPlan(ctx, owner, language, studyDay)
 	if err != nil {
-		return "", err
+		log.Printf("mouseion: read the committed Study day plan after a Study action: %v", err)
+		return ""
 	}
 	if !plan.Finished() {
-		return "", nil
+		return ""
 	}
-	return studyCompletionURL(studyCompletionToday, language), nil
+	return studyCompletionURL(studyCompletionToday, language)
+}
+
+// redirectToStudyBackOrCompletion sends a successful Study action to the
+// overview with today's completion message when it finished the committed
+// plan, or to back otherwise. A failed plan read degrades to back so the
+// action's success is never turned into a server error (ADR 0194 §1).
+func (h *Handler) redirectToStudyBackOrCompletion(w http.ResponseWriter, r *http.Request, store studyDayPlanReadStore, owner, language, studyDay, back string) {
+	if overview := h.studyFinishedOverview(r.Context(), store, owner, language, studyDay); overview != "" {
+		redirect(w, r, overview)
+		return
+	}
+	redirect(w, r, back)
 }
 
 // redirectAfterPlanAnswer sends a recorded answer directly to the Study
@@ -1679,15 +1719,7 @@ func (h *Handler) redirectAfterPlanAnswer(w http.ResponseWriter, r *http.Request
 		redirect(w, r, back)
 		return
 	}
-	overview, err := h.studyFinishedOverview(r.Context(), store, owner, language, studyDay)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if overview == "" {
-		overview = back
-	}
-	redirect(w, r, overview)
+	h.redirectToStudyBackOrCompletion(w, r, store, owner, language, studyDay, back)
 }
 
 // gradeStudyCard records the learner's grade for the card they were shown.
