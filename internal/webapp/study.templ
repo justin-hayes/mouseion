@@ -68,19 +68,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 // under the card.
 templ studyTodayDetails(csrf string, view studyPageView) {
 	@StudyStatusLine(view)
-	<section class="study-preparation" aria-labelledby="study-preparation-heading">
-		<h2 id="study-preparation-heading">{ studyPreparationHeading(view.IdiomCounts) }</h2>
-		<p id="study-ready">{ studyReadyText(view.Counts.Ready-view.IdiomCounts.Ready, view.IdiomCounts.Ready) }</p>
-		if view.Counts.Preparing > 0 {
-			<p id="study-preparing">{ studyPreparingText(view.Counts.Preparing-view.IdiomCounts.Preparing, view.IdiomCounts.Preparing) }</p>
-		}
-		if view.Counts.Unpreparable > 0 {
-			<p id="study-skipped">{ studySkippedText(view.Counts.Unpreparable-view.IdiomCounts.Unpreparable, view.IdiomCounts.Unpreparable) }</p>
-		}
-		if view.Counts.Ready == 0 && view.Counts.Preparing == 0 && view.Counts.Unpreparable == 0 {
-			<p id="study-empty">Nothing new is queued yet. New words and idioms come from the Books you have analysed.</p>
-		}
-	</section>
+	@studyPreparationSection(view.Counts, view.IdiomCounts, true)
 	<p id="study-reported-link"><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, view.Language)) }>Reported words</a></p>
 	if view.Checklist != nil {
 		<p id="study-checklist-link">
@@ -89,40 +77,90 @@ templ studyTodayDetails(csrf string, view studyPageView) {
 			@studyChecklistLinkFigures(view.Language, *view.Checklist)
 		</p>
 	}
-	if len(view.WaitingForSentence) > 0 {
+	@studyCorrectionSections(view.Language, view.WaitingForSentence, view.NoSuitableContext, view.Withdrawn)
+	@studySourceNotices(view.SourceNotices)
+}
+
+// studyPreparationSection is what Study is preparing, shared by Today and its
+// details page. Today always shows the section with an empty message when
+// nothing is queued; the details page shows it only when it has something to
+// count (ADR 0194 §2).
+templ studyPreparationSection(counts, idiomCounts domain.StudyMaterialCounts, emptyMessage bool) {
+	if emptyMessage || counts.Ready > 0 || counts.Preparing > 0 || counts.Unpreparable > 0 {
+		<section class="study-preparation" aria-labelledby="study-preparation-heading">
+			<h2 id="study-preparation-heading">{ studyPreparationHeading(idiomCounts) }</h2>
+			<p id="study-ready">{ studyReadyText(counts.Ready-idiomCounts.Ready, idiomCounts.Ready) }</p>
+			if counts.Preparing > 0 {
+				<p id="study-preparing">{ studyPreparingText(counts.Preparing-idiomCounts.Preparing, idiomCounts.Preparing) }</p>
+			}
+			if counts.Unpreparable > 0 {
+				<p id="study-skipped">{ studySkippedText(counts.Unpreparable-idiomCounts.Unpreparable, idiomCounts.Unpreparable) }</p>
+			}
+			if counts.Ready == 0 && counts.Preparing == 0 && counts.Unpreparable == 0 {
+				<p id="study-empty">Nothing new is queued yet. New words and idioms come from the Books you have analysed.</p>
+			}
+		</section>
+	}
+}
+
+// studyCorrectionSections are the words a correction or report took out of
+// Today, each absent when its list is empty, shared by Today and its details
+// page (ADR 0194 §2).
+templ studyCorrectionSections(language string, waitingForSentence, noSuitableContext, withdrawn []string) {
+	if len(waitingForSentence) > 0 {
 		<section class="study-waiting-sentence" aria-labelledby="study-waiting-sentence-heading">
 			<h2 id="study-waiting-sentence-heading">Waiting for a usable sentence</h2>
 			<p>These words have no usable sentence yet after a correction. Your progress is kept, and they return when new evidence gives them one.</p>
-			<ul id="study-waiting-sentence" lang={ view.Language }>
-				for _, word := range view.WaitingForSentence {
+			<ul id="study-waiting-sentence" lang={ language }>
+				for _, word := range waitingForSentence {
 					<li>{ word }</li>
 				}
 			</ul>
 		</section>
 	}
-	if len(view.NoSuitableContext) > 0 {
+	if len(noSuitableContext) > 0 {
 		<section class="study-no-suitable-context" aria-labelledby="study-no-suitable-context-heading">
 			<h2 id="study-no-suitable-context-heading">No suitable context left</h2>
 			<p>Every sentence for these words was reported as unsuitable or is not good enough to study. Your progress is kept, and they return when a new Book provides a context.</p>
-			<ul id="study-no-suitable-context" lang={ view.Language }>
-				for _, word := range view.NoSuitableContext {
+			<ul id="study-no-suitable-context" lang={ language }>
+				for _, word := range noSuitableContext {
 					<li>{ word }</li>
 				}
 			</ul>
 		</section>
 	}
-	if len(view.Withdrawn) > 0 {
+	if len(withdrawn) > 0 {
 		<section class="study-withdrawn" aria-labelledby="study-withdrawn-heading">
 			<h2 id="study-withdrawn-heading">Withdrawn by a correction</h2>
 			<p>These words have no usable sentence left in your library. Your progress is kept, and they return if one reappears.</p>
-			<ul id="study-withdrawn" lang={ view.Language }>
-				for _, word := range view.Withdrawn {
+			<ul id="study-withdrawn" lang={ language }>
+				for _, word := range withdrawn {
 					<li>{ word }</li>
 				}
 			</ul>
 		</section>
 	}
-	@studySourceNotices(view.SourceNotices)
+}
+
+// studyWaitingForReadSentenceSection is how many new words wait for a sentence
+// in Read text, shared copy with the Study evidence page and absent at zero
+// (ADR 0194 §2).
+templ studyWaitingForReadSentenceSection(count int) {
+	if count > 0 {
+		<p id="study-waiting-read" class="study-status">
+			@studyWaitingForReadSentenceText(count)
+		</p>
+	}
+}
+
+// studyWaitingForReadSentenceText names how many new words wait for a sentence
+// in Read text, in the Study evidence page's own words.
+templ studyWaitingForReadSentenceText(count int) {
+	if count == 1 {
+		1 new word is waiting for a sentence you've read.
+	} else {
+		{ fmt.Sprint(count) } new words are waiting for a sentence you've read.
+	}
 }
 
 // studyNoNewWordsTodayControl sets or undoes No new words today on today's
