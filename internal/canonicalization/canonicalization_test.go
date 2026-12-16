@@ -78,12 +78,25 @@ func TestRegistryActiveAndVersionedLookup(t *testing.T) {
 	require.NoError(t, registry.Register(GermanPost1996(), true))
 	got, err := registry.For("de-DE")
 	require.NoError(t, err)
-	assert.Equal(t, "german-standard-post-1996", got.Name())
-	assert.Equal(t, "6", got.Version())
+	assert.Equal(t, GermanProfileName, got.Name())
+	assert.Equal(t, GermanProfileVersion, got.Version())
 	assert.Equal(t, "de", got.Language())
-	versioned, err := registry.Lookup("de_DE", "6")
+	versioned, err := registry.Lookup("de_DE", GermanProfileVersion)
 	require.NoError(t, err)
 	assert.Equal(t, got, versioned)
+}
+
+func TestGermanProfileIdentity(t *testing.T) {
+	profile, err := For("de")
+	require.NoError(t, err)
+	assert.Equal(t, GermanProfileName, profile.Name())
+	assert.Equal(t, GermanProfileVersion, profile.Version())
+	assert.Equal(t, germanLanguage, profile.Language())
+
+	versioned, err := Lookup("de", GermanProfileVersion)
+	require.NoError(t, err)
+	assert.Equal(t, GermanProfileName, versioned.Name())
+	assert.Equal(t, GermanProfileVersion, versioned.Version())
 }
 
 func TestRegisterModernGreekHistoricalVersionsPanicsOnDuplicate(t *testing.T) {
@@ -100,8 +113,8 @@ func TestNormalizePreservesRawLemmaAndRecordsProfile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "  Daß  ", got.RawLemma)
 	assert.Equal(t, "dass", got.CanonicalLemma)
-	assert.Equal(t, "german-standard-post-1996", got.ProfileName)
-	assert.Equal(t, "6", got.ProfileVersion)
+	assert.Equal(t, GermanProfileName, got.ProfileName)
+	assert.Equal(t, GermanProfileVersion, got.ProfileVersion)
 }
 
 func TestGermanNormalizationLeavesFullLexemesUnchanged(t *testing.T) {
@@ -110,8 +123,8 @@ func TestGermanNormalizationLeavesFullLexemesUnchanged(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, raw, got.RawLemma)
 		assert.Equal(t, raw, got.CanonicalLemma)
-		assert.Equal(t, "german-standard-post-1996", got.ProfileName)
-		assert.Equal(t, "6", got.ProfileVersion)
+		assert.Equal(t, GermanProfileName, got.ProfileName)
+		assert.Equal(t, GermanProfileVersion, got.ProfileVersion)
 	}
 }
 
@@ -120,7 +133,7 @@ func TestGermanV6SelectsFirstUsablePipeLemmaAndRetainsPriorVersions(t *testing.T
 	require.NoError(t, err)
 	assert.Equal(t, "  | geleiten | leiten ", got.RawLemma)
 	assert.Equal(t, "geleiten", got.CanonicalLemma)
-	assert.Equal(t, "6", got.ProfileVersion)
+	assert.Equal(t, GermanProfileVersion, got.ProfileVersion)
 	historical, err := Lookup("de", "2")
 	require.NoError(t, err)
 	assert.Equal(t, "geleiten|leiten", historical.Canonical("geleiten|leiten"))
@@ -135,6 +148,18 @@ func TestGermanV6SelectsFirstUsablePipeLemmaAndRetainsPriorVersions(t *testing.T
 	require.NoError(t, err)
 	assert.Equal(t, "haß", historical.Canonical("Haß"))
 	assert.Equal(t, "hass", GermanPost1996().Canonical("Haß"))
+
+	// Versions 6 through the active version share the v6 canonical rules, so a
+	// historical analysis in any later producer version reproduces its lemma.
+	for _, version := range germanHistoricalVersions {
+		if version == "2" || version == "3" || version == "4" || version == "5" {
+			continue
+		}
+		stamped, err := Lookup("de", version)
+		require.NoError(t, err)
+		assert.Equal(t, "geleiten", stamped.Canonical("  | geleiten | leiten "), "version %s", version)
+		assert.Equal(t, "hass", stamped.Canonical("Haß"), "version %s", version)
+	}
 }
 
 func TestModernGreekCanonicalizationPreservesAccentsAndFoldsSigma(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -111,10 +112,10 @@ func TestCorrectedLemmaRefusesAnUnresolvableRecordedProfileForADedicatedLanguage
 
 // A modern language ignores any recorded profile and keeps using its active
 // profile, so modern lemma review is unchanged. The recorded version 3 would
-// keep the sharp s; the active version 6 maps it to "ss".
+// keep the sharp s; the active profile maps it to "ss".
 func TestCorrectedLemmaForAModernLanguageUsesTheActiveProfile(t *testing.T) {
 	recorded := occurrence()
-	recorded.NormalizationProfile = "german-standard-post-1996"
+	recorded.NormalizationProfile = canonicalization.GermanProfileName
 	recorded.NormalizationVersion = "3"
 	store := &fakeStore{book: germanBook(), occurrences: []domain.LemmaReviewOccurrence{recorded}}
 	service := New(Config{Store: store})
@@ -125,8 +126,8 @@ func TestCorrectedLemmaForAModernLanguageUsesTheActiveProfile(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("the active profile's version is recorded", func(t *testing.T) {
-		assert.Equal(t, "german-standard-post-1996", store.proposal.NormalizationProfile)
-		assert.Equal(t, "6", store.proposal.NormalizationVersion)
+		assert.Equal(t, canonicalization.GermanProfileName, store.proposal.NormalizationProfile)
+		assert.Equal(t, canonicalization.GermanProfileVersion, store.proposal.NormalizationVersion)
 	})
 	t.Run("the active profile normalized the correction", func(t *testing.T) {
 		assert.Equal(t, "hass", store.proposal.Lemma)

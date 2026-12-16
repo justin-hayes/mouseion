@@ -135,17 +135,10 @@ func registerModernGreekHistoricalVersions(r *Registry) {
 
 var defaultRegistry = func() *Registry {
 	r := NewRegistry()
-	if err := r.Register(GermanPost1996Profile{version: "2"}, false); err != nil {
-		panic(err)
-	}
-	if err := r.Register(GermanPost1996Profile{version: "3"}, false); err != nil {
-		panic(err)
-	}
-	if err := r.Register(GermanPost1996Profile{version: "4"}, false); err != nil {
-		panic(err)
-	}
-	if err := r.Register(GermanPost1996Profile{version: "5"}, false); err != nil {
-		panic(err)
+	for _, version := range germanHistoricalVersions {
+		if err := r.Register(GermanPost1996Profile{version: version}, false); err != nil {
+			panic(err)
+		}
 	}
 	registerModernGreekHistoricalVersions(r)
 	if err := r.Register(ModernGreek(), true); err != nil {
