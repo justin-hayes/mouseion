@@ -78,14 +78,12 @@ type withdrawnReviewStore struct {
 	listErr     error
 }
 
-// newWithdrawnReviewer builds the Service over the seams the withdrawn check
-// reads. The Primer, Review-context, rollover and Idiom-review seams stay nil,
-// so reaching one panics.
+// newWithdrawnReviewer builds the Service through its constructor over the
+// seams the withdrawn check reads, with the lanes it does not exercise turned
+// off. Unexercised seams fail with their name, so reaching one fails loudly.
 func newWithdrawnReviewer(store *withdrawnReviewStore) *Service {
-	return &Service{
-		planning: store, reports: store, material: store,
-		now: testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)).Func(),
-	}
+	return NewService(store, nil, testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)).Func()).
+		WithPrimer(false).WithReviewContexts(false)
 }
 
 func (s *withdrawnReviewStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {

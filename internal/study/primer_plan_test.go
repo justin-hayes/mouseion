@@ -20,11 +20,10 @@ func primerSignals(items ...domain.StudyItem) domain.StudyPrimerSignals {
 	return domain.StudyPrimerSignals{Source: domain.StudyPrimerSource{BookID: primerBook}, Words: words}
 }
 
-// newPrimerPlanner is newPlanner with the Primer lane wired and on.
+// newPrimerPlanner is newPlanner with the Primer lane on.
 func newPrimerPlanner(t *testing.T, store *planStore) (*Service, *recordingRiver) {
 	t.Helper()
 	service, client := newPlanner(t, store)
-	service.primerRead = store
 	return service.WithPrimer(true), client
 }
 
