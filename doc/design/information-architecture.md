@@ -88,8 +88,8 @@ current; Activity and Devices & sync mark no destination. Deeper pages within a
 section (Study reports, a Classical Work, Sentence study) keep the wordmark and
 their own breadcrumb or return links.
 
-The **Study session** (Today while a card, the card just reported, a Production
-card or a Primer card shows) uses a focus layout with neither header nor tab
+The **Study session** (Today while a card, the card just reported or a Production
+card shows) uses a focus layout with neither header nor tab
 bar; **End session** returns to the Study overview. **Sign in** has no site
 header.
 
@@ -172,17 +172,12 @@ apart from Today; its landing address redirects to Most common when offered and
 otherwise to Study.
 **Most common** (`/{language}/study/checklist/most-common`, confirm
 `POST /study/checklist/most-common/confirm`) checks the most common words met in
-Read text a page at a time. **Coming up**
-(`/{language}/study/checklist/coming-up`, started by
-`POST /study/checklist/coming-up/start`) checks the reading ahead's Primer words
-on Checklist pages, confirmed at `POST /study/checklist/coming-up/confirm`, then
-serves their Primer cards at
-`/{language}/study/checklist/coming-up/session?session=…` (card actions under
-`POST /study/checklist/coming-up/cards/…`). The language's Study details page
-and its Study overview row each link once to the Checklist with Most common's
-figures; no link appears when Most common is not offered. The retired Priming
-and Screening page and form addresses redirect to the Checklist and record
-nothing.
+Read text a page at a time. The language's Study details page and its Study
+overview row each link once to the Checklist with Most common's figures; no
+link appears when Most common is not offered. The retired Coming-up and Priming
+page and form addresses redirect to the Checklist when Most common is offered
+and otherwise to Study, recording nothing; the old Screening addresses keep
+their Most-common target and `skipped` notice.
 **Study evidence** (`/{language}/study/evidence`) shows Lookups
 per 100 Encounters by the word's Study state when the learner met it.
 
@@ -266,8 +261,6 @@ Study (/study)
     Today and the Study session (/{language}/study)
     Checklist (/{language}/study/checklist redirects to Most common or Study)
         Checklist Most common (/{language}/study/checklist/most-common)
-        Checklist Coming up (/{language}/study/checklist/coming-up)
-            Coming-up session (/{language}/study/checklist/coming-up/session?session=…)
     Reported words (/{language}/study/reports)
         remediation (/study/reports/{id}/remediation)
     Study evidence (/{language}/study/evidence)
@@ -331,8 +324,10 @@ targets never move back. `/` redirects to `/reading`.
 | `/settings` | `/reading` |
 | `/` | `/reading` (`301`) |
 
-The retired Priming and Screening page and form addresses redirect to the
-Checklist and record nothing. Retired pages without a redirect (the Journey,
+The retired Coming-up and Priming page and form addresses redirect to the
+Checklist when Most common is offered and otherwise to Study, recording
+nothing; the old Screening addresses keep their Most-common target and
+`skipped` notice. Retired pages without a redirect (the Journey,
 Known vocabulary, deck preparation and Custom deck routes) return 404.
 
 ### Outside the web session

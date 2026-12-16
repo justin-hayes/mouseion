@@ -74,15 +74,13 @@ type studyDayPlanEnsurer interface {
 }
 
 // studySessionBatchStore is the aggregate the Today handler group holds: the
-// card's seam, the New-word batch's, the Primer surface's, and the report
-// reconciliation the page runs before it loads. Today reads one store value
-// through it (ADR 0088), and the Study store embeds it so wiring still passes
-// one value to every family.
+// card's seam, the New-word batch's, and the report reconciliation the page
+// runs before it loads. Today reads one store value through it (ADR 0088), and
+// the Study store embeds it so wiring still passes one value to every family.
 type studySessionBatchStore interface {
 	studySessionStore
 	studyNewWordCountsStore
 	studyNewWordsPerDayStore
-	primerStore
 	StudyReportStore
 	studyProductionChoiceStore
 	StudyMaterialPlacementStore
@@ -206,19 +204,6 @@ type studyPageView struct {
 	IdiomCounts domain.StudyMaterialCounts
 	// Card is the word to show now, if one is due.
 	Card *studyCardView
-	// PrimerCard is the Priming session's card to answer and PrimerBatch its
-	// place in the session. PrimerSession is the ID of the session the card
-	// belongs to, which every form then carries (ADR 0190 §3).
-	PrimerCard      *studyPrimerCardView
-	PrimerBatch     *studyProgressView
-	PrimerSessionID string
-	// PrimerSessionSpan is the session's span in word tokens and
-	// PrimerSessionTotal its cards after discards, zero when none was ready.
-	// PrimerSessionPreparing is how many more qualifying words in that span are
-	// still being prepared (ADR 0190 §3, story 12).
-	PrimerSessionSpan      int
-	PrimerSessionTotal     int
-	PrimerSessionPreparing int
 	// Production is the Production card to show now, if one is chosen: a
 	// planned Production entry for a Mature word (ADR 0166, ADR 0193 §3). At
 	// most one of Card, Production and Reported is set.
@@ -377,7 +362,7 @@ type studyCardView struct {
 	ContextID   string
 	// PlanKind marks a card served from the day's daily plan, so its answer
 	// completes that plan entry (ADR 0193 §5). It is empty for a card outside
-	// the plan (a Primer card).
+	// the plan.
 	PlanKind string
 }
 
@@ -423,7 +408,7 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 // the overview and its held notice is shown on Today while work remains.
 // Naked or stale receipt parameters keep nothing.
 func studyFinishedViewKept(r *http.Request, view studyPageView) bool {
-	if view.Card != nil || view.Production != nil || view.PrimerCard != nil ||
+	if view.Card != nil || view.Production != nil ||
 		view.Reported != nil || view.Discarded != nil || view.ProductionChoiceUndo != nil ||
 		view.FirstMaterial > 0 || view.Reintroducing > 0 {
 		return true
@@ -462,8 +447,6 @@ func (h *Handler) pageSourceNotices(ctx context.Context, store studyCurrentMater
 		}
 		passagePins = append(passagePins, view.Card.Source.passagePin)
 	}
-	// A Primer card shows no source-evidence outline or passage; only a word
-	// card does.
 	if material, err := store.ListCurrentStudyMaterial(ctx, owner, view.Language); err == nil {
 		for _, item := range material {
 			passagePins = append(passagePins, item.Passage.TranslationPin)
@@ -487,9 +470,6 @@ func (h *Handler) pageSourceNotices(ctx context.Context, store studyCurrentMater
 // Wiktionary-derived data too.
 func (h *Handler) studyShowsWiktionary(view studyPageView) bool {
 	if view.Card != nil && view.Card.Forms != "" {
-		return true
-	}
-	if view.PrimerCard != nil && view.PrimerCard.Forms != "" {
 		return true
 	}
 	if view.Production != nil && view.Production.Forms != "" {
@@ -1103,8 +1083,7 @@ type studyReasonStore interface {
 
 // studyWordReason is why Study offered a word before the answer, from current
 // evidence and stored nowhere: a reading tier's count and the Book that placed
-// it. ok is false when no reading tier explains the word. A Primer card reads
-// it too, so its front says why the word is coming up (ADR 0178 §5).
+// it. ok is false when no reading tier explains the word.
 func (h *Handler) studyWordReason(ctx context.Context, store studyReasonStore, owner, language string, item domain.StudyItem) (studyCardReason, bool, error) {
 	if item.IsIdiom() {
 		return studyCardReason{}, false, nil
@@ -1604,12 +1583,8 @@ func wordRune(r rune) bool {
 // Today session. It returns the language and Today's address for the action's
 // redirect.
 func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, back string, ok bool) {
-	if !h.checkCSRF(w, r) {
-		return "", "", false
-	}
-	language = canonicalization.NormalizeLanguage(r.FormValue("language"))
-	if language == "" || !h.services.StudyAvailable(language) {
-		http.NotFound(w, r)
+	language, ok = h.studyFormLanguage(w, r)
+	if !ok {
 		return "", "", false
 	}
 	back = studyLanguagePath(pageKindStudy, language)
@@ -1618,6 +1593,21 @@ func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, b
 		return "", "", false
 	}
 	return language, back, true
+}
+
+// studyFormLanguage validates a Study form's CSRF token and served language
+// without choosing a return page or applying the retired post-Done marker.
+// Missing or forged CSRF is 403; a missing or unserved language is 404.
+func (h *Handler) studyFormLanguage(w http.ResponseWriter, r *http.Request) (language string, ok bool) {
+	if !h.checkCSRF(w, r) {
+		return "", false
+	}
+	language = canonicalization.NormalizeLanguage(r.FormValue("language"))
+	if language == "" || !h.services.StudyAvailable(language) {
+		http.NotFound(w, r)
+		return "", false
+	}
+	return language, true
 }
 
 // studyBackWith adds a query to the page a Study form returns to.

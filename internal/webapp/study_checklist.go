@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -28,15 +27,14 @@ type studyChecklistMostCommonFigures struct {
 	Checked int
 }
 
-// studyChecklistPageView is the shared Checklist page: a source-agnostic list
-// of up to 40 words, each starting Already known, with one Confirm form.
+// studyChecklistPageView is the Checklist page: a list of up to 40 words in
+// source order, each starting Already known, with one Confirm form.
 type studyChecklistPageView struct {
 	Language, LanguageLabel string
 	Title, Description      string
 	Heading                 string
 	Note                    string
 	Action                  string
-	Session                 string
 	Words                   []studyChecklistWordView
 	Total                   int
 	Skipped                 int
@@ -64,14 +62,13 @@ func checklistWordView(word studyScreeningWordView) studyChecklistWordView {
 	}
 }
 
-// studyChecklistSources reports which Checklist sources a language offers,
-// reading Study availability, card policy and External frequency evidence
-// through the one domain rule.
-func (h *Handler) studyChecklistSources(language string, status domain.StudyStatus) domain.StudyChecklistSources {
+// studyChecklistOffered reports whether a language offers the Checklist,
+// reading Study availability and External frequency evidence through the one
+// domain rule (ADR 0196 §5).
+func (h *Handler) studyChecklistOffered(language string, status domain.StudyStatus) bool {
 	return domain.StudyChecklistOffered(
 		status,
 		h.services.StudyAvailable(language),
-		cardpolicy.For(language).SourceEvidence,
 		h.studyFrequencyTable(h.services.Store.Study, language) != nil,
 	)
 }
@@ -104,8 +101,7 @@ func (h *Handler) studyChecklistLinkReadOnly(ctx context.Context, owner, languag
 }
 
 func (h *Handler) studyChecklistLinkWithReservations(ctx context.Context, owner, language string, status domain.StudyStatus, readReservations plannedNewWordsRead) *studyChecklistEntry {
-	sources := h.studyChecklistSources(language, status)
-	if !sources.MostCommon {
+	if !h.studyChecklistOffered(language, status) {
 		return nil
 	}
 	reserved, err := readReservations(ctx, owner, language, h.now())
@@ -142,7 +138,7 @@ func (h *Handler) studyChecklist(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if !h.studyChecklistSources(language, status).MostCommon {
+	if !h.studyChecklistOffered(language, status) {
 		redirect(w, r, studyLanguagePath(pageKindStudy, language))
 		return
 	}
@@ -161,8 +157,7 @@ func (h *Handler) studyChecklistMostCommon(w http.ResponseWriter, r *http.Reques
 		fail(w, err)
 		return
 	}
-	sources := h.studyChecklistSources(language, status)
-	if !sources.MostCommon {
+	if !h.studyChecklistOffered(language, status) {
 		redirect(w, r, studyLanguagePath(pageKindStudy, language))
 		return
 	}
@@ -212,8 +207,7 @@ func (h *Handler) confirmStudyChecklistMostCommon(w http.ResponseWriter, r *http
 		fail(w, err)
 		return
 	}
-	sources := h.studyChecklistSources(language, status)
-	if !sources.MostCommon {
+	if !h.studyChecklistOffered(language, status) {
 		redirect(w, r, studyLanguagePath(pageKindStudy, language))
 		return
 	}

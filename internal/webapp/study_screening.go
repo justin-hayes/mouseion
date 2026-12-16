@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/enrichment"
+	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
 // studyScreeningWordView is one word on a Checklist page: its citation
@@ -83,6 +87,33 @@ func screeningItemSet(items []domain.StudyItem) map[domain.StudyItem]bool {
 		set[item] = true
 	}
 	return set
+}
+
+// studyCitationHeadword is a word's citation headword, with its article for a
+// noun the dictionary index gives one for, and the entry it read it from. It
+// reports false when there is no dictionary entry, so a caller that shows forms
+// reads nothing twice.
+func (h *Handler) studyCitationHeadword(ctx context.Context, language string, item domain.StudyItem) (string, enrichment.LexicalEntry, bool) {
+	headword := lemmadisplay.Format(language, item.CanonicalLemma, item.UPOS)
+	if h.services.Dictionary == nil || item.IsIdiom() || !studyFormsApply(language, item.UPOS) {
+		return headword, enrichment.LexicalEntry{}, false
+	}
+	entry, found, err := h.services.Dictionary.Lookup(ctx, enrichment.LexicalLookupRequest{
+		Language: language, CanonicalLemma: item.CanonicalLemma, UPOS: item.UPOS,
+	})
+	if err != nil {
+		log.Printf("mouseion: look up citation forms: %v", err)
+		return headword, enrichment.LexicalEntry{}, false
+	}
+	if !found {
+		return headword, enrichment.LexicalEntry{}, false
+	}
+	if strings.EqualFold(strings.TrimSpace(string(item.UPOS)), "NOUN") {
+		if article := strings.TrimSpace(entry.Article); article != "" {
+			headword = withArticle(article, headword)
+		}
+	}
+	return headword, entry, true
 }
 
 // studyScreeningWordView is one word's citation headword and part of speech.

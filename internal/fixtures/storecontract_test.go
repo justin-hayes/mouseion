@@ -388,18 +388,7 @@ func (h *contractHarness) StudyReviewForecast(owner, language string, now time.T
 // SeedStudyPreScreen restores a Primer card first answered Already known, as a
 // Pre-screened word computed on read.
 func (h *contractHarness) SeedStudyPreScreen(_ *testing.T, owner, language string, identity domain.StudyItem, at time.Time) {
-	h.store.mu.Lock()
-	defer h.store.mu.Unlock()
-	h.store.studyPrimerCards = append(h.store.studyPrimerCards, domain.StudyPrimerCard{
-		ID:              fmt.Sprintf("contract-primer-card-%d", len(h.store.studyPrimerCards)+1),
-		OwnerID:         owner,
-		BatchID:         "contract-primer-batch",
-		StudyItem:       domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator),
-		Position:        len(h.store.studyPrimerCards),
-		FirstAnswer:     domain.StudyPrimerAnswerAlreadyKnown,
-		FirstAnsweredAt: at.UTC(),
-		CheckedAt:       at.UTC(),
-	})
+	h.store.SeedStudyPreScreen(owner, language, identity, at)
 }
 
 func (h *contractHarness) SeedIntroducedStudyWord(t *testing.T, owner string, _ domain.StudyItem, materialID string, now time.Time) domain.StudyProgress {
@@ -424,34 +413,6 @@ func (h *contractHarness) SeedIntroducedStudyWord(t *testing.T, owner string, _ 
 
 func (h *contractHarness) ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error) {
 	return h.store.ListStudyPrimerCardRecords(context.Background(), owner, language)
-}
-
-func (h *contractHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error {
-	return h.store.AnswerStudyPrimerCard(context.Background(), owner, language, cardID, answer, now)
-}
-
-func (h *contractHarness) RevealStudyPrimerCard(owner, language, cardID string, now time.Time) error {
-	return h.store.RevealStudyPrimerCard(context.Background(), owner, language, cardID, now)
-}
-
-func (h *contractHarness) StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
-	return h.store.StartStudyPrimerSession(context.Background(), owner, language, span, now, words)
-}
-
-func (h *contractHarness) StudyPrimerSession(owner, language, batchID string) (domain.StudyPrimerBatch, error) {
-	return h.store.StudyPrimerSession(context.Background(), owner, language, batchID)
-}
-
-func (h *contractHarness) StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
-	return h.store.StudyPrimerSessionCards(context.Background(), owner, language, batchID)
-}
-
-func (h *contractHarness) TakeStudyPrimerCardMaterial(owner, language, cardID string, now time.Time) (domain.StudyPrimerCard, error) {
-	return h.store.TakeStudyPrimerCardMaterial(context.Background(), owner, language, cardID, now)
-}
-
-func (h *contractHarness) RecordStudyPrimerChecklistPage(owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
-	return h.store.RecordStudyPrimerChecklistPage(context.Background(), owner, language, sessionID, answer)
 }
 
 func (h *contractHarness) NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error) {

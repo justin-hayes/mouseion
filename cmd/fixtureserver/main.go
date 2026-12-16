@@ -106,7 +106,6 @@ func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore)
 	seedAncientGreekVerbIfRequested(store)
 	seedReportStudyWordsIfRequested(store)
 	seedWaitingStudyMaterialIfRequested(store)
-	seedPrimingIfRequested(store)
 	seedScreeningIfRequested(store)
 	seedChecklistIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
@@ -610,19 +609,6 @@ func seedWaitingStudyMaterialIfRequested(store *fixtures.Store) {
 	}
 }
 
-// seedPrimingIfRequested gives German twelve ready Primer words when a fixture
-// asks for it (MOUSEION_FIXTURE_STUDY_PRIMING), so a Coming-up Checklist
-// session serves the words it holds. Every other spec keeps its usual Study
-// state.
-func seedPrimingIfRequested(store *fixtures.Store) {
-	if os.Getenv("MOUSEION_FIXTURE_STUDY_PRIMING") != "1" {
-		return
-	}
-	if err := store.SeedPrimingScenario(fixtures.OwnerID); err != nil {
-		log.Fatalf("seed Priming scenario: %v", err)
-	}
-}
-
 // seedScreeningIfRequested gives German four words the learner has met, with a
 // stated frequency table, when a fixture asks for it
 // (MOUSEION_FIXTURE_STUDY_SCREENING), so the Most-common Checklist page's
@@ -635,11 +621,9 @@ func seedScreeningIfRequested(store *fixtures.Store) {
 	store.SeedScreeningScenario(fixtures.OwnerID)
 }
 
-// seedChecklistIfRequested gives German both Checklist sources at once when the
-// Checklist browser spec asks for it (MOUSEION_FIXTURE_STUDY_CHECKLIST), so its
-// Most-common and Coming-up journeys use disjoint words and one frequency table
-// and stay independent of each other. Every other spec keeps its usual Study
-// state.
+// seedChecklistIfRequested gives German the Most-common Checklist scenario when
+// the Checklist browser spec asks for it (MOUSEION_FIXTURE_STUDY_CHECKLIST).
+// Every other spec keeps its usual Study state.
 func seedChecklistIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_CHECKLIST") != "1" {
 		return

@@ -14,7 +14,6 @@ import (
 type StudyStore interface {
 	studyWiringStore
 	studyOverviewStore
-	primerStore
 	studySessionBatchStore
 	studyStatusStore
 }
@@ -199,10 +198,6 @@ type StudyReportEvidenceStore interface {
 //nolint:interfacebloat // the one Study service seam pages call for preparation, planning and forecast.
 type Study interface {
 	EnqueueStudyPreparation(ctx context.Context, owner, language string) error
-	// EnqueuePrimerPreparation asks for Study material for every unready
-	// qualifying Primer word within span, once per word: the queueing a Primer
-	// session start with a longer span does (ADR 0190 §8).
-	EnqueuePrimerPreparation(ctx context.Context, owner, language string, span int) error
 	// EnqueueReviewContextPreparation asks for one Review context ahead for the
 	// mature words whose next review is due by the end of the next Study day.
 	EnqueueReviewContextPreparation(ctx context.Context, owner, language string) error
@@ -250,16 +245,12 @@ type Study interface {
 // locks the word the card showed, so DiscardStudyItem of a card answered or
 // replaced since is domain.ErrStudyStale and a repeat of a discard that
 // removed the word's never-graded progress returns that discard.
-// DiscardStudyPrimerCard is the same answer from a Primer card, by vocabulary
-// identity: priming writes no Study progress, so the discard removes none and
-// Undo only lifts it.
 // ListStudyDiscards is the language's discards, oldest first.
 // RestoreStudyDiscard deletes a discard so Study may offer the item again; one
 // that kept its Study progress has its due time moved later by the time it was
 // discarded. A discard that is missing, foreign or restored is ErrNotFound.
 type StudyDiscardStore interface {
 	DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error)
-	DiscardStudyPrimerCard(ctx context.Context, owner, language, cardID string, now time.Time) (domain.StudyDiscard, error)
 	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
 	RestoreStudyDiscard(ctx context.Context, owner, id string, now time.Time) error
 }

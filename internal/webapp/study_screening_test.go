@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
@@ -14,6 +15,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+var screeningTestNow = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+
+func newScreeningTestHandler(dictionary enrichment.LexicalProvider) *Handler {
+	return &Handler{services: Services{
+		Store:      StoreDependencies{MyBooks: newWordReasonLibrary},
+		Dictionary: dictionary, Clock: func() time.Time { return screeningTestNow },
+		StudyAvailable: func(string) bool { return true }, SessionLifetime: time.Hour,
+	}}
+}
 
 // screeningFrequencies is a small table the tests state, so the order and the
 // floor never depend on the real wordfreq data.
@@ -179,9 +190,9 @@ func (screeningWriteFailure) RecordStudyScreeningPage(context.Context, string, s
 // no part of speech shows no capitalised noun form.
 func TestStudyScreeningWordViewCountsAWordWithoutAPartOfSpeech(t *testing.T) {
 	t.Parallel()
-	primer := newPrimerTestHandler(nil)
+	screening := newScreeningTestHandler(nil)
 
-	word := primer.studyScreeningWordView(t.Context(), "de", domain.WordItem("de", "haus", "", ""))
+	word := screening.studyScreeningWordView(t.Context(), "de", domain.WordItem("de", "haus", "", ""))
 	assert.Equal(t, "haus", word.Headword, "a word with no part of speech has no capitalised noun form")
 	assert.Empty(t, word.PartOfSpeech, "a word with no part of speech shows none")
 }

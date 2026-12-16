@@ -57,13 +57,6 @@ type Querier interface {
 	// answer's Study day and match the graded word's identity and kind, so an old
 	// form never updates yesterday's entry.
 	AnswerStudyDayPlanItem(ctx context.Context, arg AnswerStudyDayPlanItemParams) (int64, error)
-	// Records a Primer card's answer: the first when it has none, otherwise a later
-	// one. A later Again is not stored as an answer: it only reorders the batch,
-	// moving the card to its end so the other repeats come first, and clears the
-	// turn so the repeat starts on the front. A card already completed changes no
-	// row, and a card pre-screened Already known is never graded (ADR 0190 §5,
-	// ADR 0191 §6).
-	AnswerStudyPrimerCard(ctx context.Context, arg AnswerStudyPrimerCardParams) (int64, error)
 	// The production log records the sentence used as the review log does: the
 	// word's Study material always, and the Review context a Review-context
 	// sentence came from. A context is written only when it belongs to the word.
@@ -606,10 +599,6 @@ type Querier interface {
 	// The token a retired occurrence names, with the locator and the surface and
 	// source lemma an Analysis update carries a decision across runs by (ADR 0126).
 	GetStudyOccurrenceToken(ctx context.Context, arg GetStudyOccurrenceTokenParams) (GetStudyOccurrenceTokenRow, error)
-	GetStudyPrimerCard(ctx context.Context, arg GetStudyPrimerCardParams) (StudyPrimerCard, error)
-	// One named Primer session: taken with a span. A session is always addressed by
-	// the ID starting it returned, never as "the latest" (ADR 0190 §3).
-	GetStudyPrimerSession(ctx context.Context, arg GetStudyPrimerSessionParams) (StudyPrimerBatch, error)
 	// A learner's Production choice row by id, unlocked, so an undo can read the
 	// word's identity before it locks the word's Study progress.
 	GetStudyProductionChoiceByID(ctx context.Context, arg GetStudyProductionChoiceByIDParams) (StudyProductionChoice, error)
@@ -741,15 +730,6 @@ type Querier interface {
 	// Records the discard of an item. Discarding an item already discarded keeps
 	// the discard that stands.
 	InsertStudyDiscard(ctx context.Context, arg InsertStudyDiscardParams) (StudyDiscard, error)
-	InsertStudyPrimerCard(ctx context.Context, arg InsertStudyPrimerCardParams) (StudyPrimerCard, error)
-	// Primer batches and their cards (ADR 0178 decision 7, spec #3646, ticket
-	// #3649). Priming creates no Study progress, review log, forecast or coverage
-	// change.
-	// Records a Primer session when the learner starts it: taken with the span
-	// chosen, in word tokens. The start is the decision to take the session, so
-	// offered_at and answered_at are the same moment and the answered check holds
-	// (ADR 0190 §3, §10).
-	InsertStudyPrimerSession(ctx context.Context, arg InsertStudyPrimerSessionParams) (StudyPrimerBatch, error)
 	// Creates a word's Production progress at its first grade. A word that is not
 	// the learner's, or that already has Production progress, returns no row.
 	InsertStudyProduction(ctx context.Context, arg InsertStudyProductionParams) (StudyProductionProgress, error)
@@ -1381,6 +1361,9 @@ type Querier interface {
 	// cards belong to taken batches, since a card is written only when its batch is
 	// taken.
 	ListStudyPrimerAlreadyKnownWords(ctx context.Context, arg ListStudyPrimerAlreadyKnownWordsParams) ([]ListStudyPrimerAlreadyKnownWordsRow, error)
+	// Primer reads kept for the preparation lane and the retired pre-screen
+	// compatibility (#4142). Priming creates no Study progress, review log,
+	// forecast or coverage change.
 	// Every Primer card of the language with its batch's Study day and first
 	// answer: the inputs Primer selection reads from the card rows across Study
 	// days (ADR 0178 §5). Cards belong to taken batches, so a declined batch
@@ -1400,10 +1383,6 @@ type Querier interface {
 	// caller applies only the effective identity, an Occurrence exclusion, a person
 	// entity and a speaker label, as the Encounter rule does.
 	ListStudyPrimerReadTextOccurrences(ctx context.Context, arg ListStudyPrimerReadTextOccurrencesParams) ([]ListStudyPrimerReadTextOccurrencesRow, error)
-	// The cards of one named Primer session, in rank order. The session must be
-	// taken with a span and belong to the learner and language; an empty result is
-	// a session whose words were none ready (ADR 0190 §3).
-	ListStudyPrimerSessionCards(ctx context.Context, arg ListStudyPrimerSessionCardsParams) ([]StudyPrimerCard, error)
 	// Study Production progress and its review log (ADR 0166, spec #3505, ticket
 	// #3506). Production progress is a word's second, separate FSRS memory; a
 	// production grade never writes Study progress or the review log.
@@ -1740,13 +1719,6 @@ type Querier interface {
 	// Takes the planner's transaction-scoped advisory lock on the caller's
 	// transaction. The lock releases when the transaction ends.
 	LockStudyPlannerTrigger(ctx context.Context, lockKey string) error
-	// One named Primer card locked for taking its material, so two requests
-	// serving the same waiting card cannot each take a different material (ADR 0191
-	// §6, §8).
-	LockStudyPrimerCard(ctx context.Context, arg LockStudyPrimerCardParams) (StudyPrimerCard, error)
-	// One named Primer session locked for a Checklist page confirmation, so its
-	// cards are confirmed against one state (ADR 0191 §3, §8).
-	LockStudyPrimerSession(ctx context.Context, arg LockStudyPrimerSessionParams) (StudyPrimerBatch, error)
 	LockStudyProductionByProgress(ctx context.Context, arg LockStudyProductionByProgressParams) (StudyProductionProgress, error)
 	// A learner's Production choice row by id, locked after the word's Study
 	// progress so an undo and a setting see the same serialized row.
@@ -1841,11 +1813,6 @@ type Querier interface {
 	// lemma_mismatch for a word, which material preparation never sends again.
 	// Records one rejected occurrence. Recording it again changes nothing.
 	RecordStudyLemmaMismatch(ctx context.Context, arg RecordStudyLemmaMismatchParams) error
-	// Confirms one card on a Coming-up Checklist page (ADR 0191 §3, §8): marks it
-	// checked and, when the learner left it Already known, writes the pre-screen
-	// first answer and its time. A card already checked changes no row. already_known
-	// is false for Not yet and Discard; Discard wins over Not yet at the caller.
-	RecordStudyPrimerChecklistCard(ctx context.Context, arg RecordStudyPrimerChecklistCardParams) (int64, error)
 	RefreshAnalysisCorpusStatistics(ctx context.Context) error
 	// Registers a document the KOReader plugin saw, without a push. A new row holds
 	// the plugin's title and authors and the registering Device; an existing row
@@ -1918,11 +1885,6 @@ type Querier interface {
 	// learned meaning and correction time it had, and a withdrawal for want of a
 	// suitable context ends. The FSRS state was never touched.
 	RestoreStudyProgressMaterial(ctx context.Context, arg RestoreStudyProgressMaterialParams) error
-	// Records that a Primer card's front was turned, so its Gloss stays shown
-	// across a reload (ADR 0190 §5, §7, §10). A card answered Again starts its
-	// repeat on the front and may be turned again; a card answered Already known or
-	// Got it is not turned. A repeat keeps the turn's first time.
-	RevealStudyPrimerCard(ctx context.Context, arg RevealStudyPrimerCardParams) (int64, error)
 	// Revokes the owner's active Calibre library; a foreign, unknown or already revoked id matches no row.
 	// The row is kept: its Books and Library files are unchanged.
 	RevokeCalibreLibrary(ctx context.Context, arg RevokeCalibreLibraryParams) (int64, error)
@@ -2003,10 +1965,6 @@ type Querier interface {
 	// Replaces a stale unshown new-word entry's identity in place, keeping its item
 	// row, position and marks (ADR 0193 §6).
 	SwapStudyDayPlanNewWordItem(ctx context.Context, arg SwapStudyDayPlanNewWordItemParams) (int64, error)
-	// Records the card's word's current ready Study material on a card with none
-	// yet (ADR 0191 §6, §8). A card already holding material, or a word with no
-	// current ready material, changes no row.
-	TakeStudyPrimerCardMaterial(ctx context.Context, arg TakeStudyPrimerCardMaterialParams) (StudyPrimerCard, error)
 	TouchCalibreLibraryPush(ctx context.Context, arg TouchCalibreLibraryPushParams) error
 	// Records last seen at most once a minute: a newer write inside the minute is a no-op.
 	TouchDeviceLastSeen(ctx context.Context, arg TouchDeviceLastSeenParams) error

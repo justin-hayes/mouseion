@@ -34,7 +34,6 @@ func (checklistEntryFailure) CountStudyScreenedWords(context.Context, string, st
 func checklistLinkFixtureStore(t *testing.T) *fixtures.Store {
 	t.Helper()
 	store := fixtures.NewStore()
-	require.NoError(t, store.SeedPrimingScenario(fixtures.OwnerID))
 	values := map[string]float64{"haus": 4.0, "hund": 3.5}
 	for _, lemma := range []string{"tisch", "fenster", "garten", "blume", "brot", "fisch", "katze", "licht", "mond", "wald", "wasser", "stadt"} {
 		values[lemma] = 3.5
@@ -96,7 +95,6 @@ func TestStudyPageChecklistLinkShowsMostCommonOnlyWhenOffered(t *testing.T) {
 			build: func(t *testing.T) *fixtures.Store {
 				t.Helper()
 				store := fixtures.NewStore()
-				require.NoError(t, store.SeedPrimingScenario(fixtures.OwnerID))
 				store.WithStudyFrequencies(screeningFrequencies(nil))
 				return store
 			},
@@ -106,7 +104,6 @@ func TestStudyPageChecklistLinkShowsMostCommonOnlyWhenOffered(t *testing.T) {
 			build: func(t *testing.T) *fixtures.Store {
 				t.Helper()
 				store := fixtures.NewStore()
-				require.NoError(t, store.SeedPrimingScenario(fixtures.OwnerID))
 				values := map[string]float64{}
 				for _, lemma := range []string{"tisch", "fenster", "garten", "blume", "brot", "fisch", "katze", "licht", "mond", "wald", "wasser", "stadt"} {
 					values[lemma] = 3.5
@@ -541,8 +538,8 @@ func TestStudyChecklistTextHelpers(t *testing.T) {
 	assert.Equal(t, "1 common word to check · 1 word checked", checklistMostCommonLinkText(1, 1))
 	assert.Equal(t, "1,240 common words to check · 1,001 words checked", checklistMostCommonLinkText(1240, 1001))
 
-	primer := newPrimerTestHandler(nil)
-	word := primer.studyScreeningWordView(t.Context(), "de", domain.WordItem("de", "haus", "", ""))
+	screening := newScreeningTestHandler(nil)
+	word := screening.studyScreeningWordView(t.Context(), "de", domain.WordItem("de", "haus", "", ""))
 	assert.Equal(t, "haus", word.Headword, "a word with no part of speech has no capitalised noun form")
 	assert.Empty(t, word.PartOfSpeech, "a word with no part of speech shows none")
 	checklistWord := checklistWordView(word)
@@ -593,26 +590,26 @@ func TestStudyChecklistPagesFailWhenTheirReadsFail(t *testing.T) {
 	}
 }
 
-func TestStudyChecklistPageRendersItsSharedSessionAndEmptyNote(t *testing.T) {
+func TestStudyChecklistPageRendersItsBackLinkAndEmptyNote(t *testing.T) {
 	t.Parallel()
 	var page strings.Builder
 	view := studyChecklistPageView{
 		Language: "de", Title: "Checklist", Description: "Checklist page",
-		Heading: "Coming up", Action: "/study/checklist/coming-up/confirm", Session: "session-1",
+		Heading: "Most common", Action: "/study/checklist/most-common/confirm",
 		Total: 1, EmptyTitle: "No words left to check", EmptyBody: "Read more.",
 		Words: []studyChecklistWordView{{
-			Key: "card-1", Headword: "das Haus", PartOfSpeech: "Noun",
+			Key: "word-1", Headword: "das Haus", PartOfSpeech: "Noun",
 			DiscardHeadword: "Haus", DiscardPartOfSpeech: "noun",
 		}},
 	}
 	require.NoError(t, StudyChecklistPage(domain.User{ID: "owner", Username: "learner"}, "csrf", view).Render(t.Context(), &page))
 	html := page.String()
-	assert.Contains(t, html, `name="session" value="session-1"`)
-	assert.Contains(t, html, `action="/study/checklist/coming-up/confirm"`)
-	assert.Contains(t, html, `href="/de/study">Back to Study</a>`)
+	assert.NotContains(t, html, `name="session"`)
+	assert.Contains(t, html, `action="/study/checklist/most-common/confirm"`)
+	assert.Contains(t, html, `href="/study">Back to Study</a>`)
 	assert.NotContains(t, html, "Back to Checklist")
 	assert.NotContains(t, html, `id="study-checklist-note"`)
-	assert.Contains(t, html, `value="card-1"`)
+	assert.Contains(t, html, `value="word-1"`)
 }
 
 func TestStudyChecklistMostCommonConfirmRejectsAWordThePageCouldNotWrite(t *testing.T) {

@@ -657,34 +657,6 @@ func (h *postgresHarness) ListStudyPrimerCardRecords(owner, language string) ([]
 	return h.store.ListStudyPrimerCardRecords(h.ctx, owner, language)
 }
 
-func (h *postgresHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error {
-	return h.store.AnswerStudyPrimerCard(h.ctx, owner, language, cardID, answer, now)
-}
-
-func (h *postgresHarness) RevealStudyPrimerCard(owner, language, cardID string, now time.Time) error {
-	return h.store.RevealStudyPrimerCard(h.ctx, owner, language, cardID, now)
-}
-
-func (h *postgresHarness) StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
-	return h.store.StartStudyPrimerSession(h.ctx, owner, language, span, now, words)
-}
-
-func (h *postgresHarness) StudyPrimerSession(owner, language, batchID string) (domain.StudyPrimerBatch, error) {
-	return h.store.StudyPrimerSession(h.ctx, owner, language, batchID)
-}
-
-func (h *postgresHarness) StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
-	return h.store.StudyPrimerSessionCards(h.ctx, owner, language, batchID)
-}
-
-func (h *postgresHarness) TakeStudyPrimerCardMaterial(owner, language, cardID string, now time.Time) (domain.StudyPrimerCard, error) {
-	return h.store.TakeStudyPrimerCardMaterial(h.ctx, owner, language, cardID, now)
-}
-
-func (h *postgresHarness) RecordStudyPrimerChecklistPage(owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
-	return h.store.RecordStudyPrimerChecklistPage(h.ctx, owner, language, sessionID, answer)
-}
-
 func (h *postgresHarness) NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error) {
 	return h.store.NextStudyCard(h.ctx, owner, language, now)
 }

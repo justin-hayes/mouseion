@@ -8,8 +8,7 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/reading/);
 }
 
-// The Checklist landing address opens Most common straight away, and each
-// source starts on its present-tense Checklist page (ADR 0196 §5).
+// The Checklist landing address opens Most common straight away (ADR 0196 §5).
 test.describe('Study Checklist', () => {
   test('the Study details page and overview row show one Checklist link with Most common figures', async ({ page }) => {
     await signIn(page);
@@ -56,53 +55,6 @@ test.describe('Study Checklist', () => {
     await expect(page.locator('.study-card__sentence')).toHaveCount(0);
   });
 
-  test('Coming up checks its words on a Checklist page then serves Not-yet Primer cards', async ({ page }) => {
-    await signIn(page);
-    await page.goto('/de/study/checklist/coming-up');
-
-    await expect(page.locator('#study-checklist-coming-up-book')).toContainText('Der lange Weg nach Hause');
-    const spans = page.locator('#study-checklist-coming-up-spans input[type=radio]');
-    await expect(spans).toHaveCount(3);
-    await expect(spans.nth(1)).toBeChecked();
-    await expect(page.locator('#study-checklist-coming-up-spans .study-checklist-coming-up__span-words')).toHaveText(['12 words', '12 words', '12 words']);
-    await page.locator('#study-checklist-coming-up-start').click();
-
-    await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up\/session\?session=/);
-    const words = page.locator('#study-checklist-words > li');
-    await expect(words).toHaveCount(12);
-    await expect(page.locator('#study-checklist-count')).toHaveText('12 words.');
-    await expect(words.first()).toContainText('Garten');
-    await expect(words.first().locator('.study-checklist__pos')).toHaveText('Noun');
-    await expect(page.locator('.study-card__sentence')).toHaveCount(0);
-
-    // The first word is Not yet, the second Discarded, and the rest Already
-    // known (the page's default).
-    await words.nth(0).getByRole('checkbox', { name: /Not yet/ }).check();
-    await words.nth(1).getByRole('checkbox', { name: /Discard/ }).check();
-    await page.locator('#study-checklist-confirm').click();
-
-    await expect(page.locator('#study-primer-headword')).toHaveText('Garten');
-    await expect(page.locator('#study-checklist-coming-up-progress-label')).toHaveText('Word 1 of 1');
-    await expect(page.locator('#study-primer-already-known')).toHaveCount(0);
-    await expect(page.locator('#study-pre-screened')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Already known/ })).toHaveCount(0);
-    await expect(page.getByText('Already known')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Show answer' }).click();
-    await expect(page.locator('#study-primer-gloss')).toHaveText('the meaning of garten');
-    await expect(page.getByRole('button', { name: /^Again/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Got it/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Never study/ })).toBeVisible();
-    await expect(page.getByText('Already known')).toHaveCount(0);
-
-    // Again keeps the card in its session and as a word for a later session.
-    await page.getByRole('button', { name: /^Again/ }).click();
-    await expect(page.locator('#study-primer-headword')).toHaveText('Garten');
-    await expect(page.locator('#study-primer-already-known')).toHaveCount(0);
-    await expect(page.getByText('Already known')).toHaveCount(0);
-    await page.getByRole('link', { name: 'Leave session' }).click();
-    await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up$/);
-  });
-
   test.describe('without JavaScript', () => {
     test.use({ javaScriptEnabled: false });
 
@@ -133,28 +85,6 @@ test.describe('Study Checklist', () => {
       await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
       await expect(page.locator('#study-checklist-words > li')).toHaveCount(2);
       await expect(page.locator('#study-checklist-count')).toHaveText('2 words.');
-    });
-
-    test('Coming up is a plain picker, Checklist page and card step without script', async ({ page }) => {
-      await signIn(page);
-      await page.goto('/de/study/checklist/coming-up');
-      await expect(page.locator('#study-checklist-coming-up-start')).toBeVisible();
-      await page.locator('#study-checklist-coming-up-start').click();
-
-      await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up\/session\?session=/);
-      const words = page.locator('#study-checklist-words > li');
-      await expect(words.first()).toBeVisible();
-      const toggle = words.first().getByRole('checkbox', { name: /Not yet/ });
-      await toggle.check();
-      await expect(toggle).toBeChecked();
-      await page.locator('#study-checklist-confirm').click();
-
-      await expect(page.locator('#study-primer-headword')).toBeVisible();
-      await expect(page.locator('#study-primer-already-known')).toHaveCount(0);
-      await expect(page.getByText('Already known')).toHaveCount(0);
-      await page.getByRole('button', { name: 'Show answer' }).click();
-      await expect(page.locator('#study-primer-gloss')).toBeVisible();
-      await expect(page.getByText('Already known')).toHaveCount(0);
     });
   });
 

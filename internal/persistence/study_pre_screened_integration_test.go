@@ -13,22 +13,35 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// preScreenWithMaterials marks the given Primer cards' words Already known, so
-// they are Pre-screened words (ADR 0190 §5, ADR 0191 §4). The card-level
-// pre-screen write is gone (#4088): these read-path fixtures set the card rows
-// as a confirmed Coming-up Checklist page records them.
-func preScreenWithMaterials(t *testing.T, ctx context.Context, store *PostgresStore, owner string, now time.Time, items []domain.StudyBatchItem) {
+// preScreenMaterial is one historical Primer card seeded Already known with
+// optional Study material.
+type preScreenMaterial struct {
+	word       domain.StudyItem
+	materialID string
+}
+
+// preScreenWithMaterials seeds historical Primer card rows first answered
+// Already known, so they are Pre-screened words (ADR 0190 §5, ADR 0191 §4).
+// The session/card write APIs are retired (#4142), so the fixture inserts the
+// historical rows directly.
+func preScreenWithMaterials(t *testing.T, ctx context.Context, store *PostgresStore, owner string, now time.Time, items []preScreenMaterial) {
 	t.Helper()
-	session, err := store.StartStudyPrimerSession(ctx, owner, "de", domain.PrimerSpanDefault, now, items)
-	require.NoError(t, err)
-	cards, err := store.StudyPrimerSessionCards(ctx, owner, "de", session.ID)
-	require.NoError(t, err)
-	require.Len(t, cards, len(items))
-	for _, card := range cards {
+	var batchID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at, answered_at)
+VALUES ($1, 'de', $2::date, 'taken', $3, $3)
+RETURNING id::text`, owner, domain.StudyDay(now), now.UTC()).Scan(&batchID))
+	for position, item := range items {
+		word := domain.WordItem("de", item.word.CanonicalLemma, item.word.UPOS, item.word.LexicalDiscriminator)
+		var material any
+		if item.materialID != "" {
+			material = item.materialID
+		}
 		_, err := store.Pool().Exec(ctx, `
-UPDATE study_primer_card
-   SET checked_at = $1, first_answer = 'already-known', first_answered_at = $1, updated_at = $1
- WHERE owner_id = $2 AND id = $3`, now.UTC(), owner, card.ID)
+INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator,
+                               material_id, "position", first_answer, first_answered_at, checked_at)
+VALUES ($1, $2, 'de', $3, $4, $5, $6, $7, 'already-known', $8, $8)`,
+			owner, batchID, word.CanonicalLemma, string(word.UPOS), word.LexicalDiscriminator, material, position, now.UTC())
 		require.NoError(t, err)
 	}
 }
@@ -37,12 +50,12 @@ UPDATE study_primer_card
 // pending material for each.
 func preScreenWord(t *testing.T, ctx context.Context, store *PostgresStore, owner string, now time.Time, words ...domain.StudyItem) {
 	t.Helper()
-	items := make([]domain.StudyBatchItem, 0, len(words))
+	items := make([]preScreenMaterial, 0, len(words))
 	for _, word := range words {
 		material, created, err := store.ReserveStudyMaterial(ctx, owner, word)
 		require.NoError(t, err)
 		require.True(t, created)
-		items = append(items, domain.StudyBatchItem{StudyItem: word, MaterialID: material})
+		items = append(items, preScreenMaterial{word: word, materialID: material})
 	}
 	preScreenWithMaterials(t, ctx, store, owner, now, items)
 }
@@ -201,8 +214,8 @@ func TestRecordStudyPreScreenedEntrancesKeepsAReadMaterialAndReplacesAnother(t *
 	unread := read
 	unread.SentenceOrdinal = 99
 	replacedID := preScreenReadyMaterial(t, ctx, store, owner.ID, hund, unread)
-	preScreenWithMaterials(t, ctx, store, owner.ID, now, []domain.StudyBatchItem{
-		{StudyItem: haus, MaterialID: keptID}, {StudyItem: hund, MaterialID: replacedID},
+	preScreenWithMaterials(t, ctx, store, owner.ID, now, []preScreenMaterial{
+		{word: haus, materialID: keptID}, {word: hund, materialID: replacedID},
 	})
 
 	entered, err := store.RecordStudyPreScreenedEntrances(ctx, owner.ID, "de", []domain.StudyItem{haus, hund}, now)
@@ -265,10 +278,10 @@ func TestRecordStudyPreScreenedEntrancesIgnoresALookupAndSkipsAStudiedWord(t *te
 INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning, state, due)
 VALUES ($1, 'de', 'hund', 'NOUN', $2, $3, 'hund', 'new', $3)`, owner.ID, hundMaterial, now)
 	require.NoError(t, err)
-	preScreenWithMaterials(t, ctx, store, owner.ID, now, []domain.StudyBatchItem{
-		{StudyItem: haus, MaterialID: hausMaterial},
-		{StudyItem: hund, MaterialID: hundMaterial},
-		{StudyItem: tisch, MaterialID: tischMaterial},
+	preScreenWithMaterials(t, ctx, store, owner.ID, now, []preScreenMaterial{
+		{word: haus, materialID: hausMaterial},
+		{word: hund, materialID: hundMaterial},
+		{word: tisch, materialID: tischMaterial},
 	})
 
 	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "pre-screened-cancel-device", "keyhash")

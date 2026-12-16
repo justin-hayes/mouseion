@@ -148,12 +148,12 @@ type Store struct {
 	studyDayPlans []domain.StudyDayPlan
 	planSeq       int
 	planItemSeq   int
-	// studyPrimerSessions is the Primer sessions started (ADR 0190 §10), and
-	// studyPrimerCards their cards. studyPrimerSignals is the seeded Primer span
-	// per owner and language, empty without one.
-	studyPrimerSessions []domain.StudyPrimerBatch
-	studyPrimerCards    []domain.StudyPrimerCard
-	studyPrimerSignals  map[string]domain.StudyPrimerSignals
+	// studyPrimerCards are historical Primer card records (owner plus card
+	// record), kept for the pre-screen and preparation reads.
+	// studyPrimerSignals is the seeded Primer span per owner and language,
+	// empty without one.
+	studyPrimerCards   []fixturePrimerCardRecord
+	studyPrimerSignals map[string]domain.StudyPrimerSignals
 	// studyReports is every Study report, open and ended. studyActions lists
 	// Study actions and studyReportSeq records how many there were when each
 	// report was made, so Undo can tell whether another action followed.

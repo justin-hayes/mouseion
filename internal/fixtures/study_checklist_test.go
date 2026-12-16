@@ -3,16 +3,17 @@ package fixtures
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// TestSeedChecklistScenarioKeepsTheTwoSourcesDisjoint holds the combined
-// Checklist browser scenario: both sources have their seeds, their word
-// identities do not overlap, and one German frequency table covers both sets.
-func TestSeedChecklistScenarioKeepsTheTwoSourcesDisjoint(t *testing.T) {
+// TestSeedChecklistScenarioSeedsMostCommon holds the Checklist browser
+// scenario's seed: Most common's words met in Read text with the stated
+// frequency table, and no Primer span or material seeded.
+func TestSeedChecklistScenarioSeedsMostCommon(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()
 	require.NoError(t, store.SeedChecklistScenario(OwnerID))
@@ -22,28 +23,26 @@ func TestSeedChecklistScenarioKeepsTheTwoSourcesDisjoint(t *testing.T) {
 	require.NotEmpty(t, candidates)
 	signals, err := store.StudyPrimerSignals(ctx, OwnerID, "de", domain.PrimerSpanDefault)
 	require.NoError(t, err)
-	require.Len(t, signals.Words, len(checklistPrimerScenarioWords))
-
-	screeningProperties := map[string]bool{}
-	for _, candidate := range candidates {
-		screeningProperties[candidate.CanonicalLemma] = true
-	}
-	for item := range signals.Words {
-		assert.False(t, screeningProperties[item.CanonicalLemma], "Primer word %s is not also a Most-common word", item.CanonicalLemma)
-	}
+	assert.Empty(t, signals.Words, "no Coming-up seed remains")
 	table := store.StudyFrequencyTable("de")
 	assert.InDelta(t, 4.5, table["tisch"], 1e-9, "the Most-common order stays stated")
-	assert.InDelta(t, 3.4, table["garten"], 1e-9, "the Primer words have frequency evidence too")
 
 	material, err := store.ListCurrentStudyMaterial(ctx, OwnerID, "de")
 	require.NoError(t, err)
-	ready := map[domain.StudyItem]bool{}
-	for _, item := range material {
-		if item.State == domain.StudyMaterialReady {
-			ready[item.StudyItem] = true
-		}
-	}
-	for item := range signals.Words {
-		assert.True(t, ready[item], "Primer word %s has ready material", item.CanonicalLemma)
-	}
+	assert.Empty(t, material, "no Primer material is seeded")
+}
+
+func TestListStudyPrimerCardRecordsReadsHistoricalPreScreens(t *testing.T) {
+	at := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	haus := domain.WordItem("de", "haus", "NOUN", "")
+	store := NewStore()
+	store.SeedStudyPreScreen(OwnerID, "de", haus, at)
+	store.SeedStudyPreScreen("other", "de", haus, at)
+	store.SeedStudyPreScreen(OwnerID, "it", domain.WordItem("it", "casa", "NOUN", ""), at)
+
+	records, err := store.ListStudyPrimerCardRecords(context.Background(), OwnerID, "de")
+	require.NoError(t, err)
+	require.Equal(t, []domain.StudyPrimerCardRecord{{
+		StudyItem: haus, StudyDay: "2026-11-25", FirstAnswer: domain.StudyPrimerAnswerAlreadyKnown,
+	}}, records, "only the learner's German card is read")
 }

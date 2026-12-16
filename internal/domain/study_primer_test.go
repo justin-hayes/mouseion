@@ -1,12 +1,10 @@
 package domain
 
 import (
-	"strconv"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // primerFacts is a selection in which every word passes every rule: the signals
@@ -312,111 +310,4 @@ func TestStudyPrimerTriedWithoutSentence(t *testing.T) {
 			assert.Equal(t, test.want, StudyPrimerTriedWithoutSentence(test.material, test.source))
 		})
 	}
-}
-
-// The picker offers only the three named spans, labelled by approximate pages
-// at 250 word tokens a page (ADR 0190 §2).
-func TestStudyPrimerSpansAndPages(t *testing.T) {
-	t.Parallel()
-	assert.Equal(t, []int{2500, 6000, 15000}, StudyPrimerSpans)
-	assert.Equal(t, 10, StudyPrimerSpanPages(PrimerSpanShort))
-	assert.Equal(t, 25, StudyPrimerSpanPages(PrimerSpanDefault), "6000 word tokens is about 25 pages")
-	assert.Equal(t, 60, StudyPrimerSpanPages(PrimerSpanLong))
-}
-
-func TestParseStudyPrimerSpanAcceptsOnlyTheThreeSpans(t *testing.T) {
-	t.Parallel()
-	for _, span := range StudyPrimerSpans {
-		got, ok := ParseStudyPrimerSpan(strconv.Itoa(span))
-		assert.True(t, ok)
-		assert.Equal(t, span, got)
-	}
-	_, ok := ParseStudyPrimerSpan(" 6000 ")
-	assert.True(t, ok, "surrounding space is ignored")
-	for _, text := range []string{"", "5000", "0", "6001", "many", "-6000"} {
-		_, ok := ParseStudyPrimerSpan(text)
-		assert.False(t, ok, "%q is not an offered span", text)
-	}
-}
-
-func TestStudyPrimerSessionReportsASpanSession(t *testing.T) {
-	t.Parallel()
-	session := StudyPrimerBatch{Outcome: StudyPrimerBatchTaken, Span: PrimerSpanDefault}
-	assert.True(t, session.Session())
-	assert.False(t, StudyPrimerBatch{Outcome: StudyPrimerBatchTaken}.Session(), "a Today batch has no span")
-	assert.False(t, StudyPrimerBatch{Outcome: StudyPrimerBatchOffered, Span: PrimerSpanDefault}.Session())
-	assert.False(t, StudyPrimerBatch{Outcome: StudyPrimerBatchDeclined, Span: PrimerSpanDefault}.Session())
-}
-
-// A session holds every qualifying ranked word, in rank order and with no cap,
-// ready or not (ADR 0191 §2, §6): a ready word records its material and an
-// unready word records none.
-func TestStudyPrimerSessionItemsHoldsEveryQualifyingWord(t *testing.T) {
-	t.Parallel()
-	many := make([]StudyPrimerWord, 0, 30)
-	for i := range 30 {
-		item := WordItem("de", "wort", "NOUN", strconv.Itoa(i))
-		many = append(many, StudyPrimerWord{StudyItem: item, Ready: i != 2})
-	}
-	material := make([]StudyMaterial, 0, len(many))
-	for i, word := range many {
-		state := StudyMaterialReady
-		if i == 2 {
-			state = StudyMaterialPending
-		}
-		material = append(material, StudyMaterial{ID: "material-" + strconv.Itoa(i), StudyItem: word.StudyItem, State: state})
-	}
-	items := StudyPrimerSessionItems(many, material)
-	require.Len(t, items, len(many), "every qualifying word, with no size cap")
-	for i, item := range items {
-		assert.Equal(t, many[i].StudyItem, item.StudyItem, "rank order is kept")
-	}
-	assert.Equal(t, "material-0", items[0].MaterialID)
-	assert.Empty(t, items[2].MaterialID, "an unready word records no material")
-	assert.Equal(t, "material-3", items[3].MaterialID)
-
-	assert.Empty(t, StudyPrimerSessionItems(nil, nil))
-}
-
-// TestStudyPrimerSessionSelectionKeepsUnreadyWordsAndDropsStopped ones holds
-// the session's qualification: the picker's rule drops a word already tried
-// against this source without a passing upcoming sentence and an unpreparable
-// word never qualifies, while a pending word with material still being
-// prepared remains in the session without material (ADR 0191 §2, §6).
-func TestStudyPrimerSessionSelectionKeepsUnreadyWordsAndDropsStoppedOnes(t *testing.T) {
-	t.Parallel()
-	source := StudyPrimerSource{BookID: "book-1", StartOffset: 10}
-	ready := WordItem("de", "bereit", "NOUN", "")
-	pending := WordItem("de", "wartend", "NOUN", "")
-	unpreparable := WordItem("de", "kaputt", "NOUN", "")
-	stopped := WordItem("de", "aufgegeben", "NOUN", "")
-	facts := StudyPrimerFacts{
-		Signals: StudyPrimerSignals{Source: source, Words: map[StudyItem]StudyPrimerSignal{
-			ready:        {Count: 4, First: 0},
-			pending:      {Count: 3, First: 1},
-			unpreparable: {Count: 2, First: 2},
-			stopped:      {Count: 2, First: 3},
-		}},
-		States: map[StudyItem]StudyMaterialState{
-			ready:        StudyMaterialReady,
-			pending:      StudyMaterialPending,
-			unpreparable: StudyMaterialUnpreparable,
-			stopped:      StudyMaterialPending,
-		},
-	}
-	material := []StudyMaterial{
-		{ID: "material-ready", StudyItem: ready, State: StudyMaterialReady},
-		{ID: "material-pending", StudyItem: pending, State: StudyMaterialPending},
-		{ID: "material-unpreparable", StudyItem: unpreparable, State: StudyMaterialUnpreparable},
-		{ID: "material-stopped", StudyItem: stopped, State: StudyMaterialPending, ReadingEvidenceFingerprint: StudyPrimerSourceFingerprint(source)},
-	}
-
-	words := StudyPrimerQualifyingWords(StudyPrimerWords(facts), material, source)
-	items := StudyPrimerSessionItems(words, material)
-
-	require.Len(t, items, 2, "ready and pending qualify; unpreparable and tried-without-sentence do not")
-	assert.Equal(t, ready, items[0].StudyItem)
-	assert.Equal(t, "material-ready", items[0].MaterialID)
-	assert.Equal(t, pending, items[1].StudyItem)
-	assert.Empty(t, items[1].MaterialID, "a pending word's card records no material yet")
 }

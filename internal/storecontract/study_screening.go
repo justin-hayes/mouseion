@@ -305,23 +305,9 @@ func studyScreeningScenarios() []Scenario {
 		{Name: "a Pre-screened word met in Read text enters study with source priming and shares Screening's spread", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			haus, hund := studyNoun("haus"), studyNoun("hund")
-			seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
-				haus: {Count: domain.UpcomingMinCount}, hund: {Count: domain.UpcomingMinCount},
-			})
 			now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-			session, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
-				{StudyItem: haus, MaterialID: readyStudyWord(t, h.Study(), owner, haus)},
-				{StudyItem: hund, MaterialID: readyStudyWord(t, h.Study(), owner, hund)},
-			})
-			require.NoError(t, err)
-			cards, err := h.StudyProgress().StudyPrimerSessionCards(owner, Language, session.ID)
-			require.NoError(t, err)
-			require.Len(t, cards, 2)
-			skipped, err := h.StudyProgress().RecordStudyPrimerChecklistPage(owner, Language, session.ID, domain.StudyPrimerChecklistAnswer{
-				Cards: []string{cards[0].ID, cards[1].ID}, AnsweredAt: now,
-			})
-			require.NoError(t, err)
-			require.Zero(t, skipped)
+			seedStudyPreScreen(t, h, owner, haus, now)
+			seedStudyPreScreen(t, h, owner, hund, now)
 			// One word is met in each of two Books of the language: any Book
 			// carries the claim (ADR 0190 §5).
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{

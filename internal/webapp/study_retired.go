@@ -1,15 +1,31 @@
 package webapp
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 )
 
-// The Study run is retired, but its addresses still work for a learner's old
-// bookmarks and a page left open from before the change. Each is a small
-// redirect handler that reads no run state.
+// Study addresses that are retired still work for a learner's old bookmarks
+// and a page left open from before the change. Each is a small redirect handler
+// that reads no run state and records nothing.
+
+// retiredStudyAddresses are the retired Coming-up and Priming GET suffixes.
+// They only redirect and record nothing; their old queries, such as a Primer
+// session ID or a notice, are dropped (ADR 0196 §6).
+var retiredStudyAddresses = map[string]bool{
+	"study/checklist/coming-up":         true,
+	"study/checklist/coming-up/session": true,
+	"study/priming":                     true,
+	"study/priming/session":             true,
+}
+
+// retiredStudySessionField is the hidden session field an old Coming-up form
+// carried. On the shared Discard Undo it marks a retired Coming-up submission
+// that redirects without touching the discard (ADR 0196 §6).
+const retiredStudySessionField = "session"
 
 // retiredStudyRunRedirect retires Start all: an overview page left open from
 // before the change still posts here, and the learner returns to the overview.
@@ -49,16 +65,75 @@ func (h *Handler) retiredStudyScreeningRedirect(w http.ResponseWriter, r *http.R
 	redirect(w, r, studyLanguagePath(pageKindStudyChecklistMostCommon, language))
 }
 
-// retiredStudyComingUpPostRedirect sends an old Priming picker start or old
-// Primer card form post to the Checklist's Coming-up picker. It drops any old
-// session ID, because sessions from before the Checklist are never resumed
-// (ADR 0191 §7-§8), and it records nothing.
+// retiredStudyDestination is where a retired Coming-up, Priming or Primer
+// address sends the learner: the Checklist's Most common page when the language
+// offers it, otherwise the language's Study page. It reads decisions only and
+// records nothing (ADR 0196 §6).
+func (h *Handler) retiredStudyDestination(ctx context.Context, owner, language string) (string, error) {
+	status, err := h.studyStatus(ctx, h.services.Store.Study, owner, language)
+	if err != nil {
+		return "", err
+	}
+	if h.studyChecklistOffered(language, status) {
+		return studyLanguagePath(pageKindStudyChecklistMostCommon, language), nil
+	}
+	return studyLanguagePath(pageKindStudy, language), nil
+}
+
+// redirectRetiredStudyPage sends the learner to the retired address's
+// destination without recording anything.
+func (h *Handler) redirectRetiredStudyPage(w http.ResponseWriter, r *http.Request, language string) {
+	if language == "" {
+		redirectLocal(w, r, readingPath(), "")
+		return
+	}
+	destination, err := h.retiredStudyDestination(r.Context(), user(r).ID, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	redirectLocal(w, r, destination, "")
+}
+
+// retiredStudyPrefixedPageRedirect retires /{language}/<old suffix>: a known
+// prefix resolves to its normalized language, while an unknown one falls back
+// to the Last study language like any per-language page.
+func (h *Handler) retiredStudyPrefixedPageRedirect(w http.ResponseWriter, r *http.Request) {
+	view := shellViewFromContext(r.Context())
+	language := canonicalization.NormalizeLanguage(r.PathValue("lang"))
+	if view == nil {
+		language = ""
+	} else if !view.hasLanguage(language) {
+		language = view.lastLanguage()
+	}
+	h.redirectRetiredStudyPage(w, r, language)
+}
+
+// retiredStudyUnprefixedPageRedirect retires the unprefixed old suffixes: a
+// valid known ?language= wins, else the Last study language.
+func (h *Handler) retiredStudyUnprefixedPageRedirect(w http.ResponseWriter, r *http.Request) {
+	view := shellViewFromContext(r.Context())
+	language := ""
+	if view != nil {
+		language = view.lastLanguage()
+		if queried := canonicalization.NormalizeLanguage(r.URL.Query().Get("language")); view.hasLanguage(queried) {
+			language = queried
+		}
+	}
+	h.redirectRetiredStudyPage(w, r, language)
+}
+
+// retiredStudyComingUpPostRedirect retires the Coming-up start, confirm and
+// card forms and the earlier Priming and Primer form endpoints. It validates
+// CSRF and the served language like any Study form, ignores obsolete fields,
+// and redirects to the retired address destination recording nothing
+// (ADR 0196 §6).
 func (h *Handler) retiredStudyComingUpPostRedirect(w http.ResponseWriter, r *http.Request) {
-	language, _, ok := h.studyForm(w, r)
+	language, ok := h.studyFormLanguage(w, r)
 	if !ok {
 		return
 	}
-	redirect(w, r, studyChecklistComingUpPath(language))
+	h.redirectRetiredStudyPage(w, r, language)
 }
 
 // retiredStudyBatchPostRedirect retires the old New-word batch take and decline

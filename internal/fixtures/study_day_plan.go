@@ -137,14 +137,14 @@ func (s *Store) orderedNewWordCandidatesLocked(owner, language string, progress 
 	seenPreScreened := map[domain.StudyItem]bool{}
 	planned := s.activePlannedNewWordsLocked(owner, language, now)
 	for _, card := range s.studyPrimerCards {
-		card.Language = canonicalization.NormalizeLanguage(card.Language)
-		cardIdentity := card.StudyItem
+		cardLanguage := canonicalization.NormalizeLanguage(card.Record.Language)
+		cardIdentity := card.Record.StudyItem
 		cardIdentity.Language = language
-		if card.OwnerID != owner || card.Language != language || card.FirstAnswer != domain.StudyPrimerAnswerAlreadyKnown || seenPreScreened[cardIdentity] {
+		if card.OwnerID != owner || cardLanguage != language || card.Record.FirstAnswer != domain.StudyPrimerAnswerAlreadyKnown || seenPreScreened[cardIdentity] {
 			continue
 		}
 		seenPreScreened[cardIdentity] = true
-		word := s.preScreenedWordLocked(owner, language, card.StudyItem)
+		word := s.preScreenedWordLocked(owner, language, cardIdentity)
 		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
 			AlreadyKnownAnswer: true, InStudy: word.InStudy,
 		}) {

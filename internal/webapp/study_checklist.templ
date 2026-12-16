@@ -6,19 +6,19 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// StudyChecklistPage is the shared Checklist page shell: up to 40 words, each
+// StudyChecklistPage is the Checklist page shell: up to 40 words, each
 // starting Already known, with Not yet and Discard per word and one Confirm.
 // The page reads no Study material and makes no provider call (ADR 0191 §3).
 templ StudyChecklistPage(user domain.User, csrf string, view studyChecklistPageView) {
 	@ShellLayout(view.Title, &user, csrf, NavigationStudy) {
 		@PageHeader(view.Title, view.Description, nil)
-		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
+		<p><a href="/study">Back to Study</a></p>
 		if view.Skipped > 0 {
 			<p id="study-checklist-skipped">{ checklistSkippedText(view.Skipped) }</p>
 		}
 		if len(view.Words) == 0 {
 			@EmptyStateWithIcon(EmptyIconCheck, view.EmptyTitle, view.EmptyBody) {
-				<a class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a>
+				<a class="button" href="/study">Back to Study</a>
 			}
 		} else {
 			<section class="study-checklist" aria-labelledby="study-checklist-heading">
@@ -35,15 +35,12 @@ templ StudyChecklistPage(user domain.User, csrf string, view studyChecklistPageV
 }
 
 // studyChecklistConfirmForm is the page's one Confirm form: hidden CSRF and
-// language fields, the optional session field, the ordered word list and one
-// Confirm button. Every answer is submitted together, with no JavaScript.
+// language fields, the ordered word list and one Confirm button. Every answer
+// is submitted together, with no JavaScript.
 templ studyChecklistConfirmForm(csrf string, view studyChecklistPageView) {
 	<form method="post" action={ templ.SafeURL(view.Action) }>
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
-		if view.Session != "" {
-			<input type="hidden" name="session" value={ view.Session }/>
-		}
 		<ol id="study-checklist-words" class="study-checklist__words">
 			for _, word := range view.Words {
 				@studyChecklistWordRow(view.Language, word)

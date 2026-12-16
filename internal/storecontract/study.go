@@ -292,14 +292,9 @@ func studyScenarios() []Scenario {
 			_, err = progressStore.NextStudyCard(owner, Language, boundary.Add(10*time.Hour))
 			require.ErrorIs(t, err, domain.ErrNotFound, "a review due on a later Study day waits for it")
 		}},
-		{Name: "Primer card records retire a first-showing Got it and return a first Again to a later session", Run: primerCardRecordsScenario},
-		{Name: "a Primer card's turn is stored, and an Again repeat starts on the front", Run: primerRevealScenario},
-		{Name: "Already known on a Checklist page pre-screens a Primer word, leaves Priming, and takes no Discard or grade", Run: primerPreScreenScenario},
+		{Name: "a historical Primer card first answered Already known pre-screens the word, and Screening skips it", Run: primerPreScreenScenario},
 		{Name: "a resolved Lookup does not cancel a Pre-screened word and Screening still skips it", Run: primerPreScreenSurvivesLookupScenario},
 		{Name: "a Lookup after a Pre-screened word enters study leaves the entered claim untouched", Run: primerPreScreenLookupAfterEntryScenario},
-		{Name: "a Primer session is taken with its span and serves every ready word", Run: primerSessionScenario},
-		{Name: "a confirmed Coming-up Checklist page records checked_at, the pre-screen and Discards in one transaction", Run: primerChecklistPageScenario},
-		{Name: "a Primer session holds unready words and a waiting card takes its ready material once", Run: primerCardMaterialScenario},
 		{Name: "the Primer span is empty without a Started Book whose current analysis has upcoming text", Run: func(t *testing.T, h Harness) {
 			owner := h.Seeds().Owner()
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
@@ -312,16 +307,6 @@ func studyScenarios() []Scenario {
 			assert.Empty(t, signals.Words)
 		}},
 	}
-}
-
-// studyPrimerCardByID is the card with the ID, or nil.
-func studyPrimerCardByID(cards []domain.StudyPrimerCard, id string) *domain.StudyPrimerCard {
-	for i := range cards {
-		if cards[i].ID == id {
-			return &cards[i]
-		}
-	}
-	return nil
 }
 
 // readyStudyWord reserves a word's Study material and marks it ready.
@@ -365,333 +350,6 @@ func recordDueReview(t *testing.T, progressStore StudyProgressStore, owner, prog
 	t.Helper()
 	due := domain.StudyMemory{State: domain.StudyStateReview, Due: now.Add(-time.Hour), Stability: 3, Difficulty: 5, Reps: expectedReps + 1, LastReview: now.Add(-72 * time.Hour)}
 	require.NoError(t, progressStore.RecordStudyGrade(owner, domain.StudyGradeRecord{ProgressID: progressID, ExpectedReps: expectedReps, Grade: domain.StudyGradeGotIt, ReviewedAt: now, StudyDay: "2026-11-25", After: due}))
-}
-
-// primerSessionScenario checks a Primer session at the store seam: it is
-// recorded taken with the span the learner chose, serves its cards in rank
-// order, keeps the answers given before leaving, and its cards count for
-// retirement (ADR 0190 §3, §7, §10).
-func primerSessionScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
-	haus, hund := studyNoun("haus"), studyNoun("hund")
-	tisch := studyNoun("tisch")
-	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	words := []domain.StudyBatchItem{
-		{StudyItem: haus, MaterialID: readyStudyWord(t, store, owner, haus)},
-		{StudyItem: hund, MaterialID: readyStudyWord(t, store, owner, hund)},
-		{StudyItem: tisch, MaterialID: readyStudyWord(t, store, owner, tisch)},
-	}
-
-	session, err := progressStore.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now, words)
-	require.NoError(t, err)
-	assert.Equal(t, domain.StudyPrimerBatchTaken, session.Outcome)
-	assert.Equal(t, domain.PrimerSpanDefault, session.Span)
-	assert.True(t, session.Session())
-	assert.True(t, now.Equal(session.OfferedAt))
-	assert.True(t, now.Equal(session.AnsweredAt), "starting is the decision to take the session")
-
-	read, err := progressStore.StudyPrimerSession(owner, Language, session.ID)
-	require.NoError(t, err)
-	assert.Equal(t, session, read)
-	_, err = progressStore.StudyPrimerSession(h.Seeds().OtherOwner(), Language, session.ID)
-	require.ErrorIs(t, err, domain.ErrNotFound, "a session belongs to its learner")
-	_, err = progressStore.StudyPrimerSession(owner, "it", session.ID)
-	require.ErrorIs(t, err, domain.ErrNotFound, "a session belongs to its language")
-	_, err = progressStore.StudyPrimerSession(owner, Language, uuid.NewString())
-	require.ErrorIs(t, err, domain.ErrNotFound)
-
-	cards, err := progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	require.Len(t, cards, 3, "every ready word, in rank order")
-	assert.Equal(t, []int{0, 1, 2}, []int{cards[0].Position, cards[1].Position, cards[2].Position})
-	assert.Equal(t, []domain.StudyItem{haus, hund, tisch}, []domain.StudyItem{cards[0].StudyItem, cards[1].StudyItem, cards[2].StudyItem})
-
-	// Answering keeps the first answer, and leaving early records nothing more.
-	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeGotIt, now))
-	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[1].ID, domain.StudyGradeAgain, now))
-	cards, err = progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.StudyPrimerAnswerGotIt, cards[0].FirstAnswer)
-	assert.False(t, cards[0].GotItAt.IsZero())
-	assert.Equal(t, domain.StudyPrimerAnswerAgain, cards[1].FirstAnswer)
-	assert.Empty(t, cards[2].FirstAnswer, "a card left unanswered records nothing")
-
-	// A session with no ready word is still recorded.
-	empty, err := progressStore.StartStudyPrimerSession(owner, Language, domain.PrimerSpanLong, now, nil)
-	require.NoError(t, err)
-	assert.True(t, empty.Session())
-	emptyCards, err := progressStore.StudyPrimerSessionCards(owner, Language, empty.ID)
-	require.NoError(t, err)
-	assert.Empty(t, emptyCards)
-
-	// The session's cards still count for retirement, so a fresh session drops
-	// the word answered Got it at its first showing.
-	records, err := progressStore.ListStudyPrimerCardRecords(owner, Language)
-	require.NoError(t, err)
-	retired := domain.StudyPrimerCardFactsOf(records).Retired
-	assert.True(t, retired[haus], "a session's first-showing Got it retires its word")
-	assert.False(t, retired[hund], "an Again keeps the word for a later session")
-}
-
-// primerCardRecordsScenario holds the card history Primer selection reads: each
-// card's word, the Study day of its session and its first answer, so a
-// first-showing Got it retires a word while a first Again or an unanswered card
-// returns it to a later session (ADR 0178 §5, ADR 0190 §7).
-func primerCardRecordsScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
-	haus, hund := studyNoun("haus"), studyNoun("hund")
-	hausID, hundID := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
-	const day = "2026-11-25"
-	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	session, err := progressStore.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
-		{StudyItem: haus, MaterialID: hausID}, {StudyItem: hund, MaterialID: hundID},
-	})
-	require.NoError(t, err)
-	cards, err := progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	require.Len(t, cards, 2)
-	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeGotIt, now))
-	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cards[1].ID, domain.StudyGradeAgain, now))
-
-	// Another learner's card and another language's card stay out of the read.
-	otherHausID := readyStudyWord(t, store, h.Seeds().OtherOwner(), haus)
-	_, err = progressStore.StartStudyPrimerSession(h.Seeds().OtherOwner(), Language, domain.PrimerSpanDefault, now,
-		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: otherHausID}})
-	require.NoError(t, err)
-	casa := domain.WordItem("it", "casa", "NOUN", "")
-	casaID := readyStudyWord(t, store, owner, casa)
-	_, err = progressStore.StartStudyPrimerSession(owner, "it", domain.PrimerSpanDefault, now,
-		[]domain.StudyBatchItem{{StudyItem: casa, MaterialID: casaID}})
-	require.NoError(t, err)
-
-	records, err := progressStore.ListStudyPrimerCardRecords(owner, Language)
-	require.NoError(t, err)
-	assert.ElementsMatch(t, []domain.StudyPrimerCardRecord{
-		{StudyItem: haus, StudyDay: day, FirstAnswer: domain.StudyPrimerAnswerGotIt},
-		{StudyItem: hund, StudyDay: day, FirstAnswer: domain.StudyPrimerAnswerAgain},
-	}, records, "each card carries its session's Study day and its first answer; other learners and languages are out")
-
-	facts := domain.StudyPrimerCardFactsOf(records)
-	assert.Equal(t, map[domain.StudyItem]bool{haus: true}, facts.Retired, "only the first-showing Got it retires its word")
-}
-
-// primerRevealScenario holds the durable turn (ADR 0190 §5, §7, §10): the store
-// records when a card's front was turned and clears the turn on an Again answer
-// so the repeat starts on the front and can be turned again.
-func primerRevealScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
-	haus := studyNoun("haus")
-	material := readyStudyWord(t, store, owner, haus)
-	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	session, err := progressStore.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now,
-		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: material}})
-	require.NoError(t, err)
-	cards, err := progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	require.Len(t, cards, 1)
-	cardID := cards[0].ID
-
-	require.NoError(t, progressStore.RevealStudyPrimerCard(owner, Language, cardID, now))
-	cards, err = progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	stored := studyPrimerCardByID(cards, cardID)
-	require.NotNil(t, stored)
-	assert.True(t, stored.RevealedAt.Equal(now), "the turn is stored")
-	assert.Empty(t, stored.FirstAnswer)
-
-	// Again starts the repeat on the front: the turn is cleared, and the repeat
-	// can be turned again.
-	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, cardID, domain.StudyGradeAgain, now))
-	cards, err = progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	stored = studyPrimerCardByID(cards, cardID)
-	require.NotNil(t, stored)
-	assert.True(t, stored.RevealedAt.IsZero(), "an Again answer clears the turn for the repeat")
-	require.NoError(t, progressStore.RevealStudyPrimerCard(owner, Language, cardID, now.Add(time.Minute)))
-	cards, err = progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	stored = studyPrimerCardByID(cards, cardID)
-	require.NotNil(t, stored)
-	assert.True(t, stored.RevealedAt.Equal(now.Add(time.Minute)), "the repeat is turned")
-}
-
-// primerPreScreenScenario holds Already known on a Coming-up Checklist page
-// (ADR 0190 §5, §10; ADR 0191 §3-§4): it is a first answer that pre-screens
-// the word, claims no Study progress, completes the card so a Discard or grade
-// is refused, leaves Priming, and Screening's confirmation skips
-// it.
-func primerPreScreenScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner, store, progressStore := h.Seeds().Owner(), h.Study(), h.StudyProgress()
-	haus, hund := studyNoun("haus"), studyNoun("hund")
-	hausID, hundID := readyStudyWord(t, store, owner, haus), readyStudyWord(t, store, owner, hund)
-	seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
-		haus: {Count: domain.UpcomingMinCount}, hund: {Count: domain.UpcomingMinCount},
-	})
-	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	session, err := progressStore.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now, []domain.StudyBatchItem{
-		{StudyItem: haus, MaterialID: hausID}, {StudyItem: hund, MaterialID: hundID},
-	})
-	require.NoError(t, err)
-	cards, err := progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	require.Len(t, cards, 2)
-	hausCard, hundCard := cards[0].ID, cards[1].ID
-
-	skipped, err := progressStore.RecordStudyPrimerChecklistPage(owner, Language, session.ID, domain.StudyPrimerChecklistAnswer{
-		Cards: []string{hausCard}, AnsweredAt: now,
-	})
-	require.NoError(t, err)
-	assert.Zero(t, skipped)
-	cards, err = progressStore.StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	stored := studyPrimerCardByID(cards, hausCard)
-	require.NotNil(t, stored)
-	assert.Equal(t, domain.StudyPrimerAnswerAlreadyKnown, stored.FirstAnswer)
-	assert.True(t, now.Equal(stored.FirstAnsweredAt))
-	assert.True(t, now.Equal(stored.CheckedAt))
-	assert.True(t, stored.GotItAt.IsZero(), "Already known completes the card without GotItAt")
-	assert.True(t, stored.Complete())
-	_, err = h.StudyDiscards().DiscardStudyPrimerCard(owner, Language, hausCard, now)
-	require.ErrorIs(t, err, domain.ErrStudyStale, "a pre-screened card takes no Discard")
-	require.ErrorIs(t, progressStore.AnswerStudyPrimerCard(owner, Language, hausCard, domain.StudyGradeGotIt, now), domain.ErrStudyStale,
-		"a pre-screened card is never graded")
-
-	// The other card stays unanswered for its card step: answering it Again does
-	// not pre-screen it.
-	require.NoError(t, progressStore.AnswerStudyPrimerCard(owner, Language, hundCard, domain.StudyGradeAgain, now))
-
-	// Both words are met in Read text, so Screening would offer both but for
-	// the pre-screen.
-	h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
-		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
-		{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
-	}})
-
-	// The word is Pre-screened: it is not retired, it claims no Study progress,
-	// it leaves Primer selection, and it leaves Screening's listing and its
-	// confirmation.
-	records, err := progressStore.ListStudyPrimerCardRecords(owner, Language)
-	require.NoError(t, err)
-	preScreened := domain.StudyPrimerCardFactsOf(records)
-	assert.True(t, preScreened.AlreadyKnown[haus])
-	assert.False(t, preScreened.Retired[haus], "Already known never retires a word")
-	facts := domain.StudyPrimerFactsOf(domain.StudyPrimerEvidence{Signals: domain.StudyPrimerSignals{
-		Source: domain.StudyPrimerSource{BookID: "book"},
-		Words: map[domain.StudyItem]domain.StudyPrimerSignal{
-			haus: {Count: domain.UpcomingMinCount, First: 0},
-			hund: {Count: domain.UpcomingMinCount, First: 1},
-		},
-	}, Cards: records})
-	assert.True(t, facts.PreScreened[haus])
-	selected := domain.StudyPrimerWords(facts)
-	for _, word := range selected {
-		assert.NotEqual(t, haus, word.StudyItem, "a Pre-screened word is no Primer word")
-	}
-	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
-	require.NoError(t, err)
-	assert.Empty(t, progress, "priming and pre-screening write no Study progress")
-
-	after, err := h.StudyScreening().ListStudyScreeningCandidates(owner, Language)
-	require.NoError(t, err)
-	byIdentity := screeningByIdentity(after)
-	assert.NotContains(t, byIdentity, haus, "a Pre-screened word never appears on Screening")
-	assert.Contains(t, byIdentity, hund, "a word only answered Again is still a Screening candidate")
-	skippedItems, err := h.StudyScreening().RecordStudyScreeningPage(owner, Language, domain.StudyScreeningAnswer{
-		Words: []domain.StudyItem{haus}, AnsweredAt: now,
-	})
-	require.NoError(t, err)
-	assert.Equal(t, []domain.StudyItem{haus}, skippedItems, "Screening's confirmation skips a Pre-screened word")
-}
-
-// primerPreScreenSurvivesLookupScenario holds ADR 0194 §4: a resolved Lookup
-// does not cancel the pre-screen, so the Pre-screened word stays out of
-// Screening's listing and its confirmation and claims nothing yet.
-func primerPreScreenSurvivesLookupScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner := h.Seeds().Owner()
-	lookupBook := seedBook(t, h, BookSeed{Text: &BookTextSeed{
-		DocumentDigest: kosyncDigest,
-		Units:          []UnitSeed{{SpineIndex: 0}},
-	}})
-	haus := studyNoun("haus")
-	hausID := readyStudyWord(t, h.Study(), owner, haus)
-	seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
-		haus: {Count: domain.UpcomingMinCount},
-	})
-	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	session, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now,
-		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID}})
-	require.NoError(t, err)
-	cards, err := h.StudyProgress().StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	require.Len(t, cards, 1)
-	skipped, err := h.StudyProgress().RecordStudyPrimerChecklistPage(owner, Language, session.ID,
-		domain.StudyPrimerChecklistAnswer{Cards: []string{cards[0].ID}, AnsweredAt: now})
-	require.NoError(t, err)
-	require.Zero(t, skipped)
-	// The word is met in Read text too, so Screening would offer it but for
-	// the pre-screen.
-	seedBook(t, h, BookSeed{Occurrences: []OccurrenceSeed{
-		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
-		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
-	}})
-
-	// The pre-screen alone leaves the word out of Screening and claims no
-	// Study progress or Already-known event.
-	excluded, err := h.StudyScreening().ListStudyScreeningCandidates(owner, Language)
-	require.NoError(t, err)
-	assert.NotContains(t, screeningByIdentity(excluded), haus)
-	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
-	require.NoError(t, err)
-	assert.Empty(t, progress, "a pre-screen claims no Study progress")
-	events, err := h.StudyProgress().ListStudyAlreadyKnownEvents(owner, Language)
-	require.NoError(t, err)
-	assert.Empty(t, events, "a pre-screen records no Already-known event")
-
-	// The learner looks the word up, and the Lookup resolves. The pre-screen
-	// survives: the word is still Pre-screened, is still held out of Screening,
-	// and claims nothing yet.
-	device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
-	pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
-	recordLookups(t, h, owner, device, lookupOf("item-0", "item-0", "Text of", "", positionEpoch))
-	require.NoError(t, h.Lookups().ResolveBookLookups(owner, lookupBook))
-	h.Seeds().SeedLookupDecision(t, owner, lookupBook, kosyncDigest, "item-0", positionEpoch, domain.LookupResolution{
-		Tried: true, Resolved: true,
-		Identity: &domain.LookupIdentity{Language: Language, CanonicalLemma: "haus", UPOS: "NOUN"},
-	})
-	preScreened, err := h.StudyScreening().ListStudyPreScreenedWords(owner, Language)
-	require.NoError(t, err)
-	require.Len(t, preScreened, 1)
-	assert.False(t, preScreened[0].InStudy)
-	assert.NotEmpty(t, preScreened[0].Occurrences, "the seeded Book meets the word in Read text")
-	assert.True(t, domain.StudyPreScreenedEnters(preScreened[0]), "a resolved Lookup does not cancel the pre-screen")
-	progress, err = h.StudyProgress().ListStudyProgress(owner, Language)
-	require.NoError(t, err)
-	assert.Empty(t, progress, "the surviving pre-screen still claims no Study progress")
-	events, err = h.StudyProgress().ListStudyAlreadyKnownEvents(owner, Language)
-	require.NoError(t, err)
-	assert.Empty(t, events, "the surviving pre-screen records no Already-known event")
-	candidates, err := h.Study().ListStudyCandidates(owner, Language)
-	require.NoError(t, err)
-	require.Len(t, candidates, 1)
-	assert.Equal(t, haus, candidates[0].StudyItem, "the word stays a Corpus candidate")
-	stream, err := h.Study().GetStudyStream(owner, Language)
-	require.NoError(t, err)
-	require.Len(t, stream.Candidates, 1)
-	assert.Equal(t, haus, stream.Candidates[0].StudyItem, "a Lookup never changes the new-word stream order")
-	offered, err := h.StudyScreening().ListStudyScreeningCandidates(owner, Language)
-	require.NoError(t, err)
-	assert.NotContains(t, screeningByIdentity(offered), haus, "a resolved Lookup does not return the word to Screening")
-
-	screeningSkipped, err := h.StudyScreening().RecordStudyScreeningPage(owner, Language, domain.StudyScreeningAnswer{
-		Words: []domain.StudyItem{haus}, AnsweredAt: now.Add(time.Minute),
-	})
-	require.NoError(t, err)
-	assert.Equal(t, []domain.StudyItem{haus}, screeningSkipped, "Screening's confirmation still skips a Pre-screened word")
 }
 
 // studyCandidatesAmongScenario holds ListStudyCandidatesAmong to the full
@@ -913,6 +571,123 @@ func introducedStudyWord(t *testing.T, h Harness, owner string, identity domain.
 	return seedIntroducedStudyWord(t, h, owner, identity, materialID, time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC))
 }
 
+// primerPreScreenScenario holds the Pre-screened word rule (ADR 0190 §5, §10;
+// ADR 0191 §3-§4; ADR 0194 §4): a Primer card first answered Already known
+// claims no Study progress or Already-known event, is held out of Screening and
+// skipped by its confirmation, and is listed as Pre-screened.
+func primerPreScreenScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	haus, hund := studyNoun("haus"), studyNoun("hund")
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	seedStudyPreScreen(t, h, owner, haus, now)
+
+	// Both words are met in Read text, so Screening would offer both but for
+	// the pre-screen.
+	h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+		{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
+	}})
+
+	preScreened, err := h.StudyScreening().ListStudyPreScreenedWords(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, preScreened, 1)
+	assert.Equal(t, haus, preScreened[0].StudyItem)
+	assert.False(t, preScreened[0].InStudy)
+
+	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, progress, "priming and pre-screening write no Study progress")
+	events, err := h.StudyProgress().ListStudyAlreadyKnownEvents(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, events, "a pre-screen records no Already-known event")
+
+	after, err := h.StudyScreening().ListStudyScreeningCandidates(owner, Language)
+	require.NoError(t, err)
+	byIdentity := screeningByIdentity(after)
+	assert.NotContains(t, byIdentity, haus, "a Pre-screened word never appears on Screening")
+	assert.Contains(t, byIdentity, hund, "an ordinary met word is still a Screening candidate")
+	skippedItems, err := h.StudyScreening().RecordStudyScreeningPage(owner, Language, domain.StudyScreeningAnswer{
+		Words: []domain.StudyItem{haus}, AnsweredAt: now,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []domain.StudyItem{haus}, skippedItems, "Screening's confirmation skips a Pre-screened word")
+}
+
+// primerPreScreenSurvivesLookupScenario holds ADR 0194 §4: a resolved Lookup
+// does not cancel the pre-screen, so the Pre-screened word stays out of
+// Screening's listing and its confirmation and claims nothing yet.
+func primerPreScreenSurvivesLookupScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	lookupBook := seedBook(t, h, BookSeed{Text: &BookTextSeed{
+		DocumentDigest: kosyncDigest,
+		Units:          []UnitSeed{{SpineIndex: 0}},
+	}})
+	haus := studyNoun("haus")
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	seedStudyPreScreen(t, h, owner, haus, now)
+	// The word is met in Read text too, so Screening would offer it but for
+	// the pre-screen.
+	seedBook(t, h, BookSeed{Occurrences: []OccurrenceSeed{
+		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
+	}})
+
+	// The pre-screen alone leaves the word out of Screening and claims no
+	// Study progress or Already-known event.
+	excluded, err := h.StudyScreening().ListStudyScreeningCandidates(owner, Language)
+	require.NoError(t, err)
+	assert.NotContains(t, screeningByIdentity(excluded), haus)
+	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, progress, "a pre-screen claims no Study progress")
+	events, err := h.StudyProgress().ListStudyAlreadyKnownEvents(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, events, "a pre-screen records no Already-known event")
+
+	// The learner looks the word up, and the Lookup resolves. The pre-screen
+	// survives: the word is still Pre-screened, is still held out of Screening,
+	// and claims nothing yet.
+	device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
+	pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
+	recordLookups(t, h, owner, device, lookupOf("item-0", "item-0", "Text of", "", positionEpoch))
+	require.NoError(t, h.Lookups().ResolveBookLookups(owner, lookupBook))
+	h.Seeds().SeedLookupDecision(t, owner, lookupBook, kosyncDigest, "item-0", positionEpoch, domain.LookupResolution{
+		Tried: true, Resolved: true,
+		Identity: &domain.LookupIdentity{Language: Language, CanonicalLemma: "haus", UPOS: "NOUN"},
+	})
+	preScreened, err := h.StudyScreening().ListStudyPreScreenedWords(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, preScreened, 1)
+	assert.False(t, preScreened[0].InStudy)
+	assert.NotEmpty(t, preScreened[0].Occurrences, "the seeded Book meets the word in Read text")
+	assert.True(t, domain.StudyPreScreenedEnters(preScreened[0]), "a resolved Lookup does not cancel the pre-screen")
+	progress, err = h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, progress, "the surviving pre-screen still claims no Study progress")
+	events, err = h.StudyProgress().ListStudyAlreadyKnownEvents(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, events, "the surviving pre-screen records no Already-known event")
+	candidates, err := h.Study().ListStudyCandidates(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, candidates, 1)
+	assert.Equal(t, haus, candidates[0].StudyItem, "the word stays a Corpus candidate")
+	stream, err := h.Study().GetStudyStream(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, stream.Candidates, 1)
+	assert.Equal(t, haus, stream.Candidates[0].StudyItem, "a Lookup never changes the new-word stream order")
+	offered, err := h.StudyScreening().ListStudyScreeningCandidates(owner, Language)
+	require.NoError(t, err)
+	assert.NotContains(t, screeningByIdentity(offered), haus, "a resolved Lookup does not return the word to Screening")
+
+	screeningSkipped, err := h.StudyScreening().RecordStudyScreeningPage(owner, Language, domain.StudyScreeningAnswer{
+		Words: []domain.StudyItem{haus}, AnsweredAt: now.Add(time.Minute),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []domain.StudyItem{haus}, screeningSkipped, "Screening's confirmation still skips a Pre-screened word")
+}
+
 // primerPreScreenLookupAfterEntryScenario holds the settled rule that a Lookup
 // after entry changes nothing: the word already has Study progress, so it is
 // not Pre-screened, and the entered claim and its one Already-known event stay
@@ -925,21 +700,8 @@ func primerPreScreenLookupAfterEntryScenario(t *testing.T, h Harness) {
 		Units:          []UnitSeed{{SpineIndex: 0}},
 	}})
 	haus := studyNoun("haus")
-	hausID := readyStudyWord(t, h.Study(), owner, haus)
-	seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
-		haus: {Count: domain.UpcomingMinCount},
-	})
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	session, err := h.StudyProgress().StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, now,
-		[]domain.StudyBatchItem{{StudyItem: haus, MaterialID: hausID}})
-	require.NoError(t, err)
-	cards, err := h.StudyProgress().StudyPrimerSessionCards(owner, Language, session.ID)
-	require.NoError(t, err)
-	require.Len(t, cards, 1)
-	skipped, err := h.StudyProgress().RecordStudyPrimerChecklistPage(owner, Language, session.ID,
-		domain.StudyPrimerChecklistAnswer{Cards: []string{cards[0].ID}, AnsweredAt: now})
-	require.NoError(t, err)
-	require.Zero(t, skipped)
+	seedStudyPreScreen(t, h, owner, haus, now)
 	// The word is met in Read text, so its pre-screen enters once met.
 	seedBook(t, h, BookSeed{Occurrences: []OccurrenceSeed{
 		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
