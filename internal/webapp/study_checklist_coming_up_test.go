@@ -390,9 +390,13 @@ func TestStudyChecklistComingUpSessionConfirmsChecklistPagesThenServesCards(t *t
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/checklist/coming-up/cards/grades", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[0].ID}, "grade": {"got-it"},
 	}, cookies).Code)
-	done := getAs(t, h, sessionPath, cookies).Body.String()
-	assert.Contains(t, done, `id="study-checklist-coming-up-done"`)
-	assert.Contains(t, done, "Session done")
+	finished := getAs(t, h, sessionPath, cookies)
+	require.Equal(t, http.StatusSeeOther, finished.Code)
+	assert.Equal(t, "/study?finished=checklist&language=de", finished.Header().Get("Location"))
+	overview := getAs(t, h, finished.Header().Get("Location"), cookies)
+	require.Equal(t, http.StatusOK, overview.Code)
+	assert.Contains(t, overview.Body.String(), `id="study-completion-notice"`)
+	assert.Contains(t, overview.Body.String(), "German: checklist complete.")
 }
 
 // TestStudyChecklistComingUpCardStepProgressAndDiscardUndo holds "N of M" over
@@ -444,6 +448,15 @@ func TestStudyChecklistComingUpCardStepProgressAndDiscardUndo(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, undo.Code)
 	assert.Equal(t, sessionPath, undo.Header().Get("Location"))
 	require.Contains(t, getAs(t, h, sessionPath, cookies).Body.String(), "Word 2 of 2", "Undo restores the discarded card")
+
+	// Answering the restored last card ends the real session on the overview
+	// once the receipt is gone.
+	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/checklist/coming-up/cards/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[1].ID}, "grade": {"got-it"},
+	}, cookies).Code)
+	finished := getAs(t, h, sessionPath, cookies)
+	require.Equal(t, http.StatusSeeOther, finished.Code)
+	assert.Equal(t, "/study?finished=checklist&language=de", finished.Header().Get("Location"))
 }
 
 // TestStudyChecklistComingUpConfirmBadRequestsAndErrors holds the confirm
@@ -673,7 +686,7 @@ func TestStudyChecklistComingUpSessionErrorsAndRedirects(t *testing.T) {
 		failure.fail = true
 		assert.Equal(t, http.StatusInternalServerError, getAs(t, h, sessionPath, cookies).Code)
 	})
-	t.Run("all confirmed Already known is Session done", func(t *testing.T) {
+	t.Run("all confirmed Already known ends on the overview", func(t *testing.T) {
 		t.Parallel()
 		h, cookies, csrf, _ := checklistFixtureSession(t, nil)
 		sessionID := startComingUpSession(t, h, cookies, csrf)
@@ -682,9 +695,9 @@ func TestStudyChecklistComingUpSessionErrorsAndRedirects(t *testing.T) {
 		require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/checklist/coming-up/confirm", url.Values{
 			"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "word": values,
 		}, cookies).Code)
-		page := getAs(t, h, sessionPath, cookies).Body.String()
-		assert.Contains(t, page, `id="study-checklist-coming-up-done"`)
-		assert.Contains(t, page, "Session done")
+		finished := getAs(t, h, sessionPath, cookies)
+		require.Equal(t, http.StatusSeeOther, finished.Code)
+		assert.Equal(t, "/study?finished=checklist&language=de", finished.Header().Get("Location"))
 	})
 	t.Run("zero-card session says No words are coming up", func(t *testing.T) {
 		t.Parallel()
@@ -701,11 +714,11 @@ func TestStudyChecklistComingUpSessionErrorsAndRedirects(t *testing.T) {
 
 // TestStudyChecklistComingUpSessionRendersWaitingCountInsteadOfCard holds the
 // waiting-only view: the step says how many cards are being prepared and shows
-// neither a Primer card nor the session-done end state (ADR 0191 §6).
+// neither a Primer card nor an end state (ADR 0191 §6).
 func TestStudyChecklistComingUpSessionRendersWaitingCountInsteadOfCard(t *testing.T) {
 	t.Parallel()
 	view := studyChecklistComingUpSessionView{Page: studyPageView{
-		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+		Language: "de", LanguageLabel: "German", Available: true,
 		PrimerSessionID: "session-1", PrimerSessionTotal: 2, PrimerSessionPreparing: 1,
 	}}
 	var body bytes.Buffer
@@ -714,9 +727,33 @@ func TestStudyChecklistComingUpSessionRendersWaitingCountInsteadOfCard(t *testin
 	assert.Contains(t, page, `id="study-checklist-coming-up-preparing"`)
 	assert.Contains(t, page, "1 being prepared")
 	assert.NotContains(t, page, `id="study-primer-headword"`)
-	assert.NotContains(t, page, `id="study-checklist-coming-up-done"`)
-	assert.NotContains(t, page, `id="study-checklist-coming-up-end-heading"`)
+	assert.NotContains(t, page, "No words are coming up")
 	assert.NotContains(t, page, "Session done")
+}
+
+// TestStudyChecklistComingUpFinished locks the finished-session rule: only a
+// real session with cards and nothing left to serve or undo is complete; a
+// zero-card session, a served card, a waiting count and an actionable Undo
+// receipt are not (ADR 0195 §1).
+func TestStudyChecklistComingUpFinished(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		cards int
+		view  studyPageView
+		want  bool
+	}{
+		"finished session":                      {cards: 3, want: true},
+		"zero-card session":                     {cards: 0, want: false},
+		"a card is served":                      {cards: 3, view: studyPageView{PrimerCard: &studyPrimerCardView{}}, want: false},
+		"waiting cards remain":                  {cards: 3, view: studyPageView{PrimerSessionPreparing: 1}, want: false},
+		"an actionable Discard Undo is offered": {cards: 3, view: studyPageView{Discarded: &studyDiscardedView{}}, want: false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, studyChecklistComingUpFinished(tc.cards, tc.view))
+		})
+	}
 }
 
 // seedReadyCardWithoutMaterial starts a one-card session whose word's material

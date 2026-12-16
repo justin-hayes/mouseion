@@ -125,9 +125,10 @@ func TestStudyReportOfANewWordIsRepeatedHarmlessly(t *testing.T) {
 	form.Set("plan_kind", string(entry.Kind))
 	first := readingTestRequest(t, h, "/study/reports", form, cookies)
 	require.Equal(t, http.StatusSeeOther, first.Code)
+	assert.Equal(t, "/study?finished=today&language=de", first.Header().Get("Location"), "the last card's report lands on the overview")
 	again := readingTestRequest(t, h, "/study/reports", form, cookies)
 	require.Equal(t, http.StatusSeeOther, again.Code)
-	assert.Equal(t, "/de/study", again.Header().Get("Location"))
+	assert.Equal(t, "/study?finished=today&language=de", again.Header().Get("Location"))
 
 	reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
 	require.NoError(t, err)
@@ -168,7 +169,7 @@ func TestStudyReportsPageListsTheLearnersOpenReports(t *testing.T) {
 	unprefixed := getAs(t, h, "/study/reports", cookies)
 	assert.Equal(t, http.StatusSeeOther, unprefixed.Code, "the unprefixed route redirects to the language's page")
 	assert.Equal(t, "/de/study/reports", unprefixed.Header().Get("Location"))
-	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Reported words")
+	assert.Contains(t, getAs(t, h, "/de/study/details", cookies).Body.String(), "Reported words")
 }
 
 // The Reported words page names a Book that left the library and links no
@@ -258,7 +259,12 @@ func TestStudyReportIsDismissedOnlyForItsOwnLearnerAndLanguage(t *testing.T) {
 	clock.Set(report.CreatedAt.Add(held))
 	response := readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}, "language": {"de"}}, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/reports", response.Header().Get("Location"))
+	assert.Equal(t, "/study?finished=reports&language=de", response.Header().Get("Location"),
+		"dismissing the last open report lands on the overview with the completion message")
+	overview := getAs(t, h, response.Header().Get("Location"), cookies)
+	require.Equal(t, http.StatusOK, overview.Code)
+	assert.Contains(t, overview.Body.String(), `id="study-completion-notice"`)
+	assert.Contains(t, overview.Body.String(), "German: no reported words left.")
 	open, err = store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
 	require.NoError(t, err)
 	assert.Empty(t, open, "the entry leaves Reported words")
@@ -269,7 +275,10 @@ func TestStudyReportIsDismissedOnlyForItsOwnLearnerAndLanguage(t *testing.T) {
 	assert.True(t, card.Memory.Due.Add(held).Equal(released[0].Memory.Due), "due moved by %v, got %v", held, released[0].Memory.Due)
 	assert.Equal(t, card.Memory.Reps, released[0].Memory.Reps, "nothing else changed")
 
-	assert.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}, "language": {"de"}}, cookies).Code, "a second tap changes nothing")
+	repeat := readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}, "language": {"de"}}, cookies)
+	require.Equal(t, http.StatusSeeOther, repeat.Code, "a second tap changes nothing")
+	assert.Equal(t, "/de/study/reports", repeat.Header().Get("Location"),
+		"a no-op repeat returns to Reported words without a completion message")
 }
 
 // A report on a Review-context card sends the context the card showed, and the
@@ -307,7 +316,7 @@ func TestStudyReportOnAReviewContextUsesTheContextTheCardShowed(t *testing.T) {
 	form.Set("context_id", reviewContext.ID)
 	response := readingTestRequest(t, h, "/study/reports", form, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	assert.Equal(t, "/study?finished=today&language=de", response.Header().Get("Location"), "reporting the day's last card lands on the overview")
 
 	reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
 	require.NoError(t, err)

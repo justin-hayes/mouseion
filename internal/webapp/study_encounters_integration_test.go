@@ -55,7 +55,8 @@ VALUES ($1, $2, $3, $4, 0, $5, 'exact', 'exact')`, spanID, runID, corpusID, unit
 // the batch holds.
 func (s *studyHarness) prepareStudyBooks() {
 	s.t.Helper()
-	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(s.t, s.h, "/de/study", s.cookies)
+	require.Contains(s.t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clearTodayPlan()
 }

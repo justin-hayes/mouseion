@@ -26,7 +26,8 @@ func (s *studyHarness) seedReadyWords(count int) {
 		corpus = append(corpus, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: len(words) - i})
 	}
 	s.seedBook("reading", corpus...)
-	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(s.t, s.h, "/de/study", s.cookies)
+	require.Contains(s.t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clearTodayPlan()
 }
@@ -151,8 +152,11 @@ func TestStudyNewWordsPerDayFormPersistsAndRePlansToday(t *testing.T) {
 	s.seedReadyWords(30)
 	now := s.clock.Now()
 
-	page := s.page()
-	require.Contains(t, page, `action="/study/new-words-per-day"`, "the plain setting form is on Today")
+	// Today's first open makes the day's plan; the setting form now lives on
+	// the Study details page.
+	require.NotContains(t, s.page(), `action="/study/new-words-per-day"`, "Today no longer renders the setting form")
+	page := getAs(t, s.h, "/de/study/details", s.cookies).Body.String()
+	require.Contains(t, page, `action="/study/new-words-per-day"`, "the plain setting form is on Study details")
 	require.Contains(t, page, `name="new_words_per_day"`)
 	require.Contains(t, page, `<option value="10" selected>10</option>`)
 	require.Contains(t, page, `type="submit">Save</button>`)
@@ -170,15 +174,18 @@ func TestStudyNewWordsPerDayFormPersistsAndRePlansToday(t *testing.T) {
 	}
 	require.Equal(t, 10, countNewWords(planBefore))
 
-	// Save 20: it persists and raises today's plan to twenty new words.
+	// Save 20: it persists and raises today's plan to twenty new words,
+	// returning to Study details with a message derived from the saved value.
 	response := s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"20"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day", response.Header().Get("Location"))
 	saved, err := s.store.StudyNewWordsPerDay(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyNewWordsPerDay(20), saved)
 	assert.Equal(t, 20, countNewWords(s.dayPlan("de", domain.StudyDay(now))), "today's plan takes the raised setting")
-	assert.Contains(t, s.page(), `<option value="20" selected>20</option>`)
+	details := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
+	assert.Contains(t, details, "German: New words a day is now 20.")
+	assert.Contains(t, details, `<option value="20" selected>20</option>`)
 
 	// Invalid, foreign and unsupported input is refused.
 	for _, bad := range []string{"", "7", "-5", "31", "ten"} {
@@ -223,7 +230,7 @@ func TestStudyNewWordIntroductionAgainAlreadyKnownAndDiscardUndo(t *testing.T) {
 		// When no fresh card remains, the pending Again repeat is served.
 		repeat := s.currentCard()
 		assert.Equal(t, first.ID, repeat.ID, "Today serves the pending repeat")
-		assert.Equal(t, "/de/study", s.answer("/study/grades", repeat, url.Values{"grade": {"got-it"}}))
+		assert.Equal(t, "/study?finished=today&language=de", s.answer("/study/grades", repeat, url.Values{"grade": {"got-it"}}), "the last answer lands on the overview with today's completion")
 		plan = s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 		assert.Equal(t, 3, plan.AnswerCount)
 		assert.True(t, plan.Finished())
@@ -260,7 +267,8 @@ func TestStudyNewWordAgainJustBeforeFiveStartsTheNextDayAsRecognition(t *testing
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(t, s.h, "/de/study", s.cookies)
+	require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clearTodayPlan()
 	page := s.page()
@@ -304,7 +312,7 @@ func TestStudyRetiredBatchAddressesRedirectAndRecordNothingOverPostgres(t *testi
 	assert.Equal(t, progressBefore, s.progress())
 }
 
-func TestStudyOverviewCountsNewWordsLeftAndDueChipUnchanged(t *testing.T) {
+func TestStudyOverviewCountsIncompletePlanEntriesWithoutANewWordFigure(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
@@ -318,9 +326,9 @@ func TestStudyOverviewCountsNewWordsLeftAndDueChipUnchanged(t *testing.T) {
 	require.Equal(t, http.StatusOK, overview.Code)
 	body := overview.Body.String()
 	_, rows := overviewRowsFromPage(t, body)
-	assert.Contains(t, rows["de"], "New words left in today's plan")
-	assert.Contains(t, rows["de"], `study-overview__new-words">2 words`)
-	assert.Contains(t, rows["de"], "4 cards left")
+	assert.NotContains(t, rows["de"], "New words left in today's plan")
+	assert.NotContains(t, rows["de"], `study-overview__new-words`)
+	assert.Contains(t, rows["de"], "4 cards left", "the row counts the plan's incomplete entries, new words included")
 	assert.NotContains(t, body, "more new word", "the waiting line is retired")
 	assert.NotContains(t, body, "batches left")
 
@@ -337,10 +345,12 @@ func TestStudyChecklistReservesActivePlannedNewWords(t *testing.T) {
 		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1},
 		testutil.CorpusWord{Lemma: "wiese", UPOS: "NOUN", Occurrences: 1},
 	)
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(t, s.h, "/de/study", s.cookies)
+	require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clearTodayPlan()
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	opened = getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusOK, opened.Code)
 	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	require.Len(t, plan.Items, 3, "all three ready words are planned as new words")
 

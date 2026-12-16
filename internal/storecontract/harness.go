@@ -308,14 +308,12 @@ type StudyLanguageSettingStore interface {
 	// none is absent. SetStudyLanguageStatus records one.
 	StudyLanguageStatuses(owner string) (map[string]domain.StudyStatus, error)
 	SetStudyLanguageStatus(owner, language string, status domain.StudyStatus, now time.Time) error
-	// StudyLanguagePriorities is the position placed per language; a language
-	// not placed is absent. SetStudyLanguagePriorities records positions
-	// together and changes no status.
-	StudyLanguagePriorities(owner string) (map[string]int, error)
-	SetStudyLanguagePriorities(owner string, positions map[string]int, now time.Time) error
+	// StudyLanguageLastStudied is each study language's latest recognition or
+	// Production review time; a language with no review is absent.
+	StudyLanguageLastStudied(owner string) (map[string]time.Time, error)
 	// StudyNewWordsPerDay is the language's New words a day setting; a NULL
 	// column and no row read as the default 10, preserving an explicit 0.
-	// SetStudyNewWordsPerDay records one and changes no status or priority.
+	// SetStudyNewWordsPerDay records one and changes no status.
 	StudyNewWordsPerDay(owner, language string) (domain.StudyNewWordsPerDay, error)
 	SetStudyNewWordsPerDay(owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
 }

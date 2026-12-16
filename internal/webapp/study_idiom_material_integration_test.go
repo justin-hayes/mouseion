@@ -30,7 +30,8 @@ func (s *studyHarness) idiomMaterial() (domain.StudyMaterial, bool) {
 // startStudy opens the page and prepares the words and the Idiom.
 func (s *studyHarness) startStudy() {
 	s.t.Helper()
-	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(s.t, s.h, "/de/study", s.cookies)
+	require.Contains(s.t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clearTodayPlan()
 }
@@ -42,7 +43,8 @@ func (s *studyHarness) startStudy() {
 // on the client (spec #3619 stories 16-17).
 func (s *studyHarness) startStudyRiver() {
 	s.t.Helper()
-	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(s.t, s.h, "/de/study", s.cookies)
+	require.Contains(s.t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	require.NoError(s.t, s.client.Start(s.ctx))
 	testutil.StopOnCleanup(s.t, "study River client", s.client.Stop)
 }
@@ -81,7 +83,8 @@ func TestStudyPreparesIdiomMaterialAlongsideWordsInStreamOrder(t *testing.T) {
 
 	page := getAs(t, s.h, "/de/study", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code, "ready Idiom material does not break Today")
-	assert.Contains(t, page.Body.String(), "2 new words and 1 idiom are ready", "the Idiom is offered in batches with the words")
+	details := getAs(t, s.h, "/de/study/details", s.cookies).Body.String()
+	assert.Contains(t, details, "2 new words and 1 idiom are ready", "the Idiom is offered in batches with the words")
 }
 
 func TestStudyRetriesAnIdiomAfterAProviderFailure(t *testing.T) {

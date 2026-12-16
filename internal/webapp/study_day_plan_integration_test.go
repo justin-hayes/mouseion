@@ -165,7 +165,8 @@ func TestStudyTodayServesReviewsFromPlanAndStaysFinished(t *testing.T) {
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
 		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2},
 		testutil.CorpusWord{Lemma: "neu", UPOS: "NOUN", Occurrences: 1})
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(t, s.h, "/de/study", s.cookies)
+	require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clearTodayPlan()
 	s.take()
@@ -193,16 +194,16 @@ func TestStudyTodayServesReviewsFromPlanAndStaysFinished(t *testing.T) {
 	assert.Equal(t, s.progressByLemma("buch").ID, pageProgressID(t, next), "the plan's next entry is served, not the off-plan review")
 	second := s.gradePlanCard(next)
 	require.Equal(t, http.StatusSeeOther, second.Code)
+	assert.Equal(t, "/study?finished=today&language=de", second.Header().Get("Location"), "the final grade lands on the overview with today's completion")
 	plan = s.dayPlan("de", studyDay)
 	assert.Equal(t, 2, plan.AnswerCount)
 	assert.Len(t, plan.Items, 2, "no off-plan review joins the plan")
 	assert.False(t, plan.Items[1].CompletedAt.IsZero())
 	assert.True(t, plan.Finished())
 
-	finished := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, finished, "Today is finished.")
-	assert.NotContains(t, finished, `name="progress"`, "no card is served")
-	assert.NotContains(t, finished, s.progressByLemma("neu").ID, "a review coming due mid-day is not served")
+	finished := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusSeeOther, finished.Code, "Today with nothing left returns to the overview")
+	assert.Equal(t, "/study", finished.Header().Get("Location"), "reopening a finished Today is silent")
 	assert.True(t, s.dayPlan("de", studyDay).Finished(), "Today stays finished")
 	assert.Empty(t, s.reviewLog(s.progressByLemma("neu").ID), "the off-plan review is not graded")
 	// The old post-Done address redirects to Today and starts nothing else.
@@ -390,9 +391,13 @@ func TestStudyAgainCardReturnsAfterFiveFurtherAnswersBeforeTheNextPlanEntry(t *t
 
 	page = s.page()
 	assert.Equal(t, s.progressByLemma(plan.Items[6].Item.CanonicalLemma).ID, pageProgressID(t, page))
-	require.Equal(t, http.StatusSeeOther, s.gradePlanCardAs(page, "got-it").Code)
+	last := s.gradePlanCardAs(page, "got-it")
+	require.Equal(t, http.StatusSeeOther, last.Code)
+	assert.Equal(t, "/study?finished=today&language=de", last.Header().Get("Location"), "the final answer lands on the overview with today's completion")
 	assert.True(t, s.dayPlan("de", studyDay).Finished())
-	assert.Contains(t, s.page(), "Today is finished.")
+	finished := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusSeeOther, finished.Code)
+	assert.Equal(t, "/study", finished.Header().Get("Location"), "reopening a finished Today is silent")
 }
 
 func TestStudyAgainCardReturnsAtOnceWhenNothingElseIsLeft(t *testing.T) {

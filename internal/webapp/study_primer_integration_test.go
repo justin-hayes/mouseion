@@ -98,7 +98,8 @@ func TestTodayOffersNoPrimerBatchAndIsDoneWithoutThem(t *testing.T) {
 	s.seedCurrentReadingPosition(t, primerBook, 0)
 	s.seedBook("study-reading", studyWordPair()...)
 	s.seedReviews(1, s.clock.Now())
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(t, s.h, "/de/study", s.cookies)
+	require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 
 	// The due review is Today's first work.
@@ -111,10 +112,12 @@ func TestTodayOffersNoPrimerBatchAndIsDoneWithoutThem(t *testing.T) {
 	// Take and answer the day's New-word batch; no priming is asked of it.
 	s.take()
 	s.gradeAll()
-	page = s.page()
+	done := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusSeeOther, done.Code)
+	assert.Equal(t, "/study", done.Header().Get("Location"), "nothing is left to serve, so Today returns to the overview")
+	page = getAs(t, s.h, "/de/study/details", s.cookies).Body.String()
 	assert.NotContains(t, page, `id="study-primer-batch-heading"`)
-	assert.Contains(t, page, `id="study-finished"`, "Today is Done without any Primer step")
-	assert.Equal(t, 1, strings.Count(page, `id="study-checklist-link"`), "a Done Today shows one Checklist link")
+	assert.Equal(t, 1, strings.Count(page, `class="study-overview__checklist"`), "details shows one Checklist link")
 	assert.Contains(t, page, `href="/de/study/checklist"`)
 	assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
 	assert.NotContains(t, page, `id="study-done-priming"`)

@@ -130,25 +130,28 @@ func TestStudyRetiredBatchAddressesRedirectAndRecordNothing(t *testing.T) {
 }
 
 // The New words a day form persists a valid option for the language and
-// rejects invalid or foreign input; an explicit 10 is stored as 10.
+// rejects invalid or foreign input; an explicit 10 is stored as 10. The form
+// lives on the Study details page and returns there with a message.
 func TestStudyNewWordsPerDayFormPersistsValidatedSettings(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, _ := studyFixtureSession(t)
 
-	page := getAs(t, h, "/de/study", cookies)
+	page := getAs(t, h, "/de/study/details", cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	assert.Contains(t, page.Body.String(), `action="/study/new-words-per-day"`)
+	assert.NotContains(t, getAs(t, h, "/de/study", cookies).Body.String(), `action="/study/new-words-per-day"`, "Today no longer shows the form")
 
 	for _, option := range []domain.StudyNewWordsPerDay{0, 5, 10, 20, 30} {
 		response := readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
 			"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {strconv.Itoa(int(option))},
 		}, cookies)
 		require.Equal(t, http.StatusSeeOther, response.Code)
-		require.Equal(t, "/de/study", response.Header().Get("Location"))
+		require.Equal(t, "/de/study/details?saved=new-words-per-day", response.Header().Get("Location"))
 		got, err := store.StudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de")
 		require.NoError(t, err)
 		assert.Equal(t, option, got)
-		page := getAs(t, h, "/de/study", cookies).Body.String()
+		page := getAs(t, h, response.Header().Get("Location"), cookies).Body.String()
+		assert.Contains(t, page, "German: New words a day is now "+strconv.Itoa(int(option))+".")
 		assert.Contains(t, page, fmt.Sprintf(`<option value="%d" selected>%d</option>`, option, option))
 	}
 
@@ -178,7 +181,9 @@ func TestStudyNewWordsPerDaySetsTheNextPlansIntake(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {"0"},
 	}, cookies).Code)
-	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+	empty := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusSeeOther, empty.Code)
+	assert.Equal(t, "/study", empty.Header().Get("Location"))
 	plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
 	require.NoError(t, err)
 	assert.Zero(t, plan.RemainingNewWords(), "setting 0 plans no new words")
@@ -191,7 +196,10 @@ func TestStudyTodayCountsOnlyNewWordCandidatesAsReady(t *testing.T) {
 	h, cookies, _, _, _ := studyFixtureSession(t)
 	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
 	page := getAs(t, h, "/de/study", cookies).Body.String()
-	assert.Contains(t, page, `id="study-new-words-per-day"`)
-	assert.Contains(t, page, `action="/study/new-words-per-day"`)
+	assert.NotContains(t, page, `id="study-new-words-per-day"`, "New words a day moved to the Study details page")
+	assert.NotContains(t, page, `action="/study/new-words-per-day"`)
 	assert.NotContains(t, page, "Learn these words", "the batch offer is retired")
+	details := getAs(t, h, "/de/study/details", cookies).Body.String()
+	assert.Contains(t, details, `id="study-new-words-per-day"`)
+	assert.Contains(t, details, `action="/study/new-words-per-day"`)
 }

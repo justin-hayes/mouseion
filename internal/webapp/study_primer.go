@@ -242,6 +242,12 @@ type primerOfferStore interface {
 // whose span names no word, selects no words and reads no material; a caller
 // that serves existing cards reads material independently.
 func (h *Handler) primerSpanSelection(ctx context.Context, store primerOfferStore, day primerDay, progress []domain.StudyProgress, span int) (domain.StudyPrimerSignals, []domain.StudyPrimerWord, []domain.StudyMaterial, error) {
+	return h.primerSpanSelectionWith(ctx, store, day, progress, span, h.activePlannedNewWords)
+}
+
+// primerSpanSelectionWith is primerSpanSelection with the reservation reader
+// a page uses to keep opening it read-only.
+func (h *Handler) primerSpanSelectionWith(ctx context.Context, store primerOfferStore, day primerDay, progress []domain.StudyProgress, span int, readReservations plannedNewWordsRead) (domain.StudyPrimerSignals, []domain.StudyPrimerWord, []domain.StudyMaterial, error) {
 	signals, err := store.StudyPrimerSignals(ctx, day.Owner, day.Language, span)
 	if err != nil {
 		return domain.StudyPrimerSignals{}, nil, nil, err
@@ -253,7 +259,7 @@ func (h *Handler) primerSpanSelection(ctx context.Context, store primerOfferStor
 	if err != nil {
 		return signals, nil, nil, err
 	}
-	facts, err := h.primerFacts(ctx, store, day, progress, signals, material)
+	facts, err := h.primerFacts(ctx, store, day, progress, signals, material, readReservations)
 	if err != nil {
 		return signals, nil, nil, err
 	}
@@ -261,7 +267,7 @@ func (h *Handler) primerSpanSelection(ctx context.Context, store primerOfferStor
 }
 
 // primerFacts builds the facts Primer selection reads for one language.
-func (h *Handler) primerFacts(ctx context.Context, store primerSelectionStore, day primerDay, progress []domain.StudyProgress, signals domain.StudyPrimerSignals, material []domain.StudyMaterial) (domain.StudyPrimerFacts, error) {
+func (h *Handler) primerFacts(ctx context.Context, store primerSelectionStore, day primerDay, progress []domain.StudyProgress, signals domain.StudyPrimerSignals, material []domain.StudyMaterial, readReservations plannedNewWordsRead) (domain.StudyPrimerFacts, error) {
 	identities := make([]domain.StudyItem, 0, len(signals.Words))
 	for item := range signals.Words {
 		identities = append(identities, item)
@@ -292,7 +298,7 @@ func (h *Handler) primerFacts(ctx context.Context, store primerSelectionStore, d
 	if err != nil {
 		return domain.StudyPrimerFacts{}, err
 	}
-	reserved, err := h.activePlannedNewWords(ctx, day.Owner, day.Language, h.now())
+	reserved, err := readReservations(ctx, day.Owner, day.Language, h.now())
 	if err != nil {
 		return domain.StudyPrimerFacts{}, err
 	}

@@ -7,30 +7,31 @@ import (
 )
 
 func TestNextStudyLanguage(t *testing.T) {
-	active := func(code string) StudyPriorityLanguage {
-		return StudyPriorityLanguage{Language: code, Name: code, Served: true}
+	t.Parallel()
+	served := func(code string, cards int) StudyOverviewLanguage {
+		return StudyOverviewLanguage{Language: code, Name: code, Served: true, CardsLeft: cards}
 	}
-	paused := active("it")
+	paused := served("it", 2)
 	paused.Status = StudyStatusPaused
-	unserved := active("la")
+	unserved := served("la", 2)
 	unserved.Served = false
-	ordered := []StudyPriorityLanguage{active("de"), active("el"), paused, unserved}
 
 	cases := []struct {
-		name     string
-		workLeft map[string]bool
-		want     string
-		ok       bool
+		name    string
+		ordered []StudyOverviewLanguage
+		want    string
+		ok      bool
 	}{
-		{"the first language in priority order with work left", map[string]bool{"de": true, "el": true}, "de", true},
-		{"a language with no work left is passed over", map[string]bool{"el": true}, "el", true},
-		{"a Paused language is left out whatever it has", map[string]bool{"it": true}, "", false},
-		{"a language Study does not serve is left out", map[string]bool{"la": true}, "", false},
-		{"none left", map[string]bool{}, "", false},
+		{"the first served language with cards left", []StudyOverviewLanguage{served("de", 1), served("el", 2)}, "de", true},
+		{"a language with no cards left is passed over", []StudyOverviewLanguage{served("de", 0), served("el", 2)}, "el", true},
+		{"a Paused language is chosen when no non-Paused language has cards left", []StudyOverviewLanguage{served("de", 0), paused}, "it", true},
+		{"a language Study does not serve is left out", []StudyOverviewLanguage{unserved, served("de", 0)}, "", false},
+		{"none has cards left", []StudyOverviewLanguage{served("de", 0)}, "", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := NextStudyLanguage(ordered, tc.workLeft)
+			t.Parallel()
+			got, ok := NextStudyLanguage(tc.ordered)
 			assert.Equal(t, tc.want, got)
 			assert.Equal(t, tc.ok, ok)
 		})

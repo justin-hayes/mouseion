@@ -90,8 +90,10 @@ _Avoid_: current language, mode, active profile, stored language.
 
 **Last study language**:
 The study language of the per-language page the learner most recently viewed,
-remembered only to choose where an address without a language leads. Reading
-has no language, so it neither sets nor follows it, and `/` leads to Reading.
+remembered only to choose where an address without a language leads. The
+**Study details page** is the exception: opening it prepares and records
+nothing, so it leaves it unchanged. Reading has no language, so it neither sets
+nor follows it, and `/` leads to Reading.
 It points
 into the derived study-language set: when the set is unambiguous it defaults
 deterministically, and if it leaves the set it resets. Its absence is never a
@@ -1176,9 +1178,8 @@ studies vocabulary. New words come in three reading tiers: words coming up in
 the Current reading, then in another Started Book, and only then by frequency
 across the Books in Reading (ADR 0156, ADR 0194 §2). Lookups do not order them.
 Starting, putting aside or finishing a Book never changes what the learner
-knows, but reading it reorders new words. The language's Study page, its Done
-page and the Study overview row each show one link to the Checklist while a
-source is offered. It is
+knows, but reading it reorders new words. The language's Study details page and the Study overview row each show one link
+to the Checklist while a source is offered. It is
 separate from Sentence study, which studies one sentence's grammar.
 _Avoid_: review deck, practice, SRS, vocabulary study, Explore (a retired idea
 for browsing upcoming words).
@@ -1253,7 +1254,7 @@ up**, the Primer words of the reading ahead. Its landing page,
 many words are waiting and how many are checked and starts in one tap; Coming
 up shows the source Book and span picker inline, with the default span
 preselected; a source with no words says so and offers no start. The language's
-Study page and its Done page show one Checklist link with each offered source's
+Study details page shows one Checklist link with each offered source's
 figures, and its Study overview row links to the Checklist whenever a source is
 offered; no link appears when none is offered. The old page and form addresses
 redirect to the Checklist with the matching source and record nothing. It has
@@ -1341,8 +1342,9 @@ the Study status re-plans only the unshown entries and re-spreads the rest of
 the day, and a §7 removal or its same-day undo also re-spreads the unshown
 rest. Today
 offers no Primer words; the learner checks words on the Checklist. Once
-finished, Today stays finished for the rest of the Study day, and the Done page
-shows at most one Checklist link.
+finished, Today stays finished for the rest of the Study day. Completing the
+last entry redirects to the Study overview with a message naming the language,
+and opening a finished Today returns there silently; there is no Done page.
 _Avoid_: session, queue, daily deck.
 
 **New-word batch** (retired):
@@ -1357,8 +1359,8 @@ _Avoid_: daily new allowance, new-card limit, quota.
 A per-language setting of `0`, `5`, `10`, `20` or `30` (default `10`) that
 decides how many **new-word** entries an Acquiring **daily plan** takes,
 blended among its reviews in reading-driven order from ready material usable in
-Read text. It is set on Today with a plain form (`POST
-/study/new-words-per-day`); changing it saves the setting for future days and
+Read text. It is set on the language's **Study details page** with a plain form (`POST
+/study/new-words-per-day`) in every Study status; changing it saves the setting for future days and
 re-plans today's unshown new words at once: raising adds ready candidates,
 lowering removes unshown entries from the end with reason `setting` and
 re-spreads the rest of the session. Shown and completed entries count and stay.
@@ -1450,8 +1452,8 @@ _Avoid_: review ahead, cramming, extra review, practice (ungraded Fluency's
 word).
 
 **Study status**:
-A study language's standing in Study, chosen by the learner: **Acquiring**,
-**Maintaining** or **Paused**. It decides whether the language takes new words,
+A study language's standing in Study, chosen by the learner on the language's
+**Study details page**: **Acquiring**, **Maintaining** or **Paused**. It decides whether the language takes new words,
 never whether its reviews fall due. It configures how a language is studied,
 not which languages are studied. Changing it mid-day re-plans the rest of
 today's plan: only unshown entries are recomputed, shown or completed entries
@@ -1483,21 +1485,44 @@ that gather the day's Study across languages. Its reviews still fall due, and
 its Today still opens.
 _Avoid_: suspended, frozen, inactive, archived.
 
-**Study priority**:
-The learner's order of their study languages in Study. It orders and divides
-nothing else: it never shares out new words or preparation between languages.
+**Study priority** (retired):
+Retired by ADR 0195 §4-§5: the **Study overview** orders itself from each
+language's status, cards left today and latest recognition or Production review,
+so the learner maintains no order. The old priority form redirects to the
+overview and records nothing, and the priority column is dropped.
 _Avoid_: weight, ranking, preferred language.
 
 **Study overview**:
-The Study page across languages, at `/study`, listing each study language with
-its Study status in Study priority order, with Paused languages last. Each row
-shows the incomplete entries of today's daily plan (labelled **Cards**) and how
-many **new words are left in today's plan**, in any Study status. Opening it
-makes today's **daily plan** for every served language that has none, while
-preparing nothing and changing no Last study language. It has no active study
-language, and each language's Today stays its own page. The Study destination in
-the navigation opens it.
+The Study page across languages, at `/study`, listing each study language in
+its automatic order: non-Paused served languages with cards left today first,
+then the rest without, then the **Paused** group, then languages Study does not
+serve; within the served groups the most recently studied comes first (the
+latest recognition or Production review in the language), then by name, and
+unserved languages are by name. Each served row shows the
+language, its **Study status** only when not Acquiring, the incomplete entries
+of today's daily plan (labelled **Cards**) or **Done**, one **Continue** link
+to its Today, the Checklist link when offered, and a **Details** link to its
+**Study details page**. A language Study does not serve is last with "Study not
+available yet" and its Discarded words link. Opening it makes today's **daily
+plan** for every served language that has none, while preparing nothing and
+changing no Last study language. It has no active study language, and each
+language's Today stays its own page. The Study destination in the navigation
+opens it.
 _Avoid_: hub, dashboard, shared Today, Today (for the overview).
+
+**Study details page**:
+The per-language page under Study, at `/{language}/study/details`, for a
+language Study serves (ADR 0195 §2). It holds the language's **Study status**
+control, **New words a day** setting, Checklist link with its offered source
+figures, Reported words, a link to its Discarded words on the Corpus page, and
+Study evidence, and links back to Study. Each served overview row links to it
+as **Details**, and Today's session header links beside **End session**.
+Opening it prepares nothing and records nothing: it makes no daily plan,
+reconciles no reports, queues no preparation and leaves the Last study language
+unchanged. Its plain forms work without JavaScript and return there with a
+message naming the saved value. A language Study does not serve has no Study
+details page.
+_Avoid_: settings page, preferences, language hub.
 
 **Study item**:
 What Study introduces and reviews: a word (a vocabulary identity) or an Idiom,

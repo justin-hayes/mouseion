@@ -70,7 +70,8 @@ func (s *studyHarness) matureHaus() domain.StudyProgress {
 	for _, form := range contextForms {
 		s.addContextSentence("reading", form)
 	}
-	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(s.t, s.h, "/de/study", s.cookies)
+	require.Contains(s.t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clock.Set(berlinTime(s.t, 25, 9))
 	s.grade(s.currentCard(), "got-it")

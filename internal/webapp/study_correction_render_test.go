@@ -6,15 +6,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestStudyTodayRendersTheCorrectionNotices(t *testing.T) {
+// Today no longer shows the correction notices: they live on its Study
+// details page (ADR 0195 §2).
+func TestStudyDetailsPageRendersTheCorrectionNotices(t *testing.T) {
 	t.Parallel()
-	view := studyPageView{
-		Language: "de", Available: true,
+	view := studyDetailsView{
+		Language: "de", LanguageLabel: "German",
 		WaitingForSentence: []string{"Haus"},
 		Withdrawn:          []string{"Baum"},
 		NoSuitableContext:  []string{"Weg"},
 	}
-	page := renderStudyPage(t, view)
+	page := renderStudyDetailsPage(t, view)
 
 	t.Run("a word waiting for a usable sentence", func(t *testing.T) {
 		t.Parallel()
@@ -34,11 +36,18 @@ func TestStudyTodayRendersTheCorrectionNotices(t *testing.T) {
 		require.Contains(t, page, "No suitable context left")
 		require.Contains(t, page, "<li>Weg</li>")
 	})
+	t.Run("Today leaves the notices to details", func(t *testing.T) {
+		t.Parallel()
+		today := renderStudyPage(t, studyPageView{Language: "de", Available: true, WaitingForSentence: []string{"Haus"}, Withdrawn: []string{"Baum"}, NoSuitableContext: []string{"Weg"}})
+		require.NotContains(t, today, `id="study-waiting-sentence"`)
+		require.NotContains(t, today, `id="study-withdrawn"`)
+		require.NotContains(t, today, `id="study-no-suitable-context"`)
+	})
 }
 
-func TestStudyTodayRendersNoCorrectionNoticeWithoutOne(t *testing.T) {
+func TestStudyDetailsPageRendersNoCorrectionNoticeWithoutOne(t *testing.T) {
 	t.Parallel()
-	page := renderStudyPage(t, studyPageView{Language: "de", Available: true})
+	page := renderStudyDetailsPage(t, studyDetailsView{Language: "de", LanguageLabel: "German"})
 	require.NotContains(t, page, `id="study-waiting-sentence"`)
 	require.NotContains(t, page, `id="study-withdrawn"`)
 	require.NotContains(t, page, `id="study-no-suitable-context"`)

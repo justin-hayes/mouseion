@@ -50,7 +50,9 @@ func TestStudyPlanDiscardRemovesEntryAndSameDayUndoRestoresItInPlace(t *testing.
 	assert.False(t, removed.RemovedAt.IsZero())
 	assert.Equal(t, plan.Items[0].Position, removed.Position)
 	assert.Equal(t, 1, stored.Remaining(), "the removed entry does not count")
-	assert.Equal(t, 1, todayRemaining(t, s.page()), "N left drops by the removed entry")
+	nextPage := s.page()
+	assert.Equal(t, 1, todayRemaining(t, nextPage), "N left drops by the removed entry")
+	assert.NotContains(t, nextPage, `id="study-finished-continue"`, "a receipt with work left offers no overview link")
 	assert.NotEqual(t, card.ID, s.currentCard().ID, "the removed entry is not served")
 
 	discards := s.discards()
@@ -157,7 +159,9 @@ func TestStudyPlanUnsuitableContextReportRemovesEntryOnEveryMaterial(t *testing.
 		reported := s.progressByID(word.ID)
 		assert.Equal(t, word.MaterialID, reported.MaterialID, "the Study material is unaffected")
 		assert.False(t, reported.Reintroducing, "nothing is re-introduced")
-		assert.Equal(t, 0, todayRemaining(t, s.page()), "Today can finish after the report")
+		finished := getAs(t, s.h, "/de/study", s.cookies)
+		require.Equal(t, http.StatusSeeOther, finished.Code, "Today with nothing left returns to the overview")
+		assert.Equal(t, "/study", finished.Header().Get("Location"))
 	})
 }
 

@@ -167,11 +167,11 @@ func TestStudyReportedCardNamesHowTheWordComesBack(t *testing.T) {
 	assert.NotContains(t, page, "its next Mature review uses another one")
 }
 
-// Today names a word withdrawn because every context was reported unsuitable,
-// apart from the words corrected out of their sentence.
-func TestStudyTodayNamesWordsWithNoSuitableContext(t *testing.T) {
+// A word with no suitable context is listed on its Study details page, apart
+// from the words corrected out of their sentence (ADR 0195 §2).
+func TestStudyDetailsPageNamesWordsWithNoSuitableContext(t *testing.T) {
 	t.Parallel()
-	page := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, NoSuitableContext: []string{"Buch"}})
+	page := renderStudyDetailsPage(t, studyDetailsView{Language: "de", LanguageLabel: "German", NoSuitableContext: []string{"Buch"}})
 	assert.Contains(t, page, `id="study-no-suitable-context"`)
 	assert.Contains(t, page, "No suitable context left")
 	assert.Contains(t, page, "<li>Buch</li>")

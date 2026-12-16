@@ -20,6 +20,17 @@ func (h *Handler) retiredStudyRunRedirect(w http.ResponseWriter, r *http.Request
 	redirect(w, r, "/study")
 }
 
+// retiredStudyPriorityRedirect retires the old Study priority Move up and Move
+// down form: an overview page left open from before the change still posts
+// here, and the learner returns to the overview having recorded nothing
+// (ADR 0195 §4-§5).
+func (h *Handler) retiredStudyPriorityRedirect(w http.ResponseWriter, r *http.Request) {
+	if !h.checkCSRF(w, r) {
+		return
+	}
+	redirect(w, r, "/study")
+}
+
 // retiredStudyRunPageRedirect retires the run's Continue and "All done for
 // today" pages: the learner returns to the overview, whatever query the old
 // address carries.

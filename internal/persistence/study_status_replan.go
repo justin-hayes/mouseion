@@ -16,8 +16,7 @@ import (
 
 // SetStudyStatusAndReplan records the language's Study status and ensures and
 // amends today's plan in the same transaction (ADR 0193 §3, §6, §9). The
-// status write preserves the language's New words a day setting and priority.
-// A missing plan is made under the new status; an existing plan is re-planned
+// status write preserves the language's New words a day setting. A missing plan is made under the new status; an existing plan is re-planned
 // for the transition, re-spreading the rest of the session. The plan row is
 // locked, the order every plan mutation follows. It changes no progress or
 // material.
@@ -49,7 +48,7 @@ func (s *PostgresStore) SetStudyStatusAndReplan(ctx context.Context, owner, lang
 }
 
 // lockAndRecordStudyStatusTx locks the setting row, reads the previous status
-// and writes the new one, preserving New words a day and priority.
+// and writes the new one, preserving New words a day.
 func lockAndRecordStudyStatusTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, status domain.StudyStatus, now time.Time) (domain.StudyStatus, error) {
 	previous := domain.StudyStatusAcquiring
 	row, err := q.LockStudyLanguageSettingStatus(ctx, sqlcgen.LockStudyLanguageSettingStatusParams{Owner: owner, Language: language})

@@ -107,7 +107,7 @@ func (s *Store) assignStudyDayPlanItemIDsLocked(plan *domain.StudyDayPlan) {
 // ensures and amends today's plan in one locked operation, matching PostgreSQL
 // (ADR 0193 §3, §6, §9). A missing plan is made under the new status; an
 // existing plan is re-planned for the transition and re-spread. Setting and
-// priority are preserved.
+// Setting is preserved.
 func (s *Store) SetStudyStatusAndReplan(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
 	if _, ok := domain.ParseStudyStatus(string(status)); !ok {
 		return fmt.Errorf("set Study status: unknown status %q", status)

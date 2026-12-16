@@ -36,7 +36,8 @@ func TestPageHeadingsNameACalibrePushedLanguageInEnglish(t *testing.T) {
 		require.NotContains(t, reading.Body.String(), "fr · 1")
 	})
 	t.Run("Study", func(t *testing.T) {
-		require.Equal(t, http.StatusOK, getAs(t, s.h, "/fr/study", s.cookies).Code)
+		opened := getAs(t, s.h, "/fr/study", s.cookies)
+		require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 		s.prepare("fr")
 		counts, err := s.store.CountStudyMaterial(s.ctx, s.owner.ID, "fr")
 		require.NoError(t, err)

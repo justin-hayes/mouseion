@@ -16,9 +16,9 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 	}
 }
 
-// studyTodayPage is Today with no card to answer: the offer and preparation
-// states in the ordinary page with the main navigation. A review whose repeat
-// is still to come is served as a card, so it never waits here.
+// studyTodayPage is Today with no card to answer: the unavailable, waiting
+// and idle states in the ordinary page with the main navigation. A review
+// whose repeat is still to come is served as a card, so it never waits here.
 templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
 		@PageHeader("Study", studyPageDescription(view), nil)
@@ -29,9 +29,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 				<a class="button button--outline" href={ templ.SafeURL(readingPagePath(ctx)) }>Open Reading</a>
 			</section>
 		} else {
-			if view.Finished {
-				<p id="study-finished" class="study-status">Today is finished. Your next reviews start with the next Study day.</p>
-			} else {
+			if view.Remaining > 0 {
 				<p id="study-remaining" class="study-status">{ studyRemainingText(view.Remaining) }</p>
 			}
 			if view.FirstMaterial > 0 {
@@ -50,80 +48,101 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 				@StudyProductionChoiceUndo(csrf, view)
 			}
 			@studyNoNewWordsTodayControl(csrf, view)
+			if view.FinishedReceiptOnly {
+				<p id="study-finished-continue" class="study-status">
+					<a class="button" href={ templ.SafeURL(studyCompletionURL(studyCompletionToday, view.Language)) }>Back to Study overview</a>
+				</p>
+			}
 			if view.Status == domain.StudyStatusAcquiring {
 				<section class="study-today" aria-labelledby="study-today-heading">
 					<h2 id="study-today-heading">Today</h2>
 					<p id="study-idle">Nothing to study right now.</p>
 				</section>
 			}
-			@studyTodayDetails(csrf, view)
 		}
 		@studyShortcutsScript()
 	}
 }
 
-// studyTodayDetails are the rest of Today below its card or offer: what is
-// being prepared, Reported words, the words a correction or report took out of
-// Today, and the source notices. The Study session keeps them at its foot,
-// under the card.
-templ studyTodayDetails(csrf string, view studyPageView) {
-	@StudyStatusLine(view)
-	<section class="study-preparation" aria-labelledby="study-preparation-heading">
-		<h2 id="study-preparation-heading">{ studyPreparationHeading(view.IdiomCounts) }</h2>
-		<p id="study-ready">{ studyReadyText(view.Counts.Ready-view.IdiomCounts.Ready, view.IdiomCounts.Ready) }</p>
-		if view.Counts.Preparing > 0 {
-			<p id="study-preparing">{ studyPreparingText(view.Counts.Preparing-view.IdiomCounts.Preparing, view.IdiomCounts.Preparing) }</p>
-		}
-		if view.Counts.Unpreparable > 0 {
-			<p id="study-skipped">{ studySkippedText(view.Counts.Unpreparable-view.IdiomCounts.Unpreparable, view.IdiomCounts.Unpreparable) }</p>
-		}
-		if view.Counts.Ready == 0 && view.Counts.Preparing == 0 && view.Counts.Unpreparable == 0 {
-			<p id="study-empty">Nothing new is queued yet. New words and idioms come from the Books you have analysed.</p>
-		}
-	</section>
-	<p id="study-reported-link"><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, view.Language)) }>Reported words</a></p>
-	if view.Checklist != nil {
-		<p id="study-checklist-link">
-			<a href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) }>Checklist</a>
-			{ " " }
-			@studyChecklistLinkFigures(view.Language, *view.Checklist)
-		</p>
+// studyPreparationSection is what Study is preparing, shown on the language's
+// Study details page. It shows the section only when it has something to
+// count; an empty preparation section is omitted (ADR 0195 §2).
+templ studyPreparationSection(counts, idiomCounts domain.StudyMaterialCounts, emptyMessage bool) {
+	if emptyMessage || counts.Ready > 0 || counts.Preparing > 0 || counts.Unpreparable > 0 {
+		<section class="study-preparation" aria-labelledby="study-preparation-heading">
+			<h2 id="study-preparation-heading">{ studyPreparationHeading(idiomCounts) }</h2>
+			<p id="study-ready">{ studyReadyText(counts.Ready-idiomCounts.Ready, idiomCounts.Ready) }</p>
+			if counts.Preparing > 0 {
+				<p id="study-preparing">{ studyPreparingText(counts.Preparing-idiomCounts.Preparing, idiomCounts.Preparing) }</p>
+			}
+			if counts.Unpreparable > 0 {
+				<p id="study-skipped">{ studySkippedText(counts.Unpreparable-idiomCounts.Unpreparable, idiomCounts.Unpreparable) }</p>
+			}
+			if counts.Ready == 0 && counts.Preparing == 0 && counts.Unpreparable == 0 {
+				<p id="study-empty">Nothing new is queued yet. New words and idioms come from the Books you have analysed.</p>
+			}
+		</section>
 	}
-	if len(view.WaitingForSentence) > 0 {
+}
+
+// studyCorrectionSections are the words a correction or report took out of
+// Today, each absent when its list is empty, shown on the Study details page
+// (ADR 0195 §2).
+templ studyCorrectionSections(language string, waitingForSentence, noSuitableContext, withdrawn []string) {
+	if len(waitingForSentence) > 0 {
 		<section class="study-waiting-sentence" aria-labelledby="study-waiting-sentence-heading">
 			<h2 id="study-waiting-sentence-heading">Waiting for a usable sentence</h2>
 			<p>These words have no usable sentence yet after a correction. Your progress is kept, and they return when new evidence gives them one.</p>
-			<ul id="study-waiting-sentence" lang={ view.Language }>
-				for _, word := range view.WaitingForSentence {
+			<ul id="study-waiting-sentence" lang={ language }>
+				for _, word := range waitingForSentence {
 					<li>{ word }</li>
 				}
 			</ul>
 		</section>
 	}
-	if len(view.NoSuitableContext) > 0 {
+	if len(noSuitableContext) > 0 {
 		<section class="study-no-suitable-context" aria-labelledby="study-no-suitable-context-heading">
 			<h2 id="study-no-suitable-context-heading">No suitable context left</h2>
 			<p>Every sentence for these words was reported as unsuitable or is not good enough to study. Your progress is kept, and they return when a new Book provides a context.</p>
-			<ul id="study-no-suitable-context" lang={ view.Language }>
-				for _, word := range view.NoSuitableContext {
+			<ul id="study-no-suitable-context" lang={ language }>
+				for _, word := range noSuitableContext {
 					<li>{ word }</li>
 				}
 			</ul>
 		</section>
 	}
-	if len(view.Withdrawn) > 0 {
+	if len(withdrawn) > 0 {
 		<section class="study-withdrawn" aria-labelledby="study-withdrawn-heading">
 			<h2 id="study-withdrawn-heading">Withdrawn by a correction</h2>
 			<p>These words have no usable sentence left in your library. Your progress is kept, and they return if one reappears.</p>
-			<ul id="study-withdrawn" lang={ view.Language }>
-				for _, word := range view.Withdrawn {
+			<ul id="study-withdrawn" lang={ language }>
+				for _, word := range withdrawn {
 					<li>{ word }</li>
 				}
 			</ul>
 		</section>
 	}
-	@studyNewWordsPerDayForm(csrf, view)
-	@studySourceNotices(view.SourceNotices)
+}
+
+// studyWaitingForReadSentenceSection is how many new words wait for a sentence
+// in Read text, shared copy with the Study evidence page and absent at zero
+// (ADR 0195 §2).
+templ studyWaitingForReadSentenceSection(count int) {
+	if count > 0 {
+		<p id="study-waiting-read" class="study-status">
+			@studyWaitingForReadSentenceText(count)
+		</p>
+	}
+}
+
+// studyWaitingForReadSentenceText names how many new words wait for a sentence
+// in Read text, in the Study evidence page's own words.
+templ studyWaitingForReadSentenceText(count int) {
+	if count == 1 {
+		1 new word is waiting for a sentence you've read.
+	} else {
+		{ fmt.Sprint(count) } new words are waiting for a sentence you've read.
+	}
 }
 
 // studyNoNewWordsTodayControl sets or undoes No new words today on today's
@@ -148,20 +167,20 @@ templ studyNoNewWordsTodayControl(csrf string, view studyPageView) {
 	</div>
 }
 
-// studyNewWordsPerDayForm is the language's New words a day setting: a plain
-// form that saves the intake and re-plans the rest of today (ADR 0193 §3, §6,
-// §9).
-templ studyNewWordsPerDayForm(csrf string, view studyPageView) {
+// studyNewWordsPerDayForm is the language's New words a day setting on its
+// Study details page: a plain form that saves the intake and re-plans the rest
+// of today (ADR 0193 §3, §6, §9; ADR 0195 §2).
+templ studyNewWordsPerDayForm(csrf, language string, setting domain.StudyNewWordsPerDay) {
 	<section class="study-new-words-per-day" aria-labelledby="study-new-words-per-day-heading">
 		<h2 id="study-new-words-per-day-heading">New words a day</h2>
 		<p>Changes the next plan and the new words you have not seen yet today.</p>
 		<form method="post" action="/study/new-words-per-day">
-			<input type="hidden" name="language" value={ view.Language }/>
+			<input type="hidden" name="language" value={ language }/>
 			<input type="hidden" name="csrf_token" value={ csrf }/>
 			<label for="study-new-words-per-day">New words a day</label>
 			<select id="study-new-words-per-day" name="new_words_per_day">
 				for _, option := range domain.StudyNewWordsPerDayOptions() {
-					<option value={ fmt.Sprint(option) } selected?={ option == view.NewWordsPerDay }>{ fmt.Sprint(option) }</option>
+					<option value={ fmt.Sprint(option) } selected?={ option == setting }>{ fmt.Sprint(option) }</option>
 				}
 			</select>
 			<button class="button button--outline" type="submit">Save</button>
@@ -169,8 +188,8 @@ templ studyNewWordsPerDayForm(csrf string, view studyPageView) {
 	</section>
 }
 
-// studySourceNotices are the imported-source notices at the foot of Today,
-// each with its pin and licence (ADR 0138 §3), with or without a card.
+// studySourceNotices are the imported-source notices on a Study page, each
+// with its pin and licence (ADR 0138 §3).
 templ studySourceNotices(notices []string) {
 	if len(notices) > 0 {
 		<section class="study-source-notices" aria-labelledby="study-source-notices-heading">
@@ -805,16 +824,6 @@ templ StudyRemediationMatchPreview(match studyRemediationMatchPreview) {
 			<input type="hidden" name="match" value={ matchValue(match.BookID, occurrenceID) }/>
 		}
 	</section>
-}
-
-// StudyStatusLine says why Today's plan holds no new words when the language is
-// Maintaining or Paused, with a link to the overview to change it.
-templ StudyStatusLine(view studyPageView) {
-	if view.Status != domain.StudyStatusAcquiring {
-		<p id="study-status-line" class="study-status" role="status">
-			This language is { view.Status.Label() }, so Today's plan holds no new words. <a href="/study">Change its status on the Study overview</a>.
-		</p>
-	}
 }
 
 // studyPlanFields carries the daily plan entry's kind on every answer form of a

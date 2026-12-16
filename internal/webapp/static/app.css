@@ -6336,6 +6336,12 @@
     margin: 0 auto;
     padding: var(--space-2) max(var(--space-8), var(--safe-right)) var(--space-2) max(var(--space-8), var(--safe-left));
   }
+  .study-session-header__start {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-2);
+  }
   .study-session-header__end {
     display: inline-flex;
     flex: 0 0 auto;
@@ -7490,6 +7496,26 @@
   .study-evidence__number {
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+  .study-details {
+    display: grid;
+    max-width: 48rem;
+    gap: var(--space-8);
+  }
+  .study-details section {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .study-details__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .study-details .study-overview__meanings {
+    margin-top: var(--space-2);
   }
   button.study-grade[aria-busy="true"], .study-batch button[aria-busy="true"], button.study-action[aria-busy="true"], .study-report__send[aria-busy="true"] {
     border-style: dashed;

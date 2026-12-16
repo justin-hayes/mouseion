@@ -313,6 +313,25 @@ SELECT DISTINCT owner_id::text AS owner_id, language::text AS language
   ) targets
  ORDER BY owner_id, language;
 
+-- name: ListStudyLanguageLastStudied :many
+-- The latest recognition or Production review in each study language, in one
+-- read across languages (ADR 0195 §4). Both logs count; a language with no
+-- review is absent.
+SELECT reviews.language, max(reviews.reviewed_at)::timestamptz AS last_studied
+  FROM (
+    SELECT p.language, l.reviewed_at
+      FROM study_review_log l
+      JOIN study_progress p ON p.owner_id = l.owner_id AND p.id = l.progress_id
+     WHERE l.owner_id = sqlc.arg('owner')
+    UNION ALL
+    SELECT p.language, l.reviewed_at
+      FROM study_production_review_log l
+      JOIN study_production_progress pp ON pp.owner_id = l.owner_id AND pp.id = l.production_id
+      JOIN study_progress p ON p.owner_id = pp.owner_id AND p.id = pp.progress_id
+     WHERE l.owner_id = sqlc.arg('owner')
+  ) reviews
+ GROUP BY reviews.language;
+
 -- name: GetStudyProgress :one
 SELECT * FROM study_progress
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');

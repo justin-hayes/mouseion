@@ -52,7 +52,7 @@ func TestStudySessionServesPlannedNewWordsWithoutBatchProgressOrSummary(t *testi
 	assert.NotContains(t, s.page(), `id="study-summary"`, "the batch summary is retired")
 	repeat := s.currentCard()
 	require.Equal(t, first.ID, repeat.ID, "Continue serves the pending repeat")
-	assert.Equal(t, "/de/study", s.answer("/study/grades", repeat, url.Values{"grade": {"got-it"}}))
+	assert.Equal(t, "/study?finished=today&language=de", s.answer("/study/grades", repeat, url.Values{"grade": {"got-it"}}), "the final answer lands on the overview with today's completion")
 	assert.Len(t, s.reviewLog(first.ID), 2, "the repeat is graded")
 	stale := s.answer("/study/already-known", second, url.Values{})
 	assert.Equal(t, "/de/study", stale, "a stale answer completes nothing")

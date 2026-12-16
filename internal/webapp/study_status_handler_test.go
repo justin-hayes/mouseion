@@ -52,8 +52,8 @@ func postStudyStatus(t *testing.T, h http.Handler, cookies []*http.Cookie, token
 	return performReadingRequest(t, h, http.MethodPost, "/study/status", form, cookies)
 }
 
-// A status choice persists, is shown on the overview, and changes no Study
-// progress or material.
+// A status choice persists, is shown on the details page and the overview row,
+// and changes no Study progress or material.
 func TestStudyStatusChoicePersistsAndLeavesProgressAlone(t *testing.T) {
 	t.Parallel()
 	h, cookies, token, store := fixtureSessionWithStore(t, fixtures.NewStore(), nil)
@@ -67,13 +67,14 @@ func TestStudyStatusChoicePersistsAndLeavesProgressAlone(t *testing.T) {
 
 	response := postStudyStatus(t, h, cookies, token, "de", "paused")
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/study?status=paused&status_language=de", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/details?saved=status", response.Header().Get("Location"))
 	statuses, err := store.StudyLanguageStatuses(t.Context(), fixtures.OwnerID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyStatusPaused, statuses["de"])
 
 	page := getAs(t, h, response.Header().Get("Location"), cookies).Body.String()
 	assert.Contains(t, page, "German is now Paused.")
+	assert.Contains(t, getAs(t, h, "/study", cookies).Body.String(), "Study status: Paused")
 
 	progressAfter, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
@@ -118,55 +119,19 @@ func TestStudyStatusRefusesRequestsItCannotCarryOut(t *testing.T) {
 	})
 }
 
-// The status form is offered only for a language Study serves.
+// The status form is offered only on the Study details page of a language
+// Study serves, never on the overview row.
 func TestStudyStatusControlIsOfferedOnlyForServedLanguages(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := fixtureSessionWithStore(t, fixtures.NewStore(), func(services *Services) {
 		services.StudyAvailable = func(language string) bool { return language != "it" }
 	})
-	page := getAs(t, h, "/study", cookies).Body.String()
-	assert.Contains(t, page, `aria-label="German Study status: Acquiring"`)
-	assert.NotContains(t, page, `aria-label="Italian Study status:`)
-}
-
-// The notice names the status the saved row shows, never the one the query
-// claims, and is left off for a language that is not listed or not served.
-func TestStudyStatusNoticeFollowsTheSavedStatus(t *testing.T) {
-	t.Parallel()
-	rows := []studyOverviewRow{
-		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusPaused},
-		{Language: "it", Label: "Italian", Available: true, Status: domain.StudyStatusAcquiring},
-		{Language: "xx", Label: "Klingon", Available: false},
-	}
-	tests := []struct {
-		name  string
-		query url.Values
-		want  string
-	}{
-		{
-			name:  "a saved status is named from the row",
-			query: url.Values{"status_language": {"de"}, "status": {"acquiring"}},
-			want:  "German is now Paused.",
-		},
-		{
-			name:  "the query's status decides whether there is a notice",
-			query: url.Values{"status_language": {"de"}, "status": {"asleep"}},
-		},
-		{
-			name:  "a language that is not listed gets no notice",
-			query: url.Values{"status_language": {"fr"}, "status": {"paused"}},
-		},
-		{
-			name:  "a language Study does not serve gets no notice",
-			query: url.Values{"status_language": {"xx"}, "status": {"paused"}},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tt.want, studyStatusNotice(tt.query, rows))
-		})
-	}
+	overview := getAs(t, h, "/study", cookies).Body.String()
+	assert.NotContains(t, overview, `aria-label="German Study status: Acquiring"`)
+	assert.NotContains(t, overview, `action="/study/status"`)
+	details := getAs(t, h, "/de/study/details", cookies).Body.String()
+	assert.Contains(t, details, `aria-label="German Study status: Acquiring"`)
+	assert.Equal(t, http.StatusNotFound, getAs(t, h, "/it/study/details", cookies).Code)
 }
 
 // Today plans its ready new words under Acquiring; a fresh Maintaining or
@@ -190,21 +155,22 @@ func TestTodayPlansNoNewWordsUnderMaintainingOrPaused(t *testing.T) {
 			seedReadyBatch(t, store)
 			require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", string(status)).Code)
 
-			page := getAs(t, h, "/de/study", cookies).Body.String()
-			assert.Contains(t, page, `id="study-status-line"`)
-			assert.Contains(t, page, "This language is "+status.Label())
-			assert.Contains(t, page, `<a href="/study">`, "the line links to the overview to change it")
-			assert.Contains(t, page, `id="study-finished"`, "no review is due, so Today is finished")
-			assert.NotContains(t, page, "Learn these words")
-			assert.NotContains(t, page, `id="study-idle"`)
+			done := getAs(t, h, "/de/study", cookies)
+			require.Equal(t, http.StatusSeeOther, done.Code, "no review is due, so Today has nothing left to serve")
+			assert.Equal(t, "/study", done.Header().Get("Location"))
+			details := getAs(t, h, "/de/study/details", cookies).Body.String()
+			assert.Contains(t, details, `aria-label="German Study status: `+status.Label()+`"`)
+			assert.NotContains(t, details, "Learn these words")
 
 			progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 			require.NoError(t, err)
 			assert.Empty(t, progress, "no word is introduced")
 			overview := getAs(t, h, "/study", cookies).Body.String()
 			row := studyOverviewLanguageRow(t, overview, "de")
-			assert.Contains(t, row, "New words left in today's plan")
-			assert.Contains(t, row, `study-overview__new-words">none`)
+			assert.NotContains(t, row, "New words left in today's plan")
+			assert.NotContains(t, row, `study-overview__new-words`)
+			assert.Contains(t, row, "Study status: "+status.Label())
+			assert.Contains(t, row, `href="/de/study/details"`)
 			assert.NotContains(t, row, "batches left")
 		})
 	}
@@ -221,7 +187,9 @@ func TestRetiredTakePostRedirectsAndRecordsNothing(t *testing.T) {
 			h, cookies, token, store := fixtureSessionWithStore(t, store, nil)
 			seedReadyBatch(t, store)
 			require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", string(status)).Code)
-			require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+			done := getAs(t, h, "/de/study", cookies)
+			require.Equal(t, http.StatusSeeOther, done.Code)
+			assert.Equal(t, "/study", done.Header().Get("Location"))
 			progressBefore, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 			require.NoError(t, err)
 			planBefore, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(time.Now()))

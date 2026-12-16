@@ -14,10 +14,9 @@ var studyStatusDay = time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
 func studyLanguageSettingScenarios() []Scenario {
 	return []Scenario{
 		{Name: "a language with no chosen Study status is absent, and choosing one replaces the last", Run: studyStatusChooseScenario},
-		{Name: "a placed position is read back, replaced and kept apart from the Study status", Run: studyPriorityScenario},
-		{Name: "a Study priority is the learner's own and never adds a study language", Run: studyPriorityOwnerScenario},
 		{Name: "a Study status is the learner's own and never adds a study language", Run: studyStatusOwnerScenario},
-		{Name: "New words a day defaults to 10, preserves an explicit 0, validates its value and keeps status and priority", Run: studyNewWordsPerDayScenario},
+		{Name: "the latest recognition or Production review is read per language and is the learner's own", Run: studyLanguageLastStudiedScenario},
+		{Name: "New words a day defaults to 10, preserves an explicit 0, validates its value and keeps status", Run: studyNewWordsPerDayScenario},
 	}
 }
 
@@ -41,19 +40,14 @@ func studyNewWordsPerDayScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyStatusPaused, statuses["de"], "setting the intake leaves the status alone")
 
-	require.NoError(t, store.SetStudyLanguagePriorities(owner, map[string]int{"de": 2}, studyStatusDay))
 	require.NoError(t, store.SetStudyNewWordsPerDay(owner, "it", 30, studyStatusDay))
 	statuses, err = store.StudyLanguageStatuses(owner)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyStatusAcquiring, statuses["it"], "a new setting row is Acquiring")
 	require.NoError(t, store.SetStudyLanguageStatus(owner, "it", domain.StudyStatusMaintaining, studyStatusDay))
-	require.NoError(t, store.SetStudyLanguagePriorities(owner, map[string]int{"it": 1}, studyStatusDay))
 	value, err = store.StudyNewWordsPerDay(owner, "it")
 	require.NoError(t, err)
-	assert.Equal(t, domain.StudyNewWordsPerDay(30), value, "status and priority upserts preserve the intake")
-	positions, err := store.StudyLanguagePriorities(owner)
-	require.NoError(t, err)
-	assert.Equal(t, map[string]int{"de": 2, "it": 1}, positions)
+	assert.Equal(t, domain.StudyNewWordsPerDay(30), value, "a status upsert preserves the intake")
 	require.NoError(t, store.SetStudyLanguageStatus(owner, "de", domain.StudyStatusAcquiring, studyStatusDay.Add(2*time.Minute)))
 	value, err = store.StudyNewWordsPerDay(owner, "de")
 	require.NoError(t, err)
@@ -107,58 +101,72 @@ func studyStatusOwnerScenario(t *testing.T, h Harness) {
 	})
 }
 
-func studyPriorityScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner, store := h.Seeds().Owner(), h.StudyLanguageSettings()
-	t.Run("nothing placed has no row", func(t *testing.T) {
-		positions, err := store.StudyLanguagePriorities(owner)
-		require.NoError(t, err)
-		assert.Empty(t, positions)
-	})
-	require.NoError(t, store.SetStudyLanguageStatus(owner, "de", domain.StudyStatusPaused, studyStatusDay))
-	require.NoError(t, store.SetStudyLanguagePriorities(owner, map[string]int{"de": 2, "it": 1}, studyStatusDay))
-	t.Run("a placed position is read back", func(t *testing.T) {
-		positions, err := store.StudyLanguagePriorities(owner)
-		require.NoError(t, err)
-		assert.Equal(t, map[string]int{"de": 2, "it": 1}, positions)
-	})
-	require.NoError(t, store.SetStudyLanguagePriorities(owner, map[string]int{"it": 5}, studyStatusDay.Add(time.Minute)))
-	t.Run("a language not named keeps its place", func(t *testing.T) {
-		positions, err := store.StudyLanguagePriorities(owner)
-		require.NoError(t, err)
-		assert.Equal(t, map[string]int{"de": 2, "it": 5}, positions)
-	})
-	t.Run("placing keeps an existing status and gives a new one Acquiring", func(t *testing.T) {
-		statuses, err := store.StudyLanguageStatuses(owner)
-		require.NoError(t, err)
-		assert.Equal(t, domain.StudyStatusPaused, domain.StudyStatusOf(statuses, "de"))
-		assert.Equal(t, domain.StudyStatusAcquiring, domain.StudyStatusOf(statuses, "it"))
-	})
-	require.NoError(t, store.SetStudyLanguageStatus(owner, "de", domain.StudyStatusAcquiring, studyStatusDay.Add(2*time.Minute)))
-	t.Run("choosing a status never rewrites a position", func(t *testing.T) {
-		positions, err := store.StudyLanguagePriorities(owner)
-		require.NoError(t, err)
-		assert.Equal(t, 2, positions["de"])
-	})
-	t.Run("a position is positive", func(t *testing.T) {
-		assert.Error(t, store.SetStudyLanguagePriorities(owner, map[string]int{"de": 0}, studyStatusDay))
-	})
-}
-
-func studyPriorityOwnerScenario(t *testing.T, h Harness) {
+func studyLanguageLastStudiedScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, other, store := h.Seeds().Owner(), h.Seeds().OtherOwner(), h.StudyLanguageSettings()
-	require.NoError(t, store.SetStudyLanguagePriorities(owner, map[string]int{"fr": 1}, studyStatusDay))
-	t.Run("another learner's positions are not visible", func(t *testing.T) {
-		positions, err := store.StudyLanguagePriorities(other)
-		require.NoError(t, err)
-		assert.Empty(t, positions)
-	})
-	t.Run("a position row never adds a study language", func(t *testing.T) {
-		languages, err := h.Classical().ListStudyLanguages(owner)
-		require.NoError(t, err)
-		for _, language := range languages {
-			assert.NotEqual(t, "fr", language.Language)
+
+	utc := func(times map[string]time.Time) map[string]time.Time {
+		out := make(map[string]time.Time, len(times))
+		for language, at := range times {
+			out[language] = at.UTC()
 		}
-	})
+		return out
+	}
+	last, err := store.StudyLanguageLastStudied(owner)
+	require.NoError(t, err)
+	assert.Empty(t, last, "a language with no review is absent")
+
+	base := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	recognition := domain.StudyMemory{
+		State: domain.StudyStateReview, Due: base.Add(24 * time.Hour),
+		Stability: 3, Difficulty: 5, ScheduledDays: 1, Reps: 1, LastReview: base,
+	}
+	seedWord := func(identity domain.StudyItem) domain.StudyProgress {
+		material := readyStudyWord(t, h.Study(), owner, identity)
+		return seedIntroducedStudyWord(t, h, owner, identity, material, base)
+	}
+	haus := seedWord(studyNoun("haus"))
+	tisch := seedWord(studyNoun("tisch"))
+	casa := seedWord(studyWord("it", "casa", "NOUN"))
+
+	firstRecognition := base.Add(time.Hour)
+	require.NoError(t, h.StudyProgress().RecordStudyGrade(owner, domain.StudyGradeRecord{
+		ProgressID: haus.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: firstRecognition, StudyDay: "2026-11-25", After: recognition,
+	}))
+	last, err = store.StudyLanguageLastStudied(owner)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]time.Time{"de": firstRecognition}, utc(last), "a recognition review sets the language's last studied time")
+
+	secondRecognition := base.Add(90 * time.Minute)
+	secondAfter := recognition
+	secondAfter.LastReview = secondRecognition
+	require.NoError(t, h.StudyProgress().RecordStudyGrade(owner, domain.StudyGradeRecord{
+		ProgressID: tisch.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: secondRecognition, StudyDay: "2026-11-25", After: secondAfter,
+	}))
+	last, err = store.StudyLanguageLastStudied(owner)
+	require.NoError(t, err)
+	assert.Equal(t, secondRecognition, last["de"].UTC(), "the language's latest recognition review wins")
+
+	productionAt := base.Add(2 * time.Hour)
+	require.NoError(t, h.StudyProduction().RecordStudyProductionGrade(owner, domain.StudyProductionGradeRecord{
+		ProgressID: haus.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: productionAt, StudyDay: "2026-11-25", After: productionAfter(productionAt, 1),
+	}))
+	laterRecognition := base.Add(3 * time.Hour)
+	laterAfter := recognition
+	laterAfter.LastReview = laterRecognition
+	require.NoError(t, h.StudyProgress().RecordStudyGrade(owner, domain.StudyGradeRecord{
+		ProgressID: casa.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: laterRecognition, StudyDay: "2026-11-25", After: laterAfter,
+	}))
+	last, err = store.StudyLanguageLastStudied(owner)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]time.Time{"de": productionAt, "it": laterRecognition}, utc(last),
+		"a Production review counts and the later of a language's reviews wins")
+
+	otherLast, err := store.StudyLanguageLastStudied(other)
+	require.NoError(t, err)
+	assert.Empty(t, otherLast, "another learner's reviews are not visible")
 }

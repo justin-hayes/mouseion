@@ -368,7 +368,9 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 	}
 	err = store.RecordStudyProductionGrade(r.Context(), owner, record)
 	switch {
-	case err == nil, errors.Is(err, domain.ErrStudyStale):
+	case err == nil:
+		h.redirectAfterPlanAnswer(w, r, store, owner, language, domain.StudyDay(now), back, true)
+	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:
 		fail(w, err)

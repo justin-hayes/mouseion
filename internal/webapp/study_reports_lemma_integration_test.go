@@ -76,7 +76,12 @@ func TestStudyLemmaCorrectionOfTheReportedOccurrenceEndsTheReportAndReintroduces
 	s.decide(bookID, "haus", other, "keep", "")
 	assert.True(t, s.reportOf(id).Open())
 
-	s.remediate(id, "correct", "hof")
+	location := s.remediate(id, "correct", "hof")
+	assert.Equal(t, "/study?finished=reports&language=de", location,
+		"repairing the last open report lands on the overview with the completion message")
+	overview := completionOverview(t, s, location)
+	assert.Contains(t, overview, `id="study-completion-notice"`)
+	assert.Contains(t, overview, "German: no reported words left.")
 	s.requireReleased(id, word, domain.StudyReportEndCorrected)
 	assert.Equal(t, 1, s.today().Remaining, "only the other word is due today")
 
@@ -124,8 +129,9 @@ func TestStudyReportEndedFirstByPlanningReleasesTheWordForTheNextStudyDay(t *tes
 }
 
 // remediate previews and confirms a decision on the report's occurrence through
-// its remediation screen, as the learner does.
-func (s *studyHarness) remediate(reportID, decision, lemma string) {
+// its remediation screen, as the learner does, and returns the confirmation's
+// redirect location.
+func (s *studyHarness) remediate(reportID, decision, lemma string) string {
 	s.t.Helper()
 	path := "/study/reports/" + reportID + "/remediation"
 	csrf := s.cookies[0].Value
@@ -138,5 +144,41 @@ func (s *studyHarness) remediate(reportID, decision, lemma string) {
 		"fingerprint": {previewFingerprint(s.t, preview.Body.String())},
 	}, s.cookies)
 	require.Equal(s.t, http.StatusSeeOther, confirm.Code, confirm.Body.String())
-	assert.Equal(s.t, "/de/study/reports", confirm.Header().Get("Location"))
+	return confirm.Header().Get("Location")
+}
+
+// TestStudyReportRepairLeavesReportedWordsUntilTheLastIsRepaired holds that a
+// remediation confirmation returns to Reported words while another Wrong-word
+// report is still open, and reaches the overview with the completion message
+// only when no open report is left (ADR 0195 §1).
+func TestStudyReportRepairLeavesReportedWordsUntilTheLastIsRepaired(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	_, haus, _ := s.reportedHaus(3)
+	buch := s.word("buch")
+	require.Equal(t, http.StatusSeeOther, s.report(buch, "wrong_word", "").Code)
+	reports := s.openReports()
+	require.Len(t, reports, 2)
+	reportFor := func(item domain.StudyItem) domain.StudyReport {
+		t.Helper()
+		for _, report := range reports {
+			if report.StudyItem == item {
+				return report
+			}
+		}
+		require.FailNow(t, "no open report for "+item.CanonicalLemma)
+		return domain.StudyReport{}
+	}
+	hausReport, buchReport := reportFor(haus.StudyItem), reportFor(buch.StudyItem)
+
+	first := s.remediate(hausReport.ID, "exclude", "")
+	assert.Equal(t, "/de/study/reports", first, "another open report keeps Reported words")
+	assert.Len(t, s.openReports(), 1)
+
+	last := s.remediate(buchReport.ID, "exclude", "")
+	assert.Equal(t, "/study?finished=reports&language=de", last, "the last report repaired lands on the overview")
+	overview := completionOverview(t, s, last)
+	assert.Contains(t, overview, `id="study-completion-notice"`)
+	assert.Contains(t, overview, "German: no reported words left.")
+	assert.Empty(t, s.openReports())
 }

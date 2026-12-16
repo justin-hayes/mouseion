@@ -1014,12 +1014,11 @@ type StudyDiscard struct {
 }
 
 type StudyLanguageSetting struct {
-	OwnerID          string
-	Language         string
-	Status           string
-	UpdatedAt        time.Time
-	PriorityPosition pgtype.Int4
-	NewWordsPerDay   pgtype.Int4
+	OwnerID        string
+	Language       string
+	Status         string
+	UpdatedAt      time.Time
+	NewWordsPerDay pgtype.Int4
 }
 
 type StudyLemmaMismatch struct {

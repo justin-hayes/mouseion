@@ -73,14 +73,53 @@ func TestStudyReportingADueWordHoldsItWithoutGradingAndAdvances(t *testing.T) {
 	assert.Contains(t, page, "1 review left today.")
 	assert.Contains(t, page, "1 word is held because you reported it.")
 
-	// The other word is answered: Today finishes with the held word outstanding.
+	// The other word is answered: Today finishes with the held word
+	// outstanding, and the finished Study page redirects silently to the
+	// overview even though a word is held (ADR 0195 §1).
 	s.grade(s.currentCard(), "got-it")
 	assert.True(t, s.today().Finished)
-	assert.Contains(t, s.page(), "Today is finished.")
+	finished := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusSeeOther, finished.Code, "the held word does not keep a finished Today open")
+	assert.Equal(t, "/study", finished.Header().Get("Location"))
+	assert.NotContains(t, getAs(t, s.h, "/study", s.cookies).Body.String(), "1 word is held because you reported it.")
 
 	// Reporting the same card again, or after the word is held, yields one report.
 	require.Equal(t, http.StatusSeeOther, s.report(card, "wrong_word", "again").Code)
 	assert.Len(t, s.openReports(), 1)
+}
+
+// TestStudyReportNextAfterRolloverFallsBackToToday holds that Next after
+// 05:00, when the new Study day's plan has not been made yet, retires the
+// report and returns to Today instead of failing; the following GET makes and
+// serves the new day (ADR 0195 §1).
+func TestStudyReportNextAfterRolloverFallsBackToToday(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	card := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.report(card, "unsuitable_context", "not this sentence").Code)
+	reports := s.unsuitableReports()
+	require.Len(t, reports, 1)
+
+	// 05:01 on the next Study day: the new day's plan does not exist yet.
+	s.clock.Set(berlinTime(t, 27, 5).Add(time.Minute))
+	_, err := s.store.GetStudyDayPlan(s.ctx, s.owner.ID, "de", domain.StudyDay(s.clock.Now()))
+	require.ErrorIs(t, err, domain.ErrNotFound, "no plan exists for the new Study day yet")
+
+	next := s.post("/study/reports/"+reports[0].ID+"/next", url.Values{"language": {"de"}})
+	require.Equal(t, http.StatusSeeOther, next.Code)
+	assert.Equal(t, "/de/study", next.Header().Get("Location"), "a missing new-day plan falls back to Today rather than a server error")
+	ended, err := s.store.GetStudyReport(s.ctx, s.owner.ID, reports[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyReportEndRetired, ended.EndReason, "the report still retires")
+
+	opened := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusOK, opened.Code)
+	assert.Contains(t, opened.Body.String(), "Show answer", "the new day's plan is made and serves its card")
+	plan, err := s.store.GetStudyDayPlan(s.ctx, s.owner.ID, "de", domain.StudyDay(s.clock.Now()))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyDay(s.clock.Now()), plan.StudyDay)
 }
 
 func (s *studyHarness) dismiss(report domain.StudyReport) *httptest.ResponseRecorder {
@@ -104,7 +143,11 @@ func TestStudyDismissingAReportReleasesTheWordLaterByTheTimeItWasHeld(t *testing
 	s.clock.Set(report.CreatedAt.Add(held))
 	response := s.dismiss(report)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/reports", response.Header().Get("Location"))
+	assert.Equal(t, "/study?finished=reports&language=de", response.Header().Get("Location"),
+		"dismissing the last open report lands on the overview with the completion message")
+	overview := completionOverview(t, s, response.Header().Get("Location"))
+	assert.Contains(t, overview, `id="study-completion-notice"`)
+	assert.Contains(t, overview, "German: no reported words left.")
 
 	assert.Empty(t, s.openReports(), "the entry leaves Reported words")
 	ended, err := s.store.GetStudyReport(s.ctx, s.owner.ID, report.ID)
@@ -126,7 +169,40 @@ func TestStudyDismissingAReportReleasesTheWordLaterByTheTimeItWasHeld(t *testing
 	require.NoError(t, err)
 	assert.Equal(t, materialBefore, materialAfter)
 
-	// A second tap on the same entry changes nothing.
-	require.Equal(t, http.StatusSeeOther, s.dismiss(report).Code)
+	// A second tap on the same entry changes nothing and carries no
+	// completion message.
+	again := s.dismiss(report)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Equal(t, "/de/study/reports", again.Header().Get("Location"))
 	assert.True(t, card.Memory.Due.Add(held).Equal(s.progressByID(card.ID).Memory.Due))
+}
+
+// TestStudyDismissingAReportLeavesReportedWordsWhileAnotherRemains holds that
+// a dismissal returns to Reported words while another Wrong-word report is
+// still open, and reaches the overview only on the last one (ADR 0195 §1).
+func TestStudyDismissingAReportLeavesReportedWordsWhileAnotherRemains(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	firstCard := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.report(firstCard, "wrong_word", "").Code)
+	secondCard := s.currentCard()
+	require.NotEqual(t, firstCard.ID, secondCard.ID)
+	require.Equal(t, http.StatusSeeOther, s.report(secondCard, "wrong_word", "").Code)
+	reports := s.openReports()
+	require.Len(t, reports, 2)
+
+	first := s.dismiss(reports[0])
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	assert.Equal(t, "/de/study/reports", first.Header().Get("Location"), "another report remains open")
+	assert.Len(t, s.openReports(), 1)
+
+	second := s.dismiss(reports[1])
+	require.Equal(t, http.StatusSeeOther, second.Code)
+	assert.Equal(t, "/study?finished=reports&language=de", second.Header().Get("Location"))
+	overview := completionOverview(t, s, second.Header().Get("Location"))
+	assert.Contains(t, overview, `id="study-completion-notice"`)
+	assert.Contains(t, overview, "German: no reported words left.")
+	assert.Empty(t, s.openReports())
 }

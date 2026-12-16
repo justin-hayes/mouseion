@@ -280,7 +280,7 @@ func (h *Handler) confirmStudyRemediation(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	redirect(w, r, studyLanguagePath(pageKindStudyReports, report.Language))
+	h.redirectAfterEndingStudyReport(w, r, owner, report.Language)
 }
 
 // checkReviewedMatches previews each Book's ticked matches again and rejects

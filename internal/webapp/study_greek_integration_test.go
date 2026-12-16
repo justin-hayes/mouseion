@@ -130,7 +130,8 @@ func (g *greekStudyHarness) greekProgress() []domain.StudyProgress {
 // prepareGreek opens the page and prepares every word's Study material.
 func (g *greekStudyHarness) prepareGreek() {
 	g.t.Helper()
-	require.Equal(g.t, http.StatusOK, getAs(g.t, g.h, "/grc/study", g.cookies).Code)
+	opened := getAs(g.t, g.h, "/grc/study", g.cookies)
+	require.Contains(g.t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	g.prepare("grc")
 }
 
