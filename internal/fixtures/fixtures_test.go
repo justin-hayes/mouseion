@@ -487,7 +487,7 @@ func TestVocabularyBrowseComingUpFilterOrdersCountsAndShowsCounts(t *testing.T) 
 	assert.Equal(t, int64(4), page.Total)
 	assert.Equal(t, int64(26), page.InventoryTotal)
 	require.Len(t, page.Rows, 4)
-	assert.Equal(t, []string{"paging02", "paging00", "paging01", "paging03"}, []string{
+	assert.Equal(t, []string{"paging02", "paging01", "paging00", "paging03"}, []string{
 		page.Rows[0].CanonicalLemma, page.Rows[1].CanonicalLemma, page.Rows[2].CanonicalLemma, page.Rows[3].CanonicalLemma,
 	}, "count descending, then earliest first occurrence")
 	assert.Equal(t, int64(3), page.Rows[0].UpcomingCount)

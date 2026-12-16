@@ -244,9 +244,9 @@ func fixtureUpcomingOf(row domain.VocabularyBrowseRow) (count, first int) {
 	case "paging02|NOUN":
 		return 3, 2
 	case "paging00|NOUN":
-		return 2, 0
-	case "paging01|NOUN":
 		return 2, 1
+	case "paging01|NOUN":
+		return 2, 0
 	case "paging03|NOUN":
 		return 1, 3
 	default:

@@ -60,6 +60,18 @@ test('Coming up works without JavaScript through the plain form', async ({ brows
   }
 });
 
+test('Coming up breaks a tie by earliest occurrence in the fixture paging rows', async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${detail}?q=paging&upcoming=1`);
+  const rows = page.locator('tr[data-book-word]');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText(/paging02/i);
+  await expect(rows.nth(1)).toContainText(/paging01/i);
+  await expect(rows.nth(2)).toContainText(/paging00/i);
+  await expect(rows.nth(3)).toContainText(/paging03/i);
+  await expect(rows.locator('[data-upcoming]')).toHaveText(['coming up 3×', 'coming up 2×', 'coming up 2×', 'coming up 1×']);
+});
+
 test('Coming up count stays visible on a compact one-line row without page overflow', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await signIn(page);
