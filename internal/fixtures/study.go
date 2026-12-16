@@ -144,11 +144,10 @@ func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.Stu
 	return domain.StudyReadingSignals{}, nil
 }
 
-// StudyPlacement places a word by the seeded Primer span, so a Primer card's
-// reason can name its Book and count. A word outside the seeded span is
-// placed by the empty signals StudyReadingSignals gives.
+// StudyPlacement places a word by the empty signals StudyReadingSignals gives:
+// the fixture store records no Reading signals, so every word is tier 3.
 func (s *Store) StudyPlacement(_ context.Context, owner string, item domain.StudyItem) (domain.StudyPlacement, error) {
-	return s.primerSignalPlacement(owner, item.Language, item), nil
+	return domain.StudyPlacementOf(item, domain.StudyReadingSignals{}), nil
 }
 
 // StudyReadText is the whole of every Book the fixture store can quote: every

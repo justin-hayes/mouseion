@@ -909,22 +909,6 @@ when one is ready.
   meanwhile the plan uses other ready words. Material for a word already in
   study is never replaced by this rule, and a Study material refresh keeps the
   same occurrence.
-- **Primer words** (ADR 0178; #3646). A Primer word's
-  Study material is prepared from its soonest upcoming occurrence that passes
-  the sentence-quality gate, the Idiom-avoiding search and the lemma-mismatch
-  move-on, so its sentence is unread when it is prepared. It is never *shown*
-  from outside Read text: the Primer card shows only its Gloss, and no surface
-  shows its sentence, translation or alignment, or introduces the word, until
-  that sentence is Read text. A learner reading in order meets the word first
-  at that sentence, so the material usually serves the introduction too; a word
-  met first elsewhere is prepared again before it is offered, as above. Primer
-  material has its own lane, every qualifying word within the default span
-  (6,000 word tokens) prepared ahead, queued by the same triggers in an
-  Acquiring or Maintaining language, and neither lane holds the other's window.
-  Opening a session with a longer span queues the rest of its words; the lane is
-  otherwise unchanged, so a session's unready words still wait for it. A word
-  with no passing upcoming sentence is not primed and is not marked unpreparable
-  for it; its waiting card leaves the card step.
 - Preparation is demand-led and stays about one Study day's maximum offer (30
   words) ahead of the learner, so providers are not paid for words the learner
   may never reach. It is triggered when Today is opened, when a new-word plan is prepared,
@@ -937,10 +921,9 @@ when one is ready.
   same, so a trigger costs at most about one day's maximum offer of provider
   calls, and nothing is sent without configuration and consent.
 - Preparation follows the language's Study status. Under Maintaining or Paused
-  no new-word material is prepared; re-introduction still is. Primer material
-  follows its own lane, which an Acquiring or Maintaining language keeps. Every
-  trigger still queues planning, and planning
-  decides. Choosing Acquiring queues planning at once, as opening Today does.
+  no new-word material is prepared; re-introduction still is. Every trigger
+  still queues planning, and planning decides. Choosing Acquiring queues
+  planning at once, as opening Today does.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
   reason and skipped. Any other provider omission is retried later.

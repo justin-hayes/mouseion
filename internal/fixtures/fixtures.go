@@ -149,11 +149,8 @@ type Store struct {
 	planSeq       int
 	planItemSeq   int
 	// studyPrimerCards are historical Primer card records (owner plus card
-	// record), kept for the pre-screen and preparation reads.
-	// studyPrimerSignals is the seeded Primer span per owner and language,
-	// empty without one.
-	studyPrimerCards   []fixturePrimerCardRecord
-	studyPrimerSignals map[string]domain.StudyPrimerSignals
+	// record), kept for the pre-screen fixture state until #4147 retires it.
+	studyPrimerCards []fixturePrimerCardRecord
 	// studyReports is every Study report, open and ended. studyActions lists
 	// Study actions and studyReportSeq records how many there were when each
 	// report was made, so Undo can tell whether another action followed.

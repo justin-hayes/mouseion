@@ -38,20 +38,14 @@ type planStore struct {
 	refreshes   []domain.StudyRefresh
 	retired     []domain.StudyOccurrenceRef
 
-	// primerBySpan is the Primer span each asked-for span names, and primerSpan
-	// the last span asked for. primerSignalsErr fails the read. primerCards are
-	// the card records selection reads. preScreened is the language's
-	// Pre-screened words, keptMaterial the words whose entry keeps their
-	// material, and entered what the entry stored.
-	primerBySpan     map[int]domain.StudyPrimerSignals
-	primerSignalsErr error
-	primerSpan       int
-	primerCards      []domain.StudyPrimerCardRecord
-	preScreened      []domain.StudyPreScreenedWord
-	preScreenedErr   error
-	keptMaterial     map[domain.StudyItem]bool
-	entered          []domain.StudyItem
-	enteredErr       error
+	// preScreened is the language's Pre-screened words, keptMaterial the words
+	// whose entry keeps their material, and entered what the entry stored.
+	// #4147 removes these and the entrance.
+	preScreened    []domain.StudyPreScreenedWord
+	preScreenedErr error
+	keptMaterial   map[domain.StudyItem]bool
+	entered        []domain.StudyItem
+	enteredErr     error
 
 	// The writes the planner made.
 	superseded        []string
@@ -119,15 +113,6 @@ func (s *planStore) StudyReadText(context.Context, string, string) ([]domain.Stu
 
 func (s *planStore) StudyCurrentAnalyses(context.Context, string, string) ([]domain.StudyAnalysisRef, error) {
 	return s.analyses, nil
-}
-
-func (s *planStore) StudyPrimerSignals(_ context.Context, _, _ string, span int) (domain.StudyPrimerSignals, error) {
-	s.primerSpan = span
-	return s.primerBySpan[span], s.primerSignalsErr
-}
-
-func (s *planStore) ListStudyPrimerCardRecords(context.Context, string, string) ([]domain.StudyPrimerCardRecord, error) {
-	return s.primerCards, nil
 }
 
 func (s *planStore) ListStudyPreScreenedWords(context.Context, string, string) ([]domain.StudyPreScreenedWord, error) {

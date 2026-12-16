@@ -127,9 +127,9 @@ type Service struct {
 	// a harness that does not exercise rotation turns it off so its jobs and
 	// provider calls stay out of the way.
 	reviewContexts bool
-	// primer enables Primer preparation. It is on by default; a harness that
-	// does not exercise priming turns it off so its own twenty-word window of
-	// extra jobs and provider calls stay out of the way.
+	// primer enables the temporary Pre-screened entry kept until #4147 retires
+	// it. It is on by default; a harness that does not exercise pre-screening
+	// turns it off so the entrance's work stays out of the way.
 	primer bool
 }
 
@@ -168,10 +168,8 @@ func (s *Service) WithReviewContexts(enabled bool) *Service {
 	return s
 }
 
-// WithPrimer turns Primer preparation on or off. It is on by default. It is the
-// harness's switch only: a test that does not exercise priming turns it off, so
-// the lane's twenty-word window does not change the material states the test
-// asserts on.
+// WithPrimer turns the temporary Pre-screened entry on or off. It is on by
+// default and is removed with the entrance in #4147.
 func (s *Service) WithPrimer(enabled bool) *Service {
 	s.primer = enabled
 	return s
@@ -437,20 +435,16 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	// preparation window, so the window reaches the next new words (issue
 	// #3315). Once the evidence changes it counts again. A word whose ready
 	// material lies outside Read text takes no place either: it cannot be
-	// offered until the learner reads it, and its material may be Primer
-	// material the other lane prepared (ADR 0178 §6).
+	// offered until the learner reads it.
 	places := domain.StudyPreparationPlaces{
 		Waiting:         domain.StudyWaitingOnReading(material, readingEvidence),
 		OutsideReadText: outsideReadText,
 	}
 	// A Pre-screened word the learner has met in Read text enters study before
-	// either lane reads progress, so neither prepares it as a new or Primer
-	// word, and its first material is prepared from Read text in this plan
-	// (ADR 0190 §5–§6). Primer preparation then runs in its own lane with its
-	// own target count, so neither lane holds the other's preparation window
-	// (ADR 0178 §6). It reserves its material first, so a word both lanes want
-	// is prepared with the Primer lane's lifted Read-text rule.
-	progress, err = s.planPrimerLane(ctx, owner, language, stream, progress, held, discarded, states, current)
+	// planning reads progress, so it is not prepared as a new word, and its
+	// first material is prepared from Read text in this plan (ADR 0190 §5–§6).
+	// #4147 owns retiring this entrance.
+	progress, err = s.enterPreScreenedWords(ctx, owner, language, progress, current, states)
 	if err != nil {
 		return err
 	}
@@ -546,8 +540,7 @@ func (s *Service) reconcileBeforePlanning(ctx context.Context, owner, language s
 
 // studyHolds names the items a New-word batch passes over without a Study
 // progress to say so: the words an open Wrong-word report holds and the items
-// the learner discarded. They are returned separately because Primer selection
-// keeps the two rules apart (ADR 0178 §3).
+// the learner discarded.
 func (s *Service) studyHolds(ctx context.Context, owner, language string) (held, discarded []domain.StudyItem, err error) {
 	reports, err := s.reports.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
 	if err != nil {

@@ -1346,6 +1346,8 @@ type Querier interface {
 	// Pre-screened word still reconciles it (ADR 0190 §5). A language is included
 	// whatever its Study status; the service filters it by the served languages.
 	ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error)
+	// Primer reads kept for the retired pre-screen compatibility (#4142). Priming
+	// creates no Study progress, review log, forecast or coverage change.
 	// The given words whose Primer card first answer is Already known: the raw
 	// answer that makes a word a Pre-screened-word candidate (ADR 0190 §5, §10).
 	// The caller applies the rest of the definition, no Study progress and no
@@ -1361,14 +1363,6 @@ type Querier interface {
 	// cards belong to taken batches, since a card is written only when its batch is
 	// taken.
 	ListStudyPrimerAlreadyKnownWords(ctx context.Context, arg ListStudyPrimerAlreadyKnownWordsParams) ([]ListStudyPrimerAlreadyKnownWordsRow, error)
-	// Primer reads kept for the preparation lane and the retired pre-screen
-	// compatibility (#4142). Priming creates no Study progress, review log,
-	// forecast or coverage change.
-	// Every Primer card of the language with its batch's Study day and first
-	// answer: the inputs Primer selection reads from the card rows across Study
-	// days (ADR 0178 §5). Cards belong to taken batches, so a declined batch
-	// contributes none.
-	ListStudyPrimerCardRecords(ctx context.Context, arg ListStudyPrimerCardRecordsParams) ([]ListStudyPrimerCardRecordsRow, error)
 	// The asked-for words' occurrences in the language's Read text: each effective
 	// identity with an occurrence whose sentence its Book's merged counting Read
 	// span pieces cover entirely, and the occurrence's Book, analysis run, corpus,
