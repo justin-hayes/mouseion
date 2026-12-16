@@ -51,9 +51,16 @@ func studyMoreMenu(csrf string, view studyPageView, menu studyMoreMenuView) temp
 					return templ_7745c5c3_Err
 				}
 				if action == domain.StudyCardActionDiscard {
-					templ_7745c5c3_Err = studyDiscardForm(csrf, view).Render(ctx, templ_7745c5c3_Buffer)
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
+					if menu.CardType == domain.StudyCardPrimer {
+						templ_7745c5c3_Err = studyChecklistComingUpDiscardForm(csrf, view, "study-primer-discard").Render(ctx, templ_7745c5c3_Buffer)
+						if templ_7745c5c3_Err != nil {
+							return templ_7745c5c3_Err
+						}
+					} else {
+						templ_7745c5c3_Err = studyDiscardForm(csrf, view).Render(ctx, templ_7745c5c3_Buffer)
+						if templ_7745c5c3_Err != nil {
+							return templ_7745c5c3_Err
+						}
 					}
 				}
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, " ")
