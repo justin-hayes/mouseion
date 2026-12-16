@@ -643,7 +643,7 @@ dictionary-index:
 gen: go-tmp tools
 	mkdir -p gen/go gen/python $(GOTMPDIR)
 	test -x $(VENV_BIN)/python || $(MAKE) setup
-	@$(VENV_BIN)/python -c 'import importlib.metadata, pathlib, sys, tomllib; deps = tomllib.loads(pathlib.Path("nlp/pyproject.toml").read_text(encoding="utf-8"))["dependency-groups"]["dev"]; expected = next(d.split("==", 1)[1] for d in deps if d.startswith("grpcio-tools==")); installed = next((d.version for d in importlib.metadata.distributions() if (d.metadata["Name"] or "").lower() == "grpcio-tools"), "not installed"); sys.exit(f"grpcio-tools in $(VENV) is {installed}, but nlp/pyproject.toml pins {expected}; run '\''make setup'\''.") if installed != expected else None'
+	@$(VENV_BIN)/python -c 'import importlib.metadata, pathlib, re, sys, tomllib; deps = tomllib.loads(pathlib.Path("nlp/pyproject.toml").read_text(encoding="utf-8"))["dependency-groups"]["dev"]; pin = next(d.replace(" ", "") for d in deps if d.replace(" ", "").startswith("grpcio-tools==")); expected = pin.split("==", 1)[1]; installed = next((d.version for d in importlib.metadata.distributions() if re.sub(r"[-_.]+", "-", d.metadata["Name"] or "").lower() == "grpcio-tools"), "not installed"); sys.exit(f"grpcio-tools in $(VENV) is {installed}, but nlp/pyproject.toml pins {expected}; run '\''make setup'\''.") if installed != expected else None'
 	# --pyi_out emits typed stubs next to the generated Python messages so a
 	# static type checker understands the NLP request and response types.
 	$(MISE_PATH) protoc -I proto --plugin=protoc-gen-go=$(PROTOC_GEN_GO) --go_out=gen/go --go_opt=paths=source_relative --plugin=protoc-gen-go-grpc=$(PROTOC_GEN_GO_GRPC) --go-grpc_out=gen/go --go-grpc_opt=paths=source_relative --python_out=gen/python --pyi_out=gen/python $(PROTO_FILE)
