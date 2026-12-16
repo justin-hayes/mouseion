@@ -1529,8 +1529,9 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 	contextKind, contextID := domain.ReviewContextIntroducing, ""
 	if card.Context != nil {
 		reviewContext := card.Context
+		// The sentence, translation and marked target come from the Review
+		// context; the Gloss stays the word's Learned meaning (ADR 0157 §11).
 		face = newCardFace(language, card.Progress, reviewContext.Sentence, reviewContext.TargetWord, reviewContext.SentenceTranslation, reviewContext.SentenceTranslationTargets, showAnswer)
-		face.Gloss = reviewContext.Gloss
 		contextKind, contextID = domain.ReviewContextReview, reviewContext.ID
 	}
 	if card.Progress.IsIdiom() {
