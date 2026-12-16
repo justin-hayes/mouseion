@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"net/url"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -11,39 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// primingBook is the Book the pre-screen test reads: three German nouns, each
-// met twice in its upcoming text.
-func primingBook() []testutil.CorpusWord {
-	return []testutil.CorpusWord{
-		{Lemma: "baum", UPOS: "NOUN", Occurrences: 2},
-		{Lemma: "blume", UPOS: "NOUN", Occurrences: 2},
-		{Lemma: "stern", UPOS: "NOUN", Occurrences: 2},
-	}
-}
-
-// seedPrimingBook gives the harness a Started Book that is the Current reading
-// with its words still unread, and prepares their Primer material.
-func (s *studyHarness) seedPrimingBook(t *testing.T) domain.Book {
-	t.Helper()
-	book := s.seedUnreadyPrimingBook(t, "priming", primingBook()...)
-	s.prepare("de")
-	return book
-}
-
-// seedUnreadyPrimingBook gives the harness a Started Book that is the Current
-// reading with its words still unread and no Primer material prepared yet.
-func (s *studyHarness) seedUnreadyPrimingBook(t *testing.T, key string, words ...testutil.CorpusWord) domain.Book {
-	t.Helper()
-	book := s.seedBook(key, words...)
-	s.clearBookReadText(t, book)
-	s.markStarted(t, book)
-	s.seedCurrentReadingPosition(t, book, 0)
-	return book
-}
-
-// seedHistoricalPreScreen inserts a historical Primer batch and card first
-// answered Already known directly, without the retired session APIs.
-func (s *studyHarness) seedHistoricalPreScreen(t *testing.T, item domain.StudyItem) {
+// seedStoredPreScreenAnswer inserts historical Primer batch and card rows first
+// answered Already known directly through SQL, without the retired session
+// APIs. The Primer tables exist until #4150 drops them.
+func (s *studyHarness) seedStoredPreScreenAnswer(t *testing.T, item domain.StudyItem) {
 	t.Helper()
 	now := s.clock.Now().UTC()
 	var batchID string
@@ -59,40 +31,121 @@ VALUES ($1, $2, $3, $4, $5, $6, 0, 'already-known', $7, $7)`,
 	require.NoError(t, err)
 }
 
-// TestStudyPreScreenedWordEntersStudyOnReadText holds the retired Coming-up
-// Already-known answer's surviving behavior (ADR 0190 §5, ADR 0191 §4,
-// ADR 0196 §4): a historical Primer card first answered Already known claims no
-// Study progress or event until the learner meets the word in Read text, then
-// enters study Mature with source priming.
-func TestStudyPreScreenedWordEntersStudyOnReadText(t *testing.T) {
+// TestStudyStoredPreScreenAnswerLeavesAnOrdinaryNewWord holds ADR 0196 §4: a
+// word with a stored primer Already-known answer and no Study progress is an
+// ordinary new-word candidate, and its introduction card accepts Already known
+// as an ordinary introduction.
+func TestStudyStoredPreScreenAnswerLeavesAnOrdinaryNewWord(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
-	book := s.seedPrimingBook(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
+	s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
 	word := domain.WordItem("de", "baum", "NOUN", "")
-	s.seedHistoricalPreScreen(t, word)
+	s.seedStoredPreScreenAnswer(t, word)
 
-	assert.Empty(t, s.progress(), "the pre-screen claims no Study progress yet")
+	s.prepare("de")
+	assert.Empty(t, s.progress(), "the stored answer claims nothing on its own")
+
+	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
+	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	entries := newWordEntries(plan)
+	require.Len(t, entries, 1, "the word is planned as an ordinary new word")
+	assert.Equal(t, word, entries[0].Item)
+
+	card := s.currentCard()
+	require.Equal(t, word, card.StudyItem)
+	assert.Equal(t, "/study?finished=today&language=de", s.answer("/study/already-known", card, url.Values{}),
+		"the introduction card accepts Already known")
+
+	progress := s.progress()
+	require.Len(t, progress, 1)
+	assert.Equal(t, word, progress[0].StudyItem)
+	assert.True(t, domain.IsStudyMature(progress[0]))
+	assert.False(t, progress[0].Screened, "the ordinary introduction is not a screened answer")
 	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	assert.Empty(t, events)
+	require.Len(t, events, 1)
+	assert.Equal(t, domain.StudyAlreadyKnownIntroduction, events[0].Source)
+}
 
-	// Meeting the word in Read text enters it into study as Already known with
-	// source priming.
+// TestStudyMeetingAStoredPreScreenWordInReadTextDoesNotEnterIt holds ADR 0196
+// §4: first meeting a word with a stored primer Already-known answer in Read
+// text no longer brings it into study or records an Already-known event.
+func TestStudyMeetingAStoredPreScreenWordInReadTextDoesNotEnterIt(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
+	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
+	word := domain.WordItem("de", "baum", "NOUN", "")
+	s.seedStoredPreScreenAnswer(t, word)
+	s.clearBookReadText(t, book)
+	s.prepare("de")
+
 	s.readWholeBook(t, book)
 	s.prepare("de")
-	progress := s.progress()
-	var entered *domain.StudyProgress
-	for i := range progress {
-		if progress[i].StudyItem == word {
-			entered = &progress[i]
-		}
-	}
-	require.NotNil(t, entered, "the pre-screened word enters study once met in Read text")
-	assert.True(t, domain.IsStudyMature(*entered))
-	assert.Equal(t, word.CanonicalLemma, entered.LearnedMeaning)
-	events, err = s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+
+	assert.Empty(t, s.progress(), "meeting the word in Read text enters no Study progress")
+	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	require.Len(t, events, 1)
-	assert.Equal(t, word, events[0].StudyItem)
-	assert.Equal(t, domain.StudyAlreadyKnownPriming, events[0].Source)
+	assert.Empty(t, events, "meeting the word in Read text records no Already-known event")
+}
+
+// TestStudyAWordEnteredFromAPreScreenKeepsItsProgressEventAndReviews holds ADR
+// 0196 §4: a word already in study from a pre-screen keeps its progress, its
+// Already-known event with source priming and its reviews untouched.
+func TestStudyAWordEnteredFromAPreScreenKeepsItsProgressEventAndReviews(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
+	s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
+	word := domain.WordItem("de", "baum", "NOUN", "")
+	s.seedStoredPreScreenAnswer(t, word)
+
+	due := domain.NextStudyDayStart(s.clock.Now())
+	s.seedWord("de", "baum", due)
+	s.exec(`
+INSERT INTO study_already_known_event (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
+	progress_id, material_id, source, answered_at, study_day)
+SELECT p.owner_id, p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator,
+       p.id, p.material_id, 'priming', $2, $3
+  FROM study_progress p
+ WHERE p.owner_id = $1 AND p.language = 'de' AND p.canonical_lemma = 'baum'`,
+		s.owner.ID, s.clock.Now().UTC(), domain.StudyDay(s.clock.Now()))
+	s.exec(`
+INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after)
+SELECT p.owner_id, p.id, p.material_id, 'got-it', $2, $3, '{}'::jsonb, '{}'::jsonb
+  FROM study_progress p
+ WHERE p.owner_id = $1 AND p.language = 'de' AND p.canonical_lemma = 'baum'`,
+		s.owner.ID, s.clock.Now().UTC(), domain.StudyDay(s.clock.Now()))
+
+	before, err := s.store.ListStudyProgress(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, before, 1)
+	beforeEvents, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, beforeEvents, 1)
+	beforeLogs := s.reviewLog(before[0].ID)
+	require.Len(t, beforeLogs, 1)
+
+	s.prepare("de")
+
+	after, err := s.store.ListStudyProgress(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, after, 1)
+	assert.Equal(t, before[0].ID, after[0].ID)
+	assert.Equal(t, before[0].StudyItem, after[0].StudyItem)
+	assert.Equal(t, before[0].Memory, after[0].Memory)
+	assert.Equal(t, before[0].IntroducedAt, after[0].IntroducedAt)
+	assert.True(t, after[0].Screened, "an entered pre-screen keeps its screened marker")
+	afterEvents, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, afterEvents, 1)
+	assert.Equal(t, beforeEvents[0].ID, afterEvents[0].ID)
+	assert.Equal(t, domain.StudyAlreadyKnownPriming, afterEvents[0].Source)
+	afterLogs := s.reviewLog(after[0].ID)
+	require.Len(t, afterLogs, 1)
+	assert.Equal(t, beforeLogs[0].ID, afterLogs[0].ID)
+	assert.Equal(t, beforeLogs[0].Grade, afterLogs[0].Grade)
+	assert.Equal(t, beforeLogs[0].ReviewedAt, afterLogs[0].ReviewedAt)
+	assert.Equal(t, word, before[0].StudyItem)
 }

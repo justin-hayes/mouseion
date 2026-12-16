@@ -40,23 +40,22 @@ func TestDoneTodayRedirectsAndOffersNoPrimerBatch(t *testing.T) {
 	assert.NotContains(t, page, "Prime for upcoming reading")
 }
 
-// TestTodayLeavesAPreScreenedWordOutOfNewWords holds that a word with a
-// historical Primer card first answered Already known is not introduced as new
-// while its pre-screen stands: the plan drops it, and the new-word count leaves
-// it out (ADR 0190 §5, ADR 0191 §4).
-func TestTodayLeavesAPreScreenedWordOutOfNewWords(t *testing.T) {
+// TestTodayOffersAWordWithAStoredPrimerAlreadyKnownAnswer holds ADR 0196 §4: a
+// word with a historical Primer card first answered Already known and no Study
+// progress is an ordinary new-word candidate, in the plan and in the count.
+func TestTodayOffersAWordWithAStoredPrimerAlreadyKnownAnswer(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore()
 	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
-	preScreened := domain.WordItem("de", "tisch", "NOUN", "")
+	withAnswer := domain.WordItem("de", "tisch", "NOUN", "")
 	ordinary := domain.WordItem("de", "stuhl", "NOUN", "")
-	readyFixtureWord(t, store, preScreened)
+	readyFixtureWord(t, store, withAnswer)
 	readyFixtureWord(t, store, ordinary)
-	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: preScreened})
+	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: withAnswer})
 	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: ordinary})
 
 	now := time.Now()
-	store.SeedStudyPreScreen(fixtures.OwnerID, "de", preScreened, now)
+	store.SeedStudyPrimerCard(fixtures.OwnerID, "de", withAnswer, domain.StudyPrimerAnswerAlreadyKnown, now)
 
 	plan, err := store.EnsureStudyDayPlan(t.Context(), fixtures.OwnerID, "de", now)
 	require.NoError(t, err)
@@ -66,11 +65,11 @@ func TestTodayLeavesAPreScreenedWordOutOfNewWords(t *testing.T) {
 			newWords = append(newWords, item.Item)
 		}
 	}
-	require.Len(t, newWords, 1)
-	assert.Equal(t, ordinary, newWords[0], "the Pre-screened word is never introduced as new")
+	require.ElementsMatch(t, []domain.StudyItem{withAnswer, ordinary}, newWords,
+		"a stored Primer Already-known answer does not hold the word out of the plan")
 
 	counts, idioms, err := h.newWordMaterialCounts(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, fixtures.OwnerID, "de", nil)
 	require.NoError(t, err)
-	assert.Equal(t, domain.StudyMaterialCounts{Ready: 1}, counts, "the count leaves the Pre-screened word out")
+	assert.Equal(t, domain.StudyMaterialCounts{Ready: 2}, counts, "the count includes the word")
 	assert.Equal(t, domain.StudyMaterialCounts{}, idioms)
 }

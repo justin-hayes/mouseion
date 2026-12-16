@@ -36,9 +36,9 @@ func TestListStudyPrimerCardRecordsReadsHistoricalPreScreens(t *testing.T) {
 	at := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	haus := domain.WordItem("de", "haus", "NOUN", "")
 	store := NewStore()
-	store.SeedStudyPreScreen(OwnerID, "de", haus, at)
-	store.SeedStudyPreScreen("other", "de", haus, at)
-	store.SeedStudyPreScreen(OwnerID, "it", domain.WordItem("it", "casa", "NOUN", ""), at)
+	store.SeedStudyPrimerCard(OwnerID, "de", haus, domain.StudyPrimerAnswerAlreadyKnown, at)
+	store.SeedStudyPrimerCard("other", "de", haus, domain.StudyPrimerAnswerAlreadyKnown, at)
+	store.SeedStudyPrimerCard(OwnerID, "it", domain.WordItem("it", "casa", "NOUN", ""), domain.StudyPrimerAnswerAlreadyKnown, at)
 
 	records, err := store.ListStudyPrimerCardRecords(context.Background(), OwnerID, "de")
 	require.NoError(t, err)

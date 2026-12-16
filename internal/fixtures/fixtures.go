@@ -149,7 +149,7 @@ type Store struct {
 	planSeq       int
 	planItemSeq   int
 	// studyPrimerCards are historical Primer card records (owner plus card
-	// record), kept for the pre-screen and preparation reads.
+	// record), kept for the preparation reads.
 	// studyPrimerSignals is the seeded Primer span per owner and language,
 	// empty without one.
 	studyPrimerCards   []fixturePrimerCardRecord

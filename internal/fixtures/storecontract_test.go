@@ -385,12 +385,6 @@ func (h *contractHarness) StudyReviewForecast(owner, language string, now time.T
 	return h.store.StudyReviewForecast(context.Background(), owner, language, now)
 }
 
-// SeedStudyPreScreen restores a Primer card first answered Already known, as a
-// Pre-screened word computed on read.
-func (h *contractHarness) SeedStudyPreScreen(_ *testing.T, owner, language string, identity domain.StudyItem, at time.Time) {
-	h.store.SeedStudyPreScreen(owner, language, identity, at)
-}
-
 func (h *contractHarness) SeedIntroducedStudyWord(t *testing.T, owner string, _ domain.StudyItem, materialID string, now time.Time) domain.StudyProgress {
 	t.Helper()
 	h.store.mu.Lock()
@@ -477,14 +471,6 @@ func (h *contractHarness) RecordStudyScreeningPage(owner, language string, answe
 
 func (h *contractHarness) CountStudyScreenedWords(owner, language string) (int, error) {
 	return h.store.CountStudyScreenedWords(context.Background(), owner, language)
-}
-
-func (h *contractHarness) ListStudyPreScreenedWords(owner, language string) ([]domain.StudyPreScreenedWord, error) {
-	return h.store.ListStudyPreScreenedWords(context.Background(), owner, language)
-}
-
-func (h *contractHarness) RecordStudyPreScreenedEntrances(owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error) {
-	return h.store.RecordStudyPreScreenedEntrances(context.Background(), owner, language, identities, now)
 }
 
 func (h *contractHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {

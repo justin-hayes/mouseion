@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -14,16 +13,13 @@ import (
 )
 
 // plannerPrimerStore is the Primer-specific evidence planning reads: the
-// language's Primer span, the card records that name the words already retired
-// or taken today (ADR 0178 §4–5), and the Pre-screened words that enter study
-// once met in Read text (ADR 0190 §5, ADR 0194 §4). The stream, status and
-// frequency reads come from plannerStreamStore; the Encounter read comes from
+// language's Primer span and the card records that name the words already
+// retired or taken today (ADR 0178 §4–5). The stream, status and frequency
+// reads come from plannerStreamStore; the Encounter read comes from
 // plannerMaterialReadStore.
 type plannerPrimerStore interface {
 	StudyPrimerSignals(ctx context.Context, owner, language string, span int) (domain.StudyPrimerSignals, error)
 	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
-	ListStudyPreScreenedWords(ctx context.Context, owner, language string) ([]domain.StudyPreScreenedWord, error)
-	RecordStudyPreScreenedEntrances(ctx context.Context, owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error)
 }
 
 // primerLaneEligible reports whether a language gets Primer preparation: it
@@ -35,16 +31,10 @@ func primerLaneEligible(status domain.StudyStatus, language string) bool {
 	return domain.StudyPrimingOffered(status, cardpolicy.For(language).SourceEvidence)
 }
 
-// planPrimerLane enters the Pre-screened words the learner has now met, then
-// keeps every qualifying word within the default Primer span prepared ahead.
-// Entry returns the progress the Primer lane must consult, so a word that just
-// entered is not prepared as a Primer word.
+// planPrimerLane keeps every qualifying word within the default Primer span
+// prepared ahead.
 func (s *Service) planPrimerLane(ctx context.Context, owner, language string, stream domain.StudyStream, progress []domain.StudyProgress, held, discarded []domain.StudyItem, states map[domain.StudyItem]domain.StudyMaterialState, current map[domain.StudyItem]domain.StudyMaterial) ([]domain.StudyProgress, error) {
-	entered, err := s.enterPreScreenedWords(ctx, owner, language, progress, current, states)
-	if err != nil {
-		return progress, err
-	}
-	return entered, s.planPrimerWords(ctx, owner, language, stream, entered, held, discarded, states, current)
+	return progress, s.planPrimerWords(ctx, owner, language, stream, progress, held, discarded, states, current)
 }
 
 // planPrimerWords keeps every qualifying word within the default Primer span
@@ -73,53 +63,6 @@ func (s *Service) primerLaneOffered(ctx context.Context, owner, language string)
 		return false, err
 	}
 	return primerLaneEligible(domain.StudyStatusOf(statuses, language), language), nil
-}
-
-// enterPreScreenedWords enters study the Pre-screened words the learner has now
-// met in Read text (ADR 0190 §5). It reads the language's Pre-screened words
-// once, keeps those the domain says enter, and stores them in one transaction
-// that rechecks live state. The entry takes Screening's write path and shares
-// its first-review spread. The returned progress includes the entered words, so
-// neither lane prepares them as new or Primer words; a word whose material the
-// entry kept stays current, and one whose material was superseded leaves
-// current and states so the 48-hour first-material lane prepares it from Read
-// text in this plan.
-func (s *Service) enterPreScreenedWords(ctx context.Context, owner, language string, progress []domain.StudyProgress, current map[domain.StudyItem]domain.StudyMaterial, states map[domain.StudyItem]domain.StudyMaterialState) ([]domain.StudyProgress, error) {
-	if !s.primer {
-		return progress, nil
-	}
-	candidates, err := s.primerRead.ListStudyPreScreenedWords(ctx, owner, language)
-	if err != nil {
-		return progress, err
-	}
-	met := make([]domain.StudyItem, 0, len(candidates))
-	for _, candidate := range candidates {
-		if domain.StudyPreScreenedEnters(candidate) {
-			met = append(met, candidate.StudyItem)
-		}
-	}
-	if len(met) == 0 {
-		return progress, nil
-	}
-	entered, err := s.primerRead.RecordStudyPreScreenedEntrances(ctx, owner, language, met, s.now())
-	if err != nil || len(entered) == 0 {
-		return progress, err
-	}
-	// The entry's recheck may have skipped some words; read the stored progress
-	// rather than assume which entered, so both lanes and the first-material
-	// lane see exactly what study holds.
-	fresh, err := s.planning.ListStudyProgress(ctx, owner, language)
-	if err != nil {
-		return progress, err
-	}
-	for _, entrance := range entered {
-		if entrance.MaterialKept {
-			continue
-		}
-		delete(current, entrance.StudyItem)
-		delete(states, entrance.StudyItem)
-	}
-	return fresh, nil
 }
 
 // enqueuePrimerSpan enqueues a Primer preparation job for every ranked word in

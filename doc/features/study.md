@@ -262,8 +262,8 @@ completed count towards the setting and are never moved. Under Acquiring, the
 plan takes up to the setting's number of new-word entries in reading-driven
 stream order (ADR 0156) from candidates whose current ready Study material is
 usable and fully in Read text. Held, discarded, withdrawn, re-introducing,
-context-replaced and in-study words are left out, as are active Pre-screened
-words; the Study frequency floor applies to words before tiers (ADR 0160),
+context-replaced and in-study words are left out; the Study frequency floor
+applies to words before tiers (ADR 0160),
 while Idioms join tier 3 one slot each only when the idiom switch is on and
 current candidate evidence exists. A legacy taken-batch progress row with
 `state=new, reps=0` is not reinterpreted as Study membership and stays eligible
@@ -643,11 +643,11 @@ completion.
   A page left open from before the cutover cannot take or decline a batch, and
   an old batch-introduction form is refused on the shared answer routes.
 - **Checklist overlap.** While a new-word entry is active in today's plan, its
-  word identity is reserved against a competing Checklist or Pre-screen
-  entrance: Most common does not offer it, Checklist confirmation leaves it
-  untouched, and a Pre-screened entrance writes nothing for it. The reservation
-  is checked again at write time, is not Study progress and does not use a
-  Checklist page cap. Checklist Discard keeps its existing Discard/restore path.
+  word identity is reserved against a competing Most common page: Most common
+  does not offer it and Checklist confirmation leaves it untouched. The
+  reservation is checked again at write time, is not Study progress and does not
+  use a Checklist page cap. Checklist Discard keeps its existing Discard/restore
+  path.
 
 ### Checklist
 

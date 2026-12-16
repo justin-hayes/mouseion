@@ -149,8 +149,8 @@ SELECT * FROM study_day_plan
 
 -- name: ListActiveStudyDayPlanNewWords :many
 -- The word identities holding an active new-word entry in a language's plan for
--- one Study day, so a competing Checklist or Pre-screen entrance reserves them
--- while their entry is active (ADR 0193 §3, §10).
+-- one Study day, so a competing Checklist confirmation reserves them while their
+-- entry is active (ADR 0193 §3, §10).
 SELECT i.item_kind, i.canonical_lemma, i.upos, i.lexical_discriminator
   FROM study_day_plan p
   JOIN study_day_plan_item i ON i.owner_id = p.owner_id AND i.plan_id = p.id
