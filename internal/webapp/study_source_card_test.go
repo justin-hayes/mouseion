@@ -104,7 +104,7 @@ func TestSourceCardOutlineUsesTheReviewContextsCitedSenses(t *testing.T) {
 	attachSourceEvidence(t.Context(), lsjCardLexicon{pin: cardLSJPinOne}, "grc", card, view)
 	body := renderCard(t, "grc", view, view.Source.Notices())
 
-	assert.Equal(t, "an account", view.Gloss, "the card shows the context's Gloss, not the Learned meaning")
+	assert.Equal(t, "word", view.Gloss, "the card shows the Learned meaning, not the context's Gloss")
 	marked := strings.Index(body, `class="study-sense study-sense--cited"`)
 	require.NotEqual(t, -1, marked, "the context's cited sense is marked")
 	assert.Contains(t, body[marked:min(len(body), marked+400)], "account", "the outline marks the context's sense, not the Learned meaning's")

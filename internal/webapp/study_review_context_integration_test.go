@@ -136,7 +136,8 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 		marked = marked[:index] + `<mark class="study-card__target">` + second.TargetWord + `</mark>` + marked[index+len(second.TargetWord):]
 	}
 	assert.Contains(t, page, marked, "the card shows the context's sentence with its target marked")
-	assert.Contains(t, page, second.Gloss, "the card shows the context's own Gloss")
+	assert.Contains(t, page, word.LearnedMeaning, "the card shows the Learned meaning as its Gloss")
+	assert.NotContains(t, page, second.Gloss, "the context's stored Gloss is evidence, not shown")
 	assert.Contains(t, page, "From <em lang=\"de\">Study reading</em>", "the answer names the source Book")
 
 	// Again on a Mature review leaves the word relearning: its same-day repeat
@@ -186,6 +187,48 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	}
 	assert.Equal(t, []domain.ReviewContextKind{domain.ReviewContextReview, domain.ReviewContextIntroducing, domain.ReviewContextReview}, kinds)
 	assert.Equal(t, []string{second.ID, "", first.ID}, contextIDs)
+}
+
+func TestStudyMatureReviewShowsTheLearnedMeaningAsTheGlossOnEveryRevealPath(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	word := s.matureHaus()
+	context := s.seedReviewContext(word)
+	require.NotEqual(t, word.LearnedMeaning, context.Gloss, "the stored context Gloss differs from the Learned meaning")
+	s.makeReviewDue(word.ID)
+
+	card, err := s.store.NextStudyCard(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	require.NotNil(t, card.Context)
+	require.Equal(t, context.ID, card.Context.ID)
+	learned := card.Progress.LearnedMeaning
+
+	marked := context.Sentence
+	if index := strings.Index(marked, context.TargetWord); index >= 0 {
+		marked = marked[:index] + `<mark class="study-card__target">` + context.TargetWord + `</mark>` + marked[index+len(context.TargetWord):]
+	}
+	for _, tc := range []struct {
+		name, path string
+		revealed   bool
+	}{
+		{name: "without JavaScript the answer page", path: "/de/study?answer=1", revealed: true},
+		{name: "with JavaScript in-place reveal", path: "/de/study", revealed: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := getAs(t, s.h, tc.path, s.cookies).Body.String()
+			assert.Contains(t, page, `<dd id="study-gloss" class="study-card__gloss">`+learned+`</dd>`, "the Gloss is the Learned meaning")
+			assert.NotContains(t, page, `>`+context.Gloss+`<`, "the context's stored Gloss is agreement evidence, not shown")
+			assert.Contains(t, page, marked, "the sentence and highlighted target are the Review context's")
+			assert.Contains(t, page, "A <mark>translation</mark>.", "the translation and highlighted target are the Review context's")
+			assert.Regexp(t, `id="study-headword"[^>]*>Haus</dd>`, page, "the citation headword is shown as before")
+			assert.Contains(t, page, "From <em lang=\"de\">Study reading</em>", "the answer names the context's source Book")
+			if tc.revealed {
+				assert.NotContains(t, page, `<div class="study-card__back" data-study-answer hidden>`)
+			} else {
+				assert.Contains(t, page, `<div class="study-card__back" data-study-answer hidden>`)
+			}
+		})
+	}
 }
 
 func TestStudyMatureReviewGradingKeepsTheSchedule(t *testing.T) {
