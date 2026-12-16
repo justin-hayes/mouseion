@@ -35,9 +35,29 @@ type studyProductionCardView struct {
 	// PlanKind marks a Production card served from Today's daily plan, so its
 	// grade completes or counts that entry (ADR 0193 §5).
 	PlanKind string
+	// StudyReps is the word's Study progress rep count, which a Discard
+	// compares, distinct from Reps (the production rep count a grade names).
+	StudyReps int64
+	// DiscardLabel is the Discard control's label, "Discard <word> (<part of
+	// speech>) everywhere", and is empty where Discard is not offered: on the
+	// card of an item already held. DiscardName and DiscardPartOfSpeech name
+	// the item on the Never study control; both are empty where Discard is not
+	// offered.
+	DiscardLabel, DiscardName, DiscardPartOfSpeech string
 	// ProductionChoice is the answer side's Don't practise producing control
 	// (ADR 0192 §4).
 	ProductionChoice *productionChoiceActionView
+}
+
+// moreMenu builds a Production card's More menu view from the card's fields.
+// A Production card is always a word item; Report comes in #4129.
+func (c studyProductionCardView) moreMenu() studyMoreMenuView {
+	return studyMoreMenuView{
+		CardType:         domain.StudyCardProduction,
+		ItemKind:         domain.StudyItemWord,
+		ProductionChoice: c.ProductionChoice,
+		DiscardLabel:     c.DiscardLabel,
+	}
 }
 
 // newStudyProductionCardView builds the card from the word, the sentence the
@@ -46,10 +66,14 @@ type studyProductionCardView struct {
 func newStudyProductionCardView(language string, candidate domain.StudyProductionCandidate, sentence domain.StudyProductionSentence, showAnswer bool) *studyProductionCardView {
 	face := newCardFace(language, candidate.Progress, sentence.Sentence, sentence.TargetWord, sentence.SentenceTranslation, sentence.SentenceTranslationTargets, showAnswer)
 	face.Gloss = sentence.Gloss
+	discardName, discardPartOfSpeech := studyDiscardParts(language, candidate.Progress)
 	return &studyProductionCardView{
 		cardFace: face, ProgressID: candidate.Progress.ID, MaterialID: candidate.Progress.MaterialID,
 		Reps:        candidate.Production.Memory.Reps,
 		ContextKind: string(sentence.ContextKind), ContextID: sentence.ReviewContextID,
+		StudyReps:    candidate.Progress.Memory.Reps,
+		DiscardLabel: studyDiscardLabel(language, candidate.Progress),
+		DiscardName:  discardName, DiscardPartOfSpeech: discardPartOfSpeech,
 	}
 }
 

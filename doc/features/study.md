@@ -856,8 +856,9 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   with no back panel. Today's card sits in the focus layout and header, counts
   in "N left" and finishing, and an Again returns after five further answers
   or at once when no other card is left; without JavaScript, Show answer
-  reaches the same still-valid sentence. Already known, Discard and the Study
-  reports are not offered on a Production card.
+  reaches the same still-valid sentence. Already known and the Study reports
+  are not offered on a Production card; once its answer is shown its More menu
+  offers Don't practise producing then Discard (see below).
 - **Which sentence.** The one used least recently for production, a never-used
   sentence first of all; among equally recent sentences it avoids the sentence
   shown in the word's latest recognition review when another is equally recent.
@@ -886,7 +887,7 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   Greek included, once it meets the conditions above: a word added before it
   is Mature starts once it is Mature.
 - **Don't practise producing.** A word item's **Production card** answer side —
-  beneath its grades — and the recognition card's secondary actions of a word
+  in its More menu — and the recognition card's More menu of a word
   that practises production (through the band or an include) offer **Don't
   practise producing** *word* (part of speech); an Idiom is never offered it.
   Choosing it records *exclude* and works without JavaScript. The word stops
@@ -910,13 +911,19 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   afresh mid-day does not restore a tombstone; the next day's plan picks the
   word up. The recognition card of an excluded word offers Practise producing
   again.
+- **Discard.** Once the answer is shown, the Production card's More menu also
+  offers **Discard** *word* (part of speech) everywhere, after Don't practise
+  producing: the same Discard by vocabulary identity as a recognition card's
+  (ADR 0146), with its Undo on the next card. Discarding holds the word and
+  removes every active entry of its identity from today's daily plan with
+  reason `discarded`; it keeps Study progress and Production progress and log,
+  and a same-day Undo restores the plan entries in place.
 - **Unchanged by a choice.** Choosing to practise (or not) changes no Study
   progress, coverage or evidence page, and never removes Production progress
   or its log: a word that stops practising, including one whose recognition
   review lapses its maturity, resumes with its progress when included again.
-- **Not offered.** Already known, Discard and the Study reports; they belong to
-  the word's recognition card. The Production card's only secondary action is
-  Don't practise producing.
+- **Not offered.** Already known and the Study reports; they belong to the
+  word's recognition card.
 - **Production progress.** Each word's production has its own FSRS memory,
   created by its first attempt: the first graded Production card for an
   eligible word with no Production progress. Either grade creates that separate
@@ -1140,12 +1147,14 @@ review is not graded. The learner picks one of two kinds and may add a note.
 Decided in [ADR 0146](../adr/0146-learners-can-discard-study-items.md). Some
 words are real but not worth learning, such as German *31er* ("the number 31
 bus"). The learner can **Discard** a word or Idiom when Study introduces it or
-on one of its reviews in Today, and a word on its Primer card (ADR 0178).
+on one of its reviews in Today, on its Production card, and a word on its
+Primer card (ADR 0178).
 
 - **The action names what it discards**, for example "Discard *31er* (noun)
-  everywhere". On a recognition card it sits in the card's More menu before
+  everywhere". It sits in the card's More menu — on a recognition card before
   **Report**, not in its place: a wrong identity is a Wrong-word report, not a
-  discard. It takes effect at once, with an undo on the next card.
+  discard; on a Production card after Don't practise producing — or on a Primer
+  card. It takes effect at once, with an undo on the next card.
 - **It applies to the item everywhere** in the study language's Corpus,
   including Books added later. A word is keyed by its vocabulary identity, so
   another part of speech of the same lemma stays separate. An occurrence
@@ -1161,13 +1170,19 @@ on one of its reviews in Today, and a word on its Primer card (ADR 0178).
   the same Study day restores the plan entry in its place; an Undo on a later
   Study day leaves the old plan as it stands. Restoring it resumes where it
   was, its due date moved later by the time it was Discarded.
+- **Production progress is kept.** Discarding a word from its Production card
+  keeps its Study progress and its Production progress and log; every active
+  entry of the word's identity in today's daily plan — recognition and
+  Production — leaves with reason `discarded`, and a same-day Undo restores
+  them in place.
 - **Coverage.** Discarded words leave a Book's analyzable-token total, so they
   count neither for nor against its coverage. Occurrence exclusions still stay
   in the total.
 - **Restoring.** The Corpus page lists the language's Discarded items, each
   with **Restore**. A Book's detail page shows Discarded beside Mature, in
   study and not yet introduced, with **Restore**.
-- Discarding is in Today only.
+- Discarding is offered in Today's recognition and Production cards and on a
+  Primer card; it is not offered elsewhere.
 
 ## Fluency (retired)
 

@@ -18,7 +18,11 @@ templ studyMoreMenu(csrf string, view studyPageView, menu studyMoreMenuView) {
 						@studyProductionChoiceForm(csrf, view, *menu.ProductionChoice)
 					}
 					if action == domain.StudyCardActionDiscard {
-						@studyDiscardForm(csrf, view)
+						if menu.CardType == domain.StudyCardProduction {
+							@studyProductionDiscardForm(csrf, view)
+						} else {
+							@studyDiscardForm(csrf, view)
+						}
 					}
 					if action == domain.StudyCardActionReport {
 						@studyReportForm(csrf, view, menu.ReportLabel)

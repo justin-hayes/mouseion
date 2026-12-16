@@ -35,15 +35,20 @@ const (
 // action the card withholds, such as Report while the language's idiom switch
 // is off. Card types and pairs not mapped yet return no actions.
 func StudyCardActions(cardType StudyCardType, itemKind StudyItemKind) []StudyCardAction {
-	if cardType != StudyCardRecognition {
-		return nil
+	switch cardType {
+	case StudyCardRecognition:
+		switch itemKind {
+		case StudyItemWord:
+			return []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard, StudyCardActionReport}
+		case StudyItemIdiom:
+			return []StudyCardAction{StudyCardActionDiscard, StudyCardActionReport}
+		}
+	case StudyCardProduction:
+		if itemKind == StudyItemWord {
+			return []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard}
+		}
+	case StudyCardPrimer:
+		// A Primer card's actions are added by #4126.
 	}
-	switch itemKind {
-	case StudyItemWord:
-		return []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard, StudyCardActionReport}
-	case StudyItemIdiom:
-		return []StudyCardAction{StudyCardActionDiscard, StudyCardActionReport}
-	default:
-		return nil
-	}
+	return nil
 }
