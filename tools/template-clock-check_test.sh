@@ -57,6 +57,38 @@ expect 1 "a direct time.Now call fails and names the clock seam" \
   "read time through the owning service's injected clock: the web app's Services.Clock via h.now(), or the clock the service or worker carries"
 
 reset
+cat >"$work/repo/internal/webapp/notes.templ" <<'EOF'
+package webapp
+
+// time.Now reads the wall clock; templates must not.
+templ Notes() {
+	<p>Never call <code>time.Now</code> here.</p>
+	<!-- time.Now in an HTML comment -->
+}
+EOF
+expect 0 "comments and template text mentioning time.Now pass"
+
+reset
+printf 'package webapp\n\nimport wall "time"\n\ntempl Stamp() {\n\t{ wall.Now().Format(wall.RFC3339) }\n}\n' \
+  >"$work/repo/internal/webapp/aliased.templ"
+expect 1 "an import alias of time fails" \
+  "internal/webapp/aliased.templ:6:" \
+  "time.Now"
+
+reset
+printf 'package webapp\n\nimport . "time"\n\ntempl Stamp() {\n\t{ Now().Format(RFC3339) }\n}\n' \
+  >"$work/repo/internal/webapp/dot.templ"
+expect 1 "a dot import of time fails" \
+  "internal/webapp/dot.templ:6:" \
+  "time.Now"
+
+reset
+printf 'package webapp\n\nfunc probe() string {\n\treturn time.Now().String()\n}\n' \
+  >"$work/repo/internal/webapp/helper.templ"
+expect 1 "top-level Go code in a template is checked" \
+  "internal/webapp/helper.templ:4:"
+
+reset
 printf 'package webapp\n\ntempl Stamp(stamp string) {\n\t{ stamp }\n}\n' >"$work/repo/internal/webapp/alias.templ"
 printf '\n// aliased reference\n' >>"$work/repo/internal/webapp/alias.templ"
 printf 'templ Now() {\n\t{ myFunc(time.Now) }\n}\n' >>"$work/repo/internal/webapp/alias.templ"
