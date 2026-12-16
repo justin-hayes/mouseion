@@ -158,38 +158,53 @@ batch is declined its **Learn these words** stays under Today's finished line.
 - **Grades:** equal buttons in one row, `role="group"` named "How did it go?":
   the two grades **Again** (danger outline) and **Got it** (primary) and, on an
   introduction, the **Already known** answer (mature outline; an answer, never
-  a grade), each with a short hint. Every control is a
-  CSRF form that works without JavaScript.
-- **Production choice:** a word item's answer-side secondary actions under the
-  grades hold a quiet `.study-quiet` button beside **Discard** and **Report**:
-  **Practise producing** naming the word and its part of speech when the word
-  does not practise production, or **Don't practise producing** when it does;
-  an Idiom never gets it. The CSRF form works without JavaScript, records the
-  choice without grading and returns to the revealed card, changing no Study
-  progress, evidence or Production progress. After an exclude the next card
-  carries the "Stopped practising producing <word> (<part of speech>)." status
-  line above it in the established Discard pattern (`study-status`,
-  `role="status"`, with an outline **Undo** button); its hidden fields preserve
-  the card and revealed answer actually rendered beneath it, and Undo restores
-  the previous choice or deletes the row.
+  a grade), each with a short hint. The grade row holds only these answers.
+  Every control is a CSRF form that works without JavaScript.
+- **More menu:** a word card's secondary actions gather in one native
+  `<details class="study-more" id="study-more" data-study-more>` disclosure as
+  the second row beneath the grades, its `summary.study-more__summary` saying
+  "More" with a 44px target and the shared disclosure chevron. It is shown only
+  once the answer is shown (before that it stays inside the hidden answer
+  actions), works without JavaScript, and renders no menu when no action
+  remains. Its actions come from one rule over card type and item kind, in
+  fixed order: a word item's **Production choice**, then **Discard** *word*
+  (part of speech) everywhere, then **Report** *word* (part of speech); an
+  Idiom offers Discard then Report only. Each action is the existing form
+  unchanged, and an action the card withholds (such as Report while an Idiom's
+  idiom switch is off) is left out.
+- **Production choice:** a word item's quiet `.study-quiet` **Practise
+  producing** control naming the word and its part of speech appears first in
+  the More menu when the word does not practise production, or **Don't practise
+  producing** when it does; an Idiom never gets it. The CSRF form works without
+  JavaScript, records the choice without grading and returns to the revealed
+  card, changing no Study progress, evidence or Production progress. After an
+  exclude the next card carries the "Stopped practising producing <word> (part
+  of speech)." status line above it in the established Discard pattern
+  (`study-status`, `role="status"`, with an outline **Undo** button); its
+  hidden fields preserve the card and revealed answer actually rendered beneath
+  it, and Undo restores the previous choice or deletes the row.
 - **Keyboard shortcuts** are progressive enhancement (`static/study.js`): Space
   is Show answer, revealing the card in place without a request, 1 and 2 are
-  Again and Got it, and 3 is Already known,
-  from each button's `data-study-key`. Once the answer is shown Space does
-  nothing more. The script takes over the Show answer form's submit, so a
+  Again and Got it, 3 is Already known and `m` toggles the More disclosure,
+  from each control's `data-study-key` (the **More** summary takes `m`, focuses
+  the summary when opening so Tab enters the menu, and ignores the key while
+  the answer is hidden or an action is pending). Once the answer is shown Space
+  does nothing more. The script takes over the Show answer form's submit, so a
   click, Enter and Space all reveal in place, and it replaces the history entry
   with the answer page's address, so a reload shows the revealed card and Back
   adds no question/answer pair. Revealing in place moves focus to the revealed
   card back, which takes `tabindex="-1"`, so the answer is read and the grades
   follow it in tab order. The script sets `aria-keyshortcuts` and reveals
-  the `kbd` key hints, which then join the buttons' accessible names; without
+  the `kbd` key hints, which then join the controls' accessible names; without
   it neither shows and Show answer loads `?answer=1`. A shortcut never fires
   while focus is in a text field or with a modifier held, and Space leaves a
   focused link, button or summary to its native action.
 - **Compact widths:** the grades, or Show answer, are a bar fixed at the foot of
-  the screen within thumb reach (`StudySessionMobile`); the page keeps room
-  under its content for it, and while Report is open the grades step back into
-  the page so the bar never covers the form. Revealing in place swaps the Show
+  the screen within thumb reach (`StudySessionMobile`); the More menu sits
+  above that bar, and the page keeps room under its content for it. While the
+  More menu and its nested Report are both open the grades step back into the
+  page so the bar never covers the form; closing More with Report still open
+  returns the grades to their fixed bar. Revealing in place swaps the Show
   answer bar for the grades bar without moving it.
 - **Batch summary:** the answer that completes the current batch (a grade, an
   Already-known answer or a discard of its last unanswered word) returns to
@@ -339,16 +354,17 @@ submits as before.
 
 ## Study report controls
 
-The Report control is a quiet native `details` disclosure under the grades of a
-revealed Study card, its summary "Something wrong with this card?". It holds a
-radio fieldset "What's wrong?" with the two report kinds, each asked in the
-learner's words ("The highlighted word isn't *Haus*", "The sentence isn't good
-for learning this word") with what the report does beneath, an optional note,
-and **Send report**; **Cancel**, which closes the disclosure, is shown only once
-the shortcuts script runs, since the summary closes it without JavaScript. The
-form carries the CSRF token, language, card, reps, material and the context
-kind and Review context it showed like a grade does. The reported card is a
-card face with **Undo** (outline) and **Next**
+The Report control is the third action in a revealed Study card's More menu, a
+quiet nested native `details` disclosure whose summary names the word and its
+part of speech, "Report *word* (*part of speech*)" ("Report *headword*
+(idiom)" for an Idiom). It holds a radio fieldset "What's wrong?" with the two
+report kinds, each asked in the learner's words ("The highlighted word isn't
+*Haus*", "The sentence isn't good for learning this word") with what the report
+does beneath, an optional note, and **Send report**; **Cancel**, which closes
+the disclosure, is shown only once the shortcuts script runs, since the summary
+closes it without JavaScript. The form carries the CSRF token, language, card,
+reps, material and the context kind and Review context it showed like a grade
+does. The reported card is a card face with **Undo** (outline) and **Next**
 (primary), each its own CSRF form, so neither is a bare link. Reported words
 entries reuse the Study card's sentence with its marked target and one
 **Dismiss** form. See
@@ -365,8 +381,8 @@ replacement material could not be prepared.
 Discard, Undo and Restore are one workflow for removing an item the learner
 will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discarding)):
 
-- **Discard** is a quiet button beside Report under the grades of a word's or
-  Idiom's introduction and review card, in its own CSRF form. Its label names
+- **Discard** is a quiet button in the revealed Study card's More menu, after
+  the Production choice and before Report, in its own CSRF form. Its label names
   the item and its part of speech ("Never study **31er** (noun)"; an Idiom is
   "(idiom)"), and its accessible name ends with a visually hidden
   "everywhere", so it is not mistaken for a skip (ADR 0146). It is not offered

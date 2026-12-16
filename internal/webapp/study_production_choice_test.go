@@ -72,9 +72,11 @@ func TestStudyCardRendersTheProductionChoiceControl(t *testing.T) {
 			Source: studyProductionChoiceSourceRecognition, Headword: "Krieg", PartOfSpeech: "noun",
 		}
 		page := renderStudyPage(t, view)
-		require.Contains(t, page, `class="study-session__more"`)
+		require.Contains(t, page, `class="study-more"`)
 		require.Contains(t, page, `id="study-practise-producing"`)
-		assert.NotContains(t, page, `class="study-session__separator"`, "no separator stands without a second action")
+		assert.NotContains(t, page, `class="study-session__more"`)
+		assert.NotContains(t, page, `id="study-discard"`)
+		assert.NotContains(t, page, `id="study-report"`)
 	})
 }
 

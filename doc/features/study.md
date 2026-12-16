@@ -527,6 +527,17 @@ as it stands, with unfinished entries kept as history.
     verbs and adjectives, Modern Greek adjectives, and an Idiom show none.
   - The forms are Wiktionary content, so a card showing them also shows the
     Wiktionary notice under Sources.
+- **More menu.** Once the answer is shown, a word card's secondary actions
+  gather in one **More** disclosure beneath the grades, in this order:
+  **Practise producing** or **Don't practise producing** (word items only,
+  when offered), **Discard** *word* (part of speech) everywhere, then
+  **Report** *word* (part of speech), whose nested disclosure offers **Wrong
+  word** and **Unsuitable context**. Before the answer is shown the menu is
+  not offered. The grade row holds only **Again** and **Got it**, with
+  **Already known** on an introduction. An Idiom's menu offers Discard and
+  Report only. The menu is a native disclosure that works without JavaScript,
+  the shortcuts script opens and closes it with `m`, and every action's effect
+  and Undo offer are unchanged.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
   back after five further answers in the session, before the next entry in plan
   order, or at once when no other card is left. When Study introduces a word, a
@@ -1083,8 +1094,8 @@ checks that its introducing occurrence still resolves to the word's identity.
 
 Decided in [ADR 0135](../adr/0135-study-reports.md). When Study material is
 wrong, the learner reports it from Today. **Report** appears after **Show
-answer**, beside the grades. The reported review is not graded. The learner
-picks one of two kinds and may add a note.
+answer**, in the card's More menu (see [Reviews](#reviews)). The reported
+review is not graded. The learner picks one of two kinds and may add a note.
 
 - **Wrong word.** The occurrence belongs to another vocabulary identity, for
   example `kam … umhin` studied as `kommen` rather than `umhinkommen`.
@@ -1131,9 +1142,9 @@ bus"). The learner can **Discard** a word or Idiom when Study introduces it or
 on one of its reviews in Today, and a word on its Primer card (ADR 0178).
 
 - **The action names what it discards**, for example "Discard *31er* (noun)
-  everywhere", and sits beside **Report**, not in its place: a wrong identity
-  is a Wrong-word report, not a discard. It takes effect at once, with an undo
-  on the next card.
+  everywhere", and sits in the card's More menu before **Report**, not in its
+  place: a wrong identity is a Wrong-word report, not a discard. It takes
+  effect at once, with an undo on the next card.
 - **It applies to the item everywhere** in the study language's Corpus,
   including Books added later. A word is keyed by its vocabulary identity, so
   another part of speech of the same lemma stays separate. An occurrence

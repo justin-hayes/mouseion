@@ -515,14 +515,37 @@ button.study-grade--got-it:hover {
   gap: 0 var(--space-2);
 }
 
-.study-session__separator {
-  align-self: center;
-  color: var(--muted);
+/* The More disclosure gathers a card's secondary actions under the grades. */
+.study-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
-/* An open Report takes its own row, so the separator has nothing to join. */
-.study-session__more:has(.study-report[open]) .study-session__separator {
-  display: none;
+.study-more__summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-3);
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.study-more__summary:hover,
+.study-more[open] > .study-more__summary {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.study-more__actions {
+  display: flex;
+  align-self: stretch;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
 }
 
 button.study-quiet,
@@ -554,7 +577,8 @@ summary.study-quiet:hover {
 
 .study-report[open] {
   display: flex;
-  flex: 1 0 100%;
+  flex: none;
+  align-self: stretch;
   flex-direction: column;
   align-items: center;
 }
@@ -810,7 +834,7 @@ a.study-action--primary:hover {
 
 /* Compact (StudySessionMobile): the header keeps only the close icon, and the
  * grades, or Show answer, sit at the bottom of the screen within thumb reach,
- * with "Something wrong with this card?" above them. */
+ * with the More menu above them. */
 @media (max-width: 47.99rem) {
   .study-session-header__inner {
     min-height: 0;
@@ -922,9 +946,10 @@ a.study-action--primary:hover {
     background: var(--surface);
   }
 
-  /* While a report is being written the grades step back into the page, so
-   * the bar never covers the form. */
-  .study-session .study-session__actions:has(.study-report[open]) .study-grades {
+  /* While a report is being written inside an open More menu the grades step
+   * back into the page, so the bar never covers the form. Closing More with the
+   * nested Report still open returns the grades to their fixed bar. */
+  .study-session .study-session__actions:has(.study-more[open] .study-report[open]) .study-grades {
     position: static;
     border-top: 0;
     padding: 0;
@@ -973,8 +998,8 @@ a.study-action--primary:hover {
     align-items: center;
   }
 
-  .study-session__separator {
-    display: none;
+  .study-more__actions {
+    gap: 0;
   }
 
   .study-report[open] {
