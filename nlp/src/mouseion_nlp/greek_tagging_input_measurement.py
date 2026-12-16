@@ -26,7 +26,7 @@ from .greek_normalization import (
     is_all_caps_greek_word,
     normalize_tagging_input,
 )
-from .precision_evidence import assess_precision
+from .precision_evidence import assess_precision, precision_policy_lines
 from .producer import Producer, SourceDocument
 
 SOURCE_TITLE = "Βέρθερος: Μυθιστόρημα"
@@ -285,10 +285,11 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             ]
         )
     else:
+        sample = assess_precision(0, 0)
         lines.extend(
             [
                 "| Spot-check rows reviewed | 0 |",
-                "| Precision | not claimed (these are not the reviewed sources) |",
+                f"| Precision | {sample.unreviewed_cell('these are not the reviewed sources')} |",
             ]
         )
     lines.extend(
@@ -310,9 +311,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
     lines.extend(
         [
             "",
-            "A precision percentage is claimed only when at least 15 rewrites are",
-            "reviewed; otherwise the report states insufficient sample and the count",
-            "that fell short.",
+            *precision_policy_lines(),
             "",
             "A row is one token whose written form is all-caps or polytonic. The",
             "normalised column is the exact text the tagger read at the token's",

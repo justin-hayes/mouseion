@@ -31,6 +31,7 @@ from .greek_measurement import (
     spot_check_rows,
     write_report,
 )
+from .precision_evidence import precision_policy_lines
 from .producer import GREEK_PARTICIPLE_HEADWORDS, Producer, canonical_lemma
 
 GENERATOR_COMMAND = (
@@ -189,9 +190,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             ),
         ),
         "",
-        "A precision percentage is claimed only when at least 15 rewrites are",
-        "reviewed and every listed headword has a reviewed rewrite; otherwise the",
-        "report states insufficient sample and the count or lemmas that fell short.",
+        *precision_policy_lines(listed_lemmas=True),
         "",
         "A recovered token is one whose surface is the citation form of a listed",
         "participle headword or an inflected form the dictionary maps to it. The",

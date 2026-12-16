@@ -32,6 +32,7 @@ from .greek_measurement import (
     spot_check_rows,
     write_report,
 )
+from .precision_evidence import precision_policy_lines
 from .producer import Producer, canonical_lemma
 
 GENERATOR_COMMAND = (
@@ -189,9 +190,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         *precision_rows(measurement),
         *rule_rows(measurement, ("form-table", "surface-headword")),
         "",
-        "A precision percentage is claimed only when at least 15 rewrites are",
-        "reviewed; otherwise the report states insufficient sample and the count",
-        "that fell short.",
+        *precision_policy_lines(),
         "",
         "A repaired token is one the table mapped to a dictionary headword. A",
         "form-table rewrite maps a form-of/alt-of form to its unique same-POS",

@@ -36,6 +36,7 @@ from .greek_measurement import (
     spot_check_rows,
     write_report,
 )
+from .precision_evidence import precision_policy_lines
 from .producer import GREEK_MEDIOPASSIVE_HEADWORDS, Producer, SourceDocument
 
 GENERATOR_COMMAND = (
@@ -187,10 +188,18 @@ def render_report(
     the ending rule's precision is not claimed, as the book alone offered no
     active-tagged second-person form of a listed active.
     """
-    voice_rows = [row for row in measurement.spot_checks if row.rule == VOICE_PASSIVE]
-    ending_rows = [row for row in measurement.spot_checks if row.rule == MEDIOPASSIVE_ENDING]
-    if probes is not None:
-        ending_rows.extend(probes.spot_checks)
+    voice_rows = (
+        [row for row in measurement.spot_checks if row.rule == VOICE_PASSIVE]
+        if measurement.reviewed_corpus
+        else []
+    )
+    ending_rows = (
+        [row for row in measurement.spot_checks if row.rule == MEDIOPASSIVE_ENDING]
+        if measurement.reviewed_corpus
+        else []
+    )
+    if probes is not None and probes.reviewed_corpus:
+        ending_rows.extend(row for row in probes.spot_checks if row.rule == MEDIOPASSIVE_ENDING)
     ending_reviewed = measurement.reviewed_corpus or (probes is not None and probes.reviewed_corpus)
     listed_lemmas = tuple(sorted(set(GREEK_MEDIOPASSIVE_HEADWORDS.values())))
     reviewed_lemmas: list[str] = []
@@ -203,7 +212,7 @@ def render_report(
         listed_lemmas=listed_lemmas,
         reviewed_lemmas=reviewed_lemmas,
     )
-    report_sufficient = overall_sample.sufficient if measurement.reviewed_rows else True
+    report_sufficient = overall_sample.sufficient
     lines = [
         "# Greek Mediopassive Full-Lemma Recovery Precision Evidence",
         "",
@@ -243,9 +252,7 @@ def render_report(
             report_sufficient=report_sufficient,
         ),
         "",
-        "A precision percentage is claimed only when at least 15 rewrites are",
-        "reviewed and every listed lemma has a reviewed rewrite; otherwise the",
-        "report states insufficient sample and the count or lemmas that fell short.",
+        *precision_policy_lines(listed_lemmas=True),
         "",
         "A recovered token is one whose listed active lemma and mediopassive",
         "surface morphology met the closed list: `Voice=Pass` or a written",

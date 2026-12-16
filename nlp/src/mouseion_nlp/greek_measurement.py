@@ -205,9 +205,10 @@ def precision_rows(
             f"| False positives in the reviewed rows | {measurement.reviewed_false_positives} |",
             f"| Precision on the reviewed rows | {sample.cell()} |",
         ]
+    sample = assess_precision(0, 0, listed_lemmas=listed_lemmas)
     return [
         "| Spot-check rows reviewed | 0 |",
-        "| Precision | not claimed (this input is not the reviewed corpus) |",
+        f"| Precision | {sample.unreviewed_cell('this input is not the reviewed corpus')} |",
     ]
 
 

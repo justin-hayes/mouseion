@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from mouseion_nlp import Producer, SourceDocument
-from mouseion_nlp.precision_evidence import assess_precision
+from mouseion_nlp.precision_evidence import assess_precision, precision_policy_lines
 from mouseion_nlp.producer import (
     GERMAN_ADJECTIVAL_NOUN_COLLISIONS,
     recovered_adjectival_noun_lemma,
@@ -381,9 +381,7 @@ def _method_lines() -> list[str]:
         "attributive adjective with its noun elided) stays on its lemma.",
         "",
         "Every move below was read in its complete sentence and labelled by hand.",
-        "A precision percentage is claimed only when at least 15 moves are reviewed",
-        "and every listed noun has a reviewed move; otherwise the report states",
-        "insufficient sample and the count or lemmas that fell short.",
+        *precision_policy_lines(listed_lemmas=True),
         "",
     ]
 

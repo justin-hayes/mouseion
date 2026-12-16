@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .precision_evidence import assess_precision
+from .precision_evidence import assess_precision, precision_policy_lines
 from .producer import GREEK_ANO_TELEIA, Producer, SourceDocument
 
 SOURCE_TITLE = "Βέρθερος: Μυθιστόρημα"
@@ -307,9 +307,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         f"| False positives in the reviewed rows | {measurement.reviewed_false_positives} |",
         f"| Precision on the reviewed rows | {sample.cell()} |",
         "",
-        "A precision percentage is claimed only when at least 15 rewrites are",
-        "reviewed; otherwise the report states insufficient sample and the count",
-        "that fell short.",
+        *precision_policy_lines(),
         "",
         "A fused occurrence is an ano teleia with a letter immediately before it",
         "and no letter immediately after it: the Greek convention of attaching it",

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .precision_evidence import assess_precision
+from .precision_evidence import assess_precision, precision_policy_lines
 from .producer import (
     Producer,
     SourceDocument,
@@ -199,9 +199,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         f"| False merges in the reviewed rows | {measurement.reviewed_false_positives} |",
         f"| Precision on the reviewed rows | {sample.cell()} |",
         "",
-        "A precision percentage is claimed only when at least 15 rewrites are",
-        "reviewed; otherwise the report states insufficient sample and the count",
-        "that fell short.",
+        *precision_policy_lines(),
         "",
         "A re-merge event is a place where two or more analyzer tokens became one",
         "word because the dictionary holds the joined written form. The sample is",

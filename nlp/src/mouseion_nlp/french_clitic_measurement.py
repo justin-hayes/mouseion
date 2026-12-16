@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .precision_evidence import assess_precision
+from .precision_evidence import assess_precision, precision_policy_lines
 from .producer import Producer, SourceDocument
 
 SOURCE_TITLE = "Candide, ou l'optimisme"
@@ -215,9 +215,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         f"| Identity false positives in the reviewed rows | {measurement.reviewed_false_positives} |",
         f"| Precision on the reviewed rows | {sample.cell()} |",
         "",
-        "A precision percentage is claimed only when at least 15 rewrites are",
-        "reviewed; otherwise the report states insufficient sample and the count",
-        "that fell short.",
+        *precision_policy_lines(),
         "",
         "A split event is one written form the rule divided into its verb and",
         "clitic words. The same closed chain also ends interrogative inversions",

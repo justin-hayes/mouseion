@@ -28,17 +28,19 @@ frequency table; the raw lemma and the source text stay untouched.
 | Clitic-suffix recoveries | 53 |
 | Spot-check rows reviewed | 64 |
 | Identity false positives in the reviewed rows | 0 |
-| Precision on the reviewed rows | 100.0% |
+| Precision on the reviewed rows | insufficient sample (4 of 7 listed lemmas have no reviewed rewrite: `alzare`, `fare`, `mettere`, `stare`) |
 
 A recovery event is a token the rule rewrites; a lemma change is a
 recovery that moves the canonical lemma away from the analyzer's raw
 lemma. The latter is the class reviewed here, because a same-lemma
 recovery only corrects UPOS. The sample is deterministic: one occurrence
 of every recovered surface, then rows in document order up to the cap,
-so every changed row is reviewed when fewer than the cap change. A
-precision percentage is claimed only when at least 15 rewrites are
-reviewed; otherwise the report states insufficient sample and the count
-that fell short. Precision counts a wrong identity (a word that is not the token's host
+so every changed row is reviewed when fewer than the cap change.
+A precision percentage is claimed only when at least 15 rewrites are
+reviewed and every lemma on the rule's closed list has a reviewed
+rewrite; otherwise the report states insufficient sample and the count or
+lemmas that fell short.
+Precision counts a wrong identity (a word that is not the token's host
 verb), not a morphological misfire: an ending that is really an
 inflection but whose recovered infinitive is still the token's correct
 identity is not a false positive.

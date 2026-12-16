@@ -39,10 +39,12 @@ list's *-si* headwords; an actual rewrite moves the canonical lemma away
 from the analyzer's raw lemma, before any producer repair. Only actual
 rewrites are counted by rule and reviewed here. The sample is
 deterministic: one occurrence of every recovered surface, then rows in
-document order up to the cap. A precision percentage is claimed only
-when at least 15 rewrites are reviewed and every lemma on the closed
-list has a reviewed rewrite; otherwise the report states insufficient
-sample and the count or lemmas that fell short. Precision counts a wrong
+document order up to the cap.
+A precision percentage is claimed only when at least 15 rewrites are
+reviewed and every lemma on the rule's closed list has a reviewed
+rewrite; otherwise the report states insufficient sample and the count or
+lemmas that fell short.
+Precision counts a wrong
 identity (a word that is not the verb's dictionary headword), not a
 morphological misfire. Verdicts are bound to the sample SHA-256 and one
 occurrence, so a different input has no reviewed rows and this report

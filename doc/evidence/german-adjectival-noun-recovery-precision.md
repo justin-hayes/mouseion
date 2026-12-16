@@ -29,9 +29,10 @@ capitalized, so a lowercase word the analyzer tagged `NOUN` (an
 attributive adjective with its noun elided) stays on its lemma.
 
 Every move below was read in its complete sentence and labelled by hand.
-A precision percentage is claimed only when at least 15 moves are reviewed
-and every listed noun has a reviewed move; otherwise the report states
-insufficient sample and the count or lemmas that fell short.
+A precision percentage is claimed only when at least 15 rewrites are
+reviewed and every lemma on the rule's closed list has a reviewed
+rewrite; otherwise the report states insufficient sample and the count or
+lemmas that fell short.
 
 ## Counts
 

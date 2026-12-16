@@ -25,9 +25,8 @@ German separable-prefix set.
 | ADVMod particle recoveries | 0 |
 | Particle observations reviewed by the guard | 13 |
 | Spot-check rows flagged debatable | 1 |
-| Spot-check rows reviewed | 10 |
-| Identity false positives in the reviewed rows | 0 |
-| Precision on the reviewed rows | insufficient sample (10 of 15 reviewed rewrites) |
+| Spot-check rows reviewed | 0 |
+| Precision on the reviewed rows | insufficient sample (0 of 15 reviewed rewrites) |
 
 `Skipped particle observations` are `compound:prt` dependents whose
 surface was not in the curated prefix set. `ADVMod particle recoveries`

@@ -608,6 +608,8 @@ def test_render_report_makes_no_precision_claim_for_an_unreviewed_corpus(
 
     assert "no precision claim" in report
     assert "| Precision on the reviewed rows |" not in report
+    assert "| Precision | insufficient sample (0 of 15 reviewed rewrites" in report
+    assert "this input is not the reviewed corpus" in report
 
 
 @pytest.mark.parametrize("case_factory", CASES)

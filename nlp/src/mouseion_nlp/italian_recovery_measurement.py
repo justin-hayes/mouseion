@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .precision_evidence import assess_precision
+from .precision_evidence import assess_precision, precision_policy_lines
 from .producer import SourceDocument, canonical_lemma
 
 EXIT_OK = 0
@@ -339,10 +339,11 @@ def render_report(measurement: Measurement, provenance: ReportProvenance, spec: 
             if measurement.reviewed_corpus
             else "this input is not the reviewed corpus"
         )
+        sample = assess_precision(0, 0, listed_lemmas=measurement.listed_lemmas)
         lines.extend(
             [
                 "| Spot-check rows reviewed | 0 |",
-                f"| Precision | not claimed ({reason}) |",
+                f"| Precision | {sample.unreviewed_cell(reason)} |",
             ]
         )
     lines.extend(
@@ -351,10 +352,9 @@ def render_report(measurement: Measurement, provenance: ReportProvenance, spec: 
             *spec.recovery_description,
             "rewrites are counted by rule and reviewed here. The sample is",
             "deterministic: one occurrence of every recovered surface, then rows in",
-            "document order up to the cap. A precision percentage is claimed only",
-            "when at least 15 rewrites are reviewed and every lemma on the closed",
-            "list has a reviewed rewrite; otherwise the report states insufficient",
-            "sample and the count or lemmas that fell short. Precision counts a wrong",
+            "document order up to the cap.",
+            *precision_policy_lines(listed_lemmas=True),
+            "Precision counts a wrong",
             "identity (a word that is not the verb's dictionary headword), not a",
             "morphological misfire. Verdicts are bound to the sample SHA-256 and one",
             "occurrence, so a different input has no reviewed rows and this report",

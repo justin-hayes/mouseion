@@ -6,7 +6,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
-from .precision_evidence import assess_precision
+from .precision_evidence import assess_precision, precision_policy_lines
 from .producer import Producer, is_reattachable_particle, recovered_advmod_particles
 
 # These prefixes have common non-particle uses in ordinary prose. They are not
@@ -92,7 +92,6 @@ def measure(corpus: Any) -> Measurement:
             for (raw_lemma, full_lemma), count in sorted(tally.lemma_pairs.items())
         ),
         spot_checks=tuple(tally.spot_checks),
-        reviewed_rows=len(tally.spot_checks),
     )
 
 
@@ -210,6 +209,15 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         measurement.reviewed_rows,
         measurement.reviewed_false_positives,
     )
+    reviewed_lines = [
+        f"| Spot-check rows reviewed | {measurement.reviewed_rows} |",
+    ]
+    if measurement.reviewed_rows:
+        reviewed_lines.append(
+            "| Identity false positives in the reviewed rows "
+            f"| {measurement.reviewed_false_positives} |"
+        )
+    reviewed_lines.append(f"| Precision on the reviewed rows | {sample.cell()} |")
 
     lines = [
         "# German Separable-Verb Precision Evidence",
@@ -239,9 +247,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         f"| ADVMod particle recoveries | {measurement.advmod_recovery_count} |",
         f"| Particle observations reviewed by the guard | {observed} |",
         f"| Spot-check rows flagged debatable | {review_rows} |",
-        f"| Spot-check rows reviewed | {measurement.reviewed_rows} |",
-        f"| Identity false positives in the reviewed rows | {measurement.reviewed_false_positives} |",
-        f"| Precision on the reviewed rows | {sample.cell()} |",
+        *reviewed_lines,
         "",
         "`Skipped particle observations` are `compound:prt` dependents whose",
         "surface was not in the curated prefix set. `ADVMod particle recoveries`",
@@ -282,9 +288,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "assertion that the row is correct.",
             "Reviewers can determine the false-positive rate by judging these rows",
             "and counting any false positives against the reattachment-event count.",
-            "A precision percentage is claimed only when at least 15 rewrites are",
-            "reviewed; otherwise the report states insufficient sample and the count",
-            "that fell short.",
+            *precision_policy_lines(),
             "",
             "| Sentence | Particles | Base -> full lemma | Review flag | Full sentence context |",
             "| ---: | --- | --- | --- | --- |",
