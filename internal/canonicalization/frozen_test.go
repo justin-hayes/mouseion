@@ -145,16 +145,22 @@ func TestFrozenCanonicalFixtureCoversEveryClosedTableEntry(t *testing.T) {
 	}
 
 	// German version 6 adds the reviewed pre-1996 equivalences; version 5
-	// reproduces its recorded output without them. The shared equivalences
-	// table applies in every registered German version.
-	for raw, modern := range germanPost1996PolicyData.Equivalences {
-		for _, version := range []string{"2", "3", "4", "5", "6"} {
+	// reproduces its recorded output without them, and every later registered
+	// version inherits the version 6 rules. The shared equivalences table
+	// applies in every registered German version.
+	germanVersions := append([]string{}, germanHistoricalVersions...)
+	germanVersions = append(germanVersions, GermanProfileVersion)
+	for _, version := range germanVersions {
+		for raw, modern := range germanPost1996PolicyData.Equivalences {
 			check("de", version, raw, modern)
 		}
-	}
-	for raw, modern := range germanPost1996PolicyData.V6Equivalences {
-		check("de", "5", raw, raw)
-		check("de", "6", raw, modern)
+		for raw, modern := range germanPost1996PolicyData.V6Equivalences {
+			want := raw
+			if germanVersionAtLeast(version, germanV6EquivalencesVersion) {
+				want = modern
+			}
+			check("de", version, raw, want)
+		}
 	}
 
 	// French version 11 introduces the spelling-variant table; version 10
