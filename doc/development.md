@@ -428,7 +428,7 @@ unless two tickets need the same one; the new-word reason tests
 `fakeStore` (`internal/study/worker_test.go`) is the model for the service
 seam. Where the fixture store already holds the state, drive the handler over
 it instead of writing a stub; `fixtureSessionWithStore` and
-`performReadingRequest` build the session, and `study_priority_handler_test.go`
+`performReadingRequest` build the session, and `study_status_handler_test.go`
 is the worked example.
 
 **Store interfaces.** A consumer declares the store methods it calls in an
@@ -448,13 +448,15 @@ takes, and a composite-backed fake is for wiring tests only.
 ticket adds its feature's paths here as it reviews them, so a later change
 cannot quietly delete the last end-to-end test of a feature.
 
-- **Priority and ordering** — the Study overview lists the learner's languages
-  in Study priority order, and a move saves the group's order: the overview
-  then shows the language in its new place with the move notice, and the move
-  changes no Study status or due count.
-- **Moving a Paused language** — a move inside the Paused group keeps both
-  groups' places and opens the Paused group on the moved row; un-pausing
-  returns a language to the place its position gives.
+- **Automatic overview order** — the Study overview lists non-Paused served
+  languages with cards left first, then the rest without, then the Paused group
+  ordered the same way (cards left, then most recent review, then name), then
+  languages Study does not serve by name; within the served groups the most
+  recently studied language comes first (the latest recognition or Production
+  review), then ties break by case-folded name. The focus card opens the first
+  language with cards left in that order, falling back to a Paused language
+  when no non-Paused one has cards left, and the old `/study/priority` form
+  records nothing.
 - **Lookups leading Today** — a word looked up repeatedly is prepared and
   offered before a more frequent word, its card says why before the answer
   shows, and the introduction card reads no Read text.

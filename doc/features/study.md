@@ -197,7 +197,6 @@ they keep name order.
 
 There are no Move up or Move down controls and no stored order. The old
 `/study/priority` form checks CSRF, records nothing and redirects to `/study`.
-The `priority_position` column is no longer read or written.
 
 ## Today
 
