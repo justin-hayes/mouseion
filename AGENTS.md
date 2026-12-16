@@ -21,6 +21,12 @@ or any target that needs a tool: it installs the tool from the lock. Run a
 tool directly with `bin/mise exec -- <tool>`. Java for EPUBCheck and Docker
 for integration tests.
 
+Python is held below 3.14 by a hold in `renovate.json5`: moving to it is its
+own change, lifted by confirming the `grpcio` pinned in `nlp/pyproject.toml`
+has wheels for it and raising `.python-version`, `requires-python`, and the
+bound together (`doc/development.md`, Holds). templ's minimum Go version must
+stay at or below the `go` directive in `go.mod`.
+
 ```sh
 make setup            # .venv from nlp/uv.lock (locked, binary-only, CPU torch; uv from mise)
 make tools            # install the standalone tools through bin/mise (ADR 0189)
