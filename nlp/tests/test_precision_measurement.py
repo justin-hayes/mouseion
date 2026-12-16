@@ -141,4 +141,8 @@ def test_render_report_explains_review_flags_and_denominator() -> None:
     assert "Skipped particle observations" in report
     assert "ADVMod particle recoveries" in report
     assert "debatable" in report
+    assert (
+        "| Precision on the reviewed rows | insufficient sample (0 of 15 reviewed rewrites) |"
+        in report
+    )
     assert "Er steht vor." in report

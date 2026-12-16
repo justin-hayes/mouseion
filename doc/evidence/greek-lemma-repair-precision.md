@@ -37,6 +37,10 @@ stay untouched.
 | form-table | 65 | 2 | 96.9% |
 | surface-headword | 15 | 2 | 86.7% |
 
+A precision percentage is claimed only when at least 15 rewrites are
+reviewed; otherwise the report states insufficient sample and the count
+that fell short.
+
 A repaired token is one the table mapped to a dictionary headword. A
 form-table rewrite maps a form-of/alt-of form to its unique same-POS
 headword (following a "passive of X" headword one more hop); a

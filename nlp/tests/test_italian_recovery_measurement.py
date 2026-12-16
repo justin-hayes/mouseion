@@ -608,10 +608,14 @@ def test_render_report_makes_no_precision_claim_for_an_unreviewed_corpus(
 
     assert "no precision claim" in report
     assert "| Precision on the reviewed rows |" not in report
+    assert "| Precision | insufficient sample (0 of 15 reviewed rewrites" in report
+    assert "this input is not the reviewed corpus" in report
 
 
 @pytest.mark.parametrize("case_factory", CASES)
-def test_render_report_states_precision_for_the_reviewed_corpus(case_factory, monkeypatch) -> None:
+def test_render_report_claims_no_precision_on_a_thin_reviewed_corpus(
+    case_factory, monkeypatch
+) -> None:
     case = case_factory()
     monkeypatch.setattr(case.module, "REVIEWED_CORPUS_SHA256", "hash")
     monkeypatch.setattr(case.module, "REVIEWED_OCCURRENCES", case.reviewed_occurrences)
@@ -622,7 +626,33 @@ def test_render_report_states_precision_for_the_reviewed_corpus(case_factory, mo
 
     assert "| Spot-check rows reviewed | 2 |" in report
     assert "| Identity false positives in the reviewed rows | 1 |" in report
-    assert "| Precision on the reviewed rows | 50.0% |" in report
+    assert "| Precision on the reviewed rows | insufficient sample (" in report
+    assert "2 of 15 reviewed rewrites" in report
+    assert "| Precision on the reviewed rows | 50.0% |" not in report
+
+
+@pytest.mark.parametrize("case_factory", CASES)
+def test_render_report_states_precision_for_a_covering_reviewed_sample(
+    case_factory, monkeypatch
+) -> None:
+    from dataclasses import replace
+
+    case = case_factory()
+    monkeypatch.setattr(case.module, "REVIEWED_CORPUS_SHA256", "hash")
+    monkeypatch.setattr(case.module, "REVIEWED_OCCURRENCES", case.reviewed_occurrences)
+    measurement = case.module.measure(case.corpus, source_sha256="hash")
+    headword = "farcela" if case.module is italian_procomplementare_measurement else "pentirsi"
+    covering = replace(
+        measurement,
+        reviewed_rows=15,
+        reviewed_false_positives=1,
+        listed_lemmas=(headword,),
+        reviewed_lemmas=(headword,),
+    )
+
+    report = case.module.render_report(covering, provenance())
+
+    assert "| Precision on the reviewed rows | 93.3% |" in report
 
 
 def test_procomplementare_measurement_reports_a_mixed_placement(

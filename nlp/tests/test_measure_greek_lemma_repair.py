@@ -229,7 +229,10 @@ def test_render_reports_precision_by_rule_and_a_per_row_verdict() -> None:
 
     report = render_report(measurement, provenance)
 
-    assert "| form-table | 1 | 1 | 0.0% |" in report
+    assert "| Precision on the reviewed rows | insufficient sample (" in report
+    assert "1 of 15 reviewed rewrites" in report
+    assert "| form-table | 1 | 1 | insufficient sample (1 of 15 reviewed rewrites) |" in report
+    assert "0.0%" not in report
     assert (
         "| 1 | `είδα` | VERB `έδω` | VERB `βλέπω` | form-table | false positive | είδα |" in report
     )

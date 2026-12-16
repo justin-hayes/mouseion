@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .precision_evidence import assess_precision, precision_policy_lines
 from .producer import (
     ITALIAN_IMPERATIVE_CLITICS,
     Producer,
@@ -65,6 +66,8 @@ class Measurement:
     spot_checks: tuple[Recovery, ...]
     reviewed_rows: int
     reviewed_false_positives: int
+    listed_lemmas: tuple[str, ...] = ()
+    reviewed_lemmas: tuple[str, ...] = ()
 
 
 @dataclass
@@ -133,6 +136,8 @@ def measure(corpus: Any) -> Measurement:
         spot_checks=spot_checks,
         reviewed_rows=len(spot_checks),
         reviewed_false_positives=reviewed,
+        listed_lemmas=tuple(sorted(set(ITALIAN_IMPERATIVE_CLITICS.values()))),
+        reviewed_lemmas=tuple(sorted({row.canonical_lemma for row in spot_checks})),
     )
 
 
@@ -177,12 +182,11 @@ class ReportProvenance:
 
 def render_report(measurement: Measurement, provenance: ReportProvenance) -> str:
     """Render the committed Markdown evidence report."""
-    precision = (
-        100
-        * (measurement.reviewed_rows - measurement.reviewed_false_positives)
-        / measurement.reviewed_rows
-        if measurement.reviewed_rows
-        else 0.0
+    sample = assess_precision(
+        measurement.reviewed_rows,
+        measurement.reviewed_false_positives,
+        listed_lemmas=measurement.listed_lemmas,
+        reviewed_lemmas=measurement.reviewed_lemmas,
     )
     lines = [
         "# Italian Clitic-Host Precision Evidence",
@@ -215,7 +219,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         f"| Clitic-suffix recoveries | {measurement.clitic_suffix_count} |",
         f"| Spot-check rows reviewed | {measurement.reviewed_rows} |",
         f"| Identity false positives in the reviewed rows | {measurement.reviewed_false_positives} |",
-        f"| Precision on the reviewed rows | {precision:.1f}% |",
+        f"| Precision on the reviewed rows | {sample.cell()} |",
         "",
         "A recovery event is a token the rule rewrites; a lemma change is a",
         "recovery that moves the canonical lemma away from the analyzer's raw",
@@ -223,6 +227,7 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         "recovery only corrects UPOS. The sample is deterministic: one occurrence",
         "of every recovered surface, then rows in document order up to the cap,",
         "so every changed row is reviewed when fewer than the cap change.",
+        *precision_policy_lines(listed_lemmas=True),
         "Precision counts a wrong identity (a word that is not the token's host",
         "verb), not a morphological misfire: an ending that is really an",
         "inflection but whose recovered infinitive is still the token's correct",
