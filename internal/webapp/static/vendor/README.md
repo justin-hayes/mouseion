@@ -44,11 +44,14 @@ the two font OFL texts are alongside the font assets in [`fonts/`](fonts/).
 
 ## Frontend build tools
 
-`tools/build-frontend-css.sh` downloads the daisyUI standalone plugin into
-ignored `.tmp/` storage and verifies it before use; the pinned version and
-SHA-256 are in that script (`daisyui_version`, `daisyui_sha256`). Tailwind
-itself comes from mise (`mise.toml` and `mise.lock`). None of these tools are
-served to browsers or needed at runtime.
+`tools/build-frontend-css.sh` downloads the daisyUI standalone plugin into the
+per-user tool cache (`MOUSEION_TOOL_CACHE`, default
+`${XDG_CACHE_HOME:-$HOME/.cache}/mouseion/tools`), stages it at the ignored
+`.tmp/frontend-css/daisyui.mjs` path the stylesheet references, and verifies
+its SHA-256 on every use; the pinned version and checksum are in that script
+(`daisyui_version`, `daisyui_sha256`). Tailwind itself comes from mise
+(`mise.toml` and `mise.lock`). None of these tools are served to browsers or
+needed at runtime.
 
 The plugin is MIT-licensed; its notice is under
 [`licenses/`](licenses/).

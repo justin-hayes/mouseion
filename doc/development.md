@@ -22,8 +22,18 @@ How to build, test, and change Mouseion. For running an installation, see the
   Any make target that needs a tool installs it from the lock on first use. Run
   a tool directly with `bin/mise exec -- <tool>`, or through its make target.
 - Java 8 or newer for `make check-classical-epub`, which downloads the pinned
-  EPUBCheck release into `.tmp/epubcheck/` (gitignored).
+  EPUBCheck release into the shared tool cache described below.
 - Docker, for the Testcontainers-based integration tests.
+
+The pinned tools the repository downloads itself rather than through mise
+(daisyUI for the frontend CSS build and EPUBCheck) are cached once per user in
+`${MOUSEION_TOOL_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/mouseion/tools}`, keyed
+by tool and version, so every worktree reuses the same files and a version bump
+downloads beside the old one. Set `MOUSEION_TOOL_CACHE` to override the
+location. The SHA-256 checksum pinned in the script is verified on every use,
+including cached files. Frontend CSS still stages the unversioned daisyUI
+plugin path under the per-worktree `.tmp/frontend-css/` directory because the
+stylesheet source references it.
 
 Go dependencies are pinned in `go.mod`/`go.sum`. Python dependencies are
 declared in `nlp/pyproject.toml` and locked, with hashes, in `nlp/uv.lock`
@@ -103,7 +113,7 @@ rather than suppressing it.
 | `make templ` | Regenerate `internal/webapp/*_templ.go` |
 | `make classical-manifest` | Regenerate `internal/classical/manifest.jsonl` from `overrides.jsonl`, `layers.json` and the pinned upstream files named by `CLASSICAL_MANIFEST_UPSTREAM` |
 | `make verify-classical-manifest` | Reproduce the committed Classical manifest byte-for-byte; CI runs this gate |
-| `make check-classical-epub` | Validate the generator's golden EPUB fixtures under `internal/classicalepub/` with the EPUBCheck release pinned in `tools/epubcheck.sh`, failing on any error or warning; needs Java and fetches the release into `.tmp/epubcheck/`. CI runs this gate on Go changes |
+| `make check-classical-epub` | Validate the generator's golden EPUB fixtures under `internal/classicalepub/` with the EPUBCheck release pinned in `tools/epubcheck.sh`, failing on any error or warning; needs Java and fetches the release into the shared per-user tool cache. CI runs this gate on Go changes |
 | `make study-frequency-tables` | Regenerate the Study frequency tables in `internal/domain/studyfrequency/` from the pinned wordfreq release |
 | `make verify-study-frequency-tables` | Reproduce the committed Study frequency tables byte-for-byte; CI runs this gate with the regeneration checks |
 | `make frontend-css` | Rebuild the committed stylesheet `internal/webapp/static/app.css` from `internal/webapp/styles/` |
