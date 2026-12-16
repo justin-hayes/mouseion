@@ -38,6 +38,12 @@ func TestFixturePrimerSignalsAndPlacement(t *testing.T) {
 		assert.Equal(t, len(primerScenarioWords)+1, placement.UpcomingCount)
 		assert.Equal(t, BookID, placement.BookID)
 	})
+
+	t.Run("a word outside the span is placed by the empty signals", func(t *testing.T) {
+		placement, err := store.StudyPlacement(ctx, OwnerID, domain.WordItem("de", "unbekannt", "NOUN", ""))
+		require.NoError(t, err)
+		assert.Equal(t, domain.StudyTierFrequency, placement.Tier)
+	})
 }
 
 // TestFixturePrimerSessionReordersARepeatedAgain holds the fixture store's

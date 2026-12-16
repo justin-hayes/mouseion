@@ -798,7 +798,7 @@ coverage.
   in its current analysis starts at its beginning, and a Reading fraction or
   page never starts it. On hold, Read and To Read Books have none, and neither
   has a Started Book without a current completed analysis or one in another
-  language. The horizon and both thresholds are named constants, not settings.
+  language. The horizon and threshold are named constants, not settings.
 - The Current reading orders only in its own study language. While it is in
   another language, tier 1 is empty there and that language's Started Books
   fall in tier 2.

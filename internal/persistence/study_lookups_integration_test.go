@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/reqtiming"
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -96,6 +99,64 @@ func resolveLookupAt(t *testing.T, ctx context.Context, store *PostgresStore, ow
 		require.NoError(t, err)
 	}
 	require.NoError(t, rows.Err())
+}
+
+// TestStudyConcordanceReadSkipsLookupCounts holds ADR 0194 §1 and §5: a Study
+// concordance read skips the resolved-Lookup count query, while the Concordance
+// display read keeps its reading-history Lookup count.
+func TestStudyConcordanceReadSkipsLookupCounts(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	databaseURL := integrationDatabase(t, ctx)
+	store, err := Open(ctx, databaseURL, WithRequestTiming())
+	require.NoError(t, err)
+	testutil.Cleanup(t, "persistence store", store.Close)
+
+	owner, err := store.CreateUser(ctx, "study-concordance-lookups")
+	require.NoError(t, err)
+	book := seedStudiedLookupBook(t, ctx, store, owner.ID, "Lookup", "studylookupcounts", "studylookupcountsdigest", "haus")
+	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "study-concordance-lookups-device", "keyhash")
+	require.NoError(t, err)
+	recordLookups(t, ctx, store, owner.ID, device.ID, "studylookupcountsdigest", domain.Lookup{Word: "Haus", LookedUpAt: time.Now().UTC()})
+	resolveLookup(t, ctx, store, owner.ID, "studylookupcountsdigest", "Haus", book)
+	testutil.SeedBookReadSpan(t, ctx, store.Pool(), owner.ID, device.ID, book.bookID, book.runID, book.corpusID, book.unitID, 0, 4, time.Now().UTC().Add(-time.Hour))
+
+	lookup := domain.ConcordanceLookup{
+		Language: "de", Term: "haus", Match: domain.ConcordanceMatchLemma,
+		Priority: domain.ConcordancePriorityNone, Page: 1,
+	}
+	read := func(t *testing.T, omit bool) (domain.ConcordanceResult, []reqtiming.Query) {
+		t.Helper()
+		lookup.OmitLookupCounts = omit
+		timedCtx, recorder := reqtiming.NewContext(ctx)
+		result, err := store.ListVocabularyConcordance(timedCtx, owner.ID, "de", lookup)
+		require.NoError(t, err)
+		return result, recorder.Queries()
+	}
+
+	studyResult, studyQueries := read(t, true)
+	require.Len(t, studyResult.EncounterSummaries, 1)
+	t.Run("a Study read runs no Lookup count query", func(t *testing.T) {
+		for _, query := range studyQueries {
+			assert.NotEqual(t, "ListResolvedLookupOccurrences", query.Name)
+		}
+	})
+	t.Run("a Study read reports no Lookup count", func(t *testing.T) {
+		assert.Zero(t, studyResult.EncounterSummaries[0].Lookups)
+	})
+
+	displayResult, displayQueries := read(t, false)
+	require.Len(t, displayResult.EncounterSummaries, 1)
+	t.Run("the Concordance display read runs the Lookup count query", func(t *testing.T) {
+		names := make([]string, 0, len(displayQueries))
+		for _, query := range displayQueries {
+			names = append(names, query.Name)
+		}
+		assert.Contains(t, names, "ListResolvedLookupOccurrences")
+	})
+	t.Run("the Concordance display read keeps its Lookup count", func(t *testing.T) {
+		assert.Equal(t, int64(1), displayResult.EncounterSummaries[0].Lookups)
+	})
 }
 
 // correctLookup records a lemma correction or an exclusion on one of a Book's

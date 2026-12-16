@@ -751,7 +751,7 @@ func (w *MaterialWorker) recordPrimerSource(ctx context.Context, owner string, m
 func (w *MaterialWorker) primerPageChoices(ctx context.Context, owner string, material domain.StudyMaterial, source domain.StudyPrimerSource, retired []domain.StudyOccurrenceRef, reader *idiomReader, read readText, page int) ([]sentenceChoice, bool, bool, error) {
 	result, err := w.Store.ListVocabularyConcordance(ctx, owner, material.Language, domain.ConcordanceLookup{
 		Language: material.Language, Term: material.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
-		UPOS: material.UPOS, Priority: source.BookID, Page: page,
+		UPOS: material.UPOS, Priority: source.BookID, Page: page, OmitLookupCounts: true,
 	})
 	if err != nil {
 		return nil, false, false, err
@@ -850,7 +850,7 @@ func (w *MaterialWorker) scanConcordance(ctx context.Context, owner string, iden
 	for page := 1; ; page++ {
 		result, err := w.Store.ListVocabularyConcordance(ctx, owner, identity.Language, domain.ConcordanceLookup{
 			Language: identity.Language, Term: identity.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
-			UPOS: identity.UPOS, Priority: lookupPriority, Page: page, Encounters: met.encounters,
+			UPOS: identity.UPOS, Priority: lookupPriority, Page: page, Encounters: met.encounters, OmitLookupCounts: true,
 		})
 		if err != nil {
 			return 0, err
@@ -1129,7 +1129,7 @@ func otherScoredOccurrences(ctx context.Context, store occurrenceScanStore, owne
 	for page := 1; page <= maxPages; page++ {
 		result, err := store.ListVocabularyConcordance(ctx, owner, word.Language, domain.ConcordanceLookup{
 			Language: word.Language, Term: word.CanonicalLemma, Match: domain.ConcordanceMatchLemma,
-			UPOS: word.UPOS, Priority: domain.ConcordancePriorityNone, Page: page,
+			UPOS: word.UPOS, Priority: domain.ConcordancePriorityNone, Page: page, OmitLookupCounts: true,
 		})
 		if err != nil {
 			return nil, false, 0, err

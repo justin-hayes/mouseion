@@ -210,7 +210,7 @@ func (s *Store) ListVocabularyConcordance(ctx context.Context, owner, language s
 		matches = s.readByYouMatches(ctx, owner, language, matches)
 	}
 	fixtureConcordancePage(&result, matches, query.Page)
-	s.attachConcordanceEncounters(ctx, owner, language, &result)
+	s.attachConcordanceEncounters(ctx, owner, language, &result, query.OmitLookupCounts)
 	return result, nil
 }
 
@@ -240,8 +240,9 @@ func (s *Store) readByYouMatches(ctx context.Context, owner, language string, oc
 
 // attachConcordanceEncounters sets the seeded last-met markers on every
 // occurrence, and the seeded summary on a lemma result, as the Postgres reader
-// does. A form or construction result shows no summary.
-func (s *Store) attachConcordanceEncounters(ctx context.Context, owner, language string, result *domain.ConcordanceResult) {
+// does. A form or construction result shows no summary. omitLookupCounts skips
+// the seeded Lookup total, as Study's reads do (ADR 0194 §1, §5).
+func (s *Store) attachConcordanceEncounters(ctx context.Context, owner, language string, result *domain.ConcordanceResult, omitLookupCounts bool) {
 	if len(result.Occurrences) == 0 {
 		return
 	}
@@ -265,9 +266,13 @@ func (s *Store) attachConcordanceEncounters(ctx context.Context, owner, language
 			continue
 		}
 		seen[identity] = struct{}{}
+		var lookups int64
+		if !omitLookupCounts {
+			lookups = s.concordanceLookupTotal(owner, identity)
+		}
 		result.EncounterSummaries = append(result.EncounterSummaries, domain.ConcordanceEncounterSummary{
 			Identity: identity, Count: stat.Count, BookCount: stat.BookCount,
-			First: stat.First, Last: stat.Last, Lookups: s.concordanceLookupTotal(owner, identity),
+			First: stat.First, Last: stat.Last, Lookups: lookups,
 		})
 	}
 }

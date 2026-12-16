@@ -1084,11 +1084,7 @@ func (h *Handler) studyWordReason(ctx context.Context, store studyReasonStore, o
 	if err != nil {
 		return studyCardReason{}, false, err
 	}
-	switch placement.Tier {
-	case domain.StudyTierUpcomingCurrent, domain.StudyTierUpcomingOther:
-	case domain.StudyTierFrequency:
-		return studyCardReason{}, false, nil
-	default:
+	if placement.Tier != domain.StudyTierUpcomingCurrent && placement.Tier != domain.StudyTierUpcomingOther {
 		return studyCardReason{}, false, nil
 	}
 	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, placement.BookID)

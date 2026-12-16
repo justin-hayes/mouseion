@@ -195,7 +195,7 @@ func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Querie
 	} else if err := loadPageEncounterHistory(ctx, tx, owner, language, &pageRows); err != nil {
 		return concordanceRowPage{}, nil, err
 	}
-	if hasReading && interpretation.match == domain.ConcordanceMatchLemma && len(reading.order) > 0 {
+	if !lookup.OmitLookupCounts && hasReading && interpretation.match == domain.ConcordanceMatchLemma && len(reading.order) > 0 {
 		lookups, err := identityLookupCounts(ctx, tx, owner, language, reading.order)
 		if err != nil {
 			return concordanceRowPage{}, nil, err
