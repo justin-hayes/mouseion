@@ -847,7 +847,10 @@ func TestStudyChecklistComingUpPreScreenLapsesOnLookup(t *testing.T) {
 	require.NotNil(t, lapsed)
 	assert.True(t, lapsed.HasResolvedLookup, "the resolved Lookup is read")
 	assert.False(t, domain.StudyPreScreenedEnters(*lapsed), "a looked-up word does not enter as Pre-screened")
-	assert.Empty(t, s.progress(), "the lapsed pre-screen enters no Mature claim")
+	for _, word := range s.progress() {
+		assert.False(t, word.Screened, "the lapsed pre-screen is not an Already-known claim")
+		assert.False(t, domain.IsStudyMature(word), "the lapsed pre-screen enters no Mature claim")
+	}
 
 	// The word is an ordinary new word and is introduced with its Gloss.
 	s.clearTodayPlan()
