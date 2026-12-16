@@ -52,6 +52,13 @@ classify() {
     doc/* | SECURITY.md | *.md | CITATION.cff | LICENSE | e2e/screenshot/*)
       echo "docs/screenshot: $path" >&2 ;;
 
+    # Mise installs the tools every check uses: golangci-lint, uv, protoc, sqlc,
+    # Node, Biome, ShellCheck, and Tailwind. A version bump can change any
+    # check's result, so both the tool table and its lock run every class.
+    mise.toml | mise.lock)
+      mark_all
+      echo "mise tool pins: $path" >&2 ;;
+
     # Build tooling, the workflow, and the Renovate config can change how every
     # check behaves. Only a tools/ change marks the tools class and only a
     # workflow change marks the workflows class, so unrelated changes do not run

@@ -136,6 +136,10 @@ expect "Python dependency lock runs generated and python checks" "build generate
   nlp/uv.lock
 expect "Python dependency declaration runs generated and python checks" "build generated python" \
   nlp/pyproject.toml
+expect "mise tool pins run every check" "$ALL" \
+  mise.toml
+expect "mise lockfile runs every check" "$ALL" \
+  mise.lock
 expect "build tooling runs every check, but neither gated job check" "$ALL" \
   Makefile
 expect "renovate config runs every check" "$ALL" \

@@ -905,12 +905,13 @@ fixed while the branch is built, before it is marked ready.
 `tools/ci-changes.sh` maps each changed path to the checks it affects; its
 `case` table is the only definition. The first matching rule wins, so order
 matters. A path no rule matches runs every check, and manual dispatch does too.
-Build tooling (`Makefile`, `tools/**`, `.github/workflows/**`) also runs every
-check. "Build and test" runs the Go steps for `go`, the Python steps for
-`python`, and the regeneration checks for `generated`; `frontend` adds the
-stylesheet check. The `changes` job classifies first, then runs its own checks
-on that result: every pull request runs the classifier's test
-(`tools/ci-changes_test.sh`), checks the ADR files themselves with
+Mise tool pins (`mise.toml`, `mise.lock`) and build tooling (`Makefile`,
+`tools/**`, `.github/workflows/**`) also run every check. "Build and test"
+runs the Go steps for `go`, the Python steps for `python`, and the regeneration
+checks for `generated`; `frontend` adds the stylesheet check. The `changes`
+job classifies first, then runs its own checks on that result: every pull
+request runs the classifier's test (`tools/ci-changes_test.sh`), checks the ADR
+files themselves with
 `make check-adr-only`, and checks CODEOWNERS coverage. A `tools/` change runs
 `make check-tools`, which runs every `tools/*_test.sh`, so a new tool test is
 picked up with no workflow edit; the classifier test then runs there instead of
@@ -949,6 +950,7 @@ commit, failing when a shipped migration was edited, deleted or renamed.
 | Go dependencies (`go.mod`, `go.sum`) | Go and regeneration | run | run |
 | Python dependencies (`nlp/pyproject.toml`, `nlp/uv.lock`) | Python and regeneration | skipped | skipped |
 | Renovate config (`renovate.json5`) | every check | run | run |
+| Mise tool pins (`mise.toml`, `mise.lock`) | every check | run | run |
 | Build tooling, workflow, unmatched paths, manual dispatch | every check | run | run |
 
 The `lua` class gates its own job, "KOReader plugin lint and test", which runs
