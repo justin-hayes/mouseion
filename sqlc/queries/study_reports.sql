@@ -29,6 +29,7 @@ SELECT p.owner_id, p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical
   FROM study_progress p
   JOIN study_material m ON m.owner_id = p.owner_id AND m.id = p.material_id
   LEFT JOIN study_review_context c ON c.owner_id = p.owner_id AND c.id = sqlc.narg('review_context')::uuid AND c.progress_id = p.id
+       AND c.agreement = 'agrees'
  WHERE p.owner_id = sqlc.arg('owner') AND p.id = sqlc.arg('progress')
    AND m.state = 'ready' AND m.superseded_at IS NULL
    AND (sqlc.narg('review_context')::uuid IS NULL OR c.id IS NOT NULL)
@@ -186,3 +187,53 @@ SELECT (m.superseded_at IS NOT NULL)::boolean AS superseded
   FROM study_progress p
   JOIN study_material m ON m.owner_id = p.owner_id AND m.id = p.material_id
  WHERE p.owner_id = sqlc.arg('owner') AND p.id = sqlc.arg('id');
+
+-- name: ListRetiredStudyReportsOfLanguage :many
+-- The Unsuitable-context reports that retire occurrences for the owner's words
+-- in one study language, matched by the word's vocabulary identity rather than
+-- its progress row (ADR 0135 §3; a Primer report has no progress row). Ending a
+-- report because the learner moved on keeps its sentence retired.
+SELECT * FROM study_report
+ WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language') AND kind = 'unsuitable_context'
+   AND end_reason IS DISTINCT FROM 'undone'
+ ORDER BY created_at, id;
+
+-- name: ListStudyProgressIdentities :many
+-- The vocabulary identities of the learner's Study progress rows named by ID.
+SELECT p.id::text AS progress_id, p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator
+  FROM study_progress p
+ WHERE p.owner_id = sqlc.arg('owner') AND p.id = ANY (sqlc.arg('progress')::uuid[]);
+
+-- name: GetStudyReportReviewContext :one
+-- One Review context of a word with the facts a Production report's cue needs:
+-- whether it agrees with the Learned meaning, whether a graded review has used
+-- it, whether an Unsuitable-context report retired its sentence, and its
+-- occurrence.
+SELECT (c.agreement = 'agrees')::boolean AS agrees,
+       EXISTS (SELECT 1 FROM study_review_log l
+                WHERE l.owner_id = c.owner_id AND l.progress_id = c.progress_id AND l.review_context_id = c.id)::boolean AS used,
+       EXISTS (SELECT 1 FROM study_report r
+                WHERE r.owner_id = c.owner_id AND r.item_kind = p.item_kind AND r.language = p.language
+                  AND r.canonical_lemma = p.canonical_lemma AND r.upos = p.upos AND r.lexical_discriminator = p.lexical_discriminator
+                  AND r.kind = 'unsuitable_context' AND r.end_reason IS DISTINCT FROM 'undone'
+                  AND r.book_id = c.book_id AND r.analysis_run_id = c.analysis_run_id
+                  AND r.corpus_id = c.corpus_id AND r.sentence_ordinal = c.sentence_ordinal)::boolean AS retired,
+       c.book_id::text AS book_id, c.analysis_run_id::text AS analysis_run_id, c.corpus_id::text AS corpus_id,
+       c.sentence_ordinal, c.token_ordinal
+  FROM study_review_context c
+  JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
+ WHERE c.owner_id = sqlc.arg('owner')::uuid AND c.id = sqlc.arg('context')::uuid AND c.progress_id = sqlc.arg('progress')::uuid;
+
+-- name: HasRetiringStudyReportForOccurrence :one
+-- Whether an Unsuitable-context report not ended as undone retires the sentence
+-- of this occurrence for the word's vocabulary identity.
+SELECT EXISTS (
+    SELECT 1 FROM study_report r
+     WHERE r.owner_id = sqlc.arg('owner')::uuid
+       AND r.item_kind = sqlc.arg('item_kind') AND r.language = sqlc.arg('language')
+       AND r.canonical_lemma = sqlc.arg('canonical_lemma') AND r.upos = sqlc.arg('upos')
+       AND r.lexical_discriminator = sqlc.arg('lexical_discriminator')
+       AND r.kind = 'unsuitable_context' AND r.end_reason IS DISTINCT FROM 'undone'
+       AND r.book_id = sqlc.arg('book')::uuid AND r.analysis_run_id = sqlc.arg('analysis_run')::uuid
+       AND r.corpus_id = sqlc.arg('corpus')::uuid AND r.sentence_ordinal = sqlc.arg('sentence_ordinal')
+)::boolean AS retired;

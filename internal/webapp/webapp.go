@@ -324,6 +324,11 @@ type Handler struct {
 	productionChoiceUndoOnce sync.Once
 	productionChoiceUndoKey  []byte
 	productionChoiceUndoErr  error
+	// productionReportCueOnce and productionReportCueKey hold the process-local
+	// key that signs a Production card's report cue tokens.
+	productionReportCueOnce sync.Once
+	productionReportCueKey  []byte
+	productionReportCueErr  error
 }
 
 // now returns the current time from the injected clock.

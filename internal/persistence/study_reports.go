@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 
@@ -38,6 +39,9 @@ func (s *PostgresStore) CreateStudyReport(ctx context.Context, owner string, rec
 	if record.ReviewContextID != "" && !validUUID(record.ReviewContextID) {
 		return domain.StudyReport{}, domain.ErrStudyStale
 	}
+	if !record.ValidProductionCue() {
+		return domain.StudyReport{}, domain.ErrStudyStale
+	}
 	var report domain.StudyReport
 	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		var err error
@@ -60,12 +64,18 @@ func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, re
 	if existing != nil {
 		return *existing, nil
 	}
+	if err := validateStudyReportProductionCue(ctx, q, owner, record, progress); err != nil {
+		return domain.StudyReport{}, err
+	}
 	created, err := q.CreateStudyReport(ctx, sqlcgen.CreateStudyReportParams{
 		Owner: owner, Progress: record.ProgressID, Kind: string(record.Kind), Note: note, CreatedAt: record.CreatedAt.UTC(),
 		ReviewContext: nullableUUIDArg(record.ReviewContextID),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.StudyReport{}, domain.ErrStudyStale
+	}
+	if err != nil && isUniqueViolation(err) {
+		return repeatedStudyReportOnConflict(ctx, q, owner, progress, record)
 	}
 	if err != nil {
 		return domain.StudyReport{}, fmt.Errorf("create study report: %w", err)
@@ -150,12 +160,234 @@ func lockReportedWord(ctx context.Context, q *sqlcgen.Queries, owner string, rec
 		return progress, nil, err
 	}
 	if found {
+		if err := verifyRepeatedProductionReport(ctx, q, owner, record, existing); err != nil {
+			return progress, nil, err
+		}
 		return progress, &existing, nil
 	}
 	if progress.Withdrawn || progress.Memory.Reps != record.ExpectedReps || (record.MaterialID != "" && progress.MaterialID != record.MaterialID) {
 		return progress, nil, domain.ErrStudyStale
 	}
 	return progress, nil, nil
+}
+
+// validateStudyReportProductionCue checks a Production card's cue when the
+// record carries one; a recognition report has no cue to check.
+func validateStudyReportProductionCue(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
+	if !record.HasProductionCue() {
+		return nil
+	}
+	return validateStudyReportProductionCueTx(ctx, q, owner, record, progress)
+}
+
+// validateStudyReportProductionCueTx checks a Production card's report cue
+// under the locked word: the Production rep count still matches (no grade
+// landed since), the named daily plan entry is still active in the report's
+// Study day, and the sentence the card showed is a usable one of the word.
+func validateStudyReportProductionCueTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
+	if err := requireProductionReportRepsTx(ctx, q, owner, record, progress); err != nil {
+		return err
+	}
+	if err := requireActiveProductionReportPlanTx(ctx, q, owner, record, progress); err != nil {
+		return err
+	}
+	return requireUsableProductionReportContextTx(ctx, q, owner, record, progress)
+}
+
+func requireProductionReportRepsTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
+	expected := *record.ExpectedProductionReps
+	row, err := q.LockStudyProductionByProgress(ctx, sqlcgen.LockStudyProductionByProgressParams{Owner: owner, Progress: progress.ID})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		if expected != 0 {
+			return domain.ErrStudyStale
+		}
+	case err != nil:
+		return fmt.Errorf("lock study production: %w", err)
+	default:
+		if productionProgressFromRow(row).Memory.Reps != expected {
+			return domain.ErrStudyStale
+		}
+	}
+	return nil
+}
+
+func requireUsableProductionReportContextTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
+	if record.ReviewContextID != "" {
+		return requireUsedProductionReportReviewContextTx(ctx, q, owner, record, progress)
+	}
+	return requireUnretiredProductionReportMaterialTx(ctx, q, owner, record, progress)
+}
+
+func requireUsedProductionReportReviewContextTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
+	contextRow, err := q.GetStudyReportReviewContext(ctx, sqlcgen.GetStudyReportReviewContextParams{
+		Owner: owner, Context: record.ReviewContextID, Progress: progress.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrStudyStale
+	}
+	if err != nil {
+		return fmt.Errorf("get study report review context: %w", err)
+	}
+	if !contextRow.Agrees || !contextRow.Used || contextRow.Retired {
+		return domain.ErrStudyStale
+	}
+	return nil
+}
+
+func requireUnretiredProductionReportMaterialTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
+	materialRow, err := q.GetStudyMaterial(ctx, sqlcgen.GetStudyMaterialParams{Owner: owner, ID: record.MaterialID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrStudyStale
+	}
+	if err != nil {
+		return fmt.Errorf("get study material: %w", err)
+	}
+	retired, err := q.HasRetiringStudyReportForOccurrence(ctx, sqlcgen.HasRetiringStudyReportForOccurrenceParams{
+		Owner: owner, ItemKind: progress.ItemKind.String(), Language: progress.Language,
+		CanonicalLemma: progress.CanonicalLemma, Upos: string(progress.UPOS), LexicalDiscriminator: progress.LexicalDiscriminator,
+		Book: materialRow.BookID, AnalysisRun: materialRow.AnalysisRunID, Corpus: materialRow.CorpusID, SentenceOrdinal: materialRow.SentenceOrdinal,
+	})
+	if err != nil {
+		return fmt.Errorf("check retired study occurrence: %w", err)
+	}
+	if retired {
+		return domain.ErrStudyStale
+	}
+	return nil
+}
+
+// repeatedStudyReportOnConflict resolves a unique violation on the report
+// insert: an exact repeat of the same cue returns that report, while a
+// conflicting open report leaves nothing written.
+func repeatedStudyReportOnConflict(ctx context.Context, q *sqlcgen.Queries, owner string, progress domain.StudyProgress, record domain.StudyReportRecord) (domain.StudyReport, error) {
+	repeated, found, err := openStudyReportOf(ctx, q, owner, progress, record)
+	if err != nil {
+		return domain.StudyReport{}, err
+	}
+	if !found {
+		return domain.StudyReport{}, domain.ErrStudyStale
+	}
+	if err := verifyRepeatedProductionReport(ctx, q, owner, record, repeated); err != nil {
+		return domain.StudyReport{}, err
+	}
+	return repeated, nil
+}
+
+// verifyRepeatedProductionReport refuses a Production report whose open report
+// is on the same material or word but another sentence cue.
+func verifyRepeatedProductionReport(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, existing domain.StudyReport) error {
+	if !record.HasProductionCue() {
+		return nil
+	}
+	matches, err := productionReportCueRepeats(ctx, q, owner, record, existing)
+	if err != nil {
+		return err
+	}
+	if !matches {
+		return domain.ErrStudyStale
+	}
+	return nil
+}
+
+// requireActiveProductionReportPlanTx locks the report's Study day's plan and
+// verifies its named entry is the active Production entry of that kind for the
+// word.
+func requireActiveProductionReportPlanTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
+	day, err := studyDayDate(domain.StudyDay(record.CreatedAt))
+	if err != nil {
+		return err
+	}
+	locked, err := q.LockStudyDayPlanOfDay(ctx, sqlcgen.LockStudyDayPlanOfDayParams{Owner: owner, Language: progress.Language, StudyDay: day})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrStudyStale
+	}
+	if err != nil {
+		return fmt.Errorf("lock study day plan of day: %w", err)
+	}
+	if locked.ID != record.PlanID {
+		return domain.ErrStudyStale
+	}
+	rows, err := q.ListStudyDayPlanItems(ctx, sqlcgen.ListStudyDayPlanItemsParams{Owner: owner, Plan: locked.ID})
+	if err != nil {
+		return fmt.Errorf("list study day plan items: %w", err)
+	}
+	for _, row := range rows {
+		item := studyDayPlanItemFromRow(row, locked.Language)
+		if item.ID != record.PlanItemID {
+			continue
+		}
+		if !item.Active() || item.Kind != record.PlanKind || !planItemHasIdentity(item, progress.StudyItem) {
+			return domain.ErrStudyStale
+		}
+		return nil
+	}
+	return domain.ErrStudyStale
+}
+
+// productionReportOccurrence is the occurrence a Production report record names.
+type productionReportOccurrence struct {
+	bookID, corpusID              string
+	sentenceOrdinal, tokenOrdinal int64
+}
+
+// productionReportCueRepeats reports whether an open report repeats the
+// Production card cue exactly: the same material and the same reported
+// sentence occurrence. An open report on the same material but another cue is
+// a conflict, not a repeat.
+func productionReportCueRepeats(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, report domain.StudyReport) (bool, error) {
+	if report.MaterialID != record.MaterialID {
+		return false, nil
+	}
+	occurrence, found, err := productionReportCueOccurrence(ctx, q, owner, record)
+	if err != nil || !found {
+		return false, err
+	}
+	return report.Source.BookID == occurrence.bookID && report.Source.CorpusID == occurrence.corpusID &&
+		report.Source.SentenceOrdinal == occurrence.sentenceOrdinal && report.Source.TokenOrdinal == occurrence.tokenOrdinal, nil
+}
+
+// productionReportCueOccurrence is the sentence occurrence a Production report
+// record names: its Review context's sentence, or its material's.
+func productionReportCueOccurrence(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord) (productionReportOccurrence, bool, error) {
+	if record.ReviewContextID != "" {
+		return productionReportReviewContextOccurrence(ctx, q, owner, record)
+	}
+	return productionReportMaterialOccurrence(ctx, q, owner, record)
+}
+
+func productionReportReviewContextOccurrence(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord) (productionReportOccurrence, bool, error) {
+	row, err := q.GetStudyReportReviewContext(ctx, sqlcgen.GetStudyReportReviewContextParams{
+		Owner: owner, Context: record.ReviewContextID, Progress: record.ProgressID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return productionReportOccurrence{}, false, nil
+	}
+	if err != nil {
+		return productionReportOccurrence{}, false, fmt.Errorf("get study report review context: %w", err)
+	}
+	return productionReportOccurrence{
+		bookID: row.BookID, corpusID: row.CorpusID, sentenceOrdinal: row.SentenceOrdinal, tokenOrdinal: row.TokenOrdinal,
+	}, true, nil
+}
+
+func productionReportMaterialOccurrence(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord) (productionReportOccurrence, bool, error) {
+	row, err := q.GetStudyMaterial(ctx, sqlcgen.GetStudyMaterialParams{Owner: owner, ID: record.MaterialID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return productionReportOccurrence{}, false, nil
+	}
+	if err != nil {
+		return productionReportOccurrence{}, false, fmt.Errorf("get study material: %w", err)
+	}
+	return productionReportOccurrence{
+		bookID: row.BookID, corpusID: row.CorpusID, sentenceOrdinal: row.SentenceOrdinal, tokenOrdinal: row.TokenOrdinal,
+	}, true, nil
+}
+
+// isUniqueViolation reports whether an error is PostgreSQL's unique violation.
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 // openStudyReportOf finds the open report that a new report would repeat: a

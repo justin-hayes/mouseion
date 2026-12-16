@@ -68,12 +68,12 @@ func TestStudyMoreMenuActionsKeepsRuleOrderAndDropsWithheldActions(t *testing.T)
 			want: []domain.StudyCardAction{domain.StudyCardActionDiscard},
 		},
 		{
-			name: "a Production word keeps production choice and Discard",
+			name: "a Production word keeps production choice, Discard and Report",
 			menu: studyMoreMenuView{
 				CardType: domain.StudyCardProduction, ItemKind: domain.StudyItemWord,
 				ProductionChoice: choice, DiscardLabel: "Discard Krieg (noun) everywhere",
 			},
-			want: []domain.StudyCardAction{domain.StudyCardActionProductionChoice, domain.StudyCardActionDiscard},
+			want: []domain.StudyCardAction{domain.StudyCardActionProductionChoice, domain.StudyCardActionDiscard, domain.StudyCardActionReport},
 		},
 		{
 			name: "a Primer idiom is impossible and keeps no actions",

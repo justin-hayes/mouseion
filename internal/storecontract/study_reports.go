@@ -354,6 +354,8 @@ func studyReportScenarios() []Scenario {
 		{Name: "a report of replaced material is stale, and a repeat of a report returns it", Run: repeatedReportScenario},
 		{Name: "a retired report keeps its sentence retired and can no longer be undone", Run: retiredReportScenario},
 		{Name: "a report on an Idiom retires its own sentence apart from a word spelled like it", Run: idiomReportScenario},
+		{Name: "a Production report validates its cue and changes the word", Run: productionReportCueScenario},
+		{Name: "a Production report on a used Review context retires the context and Undo restores it", Run: productionReviewContextReportScenario},
 	}
 }
 
@@ -741,4 +743,220 @@ func citedLearnedMeaningScenario(t *testing.T, h Harness) {
 	require.Len(t, restored, 1)
 	assert.Equal(t, "a building", restored[0].LearnedMeaning)
 	assert.Equal(t, word.LearnedCitations, restored[0].LearnedCitations, "Undo restores the citations exactly")
+}
+
+// productionReportPlanItem finds the plan's active Production entry for lemma.
+func productionReportPlanItem(t *testing.T, plan domain.StudyDayPlan, lemma string) domain.StudyDayPlanItem {
+	t.Helper()
+	for _, item := range plan.Items {
+		if (item.Kind == domain.StudyDayPlanProductionReview || item.Kind == domain.StudyDayPlanFirstProduction) && item.Item.CanonicalLemma == lemma {
+			return item
+		}
+	}
+	t.Fatalf("no Production plan entry for %q in plan %s items %+v", lemma, plan.ID, plan.Items)
+	return domain.StudyDayPlanItem{}
+}
+
+// productionReportRecord builds a Production card report record for the word,
+// its plan entry and Production rep count shown.
+func productionReportRecord(word domain.StudyProgress, plan domain.StudyDayPlan, item domain.StudyDayPlanItem, kind domain.StudyReportKind, productionReps int64) domain.StudyReportRecord {
+	record := reportRecord(word, kind, "")
+	record.ExpectedProductionReps = new(productionReps)
+	record.PlanID, record.PlanItemID, record.PlanKind = plan.ID, item.ID, item.Kind
+	return record
+}
+
+// productionReportCueScenario checks that a Production card's report validates
+// its Production rep count and daily plan entry under the word's lock, finds
+// the exact reported cue repeat, and changes the word as a recognition card's
+// report would without touching Production progress.
+func productionReportCueScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, reports, progress, productions := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress(), h.StudyProduction()
+	at := studyReportDay.Add(time.Hour)
+	planStore, choiceStore := h.StudyDayPlan(), h.StudyProductionChoices()
+	haus := matureProductionPlanWord(t, h, owner, "haus")
+	buch := matureProductionPlanWord(t, h, owner, "buch")
+	for _, word := range []domain.StudyProgress{haus, buch} {
+		_, err := choiceStore.SetStudyProductionChoice(owner, Language, word.ID, domain.StudyProductionInclude, at)
+		require.NoError(t, err)
+	}
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, at)
+	require.NoError(t, err)
+	hausItem := productionReportPlanItem(t, plan, "haus")
+	buchItem := productionReportPlanItem(t, plan, "buch")
+
+	// A report whose Production rep count, plan entry or plan kind does not
+	// match the card is stale and writes nothing.
+	bad := productionReportRecord(haus, plan, hausItem, domain.StudyReportUnsuitableContext, 1)
+	_, err = reports.CreateStudyReport(owner, bad)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a wrong Production rep count is stale")
+	bad = productionReportRecord(haus, plan, hausItem, domain.StudyReportUnsuitableContext, 0)
+	bad.PlanKind = domain.StudyDayPlanProductionReview
+	_, err = reports.CreateStudyReport(owner, bad)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a wrong Production plan kind is stale")
+	bad = productionReportRecord(haus, plan, hausItem, domain.StudyReportUnsuitableContext, 0)
+	bad.PlanID = "00000000-0000-4000-8000-0000000000aa"
+	_, err = reports.CreateStudyReport(owner, bad)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "another plan is stale")
+	listed, err := progress.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	for _, word := range listed {
+		if word.CanonicalLemma == "haus" {
+			assert.False(t, word.Reintroducing, "no stale report re-introduced the word")
+		}
+	}
+	open, err := reports.ListOpenStudyReports(owner, Language, domain.StudyReportUnsuitableContext)
+	require.NoError(t, err)
+	assert.Empty(t, open, "no stale report was written")
+
+	// An Unsuitable-context report on the Study material re-introduces the word
+	// and leaves the plan entry with reason reintroduced.
+	good := productionReportRecord(haus, plan, hausItem, domain.StudyReportUnsuitableContext, 0)
+	report, err := reports.CreateStudyReport(owner, good)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyReportUnsuitableContext, report.Kind)
+	assert.Equal(t, haus.MaterialID, report.MaterialID)
+	again, err := reports.CreateStudyReport(owner, good)
+	require.NoError(t, err)
+	assert.Equal(t, report.ID, again.ID, "an exact double tap returns the same report")
+	conflict := good
+	conflict.ContextKind, conflict.ReviewContextID = domain.ReviewContextReview, "00000000-0000-4000-8000-0000000000bb"
+	_, err = reports.CreateStudyReport(owner, conflict)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "an open report on the same material with another cue is a conflict")
+	open, err = reports.ListOpenStudyReports(owner, Language, domain.StudyReportUnsuitableContext)
+	require.NoError(t, err)
+	assert.Len(t, open, 1, "the conflict wrote no report")
+	stored, err := planStore.GetStudyDayPlan(owner, Language, domain.StudyDay(at))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyDayPlanRemovedReintroduced, planEntryByID(t, stored, hausItem.ID).RemovedReason)
+	assert.True(t, planEntryByID(t, stored, hausItem.ID).CompletedAt.IsZero(), "a report fakes no grade")
+	require.NoError(t, reports.UndoStudyReport(owner, report.ID, at.Add(2*time.Minute)))
+	restored, err := progress.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	for _, word := range restored {
+		if word.CanonicalLemma == "haus" {
+			assert.False(t, word.Reintroducing)
+			assert.Equal(t, haus.MaterialID, word.MaterialID)
+		}
+	}
+
+	// A Production grade leaves its plan entry active with the new rep count,
+	// so a report form naming the old count is stale while the new one reports.
+	firstAt := at.Add(3 * time.Minute)
+	require.NoError(t, productions.RecordStudyProductionGrade(owner, domain.StudyProductionGradeRecord{
+		ProgressID: buch.ID, ExpectedReps: 0, MaterialID: buch.MaterialID, Grade: domain.StudyGradeAgain,
+		ReviewedAt: firstAt, StudyDay: domain.StudyDay(firstAt), After: productionAfter(firstAt, 1),
+		PlanID: plan.ID, PlanItemID: buchItem.ID, PlanItemKind: buchItem.Kind,
+	}))
+	stale := productionReportRecord(buch, plan, buchItem, domain.StudyReportWrongWord, 0)
+	_, err = reports.CreateStudyReport(owner, stale)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a newer Production Again makes the form stale")
+	current := productionReportRecord(buch, plan, buchItem, domain.StudyReportWrongWord, 1)
+	report, err = reports.CreateStudyReport(owner, current)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyReportWrongWord, report.Kind)
+	listed, err = progress.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	held := false
+	for _, word := range listed {
+		if word.CanonicalLemma == "buch" {
+			held = word.Held
+		}
+	}
+	assert.True(t, held, "a Wrong-word report holds the word")
+	stored, err = planStore.GetStudyDayPlan(owner, Language, domain.StudyDay(at))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyDayPlanRemovedHeld, planEntryByID(t, stored, buchItem.ID).RemovedReason)
+	production, err := productions.ListStudyProduction(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, production, 1)
+	assert.EqualValues(t, 1, production[0].Memory.Reps, "Production progress is kept")
+	logs, err := productions.ListStudyProductionReviewLog(owner, production[0].ID)
+	require.NoError(t, err)
+	assert.Len(t, logs, 1, "the Production log is unchanged by the report")
+	again, err = reports.CreateStudyReport(owner, current)
+	require.NoError(t, err)
+	assert.Equal(t, report.ID, again.ID, "an exact double tap returns the same report after the word is held")
+}
+
+// productionReviewContextReportScenario checks that a Production report on a
+// used Review context requires the context to be the word's, used and
+// agreeing, retires its sentence, leaves the material alone and makes the
+// sentence usable again on Undo.
+func productionReviewContextReportScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, reports, progress, histories := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress(), h.Study()
+	planStore := h.StudyDayPlan()
+	at := studyReportDay.Add(time.Hour)
+	word := matureProductionPlanWord(t, h, owner, "weg")
+	seedReviewBook(t, h)
+	occurrences, err := h.StudyCorrections().ListStudyOccurrences(owner, studyNoun("weg"))
+	require.NoError(t, err)
+	require.NotEmpty(t, occurrences)
+	material, err := histories.GetStudyMaterial(owner, word.MaterialID)
+	require.NoError(t, err)
+	var contextRef domain.StudyOccurrenceRef
+	for _, ref := range occurrences {
+		if ref.BookID != material.BookID || ref.SentenceOrdinal != material.SentenceOrdinal {
+			contextRef = ref
+			break
+		}
+	}
+	require.NotEmpty(t, contextRef.BookID, "the review Book holds another occurrence of the word")
+	require.NoError(t, progress.RecordStudyReviewContext(owner, reviewContextRecord(t, h, owner, word, contextRef)))
+	contexts := storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+	context := contexts[0]
+
+	_, err = h.StudyProductionChoices().SetStudyProductionChoice(owner, Language, word.ID, domain.StudyProductionInclude, at)
+	require.NoError(t, err)
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, at)
+	require.NoError(t, err)
+	item := productionReportPlanItem(t, plan, "weg")
+
+	// An unused context cannot be reported from a Production card.
+	record := productionReportRecord(word, plan, item, domain.StudyReportUnsuitableContext, 0)
+	record.ContextKind, record.ReviewContextID = domain.ReviewContextReview, context.ID
+	_, err = reports.CreateStudyReport(owner, record)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "an unused Review context cannot be reported from Production")
+
+	// A graded review uses the context, and now the report retires it and
+	// leaves the word's Study material alone.
+	after := word.Memory
+	after.Reps++
+	after.LastReview = studyReportDay
+	require.NoError(t, progress.RecordStudyGrade(owner, domain.StudyGradeRecord{
+		ProgressID: word.ID, ExpectedReps: word.Memory.Reps, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: studyReportDay, StudyDay: "2026-11-25", After: after,
+		ContextKind: domain.ReviewContextReview, ReviewContextID: context.ID,
+	}))
+	record.ExpectedReps = after.Reps
+	report, err := reports.CreateStudyReport(owner, record)
+	require.NoError(t, err)
+	assert.Equal(t, context.Source(), report.Source, "the report copies the Review context's occurrence")
+	assert.Equal(t, word.MaterialID, report.MaterialID, "the material is still named")
+	stored, err := planStore.GetStudyDayPlan(owner, Language, domain.StudyDay(at))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyDayPlanRemovedReintroduced, planEntryByID(t, stored, item.ID).RemovedReason)
+	listed, err := progress.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	for _, word := range listed {
+		if word.CanonicalLemma == "weg" {
+			assert.False(t, word.Held)
+			assert.False(t, word.Reintroducing, "a Review-context report leaves the material alone")
+			assert.Equal(t, report.MaterialID, word.MaterialID)
+		}
+	}
+	contexts = storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+	assert.True(t, contexts[0].Retired, "the reported context is retired")
+	assert.False(t, contexts[0].Ready())
+	again, err := reports.CreateStudyReport(owner, record)
+	require.NoError(t, err)
+	assert.Equal(t, report.ID, again.ID, "an exact double tap returns the same report")
+	require.NoError(t, reports.UndoStudyReport(owner, report.ID, at.Add(2*time.Minute)))
+	contexts = storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+	assert.False(t, contexts[0].Retired, "Undo makes the context usable again")
 }

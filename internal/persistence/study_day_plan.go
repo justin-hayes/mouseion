@@ -355,6 +355,7 @@ type studyProductionPlanReads struct {
 	material   map[string]domain.StudyMaterial
 	positions  map[string]domain.StudyMaterialPosition
 	contexts   map[string][]domain.ReviewContext
+	retired    map[string][]domain.StudyOccurrenceRef
 	readText   []domain.StudyBookReadText
 	table      domain.StudyFrequencyTable
 	forms      map[domain.StudyItem][]string
@@ -404,6 +405,10 @@ func (s *PostgresStore) readStudyProductionPlanInputs(ctx context.Context, owner
 	if err != nil {
 		return studyProductionPlanReads{}, err
 	}
+	retiredByIdentity, err := s.retiredStudyOccurrencesByIdentity(ctx, owner, language)
+	if err != nil {
+		return studyProductionPlanReads{}, err
+	}
 	readText, err := s.StudyReadText(ctx, owner, language)
 	if err != nil {
 		return studyProductionPlanReads{}, err
@@ -425,9 +430,14 @@ func (s *PostgresStore) readStudyProductionPlanInputs(ctx context.Context, owner
 	for _, reviewContext := range contexts {
 		contextsByProgress[reviewContext.ProgressID] = append(contextsByProgress[reviewContext.ProgressID], reviewContext)
 	}
+	retiredByProgress := make(map[string][]domain.StudyOccurrenceRef, len(progress))
+	for _, word := range progress {
+		retiredByProgress[word.ID] = retiredByIdentity[word.StudyItem]
+	}
 	return studyProductionPlanReads{
 		production: productionByProgress, choices: choices, material: materialByID,
-		positions: positions, contexts: contextsByProgress, readText: readText, table: table, forms: forms,
+		positions: positions, contexts: contextsByProgress, retired: retiredByProgress,
+		readText: readText, table: table, forms: forms,
 	}, nil
 }
 
@@ -449,7 +459,7 @@ func studyProductionSentenceUsable(reads studyProductionPlanReads, word domain.S
 	if !ok {
 		return false
 	}
-	sentences := domain.StudyProductionSentences(material, reads.positions[word.MaterialID], reads.contexts[word.ID], reads.readText)
+	sentences := domain.StudyProductionSentences(material, reads.positions[word.MaterialID], reads.contexts[word.ID], reads.readText, reads.retired[word.ID])
 	return slices.ContainsFunc(sentences, domain.StudyProductionSentenceBlankable)
 }
 

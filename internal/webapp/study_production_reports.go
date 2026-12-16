@@ -1,0 +1,409 @@
+package webapp
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// The source of a report form: a recognition card or a Production card, so the
+// shared report route validates the card the form came from.
+const (
+	studyReportSourceRecognition = "recognition"
+	studyReportSourceProduction  = "production"
+)
+
+// studyProductionReportCue is the signed payload of a Production card's report
+// form: the card state and sentence the learner was shown. Every field is
+// checked against the rendered card and current state before a report writes.
+type studyProductionReportCue struct {
+	Owner           string `json:"owner"`
+	Language        string `json:"language"`
+	ProgressID      string `json:"progress"`
+	StudyReps       int64  `json:"study_reps"`
+	ProductionReps  int64  `json:"production_reps"`
+	MaterialID      string `json:"material"`
+	ContextKind     string `json:"context_kind"`
+	ContextID       string `json:"context_id,omitempty"`
+	BookID          string `json:"book"`
+	CorpusID        string `json:"corpus"`
+	SentenceOrdinal int64  `json:"sentence_ordinal"`
+	TokenOrdinal    int64  `json:"token_ordinal"`
+	PlanID          string `json:"plan"`
+	PlanItemID      string `json:"plan_item"`
+	PlanKind        string `json:"plan_kind"`
+}
+
+// studyProductionReportCueKey returns the process-local key that signs report
+// cue tokens, generated once with crypto/rand. A restart losing it only drops
+// open cards' report forms.
+func (h *Handler) studyProductionReportCueKey() ([]byte, error) {
+	h.productionReportCueOnce.Do(func() {
+		key := make([]byte, 32)
+		if _, err := rand.Read(key); err != nil {
+			h.productionReportCueErr = err
+			return
+		}
+		h.productionReportCueKey = key
+	})
+	if h.productionReportCueErr != nil {
+		return nil, h.productionReportCueErr
+	}
+	return h.productionReportCueKey, nil
+}
+
+// signStudyProductionReportCue builds the signed cue token for the Production
+// card a handler is rendering: its owner, language, word and plan state, and
+// the sentence occurrence it showed.
+func (h *Handler) signStudyProductionReportCue(owner string, view studyPageView, sentence domain.StudyProductionSentence) (string, error) {
+	key, err := h.studyProductionReportCueKey()
+	if err != nil {
+		return "", err
+	}
+	payload := studyProductionReportCue{
+		Owner: owner, Language: canonicalization.NormalizeLanguage(view.Language),
+		ProgressID: view.Production.ProgressID, StudyReps: view.Production.StudyReps,
+		ProductionReps: view.Production.Reps, MaterialID: view.Production.MaterialID,
+		ContextKind: view.Production.ContextKind, ContextID: view.Production.ContextID,
+		BookID: sentence.BookID, CorpusID: sentence.CorpusID,
+		SentenceOrdinal: sentence.SentenceOrdinal, TokenOrdinal: sentence.TokenOrdinal,
+		PlanID: view.Production.PlanID, PlanItemID: view.Production.PlanItemID, PlanKind: view.Production.PlanKind,
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	encoded := base64.RawURLEncoding.EncodeToString(data)
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(encoded))
+	signature := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return encoded + "." + signature, nil
+}
+
+// verifyStudyProductionReportCueToken checks a signed report cue token in
+// constant time and returns the cue it carries.
+func (h *Handler) verifyStudyProductionReportCueToken(token string) (studyProductionReportCue, bool) {
+	payloadPart, signaturePart, found := strings.Cut(token, ".")
+	if !found || payloadPart == "" || signaturePart == "" || strings.Contains(signaturePart, ".") {
+		return studyProductionReportCue{}, false
+	}
+	key, err := h.studyProductionReportCueKey()
+	if err != nil {
+		return studyProductionReportCue{}, false
+	}
+	if !validStudyProductionUndoSignature(key, payloadPart, signaturePart) {
+		return studyProductionReportCue{}, false
+	}
+	data, err := base64.RawURLEncoding.DecodeString(payloadPart)
+	if err != nil {
+		return studyProductionReportCue{}, false
+	}
+	var cue studyProductionReportCue
+	if err := json.Unmarshal(data, &cue); err != nil {
+		return studyProductionReportCue{}, false
+	}
+	if !cue.valid() {
+		return studyProductionReportCue{}, false
+	}
+	return cue, true
+}
+
+// valid reports whether the cue names every required part of a Production card.
+func (cue studyProductionReportCue) valid() bool {
+	if cue.Owner == "" || cue.Language == "" || cue.ProgressID == "" || cue.StudyReps <= 0 ||
+		cue.ProductionReps < 0 || cue.MaterialID == "" || cue.BookID == "" || cue.CorpusID == "" ||
+		cue.PlanID == "" || cue.PlanItemID == "" {
+		return false
+	}
+	kind, ok := domain.ParseReviewContextKind(cue.ContextKind)
+	if !ok || (kind == domain.ReviewContextReview) != (cue.ContextID != "") {
+		return false
+	}
+	return cue.PlanKind == string(domain.StudyDayPlanProductionReview) || cue.PlanKind == string(domain.StudyDayPlanFirstProduction)
+}
+
+// studyProductionReportRequest is one parsed, cue-checked Production report
+// form: the fields the learner submitted and the signed cue they matched.
+type studyProductionReportRequest struct {
+	kind           domain.StudyReportKind
+	note           string
+	progressID     string
+	reps           int64
+	productionReps int64
+	materialID     string
+	contextKind    domain.ReviewContextKind
+	contextID      string
+	planKind       domain.StudyDayPlanItemKind
+	cue            studyProductionReportCue
+	cueSource      domain.StudyOccurrenceRef
+}
+
+// parseStudyProductionReportRequest parses a Production report form and checks
+// every field against its signed cue token. ok is false for a malformed form or
+// a token that does not match the fields, which the route renders as its
+// invalid report page.
+func (h *Handler) parseStudyProductionReportRequest(r *http.Request, owner, language string) (studyProductionReportRequest, bool) {
+	kind, kindOK := domain.ParseStudyReportKind(r.FormValue("kind"))
+	note, noteOK := domain.CleanStudyReportNote(r.FormValue("note"))
+	progressID := strings.TrimSpace(r.FormValue("progress"))
+	reps, repsErr := strconv.ParseInt(r.FormValue("reps"), 10, 64)
+	productionReps, productionRepsErr := strconv.ParseInt(r.FormValue("production_reps"), 10, 64)
+	materialID := strings.TrimSpace(r.FormValue("material"))
+	rawContextKind := strings.TrimSpace(r.FormValue("context_kind"))
+	contextKind, contextKindOK := domain.ParseReviewContextKind(rawContextKind)
+	if rawContextKind == "" {
+		contextKind, contextKindOK = domain.ReviewContextIntroducing, true
+	}
+	contextID := strings.TrimSpace(r.FormValue("context_id"))
+	planKind := domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind")))
+	token := strings.TrimSpace(r.FormValue("cue_token"))
+	if !kindOK || !noteOK || progressID == "" || repsErr != nil || reps <= 0 ||
+		productionRepsErr != nil || productionReps < 0 || materialID == "" || !contextKindOK ||
+		(contextKind == domain.ReviewContextReview) != (contextID != "") ||
+		(planKind != domain.StudyDayPlanProductionReview && planKind != domain.StudyDayPlanFirstProduction) ||
+		token == "" {
+		return studyProductionReportRequest{}, false
+	}
+	cue, valid := h.verifyStudyProductionReportCueToken(token)
+	if !valid || cue.Owner != owner || cue.Language != canonicalization.NormalizeLanguage(language) ||
+		cue.ProgressID != progressID || cue.StudyReps != reps || cue.ProductionReps != productionReps ||
+		cue.MaterialID != materialID || cue.ContextKind != string(contextKind) || cue.ContextID != contextID ||
+		cue.PlanKind != string(planKind) {
+		return studyProductionReportRequest{}, false
+	}
+	return studyProductionReportRequest{
+		kind: kind, note: note, progressID: progressID, reps: reps, productionReps: productionReps,
+		materialID: materialID, contextKind: contextKind, contextID: contextID, planKind: planKind,
+		cue: cue, cueSource: domain.StudyOccurrenceRef{
+			BookID: cue.BookID, CorpusID: cue.CorpusID, SentenceOrdinal: cue.SentenceOrdinal, TokenOrdinal: cue.TokenOrdinal,
+		},
+	}, true
+}
+
+// reportStudyProductionCard records the learner's report of the Production
+// card they were shown: Wrong word (holds the word) or Unsuitable context
+// (retires the shown Review context, or re-introduces the word when it showed
+// the Study material). The signed cue token must match the posted fields and
+// the card still being the one served; a stale or tampered form returns to
+// Today without writing. A repeat of the same report returns it, while another
+// open report on the same material is a conflict that changes nothing.
+func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Request, language, back string) {
+	owner := user(r).ID
+	req, ok := h.parseStudyProductionReportRequest(r, owner, language)
+	if !ok {
+		renderStatus(w, r, http.StatusBadRequest, StudyReportInvalidPage(user(r), h.csrf(w, r), language))
+		return
+	}
+	store, now := h.services.Store.Study, h.now()
+	progressList, err := store.ListStudyProgress(r.Context(), owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	current := findStudyProgress(progressList, req.progressID)
+	if current == nil {
+		redirect(w, r, back)
+		return
+	}
+	existing, conflict, err := h.productionReportOpenReport(r.Context(), store, owner, language, *current, req)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if conflict {
+		redirect(w, r, back)
+		return
+	}
+	if existing != nil {
+		redirectAfterReport(w, r, back, *existing)
+		return
+	}
+	serves, err := h.productionReportServingState(r.Context(), store, owner, language, *current, req, now)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !serves {
+		redirect(w, r, back)
+		return
+	}
+	cueValid, err := h.productionReportCueContextValid(r.Context(), store, owner, language, *current, req)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !cueValid {
+		redirect(w, r, back)
+		return
+	}
+	report, err := store.CreateStudyReport(r.Context(), owner, domain.StudyReportRecord{
+		ProgressID: req.progressID, MaterialID: req.materialID, ExpectedReps: req.reps, Kind: req.kind, Note: req.note,
+		CreatedAt: now, ContextKind: req.contextKind, ReviewContextID: req.contextID,
+		ExpectedProductionReps: &req.productionReps, PlanID: req.cue.PlanID, PlanItemID: req.cue.PlanItemID, PlanKind: req.planKind,
+	})
+	switch {
+	case err == nil:
+		redirectAfterReport(w, r, back, report)
+	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
+		redirect(w, r, back)
+	default:
+		fail(w, err)
+	}
+}
+
+// productionReportOpenReport finds the open report a Production report would
+// repeat or conflict with: a Wrong-word report of the word identity, or an
+// Unsuitable-context report on the material. An exact repeat returns the
+// report; an open report with another sentence cue is a conflict.
+func (h *Handler) productionReportOpenReport(ctx context.Context, store StudyStore, owner, language string, current domain.StudyProgress, req studyProductionReportRequest) (*domain.StudyReport, bool, error) {
+	if req.kind == domain.StudyReportWrongWord {
+		reports, err := store.ListOpenStudyReports(ctx, owner, language, req.kind)
+		if err != nil {
+			return nil, false, err
+		}
+		for i := range reports {
+			if reports[i].StudyItem != current.StudyItem {
+				continue
+			}
+			return productionReportRepeatOrConflict(reports[i], req.materialID, req.cueSource)
+		}
+		return nil, false, nil
+	}
+	report, err := store.GetOpenStudyReportOfMaterial(ctx, owner, req.materialID, req.kind)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return productionReportRepeatOrConflict(report, req.materialID, req.cueSource)
+}
+
+func productionReportRepeatOrConflict(report domain.StudyReport, materialID string, cue domain.StudyOccurrenceRef) (*domain.StudyReport, bool, error) {
+	if studyReportMatchesCue(report, materialID, cue) {
+		return &report, false, nil
+	}
+	return nil, true, nil
+}
+
+// productionReportServingState reports whether the Production card the report
+// names may still be reported: its Study progress, Production progress,
+// Production eligibility and active daily-plan entry all match the rendered cue.
+func (h *Handler) productionReportServingState(ctx context.Context, store StudyStore, owner, language string, current domain.StudyProgress, req studyProductionReportRequest, now time.Time) (bool, error) {
+	if current.Memory.Reps != req.reps || current.MaterialID != req.materialID || studyDiscardLabel(language, current) == "" {
+		return false, nil
+	}
+	production, err := store.ListStudyProduction(ctx, owner, language)
+	if err != nil {
+		return false, err
+	}
+	currentProductionReps := int64(0)
+	for _, item := range production {
+		if item.ProgressID == current.ID {
+			currentProductionReps = item.Memory.Reps
+			break
+		}
+	}
+	if currentProductionReps != req.cue.ProductionReps {
+		return false, nil
+	}
+	eligibility, err := h.studyProductionEligibility(ctx, store, owner, language, current.StudyItem)
+	if err != nil {
+		return false, err
+	}
+	if !domain.StudyProductionEligible(current, eligibility) {
+		return false, nil
+	}
+	plan, err := store.GetStudyDayPlan(ctx, owner, language, domain.StudyDay(now))
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return productionReportPlanItemActive(plan, req.cue.PlanID, req.cue.PlanItemID, req.planKind, current), nil
+}
+
+// productionReportCueContextValid reports whether the sentence the cue names
+// is the word's and may be reported: a used, agreeing, unretired Review context
+// of the word, or its current material whose sentence is not retired.
+func (h *Handler) productionReportCueContextValid(ctx context.Context, store StudyStore, owner, language string, current domain.StudyProgress, req studyProductionReportRequest) (bool, error) {
+	if req.contextKind == domain.ReviewContextReview {
+		return h.productionReviewContextCueValid(ctx, store, owner, language, current, req)
+	}
+	return h.productionMaterialCueValid(ctx, store, owner, current, req)
+}
+
+func (h *Handler) productionReviewContextCueValid(ctx context.Context, store StudyStore, owner, language string, current domain.StudyProgress, req studyProductionReportRequest) (bool, error) {
+	contexts, err := store.ListStudyReviewContexts(ctx, owner, language, current.ID)
+	if err != nil {
+		return false, err
+	}
+	for _, reviewContext := range contexts {
+		if reviewContext.ID != req.contextID {
+			continue
+		}
+		return reviewContext.Used && reviewContext.Agreement == domain.LearnedMeaningAgrees &&
+			!reviewContext.Retired && sameCueOccurrence(reviewContext.Source(), req.cueSource), nil
+	}
+	return false, nil
+}
+
+func (h *Handler) productionMaterialCueValid(ctx context.Context, store StudyStore, owner string, current domain.StudyProgress, req studyProductionReportRequest) (bool, error) {
+	material, err := store.GetStudyMaterial(ctx, owner, req.materialID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if material.StudyItem != current.StudyItem || !sameCueOccurrence(material.Source(), req.cueSource) {
+		return false, nil
+	}
+	retired, err := store.ListRetiredStudyOccurrencesOfWord(ctx, owner, current.StudyItem)
+	if err != nil {
+		return false, err
+	}
+	return !domain.RetiredStudyOccurrence(retired, material.Source()), nil
+}
+
+// studyReportMatchesCue reports whether an open report is exactly the report a
+// Production cue would make: the same material and reported sentence.
+func studyReportMatchesCue(report domain.StudyReport, materialID string, cue domain.StudyOccurrenceRef) bool {
+	return report.MaterialID == materialID &&
+		report.Source.BookID == cue.BookID && report.Source.CorpusID == cue.CorpusID &&
+		report.Source.SentenceOrdinal == cue.SentenceOrdinal && report.Source.TokenOrdinal == cue.TokenOrdinal
+}
+
+// sameCueOccurrence reports whether two occurrences name the same sentence
+// token in the card's cue: the Book, corpus, sentence and token.
+func sameCueOccurrence(source, cue domain.StudyOccurrenceRef) bool {
+	return source.BookID == cue.BookID && source.CorpusID == cue.CorpusID &&
+		source.SentenceOrdinal == cue.SentenceOrdinal && source.TokenOrdinal == cue.TokenOrdinal
+}
+
+// productionReportPlanItemActive reports whether the named plan entry is the
+// active incomplete Production entry of that kind for the word.
+func productionReportPlanItemActive(plan domain.StudyDayPlan, planID, itemID string, kind domain.StudyDayPlanItemKind, current domain.StudyProgress) bool {
+	if plan.ID != planID || plan.Language != canonicalization.NormalizeLanguage(current.Language) {
+		return false
+	}
+	for _, item := range plan.Items {
+		if item.ID != itemID {
+			continue
+		}
+		return item.Active() && item.Kind == kind && studyItemSameIdentity(item.Item, current.StudyItem)
+	}
+	return false
+}

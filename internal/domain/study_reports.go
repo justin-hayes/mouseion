@@ -131,15 +131,46 @@ func (r StudyReport) Held() bool { return r.Open() && r.Kind == StudyReportWrong
 // (ADR 0157 §12). A Review-context report copies its sentence from the context
 // and leaves the word's Study material alone; the material it names is still
 // the word's current one.
+//
+// ExpectedProductionReps, PlanID, PlanItemID and PlanKind are the optional
+// Production card cue: when ExpectedProductionReps is set (0 for a first
+// Production attempt), the store also checks under the word's lock that the
+// card's Production rep count still matches, and that the named daily plan
+// entry of the Production kind is still active and the report's Study day's.
+// ExpectedProductionReps nil leaves the cue unchecked, as a recognition card's
+// report.
 type StudyReportRecord struct {
-	ProgressID      string
-	MaterialID      string
-	ContextKind     ReviewContextKind
-	ReviewContextID string
-	ExpectedReps    int64
-	Kind            StudyReportKind
-	Note            string
-	CreatedAt       time.Time
+	ProgressID             string
+	MaterialID             string
+	ContextKind            ReviewContextKind
+	ReviewContextID        string
+	ExpectedReps           int64
+	Kind                   StudyReportKind
+	Note                   string
+	CreatedAt              time.Time
+	ExpectedProductionReps *int64
+	PlanID                 string
+	PlanItemID             string
+	PlanKind               StudyDayPlanItemKind
+}
+
+// HasProductionCue reports whether the record names a Production card's cue.
+func (r StudyReportRecord) HasProductionCue() bool {
+	return r.ExpectedProductionReps != nil
+}
+
+// ValidProductionCue reports whether a record's Production cue is complete: a
+// non-negative Production rep count, the daily plan entry's ID and item ID, and
+// a Production plan entry kind. A record with no Production cue must name none
+// of them.
+func (r StudyReportRecord) ValidProductionCue() bool {
+	if !r.HasProductionCue() {
+		return r.PlanID == "" && r.PlanItemID == "" && r.PlanKind == ""
+	}
+	if *r.ExpectedProductionReps < 0 || r.PlanID == "" || r.PlanItemID == "" {
+		return false
+	}
+	return r.PlanKind == StudyDayPlanProductionReview || r.PlanKind == StudyDayPlanFirstProduction
 }
 
 // ValidContext reports whether the record names the sentence its ContextKind

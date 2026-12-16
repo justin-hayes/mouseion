@@ -615,6 +615,11 @@ type Querier interface {
 	GetStudyProductionChoiceByID(ctx context.Context, arg GetStudyProductionChoiceByIDParams) (StudyProductionChoice, error)
 	GetStudyProgress(ctx context.Context, arg GetStudyProgressParams) (StudyProgress, error)
 	GetStudyReport(ctx context.Context, arg GetStudyReportParams) (StudyReport, error)
+	// One Review context of a word with the facts a Production report's cue needs:
+	// whether it agrees with the Learned meaning, whether a graded review has used
+	// it, whether an Unsuitable-context report retired its sentence, and its
+	// occurrence.
+	GetStudyReportReviewContext(ctx context.Context, arg GetStudyReportReviewContextParams) (GetStudyReportReviewContextRow, error)
 	GetUserByID(ctx context.Context, id string) (GetUserByIDRow, error)
 	GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error)
 	// Concordance occurrence queries read from the shared occurrence model.
@@ -627,6 +632,9 @@ type Querier interface {
 	// an older revision does not cover the current one.
 	HasCurrentGeneratedLibraryFile(ctx context.Context, arg HasCurrentGeneratedLibraryFileParams) (bool, error)
 	HasReferenceTranslations(ctx context.Context, translationPinSha256 string) (bool, error)
+	// Whether an Unsuitable-context report not ended as undone retires the sentence
+	// of this occurrence for the word's vocabulary identity.
+	HasRetiringStudyReportForOccurrence(ctx context.Context, arg HasRetiringStudyReportForOccurrenceParams) (bool, error)
 	// Core persistence queries: users, sessions, supported languages, analysis
 	// jobs, catalogue sync, source materials, artifacts, corpora, vocabulary
 	// states, example/curated sentences, and processing history.
@@ -1196,6 +1204,11 @@ type Querier interface {
 	// The same by the word's vocabulary identity, which the word's material
 	// preparation knows.
 	ListRetiredStudyReportsOfIdentity(ctx context.Context, arg ListRetiredStudyReportsOfIdentityParams) ([]StudyReport, error)
+	// The Unsuitable-context reports that retire occurrences for the owner's words
+	// in one study language, matched by the word's vocabulary identity rather than
+	// its progress row (ADR 0135 §3; a Primer report has no progress row). Ending a
+	// report because the learner moved on keeps its sentence retired.
+	ListRetiredStudyReportsOfLanguage(ctx context.Context, arg ListRetiredStudyReportsOfLanguageParams) ([]StudyReport, error)
 	// The Unsuitable-context reports that retire one word's occurrences: those not
 	// ended as undone (ADR 0135 §3). Ending a report because the learner moved on
 	// keeps its sentence retired.
@@ -1441,6 +1454,8 @@ type Querier interface {
 	// a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 	// is none.
 	ListStudyProgress(ctx context.Context, arg ListStudyProgressParams) ([]ListStudyProgressRow, error)
+	// The vocabulary identities of the learner's Study progress rows named by ID.
+	ListStudyProgressIdentities(ctx context.Context, arg ListStudyProgressIdentitiesParams) ([]ListStudyProgressIdentitiesRow, error)
 	// The languages the learner has Study progress in, whether or not a Book of the
 	// language is still in My Books.
 	ListStudyProgressLanguages(ctx context.Context, ownerID string) ([]ListStudyProgressLanguagesRow, error)

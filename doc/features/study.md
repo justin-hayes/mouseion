@@ -858,9 +858,9 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   with no back panel. Today's card sits in the focus layout and header, counts
   in "N left" and finishing, and an Again returns after five further answers
   or at once when no other card is left; without JavaScript, Show answer
-  reaches the same still-valid sentence. Already known and the Study reports
-  are not offered on a Production card; once its answer is shown its More menu
-  offers Don't practise producing then Discard (see below).
+  reaches the same still-valid sentence. Already known is not offered on a
+  Production card; once its answer is shown its More menu offers Don't practise
+  producing, then Discard, then Report (see below).
 - **Which sentence.** The one used least recently for production, a never-used
   sentence first of all; among equally recent sentences it avoids the sentence
   shown in the word's latest recognition review when another is equally recent.
@@ -920,12 +920,21 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   removes every active entry of its identity from today's daily plan with
   reason `discarded`; it keeps Study progress and Production progress and log,
   and a same-day Undo restores the plan entries in place.
+- **Report.** Once the answer is shown, the Production card's More menu also
+  offers **Report** *word* (part of speech), after Discard. The report applies to
+  the sentence the card showed, its Study material or a used Review context:
+  **Wrong word** holds the word and its active daily-plan entries leave as
+  `held`; **Unsuitable context** on a Review context retires that context while
+  leaving the material alone, and on the Study material supersedes the material
+  so the word is re-introduced from another context, its entry leaving as
+  `reintroduced`. Production progress and its log are kept, a retired sentence
+  is never chosen again for production, and the report's Undo works as on
+  Today's cards (see [Study reports](#study-reports)).
 - **Unchanged by a choice.** Choosing to practise (or not) changes no Study
   progress, coverage or evidence page, and never removes Production progress
   or its log: a word that stops practising, including one whose recognition
   review lapses its maturity, resumes with its progress when included again.
-- **Not offered.** Already known and the Study reports; they belong to the
-  word's recognition card.
+- **Not offered.** Already known; it belongs to the word's recognition card.
 - **Production progress.** Each word's production has its own FSRS memory,
   created by its first attempt: the first graded Production card for an
   eligible word with no Production progress. Either grade creates that separate
@@ -1128,12 +1137,26 @@ review is not graded. The learner picks one of two kinds and may add a note.
   the word's own meaning, for example `immer` inside the Idiom *immer wieder*,
   or a wrong Gloss or translation.
   - The word is not held. The sentence is never used again as the word's Study
-    material or Review context. The reported card leaves today's daily plan
-    (`reintroduced`), keeping "N left" honest. On the introducing material the
-    word is re-introduced from another context on the next Study day; on a
-    Review context the word's Study material is unaffected, nothing is
-    re-introduced, and the next Mature review uses the next Review context.
-  - The learner can undo the report while the card is still shown.
+    material, Review context or Production cue. The reported card leaves
+    today's daily plan (`reintroduced`), keeping "N left" honest. On the
+    introducing material the word is re-introduced from another context on the
+    next Study day; on a Review context the word's Study material is unaffected,
+    nothing is re-introduced, and the next Mature review uses the next Review
+    context.
+  - A Production card's report applies to the sentence the card showed, its
+    Study material or a used Review context, and keeps the word's Production
+    progress and log. On the introducing material it replaces the material and
+    leaves the active Production entry `reintroduced`: for a Production-only
+    word whose recognition review is not due, the reported Study day keeps no
+    Production plan entry and serves no Production card once the replacement
+    material lands, while on the next Study day the daily plan includes the
+    word's Production entry again with the replacement sentence and the
+    recognition due time stays what it was. On a used Review context it retires
+    that context, leaves the material alone, and the sentence is never chosen
+    for production again.
+  - The learner can undo the report while the card is still shown, as on
+    Today's cards; the Undo restores the material or ends the report as undone,
+    while the plan entry stays removed.
   - The rejected context's Gloss and translation are kept as evidence.
 - **Nothing left.** If no valid context remains for the word's introducing
   material, the word is withdrawn as after a correction, with its own reason

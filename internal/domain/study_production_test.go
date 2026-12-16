@@ -58,7 +58,7 @@ func productionMaterialPosition() StudyMaterialPosition {
 func productionTestSentences() []StudyProductionSentence {
 	return StudyProductionSentences(
 		productionEligibleMaterial(), productionMaterialPosition(),
-		[]ReviewContext{productionUsedContext("first"), productionUsedContext("second")}, productionReadText())
+		[]ReviewContext{productionUsedContext("first"), productionUsedContext("second")}, productionReadText(), nil)
 }
 
 // productionSentenceByKind finds one sentence of a set: the material when
@@ -95,7 +95,7 @@ func TestStudyProductionSentencesKeepsTranslatedSentencesInReadText(t *testing.T
 	outside.BookStartOffset = 240
 
 	sentences := StudyProductionSentences(material, productionMaterialPosition(),
-		[]ReviewContext{outside, untranslated, unused, used}, productionReadText())
+		[]ReviewContext{outside, untranslated, unused, used}, productionReadText(), nil)
 	require.Len(t, sentences, 2, "the material and the one used, translated, in-Read-text context")
 
 	note := sentences[0]
@@ -134,7 +134,7 @@ func TestStudyProductionSentencesKeepsAMaterialWithNoTranslationOut(t *testing.T
 	material.SentenceTranslation = " "
 	context := productionUsedContext("used")
 
-	sentences := StudyProductionSentences(material, productionMaterialPosition(), []ReviewContext{context}, productionReadText())
+	sentences := StudyProductionSentences(material, productionMaterialPosition(), []ReviewContext{context}, productionReadText(), nil)
 	require.Len(t, sentences, 1)
 	assert.Equal(t, ReviewContextReview, sentences[0].ContextKind)
 	assert.Equal(t, context.ID, sentences[0].ReviewContextID)
@@ -145,12 +145,12 @@ func TestStudyProductionSentencesKeepsAMaterialOutsideReadTextOut(t *testing.T) 
 	material := productionEligibleMaterial()
 	position := StudyMaterialPosition{BookID: "book", BookStartOffset: 240}
 
-	sentences := StudyProductionSentences(material, position, nil, productionReadText())
+	sentences := StudyProductionSentences(material, position, nil, productionReadText(), nil)
 	assert.Empty(t, sentences, "a sentence outside Read text never cues a Production card")
 
 	// A position the current analysis no longer holds is unknown, so the
 	// sentence cannot be shown to lie in Read text and is not usable.
-	sentences = StudyProductionSentences(material, StudyMaterialPosition{}, nil, productionReadText())
+	sentences = StudyProductionSentences(material, StudyMaterialPosition{}, nil, productionReadText(), nil)
 	assert.Empty(t, sentences, "an unknown position is not Read text")
 }
 
@@ -162,7 +162,7 @@ func TestStudyProductionSentencesOrdersTheMaterialThenContextsDeterministically(
 	rankOne := productionUsedContext("rank-one")
 	rankOne.RankingStep = 1
 
-	sentences := StudyProductionSentences(material, productionMaterialPosition(), []ReviewContext{rankTwo, rankOne}, productionReadText())
+	sentences := StudyProductionSentences(material, productionMaterialPosition(), []ReviewContext{rankTwo, rankOne}, productionReadText(), nil)
 	require.Len(t, sentences, 3)
 	assert.Equal(t, ReviewContextIntroducing, sentences[0].ContextKind, "the Study material comes first")
 	assert.Equal(t, rankOne.ID, sentences[1].ReviewContextID, "the lowest ranking step comes first")
@@ -176,7 +176,7 @@ func TestStudyProductionSentencesOrdersTheMaterialThenContextsDeterministically(
 	second := productionUsedContext("aaa")
 	second.RankingStep = 1
 	second.SentenceOrdinal, second.TokenOrdinal = 3, 2
-	sentences = StudyProductionSentences(material, productionMaterialPosition(), []ReviewContext{second, first}, productionReadText())
+	sentences = StudyProductionSentences(material, productionMaterialPosition(), []ReviewContext{second, first}, productionReadText(), nil)
 	require.Len(t, sentences, 3)
 	assert.Equal(t, first.ID, sentences[1].ReviewContextID, "the earlier occurrence wins, whatever the input order")
 	assert.Equal(t, second.ID, sentences[2].ReviewContextID)
@@ -184,7 +184,7 @@ func TestStudyProductionSentencesOrdersTheMaterialThenContextsDeterministically(
 	sameOccurrence := productionUsedContext("aaa")
 	sameOccurrence.RankingStep = 1
 	sameOccurrence.SentenceOrdinal, sameOccurrence.TokenOrdinal = 3, 1
-	sentences = StudyProductionSentences(material, productionMaterialPosition(), []ReviewContext{first, sameOccurrence}, productionReadText())
+	sentences = StudyProductionSentences(material, productionMaterialPosition(), []ReviewContext{first, sameOccurrence}, productionReadText(), nil)
 	require.Len(t, sentences, 3)
 	assert.Equal(t, sameOccurrence.ID, sentences[1].ReviewContextID, "the lower id breaks a complete tie")
 }
@@ -430,12 +430,12 @@ func TestStudyProductionSentenceChoiceBreaksTiesByTheSentenceOrder(t *testing.T)
 		productionUse(ReviewContextReview, "first", productionUsesDay),
 	}
 
-	sentences := StudyProductionSentences(material, StudyMaterialPosition{}, []ReviewContext{second, first}, productionReadText())
+	sentences := StudyProductionSentences(material, StudyMaterialPosition{}, []ReviewContext{second, first}, productionReadText(), nil)
 	chosen, ok := StudyProductionSentenceChoice(sentences, uses, nil)
 	require.True(t, ok)
 	assert.Equal(t, "first", chosen.ReviewContextID, "the lower ranking step wins the tie")
 
-	reordered := StudyProductionSentences(material, StudyMaterialPosition{}, []ReviewContext{first, second}, productionReadText())
+	reordered := StudyProductionSentences(material, StudyMaterialPosition{}, []ReviewContext{first, second}, productionReadText(), nil)
 	chosen, ok = StudyProductionSentenceChoice(reordered, uses, nil)
 	require.True(t, ok)
 	assert.Equal(t, "first", chosen.ReviewContextID, "the choice does not depend on read order")
@@ -445,4 +445,84 @@ func TestStudyProductionSentenceChoiceWithoutAUsableSentence(t *testing.T) {
 	t.Parallel()
 	_, ok := StudyProductionSentenceChoice(nil, nil, nil)
 	assert.False(t, ok)
+}
+
+// A sentence an Unsuitable-context report retired is never chosen as a
+// Production cue, whether it is a used Review context or the word's material.
+func TestStudyProductionSentencesExcludesRetiredContextsAndMaterials(t *testing.T) {
+	t.Parallel()
+	retiredContext := productionUsedContext("retired")
+	retiredContext.Retired = true
+	usedContext := productionUsedContext("used")
+	material := productionEligibleMaterial()
+	material.BookID, material.AnalysisRunID, material.CorpusID = "book", "run", "corpus"
+	material.SentenceOrdinal, material.TokenOrdinal = 10, 1
+
+	t.Run("a retired Review context is never a Production sentence", func(t *testing.T) {
+		t.Parallel()
+		sentences := StudyProductionSentences(material, productionMaterialPosition(),
+			[]ReviewContext{retiredContext, usedContext}, productionReadText(), nil)
+		require.Len(t, sentences, 2, "the material and the one not-retired context")
+		assert.Equal(t, material.Sentence, sentences[0].Sentence)
+		assert.Equal(t, usedContext.ID, sentences[1].ReviewContextID)
+
+		chosen, ok := StudyProductionSentenceChoice(sentences, nil, nil)
+		require.True(t, ok)
+		assert.NotEqual(t, retiredContext.ID, chosen.ReviewContextID, "a retired context is never chosen")
+	})
+	t.Run("a material whose sentence is retired is never a Production sentence", func(t *testing.T) {
+		t.Parallel()
+		retired := []StudyOccurrenceRef{{
+			BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
+			SentenceOrdinal: material.SentenceOrdinal, TokenOrdinal: 99,
+		}}
+		sentences := StudyProductionSentences(material, productionMaterialPosition(),
+			[]ReviewContext{usedContext}, productionReadText(), retired)
+		require.Len(t, sentences, 1, "the material's retired sentence is excluded")
+		assert.Equal(t, ReviewContextReview, sentences[0].ContextKind)
+		assert.Equal(t, usedContext.ID, sentences[0].ReviewContextID)
+	})
+	t.Run("a retirement of another sentence leaves the material usable", func(t *testing.T) {
+		t.Parallel()
+		retired := []StudyOccurrenceRef{{
+			BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
+			SentenceOrdinal: material.SentenceOrdinal + 1, TokenOrdinal: 1,
+		}}
+		sentences := StudyProductionSentences(material, productionMaterialPosition(), nil, productionReadText(), retired)
+		require.Len(t, sentences, 1)
+		assert.Equal(t, ReviewContextIntroducing, sentences[0].ContextKind)
+	})
+}
+
+// A Study report record's Production cue names its Production rep count, plan
+// entry and kind together.
+func TestStudyReportRecordValidProductionCue(t *testing.T) {
+	t.Parallel()
+	reps := int64(0)
+	cases := []struct {
+		name   string
+		record StudyReportRecord
+		want   bool
+	}{
+		{"a recognition report carries no cue", StudyReportRecord{}, true},
+		{"a recognition report refuses a plan field", StudyReportRecord{PlanID: "plan"}, false},
+		{"a Production cue names its plan and kind", StudyReportRecord{
+			ExpectedProductionReps: &reps, PlanID: "plan", PlanItemID: "item", PlanKind: StudyDayPlanFirstProduction,
+		}, true},
+		{"a Production cue refuses a missing plan", StudyReportRecord{
+			ExpectedProductionReps: &reps, PlanItemID: "item", PlanKind: StudyDayPlanFirstProduction,
+		}, false},
+		{"a Production cue refuses a recognition plan kind", StudyReportRecord{
+			ExpectedProductionReps: &reps, PlanID: "plan", PlanItemID: "item", PlanKind: StudyDayPlanReview,
+		}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, tc.record.ValidProductionCue())
+		})
+	}
+	negative := int64(-1)
+	record := StudyReportRecord{ExpectedProductionReps: &negative, PlanID: "plan", PlanItemID: "item", PlanKind: StudyDayPlanProductionReview}
+	assert.False(t, record.HasProductionCue() && record.ValidProductionCue(), "a negative Production rep count is refused")
 }

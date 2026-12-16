@@ -26,7 +26,7 @@ test('Show answer renders the single-face Production card and focuses its answer
   await expect(page.locator('#study-production-answer')).toBeFocused();
 
   // The answer side's More menu opens as a native disclosure without
-  // JavaScript, ordering Don't practise producing then Discard.
+  // JavaScript, ordering Don't practise producing, Discard then Report.
   const more = page.locator('#study-more');
   await expect(more).toBeVisible();
   await expect(page.locator('#study-more > summary')).not.toHaveAttribute('aria-keyshortcuts', /.*/);
@@ -34,10 +34,20 @@ test('Show answer renders the single-face Production card and focuses its answer
   await page.locator('#study-more > summary').click();
   await expect(more).toHaveAttribute('open', '');
   const moreActions = more.locator('.study-more__actions > *');
-  await expect(moreActions).toHaveCount(2);
+  await expect(moreActions).toHaveCount(3);
   await expect(moreActions.nth(0).locator('#study-dont-practise-producing')).toBeVisible();
   await expect(moreActions.nth(1).locator('#study-discard')).toBeVisible();
-  await expect(more.locator('#study-report')).toHaveCount(0);
+  await expect(moreActions.nth(2)).toHaveAttribute('id', 'study-report');
+  await expect(moreActions.nth(2).locator('summary')).toBeVisible();
+  const report = more.locator('#study-report');
+  await expect(report.locator('summary')).toHaveText('Report Haus (noun)');
+  await report.locator('summary').click();
+  await expect(report).toHaveAttribute('open', '');
+  await expect(report.locator('form')).toBeVisible();
+  await expect(report.locator('input[name="kind"][value="wrong_word"]')).toBeChecked();
+  await expect(report.locator('input[name="kind"][value="unsuitable_context"]')).toBeVisible();
+  await report.locator('summary').click();
+  await expect(report).not.toHaveAttribute('open', '');
 
   // Discard from the menu holds the word, removes its Production plan entry
   // and offers Undo; Undo restores the card.

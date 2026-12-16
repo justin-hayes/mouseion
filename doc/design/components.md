@@ -332,9 +332,9 @@ practises production from a sentence Study has shown for it (ADR 0166, ADR
   headword, then its part of speech and forms — with the Meaning beneath it in
   the same face, and no back panel, divider or tinted answer background; focus
   moves to the revealed answer. The grade row holds only **Again** and **Got
-  it**; Already known and the reports belong to the recognition card. Once the
-  answer is shown the card's More menu gathers its secondary actions:
-  **Don't practise producing** then **Discard**.
+  it**; Already known belongs to the recognition card. Once the answer is
+  shown the card's More menu gathers its secondary actions in order:
+  **Don't practise producing**, **Discard**, then **Report**.
 - **Don't practise producing.** It is a quiet `.study-quiet` button in the
   card's More menu beneath the grades naming the word and its part of speech,
   never offered for an Idiom; excluding removes the word's active Production
@@ -345,7 +345,12 @@ practises production from a sentence Study has shown for it (ADR 0166, ADR
   card and revealed answer. **Discard** follows it in the menu as the shared
   discard control, naming the word and part of speech and holding the word
   everywhere with Undo on the next card, keeping its Study and Production
-  progress. Without the shortcuts script, Show answer loads Today with the card
+  progress. **Report** follows it as the shared Report disclosure, applying to
+  the sentence the card showed (the Study material or a used Review context):
+  Wrong word holds the word and removes its active plan entries as `held`, while
+  Unsuitable context retires the shown Review context or re-introduces the word
+  from another context on the Study material, keeping its Production progress
+  and log. Without the shortcuts script, Show answer loads Today with the card
   and sentence it names revealed. See
   [ADR 0192](../adr/0192-production-cards-activate-intermediate-vocabulary.md).
 
@@ -370,7 +375,9 @@ and **Send report**; **Cancel**, which closes
 the disclosure, is shown only once the shortcuts script runs, since the summary
 closes it without JavaScript. The form carries the CSRF token, language, card,
 reps, material and the context kind and Review context it showed like a grade
-does. The reported card is a card face with **Undo** (outline) and **Next**
+does; on a Production card it also carries the Study reps, Production reps,
+plan entry and a signed cue token of the card's state and shown sentence. The
+reported card is a card face with **Undo** (outline) and **Next**
 (primary), each its own CSRF form, so neither is a bare link. Reported words
 entries reuse the Study card's sentence with its marked target and one
 **Dismiss** form. See

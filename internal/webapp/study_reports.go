@@ -102,6 +102,16 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	source := strings.TrimSpace(r.FormValue("source"))
+	switch source {
+	case studyReportSourceProduction:
+		h.reportStudyProductionCard(w, r, language, back)
+		return
+	case "", studyReportSourceRecognition:
+	default:
+		renderStatus(w, r, http.StatusBadRequest, StudyReportInvalidPage(user(r), h.csrf(w, r), language))
+		return
+	}
 	kind, kindOK := domain.ParseStudyReportKind(r.FormValue("kind"))
 	reps, repsErr := strconv.ParseInt(r.FormValue("reps"), 10, 64)
 	progressID := strings.TrimSpace(r.FormValue("progress"))
