@@ -138,9 +138,6 @@ type StudyPrimerFacts struct {
 	// Met names the identities the learner has met while reading, in any Book
 	// of the language.
 	Met map[StudyItem]bool
-	// LookedUp names the identities with a resolved Lookup. An unresolved
-	// Lookup counts nothing.
-	LookedUp map[StudyItem]bool
 	// TooRare names the words below the Study frequency floor (ADR 0160).
 	TooRare map[StudyItem]bool
 	// InStudy, Held and Discarded name the words Study may not prime: a word
@@ -234,7 +231,6 @@ func StudyPrimerFactsOf(evidence StudyPrimerEvidence) StudyPrimerFacts {
 		Signals:      evidence.Signals,
 		Occurrences:  studyOccurrences(evidence.Stream),
 		Met:          studyMet(evidence.Encounters),
-		LookedUp:     lookedUp,
 		TooRare:      evidence.TooRare,
 		InStudy:      inStudy,
 		Held:         studyItemSet(evidence.Held),
@@ -348,7 +344,7 @@ type StudyPrimerWord struct {
 }
 
 // StudyPrimerWords returns the ranked Primer words: the words the signals name
-// that are never met or looked up, above the frequency floor, not in study,
+// that are never met, above the frequency floor, not in study,
 // held, Discarded or retired, and whose material is not unpreparable. It ranks
 // by count within the Primer span, then by the soonest first occurrence, then
 // by ADR 0194 §2's tier-3 order. Words only. The slice is empty when the language
@@ -369,16 +365,16 @@ func StudyPrimerWords(facts StudyPrimerFacts) []StudyPrimerWord {
 	return words
 }
 
-// studyPrimerEligible applies ADR 0178 §3 to one word: it comes up at least
-// UpcomingMinCount times in the Primer span, is a word and never an Idiom,
-// was never met or looked up, is not below the frequency floor, is not in
+// studyPrimerEligible applies ADR 0178 §3 and ADR 0194 §3 to one word: it
+// comes up at least UpcomingMinCount times in the Primer span, is a word and
+// never an Idiom, was never met, is not below the frequency floor, is not in
 // study, held, Discarded, retired or Pre-screened, and its material is not
 // unpreparable (ADR 0190 §5).
 func studyPrimerEligible(item StudyItem, facts StudyPrimerFacts) bool {
 	if item.IsIdiom() || facts.Signals.Words[item].Count < UpcomingMinCount {
 		return false
 	}
-	if facts.Met[item] || facts.LookedUp[item] || facts.TooRare[item] {
+	if facts.Met[item] || facts.TooRare[item] {
 		return false
 	}
 	if facts.InStudy[item] || facts.Held[item] || facts.Discarded[item] || facts.Retired[item] || facts.PreScreened[item] || facts.Reserved[item] {

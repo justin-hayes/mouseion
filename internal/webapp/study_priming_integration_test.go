@@ -214,6 +214,35 @@ SELECT outcome, span, offered_at = answered_at
 	assert.True(t, fresh[0].CheckedAt.IsZero())
 }
 
+// TestStudyChecklistComingUpOffersAWordLookedUpButNeverMetAndLeavesOutAMetWord
+// holds ADR 0194 §3: a word coming up often that the learner looked up but
+// never met is offered as a Primer word, while a word met while reading stays
+// out of Primer in any Book of the language.
+func TestStudyChecklistComingUpOffersAWordLookedUpButNeverMetAndLeavesOutAMetWord(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	book := s.seedUnreadyPrimingBook(t, "priming",
+		testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 2},
+		testutil.CorpusWord{Lemma: "stern", UPOS: "NOUN", Occurrences: 2})
+	// The learner has met "stern" while reading it in another Book.
+	s.seedBook("already-read", testutil.CorpusWord{Lemma: "stern", UPOS: "NOUN", Occurrences: 1})
+	s.prepare("de")
+	// "baum" is coming up often and was looked up once, but never met.
+	s.seedWordLookups(t, book, "baum", 1)
+
+	sessionID := s.startComingUpChecklistSession(t, "6000")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 1, "only the looked-up but never-met word is offered")
+	assert.Equal(t, domain.WordItem("de", "baum", "NOUN", ""), cards[0].StudyItem)
+
+	page := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	checklist := page.Body.String()
+	assert.Contains(t, checklist, ">Baum<")
+	assert.NotContains(t, checklist, ">Stern<", "a word met while reading stays out of Primer")
+}
+
 // TestStudyChecklistComingUpSessionHoldsUnreadyWordsAndServesThemAsPrepared
 // covers a session holding words whose material is not ready: they appear on
 // the Checklist pages, their Not-yet cards wait behind ready cards with the
