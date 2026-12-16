@@ -52,6 +52,8 @@ func TestStudyOverviewCardOffersTheStatusSwitchAsAForm(t *testing.T) {
 	assert.Contains(t, page, `href="/de/study/reports"`, "the Reported words link stays")
 	assert.Contains(t, page, `href="/de/study/evidence"`, "the Study evidence link is offered")
 	assert.Contains(t, page, `aria-label="Study evidence for German"`)
+	assert.Contains(t, page, `href="/de/study/details"`, "every served row links to Study details")
+	assert.Contains(t, page, `>Details</a>`)
 	t.Run("the overview offers no Start all, even with work left", func(t *testing.T) {
 		t.Parallel()
 		require.NotContains(t, page, `id="study-run-start"`)
@@ -222,6 +224,7 @@ func TestStudyOverviewUnservedLanguageHasNoControls(t *testing.T) {
 	page := renderStudyOverview(t, []studyOverviewRow{{Language: "xx", Label: "Xx", Group: domain.StudyPriorityUnserved}})
 	assert.Contains(t, page, "Study not available yet")
 	assert.NotContains(t, page, `action="/study/status"`)
+	assert.NotContains(t, page, `href="/xx/study/details"`, "an unserved language has no Study details link")
 	assert.NotContains(t, page, `id="study-overview-done"`, "no served language is not done")
 	assert.NotContains(t, page, "batches left", "an unserved language has no New-word figure")
 	assert.NotContains(t, page, "None today")

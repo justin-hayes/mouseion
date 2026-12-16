@@ -102,6 +102,10 @@ func (h *Handler) setStudyStatus(store studyStatusWriteStore, w http.ResponseWri
 			log.Printf("mouseion: enqueue study preparation: %v", err)
 		}
 	}
+	if r.FormValue("origin") == "details" {
+		redirect(w, r, studyLanguagePath(pageKindStudyDetails, language)+"?saved=status")
+		return
+	}
 	redirect(w, r, "/study?"+url.Values{"status_language": {language}, "status": {string(status)}}.Encode())
 }
 

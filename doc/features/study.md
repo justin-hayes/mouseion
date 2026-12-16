@@ -43,8 +43,8 @@ Study is a phone-first page for each study language, at `/{language}/study`
 (`/study` is the overview of every language, below), laid out
 for a compact screen with large tap targets so it can be used one-handed. Today's
 cards open in a focus layout: the main navigation gives way to a header with
-**End session** (back to the overview), so one card is
-on screen at a time. It is used online only, over the tailnet like the rest of Mouseion. It is one
+**End session** (back to the overview) and **Details** (the language's Study
+details page), so one card is on screen at a time. It is used online only, over the tailnet like the rest of Mouseion. It is one
 continuous stream of words from the learner's analysed library, on one card
 surface, in two phases each Study day:
 
@@ -88,10 +88,26 @@ offers at least one Checklist source also links to the **Checklist**, named
 language, Latin and Ancient Greek, and a language with no source offered have
 no Checklist link.
 Each served row shows the language's Study status and a control to change it
-(see Study status below); the rows follow the learner's Study priority (see Study priority below), and Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
+(see Study status below), and links to its **Study details page** as
+**Details**; the rows follow the learner's Study priority (see Study priority below), and Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
 stay and each says its count is unavailable.
 The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
+
+### Study details page
+
+Each language Study serves has one **Study details page** at
+`/{language}/study/details`, reached as **Details** from its Study overview row
+and beside **End session** in Today's session header, with a **Back to Study**
+link. It holds the language's **Study status** control, its **New words a day**
+setting, the Checklist link with each offered source's figures, Reported words,
+a link to the language's Discarded words on the Corpus page (with the count),
+and Study evidence. The setting forms are plain forms that work without
+JavaScript and return to the details page with a message naming the saved
+status or setting. Opening the page prepares nothing and records nothing: it
+makes no daily plan, reconciles no reports, queues no preparation and leaves
+the Last study language unchanged. A language Study does not serve has no
+Study details page (404).
 
 The Study tab opens the overview from every page, including pages without a
 study language, and is the current destination on the overview, on each Today and
@@ -113,8 +129,9 @@ ordinary Today.
 
 Each study language Study serves has a **Study status**: Acquiring, Maintaining
 or Paused ([ADR 0145](../adr/0145-each-study-language-has-a-study-status-and-priority.md)).
-The learner chooses it from the language's row on the overview, and a message
-names the language and its new status. A language never chosen is Acquiring, so
+The learner chooses it on the language's Study details page (the overview row
+also keeps its status control for now), and a message names the language and
+its new status. A language never chosen is Acquiring, so
 nothing changes until the learner chooses. A status is the learner's own and
 never adds a study language: the set stays derived from Books and Study progress,
 and a chosen status is kept when the language's last Book is removed and is there
@@ -199,7 +216,8 @@ them. The hour is a pilot constant, not a learner setting.
 
 Each language Study serves has one **daily plan** per Study day, made by the
 Study-day rollover job and, when it has not run, on opening any Study page for
-the language, the overview included. The Study tab's due chip also makes a
+the language, the overview included. The Study details page is the exception:
+opening it makes no plan. The Study tab's due chip also makes a
 missing plan for every served language, Paused ones included, when any page
 renders it. Making it is idempotent: a language has at most one plan for a
 Study day, and an existing plan, even an empty one, is returned unchanged.
@@ -221,7 +239,8 @@ day is not added to the plan. Reading during the day does not change the plan.
 Plans are kept as history.
 
 New-word entries come from the language's **New words a day** setting
-(`0`, `5`, `10`, `20` or `30`; default `10`). The setting is shown on Today as a
+(`0`, `5`, `10`, `20` or `30`; default `10`). The setting is shown on the
+language's Study details page as a
 plain labelled `<select>` form (`POST /study/new-words-per-day`) in every Study
 status and works without JavaScript. Changing it saves the setting and
 immediately re-plans today as well as shaping future plans: raising it adds the
@@ -561,8 +580,9 @@ way.
 
 - **Setting.** Each language has a **New words a day** setting: `0`, `5`, `10`,
   `20` or `30`, default `10`. It is stored per learner and language, shown on
-  Today in every Study status as a labelled native select form with **Save**
-  (`POST /study/new-words-per-day`), and changes the next daily plan as well as
+  the language's Study details page in every Study status as a labelled native
+  select form with **Save** (`POST /study/new-words-per-day`) that returns to
+  the details page with a message, and changes the next daily plan as well as
   re-planning today's unseen new words immediately (raising adds ready
   candidates, lowering removes unshown entries from the end with reason
   `setting`). Entries already shown count and stay. Invalid or missing values
@@ -613,7 +633,8 @@ old page and form addresses redirect to the Checklist with the matching source
 and record nothing; no Study, Done or overview row links to a retired page.
 
 - **Entry points.** The language's Study page shows one Checklist link, with
-  each offered source's figures: Coming up's default-span word count and source
+  each offered source's figures, and its Study details page shows the same
+  link and figures: Coming up's default-span word count and source
   Book ("N coming up in *Book*"), and Most common's words waiting and checked
   ("N common words to check · M words checked"). A zero count is shown as zero.
   The Done page shows the same one link, never a second, and the Study overview

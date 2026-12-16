@@ -96,7 +96,17 @@ func (h *Handler) studyChecklistSources(language string, status domain.StudyStat
 // studyChecklistMostCommonFigures reads the Most common source's waiting and
 // checked figures for the given language and status.
 func (h *Handler) studyChecklistMostCommonFigures(ctx context.Context, owner, language string, status domain.StudyStatus) (*studyChecklistMostCommonFigures, error) {
-	candidates, err := h.studyScreeningCandidates(ctx, owner, language, status)
+	reserved, err := h.activePlannedNewWords(ctx, owner, language, h.now())
+	if err != nil {
+		return nil, err
+	}
+	return h.studyChecklistMostCommonFiguresWithReserved(ctx, owner, language, status, reserved)
+}
+
+// studyChecklistMostCommonFiguresWithReserved reads the Most common figures
+// using active planned new-word reservations already read from the day's plan.
+func (h *Handler) studyChecklistMostCommonFiguresWithReserved(ctx context.Context, owner, language string, status domain.StudyStatus, reserved map[domain.StudyItem]bool) (*studyChecklistMostCommonFigures, error) {
+	candidates, err := h.studyScreeningCandidatesWithReserved(ctx, owner, language, status, reserved)
 	if err != nil {
 		return nil, err
 	}
@@ -120,21 +130,33 @@ func (h *Handler) loadStudyChecklistLink(ctx context.Context, owner string, view
 // Done page and Study overview row: each offered source's figures, or nil when
 // no source is offered or every figure read failed.
 func (h *Handler) studyChecklistLink(ctx context.Context, owner, language string, status domain.StudyStatus) *studyChecklistEntry {
+	return h.studyChecklistLinkWithReservations(ctx, owner, language, status, h.activePlannedNewWords)
+}
+
+// studyChecklistLinkReadOnly is studyChecklistLink for a page that records
+// nothing when opened: it reads reservations from an existing plan only.
+func (h *Handler) studyChecklistLinkReadOnly(ctx context.Context, owner, language string, status domain.StudyStatus) *studyChecklistEntry {
+	return h.studyChecklistLinkWithReservations(ctx, owner, language, status, h.plannedNewWordsReadOnly)
+}
+
+func (h *Handler) studyChecklistLinkWithReservations(ctx context.Context, owner, language string, status domain.StudyStatus, readReservations plannedNewWordsRead) *studyChecklistEntry {
 	sources := h.studyChecklistSources(language, status)
 	if !sources.MostCommon && !sources.ComingUp {
 		return nil
 	}
 	entry := &studyChecklistEntry{}
 	if sources.MostCommon {
-		figures, err := h.studyChecklistMostCommonFigures(ctx, owner, language, status)
+		reserved, err := readReservations(ctx, owner, language, h.now())
 		if err != nil {
+			log.Printf("mouseion: list Most common figures for the Checklist link: %v", err)
+		} else if figures, err := h.studyChecklistMostCommonFiguresWithReserved(ctx, owner, language, status, reserved); err != nil {
 			log.Printf("mouseion: list Most common figures for the Checklist link: %v", err)
 		} else {
 			entry.MostCommon = figures
 		}
 	}
 	if sources.ComingUp {
-		figures, err := h.loadStudyChecklistComingUpLink(ctx, owner, language)
+		figures, err := h.loadStudyChecklistComingUpLinkWithReservations(ctx, owner, language, readReservations)
 		if err != nil {
 			log.Printf("mouseion: load Coming up figures for the Checklist link: %v", err)
 		} else {
@@ -165,16 +187,16 @@ func studyChecklistEntryPlainText(entry studyChecklistEntry) string {
 	return strings.Join(parts, " · ")
 }
 
-// loadStudyChecklistComingUpLink reads the Coming up source's entry figures: the
-// source Book's title and the default span's qualifying Primer word count
-// (ADR 0191 §2).
-func (h *Handler) loadStudyChecklistComingUpLink(ctx context.Context, owner, language string) (*studyChecklistComingUpFigures, error) {
+// loadStudyChecklistComingUpLinkWithReservations reads the Coming up source's
+// entry figures: the source Book's title and the default span's qualifying
+// Primer word count (ADR 0191 §2).
+func (h *Handler) loadStudyChecklistComingUpLinkWithReservations(ctx context.Context, owner, language string, readReservations plannedNewWordsRead) (*studyChecklistComingUpFigures, error) {
 	store := h.services.Store.Study
 	progress, err := store.ListStudyProgress(ctx, owner, language)
 	if err != nil {
 		return nil, err
 	}
-	signals, words, _, err := h.primerSpanSelection(ctx, store, newPrimerDay(owner, language), progress, domain.PrimerSpanDefault)
+	signals, words, _, err := h.primerSpanSelectionWith(ctx, store, newPrimerDay(owner, language), progress, domain.PrimerSpanDefault, readReservations)
 	if err != nil {
 		return nil, err
 	}

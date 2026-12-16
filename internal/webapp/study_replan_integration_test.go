@@ -158,7 +158,7 @@ func TestStudyNewWordsPerDayMidDayChangeRePlansUnshownEntries(t *testing.T) {
 	// re-spreads, while reviews and the shown entry never move.
 	response := s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"20"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day", response.Header().Get("Location"))
 	saved, err := s.store.StudyNewWordsPerDay(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyNewWordsPerDay(20), saved)

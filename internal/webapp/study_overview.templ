@@ -120,36 +120,9 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 		</div>
 		if row.Available {
 			<div class="study-overview__controls">
-				<form class="study-overview__status" method="post" action="/study/status" role="group" aria-label={ row.Label + " Study status: " + row.Status.Label() } aria-describedby={ studyOverviewStatusID(row.Language, row.Status) }>
-					<input type="hidden" name="csrf_token" value={ csrf }/>
-					<input type="hidden" name="language" value={ row.Language }/>
-					<span class="study-overview__status-label">Study status for { row.Label }</span>
-					<span class="study-overview__switch">
-						for _, status := range domain.StudyStatuses() {
-							<button
-								class="study-overview__option"
-								type="submit"
-								name="status"
-								value={ string(status) }
-								if status == row.Status {
-									aria-pressed="true"
-									disabled
-								} else {
-									aria-pressed="false"
-								}
-							>{ status.Label() }</button>
-						}
-					</span>
-				</form>
-				<div class="study-overview__meanings">
-					for _, status := range domain.StudyStatuses() {
-						<p id={ studyOverviewStatusID(row.Language, status) } class="study-overview__meaning" data-current?={ status == row.Status }>
-							<strong>{ status.Label() }</strong>
-							<span>{ studyOverviewMeaning(status) }</span>
-						</p>
-					}
-				</div>
+				@studyStatusControl(csrf, row.Language, row.Label, row.Status, "")
 				<div class="study-overview__more-actions">
+					<a class="button--quiet study-overview__details" href={ templ.SafeURL(studyLanguagePath(pageKindStudyDetails, row.Language)) }>Details</a>
 					<a class="study-overview__reported" href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, row.Language)) } aria-label={ "Reported words in " + row.Label }>Reported words</a>
 					@studyOverviewDiscardedLink(row)
 					if row.Checklist != nil {
@@ -172,6 +145,44 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 			</div>
 		}
 	</li>
+}
+
+// studyStatusControl is a language's Study status switch and what each status
+// means. origin is carried on the form when another page owns the return, such
+// as the Study details page; empty keeps the overview's return.
+templ studyStatusControl(csrf, language, label string, status domain.StudyStatus, origin string) {
+	<form class="study-overview__status" method="post" action="/study/status" role="group" aria-label={ label + " Study status: " + status.Label() } aria-describedby={ studyOverviewStatusID(language, status) }>
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ language }/>
+		if origin != "" {
+			<input type="hidden" name="origin" value={ origin }/>
+		}
+		<span class="study-overview__status-label">Study status for { label }</span>
+		<span class="study-overview__switch">
+			for _, option := range domain.StudyStatuses() {
+				<button
+					class="study-overview__option"
+					type="submit"
+					name="status"
+					value={ string(option) }
+					if option == status {
+						aria-pressed="true"
+						disabled
+					} else {
+						aria-pressed="false"
+					}
+				>{ option.Label() }</button>
+			}
+		</span>
+	</form>
+	<div class="study-overview__meanings">
+		for _, option := range domain.StudyStatuses() {
+			<p id={ studyOverviewStatusID(language, option) } class="study-overview__meaning" data-current?={ option == status }>
+				<strong>{ option.Label() }</strong>
+				<span>{ studyOverviewMeaning(option) }</span>
+			</p>
+		}
+	</div>
 }
 
 // studyOverviewDiscardedLink is a language card's Discarded words link to the

@@ -214,9 +214,7 @@ type studyPageView struct {
 	// planned Production entry for a Mature word (ADR 0166, ADR 0193 §3). At
 	// most one of Card, Production and Reported is set.
 	Production *studyProductionCardView
-	// NewWordsPerDay is the language's New words a day setting (ADR 0193 §3,
-	// §9), shown by the settings form on Today.
-	NewWordsPerDay domain.StudyNewWordsPerDay
+	// New words a day lives on the language's Study details page.
 	// NoNewWordsToday is today's plan's No new words today choice, shown by the
 	// session header's set/undo control (ADR 0193 §6, §9).
 	NoNewWordsToday bool
@@ -579,11 +577,6 @@ func (h *Handler) loadStudyCounts(r *http.Request, store studySessionBatchStore,
 	if err := h.loadStudyStatus(r, store, owner, view); err != nil {
 		return nil, err
 	}
-	setting, err := store.StudyNewWordsPerDay(ctx, owner, view.Language)
-	if err != nil {
-		return nil, err
-	}
-	view.NewWordsPerDay = setting
 	return progress, nil
 }
 

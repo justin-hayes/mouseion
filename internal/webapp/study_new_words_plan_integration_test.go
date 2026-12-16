@@ -151,8 +151,11 @@ func TestStudyNewWordsPerDayFormPersistsAndRePlansToday(t *testing.T) {
 	s.seedReadyWords(30)
 	now := s.clock.Now()
 
-	page := s.page()
-	require.Contains(t, page, `action="/study/new-words-per-day"`, "the plain setting form is on Today")
+	// Today's first open makes the day's plan; the setting form now lives on
+	// the Study details page.
+	require.NotContains(t, s.page(), `action="/study/new-words-per-day"`, "Today no longer renders the setting form")
+	page := getAs(t, s.h, "/de/study/details", s.cookies).Body.String()
+	require.Contains(t, page, `action="/study/new-words-per-day"`, "the plain setting form is on Study details")
 	require.Contains(t, page, `name="new_words_per_day"`)
 	require.Contains(t, page, `<option value="10" selected>10</option>`)
 	require.Contains(t, page, `type="submit">Save</button>`)
@@ -170,15 +173,18 @@ func TestStudyNewWordsPerDayFormPersistsAndRePlansToday(t *testing.T) {
 	}
 	require.Equal(t, 10, countNewWords(planBefore))
 
-	// Save 20: it persists and raises today's plan to twenty new words.
+	// Save 20: it persists and raises today's plan to twenty new words,
+	// returning to Study details with a message derived from the saved value.
 	response := s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"20"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day", response.Header().Get("Location"))
 	saved, err := s.store.StudyNewWordsPerDay(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyNewWordsPerDay(20), saved)
 	assert.Equal(t, 20, countNewWords(s.dayPlan("de", domain.StudyDay(now))), "today's plan takes the raised setting")
-	assert.Contains(t, s.page(), `<option value="20" selected>20</option>`)
+	details := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
+	assert.Contains(t, details, "German: New words a day is now 20.")
+	assert.Contains(t, details, `<option value="20" selected>20</option>`)
 
 	// Invalid, foreign and unsupported input is refused.
 	for _, bad := range []string{"", "7", "-5", "31", "ten"} {

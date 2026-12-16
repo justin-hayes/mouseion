@@ -26,6 +26,17 @@ type studyScreeningWordView struct {
 // The store supplies the Corpus facts; the learner state and the status decide
 // eligibility, and the domain orders what passes.
 func (h *Handler) studyScreeningCandidates(ctx context.Context, owner, language string, status domain.StudyStatus) ([]domain.StudyScreeningCandidate, error) {
+	reserved, err := h.activePlannedNewWords(ctx, owner, language, h.now())
+	if err != nil {
+		return nil, err
+	}
+	return h.studyScreeningCandidatesWithReserved(ctx, owner, language, status, reserved)
+}
+
+// studyScreeningCandidatesWithReserved is studyScreeningCandidates with the
+// active planned new-word identities already read, so a page that must not make
+// a missing plan can pass the existing plan's reservations.
+func (h *Handler) studyScreeningCandidatesWithReserved(ctx context.Context, owner, language string, status domain.StudyStatus, reserved map[domain.StudyItem]bool) ([]domain.StudyScreeningCandidate, error) {
 	store := h.services.Store.Study
 	candidates, err := store.ListStudyScreeningCandidates(ctx, owner, language)
 	if err != nil {
@@ -50,10 +61,6 @@ func (h *Handler) studyScreeningCandidates(ctx context.Context, owner, language 
 	heldSet := screeningItemSet(held)
 	discardedSet := screeningItemSet(discarded)
 	table := h.studyFrequencyTable(store, language)
-	reserved, err := h.activePlannedNewWords(ctx, owner, language, h.now())
-	if err != nil {
-		return nil, err
-	}
 	eligible := make([]domain.StudyScreeningCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
 		if reservedPlannedNewWord(reserved, language, candidate.StudyItem) {

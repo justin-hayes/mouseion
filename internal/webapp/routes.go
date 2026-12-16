@@ -60,6 +60,7 @@ func (h *Handler) registerStudyRoutes() {
 	h.perLanguagePrefixedOnly(pageKindStudy, h.study)
 	h.mux.Handle("GET /study", h.user(http.HandlerFunc(h.studyOverview)))
 	h.mux.Handle("GET /study/keep-going", h.user(http.HandlerFunc(retiredStudyStreamPageRedirect)))
+	h.perLanguageReadOnly(pageKindStudyDetails, h.studyDetails)
 	h.perLanguage(pageKindStudyReports, h.studyReports)
 	h.perLanguage(pageKindStudyEvidence, h.studyEvidence)
 	h.perLanguage(pageKindStudyChecklist, h.studyChecklist)

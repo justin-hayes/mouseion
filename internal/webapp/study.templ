@@ -122,7 +122,6 @@ templ studyTodayDetails(csrf string, view studyPageView) {
 			</ul>
 		</section>
 	}
-	@studyNewWordsPerDayForm(csrf, view)
 	@studySourceNotices(view.SourceNotices)
 }
 
@@ -148,20 +147,20 @@ templ studyNoNewWordsTodayControl(csrf string, view studyPageView) {
 	</div>
 }
 
-// studyNewWordsPerDayForm is the language's New words a day setting: a plain
-// form that saves the intake and re-plans the rest of today (ADR 0193 §3, §6,
-// §9).
-templ studyNewWordsPerDayForm(csrf string, view studyPageView) {
+// studyNewWordsPerDayForm is the language's New words a day setting on its
+// Study details page: a plain form that saves the intake and re-plans the rest
+// of today (ADR 0193 §3, §6, §9; ADR 0194 §2).
+templ studyNewWordsPerDayForm(csrf, language string, setting domain.StudyNewWordsPerDay) {
 	<section class="study-new-words-per-day" aria-labelledby="study-new-words-per-day-heading">
 		<h2 id="study-new-words-per-day-heading">New words a day</h2>
 		<p>Changes the next plan and the new words you have not seen yet today.</p>
 		<form method="post" action="/study/new-words-per-day">
-			<input type="hidden" name="language" value={ view.Language }/>
+			<input type="hidden" name="language" value={ language }/>
 			<input type="hidden" name="csrf_token" value={ csrf }/>
 			<label for="study-new-words-per-day">New words a day</label>
 			<select id="study-new-words-per-day" name="new_words_per_day">
 				for _, option := range domain.StudyNewWordsPerDayOptions() {
-					<option value={ fmt.Sprint(option) } selected?={ option == view.NewWordsPerDay }>{ fmt.Sprint(option) }</option>
+					<option value={ fmt.Sprint(option) } selected?={ option == setting }>{ fmt.Sprint(option) }</option>
 				}
 			</select>
 			<button class="button button--outline" type="submit">Save</button>
@@ -815,11 +814,11 @@ templ StudyRemediationMatchPreview(match studyRemediationMatchPreview) {
 }
 
 // StudyStatusLine says why Today's plan holds no new words when the language is
-// Maintaining or Paused, with a link to the overview to change it.
+// Maintaining or Paused, with a link to its Study details page to change it.
 templ StudyStatusLine(view studyPageView) {
 	if view.Status != domain.StudyStatusAcquiring {
 		<p id="study-status-line" class="study-status" role="status">
-			This language is { view.Status.Label() }, so Today's plan holds no new words. <a href="/study">Change its status on the Study overview</a>.
+			This language is { view.Status.Label() }, so Today's plan holds no new words. <a href={ templ.SafeURL(studyLanguagePath(pageKindStudyDetails, view.Language)) }>Change its status on the Study details page</a>.
 		</p>
 	}
 }
