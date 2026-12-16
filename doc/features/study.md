@@ -1154,7 +1154,7 @@ Primer card (ADR 0178).
   everywhere". It sits in the card's More menu — on a recognition card before
   **Report**, not in its place: a wrong identity is a Wrong-word report, not a
   discard; on a Production card after Don't practise producing — or on a Primer
-  card's More menu. It takes effect at once, with an undo on the next card.
+  card. It takes effect at once, with an undo on the next card.
 - **It applies to the item everywhere** in the study language's Corpus,
   including Books added later. A word is keyed by its vocabulary identity, so
   another part of speech of the same lemma stays separate. An occurrence
@@ -1181,8 +1181,8 @@ Primer card (ADR 0178).
 - **Restoring.** The Corpus page lists the language's Discarded items, each
   with **Restore**. A Book's detail page shows Discarded beside Mature, in
   study and not yet introduced, with **Restore**.
-- Discarding is offered in Today's recognition and Production cards and in a
-  Primer card's More menu; it is not offered elsewhere.
+- Discarding is offered in Today's recognition and Production cards and on a
+  Primer card; it is not offered elsewhere.
 
 ## Fluency (retired)
 

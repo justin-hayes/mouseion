@@ -39,6 +39,23 @@ test('Show answer renders the single-face Production card and focuses its answer
   await expect(moreActions.nth(1).locator('#study-discard')).toBeVisible();
   await expect(more.locator('#study-report')).toHaveCount(0);
 
+  // Discard from the menu holds the word, removes its Production plan entry
+  // and offers Undo; Undo restores the card.
+  await page.locator('#study-discard').click();
+  await expect(page).toHaveURL(url => url.pathname === '/de/study' && !!url.searchParams.get('discarded'));
+  await expect(page.locator('#study-discarded')).toBeVisible();
+  await expect(page.locator('#study-discarded')).toContainText('Discarded Haus (noun) everywhere.');
+  await expect(page.locator('#study-production-sentence')).toContainText('Wald');
+  await page.locator('#study-discarded-undo').click();
+  await expect(page).toHaveURL(url => url.pathname === '/de/study' && !url.searchParams.has('discarded'));
+  await expect(page.locator('#study-discarded')).toHaveCount(0);
+  await expect(page.locator('#study-production-sentence')).toContainText('Haus');
+
+  // Reveal the restored card again, then discard its production practice.
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await expect(page.locator('#study-production-answer')).toBeVisible();
+  await page.locator('#study-more > summary').click();
+
   // Don't practise producing on the answer side excludes the word; the Undo
   // notice keeps the next rendered Production card and its answer state.
   const dontPractise = page.locator('#study-dont-practise-producing');
