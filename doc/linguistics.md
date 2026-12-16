@@ -121,6 +121,19 @@ spelling with a different part of speech is a different item. The canonical
 lemma comes from a versioned, per-language normalization profile applied to
 the analyzer's lemma; the raw lemma is kept alongside it.
 
+**Profile versioning.** Every registered profile version keeps the canonical
+output it shipped with, because a stored analysis records the profile name and
+version that derived its canonical lemma ([ADR 0107](adr/0107-analysis-pipeline-identity-and-analysis-updates.md)).
+`nlp/testdata/canonicalization_frozen.jsonl` pins an input and expected
+canonical output for every registered version of every language, and both the
+Go canonicalization tests and the Python producer tests check it in the default
+suite. A change that alters any registered version's output fails that check;
+new rules belong to a new active version only. Retiring a version from active
+to historical requires its frozen rows to be present in the fixture, including
+every closed-table entry the version introduced and a row showing the previous
+version did not apply it. Historical rows are never edited to match a new
+implementation.
+
 **German.** The profile `german-standard-post-1996` lowercases lemmas and
 applies a small, reviewed table of equivalences from documented pre-1996
 spellings to their reformed forms (*daß* → *dass*, *Fluß* → *Fluss*,
@@ -202,8 +215,14 @@ lookup never fall back to the generic case-fold profile, and a caller with its
 own fallback branch reports *grc* as unsupported instead. *grc* and Modern
 Greek *el* stay separate.
 
-**Italian** and other unregistered languages use Unicode NFC normalization with
-case folding.
+**Italian.** The `italian` profile applies Unicode NFC normalization and full
+case folding while keeping accents significant, folds U+2019 to the ASCII
+apostrophe and strips edge decoration in the canonical lemma only, corrects the
+closed grave-for-acute accent table from version 11, and expands the closed
+apostrophe-apocope table from version 13. Analyses stamped with the shared
+`unicode-casefold` profile's `1.5.0` version predate the dedicated profile and
+keep the language-neutral output. Other unregistered languages use Unicode NFC
+normalization with case folding.
 
 **Learner corrections.** Analyzers make mistakes, and the corpus is
 immutable, so corrections are stored as an owner-scoped layer of decisions
