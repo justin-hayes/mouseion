@@ -866,6 +866,13 @@ func (s Study) SetStudyNewWordsPerDay(ctx context.Context, owner, language strin
 	return s.Store.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
 }
 
+// SetStudyStatus records the Study status and re-plans today's plan through
+// the fixture store, ensuring it exists under the new status as the Study
+// service does.
+func (s Study) SetStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
+	return s.Store.SetStudyStatusAndReplan(ctx, owner, language, status, now)
+}
+
 // SetNoNewWordsToday sets or undoes No new words today through the fixture
 // store, ensuring today's plan exists first as the Study service does.
 func (s Study) SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error {

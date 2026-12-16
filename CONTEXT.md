@@ -1333,8 +1333,9 @@ Production entries included. Planned new words are part of the plan and its
 finish line; their first presentation binds progress and material, Got it
 completes the entry, Again leaves it incomplete and Already known completes it
 without a grade. The session header carries **No new words today** or its undo
-and tomorrow's review forecast; changing New words a day or No new words today
-re-plans only the unshown new words and re-spreads the rest of the day. Today
+and tomorrow's review forecast; changing New words a day, No new words today or
+the Study status re-plans only the unshown entries and re-spreads the rest of
+the day. Today
 offers no Primer words; the learner checks words on the Checklist. Once
 finished, Today stays finished for the rest of the Study day, and the Done page
 shows at most one Checklist link.
@@ -1450,7 +1451,10 @@ word).
 A study language's standing in Study, chosen by the learner: **Acquiring**,
 **Maintaining** or **Paused**. It decides whether the language takes new words,
 never whether its reviews fall due. It configures how a language is studied,
-not which languages are studied.
+not which languages are studied. Changing it mid-day re-plans the rest of
+today's plan: only unshown entries are recomputed, shown or completed entries
+and recognition reviews never change, removals use reason `status`, and the
+rest re-spreads.
 _Avoid_: In study (a word's state), active (the Active study language's word),
 mode, Maintenance.
 
@@ -1468,10 +1472,13 @@ _Avoid_: Maintenance, review-only mode, frozen.
 
 **Paused**:
 The Study status of a language the learner is not studying for now. Its plan
-holds recognition reviews only: pausing removes unshown Production entries,
-while cards already shown remain answerable. It takes no new words and is left
-out of the counts that gather the day's Study across languages. Its reviews
-still fall due, and its Today still opens.
+holds recognition reviews only while it stays Paused: pausing removes unshown
+new words and unshown Production entries with reason `status`, while cards
+already shown remain answerable. Returning restores eligible status rows and
+fills first-attempt slots as a status change; no Production review absent from
+the morning plan is added. It takes no new words and is left out of the counts
+that gather the day's Study across languages. Its reviews still fall due, and
+its Today still opens.
 _Avoid_: suspended, frozen, inactive, archived.
 
 **Study priority**:

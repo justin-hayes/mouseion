@@ -64,7 +64,7 @@ test('choosing a Study status posts the form and the card shows it', async ({ pa
   await expect(page.locator('#study-status-notice')).toHaveText('German is now Maintaining.');
   await expect(card(page, 'de').getByRole('group', { name: 'German Study status: Maintaining' })).toBeVisible();
   await expect(card(page, 'de').getByRole('button', { name: 'Maintaining' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(card(page, 'de').locator('.study-overview__new-words')).toHaveText(/\d+ words?/);
+  await expect(card(page, 'de').locator('.study-overview__new-words')).toHaveText('none');
   await expectNoPageOverflow(page);
 });
 

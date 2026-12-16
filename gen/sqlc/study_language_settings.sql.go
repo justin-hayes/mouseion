@@ -97,6 +97,27 @@ func (q *Queries) ListStudyLanguageStatuses(ctx context.Context, owner string) (
 	return items, nil
 }
 
+const lockStudyLanguageSettingStatus = `-- name: LockStudyLanguageSettingStatus :one
+SELECT status::text AS status
+  FROM study_language_setting
+ WHERE owner_id = $1 AND language = $2::text
+ FOR UPDATE
+`
+
+type LockStudyLanguageSettingStatusParams struct {
+	Owner    string
+	Language string
+}
+
+// Locks the language's setting row before a status change, so concurrent
+// changes serialize and read the previous status; no row means Acquiring.
+func (q *Queries) LockStudyLanguageSettingStatus(ctx context.Context, arg LockStudyLanguageSettingStatusParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockStudyLanguageSettingStatus, arg.Owner, arg.Language)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
 const upsertStudyLanguagePriority = `-- name: UpsertStudyLanguagePriority :exec
 INSERT INTO study_language_setting (owner_id, language, status, priority_position, updated_at)
 VALUES ($1, $2::text, 'acquiring', $3::int, $4)

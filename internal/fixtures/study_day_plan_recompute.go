@@ -1,8 +1,8 @@
 package fixtures
 
-// Contract status: contractual. Daily plan setting amendments, No new words
-// today and tomorrow's forecast must match internal/storecontract scenarios
-// shared with PostgreSQL (ADR 0088).
+// Contract status: contractual. Daily plan setting and Study status
+// amendments, No new words today and tomorrow's forecast must match
+// internal/storecontract scenarios shared with PostgreSQL (ADR 0088).
 
 import (
 	"context"
@@ -101,6 +101,84 @@ func (s *Store) assignStudyDayPlanItemIDsLocked(plan *domain.StudyDayPlan) {
 			plan.Items[i].Item.Language = plan.Language
 		}
 	}
+}
+
+// SetStudyStatusAndReplan records the fixture learner's Study status and
+// ensures and amends today's plan in one locked operation, matching PostgreSQL
+// (ADR 0193 §3, §6, §9). A missing plan is made under the new status; an
+// existing plan is re-planned for the transition and re-spread. Setting and
+// priority are preserved.
+func (s *Store) SetStudyStatusAndReplan(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
+	if _, ok := domain.ParseStudyStatus(string(status)); !ok {
+		return fmt.Errorf("set Study status: unknown status %q", status)
+	}
+	language = canonicalization.NormalizeLanguage(language)
+	studyDay := domain.StudyDay(now)
+	var (
+		previous        domain.StudyStatus
+		planExists      bool
+		noNewWords      bool
+		setting         domain.StudyNewWordsPerDay
+		needNewWords    bool
+		needProduction  bool
+		productionWords []domain.StudyProductionPlanWord
+	)
+	s.mu.Lock()
+	previous = domain.StudyStatusOf(s.studyStatuses[owner], language)
+	s.setStudyStatusLocked(owner, language, status)
+	plan := s.findStudyDayPlanOfDayLocked(owner, language, studyDay)
+	if plan != nil {
+		planExists = true
+		noNewWords = plan.NoNewWordsToday
+		setting = defaultStudyNewWordsPerDayFor(s, owner, language)
+		needNewWords, needProduction = statusReplanReads(previous, status)
+		if needProduction {
+			progress := s.listStudyProgressLocked(owner, language)
+			productionWords = s.studyProductionPlanWordsLocked(owner, language, progress)
+		}
+	}
+	s.mu.Unlock()
+	if !planExists {
+		_, err := s.EnsureStudyDayPlan(ctx, owner, language, now)
+		return err
+	}
+	if previous == status {
+		return nil
+	}
+	var candidates []domain.StudyItem
+	if needNewWords && !noNewWords {
+		var err error
+		candidates, err = s.readyNewWordCandidates(ctx, owner, language, now)
+		if err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	plan = s.findStudyDayPlanOfDayLocked(owner, language, studyDay)
+	if plan == nil {
+		return nil
+	}
+	updated, err := domain.RecomputeStudyDayPlanForStatus(*plan, previous, status, setting, candidates, productionWords, now)
+	if err != nil {
+		return err
+	}
+	*plan = updated
+	s.assignStudyDayPlanItemIDsLocked(plan)
+	return nil
+}
+
+// statusReplanReads reports which candidate reads a status transition needs.
+func statusReplanReads(previous, status domain.StudyStatus) (newWords, production bool) {
+	switch status {
+	case domain.StudyStatusAcquiring:
+		return previous == domain.StudyStatusMaintaining || previous == domain.StudyStatusPaused, previous == domain.StudyStatusPaused
+	case domain.StudyStatusMaintaining:
+		return false, previous == domain.StudyStatusPaused
+	case domain.StudyStatusPaused:
+		return false, false
+	}
+	return false, false
 }
 
 // recomputeStudyDayPlanForSetting amends the fixture learner's today plan for a

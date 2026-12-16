@@ -21,9 +21,10 @@ type studyStatusReadStore interface {
 }
 
 // studyStatusWriteStore is the one write choosing a language's status makes
-// (ADR 0145).
+// and the operation that re-plans today's plan for it (ADR 0145, ADR 0193 §6).
 type studyStatusWriteStore interface {
 	SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
+	SetStudyStatusAndReplan(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
 }
 
 // studyPriorityStore is the order the learner placed their study languages in
@@ -90,7 +91,7 @@ func (h *Handler) setStudyStatus(store studyStatusWriteStore, w http.ResponseWri
 		http.NotFound(w, r)
 		return
 	}
-	if err := store.SetStudyLanguageStatus(r.Context(), owner, language, status, h.now()); err != nil {
+	if err := h.setStudyStatusValue(r.Context(), store, owner, language, status, h.now()); err != nil {
 		fail(w, err)
 		return
 	}
@@ -102,6 +103,15 @@ func (h *Handler) setStudyStatus(store studyStatusWriteStore, w http.ResponseWri
 		}
 	}
 	redirect(w, r, "/study?"+url.Values{"status_language": {language}, "status": {string(status)}}.Encode())
+}
+
+// setStudyStatusValue records the status and re-plans today's plan through the
+// Study service when there is one, else through the store.
+func (h *Handler) setStudyStatusValue(ctx context.Context, store studyStatusWriteStore, owner, language string, status domain.StudyStatus, now time.Time) error {
+	if h.services.Study != nil {
+		return h.services.Study.SetStudyStatus(ctx, owner, language, status, now)
+	}
+	return store.SetStudyStatusAndReplan(ctx, owner, language, status, now)
 }
 
 // studyStatusNotice is the confirmation the overview shows after a status was

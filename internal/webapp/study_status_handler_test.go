@@ -240,10 +240,11 @@ func TestRetiredTakePostRedirectsAndRecordsNothing(t *testing.T) {
 	}
 }
 
-// A status change leaves an existing plan and its introduced word alone: only
-// a fresh Maintaining or Paused plan holds no new words (the status recompute
-// belongs to a later ticket).
-func TestStatusChangeLeavesExistingPlanAndProgressAlone(t *testing.T) {
+// A status change re-plans the rest of today through the store-alone path
+// used by a session with no Study service: unchosen new words leave with reason
+// status, a shown card stays, and no progress is written. Switching back to
+// Acquiring restores the same tombstoned row.
+func TestStatusChangeReplansTodayAndLeavesProgressAlone(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
@@ -262,6 +263,7 @@ func TestStatusChangeLeavesExistingPlanAndProgressAlone(t *testing.T) {
 			planBefore, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now))
 			require.NoError(t, err)
 			require.Len(t, planBefore.Items, 2)
+			require.False(t, planBefore.Items[0].ShownAt.IsZero(), "the first entry was served and shown")
 
 			require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", string(status)).Code)
 			progressAfter, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
@@ -269,9 +271,39 @@ func TestStatusChangeLeavesExistingPlanAndProgressAlone(t *testing.T) {
 			assert.Equal(t, progressBefore, progressAfter, "the status change writes no progress")
 			planAfter, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now))
 			require.NoError(t, err)
-			assert.Equal(t, planBefore, planAfter, "the existing plan is unchanged")
-			afterPage := getAs(t, h, "/de/study", cookies).Body.String()
-			assert.Contains(t, afterPage, `id="study-card-heading"`, "the existing plan's card is still served")
+			require.Len(t, planAfter.Items, 2, "the plan keeps its history")
+			assert.True(t, planAfter.Items[0].Active(), "a shown new word stays active")
+			assert.Equal(t, planBefore.Items[0].Position, planAfter.Items[0].Position)
+			assert.Equal(t, domain.StudyDayPlanRemovedStatus, planAfter.Items[1].RemovedReason, "the unshown new word leaves with reason status")
+			assert.True(t, now.Equal(planAfter.Items[1].RemovedAt))
+			assert.Equal(t, planBefore.Items[1].Position, planAfter.Items[1].Position, "the tombstone keeps its position")
+			assert.Equal(t, 1, planAfter.Remaining())
+
+			require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, token, "de", "acquiring").Code)
+			restored, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now))
+			require.NoError(t, err)
+			assert.True(t, restored.Items[1].Active(), "switching back restores the same row")
+			assert.Equal(t, planBefore.Items[1].ID, restored.Items[1].ID)
+			assert.Equal(t, 2, restored.Remaining())
 		})
 	}
+}
+
+// A status change through the fixture Study service re-plans today's plan,
+// ensuring it exists under the new status when none was made yet.
+func TestStudyStatusChangeThroughFixtureStudyServiceReplans(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	seedReadyBatch(t, store)
+	now := clock.Now()
+	require.Equal(t, http.StatusSeeOther, postStudyStatus(t, h, cookies, csrf, "de", "maintaining").Code)
+	statuses, err := store.StudyLanguageStatuses(t.Context(), fixtures.OwnerID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyStatusMaintaining, statuses["de"])
+	plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now))
+	require.NoError(t, err)
+	assert.Empty(t, plan.Items, "a fresh Maintaining plan holds no new words")
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, progress, "no progress is written")
 }

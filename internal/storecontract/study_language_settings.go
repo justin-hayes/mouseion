@@ -54,6 +54,10 @@ func studyNewWordsPerDayScenario(t *testing.T, h Harness) {
 	positions, err := store.StudyLanguagePriorities(owner)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int{"de": 2, "it": 1}, positions)
+	require.NoError(t, store.SetStudyLanguageStatus(owner, "de", domain.StudyStatusAcquiring, studyStatusDay.Add(2*time.Minute)))
+	value, err = store.StudyNewWordsPerDay(owner, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyNewWordsPerDay(0), value, "a status change preserves the intake")
 
 	require.Error(t, store.SetStudyNewWordsPerDay(owner, "de", 7, studyStatusDay))
 	value, err = store.StudyNewWordsPerDay(owner, "de")

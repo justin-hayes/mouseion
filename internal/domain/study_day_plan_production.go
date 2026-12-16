@@ -121,7 +121,11 @@ func planProductionReviews(words []StudyProductionPlanWord, dayStart time.Time) 
 	return items
 }
 
-func planFirstProductions(words []StudyProductionPlanWord) []StudyDayPlanItem {
+// firstProductionCandidateWords chooses and orders the words a first
+// Production attempt may be planned for: eligibility, a usable sentence and no
+// Production progress, include choices first, then highest language frequency,
+// then the deterministic Study key.
+func firstProductionCandidateWords(words []StudyProductionPlanWord) []StudyProductionPlanWord {
 	first := make([]StudyProductionPlanWord, 0, len(words))
 	for _, word := range words {
 		if word.HasUsableSentence && word.Production.ID == "" && StudyProductionEligible(word.Progress, word.Eligibility) {
@@ -139,6 +143,11 @@ func planFirstProductions(words []StudyProductionPlanWord) []StudyDayPlanItem {
 		}
 		return studyItemKeyBefore(a.Progress.StudyItem, b.Progress.StudyItem)
 	})
+	return first
+}
+
+func planFirstProductions(words []StudyProductionPlanWord) []StudyDayPlanItem {
+	first := firstProductionCandidateWords(words)
 	items := make([]StudyDayPlanItem, 0, min(len(first), FirstProductionsPerDay))
 	seen := make(map[StudyItem]bool, len(first))
 	for _, word := range first {

@@ -1734,6 +1734,9 @@ type Querier interface {
 	// the word's progress row is locked. A day with no plan returns no row.
 	LockStudyDayPlanOfDay(ctx context.Context, arg LockStudyDayPlanOfDayParams) (StudyDayPlan, error)
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
+	// Locks the language's setting row before a status change, so concurrent
+	// changes serialize and read the previous status; no row means Acquiring.
+	LockStudyLanguageSettingStatus(ctx context.Context, arg LockStudyLanguageSettingStatusParams) (string, error)
 	// The Study planner's coalesced-trigger lock (ADR 0010). A trigger for one
 	// learner and language serializes with another so a job that has not started
 	// absorbs it atomically with the signal it must read.

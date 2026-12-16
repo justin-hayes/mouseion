@@ -219,6 +219,9 @@ type Study interface {
 	// SetNoNewWordsToday sets or undoes No new words today on today's plan
 	// (ADR 0193 §6, §9).
 	SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error
+	// SetStudyStatus records the language's Study status and ensures and amends
+	// today's plan in the same operation (ADR 0193 §3, §6, §9).
+	SetStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
 	// StudyReviewForecast returns tomorrow's forecast count: recognition and
 	// Production reviews due on the next Study day (ADR 0193 §9).
 	StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error)
