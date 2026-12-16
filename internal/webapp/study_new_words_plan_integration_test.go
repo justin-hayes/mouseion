@@ -357,8 +357,9 @@ func TestStudyChecklistReservesActivePlannedNewWords(t *testing.T) {
 	most := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
 	require.Equal(t, http.StatusOK, most.Code)
 	assert.Contains(t, most.Body.String(), "No words left to check", "active planned new words are reserved from the Checklist")
-	landing := getAs(t, s.h, "/de/study/checklist", s.cookies).Body.String()
-	assert.Contains(t, landing, "No common words are waiting to check.")
+	landing := getAs(t, s.h, "/de/study/checklist", s.cookies)
+	require.Equal(t, http.StatusSeeOther, landing.Code)
+	assert.Equal(t, "/de/study/checklist/most-common", landing.Header().Get("Location"))
 
 	// The write check rechecks the reservation: a word posted from a stale page
 	// while its planned entry is active is skipped and writes nothing.

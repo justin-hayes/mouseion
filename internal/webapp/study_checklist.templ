@@ -6,62 +6,19 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// StudyChecklistLanding is the Checklist landing page: the sources a language
-// offers and their figures (ADR 0191 §1-§2). Most common starts with one link;
-// Coming up shows the source Book and span picker inline, with one qualifying
-// word count per span; a source with no words says so and offers no start.
-templ StudyChecklistLanding(user domain.User, csrf string, view studyChecklistLandingView) {
-	@ShellLayout("Checklist", &user, csrf, NavigationStudy) {
-		@PageHeader("Checklist", "Words from your reading you may already know.", nil)
-		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
-		<section id="study-checklist-sources" aria-labelledby="study-checklist-sources-heading">
-			<h2 id="study-checklist-sources-heading">Sources</h2>
-			if view.MostCommon != nil {
-				@studyChecklistMostCommonSource(view)
-			}
-			if view.ComingUp != nil {
-				@studyChecklistComingUpSource(csrf, view)
-			}
-		</section>
-	}
-}
-
-// studyChecklistMostCommonSource is the landing page's Most common source: its
-// waiting and checked figures, and a one-tap Start link while words wait.
-templ studyChecklistMostCommonSource(view studyChecklistLandingView) {
-	{{ mostCommon := view.MostCommon }}
-	<section id="study-checklist-most-common" aria-labelledby="study-checklist-most-common-heading">
-		<h3 id="study-checklist-most-common-heading">Most common</h3>
-		<p>The language's most common words you have met in your reading, most common first.</p>
-		if mostCommon.Waiting == 0 {
-			<p id="study-checklist-most-common-empty">No common words are waiting to check.</p>
-		} else {
-			<p id="study-checklist-most-common-waiting">{ checklistWaitingText(mostCommon.Waiting) }</p>
-			<p><a id="study-checklist-most-common-start" class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklistMostCommon, view.Language)) }>Check most common words</a></p>
-		}
-		<p id="study-checklist-most-common-checked">{ checklistCheckedText(mostCommon.Checked) }</p>
-	</section>
-}
-
-// studyChecklistComingUpSource is the landing page's Coming up source: the
-// same inline picker as the Coming-up page, with the default span preselected.
-templ studyChecklistComingUpSource(csrf string, view studyChecklistLandingView) {
-	@studyChecklistComingUpSection(csrf, view.Language, view.ComingUp.BookTitle, view.ComingUpPicker)
-}
-
 // StudyChecklistPage is the shared Checklist page shell: up to 40 words, each
 // starting Already known, with Not yet and Discard per word and one Confirm.
 // The page reads no Study material and makes no provider call (ADR 0191 §3).
 templ StudyChecklistPage(user domain.User, csrf string, view studyChecklistPageView) {
 	@ShellLayout(view.Title, &user, csrf, NavigationStudy) {
 		@PageHeader(view.Title, view.Description, nil)
-		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) }>Back to Checklist</a></p>
+		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
 		if view.Skipped > 0 {
 			<p id="study-checklist-skipped">{ checklistSkippedText(view.Skipped) }</p>
 		}
 		if len(view.Words) == 0 {
 			@EmptyStateWithIcon(EmptyIconCheck, view.EmptyTitle, view.EmptyBody) {
-				<a class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) }>Back to Checklist</a>
+				<a class="button" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a>
 			}
 		} else {
 			<section class="study-checklist" aria-labelledby="study-checklist-heading">
@@ -135,20 +92,9 @@ templ studyChecklistDiscardControl(language string, word studyChecklistWordView)
 }
 
 // studyChecklistLinkFigures renders the figures of the one Checklist link on
-// the Study details page and Study overview row: each offered source's
-// figure, and only offered sources appear. A zero count is a real figure.
+// the Study details page and Study overview row: Most common's waiting and
+// checked counts. A zero count is a real figure.
 templ studyChecklistLinkFigures(language string, entry studyChecklistEntry) {
-	if entry.ComingUp != nil {
-		<span id="study-checklist-link-coming-up">
-			{ checklistComingUpLinkText(entry.ComingUp.Words) }
-			if entry.ComingUp.BookTitle != "" {
-				{ " in " }<em lang={ language }>{ entry.ComingUp.BookTitle }</em>
-			}
-		</span>
-	}
-	if entry.ComingUp != nil && entry.MostCommon != nil {
-		<span class="study-checklist-link__separator">{ " · " }</span>
-	}
 	if entry.MostCommon != nil {
 		<span id="study-checklist-link-most-common">{ checklistMostCommonLinkText(entry.MostCommon.Waiting, entry.MostCommon.Checked) }</span>
 	}
@@ -162,12 +108,6 @@ func checklistCountText(count int) string {
 		digits = digits[:i] + "," + digits[i:]
 	}
 	return digits
-}
-
-// checklistComingUpLinkText is the Checklist link's Coming up figure: how many
-// Primer words the default span holds (every qualifying word, ready or not).
-func checklistComingUpLinkText(count int) string {
-	return checklistCountText(count) + " coming up"
 }
 
 // checklistCommonWordsToCheckText is the Checklist link's Most common figure:
@@ -195,14 +135,6 @@ func checklistWordsText(shown, total int) string {
 		return "1 word."
 	}
 	return fmt.Sprintf("%d words.", shown)
-}
-
-// checklistWaitingText is the Most common source's count of words waiting.
-func checklistWaitingText(count int) string {
-	if count == 1 {
-		return "1 word waiting"
-	}
-	return checklistCountText(count) + " words waiting"
 }
 
 // checklistCheckedText is the Most common source's count of words answered

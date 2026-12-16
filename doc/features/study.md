@@ -57,11 +57,10 @@ Acquiring or Maintaining, and, under Acquiring, its planned new words up to
 in the same transaction as its answer ([ADR 0193](../adr/0193-one-daily-session-works-from-a-daily-plan.md)).
 Today finishes once the plan has no incomplete entries, planned new words and
 Production entries included. **The Checklist** is the Study surface apart from Today;
-its **Most common** and **Coming up** sources are both live (below). The
-language's Study details page and its Study overview row each link once
-to the Checklist with each offered source's figures. The old Priming and
-Screening page and form addresses redirect to the Checklist with the matching
-source and record nothing.
+its one source is **Most common** (below). The language's Study details page and
+its Study overview row each link once to the Checklist with Most common's figures,
+absent when Most common is not offered. The old Priming and Screening page and
+form addresses redirect to the Checklist and record nothing.
 
 The work was built in two milestones. Milestone 1 is Today: reviews and planned
 new words. Milestone 2, Fluency, followed during the pilot's first
@@ -77,9 +76,10 @@ to that language's Today at `/{language}/study`. A served row shows the language
 of today's daily plan in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows, leaving out
 Paused languages), or **Done** when none are, its **Study status** only when
-not Acquiring, the **Checklist** link with each offered source's figures while
-the language offers a source (named "Checklist for <Language>"; absent for
-Paused, Latin and Ancient Greek), and a **Details** link to its
+not Acquiring, the **Checklist** link with Most common's figures while Most
+common is offered (named "Checklist for <Language>"; absent for Paused,
+Maintaining, Acquiring without External frequency evidence, Latin and Ancient
+Greek), and a **Details** link to its
 [Study details page](#study-details-page). The new-word figures leave the row,
 since today's cards left already count the daily plan's incomplete entries;
 the Study status control, the Study evidence link, Reported words and Discarded
@@ -116,9 +116,9 @@ Each language Study serves has one **Study details page** at
 `/{language}/study/details`, reached as **Details** from its Study overview row
 and beside **End session** in Today's session header, with a **Back to Study**
 link. It holds the language's **Study status** control, its **New words a day**
-setting, the Checklist link with each offered source's figures, Reported words,
-a link to the language's Discarded words on the Corpus page (with the count),
-and Study evidence.
+setting, the Checklist link with Most common's figures while Most common is
+offered, Reported words, a link to the language's Discarded words on the Corpus
+page (with the count), and Study evidence.
 
 It also shows what Study is preparing and what has left it: the preparation
 counts (New words, naming Idioms when any); how many new words are waiting for
@@ -650,35 +650,28 @@ completion.
 
 ### Checklist
 
-Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
+Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md);
+retired to one source by [ADR 0196](../adr/0196-coming-up-is-retired.md).
 The **Checklist** is the Study surface apart from Today. It has no daily cap
-and is never part of Today's finish line. It is offered when at
-least one of its sources is offered: **Most common** and **Coming up**. The
-old page and form addresses redirect to the Checklist with the matching source
-and record nothing; no Study, Details or overview row links to a retired page.
+and is never part of Today's finish line. Its one source is **Most common**,
+offered only for an Acquiring language with External frequency evidence
+(ADR 0196 §5). Maintaining languages, Acquiring languages without External
+frequency evidence, Paused languages, Latin and Ancient Greek have no Checklist
+and no Checklist link. The old Priming and Screening page and form addresses
+redirect to the Checklist and record nothing; no Study, Details or overview
+row links to a retired page.
 
-- **Entry points.** The language's Study details page shows one Checklist
-  link, with each offered source's figures: Coming up's default-span word
-  count and source Book ("N coming up in *Book*"), and Most common's words
-  waiting and checked ("N common words to check · M words checked"). A zero
-  count is shown as zero. The Study overview row links to the Checklist
-  whenever the language offers a source. No link appears when no source is
-  offered (Paused, Latin and Ancient Greek). A figure whose read fails is
-  omitted and logged, never shown as a false zero; when every offered figure is
-  unavailable the link is left out.
-- **Landing page.** `/{language}/study/checklist` lists the sources the language
-  offers. The Most common source appears only for an Acquiring language with
-  External frequency evidence. It shows how many words are waiting and how many
-  are already checked. The checked figure counts the words answered Already
-  known on Most-common Checklist pages; words answered Not yet or Discarded are
-  not counted as checked. A source with no words says so and offers no Start
-  link; while words wait, starting Most common is one link. Coming up shows the
-  source Book and its span picker inline, with one qualifying Primer-word count
-  per span (ready or not) and the default span preselected; it offers Start
-  while any span holds a word, and says so with no Start when the source Book is
-  absent or every span is empty. A language with no source offered (including
-  Paused languages, Latin and Ancient Greek) has no Checklist landing page and
-  goes back to its Study page.
+- **Entry points.** The language's Study details page and Study overview row
+  each show one Checklist link with Most common's figures: the words waiting
+  and the words checked ("N common words to check · M words checked"). The
+  checked figure counts the words answered Already known on Most-common
+  Checklist pages; words answered Not yet or Discarded are not counted as
+  checked. A zero count is shown as zero. No link appears when Most common is
+  not offered. A figure whose read fails is omitted and logged, never shown as
+  a false zero; the link is left out rather than showing a zero.
+- **Landing address.** `/{language}/study/checklist` redirects straight to
+  Most common when the language offers it, and otherwise to its Study page. It
+  renders no page of its own and lists no sources.
 - **Most common.** `/{language}/study/checklist/most-common` shows a **Checklist
   page** of up to 40 words not yet in study, most common in the language first:
   ordered by the External frequency evidence of the lemma's own form weighted by
@@ -701,20 +694,19 @@ and record nothing; no Study, Details or overview row links to a retired page.
 - **What a confirmation records.** Most common writes the existing stored
   result: an Already-known word becomes Mature at once, counts in coverage, and
   records an Already-known event with source `screening`; its first review comes
-  on a later Study day, at most 40 screened first reviews a day, shared with
-  Coming-up claims, with real Study material prepared from Read text shortly
-  before it is due. Again on that review lapses it like any word. A Not-yet word
+  on a later Study day, at most 40 screened first reviews a day, with real
+  Study material prepared from Read text shortly before it is due. Again on
+  that review lapses it like any word. A Not-yet word
   claims nothing, stores its Not-yet answer, never returns to the Most-common
   source, and is introduced in the ordinary way later. A Discarded word leaves
   Study everywhere and claims no knowledge. Confirming calls no provider and
   prepares no material and changes no new-word plan.
-- **Addresses.** The Checklist landing and its source pages live under the
+- **Addresses.** The Checklist landing and Most-common page live under the
   language's Study path; Confirm posts to
-  `/study/checklist/most-common/confirm` for Most common. Confirming or opening
-  a source when the language no longer offers it records nothing and goes to the
-  Checklist landing when another source is still offered, otherwise to Study.
+  `/study/checklist/most-common/confirm`. Opening Most common or confirming it
+  when the language no longer offers it records nothing and goes to Study.
   The retired Priming and Screening page addresses and form endpoints redirect
-  to the Checklist's matching source and record nothing.
+  to the Checklist and record nothing.
 
 #### Coming up
 
@@ -728,10 +720,9 @@ creates no Study progress and claims no knowledge: a Primer word is not in
 study, and nothing it does reaches FSRS, the forecast, the finish line or
 coverage.
 
-- **Its own source.** `/{language}/study/checklist/coming-up` shows the same
-  picker as the landing page: the source Book and the three spans of about 10,
-  25 (the default) and 60 pages, that is 2,500, 6,000 or 15,000 word tokens from
-  the Reading position. Each span shows one count of every qualifying Primer
+- **Its own source.** `/{language}/study/checklist/coming-up` shows the source
+  Book and the three spans of about 10, 25 (the default) and 60 pages, that is
+  2,500, 6,000 or 15,000 word tokens from the Reading position. Each span shows one count of every qualifying Primer
   word in it, ready or not; a longer span holds more words, not rarer ones. A
   language with no source Book says so and offers no Start; a source Book with
   no qualifying word in any span offers no Start either. Starting posts the

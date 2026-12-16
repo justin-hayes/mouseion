@@ -247,34 +247,28 @@ of a Coming-up Checklist session; Today no longer offers or serves Primer cards
   instead of a card. A waiting word whose material cannot be prepared leaves the
   step and its count. A card takes its word's current ready
   Study material when first served and keeps it across reloads.
-- **Entry and session.** Coming up is a source of the Checklist landing page
-  (`/{language}/study/checklist`) with the source Book and the span picker
-  inline (about 10, 25 and 60 pages, default 25, one qualifying count per span).
+- **Entry and session.** Coming up is offered at its own Checklist address
+  (`/{language}/study/checklist/coming-up`) with the source Book and the span
+  picker (about 10, 25 and 60 pages, default 25, one qualifying count per span).
   Starting serves the session's Checklist pages first, then the card step. The
   learner may leave at any page or card. See the Coming-up rows in
   [`screen-inventory.md`](screen-inventory.md).
 
 ## Checklist landing and Checklist page
 
-Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
+Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md)
+and [ADR 0196](../adr/0196-coming-up-is-retired.md).
 The language's Study details page and its Study overview row show one
-**Checklist** link, with each offered source's figures: Coming up's
-default-span count and source Book ("N coming up in *Book*") and Most common's
-words to check and checked count ("N common words to check · M words checked").
-The link is absent when no source is offered, and a failed figure read is
-logged and omitted, never shown as a zero. The retired page and form addresses
-redirect to the Checklist's matching source and record nothing.
+**Checklist** link, with Most common's words to check and checked count
+("N common words to check · M words checked"). The link is absent when Most
+common is not offered, and a failed figure read is logged and omitted, never
+shown as a zero. The retired page and form addresses redirect to the Checklist
+and record nothing.
 
-The **Checklist landing page** (`/{language}/study/checklist`) uses the ordinary
-page shell and lists the sources the language offers. The **Most common**
-section shows how many words wait and how many are already checked (words
-answered Already known on Most-common Checklist pages, never Not yet or
-Discarded), with a one-tap **Check most common words** link while words wait;
-with no words it says so and offers no link. **Coming up** shows the source
-Book and span picker inline, with the default span preselected and one
-qualifying Primer-word count per span, and a Start button while any span holds a
-word; without a source Book or with no words it says so and offers no Start. A
-language with no source offered goes back to Study.
+The **Checklist landing address** (`/{language}/study/checklist`) is a
+redirect: it goes straight to Most common when the language offers it
+(Acquiring with External frequency evidence), and otherwise to its Study page.
+It renders no page of its own and has no source list or picker.
 
 The **Checklist page** uses the ordinary page shell, the list layout and
 `.study-checklist__*` tap-target classes, with `study-checklist-*` element IDs
@@ -1523,14 +1517,14 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   check in `--mature`, or "Cards unavailable" when the count cannot be read),
   **Continue**, an outline link to that language's Today named "Continue
   German", and the card's controls: a quiet **Details** link to its Study
-  details page and the **Checklist** link when a source is offered. A served
+  details page and the **Checklist** link when Most common is offered. A served
   row carries no new-word or batch figures, no Reported words, Discarded
   words or Study evidence link, and no Study status control.
-- **Checklist link.** Named "Checklist for German" with each offered source's
-  figures on the link, it goes to the language's Checklist landing page while
-  the language offers at least one source (ADR 0191 §1-§2, §7): Acquiring or
-  Maintaining on the modern-language card policy, or Acquiring with External
-  frequency evidence. Paused cards, Latin and Ancient Greek have no link. A
+- **Checklist link.** Named "Checklist for German" with Most common's figures
+  on the link, it goes to the language's Checklist landing address while the
+  language offers Most common (ADR 0196 §5): an Acquiring language with
+  External frequency evidence. Maintaining, Acquiring without External
+  frequency evidence, Paused cards, Latin and Ancient Greek have no link. A
   failed figure read is logged and omitted, never shown as a zero.
 - **Unserved language.** A language Study does not serve comes last, after the
   Paused group, with its name, "Study not available yet", and the **Discarded
@@ -1541,8 +1535,8 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   called a word, and says "unavailable" when the count could not be read.
 - **Paused group.** Paused languages sit after the other served languages in
   a collapsed native `<details>` group whose summary says "N paused"; each row
-  inside keeps its cards count, status label, Continue, Details and Checklist
-  link when offered. The Study tab's due chip leaves them out.
+  inside keeps its cards count, status label, Continue and Details. The Study
+  tab's due chip leaves them out.
 - **Done note.** When no served language has cards left (a Paused language's
   cards count) and none is unreadable, `EmptyState` "You're done for today"
   says "No reviews are due. Your next ones start with the next Study day, at

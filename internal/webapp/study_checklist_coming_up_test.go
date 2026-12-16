@@ -65,30 +65,33 @@ func startComingUpSession(t *testing.T, h http.Handler, cookies []*http.Cookie, 
 	return sessionID
 }
 
-// TestStudyChecklistComingUpPageShowsPickerAndLandingSection holds the
-// Coming-up picker on the landing page and its own page: source Book, three
-// spans with one qualifying count each (ready or not), the default
-// preselected, and Start while any span holds a word (ADR 0191 §2, §9).
-func TestStudyChecklistComingUpPageShowsPickerAndLandingSection(t *testing.T) {
+// TestStudyChecklistComingUpPageShowsPicker holds the Coming-up page: source
+// Book, three spans with one qualifying count each (ready or not), the default
+// preselected, and Start while any span holds a word (ADR 0191 §2, §9). The
+// Checklist landing no longer lists sources.
+func TestStudyChecklistComingUpPageShowsPicker(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := checklistFixtureSession(t, nil)
 
-	for _, path := range []string{"/de/study/checklist", "/de/study/checklist/coming-up"} {
-		response := getAs(t, h, path, cookies)
-		require.Equal(t, http.StatusOK, response.Code, path)
-		page := response.Body.String()
-		assert.Contains(t, page, `id="study-checklist-coming-up-heading">Coming up`)
-		assert.Contains(t, page, `id="study-checklist-coming-up-book">From <em lang="de">Der lange Weg nach Hause</em>`)
-		assert.Equal(t, 3, strings.Count(page, `name="span"`), "three spans are offered")
-		assert.Contains(t, page, `value="2500"`)
-		assert.Contains(t, page, "About 10 pages")
-		assert.Regexp(t, `value="6000"[^>]*checked`, page, "the default span is preselected")
-		assert.Contains(t, page, `value="15000"`)
-		assert.Contains(t, page, "About 60 pages")
-		assert.Equal(t, 3, strings.Count(page, `>12 words<`), "one qualifying word count per span, ready or not")
-		assert.Contains(t, page, `action="/study/checklist/coming-up/start"`)
-		assert.Contains(t, page, `id="study-checklist-coming-up-start"`)
-	}
+	landing := getAs(t, h, "/de/study/checklist", cookies)
+	require.Equal(t, http.StatusSeeOther, landing.Code)
+	assert.Equal(t, "/de/study/checklist/most-common", landing.Header().Get("Location"))
+	assert.NotContains(t, landing.Body.String(), "study-checklist-coming-up")
+
+	response := getAs(t, h, "/de/study/checklist/coming-up", cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	assert.Contains(t, page, `id="study-checklist-coming-up-heading">Coming up`)
+	assert.Contains(t, page, `id="study-checklist-coming-up-book">From <em lang="de">Der lange Weg nach Hause</em>`)
+	assert.Equal(t, 3, strings.Count(page, `name="span"`), "three spans are offered")
+	assert.Contains(t, page, `value="2500"`)
+	assert.Contains(t, page, "About 10 pages")
+	assert.Regexp(t, `value="6000"[^>]*checked`, page, "the default span is preselected")
+	assert.Contains(t, page, `value="15000"`)
+	assert.Contains(t, page, "About 60 pages")
+	assert.Equal(t, 3, strings.Count(page, `>12 words<`), "one qualifying word count per span, ready or not")
+	assert.Contains(t, page, `action="/study/checklist/coming-up/start"`)
+	assert.Contains(t, page, `id="study-checklist-coming-up-start"`)
 
 	unprefixed := getAs(t, h, "/study/checklist/coming-up", cookies)
 	require.Equal(t, http.StatusSeeOther, unprefixed.Code)
@@ -96,21 +99,19 @@ func TestStudyChecklistComingUpPageShowsPickerAndLandingSection(t *testing.T) {
 }
 
 // TestStudyChecklistComingUpPageWithoutSourceBookSaysSo holds a language with
-// no Primer source Book: the section says so and offers no Start.
+// no Primer source Book: the page says so and offers no Start.
 func TestStudyChecklistComingUpPageWithoutSourceBookSaysSo(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := fixtureSessionWithStore(t, fixtures.NewStore(), func(services *Services) {
 		services.StudyAvailable = func(string) bool { return true }
 	})
 
-	for _, path := range []string{"/de/study/checklist", "/de/study/checklist/coming-up"} {
-		response := getAs(t, h, path, cookies)
-		require.Equal(t, http.StatusOK, response.Code, path)
-		page := response.Body.String()
-		assert.Contains(t, page, `id="study-checklist-coming-up-empty"`)
-		assert.NotContains(t, page, `id="study-checklist-coming-up-start"`)
-		assert.NotContains(t, page, `action="/study/checklist/coming-up/start"`)
-	}
+	response := getAs(t, h, "/de/study/checklist/coming-up", cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	assert.Contains(t, page, `id="study-checklist-coming-up-empty"`)
+	assert.NotContains(t, page, `id="study-checklist-coming-up-start"`)
+	assert.NotContains(t, page, `action="/study/checklist/coming-up/start"`)
 }
 
 // TestStudyChecklistComingUpHasWordsHoldsTheStartGate holds that Start is
@@ -240,7 +241,8 @@ func TestStudyChecklistSourceRefusalPath(t *testing.T) {
 }
 
 // TestStudyChecklistComingUpPageReadFailures holds a dedicated Coming-up page's
-// read failures: progress and signal reads fail the page with 500.
+// read failures: progress and signal reads fail the page with 500. The landing
+// reads only the status, so it still redirects to Most common.
 func TestStudyChecklistComingUpPageReadFailures(t *testing.T) {
 	t.Parallel()
 	for name, wrap := range map[string]func(StudyStore) StudyStore{
@@ -253,7 +255,9 @@ func TestStudyChecklistComingUpPageReadFailures(t *testing.T) {
 				services.Store.Study = wrap(services.Store.Study)
 			})
 			assert.Equal(t, http.StatusInternalServerError, getAs(t, h, "/de/study/checklist/coming-up", cookies).Code)
-			assert.Equal(t, http.StatusInternalServerError, getAs(t, h, "/de/study/checklist", cookies).Code)
+			landing := getAs(t, h, "/de/study/checklist", cookies)
+			require.Equal(t, http.StatusSeeOther, landing.Code)
+			assert.Equal(t, "/de/study/checklist/most-common", landing.Header().Get("Location"))
 		})
 	}
 }

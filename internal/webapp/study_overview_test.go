@@ -139,7 +139,6 @@ func TestStudyOverviewDiscardedFigure(t *testing.T) {
 func TestStudyOverviewCardLinksToChecklistOnlyWhenOffered(t *testing.T) {
 	t.Parallel()
 	entry := &studyChecklistEntry{
-		ComingUp:   &studyChecklistComingUpFigures{BookTitle: "Der lange Weg nach Hause", Words: 12},
 		MostCommon: &studyChecklistMostCommonFigures{Waiting: 2, Checked: 0},
 	}
 	page := renderStudyOverview(t, []studyOverviewRow{
@@ -148,47 +147,40 @@ func TestStudyOverviewCardLinksToChecklistOnlyWhenOffered(t *testing.T) {
 	})
 
 	assert.Contains(t, page, `href="/de/study/checklist"`)
-	assert.Contains(t, page, `aria-label="Checklist for German: 12 coming up in Der lange Weg nach Hause · 2 common words to check · 0 words checked"`)
-	assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
-	assert.Contains(t, page, "12 coming up")
-	assert.Contains(t, page, `<em lang="de">Der lange Weg nach Hause</em>`)
+	assert.Contains(t, page, `aria-label="Checklist for German: 2 common words to check · 0 words checked"`)
+	assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
+	assert.NotContains(t, page, "coming up")
 	assert.Contains(t, page, `id="study-checklist-link-most-common">2 common words to check · 0 words checked`)
 	assert.NotContains(t, page, `href="/la/study/checklist"`, "a language not offered a Checklist source has no link")
 	assert.NotContains(t, page, `href="/de/study/priming"`, "the Priming link is gone")
 	assert.NotContains(t, page, `href="/de/study/screening"`, "the Screening link is gone")
 }
 
-// TestStudyOverviewChecklistLinkShowsOnlyOfferedSourceFigures holds the
-// overview row's figures follow the source gates and the Study page's wording:
-// only offered sources render, and a row with no entry has no Checklist link.
-func TestStudyOverviewChecklistLinkShowsOnlyOfferedSourceFigures(t *testing.T) {
+// TestStudyOverviewChecklistLinkShowsMostCommonFigures holds the overview row's
+// figures follow the source gate and the Study page's wording: Most common's
+// figures render when offered, and a row with no entry has no Checklist link.
+func TestStudyOverviewChecklistLinkShowsMostCommonFigures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		checklist *studyChecklistEntry
 		want      []string
 		absent    []string
 	}{
-		"Acquiring offers both": {
+		"Most common is offered": {
 			checklist: &studyChecklistEntry{
-				ComingUp:   &studyChecklistComingUpFigures{BookTitle: "Der lange Weg nach Hause", Words: 12},
 				MostCommon: &studyChecklistMostCommonFigures{Waiting: 42, Checked: 1},
 			},
 			want: []string{
-				"12 coming up", `<em lang="de">Der lange Weg nach Hause</em>`,
 				`id="study-checklist-link-most-common">42 common words to check · 1 word checked`,
 			},
+			absent: []string{`id="study-checklist-link-coming-up"`, "coming up"},
 		},
-		"Maintaining offers only Coming up": {
-			checklist: &studyChecklistEntry{ComingUp: &studyChecklistComingUpFigures{BookTitle: "Buch", Words: 3}},
-			want:      []string{"3 coming up", `<em lang="de">Buch</em>`},
-			absent:    []string{`id="study-checklist-link-most-common"`, "common words to check"},
+		"zero figures are real": {
+			checklist: &studyChecklistEntry{MostCommon: &studyChecklistMostCommonFigures{}},
+			want:      []string{`id="study-checklist-link-most-common">0 common words to check · 0 words checked`},
+			absent:    []string{`id="study-checklist-link-coming-up"`},
 		},
-		"Acquiring without frequency evidence offers only Coming up": {
-			checklist: &studyChecklistEntry{ComingUp: &studyChecklistComingUpFigures{Words: 0}},
-			want:      []string{`id="study-checklist-link-coming-up">0 coming up`},
-			absent:    []string{`id="study-checklist-link-most-common"`},
-		},
-		"Paused offers no source": {absent: []string{`class="study-overview__checklist"`, `href="/de/study/checklist"`}},
+		"no source offered": {absent: []string{`class="study-overview__checklist"`, `href="/de/study/checklist"`}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

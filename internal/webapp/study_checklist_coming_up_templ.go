@@ -16,8 +16,8 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// StudyChecklistComingUp is the Coming-up source's own page: the same picker
-// the Checklist landing shows, on its own address (ADR 0191 §2, §9).
+// StudyChecklistComingUp is the Coming-up source's own page: the source Book
+// and span picker on its own address (ADR 0191 §2, §9).
 func StudyChecklistComingUp(user domain.User, csrf string, view studyChecklistComingUpPageView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

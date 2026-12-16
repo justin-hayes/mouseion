@@ -3,6 +3,8 @@
 package webapp
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -65,13 +67,13 @@ func (s *studyHarness) overviewRow(language string) string {
 	return rows[language]
 }
 
-// TestStudyChecklistEntryPointsCoverOfferedSources holds ADR 0191 §7 across the
-// Study details page and Study overview row: one Checklist link with each
-// offered source's figures, no Priming or Screening links, absent when no
-// source is offered.
-func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
+// TestStudyChecklistEntryPointsCoverMostCommonFigures holds ADR 0196 §5 across
+// the Study details page and Study overview row: one Checklist link with
+// Most common's figures, no Priming or Screening links, absent when no source
+// is offered, and absent when the figure read fails.
+func TestStudyChecklistEntryPointsCoverMostCommonFigures(t *testing.T) {
 	t.Parallel()
-	t.Run("Acquiring with both sources", func(t *testing.T) {
+	t.Run("Acquiring with Most common", func(t *testing.T) {
 		t.Parallel()
 		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
 		s.seedChecklistLinkSources()
@@ -79,10 +81,10 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		page := s.detailsPageForChecklist("de")
 		assert.Equal(t, 1, strings.Count(page, `class="study-overview__checklist"`), "details shows one Checklist link")
 		assert.Contains(t, page, `href="/de/study/checklist"`)
+		assert.Contains(t, page, `aria-label="Checklist for German: 3 common words to check · 0 words checked"`)
 		assert.Contains(t, page, `>Checklist<span class="metadata">`)
-		assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
-		assert.Contains(t, page, "2 coming up")
-		assert.Contains(t, page, "Study priming")
+		assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
+		assert.NotContains(t, page, "coming up")
 		assert.Contains(t, page, `id="study-checklist-link-most-common">3 common words to check · 0 words checked`)
 		assert.NotContains(t, page, `id="study-done-priming"`)
 		assert.NotContains(t, page, `id="study-priming-link"`)
@@ -92,10 +94,9 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 
 		row := s.overviewRow("de")
 		assert.Contains(t, row, `href="/de/study/checklist"`)
-		assert.Contains(t, row, `aria-label="Checklist for German: 2 coming up in Study priming · 3 common words to check · 0 words checked"`)
-		assert.Contains(t, row, `id="study-checklist-link-coming-up"`)
-		assert.Contains(t, row, "2 coming up")
-		assert.Contains(t, row, "Study priming")
+		assert.Contains(t, row, `aria-label="Checklist for German: 3 common words to check · 0 words checked"`)
+		assert.NotContains(t, row, `id="study-checklist-link-coming-up"`)
+		assert.NotContains(t, row, "coming up")
 		assert.Contains(t, row, `id="study-checklist-link-most-common">3 common words to check · 0 words checked`)
 		assert.NotContains(t, row, `href="/de/study/priming"`)
 		assert.NotContains(t, row, `href="/de/study/screening"`)
@@ -118,27 +119,28 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		assert.NotContains(t, focused, `id="study-done-priming"`)
 	})
 
-	t.Run("Maintaining offers only Coming up", func(t *testing.T) {
+	t.Run("Maintaining offers no source", func(t *testing.T) {
 		t.Parallel()
 		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
 		s.seedChecklistLinkSources()
 		require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusMaintaining, s.clock.Now()))
 
 		page := s.detailsPageForChecklist("de")
-		assert.Contains(t, page, `class="study-overview__checklist"`)
-		assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
-		assert.NotContains(t, page, `id="study-checklist-link-most-common"`, "Most common is not offered")
+		assert.NotContains(t, page, `class="study-overview__checklist"`)
+		assert.NotContains(t, page, `href="/de/study/checklist"`)
+		assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
+		assert.NotContains(t, page, `id="study-checklist-link-most-common"`)
 		assert.NotContains(t, page, `id="study-priming-link"`)
 		assert.NotContains(t, page, `href="/de/study/priming"`)
 
 		row := s.overviewRow("de")
-		assert.Contains(t, row, `href="/de/study/checklist"`)
-		assert.Contains(t, row, `aria-label="Checklist for German: 2 coming up in Study priming"`)
-		assert.Contains(t, row, "2 coming up")
-		assert.Contains(t, row, "Study priming")
+		assert.NotContains(t, row, `href="/de/study/checklist"`)
+		assert.NotContains(t, row, `id="study-checklist-link-coming-up"`)
+		assert.NotContains(t, row, `id="study-checklist-link-most-common"`)
+		assert.NotContains(t, row, "common words to check")
 		assert.Contains(t, row, "Study status: Maintaining")
 		assert.Contains(t, row, `href="/de/study/details"`)
-		assert.NotContains(t, row, `id="study-checklist-link-most-common"`, "Most common is not offered")
+		assert.Contains(t, row, `aria-label="Continue German"`)
 	})
 
 	t.Run("Paused offers no source", func(t *testing.T) {
@@ -163,7 +165,7 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		assert.Contains(t, row, `aria-label="Continue German"`)
 	})
 
-	t.Run("a language without External frequency evidence offers only Coming up", func(t *testing.T) {
+	t.Run("a language without External frequency evidence offers no source", func(t *testing.T) {
 		t.Parallel()
 		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
 		s.seedBookIn("nl", "dutch-reading", testutil.CorpusWord{Lemma: "huis", UPOS: "NOUN", Occurrences: 1})
@@ -174,19 +176,33 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		s.prepare("nl")
 
 		page := s.detailsPageForChecklist("nl")
-		assert.Contains(t, page, `class="study-overview__checklist"`)
-		assert.Contains(t, page, `href="/nl/study/checklist"`)
-		assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
-		assert.Contains(t, page, "1 coming up")
+		assert.NotContains(t, page, `class="study-overview__checklist"`)
+		assert.NotContains(t, page, `href="/nl/study/checklist"`)
+		assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
 		assert.NotContains(t, page, `id="study-checklist-link-most-common"`, "Dutch has no External frequency evidence")
 		assert.NotContains(t, page, `href="/nl/study/priming"`)
 
 		row := s.overviewRow("nl")
-		assert.Contains(t, row, `href="/nl/study/checklist"`)
-		assert.Contains(t, row, `aria-label="Checklist for Dutch: 1 coming up in Study dutch-priming"`)
-		assert.Contains(t, row, "1 coming up")
-		assert.Contains(t, row, "Study dutch-priming")
+		assert.NotContains(t, row, `href="/nl/study/checklist"`)
+		assert.NotContains(t, row, `id="study-checklist-link-coming-up"`)
 		assert.NotContains(t, row, `id="study-checklist-link-most-common"`, "Dutch has no External frequency evidence")
+		assert.NotContains(t, row, "common words to check")
+		assert.Contains(t, row, `href="/nl/study/details"`)
+	})
+
+	t.Run("a failed figure read omits the link", func(t *testing.T) {
+		t.Parallel()
+		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
+		s.seedChecklistLinkSources()
+		s.h.services.Store.Study = checklistLinksFigureReadFailure{StudyStore: s.store}
+
+		page := s.detailsPageForChecklist("de")
+		assert.NotContains(t, page, `class="study-overview__checklist"`)
+		assert.NotContains(t, page, `id="study-checklist-link-most-common"`)
+
+		row := s.overviewRow("de")
+		assert.NotContains(t, row, `href="/de/study/checklist"`)
+		assert.NotContains(t, row, "common words to check")
 	})
 
 	for name, language := range map[string]string{"Latin": "la", "Ancient Greek": "grc"} {
@@ -214,4 +230,12 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 			assert.Contains(t, row, `href="/`+language+`/study/details"`)
 		})
 	}
+}
+
+// checklistLinksFigureReadFailure is the real Study store with the Most-common
+// candidate read failing, so the Checklist link's figure read fails.
+type checklistLinksFigureReadFailure struct{ StudyStore }
+
+func (checklistLinksFigureReadFailure) ListStudyScreeningCandidates(context.Context, string, string) ([]domain.StudyScreeningCandidate, error) {
+	return nil, errors.New("screening unavailable")
 }

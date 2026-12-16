@@ -8,10 +8,10 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/reading/);
 }
 
-// The Checklist landing page lists the language's sources, and each source
-// starts on its present-tense Checklist page (ADR 0191 §1-§3).
+// The Checklist landing address opens Most common straight away, and each
+// source starts on its present-tense Checklist page (ADR 0196 §5).
 test.describe('Study Checklist', () => {
-  test('the Study details page and overview row show one Checklist link with each offered source figure', async ({ page }) => {
+  test('the Study details page and overview row show one Checklist link with Most common figures', async ({ page }) => {
     await signIn(page);
     // With its plan empty, Today returns to the overview.
     await page.goto('/de/study');
@@ -24,7 +24,7 @@ test.describe('Study Checklist', () => {
     await expect(link).toHaveCount(1);
     await expect(link).toHaveAttribute('href', '/de/study/checklist');
     await expect(link).toContainText('Checklist');
-    await expect(link.locator('#study-checklist-link-coming-up')).toHaveText('12 coming up in Der lange Weg nach Hause');
+    await expect(link.locator('#study-checklist-link-coming-up')).toHaveCount(0);
     await expect(link.locator('#study-checklist-link-most-common')).toHaveText('42 common words to check · 0 words checked');
 
     await page.goto('/study');
@@ -32,24 +32,16 @@ test.describe('Study Checklist', () => {
     const overviewLink = row.locator('.study-overview__checklist');
     await expect(overviewLink).toBeVisible();
     await expect(overviewLink).toHaveAttribute('href', '/de/study/checklist');
-    await expect(overviewLink).toHaveAttribute('aria-label', 'Checklist for German: 12 coming up in Der lange Weg nach Hause · 42 common words to check · 0 words checked');
+    await expect(overviewLink).toHaveAttribute('aria-label', 'Checklist for German: 42 common words to check · 0 words checked');
     await expect(overviewLink).toContainText('Checklist');
-    await expect(overviewLink.locator('#study-checklist-link-coming-up')).toHaveText('12 coming up in Der lange Weg nach Hause');
+    await expect(overviewLink.locator('#study-checklist-link-coming-up')).toHaveCount(0);
     await expect(overviewLink.locator('#study-checklist-link-most-common')).toHaveText('42 common words to check · 0 words checked');
     await expect(row.locator('.study-overview__priming')).toHaveCount(0);
   });
 
-  test('the landing page starts Most common, which shows the words in order', async ({ page }) => {
+  test('the landing page opens Most common, which shows the words in order', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/study/checklist');
-
-    await expect(page.locator('#study-checklist-most-common-waiting')).toHaveText('42 words waiting');
-    await expect(page.locator('#study-checklist-most-common-checked')).toHaveText('0 words checked');
-    await expect(page.locator('#study-checklist-coming-up-book')).toContainText('Der lange Weg nach Hause');
-    await expect(page.locator('#study-checklist-coming-up-spans input[type=radio]')).toHaveCount(3);
-    await expect(page.locator('#study-checklist-coming-up-spans input[type=radio]').nth(1)).toBeChecked();
-    await expect(page.locator('#study-checklist-coming-up-start')).toBeVisible();
-    await page.locator('#study-checklist-most-common-start').click();
 
     await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
     await expect(page.locator('#study-checklist-heading')).toHaveText('Most common');
@@ -66,7 +58,7 @@ test.describe('Study Checklist', () => {
 
   test('Coming up checks its words on a Checklist page then serves Not-yet Primer cards', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/study/checklist');
+    await page.goto('/de/study/checklist/coming-up');
 
     await expect(page.locator('#study-checklist-coming-up-book')).toContainText('Der lange Weg nach Hause');
     const spans = page.locator('#study-checklist-coming-up-spans input[type=radio]');
@@ -117,8 +109,6 @@ test.describe('Study Checklist', () => {
     test('the landing and Checklist page are plain links and forms', async ({ page }) => {
       await signIn(page);
       await page.goto('/de/study/checklist');
-      await expect(page.locator('#study-checklist-most-common-waiting')).toHaveText('42 words waiting');
-      await page.locator('#study-checklist-most-common-start').click();
 
       await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
       await expect(page.locator('#study-checklist-words > li')).toHaveCount(40);
@@ -147,7 +137,7 @@ test.describe('Study Checklist', () => {
 
     test('Coming up is a plain picker, Checklist page and card step without script', async ({ page }) => {
       await signIn(page);
-      await page.goto('/de/study/checklist');
+      await page.goto('/de/study/checklist/coming-up');
       await expect(page.locator('#study-checklist-coming-up-start')).toBeVisible();
       await page.locator('#study-checklist-coming-up-start').click();
 
@@ -173,10 +163,11 @@ test.describe('Study Checklist', () => {
   test('a word turns to Not yet and confirming answers the rest of the source', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/study/checklist');
-    await expect(page.locator('#study-checklist-most-common-waiting')).toHaveText('2 words waiting');
-    await expect(page.locator('#study-checklist-most-common-checked')).toHaveText('39 words checked');
-    await page.locator('#study-checklist-most-common-start').click();
+    await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
     await expect(page.locator('#study-checklist-words > li')).toHaveCount(2);
+    await page.goto('/de/study/details');
+    await expect(page.locator('#study-checklist-link-most-common')).toHaveText('2 common words to check · 39 words checked');
+    await page.goto('/de/study/checklist/most-common');
 
     // A word turns to Not yet and back before the page is confirmed.
     const toggle = page.locator('#study-checklist-words > li').nth(1).getByRole('checkbox', { name: /Not yet/ });
@@ -195,8 +186,10 @@ test.describe('Study Checklist', () => {
     await expect(page.locator('#study-discards')).toContainText('Tisch');
 
     await page.goto('/de/study/checklist');
-    await expect(page.locator('#study-checklist-most-common-empty')).toHaveText('No common words are waiting to check.');
-    await expect(page.locator('#study-checklist-most-common-checked')).toHaveText('41 words checked');
-    await expect(page.locator('#study-checklist-most-common-start')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
+    await expect(page.locator('#study-checklist-words')).toHaveCount(0);
+    await expect(page.getByText('No words left to check')).toBeVisible();
+    await page.goto('/de/study/details');
+    await expect(page.locator('#study-checklist-link-most-common')).toHaveText('0 common words to check · 41 words checked');
   });
 });

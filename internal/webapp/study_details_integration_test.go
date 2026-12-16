@@ -24,23 +24,19 @@ func (s *studyHarness) detailsPage(language string) string {
 }
 
 // The Study details page shows its settings and links for every Study status;
-// its Checklist link follows the sources the status offers.
+// its one Checklist link appears only when Most common is offered.
 func TestStudyDetailsPageShowsSettingsAndLinksForEachStudyStatus(t *testing.T) {
 	t.Parallel()
 	cases := map[domain.StudyStatus]struct {
 		checklist     bool
-		comingUp      bool
-		mostCommon    bool
 		headingFigure string
 	}{
 		domain.StudyStatusAcquiring: {
-			checklist: true, comingUp: true, mostCommon: true,
+			checklist:     true,
 			headingFigure: `<span id="study-checklist-link-most-common">3 common words to check · 0 words checked</span>`,
 		},
-		domain.StudyStatusMaintaining: {
-			checklist: true, comingUp: true,
-		},
-		domain.StudyStatusPaused: {},
+		domain.StudyStatusMaintaining: {},
+		domain.StudyStatusPaused:      {},
 	}
 	for status, tc := range cases {
 		t.Run(status.Label(), func(t *testing.T) {
@@ -66,22 +62,13 @@ func TestStudyDetailsPageShowsSettingsAndLinksForEachStudyStatus(t *testing.T) {
 			assert.Contains(t, page, `aria-label="Study evidence for German"`)
 			assert.Contains(t, page, `href="/de/study/evidence"`)
 
+			assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
 			if tc.checklist {
 				assert.Contains(t, page, `href="/de/study/checklist"`)
+				assert.Contains(t, page, tc.headingFigure)
 			} else {
 				assert.NotContains(t, page, `href="/de/study/checklist"`)
 				assert.NotContains(t, page, `class="study-overview__checklist"`)
-			}
-			if tc.comingUp {
-				assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
-				assert.Contains(t, page, "2 coming up")
-				assert.Contains(t, page, "Study priming")
-			} else {
-				assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
-			}
-			if tc.mostCommon {
-				assert.Contains(t, page, tc.headingFigure)
-			} else {
 				assert.NotContains(t, page, `id="study-checklist-link-most-common"`)
 			}
 
@@ -161,7 +148,7 @@ func TestStudyDetailsChecklistFiguresReserveAnExistingPlansNewWords(t *testing.T
 	require.Equal(t, http.StatusOK, response.Code)
 	page := response.Body.String()
 	assert.Contains(t, page, `id="study-checklist-link-most-common">0 common words to check · 0 words checked`)
-	assert.Contains(t, page, `id="study-checklist-link-coming-up">2 coming up`)
+	assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
 }
 
 // Opening Study details with both Checklist sources seeded and no plan makes
@@ -217,7 +204,7 @@ func TestStudyDetailsOpeningIsReadOnly(t *testing.T) {
 		require.Equal(t, http.StatusOK, response.Code)
 		page := response.Body.String()
 		assert.Contains(t, page, `href="/de/study/checklist"`)
-		assert.Contains(t, page, "2 coming up")
+		assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
 		assert.Contains(t, page, `id="study-checklist-link-most-common">3 common words to check · 0 words checked`)
 		assert.Contains(t, page, `id="study-preparation-heading"`)
 		assert.Contains(t, page, `id="study-waiting-sentence"`)

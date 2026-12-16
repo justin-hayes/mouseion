@@ -21,11 +21,11 @@ const (
 	pageKindStudyDetails  studyLanguagePageKind = "study-details"
 	pageKindStudyReports  studyLanguagePageKind = "study-reports"
 	pageKindStudyEvidence studyLanguagePageKind = "study-evidence"
-	// pageKindStudyChecklist is the Checklist landing page, listing the
-	// sources the language offers (ADR 0191 §1).
+	// pageKindStudyChecklist is the Checklist landing address, which redirects
+	// to Most common when offered and otherwise to Study (ADR 0196 §5).
 	pageKindStudyChecklist studyLanguagePageKind = "study-checklist"
 	// pageKindStudyChecklistMostCommon is the Most common Checklist source,
-	// falling back to the Checklist landing page.
+	// falling back to the Checklist landing address.
 	pageKindStudyChecklistMostCommon studyLanguagePageKind = "study-checklist-most-common"
 	// pageKindStudyChecklistComingUp is the Coming-up Checklist source's span
 	// picker, falling back to the Checklist landing page.
