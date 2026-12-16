@@ -271,12 +271,8 @@ func (h *contractHarness) SetStudyStatusAndReplan(owner, language string, status
 	return h.store.SetStudyStatusAndReplan(context.Background(), owner, language, status, now)
 }
 
-func (h *contractHarness) StudyLanguagePriorities(owner string) (map[string]int, error) {
-	return h.store.StudyLanguagePriorities(context.Background(), owner)
-}
-
-func (h *contractHarness) SetStudyLanguagePriorities(owner string, positions map[string]int, now time.Time) error {
-	return h.store.SetStudyLanguagePriorities(context.Background(), owner, positions, now)
+func (h *contractHarness) StudyLanguageLastStudied(owner string) (map[string]time.Time, error) {
+	return h.store.StudyLanguageLastStudied(context.Background(), owner)
 }
 
 func (h *contractHarness) StudyNewWordsPerDay(owner, language string) (domain.StudyNewWordsPerDay, error) {

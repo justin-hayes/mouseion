@@ -149,11 +149,11 @@ separate analysis result page.
 
 ### Study
 
-The **Study overview** (`/study`) lists each study language as a card in Study
-priority order, with its reviews due, New-word batches left, Study status
+The **Study overview** (`/study`) lists each study language as a card in its
+automatic order (ADR 0194 §4), with its reviews due, New-word batches left, Study status
 (Acquiring, Maintaining, Paused), Continue, Reported words, Discarded words
-(that language's Discarded section on its Corpus page), Checklist (while the
-language offers a source), and Move up/down.
+(that language's Discarded section on its Corpus page), and Checklist (while the
+language offers a source).
 **Today** (`/{language}/study`) holds the Study
 session and the Study status lines. **Reported words** lists words held by
 Wrong-word reports. **Checklist** (`/{language}/study/checklist`) is the Study surface

@@ -171,12 +171,8 @@ func (h *postgresHarness) SetStudyStatusAndReplan(owner, language string, status
 	return h.store.SetStudyStatusAndReplan(h.ctx, owner, language, status, now)
 }
 
-func (h *postgresHarness) StudyLanguagePriorities(owner string) (map[string]int, error) {
-	return h.store.StudyLanguagePriorities(h.ctx, owner)
-}
-
-func (h *postgresHarness) SetStudyLanguagePriorities(owner string, positions map[string]int, now time.Time) error {
-	return h.store.SetStudyLanguagePriorities(h.ctx, owner, positions, now)
+func (h *postgresHarness) StudyLanguageLastStudied(owner string) (map[string]time.Time, error) {
+	return h.store.StudyLanguageLastStudied(h.ctx, owner)
 }
 
 func (h *postgresHarness) StudyNewWordsPerDay(owner, language string) (domain.StudyNewWordsPerDay, error) {

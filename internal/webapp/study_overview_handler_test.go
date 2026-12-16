@@ -121,31 +121,74 @@ func overviewHeroLanguage(t *testing.T, h http.Handler, cookies []*http.Cookie) 
 	return match[1], true
 }
 
-// The focus card leads with the first language with work left in the learner's
-// stored order, and never with a Paused language though its reviews are due.
-func TestStudyOverviewHeroFollowsTheStoredPriorityAndStatus(t *testing.T) {
+// The focus card leads with the first served language with cards left in the
+// automatic order: most recently studied first, then by name; a Paused language
+// is not chosen while a non-Paused served language has cards left.
+func TestStudyOverviewHeroFollowsTheAutomaticOrder(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
 		services.Clock = func() time.Time { return now }
 	})
-	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "de", 1, now)
-	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "it", 1, now)
-	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "fr", 1, now)
+	for _, language := range []string{"de", "it", "fr"} {
+		store.SeedDueStudyReviewsIn(fixtures.OwnerID, language, 1, now)
+	}
 
 	language, ok := overviewHeroLanguage(t, h, cookies)
 	require.True(t, ok)
-	require.Equal(t, "fr", language, "French comes first by name")
+	require.Equal(t, "fr", language, "with no reviews the case-folded name decides")
 
-	require.NoError(t, store.SetStudyLanguagePriorities(t.Context(), fixtures.OwnerID, map[string]int{"it": 1, "de": 2}, now))
+	recordReview := func(language string, at time.Time) {
+		t.Helper()
+		items, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, language)
+		require.NoError(t, err)
+		require.NotEmpty(t, items)
+		after := items[0].Memory
+		after.LastReview = at
+		require.NoError(t, store.RecordStudyGrade(t.Context(), fixtures.OwnerID, domain.StudyGradeRecord{
+			ProgressID: items[0].ID, ExpectedReps: items[0].Memory.Reps,
+			Grade: domain.StudyGradeGotIt, ReviewedAt: at, StudyDay: domain.StudyDay(at), After: after,
+		}))
+	}
+	recordReview("de", now.Add(-2*time.Hour))
+	recordReview("it", now.Add(-time.Hour))
+
 	language, ok = overviewHeroLanguage(t, h, cookies)
 	require.True(t, ok)
-	require.Equal(t, "it", language, "the learner's stored order decides")
+	require.Equal(t, "it", language, "the most recently studied language comes first")
 
 	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "it", domain.StudyStatusPaused, now))
 	language, ok = overviewHeroLanguage(t, h, cookies)
 	require.True(t, ok)
-	require.Equal(t, "de", language, "a Paused language is never chosen though its reviews still fall due")
+	require.Equal(t, "de", language, "a Paused language is not chosen while a non-Paused one has cards left")
+}
+
+// lastStudiedFailure is a Study store whose last-studied read fails.
+type lastStudiedFailure struct {
+	StudyStore
+}
+
+func (lastStudiedFailure) StudyLanguageLastStudied(context.Context, string) (map[string]time.Time, error) {
+	return nil, errors.New("last studied unavailable")
+}
+
+// A failed last-studied read is degraded: the overview still serves its rows in
+// recent-and-name order.
+func TestStudyOverviewKeepsItsOrderWhenLastStudiedCannotBeRead(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
+		services.Clock = func() time.Time { return now }
+		services.Store.Study = lastStudiedFailure{StudyStore: services.Store.Study}
+	})
+	for _, language := range []string{"de", "it", "fr"} {
+		store.SeedDueStudyReviewsIn(fixtures.OwnerID, language, 1, now)
+	}
+
+	response := getAs(t, h, "/study", cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	languages, _ := overviewRowsFromPage(t, response.Body.String())
+	assert.Equal(t, []string{"fr", "de", "it"}, languages, "with no last-studied times the names decide")
 }
 
 // A language the learner has Study progress in but no Books for stays on the

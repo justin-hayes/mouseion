@@ -71,9 +71,9 @@ for about eight weeks on German.
 
 ## The Study overview
 
-`/study` lists every study language the learner has, in the learner's Study
-priority order, each a card with one **Continue** link to that language's Today
-at `/{language}/study`. A served row shows the language, the incomplete entries
+`/study` lists every study language the learner has, in the overview's
+automatic order (see Study order below), each a card with one **Continue** link
+to that language's Today at `/{language}/study`. A served row shows the language, the incomplete entries
 of today's daily plan in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows, leaving out
 Paused languages), or **Done** when none are, its **Study status** only when
@@ -90,9 +90,10 @@ Paused group, with no count and no link to Today, marked "Study not available
 yet", and keeps its Discarded words link to the Corpus page's list, where
 Restore lives and a discard can outlive the language's Study availability.
 Paused languages sit in a collapsed group after the others, each row still
-showing its count and Study status label. The rows follow the learner's Study
-priority (see Study priority below). When the due counts cannot be read, the
-rows and links stay and each says its count is unavailable.
+showing its count and Study status label. The rows order themselves (see Study
+order below). When the due counts cannot be read, the
+rows and links stay, each says its count is unavailable, and the order keeps
+recent and name order.
 The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
 
@@ -132,9 +133,11 @@ Last study language. It is not a shared Today: each language's cards stay on
 its own page.
 
 Below 48rem the overview opens with one focus card above the list: the first
-language in the active priority group with work left. It shows that language's
-incomplete plan entries (labelled **Cards**), or **Cards done** when none
-remain, and a **Continue** action that opens that language's ordinary Today.
+served language with cards left in the overview's automatic order, including a
+Paused language when no non-Paused language has cards left. It shows that
+language's incomplete plan entries (labelled **Cards**), or **Cards done** when
+none remain, and a **Continue** action that opens that language's ordinary
+Today.
 
 ### Study status
 
@@ -167,8 +170,8 @@ and never adds a Production review that was not in the morning plan. After any
 status change the active unshown new-word and Production entries are re-spread
 around reviews and shown entries using the shared spread rule.
 
-A **Paused** language moves into a group at the end of the overview, after the
-other served languages and before those Study does not serve. The group is
+A **Paused** language sits in a group after the other served languages and
+before those Study does not serve. The group is
 collapsed and says how many languages it holds; each Paused row inside it still
 shows its own due count and status label. A Paused language's reviews still
 fall due, its Today still opens and serves them, its plan still exists, and the
@@ -179,38 +182,22 @@ pausing tombstones today's unshown new words and Production entries with reason
 `status`, while cards already shown remain answerable (see above for what
 returning restores).
 
-### Study priority
+### Study order
 
-The learner orders their study languages with **Move up** and **Move down** on
-each Study overview row. The overview keeps that order every day. Priority orders things only: it never shares out New words a day or preparation
-between languages, and the due chip, Today and the Last study language ignore it.
+Study priority is retired (ADR 0194 §4-§5): the overview orders itself from
+what the learner is doing. One rule orders the rows: non-Paused languages Study
+serves with cards left today first, then the rest of those languages without;
+within each, the most recently studied first (the latest recognition or
+Production review in the language), then by case-folded name; then the Paused
+group, ordered the same way (cards left, then recent, then name); then languages
+Study does not serve, by name. Ties break by language code. A language never
+studied sorts after ones with a review. When the due counts cannot be read the
+rows keep recent and name order; when the last-studied times cannot be read
+they keep name order.
 
-The order is one rule: served languages that are not Paused first, placed ones by
-their position and then unplaced ones by language name; then the Paused group,
-ordered the same way; then languages Study does not serve, by name. Ties in
-position break by name. Nothing is placed until the learner moves a row, so a
-new language, which has no place, comes after the placed ones, by name.
-
-A move swaps the language with its neighbour in its group (the Paused group, or
-the other served languages). When any language in that group was never placed, or two share a position,
-the move first records every served language, in both groups, as 1 to n in one
-order (placed ones by position, then unplaced ones by name, ties by name,
-whatever the group), then swaps the two neighbours' positions. Within either
-group that order is the displayed one, so the move does what the page showed and
-the others keep their relative order; across the groups each language keeps its
-place, so a language that is un-paused later lands where its position puts it
-among the others. A language at either
-end of its group has no control for that direction, and a move past an end,
-for a language Study does not serve or for one that is not a study language is
-refused with a message that says nothing changed and leads back to Study. A language Study does not serve has
-no controls. After a move the page returns to the moved row with a message naming
-the language and its new place; if the row is in the Paused group, the group is
-open.
-
-Pausing and un-pausing never rewrite a position, so un-pausing returns a language
-to the place its position gives it. Positions are relative, so gaps do not matter, and
-two languages that share one break by name. A position is kept, like a status, when the language's last Book is
-removed and is there when a Book returns; it never adds a study language.
+There are no Move up or Move down controls and no stored order. The old
+`/study/priority` form checks CSRF, records nothing and redirects to `/study`.
+The `priority_position` column is no longer read or written.
 
 ## Today
 

@@ -24,14 +24,14 @@ func renderStudyOverview(t *testing.T, rows []studyOverviewRow) string {
 func renderStudyOverviewWithHero(t *testing.T, hero *studyOverviewHeroView, rows []studyOverviewRow) string {
 	t.Helper()
 	var page bytes.Buffer
-	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", hero, rows, "", false).Render(context.Background(), &page))
+	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", hero, rows).Render(context.Background(), &page))
 	return page.String()
 }
 
 func TestStudyOverviewCardShowsOnlyTheNextSteps(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
-		{Language: "de", Label: "German", Available: true, Due: 4, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
+		{Language: "de", Label: "German", Available: true, Due: 4, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive},
 	})
 
 	assert.Contains(t, page, `<dt>Cards</dt>`)
@@ -76,7 +76,7 @@ func TestStudyOverviewCardShowsTheStatusLabelOnlyWhenNotAcquiring(t *testing.T) 
 			t.Parallel()
 			page := renderStudyOverview(t, []studyOverviewRow{{
 				Language: "de", Label: "German", Available: true, Due: 2,
-				Status: status, Group: domain.StudyPriorityActive,
+				Status: status, Group: domain.StudyOverviewActive,
 			}})
 			_, rows := overviewRowsFromPage(t, page)
 			if tc.visible {
@@ -92,7 +92,7 @@ func TestStudyOverviewCardShowsTheStatusLabelOnlyWhenNotAcquiring(t *testing.T) 
 func TestStudyOverviewServedRowLeavesDiscardedWordsToDetails(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
-		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive, Discarded: 2},
+		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive, Discarded: 2},
 	})
 	_, rows := overviewRowsFromPage(t, page)
 	assert.NotContains(t, rows["de"], `href="/de/corpus#study-discards-heading"`, "Discarded words lives on Study details")
@@ -126,8 +126,8 @@ func TestStudyOverviewCardLinksToChecklistOnlyWhenOffered(t *testing.T) {
 		MostCommon: &studyChecklistMostCommonFigures{Waiting: 2, Checked: 0},
 	}
 	page := renderStudyOverview(t, []studyOverviewRow{
-		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive, Checklist: entry},
-		{Language: "la", Label: "Latin", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
+		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive, Checklist: entry},
+		{Language: "la", Label: "Latin", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive},
 	})
 
 	assert.Contains(t, page, `href="/de/study/checklist"`)
@@ -178,7 +178,7 @@ func TestStudyOverviewChecklistLinkShowsOnlyOfferedSourceFigures(t *testing.T) {
 			t.Parallel()
 			page := renderStudyOverview(t, []studyOverviewRow{{
 				Language: "de", Label: "German", Available: true, Status: domain.StudyStatusPaused,
-				Group: domain.StudyPriorityActive, Checklist: tc.checklist,
+				Group: domain.StudyOverviewActive, Checklist: tc.checklist,
 			}})
 			for _, want := range tc.want {
 				assert.Contains(t, page, want)
@@ -193,7 +193,7 @@ func TestStudyOverviewChecklistLinkShowsOnlyOfferedSourceFigures(t *testing.T) {
 func TestStudyOverviewPausedLanguageShowsItsStatusAndNoEvidence(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
-		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusPaused, Group: domain.StudyPriorityPaused},
+		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusPaused, Group: domain.StudyOverviewPaused},
 	})
 
 	assert.Contains(t, page, "Study status: Paused")
@@ -206,7 +206,7 @@ func TestStudyOverviewPausedLanguageShowsItsStatusAndNoEvidence(t *testing.T) {
 func TestStudyOverviewDoneStateNamesTheStudyDayStartFromTheConstant(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
-		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusMaintaining, Group: domain.StudyPriorityActive},
+		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusMaintaining, Group: domain.StudyOverviewActive},
 	})
 
 	assert.Contains(t, page, `id="study-overview-done"`)
@@ -226,7 +226,7 @@ func TestStudyOverviewWithoutLanguagesIsTheNothingToStudyState(t *testing.T) {
 
 func TestStudyOverviewUnservedLanguageHasNoControls(t *testing.T) {
 	t.Parallel()
-	page := renderStudyOverview(t, []studyOverviewRow{{Language: "xx", Label: "Xx", Group: domain.StudyPriorityUnserved}})
+	page := renderStudyOverview(t, []studyOverviewRow{{Language: "xx", Label: "Xx", Group: domain.StudyOverviewUnserved}})
 	assert.Contains(t, page, "Study not available yet")
 	assert.NotContains(t, page, `action="/study/status"`)
 	assert.NotContains(t, page, `href="/xx/study/details"`, "an unserved language has no Study details link")
@@ -246,10 +246,10 @@ func TestStudyOverviewUnservedLanguageHasNoControls(t *testing.T) {
 func TestStudyOverviewGroupsPausedLanguagesBeforeUnserved(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
-		{Language: "fr", Label: "French", Available: true, Due: 1, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
-		{Language: "it", Label: "Italian", Available: true, Due: 2, Status: domain.StudyStatusAcquiring, Group: domain.StudyPriorityActive},
-		{Language: "de", Label: "German", Available: true, Due: 1, Status: domain.StudyStatusPaused, Group: domain.StudyPriorityPaused},
-		{Language: "xx", Label: "Xx", Available: false, Group: domain.StudyPriorityUnserved},
+		{Language: "fr", Label: "French", Available: true, Due: 1, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive},
+		{Language: "it", Label: "Italian", Available: true, Due: 2, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive},
+		{Language: "de", Label: "German", Available: true, Due: 1, Status: domain.StudyStatusPaused, Group: domain.StudyOverviewPaused},
+		{Language: "xx", Label: "Xx", Available: false, Group: domain.StudyOverviewUnserved},
 	})
 
 	t.Run("the Paused group is one collapsed summary", func(t *testing.T) {
@@ -315,7 +315,7 @@ func TestStudyOverviewDiscardedCountIsUnavailableWhenTheListCannotBeRead(t *test
 func TestStudyOverviewUnservedLanguageStillLinksToItsDiscardedWords(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
-		{Language: "xx", Label: "Xx", Group: domain.StudyPriorityUnserved, Discarded: 2},
+		{Language: "xx", Label: "Xx", Group: domain.StudyOverviewUnserved, Discarded: 2},
 	})
 
 	t.Run("to the Corpus page's Discarded section", func(t *testing.T) {
@@ -350,39 +350,41 @@ func TestStudyOverviewAllDone(t *testing.T) {
 	}
 }
 
-func TestStudyOverviewHeroPicksTheFirstLanguageWithWorkLeft(t *testing.T) {
+func TestStudyOverviewHeroPicksTheFirstLanguageWithCardsLeft(t *testing.T) {
 	t.Parallel()
-	active := func(language string) domain.StudyPriorityLanguage {
-		return domain.StudyPriorityLanguage{Language: language, Name: language, Served: true}
+	active := func(language string, cardsLeft int) domain.StudyOverviewLanguage {
+		return domain.StudyOverviewLanguage{Language: language, Name: language, Served: true, CardsLeft: cardsLeft}
 	}
-	paused := func(language string) domain.StudyPriorityLanguage {
-		return domain.StudyPriorityLanguage{Language: language, Name: language, Served: true, Status: domain.StudyStatusPaused}
+	paused := func(language string, cardsLeft int) domain.StudyOverviewLanguage {
+		l := active(language, cardsLeft)
+		l.Status = domain.StudyStatusPaused
+		return l
 	}
-	unserved := func(language string) domain.StudyPriorityLanguage {
-		return domain.StudyPriorityLanguage{Language: language, Name: language}
+	unserved := func(language string, cardsLeft int) domain.StudyOverviewLanguage {
+		return domain.StudyOverviewLanguage{Language: language, Name: language, CardsLeft: cardsLeft}
 	}
 	cases := map[string]struct {
 		plan studyPlan
 		want string
 	}{
-		"priority order picks the first": {
-			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{active("it"), active("de")}, Due: map[string]int{"de": 1, "it": 3}, WorkLeft: map[string]bool{"de": true, "it": true}},
+		"the order picks the first": {
+			plan: studyPlan{Ordered: []domain.StudyOverviewLanguage{active("it", 3), active("de", 1)}, Due: map[string]int{"de": 1, "it": 3}},
 			want: "it",
 		},
-		"a language with no work is passed over": {
-			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{active("de"), active("it")}, Due: map[string]int{"de": 1, "it": 3}, WorkLeft: map[string]bool{"de": false, "it": true}},
+		"a language with no cards left is passed over": {
+			plan: studyPlan{Ordered: []domain.StudyOverviewLanguage{active("de", 0), active("it", 3)}, Due: map[string]int{"de": 0, "it": 3}},
 			want: "it",
 		},
-		"a Paused language is never chosen": {
-			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{paused("fr"), active("de")}, Due: map[string]int{"de": 1, "fr": 2}, WorkLeft: map[string]bool{"de": true, "fr": true}},
-			want: "de",
+		"a Paused language is chosen when no non-Paused one has cards left": {
+			plan: studyPlan{Ordered: []domain.StudyOverviewLanguage{active("de", 0), paused("fr", 2)}, Due: map[string]int{"de": 0, "fr": 2}},
+			want: "fr",
 		},
 		"an unserved language is never chosen": {
-			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{unserved("xx"), active("de")}, Due: map[string]int{"de": 1}, WorkLeft: map[string]bool{"de": true, "xx": true}},
-			want: "de",
+			plan: studyPlan{Ordered: []domain.StudyOverviewLanguage{unserved("xx", 2), active("de", 0)}, Due: map[string]int{"de": 0, "xx": 2}},
+			want: "",
 		},
-		"no language with work left": {
-			plan: studyPlan{Ordered: []domain.StudyPriorityLanguage{active("de")}, Due: map[string]int{"de": 0}, WorkLeft: map[string]bool{"de": false}},
+		"no language has cards left": {
+			plan: studyPlan{Ordered: []domain.StudyOverviewLanguage{active("de", 0)}, Due: map[string]int{"de": 0}},
 			want: "",
 		},
 	}
@@ -510,15 +512,14 @@ func TestStudyOverviewBadge(t *testing.T) {
 	assert.Empty(t, studyOverviewBadge(""))
 }
 
-func TestNextSummaryNamesTheNextLanguageWithWorkLeft(t *testing.T) {
+func TestNextSummaryNamesTheNextLanguageWithCardsLeft(t *testing.T) {
 	t.Parallel()
-	acquiring := func(language string) domain.StudyPriorityLanguage {
-		return domain.StudyPriorityLanguage{Language: language, Name: language, Served: true, Status: domain.StudyStatusAcquiring}
+	acquiring := func(language string, cardsLeft int) domain.StudyOverviewLanguage {
+		return domain.StudyOverviewLanguage{Language: language, Name: language, Served: true, Status: domain.StudyStatusAcquiring, CardsLeft: cardsLeft}
 	}
 	plan := studyPlan{
-		Ordered:  []domain.StudyPriorityLanguage{acquiring("it"), acquiring("de")},
-		Due:      map[string]int{"it": 0, "de": 5},
-		WorkLeft: map[string]bool{"it": false, "de": true},
+		Ordered: []domain.StudyOverviewLanguage{acquiring("it", 0), acquiring("de", 5)},
+		Due:     map[string]int{"it": 0, "de": 5},
 	}
 	t.Run("names the next language and its due count", func(t *testing.T) {
 		t.Parallel()
@@ -528,12 +529,11 @@ func TestNextSummaryNamesTheNextLanguageWithWorkLeft(t *testing.T) {
 		require.Equal(t, "de", summary.Label)
 		require.Equal(t, 5, summary.Due)
 	})
-	t.Run("reports no next language when none has work left", func(t *testing.T) {
+	t.Run("reports no next language when none has cards left", func(t *testing.T) {
 		t.Parallel()
 		_, ok := (studyPlan{
-			Ordered:  []domain.StudyPriorityLanguage{acquiring("it")},
-			Due:      map[string]int{"it": 0},
-			WorkLeft: map[string]bool{"it": false},
+			Ordered: []domain.StudyOverviewLanguage{acquiring("it", 0)},
+			Due:     map[string]int{"it": 0},
 		}).nextSummary()
 		require.False(t, ok)
 	})

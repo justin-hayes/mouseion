@@ -124,32 +124,55 @@ func (s *Store) productionEligibilityForPlanLocked(owner, language string, ident
 	return eligibility
 }
 
-// StudyLanguagePriorities is the position the learner gave each study language;
-// a language not placed is absent.
-func (s *Store) StudyLanguagePriorities(_ context.Context, owner string) (map[string]int, error) {
+// StudyLanguageLastStudied returns each study language's latest recognition or
+// Production review time; a language with no review is absent (ADR 0194 §4).
+func (s *Store) StudyLanguageLastStudied(_ context.Context, owner string) (map[string]time.Time, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return maps.Clone(s.studyPriorities[owner]), nil
-}
-
-// SetStudyLanguagePriorities records the positions together or not at all and
-// leaves every Study status alone.
-func (s *Store) SetStudyLanguagePriorities(_ context.Context, owner string, positions map[string]int, _ time.Time) error {
-	for language, position := range positions {
-		if position < 1 {
-			return fmt.Errorf("set Study priorities: position %d of %q is not positive", position, language)
+	languages := map[string]string{}
+	for _, progress := range s.studyProgress {
+		if progress.OwnerID == owner {
+			languages[progress.ID] = progress.Language
 		}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.studyPriorities == nil {
-		s.studyPriorities = map[string]map[string]int{}
+	last := map[string]time.Time{}
+	noteLastStudiedFromRecognition(s.studyReviewLog, owner, languages, last)
+	noteLastStudiedFromProduction(s.studyProduction, s.studyProductionLog, owner, languages, last)
+	return last, nil
+}
+
+func noteLastStudied(last map[string]time.Time, language string, at time.Time) {
+	if at.After(last[language]) {
+		last[language] = at
 	}
-	if s.studyPriorities[owner] == nil {
-		s.studyPriorities[owner] = map[string]int{}
+}
+
+func noteLastStudiedFromRecognition(log []domain.StudyReviewLog, owner string, languages map[string]string, last map[string]time.Time) {
+	for _, entry := range log {
+		if entry.OwnerID != owner {
+			continue
+		}
+		if language, ok := languages[entry.ProgressID]; ok {
+			noteLastStudied(last, language, entry.ReviewedAt)
+		}
 	}
-	maps.Copy(s.studyPriorities[owner], positions)
-	return nil
+}
+
+func noteLastStudiedFromProduction(production []domain.ProductionProgress, log []domain.StudyProductionReviewLog, owner string, languages map[string]string, last map[string]time.Time) {
+	productionLanguages := map[string]string{}
+	for _, item := range production {
+		if item.OwnerID == owner {
+			productionLanguages[item.ID] = languages[item.ProgressID]
+		}
+	}
+	for _, entry := range log {
+		if entry.OwnerID != owner {
+			continue
+		}
+		if language := productionLanguages[entry.ProductionID]; language != "" {
+			noteLastStudied(last, language, entry.ReviewedAt)
+		}
+	}
 }
 
 // StudyNewWordsPerDay returns the language's New words a day setting; a NULL
@@ -166,7 +189,7 @@ func (s *Store) StudyNewWordsPerDay(_ context.Context, owner, language string) (
 
 // SetStudyNewWordsPerDay records the language's New words a day setting. A
 // language with no setting row gets one with the Acquiring status; an existing
-// row keeps its status and priority. An existing plan for today is amended in
+// row keeps its status. An existing plan for today is amended in
 // the same operation: raising it adds ready candidates, lowering it removes
 // unshown new-word entries from the end, and both re-spread the rest of the
 // session.

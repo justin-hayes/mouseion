@@ -1484,14 +1484,21 @@ that gather the day's Study across languages. Its reviews still fall due, and
 its Today still opens.
 _Avoid_: suspended, frozen, inactive, archived.
 
-**Study priority**:
-The learner's order of their study languages in Study. It orders and divides
-nothing else: it never shares out new words or preparation between languages.
+**Study priority** (retired):
+Retired by ADR 0194 §4-§5: the **Study overview** orders itself from each
+language's status, cards left today and latest recognition or Production review,
+so the learner maintains no order. The old priority form redirects to the
+overview and records nothing, and the priority column is no longer read or
+written.
 _Avoid_: weight, ranking, preferred language.
 
 **Study overview**:
 The Study page across languages, at `/study`, listing each study language in
-Study priority order, with Paused languages last. Each served row shows the
+its automatic order: non-Paused served languages with cards left today first,
+then the rest without, then the **Paused** group, then languages Study does not
+serve; within the served groups the most recently studied comes first (the
+latest recognition or Production review in the language), then by name, and
+unserved languages are by name. Each served row shows the
 language, its **Study status** only when not Acquiring, the incomplete entries
 of today's daily plan (labelled **Cards**) or **Done**, one **Continue** link
 to its Today, the Checklist link when offered, and a **Details** link to its

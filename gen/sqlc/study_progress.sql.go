@@ -445,6 +445,51 @@ func (q *Queries) ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudy
 	return items, nil
 }
 
+const listStudyLanguageLastStudied = `-- name: ListStudyLanguageLastStudied :many
+SELECT reviews.language, max(reviews.reviewed_at)::timestamptz AS last_studied
+  FROM (
+    SELECT p.language, l.reviewed_at
+      FROM study_review_log l
+      JOIN study_progress p ON p.owner_id = l.owner_id AND p.id = l.progress_id
+     WHERE l.owner_id = $1
+    UNION ALL
+    SELECT p.language, l.reviewed_at
+      FROM study_production_review_log l
+      JOIN study_production_progress pp ON pp.owner_id = l.owner_id AND pp.id = l.production_id
+      JOIN study_progress p ON p.owner_id = pp.owner_id AND p.id = pp.progress_id
+     WHERE l.owner_id = $1
+  ) reviews
+ GROUP BY reviews.language
+`
+
+type ListStudyLanguageLastStudiedRow struct {
+	Language    string
+	LastStudied time.Time
+}
+
+// The latest recognition or Production review in each study language, in one
+// read across languages (ADR 0194 §4). Both logs count; a language with no
+// review is absent.
+func (q *Queries) ListStudyLanguageLastStudied(ctx context.Context, owner string) ([]ListStudyLanguageLastStudiedRow, error) {
+	rows, err := q.db.Query(ctx, listStudyLanguageLastStudied, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyLanguageLastStudiedRow{}
+	for rows.Next() {
+		var i ListStudyLanguageLastStudiedRow
+		if err := rows.Scan(&i.Language, &i.LastStudied); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyPlanningTargets = `-- name: ListStudyPlanningTargets :many
 SELECT DISTINCT owner_id::text AS owner_id, language::text AS language
   FROM (

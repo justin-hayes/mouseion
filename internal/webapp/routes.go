@@ -87,9 +87,7 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/run", h.user(http.HandlerFunc(h.retiredStudyRunRedirect)))
 	h.mux.Handle("GET /study/run/continue", h.user(http.HandlerFunc(retiredStudyRunPageRedirect)))
 	h.mux.Handle("GET /study/run/done", h.user(http.HandlerFunc(retiredStudyRunPageRedirect)))
-	h.mux.Handle("POST /study/priority", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.setStudyPriority(h.services.Store.Study, w, r)
-	})))
+	h.mux.Handle("POST /study/priority", h.user(http.HandlerFunc(h.retiredStudyPriorityRedirect)))
 	h.mux.Handle("POST /study/new-words-per-day", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.setStudyNewWordsPerDay(h.services.Store.Study, w, r)
 	})))
