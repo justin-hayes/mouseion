@@ -919,7 +919,9 @@ jobs:
     env:
       # Fork pull requests get no repository secrets, so the scan is skipped
       # there; the quality gate then never reports (doc/development.md).
+      # Same-repository pull requests without the secret fail the job below.
       HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
+      IS_FORK_PULL_REQUEST: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
 
     steps:
       # SonarQube Cloud needs full history to resolve the pull-request base and
@@ -951,6 +953,15 @@ jobs:
 
       - name: List analysis inputs
         run: ls -l .tmp/coverage .tmp/lint 2>/dev/null || true
+
+      # A same-repository pull request can read Actions secrets, so a missing
+      # token is a configuration error. Failing here keeps the required
+      # SonarCloud Code Analysis check from silently staying unreported.
+      - name: Require SONAR_TOKEN for same-repository pull requests
+        if: env.HAS_SONAR_TOKEN != 'true' && env.IS_FORK_PULL_REQUEST != 'true'
+        run: |
+          echo "::error::SONAR_TOKEN is missing. This same-repository pull request cannot be analysed by SonarQube Cloud. Add the SONAR_TOKEN secret under Settings > Secrets and variables > Actions (repository Actions secrets, not Dependabot secrets)." >&2
+          exit 1
 
       - name: SonarQube Cloud scan
         if: env.HAS_SONAR_TOKEN == 'true'
