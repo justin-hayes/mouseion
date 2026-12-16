@@ -116,6 +116,15 @@
     return found;
   }
 
+  // toggleDisclosure toggles a summary's parent details; opening focuses the
+  // summary so Tab moves into the menu.
+  function toggleDisclosure(summary) {
+    var details = summary.parentElement || summary.closest?.('details');
+    if (!details) return;
+    details.open = !details.open;
+    if (details.open) summary.focus?.();
+  }
+
   // Only a form inside the Study card flow or the batch offer is a Study
   // action; the shell's other controls are never touched.
   var SCOPE_SELECTOR = '.study-session, .study-batch';
@@ -182,15 +191,6 @@
         control = candidate;
       });
       return control;
-    }
-
-    // toggleDisclosure toggles a summary's parent details; opening focuses the
-    // summary so Tab moves into the menu.
-    function toggleDisclosure(summary) {
-      var details = summary.parentElement || summary.closest?.('details');
-      if (!details) return;
-      details.open = !details.open;
-      if (details.open) summary.focus?.();
     }
 
     doc.addEventListener('keydown', (evt) => {
