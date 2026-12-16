@@ -60,10 +60,26 @@ func TestStudyMoreMenuActionsKeepsRuleOrderAndDropsWithheldActions(t *testing.T)
 			want: []domain.StudyCardAction{},
 		},
 		{
-			name: "an unmapped card type keeps no actions",
+			name: "a Primer word keeps only Discard",
 			menu: studyMoreMenuView{
 				CardType: domain.StudyCardPrimer, ItemKind: domain.StudyItemWord,
 				ProductionChoice: choice, DiscardLabel: "Discard Krieg (noun) everywhere",
+			},
+			want: []domain.StudyCardAction{domain.StudyCardActionDiscard},
+		},
+		{
+			name: "a Production word keeps production choice and Discard",
+			menu: studyMoreMenuView{
+				CardType: domain.StudyCardProduction, ItemKind: domain.StudyItemWord,
+				ProductionChoice: choice, DiscardLabel: "Discard Krieg (noun) everywhere",
+			},
+			want: []domain.StudyCardAction{domain.StudyCardActionProductionChoice, domain.StudyCardActionDiscard},
+		},
+		{
+			name: "a Primer idiom is impossible and keeps no actions",
+			menu: studyMoreMenuView{
+				CardType: domain.StudyCardPrimer, ItemKind: domain.StudyItemIdiom,
+				DiscardLabel: "Discard ins Gras beißen (idiom) everywhere",
 			},
 			want: []domain.StudyCardAction{},
 		},
@@ -74,6 +90,21 @@ func TestStudyMoreMenuActionsKeepsRuleOrderAndDropsWithheldActions(t *testing.T)
 			require.Equal(t, tc.want, tc.menu.Actions())
 		})
 	}
+}
+
+// TestStudyPrimerCardMoreMenuOffersOnlyDiscard checks the Primer card's menu
+// view: a Primer card is a word, its Discard label names the item and part of
+// speech as a recognition card's does, and it offers no other action yet.
+func TestStudyPrimerCardMoreMenuOffersOnlyDiscard(t *testing.T) {
+	t.Parallel()
+	menu := studyPrimerCardView{DiscardName: "Garten", DiscardPartOfSpeech: "noun"}.moreMenu()
+	require.Equal(t, domain.StudyCardPrimer, menu.CardType)
+	require.Equal(t, domain.StudyItemWord, menu.ItemKind)
+	require.Equal(t, "Discard Garten (noun) everywhere", menu.DiscardLabel)
+	require.Nil(t, menu.ProductionChoice)
+	require.False(t, menu.NoReport)
+	require.Empty(t, menu.ReportLabel)
+	require.Equal(t, []domain.StudyCardAction{domain.StudyCardActionDiscard}, menu.Actions())
 }
 
 // TestStudyReportActionLabelNamesTheItemAndPartOfSpeech checks the Report

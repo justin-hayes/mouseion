@@ -171,7 +171,9 @@ batch is declined its **Learn these words** stays under Today's finished line.
   (part of speech) everywhere, then **Report** *word* (part of speech); an
   Idiom offers Discard then Report only. Each action is the existing form
   unchanged, and an action the card withholds (such as Report while an Idiom's
-  idiom switch is off) is left out.
+  idiom switch is off) is left out. A card whose Show answer posts to the
+  server and re-renders the back, such as a Primer card, omits the menu
+  entirely before the answer.
 - **Production choice:** a word item's quiet `.study-quiet` **Practise
   producing** control naming the word and its part of speech appears first in
   the More menu when the word does not practise production, or **Don't practise
@@ -252,8 +254,10 @@ of a Coming-up Checklist session; Today no longer offers or serves Primer cards
   Already known on the card (the Checklist page asked) and no Report. Again
   returns the card later in its session and Got it completes it; neither touches
   Study progress. The server records the turn, so the back stays shown after a
-  reload and an Again repeat starts on the front. Discard sits under the grades
-  with its usual Undo on the next card.
+  reload and an Again repeat starts on the front. The front offers no secondary
+  action: once the back is shown, the card's **More** menu offers **Discard**
+  *word* (part of speech) everywhere once, with its usual Undo on the next card.
+  The card loads no shortcuts script, so its menu is a plain disclosure.
 - **Progress.** The focus header shows the card step's progress over its
   checked Not-yet words, one segment per word, with "N of M" wording. Ready
   cards come before waiting cards; while waiting cards remain the step shows

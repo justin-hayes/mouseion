@@ -8,7 +8,7 @@ import (
 
 // TestStudyCardActionsOrdersRecognitionCards holds the one pure rule that lists
 // a card's secondary actions: production choice (word items only), Discard,
-// Report, with recognition mapped now and later card types unmapped.
+// Report, in the order every card type maps them.
 func TestStudyCardActionsOrdersRecognitionCards(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -26,8 +26,8 @@ func TestStudyCardActionsOrdersRecognitionCards(t *testing.T) {
 			want: []StudyCardAction{StudyCardActionDiscard, StudyCardActionReport},
 		},
 		{
-			name: "a Primer word is not mapped yet", cardType: StudyCardPrimer, itemKind: StudyItemWord,
-			want: nil,
+			name: "a Primer word offers discard", cardType: StudyCardPrimer, itemKind: StudyItemWord,
+			want: []StudyCardAction{StudyCardActionDiscard},
 		},
 		{
 			name: "a Production word offers production choice and discard", cardType: StudyCardProduction, itemKind: StudyItemWord,
@@ -39,6 +39,10 @@ func TestStudyCardActionsOrdersRecognitionCards(t *testing.T) {
 		},
 		{
 			name: "a Production idiom is impossible and offers nothing", cardType: StudyCardProduction, itemKind: StudyItemIdiom,
+			want: nil,
+		},
+		{
+			name: "a Primer word with an unknown item kind offers nothing", cardType: StudyCardPrimer, itemKind: StudyItemKind(99),
 			want: nil,
 		},
 		{

@@ -740,15 +740,17 @@ coverage.
   of a card. A waiting word whose material cannot be prepared, because its
   preparation finds no passing upcoming sentence or was marked unpreparable,
   leaves the card step and its "N of M" count. The front shows the citation
-  headword and the New-word reason; the back shows the Gloss of the word's
-  Study material, the part-of-speech line and the forms line. There is no
-  sentence, translation, "Met N×" line or source Book, and Study reports are not
-  offered. **Again** brings the card back later in its session; **Got it**
-  retires the word for later sessions; **Discard** is offered on both sides with
-  its usual undo. The server records the turn, so a reload keeps the Gloss
-  shown and an Again repeat starts on the front. Already known is not offered
-  on the card: the Checklist page already asked. A word not retired by its card
-  can return on a later session's Checklist page.
+  headword and the New-word reason, and offers no secondary action; the back
+  shows the Gloss of the word's Study material, the part-of-speech line and the
+  forms line. There is no sentence, translation, "Met N×" line or source Book,
+  and Study reports are not offered. Once the back is shown, the card's
+  **More** menu offers **Discard** *word* (part of speech) everywhere once,
+  with its usual undo. **Again** brings the card back later in its session;
+  **Got it** retires the word for later sessions. The server records the turn,
+  so a reload keeps the Gloss shown and an Again repeat starts on the front.
+  Already known is not offered on the card: the Checklist page already asked.
+  A word not retired by its card can return on a later session's Checklist
+  page.
 - **Already known pre-screens the word.** The word becomes a **Pre-screened
   word**: it claims nothing yet, and leaves the Checklist's Coming-up source.
   When the learner first meets it in Read text, in any Book of

@@ -365,7 +365,9 @@ func TestStudyChecklistComingUpSessionConfirmsChecklistPagesThenServesCards(t *t
 	assert.Contains(t, cardStep, "Word 1 of 1")
 	assert.Contains(t, cardStep, `action="/study/checklist/coming-up/cards/grades"`)
 	assert.Contains(t, cardStep, `action="/study/checklist/coming-up/cards/reveals"`)
-	assert.Contains(t, cardStep, `action="/study/checklist/coming-up/cards/discards"`)
+	assert.NotContains(t, cardStep, `action="/study/checklist/coming-up/cards/discards"`, "the front offers no Discard")
+	assert.NotContains(t, cardStep, `id="study-more"`, "the front offers no More menu")
+	assert.NotContains(t, cardStep, `id="study-primer-discard"`)
 	assert.NotContains(t, cardStep, `study-primer-already-known`)
 	assert.NotContains(t, cardStep, `study-pre-screened`)
 	assert.Contains(t, cardStep, `data-study-answer hidden`, "the front is shown first")
@@ -380,6 +382,15 @@ func TestStudyChecklistComingUpSessionConfirmsChecklistPagesThenServesCards(t *t
 	assert.NotContains(t, revealed, `data-study-answer hidden`, "a reload keeps the back shown")
 	assert.Contains(t, revealed, `id="study-primer-gloss"`)
 	assert.Contains(t, revealed, "the meaning of garten")
+	assert.Contains(t, revealed, `<details class="study-more" id="study-more" data-study-more>`)
+	assert.Contains(t, revealed, `action="/study/checklist/coming-up/cards/discards"`)
+	assert.Equal(t, 1, strings.Count(revealed, `id="study-primer-discard"`), "Discard appears once, in the More menu")
+	assert.NotContains(t, revealed, `id="study-primer-discard-front"`)
+	assert.NotContains(t, revealed, `id="study-discard"`, "a Primer card uses its own discard form")
+	assert.NotContains(t, revealed, `id="study-practise-producing"`, "a Primer card never offers Production choice")
+	assert.NotContains(t, revealed, `id="study-dont-practise-producing"`)
+	discardName, discardPartOfSpeech := studyDiscardName("de", cards[0].StudyItem)
+	assert.Contains(t, revealed, `<span>Never study <strong lang="de">`+discardName+`</strong> (`+discardPartOfSpeech+`)<span class="sr-only"> everywhere</span></span>`)
 
 	// Again repeats on the front, and Got it ends the card step.
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/checklist/coming-up/cards/grades", url.Values{
@@ -416,12 +427,23 @@ func TestStudyChecklistComingUpCardStepProgressAndDiscardUndo(t *testing.T) {
 
 	first := getAs(t, h, sessionPath, cookies).Body.String()
 	assert.Contains(t, first, "Word 1 of 2")
+	assert.NotContains(t, first, `id="study-more"`, "the front offers no More menu")
+	assert.NotContains(t, first, `action="/study/checklist/coming-up/cards/discards"`, "the front offers no Discard")
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/checklist/coming-up/cards/grades", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[0].ID}, "grade": {"got-it"},
 	}, cookies).Code)
 	second := getAs(t, h, sessionPath, cookies).Body.String()
 	assert.Contains(t, second, "Word 2 of 2")
 	assert.Contains(t, second, `>`+lemmadisplay.Format("de", cards[1].CanonicalLemma, cards[1].UPOS)+`<`)
+	assert.NotContains(t, second, `id="study-more"`, "the next front offers no More menu")
+
+	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/checklist/coming-up/cards/reveals", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[1].ID},
+	}, cookies).Code)
+	revealed := getAs(t, h, sessionPath, cookies).Body.String()
+	assert.Contains(t, revealed, `<details class="study-more" id="study-more" data-study-more>`)
+	assert.Equal(t, 1, strings.Count(revealed, `id="study-primer-discard"`), "Discard appears once in the More menu")
+	assert.Equal(t, 1, strings.Count(revealed, `action="/study/checklist/coming-up/cards/discards"`))
 
 	discard := readingTestRequest(t, h, "/study/checklist/coming-up/cards/discards", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "session": {sessionID}, "card": {cards[1].ID},
@@ -433,6 +455,10 @@ func TestStudyChecklistComingUpCardStepProgressAndDiscardUndo(t *testing.T) {
 	undone := getAs(t, h, location, cookies).Body.String()
 	assert.Contains(t, undone, `id="study-discarded"`)
 	assert.Contains(t, undone, `action="/study/discards/`)
+	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	assert.Equal(t, cards[1].StudyItem, discards[0].StudyItem, "the discarded Primer word leaves the cohort")
 	parsed, err := url.Parse(location)
 	require.NoError(t, err)
 	discardID := parsed.Query().Get(studyDiscardedParam)
@@ -443,7 +469,11 @@ func TestStudyChecklistComingUpCardStepProgressAndDiscardUndo(t *testing.T) {
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, undo.Code)
 	assert.Equal(t, sessionPath, undo.Header().Get("Location"))
-	require.Contains(t, getAs(t, h, sessionPath, cookies).Body.String(), "Word 2 of 2", "Undo restores the discarded card")
+	restored := getAs(t, h, sessionPath, cookies).Body.String()
+	assert.Contains(t, restored, "Word 2 of 2", "Undo restores the discarded card")
+	discards, err = store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, discards, "Undo removes the discard")
 }
 
 // TestStudyChecklistComingUpConfirmBadRequestsAndErrors holds the confirm

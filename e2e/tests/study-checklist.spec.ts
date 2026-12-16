@@ -1,4 +1,5 @@
 import { expect, Page, test } from '../support/test';
+import { openMore } from '../support/study';
 
 async function signIn(page: Page) {
   await page.goto('/login');
@@ -96,16 +97,34 @@ test.describe('Study Checklist', () => {
     await expect(page.locator('#study-pre-screened')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Already known/ })).toHaveCount(0);
     await expect(page.getByText('Already known')).toHaveCount(0);
+    await expect(page.locator('#study-more')).toHaveCount(0);
+    await expect(page.locator('#study-primer-discard')).toHaveCount(0);
     await page.getByRole('button', { name: 'Show answer' }).click();
     await expect(page.locator('#study-primer-gloss')).toHaveText('the meaning of garten');
     await expect(page.getByRole('button', { name: /^Again/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Got it/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Never study/ })).toBeVisible();
+    await expect(page.locator('#study-primer-discard')).toBeHidden();
+    await openMore(page);
+    const discard = page.locator('#study-primer-discard');
+    await expect(discard).toHaveCount(1);
+    await expect(discard).toBeVisible();
+    await expect(discard).toContainText('Never study Garten (noun)');
     await expect(page.getByText('Already known')).toHaveCount(0);
+
+    // Discard from the More menu leaves the card step and its Undo restores it.
+    await discard.click();
+    await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up\/session\?session=.+&discarded=/);
+    await expect(page.locator('#study-discarded')).toBeVisible();
+    await expect(page.locator('#study-discarded')).toContainText('Discarded Garten (noun) everywhere.');
+    await page.locator('#study-discarded-undo').click();
+    await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up\/session\?session=[^&]+$/);
+    await expect(page.locator('#study-discarded')).toHaveCount(0);
+    await expect(page.locator('#study-primer-headword')).toHaveText('Garten');
 
     // Again keeps the card in its session and as a word for a later session.
     await page.getByRole('button', { name: /^Again/ }).click();
     await expect(page.locator('#study-primer-headword')).toHaveText('Garten');
+    await expect(page.locator('#study-more')).toHaveCount(0);
     await expect(page.locator('#study-primer-already-known')).toHaveCount(0);
     await expect(page.getByText('Already known')).toHaveCount(0);
     await page.getByRole('link', { name: 'Leave session' }).click();
@@ -161,11 +180,25 @@ test.describe('Study Checklist', () => {
       await page.locator('#study-checklist-confirm').click();
 
       await expect(page.locator('#study-primer-headword')).toBeVisible();
+      await expect(page.locator('#study-more')).toHaveCount(0);
       await expect(page.locator('#study-primer-already-known')).toHaveCount(0);
       await expect(page.getByText('Already known')).toHaveCount(0);
       await page.getByRole('button', { name: 'Show answer' }).click();
       await expect(page.locator('#study-primer-gloss')).toBeVisible();
+      await expect(page.locator('#study-more')).toBeVisible();
+      await expect(page.locator('#study-primer-discard')).toBeHidden();
+      await openMore(page);
+      await expect(page.locator('#study-primer-discard')).toHaveCount(1);
+      await expect(page.locator('#study-primer-discard')).toBeVisible();
       await expect(page.getByText('Already known')).toHaveCount(0);
+
+      // Without script, More is a plain disclosure and Discard's Undo still returns to the card.
+      await page.locator('#study-primer-discard').click();
+      await expect(page).toHaveURL(/discarded=/);
+      await expect(page.locator('#study-discarded')).toBeVisible();
+      await page.locator('#study-discarded-undo').click();
+      await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up\/session\?session=[^&]+$/);
+      await expect(page.locator('#study-primer-headword')).toBeVisible();
     });
   });
 

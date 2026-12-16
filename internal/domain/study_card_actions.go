@@ -42,13 +42,17 @@ func StudyCardActions(cardType StudyCardType, itemKind StudyItemKind) []StudyCar
 			return []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard, StudyCardActionReport}
 		case StudyItemIdiom:
 			return []StudyCardAction{StudyCardActionDiscard, StudyCardActionReport}
+		default:
+			return nil
+		}
+	case StudyCardPrimer:
+		if itemKind == StudyItemWord {
+			return []StudyCardAction{StudyCardActionDiscard}
 		}
 	case StudyCardProduction:
 		if itemKind == StudyItemWord {
 			return []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard}
 		}
-	case StudyCardPrimer:
-		// A Primer card's actions are added by #4126.
 	}
 	return nil
 }

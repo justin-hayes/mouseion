@@ -152,8 +152,9 @@ templ studyChecklistComingUpSessionHeader(view studyPageView) {
 // StudyChecklistComingUpCardStep is the Coming-up card step's Primer card: the
 // word and its notes, never a sentence. It has no Already-known control: that
 // question was answered on the Checklist page (ADR 0191 §6). The front is the
-// citation headword and New-word reason; the back is the Gloss, part of speech
-// and forms; Again, Got it and Discard stay as they were.
+// citation headword and New-word reason, with no secondary action; the back is
+// the Gloss, part of speech and forms, with Again and Got it and the More menu
+// holding the actions the card rule maps.
 templ StudyChecklistComingUpCardStep(csrf string, view studyPageView) {
 	{{ card := view.PrimerCard }}
 	<section class="study-card study-card--primer" aria-labelledby="study-primer-heading">
@@ -191,16 +192,11 @@ templ StudyChecklistComingUpCardStep(csrf string, view studyPageView) {
 				@studyChecklistComingUpGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
 				@studyChecklistComingUpGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
 			</div>
-			<div class="study-session__more">
-				@studyChecklistComingUpDiscardForm(csrf, view, "study-primer-discard")
-			</div>
+			if card.ShowAnswer {
+				@studyMoreMenu(csrf, view, view.PrimerCard.moreMenu())
+			}
 		</div>
 		if !card.ShowAnswer {
-			<div class="study-session__actions study-session__actions--front">
-				<div class="study-session__more">
-					@studyChecklistComingUpDiscardForm(csrf, view, "study-primer-discard-front")
-				</div>
-			</div>
 			@studyChecklistComingUpRevealForm(csrf, view)
 		}
 	</section>
