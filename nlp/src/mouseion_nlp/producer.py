@@ -3045,27 +3045,8 @@ def _morphology(feats: str | None) -> dict[str, str]:
     }
 
 
-def _clean_surface(surface: str) -> str:
-    """Remove Unicode punctuation/symbol edges while preserving lexical internals."""
-
-    def is_edge_decoration(character: str) -> bool:
-        # Apostrophes are lexical in elided forms such as Italian L' and dell'.
-        return character not in {"'", "’"} and unicodedata.category(character)[0] in {"P", "S"}
-
-    start, end = 0, len(surface)
-    while start < end and is_edge_decoration(surface[start]):
-        start += 1
-    while end > start and is_edge_decoration(surface[end - 1]):
-        end -= 1
-    # Preserve standalone punctuation tokens; only lexical surfaces are derived.
-    return surface[start:end] or surface
-
-
-def _clean_german_edges(value: str) -> str:
-    """Strip the German policy's configured edge decoration, as Go does."""
-    edge_cleanup = GERMAN_NORMALIZATION_POLICY["edge_cleanup"]
-    preserved = set(edge_cleanup["preserve_characters"])
-    categories = set(edge_cleanup["strip_unicode_categories"])
+def _clean_edges(value: str, preserved: Collection[str], categories: Collection[str]) -> str:
+    """Strip Unicode category decoration from both edges, keeping standalone tokens."""
 
     def is_edge_decoration(character: str) -> bool:
         return character not in preserved and unicodedata.category(character)[0] in categories
@@ -3076,6 +3057,22 @@ def _clean_german_edges(value: str) -> str:
     while end > start and is_edge_decoration(value[end - 1]):
         end -= 1
     return value[start:end] or value
+
+
+def _clean_surface(surface: str) -> str:
+    """Remove Unicode punctuation/symbol edges while preserving lexical internals."""
+    # Apostrophes are lexical in elided forms such as Italian L' and dell'.
+    return _clean_edges(surface, {"'", "’"}, {"P", "S"})
+
+
+def _clean_german_edges(value: str) -> str:
+    """Strip the German policy's configured edge decoration, as Go does."""
+    edge_cleanup = GERMAN_NORMALIZATION_POLICY["edge_cleanup"]
+    return _clean_edges(
+        value,
+        edge_cleanup["preserve_characters"],
+        edge_cleanup["strip_unicode_categories"],
+    )
 
 
 def _simple_lower(value: str) -> str:
