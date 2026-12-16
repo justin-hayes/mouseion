@@ -1,4 +1,5 @@
 import { expect, Page, test } from '../support/test';
+import { openMore } from '../support/study';
 
 async function signIn(page: Page) {
   await page.goto('/login');
@@ -19,18 +20,27 @@ async function openRevealedCard(page: Page) {
   await page.getByRole('button', { name: 'Show answer' }).click();
 }
 
+// openReport opens the card's More menu and then its nested Report disclosure.
+async function openReport(page: Page) {
+  await openMore(page);
+  await page.locator('#study-report > summary').click();
+}
+
 test.describe('Study reports', () => {
   test('reports a wrong word after Show answer, goes on to the next card and lists the report', async ({ page }) => {
     await signIn(page);
     await page.goto('/de/study');
 
-    // Report waits for Show answer.
+    // Report waits for Show answer, inside the More menu.
+    await expect(page.locator('#study-more')).not.toBeVisible();
     await expect(page.locator('#study-report')).not.toBeVisible();
     await page.getByRole('button', { name: 'Show answer' }).click();
+    await expect(page.locator('#study-more')).toBeVisible();
     const reported = await page.locator('#study-headword').innerText();
 
     // Both kinds are shown, and Wrong word is the default.
-    await page.locator('#study-report summary').click();
+    await openReport(page);
+    await expect(page.locator('#study-report > summary')).toContainText(/^Report .+ \(noun\)$/);
     await expect(page.getByRole('radio', { name: /Wrong word/ })).toBeChecked();
     await expect(page.getByRole('radio', { name: /Unsuitable context/ })).toBeEnabled();
     await page.getByLabel('Note (optional)').fill('The highlighted word is another word here.');
@@ -82,7 +92,7 @@ test.describe('Study reports', () => {
     const reported = await page.locator('#study-headword').innerText();
     const sentence = await page.locator('.study-card__sentence').innerText();
 
-    await page.locator('#study-report summary').click();
+    await openReport(page);
     await page.getByRole('radio', { name: /Unsuitable context/ }).check();
     await page.getByRole('button', { name: 'Send report' }).click();
 
@@ -108,7 +118,7 @@ test.describe('Study reports', () => {
     await openRevealedCard(page);
     const reported = await page.locator('#study-headword').innerText();
 
-    await page.locator('#study-report summary').click();
+    await openReport(page);
     await page.getByRole('radio', { name: /Unsuitable context/ }).check();
     await page.getByRole('button', { name: 'Send report' }).click();
     await expect(page.locator('#study-reported')).toBeVisible();
@@ -125,7 +135,19 @@ test.describe('Study reports', () => {
     await page.setViewportSize({ width: 375, height: 667 });
     await signIn(page);
     await openRevealedCard(page);
-    await page.locator('#study-report summary').click();
+    await openReport(page);
+
+    // While the More menu and its nested Report are both open the grades step
+    // back into the page; closing More with Report still open returns them to
+    // their fixed bar.
+    const gradesPosition = () => page.locator('.study-grades').evaluate(el => getComputedStyle(el).position);
+    expect(await gradesPosition()).toBe('static');
+    await page.locator('#study-more > summary').click();
+    await expect(page.locator('#study-more')).not.toHaveAttribute('open', '');
+    await expect(page.locator('#study-report')).toHaveAttribute('open', '');
+    expect(await gradesPosition()).toBe('fixed');
+    await page.locator('#study-more > summary').click();
+    await expect(page.locator('#study-more')).toHaveAttribute('open', '');
 
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(await overflow()).toBeLessThanOrEqual(0);

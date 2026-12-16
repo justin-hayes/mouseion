@@ -1,4 +1,5 @@
 import { expect, Page, test } from '../support/test';
+import { openMore } from '../support/study';
 
 async function signIn(page: Page) {
   await page.goto('/login');
@@ -22,6 +23,7 @@ test.describe('Study discards', () => {
 
     await page.goto('/de/study');
     await page.getByRole('button', { name: 'Show answer' }).click();
+    await openMore(page);
     const discard = page.locator('#study-discard');
     const label = (await discard.innerText()).replace(/^Never study /, '').replace(/\s*everywhere$/, '');
     await discard.click();

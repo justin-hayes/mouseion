@@ -1,6 +1,9 @@
 import { expect, signIn, test } from '../support/test';
-import { revealInPlace } from '../support/study';
+import { openMore, revealInPlace } from '../support/study';
 
+// The fixture server has no idiom switch, so an Idiom recognition card
+// offers no Production choice and withholds Report; its More menu holds only
+// Discard.
 test.describe('Production choice on an Idiom card', () => {
   test('an Idiom recognition card never offers Practise producing', async ({ page }) => {
     await signIn(page);
@@ -11,6 +14,12 @@ test.describe('Production choice on an Idiom card', () => {
     await expect(page.locator('#study-headword')).toContainText('ins Gras beißen');
     await expect(page.locator('#study-kind')).toBeVisible();
     await expect(page.locator('#study-kind')).toHaveText('idiom');
+    await expect(page.locator('#study-more')).toBeVisible();
+    await openMore(page);
+    const moreActions = page.locator('#study-more .study-more__actions > *');
+    await expect(moreActions).toHaveCount(1);
+    await expect(moreActions.nth(0).locator('#study-discard')).toBeVisible();
+    await expect(page.locator('#study-report')).toHaveCount(0);
     await expect(page.locator('#study-practise-producing')).toHaveCount(0);
     await expect(page.locator('#study-dont-practise-producing')).toHaveCount(0);
   });
@@ -29,6 +38,12 @@ test.describe('Production choice on an Idiom card', () => {
       await expect(page.locator('#study-headword')).toContainText('ins Gras beißen');
       await expect(page.locator('#study-kind')).toBeVisible();
       await expect(page.locator('#study-kind')).toHaveText('idiom');
+      await expect(page.locator('#study-more')).toBeVisible();
+      await openMore(page);
+      const moreActions = page.locator('#study-more .study-more__actions > *');
+      await expect(moreActions).toHaveCount(1);
+      await expect(moreActions.nth(0).locator('#study-discard')).toBeVisible();
+      await expect(page.locator('#study-report')).toHaveCount(0);
       await expect(page.locator('#study-practise-producing')).toHaveCount(0);
       await expect(page.locator('#study-dont-practise-producing')).toHaveCount(0);
     });
