@@ -20,7 +20,6 @@ import (
 // rather than answering with an empty value. It records every write, so a test
 // asserts what the planner decided and nothing about how a database stores it.
 type planStore struct {
-	plannerStreamStore
 	ReportStore
 	plannerTriggerStore
 
@@ -34,7 +33,6 @@ type planStore struct {
 	sentences   map[string]persistence.StudyMaterialSentence
 	read        []domain.StudyBookReadText
 	analyses    []domain.StudyAnalysisRef
-	met         map[domain.LookupIdentity]domain.EncounterStats
 	refreshes   []domain.StudyRefresh
 	retired     []domain.StudyOccurrenceRef
 
@@ -49,10 +47,15 @@ type planStore struct {
 	txs               []*recordingTx
 	inserted          []string
 
-	// Failures the tests inject into the material writes.
-	reserveErr  error
-	notReserved bool
-	clearErr    error
+	// Failures the tests inject into the material reads and writes.
+	materialListErr error
+	sentencesErr    error
+	readTextErr     error
+	refreshesErr    error
+	reserveErr      error
+	notReserved     bool
+	clearErr        error
+	supersedeErr    error
 }
 
 // reservedRefresh is a refresh the planner reserved.
@@ -80,11 +83,18 @@ func (s *planStore) GetStudyStream(context.Context, string, string) (domain.Stud
 	return s.stream, nil
 }
 
+func (s *planStore) ListStudyIdiomCandidates(context.Context, string, string, string) ([]domain.StudyCandidate, int64, error) {
+	return nil, 0, nil
+}
+
 func (s *planStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
 	return s.progress, nil
 }
 
 func (s *planStore) ListCurrentStudyMaterial(context.Context, string, string) ([]domain.StudyMaterial, error) {
+	if s.materialListErr != nil {
+		return nil, s.materialListErr
+	}
 	current := make([]domain.StudyMaterial, 0, len(s.material))
 	for _, item := range s.material {
 		if !slices.Contains(s.superseded, item.ID) {
@@ -95,10 +105,16 @@ func (s *planStore) ListCurrentStudyMaterial(context.Context, string, string) ([
 }
 
 func (s *planStore) ListStudyMaterialSentences(context.Context, string, string) (map[string]persistence.StudyMaterialSentence, error) {
+	if s.sentencesErr != nil {
+		return nil, s.sentencesErr
+	}
 	return s.sentences, nil
 }
 
 func (s *planStore) StudyReadText(context.Context, string, string) ([]domain.StudyBookReadText, error) {
+	if s.readTextErr != nil {
+		return nil, s.readTextErr
+	}
 	return s.read, nil
 }
 
@@ -106,17 +122,10 @@ func (s *planStore) StudyCurrentAnalyses(context.Context, string, string) ([]dom
 	return s.analyses, nil
 }
 
-func (s *planStore) IdentityEncounters(_ context.Context, _ string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error) {
-	met := make(map[domain.LookupIdentity]domain.EncounterStats, len(identities))
-	for _, identity := range identities {
-		if stats, ok := s.met[identity]; ok {
-			met[identity] = stats
-		}
-	}
-	return met, nil
-}
-
 func (s *planStore) SupersedeStudyMaterial(_ context.Context, _, id string) error {
+	if s.supersedeErr != nil {
+		return s.supersedeErr
+	}
 	s.superseded = append(s.superseded, id)
 	return nil
 }
@@ -144,6 +153,9 @@ func (s *planStore) ListStudyFrequencyForms(context.Context, string, string, []d
 }
 
 func (s *planStore) ListStudyRefreshes(context.Context, string, string) ([]domain.StudyRefresh, error) {
+	if s.refreshesErr != nil {
+		return nil, s.refreshesErr
+	}
 	return s.refreshes, nil
 }
 

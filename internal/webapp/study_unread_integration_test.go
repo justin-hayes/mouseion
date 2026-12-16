@@ -11,6 +11,44 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TestStudySupersedesUnreadTextMaterialAndOffersTheReadTextOne holds that a
+// not-yet-introduced word's material whose sentence lies outside Read text is
+// superseded on the next plan and the word is prepared again from Read text,
+// so the old outside material is never offered (ADR 0159 §4, ADR 0196 §3).
+func TestStudySupersedesUnreadTextMaterialAndOffersTheReadTextOne(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	oldBook := s.seedBook("unread", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	s.prepare("de")
+	old := s.materialByLemma()["haus"]
+	require.Equal(t, domain.StudyMaterialReady, old.State)
+	require.Equal(t, oldBook.ID, old.BookID, "the material was prepared from the Book's Read text")
+
+	// The old Book's Read text goes away and a second Book's sentence is Read
+	// text, so the old material now lies outside Read text.
+	s.clearBookReadText(t, oldBook)
+	readBook := s.seedBook("read", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	s.prepare("de")
+
+	var superseded bool
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT superseded_at IS NOT NULL FROM study_material WHERE id=$1`, old.ID).Scan(&superseded))
+	require.True(t, superseded, "the outside-Read-text material is superseded")
+
+	current := s.materialByLemma()["haus"]
+	require.Equal(t, domain.StudyMaterialReady, current.State)
+	assert.NotEqual(t, old.ID, current.ID, "the word is prepared again")
+	assert.Equal(t, readBook.ID, current.BookID, "from the Book's Read text")
+	assert.Contains(t, s.nextBatch(t), "haus", "the word is offered with its Read-text material")
+
+	s.take()
+	card := s.currentCard()
+	assert.Equal(t, current.ID, card.MaterialID, "Today serves the Read-text material, never the old one")
+	page := s.page()
+	assert.Contains(t, page, current.ID, "the offered card names the Read-text material")
+	assert.NotContains(t, page, old.ID, "the old outside material is never shown")
+}
+
 // materialByLemma is each current material of the German learner, by lemma.
 func (s *studyHarness) materialByLemma() map[string]domain.StudyMaterial {
 	s.t.Helper()
