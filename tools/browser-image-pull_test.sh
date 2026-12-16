@@ -71,7 +71,7 @@ run_case success 0 "$script" "$image"
 if [[ "$(cat "$work/docker.log")" != "pull $image" ]]; then
   fail "success: docker pull did not receive the image"
 fi
-if [[ "$(cat "$work/timeout.log")" != "--kill-after=30s 300 docker pull $image" ]]; then
+if [[ "$(cat "$work/timeout.log")" != "--kill-after=15s 300 docker pull $image" ]]; then
   fail "success: unexpected timeout invocation: $(cat "$work/timeout.log")"
 fi
 if [[ -s "$work/stderr" ]]; then
@@ -92,8 +92,8 @@ expect_stderr "pull failure" \
   "docker pull exited with status 7" \
   "$image"
 
-run_case "custom timeout" 0 env IMAGE_READY_TIMEOUT_SECONDS=42 "$script" "image"
-if [[ "$(cat "$work/timeout.log")" != "--kill-after=30s 42 docker pull image" ]]; then
+run_case "custom timeout" 0 env IMAGE_PULL_TIMEOUT_SECONDS=42 "$script" "image"
+if [[ "$(cat "$work/timeout.log")" != "--kill-after=15s 42 docker pull image" ]]; then
   fail "custom timeout: unexpected timeout invocation: $(cat "$work/timeout.log")"
 fi
 

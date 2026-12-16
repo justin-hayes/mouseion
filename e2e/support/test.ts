@@ -66,6 +66,9 @@ type WorkerFixtureServer = {
 };
 
 export const test = base.extend<{}, { fixtureServer: WorkerFixtureServer }>({
+  // waitForFixture has its own 30-second readiness diagnostic; keep it below
+  // this timeout instead of the 15-second per-test timeout so a server that
+  // never becomes ready names that startup step.
   fixtureServer: [async ({}, use, workerInfo) => {
     const externalURL = process.env.MOUSEION_REUSE_FIXTURE === '1'
       ? process.env.MOUSEION_FIXTURE_URL ?? (process.env.MOUSEION_FIXTURE_ADDR && `http://${process.env.MOUSEION_FIXTURE_ADDR}`)
@@ -116,9 +119,6 @@ export const test = base.extend<{}, { fixtureServer: WorkerFixtureServer }>({
     } finally {
       await fixtureServer.close();
     }
-    // waitForFixture has its own 30-second readiness diagnostic; keep it below
-    // this timeout instead of the 15-second per-test timeout so a server that
-    // never becomes ready names that startup step.
   }, { scope: 'worker', timeout: 45_000 }],
   // Match the worker fixture's timeout so its readiness diagnostic wins over the
   // 15-second per-test timeout.

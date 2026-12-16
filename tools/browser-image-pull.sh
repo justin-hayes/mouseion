@@ -8,7 +8,7 @@
 # no diagnosis, looking the same as a stalled test run. Bound the image start-up
 # below the job timeout and name the step that did not become ready.
 #
-# IMAGE_READY_TIMEOUT_SECONDS overrides the five-minute readiness deadline.
+# IMAGE_PULL_TIMEOUT_SECONDS overrides the five-minute pull deadline.
 set -euo pipefail
 
 if [[ "$#" -ne 1 ]]; then
@@ -17,10 +17,10 @@ if [[ "$#" -ne 1 ]]; then
 fi
 
 image=$1
-timeout_seconds=${IMAGE_READY_TIMEOUT_SECONDS:-300}
+timeout_seconds=${IMAGE_PULL_TIMEOUT_SECONDS:-300}
 
 set +e
-timeout --kill-after=30s "$timeout_seconds" docker pull "$image"
+timeout --kill-after=15s "$timeout_seconds" docker pull "$image"
 status=$?
 set -e
 

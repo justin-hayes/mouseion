@@ -841,32 +841,32 @@ jobs:
               exit 1
               ;;
           esac
-      # A fresh runner pulls the large image for every shard. Bound the pull
-      # below the job timeout so a stalled registry fails naming this step
-      # instead of cancelling the whole shard at 20 minutes.
+      # A fresh runner pulls the large image for every shard. Bound the pull at
+      # five minutes so a stalled registry fails naming this step instead of
+      # consuming the job's 20-minute timeout.
       - name: Pull Playwright browser image
-        env:
-          IMAGE_READY_TIMEOUT_SECONDS: '300'
         run: tools/browser-image-pull.sh "$PLAYWRIGHT_IMAGE"
 
       # Runs in the pinned image, so no APT or browser download happens here.
       # --network=host reaches the loopback fixture server; --ipc=host gives
       # Chromium the shared memory it needs; --init reaps child processes. Files
       # are written as the runner user so the failure-artifact upload works.
-      # CI sets Playwright's globalTimeout in e2e/playwright.config.ts below
-      # this job's timeout, so a stalled run reports its tests in progress.
+      # Playwright's 10-minute globalTimeout in e2e/playwright.config.ts reports
+      # a stalled test run; the 11-minute outer limit catches a container that
+      # stalls before Playwright starts or before its report is written.
       - name: Run browser smoke
         env:
           CI: true
         run: |
-          docker run --rm --init --ipc=host --network=host \
-            --user "$(id -u):$(id -g)" \
-            -e CI -e HOME=/tmp \
-            -e MOUSEION_FIXTURE_BIN=/work/.tmp/browser-fixture/fixtureserver \
-            -v "$GITHUB_WORKSPACE:/work" \
-            -w /work/e2e \
-            "$PLAYWRIGHT_IMAGE" \
-            npx playwright test --shard=${{ matrix.shard }}/4
+          tools/browser-smoke-run.sh 660 -- \
+            docker run --rm --init --ipc=host --network=host \
+              --user "$(id -u):$(id -g)" \
+              -e CI -e HOME=/tmp \
+              -e MOUSEION_FIXTURE_BIN=/work/.tmp/browser-fixture/fixtureserver \
+              -v "$GITHUB_WORKSPACE:/work" \
+              -w /work/e2e \
+              "$PLAYWRIGHT_IMAGE" \
+              npx playwright test --shard=${{ matrix.shard }}/4
       - name: Upload browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
