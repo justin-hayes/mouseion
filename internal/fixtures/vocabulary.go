@@ -65,7 +65,7 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 		return page, nil
 	}
 	if query.Prefix == "paging" {
-		return fixtureVocabularyBrowsePaging(page), nil
+		return fixtureVocabularyBrowsePaging(page, query), nil
 	}
 	page.Total, page.InventoryTotal, page.ScopedInventoryTotal, page.Rows = fixtureVocabularyBrowseFilteredRows(s.markDiscardedVocabularyRows(owner, language, fixtureVocabularyBrowseRows()), query)
 	lastPage := max(1, int((page.Total+24)/25))
@@ -112,15 +112,28 @@ func fixtureVocabularyBrowseScenario(page *domain.VocabularyBrowsePage, scenario
 
 // fixtureVocabularyBrowsePaging serves the deliberately multi-page fixture the
 // browser interaction checks page through.
-func fixtureVocabularyBrowsePaging(page domain.VocabularyBrowsePage) domain.VocabularyBrowsePage {
+func fixtureVocabularyBrowsePaging(page domain.VocabularyBrowsePage, query domain.VocabularyBrowseQuery) domain.VocabularyBrowsePage {
+	all := make([]domain.VocabularyBrowseRow, 0, 26)
+	for i := range 26 {
+		all = append(all, domain.VocabularyBrowseRow{CanonicalLemma: fmt.Sprintf("paging%02d", i), UPOS: "NOUN", OccurrenceCount: 1, AcrossBooksOccurrenceCount: 1})
+	}
+	if query.Upcoming {
+		total, inventoryTotal, scopedInventoryTotal, filtered := fixtureVocabularyBrowseFilteredRows(all, query)
+		page.Total, page.InventoryTotal, page.ScopedInventoryTotal = total, inventoryTotal, scopedInventoryTotal
+		lastPage := max(1, int((total+24)/25))
+		page.Page = min(page.Page, lastPage)
+		start := (page.Page - 1) * 25
+		end := min(start+25, len(filtered))
+		if start > len(filtered) {
+			start = len(filtered)
+		}
+		page.Rows = filtered[start:end]
+		return page
+	}
 	page.Total, page.InventoryTotal, page.ScopedInventoryTotal = 26, 26, 26
 	page.Page = min(page.Page, 2)
 	start := (page.Page - 1) * 25
-	rows := make([]domain.VocabularyBrowseRow, 0, min(start+25, 26)-start)
-	for i := start; i < min(start+25, 26); i++ {
-		rows = append(rows, domain.VocabularyBrowseRow{CanonicalLemma: fmt.Sprintf("paging%02d", i), UPOS: "NOUN", OccurrenceCount: 1, AcrossBooksOccurrenceCount: 1})
-	}
-	page.Rows = rows
+	page.Rows = all[start:min(start+25, 26)]
 	return page
 }
 
@@ -135,30 +148,110 @@ func fixtureVocabularyBrowseRows() []domain.VocabularyBrowseRow {
 	}
 }
 
-// fixtureVocabularyBrowseFilteredRows applies the prefix and Study state filters and returns the
-// totals it drives alongside the surviving rows.
+// fixtureVocabularyBrowseFilteredRows applies the prefix, Study state and
+// Coming up filters and returns the totals it drives alongside the surviving
+// rows.
 func fixtureVocabularyBrowseFilteredRows(rows []domain.VocabularyBrowseRow, query domain.VocabularyBrowseQuery) (total, inventoryTotal, scopedInventoryTotal int64, filtered []domain.VocabularyBrowseRow) {
 	inventoryTotal = int64(len(rows))
-	prefix := strings.ToLower(strings.TrimSpace(query.Prefix))
-	if prefix != "" {
-		filtered = rows[:0]
-		for _, row := range rows {
-			if strings.HasPrefix(strings.ToLower(row.CanonicalLemma), prefix) {
-				filtered = append(filtered, row)
-			}
-		}
-		rows = filtered
-	}
-	if query.StudyState != "" {
-		filtered = make([]domain.VocabularyBrowseRow, 0, len(rows))
-		for _, row := range rows {
-			if row.StudyState == query.StudyState {
-				filtered = append(filtered, row)
-			}
-		}
-		rows = filtered
+	rows = fixtureVocabularyBrowsePrefixRows(rows, query.Prefix)
+	rows = fixtureVocabularyBrowseStateRows(rows, query.StudyState)
+	if query.Upcoming {
+		rows = fixtureVocabularyBrowseUpcomingRows(rows)
 	}
 	return int64(len(rows)), inventoryTotal, inventoryTotal, rows
+}
+
+func fixtureVocabularyBrowsePrefixRows(rows []domain.VocabularyBrowseRow, raw string) []domain.VocabularyBrowseRow {
+	prefix := strings.ToLower(strings.TrimSpace(raw))
+	if prefix == "" {
+		return rows
+	}
+	filtered := make([]domain.VocabularyBrowseRow, 0, len(rows))
+	for _, row := range rows {
+		if strings.HasPrefix(strings.ToLower(row.CanonicalLemma), prefix) {
+			filtered = append(filtered, row)
+		}
+	}
+	return filtered
+}
+
+func fixtureVocabularyBrowseStateRows(rows []domain.VocabularyBrowseRow, state domain.VocabularyStudyState) []domain.VocabularyBrowseRow {
+	if state == "" {
+		return rows
+	}
+	filtered := make([]domain.VocabularyBrowseRow, 0, len(rows))
+	for _, row := range rows {
+		if row.StudyState == state {
+			filtered = append(filtered, row)
+		}
+	}
+	return filtered
+}
+
+// fixtureVocabularyBrowseUpcomingRows keeps the fixture Book's words that come
+// up, sets their counts and orders them by count then earliest first occurrence.
+func fixtureVocabularyBrowseUpcomingRows(rows []domain.VocabularyBrowseRow) []domain.VocabularyBrowseRow {
+	type upcomingRow struct {
+		row   domain.VocabularyBrowseRow
+		first int
+	}
+	kept := make([]upcomingRow, 0, len(rows))
+	for _, row := range rows {
+		count, first := fixtureUpcomingOf(row)
+		if count < 1 {
+			continue
+		}
+		row.UpcomingCount = int64(count)
+		kept = append(kept, upcomingRow{row: row, first: first})
+	}
+	slices.SortStableFunc(kept, func(a, b upcomingRow) int {
+		if a.row.UpcomingCount != b.row.UpcomingCount {
+			if a.row.UpcomingCount > b.row.UpcomingCount {
+				return -1
+			}
+			return 1
+		}
+		switch {
+		case a.first < b.first:
+			return -1
+		case a.first > b.first:
+			return 1
+		default:
+			return 0
+		}
+	})
+	filtered := make([]domain.VocabularyBrowseRow, len(kept))
+	for i := range kept {
+		filtered[i] = kept[i].row
+	}
+	return filtered
+}
+
+// fixtureUpcomingOf returns the fixture Book's upcoming count and earliest
+// first-occurrence index for one identity. lesen comes up most and haus soonest,
+// while gehen is not in the upcoming text; the paging rows exercise a tie broken
+// by first occurrence.
+func fixtureUpcomingOf(row domain.VocabularyBrowseRow) (count, first int) {
+	if row.LexicalDiscriminator != "" {
+		return 0, 0
+	}
+	key := strings.ToLower(row.CanonicalLemma) + "|" + strings.ToUpper(string(row.UPOS))
+	switch key {
+	case "lesen|VERB":
+		return 3, 5
+	case "haus|NOUN":
+		return 2, 1
+	case "paging02|NOUN":
+		return 3, 2
+	case "paging00|NOUN":
+		return 2, 0
+	case "paging01|NOUN":
+		return 2, 1
+	case "paging03|NOUN":
+		return 1, 3
+	default:
+		return 0, 0
+	}
 }
 
 // ListVocabularyConcordance serves deterministic synthetic evidence so browser

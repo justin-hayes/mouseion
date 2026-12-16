@@ -22,13 +22,14 @@ const (
 	originKeyRow      = "from_row"
 	originKeyRevision = "from_rev"
 	originKeyState    = "from_state"
+	originKeyUpcoming = "from_upcoming"
 
 	// maxOriginValueLength bounds every carried value so a hand-built link cannot
 	// inflate each page and form that propagates it.
 	maxOriginValueLength = 512
 )
 
-var originKeys = []string{originKeyBook, originKeyPrefix, originKeyPage, originKeyRow, originKeyRevision, originKeyState}
+var originKeys = []string{originKeyBook, originKeyPrefix, originKeyPage, originKeyRow, originKeyRevision, originKeyState, originKeyUpcoming}
 
 // browseOrigin names the Current reading Book, the applied Browse controls, the
 // row the learner left from, and the live Browse evidence revision at that time.
@@ -42,6 +43,8 @@ type browseOrigin struct {
 	Revision string
 	// State is the applied Study state filter, empty for every state.
 	State string
+	// Upcoming is the applied Coming up filter.
+	Upcoming bool
 }
 
 // Active reports whether this origin names a Book. A direct
@@ -69,6 +72,11 @@ func parseBrowseOrigin(values url.Values) browseOrigin {
 	if _, ok := bookWordStateFilterOf(origin.State); !ok {
 		return browseOrigin{}
 	}
+	upcoming, upcomingPresent := values.Get(originKeyUpcoming), values.Has(originKeyUpcoming)
+	if upcomingPresent && upcoming != "1" {
+		return browseOrigin{}
+	}
+	origin.Upcoming = upcomingPresent
 	if raw := values.Get(originKeyPage); raw != "" {
 		page, err := strconv.Atoi(raw)
 		if err != nil || page < 1 {
@@ -104,6 +112,9 @@ func (o browseOrigin) Values() url.Values {
 	if o.State != "" {
 		values.Set(originKeyState, o.State)
 	}
+	if o.Upcoming {
+		values.Set(originKeyUpcoming, "1")
+	}
 	return values
 }
 
@@ -127,7 +138,7 @@ func (o browseOrigin) Apply(raw string) string {
 // Study state filter, page, evidence revision and row the learner left from.
 // The page revalidates the evidence revision before showing anything.
 func (o browseOrigin) ReturnURL() string {
-	return bookWordsURL(o.BookID, bookWordsFilter{Prefix: o.Prefix, State: o.State}, max(o.Page, 1), o.Revision, o.Row)
+	return bookWordsURL(o.BookID, bookWordsFilter{Prefix: o.Prefix, State: o.State, Upcoming: o.Upcoming}, max(o.Page, 1), o.Revision, o.Row)
 }
 
 // browseRowKey identifies a Browse row by its effective identity. The lexical

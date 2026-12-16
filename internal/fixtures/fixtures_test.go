@@ -439,6 +439,79 @@ func TestMigrationFixturesPinTheMetadataOnlyBook(t *testing.T) {
 	}
 }
 
+func TestVocabularyBrowseComingUpFilterOrdersCountsAndShowsCounts(t *testing.T) {
+	ctx := context.Background()
+	store := NewStore()
+	query := domain.VocabularyBrowseQuery{Language: "de", CurrentBookID: BookID, ReadingBookID: BookID, Page: 1}
+	browse := func(t *testing.T, query domain.VocabularyBrowseQuery) domain.VocabularyBrowsePage {
+		t.Helper()
+		page, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", query)
+		require.NoError(t, err)
+		return page
+	}
+
+	page := browse(t, query)
+	assert.Equal(t, int64(3), page.Total)
+	require.Len(t, page.Rows, 3)
+	assert.Equal(t, "gehen", page.Rows[0].CanonicalLemma, "filter off keeps the fixture order")
+	assert.Zero(t, page.Rows[0].UpcomingCount, "filter off sets no upcoming count")
+
+	upcoming := query
+	upcoming.Upcoming = true
+	page = browse(t, upcoming)
+	assert.Equal(t, int64(2), page.Total, "gehen is not in the upcoming text")
+	assert.Equal(t, int64(3), page.InventoryTotal)
+	assert.Equal(t, int64(3), page.ScopedInventoryTotal)
+	require.Len(t, page.Rows, 2)
+	assert.Equal(t, "lesen", page.Rows[0].CanonicalLemma, "the higher upcoming count leads")
+	assert.Equal(t, int64(3), page.Rows[0].UpcomingCount)
+	assert.Equal(t, "haus", page.Rows[1].CanonicalLemma)
+	assert.Equal(t, int64(2), page.Rows[1].UpcomingCount)
+
+	prefixed := upcoming
+	prefixed.Prefix = "ha"
+	page = browse(t, prefixed)
+	assert.Equal(t, int64(1), page.Total)
+	require.Len(t, page.Rows, 1)
+	assert.Equal(t, "haus", page.Rows[0].CanonicalLemma)
+
+	mature := upcoming
+	mature.StudyState = domain.VocabularyStudyMature
+	page = browse(t, mature)
+	assert.Equal(t, int64(1), page.Total)
+	require.Len(t, page.Rows, 1)
+	assert.Equal(t, "haus", page.Rows[0].CanonicalLemma)
+
+	paging := domain.VocabularyBrowseQuery{Language: "de", CurrentBookID: BookID, ReadingBookID: BookID, Prefix: "paging", Page: 1, Upcoming: true}
+	page = browse(t, paging)
+	assert.Equal(t, int64(4), page.Total)
+	assert.Equal(t, int64(26), page.InventoryTotal)
+	require.Len(t, page.Rows, 4)
+	assert.Equal(t, []string{"paging02", "paging00", "paging01", "paging03"}, []string{
+		page.Rows[0].CanonicalLemma, page.Rows[1].CanonicalLemma, page.Rows[2].CanonicalLemma, page.Rows[3].CanonicalLemma,
+	}, "count descending, then earliest first occurrence")
+	assert.Equal(t, int64(3), page.Rows[0].UpcomingCount)
+	assert.Equal(t, int64(2), page.Rows[1].UpcomingCount)
+	assert.Equal(t, int64(2), page.Rows[2].UpcomingCount)
+}
+
+func TestFixtureNoAnalysisScenarioAgreesBetweenDetailAndBrowse(t *testing.T) {
+	ctx := context.Background()
+	store := NewStore()
+	require.NoError(t, store.SetVocabularyBrowseScenario(VocabularyBrowseScenarioNoAnalysis))
+	detail, err := store.GetBookDetail(ctx, OwnerID, BookID)
+	require.NoError(t, err)
+	assert.False(t, detail.Classification().CompletedAnalysis(), "Book detail offers no Upcoming text in the no-analysis scenario")
+	page, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{CurrentBookID: BookID, Page: 1})
+	require.NoError(t, err)
+	require.Len(t, page.Books, 1)
+	assert.False(t, page.Books[0].HasCurrentAnalysis)
+	require.NoError(t, store.SetVocabularyBrowseScenario(VocabularyBrowseScenarioDefault))
+	detail, err = store.GetBookDetail(ctx, OwnerID, BookID)
+	require.NoError(t, err)
+	assert.True(t, detail.Classification().CompletedAnalysis(), "the default fixture Book has a completed analysis")
+}
+
 func TestVocabularyBrowseScenariosSetTheWorkingDeskStates(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()

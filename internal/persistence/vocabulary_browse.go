@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -18,7 +19,15 @@ import (
 // decides how to explain it rather than silently serving a different page.
 func (s *PostgresStore) ListVocabularyBrowsePage(ctx context.Context, owner, language string, queryParams domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
 	queryParams = normalizeVocabularyBrowseQuery(queryParams)
-	rows, err := s.pool.Query(ctx, vocabularyBrowseSQL, vocabularyBrowseArgs(owner, language, queryParams)...)
+	var upcoming BookUpcomingText
+	if queryParams.Upcoming {
+		var err error
+		upcoming, err = s.BookUpcomingWords(ctx, owner, language, queryParams.CurrentBookID)
+		if err != nil {
+			return domain.VocabularyBrowsePage{}, fmt.Errorf("read upcoming vocabulary browse text: %w", err)
+		}
+	}
+	rows, err := s.pool.Query(ctx, vocabularyBrowseSQL, vocabularyBrowseArgs(owner, language, queryParams, upcoming)...)
 	if err != nil {
 		return domain.VocabularyBrowsePage{}, fmt.Errorf("query effective vocabulary browse: %w", err)
 	}
@@ -28,6 +37,14 @@ func (s *PostgresStore) ListVocabularyBrowsePage(ctx context.Context, owner, lan
 		return domain.VocabularyBrowsePage{}, err
 	}
 	rows.Close()
+	if queryParams.Upcoming {
+		upcomingLanguage := canonicalization.NormalizeLanguage(language)
+		for i := range result.Rows {
+			row := &result.Rows[i]
+			item := domain.WordItem(upcomingLanguage, row.CanonicalLemma, row.UPOS, row.LexicalDiscriminator)
+			row.UpcomingCount = int64(upcoming.Words[item].Count)
+		}
+	}
 	if err := markLookedUpWords(ctx, s.pool, owner, language, queryParams.CurrentBookID, &result); err != nil {
 		return domain.VocabularyBrowsePage{}, err
 	}
@@ -63,8 +80,23 @@ func normalizeVocabularyBrowseQuery(queryParams domain.VocabularyBrowseQuery) do
 // vocabularyBrowseArgs binds a normalized query to vocabularyBrowseSQL's
 // parameters. The Browse scale test explains the same text with these
 // arguments, so it inspects the plan a learner's request executes.
-func vocabularyBrowseArgs(owner, language string, queryParams domain.VocabularyBrowseQuery) []any {
-	return []any{owner, language, strings.TrimSpace(queryParams.Prefix), queryParams.BookIDs, queryParams.UPOS, queryParams.Sort, queryParams.Page, queryParams.CurrentBookID, int64(domain.MatureDays), string(queryParams.StudyState)}
+func vocabularyBrowseArgs(owner, language string, queryParams domain.VocabularyBrowseQuery, upcoming BookUpcomingText) []any {
+	var lemmas, uposes, discriminators []string
+	var counts, firsts []int64
+	if queryParams.Upcoming {
+		for item, word := range upcoming.Words {
+			lemmas = append(lemmas, item.CanonicalLemma)
+			uposes = append(uposes, string(item.UPOS))
+			discriminators = append(discriminators, item.LexicalDiscriminator)
+			counts = append(counts, int64(word.Count))
+			firsts = append(firsts, int64(word.First))
+		}
+	}
+	return []any{
+		owner, language, strings.TrimSpace(queryParams.Prefix), queryParams.BookIDs, queryParams.UPOS,
+		queryParams.Sort, queryParams.Page, queryParams.CurrentBookID, int64(domain.MatureDays), string(queryParams.StudyState),
+		queryParams.Upcoming, lemmas, uposes, discriminators, counts, firsts, upcoming.StartOffset, upcoming.StartSentence,
+	}
 }
 
 const vocabularyBrowseSQL = `
@@ -193,16 +225,30 @@ WITH all_books AS (
       AND sd.canonical_lemma=btrim(g.lemma) AND sd.upos=upper(btrim(g.upos))
       AND sd.lexical_discriminator=btrim(g.discriminator)) d ON true
   WHERE g.in_scope
+), upcoming AS MATERIALIZED (
+  SELECT lemma,upos,discriminator,upcoming_count,upcoming_first
+  FROM unnest($12::text[],$13::text[],$14::text[],$15::bigint[],$16::bigint[])
+    AS u(lemma,upos,discriminator,upcoming_count,upcoming_first)
+  WHERE $11
 ), eligible AS (
-  SELECT a.lemma,a.upos,a.discriminator,a.headword,a.bare_with_numbered_sibling,a.occurrences,a.across_books_occurrences,a.books,a.corrected,a.study_state,a.discard_id
+  SELECT a.lemma,a.upos,a.discriminator,a.headword,a.bare_with_numbered_sibling,a.occurrences,a.across_books_occurrences,a.books,a.corrected,a.study_state,a.discard_id,
+    COALESCE(u.upcoming_count,0)::bigint AS upcoming_count,
+    COALESCE(u.upcoming_first,0)::bigint AS upcoming_first
   FROM annotated a
-  WHERE ($3='' OR left(lower(lemma),length(lower($3)))=lower($3))
-    AND ($10='' OR study_state=$10)
+  LEFT JOIN upcoming u ON $11
+    AND btrim(a.lemma)=btrim(u.lemma)
+    AND upper(btrim(a.upos))=upper(btrim(u.upos))
+    AND btrim(a.discriminator)=btrim(u.discriminator)
+  WHERE ($3='' OR left(lower(a.lemma),length(lower($3)))=lower($3))
+    AND ($10='' OR a.study_state=$10)
+    AND (NOT $11 OR u.upcoming_count IS NOT NULL)
 ), page_rows AS (
   SELECT * FROM eligible
-  ORDER BY CASE WHEN $6='occurrences' THEN occurrences END DESC,
-             CASE WHEN $8<>'' THEN across_books_occurrences END DESC,
-	           CASE WHEN $6='books' THEN books END DESC, lemma, upos, discriminator
+  ORDER BY CASE WHEN $11 THEN upcoming_count END DESC,
+           CASE WHEN $11 THEN upcoming_first END ASC,
+           CASE WHEN $6='occurrences' THEN occurrences END DESC,
+           CASE WHEN $8<>'' THEN across_books_occurrences END DESC,
+	         CASE WHEN $6='books' THEN books END DESC, lemma, upos, discriminator
 	  LIMIT 25 OFFSET (($7::bigint-1)*25)
 ), summary AS (
    SELECT (SELECT count(*)::bigint FROM eligible) AS total,
@@ -235,6 +281,7 @@ WITH all_books AS (
       WHERE d.owner_id=$1),'')
     || '|' || COALESCE((SELECT string_agg(sp.canonical_lemma || ':' || sp.upos || ':' || sp.lexical_discriminator || ':' || CASE WHEN sp.state='review' AND sp.scheduled_days>=$9::bigint THEN 'mature' ELSE 'in-study' END, ',' ORDER BY sp.canonical_lemma,sp.upos,sp.lexical_discriminator)
       FROM study_progress sp WHERE sp.owner_id=$1 AND sp.language=$2 AND sp.item_kind='word' AND sp.withdrawn_at IS NULL),'')
+    || CASE WHEN $11 THEN '|' || $17::bigint::text || ':' || $18::bigint::text ELSE '' END
   ) AS value
 )
 SELECT p.lemma,p.upos,p.discriminator,p.headword,p.bare_with_numbered_sibling,p.occurrences,p.across_books_occurrences,p.books,p.corrected,p.study_state,p.discard_id,
@@ -244,9 +291,11 @@ SELECT p.lemma,p.upos,p.discriminator,p.headword,p.bare_with_numbered_sibling,p.
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'title',title,'has_current_analysis',analyzed,
     'has_vocabulary_evidence',contributing) ORDER BY title,id) FROM book_status),'[]'::jsonb),revision.value
 FROM summary CROSS JOIN coverage CROSS JOIN revision LEFT JOIN page_rows p ON true
-ORDER BY CASE WHEN $6='occurrences' THEN p.occurrences END DESC,
-             CASE WHEN $8<>'' THEN p.across_books_occurrences END DESC,
-	         CASE WHEN $6='books' THEN p.books END DESC,p.lemma,p.upos,p.discriminator`
+ORDER BY CASE WHEN $11 THEN p.upcoming_count END DESC,
+         CASE WHEN $11 THEN p.upcoming_first END ASC,
+         CASE WHEN $6='occurrences' THEN p.occurrences END DESC,
+         CASE WHEN $8<>'' THEN p.across_books_occurrences END DESC,
+	       CASE WHEN $6='books' THEN p.books END DESC,p.lemma,p.upos,p.discriminator`
 
 func readVocabularyBrowseRows(rows pgx.Rows, queryParams domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
 	result := domain.VocabularyBrowsePage{Page: queryParams.Page, SelectedBooks: queryParams.BookIDs, SelectedUPOS: queryParams.UPOS, Sort: queryParams.Sort}

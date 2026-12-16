@@ -20,13 +20,14 @@ const vocabularyBrowsePageSize = 25
 type bookWordsProblem string
 
 const (
-	bookWordsReady          bookWordsProblem = ""
-	bookWordsFailed         bookWordsProblem = "failed"
-	bookWordsTimedOut       bookWordsProblem = "timed_out"
-	bookWordsChanged        bookWordsProblem = "changed"
-	bookWordsPageMalformed  bookWordsProblem = "page_malformed"
-	bookWordsPageOutOfRange bookWordsProblem = "page_out_of_range"
-	bookWordsStateMalformed bookWordsProblem = "state_malformed"
+	bookWordsReady             bookWordsProblem = ""
+	bookWordsFailed            bookWordsProblem = "failed"
+	bookWordsTimedOut          bookWordsProblem = "timed_out"
+	bookWordsChanged           bookWordsProblem = "changed"
+	bookWordsPageMalformed     bookWordsProblem = "page_malformed"
+	bookWordsPageOutOfRange    bookWordsProblem = "page_out_of_range"
+	bookWordsStateMalformed    bookWordsProblem = "state_malformed"
+	bookWordsUpcomingMalformed bookWordsProblem = "upcoming_malformed"
 )
 
 // bookWordState is where a word stands in Study (ADR 0136 §3). Mature is the
@@ -55,12 +56,19 @@ type bookWordsView struct {
 	Prefix string
 	// State is the applied Study state filter as its query value, empty for
 	// every state.
-	State         string
-	Query         domain.VocabularyBrowseQuery
-	Page          domain.VocabularyBrowsePage
-	Rows          []bookWordRow
-	Problem       bookWordsProblem
-	RequestedPage string
+	State string
+	// Upcoming is the applied Coming up filter; UpcomingAvailable reports
+	// whether this Book has upcoming text and so offers the checkbox.
+	Upcoming          bool
+	UpcomingAvailable bool
+	// RequestedUpcoming is the raw upcoming query value, for a malformed-link
+	// explanation.
+	RequestedUpcoming string
+	Query             domain.VocabularyBrowseQuery
+	Page              domain.VocabularyBrowsePage
+	Rows              []bookWordRow
+	Problem           bookWordsProblem
+	RequestedPage     string
 	// FocusRow is the row a Back to book vocabulary request asks to focus, and
 	// FocusRowFound reports whether the restored page still has it. A missing row
 	// gives focus to the results heading, never to a different row.
@@ -80,12 +88,12 @@ func (v bookWordsView) restoreLabel(row domain.VocabularyBrowseRow) string {
 
 // Filter is the list's applied filters.
 func (v bookWordsView) Filter() bookWordsFilter {
-	return bookWordsFilter{Prefix: v.Prefix, State: v.State}
+	return bookWordsFilter{Prefix: v.Prefix, State: v.State, Upcoming: v.Upcoming}
 }
 
-// Filtered reports whether a prefix or a Study state narrows the list.
+// Filtered reports whether a prefix, a Study state or Coming up narrows the list.
 func (v bookWordsView) Filtered() bool {
-	return v.Prefix != "" || v.State != ""
+	return v.Prefix != "" || v.State != "" || v.Upcoming
 }
 
 // FocusRowMissing is true only when a restore named a row the page lacks.
@@ -96,7 +104,7 @@ func (v bookWordsView) FocusRowMissing() bool {
 // rowOrigin is the Concordance origin for one word of the list.
 func (v bookWordsView) rowOrigin(row domain.VocabularyBrowseRow) browseOrigin {
 	return browseOrigin{
-		BookID: v.BookID, Prefix: v.Prefix, State: v.State,
+		BookID: v.BookID, Prefix: v.Prefix, State: v.State, Upcoming: v.Upcoming,
 		Page: v.Page.Page, Revision: v.Page.CorpusRevision, Row: browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator),
 	}
 }
@@ -180,9 +188,9 @@ func vocabularyBrowseLastPage(total int64) int {
 // state and reports the HTTP status the page must carry. A stale evidence
 // revision or a page outside the result is refused with an explanation instead
 // of silently clamping or falling back.
-func (h *Handler) loadBookWords(ctx context.Context, r *http.Request, owner, language, bookID string) (bookWordsView, int) {
+func (h *Handler) loadBookWords(ctx context.Context, r *http.Request, owner, language, bookID string, upcomingAvailable bool) (bookWordsView, int) {
 	values := r.URL.Query()
-	view, problem, status := parseBookWordsRequest(values, language, bookID)
+	view, problem, status := parseBookWordsRequest(values, language, bookID, upcomingAvailable)
 	if problem != bookWordsReady {
 		view.Problem = problem
 		return view, status
@@ -212,18 +220,24 @@ func (h *Handler) loadBookWords(ctx context.Context, r *http.Request, owner, lan
 }
 
 // parseBookWordsRequest builds the word-list request from the page query and
-// rejects a malformed page number.
-func parseBookWordsRequest(values url.Values, language, bookID string) (bookWordsView, bookWordsProblem, int) {
-	view := bookWordsView{BookID: bookID, Language: language, Prefix: values.Get("q"), State: values.Get("state"), RequestedPage: values.Get("page")}
+// rejects a malformed page number or Coming up value.
+func parseBookWordsRequest(values url.Values, language, bookID string, upcomingAvailable bool) (bookWordsView, bookWordsProblem, int) {
+	view := bookWordsView{BookID: bookID, Language: language, Prefix: values.Get("q"), State: values.Get("state"), RequestedPage: values.Get("page"), UpcomingAvailable: upcomingAvailable}
 	state, ok := bookWordStateFilterOf(view.State)
+	upcomingRaw, upcomingPresent := values.Get("upcoming"), values.Has("upcoming")
+	view.RequestedUpcoming = upcomingRaw
+	view.Upcoming = upcomingPresent && upcomingRaw == "1" && upcomingAvailable
 	view.Query = domain.VocabularyBrowseQuery{
 		Language: language, Prefix: view.Prefix, CurrentBookID: bookID, ReadingBookID: bookID,
 		// The list is the Book's complete identity set in frequency order; the
-		// learner may narrow it to one Study state.
-		Sort: "occurrences", Page: 1, Revision: values.Get("rev"), StudyState: state,
+		// learner may narrow it to one Study state or the words coming up.
+		Sort: "occurrences", Page: 1, Revision: values.Get("rev"), StudyState: state, Upcoming: view.Upcoming,
 	}
 	if !ok {
 		return view, bookWordsStateMalformed, http.StatusBadRequest
+	}
+	if upcomingPresent && !view.Upcoming {
+		return view, bookWordsUpcomingMalformed, http.StatusBadRequest
 	}
 	if view.RequestedPage != "" {
 		page, err := strconv.Atoi(view.RequestedPage)
@@ -306,10 +320,11 @@ func bookActionPath(r *http.Request, bookID string) string {
 }
 
 // bookWordsFilter is the word list's applied filters: the canonical-lemma
-// prefix and the Study state, empty for every state.
+// prefix, the Study state, empty for every state, and Coming up.
 type bookWordsFilter struct {
-	Prefix string
-	State  string
+	Prefix   string
+	State    string
+	Upcoming bool
 }
 
 // bookWordsURL is the Book detail page at one page of its word list under the
@@ -321,6 +336,9 @@ func bookWordsURL(bookID string, filter bookWordsFilter, page int, revision, row
 	}
 	if filter.State != "" {
 		values.Set("state", filter.State)
+	}
+	if filter.Upcoming {
+		values.Set("upcoming", "1")
 	}
 	if revision != "" {
 		values.Set("rev", revision)
@@ -338,6 +356,12 @@ func bookWordsURL(bookID string, filter bookWordsFilter, page int, revision, row
 	return location
 }
 
+// bookWordsUnfilteredURL is the Book's word list with every filter cleared at
+// its first page.
+func bookWordsUnfilteredURL(view bookWordsView) string {
+	return bookWordsURL(view.BookID, bookWordsFilter{}, 1, "", "")
+}
+
 // bookWordsPageURL is another page of the same filtered list at the loaded
 // evidence revision.
 func bookWordsPageURL(page int, view bookWordsView) string {
@@ -352,12 +376,12 @@ func bookWordsRefreshURL(view bookWordsView) string {
 
 // bookWordsClearPrefixURL drops only the prefix.
 func bookWordsClearPrefixURL(view bookWordsView) string {
-	return bookWordsURL(view.BookID, bookWordsFilter{State: view.State}, 1, "", "")
+	return bookWordsURL(view.BookID, bookWordsFilter{State: view.State, Upcoming: view.Upcoming}, 1, "", "")
 }
 
 // bookWordsAllStatesURL drops only the Study state filter.
 func bookWordsAllStatesURL(view bookWordsView) string {
-	return bookWordsURL(view.BookID, bookWordsFilter{Prefix: view.Prefix}, 1, "", "")
+	return bookWordsURL(view.BookID, bookWordsFilter{Prefix: view.Prefix, Upcoming: view.Upcoming}, 1, "", "")
 }
 
 // bookWordsFirstPageURL restarts the list at its first page, dropping any stale

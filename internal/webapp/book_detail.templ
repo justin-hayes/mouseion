@@ -337,6 +337,9 @@ templ BookWords(view bookWordsView) {
 							<input type="hidden" name="state" value={ view.State }/>
 						}
 						<input type="hidden" name="page" value={ fmt.Sprintf("%d", view.Query.Page) }/>
+						if view.Upcoming {
+							<input type="hidden" name="upcoming" value="1"/>
+						}
 						if view.Query.Revision != "" {
 							<input type="hidden" name="rev" value={ view.Query.Revision }/>
 						}
@@ -359,6 +362,11 @@ templ BookWords(view bookWordsView) {
 				@bookWordsRecovery(view) {
 					@Feedback(FeedbackWarning, "That Study state is not available", fmt.Sprintf("The list filters by Not yet introduced, In study, Mature or Discarded, and %q is none of them. No results were substituted.", view.State))
 					<a role="button" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
+				}
+			case bookWordsUpcomingMalformed:
+				@bookWordsRecovery(view) {
+					@Feedback(FeedbackWarning, "The Coming up view is not available", fmt.Sprintf("The Coming up filter applies only to a Started Book with a completed analysis, with the value 1. %q cannot be applied here. No results were substituted.", view.RequestedUpcoming))
+					<a role="button" href={ templ.SafeURL(bookWordsUnfilteredURL(view)) }>Show all words</a>
 				}
 			case bookWordsPageOutOfRange:
 				@bookWordsRecovery(view) {
@@ -389,6 +397,12 @@ templ bookWordsFilterForm(view bookWordsView) {
 				}
 			</select>
 		</label>
+		if view.UpcomingAvailable {
+			<label class="book-words__field book-words__field--checkbox" for="vocabulary-upcoming">
+				<input id="vocabulary-upcoming" type="checkbox" name="upcoming" value="1" checked?={ view.Upcoming }/>
+				<span>Coming up</span>
+			</label>
+		}
 		<button class="book-words__apply" type="submit">Search</button>
 	</form>
 }
@@ -438,24 +452,30 @@ templ bookWordsEmpty(view bookWordsView) {
 	{{ page := view.Page }}
 	if page.Total == 0 {
 		<div class="book-words__notice">
-			switch  {
-				case page.InventoryTotal == 0:
-					@EmptyStateWithIcon(EmptyIconSearch, "", "No eligible vocabulary in this analysis.")
-				case page.ScopedInventoryTotal == 0:
-					@EmptyStateWithIcon(EmptyIconSearch, "", "No eligible words are in this Book.")
-				case view.Prefix != "" && view.State != "":
-					@EmptyStateWithIcon(EmptyIconSearch, "", fmt.Sprintf("No %s words in this Book match this canonical-lemma prefix. Clear or broaden a filter to see more.", bookWordStateLabel(view.State))) {
-						<a class="button button--outline" href={ templ.SafeURL(bookWordsClearPrefixURL(view)) }>Clear prefix</a>
-						<a class="button button--outline" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
-					}
-				case view.Prefix != "":
-					@EmptyStateWithIcon(EmptyIconSearch, "", "No words in this Book match this canonical-lemma prefix. Clear or broaden the prefix to see more.") {
-						<a class="button button--outline" href={ templ.SafeURL(bookWordsClearPrefixURL(view)) }>Clear prefix</a>
-					}
-				case view.State != "":
-					@EmptyStateWithIcon(EmptyIconSearch, "", fmt.Sprintf("No words in this Book are %s.", bookWordStateLabel(view.State))) {
-						<a class="button button--outline" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
-					}
+			if view.Upcoming {
+				@EmptyStateWithIcon(EmptyIconSearch, "", "No words coming up in this Book match these filters.") {
+					<a class="button button--outline" href={ templ.SafeURL(bookWordsUnfilteredURL(view)) }>Show all words</a>
+				}
+			} else {
+				switch  {
+					case page.InventoryTotal == 0:
+						@EmptyStateWithIcon(EmptyIconSearch, "", "No eligible vocabulary in this analysis.")
+					case page.ScopedInventoryTotal == 0:
+						@EmptyStateWithIcon(EmptyIconSearch, "", "No eligible words are in this Book.")
+					case view.Prefix != "" && view.State != "":
+						@EmptyStateWithIcon(EmptyIconSearch, "", fmt.Sprintf("No %s words in this Book match this canonical-lemma prefix. Clear or broaden a filter to see more.", bookWordStateLabel(view.State))) {
+							<a class="button button--outline" href={ templ.SafeURL(bookWordsClearPrefixURL(view)) }>Clear prefix</a>
+							<a class="button button--outline" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
+						}
+					case view.Prefix != "":
+						@EmptyStateWithIcon(EmptyIconSearch, "", "No words in this Book match this canonical-lemma prefix. Clear or broaden the prefix to see more.") {
+							<a class="button button--outline" href={ templ.SafeURL(bookWordsClearPrefixURL(view)) }>Clear prefix</a>
+						}
+					case view.State != "":
+						@EmptyStateWithIcon(EmptyIconSearch, "", fmt.Sprintf("No words in this Book are %s.", bookWordStateLabel(view.State))) {
+							<a class="button button--outline" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
+						}
+				}
 			}
 		</div>
 	}
@@ -496,6 +516,9 @@ templ bookWordsTable(view bookWordsView) {
 								}
 								if row.EncounterCount > 0 {
 									<small data-met>{ fmt.Sprintf("met %d×", row.EncounterCount) }</small>
+								}
+								if view.Upcoming && row.UpcomingCount > 0 {
+									<small data-upcoming>{ fmt.Sprintf("coming up %d×", row.UpcomingCount) }</small>
 								}
 							</span>
 						</th>
@@ -551,6 +574,9 @@ func bookWordsSummary(view bookWordsView) string {
 		noun = "word"
 	}
 	summary := fmt.Sprintf("%s %s in this Book", readingCoverageCount(view.Page.Total), noun)
+	if view.Upcoming {
+		summary += " · coming up"
+	}
 	if view.State != "" {
 		summary += " · " + bookWordStateLabel(view.State)
 	}

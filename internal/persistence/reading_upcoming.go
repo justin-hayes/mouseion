@@ -86,10 +86,46 @@ func upcomingPageSize(room int) int {
 // pays for the slowest Book, not the sum (#3677).
 const upcomingReadConcurrency = 4
 
-// upcomingBookRead is one Started Book's read: its effective identities' counts
-// and the occurrences whose forms are built once the whole read is done.
+// BookUpcomingText is one Book's upcoming text read: where it starts and each
+// effective word's count and earliest first occurrence there.
+type BookUpcomingText struct {
+	StartOffset, StartSentence int64
+	Words                      map[domain.StudyItem]domain.StudyUpcomingWord
+}
+
+// BookUpcomingWords reads one Book's upcoming text through the same start and
+// counting read StudyReadingSignals uses. A Book with no current analysis and
+// ready counts has no upcoming text.
+func (s *PostgresStore) BookUpcomingWords(ctx context.Context, owner, language, bookID string) (BookUpcomingText, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	if language == "" || bookID == "" {
+		return BookUpcomingText{Words: map[domain.StudyItem]domain.StudyUpcomingWord{}}, nil
+	}
+	starts, err := s.studyReadingStarts(ctx, owner, language, []studyStartedBook{{BookID: bookID}})
+	if err != nil {
+		return BookUpcomingText{}, err
+	}
+	start, ok := starts[bookID]
+	if !ok {
+		return BookUpcomingText{Words: map[domain.StudyItem]domain.StudyUpcomingWord{}}, nil
+	}
+	read, err := s.countUpcomingBook(ctx, owner, language, bookID, start)
+	if err != nil {
+		return BookUpcomingText{}, err
+	}
+	words := make(map[domain.StudyItem]domain.StudyUpcomingWord, len(read.counts))
+	for item, count := range read.counts {
+		words[item] = domain.StudyUpcomingWord{Count: count, First: read.first[item]}
+	}
+	return BookUpcomingText{StartOffset: start.Offset, StartSentence: start.Sentence, Words: words}, nil
+}
+
+// upcomingBookRead is one Started Book's read: its effective identities' counts,
+// the counted-token index of each word's earliest occurrence, and the
+// occurrences whose forms are built once the whole read is done.
 type upcomingBookRead struct {
 	counts   map[domain.StudyItem]int
+	first    map[domain.StudyItem]int
 	pending  []upcomingFormOccurrence
 	prefixes map[upcomingPrefix]struct{}
 }
@@ -233,7 +269,7 @@ func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, 
 	loaded := false
 	afterSentence, afterToken := int64(-1), int64(-1)
 	tokens := 0
-	read := &upcomingBookRead{counts: map[domain.StudyItem]int{}, prefixes: map[upcomingPrefix]struct{}{}}
+	read := &upcomingBookRead{counts: map[domain.StudyItem]int{}, first: map[domain.StudyItem]int{}, prefixes: map[upcomingPrefix]struct{}{}}
 	for tokens < domain.UpcomingHorizon {
 		pageSize := upcomingPageSize(domain.UpcomingHorizon - tokens)
 		rows, err := s.upcomingPage(ctx, owner, language, bookID, start, afterSentence, afterToken, pageSize)
@@ -249,7 +285,7 @@ func (s *PostgresStore) countUpcomingBook(ctx context.Context, owner, language, 
 			}
 			loaded = true
 		}
-		tokens = countUpcomingRows(read.counts, language, structure, rows, tokens, read.prefixes, &read.pending)
+		tokens = countUpcomingRows(read.counts, read.first, language, structure, rows, tokens, read.prefixes, &read.pending)
 		last := rows[len(rows)-1]
 		afterSentence, afterToken = last.SentenceOrdinal, last.TokenOrdinal
 		if len(rows) < pageSize {
@@ -297,10 +333,11 @@ type upcomingFormOccurrence struct {
 
 // countUpcomingRows counts a page's effective word tokens, starting from the
 // tokens already counted, and returns the new count. It stops at the horizon.
-// prefixes accumulates every separable prefix seen so far in the Book, since a
-// page may begin inside a sentence, and pending holds the counted occurrences
-// whose forms are built after the read.
-func countUpcomingRows(counts map[domain.StudyItem]int, language string, structure domain.SnapshotStructure, rows []sqlcgen.ListStudyUpcomingOccurrencePageRow, tokens int, prefixes map[upcomingPrefix]struct{}, pending *[]upcomingFormOccurrence) int {
+// first records each word's earliest counted-token index. prefixes accumulates
+// every separable prefix seen so far in the Book, since a page may begin inside
+// a sentence, and pending holds the counted occurrences whose forms are built
+// after the read.
+func countUpcomingRows(counts, first map[domain.StudyItem]int, language string, structure domain.SnapshotStructure, rows []sqlcgen.ListStudyUpcomingOccurrencePageRow, tokens int, prefixes map[upcomingPrefix]struct{}, pending *[]upcomingFormOccurrence) int {
 	for _, occurrence := range rows {
 		if occurrence.Dependency == domain.SeparablePrefixDependency {
 			prefixes[upcomingPrefix{sentence: occurrence.SentenceOrdinal, head: occurrence.Head}] = struct{}{}
@@ -313,6 +350,11 @@ func countUpcomingRows(counts map[domain.StudyItem]int, language string, structu
 		item, counted := countUpcomingOccurrence(counts, language, structure, occurrence)
 		if !counted {
 			continue
+		}
+		if first != nil {
+			if _, seen := first[item]; !seen {
+				first[item] = tokens
+			}
 		}
 		*pending = append(*pending, upcomingFormOccurrence{
 			item: item, surface: occurrence.Surface, morphology: occurrence.Morphology,

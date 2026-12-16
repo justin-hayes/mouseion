@@ -87,7 +87,8 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	view.FeedHint = h.loadBookFeedHint(r, owner.ID, detail)
 	status := http.StatusOK
 	if language != "" {
-		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID)
+		upcomingAvailable := detail.ReadingBucket == domain.ReadingBucketStarted && detail.Classification().CompletedAnalysis()
+		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID, upcomingAvailable)
 		view.Words, status = &words, wordsStatus
 	}
 	csrf := h.csrf(w, r)
