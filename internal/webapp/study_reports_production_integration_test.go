@@ -163,7 +163,7 @@ func TestStudyProductionReportWrongWordOnEachSentenceSource(t *testing.T) {
 
 		response := s.post("/study/reports", form)
 		require.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		assert.Equal(t, "/study?finished=today&language=de", response.Header().Get("Location"), "the report emptied the plan")
 
 		reports := s.openReports()
 		require.Len(t, reports, 1)
@@ -196,7 +196,7 @@ func TestStudyProductionReportWrongWordOnEachSentenceSource(t *testing.T) {
 		assert.Equal(t, http.StatusOK, remediation.Code)
 		dismiss := s.post("/study/reports/"+report.ID+"/dismiss", url.Values{"language": {"de"}})
 		require.Equal(t, http.StatusSeeOther, dismiss.Code)
-		assert.Equal(t, "/de/study/reports", dismiss.Header().Get("Location"))
+		assert.Equal(t, "/study?finished=reports&language=de", dismiss.Header().Get("Location"))
 		ended, err := s.store.GetStudyReport(s.ctx, s.owner.ID, report.ID)
 		require.NoError(t, err)
 		assert.Equal(t, domain.StudyReportEndDismissed, ended.EndReason)
@@ -220,7 +220,7 @@ func TestStudyProductionReportWrongWordOnEachSentenceSource(t *testing.T) {
 		require.Equal(t, context.ID, form.Get("context_id"))
 		response := s.post("/study/reports", form)
 		require.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		assert.Equal(t, "/study?finished=today&language=de", response.Header().Get("Location"), "the report emptied the plan")
 
 		reports := s.openReports()
 		require.Len(t, reports, 1)

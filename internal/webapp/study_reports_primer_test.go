@@ -194,9 +194,11 @@ func TestStudyPrimerReportWrongWordHoldsAndListsWithRemediation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, progress, "a Primer report writes no Study progress")
 
-	// The card leaves the session and its count.
-	done := getAs(t, h, sessionPath, cookies).Body.String()
-	assert.Contains(t, done, `id="study-checklist-coming-up-done"`, "the reported card left the session")
+	// The card leaves the session and its count: with no other card left the
+	// session ends on the overview (ADR 0195 §1).
+	done := getAs(t, h, sessionPath, cookies)
+	require.Equal(t, http.StatusSeeOther, done.Code, "the reported card left the session")
+	assert.Equal(t, "/study?finished=checklist&language=de", done.Header().Get("Location"))
 
 	// A double tap returns the same report and returns to the session.
 	again := readingTestRequest(t, h, "/study/checklist/coming-up/cards/reports",
@@ -222,7 +224,7 @@ func TestStudyPrimerReportWrongWordHoldsAndListsWithRemediation(t *testing.T) {
 		"csrf_token": {csrf}, "language": {"de"},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, dismiss.Code)
-	assert.Equal(t, "/de/study/reports", dismiss.Header().Get("Location"))
+	assert.Equal(t, "/study?finished=reports&language=de", dismiss.Header().Get("Location"), "the last open report's Dismiss ends on the overview")
 	open, err = store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
 	require.NoError(t, err)
 	assert.Empty(t, open)

@@ -73,8 +73,15 @@ func TestStudyRecognitionCardMoreMenuIsHiddenBeforeAnswerAndOrderedAfter(t *test
 	require.Contains(t, back, `<span>Practise producing <strong lang="de">`+word+`</strong> (noun)</span>`)
 	require.Contains(t, back, `<span>Never study <strong lang="de">`+word+`</strong> (noun)<span class="sr-only"> everywhere</span>`)
 
+	// Each subtest builds its own harness: a parallel subtest runs after this
+	// function returns, by when the parent harness's request deadline may
+	// already have passed under load.
 	t.Run("the rendered Production choice form records the choice", func(t *testing.T) {
 		t.Parallel()
+		s := newStudyHarness(t)
+		s.prepared()
+		card := s.currentCard()
+		back := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 		action, fields := renderedFormFor(t, back, `id="study-practise-producing"`)
 		response := s.post(action, fields)
 		require.Equal(t, http.StatusSeeOther, response.Code)

@@ -762,8 +762,8 @@ func TestStudyChecklistComingUpSessionRendersWaitingCountInsteadOfCard(t *testin
 
 // TestStudyChecklistComingUpFinished locks the finished-session rule: only a
 // real session with cards and nothing left to serve or undo is complete; a
-// zero-card session, a served card, a waiting count and an actionable Undo
-// receipt are not (ADR 0195 §1).
+// zero-card session, a served card, a waiting count, an actionable Discard Undo
+// receipt and a Primer report's Undo are not (ADR 0195 §1).
 func TestStudyChecklistComingUpFinished(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
@@ -776,6 +776,7 @@ func TestStudyChecklistComingUpFinished(t *testing.T) {
 		"a card is served":                      {cards: 3, view: studyPageView{PrimerCard: &studyPrimerCardView{}}, want: false},
 		"waiting cards remain":                  {cards: 3, view: studyPageView{PrimerSessionPreparing: 1}, want: false},
 		"an actionable Discard Undo is offered": {cards: 3, view: studyPageView{Discarded: &studyDiscardedView{}}, want: false},
+		"a Primer report's Undo is offered":     {cards: 3, view: studyPageView{PrimerReported: &studyPrimerReportedView{}}, want: false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
