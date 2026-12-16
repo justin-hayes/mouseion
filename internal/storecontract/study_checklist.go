@@ -216,7 +216,7 @@ func primerChecklistPageScenario(t *testing.T, h Harness) {
 	require.NotNil(t, restored)
 	assert.True(t, now.Equal(restored.CheckedAt))
 	assert.Empty(t, restored.FirstAnswer)
-	cohort := domain.StudyPrimerCardStepCards(cards, nil)
+	cohort := domain.StudyPrimerCardStepCards(cards, nil, nil)
 	require.Len(t, cohort, 2)
 	assert.Equal(t, []string{hundCard.ID, tischCard.ID}, []string{cohort[0].ID, cohort[1].ID})
 	next, served := domain.NextStudyPrimerCard([]domain.StudyPrimerCard{*restored})

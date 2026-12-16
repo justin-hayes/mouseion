@@ -69,6 +69,9 @@ func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if record.ProgressID == "" {
+		return s.createMaterialStudyReportLocked(owner, record, note)
+	}
 	progress := s.progressByIDLocked(owner, record.ProgressID)
 	if existing, ok, err := s.repeatedOrStaleReportLocked(owner, progress, record); err != nil || ok {
 		return existing, err
@@ -103,7 +106,7 @@ func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain
 		s.supersedeReportedLocked(record.Kind, material.ID)
 	}
 	s.noteStudyActionLocked(owner, progress.Language)
-	if err := s.removeReportedWordFromPlanLocked(owner, *progress, record); err != nil {
+	if err := s.removeReportedWordFromPlanLocked(owner, progress.Language, progress.StudyItem, record); err != nil {
 		return domain.StudyReport{}, err
 	}
 	if s.studyReportSeq == nil {
@@ -123,17 +126,87 @@ func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain
 	return report, nil
 }
 
+// createMaterialStudyReportLocked records a material-only report (a Primer
+// card's report) under the store lock: the word has no Study progress row, so
+// the report copies the ready current material and holds or retires it. The
+// caller holds s.mu.
+func (s *Store) createMaterialStudyReportLocked(owner string, record domain.StudyReportRecord, note string) (domain.StudyReport, error) {
+	if record.ReviewContextID != "" || record.HasProductionCue() {
+		return domain.StudyReport{}, domain.ErrStudyStale
+	}
+	material, ok := s.materialByIDLocked(owner, record.MaterialID)
+	if !ok {
+		return domain.StudyReport{}, errNotFound
+	}
+	existing, found := s.openStudyReportForMaterialLocked(owner, material.StudyItem, material.ID, record.Kind)
+	if found {
+		if !fixtureReportMatchesCue(existing, material.ID, material.Source()) {
+			return domain.StudyReport{}, domain.ErrStudyStale
+		}
+		return existing, nil
+	}
+	if material.IsIdiom() || material.State != domain.StudyMaterialReady || s.studySuperseded[material.ID] || material.IsRefresh() {
+		return domain.StudyReport{}, domain.ErrStudyStale
+	}
+	report := domain.StudyReport{
+		ID: fmt.Sprintf("fixture-study-report-%d", len(s.studyReports)+1), OwnerID: owner, StudyItem: material.StudyItem,
+		MaterialID: material.ID, Kind: record.Kind, Note: note, Source: material.Source(),
+		Sentence: material.Sentence, TargetWord: material.TargetWord, Gloss: material.Gloss, SentenceTranslation: material.SentenceTranslation,
+		CreatedAt: record.CreatedAt.UTC(),
+	}
+	s.supersedeReportedLocked(record.Kind, material.ID)
+	s.noteStudyActionLocked(owner, material.Language)
+	if err := s.removeReportedWordFromPlanLocked(owner, material.Language, material.StudyItem, record); err != nil {
+		return domain.StudyReport{}, err
+	}
+	s.studyReports = append(s.studyReports, report)
+	if s.studyReportSeq == nil {
+		s.studyReportSeq = map[string]int{}
+	}
+	s.studyReportSeq[report.ID] = len(s.studyActions)
+	return report, nil
+}
+
+// openStudyReportForMaterialLocked finds the open report a new report would
+// repeat: a Wrong-word report of the word's vocabulary identity, or an
+// Unsuitable-context report of the material. The caller holds s.mu.
+func (s *Store) openStudyReportForMaterialLocked(owner string, identity domain.StudyItem, material string, kind domain.StudyReportKind) (domain.StudyReport, bool) {
+	if kind == domain.StudyReportWrongWord {
+		for _, report := range s.studyReports {
+			if report.OwnerID == owner && report.Open() && report.Kind == kind && report.StudyItem == identity {
+				return report, true
+			}
+		}
+		return domain.StudyReport{}, false
+	}
+	return s.openReportOfMaterialLocked(owner, material, kind)
+}
+
+// fixtureSameSentence reports whether two occurrences are in the same sentence
+// of the same analysis run.
+func fixtureSameSentence(a, b domain.StudyOccurrenceRef) bool {
+	return a.BookID == b.BookID && a.AnalysisRunID == b.AnalysisRunID && a.CorpusID == b.CorpusID && a.SentenceOrdinal == b.SentenceOrdinal
+}
+
+// fixtureReportMatchesCue reports whether report names the same material and
+// sentence occurrence as the cue.
+func fixtureReportMatchesCue(report domain.StudyReport, materialID string, source domain.StudyOccurrenceRef) bool {
+	return report.MaterialID == materialID &&
+		report.Source.BookID == source.BookID && report.Source.CorpusID == source.CorpusID &&
+		report.Source.SentenceOrdinal == source.SentenceOrdinal && report.Source.TokenOrdinal == source.TokenOrdinal
+}
+
 // removeReportedWordFromPlanLocked takes the reported word's active entries out
 // of the day's plan: a Wrong-word report holds it (§7 held), while an
 // Unsuitable-context report leaves with reason reintroduced, whether it was on
 // the introducing material or a Review context (ADR 0157 §12). The caller holds
 // s.mu.
-func (s *Store) removeReportedWordFromPlanLocked(owner string, progress domain.StudyProgress, record domain.StudyReportRecord) error {
+func (s *Store) removeReportedWordFromPlanLocked(owner, language string, identity domain.StudyItem, record domain.StudyReportRecord) error {
 	switch record.Kind {
 	case domain.StudyReportWrongWord:
-		return s.removeStudyDayPlanItemsForIdentityLocked(owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedHeld, record.CreatedAt)
+		return s.removeStudyDayPlanItemsForIdentityLocked(owner, language, identity, domain.StudyDayPlanRemovedHeld, record.CreatedAt)
 	case domain.StudyReportUnsuitableContext:
-		return s.removeStudyDayPlanItemsForIdentityLocked(owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedReintroduced, record.CreatedAt)
+		return s.removeStudyDayPlanItemsForIdentityLocked(owner, language, identity, domain.StudyDayPlanRemovedReintroduced, record.CreatedAt)
 	}
 	return nil
 }
@@ -146,14 +219,15 @@ func (s *Store) removeReportedWordFromPlanLocked(owner string, progress domain.S
 func (s *Store) repeatedOrStaleReportLocked(owner string, progress *domain.StudyProgress, record domain.StudyReportRecord) (domain.StudyReport, bool, error) {
 	if progress == nil {
 		// A word reported before its first graded review has no progress left: a
-		// repeat of that report is the report, not a missing word.
-		if existing, ok := s.openReportOfMaterialLocked(owner, record.MaterialID, record.Kind); ok {
-			return existing, true, nil
+		// repeat of that report is the report, not a missing word. A Wrong-word
+		// report is looked up by identity, as the Primer path does.
+		if existing, ok, err := s.repeatedProgressGoneReportLocked(owner, record); err != nil || ok {
+			return existing, ok, err
 		}
 		return domain.StudyReport{}, false, errNotFound
 	}
 	if existing, ok := s.repeatedStudyReportLocked(owner, *progress, record); ok {
-		if record.HasProductionCue() && !s.productionReportCueRepeatsLocked(owner, *progress, record, existing) {
+		if !s.fixtureReportCueMatchesLocked(owner, *progress, record, existing) {
 			return domain.StudyReport{}, false, domain.ErrStudyStale
 		}
 		return existing, true, nil
@@ -170,11 +244,35 @@ func (s *Store) repeatedOrStaleReportLocked(owner string, progress *domain.Study
 	return domain.StudyReport{}, false, nil
 }
 
-// productionReportCueRepeatsLocked reports whether an open report repeats a
-// Production card cue exactly: the same material and reported sentence
-// occurrence. The caller holds s.mu.
-func (s *Store) productionReportCueRepeatsLocked(owner string, progress domain.StudyProgress, record domain.StudyReportRecord, report domain.StudyReport) bool {
-	if report.MaterialID != record.MaterialID {
+// repeatedProgressGoneReportLocked finds the open report a repeat names when
+// the progress row is gone. The caller holds s.mu.
+func (s *Store) repeatedProgressGoneReportLocked(owner string, record domain.StudyReportRecord) (domain.StudyReport, bool, error) {
+	if record.Kind != domain.StudyReportWrongWord {
+		existing, ok := s.openReportOfMaterialLocked(owner, record.MaterialID, record.Kind)
+		return existing, ok, nil
+	}
+	material, ok := s.materialByIDLocked(owner, record.MaterialID)
+	if !ok {
+		return domain.StudyReport{}, false, nil
+	}
+	existing, found := s.openStudyReportForMaterialLocked(owner, material.StudyItem, material.ID, record.Kind)
+	if !found {
+		return domain.StudyReport{}, false, nil
+	}
+	if !fixtureReportMatchesCue(existing, material.ID, material.Source()) {
+		return domain.StudyReport{}, false, domain.ErrStudyStale
+	}
+	return existing, true, nil
+}
+
+// fixtureReportCueMatchesLocked reports whether an open report repeats the
+// record's material and sentence cue. The caller holds s.mu.
+func (s *Store) fixtureReportCueMatchesLocked(owner string, progress domain.StudyProgress, record domain.StudyReportRecord, report domain.StudyReport) bool {
+	materialID := record.MaterialID
+	if materialID == "" {
+		materialID = progress.MaterialID
+	}
+	if report.MaterialID != materialID {
 		return false
 	}
 	var source domain.StudyOccurrenceRef
@@ -185,14 +283,13 @@ func (s *Store) productionReportCueRepeatsLocked(owner string, progress domain.S
 		}
 		source = reviewContext.Source()
 	} else {
-		material, ok := s.materialByIDLocked(owner, record.MaterialID)
+		material, ok := s.materialByIDLocked(owner, materialID)
 		if !ok {
 			return false
 		}
 		source = material.Source()
 	}
-	return report.Source.BookID == source.BookID && report.Source.CorpusID == source.CorpusID &&
-		report.Source.SentenceOrdinal == source.SentenceOrdinal && report.Source.TokenOrdinal == source.TokenOrdinal
+	return fixtureReportMatchesCue(report, materialID, source)
 }
 
 // validateStudyReportProductionCueLocked checks a Production card's report cue
@@ -267,19 +364,11 @@ func (s *Store) supersedeReportedLocked(kind domain.StudyReportKind, materialID 
 // material the learner was shown (the word's current material when the record
 // names none). The caller holds s.mu.
 func (s *Store) repeatedStudyReportLocked(owner string, progress domain.StudyProgress, record domain.StudyReportRecord) (domain.StudyReport, bool) {
-	if record.Kind == domain.StudyReportWrongWord {
-		for _, report := range s.studyReports {
-			if report.OwnerID == owner && report.Open() && report.Kind == record.Kind && report.StudyItem == progress.StudyItem {
-				return report, true
-			}
-		}
-		return domain.StudyReport{}, false
-	}
 	material := record.MaterialID
 	if material == "" {
 		material = progress.MaterialID
 	}
-	return s.openReportOfMaterialLocked(owner, material, record.Kind)
+	return s.openStudyReportForMaterialLocked(owner, progress.StudyItem, material, record.Kind)
 }
 
 // openReportOfMaterialLocked finds the open report of the kind on the material.
@@ -388,6 +477,35 @@ func (s *Store) ListRetiredStudyOccurrencesOfWord(_ context.Context, owner strin
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.retiredLocked(owner, func(r domain.StudyReport) bool { return r.StudyItem == identity }), nil
+}
+
+// ListRetiredStudyMaterialIDs returns the given Study materials whose sentence
+// a non-undone Unsuitable-context report retired for the word's identity,
+// whether the report named the material itself or its sentence as a Review
+// context.
+func (s *Store) ListRetiredStudyMaterialIDs(_ context.Context, owner string, materialIDs []string) (map[string]bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	wanted := make(map[string]bool, len(materialIDs))
+	for _, id := range materialIDs {
+		wanted[id] = true
+	}
+	retired := map[string]bool{}
+	for _, material := range s.studyMaterial {
+		if material.OwnerID != owner || !wanted[material.ID] {
+			continue
+		}
+		for _, report := range s.studyReports {
+			if report.OwnerID != owner || !report.Retires() || report.StudyItem != material.StudyItem {
+				continue
+			}
+			if report.MaterialID == material.ID || fixtureSameSentence(report.Source, material.Source()) {
+				retired[material.ID] = true
+				break
+			}
+		}
+	}
+	return retired, nil
 }
 
 // retiredLocked names the sentences the word's retiring reports retired: its
@@ -589,15 +707,17 @@ func (s *Store) UndoStudyReport(_ context.Context, owner, id string, now time.Ti
 	}
 	report.EndedAt, report.EndReason = now.UTC(), domain.StudyReportEndUndone
 	progress := s.progressByIDLocked(owner, report.ProgressID)
-	if progress == nil || report.PreviousMaterialID == "" {
+	if progress == nil {
+		if report.PreviousMaterialID != "" || report.MaterialID == "" {
+			return nil
+		}
+		s.makeStudyMaterialCurrentLocked(owner, report.StudyItem, report.MaterialID)
 		return nil
 	}
-	for _, material := range s.studyMaterial {
-		if material.OwnerID == owner && material.StudyItem == progress.StudyItem && material.ID != report.PreviousMaterialID && !s.studySuperseded[material.ID] {
-			s.studySuperseded[material.ID] = true
-		}
+	if report.PreviousMaterialID == "" {
+		return nil
 	}
-	delete(s.studySuperseded, report.PreviousMaterialID)
+	s.makeStudyMaterialCurrentLocked(owner, progress.StudyItem, report.PreviousMaterialID)
 	progress.MaterialID, progress.LearnedMeaning, progress.CorrectedAt, progress.MeaningRefreshedAt = report.PreviousMaterialID, report.PreviousLearnedMeaning, report.PreviousCorrectedAt, report.PreviousMeaningRefreshedAt
 	progress.LearnedCitations = report.PreviousLearnedCitations.Clone()
 	if progress.WithdrawnReason == domain.StudyWithdrawnNoSuitableContext {
@@ -606,6 +726,17 @@ func (s *Store) UndoStudyReport(_ context.Context, owner, id string, now time.Ti
 	progress.WithdrawnReason = ""
 	progress.UpdatedAt = now.UTC()
 	return nil
+}
+
+// makeStudyMaterialCurrentLocked makes materialID the item's current material
+// again, superseding any other current material. The caller holds s.mu.
+func (s *Store) makeStudyMaterialCurrentLocked(owner string, identity domain.StudyItem, materialID string) {
+	for _, material := range s.studyMaterial {
+		if material.OwnerID == owner && material.StudyItem == identity && material.ID != materialID && !s.studySuperseded[material.ID] {
+			s.studySuperseded[material.ID] = true
+		}
+	}
+	delete(s.studySuperseded, materialID)
 }
 
 // StudyOccurrenceState reads the occurrence a report names: present while an

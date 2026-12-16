@@ -27,7 +27,9 @@ templ studyMoreMenu(csrf string, view studyPageView, menu studyMoreMenuView) {
 						}
 					}
 					if action == domain.StudyCardActionReport {
-						if menu.CardType == domain.StudyCardProduction {
+						if menu.CardType == domain.StudyCardPrimer {
+							@studyPrimerReportForm(csrf, view, menu.ReportLabel)
+						} else if menu.CardType == domain.StudyCardProduction {
 							@studyProductionReportForm(csrf, view, menu.ReportLabel)
 						} else {
 							@studyReportForm(csrf, view, menu.ReportLabel)

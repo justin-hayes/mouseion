@@ -79,6 +79,7 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/checklist/coming-up/cards/discards", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.discardStudyChecklistComingUpCard(h.services.Store.Study, w, r)
 	})))
+	h.mux.Handle("POST /study/checklist/coming-up/cards/reports", h.user(http.HandlerFunc(h.reportStudyChecklistComingUpCard)))
 	h.mux.Handle("POST /study/priming/start", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
 	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.setStudyStatus(h.services.Store.Study, w, r)

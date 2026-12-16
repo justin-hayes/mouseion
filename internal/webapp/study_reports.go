@@ -131,13 +131,13 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	}
 	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
 	material := strings.TrimSpace(r.FormValue("material"))
-	// A repeat of a report that stands is that report, whatever the word has
-	// become since: a double tap is harmless (story 50).
-	if repeated, err := store.GetOpenStudyReportOfMaterial(r.Context(), owner, material, kind); err == nil {
-		redirectAfterReport(w, r, back, repeated)
-		return
-	} else if !errors.Is(err, domain.ErrNotFound) {
+	// A repeat of a report that stands on the same cue is that report, whatever
+	// the word has become since: a double tap is harmless (story 50). Another
+	// cue on the same material is a conflict and changes nothing.
+	if handled, err := h.repeatRecognitionStudyReport(w, r, back, store, owner, language, progressID, material, contextID, kind); err != nil {
 		fail(w, err)
+		return
+	} else if handled {
 		return
 	}
 	current, state, err := h.studyCardState(r, store, owner, language, progressID, now)
@@ -174,6 +174,56 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	default:
 		fail(w, err)
 	}
+}
+
+// repeatRecognitionStudyReport answers a recognition report that repeats an
+// open report of the material: the exact same cue returns that report, another
+// cue is a conflict that changes nothing. handled is true when the response is
+// written.
+func (h *Handler) repeatRecognitionStudyReport(w http.ResponseWriter, r *http.Request, back string, store StudyStore, owner, language, progressID, material, contextID string, kind domain.StudyReportKind) (bool, error) {
+	repeated, err := store.GetOpenStudyReportOfMaterial(r.Context(), owner, material, kind)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	matches, err := h.recognitionReportCueMatches(r.Context(), store, owner, language, progressID, material, contextID, repeated)
+	if err != nil {
+		return false, err
+	}
+	if !matches {
+		redirect(w, r, back)
+		return true, nil
+	}
+	redirectAfterReport(w, r, back, repeated)
+	return true, nil
+}
+
+// recognitionReportCueMatches reports whether an open report repeats the
+// recognition card's material and shown sentence cue exactly: its material or
+// Review context occurrence.
+func (h *Handler) recognitionReportCueMatches(ctx context.Context, store StudyStore, owner, language, progressID, material, contextID string, report domain.StudyReport) (bool, error) {
+	if contextID == "" {
+		source, err := store.GetStudyMaterial(ctx, owner, material)
+		if errors.Is(err, domain.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return studyReportMatchesCue(report, material, source.Source()), nil
+	}
+	contexts, err := store.ListStudyReviewContexts(ctx, owner, language, progressID)
+	if err != nil {
+		return false, err
+	}
+	for _, reviewContext := range contexts {
+		if reviewContext.ID == contextID {
+			return studyReportMatchesCue(report, material, reviewContext.Source()), nil
+		}
+	}
+	return false, nil
 }
 
 // redirectAfterReport sends the learner on after a report: an Unsuitable-context
@@ -249,7 +299,7 @@ func (h *Handler) loadReportedCard(r *http.Request, owner string, view *studyPag
 	if err != nil {
 		return err
 	}
-	if report.Kind != domain.StudyReportUnsuitableContext || !report.Open() || report.Language != view.Language {
+	if report.Kind != domain.StudyReportUnsuitableContext || !report.Open() || report.Language != view.Language || report.ProgressID == "" {
 		return nil
 	}
 	undoable, err := h.services.Store.Study.StudyReportUndoable(r.Context(), owner, id)

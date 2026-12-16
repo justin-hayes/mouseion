@@ -60,12 +60,12 @@ func TestStudyMoreMenuActionsKeepsRuleOrderAndDropsWithheldActions(t *testing.T)
 			want: []domain.StudyCardAction{},
 		},
 		{
-			name: "a Primer word keeps only Discard",
+			name: "a Primer word keeps Discard and Report",
 			menu: studyMoreMenuView{
 				CardType: domain.StudyCardPrimer, ItemKind: domain.StudyItemWord,
 				ProductionChoice: choice, DiscardLabel: "Discard Krieg (noun) everywhere",
 			},
-			want: []domain.StudyCardAction{domain.StudyCardActionDiscard},
+			want: []domain.StudyCardAction{domain.StudyCardActionDiscard, domain.StudyCardActionReport},
 		},
 		{
 			name: "a Production word keeps production choice, Discard and Report",
@@ -92,19 +92,23 @@ func TestStudyMoreMenuActionsKeepsRuleOrderAndDropsWithheldActions(t *testing.T)
 	}
 }
 
-// TestStudyPrimerCardMoreMenuOffersOnlyDiscard checks the Primer card's menu
-// view: a Primer card is a word, its Discard label names the item and part of
-// speech as a recognition card's does, and it offers no other action yet.
-func TestStudyPrimerCardMoreMenuOffersOnlyDiscard(t *testing.T) {
+// TestStudyPrimerCardMoreMenuOffersDiscardThenReport checks the Primer card's
+// menu view: a Primer card is a word, its Discard and Report labels name the
+// item and part of speech as a recognition card's do, and it offers no
+// Production choice.
+func TestStudyPrimerCardMoreMenuOffersDiscardThenReport(t *testing.T) {
 	t.Parallel()
-	menu := studyPrimerCardView{DiscardName: "Garten", DiscardPartOfSpeech: "noun"}.moreMenu()
+	menu := studyPrimerCardView{
+		Headword: "Garten", PartOfSpeech: "Noun", MaterialID: "material-1",
+		DiscardName: "Garten", DiscardPartOfSpeech: "noun",
+	}.moreMenu()
 	require.Equal(t, domain.StudyCardPrimer, menu.CardType)
 	require.Equal(t, domain.StudyItemWord, menu.ItemKind)
 	require.Equal(t, "Discard Garten (noun) everywhere", menu.DiscardLabel)
 	require.Nil(t, menu.ProductionChoice)
 	require.False(t, menu.NoReport)
-	require.Empty(t, menu.ReportLabel)
-	require.Equal(t, []domain.StudyCardAction{domain.StudyCardActionDiscard}, menu.Actions())
+	require.Equal(t, "Report Garten (noun)", menu.ReportLabel)
+	require.Equal(t, []domain.StudyCardAction{domain.StudyCardActionDiscard, domain.StudyCardActionReport}, menu.Actions())
 }
 
 // TestStudyReportActionLabelNamesTheItemAndPartOfSpeech checks the Report

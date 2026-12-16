@@ -131,6 +131,46 @@ test.describe('Study Checklist', () => {
     await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up$/);
   });
 
+  test('Coming up Primer card reports a wrong word from its More menu', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/de/study/checklist');
+    await page.locator('#study-checklist-coming-up-start').click();
+    await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up\/session\?session=/);
+    const words = page.locator('#study-checklist-words > li');
+    await words.first().getByRole('checkbox', { name: /Not yet/ }).check();
+    await page.locator('#study-checklist-confirm').click();
+
+    await expect(page.locator('#study-primer-headword')).toBeVisible();
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await expect(page.locator('#study-more')).toBeVisible();
+    await expect(page.locator('#study-report')).toBeHidden();
+    await openMore(page);
+    await expect(page.locator('.study-report__form')).toBeHidden();
+    await page.locator('#study-report > summary').click();
+    await expect(page.locator('#study-report > summary')).toContainText(/^Report .+ \(noun\)$/);
+    await expect(page.locator('.study-report__form')).toBeVisible();
+    await expect(page.getByRole('radio', { name: /Wrong word/ })).toBeChecked();
+    await expect(page.getByRole('radio', { name: /Unsuitable context/ })).toBeEnabled();
+    await expect(page.locator('.study-report__form')).toContainText('unseen source sentence');
+    await page.locator('.study-report__form .study-report__note textarea').fill('wrong lemma');
+    await page.getByRole('button', { name: 'Send report' }).click();
+
+    // The reported card leaves the Primer session and its count.
+    await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up\/session\?session=[^&]+$/);
+    await expect(page.locator('#study-checklist-coming-up-done')).toBeVisible();
+    await expect(page.locator('#study-primer-headword')).toHaveCount(0);
+
+    // Reported words lists the Primer word with its remediation screen; Dismiss
+    // releases it.
+    await page.goto('/de/study/reports');
+    const entry = page.locator('#study-reports li');
+    await expect(entry).toHaveCount(1);
+    await expect(entry).toContainText('wrong lemma');
+    await expect(entry.getByRole('link', { name: 'Repair this word' })).toBeVisible();
+    await entry.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.locator('#study-reports')).toHaveCount(0);
+  });
+
   test.describe('without JavaScript', () => {
     test.use({ javaScriptEnabled: false });
 
@@ -198,6 +238,40 @@ test.describe('Study Checklist', () => {
       await expect(page.locator('#study-discarded')).toBeVisible();
       await page.locator('#study-discarded-undo').click();
       await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up\/session\?session=[^&]+$/);
+      await expect(page.locator('#study-primer-headword')).toBeVisible();
+    });
+
+    test('Coming up Primer card reports an unsuitable context and undoes without script', async ({ page }) => {
+      await signIn(page);
+      await page.goto('/de/study/checklist');
+      await page.locator('#study-checklist-coming-up-start').click();
+      await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up\/session\?session=/);
+      const words = page.locator('#study-checklist-words > li');
+      await words.first().getByRole('checkbox', { name: /Not yet/ }).check();
+      await page.locator('#study-checklist-confirm').click();
+
+      await expect(page.locator('#study-primer-headword')).toBeVisible();
+      await page.getByRole('button', { name: 'Show answer' }).click();
+      await openMore(page);
+      await expect(page.locator('.study-report__form')).toBeHidden();
+      await page.locator('#study-report > summary').click();
+      await expect(page.locator('.study-report__form')).toBeVisible();
+      await expect(page.locator('.study-report__form')).toContainText('unseen source sentence');
+      await page.getByRole('radio', { name: /Unsuitable context/ }).check();
+      await page.getByRole('button', { name: 'Send report' }).click();
+
+      // The reported view shows Undo and Next and never the unseen sentence.
+      await expect(page).toHaveURL(/reported=/);
+      await expect(page.locator('#study-reported')).toBeVisible();
+      await expect(page.locator('#study-reported')).toContainText('Reported as an unsuitable context.');
+      await expect(page.locator('.study-card__sentence')).toHaveCount(0);
+      await expect(page.locator('#study-primer-gloss')).toHaveCount(0);
+      await expect(page.locator('#study-reported-undo')).toBeVisible();
+      await expect(page.locator('#study-reported-next')).toBeVisible();
+
+      await page.locator('#study-reported-undo').click();
+      await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up\/session\?session=[^&]+$/);
+      await expect(page.locator('#study-reported')).toHaveCount(0);
       await expect(page.locator('#study-primer-headword')).toBeVisible();
     });
   });

@@ -742,15 +742,21 @@ coverage.
   leaves the card step and its "N of M" count. The front shows the citation
   headword and the New-word reason, and offers no secondary action; the back
   shows the Gloss of the word's Study material, the part-of-speech line and the
-  forms line. There is no sentence, translation, "Met N×" line or source Book,
-  and Study reports are not offered. Once the back is shown, the card's
-  **More** menu offers **Discard** *word* (part of speech) everywhere once,
-  with its usual undo. **Again** brings the card back later in its session;
-  **Got it** retires the word for later sessions. The server records the turn,
-  so a reload keeps the Gloss shown and an Again repeat starts on the front.
-  Already known is not offered on the card: the Checklist page already asked.
-  A word not retired by its card can return on a later session's Checklist
-  page.
+  forms line. There is no sentence, translation, "Met N×" line or source Book.
+  Once the back is shown, the card's **More** menu offers **Discard** *word*
+  (part of speech) everywhere once, with its usual undo, then **Report** *word*
+  (part of speech). A report from a Primer card is on the card's stored material
+  sentence (see [Study reports](#study-reports)): **Wrong word** holds the word
+  so it leaves priming and offers its remediation screen; **Unsuitable context**
+  retires the card's material sentence so the word is prepared again before it
+  is shown, and shows the reported card once more without the sentence, with
+  **Undo** and **Next**. Either kind takes the card out of the session and its
+  "N of M" count; Undo returns an Unsuitable-context card, Next keeps it out.
+  **Again** brings the card back later in its session; **Got it** retires the
+  word for later sessions. The server records the turn, so a reload keeps the
+  Gloss shown and an Again repeat starts on the front. Already known is not
+  offered on the card: the Checklist page already asked. A word not retired by
+  its card can return on a later session's Checklist page.
 - **Already known pre-screens the word.** The word becomes a **Pre-screened
   word**: it claims nothing yet, and leaves the Checklist's Coming-up source.
   When the learner first meets it in Read text, in any Book of
@@ -1112,9 +1118,13 @@ checks that its introducing occurrence still resolves to the word's identity.
 ### Study reports
 
 Decided in [ADR 0135](../adr/0135-study-reports.md). When Study material is
-wrong, the learner reports it from Today. **Report** appears after **Show
-answer**, in the card's More menu (see [Reviews](#reviews)). The reported
-review is not graded. The learner picks one of two kinds and may add a note.
+wrong, the learner reports it from Today's cards and from a **Primer card** in
+a Coming-up session. **Report** appears after **Show answer**, in the card's
+More menu (see [Reviews](#reviews)). The reported review is not graded. The
+learner picks one of two kinds and may add a note. A Primer card has no sentence
+and no Study progress: its report is on the card's stored material sentence,
+the learner has not seen it, and the form's copy explains that a wrong Gloss on
+the right word is an Unsuitable context rather than a Wrong word.
 
 - **Wrong word.** The occurrence belongs to another vocabulary identity, for
   example `kam … umhin` studied as `kommen` rather than `umhinkommen`.
@@ -1133,6 +1143,11 @@ review is not graded. The learner picks one of two kinds and may add a note.
     Study day, as after a correction.
   - **Dismiss** ends the report without a repair. The word's due date moves
     later by the time it was held.
+  - On a **Primer card** the report opens on the card's material occurrence
+    with no Study progress row. The word is held by its identity, so it leaves
+    priming and a later session passes it over; the card leaves the session
+    and its "N of M" count. The report appears in Reported words with its
+    remediation screen and Dismiss, as any Wrong-word report does.
 - **Unsuitable context.** The identity is right, but the context does not teach
   the word's own meaning, for example `immer` inside the Idiom *immer wieder*,
   or a wrong Gloss or translation.
@@ -1157,6 +1172,16 @@ review is not graded. The learner picks one of two kinds and may add a note.
   - The learner can undo the report while the card is still shown, as on
     Today's cards; the Undo restores the material or ends the report as undone,
     while the plan entry stays removed.
+  - On a **Primer card** the report opens on the card's material occurrence
+    with no Study progress row. The card's material is superseded and its
+    sentence retired, so the word is prepared again before it is shown or
+    introduced, and the card leaves the session and its "N of M" count. The
+    session shows the reported card once more without the sentence, translation,
+    Gloss or source Book, offering Undo and Next; Undo restores the reported
+    material and the card rejoins the session, while Next ends the report
+    retired and keeps the sentence retired and the card out. Any later Primer
+    card action in the language — an answer, reveal, Discard or Checklist
+    confirmation — closes the Undo window like any other Study action.
   - The rejected context's Gloss and translation are kept as evidence.
 - **Nothing left.** If no valid context remains for the word's introducing
   material, the word is withdrawn as after a correction, with its own reason
@@ -1165,7 +1190,8 @@ review is not graded. The learner picks one of two kinds and may add a note.
   continues to rotate from the next one.
 - **Reported words.** Study lists open Wrong-word reports, each with a link to
   its occurrence and **Dismiss**.
-- Reports are made on Today's cards.
+- Reports are made on Today's cards (recognition and Production) and on a
+  Primer card in a Coming-up session.
 
 ### Discarding
 

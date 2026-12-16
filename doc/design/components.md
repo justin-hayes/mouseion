@@ -251,13 +251,20 @@ of a Coming-up Checklist session; Today no longer offers or serves Primer cards
   translation, English target alignment, encounter line, From line or source
   sections: those belong to the sentence-bearing card.
 - **Answers.** Again and Got it on the back, each a CSRF form; there is no
-  Already known on the card (the Checklist page asked) and no Report. Again
+  Already known on the card (the Checklist page asked). Again
   returns the card later in its session and Got it completes it; neither touches
   Study progress. The server records the turn, so the back stays shown after a
   reload and an Again repeat starts on the front. The front offers no secondary
   action: once the back is shown, the card's **More** menu offers **Discard**
-  *word* (part of speech) everywhere once, with its usual Undo on the next card.
-  The card loads no shortcuts script, so its menu is a plain disclosure.
+  *word* (part of speech) everywhere once, with its usual Undo on the next card,
+  then **Report** *word* (part of speech) in the shared Report disclosure
+  (see Study report controls). The card loads no shortcuts script, so its menu
+  is a plain disclosure.
+- **Reported card.** An Unsuitable-context report on a Primer card replaces the
+  card with a plain **Reported** panel, text that the sentence will not be used
+  for the word again and the word is prepared again before it is shown or
+  introduced, and **Undo** and **Next** buttons scoped to the session and card.
+  It never shows the unseen sentence, translation, Gloss or source Book.
 - **Progress.** The focus header shows the card step's progress over its
   checked Not-yet words, one segment per word, with "N of M" wording. Ready
   cards come before waiting cards; while waiting cards remain the step shows
@@ -375,9 +382,11 @@ and **Send report**; **Cancel**, which closes
 the disclosure, is shown only once the shortcuts script runs, since the summary
 closes it without JavaScript. The form carries the CSRF token, language, card,
 reps, material and the context kind and Review context it showed like a grade
-does; on a Production card it also carries the Study reps, Production reps,
-plan entry and a signed cue token of the card's state and shown sentence. The
-reported card is a card face with **Undo** (outline) and **Next**
+does; on a Primer card it carries the session and card and reports the card's
+stored material sentence, with copy about the unseen source sentence and a
+wrong Gloss; on a Production card it also carries the Study reps, Production
+reps, plan entry and a signed cue token of the card's state and shown sentence.
+The reported card is a card face with **Undo** (outline) and **Next**
 (primary), each its own CSRF form, so neither is a bare link. Reported words
 entries reuse the Study card's sentence with its marked target and one
 **Dismiss** form. See
