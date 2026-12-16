@@ -50,9 +50,10 @@ func TestScreeningReviewLoadCountsOnlyThisLearnersScreeningEvents(t *testing.T) 
 }
 
 // TestAnEnteredPreScreenKeepsItsScreenedMarkerAndSharedLoad holds ADR 0196 §4:
-// a word already in study from a pre-screen keeps its Already-known event with
-// source priming, its screened marker, its place in the shared first-review
-// load and its reviews, while the checked count stays Most common's alone.
+// a word already in study from a retired pre-screen keeps its historical
+// Already-known event with source priming, its screened marker, its place in
+// the shared first-review load and its reviews, while the checked count stays
+// Most common's alone.
 func TestAnEnteredPreScreenKeepsItsScreenedMarkerAndSharedLoad(t *testing.T) {
 	t.Parallel()
 	store := NewStore()

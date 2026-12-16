@@ -200,8 +200,9 @@ const (
 	// StudyAlreadyKnownScreening is the learner's answer on a Screening page
 	// (ADR 0179 §6).
 	StudyAlreadyKnownScreening StudyAlreadyKnownSource = "screening"
-	// StudyAlreadyKnownPriming is a Pre-screened word entering study because the
-	// learner met it in Read text (ADR 0190 §5).
+	// StudyAlreadyKnownPriming is the historical source recorded when a
+	// now-retired pre-screen brought a word into study (ADR 0190 §5, ADR 0196
+	// §4). It stays for existing rows and the 000153 source check constraint.
 	StudyAlreadyKnownPriming StudyAlreadyKnownSource = "priming"
 )
 

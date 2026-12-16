@@ -448,14 +448,15 @@ it instead of writing a stub; `fixtureSessionWithStore` and
 is the worked example.
 
 **Store interfaces.** A consumer declares the store methods it calls in an
-interface beside it; the Primer store (`primerStore` in
-`internal/webapp/study_primer.go`) is the worked example, with its family
-aggregate, the smaller seams its shared helpers take, and a write-only seam for
-a write. A consumer does not add a method to another consumer's interface: a
-method a second consumer needs is declared in that consumer's own interface. A
-composite exists only to wire one store value into every consumer — the web
-app's `StudyStore` (`internal/webapp/study_store.go`) is the wiring composite —
-and never to widen what a consumer may call. The lint width limit counts an
+interface beside it; the Study status store (`studyStatusStore` in
+`internal/webapp/study_status.go`) is the worked example, with its family
+aggregate, the smaller seams its shared helpers take (`studyStatusReadStore`,
+`studyLastStudiedStore`, `studyDueCountStore`), and a write-only seam for a
+write (`studyStatusWriteStore`). A consumer does not add a method to another
+consumer's interface: a method a second consumer needs is declared in that
+consumer's own interface. A composite exists only to wire one store value into
+every consumer — the web app's `StudyStore` (`internal/webapp/study_store.go`)
+is the wiring composite — and never to widen what a consumer may call. The lint width limit counts an
 embedded interface as one entry while its methods still join the method set, so
 a narrow entry does not narrow a seam; a test stub embeds the seam its handler
 takes, and a composite-backed fake is for wiring tests only.
@@ -478,10 +479,10 @@ cannot quietly delete the last end-to-end test of a feature.
   before a more frequent word, its card says why before the answer shows, and
   the introduction card reads no Read text.
 - **Read text before a new word** — a word whose only sentences lie outside
-  Read text waits, and Today says it is being prepared; it is offered once a
-  counting Read span covers one of its sentences. (That planning keeps material
-  outside Read text until the word is met, and the frequency floor, are proved at
-  the service seam in `internal/study/plan_test.go`.)
+  Read text gets no Study material: material whose sentence now lies outside
+  Read text is superseded on the next plan and the word prepared again from
+  Read text, like an Idiom's. (That rule, and the frequency floor, are proved
+  at the service seam in `internal/study/plan_test.go`.)
 - **Today and its batches** — opening Today prepares the day's new words and
   offers the batch; taking it introduces them and shows the first card; grading
   the cards finishes the day.
@@ -579,14 +580,6 @@ cannot quietly delete the last end-to-end test of a feature.
   entry's pin and the passage's translation, and keeps its pin through a
   dictionary revision. Latin introduces a new word citing the one stacked
   Lewis & Short entry the pass chose, and keeps that citation on introduction.
-- **Primer material from upcoming text** — a Primer word's material is
-  prepared from an unread upcoming sentence; once a Read span covers that
-  sentence, the word is introduced as a new word with the same material and no
-  second provider call.
-- **The Checklist's Coming up source** — Today no longer offers or waits for
-  Primer batches; the Checklist's Coming up source checks every qualifying
-  Primer word in the chosen span on Checklist pages, then serves its Not-yet
-  words as Primer cards in its card step with no Study progress written.
 
 ### Test coverage
 

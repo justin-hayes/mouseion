@@ -101,15 +101,16 @@ pre-screened words are no longer a category.
 ### §8 The stored shape
 
 - The Primer session and card tables (`study_primer_batch`,
-  `study_primer_card`) are dropped by a forward-only migration once no code
-  reads them.
-- The same migration deletes leftover River jobs of the retired Primer
-  preparation kind. Until then, that kind's worker completes any queued job
-  without doing anything.
+  `study_primer_card`) are dropped by a forward-only structural migration once
+  no code reads them. Its ticket documents recovery (restore from backup, not
+  the down migration) per ADR 0038.
+- A separate forward-only data-only migration deletes leftover River jobs of
+  the retired Primer preparation kind, keeping data-only cleanup apart from
+  structural DDL (ADR 0038). Until then, that kind's worker completes any
+  queued job without doing anything. Its recovery is the same pre-migration
+  backup; the down migration restores no jobs.
 - Most common's storage (`study_screening_not_yet`, the shared Already-known
   event) stays.
-- This is destructive DDL, so its ticket documents recovery (restore from
-  backup, not the down migration) per ADR 0038.
 
 ### §9 Supersessions
 

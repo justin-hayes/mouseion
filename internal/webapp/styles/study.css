@@ -50,7 +50,7 @@ body.focus-shell {
   text-decoration: underline;
 }
 
-.study-session-header__progress {
+.study-session-header__spacer {
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -62,10 +62,6 @@ body.focus-shell {
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
   text-align: right;
-}
-
-.study-session-header__short {
-  display: none;
 }
 
 .study-no-new-words {
@@ -92,39 +88,6 @@ body.focus-shell {
   min-height: 36px;
   padding: var(--space-1) var(--space-3);
   font-size: 0.8125rem;
-}
-
-/* One segment per word of the batch. */
-.study-progress {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: var(--space-1);
-}
-
-.study-progress__segment {
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--track);
-}
-
-.study-progress__segment--answered {
-  background: var(--ink-blue);
-}
-
-.study-progress__segment--current {
-  background: var(--blue-soft);
-}
-
-@media (forced-colors: active) {
-  .study-progress__segment {
-    border: 1px solid CanvasText;
-  }
-
-  .study-progress__segment--answered {
-    forced-color-adjust: none;
-    background: CanvasText;
-  }
 }
 
 /* The id outranks the shared #main-content measure and gutter. */
@@ -854,22 +817,6 @@ a.study-action--primary:hover {
   .study-session-header__label {
     min-width: 0;
     font-size: 0.8125rem;
-  }
-
-  .study-session-header__long {
-    display: none;
-  }
-
-  .study-session-header__short {
-    display: inline;
-  }
-
-  .study-progress {
-    gap: 3px;
-  }
-
-  .study-progress__segment {
-    height: 5px;
   }
 
   /* Room under the content for the fixed answer bar. */
