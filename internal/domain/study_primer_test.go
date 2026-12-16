@@ -72,7 +72,6 @@ func TestStudyPrimerWordsAppliesEveryEligibilityRule(t *testing.T) {
 			f.Signals.Words[IdiomItem("de", "ins gras beissen")] = StudyPrimerSignal{Count: UpcomingMinCount}
 		}},
 		{name: "met", apply: func(f *StudyPrimerFacts) { f.Met = map[StudyItem]bool{word: true} }, want: false},
-		{name: "looked up", apply: func(f *StudyPrimerFacts) { f.LookedUp = map[StudyItem]bool{word: true} }, want: false},
 		{name: "below the frequency floor", apply: func(f *StudyPrimerFacts) { f.TooRare = map[StudyItem]bool{word: true} }, want: false},
 		{name: "in study", apply: func(f *StudyPrimerFacts) { f.InStudy = map[StudyItem]bool{word: true} }, want: false},
 		{name: "held", apply: func(f *StudyPrimerFacts) { f.Held = map[StudyItem]bool{word: true} }, want: false},
@@ -224,7 +223,9 @@ func TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer(t *testing.T) {
 			selection := StudyPrimerFactsOf(facts)
 			assert.Equal(t, test.want, selection.PreScreened[word])
 			assert.False(t, selection.Retired[word], "Already known never retires a word")
-			assert.Empty(t, StudyPrimerWords(selection), "a pre-screened word is never a Primer word")
+			if test.want {
+				assert.Empty(t, StudyPrimerWords(selection), "a pre-screened word is never a Primer word")
+			}
 		})
 	}
 }

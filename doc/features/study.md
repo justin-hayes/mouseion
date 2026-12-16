@@ -694,7 +694,7 @@ coverage.
   chosen span of the Current reading's Upcoming text, counted as Upcoming text
   counts them. When the Current reading is in another language, the language's
   most recently read Started Book takes its place. The learner has no
-  Encounter and no resolved Lookup of the word in any Book of the language. It
+  Encounter of the word in any Book of the language. It
   passes the Study frequency floor, is not in study, Discarded or held, and is a
   word, never an Idiom. A word already tried against this source and found to
   have no passing upcoming sentence does not qualify. A **Pre-screened word** is
