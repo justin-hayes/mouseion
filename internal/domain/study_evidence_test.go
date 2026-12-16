@@ -132,8 +132,7 @@ func TestStudyEvidenceTalliesEachEventInItsRowAtTheMoment(t *testing.T) {
 	require.True(t, evidence.HasData())
 	got := evidence.Tallies()
 	require.Equal(t, map[StudyEvidenceRow]StudyEvidenceTally{
-		StudyEvidenceRowNotInStudyPrimed:       {},
-		StudyEvidenceRowNotInStudyNotPrimed:    {Encounters: 1, Lookups: 1},
+		StudyEvidenceRowNotInStudy:             {Encounters: 1, Lookups: 1},
 		StudyEvidenceRowInStudy:                {Lookups: 1},
 		StudyEvidenceRowMatureShown:            {Encounters: 2, Lookups: 1},
 		StudyEvidenceRowMatureDistinctNotShown: {Encounters: 1, Lookups: 1},
@@ -148,65 +147,56 @@ func TestStudyEvidenceTalliesEachEventInItsRowAtTheMoment(t *testing.T) {
 		got[StudyEvidenceRowMatureOtherNotShown].Lookups)
 }
 
-func TestStudyEvidenceTalliesSplitNotInStudyByPrimingAtTheMoment(t *testing.T) {
+func TestStudyEvidenceTalliesAllNotInStudyEventsInOneRow(t *testing.T) {
 	t.Parallel()
 	haus := WordItem("de", "haus", "NOUN", "")
 	evidence := StudyEvidenceFacts{
 		Events: []StudyEvidenceEvent{
-			// Before the first answer, so not primed.
 			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(19), Surface: "Haus"},
 			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(19), Surface: "Haus"},
-			// At the first answer's moment: still not primed, because the ADR
-			// says before.
 			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(20), Surface: "Haus"},
-			// After it, so primed.
 			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(21), Surface: "Häuser"},
 			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(21), Surface: "Häuser"},
 		},
-		Primed: StudyEvidencePrimed{haus: {evidenceDay(20)}},
 	}
 
 	got := evidence.Tallies()
-	require.Equal(t, StudyEvidenceTally{Encounters: 2, Lookups: 1}, got[StudyEvidenceRowNotInStudyNotPrimed])
-	require.Equal(t, StudyEvidenceTally{Encounters: 1, Lookups: 1}, got[StudyEvidenceRowNotInStudyPrimed])
-	require.True(t, evidence.At(haus, evidenceDay(21), "Häuser").Primed)
-	require.False(t, evidence.At(haus, evidenceDay(20), "Haus").Primed,
-		"a first answer at the event's moment is not before it")
+	require.Equal(t, StudyEvidenceTally{Encounters: 3, Lookups: 2}, got[StudyEvidenceRowNotInStudy],
+		"every event of a word not in study counts in the one row")
+	require.Equal(t, StudyEvidenceRowNotInStudy, evidence.At(haus, evidenceDay(21), "Häuser").Row())
 }
 
-// TestStudyEvidenceTalliesLeaveAlreadyKnownPrimerAnswersOutOfBothNotInStudyRows
-// holds ADR 0190 decision 11: a word answered Already known on a Primer card
-// counts in neither Not-in-study row, whether the event came before or after
-// the answer. Another word still counts as before.
-func TestStudyEvidenceTalliesLeaveAlreadyKnownPrimerAnswersOutOfBothNotInStudyRows(t *testing.T) {
+// TestStudyEvidenceCountsEventsBeforeAnAlreadyKnownAnswerInNotInStudy holds
+// that an Already-known answer makes the word Mature from its moment, while
+// events before it still count as not in study. There is no exclusion for how
+// the answer was given: the raw answer no longer feeds the row split.
+func TestStudyEvidenceCountsEventsBeforeAnAlreadyKnownAnswerInNotInStudy(t *testing.T) {
 	t.Parallel()
 	haus := WordItem("de", "haus", "NOUN", "")
 	hund := WordItem("de", "hund", "NOUN", "")
 	evidence := StudyEvidenceFacts{
 		Events: []StudyEvidenceEvent{
-			// Before the answer, so the primed split alone would count it as
-			// not primed.
 			{Identity: haus, Kind: StudyEvidenceLookup, At: evidenceDay(19), Surface: "Haus"},
-			// After it, so the primed split alone would count it as primed.
 			{Identity: haus, Kind: StudyEvidenceEncounter, At: evidenceDay(21), Surface: "Haus"},
 			{Identity: hund, Kind: StudyEvidenceEncounter, At: evidenceDay(21), Surface: "Hund"},
 		},
-		Primed:             StudyEvidencePrimed{haus: {evidenceDay(20)}},
-		PrimerAlreadyKnown: StudyEvidencePrimerAlreadyKnown{haus: true},
+		Histories: map[StudyItem]StudyEvidenceHistory{
+			haus: {AlreadyKnown: []StudyEvidenceAlreadyKnown{{At: evidenceDay(20)}}},
+		},
+		Forms: StudyEvidenceForms{haus: {"haus": evidenceDay(20)}},
 	}
 
 	got := evidence.Tallies()
-	require.Equal(t, StudyEvidenceTally{Encounters: 1}, got[StudyEvidenceRowNotInStudyNotPrimed],
-		"the other word still counts and the answered word counts in neither row")
-	require.Equal(t, StudyEvidenceTally{}, got[StudyEvidenceRowNotInStudyPrimed],
-		"an answered word is not primed evidence")
+	require.Equal(t, StudyEvidenceTally{Encounters: 1, Lookups: 1}, got[StudyEvidenceRowNotInStudy],
+		"the Lookup before the answer and the other word's Encounter count as not in study")
+	require.Equal(t, StudyEvidenceTally{Encounters: 1}, got[StudyEvidenceRowMatureShown],
+		"the Encounter after the answer counts as Mature")
 }
 
 func TestStudyEvidenceRowsListTheTableInItsOrder(t *testing.T) {
 	t.Parallel()
 	require.Equal(t, []StudyEvidenceRow{
-		StudyEvidenceRowNotInStudyPrimed,
-		StudyEvidenceRowNotInStudyNotPrimed,
+		StudyEvidenceRowNotInStudy,
 		StudyEvidenceRowInStudy,
 		StudyEvidenceRowMatureShown,
 		StudyEvidenceRowMatureDistinctNotShown,
