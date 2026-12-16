@@ -15,15 +15,22 @@ async function availableLoopbackPort(): Promise<number> {
   return address.port;
 }
 
+const FIXTURE_READY_TIMEOUT_MS = 30_000;
+const FIXTURE_HEALTH_TIMEOUT_MS = 5_000;
+
 async function waitForFixture(url: string, server: ChildProcess): Promise<void> {
-  const deadline = Date.now() + 30_000;
+  const deadline = Date.now() + FIXTURE_READY_TIMEOUT_MS;
   let lastError: unknown;
   server.once('error', error => { lastError = error; });
   while (Date.now() < deadline) {
     if (lastError && server.pid === undefined) throw new Error(`Could not start fixture server: ${String(lastError)}`);
     if (server.exitCode !== null) throw new Error(`Fixture server exited before becoming ready (code ${server.exitCode})`);
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
     try {
-      const response = await fetch(`${url}/healthz`);
+      const response = await fetch(`${url}/healthz`, {
+        signal: AbortSignal.timeout(Math.min(FIXTURE_HEALTH_TIMEOUT_MS, remaining)),
+      });
       if (response.ok) return;
       lastError = new Error(`Fixture server health check returned ${response.status}`);
     } catch (error) {
@@ -31,7 +38,7 @@ async function waitForFixture(url: string, server: ChildProcess): Promise<void> 
     }
     await delay(100);
   }
-  throw new Error(`Fixture server did not become ready at ${url}: ${String(lastError)}`);
+  throw new Error(`Fixture server did not become ready within ${FIXTURE_READY_TIMEOUT_MS / 1000}s at ${url}: ${String(lastError)}`);
 }
 
 async function stopFixture(server: ChildProcess): Promise<void> {
@@ -109,10 +116,15 @@ export const test = base.extend<{}, { fixtureServer: WorkerFixtureServer }>({
     } finally {
       await fixtureServer.close();
     }
-  }, { scope: 'worker' }],
-  baseURL: async ({ fixtureServer }, use, testInfo) => {
+    // waitForFixture has its own 30-second readiness diagnostic; keep it below
+    // this timeout instead of the 15-second per-test timeout so a server that
+    // never becomes ready names that startup step.
+  }, { scope: 'worker', timeout: 45_000 }],
+  // Match the worker fixture's timeout so its readiness diagnostic wins over the
+  // 15-second per-test timeout.
+  baseURL: [async ({ fixtureServer }, use, testInfo) => {
     await use(await fixtureServer.forFile(testInfo.file));
-  },
+  }, { scope: 'test', timeout: 45_000 }],
 });
 
 export { expect };

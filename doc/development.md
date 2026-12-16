@@ -858,7 +858,12 @@ Playwright shards behind a single `Browser smoke` check. Shards run the suite in
 a digest-pinned Playwright image that already contains the browsers and their
 system libraries, so they do not install APT packages or download browsers
 ([e2e/README.md](../e2e/README.md) describes the pin and its coupling to the
-locked `@playwright/test` version). Each job
+locked `@playwright/test` version). Each shard bounds the image pull at five
+minutes and sets Playwright's run-level `globalTimeout` to 12 minutes, both
+below the 20-minute shard job timeout, so a stalled start-up or test run fails
+early with the step or tests still in progress instead of being cancelled with
+no diagnosis; the fixture server also fails its own 30-second readiness check
+with a named message. Each job
 starts from a clean machine and restores the mise-installed tools from a GitHub
 Actions cache keyed on `mise.lock` and `bin/mise`, plus Go modules and
 golangci-lint's analysis cache from caches keyed on the corresponding lock and

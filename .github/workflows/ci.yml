@@ -841,10 +841,20 @@ jobs:
               exit 1
               ;;
           esac
+      # A fresh runner pulls the large image for every shard. Bound the pull
+      # below the job timeout so a stalled registry fails naming this step
+      # instead of cancelling the whole shard at 20 minutes.
+      - name: Pull Playwright browser image
+        env:
+          IMAGE_READY_TIMEOUT_SECONDS: '300'
+        run: tools/browser-image-pull.sh "$PLAYWRIGHT_IMAGE"
+
       # Runs in the pinned image, so no APT or browser download happens here.
       # --network=host reaches the loopback fixture server; --ipc=host gives
       # Chromium the shared memory it needs; --init reaps child processes. Files
       # are written as the runner user so the failure-artifact upload works.
+      # CI sets Playwright's globalTimeout in e2e/playwright.config.ts below
+      # this job's timeout, so a stalled run reports its tests in progress.
       - name: Run browser smoke
         env:
           CI: true
