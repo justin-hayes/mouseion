@@ -166,7 +166,7 @@ func TestStudyPrimerWordsCarriesWordsAcrossSessions(t *testing.T) {
 	}
 }
 
-func TestStudyPreScreenedIsAnAlreadyKnownAnswerWithNoProgressOrLookup(t *testing.T) {
+func TestStudyPreScreenedIsAnAlreadyKnownAnswerWithNoProgress(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name  string
@@ -176,8 +176,6 @@ func TestStudyPreScreenedIsAnAlreadyKnownAnswerWithNoProgressOrLookup(t *testing
 		{"an already-known answer alone pre-screens", StudyPreScreenedFacts{AlreadyKnownAnswer: true}, true},
 		{"no answer is not pre-screened", StudyPreScreenedFacts{}, false},
 		{"Study progress defeats the pre-screen", StudyPreScreenedFacts{AlreadyKnownAnswer: true, InStudy: true}, false},
-		{"a resolved Lookup cancels the pre-screen", StudyPreScreenedFacts{AlreadyKnownAnswer: true, HasResolvedLookup: true}, false},
-		{"progress and a Lookup both defeat it", StudyPreScreenedFacts{AlreadyKnownAnswer: true, InStudy: true, HasResolvedLookup: true}, false},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -190,7 +188,7 @@ func TestStudyPreScreenedIsAnAlreadyKnownAnswerWithNoProgressOrLookup(t *testing
 // TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer holds the Pre-screened-word
 // definition: a card first answered Already known leaves the word out of
 // Priming, does not retire it, and stops pre-screening it once the word has
-// Study progress or a cancelling Lookup (ADR 0190 §5, §10).
+// Study progress (ADR 0190 §5, §10; ADR 0194 §4).
 func TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer(t *testing.T) {
 	t.Parallel()
 	word := studyID("haus")
@@ -201,18 +199,14 @@ func TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer(t *testing.T) {
 		}
 	}
 	tests := []struct {
-		name    string
-		edit    func(*StudyPrimerEvidence)
-		want    bool
-		offered bool
+		name string
+		edit func(*StudyPrimerEvidence)
+		want bool
 	}{
 		{name: "an already-known first answer pre-screens the word", want: true},
 		{name: "Study progress stops the pre-screen", edit: func(e *StudyPrimerEvidence) {
 			e.Progress = []StudyProgress{{StudyItem: word}}
 		}},
-		{name: "a resolved Lookup cancels the pre-screen", edit: func(e *StudyPrimerEvidence) {
-			e.Lookups = map[StudyItem]int64{word: 1}
-		}, offered: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -224,8 +218,7 @@ func TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer(t *testing.T) {
 			selection := StudyPrimerFactsOf(facts)
 			assert.Equal(t, test.want, selection.PreScreened[word])
 			assert.False(t, selection.Retired[word], "Already known never retires a word")
-			assert.Equal(t, test.offered, len(StudyPrimerWords(selection)) == 1,
-				"a pre-screened word is never a Primer word; a lapsed one is offered again")
+			assert.Empty(t, StudyPrimerWords(selection), "a pre-screened word is never a Primer word")
 		})
 	}
 }

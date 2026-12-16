@@ -1314,9 +1314,10 @@ func (h *Handler) studyUnoffered(ctx context.Context, store studyHoldsStore, own
 }
 
 // studyPreScreenedIdentities names the language's active Pre-screened words: the
-// raw Already-known Primer answers with no Study progress and no resolved
-// Lookup, through domain.StudyPreScreened (ADR 0190 §5). A New-word batch never
-// introduces one, and the new-word counts leave it out.
+// raw Already-known Primer answers with no Study progress, through
+// domain.StudyPreScreened (ADR 0190 §5, ADR 0194 §4). A Lookup does not cancel
+// the pre-screen. A New-word batch never introduces one, and the new-word
+// counts leave it out.
 func (h *Handler) studyPreScreenedIdentities(ctx context.Context, store studyPreScreenedStore, owner, language string) ([]domain.StudyItem, error) {
 	words, err := store.ListStudyPreScreenedWords(ctx, owner, language)
 	if err != nil {
@@ -1327,7 +1328,6 @@ func (h *Handler) studyPreScreenedIdentities(ctx context.Context, store studyPre
 		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
 			AlreadyKnownAnswer: true,
 			InStudy:            word.InStudy,
-			HasResolvedLookup:  word.HasResolvedLookup,
 		}) {
 			identities = append(identities, word.StudyItem)
 		}

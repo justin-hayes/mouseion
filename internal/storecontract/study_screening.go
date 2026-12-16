@@ -336,7 +336,6 @@ func studyScreeningScenarios() []Scenario {
 			require.Len(t, preScreened, 2)
 			for _, word := range preScreened {
 				assert.False(t, word.InStudy)
-				assert.False(t, word.HasResolvedLookup)
 				assert.NotEmpty(t, word.Occurrences, "each word is met in Read text")
 			}
 

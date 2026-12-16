@@ -116,7 +116,6 @@ func TestListStudyPreScreenedWordsReadsOnlyWholeReadSentences(t *testing.T) {
 	for _, word := range words {
 		assert.Empty(t, word.Occurrences, "a token-only span leaves the sentence unread")
 		assert.False(t, word.InStudy)
-		assert.False(t, word.HasResolvedLookup)
 	}
 
 	// Covering the sentence makes both words met in Read text.
@@ -242,10 +241,11 @@ func TestRecordStudyPreScreenedEntrancesKeepsAReadMaterialAndReplacesAnother(t *
 	assert.True(t, byIdentity[hund].AwaitingFirstMaterial, "the replaced material is prepared again from Read text")
 }
 
-// TestRecordStudyPreScreenedEntrancesSkipsACancelledOrStudiedWord holds the
-// live recheck: a resolved Lookup cancels the pre-screen, and a word already in
-// study is left untouched (ADR 0190 §5).
-func TestRecordStudyPreScreenedEntrancesSkipsACancelledOrStudiedWord(t *testing.T) {
+// TestRecordStudyPreScreenedEntrancesIgnoresALookupAndSkipsAStudiedWord holds
+// the live recheck: a resolved Lookup no longer cancels the pre-screen, so a
+// looked-up word met in Read text enters as Pre-screened, while a word already
+// in study is left untouched (ADR 0190 §5, ADR 0194 §4).
+func TestRecordStudyPreScreenedEntrancesIgnoresALookupAndSkipsAStudiedWord(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
@@ -283,31 +283,41 @@ VALUES ($1, 'de', 'hund', 'NOUN', $2, $3, 'hund', 'new', $3)`, owner.ID, hundMat
 	for _, word := range words {
 		byIdentity[word.StudyItem] = word
 	}
-	assert.True(t, byIdentity[haus].HasResolvedLookup, "the Lookup is read")
-	assert.False(t, domain.StudyPreScreenedEnters(byIdentity[haus]), "a looked-up word lapses")
+	assert.True(t, domain.StudyPreScreenedEnters(byIdentity[haus]),
+		"a resolved Lookup no longer cancels the pre-screen")
 	assert.True(t, byIdentity[hund].InStudy, "the introduced word is in study")
 	assert.False(t, domain.StudyPreScreenedEnters(byIdentity[hund]), "a studied word is untouched")
-	assert.True(t, domain.StudyPreScreenedEnters(byIdentity[tisch]), "the Encounter-only control word enters")
+	assert.True(t, domain.StudyPreScreenedEnters(byIdentity[tisch]), "the control word enters")
 
 	entered, err := store.RecordStudyPreScreenedEntrances(ctx, owner.ID, "de", []domain.StudyItem{haus, hund, tisch}, now)
 	require.NoError(t, err)
-	require.Equal(t, []domain.StudyPreScreenedEntrance{{StudyItem: tisch}}, entered,
-		"the Lookup, not a missing Encounter, blocks the looked-up word in the same plan")
+	require.Equal(t, []domain.StudyPreScreenedEntrance{{StudyItem: haus}, {StudyItem: tisch}}, entered,
+		"the looked-up word and the control enter; the studied word is skipped")
 	progress, err := store.ListStudyProgress(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	assert.Len(t, progress, 2, "only the ordinary introduction and the control word are in study")
+	require.Len(t, progress, 3, "the ordinary introduction and both Pre-screened entrants are in study")
+	inProgress := make(map[domain.StudyItem]bool, len(progress))
 	for _, word := range progress {
-		assert.NotEqual(t, haus, word.StudyItem, "the looked-up word gains no Study progress")
+		inProgress[word.StudyItem] = true
 	}
+	assert.True(t, inProgress[haus], "the looked-up word gains Study progress")
+	assert.True(t, inProgress[hund], "the studied word keeps its progress")
+	assert.True(t, inProgress[tisch], "the control word enters")
 	events, err := store.ListStudyAlreadyKnownEvents(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	require.Len(t, events, 1, "the looked-up word records no Already-known event")
-	assert.Equal(t, tisch, events[0].StudyItem, "only the Encounter-only control word enters as Already known")
+	require.Len(t, events, 2, "both Pre-screened entrants record an Already-known event")
+	eventWords := make(map[domain.StudyItem]bool, len(events))
+	for _, event := range events {
+		assert.Equal(t, domain.StudyAlreadyKnownPriming, event.Source)
+		eventWords[event.StudyItem] = true
+	}
+	assert.True(t, eventWords[haus])
+	assert.True(t, eventWords[tisch])
 	var placeholders int
 	require.NoError(t, store.Pool().QueryRow(ctx, `
 SELECT count(*) FROM study_material
  WHERE owner_id=$1 AND canonical_lemma='hund' AND omission_reason='screening'`, owner.ID).Scan(&placeholders))
-	assert.Zero(t, placeholders, "the skipped word leaves no placeholder behind")
+	assert.Zero(t, placeholders, "the skipped studied word leaves no placeholder behind")
 }
 
 // TestListStudyPlanningTargetsIncludesAPreScreenedOnlyLanguage holds the day

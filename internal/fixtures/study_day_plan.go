@@ -145,7 +145,7 @@ func (s *Store) orderedNewWordCandidatesLocked(owner, language string, progress 
 		seenPreScreened[cardIdentity] = true
 		word := s.preScreenedWordLocked(owner, language, card.StudyItem)
 		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
-			AlreadyKnownAnswer: true, InStudy: word.InStudy, HasResolvedLookup: word.HasResolvedLookup,
+			AlreadyKnownAnswer: true, InStudy: word.InStudy,
 		}) {
 			identity := word.StudyItem
 			identity.Language = language

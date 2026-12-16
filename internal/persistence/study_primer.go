@@ -463,10 +463,6 @@ func (s *PostgresStore) primerChecklistFacts(ctx context.Context, owner, languag
 	if err != nil {
 		return domain.StudyPrimerFacts{}, nil, source, err
 	}
-	lookups, err := s.IdentityLookupCounts(ctx, owner, language, asked)
-	if err != nil {
-		return domain.StudyPrimerFacts{}, nil, source, err
-	}
 	tooRare, err := s.primerChecklistTooRare(ctx, owner, language, asked)
 	if err != nil {
 		return domain.StudyPrimerFacts{}, nil, source, err
@@ -493,7 +489,7 @@ func (s *PostgresStore) primerChecklistFacts(ctx context.Context, owner, languag
 	}
 	facts := domain.StudyPrimerFactsOf(domain.StudyPrimerEvidence{
 		Signals: signals, Stream: domain.StudyStream{Candidates: candidates},
-		Encounters: encounters, Lookups: lookups, TooRare: tooRare, Progress: progress,
+		Encounters: encounters, TooRare: tooRare, Progress: progress,
 		Held: held, Discarded: discarded, Cards: cards, States: studyMaterialStates(material),
 	})
 	return facts, material, source, nil

@@ -189,12 +189,11 @@ func (s *PostgresStore) screeningCandidatesMet(ctx context.Context, owner, langu
 
 // screeningWithoutPreScreened drops the Pre-screened words from the candidates:
 // the full Pre-screened-word definition, applied in the shared candidate read so
-// Screening's listing and its confirmation agree (ADR 0190 §5, §10). A word is
-// pre-screened when a Primer card's first answer is Already known and it has no
-// Study progress and no resolved Lookup; a looked-up word is eligible again, and
-// a word with Study progress is handled by the eligibility rule. The raw answers
-// are read in one query over the candidates, and Lookups through the same
-// resolution read the page uses.
+// Screening's listing and its confirmation agree (ADR 0190 §5, §10; ADR 0194
+// §4). A word is pre-screened when a Primer card's first answer is Already
+// known and it has no Study progress; a Lookup does not cancel it, and a word
+// with Study progress is handled by the eligibility rule. The raw answers are
+// read in one query over the candidates.
 func (s *PostgresStore) screeningWithoutPreScreened(ctx context.Context, owner, language string, candidates []domain.StudyScreeningCandidate) ([]domain.StudyScreeningCandidate, error) {
 	if len(candidates) == 0 {
 		return candidates, nil
@@ -214,16 +213,11 @@ func (s *PostgresStore) screeningWithoutPreScreened(ctx context.Context, owner, 
 	if err != nil {
 		return nil, err
 	}
-	lookedUp, err := s.IdentityLookupCounts(ctx, owner, language, identities)
-	if err != nil {
-		return nil, err
-	}
 	kept := make([]domain.StudyScreeningCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
 		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
 			AlreadyKnownAnswer: alreadyKnown[candidate.StudyItem],
 			InStudy:            inStudy[candidate.StudyItem],
-			HasResolvedLookup:  lookedUp[candidate.StudyItem] > 0,
 		}) {
 			continue
 		}
