@@ -697,6 +697,26 @@ func studyDayPlanItemHasIdentity(item domain.StudyDayPlanItem, identity domain.S
 // re-spreads the active unshown entries (ADR 0193 §4, §7). The caller holds
 // s.mu.
 func (s *Store) removeStudyDayPlanItemsForIdentityLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
+	return s.removeStudyDayPlanItemsForIdentityMatchingLocked(owner, language, identity, reason, actionAt,
+		func(domain.StudyDayPlanItem) bool { return true })
+}
+
+// removeStudyDayPlanProductionItemsForIdentityLocked removes only the word's
+// active Production entries from the plan for the Study day containing actionAt,
+// leaving recognition and new-word entries active (ADR 0157 §12). The caller
+// holds s.mu.
+func (s *Store) removeStudyDayPlanProductionItemsForIdentityLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
+	return s.removeStudyDayPlanItemsForIdentityMatchingLocked(owner, language, identity, reason, actionAt,
+		func(item domain.StudyDayPlanItem) bool {
+			return item.Kind == domain.StudyDayPlanProductionReview || item.Kind == domain.StudyDayPlanFirstProduction
+		})
+}
+
+// removeStudyDayPlanItemsForIdentityMatchingLocked marks the word's active
+// entries matching remove in the plan for the Study day containing actionAt as
+// removed for reason, then re-spreads the active unshown entries. The caller
+// holds s.mu.
+func (s *Store) removeStudyDayPlanItemsForIdentityMatchingLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time, remove func(domain.StudyDayPlanItem) bool) error {
 	language = canonicalization.NormalizeLanguage(language)
 	studyDay := domain.StudyDay(actionAt)
 	removedAt := actionAt.UTC()
@@ -708,7 +728,7 @@ func (s *Store) removeStudyDayPlanItemsForIdentityLocked(owner, language string,
 		changed := false
 		for j := range plan.Items {
 			item := &plan.Items[j]
-			if !item.Active() || !studyDayPlanItemHasIdentity(*item, identity) {
+			if !item.Active() || !studyDayPlanItemHasIdentity(*item, identity) || !remove(*item) {
 				continue
 			}
 			item.RemovedAt, item.RemovedReason = removedAt, reason

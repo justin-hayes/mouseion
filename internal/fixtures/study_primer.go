@@ -309,7 +309,7 @@ func (s *Store) RecordStudyPrimerChecklistPage(_ context.Context, owner, languag
 		s.confirmPrimerChecklistCardLocked(owner, card, answer.AnsweredAt, discarded[cardID], notYet[cardID])
 	}
 	if confirmed > 0 {
-		s.noteStudyActionLocked(owner, language)
+		s.notePrimerActionLocked(owner, language)
 	}
 	return skipped, nil
 }
@@ -588,7 +588,7 @@ func (s *Store) AnswerStudyPrimerCard(_ context.Context, owner, language, cardID
 		// batch, so the card moves behind its other repeats.
 		card.Position = s.primerNextPositionLocked(owner, card.BatchID)
 	}
-	s.noteStudyActionLocked(owner, language)
+	s.notePrimerActionLocked(owner, language)
 	return nil
 }
 
@@ -610,7 +610,7 @@ func (s *Store) RevealStudyPrimerCard(_ context.Context, owner, language, cardID
 	if card.RevealedAt.IsZero() {
 		card.RevealedAt = now.UTC()
 	}
-	s.noteStudyActionLocked(owner, language)
+	s.notePrimerActionLocked(owner, language)
 	return nil
 }
 

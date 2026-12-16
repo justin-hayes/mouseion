@@ -38,9 +38,10 @@ RETURNING *;
 -- name: LockStudyReportMaterial :one
 -- Locks one Study material record for a material-only report (a Primer card's
 -- report, whose word has no Study progress row), with the facts the report
--- copies and whether the material is still one a report may name.
+-- copies and whether the material is a refresh row. A card keeps the material
+-- it took (ADR 0191 §6), so a material superseded since may still be reported.
 SELECT m.id::text AS id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical_discriminator,
-       m.state, (m.superseded_at IS NOT NULL)::boolean AS superseded, (m.refresh_of_id IS NOT NULL)::boolean AS refresh,
+       m.state, (m.refresh_of_id IS NOT NULL)::boolean AS refresh,
        COALESCE(m.book_id::text, '')::text AS book_id, COALESCE(m.analysis_run_id::text, '')::text AS analysis_run_id,
        COALESCE(m.corpus_id::text, '')::text AS corpus_id,
        COALESCE(m.sentence_ordinal, 0)::bigint AS sentence_ordinal, COALESCE(m.token_ordinal, 0)::bigint AS token_ordinal,
@@ -51,9 +52,10 @@ SELECT m.id::text AS id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.l
 
 -- name: CreateStudyReportFromMaterial :one
 -- Records a material-only report (a Primer card's report) copying the
--- occurrence, sentence, Gloss and translation from the ready current material,
--- with no Study progress row and no previous-state fields. No row means the
--- material is not ready and current.
+-- occurrence, sentence, Gloss and translation from the card's ready word
+-- material, which may have been superseded since the card took it, with no
+-- Study progress row and no previous-state fields. No row means the material is
+-- not ready, is a refresh row, or is not the learner's.
 INSERT INTO study_report (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, kind, note,
                           book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation,
                           previous_material_id, previous_corrected_at, previous_meaning_refreshed_at, previous_learned_meaning,
@@ -66,7 +68,7 @@ SELECT m.owner_id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical
        NULL::text[], NULL::text[], NULL::text, sqlc.arg('created_at')::timestamptz
   FROM study_material m
  WHERE m.owner_id = sqlc.arg('owner') AND m.id = sqlc.arg('material')::uuid
-   AND m.item_kind = 'word' AND m.state = 'ready' AND m.superseded_at IS NULL AND m.refresh_of_id IS NULL
+   AND m.item_kind = 'word' AND m.state = 'ready' AND m.refresh_of_id IS NULL
 RETURNING *;
 
 -- name: GetOpenWrongWordStudyReportOfIdentity :one
@@ -199,15 +201,23 @@ UPDATE study_progress
 
 -- name: StudyActionSince :one
 -- Whether the learner took any Study action in the language after the instant:
--- a graded review, an Already-known answer, another report or discard, or a
--- Primer card action (reveal, answer or Checklist confirmation). Times are the
--- database's own clock; a Primer card's updated_at advances only when the
--- learner acts on it, not when serving records a taken material. The report or
--- discard being undone is named so it does not count as its own follower.
+-- a graded review, a Production grade, an Already-known answer, another report
+-- or discard, or a Primer card action (reveal, answer or Checklist confirmation)
+-- when the undone target is a Primer report (the named report has no Study
+-- progress row). A Primer card action does not close a Discard or
+-- Production-choice Undo, which name no report, nor a Today report's Undo, so
+-- their existing offers behave as before. Times are the database's own clock; a
+-- Primer card's updated_at advances only when the learner acts on it, not when
+-- serving records a taken material. The report or discard being undone is named
+-- so it does not count as its own follower.
 SELECT (
     EXISTS (SELECT 1 FROM study_review_log l
               JOIN study_progress p ON p.owner_id = l.owner_id AND p.id = l.progress_id
              WHERE l.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language') AND l.created_at > sqlc.arg('since')::timestamptz)
+    OR EXISTS (SELECT 1 FROM study_production_review_log l
+                 JOIN study_production_progress pp ON pp.owner_id = l.owner_id AND pp.id = l.production_id
+                 JOIN study_progress p ON p.owner_id = pp.owner_id AND p.id = pp.progress_id
+                WHERE l.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language') AND l.created_at > sqlc.arg('since')::timestamptz)
     OR EXISTS (SELECT 1 FROM study_already_known_event k
                 WHERE k.owner_id = sqlc.arg('owner') AND k.language = sqlc.arg('language') AND k.created_at > sqlc.arg('since')::timestamptz)
     OR EXISTS (SELECT 1 FROM study_report r
@@ -216,10 +226,15 @@ SELECT (
     OR EXISTS (SELECT 1 FROM study_discard d
                 WHERE d.owner_id = sqlc.arg('owner') AND d.language = sqlc.arg('language') AND d.id IS DISTINCT FROM sqlc.narg('discard')::uuid
                   AND d.recorded_at > sqlc.arg('since')::timestamptz)
-    OR EXISTS (SELECT 1 FROM study_primer_card pc
-                WHERE pc.owner_id = sqlc.arg('owner') AND pc.language = sqlc.arg('language')
-                  AND pc.updated_at > pc.created_at
-                  AND pc.updated_at > sqlc.arg('since')::timestamptz)
+    OR (
+      EXISTS (SELECT 1 FROM study_report r
+               WHERE r.owner_id = sqlc.arg('owner') AND r.id = sqlc.narg('report')::uuid
+                 AND r.progress_id IS NULL)
+      AND EXISTS (SELECT 1 FROM study_primer_card pc
+                   WHERE pc.owner_id = sqlc.arg('owner') AND pc.language = sqlc.arg('language')
+                     AND pc.updated_at > pc.created_at
+                     AND pc.updated_at > sqlc.arg('since')::timestamptz)
+    )
 )::boolean AS acted;
 
 -- name: SupersedeOtherCurrentStudyMaterialOfWord :execrows

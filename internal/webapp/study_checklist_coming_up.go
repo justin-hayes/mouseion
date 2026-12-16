@@ -320,22 +320,11 @@ func (h *Handler) renderStudyChecklistComingUpChecklistPage(w http.ResponseWrite
 // waiting cards still being prepared, and "N of M" progress over the cohort
 // after dropped waiting words leave it (ADR 0191 §6).
 func (h *Handler) serveStudyChecklistComingUpCardStep(w http.ResponseWriter, r *http.Request, owner, language, label string, batch domain.StudyPrimerBatch, rawCards []domain.StudyPrimerCard, material []domain.StudyMaterial, signals domain.StudyPrimerSignals) {
-	reports, err := h.services.Store.Study.ListOpenStudyReports(r.Context(), owner, language, domain.StudyReportWrongWord)
+	stepCards, err := h.studyChecklistComingUpStepCards(r.Context(), h.services.Store.Study, owner, language, rawCards)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	discards, err := h.services.Store.Study.ListStudyDiscards(r.Context(), owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	retiredMaterials, err := h.retiredPrimerCardMaterials(r.Context(), h.services.Store.Study, owner, rawCards)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	stepCards := domain.StudyPrimerCardStepCards(rawCards, domain.StudyUnofferedIdentities(reports, discards), retiredMaterials)
 	queue := domain.StudyPrimerCardStepQueue(stepCards, material, signals.Source)
 	view := studyChecklistComingUpSessionView{
 		Skipped: screeningSkipped(r),
@@ -384,6 +373,35 @@ func studyChecklistComingUpFinished(cardCount int, view studyPageView) bool {
 // card out of its cohort and Undo returns it.
 type studyRetiredMaterialStore interface {
 	ListRetiredStudyMaterialIDs(ctx context.Context, owner string, materialIDs []string) (map[string]bool, error)
+}
+
+// primerCardStepCohortStore is what the Coming-up card step's cohort reads:
+// the words an open Wrong-word report holds or the learner discarded, and the
+// stored materials a report retired.
+type primerCardStepCohortStore interface {
+	studyHoldsStore
+	studyRetiredMaterialStore
+}
+
+// studyChecklistComingUpStepCards reads the session's card-step cohort: its
+// checked cards that are not unoffered (held or discarded) and whose stored
+// material has not been retired by an Unsuitable-context report (domain
+// StudyPrimerCardStepCards). Serving the card step and guarding a card action
+// share this one loader.
+func (h *Handler) studyChecklistComingUpStepCards(ctx context.Context, store primerCardStepCohortStore, owner, language string, rawCards []domain.StudyPrimerCard) ([]domain.StudyPrimerCard, error) {
+	reports, err := store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	if err != nil {
+		return nil, err
+	}
+	discards, err := store.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	retiredMaterials, err := h.retiredPrimerCardMaterials(ctx, store, owner, rawCards)
+	if err != nil {
+		return nil, err
+	}
+	return domain.StudyPrimerCardStepCards(rawCards, domain.StudyUnofferedIdentities(reports, discards), retiredMaterials), nil
 }
 
 // retiredPrimerCardMaterials reads which of the session cards' stored materials
@@ -730,22 +748,12 @@ func (h *Handler) guardStudyChecklistComingUpCard(store primerStore, w http.Resp
 		redirect(w, r, back)
 		return "", false
 	}
-	reports, err := store.ListOpenStudyReports(r.Context(), owner, language, domain.StudyReportWrongWord)
+	stepCards, err := h.studyChecklistComingUpStepCards(r.Context(), store, owner, language, rawCards)
 	if err != nil {
 		fail(w, err)
 		return "", false
 	}
-	discards, err := store.ListStudyDiscards(r.Context(), owner, language)
-	if err != nil {
-		fail(w, err)
-		return "", false
-	}
-	retiredMaterials, err := h.retiredPrimerCardMaterials(r.Context(), store, owner, rawCards)
-	if err != nil {
-		fail(w, err)
-		return "", false
-	}
-	queue := domain.StudyPrimerCardStepQueue(domain.StudyPrimerCardStepCards(rawCards, domain.StudyUnofferedIdentities(reports, discards), retiredMaterials), material, signals.Source)
+	queue := domain.StudyPrimerCardStepQueue(stepCards, material, signals.Source)
 	if !slices.ContainsFunc(queue.Ready, func(card domain.StudyPrimerCard) bool {
 		return card.ID == cardID && card.MaterialID != ""
 	}) {

@@ -23,6 +23,10 @@ function fakeButton(key, extra) {
   return Object.assign(button, extra);
 }
 
+function fakeDetails(open = false) {
+  return { open, tagName: 'DETAILS' };
+}
+
 function fakeSummary(key, details, extra) {
   const summary = fakeButton(key, { tagName: 'SUMMARY', parentElement: details, ...extra });
   summary.focused = 0;
@@ -253,7 +257,7 @@ test('keys are ignored with modifiers, repeats, typing, or no matching enabled b
 });
 
 test('m toggles the More disclosure and focuses its summary when opening', () => {
-  const details = { open: false };
+  const details = fakeDetails();
   const summary = fakeSummary('m', details);
   const doc = fakeDocument({ buttons: [summary] });
   install(doc);
@@ -270,8 +274,35 @@ test('m toggles the More disclosure and focuses its summary when opening', () =>
   assert.equal(summary.focused, 1, 'closing leaves focus where it is');
 });
 
+test('m toggles the nearest real details when its parent is not one', () => {
+  const details = fakeDetails();
+  const parent = { tagName: 'DIV' };
+  const summary = fakeSummary('m', parent, {
+    closest: (selector) => (selector === 'details' ? details : null),
+  });
+  const doc = fakeDocument({ buttons: [summary] });
+  install(doc);
+  const evt = keydown({ key: 'm' });
+  doc.listeners.keydown(evt);
+  assert.equal(evt.prevented, true);
+  assert.equal(details.open, true);
+  assert.equal(summary.focused, 1);
+});
+
+test('a summary whose parent and ancestors are not details does nothing', () => {
+  const parent = { tagName: 'DIV', open: false };
+  const summary = fakeSummary('m', parent, { closest: () => null });
+  const doc = fakeDocument({ buttons: [summary] });
+  install(doc);
+  const evt = keydown({ key: 'm' });
+  doc.listeners.keydown(evt);
+  assert.equal(evt.prevented, true);
+  assert.equal(parent.open, false);
+  assert.equal(summary.focused, 0);
+});
+
 test('a More summary inside a hidden region does nothing', () => {
-  const details = { open: false };
+  const details = fakeDetails();
   const summary = testSummaryHidden('m', details);
   const doc = fakeDocument({ buttons: [summary] });
   install(doc);
@@ -617,7 +648,7 @@ test('the Report disclosure stays shut while an answer is pending', () => {
 });
 
 test('a shortcut does nothing while an answer is pending', () => {
-  const details = { open: false };
+  const details = fakeDetails();
   const summary = fakeSummary('m', details);
   const { buttons, forms, doc } = pendingPage(2, [summary]);
   doc.listeners.submit({ ...submit(forms[0]), submitter: buttons[0] });

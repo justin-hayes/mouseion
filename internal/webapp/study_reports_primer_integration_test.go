@@ -358,3 +358,129 @@ func TestStudyPrimerReportUndoWorksImmediatelyAndKeepsACardAcrossReplacement(t *
 	assert.Contains(t, page, `id="study-primer-headword"`)
 	assert.NotContains(t, page, `id="study-reported"`)
 }
+
+// TestStudyPrimerReportWorksOnSupersededCardMaterial proves a Primer card keeps
+// the material it took across an ordinary replacement and both report kinds
+// still work on that stored material after it was superseded over Postgres:
+// Wrong word holds the word, Unsuitable context retires the sentence, and Undo
+// makes the card's material current again.
+func TestStudyPrimerReportWorksOnSupersededCardMaterial(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.seedPrimingBook(t)
+	sessionID, sessionPath, cards := s.startPrimerReportSession(t, 1)
+	card := cards[0]
+	material, err := s.store.GetStudyMaterial(s.ctx, s.owner.ID, card.MaterialID)
+	require.NoError(t, err)
+	require.NoError(t, s.store.SupersedeStudyMaterial(s.ctx, s.owner.ID, card.MaterialID))
+	replacement, created, err := s.store.ReserveStudyMaterial(s.ctx, s.owner.ID, card.StudyItem)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, s.store.RecordStudyMaterialReady(s.ctx, s.owner.ID, replacement, domain.StudyMaterialReadyContent{
+		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
+		SentenceOrdinal: material.SentenceOrdinal + 1, TokenOrdinal: material.TokenOrdinal,
+		Sentence: "Ein anderer Satz " + card.CanonicalLemma + ".", TargetWord: material.TargetWord,
+		Gloss: "the " + card.CanonicalLemma + " again", SentenceTranslation: "Another sentence.",
+	}))
+
+	wrongResponse := s.post("/study/checklist/coming-up/cards/reports", primerReportPost(sessionID, card.ID, "wrong_word", "wrong"))
+	require.Equal(t, http.StatusSeeOther, wrongResponse.Code)
+	assert.Equal(t, sessionPath, wrongResponse.Header().Get("Location"))
+	open, err := s.store.ListOpenStudyReports(s.ctx, s.owner.ID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	require.Len(t, open, 1)
+	wrong := open[0]
+	assert.Empty(t, wrong.ProgressID)
+	assert.Equal(t, card.MaterialID, wrong.MaterialID)
+	assert.Equal(t, material.Source(), wrong.Source)
+	assert.Equal(t, material.Sentence, wrong.Sentence)
+	assert.Equal(t, material.TargetWord, wrong.TargetWord)
+	assert.Equal(t, material.Gloss, wrong.Gloss)
+	assert.Equal(t, material.SentenceTranslation, wrong.SentenceTranslation)
+	dismiss := s.post("/study/reports/"+wrong.ID+"/dismiss", url.Values{"language": {"de"}})
+	require.Equal(t, http.StatusSeeOther, dismiss.Code)
+
+	unsuitableResponse := s.post("/study/checklist/coming-up/cards/reports", primerReportPost(sessionID, card.ID, "unsuitable_context", "bad sentence"))
+	require.Equal(t, http.StatusSeeOther, unsuitableResponse.Code)
+	parsed, err := url.Parse(unsuitableResponse.Header().Get("Location"))
+	require.NoError(t, err)
+	reportID := parsed.Query().Get(studyReportedParam)
+	require.NotEmpty(t, reportID)
+	openUnsuitable, err := s.store.ListOpenStudyReports(s.ctx, s.owner.ID, "de", domain.StudyReportUnsuitableContext)
+	require.NoError(t, err)
+	require.Len(t, openUnsuitable, 1)
+	assert.Equal(t, card.MaterialID, openUnsuitable[0].MaterialID)
+	assert.Equal(t, material.Source(), openUnsuitable[0].Source)
+	assert.Equal(t, material.Gloss, openUnsuitable[0].Gloss)
+	retired, err := s.store.ListRetiredStudyOccurrencesOfWord(s.ctx, s.owner.ID, card.StudyItem)
+	require.NoError(t, err)
+	assert.Equal(t, []domain.StudyOccurrenceRef{material.Source()}, retired)
+
+	undo := s.post("/study/reports/"+reportID+"/undo", url.Values{
+		"language": {"de"}, "session": {sessionID}, "card": {card.ID},
+	})
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	assert.Equal(t, sessionPath, undo.Header().Get("Location"))
+	ended, err := s.store.GetStudyReport(s.ctx, s.owner.ID, reportID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyReportEndUndone, ended.EndReason)
+	current, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	restored := false
+	for _, item := range current {
+		assert.NotEqual(t, replacement, item.ID, "the replacement is superseded again")
+		if item.ID == card.MaterialID {
+			restored = true
+		}
+	}
+	assert.True(t, restored, "Undo makes the card's stored material current again")
+}
+
+// TestStudyPrimerReportRefusesUnscopedUndoAndNext proves a Primer report (no
+// Study progress row) is undone or advanced only from its own session and card
+// over the real route: missing, unknown or wrong scope changes nothing.
+func TestStudyPrimerReportRefusesUnscopedUndoAndNext(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.seedPrimingBook(t)
+	sessionID, sessionPath, cards := s.startPrimerReportSession(t, 2)
+	response := s.post("/study/checklist/coming-up/cards/reports", primerReportPost(sessionID, cards[0].ID, "unsuitable_context", ""))
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	parsed, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	reportID := parsed.Query().Get(studyReportedParam)
+	require.NotEmpty(t, reportID)
+
+	refused := []struct {
+		name, path string
+		form       url.Values
+		location   string
+	}{
+		{"Undo without session or card", "/undo", url.Values{"language": {"de"}}, "/de/study"},
+		{"Next without session or card", "/next", url.Values{"language": {"de"}}, "/de/study"},
+		{"Undo without card", "/undo", url.Values{"language": {"de"}, "session": {sessionID}}, sessionPath},
+		{"Next without card", "/next", url.Values{"language": {"de"}, "session": {sessionID}}, sessionPath},
+		{"Undo with unknown session", "/undo", url.Values{"language": {"de"}, "session": {"missing"}, "card": {cards[0].ID}}, "/de/study"},
+		{"Next with unknown session", "/next", url.Values{"language": {"de"}, "session": {"missing"}, "card": {cards[0].ID}}, "/de/study"},
+		{"Undo with another card of the session", "/undo", url.Values{"language": {"de"}, "session": {sessionID}, "card": {cards[1].ID}}, sessionPath},
+		{"Next with another card of the session", "/next", url.Values{"language": {"de"}, "session": {sessionID}, "card": {cards[1].ID}}, sessionPath},
+	}
+	for _, tc := range refused {
+		t.Run(tc.name, func(t *testing.T) {
+			response := s.post("/study/reports/"+reportID+tc.path, tc.form)
+			require.Equal(t, http.StatusSeeOther, response.Code)
+			assert.Equal(t, tc.location, response.Header().Get("Location"))
+			still, err := s.store.GetStudyReport(s.ctx, s.owner.ID, reportID)
+			require.NoError(t, err)
+			assert.True(t, still.Open(), "the refused form ends nothing")
+		})
+	}
+	undo := s.post("/study/reports/"+reportID+"/undo", url.Values{
+		"language": {"de"}, "session": {sessionID}, "card": {cards[0].ID},
+	})
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	assert.Equal(t, sessionPath, undo.Header().Get("Location"))
+	ended, err := s.store.GetStudyReport(s.ctx, s.owner.ID, reportID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyReportEndUndone, ended.EndReason, "the correct scope undoes the report")
+}

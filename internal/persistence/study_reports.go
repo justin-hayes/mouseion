@@ -108,10 +108,12 @@ func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, re
 
 // createStudyMaterialReport records a material-only report: a Primer card's
 // report, whose word has no Study progress row. The material is locked, an
-// exact repeat returns its report, and a new report copies the ready current
-// material's occurrence, sentence, Gloss and translation. The report holds the
-// word (Wrong word) or supersedes the material (Unsuitable context) and leaves
-// any active plan entries of the word's identity out as held or reintroduced.
+// exact repeat returns its report, and a new report copies the ready word
+// material's occurrence, sentence, Gloss and translation, even when the
+// material was superseded after the card took it (ADR 0191 §6). The report
+// holds the word (Wrong word) or supersedes the material (Unsuitable context)
+// and leaves any active plan entries of the word's identity out as held or
+// reintroduced.
 //
 //nolint:gocognit // the repeat, ready-material validation and creation branches commit in one transition.
 func createStudyMaterialReport(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, note string) (domain.StudyReport, error) {
@@ -141,12 +143,12 @@ func createStudyMaterialReport(ctx context.Context, q *sqlcgen.Queries, owner st
 		return domain.StudyReport{}, err
 	}
 	if found {
-		if !studyReportMatchesMaterialCue(existing, row.ID, source) {
+		if !domain.StudyReportMatchesCue(existing, row.ID, source) {
 			return domain.StudyReport{}, domain.ErrStudyStale
 		}
 		return existing, nil
 	}
-	if row.ItemKind != domain.StudyItemWord.String() || row.State != string(domain.StudyMaterialReady) || row.Superseded || row.Refresh {
+	if row.ItemKind != domain.StudyItemWord.String() || row.State != string(domain.StudyMaterialReady) || row.Refresh {
 		return domain.StudyReport{}, domain.ErrStudyStale
 	}
 	created, err := q.CreateStudyReportFromMaterial(ctx, sqlcgen.CreateStudyReportFromMaterialParams{
@@ -178,7 +180,7 @@ func repeatedMaterialStudyReportOnConflict(ctx context.Context, q *sqlcgen.Queri
 	if err != nil {
 		return domain.StudyReport{}, err
 	}
-	if !found || !studyReportMatchesMaterialCue(repeated, materialID, source) {
+	if !found || !domain.StudyReportMatchesCue(repeated, materialID, source) {
 		return domain.StudyReport{}, domain.ErrStudyStale
 	}
 	return repeated, nil
@@ -187,14 +189,17 @@ func repeatedMaterialStudyReportOnConflict(ctx context.Context, q *sqlcgen.Queri
 // removeReportedWordFromPlanTx takes the reported word's active entries out of
 // the day's plan: a Wrong-word report holds it (§7 held), while an
 // Unsuitable-context report leaves with reason reintroduced, whether it was on
-// the introducing material or a Review context (ADR 0157 §12; a Review-context
-// report leaves the material alone and the next Mature review uses the next
-// context, but the reported day's card is not served again).
+// the introducing material or a Review context (ADR 0157 §12). A Production
+// card's Review-context report re-introduces nothing, so it removes only the
+// word's Production entries and leaves its recognition review to be served.
 func removeReportedWordFromPlanTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, record domain.StudyReportRecord) error {
 	switch record.Kind {
 	case domain.StudyReportWrongWord:
 		return removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, language, identity, domain.StudyDayPlanRemovedHeld, record.CreatedAt)
 	case domain.StudyReportUnsuitableContext:
+		if record.HasProductionCue() && record.ReviewContextID != "" {
+			return removeStudyDayPlanProductionItemsForIdentityTx(ctx, q, owner, language, identity, domain.StudyDayPlanRemovedReintroduced, record.CreatedAt)
+		}
 		return removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, language, identity, domain.StudyDayPlanRemovedReintroduced, record.CreatedAt)
 	}
 	return nil
@@ -284,7 +289,7 @@ func openProgressGoneStudyReport(ctx context.Context, q *sqlcgen.Queries, owner 
 		BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID,
 		SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
 	}
-	if !studyReportMatchesMaterialCue(existing, record.MaterialID, source) {
+	if !domain.StudyReportMatchesCue(existing, record.MaterialID, source) {
 		return domain.StudyReport{}, false, domain.ErrStudyStale
 	}
 	return existing, true, nil
@@ -404,32 +409,19 @@ func verifyRepeatedStudyReport(ctx context.Context, q *sqlcgen.Queries, owner st
 	if err != nil {
 		return err
 	}
-	if !found || existing.MaterialID != material || !studyReportMatchesCueOccurrence(existing.Source, occurrence) {
+	if !found || !domain.StudyReportMatchesCue(existing, material, occurrence) {
 		return domain.ErrStudyStale
 	}
 	return nil
 }
 
-// studyReportMatchesMaterialCue reports whether an open report repeats a
-// material-only report exactly: the same material and sentence occurrence.
-func studyReportMatchesMaterialCue(report domain.StudyReport, materialID string, source domain.StudyOccurrenceRef) bool {
-	return report.MaterialID == materialID &&
-		report.Source.BookID == source.BookID && report.Source.CorpusID == source.CorpusID &&
-		report.Source.SentenceOrdinal == source.SentenceOrdinal && report.Source.TokenOrdinal == source.TokenOrdinal
-}
-
 // studyReportCueOccurrence is the sentence occurrence a report record names:
 // its Review context's sentence, or its material's.
-func studyReportCueOccurrence(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, material string) (productionReportOccurrence, bool, error) {
+func studyReportCueOccurrence(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, material string) (domain.StudyOccurrenceRef, bool, error) {
 	if record.ReviewContextID != "" {
 		return productionReportReviewContextOccurrence(ctx, q, owner, record)
 	}
 	return productionReportMaterialOccurrence(ctx, q, owner, material)
-}
-
-func studyReportMatchesCueOccurrence(source domain.StudyOccurrenceRef, occurrence productionReportOccurrence) bool {
-	return source.BookID == occurrence.bookID && source.CorpusID == occurrence.corpusID &&
-		source.SentenceOrdinal == occurrence.sentenceOrdinal && source.TokenOrdinal == occurrence.tokenOrdinal
 }
 
 // requireActiveProductionReportPlanTx locks the report's Study day's plan and
@@ -467,40 +459,34 @@ func requireActiveProductionReportPlanTx(ctx context.Context, q *sqlcgen.Queries
 	return domain.ErrStudyStale
 }
 
-// productionReportOccurrence is the sentence occurrence a report record names.
-type productionReportOccurrence struct {
-	bookID, corpusID              string
-	sentenceOrdinal, tokenOrdinal int64
-}
-
-func productionReportReviewContextOccurrence(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord) (productionReportOccurrence, bool, error) {
+func productionReportReviewContextOccurrence(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord) (domain.StudyOccurrenceRef, bool, error) {
 	row, err := q.GetStudyReportReviewContext(ctx, sqlcgen.GetStudyReportReviewContextParams{
 		Owner: owner, Context: record.ReviewContextID, Progress: record.ProgressID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return productionReportOccurrence{}, false, nil
+		return domain.StudyOccurrenceRef{}, false, nil
 	}
 	if err != nil {
-		return productionReportOccurrence{}, false, fmt.Errorf("get study report review context: %w", err)
+		return domain.StudyOccurrenceRef{}, false, fmt.Errorf("get study report review context: %w", err)
 	}
-	return productionReportOccurrence{
-		bookID: row.BookID, corpusID: row.CorpusID, sentenceOrdinal: row.SentenceOrdinal, tokenOrdinal: row.TokenOrdinal,
+	return domain.StudyOccurrenceRef{
+		BookID: row.BookID, CorpusID: row.CorpusID, SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
 	}, true, nil
 }
 
-func productionReportMaterialOccurrence(ctx context.Context, q *sqlcgen.Queries, owner, materialID string) (productionReportOccurrence, bool, error) {
+func productionReportMaterialOccurrence(ctx context.Context, q *sqlcgen.Queries, owner, materialID string) (domain.StudyOccurrenceRef, bool, error) {
 	if !validUUID(materialID) {
-		return productionReportOccurrence{}, false, nil
+		return domain.StudyOccurrenceRef{}, false, nil
 	}
 	row, err := q.GetStudyMaterial(ctx, sqlcgen.GetStudyMaterialParams{Owner: owner, ID: materialID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return productionReportOccurrence{}, false, nil
+		return domain.StudyOccurrenceRef{}, false, nil
 	}
 	if err != nil {
-		return productionReportOccurrence{}, false, fmt.Errorf("get study material: %w", err)
+		return domain.StudyOccurrenceRef{}, false, fmt.Errorf("get study material: %w", err)
 	}
-	return productionReportOccurrence{
-		bookID: row.BookID, corpusID: row.CorpusID, sentenceOrdinal: row.SentenceOrdinal, tokenOrdinal: row.TokenOrdinal,
+	return domain.StudyOccurrenceRef{
+		BookID: row.BookID, CorpusID: row.CorpusID, SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
 	}, true, nil
 }
 

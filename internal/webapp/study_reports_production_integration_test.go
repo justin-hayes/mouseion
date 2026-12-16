@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -571,4 +572,84 @@ func TestStudyProductionReportRejectsACueWhoseContextOrStateChanged(t *testing.T
 	require.Equal(t, http.StatusSeeOther, stale.Code)
 	assert.Equal(t, "/de/study", stale.Header().Get("Location"))
 	assert.Empty(t, s.openReports(), "a stale form writes no report")
+}
+
+// TestStudyProductionReportReviewContextLeavesRecognitionReviewActive proves
+// an Unsuitable-context report of a used Review context on a Production card
+// removes only the word's Production plan entry: the recognition review entry
+// stays active and serveable, the material is unchanged and the word is not
+// re-introduced (ADR 0157 §12).
+func TestStudyProductionReportReviewContextLeavesRecognitionReviewActive(t *testing.T) {
+	t.Parallel()
+	s := newProductionReportsHarness(t)
+	word := s.seedProductionWordFor("haus", "a building", "Here stands the house in the sentence.")
+	context := s.seedUsedProductionReviewContext(word, false)
+	s.useProductionMaterialSentence(word)
+	now := s.clock.Now()
+	_, err := s.store.Pool().Exec(s.ctx,
+		`UPDATE study_progress SET due = $1, last_review = $2 WHERE owner_id = $3 AND id = $4`,
+		now.Add(-time.Hour), now.Add(-48*time.Hour), s.owner.ID, word.ID)
+	require.NoError(t, err)
+	word = s.progressByID(word.ID)
+	s.page()
+	plan := s.dayPlan("de", domain.StudyDay(now))
+	var reviewItem, productionItem domain.StudyDayPlanItem
+	for _, item := range plan.Items {
+		if item.Item.CanonicalLemma != "haus" {
+			continue
+		}
+		if item.Kind == domain.StudyDayPlanReview {
+			reviewItem = item
+		}
+		if item.Kind == domain.StudyDayPlanProductionReview || item.Kind == domain.StudyDayPlanFirstProduction {
+			productionItem = item
+		}
+	}
+	require.NotEmpty(t, reviewItem.ID, "the plan holds the recognition review entry")
+	require.NotEmpty(t, productionItem.ID, "the plan holds the Production entry")
+	productionProgress, ok := s.productionProgress(word.ID)
+	require.True(t, ok)
+
+	cue, err := s.h.signStudyProductionReportCue(s.owner.ID, studyPageView{
+		Language: "de",
+		Production: &studyProductionCardView{
+			ProgressID: word.ID, StudyReps: word.Memory.Reps, Reps: productionProgress.Memory.Reps,
+			MaterialID: word.MaterialID, ContextKind: string(domain.ReviewContextReview), ContextID: context.ID,
+			PlanID: plan.ID, PlanItemID: productionItem.ID, PlanKind: string(productionItem.Kind),
+		},
+	}, domain.StudyProductionSentence{
+		ContextKind: domain.ReviewContextReview, ReviewContextID: context.ID,
+		BookID: context.BookID, CorpusID: context.CorpusID,
+		SentenceOrdinal: context.SentenceOrdinal, TokenOrdinal: context.TokenOrdinal,
+	})
+	require.NoError(t, err)
+	form := url.Values{
+		"language": {"de"}, "source": {"production"}, "kind": {"unsuitable_context"}, "note": {""},
+		"progress": {word.ID}, "reps": {strconv.FormatInt(word.Memory.Reps, 10)},
+		"production_reps": {strconv.FormatInt(productionProgress.Memory.Reps, 10)},
+		"material":        {word.MaterialID}, "context_kind": {"review-context"}, "context_id": {context.ID},
+		"plan_kind": {string(productionItem.Kind)}, "cue_token": {cue},
+	}
+	response := s.post("/study/reports", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.True(t, strings.HasPrefix(response.Header().Get("Location"), "/de/study?reported="), response.Header().Get("Location"))
+	reports := s.unsuitableReports()
+	require.Len(t, reports, 1)
+	assert.Equal(t, context.Source(), reports[0].Source)
+	assert.Equal(t, word.MaterialID, reports[0].MaterialID)
+
+	storedPlan := s.dayPlan("de", domain.StudyDay(now))
+	for _, item := range storedPlan.Items {
+		if item.ID == productionItem.ID {
+			assert.False(t, item.Active())
+			assert.Equal(t, domain.StudyDayPlanRemovedReintroduced, item.RemovedReason)
+		}
+		if item.ID == reviewItem.ID {
+			assert.True(t, item.Active(), "the recognition review entry stays active")
+		}
+	}
+	reported := s.progressByID(word.ID)
+	assert.Equal(t, word.MaterialID, reported.MaterialID, "the material is unchanged")
+	assert.False(t, reported.Reintroducing, "a Review-context report re-introduces nothing")
+	assert.Equal(t, 1, storedPlan.Remaining(), "the active recognition review still counts in Today's plan")
 }

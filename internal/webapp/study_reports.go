@@ -212,7 +212,7 @@ func (h *Handler) recognitionReportCueMatches(ctx context.Context, store StudySt
 		if err != nil {
 			return false, err
 		}
-		return studyReportMatchesCue(report, material, source.Source()), nil
+		return domain.StudyReportMatchesCue(report, material, source.Source()), nil
 	}
 	contexts, err := store.ListStudyReviewContexts(ctx, owner, language, progressID)
 	if err != nil {
@@ -220,7 +220,7 @@ func (h *Handler) recognitionReportCueMatches(ctx context.Context, store StudySt
 	}
 	for _, reviewContext := range contexts {
 		if reviewContext.ID == contextID {
-			return studyReportMatchesCue(report, material, reviewContext.Source()), nil
+			return domain.StudyReportMatchesCue(report, material, reviewContext.Source()), nil
 		}
 	}
 	return false, nil
@@ -265,19 +265,27 @@ const (
 // reps and the material the card showed are compared by the store, under the
 // word's lock.
 func (h *Handler) studyCardState(r *http.Request, store studyProgressStore, owner, language, progressID string, now time.Time) (domain.StudyProgress, studyCardStateOf, error) {
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
+	current, err := h.loadStudyProgressByID(r, store, owner, language, progressID)
 	if err != nil {
 		return domain.StudyProgress{}, studyCardUnknown, err
 	}
-	for _, item := range progress {
-		if item.ID == progressID {
-			if domain.StudyCardAnswerable(item, now) {
-				return item, studyCardDue, nil
-			}
-			return item, studyCardNotDue, nil
-		}
+	if current == nil {
+		return domain.StudyProgress{}, studyCardUnknown, nil
 	}
-	return domain.StudyProgress{}, studyCardUnknown, nil
+	if domain.StudyCardAnswerable(*current, now) {
+		return *current, studyCardDue, nil
+	}
+	return *current, studyCardNotDue, nil
+}
+
+// loadStudyProgressByID reads the learner's Study progress in the language and
+// returns the word with the ID, or nil when it is not the learner's.
+func (h *Handler) loadStudyProgressByID(r *http.Request, store studyProgressStore, owner, language, progressID string) (*domain.StudyProgress, error) {
+	progress, err := store.ListStudyProgress(r.Context(), owner, language)
+	if err != nil {
+		return nil, err
+	}
+	return findStudyProgress(progress, progressID), nil
 }
 
 // studyReportedParam names the report whose card the Study page shows once more

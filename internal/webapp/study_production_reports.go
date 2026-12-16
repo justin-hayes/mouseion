@@ -276,7 +276,8 @@ func (h *Handler) productionReportOpenReport(ctx context.Context, store StudySto
 			if reports[i].StudyItem != current.StudyItem {
 				continue
 			}
-			return productionReportRepeatOrConflict(reports[i], req.materialID, req.cueSource)
+			report, conflict := studyReportRepeatOrConflict(reports[i], req.materialID, req.cueSource)
+			return report, conflict, nil
 		}
 		return nil, false, nil
 	}
@@ -287,14 +288,18 @@ func (h *Handler) productionReportOpenReport(ctx context.Context, store StudySto
 	if err != nil {
 		return nil, false, err
 	}
-	return productionReportRepeatOrConflict(report, req.materialID, req.cueSource)
+	repeated, conflict := studyReportRepeatOrConflict(report, req.materialID, req.cueSource)
+	return repeated, conflict, nil
 }
 
-func productionReportRepeatOrConflict(report domain.StudyReport, materialID string, cue domain.StudyOccurrenceRef) (*domain.StudyReport, bool, error) {
-	if studyReportMatchesCue(report, materialID, cue) {
-		return &report, false, nil
+// studyReportRepeatOrConflict resolves an open report a card's report would
+// repeat: an exact repeat returns that report, while another cue is a conflict
+// that changes nothing.
+func studyReportRepeatOrConflict(report domain.StudyReport, materialID string, cue domain.StudyOccurrenceRef) (*domain.StudyReport, bool) {
+	if domain.StudyReportMatchesCue(report, materialID, cue) {
+		return &report, false
 	}
-	return nil, true, nil
+	return nil, true
 }
 
 // productionReportServingState reports whether the Production card the report
@@ -355,7 +360,7 @@ func (h *Handler) productionReviewContextCueValid(ctx context.Context, store Stu
 			continue
 		}
 		return reviewContext.Used && reviewContext.Agreement == domain.LearnedMeaningAgrees &&
-			!reviewContext.Retired && sameCueOccurrence(reviewContext.Source(), req.cueSource), nil
+			!reviewContext.Retired && reviewContext.Source().SameCueOccurrence(req.cueSource), nil
 	}
 	return false, nil
 }
@@ -368,7 +373,7 @@ func (h *Handler) productionMaterialCueValid(ctx context.Context, store StudySto
 	if err != nil {
 		return false, err
 	}
-	if material.StudyItem != current.StudyItem || !sameCueOccurrence(material.Source(), req.cueSource) {
+	if material.StudyItem != current.StudyItem || !material.Source().SameCueOccurrence(req.cueSource) {
 		return false, nil
 	}
 	retired, err := store.ListRetiredStudyOccurrencesOfWord(ctx, owner, current.StudyItem)
@@ -376,21 +381,6 @@ func (h *Handler) productionMaterialCueValid(ctx context.Context, store StudySto
 		return false, err
 	}
 	return !domain.RetiredStudyOccurrence(retired, material.Source()), nil
-}
-
-// studyReportMatchesCue reports whether an open report is exactly the report a
-// Production cue would make: the same material and reported sentence.
-func studyReportMatchesCue(report domain.StudyReport, materialID string, cue domain.StudyOccurrenceRef) bool {
-	return report.MaterialID == materialID &&
-		report.Source.BookID == cue.BookID && report.Source.CorpusID == cue.CorpusID &&
-		report.Source.SentenceOrdinal == cue.SentenceOrdinal && report.Source.TokenOrdinal == cue.TokenOrdinal
-}
-
-// sameCueOccurrence reports whether two occurrences name the same sentence
-// token in the card's cue: the Book, corpus, sentence and token.
-func sameCueOccurrence(source, cue domain.StudyOccurrenceRef) bool {
-	return source.BookID == cue.BookID && source.CorpusID == cue.CorpusID &&
-		source.SentenceOrdinal == cue.SentenceOrdinal && source.TokenOrdinal == cue.TokenOrdinal
 }
 
 // productionReportPlanItemActive reports whether the named plan entry is the
