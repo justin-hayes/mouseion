@@ -1,6 +1,6 @@
 # ADR 0178: Primer words prepare the learner for upcoming reading
 
-Status: **Accepted; implemented by [#3646](https://github.com/justin-hayes/mouseion/issues/3646) and its tickets; §2–§8 amended by [ADR 0190](0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md); §3's resolved-Lookup exclusion superseded by [ADR 0194](0194-lookups-are-evidence-only.md) §3** · Date: 2026-12-09 · Author: Justin + OpenCode
+Status: **Superseded by [ADR 0196](0196-coming-up-is-retired.md); was implemented by [#3646](https://github.com/justin-hayes/mouseion/issues/3646) and its tickets; §2–§8 were amended by [ADR 0190](0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md); §3's resolved-Lookup exclusion was superseded by [ADR 0194](0194-lookups-are-evidence-only.md) §3** · Date: 2026-12-09 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Decided in a grilling session on
 pre-learning the words of the next stretch of reading. The stored shape is

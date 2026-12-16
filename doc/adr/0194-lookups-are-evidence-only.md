@@ -1,6 +1,6 @@
 # ADR 0194: Lookups are evidence only
 
-Status: **Accepted; implementation follows [#4135](https://github.com/justin-hayes/mouseion/issues/4135)** · Date: 2026-12-16 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4135](https://github.com/justin-hayes/mouseion/issues/4135); §3 and §4 superseded by [ADR 0196](0196-coming-up-is-retired.md)** · Date: 2026-12-16 · Author: Justin + OpenCode
 
 Specified in [#4135](https://github.com/justin-hayes/mouseion/issues/4135).
 Supersedes parts of [ADR 0156](0156-reading-driven-new-words.md) (§1, §4, §5
