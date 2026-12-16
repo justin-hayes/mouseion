@@ -305,8 +305,8 @@ func (s *PostgresStore) screeningLemmaOccurrences(ctx context.Context, owner, la
 // progress with the spread's due time, and an Already-known event with source
 // screening; each word turned to Not yet gets only its Not yet answer, which
 // claims nothing; each word answered Discard gets the existing identity-keyed
-// discard and no Study progress. No review-log row is written and the batch
-// ledger is untouched. A submitted word that is no longer eligible is skipped
+// discard and no Study progress. No review-log row is written. A submitted word
+// that is no longer eligible is skipped
 // and returned, and the rest of the page still confirms: a progress row
 // appearing, a Discard, a hold, a Not yet answer, a lost Read-text occurrence or
 // a fall below the floor all leave it out. A word answered both Not yet and

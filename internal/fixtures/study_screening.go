@@ -168,8 +168,8 @@ func (s *Store) screeningLemmaOccurrencesLocked(owner, language string) map[stri
 // source screening; each word turned to Not yet gets only its Not yet answer,
 // which claims nothing; each word answered Discard gets the existing
 // identity-keyed discard and no Study progress (ADR 0146, ADR 0179 §10). No
-// review-log row is written and the batch ledger is untouched. A submitted word
-// that is no longer eligible is skipped and returned, and the rest of the page
+// review-log row is written. A submitted word that is no longer eligible is
+// skipped and returned, and the rest of the page
 // still confirms. A word answered both Not yet and Discard is Discarded.
 func (s *Store) RecordStudyScreeningPage(_ context.Context, owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
 	language = canonicalization.NormalizeLanguage(language)

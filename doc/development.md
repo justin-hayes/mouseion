@@ -485,9 +485,9 @@ cannot quietly delete the last end-to-end test of a feature.
 - **Confirming a Most-common Checklist page** — confirming answers every
   still-eligible word Already known in one transaction, so each is Mature at
   once and the Book's Mature coverage rises immediately, with its first review
-  due on the next Study day; the batch ledger, the new-word allowance and
-  Today's finish line are unchanged, and a word that became ineligible after the
-  page was shown is left untouched while the rest confirms.
+  due on the next Study day; Today's daily plan membership and finish line are
+  unchanged, and a word that became ineligible after the page was shown is left
+  untouched while the rest confirms.
 - **A screened word's first review** — when it comes due, its first Study
   material is prepared from a sentence in Read text and serves the review
   without a Corrected mark; Got it keeps it Mature and Again is an ordinary

@@ -1344,9 +1344,8 @@ _Avoid_: session, queue, daily deck.
 A fixed-size group of new words that Today once offered after its reviews for
 the learner to take or decline, limited by a daily cap and the backlog brake.
 New words now join the daily plan up to **New words a day**; the batch offer,
-take, decline, summary, carry-over and ledger use are retired, and the old
-batch addresses redirect to Today recording nothing. `study_batch_ledger` is no
-longer read or written.
+take, decline, summary and carry-over are retired, and the old
+batch addresses redirect to Today recording nothing.
 _Avoid_: daily new allowance, new-card limit, quota.
 
 **New words a day**:
