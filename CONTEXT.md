@@ -149,8 +149,8 @@ _Avoid_: POS ratio, tag confidence, lemma share.
 **Study frequency floor**:
 The least External frequency evidence a word needs before Study offers it as a
 new word. A word below it is *too rare to study*, however often it occurs in the
-learner's Books or has been looked up: it is never offered as a new word, while
-a word already in study keeps its progress. Idioms have no floor, and neither
+learner's Books: it is never offered as a new word, while a word already in
+study keeps its progress. Idioms have no floor, and neither
 has a study language without External frequency evidence (ADR 0160).
 _Avoid_: rare word list, minimum frequency, cutoff.
 
@@ -1157,10 +1157,12 @@ One dictionary lookup the learner made while reading on a Device: the string
 looked up, the text selected, its surrounding context and its time. It
 resolves to an Annotation occurrence only when its linked Book is analysed and
 its context is found in one of that Book's sentences; otherwise it stays
-unresolved. It is a signal only: it never adds a word to Study and is never
-evidence a word is known, but it may order new words and help choose the
-sentence that introduces one (ADR 0156). Mouseion keeps every lookup it
-receives, so a re-lookup is a new one.
+unresolved. It is evidence only: the Book's Lookups section, the Book word
+list and the Study evidence page show it, but it never adds a word to Study,
+orders new words, decides Primer words, lifts a pre-screen, chooses a sentence
+or changes scheduling, and is never evidence a word is known
+([ADR 0194](doc/adr/0194-lookups-are-evidence-only.md)). Mouseion keeps every
+lookup it receives, so a re-lookup is a new one.
 _Avoid_: look-up word, vocabulary builder word, saved word.
 
 **Study**:
@@ -1169,9 +1171,9 @@ surface: Today's daily plan of reviews and planned new words blended together,
 with the Checklist beside Today. A Mature
 word's review rotates through Review contexts. It is one continuous stream per
 study language, drawn from the Corpus, and it is the only way the learner
-studies vocabulary. New words come from the reading tiers:
-words coming up in the Current reading, in another Started Book, or kept
-Lookups, and only then by frequency across the Books in Reading (ADR 0156).
+studies vocabulary. New words come in three reading tiers: words coming up in
+the Current reading, then in another Started Book, and only then by frequency
+across the Books in Reading (ADR 0156, ADR 0194 §2). Lookups do not order them.
 Starting, putting aside or finishing a Book never changes what the learner
 knows, but reading it reorders new words. The language's Study page, its Done
 page and the Study overview row each show one link to the Checklist while a
@@ -1418,19 +1420,18 @@ A word the learner answered **Already known** on a **Coming up Checklist page**
 but has not yet met. It claims nothing and is neither a Primer word nor on a
 Most-common Checklist page. When the learner first meets it in **Read text**, it
 enters study as Already known, and its first review confirms the claim as a
-screened word's does. If they first meet it by looking it up, the claim lapses
-and the word is introduced in the ordinary way.
+screened word's does. Looking it up does not lift the claim; only meeting it in
+Read text does (ADR 0194 §4).
 _Avoid_: known word, pending known, provisional Mature.
 
 **New-word reason**:
 Why Study offered a new word, shown on its introduction card before the answer,
 in the card's header area: "Coming up N× in *Title*" for a word upcoming in the
-Current reading or another Started Book, "You looked this up M×" for a word the
-learner keeps looking up, and "Coming up N× in *Title* · you looked this up M×"
-for one that is both. Frequency-ordered words show none, and a review never
-shows one. It is worked out from the reading evidence when the card is shown, so
-it says nothing when the word no longer qualifies, and it is stored
-nowhere (ADR 0156).
+Current reading or another Started Book. It is the only reason: Lookups give
+none, frequency-ordered words show none, and a review never shows one. It is
+worked out from the reading evidence when the card is shown, so it says nothing
+when the word no longer qualifies, and it is stored nowhere (ADR 0156,
+ADR 0194 §2).
 _Avoid_: tier (the ordering's internal place), reason line, explanation (the
 Gloss explains the word).
 
