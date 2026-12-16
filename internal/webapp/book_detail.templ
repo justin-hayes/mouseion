@@ -409,7 +409,9 @@ templ bookWordsFilterForm(view bookWordsView) {
 
 templ bookWordsRecovery(view bookWordsView) {
 	<div id="vocabulary-recovery" aria-live="polite">
-		<p>Study language: { englishLanguageName(view.Language) }.</p>
+		if view.Language != "" {
+			<p>Study language: { englishLanguageName(view.Language) }.</p>
+		}
 		{ children... }
 	</div>
 }
@@ -554,7 +556,7 @@ templ BookWordsPager(view bookWordsView) {
 			if page.Page > 1 {
 				<a class="button--outline" href={ templ.SafeURL(bookWordsPageURL(page.Page-1, view)) } hx-get={ templ.SafeURL(bookWordsPageURL(page.Page-1, view)) } hx-target="#vocabulary-browse-results" hx-select="#vocabulary-browse-results" hx-swap="outerHTML" hx-push-url="true" hx-sync="#vocabulary-workflow:replace" hx-config="timeout:9s" hx-indicator="#vocabulary-pending" hx-status:409="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false" hx-status:4xx="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false" hx-status:5xx="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false">Previous</a>
 			}
-			if page.Page*vocabularyBrowsePageSize < int(page.Total) {
+			if page.Page*domain.VocabularyBrowsePageSize < int(page.Total) {
 				<a class="button--outline" href={ templ.SafeURL(bookWordsPageURL(page.Page+1, view)) } hx-get={ templ.SafeURL(bookWordsPageURL(page.Page+1, view)) } hx-target="#vocabulary-browse-results" hx-select="#vocabulary-browse-results" hx-swap="outerHTML" hx-push-url="true" hx-sync="#vocabulary-workflow:replace" hx-config="timeout:9s" hx-indicator="#vocabulary-pending" hx-status:409="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false" hx-status:4xx="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false" hx-status:5xx="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false">Next</a>
 			}
 		</nav>

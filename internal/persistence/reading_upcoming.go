@@ -351,10 +351,8 @@ func countUpcomingRows(counts, first map[domain.StudyItem]int, language string, 
 		if !counted {
 			continue
 		}
-		if first != nil {
-			if _, seen := first[item]; !seen {
-				first[item] = tokens
-			}
+		if _, seen := first[item]; !seen {
+			first[item] = tokens
 		}
 		*pending = append(*pending, upcomingFormOccurrence{
 			item: item, surface: occurrence.Surface, morphology: occurrence.Morphology,

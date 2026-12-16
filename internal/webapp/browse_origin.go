@@ -72,11 +72,13 @@ func parseBrowseOrigin(values url.Values) browseOrigin {
 	if _, ok := bookWordStateFilterOf(origin.State); !ok {
 		return browseOrigin{}
 	}
-	upcoming, upcomingPresent := values.Get(originKeyUpcoming), values.Has(originKeyUpcoming)
-	if upcomingPresent && upcoming != "1" {
-		return browseOrigin{}
+	upcomingValues, upcomingPresent := values[originKeyUpcoming]
+	if upcomingPresent {
+		if len(upcomingValues) != 1 || upcomingValues[0] != "1" {
+			return browseOrigin{}
+		}
+		origin.Upcoming = true
 	}
-	origin.Upcoming = upcomingPresent
 	if raw := values.Get(originKeyPage); raw != "" {
 		page, err := strconv.Atoi(raw)
 		if err != nil || page < 1 {
