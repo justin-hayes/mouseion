@@ -23,6 +23,12 @@ test('the Study session serves the planned new words with keyboard shortcuts', a
   await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
   await expect(page.locator('.study-card__target')).toBeVisible();
   await expect(page.locator('.study-card__sentence')).toHaveCSS('font-family', /Literata/);
+  await expect(page.locator('#study-forecast')).toHaveText(/^About \d+ reviews? tomorrow$/);
+  await page.getByRole('button', { name: 'No new words today' }).click();
+  await expect(page.getByRole('button', { name: 'Undo No new words today' })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo No new words today' }).click();
+  await expect(page.getByRole('button', { name: 'No new words today' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
   await expectNoOverflow(page);
 
   // Before Show answer the answer side and grades are hidden.

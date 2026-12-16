@@ -1332,9 +1332,12 @@ together, and is finished once every entry still in the plan is complete,
 Production entries included. Planned new words are part of the plan and its
 finish line; their first presentation binds progress and material, Got it
 completes the entry, Again leaves it incomplete and Already known completes it
-without a grade. Today offers no Primer words; the learner checks words on the
-Checklist. Once finished, Today stays finished for the rest of the Study day,
-and the Done page shows at most one Checklist link.
+without a grade. The session header carries **No new words today** or its undo
+and tomorrow's review forecast; changing New words a day or No new words today
+re-plans only the unshown new words and re-spreads the rest of the day. Today
+offers no Primer words; the learner checks words on the Checklist. Once
+finished, Today stays finished for the rest of the Study day, and the Done page
+shows at most one Checklist link.
 _Avoid_: session, queue, daily deck.
 
 **New-word batch** (retired):
@@ -1347,14 +1350,32 @@ _Avoid_: daily new allowance, new-card limit, quota.
 
 **New words a day**:
 A per-language setting of `0`, `5`, `10`, `20` or `30` (default `10`) that
-decides how many **new-word** entries a fresh Acquiring **daily plan** takes,
+decides how many **new-word** entries an Acquiring **daily plan** takes,
 blended among its reviews in reading-driven order from ready material usable in
 Read text. It is set on Today with a plain form (`POST
-/study/new-words-per-day`) and changes only the next plan made; Maintaining and
-Paused plans hold none. While a planned new-word entry is active, its identity
-is reserved against a competing Checklist or Pre-screen entrance without
-counting as progress or a Checklist page cap.
+/study/new-words-per-day`); changing it saves the setting for future days and
+re-plans today's unshown new words at once: raising adds ready candidates,
+lowering removes unshown entries from the end with reason `setting` and
+re-spreads the rest of the session. Shown and completed entries count and stay.
+Maintaining and Paused plans hold none. While a planned new-word entry is
+active, its identity is reserved against a competing Checklist or Pre-screen
+entrance without counting as progress or a Checklist page cap.
 _Avoid_: new-word allowance, batch cap, quota.
+
+**No new words today**:
+A one-tap choice on today's **daily plan** that skips new words for the rest of
+this **Study day** without changing **New words a day**. The session header's
+plain form (`POST /study/no-new-words-today`) sets the flag and removes every
+active unshown new word with reason `setting` in the same operation; its undo
+(`POST /study/no-new-words-today/undo`) clears the flag and restores those same
+entries up to the current setting, filling from ready candidates, then
+re-spreads the remaining unshown part. Shown new words and reviews never move.
+The flag expires with the Study day, persists across Study status changes, and
+is harmless with New words a day at 0. Beside the control the session shows
+tomorrow's forecast line ("About N reviews tomorrow"): recognition reviews and
+eligible Production reviews due on the next Study day or earlier, with Paused
+languages forecasting no Production reviews.
+_Avoid_: new-word freeze, pause new words, new-word quota.
 
 **Primer word**:
 A word coming up often in the next stretch of the Current reading's Upcoming

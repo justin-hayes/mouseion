@@ -1,9 +1,15 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 )
+
+// ErrDuplicateStudyDayPlanIdentity reports two entries with the same plan
+// identity: one kind of one item may appear at most once in a plan (ADR 0193
+// §11).
+var ErrDuplicateStudyDayPlanIdentity = errors.New("study: duplicate daily plan item identity")
 
 // SpreadStudyDayPlanItems places a day's plan entries around its recognition
 // reviews and assigns their initial sparse positions (ADR 0193 §3, §4). The
@@ -71,29 +77,34 @@ func combineStudyDayPlanNonReviews(newWords, productionReviews, firstProductions
 	}
 }
 
-// RespreadStudyDayPlanItems places the plan's active unseen non-review entries
-// around its remaining recognition reviews and returns every entry in position
-// order (ADR 0193 §4, §6). Recognition reviews that are still active and unseen
-// are anchors: their order and positions stay fixed. Shown, completed and
-// removed entries are history and keep their positions too, so a re-spread
-// never reuses a history position. The active unseen non-review entries are
-// combined by round-robin across kinds in the fixed tie order new-word,
-// production-review, first-production, each kind keeping its existing order,
-// and placed by the same spread rule as SpreadStudyDayPlanItems: entry j of K
-// follows ceil((j+1)*R/(K+1)) review anchors for R anchors. Entries are placed
-// in the free integer positions of each gap; an old dense or exhausted gap
-// spills to the next feasible gap and finally appends after the last anchor,
-// never renumbering an anchor. With no review anchors the entries follow the
-// frozen entries in order. Invalid or duplicate input positions are refused.
+// indexedStudyDayPlanItem keeps an entry with its input order so moves and
+// ties stay deterministic.
+type indexedStudyDayPlanItem struct {
+	item  StudyDayPlanItem
+	index int
+}
+
+// RespreadStudyDayPlanItems spreads a plan's active unshown new-word and
+// Production entries evenly again over the rest of the session, using the same
+// spread and tie order as making a plan (ADR 0193 §4, §6, §7). Recognition
+// reviews and every shown, completed or removed entry keep their exact
+// positions and relative order; each movable kind keeps its order. Movable
+// entries are placed in the free gaps between fixed entries, evenly inside a
+// finite gap. An old dense or exhausted gap overflows into the next feasible
+// gap, and entries with no gap left are appended after the last fixed entry;
+// anchors are never renumbered. Duplicate plan identities are refused.
 //
-//nolint:funlen,gocognit // one pass validates, freezes anchors and history, and spreads the tail.
+//nolint:gocognit // one entry pass identifies fixed, movable and anchor entries, then assigns positions.
 func RespreadStudyDayPlanItems(items []StudyDayPlanItem) ([]StudyDayPlanItem, error) {
-	out := append([]StudyDayPlanItem(nil), items...)
-	if len(out) == 0 {
-		return out, nil
-	}
-	seenPositions := make(map[int64]bool, len(out))
-	for _, item := range out {
+	indexed := make([]indexedStudyDayPlanItem, len(items))
+	seen := make(map[studyDayPlanIdentityKey]bool, len(items))
+	seenPositions := make(map[int64]bool, len(items))
+	for i, item := range items {
+		key := studyDayPlanIdentityOfItem(item)
+		if seen[key] {
+			return nil, ErrDuplicateStudyDayPlanIdentity
+		}
+		seen[key] = true
 		if item.Position < 0 {
 			return nil, fmt.Errorf("respread study day plan items: negative position %d", item.Position)
 		}
@@ -101,99 +112,116 @@ func RespreadStudyDayPlanItems(items []StudyDayPlanItem) ([]StudyDayPlanItem, er
 			return nil, fmt.Errorf("respread study day plan items: duplicate position %d", item.Position)
 		}
 		seenPositions[item.Position] = true
+		indexed[i] = indexedStudyDayPlanItem{item: item, index: i}
 	}
-
-	occupied := make(map[int64]bool, len(out))
-	byKind := make([][]int, 3)
-	anchors := make([]int, 0, len(out))
-	for index, item := range out {
-		if studyDayPlanItemRespreads(item) {
-			switch item.Kind {
-			case StudyDayPlanReview:
-				occupied[item.Position] = true
-			case StudyDayPlanNewWord:
-				byKind[0] = append(byKind[0], index)
-			case StudyDayPlanProductionReview:
-				byKind[1] = append(byKind[1], index)
-			case StudyDayPlanFirstProduction:
-				byKind[2] = append(byKind[2], index)
-			default:
-				occupied[item.Position] = true
-			}
+	if len(indexed) == 0 {
+		return []StudyDayPlanItem{}, nil
+	}
+	var fixed []indexedStudyDayPlanItem
+	newWords := make([]indexedStudyDayPlanItem, 0, len(indexed))
+	productionReviews := make([]indexedStudyDayPlanItem, 0, len(indexed))
+	firstProductions := make([]indexedStudyDayPlanItem, 0, len(indexed))
+	for _, entry := range indexed {
+		if !respreadableStudyDayPlanItem(entry.item) {
+			fixed = append(fixed, entry)
 			continue
 		}
-		occupied[item.Position] = true
-		if item.Kind == StudyDayPlanReview && item.Active() && item.ShownAt.IsZero() {
-			anchors = append(anchors, index)
+		switch entry.item.Kind {
+		case StudyDayPlanReview:
+			// Reviews are fixed and never reach here.
+		case StudyDayPlanNewWord:
+			newWords = append(newWords, entry)
+		case StudyDayPlanProductionReview:
+			productionReviews = append(productionReviews, entry)
+		case StudyDayPlanFirstProduction:
+			firstProductions = append(firstProductions, entry)
 		}
 	}
-	if len(byKind[0])+len(byKind[1])+len(byKind[2]) == 0 {
-		return out, nil
+	if len(newWords)+len(productionReviews)+len(firstProductions) == 0 {
+		return sortStudyDayPlanEntries(fixed), nil
 	}
-	for _, group := range byKind {
-		sort.SliceStable(group, func(i, j int) bool {
-			if out[group[i]].Position != out[group[j]].Position {
-				return out[group[i]].Position < out[group[j]].Position
-			}
-			return group[i] < group[j]
-		})
-	}
-	combined := combineStudyDayPlanItemIndexes(byKind)
-	sort.SliceStable(anchors, func(i, j int) bool { return out[anchors[i]].Position < out[anchors[j]].Position })
+	sortIndexedByPosition(fixed)
+	sortIndexedByPosition(newWords)
+	sortIndexedByPosition(productionReviews)
+	sortIndexedByPosition(firstProductions)
+	combined := combineIndexedStudyDayPlanEntries(newWords, productionReviews, firstProductions)
 
-	if len(anchors) == 0 {
-		lower := int64(-1)
-		for position := range occupied {
-			if position > lower {
-				lower = position
+	reviewFixedIndices := make([]int, 0, len(fixed))
+	for i, entry := range fixed {
+		if entry.item.Kind == StudyDayPlanReview && entry.item.Active() && entry.item.ShownAt.IsZero() {
+			reviewFixedIndices = append(reviewFixedIndices, i)
+		}
+	}
+	desiredGaps := make([]int, len(combined))
+	if len(reviewFixedIndices) == 0 {
+		for i := range desiredGaps {
+			desiredGaps[i] = len(fixed)
+		}
+	} else {
+		R, K := len(reviewFixedIndices), len(combined)
+		for j := range combined {
+			gapReviews := ((j+1)*R + K) / (K + 1)
+			if gapReviews >= R {
+				desiredGaps[j] = len(fixed)
+			} else {
+				desiredGaps[j] = reviewFixedIndices[gapReviews]
 			}
 		}
-		assignRespreadTail(out, combined, lower, occupied)
-		return sortedStudyDayPlanItems(out), nil
 	}
-
-	R, K := len(anchors), len(combined)
-	var tail []int
-	spilled := false
-	for j := 0; j < K; {
-		gap := ((j+1)*R + K) / (K + 1)
-		start := j
-		for j < K && ((j+1)*R+K)/(K+1) == gap {
-			j++
-		}
-		entries := combined[start:j]
-		if spilled || gap >= R {
-			tail = append(tail, entries...)
-			continue
-		}
-		lo, hi := out[anchors[gap-1]].Position, out[anchors[gap]].Position
-		if hi <= lo {
-			tail = append(tail, entries...)
-			continue
-		}
-		if spill := assignRespreadGap(out, entries, lo, hi, occupied); len(spill) > 0 {
-			tail = append(tail, spill...)
-			spilled = true
-		}
+	positions := respreadAssignPositions(fixed, desiredGaps, len(combined))
+	entries := make([]indexedStudyDayPlanItem, 0, len(indexed))
+	entries = append(entries, fixed...)
+	for i, entry := range combined {
+		entry.item.Position = positions[i]
+		entries = append(entries, entry)
 	}
-	assignRespreadTail(out, tail, out[anchors[R-1]].Position, occupied)
-	return sortedStudyDayPlanItems(out), nil
+	return sortStudyDayPlanEntries(entries), nil
 }
 
-func studyDayPlanItemRespreads(item StudyDayPlanItem) bool {
-	if item.Kind == StudyDayPlanReview || !item.Active() || item.ReturnsAfter != nil {
+func respreadableStudyDayPlanItem(item StudyDayPlanItem) bool {
+	if !item.Active() || !item.ShownAt.IsZero() || item.ReturnsAfter != nil {
 		return false
 	}
-	return item.ShownAt.IsZero()
+	switch item.Kind {
+	case StudyDayPlanReview:
+		return false
+	case StudyDayPlanNewWord, StudyDayPlanProductionReview, StudyDayPlanFirstProduction:
+		return true
+	}
+	return false
 }
 
-func combineStudyDayPlanItemIndexes(byKind [][]int) []int {
-	combined := make([]int, 0, len(byKind[0])+len(byKind[1])+len(byKind[2]))
+func sortIndexedByPosition(entries []indexedStudyDayPlanItem) {
+	sort.SliceStable(entries, func(i, j int) bool {
+		if entries[i].item.Position != entries[j].item.Position {
+			return entries[i].item.Position < entries[j].item.Position
+		}
+		return entries[i].index < entries[j].index
+	})
+}
+
+func sortStudyDayPlanEntries(entries []indexedStudyDayPlanItem) []StudyDayPlanItem {
+	sort.SliceStable(entries, func(i, j int) bool {
+		if entries[i].item.Position != entries[j].item.Position {
+			return entries[i].item.Position < entries[j].item.Position
+		}
+		return entries[i].index < entries[j].index
+	})
+	out := make([]StudyDayPlanItem, len(entries))
+	for i, entry := range entries {
+		out[i] = entry.item
+	}
+	return out
+}
+
+func combineIndexedStudyDayPlanEntries(newWords, productionReviews, firstProductions []indexedStudyDayPlanItem) []indexedStudyDayPlanItem {
+	byKind := [][]indexedStudyDayPlanItem{newWords, productionReviews, firstProductions}
+	combined := make([]indexedStudyDayPlanItem, 0, len(newWords)+len(productionReviews)+len(firstProductions))
 	for index := 0; ; index++ {
 		added := false
-		for _, group := range byKind {
-			if index < len(group) {
-				combined = append(combined, group[index])
+		for _, kindItems := range byKind {
+			if index < len(kindItems) {
+				combined = append(combined, kindItems[index])
 				added = true
 			}
 		}
@@ -203,52 +231,90 @@ func combineStudyDayPlanItemIndexes(byKind [][]int) []int {
 	}
 }
 
-// assignRespreadGap places entries in the free integer positions strictly
-// between lo and hi. Entries that cannot fit before hi are returned to spill to
-// the next feasible gap.
-func assignRespreadGap(items []StudyDayPlanItem, entries []int, lo, hi int64, occupied map[int64]bool) []int {
-	var spill []int
-	span := hi - lo
-	previous := lo
-	for i, index := range entries {
-		target := lo + int64(i+1)*span/int64(len(entries)+1)
-		if target <= previous {
-			target = previous + 1
-		}
-		for target < hi && occupied[target] {
-			target++
-		}
-		if target >= hi {
-			spill = append(spill, entries[i:]...)
-			return spill
-		}
-		items[index].Position = target
-		occupied[target] = true
-		previous = target
+// respreadAssignPositions assigns each combined entry a position in its
+// desired fixed gap, overflowing an exhausted gap into the next and appending
+// beyond the last anchor.
+//
+//nolint:gocognit // gap capacity, overflow and dense fallback live in one assignment pass.
+func respreadAssignPositions(fixed []indexedStudyDayPlanItem, desiredGaps []int, count int) []int64 {
+	fixedPositions := make([]int64, len(fixed))
+	for i, entry := range fixed {
+		fixedPositions[i] = entry.item.Position
 	}
-	return spill
+	buckets := make([][]int, len(fixed)+1)
+	for i, gap := range desiredGaps {
+		if gap < 0 || gap > len(fixed) {
+			gap = len(fixed)
+		}
+		buckets[gap] = append(buckets[gap], i)
+	}
+	positions := make([]int64, count)
+	var overflow []int
+	for gap := 0; gap <= len(fixed); gap++ {
+		queue := make([]int, 0, len(overflow)+len(buckets[gap]))
+		queue = append(queue, overflow...)
+		queue = append(queue, buckets[gap]...)
+		if gap == len(fixed) {
+			var base int64
+			var start int64
+			if gap > 0 {
+				base = fixedPositions[gap-1]
+				start = 1
+			}
+			for i, entryIndex := range queue {
+				positions[entryIndex] = base + (int64(i)+start)<<32
+			}
+			overflow = nil
+			continue
+		}
+		low := int64(0)
+		if gap > 0 {
+			low = fixedPositions[gap-1] + 1
+		}
+		high := fixedPositions[gap] - 1
+		if high < low {
+			overflow = queue
+			continue
+		}
+		capacity := high - low + 1
+		place := len(queue)
+		if capacity < int64(place) {
+			place = int(capacity)
+		}
+		if place > 0 {
+			positions = distributeRespreadPositions(positions, queue[:place], low, capacity)
+		}
+		overflow = queue[place:]
+	}
+	return positions
 }
 
-// assignRespreadTail places entries after lower, using the sparse gap step and
-// avoiding occupied positions. A negative lower means no anchor or frozen
-// entry yet: the entries take the initial sparse positions.
-func assignRespreadTail(items []StudyDayPlanItem, entries []int, lower int64, occupied map[int64]bool) {
-	for i, index := range entries {
-		var position int64
-		if lower < 0 {
-			position = int64(i) << 32
-		} else {
-			position = lower + int64(i+1)<<32
-		}
-		for occupied[position] {
-			position++
-		}
-		items[index].Position = position
-		occupied[position] = true
+// distributeRespreadPositions spreads the entries evenly in [low, low+capacity-1]
+// without multiplying capacities that could overflow an int64.
+func distributeRespreadPositions(positions []int64, entries []int, low, capacity int64) []int64 {
+	parts := int64(len(entries) + 1)
+	quotient, remainder := capacity/parts, capacity%parts
+	for i, entryIndex := range entries {
+		step := int64(i + 1)
+		offset := quotient*step + (remainder*step)/parts
+		positions[entryIndex] = low + offset
 	}
+	return positions
 }
 
-func sortedStudyDayPlanItems(items []StudyDayPlanItem) []StudyDayPlanItem {
-	sort.SliceStable(items, func(i, j int) bool { return items[i].Position < items[j].Position })
-	return items
+// studyDayPlanIdentityKey is one plan entry's stored identity without its
+// language (the plan owns it).
+type studyDayPlanIdentityKey struct {
+	kind      StudyDayPlanItemKind
+	itemKind  StudyItemKind
+	lemma     string
+	upos      UPOS
+	discourse string
+}
+
+func studyDayPlanIdentityOfItem(item StudyDayPlanItem) studyDayPlanIdentityKey {
+	return studyDayPlanIdentityKey{
+		kind: item.Kind, itemKind: item.Item.ItemKind,
+		lemma: item.Item.CanonicalLemma, upos: item.Item.UPOS, discourse: item.Item.LexicalDiscriminator,
+	}
 }

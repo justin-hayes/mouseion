@@ -12,12 +12,25 @@ func PlanStudyDayNewWords(ordered []StudyCandidate, eligibleReady map[StudyItem]
 	if limit <= 0 {
 		return nil
 	}
-	items := make([]StudyDayPlanItem, 0, min(int(limit), len(ordered)))
+	identities := EligibleStudyDayNewWordCandidates(ordered, eligibleReady)
+	if len(identities) > int(limit) {
+		identities = identities[:int(limit)]
+	}
+	items := make([]StudyDayPlanItem, 0, len(identities))
+	for _, identity := range identities {
+		items = append(items, StudyDayPlanItem{Kind: StudyDayPlanNewWord, Item: identity})
+	}
+	return items
+}
+
+// EligibleStudyDayNewWordCandidates returns the distinct ready, eligible
+// candidates in reading-driven stream order (ADR 0156), without the setting's
+// limit, so a later recomputation can add the next ready candidates (ADR 0193
+// §6, §9).
+func EligibleStudyDayNewWordCandidates(ordered []StudyCandidate, eligibleReady map[StudyItem]bool) []StudyItem {
+	identities := make([]StudyItem, 0, len(ordered))
 	seen := make(map[StudyItem]bool, len(ordered))
 	for _, candidate := range ordered {
-		if len(items) == int(limit) {
-			break
-		}
 		identity := candidate.StudyItem
 		if seen[identity] {
 			continue
@@ -26,12 +39,9 @@ func PlanStudyDayNewWords(ordered []StudyCandidate, eligibleReady map[StudyItem]
 		if !eligibleReady[identity] {
 			continue
 		}
-		items = append(items, StudyDayPlanItem{
-			Kind: StudyDayPlanNewWord,
-			Item: identity,
-		})
+		identities = append(identities, identity)
 	}
-	return items
+	return identities
 }
 
 // StudyNewWordMaterialUsable reports whether a current ready Study material can

@@ -40,3 +40,28 @@ func (s *Service) TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID s
 func (s *Service) SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {
 	return s.dayPlan.SwapStaleStudyDayPlanNewWord(ctx, owner, planID, itemID, now)
 }
+
+// SetStudyNewWordsPerDay records the language's New words a day setting and
+// amends today's plan in the same operation (ADR 0193 §6, §9).
+func (s *Service) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+	language = canonicalization.NormalizeLanguage(language)
+	return s.dayPlan.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
+}
+
+// SetNoNewWordsToday sets or undoes No new words today on today's plan
+// (ADR 0193 §6, §9). It ensures today's plan exists first, then the store
+// records the flag and recomputes the plan in one transaction.
+func (s *Service) SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error {
+	language = canonicalization.NormalizeLanguage(language)
+	if _, err := s.dayPlan.EnsureStudyDayPlan(ctx, owner, language, now); err != nil {
+		return err
+	}
+	return s.dayPlan.SetNoNewWordsToday(ctx, owner, language, disabled, now)
+}
+
+// StudyReviewForecast returns tomorrow's forecast count: recognition reviews
+// and Production reviews due on the next Study day (ADR 0193 §9).
+func (s *Service) StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	return s.dayPlan.StudyReviewForecast(ctx, owner, language, now)
+}

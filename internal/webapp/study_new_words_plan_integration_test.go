@@ -145,7 +145,7 @@ func TestStudyTodayServesNewWordsInStoredBlendOrder(t *testing.T) {
 	assert.Contains(t, next, `study-card__kind--new`, "the planned new word placed next is served")
 }
 
-func TestStudyNewWordsPerDayFormPersistsAndChangesOnlyTheNextPlan(t *testing.T) {
+func TestStudyNewWordsPerDayFormPersistsAndRePlansToday(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedReadyWords(30)
@@ -170,14 +170,14 @@ func TestStudyNewWordsPerDayFormPersistsAndChangesOnlyTheNextPlan(t *testing.T) 
 	}
 	require.Equal(t, 10, countNewWords(planBefore))
 
-	// Save 20: it persists and today's plan keeps its ten cards.
+	// Save 20: it persists and raises today's plan to twenty new words.
 	response := s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"20"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "/de/study", response.Header().Get("Location"))
 	saved, err := s.store.StudyNewWordsPerDay(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyNewWordsPerDay(20), saved)
-	assert.Equal(t, 10, countNewWords(s.dayPlan("de", domain.StudyDay(now))), "today's plan keeps its cards")
+	assert.Equal(t, 20, countNewWords(s.dayPlan("de", domain.StudyDay(now))), "today's plan takes the raised setting")
 	assert.Contains(t, s.page(), `<option value="20" selected>20</option>`)
 
 	// Invalid, foreign and unsupported input is refused.

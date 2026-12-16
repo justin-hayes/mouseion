@@ -84,11 +84,30 @@ func (s *PostgresStore) planStudyDayNewWords(ctx context.Context, owner, languag
 	if limit <= 0 {
 		return nil, nil
 	}
+	candidates, err := s.readyNewWordCandidates(ctx, owner, language, progress, now)
+	if err != nil {
+		return nil, err
+	}
+	ready := make(map[domain.StudyItem]bool, len(candidates))
+	ordered := make([]domain.StudyCandidate, 0, len(candidates))
+	for _, identity := range candidates {
+		ready[identity] = true
+		ordered = append(ordered, domain.StudyCandidate{StudyItem: identity})
+	}
+	return domain.PlanStudyDayNewWords(ordered, ready, limit), nil
+}
+
+// readyNewWordCandidates returns the ready, usable new-word candidates in
+// reading-driven stream order (ADR 0156, ADR 0160), without the setting's
+// limit, for making a plan and for amending one later (ADR 0193 §3, §6, §9).
+// It is the one eligibility loader; orderedStudyNewWordCandidates reads the
+// same snapshot and carries each candidate's current material for presentation.
+func (s *PostgresStore) readyNewWordCandidates(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyItem, error) {
 	ordered, eligible, _, err := s.orderedStudyNewWordCandidates(ctx, owner, language, progress, now)
 	if err != nil {
 		return nil, err
 	}
-	return domain.PlanStudyDayNewWords(ordered, eligible, limit), nil
+	return domain.EligibleStudyDayNewWordCandidates(ordered, eligible), nil
 }
 
 // orderedStudyNewWordCandidates reads the eligible ready new-word candidates
@@ -651,10 +670,14 @@ func (s *PostgresStore) TopUpStudyDayPlanNewWords(ctx context.Context, owner, pl
 				}
 			}
 			if previous.Position != item.Position {
-				if err := q.UpdateStudyDayPlanItemPosition(ctx, sqlcgen.UpdateStudyDayPlanItemPositionParams{
-					Position: item.Position, Owner: owner, Plan: planID, Item: item.ID,
-				}); err != nil {
+				rows, err := q.UpdateStudyDayPlanItemPosition(ctx, sqlcgen.UpdateStudyDayPlanItemPositionParams{
+					Position: item.Position, Owner: owner, Plan: planID, ID: item.ID,
+				})
+				if err != nil {
 					return fmt.Errorf("move study day plan item: %w", err)
+				}
+				if rows != 1 {
+					return fmt.Errorf("move study day plan item: entry %s is not movable", item.ID)
 				}
 			}
 		}

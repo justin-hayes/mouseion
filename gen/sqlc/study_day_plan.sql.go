@@ -751,6 +751,24 @@ func (q *Queries) RestoreStudyDayPlanItemsForIdentity(ctx context.Context, arg R
 	return result.RowsAffected(), nil
 }
 
+const setStudyDayPlanNoNewWordsToday = `-- name: SetStudyDayPlanNoNewWordsToday :exec
+UPDATE study_day_plan
+   SET no_new_words_today = $1::boolean
+ WHERE owner_id = $2 AND id = $3::uuid
+`
+
+type SetStudyDayPlanNoNewWordsTodayParams struct {
+	NoNewWordsToday bool
+	Owner           string
+	ID              string
+}
+
+// Records the learner's No new words today choice on the plan for a Study day.
+func (q *Queries) SetStudyDayPlanNoNewWordsToday(ctx context.Context, arg SetStudyDayPlanNoNewWordsTodayParams) error {
+	_, err := q.db.Exec(ctx, setStudyDayPlanNoNewWordsToday, arg.NoNewWordsToday, arg.Owner, arg.ID)
+	return err
+}
+
 const showStudyDayPlanItem = `-- name: ShowStudyDayPlanItem :exec
 UPDATE study_day_plan_item
    SET shown_at = COALESCE(shown_at, $1::timestamptz)
@@ -845,27 +863,32 @@ func (q *Queries) SwapStudyDayPlanNewWordItem(ctx context.Context, arg SwapStudy
 	return result.RowsAffected(), nil
 }
 
-const updateStudyDayPlanItemPosition = `-- name: UpdateStudyDayPlanItemPosition :exec
+const updateStudyDayPlanItemPosition = `-- name: UpdateStudyDayPlanItemPosition :execrows
 UPDATE study_day_plan_item
    SET position = $1::bigint
  WHERE owner_id = $2 AND plan_id = $3::uuid AND id = $4::uuid
+   AND kind <> 'review' AND shown_at IS NULL AND completed_at IS NULL AND removed_at IS NULL
 `
 
 type UpdateStudyDayPlanItemPositionParams struct {
 	Position int64
 	Owner    string
 	Plan     string
-	Item     string
+	ID       string
 }
 
-// Moves an entry within its plan, used by a re-spread that keeps anchors and
-// history positions fixed (ADR 0193 §4, §6).
-func (q *Queries) UpdateStudyDayPlanItemPosition(ctx context.Context, arg UpdateStudyDayPlanItemPositionParams) error {
-	_, err := q.db.Exec(ctx, updateStudyDayPlanItemPosition,
+// Moves one active unshown non-review plan entry when the rest of the session
+// is re-spread; reviews, shown entries, completed entries and tombstones are
+// never renumbered.
+func (q *Queries) UpdateStudyDayPlanItemPosition(ctx context.Context, arg UpdateStudyDayPlanItemPositionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateStudyDayPlanItemPosition,
 		arg.Position,
 		arg.Owner,
 		arg.Plan,
-		arg.Item,
+		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

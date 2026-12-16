@@ -79,17 +79,31 @@ func (s *Store) planNewWords(_ context.Context, owner, language string, progress
 	defer s.mu.Unlock()
 	language = canonicalization.NormalizeLanguage(language)
 	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
-	limit := domain.DefaultStudyNewWordsPerDay
-	if values := s.studyNewWordsPerDay[owner]; values != nil {
-		if value, ok := values[language]; ok {
-			limit = value
-		}
-	}
+	limit := defaultStudyNewWordsPerDayFor(s, owner, language)
 	if status != domain.StudyStatusAcquiring || limit <= 0 {
 		return nil, nil
 	}
 	ordered, eligible := s.orderedNewWordCandidatesLocked(owner, language, progress, now)
 	return domain.PlanStudyDayNewWords(ordered, eligible, limit), nil
+}
+
+func defaultStudyNewWordsPerDayFor(s *Store, owner, language string) domain.StudyNewWordsPerDay {
+	if values := s.studyNewWordsPerDay[owner]; values != nil {
+		if value, ok := values[language]; ok {
+			return value
+		}
+	}
+	return domain.DefaultStudyNewWordsPerDay
+}
+
+// readyNewWordCandidatesWithProgress is the fixture store's ready, usable
+// new-word candidates in stream order, without the setting's limit. The
+// caller supplies the progress snapshot.
+func (s *Store) readyNewWordCandidatesWithProgress(_ context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyItem, error) {
+	s.mu.Lock()
+	ordered, eligible := s.orderedNewWordCandidatesLocked(owner, language, progress, now)
+	s.mu.Unlock()
+	return domain.EligibleStudyDayNewWordCandidates(ordered, eligible), nil
 }
 
 // orderedNewWordCandidatesLocked reads the fixture's eligible ready new-word

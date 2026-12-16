@@ -196,7 +196,7 @@ type StudyReportEvidenceStore interface {
 // prepared ahead. It only enqueues durable work: a page request never calls a
 // provider (ADR 0134 §8).
 //
-//nolint:interfacebloat // the Study service seam names every operation Study handlers reach.
+//nolint:interfacebloat // the one Study service seam pages call for preparation, planning and forecast.
 type Study interface {
 	EnqueueStudyPreparation(ctx context.Context, owner, language string) error
 	// EnqueuePrimerPreparation asks for Study material for every unready
@@ -220,6 +220,15 @@ type Study interface {
 	// card, binding its progress and material and marking it shown (ADR 0193
 	// §4, §5).
 	PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
+	// SetStudyNewWordsPerDay records the New words a day setting and amends
+	// today's plan in the same operation (ADR 0193 §6, §9).
+	SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
+	// SetNoNewWordsToday sets or undoes No new words today on today's plan
+	// (ADR 0193 §6, §9).
+	SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error
+	// StudyReviewForecast returns tomorrow's forecast count: recognition and
+	// Production reviews due on the next Study day (ADR 0193 §9).
+	StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error)
 	// IdiomCandidates are the language's Idioms in the stream, with their
 	// Corpus candidate counts; none while the language's idiom switch is off.
 	IdiomsActive(language string) bool

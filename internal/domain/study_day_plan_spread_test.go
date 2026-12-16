@@ -116,14 +116,15 @@ func TestRespreadStudyDayPlanItemsFreezesAnchorsAndPlacesTheUnseenTail(t *testin
 	items, err := RespreadStudyDayPlanItems([]StudyDayPlanItem{review2, second, removed, shown, first, review1})
 	require.NoError(t, err)
 	lemmas, positions := spreadOrderAndPositions(items)
-	assert.Equal(t, []string{"r1", "n1", "gone", "shown", "r2", "n2"}, lemmas,
+	assert.Equal(t, []string{"r1", "gone", "shown", "n1", "r2", "n2"}, lemmas,
 		"anchors and frozen entries keep their places; unseen entries are spread among the reviews and a tail is appended")
 	assert.Equal(t, int64(0), positions[0])
-	assert.Equal(t, removed.Position, positions[2])
-	assert.Equal(t, shown.Position, positions[3])
+	assert.Equal(t, removed.Position, positions[1])
+	assert.Equal(t, shown.Position, positions[2])
 	assert.Equal(t, int64(4)<<32, positions[4])
-	assert.Positive(t, positions[1])
-	assert.Less(t, positions[1], shown.Position)
+	assert.Positive(t, positions[3])
+	assert.Greater(t, positions[3], shown.Position)
+	assert.Less(t, positions[3], int64(4)<<32)
 	assert.Greater(t, positions[5], int64(4)<<32, "an entry after the last anchor is appended beyond it")
 	assert.NotEqual(t, removed.Position, positions[5], "an occupied history position is never reused")
 }
