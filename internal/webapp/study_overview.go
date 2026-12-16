@@ -67,7 +67,7 @@ type studyOverviewRow struct {
 // entries, in the automatic order, languages Study does not serve last. It
 // makes missing plans and is otherwise a pure read: it prepares nothing,
 // reconciles nothing, records no batch offer and leaves the Last study
-// language alone (ADR 0131, ADR 0193 §2, ADR 0194 §4-§5).
+// language alone (ADR 0131, ADR 0193 §2, ADR 0195 §4-§5).
 func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	shell := shellViewFromContext(r.Context())
@@ -116,7 +116,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 }
 
 // studyCompletionActivity is the activity whose completion the overview
-// names. Only these activities carry a completion message (ADR 0194 §1).
+// names. Only these activities carry a completion message (ADR 0195 §1).
 type studyCompletionActivity string
 
 const (
@@ -127,7 +127,7 @@ const (
 
 // studyCompletionURL builds the Study overview address for an activity's
 // completion message. The overview resolves the language against its own
-// served rows and never reflects this query's text (ADR 0194 §1).
+// served rows and never reflects this query's text (ADR 0195 §1).
 func studyCompletionURL(activity studyCompletionActivity, language string) string {
 	query := url.Values{}
 	query.Set("finished", string(activity))

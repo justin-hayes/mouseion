@@ -468,7 +468,7 @@ type ListStudyLanguageLastStudiedRow struct {
 }
 
 // The latest recognition or Production review in each study language, in one
-// read across languages (ADR 0194 §4). Both logs count; a language with no
+// read across languages (ADR 0195 §4). Both logs count; a language with no
 // review is absent.
 func (q *Queries) ListStudyLanguageLastStudied(ctx context.Context, owner string) ([]ListStudyLanguageLastStudiedRow, error) {
 	rows, err := q.db.Query(ctx, listStudyLanguageLastStudied, owner)

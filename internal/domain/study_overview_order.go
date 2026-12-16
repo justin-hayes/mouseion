@@ -8,7 +8,7 @@ import (
 )
 
 // StudyOverviewLanguage is one listed study language as the Study overview's
-// automatic order sees it (ADR 0194 §4).
+// automatic order sees it (ADR 0195 §4).
 type StudyOverviewLanguage struct {
 	Language string
 	// Name is what ties and unserved languages are ordered by.
@@ -48,7 +48,7 @@ func (l StudyOverviewLanguage) Group() StudyOverviewGroup {
 }
 
 // OrderStudyOverview is the order the Study overview lists languages in
-// (ADR 0194 §4): served languages that are not Paused with cards left today
+// (ADR 0195 §4): served languages that are not Paused with cards left today
 // first, then the rest of those languages without; within each, the most
 // recently studied first, then by name; then the Paused group, ordered the same
 // way (cards left, then recent, then name); then languages Study does not

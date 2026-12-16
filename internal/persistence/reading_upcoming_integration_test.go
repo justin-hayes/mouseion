@@ -223,9 +223,6 @@ func requirePlacementsMatch(t *testing.T, ctx context.Context, store *PostgresSt
 	for item := range signals.UpcomingCurrent {
 		items[item] = true
 	}
-	for item := range signals.LookupCounts {
-		items[item] = true
-	}
 	for item := range signals.UpcomingForms {
 		items[item] = true
 	}
@@ -785,15 +782,15 @@ func TestStudyReadingSignalsGroupsEveryOtherStartedBooksUpcomingText(t *testing.
 	// the tier Book's read part.
 	tierBook, err := store.StudyTierBook(ctx, owner.ID, otherOne.word("beta"))
 	require.NoError(t, err)
-	assert.Equal(t, otherOne.book.ID, tierBook, "the Book with the largest count names tier 3")
+	assert.Equal(t, otherOne.book.ID, tierBook, "the Book with the largest count names tier 2")
 	noTierBook, err := store.StudyTierBook(ctx, owner.ID, otherOne.word("gamma"))
 	require.NoError(t, err)
 	assert.Empty(t, noTierBook, "a word with no reading tier has no tier Book")
 }
 
 // The Current reading is one across every study language (ADR 0155) but orders
-// only in its own (spec #3261): while it is in Italian, German has no tier 1 or
-// 2, and a German Started Book's upcoming text still places its words in tier 3.
+// only in its own (spec #3261): while it is in Italian, German has no tier 1,
+// and a German Started Book's upcoming text still places its words in tier 2.
 func TestStudyReadingSignalsLeaveACurrentReadingInAnotherLanguageOut(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -813,11 +810,11 @@ func TestStudyReadingSignalsLeaveACurrentReadingInAnotherLanguageOut(t *testing.
 	require.NoError(t, err)
 	requirePlacementsMatch(t, ctx, store, owner.ID, signals)
 
-	t.Run("German has no Current reading, so no tier 1 or 2", func(t *testing.T) {
+	t.Run("German has no Current reading, so no tier 1", func(t *testing.T) {
 		require.Empty(t, signals.CurrentBookID)
 		require.Empty(t, signals.UpcomingCurrent)
 	})
-	t.Run("the German Started Book's upcoming text places its words in tier 3", func(t *testing.T) {
+	t.Run("the German Started Book's upcoming text places its words in tier 2", func(t *testing.T) {
 		require.Len(t, signals.UpcomingOther, 1)
 		require.Equal(t, started.book.ID, signals.UpcomingOther[0].BookID)
 		require.Equal(t, 2, signals.UpcomingOther[0].Counts[started.word("zukunft")])
@@ -826,9 +823,6 @@ func TestStudyReadingSignalsLeaveACurrentReadingInAnotherLanguageOut(t *testing.
 	})
 }
 
-// A word coming up once in the Current reading and looked up once is tier 1
-// (ADR 0156), and the one-word placement an introduction card reads agrees
-// with the language-wide signals.
 // A failed page read fails the word's placement rather than reporting a count.
 func TestStudyPlacementFailsWhenTheUpcomingPageCannotBeRead(t *testing.T) {
 	t.Parallel()
@@ -847,21 +841,29 @@ func TestStudyPlacementFailsWhenTheUpcomingPageCannotBeRead(t *testing.T) {
 	require.Error(t, err, "a canceled read fails the word's upcoming count")
 }
 
-func TestStudyPlacementOfAnUpcomingWordLookedUpIsTierOne(t *testing.T) {
+// A word coming up at least UpcomingMinCount times in the Current reading is
+// tier 1, and the Current reading names it; a resolved Lookup no longer pulls a
+// word forward (ADR 0194 §2). The one-word placement an introduction card
+// reads agrees with the language-wide signals.
+func TestStudyPlacementOfAnUpcomingWordIsTierOneAndLookupsDoNotPlaceAWord(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "upcoming-looked-up")
 	require.NoError(t, err)
 	current := newUpcomingBook(t, ctx, store, owner.ID, "current", "reading",
-		[]domain.ExtractedUnit{concordanceUnit(0, "current", "affe", 0, 4)},
-		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:current", 0, 0, "affe", noun("affe", 0, 4))})
+		[]domain.ExtractedUnit{concordanceUnit(0, "current", "affe affe hund", 0, 14)},
+		[]concordanceSentence{upcomingSentence("epub-unit-v1:0:current", 0, 0, "affe affe hund",
+			noun("affe", 0, 4), noun("affe", 5, 9), noun("hund", 10, 14))})
 	current.visit(time.Now().UTC().Add(-15*time.Minute), 600)
-	library := seedStudiedLookupBook(t, ctx, store, owner.ID, "Library", "library", "upcominglookeduplibrary", "affe")
+	library := seedStudiedLookupBook(t, ctx, store, owner.ID, "Library", "library", "upcominglookeduplibrary", "affe", "hund")
 	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "upcoming-looked-up-palma", "keyhash")
 	require.NoError(t, err)
-	recordLookups(t, ctx, store, owner.ID, device.ID, "upcominglookeduplibrary", domain.Lookup{Word: "affe", LookedUpAt: time.Now().UTC().Add(-time.Hour)})
+	recordLookups(t, ctx, store, owner.ID, device.ID, "upcominglookeduplibrary",
+		domain.Lookup{Word: "affe", LookedUpAt: time.Now().UTC().Add(-time.Hour)},
+		domain.Lookup{Word: "hund", LookedUpAt: time.Now().UTC().Add(-time.Hour)})
 	resolveLookup(t, ctx, store, owner.ID, "upcominglookeduplibrary", "affe", library)
+	resolveLookup(t, ctx, store, owner.ID, "upcominglookeduplibrary", "hund", library)
 
 	signals, err := store.StudyReadingSignals(ctx, owner.ID, "de")
 	require.NoError(t, err)
@@ -869,11 +871,18 @@ func TestStudyPlacementOfAnUpcomingWordLookedUpIsTierOne(t *testing.T) {
 
 	placement, err := store.StudyPlacement(ctx, owner.ID, current.word("affe"))
 	require.NoError(t, err)
-	require.Equal(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingLookedUp, UpcomingCount: 1, LookupCount: 1, BookID: current.book.ID}, placement)
+	require.Equal(t, domain.StudyPlacement{Tier: domain.StudyTierUpcomingCurrent, UpcomingCount: 2, BookID: current.book.ID}, placement)
 
 	tierBook, err := store.StudyTierBook(ctx, owner.ID, current.word("affe"))
 	require.NoError(t, err)
 	assert.Equal(t, current.book.ID, tierBook, "tier 1 names the Current reading")
+	lookedUpOnce, err := store.StudyPlacement(ctx, owner.ID, current.word("hund"))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyPlacement{Tier: domain.StudyTierFrequency}, lookedUpOnce,
+		"a word looked up once and coming up once stays in frequency order")
+	noTierBook, err := store.StudyTierBook(ctx, owner.ID, current.word("hund"))
+	require.NoError(t, err)
+	assert.Empty(t, noTierBook, "a frequency-tier word has no tier Book")
 	idiomTierBook, err := store.StudyTierBook(ctx, owner.ID, domain.IdiomItem("de", "ins gras beissen"))
 	require.NoError(t, err)
 	assert.Empty(t, idiomTierBook, "an Idiom has no tier Book (ADR 0156)")

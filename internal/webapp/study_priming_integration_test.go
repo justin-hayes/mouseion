@@ -218,7 +218,7 @@ SELECT outcome, span, offered_at = answered_at
 // TestStudyChecklistComingUpSessionEndsOnOverview holds the end of a real
 // Coming-up session: once no unchecked, ready or waiting card remains, opening
 // the session returns to the Study overview with its completion message
-// instead of rendering a Session done page (ADR 0194 §1).
+// instead of rendering a Session done page (ADR 0195 §1).
 func TestStudyChecklistComingUpSessionEndsOnOverview(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
@@ -250,6 +250,35 @@ func TestStudyChecklistComingUpSessionEndsOnOverview(t *testing.T) {
 		assert.Contains(t, overview, `id="study-completion-notice"`)
 		assert.Contains(t, overview, "German: checklist complete.")
 	}
+}
+
+// TestStudyChecklistComingUpOffersAWordLookedUpButNeverMetAndLeavesOutAMetWord
+// holds ADR 0194 §3: a word coming up often that the learner looked up but
+// never met is offered as a Primer word, while a word met while reading stays
+// out of Primer in any Book of the language.
+func TestStudyChecklistComingUpOffersAWordLookedUpButNeverMetAndLeavesOutAMetWord(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	book := s.seedUnreadyPrimingBook(t, "priming",
+		testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 2},
+		testutil.CorpusWord{Lemma: "stern", UPOS: "NOUN", Occurrences: 2})
+	// The learner has met "stern" while reading it in another Book.
+	s.seedBook("already-read", testutil.CorpusWord{Lemma: "stern", UPOS: "NOUN", Occurrences: 1})
+	s.prepare("de")
+	// "baum" is coming up often and was looked up once, but never met.
+	s.seedWordLookups(t, book, "baum", 1)
+
+	sessionID := s.startComingUpChecklistSession(t, "6000")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 1, "only the looked-up but never-met word is offered")
+	assert.Equal(t, domain.WordItem("de", "baum", "NOUN", ""), cards[0].StudyItem)
+
+	page := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	checklist := page.Body.String()
+	assert.Contains(t, checklist, ">Baum<")
+	assert.NotContains(t, checklist, ">Stern<", "a word met while reading stays out of Primer")
 }
 
 // TestStudyChecklistComingUpSessionHoldsUnreadyWordsAndServesThemAsPrepared
@@ -842,11 +871,10 @@ func TestStudyChecklistComingUpConfirmLeavesStaleWordsUntouched(t *testing.T) {
 	assert.Equal(t, "/study?finished=checklist&language=de", next.Header().Get("Location"))
 }
 
-// TestStudyChecklistComingUpPreScreenLapsesOnLookup holds #4084 Seam 1: when a
-// Pre-screened word is first met through a resolved Lookup rather than Read
-// text, the pre-screen lapses and the word is introduced normally as a new
-// word, not as an Already-known claim (ADR 0190 §5, ADR 0191 §4).
-func TestStudyChecklistComingUpPreScreenLapsesOnLookup(t *testing.T) {
+// TestStudyChecklistComingUpPreScreenSurvivesLookup holds ADR 0194 §4: a
+// Pre-screened word stays Pre-screened after a resolved Lookup, is not offered
+// as a new word, and enters study as Already known once met in Read text.
+func TestStudyChecklistComingUpPreScreenSurvivesLookup(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
 	book := s.seedPrimingBook(t)
@@ -867,48 +895,46 @@ func TestStudyChecklistComingUpPreScreenLapsesOnLookup(t *testing.T) {
 	}
 	assert.Empty(t, s.progress(), "the pre-screen claims no Study progress")
 
-	// The learner's first meeting with the word is a Lookup, not Read text.
+	// The learner's first meeting with the word is a Lookup, not Read text, so
+	// the pre-screen survives and the word is still never met in Read text.
 	s.seedWordLookups(t, book, first.CanonicalLemma, 1)
-	// Make the Book's text readable so Study can prepare the ordinary new word
-	// from it; the resolved Lookup still keeps the pre-screen from entering.
-	s.readWholeBook(t, book)
-	s.page()
-	s.prepare("de")
-
 	preScreened, err := s.store.ListStudyPreScreenedWords(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	var lapsed *domain.StudyPreScreenedWord
-	for i := range preScreened {
-		if preScreened[i].StudyItem == first.StudyItem {
-			lapsed = &preScreened[i]
-		}
-	}
-	require.NotNil(t, lapsed)
-	assert.True(t, lapsed.HasResolvedLookup, "the resolved Lookup is read")
-	assert.False(t, domain.StudyPreScreenedEnters(*lapsed), "a looked-up word does not enter as Pre-screened")
-	for _, word := range s.progress() {
-		assert.False(t, word.Screened, "the lapsed pre-screen is not an Already-known claim")
-		assert.False(t, domain.IsStudyMature(word), "the lapsed pre-screen enters no Mature claim")
-	}
+	require.Len(t, preScreened, 1)
+	assert.Equal(t, first.StudyItem, preScreened[0].StudyItem)
+	assert.Empty(t, preScreened[0].Occurrences, "a Lookup does not meet the word in Read text")
+	assert.False(t, domain.StudyPreScreenedEnters(preScreened[0]),
+		"a looked-up word stays Pre-screened until met in Read text")
 
-	// The word is an ordinary new word and is introduced with its Gloss.
-	s.clearTodayPlan()
+	// Once the Book's Read text is readable, the Pre-screened word is still not
+	// offered as a new word: today's plan leaves it out even though its
+	// material is usable, and the planning job enters it as Already known.
+	s.readWholeBook(t, book)
+	assert.Empty(t, s.progress(), "meeting the word in Read text enters nothing until planning")
 	s.page()
-	s.take()
-	var introduced *domain.StudyProgress
-	for _, word := range s.progress() {
-		if word.StudyItem == first.StudyItem {
-			word := word
-			introduced = &word
+	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	for _, item := range plan.Items {
+		if item.Kind == domain.StudyDayPlanNewWord {
+			assert.NotEqual(t, first.StudyItem, item.Item, "a Pre-screened word is never a new word")
 		}
 	}
-	require.NotNil(t, introduced, "the word is introduced normally after its pre-screen lapses")
-	assert.False(t, introduced.Screened, "an ordinary introduction is not an Already-known claim")
-	assert.False(t, domain.IsStudyMature(*introduced), "a normal introduction is not Mature")
-	assert.Equal(t, "the "+first.CanonicalLemma+" (gloss)", introduced.LearnedMeaning)
+	s.prepare("de")
+	progress := s.progress()
+	var entered *domain.StudyProgress
+	for i := range progress {
+		if progress[i].StudyItem == first.StudyItem {
+			entered = &progress[i]
+		}
+	}
+	require.NotNil(t, entered, "the Pre-screened word enters study once met in Read text")
+	assert.True(t, entered.Screened, "the entered claim is an Already-known claim")
+	assert.True(t, domain.IsStudyMature(*entered), "the entered claim is Mature")
+	assert.Equal(t, first.CanonicalLemma, entered.LearnedMeaning)
 	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	assert.Empty(t, events, "the lapsed claim writes no Already-known event")
+	require.Len(t, events, 1)
+	assert.Equal(t, first.StudyItem, events[0].StudyItem)
+	assert.Equal(t, domain.StudyAlreadyKnownPriming, events[0].Source)
 }
 
 // TestStudyChecklistComingUpServesReadyCardWithNoSpanSignals holds ADR 0191 §6:

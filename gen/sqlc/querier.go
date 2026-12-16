@@ -1344,7 +1344,7 @@ type Querier interface {
 	// words. The sentence's unit and source locate it for the speaker-label rule.
 	ListStudyIdiomSentences(ctx context.Context, arg ListStudyIdiomSentencesParams) ([]ListStudyIdiomSentencesRow, error)
 	// The latest recognition or Production review in each study language, in one
-	// read across languages (ADR 0194 §4). Both logs count; a language with no
+	// read across languages (ADR 0195 §4). Both logs count; a language with no
 	// review is absent.
 	ListStudyLanguageLastStudied(ctx context.Context, owner string) ([]ListStudyLanguageLastStudiedRow, error)
 	// Study status per study language (ADR 0145, spec #2958).

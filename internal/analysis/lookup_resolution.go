@@ -69,8 +69,9 @@ type lookupResolutionStore interface {
 }
 
 func (w *LookupResolutionWorker) Work(ctx context.Context, job *river.Job[LookupResolutionArgs]) error {
-	// The plan is inserted after the resolutions, in the same transaction, so it
-	// never misses the Lookups it must count (spec #3261).
+	// The plan is inserted after the resolutions, in the same transaction
+	// (ADR 0156 §6, unchanged by ADR 0194 §6); it no longer depends on Lookups
+	// (ADR 0194 §1).
 	enqueue := func(ctx context.Context, tx pgx.Tx, owner, language string) error {
 		return study.EnqueueCoalescedPlanningTx(ctx, w.Store, tx, owner, language, w.clock)
 	}

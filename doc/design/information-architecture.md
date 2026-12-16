@@ -151,7 +151,7 @@ separate analysis result page.
 ### Study
 
 The **Study overview** (`/study`) lists each study language as a card in its
-automatic order (ADR 0194 §4): each served card shows the language, its status
+automatic order (ADR 0195 §4): each served card shows the language, its status
 label only when not Acquiring, today's cards left or Done from its daily plan,
 **Continue** to its Today, **Details** to its Study details page, and the
 Checklist link while the language offers a source. A Paused language sits in

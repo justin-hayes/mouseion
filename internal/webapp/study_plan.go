@@ -64,7 +64,7 @@ type plannedNewWordsRead func(ctx context.Context, owner, language string, now t
 // plannedNewWordsReadOnly reads the active new-word identities from the
 // language's existing plan for today, without making a missing plan. The Study
 // details page reads Checklist figures with it so opening it prepares nothing
-// (ADR 0194 §2).
+// (ADR 0195 §2).
 func (h *Handler) plannedNewWordsReadOnly(ctx context.Context, owner, language string, now time.Time) (map[domain.StudyItem]bool, error) {
 	store := h.services.Store.Study
 	if store == nil {
@@ -94,7 +94,7 @@ func reservedPlannedNewWord(reserved map[domain.StudyItem]bool, language string,
 // entries of today's plan, read from the same grouped count Today shows. The
 // order then puts served languages that are not Paused with cards left first,
 // the rest without next, the Paused group after them, and unserved languages
-// last, each by most recent review and then name (ADR 0194 §4). A failed due
+// last, each by most recent review and then name (ADR 0195 §4). A failed due
 // count leaves every language without cards left in the ordering, and a failed
 // last-studied read leaves every time zero: the overview degrades to recent and
 // name order rather than failing or misordering.

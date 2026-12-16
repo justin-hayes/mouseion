@@ -1,4 +1,4 @@
--- Study priority is retired (ADR 0194 §5; ticket #4121): nothing reads or
+-- Study priority is retired (ADR 0195 §5; ticket #4121): nothing reads or
 -- writes its column, so the nullable study_language_setting.priority_position
 -- column and its check constraint are dropped with no archive and nothing
 -- replaces them. Study status, New words a day and every other Study table are

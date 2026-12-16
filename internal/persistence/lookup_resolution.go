@@ -34,9 +34,9 @@ func (s *PostgresStore) ResolveBookLookups(ctx context.Context, owner, bookID st
 
 // ResolveBookLookupsWithPlanning is ResolveBookLookups and, in the same
 // transaction after the resolutions are stored, queues Study planning for the
-// Book's language when enqueue is not nil. The plan is therefore always inserted
-// after the Lookups it must count, and a crash cannot leave the resolutions
-// stored with no plan.
+// Book's language when enqueue is not nil (ADR 0156 §6); the plan no longer
+// depends on Lookups (ADR 0194 §1). A crash cannot leave the resolutions stored
+// with no plan.
 func ResolveBookLookupsWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)

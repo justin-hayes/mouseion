@@ -239,7 +239,7 @@ type studyPageView struct {
 	// FinishedReceiptOnly is true when a finished Today is shown only for an
 	// Undo receipt—a discard or Production-choice Undo, or the No new words
 	// today Undo the setting just reached—so the ordinary page links on to
-	// the overview with today's completion message (ADR 0194 §1).
+	// the overview with today's completion message (ADR 0195 §1).
 	FinishedReceiptOnly bool
 	// Reintroducing is how many due reviews wait for new Study material after a
 	// correction; Withdrawn names the words a correction left with no valid
@@ -382,15 +382,11 @@ type studyCardView struct {
 }
 
 // studyCardReason is why Study offered a card before the answer: a new word is
-// coming up repeatedly in a Book's upcoming text, was looked up repeatedly in
-// the language, or both in the Current reading.
+// coming up repeatedly in a Book's upcoming text.
 type studyCardReason struct {
-	// Count is the upcoming count that placed the word in tier 1, tier 2 or
-	// tier 3; LookupCount is the resolved Lookup count that placed it in tier 1
-	// or tier 4. At least one is set, and a tier-1 reason sets both.
-	Count       int
-	LookupCount int
-	BookTitle   string
+	// Count is the upcoming count that placed the word in tier 1 or tier 2.
+	Count     int
+	BookTitle string
 	// Language is the Book's language, for pronunciation of the title.
 	Language string
 }
@@ -422,7 +418,7 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 // actionable to show before the overview redirect: a card or offer, a
 // validated receipt for a just-reported card, a discard or Production-choice
 // Undo, a card waiting for its first material or re-introduction, or the No
-// new words today Undo the setting just reached (ADR 0194 §1). A held word is
+// new words today Undo the setting just reached (ADR 0195 §1). A held word is
 // not actionable here: with nothing left to serve, opening Study redirects to
 // the overview and its held notice is shown on Today while work remains.
 // Naked or stale receipt parameters keep nothing.
@@ -436,7 +432,7 @@ func studyFinishedViewKept(r *http.Request, view studyPageView) bool {
 }
 
 // studyNoNewWordsTodayUndoShown reports whether Today shows the Undo offer the
-// No new words today setting just returned to (ADR 0193 §6, ADR 0194 §1).
+// No new words today setting just returned to (ADR 0193 §6, ADR 0195 §1).
 func studyNoNewWordsTodayUndoShown(r *http.Request, view studyPageView) bool {
 	return view.NoNewWordsToday && r.URL.Query().Get(studyNoNewWordsTodayParam) == "1"
 }
@@ -444,7 +440,7 @@ func studyNoNewWordsTodayUndoShown(r *http.Request, view studyPageView) bool {
 // studyFinishedReceiptOnly reports whether a finished Today shows only an Undo
 // receipt—a discard or Production-choice Undo, or the No new words today Undo
 // just reached—so its ordinary page offers the way on to the overview's
-// completion message (ADR 0194 §1).
+// completion message (ADR 0195 §1).
 func studyFinishedReceiptOnly(r *http.Request, view studyPageView) bool {
 	return view.Remaining == 0 && (view.Discarded != nil || view.ProductionChoiceUndo != nil ||
 		studyNoNewWordsTodayUndoShown(r, view))
@@ -1088,8 +1084,7 @@ func (h *Handler) loadCardSource(ctx context.Context, owner, language, bookID st
 
 // loadNewWordReason says why Study offered a new word, from current evidence and
 // stored nowhere (spec #3261). It is shown on an introduction for a reading tier
-// only: today's frequency-order word shows none. Tier 1 combines the Current
-// reading's upcoming count with the language-wide Lookup count.
+// only: today's frequency-order word shows none.
 func (h *Handler) loadNewWordReason(ctx context.Context, store studyReasonStore, owner, language string, progress domain.StudyProgress, card *studyCardView) error {
 	reason, ok, err := h.studyWordReason(ctx, store, owner, language, progress.StudyItem)
 	if err != nil {
@@ -1107,10 +1102,9 @@ type studyReasonStore interface {
 }
 
 // studyWordReason is why Study offered a word before the answer, from current
-// evidence and stored nowhere: a reading tier's count and the Book that
-// placed it, or a Lookup count. ok is false when no reading explains the word.
-// A Primer card reads it too, so its front says why the word is coming up
-// (ADR 0178 §5).
+// evidence and stored nowhere: a reading tier's count and the Book that placed
+// it. ok is false when no reading tier explains the word. A Primer card reads
+// it too, so its front says why the word is coming up (ADR 0178 §5).
 func (h *Handler) studyWordReason(ctx context.Context, store studyReasonStore, owner, language string, item domain.StudyItem) (studyCardReason, bool, error) {
 	if item.IsIdiom() {
 		return studyCardReason{}, false, nil
@@ -1119,15 +1113,8 @@ func (h *Handler) studyWordReason(ctx context.Context, store studyReasonStore, o
 	if err != nil {
 		return studyCardReason{}, false, err
 	}
-	switch placement.Tier {
-	case domain.StudyTierUpcomingLookedUp, domain.StudyTierUpcomingCurrent, domain.StudyTierUpcomingOther, domain.StudyTierLookedUp:
-	case domain.StudyTierFrequency:
+	if placement.Tier != domain.StudyTierUpcomingCurrent && placement.Tier != domain.StudyTierUpcomingOther {
 		return studyCardReason{}, false, nil
-	default:
-		return studyCardReason{}, false, nil
-	}
-	if placement.Tier == domain.StudyTierLookedUp {
-		return studyCardReason{LookupCount: placement.LookupCount}, true, nil
 	}
 	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, placement.BookID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -1143,10 +1130,9 @@ func (h *Handler) studyWordReason(ctx context.Context, store studyReasonStore, o
 		bookLanguage = language
 	}
 	return studyCardReason{
-		Count:       placement.UpcomingCount,
-		LookupCount: placement.LookupCount,
-		BookTitle:   myBookDisplayTitle(detail),
-		Language:    bookLanguage,
+		Count:     placement.UpcomingCount,
+		BookTitle: myBookDisplayTitle(detail),
+		Language:  bookLanguage,
 	}, true, nil
 }
 
@@ -1353,9 +1339,10 @@ func (h *Handler) studyUnoffered(ctx context.Context, store studyHoldsStore, own
 }
 
 // studyPreScreenedIdentities names the language's active Pre-screened words: the
-// raw Already-known Primer answers with no Study progress and no resolved
-// Lookup, through domain.StudyPreScreened (ADR 0190 §5). A New-word batch never
-// introduces one, and the new-word counts leave it out.
+// raw Already-known Primer answers with no Study progress, through
+// domain.StudyPreScreened (ADR 0190 §5, ADR 0194 §4). A Lookup does not cancel
+// the pre-screen. A New-word batch never introduces one, and the new-word
+// counts leave it out.
 func (h *Handler) studyPreScreenedIdentities(ctx context.Context, store studyPreScreenedStore, owner, language string) ([]domain.StudyItem, error) {
 	words, err := store.ListStudyPreScreenedWords(ctx, owner, language)
 	if err != nil {
@@ -1366,7 +1353,6 @@ func (h *Handler) studyPreScreenedIdentities(ctx context.Context, store studyPre
 		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
 			AlreadyKnownAnswer: true,
 			InStudy:            word.InStudy,
-			HasResolvedLookup:  word.HasResolvedLookup,
 		}) {
 			identities = append(identities, word.StudyItem)
 		}
@@ -1683,7 +1669,7 @@ func parseStudyGradeRequest(r *http.Request) (studyGradeRequest, string) {
 // studyFinishedOverview is the Study overview address with today's completion
 // message when the committed plan for the answer's captured Study day has
 // nothing left, or empty while work remains or the plan cannot be read
-// (ADR 0193 §5, ADR 0194 §1). The read follows a successful Study write, so a
+// (ADR 0193 §5, ADR 0195 §1). The read follows a successful Study write, so a
 // failed read—including ErrNotFound for a new Study day's not-yet-made plan
 // after the 05:00 rollover—is logged and treated as not finished, leaving the
 // caller's normal return path to answer rather than failing the request.
@@ -1702,7 +1688,7 @@ func (h *Handler) studyFinishedOverview(ctx context.Context, store studyDayPlanR
 // redirectToStudyBackOrCompletion sends a successful Study action to the
 // overview with today's completion message when it finished the committed
 // plan, or to back otherwise. A failed plan read degrades to back so the
-// action's success is never turned into a server error (ADR 0194 §1).
+// action's success is never turned into a server error (ADR 0195 §1).
 func (h *Handler) redirectToStudyBackOrCompletion(w http.ResponseWriter, r *http.Request, store studyDayPlanReadStore, owner, language, studyDay, back string) {
 	if overview := h.studyFinishedOverview(r.Context(), store, owner, language, studyDay); overview != "" {
 		redirect(w, r, overview)
@@ -1713,7 +1699,7 @@ func (h *Handler) redirectToStudyBackOrCompletion(w http.ResponseWriter, r *http
 
 // redirectAfterPlanAnswer sends a recorded answer directly to the Study
 // overview with today's completion message when it finished the captured
-// plan, or back to its return path otherwise (ADR 0194 §1).
+// plan, or back to its return path otherwise (ADR 0195 §1).
 func (h *Handler) redirectAfterPlanAnswer(w http.ResponseWriter, r *http.Request, store studyDayPlanReadStore, owner, language, studyDay, back string, planBound bool) {
 	if !planBound {
 		redirect(w, r, back)

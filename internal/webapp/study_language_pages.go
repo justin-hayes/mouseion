@@ -145,7 +145,7 @@ type languagePrefixed struct {
 	kind    studyLanguagePageKind
 	handler http.Handler
 	// keepLastLanguage leaves the Last study language unchanged when the page
-	// renders, for a page that records nothing when opened (ADR 0194 §2).
+	// renders, for a page that records nothing when opened (ADR 0195 §2).
 	keepLastLanguage bool
 }
 
@@ -192,7 +192,7 @@ func (h *Handler) perLanguage(kind studyLanguagePageKind, handler http.HandlerFu
 
 // perLanguageReadOnly registers a GET surface like perLanguage but keeps the
 // Last study language unchanged when the page renders. The Study details page
-// records nothing when opened (ADR 0194 §2).
+// records nothing when opened (ADR 0195 §2).
 func (h *Handler) perLanguageReadOnly(kind studyLanguagePageKind, handler http.HandlerFunc) {
 	h.registerLanguagePage(kind, handler, true)
 	page := studyLanguagePages[kind]

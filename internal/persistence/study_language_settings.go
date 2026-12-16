@@ -160,7 +160,7 @@ func (s *PostgresStore) SetStudyNewWordsPerDay(ctx context.Context, owner, langu
 }
 
 // StudyLanguageLastStudied returns each study language's latest recognition or
-// Production review time; a language with no review is absent (ADR 0194 §4).
+// Production review time; a language with no review is absent (ADR 0195 §4).
 func (s *PostgresStore) StudyLanguageLastStudied(ctx context.Context, owner string) (map[string]time.Time, error) {
 	rows, err := sqlcgen.New(s.pool).ListStudyLanguageLastStudied(ctx, owner)
 	if err != nil {

@@ -72,7 +72,6 @@ func TestStudyPrimerWordsAppliesEveryEligibilityRule(t *testing.T) {
 			f.Signals.Words[IdiomItem("de", "ins gras beissen")] = StudyPrimerSignal{Count: UpcomingMinCount}
 		}},
 		{name: "met", apply: func(f *StudyPrimerFacts) { f.Met = map[StudyItem]bool{word: true} }, want: false},
-		{name: "looked up", apply: func(f *StudyPrimerFacts) { f.LookedUp = map[StudyItem]bool{word: true} }, want: false},
 		{name: "below the frequency floor", apply: func(f *StudyPrimerFacts) { f.TooRare = map[StudyItem]bool{word: true} }, want: false},
 		{name: "in study", apply: func(f *StudyPrimerFacts) { f.InStudy = map[StudyItem]bool{word: true} }, want: false},
 		{name: "held", apply: func(f *StudyPrimerFacts) { f.Held = map[StudyItem]bool{word: true} }, want: false},
@@ -167,7 +166,7 @@ func TestStudyPrimerWordsCarriesWordsAcrossSessions(t *testing.T) {
 	}
 }
 
-func TestStudyPreScreenedIsAnAlreadyKnownAnswerWithNoProgressOrLookup(t *testing.T) {
+func TestStudyPreScreenedIsAnAlreadyKnownAnswerWithNoProgress(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name  string
@@ -177,8 +176,6 @@ func TestStudyPreScreenedIsAnAlreadyKnownAnswerWithNoProgressOrLookup(t *testing
 		{"an already-known answer alone pre-screens", StudyPreScreenedFacts{AlreadyKnownAnswer: true}, true},
 		{"no answer is not pre-screened", StudyPreScreenedFacts{}, false},
 		{"Study progress defeats the pre-screen", StudyPreScreenedFacts{AlreadyKnownAnswer: true, InStudy: true}, false},
-		{"a resolved Lookup cancels the pre-screen", StudyPreScreenedFacts{AlreadyKnownAnswer: true, HasResolvedLookup: true}, false},
-		{"progress and a Lookup both defeat it", StudyPreScreenedFacts{AlreadyKnownAnswer: true, InStudy: true, HasResolvedLookup: true}, false},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -191,7 +188,7 @@ func TestStudyPreScreenedIsAnAlreadyKnownAnswerWithNoProgressOrLookup(t *testing
 // TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer holds the Pre-screened-word
 // definition: a card first answered Already known leaves the word out of
 // Priming, does not retire it, and stops pre-screening it once the word has
-// Study progress or a cancelling Lookup (ADR 0190 §5, §10).
+// Study progress (ADR 0190 §5, §10; ADR 0194 §4).
 func TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer(t *testing.T) {
 	t.Parallel()
 	word := studyID("haus")
@@ -210,9 +207,6 @@ func TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer(t *testing.T) {
 		{name: "Study progress stops the pre-screen", edit: func(e *StudyPrimerEvidence) {
 			e.Progress = []StudyProgress{{StudyItem: word}}
 		}},
-		{name: "a resolved Lookup cancels the pre-screen", edit: func(e *StudyPrimerEvidence) {
-			e.Lookups = map[StudyItem]int64{word: 1}
-		}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -229,8 +223,8 @@ func TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer(t *testing.T) {
 	}
 }
 
-func TestStudyPrimerWordsRanksByCountThenSoonestThenTierFive(t *testing.T) {
-	// All four words pass every rule. "rare" would lead tier 5 on its own
+func TestStudyPrimerWordsRanksByCountThenSoonestThenTierThree(t *testing.T) {
+	// All four words pass every rule. "rare" would lead tier 3 on its own
 	// count, but the span count and then the first occurrence decide first.
 	words := map[StudyItem]StudyPrimerSignal{
 		studyID("often"):      {Count: 4, First: 40},
@@ -283,7 +277,7 @@ func TestStudyPrimerWordsRanksEqualCountAndPositionByOccurrences(t *testing.T) {
 	ranked := StudyPrimerWords(facts)
 
 	assert.Equal(t, []string{"rare", "often"}, primerLemmas(ranked),
-		"the tier-5 occurrence count breaks an equal span count and position")
+		"the tier-3 occurrence count breaks an equal span count and position")
 }
 
 func TestStudyPrimerWordsIsEmptyWithoutASourceBook(t *testing.T) {

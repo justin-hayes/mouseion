@@ -32,7 +32,7 @@ func TestPrimerMaterialIsPreparedFromUpcomingTextAndServesTheIntroduction(t *tes
 	s.clearBookReadText(t, book)
 	s.markStarted(t, book)
 	s.seedCurrentReadingPosition(t, book, 0)
-	// A word the learner looked up is never primed (ADR 0178 §3).
+	// A word the learner looked up is still primed (ADR 0194 §3).
 	s.seedWordLookups(t, book, "tisch", 1)
 
 	signals, err := s.store.StudyPrimerSignals(s.ctx, s.owner.ID, "de", domain.PrimerSpanDefault)
@@ -54,10 +54,10 @@ func TestPrimerMaterialIsPreparedFromUpcomingTextAndServesTheIntroduction(t *tes
 	assert.NotEmpty(t, primer.Sentence)
 	assert.Empty(t, readRangesFor(s, book.ID), "the sentence is outside Read text when it is prepared")
 	require.Equal(t, 1, providerCallsFor(s, "haus"), "one provider call prepares the Primer material")
-	assert.Equal(t, domain.StudyMaterialPending, s.materialByLemma()["tisch"].State,
-		"a looked-up word is not primed, and the new-word lane waits for Read text")
-	assert.NotEmpty(t, s.materialByLemma()["tisch"].ReadingEvidenceFingerprint,
-		"the new-word lane works its own window beside the Primer lane")
+	tisch := s.materialByLemma()["tisch"]
+	assert.Equal(t, domain.StudyMaterialReady, tisch.State,
+		"a looked-up word is primed from its upcoming sentence")
+	assert.NotEmpty(t, tisch.Sentence)
 
 	// Reading the sentence makes it Read text. The new-word lane now introduces
 	// the word with exactly the material the Primer lane prepared.

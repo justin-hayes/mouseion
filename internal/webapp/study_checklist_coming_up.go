@@ -354,7 +354,7 @@ func (h *Handler) serveStudyChecklistComingUpCardStep(w http.ResponseWriter, r *
 // studyChecklistComingUpFinished reports whether a Coming-up session has
 // finished: it is a real session with cards (not a zero-card empty entry), no
 // card is left to serve or still being prepared, and no actionable Discard Undo
-// receipt is on screen (ADR 0194 §1). The card step is only entered once no
+// receipt is on screen (ADR 0195 §1). The card step is only entered once no
 // eligible unchecked card remains.
 func studyChecklistComingUpFinished(cardCount int, view studyPageView) bool {
 	return cardCount > 0 && view.Discarded == nil && view.PrimerCard == nil && view.PrimerSessionPreparing == 0

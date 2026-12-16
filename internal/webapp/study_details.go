@@ -11,7 +11,7 @@ import (
 // studyDetailsView is one language's Study details page: its Study status
 // control, New words a day setting, Checklist entry with figures, links to
 // Reported words, Discarded words and Study evidence, and what Study is
-// preparing and what has left it (ADR 0194 §2).
+// preparing and what has left it (ADR 0195 §2).
 type studyDetailsView struct {
 	Language, LanguageLabel string
 	Status                  domain.StudyStatus
@@ -38,7 +38,7 @@ type studyDetailsView struct {
 }
 
 // studyDetails serves /{language}/study/details: the language's settings and
-// links (ADR 0194 §2). Opening it prepares nothing and records nothing: it
+// links (ADR 0195 §2). Opening it prepares nothing and records nothing: it
 // makes or tops up no daily plan, reconciles no reports, enqueues no work and
 // leaves the Last study language unchanged. A language Study does not serve is
 // not found.

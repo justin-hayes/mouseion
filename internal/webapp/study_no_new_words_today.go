@@ -7,7 +7,7 @@ import (
 
 // studyNoNewWordsTodayParam marks the session a setting of No new words today
 // returns to, so its Undo stays reachable when the setting empties the plan
-// (ADR 0193 §6, ADR 0194 §1).
+// (ADR 0193 §6, ADR 0195 §1).
 const studyNoNewWordsTodayParam = "no-new-words-today"
 
 // setStudyNoNewWordsToday sets or undoes the learner's No new words today

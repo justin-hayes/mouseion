@@ -75,7 +75,7 @@ func TestStudyReportingADueWordHoldsItWithoutGradingAndAdvances(t *testing.T) {
 
 	// The other word is answered: Today finishes with the held word
 	// outstanding, and the finished Study page redirects silently to the
-	// overview even though a word is held (ADR 0194 §1).
+	// overview even though a word is held (ADR 0195 §1).
 	s.grade(s.currentCard(), "got-it")
 	assert.True(t, s.today().Finished)
 	finished := getAs(t, s.h, "/de/study", s.cookies)
@@ -91,7 +91,7 @@ func TestStudyReportingADueWordHoldsItWithoutGradingAndAdvances(t *testing.T) {
 // TestStudyReportNextAfterRolloverFallsBackToToday holds that Next after
 // 05:00, when the new Study day's plan has not been made yet, retires the
 // report and returns to Today instead of failing; the following GET makes and
-// serves the new day (ADR 0194 §1).
+// serves the new day (ADR 0195 §1).
 func TestStudyReportNextAfterRolloverFallsBackToToday(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -179,7 +179,7 @@ func TestStudyDismissingAReportReleasesTheWordLaterByTheTimeItWasHeld(t *testing
 
 // TestStudyDismissingAReportLeavesReportedWordsWhileAnotherRemains holds that
 // a dismissal returns to Reported words while another Wrong-word report is
-// still open, and reaches the overview only on the last one (ADR 0194 §1).
+// still open, and reaches the overview only on the last one (ADR 0195 §1).
 func TestStudyDismissingAReportLeavesReportedWordsWhileAnotherRemains(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

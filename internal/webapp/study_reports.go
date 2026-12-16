@@ -169,7 +169,7 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 // redirectAfterReport sends the learner on after a report: an Unsuitable-context
 // report stays on its card with Undo, any other goes to the next card or, when
 // the report emptied the plan, to the overview with today's completion message
-// (ADR 0194 §1).
+// (ADR 0195 §1).
 func (h *Handler) redirectAfterReport(w http.ResponseWriter, r *http.Request, back string, report domain.StudyReport, owner, language string, now time.Time) {
 	if report.Kind == domain.StudyReportUnsuitableContext {
 		back = studyBackWith(back, url.Values{studyReportedParam: {report.ID}}.Encode())

@@ -1,4 +1,4 @@
-# ADR 0194: Study ends on the overview, and Study priority retires
+# ADR 0195: Study ends on the overview, and Study priority retires
 
 Status: **Accepted; implementation follows [#4094](https://github.com/justin-hayes/mouseion/issues/4094)** · Date: 2026-12-16 · Author: Justin + OpenCode
 

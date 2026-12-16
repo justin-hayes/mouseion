@@ -46,7 +46,7 @@ func checklistLinkFixtureStore(t *testing.T) *fixtures.Store {
 
 // TestStudyDetailsPageShowsOneChecklistLinkWithEachOfferedSourcesFigures holds
 // the Study details page's one Checklist entry: each offered source's figures,
-// in place of the separate Screening and Priming links (ADR 0191 §7, ADR 0194
+// in place of the separate Screening and Priming links (ADR 0191 §7, ADR 0195
 // §2).
 func TestStudyDetailsPageShowsOneChecklistLinkWithEachOfferedSourcesFigures(t *testing.T) {
 	t.Parallel()

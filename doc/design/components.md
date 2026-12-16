@@ -134,7 +134,7 @@ page, with the tab bar on compact screens. Completing the daily plan returns
 to the Study overview with today's completion message; a finished Today with
 an Undo receipt to show keeps the ordinary page with the receipt and a
 **Back to Study overview** link, and opening it later redirects silently
-(ADR 0194 §1).
+(ADR 0195 §1).
 
 - **Header:** **End session**, a plain link to the Study overview (icon only,
   with the same accessible name, on compact widths); **Details** to the
@@ -207,10 +207,10 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
 - **New-word reason.** An introduction card whose word a reading tier placed
   says why under the kind heading, in the quiet `study-card__note` style
   (`data-study-reason`), before the answer: "Coming up 4× in *Der Process*" for
-  tiers 1–3, with "· you looked this up 3×" added in tiers 1–2, or "You looked
-  this up 3×" in tier 4. A frequency-order word and a review show
-  none, and the reason never changes ordering or scheduling. It is worked out
-  for the card's word when shown and stored nowhere ([ADR 0156](../adr/0156-reading-driven-new-words.md)).
+  tiers 1 and 2. A frequency-order word and a review show none, and the reason
+  never changes ordering or scheduling. It is worked out for the card's word
+  when shown and stored nowhere ([ADR 0156](../adr/0156-reading-driven-new-words.md);
+  [ADR 0194](../adr/0194-lookups-are-evidence-only.md) §2).
 - A card note sits directly under the card's kind heading, as quiet pencil-tone
   text in the established `study-card__note` style. A correction's note says
   "Corrected: a new sentence for a word already in study." A refresh whose new
@@ -1513,9 +1513,9 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   (`today`, `checklist`, `reports`) and a served row's language, one inline
   status paragraph says "<Label>: today's study is complete.", "<Label>:
   checklist complete." or "<Label>: no reported words left."; raw query text
-  is never reflected (ADR 0194 §1).
+  is never reflected (ADR 0195 §1).
 - **Language card.** One `<li class="study-overview__row">` per language in
-  the automatic order (ADR 0194 §4) on `--surface` with a `--line` border and
+  the automatic order (ADR 0195 §4) on `--surface` with a `--line` border and
   20px radius: a two-letter badge ("De") and the language name as an `h2`
   (Literata 26px), its Study status label ("Study status: Maintaining" or
   "Study status: Paused") only when not Acquiring, today's cards left from its

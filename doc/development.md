@@ -457,9 +457,10 @@ cannot quietly delete the last end-to-end test of a feature.
   language with cards left in that order, falling back to a Paused language
   when no non-Paused one has cards left, and the old `/study/priority` form
   records nothing.
-- **Lookups leading Today** — a word looked up repeatedly is prepared and
-  offered before a more frequent word, its card says why before the answer
-  shows, and the introduction card reads no Read text.
+- **Upcoming in the Current reading leading Today** — a word coming up at least
+  `UpcomingMinCount` times in the Current reading is prepared and offered
+  before a more frequent word, its card says why before the answer shows, and
+  the introduction card reads no Read text.
 - **Read text before a new word** — a word whose only sentences lie outside
   Read text waits, and Today says it is being prepared; it is offered once a
   counting Read span covers one of its sentences. (That planning keeps material

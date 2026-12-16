@@ -68,6 +68,10 @@ type VocabularyBrowseRow struct {
 	BareLemmaWithNumberedSibling bool
 	LookedUpCount                int64
 	EncounterCount               int64
+	// UpcomingCount is how many times this identity occurs in the Book's
+	// upcoming text. It is set only under the Book's upcoming filter and is
+	// display only.
+	UpcomingCount int64
 }
 
 type VocabularyBrowsePage struct {
@@ -104,6 +108,11 @@ type VocabularyBrowseQuery struct {
 	// StudyState keeps only the words in that Study state, before paging; empty
 	// keeps every word. It is a real filter: Total counts the kept words.
 	StudyState VocabularyStudyState
+	// Upcoming keeps only the words that occur in the Book's upcoming text,
+	// ordered by upcoming count descending, then earliest first occurrence, then
+	// the existing Browse order, before paging. It is a real filter: Total counts
+	// the kept words.
+	Upcoming bool
 }
 
 type VocabularyBrowseBook struct {
@@ -421,6 +430,11 @@ type ConcordanceLookup struct {
 	// lookup, such as Study's sentence search, reads the history once (#3441).
 	// Any other kind of lookup ignores it.
 	Encounters map[LookupIdentity]EncounterStats
+	// OmitLookupCounts skips reading resolved Lookup counts for the page's
+	// Encounter summaries. Study's sentence searches set it: a Lookup is
+	// evidence only and Study reads no Lookup counts (ADR 0194 §1, §5). The
+	// Concordance page leaves it false so its reading history shows them.
+	OmitLookupCounts bool
 }
 
 // ConcordancePriorityNone captures that no Book was being read when the

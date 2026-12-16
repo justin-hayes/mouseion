@@ -133,14 +133,11 @@ type StudyPrimerFacts struct {
 	// occurrences.
 	Signals StudyPrimerSignals
 	// Occurrences is each word's count across the language's Books, the first
-	// key of ADR 0156's tier-5 order. A missing word counts zero.
+	// key of ADR 0194 §2's tier-3 order. A missing word counts zero.
 	Occurrences map[StudyItem]int64
 	// Met names the identities the learner has met while reading, in any Book
 	// of the language.
 	Met map[StudyItem]bool
-	// LookedUp names the identities with a resolved Lookup. An unresolved
-	// Lookup counts nothing.
-	LookedUp map[StudyItem]bool
 	// TooRare names the words below the Study frequency floor (ADR 0160).
 	TooRare map[StudyItem]bool
 	// InStudy, Held and Discarded name the words Study may not prime: a word
@@ -152,7 +149,7 @@ type StudyPrimerFacts struct {
 	Retired map[StudyItem]bool
 	// AlreadyKnown names the words a Primer card first answered Already known.
 	// PreScreened is the words among them that are Pre-screened words: no
-	// Study progress and no cancelling Lookup (ADR 0190 §5, §10).
+	// Study progress (ADR 0190 §5, §10).
 	AlreadyKnown map[StudyItem]bool
 	PreScreened  map[StudyItem]bool
 	// Reserved names the active new words planned in today's daily plan; they
@@ -214,7 +211,6 @@ type StudyPrimerEvidence struct {
 	Signals    StudyPrimerSignals
 	Stream     StudyStream
 	Encounters map[LookupIdentity]EncounterStats
-	Lookups    map[StudyItem]int64
 	TooRare    map[StudyItem]bool
 	Progress   []StudyProgress
 	Held       []StudyItem
@@ -229,35 +225,31 @@ type StudyPrimerEvidence struct {
 func StudyPrimerFactsOf(evidence StudyPrimerEvidence) StudyPrimerFacts {
 	cards := StudyPrimerCardFactsOf(evidence.Cards)
 	inStudy := studyProgressSet(evidence.Progress)
-	lookedUp := studyLookedUp(evidence.Lookups)
 	return StudyPrimerFacts{
 		Signals:      evidence.Signals,
 		Occurrences:  studyOccurrences(evidence.Stream),
 		Met:          studyMet(evidence.Encounters),
-		LookedUp:     lookedUp,
 		TooRare:      evidence.TooRare,
 		InStudy:      inStudy,
 		Held:         studyItemSet(evidence.Held),
 		Discarded:    studyItemSet(evidence.Discarded),
 		Retired:      cards.Retired,
 		AlreadyKnown: cards.AlreadyKnown,
-		PreScreened:  studyPreScreenedSet(cards.AlreadyKnown, inStudy, lookedUp),
+		PreScreened:  studyPreScreenedSet(cards.AlreadyKnown, inStudy),
 		States:       evidence.States,
 		Reserved:     evidence.Reserved,
 	}
 }
 
 // studyPreScreenedSet is the words among the Already-known answers that are
-// Pre-screened words: no Study progress and no resolved Lookup (ADR 0190 §5,
-// §10). The rule is single-sourced in StudyPreScreened; every consumer reads
-// this set.
-func studyPreScreenedSet(alreadyKnown, inStudy, lookedUp map[StudyItem]bool) map[StudyItem]bool {
+// Pre-screened words: no Study progress (ADR 0190 §5, §10; ADR 0194 §4). The
+// rule is single-sourced in StudyPreScreened; every consumer reads this set.
+func studyPreScreenedSet(alreadyKnown, inStudy map[StudyItem]bool) map[StudyItem]bool {
 	preScreened := make(map[StudyItem]bool, len(alreadyKnown))
 	for item := range alreadyKnown {
 		if StudyPreScreened(StudyPreScreenedFacts{
 			AlreadyKnownAnswer: true,
 			InStudy:            inStudy[item],
-			HasResolvedLookup:  lookedUp[item],
 		}) {
 			preScreened[item] = true
 		}
@@ -266,7 +258,7 @@ func studyPreScreenedSet(alreadyKnown, inStudy, lookedUp map[StudyItem]bool) map
 }
 
 // studyOccurrences is each candidate's count across the language's Books, the
-// first key of ADR 0156's tier-5 order.
+// first key of ADR 0194 §2's tier-3 order.
 func studyOccurrences(stream StudyStream) map[StudyItem]int64 {
 	occurrences := make(map[StudyItem]int64, len(stream.Candidates))
 	for _, candidate := range stream.Candidates {
@@ -284,17 +276,6 @@ func studyMet(encounters map[LookupIdentity]EncounterStats) map[StudyItem]bool {
 		}
 	}
 	return met
-}
-
-// studyLookedUp names the words with at least one resolved Lookup.
-func studyLookedUp(lookups map[StudyItem]int64) map[StudyItem]bool {
-	lookedUp := make(map[StudyItem]bool, len(lookups))
-	for item, count := range lookups {
-		if count > 0 {
-			lookedUp[item] = true
-		}
-	}
-	return lookedUp
 }
 
 // studyItemSet is the set of the given items.
@@ -348,10 +329,10 @@ type StudyPrimerWord struct {
 }
 
 // StudyPrimerWords returns the ranked Primer words: the words the signals name
-// that are never met or looked up, above the frequency floor, not in study,
+// that are never met, above the frequency floor, not in study,
 // held, Discarded or retired, and whose material is not unpreparable. It ranks
 // by count within the Primer span, then by the soonest first occurrence, then
-// by ADR 0156's tier-5 order. Words only. The slice is empty when the language
+// by ADR 0194 §2's tier-3 order. Words only. The slice is empty when the language
 // has no Primer source Book.
 func StudyPrimerWords(facts StudyPrimerFacts) []StudyPrimerWord {
 	words := make([]StudyPrimerWord, 0, len(facts.Signals.Words))
@@ -369,16 +350,16 @@ func StudyPrimerWords(facts StudyPrimerFacts) []StudyPrimerWord {
 	return words
 }
 
-// studyPrimerEligible applies ADR 0178 §3 to one word: it comes up at least
-// UpcomingMinCount times in the Primer span, is a word and never an Idiom,
-// was never met or looked up, is not below the frequency floor, is not in
+// studyPrimerEligible applies ADR 0178 §3 and ADR 0194 §3 to one word: it
+// comes up at least UpcomingMinCount times in the Primer span, is a word and
+// never an Idiom, was never met, is not below the frequency floor, is not in
 // study, held, Discarded, retired or Pre-screened, and its material is not
 // unpreparable (ADR 0190 §5).
 func studyPrimerEligible(item StudyItem, facts StudyPrimerFacts) bool {
 	if item.IsIdiom() || facts.Signals.Words[item].Count < UpcomingMinCount {
 		return false
 	}
-	if facts.Met[item] || facts.LookedUp[item] || facts.TooRare[item] {
+	if facts.Met[item] || facts.TooRare[item] {
 		return false
 	}
 	if facts.InStudy[item] || facts.Held[item] || facts.Discarded[item] || facts.Retired[item] || facts.PreScreened[item] || facts.Reserved[item] {
@@ -388,7 +369,7 @@ func studyPrimerEligible(item StudyItem, facts StudyPrimerFacts) bool {
 }
 
 // studyPrimerBefore ranks two Primer words: more counts first, then the soonest
-// first occurrence, then ADR 0156's tier-5 order (occurrence count, then key).
+// first occurrence, then ADR 0194 §2's tier-3 order (occurrence count, then key).
 func studyPrimerBefore(a, b StudyPrimerWord) bool {
 	if a.Count != b.Count {
 		return a.Count > b.Count
