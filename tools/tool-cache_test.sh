@@ -18,6 +18,10 @@ printf 'gh %s\n' "$*" >>"$STUB_DOWNLOAD_LOG"
 if [[ ${STUB_GH_FAIL:-0} == 1 ]]; then
   exit 1
 fi
+if [[ -n ${STUB_POPULATE_PATH:-} ]]; then
+  cp "$STUB_POPULATE_PAYLOAD" "$STUB_POPULATE_PATH"
+  ln "$STUB_POPULATE_PATH" "$STUB_POPULATE_MARKER"
+fi
 while (($#)); do
   case "$1" in
     --pattern) name=$2; shift 2 ;;
@@ -163,6 +167,23 @@ if [[ $status -eq 0 && -f $path_curl ]] && grep -q '^gh ' "$STUB_DOWNLOAD_LOG" &
 else
   fail "curl fallback: status=$status log=[$(cat "$STUB_DOWNLOAD_LOG" 2>/dev/null || true)]"
 fi
+
+# A concurrent fill that publishes while this download runs is kept as-is.
+export STUB_PAYLOAD="$work/payload-concurrent"
+printf 'payload concurrent\n' >"$STUB_PAYLOAD"
+sha_concurrent=$(sha "$STUB_PAYLOAD")
+path_concurrent=$(tool_cache_file demo 5.0.0 demo.bin)
+marker="$work/concurrent-marker"
+rm -f "$STUB_DOWNLOAD_LOG" "$marker" "$path_concurrent"
+STUB_GH_FAIL=0 STUB_POPULATE_PATH="$path_concurrent" \
+  STUB_POPULATE_PAYLOAD="$STUB_PAYLOAD" STUB_POPULATE_MARKER="$marker" \
+  download_verified owner/demo v5.0.0 demo.bin "$path_concurrent" "$sha_concurrent" 2>/dev/null && status=0 || status=$?
+if [[ $status -eq 0 && "$path_concurrent" -ef "$marker" ]]; then
+  pass "a concurrent cache fill is not overwritten"
+else
+  fail "concurrent fill: status=$status path_exists=$(test -e "$path_concurrent" && echo yes || echo no)"
+fi
+unset STUB_POPULATE_PATH STUB_POPULATE_PAYLOAD STUB_POPULATE_MARKER || true
 
 if ((failures > 0)); then
   exit 1
