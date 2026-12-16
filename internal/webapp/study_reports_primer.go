@@ -97,7 +97,7 @@ func (h *Handler) reportStudyChecklistComingUpCard(w http.ResponseWriter, r *htt
 		return
 	}
 	if existing != nil {
-		redirectAfterReport(w, r, back, *existing)
+		redirect(w, r, studyBackAfterReport(back, *existing))
 		return
 	}
 	if _, ok := h.guardStudyChecklistComingUpCard(store, w, r, language, sessionID, cardID); !ok {
@@ -112,7 +112,7 @@ func (h *Handler) reportStudyChecklistComingUpCard(w http.ResponseWriter, r *htt
 	})
 	switch {
 	case err == nil:
-		redirectAfterReport(w, r, back, report)
+		redirect(w, r, studyBackAfterReport(back, report))
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
 	default:

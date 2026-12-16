@@ -1,0 +1,38 @@
+-- Study priority is retired (ADR 0195 §5; ticket #4121): nothing reads or
+-- writes its column, so the nullable study_language_setting.priority_position
+-- column and its check constraint are dropped with no archive and nothing
+-- replaces them. Study status, New words a day and every other Study table are
+-- untouched.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Compatibility boundary: an application version from before #4117 still reads
+-- and writes this column, so stop it before this migration runs; no old and new
+-- application versions may run against the schema at the same time.
+-- Impact: drops one column and its check constraint, public.study_language_setting.priority_position
+-- and study_language_setting_priority_position_check. The stored positions are
+-- retired and discarded; the lock is ACCESS EXCLUSIVE on that table for the
+-- short DDL, and every existing setting row is kept.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs as one transaction; a failure leaves the schema unchanged
+-- apart from golang-migrate's dirty version. To tell an unapplied 161 from a
+-- failed 161, read schema_migrations: version 160 with dirty = false means 161
+-- never ran, so restart; version 161 with dirty = true means the failed run
+-- applied nothing, so fix the reported cause, `migrate force 160` (the
+-- migration before 161), and restart so the migration runs 161 again. See
+-- doc/operations.md ("Start the rest of the stack").
+--
+-- Failure detection: a malformed statement makes the migration abort; a
+-- wrong-but-valid shape would surface when a query names the dropped column.
+-- After the migration, information_schema.columns has no priority_position
+-- column on public.study_language_setting.
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration re-adds the nullable column and its check constraint at the
+-- shape migration 98 added them; the stored positions are not restored. A
+-- production rollback restores the pre-migration backup instead.
+--
+-- Structural DDL only.
+ALTER TABLE public.study_language_setting
+    DROP CONSTRAINT study_language_setting_priority_position_check,
+    DROP COLUMN priority_position;

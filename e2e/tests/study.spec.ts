@@ -15,12 +15,15 @@ test.describe('Study', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: 'Study' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
-    await expect(page.locator('#study-ready')).toHaveText(/\d+ new words? (is|are) ready\./);
     await expect(page.getByRole('button', { name: 'Learn these words' })).toHaveCount(0);
     await expect(page.locator('#study-offer')).toHaveCount(0);
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+
+    // The preparation counts live on the language's Study details page.
+    await page.goto('/de/study/details');
+    await expect(page.locator('#study-ready')).toHaveText(/\d+ new words? (is|are) ready\./);
   });
 
   test('marks the Study tab as the current destination', async ({ page }) => {

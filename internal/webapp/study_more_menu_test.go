@@ -248,7 +248,7 @@ func TestStudyCardMoreMenuOrdersItsActions(t *testing.T) {
 
 	t.Run("a page with no card renders no More menu", func(t *testing.T) {
 		t.Parallel()
-		page := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, Finished: true})
+		page := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, FinishedReceiptOnly: true})
 		assert.NotContains(t, page, `id="study-more"`)
 	})
 }

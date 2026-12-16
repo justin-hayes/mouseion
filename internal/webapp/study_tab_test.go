@@ -20,7 +20,7 @@ func TestStudyTabOpensTheOverviewAndIsCurrentOnStudyPages(t *testing.T) {
 	require.Contains(t, books.Body.String(), `href="/study"`, "the Study tab opens the overview")
 	require.NotContains(t, books.Body.String(), `href="/study" aria-current="page"`)
 
-	for _, path := range []string{"/study", "/de/study", "/de/study/reports"} {
+	for _, path := range []string{"/study", "/de/study/details", "/de/study/reports"} {
 		t.Run(path, func(t *testing.T) {
 			response := getAs(t, h, path, cookies)
 			require.Equal(t, http.StatusOK, response.Code)

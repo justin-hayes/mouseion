@@ -1370,8 +1370,10 @@ type Querier interface {
 	// cost follows the Books that hold the Idiom, not the Corpus. words are the distinct, lower-case component
 	// words. The sentence's unit and source locate it for the speaker-label rule.
 	ListStudyIdiomSentences(ctx context.Context, arg ListStudyIdiomSentencesParams) ([]ListStudyIdiomSentencesRow, error)
-	// Every position the learner has placed; a language with none is not placed.
-	ListStudyLanguagePriorities(ctx context.Context, owner string) ([]ListStudyLanguagePrioritiesRow, error)
+	// The latest recognition or Production review in each study language, in one
+	// read across languages (ADR 0195 §4). Both logs count; a language with no
+	// review is absent.
+	ListStudyLanguageLastStudied(ctx context.Context, owner string) ([]ListStudyLanguageLastStudiedRow, error)
 	// Study status per study language (ADR 0145, spec #2958).
 	// Every status the learner has chosen; a language with no row is Acquiring.
 	ListStudyLanguageStatuses(ctx context.Context, owner string) ([]ListStudyLanguageStatusesRow, error)
@@ -2092,12 +2094,9 @@ type Querier interface {
 	// Records what statistics know of a document: the same title and authors again
 	// refreshes the language, page count and last-seen time.
 	UpsertStatisticsDocument(ctx context.Context, arg UpsertStatisticsDocumentParams) error
-	// Records one position. A language with no row gets one with the Acquiring
-	// status; an existing row keeps its status.
-	UpsertStudyLanguagePriority(ctx context.Context, arg UpsertStudyLanguagePriorityParams) error
 	UpsertStudyLanguageStatus(ctx context.Context, arg UpsertStudyLanguageStatusParams) error
 	// Records the language's New words a day setting. A language with no row gets
-	// one with the Acquiring status; an existing row keeps its status and priority.
+	// one with the Acquiring status; an existing row keeps its status.
 	UpsertStudyNewWordsPerDay(ctx context.Context, arg UpsertStudyNewWordsPerDayParams) error
 	// Records the learner's choice for a word. The latest choice wins: a new
 	// choice replaces the stored one and strictly advances updated_at. A repeat of

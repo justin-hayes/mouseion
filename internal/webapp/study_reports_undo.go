@@ -54,7 +54,9 @@ func (h *Handler) undoStudyReport(w http.ResponseWriter, r *http.Request) {
 // nextAfterStudyReport moves the learner on from the reported card: the Undo
 // offer ends and the report retires its sentence for good (ADR 0135 §3). A
 // Primer session's form is scoped to the session and card whose material the
-// report named, and returns to the session path.
+// report named, and returns to the session path, which ends a finished session
+// on the overview. Otherwise a Next that finished today's plan lands on the
+// overview with today's completion message (ADR 0195 §1).
 func (h *Handler) nextAfterStudyReport(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -79,11 +81,16 @@ func (h *Handler) nextAfterStudyReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := store.EndStudyReport(r.Context(), owner, report.ID, domain.StudyReportEndRetired, h.now()); err != nil && !errors.Is(err, domain.ErrNotFound) {
+	now := h.now()
+	if err := store.EndStudyReport(r.Context(), owner, report.ID, domain.StudyReportEndRetired, now); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		fail(w, err)
 		return
 	}
-	redirect(w, r, back)
+	if scoped {
+		redirect(w, r, back)
+		return
+	}
+	h.redirectToStudyBackOrCompletion(w, r, store, owner, language, domain.StudyDay(now), back)
 }
 
 // scopedStudyReportBack reads the Primer session a report's Undo or Next form

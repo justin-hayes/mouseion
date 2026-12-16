@@ -362,8 +362,21 @@ func (h *Handler) serveStudyChecklistComingUpCardStep(w http.ResponseWriter, r *
 			return
 		}
 	}
+	if studyChecklistComingUpFinished(len(rawCards), view.Page) {
+		redirect(w, r, studyCompletionURL(studyCompletionChecklist, language))
+		return
+	}
 	view.Page.SourceNotices = h.pageSourceNotices(r.Context(), h.services.Store.Study, owner, view.Page)
 	render(w, r, StudyChecklistComingUpSession(user(r), h.csrf(w, r), view))
+}
+
+// studyChecklistComingUpFinished reports whether a Coming-up session has
+// finished: it is a real session with cards (not a zero-card empty entry), no
+// card is left to serve or still being prepared, and no actionable Discard or
+// Primer report Undo is on screen (ADR 0195 §1). The card step is only entered
+// once no eligible unchecked card remains.
+func studyChecklistComingUpFinished(cardCount int, view studyPageView) bool {
+	return cardCount > 0 && view.Discarded == nil && view.PrimerReported == nil && view.PrimerCard == nil && view.PrimerSessionPreparing == 0
 }
 
 // studyRetiredMaterialStore is the narrow read that names the materials an

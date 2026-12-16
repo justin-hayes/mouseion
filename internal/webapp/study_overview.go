@@ -2,14 +2,15 @@ package webapp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -22,15 +23,13 @@ type studyOverviewStore interface {
 }
 
 // studyOverviewHeroView is the compact-width focus card at the top of the Study
-// overview (StudyMobile): the first language in Study priority order with work
-// left, and the line into that language's Today. The page renders it at every
-// width and study.css shows it only at compact widths.
+// overview (StudyMobile): the first served language with cards left in the
+// overview's automatic order, and the line into that language's Today. The page
+// renders it at every width and study.css shows it only at compact widths.
 type studyOverviewHeroView struct {
 	Language, Label string
 	// Due is the incomplete entries of today's plan; zero means they are done.
 	Due int
-	// NewWordsLeft is the active incomplete new words left in today's plan.
-	NewWordsLeft int
 	// Reading is the title of the language's Current reading, empty when the
 	// learner's one Current reading is in another language or there is none.
 	Reading string
@@ -48,22 +47,11 @@ type studyOverviewRow struct {
 	// DueUnavailable is true when the due count could not be read: the row
 	// keeps its link and says so instead of a count.
 	DueUnavailable bool
-	// NewWordsLeft is how many active incomplete new-word entries today's plan
-	// holds, in any Study status (ADR 0193 §5, §9).
-	NewWordsLeft int
 	// Status is the language's Study status (ADR 0145); Acquiring when none was
 	// chosen. A language Study does not serve has none and no control.
 	Status domain.StudyStatus
 	// Group is the part of the order the row is shown in.
-	Group domain.StudyPriorityGroup
-	// Position is the learner's Study priority position; zero is not placed.
-	Position int
-	// Place is the row's place among the served languages of its group (the
-	// Paused ones or the rest) and GroupSize that group's size; CanMoveUp and
-	// CanMoveDown are whether a move applies. All are zero for a language Study
-	// does not serve.
-	Place, GroupSize       int
-	CanMoveUp, CanMoveDown bool
+	Group domain.StudyOverviewGroup
 	// Discarded is how many items the learner discarded in the language.
 	// DiscardsUnavailable is true when that count could not be read: the link
 	// stays and says so instead of claiming none.
@@ -76,17 +64,16 @@ type studyOverviewRow struct {
 }
 
 // studyOverview serves /study: every study language with its incomplete plan
-// entries, in the learner's Study priority order, languages Study does not
-// serve last. It makes missing plans and is otherwise a pure read: it prepares
-// nothing, reconciles nothing, records no batch offer and leaves the Last study
-// language alone (ADR 0131, ADR 0193 §2).
+// entries, in the automatic order, languages Study does not serve last. It
+// makes missing plans and is otherwise a pure read: it prepares nothing,
+// reconciles nothing, records no batch offer and leaves the Last study
+// language alone (ADR 0131, ADR 0193 §2, ADR 0195 §4-§5).
 func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	shell := shellViewFromContext(r.Context())
 	options := shell.Options
 	now := h.now()
-	plans, err := h.ensureOverviewPlans(r, shell, owner, options, now)
-	if err != nil {
+	if err := h.ensureOverviewPlans(r, shell, owner, options, now); err != nil {
 		fail(w, err)
 		return
 	}
@@ -107,73 +94,103 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	rows := make([]studyOverviewRow, 0, len(ordered))
 	for _, entry := range ordered {
 		option := byLanguage[entry.Language]
-		row := studyOverviewRow{Language: option.Language, Label: entry.Name, Available: entry.Served, Group: entry.Group(), Position: entry.Position}
+		row := studyOverviewRow{Language: option.Language, Label: entry.Name, Available: entry.Served, Group: entry.Group()}
 		if row.Available {
 			row.Due, row.DueUnavailable = plan.Due[option.Language], plan.DueErr != nil
 			row.Status = entry.Status
-			row.NewWordsLeft = plans[option.Language].RemainingNewWords()
 			h.studyChecklistLinkForOverview(r.Context(), owner, option.Language, &row)
+		} else {
+			// An unserved language keeps its Discarded words link: a discard can
+			// outlive the language's Study availability, and Restore lives on the
+			// Corpus page.
+			h.studyOverviewDiscarded(r.Context(), h.services.Store.Study, owner, &row)
 		}
-		// Every language card links to its Discarded items, including one Study
-		// does not serve: a discard can outlive the language's Study availability,
-		// and Restore lives on the Corpus page.
-		h.studyOverviewDiscarded(r.Context(), h.services.Store.Study, owner, &row)
 		rows = append(rows, row)
 	}
-	studyOverviewPlaces(rows)
-	query := r.URL.Query()
-	hero := studyOverviewHero(rows, plan)
+	hero := studyOverviewHero(plan)
 	if hero != nil {
 		h.studyOverviewHeroReading(r.Context(), owner, hero)
 	}
-	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows, studyStatusNotice(query, rows), studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
+	completion := studyCompletionMessage(r.URL.Query(), rows)
+	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows, completion))
+}
+
+// studyCompletionActivity is the activity whose completion the overview
+// names. Only these activities carry a completion message (ADR 0195 §1).
+type studyCompletionActivity string
+
+const (
+	studyCompletionToday     studyCompletionActivity = "today"
+	studyCompletionChecklist studyCompletionActivity = "checklist"
+	studyCompletionReports   studyCompletionActivity = "reports"
+)
+
+// studyCompletionURL builds the Study overview address for an activity's
+// completion message. The overview resolves the language against its own
+// served rows and never reflects this query's text (ADR 0195 §1).
+func studyCompletionURL(activity studyCompletionActivity, language string) string {
+	query := url.Values{}
+	query.Set("finished", string(activity))
+	query.Set("language", canonicalization.NormalizeLanguage(language))
+	return "/study?" + query.Encode()
+}
+
+// studyCompletionMessage renders the completion message an activity's redirect
+// asks for, resolved only against a served row of the overview's own
+// languages, so raw query text is never reflected. An unknown activity, a
+// missing or unknown language, or a language Study does not serve gives no
+// message.
+func studyCompletionMessage(query url.Values, rows []studyOverviewRow) string {
+	activity := studyCompletionActivity(strings.TrimSpace(query.Get("finished")))
+	language := canonicalization.NormalizeLanguage(query.Get("language"))
+	if language == "" {
+		return ""
+	}
+	for _, row := range rows {
+		if !row.Available || row.Language != language {
+			continue
+		}
+		switch activity {
+		case studyCompletionToday:
+			return row.Label + ": today's study is complete."
+		case studyCompletionChecklist:
+			return row.Label + ": checklist complete."
+		case studyCompletionReports:
+			return row.Label + ": no reported words left."
+		}
+	}
+	return ""
 }
 
 // ensureOverviewPlans makes today's plan for every served language the
 // overview lists, including a collapsed Paused row; it changes neither the
 // Last study language nor preparation (ADR 0193 §2).
-func (h *Handler) ensureOverviewPlans(r *http.Request, shell *shellView, owner string, options []activeStudyLanguageOption, now time.Time) (map[string]domain.StudyDayPlan, error) {
-	plans := make(map[string]domain.StudyDayPlan, len(options))
+func (h *Handler) ensureOverviewPlans(r *http.Request, shell *shellView, owner string, options []activeStudyLanguageOption, now time.Time) error {
 	for _, option := range options {
 		if !shell.studyAvailable(option.Language) {
 			continue
 		}
-		plan, err := h.ensureStudyDayPlan(r.Context(), owner, option.Language, now)
-		if err != nil {
-			return nil, err
+		if _, err := h.ensureStudyDayPlan(r.Context(), owner, option.Language, now); err != nil {
+			return err
 		}
-		plans[option.Language] = plan
 	}
-	return plans, nil
+	return nil
 }
 
 // studyOverviewHero picks the focus card's language and figures: the first
-// language with work left in Study priority order. That leaves out Paused
-// languages and languages Study does not serve. Nil means no language has work
-// left.
-func studyOverviewHero(rows []studyOverviewRow, plan studyPlan) *studyOverviewHeroView {
-	// The rows already hold every language's new words left, so the summary
-	// reads no more.
-	summary, ok, err := plan.nextSummary(func(language string) (int, error) {
-		for _, row := range rows {
-			if row.Language == language {
-				return row.NewWordsLeft, nil
-			}
-		}
-		return 0, errStudyRowMissing
-	})
-	if err != nil || !ok {
+// served language with cards left in the overview's order, including a Paused
+// language when no non-Paused one has cards left. Languages Study does not
+// serve are left out. Nil means no language has cards left.
+func studyOverviewHero(plan studyPlan) *studyOverviewHeroView {
+	summary, ok := plan.nextSummary()
+	if !ok {
 		return nil
 	}
 	return &studyOverviewHeroView{
 		Language: summary.Language, Label: summary.Label,
-		Due: summary.Due, NewWordsLeft: summary.NewWordsLeft,
+		Due: summary.Due,
 	}
 }
-
-// errStudyRowMissing is the hero's language having no row: the hero is left
-// out, as it always was.
-var errStudyRowMissing = errors.New("study overview row missing")
 
 // studyOverviewHeroReading fills in the hero language's Current reading title.
 // The learner has one Current reading across every language, so a reading in
@@ -197,31 +214,20 @@ func (h *Handler) studyOverviewHeroReading(ctx context.Context, owner string, he
 	hero.Reading = book.Book.Title
 }
 
-// studyOverviewHeroCount is the hero figure's number: its incomplete cards, or
-// the new words left in today's plan when no cards remain.
+// studyOverviewHeroCount is the hero figure's number: its incomplete cards.
 func studyOverviewHeroCount(hero *studyOverviewHeroView) string {
-	if hero.Due > 0 {
-		return strconv.Itoa(hero.Due)
-	}
-	return strconv.Itoa(hero.NewWordsLeft)
+	return strconv.Itoa(hero.Due)
 }
 
-// studyOverviewHeroFigure names the hero's count.
+// studyOverviewHeroFigure names the hero's count; zero means Cards done.
 func studyOverviewHeroFigure(hero *studyOverviewHeroView) string {
-	if hero.Due > 0 {
-		if hero.Due == 1 {
-			return "card left"
-		}
-		return "cards left"
-	}
-	switch hero.NewWordsLeft {
-	case 0:
+	if hero.Due == 0 {
 		return ""
-	case 1:
-		return "new word left in today's plan"
-	default:
-		return "new words left in today's plan"
 	}
+	if hero.Due == 1 {
+		return "card left"
+	}
+	return "cards left"
 }
 
 // studyOverviewHeroAction is the hero's action: Continue into Today.
@@ -237,21 +243,21 @@ func (h *Handler) studyChecklistLinkForOverview(ctx context.Context, owner, lang
 	row.Checklist = h.studyChecklistLink(ctx, owner, language, row.Status)
 }
 
-// studyOverviewChecklistLabel names the Checklist link, language and figures
-// included, as its accessible name.
-func studyOverviewChecklistLabel(row studyOverviewRow) string {
-	if row.Checklist == nil {
-		return "Checklist for " + row.Label
+// studyChecklistLinkLabel names a language's Checklist link, language and
+// figures included, as its accessible name.
+func studyChecklistLinkLabel(label string, entry *studyChecklistEntry) string {
+	if entry == nil {
+		return "Checklist for " + label
 	}
-	if figures := studyChecklistEntryPlainText(*row.Checklist); figures != "" {
-		return "Checklist for " + row.Label + ": " + figures
+	if figures := studyChecklistEntryPlainText(*entry); figures != "" {
+		return "Checklist for " + label + ": " + figures
 	}
-	return "Checklist for " + row.Label
+	return "Checklist for " + label
 }
 
 // studyOverviewDiscarded fills in how many items the learner discarded in the
-// row's language. A failed read is a degraded capability, not a failed page: the
-// row keeps its link and says the count is unavailable.
+// language. A failed read is a degraded capability, not a failed page: the
+// link stays and says the count is unavailable.
 func (h *Handler) studyOverviewDiscarded(ctx context.Context, store studyOverviewStore, owner string, row *studyOverviewRow) {
 	discards, err := store.ListStudyDiscards(ctx, owner, row.Language)
 	if err != nil {
@@ -262,51 +268,15 @@ func (h *Handler) studyOverviewDiscarded(ctx context.Context, store studyOvervie
 	row.Discarded = len(discards)
 }
 
-// studyPriorityLanguages is every listed language as the ordering rule sees it.
-func studyPriorityLanguages(options []activeStudyLanguageOption, statuses map[string]domain.StudyStatus, positions map[string]int, available func(language string) bool) []domain.StudyPriorityLanguage {
-	languages := make([]domain.StudyPriorityLanguage, 0, len(options))
-	for _, option := range options {
-		languages = append(languages, domain.StudyPriorityLanguage{
-			Language: option.Language,
-			Name:     studyOverviewLabel(option),
-			Served:   available(option.Language),
-			Status:   domain.StudyStatusOf(statuses, option.Language),
-			Position: positions[option.Language],
-		})
-	}
-	return languages
-}
-
-// studyOverviewPlaces records each served row's place in its group and whether
-// it can move, for rows already in the overview's order.
-func studyOverviewPlaces(rows []studyOverviewRow) {
-	sizes := map[domain.StudyPriorityGroup]int{}
-	for i := range rows {
-		if rows[i].Available {
-			sizes[rows[i].Group]++
-		}
-	}
-	seen := map[domain.StudyPriorityGroup]int{}
-	for i := range rows {
-		if !rows[i].Available {
-			continue
-		}
-		group := rows[i].Group
-		seen[group]++
-		rows[i].Place, rows[i].GroupSize = seen[group], sizes[group]
-		rows[i].CanMoveUp, rows[i].CanMoveDown = rows[i].Place > 1, rows[i].Place < rows[i].GroupSize
-	}
-}
-
 // studyOverviewGroups splits ordered rows into the groups the page shows.
 func studyOverviewGroups(rows []studyOverviewRow) (active, paused, unserved []studyOverviewRow) {
 	for _, row := range rows {
 		switch row.Group {
-		case domain.StudyPriorityActive:
+		case domain.StudyOverviewActive:
 			active = append(active, row)
-		case domain.StudyPriorityPaused:
+		case domain.StudyOverviewPaused:
 			paused = append(paused, row)
-		case domain.StudyPriorityUnserved:
+		case domain.StudyOverviewUnserved:
 			unserved = append(unserved, row)
 		default:
 			unserved = append(unserved, row)
@@ -318,19 +288,6 @@ func studyOverviewGroups(rows []studyOverviewRow) (active, paused, unserved []st
 // studyOverviewPaused is the Paused group's summary.
 func studyOverviewPaused(count int) string {
 	return strconv.Itoa(count) + " paused"
-}
-
-// studyOverviewNewWordsLeftText is the row's count of new words left in today's
-// plan, in any Study status.
-func studyOverviewNewWordsLeftText(count int) string {
-	switch count {
-	case 0:
-		return "none"
-	case 1:
-		return "1 word"
-	default:
-		return strconv.Itoa(count) + " words"
-	}
 }
 
 // studyOverviewDue is a served language's total incomplete plan entries: its
@@ -349,28 +306,28 @@ func studyOverviewDue(row studyOverviewRow) string {
 	}
 }
 
-// studyOverviewDiscarded is the Discarded words link's figure: "none" when
+// studyDiscardedLinkFigure is the Discarded words link's figure: "none" when
 // nothing is discarded, how many Study items otherwise, or that the count could
 // not be read. It says "items" because a discard may be an Idiom, not only a
 // word (CONTEXT.md, Study item).
-func studyOverviewDiscarded(row studyOverviewRow) string {
-	if row.DiscardsUnavailable {
+func studyDiscardedLinkFigure(discarded int, unavailable bool) string {
+	if unavailable {
 		return "unavailable"
 	}
-	switch row.Discarded {
+	switch discarded {
 	case 0:
 		return "none"
 	case 1:
 		return "1 item"
 	default:
-		return strconv.Itoa(row.Discarded) + " items"
+		return strconv.Itoa(discarded) + " items"
 	}
 }
 
-// studyOverviewDiscardedLabel names the Discarded words link, figure included,
-// as its accessible name.
-func studyOverviewDiscardedLabel(row studyOverviewRow) string {
-	return "Discarded words in " + row.Label + ", " + studyOverviewDiscarded(row)
+// studyDiscardedLinkLabel names the Discarded words link, figure included, as
+// its accessible name.
+func studyDiscardedLinkLabel(label string, discarded int, unavailable bool) string {
+	return "Discarded words in " + label + ", " + studyDiscardedLinkFigure(discarded, unavailable)
 }
 
 // studyOverviewLabel is the language's name as the picker spells it, without
@@ -379,6 +336,11 @@ func studyOverviewDiscardedLabel(row studyOverviewRow) string {
 func studyOverviewLabel(option activeStudyLanguageOption) string {
 	option.HasBooks, option.NewArrival = true, false
 	return activeStudyLanguageLabel(option)
+}
+
+// studyOverviewRowID is the anchor of a language's row on the Study overview.
+func studyOverviewRowID(language string) string {
+	return "study-language-" + language
 }
 
 // studyOverviewBadge is the language code as the card's badge spells it, at
@@ -394,7 +356,7 @@ func studyOverviewBadge(language string) string {
 }
 
 // studyOverviewStatusID is the element that says what a status means on a
-// language's card, so the switch can point at the one that applies.
+// language's Study details page, so the switch can point at the one that applies.
 func studyOverviewStatusID(language string, status domain.StudyStatus) string {
 	return studyOverviewRowID(language) + "-" + string(status)
 }
@@ -414,8 +376,8 @@ func studyOverviewMeaning(status domain.StudyStatus) string {
 
 // studyOverviewAllDone is whether nothing is left to study in any language
 // Study serves: no incomplete plan entry (a Paused language's entries still
-// count), none unreadable, and no new word left in today's plan. A page with no
-// served language is not done, it has nothing to study.
+// count) and none unreadable. A page with no served language is not done, it
+// has nothing to study.
 func studyOverviewAllDone(rows []studyOverviewRow) bool {
 	served := false
 	for _, row := range rows {
@@ -423,7 +385,7 @@ func studyOverviewAllDone(rows []studyOverviewRow) bool {
 			continue
 		}
 		served = true
-		if row.Due > 0 || row.DueUnavailable || row.NewWordsLeft > 0 {
+		if row.Due > 0 || row.DueUnavailable {
 			return false
 		}
 	}

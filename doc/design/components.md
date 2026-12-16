@@ -80,7 +80,7 @@ The handoff's shared blocks, as built:
 | Device card | One KOReader Device or Calibre library with its status, last contact in local time and Revoke | Active or Revoked; update notice; Revoke confirmation open or closed | Devices & sync |
 | Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
 | Credentials dialog | Show a new login once, with Copy buttons | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
-| Study overview card | One language's review and New-word figures with its Study status switch | Acquiring, Maintaining or Paused; done and empty states | Study overview |
+| Study overview card | One language's cards left or Done, status label when not Acquiring, Continue, Details and optional Checklist link | Acquiring, Maintaining or Paused; done, unavailable-count and empty states | Study overview |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books | Per-language pages: Reading, Today, Study reports, Corpus |
 | Primer card | Show one word from the learner's upcoming reading in a Coming-up Checklist session, without a sentence (ADR 0178, ADR 0190, ADR 0191) | Front or answer; session in progress | Coming up, the Checklist |
 
@@ -125,26 +125,27 @@ both without JavaScript, and Previous and Next paging links.
 
 ## Study session
 
-Today's card flow (`/{language}/study` while a card, the card just reported, the
-batch summary or an undecided New-word batch offer is shown) is the **Study
-session**, in a focus layout
-(`shellStyleFocus`) without the site header and main navigation
+Today's card flow (`/{language}/study` while a card, the card just reported, a
+Production card or a Primer card is shown) is the **Study session**, in a focus
+layout (`shellStyleFocus`) without the site header and main navigation
 (`doc/design/redesign/designs/StudySession*.dc.html`). The skip link still
-leads to `main#main-content`. Today with no card to answer (waiting, a declined
-batch) keeps the ordinary page, with the tab bar
-on compact screens; the New-word offer's **Learn these words** and **Not today**
-sit side by side, as two equal-width buttons on compact screens, and once the
-batch is declined its **Learn these words** stays under Today's finished line.
+leads to `main#main-content`. Today with no card to answer keeps the ordinary
+page, with the tab bar on compact screens. Completing the daily plan returns
+to the Study overview with today's completion message; a finished Today with
+an Undo receipt to show keeps the ordinary page with the receipt and a
+**Back to Study overview** link, and opening it later redirects silently
+(ADR 0195 §1).
 
 - **Header:** **End session**, a plain link to the Study overview (icon only,
-  with the same accessible name, on compact widths); the segmented progress of
-  the current New-word batch; and its label ("Word 4 of 10", "4 / 10" on
-  compact widths). The progress is a `role="progressbar"` with one segment per
-  word of the batch as taken, so a batch of three has three segments: answered
-  words in `--ink-blue`, the word on screen in `--blue-soft`, the rest in
-  `--track`. A review of an earlier day is in no batch, so its header shows the
-  reviews left today instead, and the summary shows every segment answered and
-  "Done". No figure is invented.
+  with the same accessible name, on compact widths); **Details** to the
+  language's Study details page; the **No new words today** control or its
+  **Undo**, with tomorrow's forecast beside it (ADR 0193 §6, §9); and the
+  Primer session's segmented progress when a Primer card is shown ("Word 4 of
+  10", "4 / 10" on compact widths), or otherwise "Reported" on a reported
+  card with nothing left, or the reviews left today ("2 reviews left today").
+  The Primer progress is a `role="progressbar"` with one segment per checked
+  word, answered words in `--ink-blue`, the current word in `--blue-soft`,
+  the rest in `--track`. No figure is invented.
 - **Card:** the kind as a pill (New word, Review, Reported), the
   sentence large in Literata (`--font-serif`) with the studied word marked in
   the In-study tint and underline (a separable verb marks its verb and each
@@ -208,14 +209,14 @@ batch is declined its **Learn these words** stays under Today's finished line.
   page so the bar never covers the form; closing More with Report still open
   returns the grades to their fixed bar. Revealing in place swaps the Show
   answer bar for the grades bar without moving it.
-- **Batch summary:** the answer that completes the current batch (a grade, an
-  Already-known answer or a discard of its last unanswered word) returns to
-  Today with `batch=done`, which shows the summary once: "Batch done", how many
-  words (and Idioms) the batch added to study, and each word's first answer
-  counted as Again, Got it or Already known, read from the review log (an
-  Already-known answer is never a grade, so a word answered with no grade logged
-  was answered Already known). **Continue** returns to Today, **Take another
-  batch** is shown while one is on offer, and **Back to reading** leaves.
+- **Finished and receipts:** Completing the last incomplete plan entry returns
+  to `/study?finished=today&language=<code>` with the completion message. A
+  finished Today with an Undo receipt on the ordinary page—a discard, a
+  Production-choice Undo, or the No new words today Undo just reached—stays on
+  screen so the receipt remains actionable and offers a plain **Back to Study
+  overview** link to the same completion message; opening a finished Today
+  later redirects silently to `/study`. A focused reported card keeps its
+  **Next** completion path.
 - The status lines of a card (held words, waiting reviews, the discard's
   Undo and the Production choice's Undo) sit above the card, and the rest of
   Today (preparation, Reported words, withdrawn words, source notices) at the
@@ -282,13 +283,13 @@ of a Coming-up Checklist session; Today no longer offers or serves Primer cards
 ## Checklist landing and Checklist page
 
 Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
-The Study page and Done page show one **Checklist** link, with each offered
-source's figures: Coming up's default-span count and source Book ("N coming up
-in *Book*") and Most common's words to check and checked count ("N common words
-to check · M words checked"). The link is absent when no source is offered, and
-a failed figure read is logged and omitted, never shown as a zero. The retired
-page and form addresses redirect to the Checklist's matching source and record
-nothing.
+The language's Study details page and its Study overview row show one
+**Checklist** link, with each offered source's figures: Coming up's
+default-span count and source Book ("N coming up in *Book*") and Most common's
+words to check and checked count ("N common words to check · M words checked").
+The link is absent when no source is offered, and a failed figure read is
+logged and omitted, never shown as a zero. The retired page and form addresses
+redirect to the Checklist's matching source and record nothing.
 
 The **Checklist landing page** (`/{language}/study/checklist`) uses the ordinary
 page shell and lists the sources the language offers. The **Most common**
@@ -309,17 +310,21 @@ of speech, a **Not yet** checkbox inside the word's label and a quiet
 **Discard** checkbox named "Discard <word> (<part of speech>) everywhere".
 Every word starts Already known and each page has one **Confirm** form; a page
 with no words uses the shared empty state ("No words left to check") and a
-confirmation that left a stale word untouched says how many. It works without
-JavaScript.
+confirmation that left a stale word untouched says how many. The confirmation
+that leaves no word waiting returns to the Study overview with the checklist
+completion message. It works without JavaScript.
 
 A **Coming-up Checklist session** (`/{language}/study/checklist/coming-up/session`)
 first shows the shared Checklist page over the session's unchecked cards (card
 IDs as form keys, up to 40 at a time), then once every eligible unchecked card
 is confirmed shows the card-step focus layout with "N of M" progress over its
-checked Not-yet cards, the Primer card and the shared Discard Undo. A card
-action never bypasses the Checklist pages; the retired Priming and Screening
-page and form addresses redirect to the Checklist's matching source and record
-nothing.
+checked Not-yet cards, the Primer card and the shared Discard Undo. A real
+session with cards finishes when nothing remains to serve or prepare and no
+actionable Discard Undo receipt is on screen, returning to the Study overview
+with the checklist completion message; a zero-card session says no words are
+coming up. A card action never bypasses the Checklist pages; the retired
+Priming and Screening page and form addresses redirect to the Checklist's
+matching source and record nothing.
 
 ## Production card
 
@@ -364,8 +369,9 @@ practises production from a sentence Study has shown for it (ADR 0166, ADR
 ## Study pending actions
 
 Once the shortcuts script runs, submitting a Study action (a grade, Already
-known, Send report, the Reported card's Undo and Next, the batch offer's and
-summary's buttons) marks the pressed button `aria-busy="true"`
+known, Send report, the Reported card's Undo and Next, the discard's Undo, the
+Production choice's Undo, the No new words today control or its Undo) marks
+the pressed button `aria-busy="true"`
 with a dashed-border pending style and keeps its label. The other buttons in
 the Study card or offer are disabled a task later, so the submitter's own value
 is still sent and a second click or key does nothing. A page restored from the
@@ -1531,90 +1537,72 @@ optional enhancements in `static/book.js`. Design:
 
 ### Study overview (Lesepult)
 
-**Answers:** What is due in each language today, how many New-word batches are
-left, and how is each language being studied?
+**Answers:** How many cards are left in each language today, and how do I
+continue one or open its details?
 
 Templates: `internal/webapp/study_overview.templ` (`StudyOverviewPage`,
-`studyOverviewItem`), helpers in `study_overview.go`, styles in
-`internal/webapp/styles/study.css` (`study-overview__*`). Design:
+`studyOverviewItem`, `studyOverviewHeroCard`), helpers in
+`study_overview.go`, styles in `internal/webapp/styles/study.css`
+(`study-overview__*`, `study-hero*`). Design:
 `doc/design/redesign/designs/Study.dc.html` and `StudyMobile.dc.html`; the
 empty states are `EmptyStates.dc.html`. The card flow is the Study session.
 
 - **Header.** "Study" and "Your languages and what's due in each today."
-- **Language card.** One `<li class="study-overview__row">` per language on
-  `--surface` with a `--line` border and 20px radius: a two-letter badge
-  ("De") and the language name as an `h2` (Literata 26px), the **Reviews**
-  figure ("Done" with a check in `--mature`, "N reviews due", or "Reviews due
-  unavailable"), the **New words** figure ("N batches left", "None today", or
-  "No new words (Maintaining)" for a language that is not Acquiring) with the
-  waiting line below it (see Waiting line), and
+- **Completion message.** When the query names an allowlisted activity
+  (`today`, `checklist`, `reports`) and a served row's language, one inline
+  status paragraph says "<Label>: today's study is complete.", "<Label>:
+  checklist complete." or "<Label>: no reported words left."; raw query text
+  is never reflected (ADR 0195 §1).
+- **Language card.** One `<li class="study-overview__row">` per language in
+  the automatic order (ADR 0195 §4) on `--surface` with a `--line` border and
+  20px radius: a two-letter badge ("De") and the language name as an `h2`
+  (Literata 26px), its Study status label ("Study status: Maintaining" or
+  "Study status: Paused") only when not Acquiring, today's cards left from its
+  incomplete daily-plan entries ("N cards left", "1 card left", "Done" with a
+  check in `--mature`, or "Cards unavailable" when the count cannot be read),
   **Continue**, an outline link to that language's Today named "Continue
-  German". A language Study does not serve has its name, "Study not available
-  yet" and the Discarded words link, but no Study figure or control. All
-  figures are real.
-- **Study status switch.** Under the figures, on `--subtle`: the label "Study
-  status for German" and a segmented control of three submit buttons
-  (Acquiring, Maintaining, Paused) in a form that posts to `/study/status`. It
-  needs no JavaScript. The chosen status is raised on `--surface`, disabled and
-  `aria-pressed="true"` at full strength (the base layer dims disabled buttons,
-  so the rule uses `!important`); the group is named "German Study status:
-  Acquiring" and described by the chosen status's meaning. The control is
-  called "Study status", never "mode". Buttons are 44px; on compact screens the
-  switch spans the card in three equal columns.
-- **What each status means.** Three cards, the chosen one outlined in
-  `--ink-blue`, from the glossary: Acquiring "Today offers New-word batches
-  after the reviews."; Maintaining "Today offers its reviews and finishes; no
-  new words."; Paused
-  "No new words, and left out of the counts across languages. Its reviews
-  still fall due." On compact screens only the chosen status's meaning shows.
-- **Card footer.** The **Reported words** link (named "Reported words in
-  German") and the **Study evidence** link (named "Study evidence for German")
-  on every card of a language Study serves, Paused languages included, plus the
-  Move up / Move down buttons of Study priority, each in its own form and
-  hidden where no move applies. The **Discarded words** link (named "Discarded
-  words in German, none" or "…, 3 items") is on every card, including a
-  language Study does not serve, and goes to that language's Discarded section
-  on its Corpus page (`/de/corpus#study-discards-heading`). Its figure counts
-  Study items, so an Idiom is not called a word; it says "none" when nothing is
-  discarded and "unavailable" when the count could not be read. The
-  **Checklist** link (named "Checklist for German") goes to the language's
-  Checklist landing page and shows only while the language offers at least one
-  Checklist source (ADR 0191 §1-§2, §7): Acquiring or Maintaining on the
-  modern-language card policy, or Acquiring with External frequency evidence.
-  It carries no figures and reads only those inputs, so a language with no
-  source Book still links while Coming up is offered, and the landing page says
-  nothing is coming up. Paused cards, Latin and Ancient Greek have no link.
-  Paused cards stay in the collapsed "N paused" group after the others; a language Study
-  does not serve comes last. A dashed note links to the Catalog to study
-  another language.
-- **Done state.** When no language Study serves has a review due (a Paused
-  language's reviews count), none is unreadable and no Acquiring language has a
-  batch left, `EmptyState` "You're done for today" says "No reviews are due.
-  Your next ones start with the next Study day, at 5:00." (the hour is
-  `domain.StudyDayStartHour`) with an outline **Back to reading** link. It sits
-  above the cards, which stay so a status can be changed back.
+  German", and the card's controls: a quiet **Details** link to its Study
+  details page and the **Checklist** link when a source is offered. A served
+  row carries no new-word or batch figures, no Reported words, Discarded
+  words or Study evidence link, and no Study status control.
+- **Checklist link.** Named "Checklist for German" with each offered source's
+  figures on the link, it goes to the language's Checklist landing page while
+  the language offers at least one source (ADR 0191 §1-§2, §7): Acquiring or
+  Maintaining on the modern-language card policy, or Acquiring with External
+  frequency evidence. Paused cards, Latin and Ancient Greek have no link. A
+  failed figure read is logged and omitted, never shown as a zero.
+- **Unserved language.** A language Study does not serve comes last, after the
+  Paused group, with its name, "Study not available yet", and the **Discarded
+  words** link (named "Discarded words in German, none" or "…, 3 items") to
+  that language's Corpus page's Discarded section
+  (`/de/corpus#study-discards-heading`); it has no cards figure, Continue,
+  Details or Checklist link. The link counts Study items, so an Idiom is not
+  called a word, and says "unavailable" when the count could not be read.
+- **Paused group.** Paused languages sit after the other served languages in
+  a collapsed native `<details>` group whose summary says "N paused"; each row
+  inside keeps its cards count, status label, Continue, Details and Checklist
+  link when offered. The Study tab's due chip leaves them out.
+- **Done note.** When no served language has cards left (a Paused language's
+  cards count) and none is unreadable, `EmptyState` "You're done for today"
+  says "No reviews are due. Your next ones start with the next Study day, at
+  5:00." (the hour is `domain.StudyDayStartHour`) with an outline **Back to
+  reading** link. It sits above the cards, which stay.
 - **No languages.** `EmptyState` "Nothing to study yet" ("Study picks words
   from the books you read. Add a book first, then come back here.") with a
-  primary **Browse the Catalog** link.
+  primary **Browse the Catalog** link. A dashed note below the list links to
+  the Catalog to study another language.
 - **Compact focus card.** Below 48rem the page opens with the one focus card
   (the dark hero from `StudyMobile.dc.html`) above the language cards: the
-  first language in Study priority order with work left, named as a small
-  uppercase label on `--focus`. It shows the reviews due with **Review N**
-  (never "words", so an Idiom is not miscalled), or "Reviews done" with a check
-  in `--on-focus-mature`, the New-word batches left and **Learn new words**
-  with no number. A batch taken earlier and not yet introduced has no figure:
-  the card shows "Reviews done" and **Continue**. The action opens that
-  language's ordinary Today, and "Reading:
-  <book>" follows when the learner's Current reading is in that language. Its
-  action border and focus ring use `--on-focus-muted` and `--on-focus`: the focus-card palette is
-  limited to the `--on-focus*` tokens, and `--ink-blue` is only 2.1:1 on the
-  light `--focus` surface, so the usual ring would not be visible.
-- **Waiting line.** An Acquiring card's New words figure is followed by
-  "N more new words are ready" ("1 more new word is ready"; Idioms named as
-  Today's preparation lines do) in 13px `--muted`, a second `dd` of the same
-  figure. It is absent at zero, for Maintaining and Paused cards and when the
-  count cannot be read. The artboard's "· N are being prepared" half is not
-  built: the overview prepares nothing.
+  first served language with cards left in the overview's automatic order,
+  including a Paused language when no non-Paused language has cards left, named
+  as a small uppercase label on `--focus`. It shows its cards left ("N" with
+  "card left" or "cards left") or "Cards done" with a check in
+  `--on-focus-mature`, and a **Continue** link to that language's Today named
+  "Continue". "Reading: <book>" follows when the learner's Current reading is
+  in that language. Its action border and focus ring use `--on-focus-muted`
+  and `--on-focus`: the focus-card palette is limited to the `--on-focus*`
+  tokens, and `--ink-blue` is only 2.1:1 on the light `--focus` surface, so
+  the usual ring would not be visible.
 
 ### Devices & sync (Lesepult)
 

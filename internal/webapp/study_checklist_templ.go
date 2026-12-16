@@ -690,7 +690,7 @@ func studyChecklistDiscardControl(language string, word studyChecklistWordView) 
 }
 
 // studyChecklistLinkFigures renders the figures of the one Checklist link on
-// the Study page, Done page and Study overview row: each offered source's
+// the Study details page and Study overview row: each offered source's
 // figure, and only offered sources appear. A zero count is a real figure.
 func studyChecklistLinkFigures(language string, entry studyChecklistEntry) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {

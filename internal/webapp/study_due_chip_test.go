@@ -45,7 +45,7 @@ func TestPagesKeepServingWhenTheDueCountCannotBeRead(t *testing.T) {
 	}
 	for _, path := range []string{"/reading", "/de/study"} {
 		t.Run(path, func(t *testing.T) {
-			h, cookies, _, _ := readingFixtureSessionWith(t, failing)
+			h, cookies, _, _, _ := studyFixtureSessionWith(t, failing)
 			response := getAs(t, h, path, cookies)
 			require.Equal(t, http.StatusOK, response.Code)
 			assert.NotContains(t, response.Body.String(), "site-nav__count")
@@ -146,14 +146,14 @@ func TestStudyOverviewSharesItsGroupedDueReadWithTheChip(t *testing.T) {
 	assert.Equal(t, 1, grouped, "the rows and the chip share one read")
 }
 
-func TestTodayChipTakesItsOwnCountForItsLanguage(t *testing.T) {
+func TestStudyDetailsChipTakesItsOwnCountForItsLanguage(t *testing.T) {
 	t.Parallel()
 	var grouped int
-	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+	h, cookies, _, _, _ := studyFixtureSessionWith(t, func(services *Services) {
 		services.Store.Study = dueCountSpy{StudyStore: services.Store.Study, grouped: &grouped}
 	})
-	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
-	assert.Equal(t, 1, grouped, "Today and the chip share the render's one grouped read")
+	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study/details", cookies).Code)
+	assert.Equal(t, 1, grouped, "the page and the chip share the render's one grouped read")
 }
 
 func languageOption(language string) activeStudyLanguageOption {

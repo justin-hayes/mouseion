@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -291,6 +292,43 @@ func TestStudyChecklistComingUpPrimerCardMoreMenuDiscardUndo(t *testing.T) {
 	discards, err = s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
 	assert.Empty(t, discards)
+}
+
+// TestStudyChecklistComingUpSessionEndsOnOverview holds the end of a real
+// Coming-up session: once no unchecked, ready or waiting card remains, opening
+// the session returns to the Study overview with its completion message
+// instead of rendering a Session done page (ADR 0195 §1).
+func TestStudyChecklistComingUpSessionEndsOnOverview(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.seedPrimingBook(t)
+	sessionID := s.startComingUpChecklistSession(t, "6000")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3)
+	ids := []string{cards[0].ID, cards[1].ID, cards[2].ID}
+	words := s.confirmComingUp(t, sessionID, ids, nil)
+	require.Len(t, words, 3)
+	sessionPath := studyChecklistComingUpSessionPath("de", sessionID)
+
+	for i, card := range cards {
+		answered := s.post("/study/checklist/coming-up/cards/grades", url.Values{
+			"language": {"de"}, "card": {card.ID}, "grade": {"got-it"}, studyPrimerSessionParam: {sessionID},
+		})
+		require.Equal(t, http.StatusSeeOther, answered.Code)
+		assert.Equal(t, sessionPath, answered.Header().Get("Location"), "the card answer returns to the session")
+		current := getAs(t, s.h, sessionPath, s.cookies)
+		if i < len(cards)-1 {
+			require.Equal(t, http.StatusOK, current.Code)
+			assert.Contains(t, current.Body.String(), fmt.Sprintf("Word %d of 3", i+2))
+			continue
+		}
+		require.Equal(t, http.StatusSeeOther, current.Code, "the finished session returns to the overview")
+		assert.Equal(t, "/study?finished=checklist&language=de", current.Header().Get("Location"))
+		overview := completionOverview(t, s, current.Header().Get("Location"))
+		assert.Contains(t, overview, `id="study-completion-notice"`)
+		assert.Contains(t, overview, "German: checklist complete.")
+	}
 }
 
 // TestStudyChecklistComingUpOffersAWordLookedUpButNeverMetAndLeavesOutAMetWord
@@ -770,8 +808,8 @@ func TestStudyChecklistComingUpLeavesOutALanguageThatCannotOfferIt(t *testing.T)
 		require.Equal(t, http.StatusSeeOther, oldPicker.Code)
 		assert.Equal(t, studyChecklistComingUpPath("de"), oldPicker.Header().Get("Location"), "the old Priming address redirects to Coming up")
 
-		studyPage := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-		assert.Contains(t, studyPage, `id="study-checklist-link"`)
+		studyPage := s.detailsPage("de")
+		assert.Contains(t, studyPage, `class="study-overview__checklist"`)
 		assert.Contains(t, studyPage, `id="study-checklist-link-coming-up"`)
 		assert.NotContains(t, studyPage, `id="study-priming-link"`)
 		assert.NotContains(t, studyPage, `href="/de/study/priming"`)
@@ -907,8 +945,9 @@ func TestStudyChecklistComingUpConfirmLeavesStaleWordsUntouched(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, events)
 	assert.Empty(t, s.progress())
-	next := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
-	assert.Contains(t, next, `id="study-checklist-skipped"`)
+	next := getAs(t, s.h, response.Header().Get("Location"), s.cookies)
+	require.Equal(t, http.StatusSeeOther, next.Code)
+	assert.Equal(t, "/study?finished=checklist&language=de", next.Header().Get("Location"))
 }
 
 // TestStudyChecklistComingUpPreScreenSurvivesLookup holds ADR 0194 §4: a

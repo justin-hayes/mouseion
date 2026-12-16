@@ -367,9 +367,10 @@ flowchart TD
   Corpus
   ([ADR 0156](doc/adr/0156-reading-driven-new-words.md)). The order is computed
   from current evidence each time.
-- **Study languages** each have a Study status and a Study priority; the Study
-  overview at `/study` lists them, each with its own Today
-  ([ADR 0145](doc/adr/0145-each-study-language-has-a-study-status-and-priority.md)).
+- **Study languages** each have a Study status; the Study overview orders itself
+  from each language's status, cards left today and latest recognition or
+  Production review (ADR 0195 §4), and lists them at `/study`, each with its own
+  Today ([ADR 0145](doc/adr/0145-each-study-language-has-a-study-status-and-priority.md)).
 - **Candidates** are effective vocabulary identities
   ([`internal/domain`](internal/domain) owns the eligibility rule;
   [`internal/selection`](internal/selection) projects occurrences onto them) and

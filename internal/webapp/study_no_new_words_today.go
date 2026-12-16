@@ -1,6 +1,14 @@
 package webapp
 
-import "net/http"
+import (
+	"net/http"
+	"net/url"
+)
+
+// studyNoNewWordsTodayParam marks the session a setting of No new words today
+// returns to, so its Undo stays reachable when the setting empties the plan
+// (ADR 0193 §6, ADR 0195 §1).
+const studyNoNewWordsTodayParam = "no-new-words-today"
 
 // setStudyNoNewWordsToday sets or undoes the learner's No new words today
 // choice on today's plan from the session header's plain form (ADR 0193 §6,
@@ -15,5 +23,9 @@ func (h *Handler) setStudyNoNewWordsToday(store studyNewWordsPerDayStore, disabl
 		fail(w, err)
 		return
 	}
-	redirect(w, r, studyLanguagePath(pageKindStudy, language))
+	back := studyLanguagePath(pageKindStudy, language)
+	if disabled {
+		back = studyBackWith(back, url.Values{studyNoNewWordsTodayParam: {"1"}}.Encode())
+	}
+	redirect(w, r, back)
 }

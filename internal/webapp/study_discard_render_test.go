@@ -36,7 +36,7 @@ func TestStudyCardOffersDiscardBesideReport(t *testing.T) {
 	})
 	t.Run("a page with no card due offers none", func(t *testing.T) {
 		t.Parallel()
-		view := studyPageView{Language: "de", LanguageLabel: "German", Available: true, Finished: true}
+		view := studyPageView{Language: "de", LanguageLabel: "German", Available: true}
 		assert.NotContains(t, renderStudyPage(t, view), `id="study-discard"`)
 	})
 }

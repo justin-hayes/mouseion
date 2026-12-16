@@ -134,7 +134,7 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	// A repeat of a report that stands on the same cue is that report, whatever
 	// the word has become since: a double tap is harmless (story 50). Another
 	// cue on the same material is a conflict and changes nothing.
-	if handled, err := h.repeatRecognitionStudyReport(w, r, back, store, owner, language, progressID, material, contextID, kind); err != nil {
+	if handled, err := h.repeatRecognitionStudyReport(w, r, back, store, owner, language, progressID, material, contextID, kind, now); err != nil {
 		fail(w, err)
 		return
 	} else if handled {
@@ -166,7 +166,7 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err == nil:
-		redirectAfterReport(w, r, back, report)
+		h.redirectAfterReport(w, r, back, report, owner, language, now)
 	case errors.Is(err, domain.ErrNotFound) && state == studyCardUnknown:
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
@@ -180,7 +180,7 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 // open report of the material: the exact same cue returns that report, another
 // cue is a conflict that changes nothing. handled is true when the response is
 // written.
-func (h *Handler) repeatRecognitionStudyReport(w http.ResponseWriter, r *http.Request, back string, store StudyStore, owner, language, progressID, material, contextID string, kind domain.StudyReportKind) (bool, error) {
+func (h *Handler) repeatRecognitionStudyReport(w http.ResponseWriter, r *http.Request, back string, store StudyStore, owner, language, progressID, material, contextID string, kind domain.StudyReportKind, now time.Time) (bool, error) {
 	repeated, err := store.GetOpenStudyReportOfMaterial(r.Context(), owner, material, kind)
 	if errors.Is(err, domain.ErrNotFound) {
 		return false, nil
@@ -196,7 +196,7 @@ func (h *Handler) repeatRecognitionStudyReport(w http.ResponseWriter, r *http.Re
 		redirect(w, r, back)
 		return true, nil
 	}
-	redirectAfterReport(w, r, back, repeated)
+	h.redirectAfterReport(w, r, back, repeated, owner, language, now)
 	return true, nil
 }
 
@@ -227,12 +227,25 @@ func (h *Handler) recognitionReportCueMatches(ctx context.Context, store StudySt
 }
 
 // redirectAfterReport sends the learner on after a report: an Unsuitable-context
-// report stays on its card with Undo, any other goes to the next card.
-func redirectAfterReport(w http.ResponseWriter, r *http.Request, back string, report domain.StudyReport) {
+// report stays on its card with Undo, any other goes to the next card or, when
+// the report emptied the plan, to the overview with today's completion message
+// (ADR 0195 §1).
+func (h *Handler) redirectAfterReport(w http.ResponseWriter, r *http.Request, back string, report domain.StudyReport, owner, language string, now time.Time) {
 	if report.Kind == domain.StudyReportUnsuitableContext {
-		back = studyBackWith(back, url.Values{studyReportedParam: {report.ID}}.Encode())
+		redirect(w, r, studyBackAfterReport(back, report))
+		return
 	}
-	redirect(w, r, back)
+	h.redirectToStudyBackOrCompletion(w, r, h.services.Store.Study, owner, language, domain.StudyDay(now), back)
+}
+
+// studyBackAfterReport is where a report returns on its own page: an
+// Unsuitable-context report's page shows the reported card with Undo, any other
+// report's page serves the next card.
+func studyBackAfterReport(back string, report domain.StudyReport) string {
+	if report.Kind == domain.StudyReportUnsuitableContext {
+		return studyBackWith(back, url.Values{studyReportedParam: {report.ID}}.Encode())
+	}
+	return back
 }
 
 // studyCardStateOf is what the Study progress says of the card a report names.

@@ -43,8 +43,8 @@ Study is a phone-first page for each study language, at `/{language}/study`
 (`/study` is the overview of every language, below), laid out
 for a compact screen with large tap targets so it can be used one-handed. Today's
 cards open in a focus layout: the main navigation gives way to a header with
-**End session** (back to the overview), so one card is
-on screen at a time. It is used online only, over the tailnet like the rest of Mouseion. It is one
+**End session** (back to the overview) and **Details** (the language's Study
+details page), so one card is on screen at a time. It is used online only, over the tailnet like the rest of Mouseion. It is one
 continuous stream of words from the learner's analysed library, on one card
 surface, in two phases each Study day:
 
@@ -58,7 +58,7 @@ in the same transaction as its answer ([ADR 0193](../adr/0193-one-daily-session-
 Today finishes once the plan has no incomplete entries, planned new words and
 Production entries included. **The Checklist** is the Study surface apart from Today;
 its **Most common** and **Coming up** sources are both live (below). The
-language's Study page, its Done page and its Study overview row each link once
+language's Study details page and its Study overview row each link once
 to the Checklist with each offered source's figures. The old Priming and
 Screening page and form addresses redirect to the Checklist with the matching
 source and record nothing.
@@ -71,27 +71,71 @@ for about eight weeks on German.
 
 ## The Study overview
 
-`/study` lists every study language the learner has, in the learner's Study
-priority order, each a card with a **Continue** link to that language's Today at `/{language}/study`. A card shows the incomplete entries of today's daily plan in that language, counted by the rule Today and the
-Study tab's due chip count by (the chip is the sum of these rows, leaving out Paused languages), or **Done** when none are. A language Study does
-not serve yet comes last, after the Paused group, with no count and no link, marked "Study not
-available yet". A served row also shows **New words left in today's plan**,
-the active incomplete `new-word` entries of today's plan in that language
-("2 words", "1 word", "none"), in any Study status. It is not masked by the
-current status: a shown new word keeps counting after the status changes,
-while a status change tombstones the unshown new words. The retired batch
-figures and the "more new words are ready" waiting line are gone; the "being
-prepared" half of Today's line stays on Today. Every served row, Paused included, also links to that
-language's [Study evidence](#study-evidence) page. A served row whose language
-offers at least one Checklist source also links to the **Checklist**, named
-"Checklist for <Language>"; a Paused
-language, Latin and Ancient Greek, and a language with no source offered have
-no Checklist link.
-Each served row shows the language's Study status and a control to change it
-(see Study status below); the rows follow the learner's Study priority (see Study priority below), and Paused languages sit in a collapsed group after the others. When the due counts cannot be read, the rows and links
-stay and each says its count is unavailable.
+`/study` lists every study language the learner has, in the overview's
+automatic order (see Study order below), each a card with one **Continue** link
+to that language's Today at `/{language}/study`. A served row shows the language, the incomplete entries
+of today's daily plan in that language, counted by the rule Today and the
+Study tab's due chip count by (the chip is the sum of these rows, leaving out
+Paused languages), or **Done** when none are, its **Study status** only when
+not Acquiring, the **Checklist** link with each offered source's figures while
+the language offers a source (named "Checklist for <Language>"; absent for
+Paused, Latin and Ancient Greek), and a **Details** link to its
+[Study details page](#study-details-page). The new-word figures leave the row,
+since today's cards left already count the daily plan's incomplete entries;
+the Study status control, the Study evidence link, Reported words and Discarded
+words are reached through Details. The retired batch figures and the "more new
+words are ready" waiting line are gone, and the "being prepared" half of
+Today's line stays on Today. A language Study does not serve yet comes last, after the
+Paused group, with no count and no link to Today, marked "Study not available
+yet", and keeps its Discarded words link to the Corpus page's list, where
+Restore lives and a discard can outlive the language's Study availability.
+Paused languages sit in a collapsed group after the others, each row still
+showing its count and Study status label. The rows order themselves (see Study
+order below). When the due counts cannot be read, the
+rows and links stay, each says its count is unavailable, and the order keeps
+recent and name order.
 The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
+
+A finishing activity lands here with a short completion message instead of a
+separate Done page: `/study?finished=<activity>&language=<code>`, where the
+activity is `today`, `checklist` or `reports`. The overview renders one inline
+status paragraph only when the query names an allowlisted activity and the
+language matches one of its own served rows, using that row's English label:
+`<Label>: today's study is complete.`, `<Label>: checklist complete.` or
+`<Label>: no reported words left.`. The language never comes from raw query
+text. Opening a language's Study page when its plan has nothing left to serve
+redirects silently to `/study`; actionable offers (a reported card, a discard
+or Production-choice Undo, or No new words today's Undo after setting it)
+still render so the learner can act before the overview redirect. End session
+is a plain link to `/study` and adds no message.
+
+### Study details page
+
+Each language Study serves has one **Study details page** at
+`/{language}/study/details`, reached as **Details** from its Study overview row
+and beside **End session** in Today's session header, with a **Back to Study**
+link. It holds the language's **Study status** control, its **New words a day**
+setting, the Checklist link with each offered source's figures, Reported words,
+a link to the language's Discarded words on the Corpus page (with the count),
+and Study evidence.
+
+It also shows what Study is preparing and what has left it: the preparation
+counts (New words, naming Idioms when any); how many new words are waiting for
+a sentence the learner has read, in the Study evidence page's words; the words
+**waiting for a usable sentence** after a correction; the words with **no
+suitable context left**; the words **withdrawn by a correction**; and the
+**Sources** notices. Each section is absent when it has nothing to show.
+Today no longer carries these settings and sections: it keeps only the
+unavailable-language page, its notices for words being prepared, withdrawn or
+held, its offers and Undo receipts, and the No new words today control.
+
+The setting forms are plain forms that work without
+JavaScript and return to the details page with a message naming the saved
+status or setting. Opening the page prepares nothing and records nothing: it
+makes no daily plan, reconciles no reports, queues no preparation and leaves
+the Last study language unchanged. A language Study does not serve has no
+Study details page (404).
 
 The Study tab opens the overview from every page, including pages without a
 study language, and is the current destination on the overview, on each Today and
@@ -104,16 +148,17 @@ Last study language. It is not a shared Today: each language's cards stay on
 its own page.
 
 Below 48rem the overview opens with one focus card above the list: the first
-language in the active priority group with work left. It shows that language's
-incomplete plan entries (labelled **Cards**) or, when none remain, the new
-words left in today's plan, and a **Continue** action that opens that language's
-ordinary Today.
+served language with cards left in the overview's automatic order, including a
+Paused language when no non-Paused language has cards left. It shows that
+language's incomplete plan entries (labelled **Cards**), or **Cards done** when
+none remain, and a **Continue** action that opens that language's ordinary
+Today.
 
 ### Study status
 
 Each study language Study serves has a **Study status**: Acquiring, Maintaining
 or Paused ([ADR 0145](../adr/0145-each-study-language-has-a-study-status-and-priority.md)).
-The learner chooses it from the language's row on the overview, and a message
+The learner chooses it on the language's Study details page, and a message
 names the language and its new status. A language never chosen is Acquiring, so
 nothing changes until the learner chooses. A status is the learner's own and
 never adds a study language: the set stays derived from Books and Study progress,
@@ -140,10 +185,10 @@ and never adds a Production review that was not in the morning plan. After any
 status change the active unshown new-word and Production entries are re-spread
 around reviews and shown entries using the shared spread rule.
 
-A **Paused** language moves into a group at the end of the overview, after the
-other served languages and before those Study does not serve. The group is
+A **Paused** language sits in a group after the other served languages and
+before those Study does not serve. The group is
 collapsed and says how many languages it holds; each Paused row inside it still
-shows its own due count and status control. A Paused language's reviews still
+shows its own due count and status label. A Paused language's reviews still
 fall due, its Today still opens and serves them, its plan still exists, and the
 Study tab's due chip leaves it out: the chip is the total incomplete entries of
 today's plans over Acquiring and Maintaining languages, and is absent when none
@@ -152,39 +197,21 @@ pausing tombstones today's unshown new words and Production entries with reason
 `status`, while cards already shown remain answerable (see above for what
 returning restores).
 
-### Study priority
+### Study order
 
-The learner orders their study languages with **Move up** and **Move down** on
-each Study overview row, after the row's status control. The overview keeps that
-order every day. Priority orders things only: it never shares out New words a day or preparation
-between languages, and the due chip, Today and the Last study language ignore it.
+Study priority is retired (ADR 0195 §4-§5): the overview orders itself from
+what the learner is doing. One rule orders the rows: non-Paused languages Study
+serves with cards left today first, then the rest of those languages without;
+within each, the most recently studied first (the latest recognition or
+Production review in the language), then by case-folded name; then the Paused
+group, ordered the same way (cards left, then recent, then name); then languages
+Study does not serve, by name. Ties break by language code. A language never
+studied sorts after ones with a review. When the due counts cannot be read the
+rows keep recent and name order; when the last-studied times cannot be read
+they keep name order.
 
-The order is one rule: served languages that are not Paused first, placed ones by
-their position and then unplaced ones by language name; then the Paused group,
-ordered the same way; then languages Study does not serve, by name. Ties in
-position break by name. Nothing is placed until the learner moves a row, so a
-new language, which has no place, comes after the placed ones, by name.
-
-A move swaps the language with its neighbour in its group (the Paused group, or
-the other served languages). When any language in that group was never placed, or two share a position,
-the move first records every served language, in both groups, as 1 to n in one
-order (placed ones by position, then unplaced ones by name, ties by name,
-whatever the group), then swaps the two neighbours' positions. Within either
-group that order is the displayed one, so the move does what the page showed and
-the others keep their relative order; across the groups each language keeps its
-place, so a language that is un-paused later lands where its position puts it
-among the others. A language at either
-end of its group has no control for that direction, and a move past an end,
-for a language Study does not serve or for one that is not a study language is
-refused with a message that says nothing changed and leads back to Study. A language Study does not serve has
-no controls. After a move the page returns to the moved row with a message naming
-the language and its new place; if the row is in the Paused group, the group is
-open.
-
-Pausing and un-pausing never rewrite a position, so un-pausing returns a language
-to the place its position gives it. Positions are relative, so gaps do not matter, and
-two languages that share one break by name. A position is kept, like a status, when the language's last Book is
-removed and is there when a Book returns; it never adds a study language.
+There are no Move up or Move down controls and no stored order. The old
+`/study/priority` form checks CSRF, records nothing and redirects to `/study`.
 
 ## Today
 
@@ -199,7 +226,8 @@ them. The hour is a pilot constant, not a learner setting.
 
 Each language Study serves has one **daily plan** per Study day, made by the
 Study-day rollover job and, when it has not run, on opening any Study page for
-the language, the overview included. The Study tab's due chip also makes a
+the language, the overview included. The Study details page is the exception:
+opening it makes no plan. The Study tab's due chip also makes a
 missing plan for every served language, Paused ones included, when any page
 renders it. Making it is idempotent: a language has at most one plan for a
 Study day, and an existing plan, even an empty one, is returned unchanged.
@@ -221,7 +249,8 @@ day is not added to the plan. Reading during the day does not change the plan.
 Plans are kept as history.
 
 New-word entries come from the language's **New words a day** setting
-(`0`, `5`, `10`, `20` or `30`; default `10`). The setting is shown on Today as a
+(`0`, `5`, `10`, `20` or `30`; default `10`). The setting is shown on the
+language's Study details page as a
 plain labelled `<select>` form (`POST /study/new-words-per-day`) in every Study
 status and works without JavaScript. Changing it saves the setting and
 immediately re-plans today as well as shaping future plans: raising it adds the
@@ -565,16 +594,32 @@ plan order, or at once when none is left, so a session ends only on a Got it.
 It stays finished for the rest of the Study day, even if more material becomes
 ready or another review comes due. New-word entries are part of the plan and
 its finish line: one answered Again stays incomplete until its repeat is
-complete, and one answered Got it or Already known is complete. The overview's
-New words left count reads the active incomplete `new-word` entries the same
-way.
+complete, and one answered Got it or Already known is complete.
+
+Completing the last incomplete entry redirects the answer directly to the
+Study overview with today's completion message (`/study?finished=today&language=<code>`).
+There is no Done page: Today's finished state and its links are gone. Opening
+a language's Study page when its plan has nothing left to serve returns
+silently to `/study`; a valid reported card, discard Undo, Production-choice
+Undo or No new words today Undo still renders first so the learner can act.
+A finished receipt-only Today page offers a plain **Back to Study overview**
+link to the overview's today completion message while keeping its Undo
+reachable. A held word's notice is not an actionable offer: with the plan
+finished, opening Study redirects to `/study` even while a word is held, and
+its notice appears on Today while work remains.
+When a report's last card leaves the plan, a wrong-word report lands on the
+overview's completion message at once and an Unsuitable-context report shows
+its card until Next lands there; a discard and a Production choice keep their
+Undo offers. End session is a plain link to `/study` and says nothing about
+completion.
 
 ### New words a day
 
 - **Setting.** Each language has a **New words a day** setting: `0`, `5`, `10`,
   `20` or `30`, default `10`. It is stored per learner and language, shown on
-  Today in every Study status as a labelled native select form with **Save**
-  (`POST /study/new-words-per-day`), and changes the next daily plan as well as
+  the language's Study details page in every Study status as a labelled native
+  select form with **Save** (`POST /study/new-words-per-day`) that returns to
+  the details page with a message, and changes the next daily plan as well as
   re-planning today's unseen new words immediately (raising adds ready
   candidates, lowering removes unshown entries from the end with reason
   `setting`). Entries already shown count and stay. Invalid or missing values
@@ -622,17 +667,17 @@ The **Checklist** is the Study surface apart from Today. It has no daily cap
 and is never part of Today's finish line. It is offered when at
 least one of its sources is offered: **Most common** and **Coming up**. The
 old page and form addresses redirect to the Checklist with the matching source
-and record nothing; no Study, Done or overview row links to a retired page.
+and record nothing; no Study, Details or overview row links to a retired page.
 
-- **Entry points.** The language's Study page shows one Checklist link, with
-  each offered source's figures: Coming up's default-span word count and source
-  Book ("N coming up in *Book*"), and Most common's words waiting and checked
-  ("N common words to check · M words checked"). A zero count is shown as zero.
-  The Done page shows the same one link, never a second, and the Study overview
-  row links to the Checklist whenever the language offers a source. No link
-  appears when no source is offered (Paused, Latin and Ancient Greek). A figure
-  whose read fails is omitted and logged, never shown as a false zero; when
-  every offered figure is unavailable the link is left out.
+- **Entry points.** The language's Study details page shows one Checklist
+  link, with each offered source's figures: Coming up's default-span word
+  count and source Book ("N coming up in *Book*"), and Most common's words
+  waiting and checked ("N common words to check · M words checked"). A zero
+  count is shown as zero. The Study overview row links to the Checklist
+  whenever the language offers a source. No link appears when no source is
+  offered (Paused, Latin and Ancient Greek). A figure whose read fails is
+  omitted and logged, never shown as a false zero; when every offered figure is
+  unavailable the link is left out.
 - **Landing page.** `/{language}/study/checklist` lists the sources the language
   offers. The Most common source appears only for an Acquiring language with
   External frequency evidence. It shows how many words are waiting and how many
@@ -660,8 +705,11 @@ and record nothing; no Study, Done or overview row links to a retired page.
   was open is left untouched and the next page says how many; Discard wins over
   Not yet. The controls are plain forms and work without JavaScript. A
   confirmed page has no Undo; Restore from the Corpus page is the remedy. Leaving
-  before Confirm records nothing. After Confirm the next page is shown, or the
-  empty state says "No words left to check".
+  before Confirm records nothing. After Confirm the next page is shown; a
+  confirmation that leaves no word waiting returns to the Study overview with
+  the completion message. A skipped count is shown on the next Most-common page.
+  Opening an empty Most-common page shows "No words left to check" and is not
+  itself a completion.
 - **What a confirmation records.** Most common writes the existing stored
   result: an Already-known word becomes Mature at once, counts in coverage, and
   records an Already-known event with source `screening`; its first review comes
@@ -766,9 +814,17 @@ coverage.
   still enters study only once met in Read text. A Pre-screened word the
   learner never meets claims nothing indefinitely. The Study evidence page
   leaves pre-screened words out of both the primed and not-primed rows.
-- **Leaving early.** The learner may leave at any card. Answers given are kept,
-  and the next session starts afresh from the Reading position then; a session
-  is never resumed.
+- **End and leaving.** A session started from the picker with cards finishes
+  when it has no unchecked, ready or waiting card left and no actionable Discard
+  Undo receipt or Primer report Undo is on screen: opening the session,
+  including after the action that left that state, returns to the Study
+  overview with the checklist completion message instead of showing a Session
+  done page. A zero-card session says "No words are coming up" and is not a
+  completion, and a session with a valid Discard Undo receipt or Primer report
+  Undo stays on screen so the Undo remains actionable.
+  The learner may leave at any card; leaving is not a completion. Answers given
+  are kept, and the next session starts afresh from the Reading position then; a
+  session is never resumed.
 - **Across sessions.** Got it at a word's first showing retires it from primer
   cards. A word first answered Again, or left unanswered in a session, may be
   offered again in a later session. A word stops being a Primer word when the
@@ -1140,9 +1196,16 @@ the right word is an Unsuitable context rather than a Wrong word.
     confirmed on the occurrence. It also ends when an Analysis update gives the
     occurrence a different effective vocabulary identity, or when the
     occurrence no longer exists. The word is then re-introduced on the next
-    Study day, as after a correction.
+    Study day, as after a correction. Confirming a repair that leaves no open
+    Wrong-word report in the language returns to the Study overview with the
+    reported-words completion message; while another open report remains it
+    returns to Reported words.
   - **Dismiss** ends the report without a repair. The word's due date moves
-    later by the time it was held.
+    later by the time it was held. Dismissing the last open Wrong-word report
+    returns to the Study overview with the reported-words completion message;
+    while another open report remains it returns to Reported words. A repeat
+    dismissal of an ended report changes nothing and returns to Reported words
+    with no completion message.
   - On a **Primer card** the report opens on the card's material occurrence
     with no Study progress row. The word is held by its identity, so it leaves
     priming and a later session passes it over; the card leaves the session
@@ -1266,8 +1329,8 @@ happened.
 ## Study evidence
 
 Each study language has a read-only page at `/{language}/study/evidence`,
-linked from the language's row on the Study overview, Paused languages included
-(ADR 0156). It shows whether Study is reducing the learner's dictionary use. It
+linked from the language's Study details page, Paused languages included
+(ADR 0156, ADR 0195 §2). It shows whether Study is reducing the learner's dictionary use. It
 is computed from current data every time it is read and stored nowhere, so it
 always agrees with the learner's Devices and analyses. It is not a Study report:
 that is a learner's Wrong-word or Unsuitable-context report (see

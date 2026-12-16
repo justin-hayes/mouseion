@@ -53,15 +53,15 @@ func TestRetiredStartAllRedirectsToTheOverview(t *testing.T) {
 
 func TestTodayIgnoresStaleRunParameters(t *testing.T) {
 	t.Parallel()
-	h, cookies, _, _ := readingFixtureSession(t)
+	h, cookies, _, _, _ := studyFixtureSession(t)
 
 	response := getAs(t, h, "/de/study?run=1&skip=it", cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	page := response.Body.String()
 
-	t.Run("a done Today shows the ordinary finished state", func(t *testing.T) {
+	t.Run("Today still serves its card", func(t *testing.T) {
 		t.Parallel()
-		require.Contains(t, page, `id="study-finished"`)
+		require.Contains(t, page, "Show answer")
 	})
 	t.Run("the run's card, handoff and fields are absent", func(t *testing.T) {
 		t.Parallel()

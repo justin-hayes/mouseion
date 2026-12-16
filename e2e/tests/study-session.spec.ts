@@ -96,4 +96,16 @@ test('the Study session serves a blended review, new word and Production card wi
   await expect(page.locator('#study-production-sentence')).toContainText('Wald');
   await expect(page.locator('#study-production-translation')).toHaveText('The forest is quiet.');
   await expectNoOverflow(page);
+
+  // Answering the last planned card lands on the Study overview with a
+  // completion message naming the language.
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await page.getByRole('button', { name: /^Got it/ }).click();
+  for (let i = 0; i < 5; i++) {
+    if ((await page.getByRole('button', { name: 'Show answer' }).count()) === 0) break;
+    await page.getByRole('button', { name: 'Show answer' }).first().click();
+    await page.getByRole('button', { name: /^Got it/ }).click();
+  }
+  await expect(page).toHaveURL(url => url.pathname === '/study' && url.searchParams.get('finished') === 'today' && url.searchParams.get('language') === 'de');
+  await expect(page.locator('#study-completion-notice')).toHaveText("German: today's study is complete.");
 });

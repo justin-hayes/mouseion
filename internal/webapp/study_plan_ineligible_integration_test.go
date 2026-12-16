@@ -315,7 +315,8 @@ func TestStudyTodayProductionShownEntryLeavesPlanWhenLastCueDisappears(t *testin
 	s.clearBookReadText(t, domain.Book{ID: s.productionOccurrenceOf(t, "haus").BookID})
 
 	reopened := getAs(t, s.h, "/de/study", s.cookies)
-	require.Equal(t, http.StatusOK, reopened.Code)
+	require.Equal(t, http.StatusSeeOther, reopened.Code, "nothing is left to serve, so Today returns to the overview")
+	assert.Equal(t, "/study", reopened.Header().Get("Location"))
 	stored := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	after := planItemByID(stored, item.ID)
 	require.NotNil(t, after)
@@ -325,7 +326,6 @@ func TestStudyTodayProductionShownEntryLeavesPlanWhenLastCueDisappears(t *testin
 	assert.True(t, after.ShownAt.Equal(item.ShownAt))
 	assert.Equal(t, 0, stored.Remaining())
 	assert.True(t, stored.Finished())
-	assert.Equal(t, 0, todayRemaining(t, reopened.Body.String()), "N left is never stranded")
 
 	response := s.post("/study/production/grades", form)
 	require.Equal(t, http.StatusSeeOther, response.Code)
@@ -387,7 +387,9 @@ func TestStudyTodayProductionUnshownEntryLeavesPlanWhenCueGone(t *testing.T) {
 	require.True(t, item.ShownAt.IsZero())
 	s.clearBookReadText(t, domain.Book{ID: s.productionOccurrenceOf(t, "haus").BookID})
 
-	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	page := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusSeeOther, page.Code, "nothing is left to serve, so Today returns to the overview")
+	assert.Equal(t, "/study", page.Header().Get("Location"))
 	stored := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	after := planItemByID(stored, item.ID)
 	require.NotNil(t, after)
@@ -396,7 +398,6 @@ func TestStudyTodayProductionUnshownEntryLeavesPlanWhenCueGone(t *testing.T) {
 	assert.True(t, after.ShownAt.IsZero())
 	assert.Equal(t, 0, stored.Remaining())
 	assert.True(t, stored.Finished())
-	assert.Equal(t, 0, todayRemaining(t, page))
 	_, ok := s.productionProgress(word.ID)
 	assert.False(t, ok, "no Production progress is created")
 	assert.Empty(t, s.productionLog(word.ID), "no Production log is written")

@@ -34,14 +34,15 @@ func TestStudyPageSaysPlainlyWhenALanguageHasNoStudy(t *testing.T) {
 	}
 }
 
-func TestStudyPageReportsReadyAndPreparingWords(t *testing.T) {
+func TestStudyDetailsPageReportsReadyAndPreparingWords(t *testing.T) {
 	t.Parallel()
-	var body bytes.Buffer
-	view := studyPageView{Language: "de", LanguageLabel: "German", Available: true, Counts: domain.StudyMaterialCounts{Ready: 12, Preparing: 1, Unpreparable: 2}}
-	require.NoError(t, StudyPage(domain.User{}, "csrf", view).Render(t.Context(), &body))
-	assert.Contains(t, body.String(), "12 new words are ready.")
-	assert.Contains(t, body.String(), "1 more word is being prepared.")
-	assert.Contains(t, body.String(), "2 words were skipped because they have no usable sentence or meaning.")
+	page := renderStudyDetailsPage(t, studyDetailsView{
+		Language: "de", LanguageLabel: "German",
+		Counts: domain.StudyMaterialCounts{Ready: 12, Preparing: 1, Unpreparable: 2},
+	})
+	assert.Contains(t, page, "12 new words are ready.")
+	assert.Contains(t, page, "1 more word is being prepared.")
+	assert.Contains(t, page, "2 words were skipped because they have no usable sentence or meaning.")
 }
 
 func TestStudyPageServesAGermanLearnerAndPreparesAhead(t *testing.T) {
@@ -56,9 +57,12 @@ func TestStudyPageServesAGermanLearnerAndPreparesAhead(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Code)
 	assert.Contains(t, response.Body.String(), `<h1 class="sr-only">Study · German</h1>`)
 	assert.NotContains(t, response.Body.String(), "Primary navigation", "the offer takes the focus layout")
-	assert.Contains(t, response.Body.String(), "1 new word is ready.", "opening the page prepares material for the next words")
 	assert.Contains(t, response.Body.String(), "Show answer", "Today serves its first planned new word")
 	assert.NotContains(t, response.Body.String(), "Learn these words", "the batch offer is retired")
+	details := getAs(t, h, "/de/study/details", cookies)
+	require.Equal(t, http.StatusOK, details.Code)
+	assert.Contains(t, details.Body.String(), "1 new word is ready.", "Study details carries the preparation counts")
+	assert.NotContains(t, response.Body.String(), "1 new word is ready.")
 
 	unprefixed := getAs(t, h, "/study", cookies)
 	assert.Equal(t, http.StatusOK, unprefixed.Code, "the unprefixed address is the overview, not a redirect")
@@ -164,7 +168,9 @@ func TestStudyPlannedNewWordOverTheFixtureStoreShowsACardAndGradesIt(t *testing.
 		}
 		return readingTestRequest(t, h, "/study/grades", values, cookies)
 	}
-	require.Equal(t, http.StatusSeeOther, grade("got-it").Code)
+	gradedResponse := grade("got-it")
+	require.Equal(t, http.StatusSeeOther, gradedResponse.Code)
+	assert.Equal(t, "/study?finished=today&language=de", gradedResponse.Header().Get("Location"), "Got it on the last planned entry lands on the overview with today's completion")
 	graded, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyStateReview, graded[0].Memory.State)
@@ -174,7 +180,9 @@ func TestStudyPlannedNewWordOverTheFixtureStoreShowsACardAndGradesIt(t *testing.
 	require.NoError(t, err)
 	assert.Len(t, logs, 1)
 	assert.Equal(t, http.StatusBadRequest, grade("hard").Code, "Study has two grades")
-	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), `id="study-finished"`, "Today finishes after its one card")
+	finished := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusSeeOther, finished.Code, "Today with nothing left returns to the overview")
+	assert.Equal(t, "/study", finished.Header().Get("Location"), "reopening a finished Today is silent")
 }
 
 func TestStudyAlreadyKnownOverTheFixtureStoreIsOfferedOnlyOnTheIntroduction(t *testing.T) {
@@ -196,7 +204,9 @@ func TestStudyAlreadyKnownOverTheFixtureStoreIsOfferedOnlyOnTheIntroduction(t *t
 		}
 		return readingTestRequest(t, h, "/study/already-known", values, cookies)
 	}
-	require.Equal(t, http.StatusSeeOther, answer("0").Code)
+	knownResponse := answer("0")
+	require.Equal(t, http.StatusSeeOther, knownResponse.Code)
+	assert.Equal(t, "/study?finished=today&language=de", knownResponse.Header().Get("Location"), "Already known on the last planned entry lands on the overview with today's completion")
 	known, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	assert.True(t, domain.IsStudyMature(known[0]))
@@ -212,5 +222,7 @@ func TestStudyAlreadyKnownOverTheFixtureStoreIsOfferedOnlyOnTheIntroduction(t *t
 	events, err = store.ListStudyAlreadyKnownEvents(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	assert.Len(t, events, 1)
-	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), `id="study-finished"`)
+	finished := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusSeeOther, finished.Code)
+	assert.Equal(t, "/study", finished.Header().Get("Location"), "reopening a finished Today is silent")
 }

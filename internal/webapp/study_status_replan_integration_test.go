@@ -114,7 +114,6 @@ RETURNING id::text`, s.owner.ID, discardedNew.Item.CanonicalLemma, string(discar
 	assert.Equal(t, 3, maintained.Remaining(), "two reviews and the shown new word remain")
 	page := s.page()
 	assert.Contains(t, page, "3 reviews left today.")
-	assert.Contains(t, page, "This language is Maintaining, so Today's plan holds no new words.")
 
 	// Maintaining -> Acquiring restores the status tombstones as the same rows,
 	// up to the setting, re-spread around the fixed entries. The Discarded

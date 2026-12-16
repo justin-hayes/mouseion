@@ -1,6 +1,8 @@
 package webapp
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -104,12 +106,37 @@ func TestStudyUndoRoutesRedirectAndEndTheOffer(t *testing.T) {
 			"csrf_token": {token}, "language": {"de"},
 		}, cookies)
 		require.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		assert.Equal(t, "/study?finished=today&language=de", response.Header().Get("Location"), "moving on ends the offer on the overview with today's completion")
 		ended, err := store.GetStudyReport(t.Context(), fixtures.OwnerID, report.ID)
 		require.NoError(t, err)
 		assert.Equal(t, domain.StudyReportEndRetired, ended.EndReason)
 		assert.NotContains(t, getAs(t, h, "/de/study?reported="+report.ID, cookies).Body.String(), `id="study-reported-undo"`)
 	})
+
+	t.Run("a failed plan read after Next falls back to Today", func(t *testing.T) {
+		t.Parallel()
+		store := fixtures.NewStore()
+		report := seedStudyReport(t, store, "weg", domain.StudyReportUnsuitableContext)
+		h, cookies, token, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+			services.Store.Study = planReadFailure{StudyStore: services.Store.Study}
+		})
+
+		response := postReportForm(t, h, "/study/reports/"+report.ID+"/next", url.Values{
+			"csrf_token": {token}, "language": {"de"},
+		}, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"), "a failed plan read degrades to Today")
+		ended, err := store.GetStudyReport(t.Context(), fixtures.OwnerID, report.ID)
+		require.NoError(t, err)
+		assert.Equal(t, domain.StudyReportEndRetired, ended.EndReason, "the report still retires")
+	})
+}
+
+// planReadFailure is a Study store whose committed-plan read fails.
+type planReadFailure struct{ StudyStore }
+
+func (planReadFailure) GetStudyDayPlan(context.Context, string, string, string) (domain.StudyDayPlan, error) {
+	return domain.StudyDayPlan{}, errors.New("plan unavailable")
 }
 
 // remediationMatchValues lists the ticks a remediation page offers or carries.
@@ -201,7 +228,12 @@ func TestStudyRemediationSavesTheReportedAndTickedOccurrencesEachInItsOwnBook(t 
 		remediationMatchValues(preview.Body.String()), remediationMatchFingerprints(preview.Body.String()),
 	), cookies)
 	require.Equal(t, http.StatusSeeOther, confirm.Code, confirm.Body.String())
-	assert.Equal(t, "/de/study/reports", confirm.Header().Get("Location"))
+	assert.Equal(t, "/study?finished=reports&language=de", confirm.Header().Get("Location"),
+		"repairing the last open report lands on the overview with the completion message")
+	overview := getAs(t, h, confirm.Header().Get("Location"), cookies)
+	require.Equal(t, http.StatusOK, overview.Code)
+	assert.Contains(t, overview.Body.String(), `id="study-completion-notice"`)
+	assert.Contains(t, overview.Body.String(), "German: no reported words left.")
 
 	for _, occurrences := range [][]domain.LemmaReviewOccurrence{occurrencesOf(t, store, fixtures.BookID), occurrencesOf(t, store, "fixture-route-match"), occurrencesOf(t, store, fixtures.LemmaFlagBookID)} {
 		for _, occurrence := range occurrences {
@@ -247,6 +279,7 @@ func TestStudyRemediationWithoutTicksDecidesNothingElse(t *testing.T) {
 		token, "exclude", "", remediationFingerprint(t, preview.Body.String()), nil, nil,
 	), cookies)
 	require.Equal(t, http.StatusSeeOther, confirm.Code, confirm.Body.String())
+	assert.Equal(t, "/study?finished=reports&language=de", confirm.Header().Get("Location"))
 	assert.Equal(t, http.StatusNotFound, getAs(t, h, path, cookies).Code, "an ended report has no remediation screen")
 	assert.Equal(t, http.StatusNotFound, getAs(t, h, "/study/reports/unknown/remediation", cookies).Code)
 
@@ -288,4 +321,108 @@ func TestStudyRemediationSavesNothingWhenATickedBookChangedAfterThePreview(t *te
 	reported := occurrencesOf(t, store, fixtures.BookID)[0]
 	assert.False(t, reported.Excluded)
 	assert.False(t, routeMatches[0].Excluded)
+}
+
+// dismissReportForm posts the Dismiss control of a report as the fixture
+// session.
+func dismissReportForm(t *testing.T, h http.Handler, cookies []*http.Cookie, token, id string) *httptest.ResponseRecorder {
+	t.Helper()
+	return postReportForm(t, h, "/study/reports/"+id+"/dismiss", url.Values{
+		"csrf_token": {token}, "language": {"de"},
+	}, cookies)
+}
+
+// TestStudyReportDismissReturnsToReportedWordsWhileAnotherRemains holds that
+// dismissing a report lands on the overview only when it was the last open
+// Wrong-word report: another open report keeps Reported words, and a repeat
+// dismiss carries no completion message (ADR 0195 §1).
+func TestStudyReportDismissReturnsToReportedWordsWhileAnotherRemains(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore()
+	h, cookies, token, _ := fixtureSessionWithStore(t, store, nil)
+	first := seedStudyReport(t, store, "weg", domain.StudyReportWrongWord)
+	second := seedStudyReport(t, store, "haus", domain.StudyReportWrongWord)
+
+	held := dismissReportForm(t, h, cookies, token, first.ID)
+	require.Equal(t, http.StatusSeeOther, held.Code)
+	assert.Equal(t, "/de/study/reports", held.Header().Get("Location"), "another report remains open")
+
+	repeat := dismissReportForm(t, h, cookies, token, first.ID)
+	require.Equal(t, http.StatusSeeOther, repeat.Code)
+	assert.Equal(t, "/de/study/reports", repeat.Header().Get("Location"), "a repeat dismiss is a no-op")
+
+	last := dismissReportForm(t, h, cookies, token, second.ID)
+	require.Equal(t, http.StatusSeeOther, last.Code)
+	assert.Equal(t, "/study?finished=reports&language=de", last.Header().Get("Location"))
+	overview := getAs(t, h, last.Header().Get("Location"), cookies)
+	require.Equal(t, http.StatusOK, overview.Code)
+	assert.Contains(t, overview.Body.String(), `id="study-completion-notice"`)
+	assert.Contains(t, overview.Body.String(), "German: no reported words left.")
+
+	after := dismissReportForm(t, h, cookies, token, second.ID)
+	require.Equal(t, http.StatusSeeOther, after.Code)
+	assert.Equal(t, "/de/study/reports", after.Header().Get("Location"), "a repeat after the last report carries no completion message")
+}
+
+// TestStudyReportDismissFallsBackToReportedWordsWhenTheOpenReadFails holds a
+// failed post-dismiss open-report read: the dismissal stands and the learner
+// goes to Reported words without a completion message.
+func TestStudyReportDismissFallsBackToReportedWordsWhenTheOpenReadFails(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore()
+	report := seedStudyReport(t, store, "weg", domain.StudyReportWrongWord)
+	h, cookies, token, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.Store.Study = screeningReportsFailure{StudyStore: services.Store.Study}
+	})
+
+	response := dismissReportForm(t, h, cookies, token, report.ID)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/reports", response.Header().Get("Location"))
+	ended, err := store.GetStudyReport(t.Context(), fixtures.OwnerID, report.ID)
+	require.NoError(t, err)
+	assert.False(t, ended.Open(), "the dismissal still stands")
+}
+
+// TestStudyReportDismissFailsWhenTheDismissWriteFails holds that an unexpected
+// store failure is a 500, not a redirect.
+func TestStudyReportDismissFailsWhenTheDismissWriteFails(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore()
+	report := seedStudyReport(t, store, "weg", domain.StudyReportWrongWord)
+	h, cookies, token, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.Store.Study = dismissStudyReportFailure{StudyStore: services.Store.Study}
+	})
+
+	response := dismissReportForm(t, h, cookies, token, report.ID)
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
+}
+
+type dismissStudyReportFailure struct{ StudyStore }
+
+func (dismissStudyReportFailure) DismissStudyReport(context.Context, string, string, time.Time) error {
+	return assert.AnError
+}
+
+// TestStudyRemediationFallsBackToReportedWordsWhenTheOpenReadFails holds a
+// failed post-repair open-report read: the repair stands and the learner goes
+// to Reported words without a completion message.
+func TestStudyRemediationFallsBackToReportedWordsWhenTheOpenReadFails(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore()
+	report := seedStudyReport(t, store, "weg", domain.StudyReportWrongWord)
+	h, cookies, token, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.Store.Study = screeningReportsFailure{StudyStore: services.Store.Study}
+	})
+	path := "/study/reports/" + report.ID + "/remediation"
+
+	preview := postReportForm(t, h, path, remediationPreviewForm(token, "exclude", ""), cookies)
+	require.Equal(t, http.StatusOK, preview.Code, preview.Body.String())
+	confirm := postReportForm(t, h, path, remediationConfirmForm(
+		token, "exclude", "", remediationFingerprint(t, preview.Body.String()), nil, nil,
+	), cookies)
+	require.Equal(t, http.StatusSeeOther, confirm.Code, confirm.Body.String())
+	assert.Equal(t, "/de/study/reports", confirm.Header().Get("Location"))
+	ended, err := store.GetStudyReport(t.Context(), fixtures.OwnerID, report.ID)
+	require.NoError(t, err)
+	assert.False(t, ended.Open(), "the repair still stands")
 }

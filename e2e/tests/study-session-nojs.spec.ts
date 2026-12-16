@@ -47,10 +47,19 @@ test('the Study session reveals and grades a blended review, new word and Produc
   await page.getByRole('button', { name: /^Got it/ }).click();
 
   // The Production card follows in the same session, and its Show answer
-  // renders its answer in place.
+  // renders its answer in place. Answering it lands on the overview with the
+  // completion message.
   await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
   await expect(page.locator('#study-production-sentence')).toContainText('Wald');
   await page.getByRole('button', { name: 'Show answer' }).click();
   await expect(page.locator('#study-production-answer')).toBeVisible();
   await expect(page.locator('#study-production-gloss')).toHaveText('forest');
+  await page.getByRole('button', { name: /^Got it/ }).click();
+  for (let i = 0; i < 5; i++) {
+    if ((await page.getByRole('button', { name: 'Show answer' }).count()) === 0) break;
+    await page.getByRole('button', { name: 'Show answer' }).first().click();
+    await page.getByRole('button', { name: /^Got it/ }).click();
+  }
+  await expect(page).toHaveURL(url => url.pathname === '/study' && url.searchParams.get('finished') === 'today' && url.searchParams.get('language') === 'de');
+  await expect(page.locator('#study-completion-notice')).toHaveText("German: today's study is complete.");
 });

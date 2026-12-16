@@ -431,8 +431,8 @@ func StudyChecklistComingUpSession(user domain.User, csrf string, view studyChec
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-				} else if view.Page.PrimerSessionPreparing == 0 {
-					templ_7745c5c3_Err = studyChecklistComingUpEnd(view.Page).Render(ctx, templ_7745c5c3_Buffer)
+				} else if view.Page.PrimerSessionTotal == 0 {
+					templ_7745c5c3_Err = studyChecklistComingUpEmpty(view.Page).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -1501,11 +1501,10 @@ func studyChecklistComingUpPreparingText(count int) string {
 	return fmt.Sprintf("%d being prepared", count)
 }
 
-// studyChecklistComingUpEnd is the end of a Coming-up session's card step: a
-// session started with no cards says none is coming up; one whose cards were
-// all answered, pre-screened or discarded says it is done and offers a fresh
-// start.
-func studyChecklistComingUpEnd(view studyPageView) templ.Component {
+// studyChecklistComingUpEmpty is a session started with no cards: it says none
+// is coming up and offers a fresh start. A real session that finishes returns to
+// the Study overview instead of rendering an end state (ADR 0195 §1).
+func studyChecklistComingUpEmpty(view studyPageView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -1522,35 +1521,20 @@ func studyChecklistComingUpEnd(view studyPageView) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 112, "<section class=\"study-checklist-coming-up__end\" aria-labelledby=\"study-checklist-coming-up-end-heading\">")
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		if view.PrimerSessionTotal == 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 113, "<h2 id=\"study-checklist-coming-up-end-heading\">No words are coming up</h2><p id=\"study-checklist-coming-up-empty\">None of the words in this span qualified for a Coming-up session.</p>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 114, "<h2 id=\"study-checklist-coming-up-end-heading\">Session done</h2><p id=\"study-checklist-coming-up-done\">You answered every card. Starting again works out a fresh session from where you are reading now.</p>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 115, "<a class=\"button\" href=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 112, "<section class=\"study-checklist-coming-up__end\" aria-labelledby=\"study-checklist-coming-up-end-heading\"><h2 id=\"study-checklist-coming-up-end-heading\">No words are coming up</h2><p id=\"study-checklist-coming-up-empty\">None of the words in this span qualified for a Coming-up session.</p><a class=\"button\" href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var75 string
 		templ_7745c5c3_Var75, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(studyChecklistComingUpPath(view.Language))).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_checklist_coming_up.templ`, Line: 334, Col: 83}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_checklist_coming_up.templ`, Line: 328, Col: 83}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var75)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 116, "\">Choose a span</a></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 113, "\">Choose a span</a></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

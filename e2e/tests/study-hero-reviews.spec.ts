@@ -16,7 +16,10 @@ test.describe('Study overview focus card with reviews due', () => {
       return;
     }
 
-    await page.locator('#study-overview .study-overview__row[data-language="fr"]').getByRole('button', { name: 'Paused' }).click();
+    await page.goto('/fr/study/details');
+    await page.getByRole('group', { name: /^French Study status:/ }).getByRole('button', { name: 'Paused', exact: true }).click();
+    await expect(page).toHaveURL(/\/fr\/study\/details\?saved=status$/);
+    await page.goto('/study');
     await expect(hero).toBeVisible();
     await expect(hero).toHaveAttribute('data-language', 'de');
     await expect(hero.locator('.study-hero__language')).toHaveText('German');

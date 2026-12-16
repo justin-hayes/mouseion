@@ -226,7 +226,7 @@ func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if existing != nil {
-		redirectAfterReport(w, r, back, *existing)
+		h.redirectAfterReport(w, r, back, *existing, owner, language, now)
 		return
 	}
 	serves, err := h.productionReportServingState(r.Context(), store, owner, language, *current, req, now)
@@ -254,7 +254,7 @@ func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Reque
 	})
 	switch {
 	case err == nil:
-		redirectAfterReport(w, r, back, report)
+		h.redirectAfterReport(w, r, back, report, owner, language, now)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
 	default:

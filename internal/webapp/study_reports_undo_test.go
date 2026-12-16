@@ -11,7 +11,6 @@ import (
 func reportedStudyView(reviewContext bool) studyPageView {
 	view := studyPageView{
 		Language: "de", LanguageLabel: "German", Available: true,
-		Finished: true,
 		Reported: &studyReportedView{ReportID: "report-1", ReviewContext: reviewContext},
 	}
 	view.Reported.cardFace = cardFace{

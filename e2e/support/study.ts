@@ -29,8 +29,9 @@ export async function openMore(page: Page) {
   await expect(more).toHaveAttribute('open', '');
 }
 
-// finishToday empties Today's plan through its card controls, so the ordinary
-// Done details are available.
+// finishToday empties Today's plan through its card controls. A Got it on the
+// last card lands on the overview; a Discard leaves its Undo receipt on the
+// ordinary Today page.
 export async function finishToday(page: Page) {
   await page.goto('/de/study');
   for (;;) {
