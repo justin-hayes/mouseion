@@ -1205,7 +1205,7 @@ func TestRaisedGreekNormalizationVersionFoldsDoubletsOnUpdate(t *testing.T) {
 
 	riverClient, err := river.NewClient(riverpgxv5.New(h.store.Pool()), &river.Config{})
 	require.NoError(t, err)
-	planner := study.NewService(h.store, riverClient, time.Now).WithReviewContexts(false).WithPrimer(false)
+	planner := study.NewService(h.store, riverClient, time.Now).WithReviewContexts(false)
 	require.NoError(t, planner.PlanPreparation(ctx, h.owner, "el"))
 	var materialState string
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT state FROM study_material
@@ -1558,7 +1558,7 @@ func TestRaisedGreekNormalizationVersionMovesKourasmenosToItsParticipleHeadword(
 
 	riverClient, err := river.NewClient(riverpgxv5.New(h.store.Pool()), &river.Config{})
 	require.NoError(t, err)
-	planner := study.NewService(h.store, riverClient, time.Now).WithReviewContexts(false).WithPrimer(false)
+	planner := study.NewService(h.store, riverClient, time.Now).WithReviewContexts(false)
 	require.NoError(t, planner.PlanPreparation(ctx, h.owner, "el"))
 	var participleState string
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT state FROM study_material
@@ -1794,7 +1794,7 @@ func TestRaisedItalianNormalizationVersionMovesCeLHoFattaToFarcela(t *testing.T)
 	// preparation material while fare's scheduling state stayed as it was.
 	riverClient, err := river.NewClient(riverpgxv5.New(h.store.Pool()), &river.Config{})
 	require.NoError(t, err)
-	planner := study.NewService(h.store, riverClient, time.Now).WithReviewContexts(false).WithPrimer(false)
+	planner := study.NewService(h.store, riverClient, time.Now).WithReviewContexts(false)
 	require.NoError(t, planner.PlanPreparation(ctx, h.owner, "it"))
 	var farcelaState string
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT state FROM study_material
@@ -1956,7 +1956,7 @@ func TestRaisedGreekNormalizationVersionMovesXathiKaToChanomai(t *testing.T) {
 	// preparation material while χάνω's scheduling state stayed as it was.
 	riverClient, err := river.NewClient(riverpgxv5.New(h.store.Pool()), &river.Config{})
 	require.NoError(t, err)
-	planner := study.NewService(h.store, riverClient, time.Now).WithReviewContexts(false).WithPrimer(false)
+	planner := study.NewService(h.store, riverClient, time.Now).WithReviewContexts(false)
 	require.NoError(t, planner.PlanPreparation(ctx, h.owner, "el"))
 	var chanomaiState string
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT state FROM study_material

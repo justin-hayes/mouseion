@@ -48,8 +48,8 @@ func (p studyPlan) nextLanguage() (studyNextLanguage, bool) {
 
 // activePlannedNewWords is the set of word identities holding an active
 // new-word entry in the language's plan for today (ADR 0193 §3, §10). Checklist
-// and Pre-screen reads reserve these words while their entry is active, without
-// counting them as Study progress.
+// confirmation reserves these words while its entry is active, without counting
+// them as Study progress.
 func (h *Handler) activePlannedNewWords(ctx context.Context, owner, language string, now time.Time) (map[domain.StudyItem]bool, error) {
 	plan, err := h.ensureStudyDayPlan(ctx, owner, language, now)
 	if err != nil {

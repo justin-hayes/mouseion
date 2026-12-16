@@ -497,9 +497,6 @@ SELECT DISTINCT owner_id::text AS owner_id, language::text AS language
      WHERE language_tag IS NOT NULL AND language_tag <> ''
     UNION
     SELECT owner_id, language FROM study_progress WHERE language <> ''
-    UNION
-    SELECT owner_id, language FROM study_primer_card
-     WHERE language <> '' AND first_answer = 'already-known'
   ) targets
  ORDER BY owner_id, language
 `
@@ -509,11 +506,10 @@ type ListStudyPlanningTargetsRow struct {
 	Language string
 }
 
-// Every learner and Study language with a Book, Study progress or a pending
-// claim, so the Study-day rollover makes a plan and plans each one: a
-// Book-only language gets its plan, and a language whose only claim is a
-// Pre-screened word still reconciles it (ADR 0190 §5). A language is included
-// whatever its Study status; the service filters it by the served languages.
+// Every learner and Study language with a Book or Study progress, so the
+// Study-day rollover makes a plan and plans each one: a Book-only language gets
+// its plan (ADR 0196 §4). A language is included whatever its Study status; the
+// service filters it by the served languages.
 func (q *Queries) ListStudyPlanningTargets(ctx context.Context) ([]ListStudyPlanningTargetsRow, error) {
 	rows, err := q.db.Query(ctx, listStudyPlanningTargets)
 	if err != nil {
@@ -581,8 +577,8 @@ type ListStudyProgressRow struct {
 // held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
 // discarded (ADR 0146 §5).
 // screened is true while the word was answered Already known on a Screening
-// page (ADR 0179 §6) or entered study from a pre-screen (ADR 0190 §5), so it
-// never counts against the new-word allowance.
+// page (ADR 0179 §6) or entered study from a retired pre-screen (ADR 0196 §4),
+// so it never counts against the new-word allowance.
 // context_reported_at is when its latest Unsuitable-context report that retires
 // a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 // is none.

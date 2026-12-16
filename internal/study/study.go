@@ -105,7 +105,6 @@ type plannerMaterialStore interface {
 type Service struct {
 	planning          plannerStreamStore
 	materialRead      plannerMaterialReadStore
-	primerRead        plannerPrimerStore
 	reviewContextRead plannerReviewContextStore
 	refresh           plannerRefreshStore
 	material          plannerMaterialStore
@@ -125,10 +124,6 @@ type Service struct {
 	// a harness that does not exercise rotation turns it off so its jobs and
 	// provider calls stay out of the way.
 	reviewContexts bool
-	// primer enables the temporary Pre-screened entry kept until #4147 retires
-	// it. It is on by default; a harness that does not exercise pre-screening
-	// turns it off so the entrance's work stays out of the way.
-	primer bool
 }
 
 // WithDictionaryPin sets how planning learns the loaded dictionary's pin for a
@@ -166,13 +161,6 @@ func (s *Service) WithReviewContexts(enabled bool) *Service {
 	return s
 }
 
-// WithPrimer turns the temporary Pre-screened entry on or off. It is on by
-// default and is removed with the entrance in #4147.
-func (s *Service) WithPrimer(enabled bool) *Service {
-	s.primer = enabled
-	return s
-}
-
 // pinOf is the pin a no-dictionary-entry omission of the item is compared with:
 // an Idiom's is the idiom index version, a word's the language's dictionary pin.
 func (s *Service) pinOf(item domain.StudyItem, languagePin string) string {
@@ -202,7 +190,6 @@ func NewService(store serviceStore, client riverClient, now func() time.Time) *S
 	return &Service{
 		planning:          store,
 		materialRead:      store,
-		primerRead:        store,
 		reviewContextRead: store,
 		refresh:           store,
 		material:          store,
@@ -210,7 +197,7 @@ func NewService(store serviceStore, client riverClient, now func() time.Time) *S
 		reports:           store,
 		idiomReview:       store,
 		dayPlan:           store,
-		client:            client, now: now, reviewContexts: true, primer: true,
+		client:            client, now: now, reviewContexts: true,
 	}
 }
 
@@ -434,14 +421,6 @@ func (s *Service) PlanPreparation(ctx context.Context, owner, language string) e
 	// #3315). Once the evidence changes it counts again.
 	places := domain.StudyPreparationPlaces{
 		Waiting: domain.StudyWaitingOnReading(material, readingEvidence),
-	}
-	// A Pre-screened word the learner has met in Read text enters study before
-	// planning reads progress, so it is not prepared as a new word, and its
-	// first material is prepared from Read text in this plan (ADR 0190 §5–§6).
-	// #4147 owns retiring this entrance.
-	progress, err = s.enterPreScreenedWords(ctx, owner, language, progress, current, states)
-	if err != nil {
-		return err
 	}
 	if err := s.planNewWords(ctx, owner, language, stream, idiomCandidates, progress, unoffered, states, places, current, pin, readingEvidence); err != nil {
 		return err

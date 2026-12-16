@@ -312,8 +312,8 @@ type ListActiveStudyDayPlanNewWordsRow struct {
 }
 
 // The word identities holding an active new-word entry in a language's plan for
-// one Study day, so a competing Checklist or Pre-screen entrance reserves them
-// while their entry is active (ADR 0193 §3, §10).
+// one Study day, so a competing Checklist confirmation reserves them while their
+// entry is active (ADR 0193 §3, §10).
 func (q *Queries) ListActiveStudyDayPlanNewWords(ctx context.Context, arg ListActiveStudyDayPlanNewWordsParams) ([]ListActiveStudyDayPlanNewWordsRow, error) {
 	rows, err := q.db.Query(ctx, listActiveStudyDayPlanNewWords, arg.Owner, arg.Language, arg.StudyDay)
 	if err != nil {

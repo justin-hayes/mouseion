@@ -36,15 +36,6 @@ type planStore struct {
 	refreshes   []domain.StudyRefresh
 	retired     []domain.StudyOccurrenceRef
 
-	// preScreened is the language's Pre-screened words, keptMaterial the words
-	// whose entry keeps their material, and entered what the entry stored.
-	// #4147 removes these and the entrance.
-	preScreened    []domain.StudyPreScreenedWord
-	preScreenedErr error
-	keptMaterial   map[domain.StudyItem]bool
-	entered        []domain.StudyItem
-	enteredErr     error
-
 	// The writes the planner made.
 	superseded        []string
 	relocated         map[string]domain.StudyOccurrenceRef
@@ -129,47 +120,6 @@ func (s *planStore) StudyReadText(context.Context, string, string) ([]domain.Stu
 
 func (s *planStore) StudyCurrentAnalyses(context.Context, string, string) ([]domain.StudyAnalysisRef, error) {
 	return s.analyses, nil
-}
-
-func (s *planStore) ListStudyPreScreenedWords(context.Context, string, string) ([]domain.StudyPreScreenedWord, error) {
-	inStudy := make(map[domain.StudyItem]bool, len(s.progress))
-	for _, word := range s.progress {
-		inStudy[word.StudyItem] = true
-	}
-	words := make([]domain.StudyPreScreenedWord, 0, len(s.preScreened))
-	for _, word := range s.preScreened {
-		if inStudy[word.StudyItem] {
-			word.InStudy = true
-		}
-		words = append(words, word)
-	}
-	return words, s.preScreenedErr
-}
-
-func (s *planStore) RecordStudyPreScreenedEntrances(_ context.Context, _, _ string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error) {
-	if s.enteredErr != nil {
-		return nil, s.enteredErr
-	}
-	entrances := make([]domain.StudyPreScreenedEntrance, 0, len(identities))
-	due := domain.NextStudyDayStart(now)
-	for _, identity := range identities {
-		kept := s.keptMaterial[identity]
-		if !kept {
-			for _, material := range s.material {
-				if material.StudyItem == identity && !slices.Contains(s.superseded, material.ID) {
-					s.superseded = append(s.superseded, material.ID)
-					break
-				}
-			}
-		}
-		s.entered = append(s.entered, identity)
-		entrances = append(entrances, domain.StudyPreScreenedEntrance{StudyItem: identity, MaterialKept: kept})
-		s.progress = append(s.progress, domain.StudyProgress{
-			StudyItem: identity, AwaitingFirstMaterial: true,
-			Memory: domain.StudyMemory{State: domain.StudyStateReview, Due: due},
-		})
-	}
-	return entrances, nil
 }
 
 func (s *planStore) SupersedeStudyMaterial(_ context.Context, _, id string) error {
@@ -322,7 +272,7 @@ func newPlanner(t *testing.T, store *planStore) (*Service, *recordingRiver) {
 		planning: store, materialRead: store, refresh: store, material: store,
 		reports: store, client: client, now: testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)).Func(),
 	}
-	return service.WithPrimer(false).WithReviewContexts(false), client
+	return service.WithReviewContexts(false), client
 }
 
 // plan runs one planning pass for the learner's German.

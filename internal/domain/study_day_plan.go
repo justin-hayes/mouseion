@@ -125,9 +125,8 @@ func (i StudyDayPlanItem) Active() bool {
 
 // ActiveNewWordIdentities is the set of word identities that hold an active
 // new-word entry in the plan, normalized to the plan's language (ADR 0193 §3,
-// §10). It is used to reserve planned new words against a competing Checklist or
-// Pre-screen entrance while their entry is active, without counting as Study
-// progress.
+// §10). It is used to reserve planned new words against a competing Checklist
+// confirmation while their entry is active, without counting as Study progress.
 func (p StudyDayPlan) ActiveNewWordIdentities() map[StudyItem]bool {
 	reserved := make(map[StudyItem]bool)
 	for _, item := range p.Items {
