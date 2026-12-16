@@ -102,8 +102,6 @@ templ studySessionHeader(csrf string, view studyPageView) {
 				<p class="study-session-header__label">Reported</p>
 			} else if view.Remaining > 0 {
 				<p class="study-session-header__label"><span id="study-remaining">{ studyRemainingText(view.Remaining) }</span></p>
-			} else {
-				<p class="study-session-header__label"><span id="study-session-finished">Reviews done for today</span></p>
 			}
 		</div>
 	</header>

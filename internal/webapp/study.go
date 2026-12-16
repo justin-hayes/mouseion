@@ -415,9 +415,9 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 // studyFinishedViewKept reports whether a finished Today still has something
 // actionable to show before the overview redirect: a card or offer, a
 // validated receipt for a just-reported card, a discard or Production-choice
-// Undo, a word waiting for its sentence or new material, a held word, or the
-// No new words today Undo the setting just reached (ADR 0194 §1). Naked or
-// stale receipt parameters keep nothing.
+// Undo, a card waiting for its first material or re-introduction, a held word,
+// or the No new words today Undo the setting just reached (ADR 0194 §1).
+// Naked or stale receipt parameters keep nothing.
 func studyFinishedViewKept(r *http.Request, view studyPageView) bool {
 	if view.Card != nil || view.Production != nil || view.PrimerCard != nil ||
 		view.Reported != nil || view.Discarded != nil || view.ProductionChoiceUndo != nil ||

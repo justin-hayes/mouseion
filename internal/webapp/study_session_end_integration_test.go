@@ -87,6 +87,39 @@ func TestStudyFinishingAnswersLandOnOverviewWithCompletionMessage(t *testing.T) 
 		overview := completionOverview(t, s, response.Header().Get("Location"))
 		assert.Contains(t, overview, "German: today's study is complete.")
 	})
+
+	t.Run("Again on the last entry stays on Today", func(t *testing.T) {
+		t.Parallel()
+		s, card := newOneWordPlanHarness(t)
+		location := s.answer("/study/grades", card, url.Values{"grade": {"again"}})
+		assert.Equal(t, "/de/study", location, "Again leaves the last entry incomplete")
+		assert.False(t, s.dayPlan("de", domain.StudyDay(s.clock.Now())).Finished())
+	})
+
+	t.Run("a non-final Already known stays on Today", func(t *testing.T) {
+		t.Parallel()
+		s := newStudyHarness(t)
+		s.prepared()
+		s.page()
+		card := s.currentCard()
+		location := s.answer("/study/already-known", card, url.Values{})
+		assert.Equal(t, "/de/study", location)
+		plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		assert.False(t, plan.Finished())
+		assert.Equal(t, 1, plan.Remaining())
+	})
+
+	t.Run("a non-final Production grade stays on Today", func(t *testing.T) {
+		t.Parallel()
+		s := newPlanProductionHarness(t, []string{"haus", "buch"}, map[string]float64{"haus": 4.2, "buch": 4.2})
+		s.seedProductionWords("haus", "buch")
+		page := s.page()
+		require.Contains(t, page, `id="study-production-heading"`)
+		response := s.post("/study/production/grades", productionGradeForm(t, page, "got-it"))
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		assert.False(t, s.dayPlan("de", domain.StudyDay(s.clock.Now())).Finished())
+	})
 }
 
 func TestStudyEndSessionReturnsToOverviewSilently(t *testing.T) {
