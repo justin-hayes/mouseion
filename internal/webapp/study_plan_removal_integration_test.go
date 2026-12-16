@@ -157,7 +157,9 @@ func TestStudyPlanUnsuitableContextReportRemovesEntryOnEveryMaterial(t *testing.
 		reported := s.progressByID(word.ID)
 		assert.Equal(t, word.MaterialID, reported.MaterialID, "the Study material is unaffected")
 		assert.False(t, reported.Reintroducing, "nothing is re-introduced")
-		assert.Equal(t, 0, todayRemaining(t, s.page()), "Today can finish after the report")
+		finished := getAs(t, s.h, "/de/study", s.cookies)
+		require.Equal(t, http.StatusSeeOther, finished.Code, "Today with nothing left returns to the overview")
+		assert.Equal(t, "/study", finished.Header().Get("Location"))
 	})
 }
 

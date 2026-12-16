@@ -119,8 +119,7 @@ func TestStudyDetailsPageNamesOneWordWaitingForAReadSentence(t *testing.T) {
 }
 
 // Each section of what Study is preparing and what has left it is absent when
-// it has nothing to show (ADR 0194 §2). Today keeps its empty preparation
-// message until its finished page is removed.
+// it has nothing to show (ADR 0194 §2), and Today no longer carries them.
 func TestStudyDetailsPageOmitsEmptyPreparationLeaveAndSourceSections(t *testing.T) {
 	t.Parallel()
 	page := renderStudyDetailsPage(t, studyDetailsView{
@@ -137,8 +136,8 @@ func TestStudyDetailsPageOmitsEmptyPreparationLeaveAndSourceSections(t *testing.
 	}
 
 	today := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true})
-	assert.Contains(t, today, `id="study-preparation-heading"`)
-	assert.Contains(t, today, `id="study-empty"`)
+	assert.NotContains(t, today, `id="study-preparation-heading"`, "Today no longer shows the preparation counts")
+	assert.NotContains(t, today, `id="study-empty"`)
 }
 
 // The confirmation is derived from saved state for allowlisted saved values

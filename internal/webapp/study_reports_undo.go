@@ -43,8 +43,18 @@ func (h *Handler) nextAfterStudyReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.services.Store.Study.EndStudyReport(r.Context(), user(r).ID, report.ID, domain.StudyReportEndRetired, h.now()); err != nil && !errors.Is(err, domain.ErrNotFound) {
+	now := h.now()
+	if err := h.services.Store.Study.EndStudyReport(r.Context(), user(r).ID, report.ID, domain.StudyReportEndRetired, now); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		fail(w, err)
+		return
+	}
+	overview, err := h.studyFinishedOverview(r.Context(), h.services.Store.Study, user(r).ID, language, domain.StudyDay(now))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if overview != "" {
+		redirect(w, r, overview)
 		return
 	}
 	redirect(w, r, back)

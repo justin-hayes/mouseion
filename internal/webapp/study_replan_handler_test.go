@@ -46,7 +46,7 @@ func TestStudyNoNewWordsTodayOverTheFixtureStore(t *testing.T) {
 		"csrf_token": {csrf}, "language": {"de"},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study?no-new-words-today=1", response.Header().Get("Location"))
 	flagged, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
 	require.NoError(t, err)
 	assert.True(t, flagged.NoNewWordsToday)

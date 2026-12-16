@@ -61,7 +61,8 @@ func TestLatinStudyIntroducesAWordWithItsCitedEntry(t *testing.T) {
 	})
 	s.provider.citeLast = true
 	s.seedBookIn("la", "gallic", testutil.CorpusWord{Lemma: latinStudyLemma, UPOS: "VERB", Occurrences: 3})
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/la/study", s.cookies).Code)
+	opened := getAs(t, s.h, "/la/study", s.cookies)
+	require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("la")
 	counts, err := s.store.CountStudyMaterial(s.ctx, s.owner.ID, "la")
 	require.NoError(t, err)

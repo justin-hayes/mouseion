@@ -229,12 +229,15 @@ func TestStudyTodayFinishingRequiresProductionEntries(t *testing.T) {
 	require.Contains(t, next, `id="study-production-heading"`)
 	require.Contains(t, next, "1 review left today.")
 	form := productionGradeForm(t, next, "got-it")
-	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
+	graded := s.post("/study/production/grades", form)
+	require.Equal(t, http.StatusSeeOther, graded.Code)
+	assert.Equal(t, "/study?finished=today&language=de", graded.Header().Get("Location"), "the final Production grade lands on the overview with today's completion")
 	plan = s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	assert.True(t, plan.Finished(), "finishing requires the Production entry")
 	assert.Equal(t, 2, plan.AnswerCount)
-	finished := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, finished, "Today is finished.")
+	finished := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusSeeOther, finished.Code)
+	assert.Equal(t, "/study", finished.Header().Get("Location"), "reopening a finished Today is silent")
 }
 
 func TestStudyTodayProductionAgainReturnsAndGapIsRecorded(t *testing.T) {
@@ -442,8 +445,8 @@ func TestStudyTodayProductionExcludeTombstonesShownEntryAndUndoRestoresWithoutSt
 	assert.False(t, ok, "exclude writes no Production progress")
 
 	dayPage := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
-	require.Contains(t, dayPage, `id="study-production-choice-undo"`)
-	require.Contains(t, dayPage, "Today is finished.")
+	require.Contains(t, dayPage, `id="study-production-choice-undo"`, "the Undo offer renders before the empty-plan redirect")
+	require.NotContains(t, dayPage, `id="study-finished"`, "no finished page is rendered")
 
 	undo := s.post("/study/production/choices/undo", url.Values{
 		"csrf_token": {s.cookies[0].Value}, "language": {"de"}, "undo_token": {token},

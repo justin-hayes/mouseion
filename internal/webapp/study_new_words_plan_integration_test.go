@@ -26,7 +26,8 @@ func (s *studyHarness) seedReadyWords(count int) {
 		corpus = append(corpus, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: len(words) - i})
 	}
 	s.seedBook("reading", corpus...)
-	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(s.t, s.h, "/de/study", s.cookies)
+	require.Contains(s.t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clearTodayPlan()
 }
@@ -229,7 +230,7 @@ func TestStudyNewWordIntroductionAgainAlreadyKnownAndDiscardUndo(t *testing.T) {
 		// When no fresh card remains, the pending Again repeat is served.
 		repeat := s.currentCard()
 		assert.Equal(t, first.ID, repeat.ID, "Today serves the pending repeat")
-		assert.Equal(t, "/de/study", s.answer("/study/grades", repeat, url.Values{"grade": {"got-it"}}))
+		assert.Equal(t, "/study?finished=today&language=de", s.answer("/study/grades", repeat, url.Values{"grade": {"got-it"}}), "the last answer lands on the overview with today's completion")
 		plan = s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 		assert.Equal(t, 3, plan.AnswerCount)
 		assert.True(t, plan.Finished())
@@ -266,7 +267,8 @@ func TestStudyNewWordAgainJustBeforeFiveStartsTheNextDayAsRecognition(t *testing
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(t, s.h, "/de/study", s.cookies)
+	require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clearTodayPlan()
 	page := s.page()
@@ -343,10 +345,12 @@ func TestStudyChecklistReservesActivePlannedNewWords(t *testing.T) {
 		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1},
 		testutil.CorpusWord{Lemma: "wiese", UPOS: "NOUN", Occurrences: 1},
 	)
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(t, s.h, "/de/study", s.cookies)
+	require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clearTodayPlan()
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	opened = getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusOK, opened.Code)
 	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	require.Len(t, plan.Items, 3, "all three ready words are planned as new words")
 

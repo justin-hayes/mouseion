@@ -16,9 +16,9 @@ templ StudyPage(user domain.User, csrf string, view studyPageView) {
 	}
 }
 
-// studyTodayPage is Today with no card to answer: the offer and preparation
-// states in the ordinary page with the main navigation. A review whose repeat
-// is still to come is served as a card, so it never waits here.
+// studyTodayPage is Today with no card to answer: the unavailable, waiting
+// and idle states in the ordinary page with the main navigation. A review
+// whose repeat is still to come is served as a card, so it never waits here.
 templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
 		@PageHeader("Study", studyPageDescription(view), nil)
@@ -29,9 +29,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 				<a class="button button--outline" href={ templ.SafeURL(readingPagePath(ctx)) }>Open Reading</a>
 			</section>
 		} else {
-			if view.Finished {
-				<p id="study-finished" class="study-status">Today is finished. Your next reviews start with the next Study day.</p>
-			} else {
+			if view.Remaining > 0 {
 				<p id="study-remaining" class="study-status">{ studyRemainingText(view.Remaining) }</p>
 			}
 			if view.FirstMaterial > 0 {
@@ -56,35 +54,14 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 					<p id="study-idle">Nothing to study right now.</p>
 				</section>
 			}
-			@studyTodayDetails(csrf, view)
 		}
 		@studyShortcutsScript()
 	}
 }
 
-// studyTodayDetails are the rest of Today below its card or offer: what is
-// being prepared, Reported words, the words a correction or report took out of
-// Today, and the source notices. The Study session keeps them at its foot,
-// under the card.
-templ studyTodayDetails(csrf string, view studyPageView) {
-	@StudyStatusLine(view)
-	@studyPreparationSection(view.Counts, view.IdiomCounts, true)
-	<p id="study-reported-link"><a href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, view.Language)) }>Reported words</a></p>
-	if view.Checklist != nil {
-		<p id="study-checklist-link">
-			<a href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, view.Language)) }>Checklist</a>
-			{ " " }
-			@studyChecklistLinkFigures(view.Language, *view.Checklist)
-		</p>
-	}
-	@studyCorrectionSections(view.Language, view.WaitingForSentence, view.NoSuitableContext, view.Withdrawn)
-	@studySourceNotices(view.SourceNotices)
-}
-
-// studyPreparationSection is what Study is preparing, shared by Today and its
-// details page. Today always shows the section with an empty message when
-// nothing is queued; the details page shows it only when it has something to
-// count (ADR 0194 §2).
+// studyPreparationSection is what Study is preparing, shown on the language's
+// Study details page. It shows the section only when it has something to
+// count; an empty preparation section is omitted (ADR 0194 §2).
 templ studyPreparationSection(counts, idiomCounts domain.StudyMaterialCounts, emptyMessage bool) {
 	if emptyMessage || counts.Ready > 0 || counts.Preparing > 0 || counts.Unpreparable > 0 {
 		<section class="study-preparation" aria-labelledby="study-preparation-heading">
@@ -104,8 +81,8 @@ templ studyPreparationSection(counts, idiomCounts domain.StudyMaterialCounts, em
 }
 
 // studyCorrectionSections are the words a correction or report took out of
-// Today, each absent when its list is empty, shared by Today and its details
-// page (ADR 0194 §2).
+// Today, each absent when its list is empty, shown on the Study details page
+// (ADR 0194 §2).
 templ studyCorrectionSections(language string, waitingForSentence, noSuitableContext, withdrawn []string) {
 	if len(waitingForSentence) > 0 {
 		<section class="study-waiting-sentence" aria-labelledby="study-waiting-sentence-heading">
@@ -206,8 +183,8 @@ templ studyNewWordsPerDayForm(csrf, language string, setting domain.StudyNewWord
 	</section>
 }
 
-// studySourceNotices are the imported-source notices at the foot of Today,
-// each with its pin and licence (ADR 0138 §3), with or without a card.
+// studySourceNotices are the imported-source notices on a Study page, each
+// with its pin and licence (ADR 0138 §3).
 templ studySourceNotices(notices []string) {
 	if len(notices) > 0 {
 		<section class="study-source-notices" aria-labelledby="study-source-notices-heading">
@@ -849,16 +826,6 @@ templ StudyRemediationMatchPreview(match studyRemediationMatchPreview) {
 			<input type="hidden" name="match" value={ matchValue(match.BookID, occurrenceID) }/>
 		}
 	</section>
-}
-
-// StudyStatusLine says why Today's plan holds no new words when the language is
-// Maintaining or Paused, with a link to its Study details page to change it.
-templ StudyStatusLine(view studyPageView) {
-	if view.Status != domain.StudyStatusAcquiring {
-		<p id="study-status-line" class="study-status" role="status">
-			This language is { view.Status.Label() }, so Today's plan holds no new words. <a href={ templ.SafeURL(studyLanguagePath(pageKindStudyDetails, view.Language)) }>Change its status on the Study details page</a>.
-		</p>
-	}
 }
 
 // studyPlanFields carries the daily plan entry's kind on every answer form of a

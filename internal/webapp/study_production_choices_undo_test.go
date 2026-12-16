@@ -472,7 +472,7 @@ func TestStudyProductionChoiceUndoRendersOnEveryPageFlow(t *testing.T) {
 	t.Run("Today ordinary", func(t *testing.T) {
 		t.Parallel()
 		view := studyPageView{
-			Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+			Language: "de", LanguageLabel: "German", Available: true,
 			ProductionChoiceUndo: undo,
 		}
 		page := renderStudyPage(t, view)

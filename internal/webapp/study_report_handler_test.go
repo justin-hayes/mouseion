@@ -125,9 +125,10 @@ func TestStudyReportOfANewWordIsRepeatedHarmlessly(t *testing.T) {
 	form.Set("plan_kind", string(entry.Kind))
 	first := readingTestRequest(t, h, "/study/reports", form, cookies)
 	require.Equal(t, http.StatusSeeOther, first.Code)
+	assert.Equal(t, "/study?finished=today&language=de", first.Header().Get("Location"), "the last card's report lands on the overview")
 	again := readingTestRequest(t, h, "/study/reports", form, cookies)
 	require.Equal(t, http.StatusSeeOther, again.Code)
-	assert.Equal(t, "/de/study", again.Header().Get("Location"))
+	assert.Equal(t, "/study?finished=today&language=de", again.Header().Get("Location"))
 
 	reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
 	require.NoError(t, err)
@@ -168,7 +169,7 @@ func TestStudyReportsPageListsTheLearnersOpenReports(t *testing.T) {
 	unprefixed := getAs(t, h, "/study/reports", cookies)
 	assert.Equal(t, http.StatusSeeOther, unprefixed.Code, "the unprefixed route redirects to the language's page")
 	assert.Equal(t, "/de/study/reports", unprefixed.Header().Get("Location"))
-	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Reported words")
+	assert.Contains(t, getAs(t, h, "/de/study/details", cookies).Body.String(), "Reported words")
 }
 
 // The Reported words page names a Book that left the library and links no
@@ -307,7 +308,7 @@ func TestStudyReportOnAReviewContextUsesTheContextTheCardShowed(t *testing.T) {
 	form.Set("context_id", reviewContext.ID)
 	response := readingTestRequest(t, h, "/study/reports", form, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	assert.Equal(t, "/study?finished=today&language=de", response.Header().Get("Location"), "reporting the day's last card lands on the overview")
 
 	reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
 	require.NoError(t, err)

@@ -24,8 +24,24 @@ func renderStudyOverview(t *testing.T, rows []studyOverviewRow) string {
 func renderStudyOverviewWithHero(t *testing.T, hero *studyOverviewHeroView, rows []studyOverviewRow) string {
 	t.Helper()
 	var page bytes.Buffer
-	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", hero, rows).Render(context.Background(), &page))
+	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", hero, rows, "").Render(context.Background(), &page))
 	return page.String()
+}
+
+func TestStudyOverviewCompletionNotice(t *testing.T) {
+	t.Parallel()
+	var page bytes.Buffer
+	rows := []studyOverviewRow{{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive}}
+	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", nil, rows, "German: today's study is complete.").Render(context.Background(), &page))
+	body := page.String()
+	assert.Contains(t, body, `id="study-completion-notice"`)
+	assert.Contains(t, body, "German: today&#39;s study is complete.")
+}
+
+func TestStudyOverviewWithoutCompletionRendersNoNotice(t *testing.T) {
+	t.Parallel()
+	page := renderStudyOverview(t, []studyOverviewRow{{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive}})
+	assert.NotContains(t, page, `id="study-completion-notice"`)
 }
 
 func TestStudyOverviewCardShowsOnlyTheNextSteps(t *testing.T) {

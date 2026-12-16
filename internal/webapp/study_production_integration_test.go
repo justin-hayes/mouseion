@@ -233,7 +233,7 @@ func TestStudyTodayProductionGradeWritesOnlyProductionState(t *testing.T) {
 	form := productionGradeForm(t, page, "got-it")
 	response := s.post("/study/production/grades", form)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"), "the grade returns to Today")
+	assert.Equal(t, "/study?finished=today&language=de", response.Header().Get("Location"), "the final grade lands on the overview with today's completion")
 
 	production, ok := s.productionProgress(word.ID)
 	require.True(t, ok, "the first grade creates Production progress")
@@ -304,7 +304,7 @@ func TestStudyTodayServesNoProductionCardForLatinWord(t *testing.T) {
 	require.Equal(t, domain.StudyMaterialReady, material.State)
 
 	response := getAs(t, s.h, "/la/study", s.cookies)
-	require.Equal(t, http.StatusOK, response.Code)
+	require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, response.Code)
 	page := response.Body.String()
 	assert.NotContains(t, page, `id="study-production-heading"`, "a language without frequency data has no Production band")
 	plan := s.dayPlan("la", domain.StudyDay(s.clock.Now()))

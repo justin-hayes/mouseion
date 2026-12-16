@@ -230,7 +230,8 @@ func TestStudyOverviewLinksToChecklistWhileTheLanguageOffersASource(t *testing.T
 }
 
 // /study is the overview and a language's /<language>/study is its Today: the
-// overview never redirects and Today never renders the overview.
+// overview never redirects, and Today with nothing left returns to it instead
+// of rendering the overview.
 func TestStudyOverviewLeavesTodayOnThePrefixedRoute(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, nil)
@@ -241,6 +242,6 @@ func TestStudyOverviewLeavesTodayOnThePrefixedRoute(t *testing.T) {
 	assert.Contains(t, overview.Body.String(), `data-navigation-context="study"`)
 
 	today := getAs(t, h, "/de/study", cookies)
-	require.Equal(t, http.StatusOK, today.Code)
-	assert.NotContains(t, today.Body.String(), `id="study-overview"`)
+	require.Equal(t, http.StatusSeeOther, today.Code, "Today with nothing left redirects to the overview")
+	assert.Equal(t, "/study", today.Header().Get("Location"))
 }

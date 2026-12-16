@@ -76,7 +76,10 @@ func TestStudyReportingADueWordHoldsItWithoutGradingAndAdvances(t *testing.T) {
 	// The other word is answered: Today finishes with the held word outstanding.
 	s.grade(s.currentCard(), "got-it")
 	assert.True(t, s.today().Finished)
-	assert.Contains(t, s.page(), "Today is finished.")
+	finished := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusOK, finished.Code, "the held word keeps its notice on Today")
+	assert.Contains(t, finished.Body.String(), "1 word is held because you reported it.")
+	assert.NotContains(t, finished.Body.String(), `id="study-finished"`)
 
 	// Reporting the same card again, or after the word is held, yields one report.
 	require.Equal(t, http.StatusSeeOther, s.report(card, "wrong_word", "again").Code)

@@ -181,7 +181,9 @@ func TestStudyNewWordsPerDaySetsTheNextPlansIntake(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {"0"},
 	}, cookies).Code)
-	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+	empty := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusSeeOther, empty.Code)
+	assert.Equal(t, "/study", empty.Header().Get("Location"))
 	plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
 	require.NoError(t, err)
 	assert.Zero(t, plan.RemainingNewWords(), "setting 0 plans no new words")

@@ -705,7 +705,7 @@ func TestStudyChecklistComingUpSessionErrorsAndRedirects(t *testing.T) {
 func TestStudyChecklistComingUpSessionRendersWaitingCountInsteadOfCard(t *testing.T) {
 	t.Parallel()
 	view := studyChecklistComingUpSessionView{Page: studyPageView{
-		Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+		Language: "de", LanguageLabel: "German", Available: true,
 		PrimerSessionID: "session-1", PrimerSessionTotal: 2, PrimerSessionPreparing: 1,
 	}}
 	var body bytes.Buffer

@@ -124,7 +124,7 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	// A repeat of a report that stands is that report, whatever the word has
 	// become since: a double tap is harmless (story 50).
 	if repeated, err := store.GetOpenStudyReportOfMaterial(r.Context(), owner, material, kind); err == nil {
-		redirectAfterReport(w, r, back, repeated)
+		h.redirectAfterReport(w, r, back, repeated, owner, language, now)
 		return
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		fail(w, err)
@@ -156,7 +156,7 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err == nil:
-		redirectAfterReport(w, r, back, report)
+		h.redirectAfterReport(w, r, back, report, owner, language, now)
 	case errors.Is(err, domain.ErrNotFound) && state == studyCardUnknown:
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
@@ -167,10 +167,23 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 }
 
 // redirectAfterReport sends the learner on after a report: an Unsuitable-context
-// report stays on its card with Undo, any other goes to the next card.
-func redirectAfterReport(w http.ResponseWriter, r *http.Request, back string, report domain.StudyReport) {
+// report stays on its card with Undo, any other goes to the next card or, when
+// the report emptied the plan, to the overview with today's completion message
+// (ADR 0194 §1).
+func (h *Handler) redirectAfterReport(w http.ResponseWriter, r *http.Request, back string, report domain.StudyReport, owner, language string, now time.Time) {
 	if report.Kind == domain.StudyReportUnsuitableContext {
 		back = studyBackWith(back, url.Values{studyReportedParam: {report.ID}}.Encode())
+		redirect(w, r, back)
+		return
+	}
+	overview, err := h.studyFinishedOverview(r.Context(), h.services.Store.Study, owner, language, domain.StudyDay(now))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if overview != "" {
+		redirect(w, r, overview)
+		return
 	}
 	redirect(w, r, back)
 }
