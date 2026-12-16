@@ -92,7 +92,7 @@ func evidenceNumbers(t *testing.T, row string) []string {
 // evidenceNow is the moment the seeded facts are stated against.
 var evidenceNow = time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 
-// seededEvidence is one event of each of the six rows, with the review history
+// seededEvidence is one event of each of the five rows, with the review history
 // the Again-rate table and readiness read. The page's mapping from these facts
 // to its tables is the handler's job; the classification itself is the domain's
 // (TestStudyEvidenceTalliesEachEventInItsRowAtTheMoment).
@@ -110,8 +110,7 @@ func seededEvidence() domain.StudyEvidenceFacts {
 			// haus is met before it is in study.
 			{Identity: haus, Kind: domain.StudyEvidenceEncounter, At: evidenceNow.Add(-2 * time.Hour), Surface: "Haus"},
 			{Identity: haus, Kind: domain.StudyEvidenceLookup, At: evidenceNow.Add(-2 * time.Hour), Surface: "Haus"},
-			// tisch is met before it is in study, after its Primer card was
-			// first answered.
+			// tisch is met before it is in study too.
 			{Identity: tisch, Kind: domain.StudyEvidenceEncounter, At: evidenceNow.Add(-2 * time.Hour), Surface: "Tisch"},
 			// hund is in study, below the Mature interval.
 			{Identity: hund, Kind: domain.StudyEvidenceEncounter, At: evidenceNow.Add(-5 * time.Minute), Surface: "Hund"},
@@ -138,9 +137,6 @@ func seededEvidence() domain.StudyEvidenceFacts {
 			buch: {"buch": reviewed},
 			wind: {"winde": reviewed},
 		},
-		Primed: domain.StudyEvidencePrimed{
-			tisch: {evidenceNow.Add(-3 * time.Hour)},
-		},
 	}
 }
 
@@ -154,10 +150,9 @@ func TestStudyEvidencePageMapsTheFactsToItsRowsAndRates(t *testing.T) {
 
 	t.Run("the Lookups table lists one row per state in order", func(t *testing.T) {
 		t.Parallel()
-		positions := make([]int, 0, 6)
+		positions := make([]int, 0, 5)
 		for _, label := range []string{
-			"Not in study, primed",
-			"Not in study, not primed",
+			"Not in study",
 			"In study, not Mature",
 			"Mature, in a form Study has shown",
 			"Mature, in a Distinct form Study has not shown",
@@ -179,8 +174,7 @@ func TestStudyEvidencePageMapsTheFactsToItsRowsAndRates(t *testing.T) {
 			label string
 			want  []string
 		}{
-			{"Not in study, primed", []string{"1", "0", "0.0"}},
-			{"Not in study, not primed", []string{"1", "1", "100.0"}},
+			{"Not in study", []string{"2", "1", "50.0"}},
 			{"In study, not Mature", []string{"1", "1", "100.0"}},
 			{"Mature, in a form Study has shown", []string{"1", "1", "100.0"}},
 			{"Mature, in a Distinct form Study has not shown", []string{"1", "0", "0.0"}},
@@ -225,7 +219,7 @@ func TestStudyEvidencePageNamesTheEvidenceEachTableLacks(t *testing.T) {
 		noReviews.Histories = map[domain.StudyItem]domain.StudyEvidenceHistory{}
 		_, body := evidencePage(t, noReviews, nil)
 		require.NotContains(t, body, `data-study-evidence-events`)
-		require.Contains(t, body, `data-study-state="Not in study, not primed"`)
+		require.Contains(t, body, `data-study-state="Not in study"`)
 		require.Contains(t, body, `data-study-evidence-reviews`)
 		require.NotContains(t, body, `data-study-context="`)
 	})

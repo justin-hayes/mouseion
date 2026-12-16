@@ -478,8 +478,8 @@ func TestSeedStudyEvidence(t *testing.T) {
 
 	tallies := facts.Tallies()
 	t.Run("one word of each state keeps the rows meaningful", func(t *testing.T) {
-		require.Equal(t, domain.StudyEvidenceTally{Encounters: 2}, tallies[domain.StudyEvidenceRowNotInStudyPrimed])
-		require.Equal(t, domain.StudyEvidenceTally{Encounters: 4, Lookups: 2}, tallies[domain.StudyEvidenceRowNotInStudyNotPrimed])
+		require.Equal(t, domain.StudyEvidenceTally{Encounters: 6, Lookups: 2}, tallies[domain.StudyEvidenceRowNotInStudy])
+		require.Len(t, tallies, len(domain.StudyEvidenceRows()), "the table has one Not-in-study row")
 		require.Equal(t, domain.StudyEvidenceTally{Encounters: 3, Lookups: 1}, tallies[domain.StudyEvidenceRowInStudy])
 	})
 	t.Run("the Mature word is split by whether its form was shown", func(t *testing.T) {

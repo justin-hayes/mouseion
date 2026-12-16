@@ -1267,12 +1267,7 @@ report, or an Idiom.
 Its first table, **Lookups per 100 Encounters**, has one row per state of the
 word at the moment the learner met it:
 
-- not in study, where a Discarded word counts. It splits into words **primed**
-  before that moment (a Primer card of theirs was answered) and words **not
-  primed** (ADR 0178, #3646). Pre-screened words (answered Already known on a
-  Coming-up Checklist page) are left out of both rows.
-  Primer words are chosen for being frequent in the coming text, so the two rows
-  are not matched groups and the comparison is indicative only;
+- not in study, where a Discarded word counts;
 - in study, not Mature;
 - Mature, in a form Study has shown;
 - Mature, in a Distinct form Study has not shown;
