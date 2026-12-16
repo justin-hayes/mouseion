@@ -1157,8 +1157,9 @@ One dictionary lookup the learner made while reading on a Device: the string
 looked up, the text selected, its surrounding context and its time. It
 resolves to an Annotation occurrence only when its linked Book is analysed and
 its context is found in one of that Book's sentences; otherwise it stays
-unresolved. It is evidence only: the Book's Lookups section, the Book word
-list and the Study evidence page show it, but it never adds a word to Study,
+unresolved. It is evidence only: the Book's Lookups section shows it, the
+Book word list shows a word as "looked up N×", and the Study evidence page
+counts it in Lookups per 100 Encounters, but it never adds a word to Study,
 orders new words, decides Primer words, lifts a pre-screen, chooses a sentence
 or changes scheduling, and is never evidence a word is known
 ([ADR 0194](doc/adr/0194-lookups-are-evidence-only.md)). Mouseion keeps every
@@ -1417,11 +1418,10 @@ _Avoid_: Primer batch (retired), batch (a New-word batch), Priming, round.
 
 **Pre-screened word**:
 A word the learner answered **Already known** on a **Coming up Checklist page**
-but has not yet met. It claims nothing and is neither a Primer word nor on a
-Most-common Checklist page. When the learner first meets it in **Read text**, it
-enters study as Already known, and its first review confirms the claim as a
-screened word's does. Looking it up does not lift the claim; only meeting it in
-Read text does (ADR 0194 §4).
+and that has no Study progress. It claims nothing and is neither a Primer word
+nor on a Most-common Checklist page. When the learner first meets it in **Read
+text**, it enters study as Already known, and its first review confirms the
+claim as a screened word's does. A Lookup does not lift it (ADR 0194 §4).
 _Avoid_: known word, pending known, provisional Mature.
 
 **New-word reason**:

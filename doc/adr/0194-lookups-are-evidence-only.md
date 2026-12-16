@@ -89,8 +89,9 @@ Primer eligibility no longer leaves out a word the learner has looked up. A
 word coming up soon and often that the learner looked up but never met is
 offered as a Primer word. Every other ADR 0178 §3 rule stands, including the
 "never met" check: a word with an Encounter in any Book of the language is
-still left out. The Primer order is unchanged: words that qualify are ranked in
-the frequency order that is now tier 3.
+still left out. The Primer order is unchanged: words that qualify are ranked by
+their count of upcoming occurrences within the Primer span, then by earliest
+occurrence, then by the frequency order that is now tier 3.
 
 ### §4 A Lookup does not lift a pre-screen
 
@@ -119,8 +120,8 @@ open question of progress per meaning, and nothing in Study acts on them.
 - **ADR 0156 §1** (Lookups may order new words), **§4** (tiers 1 and 4, the
   looked-up tiers, and the five-tier numbering), **§5** (Lookups counted for
   ordering) and **§9** (the "looked this up" New-word reasons) are superseded
-  by §1 and §2. ADR 0156's other decisions stand, including §6's planning
-  triggers.
+  by §1 and §2. The rest of ADR 0156 stands, and its planning triggers are
+  unchanged.
 - **ADR 0177** is superseded as it applies to ordering. Its once-per-occurrence
   count still governs the evidence counts: the Study evidence page, the Book's
   Lookups section and the Book word list.
