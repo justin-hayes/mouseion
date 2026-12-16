@@ -8,6 +8,11 @@ test('the Study session reveals and grades a card without JavaScript', async ({ 
   await signIn(page);
   await page.goto('/de/study');
   await expect(page.getByRole('progressbar', { name: 'Batch progress' })).toHaveCount(0);
+  await expect(page.locator('#study-forecast')).toHaveText(/^About \d+ reviews? tomorrow$/);
+  await page.getByRole('button', { name: 'No new words today' }).click();
+  await expect(page.getByRole('button', { name: 'Undo No new words today' })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo No new words today' }).click();
+  await expect(page.getByRole('button', { name: 'No new words today' })).toBeVisible();
   const show = page.getByRole('button', { name: 'Show answer' });
   await expect(show.locator('.study-key')).toBeHidden();
   await expect(show).not.toHaveAttribute('aria-keyshortcuts', /.*/);

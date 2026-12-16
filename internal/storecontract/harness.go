@@ -286,6 +286,12 @@ type StudyDayPlanStore interface {
 	StartStudyDayPlan(owner, planID string, now time.Time) error
 	ShowStudyDayPlanItem(owner, planID, itemID string, now time.Time) error
 	PresentStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
+	// SetNoNewWordsToday sets or undoes No new words today on today's plan,
+	// tombstoning or restoring unshown new words and re-spreading (ADR 0193 §6).
+	SetNoNewWordsToday(owner, language string, disabled bool, now time.Time) error
+	// StudyReviewForecast counts tomorrow's recognition and Production reviews
+	// due on the next Study day (ADR 0193 §9).
+	StudyReviewForecast(owner, language string, now time.Time) (int, error)
 }
 
 // StudyLanguageSettingStore is the Study status surface under test (ADR 0145).

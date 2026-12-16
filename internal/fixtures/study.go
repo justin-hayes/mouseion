@@ -860,6 +860,27 @@ func (s Study) PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, it
 	return s.Store.PresentStudyDayPlanNewWord(ctx, owner, planID, itemID, now)
 }
 
+// SetStudyNewWordsPerDay records the setting and amends today's plan through
+// the fixture store.
+func (s Study) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+	return s.Store.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
+}
+
+// SetNoNewWordsToday sets or undoes No new words today through the fixture
+// store, ensuring today's plan exists first as the Study service does.
+func (s Study) SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error {
+	if _, err := s.Store.EnsureStudyDayPlan(ctx, owner, language, now); err != nil {
+		return err
+	}
+	return s.Store.SetNoNewWordsToday(ctx, owner, language, disabled, now)
+}
+
+// StudyReviewForecast returns tomorrow's recognition and Production review
+// forecast through the fixture store.
+func (s Study) StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error) {
+	return s.Store.StudyReviewForecast(ctx, owner, language, now)
+}
+
 // EnqueuePrimerPreparation prepares nothing: the fixture server seeds the
 // Priming scenario's materials up front, since it binds no provider or River.
 func (s Study) EnqueuePrimerPreparation(context.Context, string, string, int) error { return nil }

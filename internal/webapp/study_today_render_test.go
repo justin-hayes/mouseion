@@ -25,7 +25,7 @@ func TestStudyTodayShowsNoBoostsWhateverTheStudyStatus(t *testing.T) {
 }
 
 // Today's New words a day setting is a plain form in Today's details, shown in
-// every Study status, that says it changes the next plan.
+// every Study status, that changes the next plan and today's unseen new words.
 func TestStudyTodayDetailsShowTheNewWordsPerDayForm(t *testing.T) {
 	t.Parallel()
 	for _, status := range domain.StudyStatuses() {
@@ -40,8 +40,37 @@ func TestStudyTodayDetailsShowTheNewWordsPerDayForm(t *testing.T) {
 			require.Contains(t, page, `id="study-new-words-per-day-heading"`)
 			require.Contains(t, page, "New words a day")
 			require.Contains(t, page, `<option value="20" selected>20</option>`)
-			require.Contains(t, page, "Changes the next daily plan; today's plan keeps its cards.")
+			require.Contains(t, page, "Changes the next plan and the new words you have not seen yet today.")
 			require.Contains(t, page, `action="/study/new-words-per-day"`)
+		})
+	}
+}
+
+// The session header carries No new words today or its undo beside tomorrow's
+// forecast line, in both states, as plain forms.
+func TestStudySessionHeaderShowsNoNewWordsTodayAndForecast(t *testing.T) {
+	t.Parallel()
+	for _, noNewWords := range []bool{false, true} {
+		name := "off"
+		action := "/study/no-new-words-today"
+		button := "No new words today"
+		if noNewWords {
+			name = "on"
+			action = "/study/no-new-words-today/undo"
+			button = "Undo No new words today"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			view := studySessionCardView()
+			view.Remaining = 1
+			view.NoNewWordsToday = noNewWords
+			view.Forecast = 2
+			page := renderStudyPage(t, view)
+			require.Contains(t, page, `id="study-forecast"`)
+			require.Contains(t, page, "About 2 reviews tomorrow")
+			require.Contains(t, page, `action="`+action+`"`)
+			require.Contains(t, page, button)
+			require.Contains(t, page, `name="language" value="de"`)
 		})
 	}
 }

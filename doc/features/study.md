@@ -205,20 +205,24 @@ Plans are kept as history.
 New-word entries come from the language's **New words a day** setting
 (`0`, `5`, `10`, `20` or `30`; default `10`). The setting is shown on Today as a
 plain labelled `<select>` form (`POST /study/new-words-per-day`) in every Study
-status and works without JavaScript. Changing it changes the **next** plan
-made; today's plan keeps its cards. Under Acquiring, the plan takes up to the
-setting's number of new-word entries in reading-driven stream order (ADR 0156)
-from candidates whose current ready Study material is usable and fully in Read
-text. Held, discarded, withdrawn, re-introducing, context-replaced and in-study
-words are left out, as are active Pre-screened words; the Study frequency floor
-applies to words before tiers (ADR 0160), while Idioms join tier 5 one slot
-each only when the idiom switch is on and current candidate evidence exists. A
-legacy taken-batch progress row with `state=new, reps=0` is not reinterpreted
-as Study membership and stays eligible for ordinary selection under the same
-checks. An untouched such row may be rebound when its planned word is first
-presented. Maintaining and Paused plans hold no new words. There is no
-preparation-window cutoff, no lookup overriding the floor, and no backlog
-brake.
+status and works without JavaScript. Changing it saves the setting and
+immediately re-plans today as well as shaping future plans: raising it adds the
+next ready candidates up to the setting, and lowering it removes unshown
+new-word entries from the end with reason `setting`. Entries already shown or
+completed count towards the setting and are never moved. Under Acquiring, the
+plan takes up to the setting's number of new-word entries in reading-driven
+stream order (ADR 0156) from candidates whose current ready Study material is
+usable and fully in Read text. Held, discarded, withdrawn, re-introducing,
+context-replaced and in-study words are left out, as are active Pre-screened
+words; the Study frequency floor applies to words before tiers (ADR 0160),
+while Idioms join tier 5 one slot each only when the idiom switch is on and
+current candidate evidence exists. A legacy taken-batch progress row with
+`state=new, reps=0` is not reinterpreted as Study membership and stays eligible
+for ordinary selection under the same checks. An untouched such row may be
+rebound when its planned word is first presented. Maintaining and Paused plans
+hold no new words; changing the setting under them saves it for later without
+adding new words to today's plan. There is no preparation-window cutoff, no
+lookup overriding the floor, and no backlog brake.
 
 Under Acquiring or Maintaining the plan also holds a `production-review` entry
 for each Production review due at the start of the Study day for a word that
@@ -239,6 +243,49 @@ tie order, each kind keeping its order, and placed by the shared spread rule so
 that entry `j` of `K` follows `ceil((j+1)*R/(K+1))` reviews for `R` reviews. Each
 entry stores its position sparsely as `int64(index) << 32`, leaving gaps for a
 later re-spread without moving anchors.
+
+When a setting change, No new words today or its undo changes the entries not
+yet shown, the active unshown new-word and Production entries are spread evenly
+again over the rest of the session using the same tie order and rule. Recognition
+reviews and every shown, completed or removed entry keep their exact positions
+and relative order; each movable kind keeps its order. An old dense or exhausted
+gap overflows into the next feasible gap, and entries with no gap left are
+appended after the last fixed entry; anchors are never renumbered. A candidate
+whose identity already has a `setting`-tombstoned entry in the plan restores
+that same row instead of creating a duplicate.
+
+### No new words today and tomorrow's forecast
+
+- **Setting the flag.** The session header offers **No new words today** as a
+  plain form (`POST /study/no-new-words-today`, fields `csrf_token` and
+  `language`), CSRF-checked and scoped to the learner's served study languages,
+  answering 303 to the language's session; it works without JavaScript. It sets
+  the day's plan flag and tombstones every active unshown new-word entry with
+  reason `setting` in the same operation, keeping each entry's position and
+  history and writing no grade. A word whose card has already been shown stays
+  active. The control is shown on Today and in the session header, and setting
+  it twice is a harmless no-op.
+- **Undo.** While the flag is set the header shows **Undo No new words today**
+  (`POST /study/no-new-words-today/undo`), which clears the flag and restores
+  the plan's `setting`-tombstoned unshown new-word entries by original position
+  order up to the current setting, filling any remaining room from the next
+  ready candidates, then re-spreads. It restores the same rows; entries removed
+  by lowering the setting are restored only when a raise reaches them. The flag
+  lives on today's plan and expires with the Study day: an undo after 05:00
+  clears only the new day's plan and leaves the old plan as it stands. The flag
+  persists across Study status changes; under Maintaining or Paused no new
+  words are restored or added. With New words a day set to 0 the control still
+  toggles the flag harmlessly.
+- **Forecast.** Beside the control the session shows **About N reviews
+  tomorrow** (singular and zero worded naturally), always as a forecast line. It
+  counts recognition reviews due on the next Study day or earlier, and, unless
+  the language is Paused, eligible Production reviews due on the next Study day
+  or earlier: a word currently practising production (ADR 0192 §3) with
+  Production progress whose review is due, overdue work included, under
+  Acquiring or Maintaining. Words with no Production progress (first attempts),
+  excluded words and words that are no longer Mature are not counted. The
+  forecast reads progress, Production progress, choices, status and corpus
+  frequency only, with no candidate or provider work.
 
 Today serves the plan's next active incomplete entry: eligible Again returns
 first, then the stored blend, then the earliest pending return. A word can have
@@ -464,10 +511,12 @@ way.
 - **Setting.** Each language has a **New words a day** setting: `0`, `5`, `10`,
   `20` or `30`, default `10`. It is stored per learner and language, shown on
   Today in every Study status as a labelled native select form with **Save**
-  (`POST /study/new-words-per-day`), and changes only the next daily plan made.
-  Today's plan keeps its existing cards. Invalid or missing values are refused
-  with 400, unsupported or foreign languages with 404, and the form is
-  CSRF-checked.
+  (`POST /study/new-words-per-day`), and changes the next daily plan as well as
+  re-planning today's unseen new words immediately (raising adds ready
+  candidates, lowering removes unshown entries from the end with reason
+  `setting`). Entries already shown count and stay. Invalid or missing values
+  are refused with 400, unsupported or foreign languages with 404, and the form
+  is CSRF-checked.
 - **Planning.** Under Acquiring, making the day's plan takes up to the setting's
   number of new-word entries from ready, usable Study material in the
   reading-driven stream order, after the rules in [The daily plan](#the-daily-plan).

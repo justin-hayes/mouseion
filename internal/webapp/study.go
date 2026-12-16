@@ -113,10 +113,13 @@ type studyCurrentMaterialStore interface {
 }
 
 // studyNewWordsPerDayStore reads and records a language's New words a day
-// setting (ADR 0193 §3, §9).
+// setting, its No new words today choice and tomorrow's forecast (ADR 0193 §3,
+// §6, §9).
 type studyNewWordsPerDayStore interface {
 	StudyNewWordsPerDay(ctx context.Context, owner, language string) (domain.StudyNewWordsPerDay, error)
 	SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
+	SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error
+	StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error)
 }
 
 // studyDayPlanPresenter serves a planned new-word entry as Today's card and
@@ -209,6 +212,12 @@ type studyPageView struct {
 	// NewWordsPerDay is the language's New words a day setting (ADR 0193 §3,
 	// §9), shown by the settings form on Today.
 	NewWordsPerDay domain.StudyNewWordsPerDay
+	// NoNewWordsToday is today's plan's No new words today choice, shown by the
+	// session header's set/undo control (ADR 0193 §6, §9).
+	NoNewWordsToday bool
+	// Forecast is tomorrow's forecast line count: recognition and Production
+	// reviews due on the next Study day (ADR 0193 §9).
+	Forecast int
 	// Status is the language's Study status (ADR 0145). Under Maintaining or
 	// Paused Today's plan holds no new words.
 	Status domain.StudyStatus
@@ -588,6 +597,33 @@ func (h *Handler) loadStudyCounts(r *http.Request, store studySessionBatchStore,
 	return progress, nil
 }
 
+// studyReviewForecast reads tomorrow's forecast through the Study service when
+// there is one, else through the store.
+func (h *Handler) studyReviewForecast(ctx context.Context, store studyNewWordsPerDayStore, owner, language string, now time.Time) (int, error) {
+	if h.services.Study != nil {
+		return h.services.Study.StudyReviewForecast(ctx, owner, language, now)
+	}
+	return store.StudyReviewForecast(ctx, owner, language, now)
+}
+
+// setStudyNewWordsPerDayValue saves the setting and amends today's plan through
+// the Study service when there is one, else through the store.
+func (h *Handler) setStudyNewWordsPerDayValue(ctx context.Context, store studyNewWordsPerDayStore, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+	if h.services.Study != nil {
+		return h.services.Study.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
+	}
+	return store.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
+}
+
+// setStudyNoNewWordsTodayValue sets or undoes No new words today through the
+// Study service when there is one, else through the store.
+func (h *Handler) setStudyNoNewWordsTodayValue(ctx context.Context, store studyNewWordsPerDayStore, owner, language string, disabled bool, now time.Time) error {
+	if h.services.Study != nil {
+		return h.services.Study.SetNoNewWordsToday(ctx, owner, language, disabled, now)
+	}
+	return store.SetNoNewWordsToday(ctx, owner, language, disabled, now)
+}
+
 // ensureStudyDayPlan makes or reads the language's daily plan for the Study
 // day containing now. A handler built without a Study service has no plan to
 // make; its empty plan is finished and serves the legacy batch behaviour.
@@ -607,6 +643,11 @@ func (h *Handler) ensureStudyDayPlan(ctx context.Context, owner, language string
 func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, owner string, view *studyPageView) error {
 	ctx, now := r.Context(), h.now()
 	plan, err := h.ensureStudyDayPlan(ctx, owner, view.Language, now)
+	if err != nil {
+		return err
+	}
+	view.NoNewWordsToday = plan.NoNewWordsToday
+	view.Forecast, err = h.studyReviewForecast(ctx, store, owner, view.Language, now)
 	if err != nil {
 		return err
 	}

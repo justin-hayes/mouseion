@@ -49,6 +49,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 			if view.ProductionChoiceUndo != nil {
 				@StudyProductionChoiceUndo(csrf, view)
 			}
+			@studyNoNewWordsTodayControl(csrf, view)
 			if view.Status == domain.StudyStatusAcquiring {
 				<section class="study-today" aria-labelledby="study-today-heading">
 					<h2 id="study-today-heading">Today</h2>
@@ -128,13 +129,35 @@ templ studyTodayDetails(csrf string, view studyPageView) {
 	@studySourceNotices(view.SourceNotices)
 }
 
+// studyNoNewWordsTodayControl sets or undoes No new words today on today's
+// plan from a plain form, with tomorrow's forecast line beside it (ADR 0193
+// §6, §9). Both forms work without JavaScript.
+templ studyNoNewWordsTodayControl(csrf string, view studyPageView) {
+	<div class="study-no-new-words">
+		<p id="study-forecast" class="study-no-new-words__forecast">{ studyForecastText(view.Forecast) }</p>
+		if view.NoNewWordsToday {
+			<form class="study-no-new-words__form" method="post" action="/study/no-new-words-today/undo">
+				<input type="hidden" name="language" value={ view.Language }/>
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				<button class="button button--outline" type="submit">Undo No new words today</button>
+			</form>
+		} else {
+			<form class="study-no-new-words__form" method="post" action="/study/no-new-words-today">
+				<input type="hidden" name="language" value={ view.Language }/>
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				<button class="button button--outline" type="submit">No new words today</button>
+			</form>
+		}
+	</div>
+}
+
 // studyNewWordsPerDayForm is the language's New words a day setting: a plain
-// form that saves the next daily plan's intake (ADR 0193 §3, §9). It changes
-// only the next plan made, never today's existing plan.
+// form that saves the intake and re-plans the rest of today (ADR 0193 §3, §6,
+// §9).
 templ studyNewWordsPerDayForm(csrf string, view studyPageView) {
 	<section class="study-new-words-per-day" aria-labelledby="study-new-words-per-day-heading">
 		<h2 id="study-new-words-per-day-heading">New words a day</h2>
-		<p>Changes the next daily plan; today's plan keeps its cards.</p>
+		<p>Changes the next plan and the new words you have not seen yet today.</p>
 		<form method="post" action="/study/new-words-per-day">
 			<input type="hidden" name="language" value={ view.Language }/>
 			<input type="hidden" name="csrf_token" value={ csrf }/>

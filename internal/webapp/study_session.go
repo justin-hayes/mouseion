@@ -85,6 +85,15 @@ func capitalized(text string) string {
 	return string(unicode.ToUpper(first)) + text[size:]
 }
 
+// studyForecastText words tomorrow's forecast line, with singular and plural
+// handle naturally; zero is still a forecast line.
+func studyForecastText(count int) string {
+	if count == 1 {
+		return "About 1 review tomorrow"
+	}
+	return fmt.Sprintf("About %d reviews tomorrow", count)
+}
+
 // studyDiscardParts are the headword and part of speech the Never study
 // control names; both are empty where it is not offered.
 func studyDiscardParts(language string, progress domain.StudyProgress) (headword, partOfSpeech string) {
