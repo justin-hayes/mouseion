@@ -107,13 +107,11 @@ func retiredFixtureState(t *testing.T, store *fixtures.Store) string {
 	require.NoError(t, err)
 	events, err := store.ListStudyAlreadyKnownEvents(ctx, fixtures.OwnerID, "de")
 	require.NoError(t, err)
-	records, err := store.ListStudyPrimerCardRecords(ctx, fixtures.OwnerID, "de")
-	require.NoError(t, err)
 	material, err := store.ListCurrentStudyMaterial(ctx, fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	active, err := store.GetStoredActiveStudyLanguage(ctx, fixtures.OwnerID)
 	require.NoError(t, err)
-	return fmt.Sprintf("progress=%+v\ndiscards=%+v\nevents=%+v\nrecords=%+v\nmaterial=%+v\nactive=%q", progress, discards, events, records, material, active)
+	return fmt.Sprintf("progress=%+v\ndiscards=%+v\nevents=%+v\nmaterial=%+v\nactive=%q", progress, discards, events, material, active)
 }
 
 // retiredStudyFormCases are the ten retired Coming-up, Priming and Primer form

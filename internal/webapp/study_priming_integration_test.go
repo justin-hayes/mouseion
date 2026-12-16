@@ -14,39 +14,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// seedStoredPreScreenAnswer inserts historical Primer batch and card rows first
-// answered Already known directly through SQL, without the retired session
-// APIs. The Primer tables exist until #4150 drops them.
-func (s *studyHarness) seedStoredPreScreenAnswer(t *testing.T, item domain.StudyItem) {
-	t.Helper()
-	now := s.clock.Now().UTC()
-	var batchID string
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
-INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at, answered_at)
-VALUES ($1, $2, $3::date, 'taken', $4, $4)
-RETURNING id::text`, s.owner.ID, item.Language, domain.StudyDay(now), now).Scan(&batchID))
-	_, err := s.store.Pool().Exec(s.ctx, `
-INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, "position",
-                               first_answer, first_answered_at, checked_at)
-VALUES ($1, $2, $3, $4, $5, $6, 0, 'already-known', $7, $7)`,
-		s.owner.ID, batchID, item.Language, item.CanonicalLemma, string(item.UPOS), item.LexicalDiscriminator, now)
-	require.NoError(t, err)
-}
-
-// TestStudyStoredPreScreenAnswerLeavesAnOrdinaryNewWord holds ADR 0196 §4: a
-// word with a stored primer Already-known answer and no Study progress is an
-// ordinary new-word candidate, and its introduction card accepts Already known
-// as an ordinary introduction.
-func TestStudyStoredPreScreenAnswerLeavesAnOrdinaryNewWord(t *testing.T) {
+// TestStudyOrdinaryNewWordAcceptsAlreadyKnown holds ADR 0196 §4: a word with no
+// Study progress is an ordinary new-word candidate, and its introduction card
+// accepts Already known as an ordinary introduction.
+func TestStudyOrdinaryNewWordAcceptsAlreadyKnown(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman()})
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
 	word := domain.WordItem("de", "baum", "NOUN", "")
-	s.seedStoredPreScreenAnswer(t, word)
 
 	s.prepare("de")
-	assert.Empty(t, s.progress(), "the stored answer claims nothing on its own")
+	assert.Empty(t, s.progress(), "the word claims nothing on its own")
 
 	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
 	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
@@ -70,16 +49,14 @@ func TestStudyStoredPreScreenAnswerLeavesAnOrdinaryNewWord(t *testing.T) {
 	assert.Equal(t, domain.StudyAlreadyKnownIntroduction, events[0].Source)
 }
 
-// TestStudyMeetingAStoredPreScreenWordInReadTextDoesNotEnterIt holds ADR 0196
-// §4: first meeting a word with a stored primer Already-known answer in Read
-// text no longer brings it into study or records an Already-known event.
-func TestStudyMeetingAStoredPreScreenWordInReadTextDoesNotEnterIt(t *testing.T) {
+// TestStudyMeetingAWordInReadTextDoesNotEnterIt holds ADR 0196 §4: first
+// meeting a word in Read text does not bring it into study or record an
+// Already-known event.
+func TestStudyMeetingAWordInReadTextDoesNotEnterIt(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman()})
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
 	book := s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
-	word := domain.WordItem("de", "baum", "NOUN", "")
-	s.seedStoredPreScreenAnswer(t, word)
 	s.clearBookReadText(t, book)
 	s.prepare("de")
 
@@ -101,7 +78,6 @@ func TestStudyAWordEnteredFromAPreScreenKeepsItsProgressEventAndReviews(t *testi
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
 	word := domain.WordItem("de", "baum", "NOUN", "")
-	s.seedStoredPreScreenAnswer(t, word)
 
 	due := domain.NextStudyDayStart(s.clock.Now())
 	s.seedWord("de", "baum", due)
@@ -152,13 +128,17 @@ SELECT p.owner_id, p.id, p.material_id, 'got-it', $2, $3, '{}'::jsonb, '{}'::jso
 	assert.Equal(t, word, before[0].StudyItem)
 }
 
-// TestStudyStoredPreScreenAnswerIsNotAPlanningTarget holds ADR 0196 §4: a
-// language whose only stored Primer answer is Already known is not a Study
-// planning target until it has a Book or Study progress.
-func TestStudyStoredPreScreenAnswerIsNotAPlanningTarget(t *testing.T) {
+// TestStudyPrimingEventWithoutProgressIsNotAPlanningTarget holds ADR 0196 §4:
+// a surviving historical priming Already-known event with no Book or Study
+// progress is not a Study planning target.
+func TestStudyPrimingEventWithoutProgressIsNotAPlanningTarget(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	s.seedStoredPreScreenAnswer(t, domain.WordItem("de", "baum", "NOUN", ""))
+	s.exec(`
+INSERT INTO study_already_known_event (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
+                                       source, answered_at, study_day)
+VALUES ($1, 'word', 'de', 'baum', 'NOUN', '', 'priming', $2, $3)`,
+		s.owner.ID, s.clock.Now().UTC(), domain.StudyDay(s.clock.Now()))
 
 	targets, err := s.store.ListStudyPlanningTargets(s.ctx)
 	require.NoError(t, err)
@@ -166,16 +146,15 @@ func TestStudyStoredPreScreenAnswerIsNotAPlanningTarget(t *testing.T) {
 	assert.NotContains(t, targets, persistence.StudyPlanningTarget{Owner: s.owner.ID, Language: "de"})
 }
 
-// TestStudyMostCommonStillOffersAWordWithAStoredPreScreenAnswer holds ADR 0196
-// §4: a stored Primer Already-known answer no longer holds a word out of Most
-// common's listing or its confirmation.
-func TestStudyMostCommonStillOffersAWordWithAStoredPreScreenAnswer(t *testing.T) {
+// TestStudyMostCommonOffersAWordWithoutStudyProgress holds ADR 0196 §4: a word
+// not in study with no Screening Not-yet answer is an ordinary candidate in
+// Most common's listing and its confirmation records a Screening event.
+func TestStudyMostCommonOffersAWordWithoutStudyProgress(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
 	word := domain.WordItem("de", "baum", "NOUN", "")
-	s.seedStoredPreScreenAnswer(t, word)
 
 	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)

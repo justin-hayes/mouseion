@@ -178,39 +178,12 @@ type MaterialWorker struct {
 }
 
 // AddMaterialWorker registers the workers that prepare Study material: the
-// ordinary word and Idiom worker, and the no-op worker for the retired Primer
-// preparation kind that keeps any leftover queued job completing until #4150
-// removes it. evidence is nil when no source-evidence language can be prepared,
-// idioms is nil when no language's idiom switch is on, and dictionary is nil
-// when none is configured.
+// ordinary word and Idiom worker. evidence is nil when no source-evidence
+// language can be prepared, idioms is nil when no language's idiom switch is
+// on, and dictionary is nil when none is configured.
 func AddMaterialWorker(workers *river.Workers, store MaterialStore, enricher Enricher, evidence *SourceEvidence, idioms *IdiomAvoidance, dictionary enrichment.LexicalProvider) {
 	material := &MaterialWorker{Store: store, Prefer: store, Settle: store, Enricher: enricher, Evidence: evidence, Idioms: idioms, Dictionary: dictionary}
 	river.AddWorker(workers, material)
-	river.AddWorker(workers, &PrimerMaterialWorker{})
-}
-
-// PreparePrimerMaterialArgs identifies one pending Study material record the
-// retired Primer lane prepared. The kind stays registered as a no-op until
-// #4150 deletes leftover jobs and removes the worker; it carries no source text.
-type PreparePrimerMaterialArgs struct {
-	OwnerID    string `json:"owner_id"`
-	MaterialID string `json:"material_id" river:"unique"`
-}
-
-// Kind names the job for River.
-func (PreparePrimerMaterialArgs) Kind() string { return "study_prepare_primer_material" }
-
-// PrimerMaterialWorker completes any queued job of the retired Primer
-// preparation kind without doing anything, until #4150 removes the kind with
-// its leftover-job migration.
-type PrimerMaterialWorker struct {
-	river.WorkerDefaults[PreparePrimerMaterialArgs]
-}
-
-// Work completes every job of the retired Primer preparation kind, including a
-// nil job, without reading or writing anything.
-func (w *PrimerMaterialWorker) Work(context.Context, *river.Job[PreparePrimerMaterialArgs]) error {
-	return nil
 }
 
 // Work prepares the record's sentence, Gloss and translation. A word with no

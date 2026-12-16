@@ -40,23 +40,20 @@ func TestDoneTodayRedirectsAndOffersNoPrimerBatch(t *testing.T) {
 	assert.NotContains(t, page, "Prime for upcoming reading")
 }
 
-// TestTodayOffersAWordWithAStoredPrimerAlreadyKnownAnswer holds ADR 0196 §4: a
-// word with a historical Primer card first answered Already known and no Study
+// TestTodayOffersAnOrdinaryNewWord holds ADR 0196 §4: a word with no Study
 // progress is an ordinary new-word candidate, in the plan and in the count.
-func TestTodayOffersAWordWithAStoredPrimerAlreadyKnownAnswer(t *testing.T) {
+func TestTodayOffersAnOrdinaryNewWord(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore()
 	h := &Handler{services: Services{Store: StoreDependencies{Study: store}}}
-	withAnswer := domain.WordItem("de", "tisch", "NOUN", "")
-	ordinary := domain.WordItem("de", "stuhl", "NOUN", "")
-	readyFixtureWord(t, store, withAnswer)
-	readyFixtureWord(t, store, ordinary)
-	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: withAnswer})
-	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: ordinary})
+	first := domain.WordItem("de", "tisch", "NOUN", "")
+	second := domain.WordItem("de", "stuhl", "NOUN", "")
+	readyFixtureWord(t, store, first)
+	readyFixtureWord(t, store, second)
+	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: first})
+	store.SeedStudyCandidate(fixtures.OwnerID, domain.StudyCandidate{StudyItem: second})
 
 	now := time.Now()
-	store.SeedStudyPrimerCard(fixtures.OwnerID, "de", withAnswer, domain.StudyPrimerAnswerAlreadyKnown, now)
-
 	plan, err := store.EnsureStudyDayPlan(t.Context(), fixtures.OwnerID, "de", now)
 	require.NoError(t, err)
 	var newWords []domain.StudyItem
@@ -65,11 +62,11 @@ func TestTodayOffersAWordWithAStoredPrimerAlreadyKnownAnswer(t *testing.T) {
 			newWords = append(newWords, item.Item)
 		}
 	}
-	require.ElementsMatch(t, []domain.StudyItem{withAnswer, ordinary}, newWords,
-		"a stored Primer Already-known answer does not hold the word out of the plan")
+	require.ElementsMatch(t, []domain.StudyItem{first, second}, newWords,
+		"a word with no Study progress is offered in the plan")
 
 	counts, idioms, err := h.newWordMaterialCounts(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil), store, fixtures.OwnerID, "de", nil)
 	require.NoError(t, err)
-	assert.Equal(t, domain.StudyMaterialCounts{Ready: 2}, counts, "the count includes the word")
+	assert.Equal(t, domain.StudyMaterialCounts{Ready: 2}, counts, "the count includes both words")
 	assert.Equal(t, domain.StudyMaterialCounts{}, idioms)
 }

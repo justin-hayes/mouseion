@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,10 +17,9 @@ import (
 
 // TestStudyMaterialIsPreparedOnlyFromReadText is the essential path of the
 // retired Primer lane (ADR 0159 §4, ADR 0196 §3): a word whose only passing
-// sentences lie outside Read text gets no Study material and asks no provider,
-// and nothing enqueues the retired Primer preparation kind. Once the learner
-// reads the Book, the ordinary new-word path prepares the material from Read
-// text and serves the introduction.
+// sentences lie outside Read text gets no Study material and asks no provider.
+// Once the learner reads the Book, the ordinary new-word path prepares the
+// material from Read text and serves the introduction.
 func TestStudyMaterialIsPreparedOnlyFromReadText(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman()})
@@ -37,12 +35,6 @@ func TestStudyMaterialIsPreparedOnlyFromReadText(t *testing.T) {
 	s.seedWordLookups(t, book, "tisch", 1)
 
 	s.prepare("de")
-
-	var primerJobs int
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
-		`SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'owner_id'=$2`,
-		(study.PreparePrimerMaterialArgs{}).Kind(), s.owner.ID).Scan(&primerJobs))
-	require.Zero(t, primerJobs, "nothing enqueues the retired Primer preparation kind")
 
 	material := s.materialByLemma()
 	for _, lemma := range []string{"haus", "tisch"} {

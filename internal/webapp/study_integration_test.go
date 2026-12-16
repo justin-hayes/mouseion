@@ -337,8 +337,6 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	// return nothing, so the prepare step can work the same workers in-process.
 	materialWorker := &study.MaterialWorker{Store: store, Prefer: store, Settle: store, Enricher: enricher, Evidence: evidence, Idioms: options.idioms}
 	river.AddWorker(workers, materialWorker)
-	primerWorker := &study.PrimerMaterialWorker{}
-	river.AddWorker(workers, primerWorker)
 	reviewContextWorker := &study.ReviewContextWorker{
 		Store: store, Enricher: enricher, MaySend: func(string) error { return nil },
 		Evidence: evidence, MaySendAgreement: func(string) error { return nil }, Idioms: options.idioms,
@@ -356,7 +354,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
 	withdrawnWorker.Reviewer = studyService
-	preparation := newPreparationWorkers(t, store, config, planWorker, materialWorker, primerWorker, reviewContextWorker)
+	preparation := newPreparationWorkers(t, store, config, planWorker, materialWorker, reviewContextWorker)
 	preparation.withdrawn = rivertest.NewWorker(t, riverpgxv5.New(store.Pool()), config, withdrawnWorker)
 	webAuth := auth.New(store, time.Hour, time.Now)
 	h := New(Services{

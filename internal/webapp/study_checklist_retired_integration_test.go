@@ -23,8 +23,7 @@ func retiredStudyStateSnapshot(t *testing.T, s *studyHarness) string {
 	t.Helper()
 	var b strings.Builder
 	for _, table := range []string{
-		"study_progress", "study_primer_batch", "study_primer_card",
-		"study_discard", "study_already_known_event", "study_screening_not_yet",
+		"study_progress", "study_discard", "study_already_known_event", "study_screening_not_yet",
 		"study_material", "study_review_log", "study_day_plan", "study_day_plan_item",
 	} {
 		var rows string
@@ -43,17 +42,16 @@ func retiredStudyStateSnapshot(t *testing.T, s *studyHarness) string {
 	return b.String()
 }
 
-// retiredStudySeed is the historical state the retired addresses must leave
-// untouched: a pre-cutover Primer batch/card and a real, otherwise-undoable
-// discard, with no daily plan yet and Last study language nl while German is
-// the resolved language.
+// retiredStudySeed is the stored state the retired addresses must leave
+// untouched: a real, otherwise-undoable discard, obsolete session and card
+// identifiers for old query and form fields, no daily plan yet, and Last study
+// language nl while German is the resolved language.
 type retiredStudySeed struct {
-	batchID, cardID, discardID string
+	sessionID, cardID, discardID string
 }
 
 // retiredStudySeedState seeds German's Most-common Checklist, a Dutch Book so
-// Last study language nl is known but offers no Checklist, historical Primer
-// rows directly (without the retired session APIs), and one undiscarded
+// Last study language nl is known but offers no Checklist, and one undiscarded
 // discard; it creates no daily plan.
 func (s *studyHarness) retiredStudySeedState(t *testing.T) retiredStudySeed {
 	t.Helper()
@@ -69,17 +67,6 @@ func (s *studyHarness) retiredStudySeedState(t *testing.T) retiredStudySeed {
 	require.NoError(t, s.store.SetActiveStudyLanguage(s.ctx, s.owner.ID, "nl"))
 
 	now := s.clock.Now().UTC()
-	var batchID, cardID string
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
-INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, span, offered_at, answered_at, updated_at)
-VALUES ($1, 'de', $2::date, 'taken', $3, $4, $4, $4)
-RETURNING id::text`, s.owner.ID, domain.StudyDay(now), 6000, now).Scan(&batchID))
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
-INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, material_id, "position",
-                               first_answer, first_answered_at, checked_at)
-VALUES ($1, $2, 'de', 'alt', 'NOUN', '', NULL, 0, 'already-known', $3, NULL)
-RETURNING id::text`, s.owner.ID, batchID, now).Scan(&cardID))
-
 	var discardID string
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
 INSERT INTO study_discard (owner_id, language, canonical_lemma, upos, discarded_at)
@@ -90,7 +77,7 @@ RETURNING id::text`, s.owner.ID, now).Scan(&discardID))
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
 		`SELECT count(*) FROM study_day_plan WHERE owner_id=$1`, s.owner.ID).Scan(&plans))
 	require.Zero(t, plans, "the seed starts with no daily plan")
-	return retiredStudySeed{batchID: batchID, cardID: cardID, discardID: discardID}
+	return retiredStudySeed{sessionID: "old-session", cardID: "old-card", discardID: discardID}
 }
 
 // TestRetiredStudyChecklistAddressesRedirectToChecklist covers every old
@@ -109,16 +96,16 @@ func TestRetiredStudyChecklistAddressesRedirectToChecklist(t *testing.T) {
 	unoffered := "/nl/study"
 	for _, tc := range []struct{ name, path, location string }{
 		{"prefixed Coming-up picker", "/de/study/checklist/coming-up", offered},
-		{"prefixed Coming-up session drops its query", "/de/study/checklist/coming-up/session?session=" + seed.batchID + "&notice=no-words", offered},
+		{"prefixed Coming-up session drops its query", "/de/study/checklist/coming-up/session?session=" + seed.sessionID + "&notice=no-words", offered},
 		{"prefixed Priming", "/de/study/priming", offered},
-		{"prefixed Priming session drops its session", "/de/study/priming/session?session=" + seed.batchID, offered},
+		{"prefixed Priming session drops its session", "/de/study/priming/session?session=" + seed.sessionID, offered},
 		{"prefixed Dutch Coming-up goes to Study", "/nl/study/checklist/coming-up", unoffered},
 		{"prefixed Dutch Priming goes to Study", "/nl/study/priming", unoffered},
 		{"unprefixed Coming-up uses ?language=", "/study/checklist/coming-up?language=de", offered},
-		{"unprefixed Coming-up session drops its session", "/study/checklist/coming-up/session?session=" + seed.batchID + "&language=de", offered},
+		{"unprefixed Coming-up session drops its session", "/study/checklist/coming-up/session?session=" + seed.sessionID + "&language=de", offered},
 		{"unprefixed Priming uses ?language=", "/study/priming?language=de", offered},
-		{"unprefixed Priming session uses ?language=", "/study/priming/session?session=" + seed.batchID + "&language=de", offered},
-		{"unprefixed Coming-up without a query uses Last language", "/study/checklist/coming-up?session=" + seed.batchID, unoffered},
+		{"unprefixed Priming session uses ?language=", "/study/priming/session?session=" + seed.sessionID + "&language=de", offered},
+		{"unprefixed Coming-up without a query uses Last language", "/study/checklist/coming-up?session=" + seed.sessionID, unoffered},
 		{"unprefixed Priming uses Last language", "/study/priming?session=old", unoffered},
 		{"unknown prefix falls back to Last language", "/fr/study/priming", unoffered},
 		{"unknown prefix Coming-up session falls back", "/fr/study/checklist/coming-up/session?session=old", unoffered},
@@ -170,7 +157,7 @@ func TestRetiredStudyChecklistFormEndpointsRedirectAndRecordNothing(t *testing.T
 	} {
 		form := func(extra url.Values) url.Values {
 			values := url.Values{
-				"language": {language}, "session": {seed.batchID}, "card": {seed.cardID},
+				"language": {language}, "session": {seed.sessionID}, "card": {seed.cardID},
 				"grade": {"got-it"}, "span": {"5000"}, "word": {"not-a-word"},
 				"not_yet": {"not-a-word"}, "discard": {"not-a-word"},
 			}
@@ -279,7 +266,7 @@ func TestMarkedRetiredComingUpUndoLeavesADiscardIntact(t *testing.T) {
 	before := retiredStudyStateSnapshot(t, s)
 
 	for name, token := range map[string]string{"forged": "forged", "missing": ""} {
-		form := url.Values{"language": {"de"}, "session": {seed.batchID}}
+		form := url.Values{"language": {"de"}, "session": {seed.sessionID}}
 		if token != "" {
 			form.Set("csrf_token", token)
 		}
@@ -290,7 +277,7 @@ func TestMarkedRetiredComingUpUndoLeavesADiscardIntact(t *testing.T) {
 	assert.Equal(t, before, retiredStudyStateSnapshot(t, s), "refused CSRF changes nothing")
 
 	response := s.post("/study/discards/"+seed.discardID+"/undo", url.Values{
-		"language": {"de"}, "session": {seed.batchID},
+		"language": {"de"}, "session": {seed.sessionID},
 	})
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "/de/study/checklist/most-common", response.Header().Get("Location"))
@@ -304,7 +291,7 @@ func TestMarkedRetiredComingUpUndoLeavesADiscardIntact(t *testing.T) {
 	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusMaintaining, s.clock.Now()))
 	unofferedBefore := retiredStudyStateSnapshot(t, s)
 	response = s.post("/study/discards/"+seed.discardID+"/undo", url.Values{
-		"language": {"de"}, "session": {seed.batchID},
+		"language": {"de"}, "session": {seed.sessionID},
 	})
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "/de/study", response.Header().Get("Location"))
