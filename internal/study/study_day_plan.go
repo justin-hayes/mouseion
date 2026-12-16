@@ -26,6 +26,21 @@ func (s *Service) PresentStudyDayPlanNewWord(ctx context.Context, owner, planID,
 	return s.dayPlan.PresentStudyDayPlanNewWord(ctx, owner, planID, itemID, now)
 }
 
+// TopUpStudyDayPlanNewWords tops today's plan up to New words a day from
+// candidates whose material has since become ready, until the first card of
+// the day has been shown (ADR 0193 §6).
+func (s *Service) TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
+	return s.dayPlan.TopUpStudyDayPlanNewWords(ctx, owner, planID, now)
+}
+
+// SwapStaleStudyDayPlanNewWord swaps an unshown stale planned new word at its
+// turn for the next ready candidate, in place (ADR 0193 §6). It reports whether
+// the entry was swapped; a stale entry with no ready candidate stays unchanged
+// for a later turn to retry.
+func (s *Service) SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {
+	return s.dayPlan.SwapStaleStudyDayPlanNewWord(ctx, owner, planID, itemID, now)
+}
+
 // SetStudyNewWordsPerDay records the language's New words a day setting and
 // amends today's plan in the same operation (ADR 0193 §6, §9).
 func (s *Service) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {

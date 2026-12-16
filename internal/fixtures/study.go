@@ -860,6 +860,18 @@ func (s Study) PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, it
 	return s.Store.PresentStudyDayPlanNewWord(ctx, owner, planID, itemID, now)
 }
 
+// TopUpStudyDayPlanNewWords tops today's fixture plan up to New words a day
+// through the fixture store.
+func (s Study) TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
+	return s.Store.TopUpStudyDayPlanNewWords(ctx, owner, planID, now)
+}
+
+// SwapStaleStudyDayPlanNewWord swaps an unshown stale planned new-word entry
+// through the fixture store.
+func (s Study) SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {
+	return s.Store.SwapStaleStudyDayPlanNewWord(ctx, owner, planID, itemID, now)
+}
+
 // SetStudyNewWordsPerDay records the setting and amends today's plan through
 // the fixture store.
 func (s Study) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {

@@ -597,6 +597,18 @@ func (h *postgresHarness) ShowStudyDayPlanItem(owner, planID, itemID string, now
 	return h.store.ShowStudyDayPlanItem(h.ctx, owner, planID, itemID, now)
 }
 
+func (h *postgresHarness) RemoveStudyDayPlanItem(owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error {
+	return h.store.RemoveStudyDayPlanItem(h.ctx, owner, planID, itemID, reason, now)
+}
+
+func (h *postgresHarness) TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
+	return h.store.TopUpStudyDayPlanNewWords(h.ctx, owner, planID, now)
+}
+
+func (h *postgresHarness) SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {
+	return h.store.SwapStaleStudyDayPlanNewWord(h.ctx, owner, planID, itemID, now)
+}
+
 func (h *postgresHarness) PresentStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyCard, error) {
 	return h.store.PresentStudyDayPlanNewWord(h.ctx, owner, planID, itemID, now)
 }
