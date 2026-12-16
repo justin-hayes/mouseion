@@ -1,6 +1,6 @@
 # ADR 0190: Priming is its own surface, and Primer cards pre-screen
 
-Status: **Accepted; implemented by [#4025](https://github.com/justin-hayes/mouseion/issues/4025) and its tickets; decisions 1, 3, 5, 9 and 10 amended by [ADR 0191](0191-the-checklist-merges-priming-and-screening.md)** · Date: 2026-12-14 · Author: Justin + OpenCode
+Status: **Accepted; implemented by [#4025](https://github.com/justin-hayes/mouseion/issues/4025) and its tickets; decisions 1, 3, 5, 9 and 10 amended by [ADR 0191](0191-the-checklist-merges-priming-and-screening.md); decision 9's Done link amended by [ADR 0194](0194-study-ends-on-the-overview-and-study-priority-retires.md) §1** · Date: 2026-12-14 · Author: Justin + OpenCode
 
 Decided in a grilling session on taking priming out of Today. The stored shape
 is settled here, before any SQL is written ([ADR 0038](0038-schema-change-governance.md),
