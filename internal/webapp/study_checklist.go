@@ -289,14 +289,16 @@ func (h *Handler) studyChecklistMostCommon(w http.ResponseWriter, r *http.Reques
 
 // confirmStudyChecklistMostCommon records a confirmed Most-common Checklist
 // page with Screening's unchanged transaction, then sends the learner on to the
-// next page or the empty state. A language that no longer offers the source
+// next page, or to the Study overview with its completion message when no word
+// remains waiting (ADR 0194 §1). A language that no longer offers the source
 // records nothing and goes back to the landing page or Study.
 func (h *Handler) confirmStudyChecklistMostCommon(w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
 	if !ok {
 		return
 	}
-	status, err := h.studyStatus(r.Context(), h.services.Store.Study, user(r).ID, language)
+	owner := user(r).ID
+	status, err := h.studyStatus(r.Context(), h.services.Store.Study, owner, language)
 	if err != nil {
 		fail(w, err)
 		return
@@ -308,6 +310,15 @@ func (h *Handler) confirmStudyChecklistMostCommon(w http.ResponseWriter, r *http
 	}
 	skipped, ok := h.recordScreeningAnswer(w, r, language)
 	if !ok {
+		return
+	}
+	remaining, err := h.studyScreeningCandidates(r.Context(), owner, language, status)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if len(remaining) == 0 {
+		redirect(w, r, studyCompletionURL(studyCompletionChecklist, language))
 		return
 	}
 	target := studyLanguagePath(pageKindStudyChecklistMostCommon, language)

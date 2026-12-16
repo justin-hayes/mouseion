@@ -782,7 +782,12 @@ func TestStudyChecklistMostCommonConfirmDiscardsAWordAndAnswersTheRestAlreadyKno
 		"csrf_token": {csrf}, "language": {"de"}, "word": values, "discard": {discards[1]},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/checklist/most-common", response.Header().Get("Location"))
+	assert.Equal(t, "/study?finished=checklist&language=de", response.Header().Get("Location"),
+		"the last page lands on the overview with the completion message")
+	overview := getAs(t, h, response.Header().Get("Location"), cookies)
+	require.Equal(t, http.StatusOK, overview.Code)
+	assert.Contains(t, overview.Body.String(), `id="study-completion-notice"`)
+	assert.Contains(t, overview.Body.String(), "German: checklist complete.")
 
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
@@ -804,8 +809,9 @@ func TestStudyChecklistMostCommonConfirmDiscardsAWordAndAnswersTheRestAlreadyKno
 	assert.False(t, discarded[0].RemovedProgress(), "a Checklist word has no Study progress to remove")
 
 	// The discarded word leaves the source with the two it was confirmed with.
-	next := getAs(t, h, "/de/study/checklist/most-common", cookies).Body.String()
-	assert.Contains(t, next, "No words left to check")
+	opened := getAs(t, h, "/de/study/checklist/most-common", cookies)
+	require.Equal(t, http.StatusOK, opened.Code, "opening the empty page is not itself a completion")
+	assert.Contains(t, opened.Body.String(), "No words left to check")
 }
 
 func TestStudyChecklistMostCommonConfirmSkipsAStaleDiscard(t *testing.T) {
@@ -820,10 +826,11 @@ func TestStudyChecklistMostCommonConfirmSkipsAStaleDiscard(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, first.Code)
 
 	// The same answered page posted again skips every word, including the
-	// discard that already stands, rather than failing.
+	// discard that already stands, rather than failing, and the page still
+	// leaves nothing waiting.
 	again := readingTestRequest(t, h, "/study/checklist/most-common/confirm", form, cookies)
 	require.Equal(t, http.StatusSeeOther, again.Code)
-	assert.Contains(t, again.Header().Get("Location"), "skipped=3")
+	assert.Equal(t, "/study?finished=checklist&language=de", again.Header().Get("Location"))
 	discarded, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	require.Len(t, discarded, 1, "a repeat keeps the standing discard")
@@ -909,4 +916,49 @@ func TestStudyChecklistMostCommonConfirmFailsWhenTheStatusReadFails(t *testing.T
 		"csrf_token": {csrf}, "language": {"de"}, "word": {haus},
 	}, cookies)
 	assert.Equal(t, http.StatusInternalServerError, response.Code)
+}
+
+// screeningCandidateReadFailure delegates Study reads until fail is set, then
+// fails the remaining-candidate read the Most-common confirmation makes.
+type screeningCandidateReadFailure struct {
+	StudyStore
+	fail bool
+}
+
+func (s *screeningCandidateReadFailure) ListStudyScreeningCandidates(ctx context.Context, owner, language string) ([]domain.StudyScreeningCandidate, error) {
+	if s.fail {
+		return nil, errors.New("screening candidates unavailable")
+	}
+	return s.StudyStore.ListStudyScreeningCandidates(ctx, owner, language)
+}
+
+// TestStudyChecklistMostCommonConfirmFailsWhenRemainingCandidatesCannotBeRead
+// holds that a failed post-write candidate read fails the confirmation rather
+// than claiming the session ended on the overview.
+func TestStudyChecklistMostCommonConfirmFailsWhenRemainingCandidatesCannotBeRead(t *testing.T) {
+	t.Parallel()
+	failure := &screeningCandidateReadFailure{}
+	var base *fixtures.Store
+	h, cookies, csrf, _, _ := studyFixtureSessionWith(t, func(services *Services) {
+		store, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		base = store
+		store.WithStudyFrequencies(screeningFrequencies(map[string]float64{"haus": 4.0, "hund": 3.5}))
+		seedScreeningOccurrences(store)
+		failure.StudyStore = store
+		services.Store.Study = failure
+		services.Dictionary = fixtures.Dictionary{}
+	})
+	page := getAs(t, h, "/de/study/checklist/most-common", cookies)
+	values := screeningFormWords(t, page.Body.String())
+	require.Len(t, values, 2)
+	failure.fail = true
+
+	response := readingTestRequest(t, h, "/study/checklist/most-common/confirm", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "word": values,
+	}, cookies)
+	assert.Equal(t, http.StatusInternalServerError, response.Code)
+	progress, err := base.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Len(t, progress, 2, "the confirmed page was recorded before the read failed")
 }

@@ -185,12 +185,11 @@ test.describe('Study Checklist', () => {
     await toggle.uncheck();
     await expect(toggle).not.toBeChecked();
 
-    // Confirming the next page reaches the empty state: every waiting word was
-    // answered, and the word discarded earlier left Study.
+    // Confirming the last page answers the remaining words and returns to the
+    // overview with the completion message.
     await page.locator('#study-checklist-confirm').click();
-    await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
-    await expect(page.getByRole('heading', { name: 'No words left to check' })).toBeVisible();
-    await expect(page.locator('#study-checklist-words')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/study\?finished=checklist&language=de$/);
+    await expect(page.locator('#study-completion-notice')).toHaveText('German: checklist complete.');
 
     await page.goto('/de/corpus');
     await expect(page.locator('#study-discards')).toContainText('Tisch');

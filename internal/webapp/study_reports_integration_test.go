@@ -107,7 +107,11 @@ func TestStudyDismissingAReportReleasesTheWordLaterByTheTimeItWasHeld(t *testing
 	s.clock.Set(report.CreatedAt.Add(held))
 	response := s.dismiss(report)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/reports", response.Header().Get("Location"))
+	assert.Equal(t, "/study?finished=reports&language=de", response.Header().Get("Location"),
+		"dismissing the last open report lands on the overview with the completion message")
+	overview := completionOverview(t, s, response.Header().Get("Location"))
+	assert.Contains(t, overview, `id="study-completion-notice"`)
+	assert.Contains(t, overview, "German: no reported words left.")
 
 	assert.Empty(t, s.openReports(), "the entry leaves Reported words")
 	ended, err := s.store.GetStudyReport(s.ctx, s.owner.ID, report.ID)
@@ -129,7 +133,40 @@ func TestStudyDismissingAReportReleasesTheWordLaterByTheTimeItWasHeld(t *testing
 	require.NoError(t, err)
 	assert.Equal(t, materialBefore, materialAfter)
 
-	// A second tap on the same entry changes nothing.
-	require.Equal(t, http.StatusSeeOther, s.dismiss(report).Code)
+	// A second tap on the same entry changes nothing and carries no
+	// completion message.
+	again := s.dismiss(report)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Equal(t, "/de/study/reports", again.Header().Get("Location"))
 	assert.True(t, card.Memory.Due.Add(held).Equal(s.progressByID(card.ID).Memory.Due))
+}
+
+// TestStudyDismissingAReportLeavesReportedWordsWhileAnotherRemains holds that
+// a dismissal returns to Reported words while another Wrong-word report is
+// still open, and reaches the overview only on the last one (ADR 0194 §1).
+func TestStudyDismissingAReportLeavesReportedWordsWhileAnotherRemains(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.twoReviewsDue()
+	firstCard := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.report(firstCard, "wrong_word", "").Code)
+	secondCard := s.currentCard()
+	require.NotEqual(t, firstCard.ID, secondCard.ID)
+	require.Equal(t, http.StatusSeeOther, s.report(secondCard, "wrong_word", "").Code)
+	reports := s.openReports()
+	require.Len(t, reports, 2)
+
+	first := s.dismiss(reports[0])
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	assert.Equal(t, "/de/study/reports", first.Header().Get("Location"), "another report remains open")
+	assert.Len(t, s.openReports(), 1)
+
+	second := s.dismiss(reports[1])
+	require.Equal(t, http.StatusSeeOther, second.Code)
+	assert.Equal(t, "/study?finished=reports&language=de", second.Header().Get("Location"))
+	overview := completionOverview(t, s, second.Header().Get("Location"))
+	assert.Contains(t, overview, `id="study-completion-notice"`)
+	assert.Contains(t, overview, "German: no reported words left.")
+	assert.Empty(t, s.openReports())
 }
