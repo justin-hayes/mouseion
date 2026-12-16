@@ -154,9 +154,10 @@ test.describe('Study Checklist', () => {
     await page.locator('.study-report__form .study-report__note textarea').fill('wrong lemma');
     await page.getByRole('button', { name: 'Send report' }).click();
 
-    // The reported card leaves the Primer session and its count.
-    await expect(page).toHaveURL(/\/de\/study\/checklist\/coming-up\/session\?session=[^&]+$/);
-    await expect(page.locator('#study-checklist-coming-up-done')).toBeVisible();
+    // The reported card leaves the Primer session and its count; with no card
+    // left the session ends on the overview.
+    await expect(page).toHaveURL(/\/study\?finished=checklist&language=de$/);
+    await expect(page.locator('#study-completion-notice')).toContainText('German: checklist complete.');
     await expect(page.locator('#study-primer-headword')).toHaveCount(0);
 
     // Reported words lists the Primer word with its remediation screen; Dismiss
@@ -167,6 +168,7 @@ test.describe('Study Checklist', () => {
     await expect(entry).toContainText('wrong lemma');
     await expect(entry.getByRole('link', { name: 'Repair this word' })).toBeVisible();
     await entry.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page).toHaveURL(/\/study\?finished=reports&language=de$/);
     await expect(page.locator('#study-reports')).toHaveCount(0);
   });
 
