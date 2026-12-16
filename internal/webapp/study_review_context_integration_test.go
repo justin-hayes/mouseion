@@ -84,11 +84,11 @@ func (s *studyHarness) reviewContextAtOrdinal(progress domain.StudyProgress, ord
 // markedTargetSentence renders a Review context's sentence with its target
 // word marked, as the card does.
 func markedTargetSentence(sentence, target string) string {
-	index := strings.Index(sentence, target)
-	if index < 0 {
+	before, after, found := strings.Cut(sentence, target)
+	if !found {
 		return sentence
 	}
-	return sentence[:index] + `<mark class="study-card__target">` + target + `</mark>` + sentence[index+len(target):]
+	return before + `<mark class="study-card__target">` + target + `</mark>` + after
 }
 
 // makeReviewDue makes a word due now and answered before the current Study day,
