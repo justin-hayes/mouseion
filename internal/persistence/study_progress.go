@@ -184,7 +184,7 @@ func (s *PostgresStore) RecordStudyGrade(ctx context.Context, owner string, reco
 			return fmt.Errorf("lock study progress: %w", err)
 		}
 		before := studyProgressFromRow(row)
-		if err := refuseStaleStudyGrade(ctx, q, owner, before, record.ExpectedReps); err != nil {
+		if err := refuseStaleStudyGrade(ctx, q, owner, before, record.ExpectedReps, record.MaterialID); err != nil {
 			return err
 		}
 		if err := appendStudyReview(ctx, q, owner, before, record, day); err != nil {
@@ -247,7 +247,7 @@ func (s *PostgresStore) RecordStudyAlreadyKnown(ctx context.Context, owner strin
 			return fmt.Errorf("lock study progress: %w", err)
 		}
 		before := studyProgressFromRow(row)
-		if err := refuseStaleStudyGrade(ctx, q, owner, before, record.ExpectedReps); err != nil {
+		if err := refuseStaleStudyGrade(ctx, q, owner, before, record.ExpectedReps, record.MaterialID); err != nil {
 			return err
 		}
 		if !domain.StudyAlreadyKnownOffered(before) {
@@ -298,10 +298,11 @@ func (s *PostgresStore) ListStudyAlreadyKnownEvents(ctx context.Context, owner, 
 }
 
 // refuseStaleStudyGrade rejects a grade of a card already graded, of a
-// withdrawn word, or of a word an open Wrong-word report holds: a report made
-// as the card was answered wins.
-func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, expectedReps int64) error {
-	if word.Withdrawn || word.Memory.Reps != expectedReps {
+// withdrawn word, of a card whose material was replaced since it was shown, or
+// of a word an open Wrong-word report holds: a report made as the card was
+// answered wins.
+func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, expectedReps int64, materialID string) error {
+	if word.Withdrawn || word.Memory.Reps != expectedReps || (materialID != "" && word.MaterialID != materialID) {
 		return domain.ErrStudyStale
 	}
 	// A word whose material was replaced by an Unsuitable-context report has no

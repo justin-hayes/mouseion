@@ -367,7 +367,7 @@ func TestStudyProductionChoiceIncludeMakesALatinWordPractiseProduction(t *testin
 
 	graded := s.post("/study/grades", url.Values{
 		"language": {"la"}, "progress": {word.ID},
-		"reps": {strconv.FormatInt(word.Memory.Reps, 10)}, "grade": {"got-it"},
+		"reps": {strconv.FormatInt(word.Memory.Reps, 10)}, "material": {word.MaterialID}, "grade": {"got-it"},
 	})
 	require.Equal(t, http.StatusSeeOther, graded.Code)
 	s.clearTodayPlanFor("la")

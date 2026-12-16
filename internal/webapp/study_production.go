@@ -32,10 +32,9 @@ type studyProductionCardView struct {
 	// records it: the material always, a Review context when one was chosen.
 	ContextKind string
 	ContextID   string
-	// PlanItemID and PlanKind mark a Production card served from Today's daily
-	// plan, so its grade completes or counts that entry (ADR 0193 §5).
-	PlanItemID string
-	PlanKind   string
+	// PlanKind marks a Production card served from Today's daily plan, so its
+	// grade completes or counts that entry (ADR 0193 §5).
+	PlanKind string
 	// ProductionChoice is the answer side's Don't practise producing control
 	// (ADR 0192 §4).
 	ProductionChoice *productionChoiceActionView
@@ -345,6 +344,10 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 		redirect(w, r, back)
 		return
 	}
+	if req.materialID != "" && req.materialID != current.MaterialID {
+		redirect(w, r, back)
+		return
+	}
 	target, ok, err := h.studyProductionGradePlanTarget(r.Context(), owner, language, *current, req, now)
 	if err != nil {
 		fail(w, err)
@@ -379,7 +382,6 @@ type studyProductionGradeRequest struct {
 	progressID  string
 	contextKind domain.ReviewContextKind
 	contextID   string
-	planItem    string
 	planKind    domain.StudyDayPlanItemKind
 	materialID  string
 }
@@ -403,7 +405,7 @@ func parseStudyProductionGradeRequest(r *http.Request) (studyProductionGradeRequ
 	}
 	return studyProductionGradeRequest{
 		grade: grade, reps: reps, progressID: progressID, contextKind: contextKind, contextID: contextID,
-		planItem: strings.TrimSpace(r.FormValue("plan_item")), planKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+		planKind:   domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
 		materialID: strings.TrimSpace(r.FormValue("material")),
 	}, ""
 }
@@ -414,7 +416,7 @@ type studyProductionGradePlanTarget struct {
 }
 
 func (h *Handler) studyProductionGradePlanTarget(ctx context.Context, owner, language string, current domain.StudyProgress, req studyProductionGradeRequest, now time.Time) (studyProductionGradePlanTarget, bool, error) {
-	if req.planItem == "" || req.planKind == "" {
+	if req.planKind == "" {
 		return studyProductionGradePlanTarget{}, false, nil
 	}
 	return h.studyProductionPlanTargetForKind(ctx, owner, language, current, req, now)
@@ -429,7 +431,7 @@ func (h *Handler) studyProductionPlanTargetForKind(ctx context.Context, owner, l
 		return studyProductionGradePlanTarget{}, false, err
 	}
 	entry, found := activeStudyDayPlanProduction(plan, current, req.planKind)
-	if !found || (req.materialID != "" && req.materialID != current.MaterialID) {
+	if !found {
 		return studyProductionGradePlanTarget{}, false, nil
 	}
 	return studyProductionGradePlanTarget{planID: plan.ID, itemID: entry.ID, kind: req.planKind}, true, nil
@@ -452,7 +454,8 @@ func (h *Handler) buildStudyProductionGradeRecord(ctx context.Context, store Stu
 		return domain.StudyProductionGradeRecord{}, false, err
 	}
 	return domain.StudyProductionGradeRecord{
-		ProgressID: req.progressID, ExpectedReps: req.reps, Grade: req.grade, ReviewedAt: now, StudyDay: domain.StudyDay(now),
+		ProgressID: req.progressID, ExpectedReps: req.reps, MaterialID: req.materialID,
+		Grade: req.grade, ReviewedAt: now, StudyDay: domain.StudyDay(now),
 		After: after, ContextKind: req.contextKind, ReviewContextID: req.contextID,
 		PlanID: target.planID, PlanItemID: target.itemID, PlanItemKind: target.kind,
 	}, true, nil

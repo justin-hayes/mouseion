@@ -43,6 +43,8 @@ func (s *Store) markDiscardedVocabularyRows(owner, language string, rows []domai
 // shown. A card answered or replaced since is domain.ErrStudyStale. A word with
 // no graded review has its Study progress removed, keeping what Undo needs; a
 // repeat of that discard returns it.
+//
+//nolint:gocognit // the discard, its progress removal and the plan amendment commit together.
 func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -74,7 +76,9 @@ func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.
 		s.removeStudyProgressLocked(owner, progress.ID)
 	}
 	s.storeStudyDiscardLocked(discard)
-	s.removeStudyDayPlanItemsForIdentityLocked(owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedDiscarded, record.DiscardedAt)
+	if err := s.removeStudyDayPlanItemsForIdentityLocked(owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedDiscarded, record.DiscardedAt); err != nil {
+		return domain.StudyDiscard{}, err
+	}
 	return discard, nil
 }
 
@@ -141,7 +145,9 @@ func (s *Store) UndoStudyDiscard(_ context.Context, owner, id string, now time.T
 		return domain.ErrStudyStale
 	}
 	s.studyDiscards = append(s.studyDiscards[:index], s.studyDiscards[index+1:]...)
-	s.restoreStudyDayPlanItemsForIdentityLocked(owner, discard.Language, discard.StudyItem, domain.StudyDayPlanRemovedDiscarded, discard.DiscardedAt, now)
+	if err := s.restoreStudyDayPlanItemsForIdentityLocked(owner, discard.Language, discard.StudyItem, domain.StudyDayPlanRemovedDiscarded, discard.DiscardedAt, now); err != nil {
+		return err
+	}
 	if !discard.RemovedProgress() {
 		return nil
 	}

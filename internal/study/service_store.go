@@ -40,6 +40,7 @@ type studyDayPlanStore interface {
 	SetStudyStatusAndReplan(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
 	SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error
 	StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error)
+	WithStudyIdioms(active func(language string) bool, indexVersion string)
 }
 
 // plannerTriggerStore is the persistence that coalesces a Study trigger with a

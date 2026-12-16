@@ -80,6 +80,9 @@ func recordStudyProductionGradeTx(ctx context.Context, q *sqlcgen.Queries, owner
 		return fmt.Errorf("lock study progress: %w", err)
 	}
 	beforeProgress := studyProgressFromRow(locked)
+	if record.MaterialID != "" && beforeProgress.MaterialID != record.MaterialID {
+		return domain.ErrStudyStale
+	}
 	if err := requireProductionChoiceAllowsGrade(ctx, q, owner, beforeProgress); err != nil {
 		return err
 	}

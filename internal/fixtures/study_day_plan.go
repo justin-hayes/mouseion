@@ -537,7 +537,8 @@ func studyDayPlanItemByID(plan *domain.StudyDayPlan, itemID string) *domain.Stud
 }
 
 // RemoveStudyDayPlanItem removes one active incomplete plan entry with its
-// reason, keeping its position and writing no grade.
+// reason, keeping its position and writing no grade, then re-spreads the active
+// unshown entries (ADR 0193 §4, §7).
 func (s *Store) RemoveStudyDayPlanItem(_ context.Context, owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -551,13 +552,29 @@ func (s *Store) RemoveStudyDayPlanItem(_ context.Context, owner, planID, itemID 
 	}
 	item.RemovedAt = now.UTC()
 	item.RemovedReason = reason
+	return respreadStudyDayPlanLocked(plan, true)
+}
+
+// respreadStudyDayPlanLocked re-spreads a plan's active unshown entries after a
+// removal or restore. The caller holds s.mu.
+func respreadStudyDayPlanLocked(plan *domain.StudyDayPlan, changed bool) error {
+	if !changed {
+		return nil
+	}
+	respread, err := domain.RespreadStudyDayPlanItems(plan.Items)
+	if err != nil {
+		return fmt.Errorf("respread study day plan items: %w", err)
+	}
+	plan.Items = respread
 	return nil
 }
 
 // markIneligibleProductionPlanItemsLocked tombstones every active incomplete
-// Production entry of the word in the plan for owner, language and Study day.
-// The caller holds s.mu.
-func (s *Store) markIneligibleProductionPlanItemsLocked(owner, language, studyDay string, identity domain.StudyItem, now time.Time) {
+// Production entry of the word in the plan for owner, language and Study day,
+// then re-spreads the active unshown entries. The caller holds s.mu.
+//
+//nolint:gocognit // one pass matches the word's Production entries and re-spreads the plan.
+func (s *Store) markIneligibleProductionPlanItemsLocked(owner, language, studyDay string, identity domain.StudyItem, now time.Time) error {
 	language = canonicalization.NormalizeLanguage(language)
 	wanted := planItemIdentity(identity)
 	for i := range s.studyDayPlans {
@@ -565,6 +582,7 @@ func (s *Store) markIneligibleProductionPlanItemsLocked(owner, language, studyDa
 		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
 			continue
 		}
+		changed := false
 		for j := range plan.Items {
 			item := &plan.Items[j]
 			if !studyDayPlanItemIsProduction(*item) || item.Kind == domain.StudyDayPlanReview {
@@ -575,14 +593,21 @@ func (s *Store) markIneligibleProductionPlanItemsLocked(owner, language, studyDa
 			}
 			item.RemovedAt = now.UTC()
 			item.RemovedReason = domain.StudyDayPlanRemovedIneligible
+			changed = true
+		}
+		if err := respreadStudyDayPlanLocked(plan, changed); err != nil {
+			return err
 		}
 	}
+	return nil
 }
 
 // restoreIneligibleProductionPlanItemsLocked clears ineligible Production
-// tombstones of the word in the plan for owner, language and Study day. The
-// caller holds s.mu.
-func (s *Store) restoreIneligibleProductionPlanItemsLocked(owner, language, studyDay string, identity domain.StudyItem) {
+// tombstones of the word in the plan for owner, language and Study day, then
+// re-spreads the active unshown entries. The caller holds s.mu.
+//
+//nolint:gocognit // one pass matches the word's Production entries and re-spreads the plan.
+func (s *Store) restoreIneligibleProductionPlanItemsLocked(owner, language, studyDay string, identity domain.StudyItem) error {
 	language = canonicalization.NormalizeLanguage(language)
 	wanted := planItemIdentity(identity)
 	for i := range s.studyDayPlans {
@@ -590,6 +615,7 @@ func (s *Store) restoreIneligibleProductionPlanItemsLocked(owner, language, stud
 		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
 			continue
 		}
+		changed := false
 		for j := range plan.Items {
 			item := &plan.Items[j]
 			if !studyDayPlanItemIsProduction(*item) || planItemIdentity(item.Item) != wanted {
@@ -600,8 +626,13 @@ func (s *Store) restoreIneligibleProductionPlanItemsLocked(owner, language, stud
 			}
 			item.RemovedAt = time.Time{}
 			item.RemovedReason = ""
+			changed = true
+		}
+		if err := respreadStudyDayPlanLocked(plan, changed); err != nil {
+			return err
 		}
 	}
+	return nil
 }
 
 func studyDayPlanItemIsProduction(item domain.StudyDayPlanItem) bool {
@@ -652,9 +683,10 @@ func studyDayPlanItemHasIdentity(item domain.StudyDayPlanItem, identity domain.S
 }
 
 // removeStudyDayPlanItemsForIdentityLocked marks the word's active entries in
-// the plan for the Study day containing actionAt as removed for reason (ADR
-// 0193 §7). The caller holds s.mu.
-func (s *Store) removeStudyDayPlanItemsForIdentityLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) {
+// the plan for the Study day containing actionAt as removed for reason, then
+// re-spreads the active unshown entries (ADR 0193 §4, §7). The caller holds
+// s.mu.
+func (s *Store) removeStudyDayPlanItemsForIdentityLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
 	language = canonicalization.NormalizeLanguage(language)
 	studyDay := domain.StudyDay(actionAt)
 	removedAt := actionAt.UTC()
@@ -663,22 +695,29 @@ func (s *Store) removeStudyDayPlanItemsForIdentityLocked(owner, language string,
 		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
 			continue
 		}
+		changed := false
 		for j := range plan.Items {
 			item := &plan.Items[j]
 			if !item.Active() || !studyDayPlanItemHasIdentity(*item, identity) {
 				continue
 			}
 			item.RemovedAt, item.RemovedReason = removedAt, reason
+			changed = true
+		}
+		if err := respreadStudyDayPlanLocked(plan, changed); err != nil {
+			return err
 		}
 	}
+	return nil
 }
 
 // restoreStudyDayPlanItemsForIdentityLocked clears the removal of the word's
 // entries removed for reason in the plan for the Study day containing actionAt,
-// only on that same Study day (ADR 0193 §7). The caller holds s.mu.
-func (s *Store) restoreStudyDayPlanItemsForIdentityLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt, now time.Time) {
+// only on that same Study day, then re-spreads the active unshown entries (ADR
+// 0193 §4, §7). The caller holds s.mu.
+func (s *Store) restoreStudyDayPlanItemsForIdentityLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt, now time.Time) error {
 	if !domain.SameStudyDay(actionAt, now) {
-		return
+		return nil
 	}
 	language = canonicalization.NormalizeLanguage(language)
 	studyDay := domain.StudyDay(actionAt)
@@ -687,14 +726,20 @@ func (s *Store) restoreStudyDayPlanItemsForIdentityLocked(owner, language string
 		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
 			continue
 		}
+		changed := false
 		for j := range plan.Items {
 			item := &plan.Items[j]
 			if item.RemovedAt.IsZero() || item.RemovedReason != reason || !item.CompletedAt.IsZero() || !studyDayPlanItemHasIdentity(*item, identity) {
 				continue
 			}
 			item.RemovedAt, item.RemovedReason = time.Time{}, ""
+			changed = true
+		}
+		if err := respreadStudyDayPlanLocked(plan, changed); err != nil {
+			return err
 		}
 	}
+	return nil
 }
 
 // PresentStudyDayPlanNewWord serves a planned new-word entry as the session's

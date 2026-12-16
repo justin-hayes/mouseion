@@ -278,6 +278,65 @@ func TestStudyDayPlanNewWordsTopUpAllowedChecksTheGuards(t *testing.T) {
 	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusAcquiring, 0), "a zero setting skips the top-up")
 }
 
+func TestTopUpStudyDayPlanNewWordsDoesNotReplaceASectionSevenRemoval(t *testing.T) {
+	t.Parallel()
+	word := func(lemma string) StudyItem { return WordItem("de", lemma, "NOUN", "") }
+	now := berlin(11, 25, 9, 0)
+	removedReasons := []StudyDayPlanRemovalReason{
+		StudyDayPlanRemovedDiscarded, StudyDayPlanRemovedHeld, StudyDayPlanRemovedWithdrawn,
+		StudyDayPlanRemovedReintroduced, StudyDayPlanRemovedIneligible,
+	}
+	for _, reason := range removedReasons {
+		t.Run(string(reason), func(t *testing.T) {
+			t.Parallel()
+			plan := StudyDayPlan{Language: "de", Items: []StudyDayPlanItem{
+				{ID: "active", Position: 0, Kind: StudyDayPlanNewWord, Item: word("a")},
+				{ID: "removed", Position: 1 << 32, Kind: StudyDayPlanNewWord, Item: word("b"), RemovedAt: now, RemovedReason: reason},
+			}}
+			assert.Equal(t, 2, plan.PlannedNewWords(), "a §7 removal keeps its setting slot")
+			ordered := []StudyCandidate{{StudyItem: word("a")}, {StudyItem: word("b")}, {StudyItem: word("c")}}
+			eligible := map[StudyItem]bool{word("a"): true, word("b"): true, word("c"): true}
+
+			unchanged, changed, err := TopUpStudyDayPlanNewWords(plan, ordered, eligible, 2)
+			require.NoError(t, err)
+			assert.False(t, changed, "the removed word's slot is not refilled")
+			assert.Equal(t, plan, unchanged)
+
+			raised, changed, err := TopUpStudyDayPlanNewWords(plan, ordered, eligible, 3)
+			require.NoError(t, err)
+			require.True(t, changed)
+			assert.Equal(t, reason, planItemByLemma(raised, "b").RemovedReason, "a §7 removal is never restored by top-up")
+			assert.True(t, planItemByLemma(raised, "c").Active(), "the next ready candidate fills a new slot")
+			assert.Equal(t, 3, raised.PlannedNewWords())
+		})
+	}
+}
+
+func TestTopUpStudyDayPlanNewWordsFreesSettingAndStatusTombstoneSlots(t *testing.T) {
+	t.Parallel()
+	word := func(lemma string) StudyItem { return WordItem("de", lemma, "NOUN", "") }
+	now := berlin(11, 25, 9, 0)
+	for _, reason := range []StudyDayPlanRemovalReason{StudyDayPlanRemovedSetting, StudyDayPlanRemovedStatus} {
+		t.Run(string(reason), func(t *testing.T) {
+			t.Parallel()
+			plan := StudyDayPlan{Language: "de", Items: []StudyDayPlanItem{
+				{ID: "active", Position: 0, Kind: StudyDayPlanNewWord, Item: word("a")},
+				{ID: "tombstone", Position: 1 << 32, Kind: StudyDayPlanNewWord, Item: word("b"), RemovedAt: now, RemovedReason: reason},
+			}}
+			assert.Equal(t, 1, plan.PlannedNewWords(), "a setting or status tombstone frees its slot")
+			ordered := []StudyCandidate{{StudyItem: word("a")}, {StudyItem: word("b")}, {StudyItem: word("c")}}
+			eligible := map[StudyItem]bool{word("a"): true, word("b"): true, word("c"): true}
+			updated, changed, err := TopUpStudyDayPlanNewWords(plan, ordered, eligible, 2)
+			require.NoError(t, err)
+			require.True(t, changed)
+			restored := planItemByLemma(updated, "b")
+			assert.Equal(t, "tombstone", restored.ID)
+			assert.True(t, restored.Active(), "the tombstoned row is restored")
+			assert.Equal(t, 2, updated.PlannedNewWords())
+		})
+	}
+}
+
 func TestTopUpStudyDayPlanNewWordsLeavesShownAndProductionEntriesAlone(t *testing.T) {
 	t.Parallel()
 	word := func(lemma string) StudyItem { return WordItem("de", lemma, "NOUN", "") }

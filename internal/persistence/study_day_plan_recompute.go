@@ -13,9 +13,9 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// transactionStore returns a store whose reads and queries run on tx, so a
-// plan amendment reads one snapshot in its write transaction.
-func (s *PostgresStore) transactionStore(tx pgx.Tx) *PostgresStore {
+// txStore returns a store whose reads and queries run on tx, so a plan read or
+// amendment sees one snapshot in its transaction and no field is left behind.
+func (s *PostgresStore) txStore(tx pgx.Tx) *PostgresStore {
 	return &PostgresStore{
 		pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies,
 		studyIdiomsActive: s.studyIdiomsActive, studyIdiomIndexVersion: s.studyIdiomIndexVersion,
@@ -70,7 +70,7 @@ func (s *PostgresStore) SetNoNewWordsToday(ctx context.Context, owner, language 
 		if !locked.NoNewWordsToday {
 			return nil
 		}
-		txStore := s.transactionStore(tx)
+		txStore := s.txStore(tx)
 		statuses, err := txStore.StudyLanguageStatuses(ctx, owner)
 		if err != nil {
 			return err
@@ -130,7 +130,7 @@ func (s *PostgresStore) recomputeStudyDayPlanForSettingTx(ctx context.Context, q
 	if err != nil {
 		return err
 	}
-	txStore := s.transactionStore(tx)
+	txStore := s.txStore(tx)
 	statuses, err := txStore.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return err

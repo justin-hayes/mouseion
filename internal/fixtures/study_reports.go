@@ -51,6 +51,8 @@ func (s *Store) studyHeldLocked(owner string, identity domain.StudyItem) bool {
 // material. A card answered since it was shown is domain.ErrStudyStale, and
 // reporting the same material again while its report is open returns that
 // report.
+//
+//nolint:gocognit // the report, sentence retirement and plan removal commit together.
 func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain.StudyReportRecord) (domain.StudyReport, error) {
 	if _, ok := domain.ParseStudyReportKind(string(record.Kind)); !ok {
 		return domain.StudyReport{}, fmt.Errorf("create study report: unknown kind %q", record.Kind)
@@ -98,7 +100,9 @@ func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain
 		s.supersedeReportedLocked(record.Kind, material.ID)
 	}
 	s.noteStudyActionLocked(owner, progress.Language)
-	s.removeReportedWordFromPlanLocked(owner, *progress, record)
+	if err := s.removeReportedWordFromPlanLocked(owner, *progress, record); err != nil {
+		return domain.StudyReport{}, err
+	}
 	if s.studyReportSeq == nil {
 		s.studyReportSeq = map[string]int{}
 	}
@@ -116,18 +120,19 @@ func (s *Store) CreateStudyReport(_ context.Context, owner string, record domain
 	return report, nil
 }
 
-// removeReportedWordFromPlanLocked takes the reported word's active entry out
+// removeReportedWordFromPlanLocked takes the reported word's active entries out
 // of the day's plan: a Wrong-word report holds it (§7 held), while an
-// Unsuitable-context report on its introducing material sends it to
-// re-introduction (§7 reintroduced). A Review-context report leaves the entry.
-// The caller holds s.mu.
-func (s *Store) removeReportedWordFromPlanLocked(owner string, progress domain.StudyProgress, record domain.StudyReportRecord) {
-	switch {
-	case record.Kind == domain.StudyReportWrongWord:
-		s.removeStudyDayPlanItemsForIdentityLocked(owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedHeld, record.CreatedAt)
-	case record.Kind == domain.StudyReportUnsuitableContext && record.ReviewContextID == "":
-		s.removeStudyDayPlanItemsForIdentityLocked(owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedReintroduced, record.CreatedAt)
+// Unsuitable-context report leaves with reason reintroduced, whether it was on
+// the introducing material or a Review context (ADR 0157 §12). The caller holds
+// s.mu.
+func (s *Store) removeReportedWordFromPlanLocked(owner string, progress domain.StudyProgress, record domain.StudyReportRecord) error {
+	switch record.Kind {
+	case domain.StudyReportWrongWord:
+		return s.removeStudyDayPlanItemsForIdentityLocked(owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedHeld, record.CreatedAt)
+	case domain.StudyReportUnsuitableContext:
+		return s.removeStudyDayPlanItemsForIdentityLocked(owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedReintroduced, record.CreatedAt)
 	}
+	return nil
 }
 
 // repeatedOrStaleReportLocked is the check a report makes under the word's lock:

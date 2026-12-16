@@ -19,6 +19,9 @@ func (s *studyHarness) answer(path string, card domain.StudyProgress, form url.V
 	form.Set("language", "de")
 	form.Set("progress", card.ID)
 	form.Set("reps", strconv.FormatInt(card.Memory.Reps, 10))
+	if form.Get("material") == "" {
+		form.Set("material", card.MaterialID)
+	}
 	s.withPlanFields(form, card)
 	response := s.post(path, form)
 	require.Equal(s.t, http.StatusSeeOther, response.Code)
@@ -35,7 +38,7 @@ func TestStudySessionServesPlannedNewWordsWithoutBatchProgressOrSummary(t *testi
 	assert.NotContains(t, page, `aria-label="Primary navigation"`, "the card flow is the focus layout")
 	assert.NotContains(t, page, `role="progressbar"`, "the batch progress is retired")
 	assert.Contains(t, page, "New word")
-	assert.Contains(t, page, `name="plan_item"`)
+	assert.Contains(t, page, `name="plan_kind"`)
 
 	first := s.currentCard()
 	assert.Equal(t, "/de/study", s.answer("/study/grades", first, url.Values{"grade": {"again"}}), "the card flow stays on Today")

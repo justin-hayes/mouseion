@@ -98,12 +98,14 @@ func sortedStudyDayPlanItems(items []StudyDayPlanItem) []StudyDayPlanItem {
 
 // countSettingNewWords counts the plan's new-word entries that occupy a slot
 // under the setting: active, shown, Again and completed entries alike, and
-// entries removed for a reason other than setting. Only a setting tombstone
-// frees its slot, so a §7 removal is never replaced by another new word.
+// entries removed for another reason than the setting or Study status. A
+// setting or status tombstone frees its slot, so raising the setting or a
+// status change can refill it; a §7 removal still occupies its slot, so it is
+// never replaced by another new word.
 func countSettingNewWords(items []StudyDayPlanItem) int {
 	count := 0
 	for _, item := range items {
-		if item.Kind == StudyDayPlanNewWord && item.RemovedReason != StudyDayPlanRemovedSetting {
+		if item.Kind == StudyDayPlanNewWord && item.RemovedReason != StudyDayPlanRemovedSetting && item.RemovedReason != StudyDayPlanRemovedStatus {
 			count++
 		}
 	}
@@ -198,9 +200,9 @@ func restoreSettingRemovedNewWords(items *[]StudyDayPlanItem, candidates []Study
 
 // addNewWordCandidates fills the plan's new-word entries to target from the
 // ready candidates in the order given. A candidate already in the plan is
-// restored when it is an unshown setting tombstone, and otherwise skipped so no
-// plan identity appears twice; a new identity is appended as a new-word entry
-// for the spread to place.
+// restored when it is an unshown setting or status tombstone, and otherwise
+// skipped so no plan identity appears twice; a new identity is appended as a
+// new-word entry for the spread to place.
 func addNewWordCandidates(items *[]StudyDayPlanItem, candidates []StudyItem, target int, language string) bool {
 	count := countSettingNewWords(*items)
 	nextPosition := maxStudyDayPlanPosition(*items) + 1
@@ -216,8 +218,8 @@ func addNewWordCandidates(items *[]StudyDayPlanItem, candidates []StudyItem, tar
 		existing := findNewWordEntryByIdentity(*items, identity)
 		if existing >= 0 {
 			entry := &(*items)[existing]
-			if !entry.RemovedAt.IsZero() && entry.RemovedReason == StudyDayPlanRemovedSetting &&
-				entry.ShownAt.IsZero() && entry.CompletedAt.IsZero() {
+			restorable := entry.RemovedReason == StudyDayPlanRemovedSetting || entry.RemovedReason == StudyDayPlanRemovedStatus
+			if !entry.RemovedAt.IsZero() && restorable && entry.ShownAt.IsZero() && entry.CompletedAt.IsZero() {
 				entry.RemovedAt = time.Time{}
 				entry.RemovedReason = ""
 				count++

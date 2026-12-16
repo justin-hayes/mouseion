@@ -1335,7 +1335,8 @@ completes the entry, Again leaves it incomplete and Already known completes it
 without a grade. The session header carries **No new words today** or its undo
 and tomorrow's review forecast; changing New words a day, No new words today or
 the Study status re-plans only the unshown entries and re-spreads the rest of
-the day. Today
+the day, and a §7 removal or its same-day undo also re-spreads the unshown
+rest. Today
 offers no Primer words; the learner checks words on the Checklist. Once
 finished, Today stays finished for the rest of the Study day, and the Done page
 shows at most one Checklist link.
@@ -1670,10 +1671,10 @@ is one of two kinds:
   teach the word's own meaning, for example because it is part of an Idiom
   (`immer` in *immer wieder*) or because its Gloss or translation is wrong. The
   word is not held. That sentence is never used again as this word's Study
-  material or Review context. On the introducing material the
-  word is re-introduced from another context; on a Review context its Study
-  material is unaffected, nothing is re-introduced, and the next Mature review
-  uses the next Review context.
+  material or Review context, and the reported card leaves today's daily plan.
+  On the introducing material the word is re-introduced from another context;
+  on a Review context its Study material is unaffected, nothing is re-introduced,
+  and the next Mature review uses the next Review context.
 
 _Avoid_: flag, suspend, bury, bug report.
 

@@ -213,7 +213,7 @@ func TestRetiredStudyKeepGoingNewWordFormPostsRedirectAndRecordNothing(t *testin
 	require.NotEmpty(t, entry.ID, "Today serves a planned new-word entry")
 	before := retiredKeepGoingStateSnapshot(t, s)
 
-	planFields := url.Values{"plan_item": {entry.ID}, "plan_kind": {string(entry.Kind)}}
+	planFields := url.Values{"plan_kind": {string(entry.Kind)}}
 	reps := strconv.FormatInt(card.Memory.Reps, 10)
 	for _, tc := range []struct {
 		name, path string

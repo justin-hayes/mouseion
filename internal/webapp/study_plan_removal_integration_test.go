@@ -112,7 +112,7 @@ func TestStudyPlanWrongWordReportRemovesEntryAndDropsNLeft(t *testing.T) {
 	assert.NotEqual(t, card.ID, s.currentCard().ID)
 }
 
-func TestStudyPlanUnsuitableContextReportRemovesEntryOnlyOnIntroducingMaterial(t *testing.T) {
+func TestStudyPlanUnsuitableContextReportRemovesEntryOnEveryMaterial(t *testing.T) {
 	t.Parallel()
 	t.Run("introducing material", func(t *testing.T) {
 		t.Parallel()
@@ -132,7 +132,7 @@ func TestStudyPlanUnsuitableContextReportRemovesEntryOnlyOnIntroducingMaterial(t
 		assert.NotEqual(t, card.ID, s.currentCard().ID)
 	})
 
-	t.Run("review context leaves the plan entry", func(t *testing.T) {
+	t.Run("review context leaves no active plan entry", func(t *testing.T) {
 		t.Parallel()
 		s := newStudyHarness(t)
 		word := s.matureHaus()
@@ -150,9 +150,14 @@ func TestStudyPlanUnsuitableContextReportRemovesEntryOnlyOnIntroducingMaterial(t
 
 		stored := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 		entry := planItemForLemma(t, stored, card.CanonicalLemma)
-		assert.True(t, entry.Active(), "a Review-context report is not introducing material")
-		assert.Empty(t, entry.RemovedReason)
-		assert.Equal(t, 1, stored.Remaining())
+		assert.False(t, entry.Active(), "the suppressed entry leaves the plan")
+		assert.Equal(t, domain.StudyDayPlanRemovedReintroduced, entry.RemovedReason)
+		assert.Equal(t, 0, stored.Remaining(), "the report does not strand N left")
+		assert.True(t, stored.Finished())
+		reported := s.progressByID(word.ID)
+		assert.Equal(t, word.MaterialID, reported.MaterialID, "the Study material is unaffected")
+		assert.False(t, reported.Reintroducing, "nothing is re-introduced")
+		assert.Equal(t, 0, todayRemaining(t, s.page()), "Today can finish after the report")
 	})
 }
 

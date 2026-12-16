@@ -126,24 +126,6 @@ func removeActiveUnshownStatusItems(items *[]StudyDayPlanItem, kinds map[StudyDa
 	return changed
 }
 
-// countStatusNewWordSlots counts the new-word entries that hold a setting slot
-// for a status restore: active, shown, completed and entries removed for a
-// reason other than status or setting. A status tombstone is restorable and a
-// setting tombstone belongs to the setting, so neither holds a slot here.
-func countStatusNewWordSlots(items []StudyDayPlanItem) int {
-	count := 0
-	for _, item := range items {
-		if item.Kind != StudyDayPlanNewWord {
-			continue
-		}
-		if item.RemovedReason == StudyDayPlanRemovedSetting || item.RemovedReason == StudyDayPlanRemovedStatus {
-			continue
-		}
-		count++
-	}
-	return count
-}
-
 // restoreStatusNewWords restores the plan's status-tombstoned unshown new-word
 // entries in position order while each word is still a ready candidate, then
 // fills the remaining room under the setting from the candidates' order without
@@ -162,7 +144,7 @@ func restoreStatusNewWords(items *[]StudyDayPlanItem, candidates []StudyItem, se
 	for _, candidate := range candidates {
 		ready[studyStatusKey(candidate)] = true
 	}
-	count := countStatusNewWordSlots(*items)
+	count := countSettingNewWords(*items)
 	if count >= target {
 		return false
 	}

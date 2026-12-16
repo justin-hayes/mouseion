@@ -212,7 +212,7 @@ func TestStudyTodayServesAProductionCardForAMatureWord(t *testing.T) {
 	})
 	t.Run("the Production form's Show answer reveals the planned card", func(t *testing.T) {
 		t.Parallel()
-		revealed := getAs(t, s.h, "/de/study?answer=1&production=1&context_kind=introducing&plan_item="+item.ID+"&plan_kind="+string(item.Kind), s.cookies).Body.String()
+		revealed := getAs(t, s.h, "/de/study?answer=1&production=1&context_kind=introducing&plan_kind="+string(item.Kind), s.cookies).Body.String()
 		require.Contains(t, revealed, `<mark class="study-card__target" data-study-answer>haus</mark>`, "the named Production card's answer is shown")
 		require.Contains(t, revealed, `id="study-production-headword"`)
 	})
@@ -379,7 +379,6 @@ func TestStudyTodayProductionGradeRequiresAPlannedEntry(t *testing.T) {
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	require.Contains(t, page, `id="study-production-heading"`)
 	form := productionGradeForm(t, page, "got-it")
-	form.Del("plan_item")
 	form.Del("plan_kind")
 	response := s.post("/study/production/grades", form)
 	require.Equal(t, http.StatusSeeOther, response.Code)

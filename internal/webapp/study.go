@@ -369,11 +369,10 @@ type studyCardView struct {
 	// introducing material, or a prepared Review context.
 	ContextKind string
 	ContextID   string
-	// PlanItemID and PlanKind mark a card served from the day's daily plan, so
-	// its answer completes that plan entry (ADR 0193 §5). They are empty for a
-	// card outside the plan (a Primer card).
-	PlanItemID string
-	PlanKind   string
+	// PlanKind marks a card served from the day's daily plan, so its answer
+	// completes that plan entry (ADR 0193 §5). It is empty for a card outside
+	// the plan (a Primer card).
+	PlanKind string
 }
 
 // studyCardReason is why Study offered a card before the answer: a new word is
@@ -762,7 +761,6 @@ func (h *Handler) loadStudyPlanNewWordCard(r *http.Request, store studySessionBa
 	if err := h.loadStudyCard(r, store, owner, card, now, view); err != nil {
 		return false, err
 	}
-	view.Card.PlanItemID = item.ID
 	view.Card.PlanKind = string(item.Kind)
 	return true, nil
 }
@@ -821,7 +819,6 @@ func (h *Handler) loadStudyPlanProductionCard(r *http.Request, store studySessio
 	if err := h.presentStudyProductionCard(r, store, owner, view, candidate, sentence, showAnswer); err != nil {
 		return false, err
 	}
-	view.Production.PlanItemID = item.ID
 	view.Production.PlanKind = string(item.Kind)
 	view.Card = nil
 	if !showAnswer {
@@ -930,7 +927,6 @@ func (h *Handler) loadStudyPlanCard(r *http.Request, store studySessionBatchStor
 	if err := h.markStudyDayPlanServed(ctx, store, owner, plan, item, now); err != nil {
 		return err
 	}
-	view.Card.PlanItemID = item.ID
 	view.Card.PlanKind = string(item.Kind)
 	return nil
 }
@@ -1625,6 +1621,7 @@ type studyGradeRequest struct {
 	grade       domain.StudyGrade
 	reps        int64
 	progressID  string
+	materialID  string
 	contextKind domain.ReviewContextKind
 	contextID   string
 }
@@ -1648,7 +1645,10 @@ func parseStudyGradeRequest(r *http.Request) (studyGradeRequest, string) {
 	if (contextKind == domain.ReviewContextReview) != (contextID != "") {
 		return studyGradeRequest{}, "invalid context"
 	}
-	return studyGradeRequest{grade: grade, reps: reps, progressID: progressID, contextKind: contextKind, contextID: contextID}, ""
+	return studyGradeRequest{
+		grade: grade, reps: reps, progressID: progressID, materialID: strings.TrimSpace(r.FormValue("material")),
+		contextKind: contextKind, contextID: contextID,
+	}, ""
 }
 
 // gradeStudyCard records the learner's grade for the card they were shown.
@@ -1682,6 +1682,10 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 		http.NotFound(w, r)
 		return
 	}
+	if form.materialID != "" && current.MaterialID != form.materialID {
+		redirect(w, r, back)
+		return
+	}
 	// The answer belongs to the Study day of the server clock that captures it.
 	// Ensure that day's plan so a session crossing 05:00 continues from the new
 	// day's plan and an old form never updates yesterday's plan entry or count.
@@ -1704,7 +1708,8 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 		return
 	}
 	record := domain.StudyGradeRecord{
-		ProgressID: form.progressID, ExpectedReps: form.reps, Grade: form.grade, ReviewedAt: now, StudyDay: domain.StudyDay(now), After: after,
+		ProgressID: form.progressID, ExpectedReps: form.reps, MaterialID: form.materialID,
+		Grade: form.grade, ReviewedAt: now, StudyDay: domain.StudyDay(now), After: after,
 		ContextKind: form.contextKind, ReviewContextID: form.contextID,
 	}
 	if target.isPlan {
@@ -1726,8 +1731,8 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 
 // studyPlanAnswerTarget is the daily plan entry a shared-route answer (grade,
 // Already known, report or discard) answers, if any. A form marked from a plan
-// names the entry's kind and item; the entry is matched by identity and kind in
-// the current day's plan, so a session crossing 05:00 binds the new day's entry
+// names the entry's kind; the entry is matched by identity and kind in the
+// current day's plan, so a session crossing 05:00 binds the new day's entry
 // instead of yesterday's. An unbound old batch-introduction submission is
 // refused with ok false.
 type studyPlanAnswerTarget struct {
@@ -1741,12 +1746,8 @@ func (h *Handler) studyPlanAnswerTarget(ctx context.Context, owner, language str
 	if err != nil {
 		return studyPlanAnswerTarget{}, false, err
 	}
-	planItem := strings.TrimSpace(form.Get("plan_item"))
 	planKind := strings.TrimSpace(form.Get("plan_kind"))
-	if planItem != "" || planKind != "" {
-		if planItem == "" || planKind == "" {
-			return studyPlanAnswerTarget{plan: plan}, false, nil
-		}
+	if planKind != "" {
 		kind := domain.StudyDayPlanItemKind(planKind)
 		if kind != domain.StudyDayPlanReview && kind != domain.StudyDayPlanNewWord {
 			return studyPlanAnswerTarget{plan: plan}, false, nil
@@ -1818,6 +1819,7 @@ func (h *Handler) alreadyKnownStudyCard(store studyAlreadyKnownStore, w http.Res
 	}
 	reps, repsErr := strconv.ParseInt(r.FormValue("reps"), 10, 64)
 	progressID := strings.TrimSpace(r.FormValue("progress"))
+	materialID := strings.TrimSpace(r.FormValue("material"))
 	if repsErr != nil || reps < 0 || progressID == "" {
 		http.Error(w, "invalid answer", http.StatusBadRequest)
 		return
@@ -1838,6 +1840,10 @@ func (h *Handler) alreadyKnownStudyCard(store studyAlreadyKnownStore, w http.Res
 		http.NotFound(w, r)
 		return
 	}
+	if materialID != "" && current.MaterialID != materialID {
+		redirect(w, r, back)
+		return
+	}
 	if current.Memory.Reps != reps || !domain.StudyCardAnswerable(*current, now) || !domain.StudyAlreadyKnownOffered(*current) {
 		redirect(w, r, back)
 		return
@@ -1852,7 +1858,7 @@ func (h *Handler) alreadyKnownStudyCard(store studyAlreadyKnownStore, w http.Res
 		return
 	}
 	record := domain.StudyAlreadyKnownRecord{
-		ProgressID: progressID, ExpectedReps: reps, AnsweredAt: now, StudyDay: domain.StudyDay(now),
+		ProgressID: progressID, ExpectedReps: reps, MaterialID: materialID, AnsweredAt: now, StudyDay: domain.StudyDay(now),
 		After: domain.StudyAlreadyKnownMemory(current.Memory, now),
 	}
 	if target.isPlan {

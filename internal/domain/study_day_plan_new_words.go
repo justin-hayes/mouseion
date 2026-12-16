@@ -95,27 +95,23 @@ func StudyDayPlanNewWordsTopUpAllowed(plan StudyDayPlan, status StudyStatus, set
 	return plan.StartedAt.IsZero() && !plan.NoNewWordsToday && status == StudyStatusAcquiring && setting > 0
 }
 
-// PlannedNewWords is how many new-word entries the plan holds that have not
-// been removed: active and completed entries both count toward New words a day
-// (ADR 0193 §3, §6). A removed entry does not count.
+// PlannedNewWords is how many new-word entries hold a slot in the plan under
+// New words a day: active and completed entries both count, and so does an
+// entry removed for a §7 reason, which keeps its slot and is never replaced
+// (ADR 0193 §3, §6, §7). A setting or status tombstone frees its slot.
 func (p StudyDayPlan) PlannedNewWords() int {
-	count := 0
-	for _, item := range p.Items {
-		if item.Kind == StudyDayPlanNewWord && item.RemovedAt.IsZero() {
-			count++
-		}
-	}
-	return count
+	return countSettingNewWords(p.Items)
 }
 
 // TopUpStudyDayPlanNewWords tops a plan's new-word entries up to setting from
 // the eligible ready candidates in reading-driven order (ADR 0193 §6). It
-// counts every new-word entry not removed, including completed ones, so it
-// never exceeds the setting. A candidate whose removed new-word row is still
-// in the plan is restored in that row; otherwise a new entry is added. The
-// entries are then re-spread by RespreadStudyDayPlanItems, which freezes the
-// plan's recognition reviews and shown or completed entries. It reports whether
-// the plan changed; the caller's plan is not modified.
+// counts every new-word slot, including completed entries and entries removed
+// for a §7 reason, so it never exceeds the setting and never replaces a removed
+// new word. A candidate whose setting- or status-tombstoned row is still in the
+// plan is restored in that row; otherwise a new entry is added. The entries are
+// then re-spread by RespreadStudyDayPlanItems, which freezes the plan's
+// recognition reviews and shown or completed entries. It reports whether the
+// plan changed; the caller's plan is not modified.
 //
 //nolint:gocognit // one pass counts, restores or adds candidates, then re-spreads the plan.
 func TopUpStudyDayPlanNewWords(plan StudyDayPlan, ordered []StudyCandidate, eligible map[StudyItem]bool, setting StudyNewWordsPerDay) (StudyDayPlan, bool, error) {
@@ -152,7 +148,8 @@ func TopUpStudyDayPlanNewWords(plan StudyDayPlan, ordered []StudyCandidate, elig
 		seen[identity] = true
 		if index, exists := byIdentity[identity]; exists {
 			item := &items[index]
-			if item.RemovedAt.IsZero() || !item.CompletedAt.IsZero() || !item.ShownAt.IsZero() {
+			restorable := item.RemovedReason == StudyDayPlanRemovedSetting || item.RemovedReason == StudyDayPlanRemovedStatus
+			if item.RemovedAt.IsZero() || !restorable || !item.CompletedAt.IsZero() || !item.ShownAt.IsZero() {
 				continue
 			}
 			item.RemovedAt, item.RemovedReason = time.Time{}, ""

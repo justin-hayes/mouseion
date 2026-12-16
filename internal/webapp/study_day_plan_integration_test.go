@@ -252,7 +252,7 @@ func TestStudySessionCrossingTheStudyDayContinuesFromTheNewPlan(t *testing.T) {
 	require.Len(t, oldDay.Items, 2)
 	served := pageProgressID(t, page)
 	require.Equal(t, s.progressByLemma("haus").ID, served)
-	assert.Contains(t, page, `name="plan_item"`)
+	assert.Contains(t, page, `name="plan_kind"`)
 
 	s.clock.Set(time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC)) // 05:00 Berlin
 	grade := s.gradePlanCard(page)
@@ -280,6 +280,41 @@ func TestStudySessionCrossingTheStudyDayContinuesFromTheNewPlan(t *testing.T) {
 	assert.Equal(t, 1, s.dayPlan("de", "2026-11-27").AnswerCount)
 	assert.Len(t, s.reviewLog(s.progressByLemma("haus").ID), hausLogs)
 	assert.Len(t, s.dayPlan("de", "2026-11-27").Items, 2)
+}
+
+func TestStudyStaleMaterialAnswerRecordsNothing(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.take()
+	s.setReviewDue("haus", time.Date(2026, 11, 26, 6, 30, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
+	s.clock.Set(time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC))
+	page := s.page()
+	require.Equal(t, s.progressByLemma("haus").ID, pageProgressID(t, page))
+	form := url.Values{}
+	for key, value := range hiddenInputs(page) {
+		form.Set(key, value)
+	}
+	form.Set("grade", "got-it")
+	oldMaterial := form.Get("material")
+	require.NotEmpty(t, oldMaterial)
+
+	// The word's material changes without changing its reps, as an Analysis
+	// refresh does; the form still names the material it displayed.
+	var other string
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+SELECT id::text FROM study_material
+ WHERE owner_id=$1 AND language='de' AND state='ready' AND superseded_at IS NULL AND id<>$2
+ ORDER BY created_at LIMIT 1`, s.owner.ID, oldMaterial).Scan(&other))
+	s.exec(`UPDATE study_progress SET material_id=$2 WHERE owner_id=$1 AND language='de' AND canonical_lemma='haus'`, s.owner.ID, other)
+	response := s.post("/study/grades", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	plan := s.dayPlan("de", "2026-11-26")
+	assert.Equal(t, 0, plan.AnswerCount, "a stale-material answer counts nothing")
+	for _, item := range plan.Items {
+		assert.True(t, item.CompletedAt.IsZero(), "a stale-material answer completes nothing")
+	}
+	assert.Empty(t, s.reviewLog(s.progressByLemma("haus").ID), "a stale-material answer writes no review log")
 }
 
 func (s *studyHarness) progressByLemma(lemma string) domain.StudyProgress {

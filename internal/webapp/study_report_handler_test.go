@@ -122,7 +122,6 @@ func TestStudyReportOfANewWordIsRepeatedHarmlessly(t *testing.T) {
 	require.NotEmpty(t, entry.ID)
 
 	form := reportCardForm(card, csrf, "wrong_word", "not a tree")
-	form.Set("plan_item", entry.ID)
 	form.Set("plan_kind", string(entry.Kind))
 	first := readingTestRequest(t, h, "/study/reports", form, cookies)
 	require.Equal(t, http.StatusSeeOther, first.Code)

@@ -88,15 +88,17 @@ func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, re
 	return studyReportFromRow(created), nil
 }
 
-// removeReportedWordFromPlanTx takes the reported word's active entry out of
+// removeReportedWordFromPlanTx takes the reported word's active entries out of
 // the day's plan: a Wrong-word report holds it (§7 held), while an
-// Unsuitable-context report on its introducing material sends it to
-// re-introduction (§7 reintroduced). A Review-context report leaves the entry.
+// Unsuitable-context report leaves with reason reintroduced, whether it was on
+// the introducing material or a Review context (ADR 0157 §12; a Review-context
+// report leaves the material alone and the next Mature review uses the next
+// context, but the reported day's card is not served again).
 func removeReportedWordFromPlanTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
-	switch {
-	case record.Kind == domain.StudyReportWrongWord:
+	switch record.Kind {
+	case domain.StudyReportWrongWord:
 		return removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedHeld, record.CreatedAt)
-	case record.Kind == domain.StudyReportUnsuitableContext && record.ReviewContextID == "":
+	case domain.StudyReportUnsuitableContext:
 		return removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedReintroduced, record.CreatedAt)
 	}
 	return nil

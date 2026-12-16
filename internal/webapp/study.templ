@@ -564,6 +564,7 @@ templ studyGradeForm(csrf string, view studyPageView, grade, key, label, hint, v
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
+		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
 		<input type="hidden" name="grade" value={ grade }/>
 		<input type="hidden" name="context_kind" value={ view.Card.ContextKind }/>
 		if view.Card.ContextID != "" {
@@ -583,6 +584,7 @@ templ studyAlreadyKnownForm(csrf string, view studyPageView) {
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
+		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
 		@studyPlanFields(view)
 		@studyVisitFields(view)
 		@studyGradeButton("3", "Already known", "Mark as Mature", "known")
@@ -822,11 +824,10 @@ templ StudyStatusLine(view studyPageView) {
 	}
 }
 
-// studyPlanFields carries the daily plan entry's identity on every answer form
-// of a card served from the plan (ADR 0193 §5; ticket #4105).
+// studyPlanFields carries the daily plan entry's kind on every answer form of a
+// card served from the plan (ADR 0193 §5; ticket #4105).
 templ studyPlanFields(view studyPageView) {
-	if view.Card != nil && view.Card.PlanItemID != "" {
-		<input type="hidden" name="plan_item" value={ view.Card.PlanItemID }/>
+	if view.Card != nil && view.Card.PlanKind != "" {
 		<input type="hidden" name="plan_kind" value={ view.Card.PlanKind }/>
 	}
 }

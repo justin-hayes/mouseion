@@ -42,11 +42,13 @@ type StudyProductionReviewLog struct {
 // state the scheduler computed for it. ExpectedReps is the number of production
 // grades the learner saw recorded when the card was shown, so a repeated tap of
 // the same card is rejected rather than graded twice; a first production attempt
-// presents 0. ContextKind and ReviewContextID say which sentence the card
-// showed.
+// presents 0. MaterialID is the material the learner was shown: when it is set,
+// a grade for a card whose material was replaced since is ErrStudyStale.
+// ContextKind and ReviewContextID say which sentence the card showed.
 type StudyProductionGradeRecord struct {
 	ProgressID      string
 	ExpectedReps    int64
+	MaterialID      string
 	Grade           StudyGrade
 	ReviewedAt      time.Time
 	StudyDay        string

@@ -60,8 +60,7 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 				if view.Production.ContextID != "" {
 					<input type="hidden" name="context_id" value={ view.Production.ContextID }/>
 				}
-				if view.Production.PlanItemID != "" {
-					<input type="hidden" name="plan_item" value={ view.Production.PlanItemID }/>
+				if view.Production.PlanKind != "" {
 					<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
 				}
 				@studyVisitFields(view)
@@ -94,8 +93,7 @@ templ studyProductionGradeForm(csrf string, view studyPageView, grade, key, labe
 		if view.Production.ContextID != "" {
 			<input type="hidden" name="context_id" value={ view.Production.ContextID }/>
 		}
-		if view.Production.PlanItemID != "" {
-			<input type="hidden" name="plan_item" value={ view.Production.PlanItemID }/>
+		if view.Production.PlanKind != "" {
 			<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
 		}
 		@studyVisitFields(view)
