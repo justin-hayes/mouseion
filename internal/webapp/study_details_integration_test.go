@@ -56,7 +56,7 @@ func TestStudyDetailsPageShowsSettingsAndLinksForEachStudyStatus(t *testing.T) {
 
 			assert.Contains(t, page, `aria-label="German Study status: `+status.Label()+`"`)
 			assert.Contains(t, page, `name="status" value="`+string(status)+`" aria-pressed="true" disabled`)
-			assert.Contains(t, page, `name="origin" value="details"`)
+			assert.NotContains(t, page, `name="origin"`, "the details page is the only status form and return")
 			assert.Contains(t, page, `id="study-new-words-per-day-heading"`)
 			assert.Contains(t, page, `action="/study/new-words-per-day"`)
 			assert.Contains(t, page, `aria-label="Reported words in German"`)
@@ -87,8 +87,13 @@ func TestStudyDetailsPageShowsSettingsAndLinksForEachStudyStatus(t *testing.T) {
 
 			row := s.overviewRow("de")
 			assert.Contains(t, row, `href="/de/study/details"`)
-			assert.Contains(t, row, `href="/de/study/evidence"`, "the overview row keeps its evidence link until #4116")
-			assert.Contains(t, row, `aria-label="German Study status: `+status.Label()+`"`, "the overview row keeps its status control until #4116")
+			assert.NotContains(t, row, `href="/de/study/evidence"`, "the evidence link lives on the details page")
+			assert.NotContains(t, row, `action="/study/status"`, "the status control lives on the details page")
+			if status == domain.StudyStatusAcquiring {
+				assert.NotContains(t, row, "Study status:")
+			} else {
+				assert.Contains(t, row, "Study status: "+status.Label())
+			}
 		})
 	}
 }
@@ -116,7 +121,7 @@ func TestStudyDetailsChangingSettingsReturnsWithMessage(t *testing.T) {
 	assert.Contains(t, before.Body.String(), `aria-label="German Study status: Acquiring"`)
 	assert.Contains(t, before.Body.String(), `<option value="10" selected>10</option>`)
 
-	response := s.post("/study/status", url.Values{"language": {"de"}, "status": {"paused"}, "origin": {"details"}})
+	response := s.post("/study/status", url.Values{"language": {"de"}, "status": {"paused"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "/de/study/details?saved=status", response.Header().Get("Location"))
 	assert.Equal(t, domain.StudyStatusPaused, s.studyStatuses()["de"])
@@ -134,10 +139,10 @@ func TestStudyDetailsChangingSettingsReturnsWithMessage(t *testing.T) {
 	assert.Contains(t, page, "German: New words a day is now 20.")
 	assert.Contains(t, page, `<option value="20" selected>20</option>`)
 
-	// Without origin=details the overview's status form keeps its own return.
+	// The overview row has no status form, so every status post returns here.
 	response = s.post("/study/status", url.Values{"language": {"de"}, "status": {"acquiring"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/study?status=acquiring&status_language=de", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/details?saved=status", response.Header().Get("Location"))
 }
 
 // Opening Study details reads Checklist reservations from an existing plan:

@@ -9,7 +9,7 @@ import { expect, signIn, test } from '../support/test';
 // populated too.
 test('the Study evidence page shows the six states with proper headers', async ({ page }) => {
   await signIn(page);
-  await page.goto('/study');
+  await page.goto('/de/study/details');
   await page.getByRole('link', { name: 'Study evidence for German' }).click();
   await expect(page).toHaveURL(/\/de\/study\/evidence$/);
 

@@ -1490,15 +1490,17 @@ nothing else: it never shares out new words or preparation between languages.
 _Avoid_: weight, ranking, preferred language.
 
 **Study overview**:
-The Study page across languages, at `/study`, listing each study language with
-its Study status in Study priority order, with Paused languages last. Each row
-shows the incomplete entries of today's daily plan (labelled **Cards**) and how
-many **new words are left in today's plan**, in any Study status, and links to
-its **Study details page** as **Details**. Opening it
-makes today's **daily plan** for every served language that has none, while
-preparing nothing and changing no Last study language. It has no active study
-language, and each language's Today stays its own page. The Study destination in
-the navigation opens it.
+The Study page across languages, at `/study`, listing each study language in
+Study priority order, with Paused languages last. Each served row shows the
+language, its **Study status** only when not Acquiring, the incomplete entries
+of today's daily plan (labelled **Cards**) or **Done**, one **Continue** link
+to its Today, the Checklist link when offered, and a **Details** link to its
+**Study details page**. A language Study does not serve is last with "Study not
+available yet" and its Discarded words link. Opening it makes today's **daily
+plan** for every served language that has none, while preparing nothing and
+changing no Last study language. It has no active study language, and each
+language's Today stays its own page. The Study destination in the navigation
+opens it.
 _Avoid_: hub, dashboard, shared Today, Today (for the overview).
 
 **Study details page**:

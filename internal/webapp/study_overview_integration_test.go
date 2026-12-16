@@ -54,15 +54,72 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	// French, German, Italian by language name; the unserved language last.
 	assert.Equal(t, []string{"fr", "de", "it", "xx"}, languages)
 	assert.Contains(t, s.overviewDeRow(), "5 cards left")
-	assert.Contains(t, s.overviewDeRow(), "2 words")
+	assert.NotContains(t, rows["de"], "New words left in today's plan")
+	assert.NotContains(t, rows["de"], `study-overview__new-words`)
 	assert.Contains(t, rows["de"], `href="/de/study"`)
+	assert.Contains(t, rows["de"], `href="/de/study/details"`)
+	assert.NotContains(t, rows["de"], `action="/study/status"`)
+	assert.NotContains(t, rows["de"], `href="/de/study/evidence"`)
+	assert.NotContains(t, rows["de"], `href="/de/study/reports"`)
+	assert.NotContains(t, rows["de"], `href="/de/corpus#study-discards-heading"`)
 	assert.Contains(t, rows["it"], "1 card left")
 	assert.Contains(t, rows["it"], `href="/it/study"`)
 	assert.Contains(t, rows["fr"], "Done", "a language with nothing due today is Done")
 	assert.NotContains(t, rows["fr"], "review due")
 	assert.Contains(t, rows["xx"], "Study not available yet")
+	assert.Contains(t, rows["xx"], `href="/xx/corpus#study-discards-heading"`, "an unserved language keeps its Discarded words recovery link")
+	assert.NotContains(t, rows["xx"], `href="/xx/study/details"`, "an unserved language has no Details page")
+	assert.NotContains(t, rows["xx"], `aria-label="Continue Xx"`, "and no action into Today")
+	assert.NotContains(t, rows["xx"], "Study status:")
+	assert.NotContains(t, rows["xx"], `study-overview__figures`)
 	assert.NotContains(t, rows["xx"], "review", "an unserved language has no count")
 	assert.NotContains(t, rows["xx"], `href="/xx/study"`, "and no link to Today")
+}
+
+// Each served status row shows its language, Study status label only when not
+// Acquiring, cards left or Done, Continue, Details and no removed fields; a
+// language with nothing due says Done.
+func TestStudyOverviewRowShowsOnlyNextStepsForEachStatus(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.clock.Set(berlinTime(t, 26, 9))
+	s.seedWord("de", "haus", berlinTime(t, 26, 8))
+
+	for _, status := range []domain.StudyStatus{domain.StudyStatusAcquiring, domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
+		t.Run(status.Label(), func(t *testing.T) {
+			require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", status, s.clock.Now()))
+			row := s.overviewDeRow()
+			assert.Contains(t, row, `<h2 class="study-overview__language">German</h2>`)
+			assert.Contains(t, row, "1 card left")
+			assert.Contains(t, row, `aria-label="Continue German"`)
+			assert.Contains(t, row, `class="button button--outline study-overview__link" href="/de/study"`)
+			assert.Contains(t, row, `href="/de/study/details"`)
+			assert.Contains(t, row, `>Details</a>`)
+			if status == domain.StudyStatusAcquiring {
+				assert.NotContains(t, row, "Study status:")
+			} else {
+				assert.Contains(t, row, "Study status: "+status.Label())
+			}
+			assert.NotContains(t, row, `action="/study/status"`)
+			assert.NotContains(t, row, "New words left in today's plan")
+			assert.NotContains(t, row, `study-overview__new-words`)
+			assert.NotContains(t, row, "more new word")
+			assert.NotContains(t, row, `href="/de/study/evidence"`)
+			assert.NotContains(t, row, `href="/de/study/reports"`)
+			assert.NotContains(t, row, `href="/de/corpus#study-discards-heading"`)
+		})
+	}
+
+	t.Run("Done", func(t *testing.T) {
+		s := newStudyHarness(t)
+		s.clock.Set(berlinTime(t, 26, 9))
+		s.seedWord("de", "buch", berlinTime(t, 27, 8))
+		row := s.overviewDeRow()
+		assert.Contains(t, row, "Done")
+		assert.NotContains(t, row, "cards left")
+		assert.Contains(t, row, `aria-label="Continue German"`, "a Done row keeps its one action")
+		assert.Contains(t, row, `href="/de/study/details"`)
+	})
 }
 
 // Opening the overview is a read: it prepares nothing, records no report,

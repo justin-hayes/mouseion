@@ -94,7 +94,7 @@ func StudyDetailsPage(user domain.User, csrf string, view studyDetailsView) temp
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = studyStatusControl(csrf, view.Language, view.LanguageLabel, view.Status, "details").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = studyStatusControl(csrf, view.Language, view.LanguageLabel, view.Status).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -14,8 +14,6 @@ type studyNextLanguage struct {
 	Language, Label string
 	// Due is the incomplete entries of its plan today.
 	Due int
-	// NewWordsLeft is the active incomplete new words left in its plan today.
-	NewWordsLeft int
 }
 
 // studyPlan is the learner's languages in Study priority order with the work
