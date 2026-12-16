@@ -72,7 +72,6 @@ func TestStudyPrimerWordsAppliesEveryEligibilityRule(t *testing.T) {
 			f.Signals.Words[IdiomItem("de", "ins gras beissen")] = StudyPrimerSignal{Count: UpcomingMinCount}
 		}},
 		{name: "met", apply: func(f *StudyPrimerFacts) { f.Met = map[StudyItem]bool{word: true} }, want: false},
-		{name: "looked up", apply: func(f *StudyPrimerFacts) { f.LookedUp = map[StudyItem]bool{word: true} }, want: false},
 		{name: "below the frequency floor", apply: func(f *StudyPrimerFacts) { f.TooRare = map[StudyItem]bool{word: true} }, want: false},
 		{name: "in study", apply: func(f *StudyPrimerFacts) { f.InStudy = map[StudyItem]bool{word: true} }, want: false},
 		{name: "held", apply: func(f *StudyPrimerFacts) { f.Held = map[StudyItem]bool{word: true} }, want: false},
@@ -202,9 +201,10 @@ func TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer(t *testing.T) {
 		}
 	}
 	tests := []struct {
-		name string
-		edit func(*StudyPrimerEvidence)
-		want bool
+		name    string
+		edit    func(*StudyPrimerEvidence)
+		want    bool
+		offered bool
 	}{
 		{name: "an already-known first answer pre-screens the word", want: true},
 		{name: "Study progress stops the pre-screen", edit: func(e *StudyPrimerEvidence) {
@@ -212,7 +212,7 @@ func TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer(t *testing.T) {
 		}},
 		{name: "a resolved Lookup cancels the pre-screen", edit: func(e *StudyPrimerEvidence) {
 			e.Lookups = map[StudyItem]int64{word: 1}
-		}},
+		}, offered: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -224,7 +224,8 @@ func TestStudyPrimerWordsPreScreenAnAlreadyKnownAnswer(t *testing.T) {
 			selection := StudyPrimerFactsOf(facts)
 			assert.Equal(t, test.want, selection.PreScreened[word])
 			assert.False(t, selection.Retired[word], "Already known never retires a word")
-			assert.Empty(t, StudyPrimerWords(selection), "a pre-screened word is never a Primer word")
+			assert.Equal(t, test.offered, len(StudyPrimerWords(selection)) == 1,
+				"a pre-screened word is never a Primer word; a lapsed one is offered again")
 		})
 	}
 }
