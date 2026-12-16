@@ -341,8 +341,8 @@ check-frontend-css: tools
 
 # Validate the classical generator's golden EPUB fixtures with the pinned
 # EPUBCheck release, failing on any error or warning. Needs Java;
-# tools/epubcheck.sh downloads and verifies the release under .tmp and checks
-# every .epub under internal/classicalepub.
+# tools/epubcheck.sh downloads and verifies the release into the per-user tool
+# cache and checks every .epub under internal/classicalepub.
 check-classical-epub:
 	tools/epubcheck.sh
 
