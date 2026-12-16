@@ -369,6 +369,29 @@ func productionGradeForm(t *testing.T, page, grade string) url.Values {
 	return nil
 }
 
+// TestStudyTodayProductionGradeRequiresAPlannedEntry proves a Production grade
+// without its plan entry records nothing: Production is served only through
+// Today's daily plan.
+func TestStudyTodayProductionGradeRequiresAPlannedEntry(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	word := s.seedProductionWord()
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	require.Contains(t, page, `id="study-production-heading"`)
+	form := productionGradeForm(t, page, "got-it")
+	form.Del("plan_item")
+	form.Del("plan_kind")
+	response := s.post("/study/production/grades", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	_, ok := s.productionProgress(word.ID)
+	assert.False(t, ok, "a grade outside the plan creates no Production progress")
+	assert.Empty(t, s.productionLog(word.ID), "a grade outside the plan writes no Production log")
+	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	assert.Equal(t, 0, plan.AnswerCount)
+	assert.True(t, plan.Items[0].CompletedAt.IsZero())
+}
+
 // TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand proves a card
 // rendered while the word was in band writes nothing once the word leaves it.
 func TestStudyProductionGradeRefusesAWordThatLeftTheProductionBand(t *testing.T) {

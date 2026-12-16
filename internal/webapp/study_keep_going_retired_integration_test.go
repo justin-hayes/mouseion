@@ -142,6 +142,9 @@ func TestRetiredStudyKeepGoingFormPostsRedirectAndRecordNothing(t *testing.T) {
 		{"old Report Next", "/study/reports/00000000-0000-0000-0000-000000000001/next", url.Values{
 			"language": {"de"}, "keep-going": {"1"},
 		}},
+		{"old Report Dismiss", "/study/reports/00000000-0000-0000-0000-000000000001/dismiss", url.Values{
+			"language": {"de"}, "keep-going": {"1"},
+		}},
 		{"old Production grade", "/study/production/grades", url.Values{
 			"language": {"de"}, "keep-going": {"1"}, "progress": {haus.ID},
 			"reps": {strconv.FormatInt(production.Memory.Reps, 10)}, "grade": {"got-it"},

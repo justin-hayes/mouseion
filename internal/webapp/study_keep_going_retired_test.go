@@ -89,6 +89,7 @@ func TestRetiredStudyKeepGoingFormPostsRedirectOverFixtureStore(t *testing.T) {
 		{"old Report", "/study/reports", url.Values{"language": {"de"}, "keep-going": {"1"}, "progress": {"p-1"}, "reps": {"0"}, "material": {"m-1"}, "kind": {"wrong_word"}, "context_kind": {"introducing"}}},
 		{"old Report Undo", "/study/reports/00000000-0000-0000-0000-000000000001/undo", url.Values{"language": {"de"}, "keep-going": {"1"}}},
 		{"old Report Next", "/study/reports/00000000-0000-0000-0000-000000000001/next", url.Values{"language": {"de"}, "keep-going": {"1"}}},
+		{"old Report Dismiss", "/study/reports/00000000-0000-0000-0000-000000000001/dismiss", url.Values{"language": {"de"}, "keep-going": {"1"}}},
 		{"old Production grade", "/study/production/grades", url.Values{"language": {"de"}, "keep-going": {"1"}, "progress": {"p-1"}, "reps": {"0"}, "grade": {"got-it"}, "context_kind": {"introducing"}}},
 		{"old Production choice", "/study/production/choices", url.Values{"language": {"de"}, "keep-going": {"1"}, "progress": {"p-1"}, "choice": {"exclude"}, "source": {"production"}}},
 		{"old Production choice Undo with reveal markers", "/study/production/choices/undo", url.Values{"language": {"de"}, "keep-going": {"1"}, "card": {"p-1"}, "production": {"1"}, "context_kind": {"review-context"}, "context_id": {"ctx-1"}, "undo_token": {"token"}}},

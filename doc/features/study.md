@@ -728,12 +728,13 @@ Boost keeps its Study progress and is ordered like any other.
 
 ### Production cards
 
-Decided in ADR 0166 and
+Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
 [ADR 0192](../adr/0192-production-cards-activate-intermediate-vocabulary.md).
 
 - **What they are.** Today serves the day's planned **Production cards** for
-  a word that practises production: a sentence Study has shown for it (its Study material or a
-  used Review context) with the word blanked, every part of a separable verb or
+  a word that practises production: a sentence Study has shown for it (its
+  Study material or a used Review context) with the word blanked, every part of
+  a separable verb or
   multiword token included. The sentence's translation follows as the cue, with
   its English target alignment emphasised, and the word's part of speech below
   it. The learner recalls the word, shows the answer and grades **Again** or
@@ -812,10 +813,10 @@ Decided in ADR 0166 and
   changes Study progress, so it never makes a word Mature, ends its maturity,
   or changes coverage or the Study evidence page. Today's Production entries
   count in its plan and finishing without changing Study progress.
-- **Retired post-Done stream.** The old optional stream after Today is retired
-  (ADR 0193 §10): its page and form addresses redirect to the language's Today
-  and record nothing, Production progress is kept, and Today's daily plan is the
-  only Study session.
+- **Keep going and Early reviews (retired).** The optional **Keep going**
+  stream after Today and its **Early reviews** are retired (ADR 0193 §10): their
+  page and form addresses redirect to the language's Today and record nothing,
+  Production progress is kept, and Today's daily plan is the only Study session.
 
 ## Study material
 
@@ -1199,7 +1200,7 @@ Study will serve them, with parity to the modern languages:
 - Browsing upcoming words and saving words for later.
 - Progress per meaning, and "this word also means...".
 - Audio. (Production cards, also left out of the pilot, are built in Today's
-  daily plan; see ADR 0166.)
+  daily plan; see [ADR 0166](../adr/0166-production-cards-in-keep-going.md).)
 - External frequency lists.
 
 ### After the pilot: the cutover
