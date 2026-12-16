@@ -6,6 +6,7 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -38,6 +39,22 @@ func completionOverview(t *testing.T, s *studyHarness, location string) string {
 	overview := getAs(t, s.h, location, s.cookies)
 	require.Equal(t, http.StatusOK, overview.Code)
 	return html.UnescapeString(overview.Body.String())
+}
+
+var finishedContinueLinkPattern = regexp.MustCompile(`(?s)<p id="study-finished-continue"[^>]*>.*?href="([^"]+)"`)
+
+// followFinishedReceiptLink asserts a finished receipt-only Today page offers
+// the link to the overview's completion message and follows the rendered link.
+func followFinishedReceiptLink(t *testing.T, s *studyHarness, page string) {
+	t.Helper()
+	match := finishedContinueLinkPattern.FindStringSubmatch(page)
+	require.Len(t, match, 2, "the finished receipt-only Today page offers a link to the overview")
+	require.Contains(t, page, "Back to Study overview")
+	location := html.UnescapeString(match[1])
+	require.Equal(t, "/study?finished=today&language=de", location)
+	overview := completionOverview(t, s, location)
+	assert.Contains(t, overview, `id="study-completion-notice"`)
+	assert.Contains(t, overview, "German: today's study is complete.")
 }
 
 func TestStudyFinishingAnswersLandOnOverviewWithCompletionMessage(t *testing.T) {
@@ -177,6 +194,7 @@ func TestStudyFinishedReceiptsRenderBeforeTheOverviewRedirect(t *testing.T) {
 		assert.Contains(t, page.Body.String(), `id="study-discarded"`, "the Undo offer renders before the empty-plan redirect")
 		assert.Contains(t, page.Body.String(), `id="study-discarded-undo"`)
 		assert.NotContains(t, page.Body.String(), `id="study-finished"`)
+		followFinishedReceiptLink(t, s, page.Body.String())
 	})
 
 	t.Run("an unsuitable-context report shows its card, then Next completes", func(t *testing.T) {
@@ -190,6 +208,7 @@ func TestStudyFinishedReceiptsRenderBeforeTheOverviewRedirect(t *testing.T) {
 		require.Equal(t, http.StatusOK, page.Code)
 		assert.Contains(t, page.Body.String(), `id="study-reported"`, "the reported card renders before the empty-plan redirect")
 		assert.Contains(t, page.Body.String(), `id="study-reported-next"`)
+		assert.NotContains(t, page.Body.String(), `id="study-finished-continue"`, "a focused card page keeps its Next completion path")
 
 		reports := s.unsuitableReports()
 		require.Len(t, reports, 1)
@@ -224,6 +243,7 @@ func TestStudyFinishedReceiptsRenderBeforeTheOverviewRedirect(t *testing.T) {
 		require.Equal(t, http.StatusOK, undoPage.Code)
 		assert.Contains(t, undoPage.Body.String(), `id="study-production-choice-undo"`)
 		assert.NotContains(t, undoPage.Body.String(), `id="study-finished"`)
+		followFinishedReceiptLink(t, s, undoPage.Body.String())
 
 		stale := getAs(t, s.h, "/de/study?production-undo=stale", s.cookies)
 		require.Equal(t, http.StatusSeeOther, stale.Code)
@@ -251,6 +271,7 @@ func TestStudyFinishedReceiptsRenderBeforeTheOverviewRedirect(t *testing.T) {
 		assert.Contains(t, page.Body.String(), `action="/study/no-new-words-today/undo"`, "the Undo stays reachable")
 		assert.Contains(t, page.Body.String(), "Undo No new words today")
 		assert.NotContains(t, page.Body.String(), `id="study-finished"`)
+		followFinishedReceiptLink(t, s, page.Body.String())
 
 		plain := getAs(t, s.h, "/de/study", s.cookies)
 		require.Equal(t, http.StatusSeeOther, plain.Code)

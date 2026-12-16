@@ -590,6 +590,11 @@ There is no Done page: Today's finished state and its links are gone. Opening
 a language's Study page when its plan has nothing left to serve returns
 silently to `/study`; a valid reported card, discard Undo, Production-choice
 Undo or No new words today Undo still renders first so the learner can act.
+A finished receipt-only Today page offers a plain **Back to Study overview**
+link to the overview's today completion message while keeping its Undo
+reachable. A held word's notice is not an actionable offer: with the plan
+finished, opening Study redirects to `/study` even while a word is held, and
+its notice appears on Today while work remains.
 When a report's last card leaves the plan, a wrong-word report lands on the
 overview's completion message at once and an Unsuitable-context report shows
 its card until Next lands there; a discard and a Production choice keep their

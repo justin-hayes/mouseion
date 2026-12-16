@@ -88,9 +88,10 @@ current; Activity and Devices & sync mark no destination. Deeper pages within a
 section (Study reports, a Classical Work, Sentence study) keep the wordmark and
 their own breadcrumb or return links.
 
-The **Study session** (Today while a card, the card just reported or the batch
-summary shows) uses a focus layout with neither header nor tab bar; **End
-session** returns to the Study overview. **Sign in** has no site header.
+The **Study session** (Today while a card, the card just reported, a Production
+card or a Primer card shows) uses a focus layout with neither header nor tab
+bar; **End session** returns to the Study overview. **Sign in** has no site
+header.
 
 ## Principal learner-facing model
 
@@ -150,13 +151,21 @@ separate analysis result page.
 ### Study
 
 The **Study overview** (`/study`) lists each study language as a card in its
-automatic order (ADR 0194 §4), with its reviews due, New-word batches left, Study status
-(Acquiring, Maintaining, Paused), Continue, Reported words, Discarded words
-(that language's Discarded section on its Corpus page), and Checklist (while the
-language offers a source).
-**Today** (`/{language}/study`) holds the Study
-session and the Study status lines. **Reported words** lists words held by
-Wrong-word reports. **Checklist** (`/{language}/study/checklist`) is the Study surface
+automatic order (ADR 0194 §4): each served card shows the language, its status
+label only when not Acquiring, today's cards left or Done from its daily plan,
+**Continue** to its Today, **Details** to its Study details page, and the
+Checklist link while the language offers a source. A Paused language sits in
+the collapsed Paused group after the other served languages; a language Study
+does not serve comes last with "Study not available yet" and its Discarded
+words link to its Corpus page. A finishing activity lands on the overview with
+its completion message. **Today** (`/{language}/study`) holds the Study
+session and the Study status lines; a finished Today redirects silently to the
+overview unless an Undo receipt remains actionable. **Study details**
+(`/{language}/study/details`) holds the language's Study status control, New
+words a day, Checklist link with figures, Reported words, Discarded words,
+Study evidence and what Study is preparing and what has left it. **Reported
+words** (`/{language}/study/reports`) lists words held by Wrong-word reports.
+**Checklist** (`/{language}/study/checklist`) is the Study surface
 apart from Today; its landing page lists the sources the language offers.
 **Most common** (`/{language}/study/checklist/most-common`, confirm
 `POST /study/checklist/most-common/confirm`) checks the most common words met in
@@ -166,10 +175,9 @@ Read text a page at a time. **Coming up**
 on Checklist pages, confirmed at `POST /study/checklist/coming-up/confirm`, then
 serves their Primer cards at
 `/{language}/study/checklist/coming-up/session?session=…` (card actions under
-`POST /study/checklist/coming-up/cards/…`). The language's Study page and its
-Done page each link once to the Checklist with each offered source's figures,
-and the language's card on the Study overview links to the Checklist whenever a
-source is offered; no link appears when none is offered. The retired Priming and
+`POST /study/checklist/coming-up/cards/…`). The language's Study details page
+and its Study overview row each link once to the Checklist with each offered
+source's figures; no link appears when none is offered. The retired Priming and
 Screening page and form addresses redirect to the Checklist's matching source
 and record nothing.
 **Study evidence** (`/{language}/study/evidence`) shows Lookups
