@@ -150,7 +150,8 @@ func TestGermanV6SelectsFirstUsablePipeLemmaAndRetainsPriorVersions(t *testing.T
 	assert.Equal(t, "hass", GermanPost1996().Canonical("Haß"))
 
 	// Versions 6 through the active version share the v6 canonical rules, so a
-	// historical analysis in any later producer version reproduces its lemma.
+	// historical analysis in any later producer version keeps the same
+	// canonicalization rules in Go.
 	for _, version := range germanHistoricalVersions {
 		if version == "2" || version == "3" || version == "4" || version == "5" {
 			continue
