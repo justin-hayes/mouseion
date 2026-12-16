@@ -122,7 +122,9 @@ def test_render_reports_precision_and_reviewed_rows() -> None:
     )
 
     assert "French Compound-ReMerge Precision Evidence" in report
-    assert "| Precision on the reviewed rows | 100.0% |" in report
+    assert "| Precision on the reviewed rows | insufficient sample (" in report
+    assert "1 of 15 reviewed rewrites" in report
+    assert "| Precision on the reviewed rows | 100.0% |" not in report
     assert "| 1 | `rendez-vous` |" in report
 
 

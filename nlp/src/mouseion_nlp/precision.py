@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
+from .precision_evidence import assess_precision
 from .producer import Producer, is_reattachable_particle, recovered_advmod_particles
 
 # These prefixes have common non-particle uses in ordinary prose. They are not
@@ -49,6 +50,8 @@ class Measurement:
     prefix_counts: tuple[tuple[str, int], ...]
     lemma_pairs: tuple[tuple[str, str, int], ...]
     spot_checks: tuple[Reattachment, ...]
+    reviewed_rows: int = 0
+    reviewed_false_positives: int = 0
 
 
 @dataclass
@@ -89,6 +92,7 @@ def measure(corpus: Any) -> Measurement:
             for (raw_lemma, full_lemma), count in sorted(tally.lemma_pairs.items())
         ),
         spot_checks=tuple(tally.spot_checks),
+        reviewed_rows=len(tally.spot_checks),
     )
 
 
@@ -202,6 +206,10 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
     skipped = measurement.skipped_particle_count
     observed = accepted + skipped + measurement.advmod_recovery_count
     review_rows = sum(row.review_flag == "debatable" for row in measurement.spot_checks)
+    sample = assess_precision(
+        measurement.reviewed_rows,
+        measurement.reviewed_false_positives,
+    )
 
     lines = [
         "# German Separable-Verb Precision Evidence",
@@ -231,6 +239,9 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         f"| ADVMod particle recoveries | {measurement.advmod_recovery_count} |",
         f"| Particle observations reviewed by the guard | {observed} |",
         f"| Spot-check rows flagged debatable | {review_rows} |",
+        f"| Spot-check rows reviewed | {measurement.reviewed_rows} |",
+        f"| Identity false positives in the reviewed rows | {measurement.reviewed_false_positives} |",
+        f"| Precision on the reviewed rows | {sample.cell()} |",
         "",
         "`Skipped particle observations` are `compound:prt` dependents whose",
         "surface was not in the curated prefix set. `ADVMod particle recoveries`",
@@ -271,6 +282,9 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
             "assertion that the row is correct.",
             "Reviewers can determine the false-positive rate by judging these rows",
             "and counting any false positives against the reattachment-event count.",
+            "A precision percentage is claimed only when at least 15 rewrites are",
+            "reviewed; otherwise the report states insufficient sample and the count",
+            "that fell short.",
             "",
             "| Sentence | Particles | Base -> full lemma | Review flag | Full sentence context |",
             "| ---: | --- | --- | --- | --- |",

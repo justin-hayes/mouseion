@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from mouseion_nlp import Producer, SourceDocument
+from mouseion_nlp.precision_evidence import assess_precision
 from mouseion_nlp.producer import (
     GERMAN_ADJECTIVAL_NOUN_COLLISIONS,
     recovered_adjectival_noun_lemma,
@@ -380,11 +381,25 @@ def _method_lines() -> list[str]:
         "attributive adjective with its noun elided) stays on its lemma.",
         "",
         "Every move below was read in its complete sentence and labelled by hand.",
+        "A precision percentage is claimed only when at least 15 moves are reviewed",
+        "and every listed noun has a reviewed move; otherwise the report states",
+        "insufficient sample and the count or lemmas that fell short.",
         "",
     ]
 
 
 def _counts_lines(measurement: Measurement, statistics: _Statistics) -> list[str]:
+    reviewed_moves = [
+        move
+        for _, move, judgement in statistics.labelled_moves
+        if judgement is not None or move.unexpected
+    ]
+    sample = assess_precision(
+        len(reviewed_moves),
+        statistics.wrong_count,
+        listed_lemmas=tuple(sorted(GERMAN_ADJECTIVAL_NOUN_COLLISIONS)),
+        reviewed_lemmas=(move.noun_lemma for move in reviewed_moves),
+    )
     lines = [
         "## Counts",
         "",
@@ -397,6 +412,8 @@ def _counts_lines(measurement: Measurement, statistics: _Statistics) -> list[str
         f"| Moved tokens wrong | {statistics.wrong_count} |",
         f"| Moved tokens without a label | {statistics.unjudged_count} |",
         f"| Moved tokens to an unexpected lemma | {statistics.unexpected_count} |",
+        f"| Reviewed rewrites | {len(reviewed_moves)} |",
+        f"| Precision on the reviewed rows | {sample.cell()} |",
     ]
     lines.extend(f"| Tokens left on `{lemma}` | {count} |" for lemma, count in statistics.left)
     lines.extend(

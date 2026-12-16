@@ -213,7 +213,11 @@ def test_render_reports_precision_by_rule_and_a_per_row_verdict() -> None:
 
     report = render_report(measurement, provenance)
 
-    assert "| voice-passive | 1 | 1 | 0.0% |" in report
+    assert "| Precision on the reviewed rows | insufficient sample (" in report
+    assert "1 of 15 reviewed rewrites" in report
+    assert "4 of 5 listed lemmas have no reviewed rewrite" in report
+    assert "| voice-passive | 1 | 1 | insufficient sample (1 of 15 reviewed rewrites) |" in report
+    assert "0.0%" not in report
     assert (
         "| 1 | `Χάθηκα` | VERB `χάνω` | VERB `χάνομαι` | voice-passive | false positive | Χάθηκα |"
         in report
@@ -271,7 +275,10 @@ def test_render_measures_the_ending_rule_on_reviewed_probes() -> None:
     report = render_report(book, provenance, probes)
 
     assert "| voice-passive | 0 | 0 | not claimed |" in report
-    assert "| mediopassive-ending | 1 | 0 | 100.0% |" in report
+    assert (
+        "| mediopassive-ending | 1 | 0 | insufficient sample (1 of 15 reviewed rewrites) |"
+    ) in report
+    assert "100.0%" not in report
     assert "## Ending-Rule Probes" in report
     assert (
         "| 1 | `Βρίσκεσαι` | VERB `βρίσκω` | VERB `βρίσκομαι` | "
@@ -297,6 +304,11 @@ def test_committed_report_measures_the_real_book() -> None:
     assert "Greek Mediopassive Full-Lemma Recovery Precision Evidence" in text
     assert "Stanza version" in text
     assert "## Ending-Rule Probes" in text
-    assert "| voice-passive | 16 | 0 | 100.0% |" in text
-    assert "| mediopassive-ending | 4 | 0 | 100.0% |" in text
+    assert "| voice-passive | 16 | 0 | insufficient sample |" in text
+    assert (
+        "| mediopassive-ending | 4 | 0 | insufficient sample (4 of 15 reviewed rewrites) |" in text
+    )
+    assert (
+        "insufficient sample (1 of 5 listed lemmas have no reviewed rewrite: `παντρεύομαι`)" in text
+    )
     assert f"- Probes SHA-256: `{greek_mediopassive_measurement.PROBE_SHA256}`" in text

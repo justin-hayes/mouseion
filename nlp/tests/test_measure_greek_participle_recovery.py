@@ -209,7 +209,10 @@ def test_render_reports_a_per_row_verdict() -> None:
 
     report = render_report(measurement, provenance)
 
-    assert "| Precision on the reviewed rows | 0.0% |" in report
+    assert "| Precision on the reviewed rows | insufficient sample (" in report
+    assert "1 of 15 reviewed rewrites" in report
+    assert "329 of 330 listed lemmas have no reviewed rewrite" in report
+    assert "0.0%" not in report
     assert (
         "| 1 | `κουρασμένος` | VERB `κουράζω` | VERB `κουρασμένοσ` | citation | false positive |"
         " κουρασμένος |"

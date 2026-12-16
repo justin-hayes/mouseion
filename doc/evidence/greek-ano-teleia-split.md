@@ -33,7 +33,11 @@ its own PUNCT token; the raw lemma and the source text stay untouched.
 | Split rate on fused marks | 0.6% |
 | Spot-check rows reviewed | 2 |
 | False positives in the reviewed rows | 0 |
-| Precision on the reviewed rows | 100.0% |
+| Precision on the reviewed rows | insufficient sample (2 of 15 reviewed rewrites) |
+
+A precision percentage is claimed only when at least 15 rewrites are
+reviewed; otherwise the report states insufficient sample and the count
+that fell short.
 
 A fused occurrence is an ano teleia with a letter immediately before it
 and no letter immediately after it: the Greek convention of attaching it

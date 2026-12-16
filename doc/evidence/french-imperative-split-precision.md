@@ -27,7 +27,11 @@ source text is untouched.
 | Split events (a Multiword token the rule produced) | 11 |
 | Spot-check rows reviewed | 11 |
 | Identity false positives in the reviewed rows | 0 |
-| Precision on the reviewed rows | 100.0% |
+| Precision on the reviewed rows | insufficient sample (11 of 15 reviewed rewrites) |
+
+A precision percentage is claimed only when at least 15 rewrites are
+reviewed; otherwise the report states insufficient sample and the count
+that fell short.
 
 A split event is one written form the rule divided into its verb and
 clitic words. The same closed chain also ends interrogative inversions

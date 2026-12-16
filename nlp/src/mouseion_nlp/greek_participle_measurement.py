@@ -31,7 +31,7 @@ from .greek_measurement import (
     spot_check_rows,
     write_report,
 )
-from .producer import Producer, canonical_lemma
+from .producer import GREEK_PARTICIPLE_HEADWORDS, Producer, canonical_lemma
 
 GENERATOR_COMMAND = (
     "PYTHONPATH=nlp/src:gen/python .venv/bin/python "
@@ -179,7 +179,19 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         f"| Recovered tokens | {measurement.recovery_count} |",
         f"| … as the citation form | {measurement.citation_count} |",
         f"| … as an inflected form | {measurement.inflected_form_count} |",
-        *precision_rows(measurement),
+        *precision_rows(
+            measurement,
+            listed_lemmas=tuple(sorted(GREEK_PARTICIPLE_HEADWORDS.headwords)),
+            reviewed_lemmas=(
+                tuple(row.headword for row in measurement.spot_checks)
+                if measurement.reviewed_rows
+                else ()
+            ),
+        ),
+        "",
+        "A precision percentage is claimed only when at least 15 rewrites are",
+        "reviewed and every listed headword has a reviewed rewrite; otherwise the",
+        "report states insufficient sample and the count or lemmas that fell short.",
         "",
         "A recovered token is one whose surface is the citation form of a listed",
         "participle headword or an inflected form the dictionary maps to it. The",

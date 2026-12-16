@@ -27,12 +27,16 @@ stay untouched (ADR 0188 §1).
 | … whose Full lemma differs from the analyzer lemma | 17 |
 | Spot-check rows reviewed | 17 |
 | False positives in the reviewed rows | 0 |
-| Precision on the reviewed rows | 100.0% |
+| Precision on the reviewed rows | insufficient sample (1 of 5 listed lemmas have no reviewed rewrite: `παντρεύομαι`) |
 
 | Rule | Reviewed | False positives | Precision |
 | --- | ---: | ---: | ---: |
-| voice-passive | 16 | 0 | 100.0% |
-| mediopassive-ending | 4 | 0 | 100.0% |
+| voice-passive | 16 | 0 | insufficient sample |
+| mediopassive-ending | 4 | 0 | insufficient sample (4 of 15 reviewed rewrites) |
+
+A precision percentage is claimed only when at least 15 rewrites are
+reviewed and every listed lemma has a reviewed rewrite; otherwise the
+report states insufficient sample and the count or lemmas that fell short.
 
 A recovered token is one whose listed active lemma and mediopassive
 surface morphology met the closed list: `Voice=Pass` or a written

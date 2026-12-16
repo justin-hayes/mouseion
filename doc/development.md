@@ -361,7 +361,10 @@ build tag is not analysed.
   [`e2e/README.md`](../e2e/README.md).
 - **Python** — pytest under `nlp/tests` covers the NLP producer, gRPC server,
   model provisioning, dictionary-index derivation, and the precision
-  measurement script.
+  measurement script. Recovery precision reports claim no percentage until 15
+  rewrites are reviewed and every closed-list lemma has a reviewed rewrite
+  (`nlp/src/mouseion_nlp/precision_evidence.py`); otherwise they state
+  `insufficient sample`.
 - **Go assertions** — independent checks in one test are named `t.Run`
   subtests that use `require`, and dependent steps stay one sequence. See
   [assertion conventions](agents/assertion-conventions.md); the Calibre book alias

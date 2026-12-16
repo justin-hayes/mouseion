@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .precision_evidence import assess_precision
 from .producer import SourceDocument, canonical_lemma
 
 EXIT_OK = 0
@@ -65,6 +66,8 @@ class Measurement:
     reviewed_corpus: bool
     reviewed_rows: int
     reviewed_false_positives: int
+    listed_lemmas: tuple[str, ...] = ()
+    reviewed_lemmas: tuple[str, ...] = ()
 
     def rule_count(self, rule: str) -> int:
         """Return the rewrite count for one rule key (zero when absent)."""
@@ -150,6 +153,10 @@ def measure(  # noqa: PLR0913 - the closed-list, match rule and report inputs ar
         reviewed_corpus=reviewed_corpus,
         reviewed_rows=reviewed_rows,
         reviewed_false_positives=reviewed_false_positives,
+        listed_lemmas=tuple(sorted(headwords)),
+        reviewed_lemmas=(
+            tuple(sorted({row.canonical_lemma for row in spot_checks})) if reviewed_rows else ()
+        ),
     )
 
 
@@ -312,17 +319,18 @@ def render_report(measurement: Measurement, provenance: ReportProvenance, spec: 
         ]
     )
     if measurement.reviewed_rows:
-        precision = (
-            100
-            * (measurement.reviewed_rows - measurement.reviewed_false_positives)
-            / measurement.reviewed_rows
+        sample = assess_precision(
+            measurement.reviewed_rows,
+            measurement.reviewed_false_positives,
+            listed_lemmas=measurement.listed_lemmas,
+            reviewed_lemmas=measurement.reviewed_lemmas,
         )
         lines.extend(
             [
                 f"| Spot-check rows reviewed | {measurement.reviewed_rows} |",
                 "| Identity false positives in the reviewed rows "
                 f"| {measurement.reviewed_false_positives} |",
-                f"| Precision on the reviewed rows | {precision:.1f}% |",
+                f"| Precision on the reviewed rows | {sample.cell()} |",
             ]
         )
     else:
@@ -343,11 +351,14 @@ def render_report(measurement: Measurement, provenance: ReportProvenance, spec: 
             *spec.recovery_description,
             "rewrites are counted by rule and reviewed here. The sample is",
             "deterministic: one occurrence of every recovered surface, then rows in",
-            "document order up to the cap. Precision counts a wrong identity (a word",
-            "that is not the verb's dictionary headword), not a morphological",
-            "misfire. Verdicts are bound to the",
-            "sample SHA-256 and one occurrence, so a different input has no reviewed",
-            "rows and this report makes no precision claim.",
+            "document order up to the cap. A precision percentage is claimed only",
+            "when at least 15 rewrites are reviewed and every lemma on the closed",
+            "list has a reviewed rewrite; otherwise the report states insufficient",
+            "sample and the count or lemmas that fell short. Precision counts a wrong",
+            "identity (a word that is not the verb's dictionary headword), not a",
+            "morphological misfire. Verdicts are bound to the sample SHA-256 and one",
+            "occurrence, so a different input has no reviewed rows and this report",
+            "makes no precision claim.",
         ]
     )
     if spec.closing_note:

@@ -35,8 +35,10 @@ recovery that moves the canonical lemma away from the analyzer's raw
 lemma. The latter is the class reviewed here, because a same-lemma
 recovery only corrects UPOS. The sample is deterministic: one occurrence
 of every recovered surface, then rows in document order up to the cap,
-so every changed row is reviewed when fewer than the cap change.
-Precision counts a wrong identity (a word that is not the token's host
+so every changed row is reviewed when fewer than the cap change. A
+precision percentage is claimed only when at least 15 rewrites are
+reviewed; otherwise the report states insufficient sample and the count
+that fell short. Precision counts a wrong identity (a word that is not the token's host
 verb), not a morphological misfire: an ending that is really an
 inflection but whose recovered infinitive is still the token's correct
 identity is not a false positive.

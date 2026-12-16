@@ -32,18 +32,21 @@ source text stay untouched.
 | Rewrites with no matched signature | 0 |
 | Spot-check rows reviewed | 35 |
 | Identity false positives in the reviewed rows | 0 |
-| Precision on the reviewed rows | 100.0% |
+| Precision on the reviewed rows | insufficient sample (1 of 6 listed lemmas have no reviewed rewrite: `arrabbiarsi`) |
 
 A recovery event is a token whose canonical lemma is one of the closed
 list's *-si* headwords; an actual rewrite moves the canonical lemma away
 from the analyzer's raw lemma, before any producer repair. Only actual
 rewrites are counted by rule and reviewed here. The sample is
 deterministic: one occurrence of every recovered surface, then rows in
-document order up to the cap. Precision counts a wrong identity (a word
-that is not the verb's dictionary headword), not a morphological
-misfire. Verdicts are bound to the
-sample SHA-256 and one occurrence, so a different input has no reviewed
-rows and this report makes no precision claim.
+document order up to the cap. A precision percentage is claimed only
+when at least 15 rewrites are reviewed and every lemma on the closed
+list has a reviewed rewrite; otherwise the report states insufficient
+sample and the count or lemmas that fell short. Precision counts a wrong
+identity (a word that is not the verb's dictionary headword), not a
+morphological misfire. Verdicts are bound to the sample SHA-256 and one
+occurrence, so a different input has no reviewed rows and this report
+makes no precision claim.
 
 ## Recovered Forms
 

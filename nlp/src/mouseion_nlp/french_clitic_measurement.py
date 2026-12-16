@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .precision_evidence import assess_precision
 from .producer import Producer, SourceDocument
 
 SOURCE_TITLE = "Candide, ou l'optimisme"
@@ -178,12 +179,9 @@ class ReportProvenance:
 
 def render_report(measurement: Measurement, provenance: ReportProvenance) -> str:
     """Render the committed Markdown evidence report."""
-    precision = (
-        100
-        * (measurement.reviewed_rows - measurement.reviewed_false_positives)
-        / measurement.reviewed_rows
-        if measurement.reviewed_rows
-        else 0.0
+    sample = assess_precision(
+        measurement.reviewed_rows,
+        measurement.reviewed_false_positives,
     )
     lines = [
         "# French Hyphenated-Imperative Split Precision Evidence",
@@ -215,7 +213,11 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         f"| Split events (a Multiword token the rule produced) | {measurement.split_count} |",
         f"| Spot-check rows reviewed | {measurement.reviewed_rows} |",
         f"| Identity false positives in the reviewed rows | {measurement.reviewed_false_positives} |",
-        f"| Precision on the reviewed rows | {precision:.1f}% |",
+        f"| Precision on the reviewed rows | {sample.cell()} |",
+        "",
+        "A precision percentage is claimed only when at least 15 rewrites are",
+        "reviewed; otherwise the report states insufficient sample and the count",
+        "that fell short.",
         "",
         "A split event is one written form the rule divided into its verb and",
         "clitic words. The same closed chain also ends interrogative inversions",

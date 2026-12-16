@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import hashlib
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from .precision_evidence import INSUFFICIENT_SAMPLE, PrecisionSample, assess_precision
 from .producer import Producer, SourceDocument
 
 SOURCE_TITLE = "Βέρθερος: Μυθιστόρημα"
@@ -171,18 +172,38 @@ def provenance_rows(provenance: ReportProvenance) -> list[str]:
     ]
 
 
-def precision_rows(measurement: Any) -> list[str]:
+def precision_assessment(
+    measurement: Any,
+    *,
+    listed_lemmas: Iterable[str] = (),
+    reviewed_lemmas: Iterable[str] = (),
+) -> PrecisionSample:
+    """Assess whether a measurement's reviewed sample supports precision."""
+    return assess_precision(
+        measurement.reviewed_rows,
+        measurement.reviewed_false_positives,
+        listed_lemmas=listed_lemmas,
+        reviewed_lemmas=reviewed_lemmas,
+    )
+
+
+def precision_rows(
+    measurement: Any,
+    *,
+    listed_lemmas: Iterable[str] = (),
+    reviewed_lemmas: Iterable[str] = (),
+) -> list[str]:
     """Render the reviewed-row precision counts of one measurement."""
     if measurement.reviewed_rows:
-        precision = (
-            100
-            * (measurement.reviewed_rows - measurement.reviewed_false_positives)
-            / measurement.reviewed_rows
+        sample = precision_assessment(
+            measurement,
+            listed_lemmas=listed_lemmas,
+            reviewed_lemmas=reviewed_lemmas,
         )
         return [
             f"| Spot-check rows reviewed | {measurement.reviewed_rows} |",
             f"| False positives in the reviewed rows | {measurement.reviewed_false_positives} |",
-            f"| Precision on the reviewed rows | {precision:.1f}% |",
+            f"| Precision on the reviewed rows | {sample.cell()} |",
         ]
     return [
         "| Spot-check rows reviewed | 0 |",
@@ -190,8 +211,19 @@ def precision_rows(measurement: Any) -> list[str]:
     ]
 
 
-def rule_rows(measurement: Any, rules: tuple[str, ...]) -> list[str]:
+def rule_rows(
+    measurement: Any,
+    rules: tuple[str, ...],
+    *,
+    listed_lemmas: Iterable[str] = (),
+    reviewed_lemmas: Iterable[str] = (),
+) -> list[str]:
     """Render the per-rule precision table over the reviewed sample."""
+    overall = precision_assessment(
+        measurement,
+        listed_lemmas=listed_lemmas,
+        reviewed_lemmas=reviewed_lemmas,
+    )
     lines = [
         "",
         "| Rule | Reviewed | False positives | Precision |",
@@ -199,16 +231,32 @@ def rule_rows(measurement: Any, rules: tuple[str, ...]) -> list[str]:
     ]
     for rule in rules:
         rows = [row for row in measurement.spot_checks if row.rule == rule]
-        lines.append(format_rule(rule, rows, measurement.reviewed_corpus))
+        lines.append(
+            format_rule(
+                rule,
+                rows,
+                measurement.reviewed_corpus,
+                report_sufficient=overall.sufficient,
+            )
+        )
     return lines
 
 
-def format_rule(rule: str, rows: list[Any], reviewed: bool) -> str:
+def format_rule(
+    rule: str,
+    rows: list[Any],
+    reviewed: bool,
+    *,
+    report_sufficient: bool = True,
+) -> str:
     """Render one rule's reviewed count, false positives and precision."""
     if reviewed and rows:
         false_positives = sum(row.false_positive for row in rows)
-        precision = 100 * (len(rows) - false_positives) / len(rows)
-        return f"| {rule} | {len(rows)} | {false_positives} | {precision:.1f}% |"
+        sample = assess_precision(len(rows), false_positives)
+        cell = sample.cell()
+        if not report_sufficient and sample.sufficient:
+            cell = INSUFFICIENT_SAMPLE
+        return f"| {rule} | {len(rows)} | {false_positives} | {cell} |"
     return f"| {rule} | 0 | 0 | not claimed |"
 
 
