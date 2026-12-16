@@ -68,7 +68,8 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 		return fixtureVocabularyBrowsePaging(page, query), nil
 	}
 	page.Total, page.InventoryTotal, page.ScopedInventoryTotal, page.Rows = fixtureVocabularyBrowseFilteredRows(s.markDiscardedVocabularyRows(owner, language, fixtureVocabularyBrowseRows()), query)
-	lastPage := max(1, int((page.Total+24)/25))
+	pageSize := int64(domain.VocabularyBrowsePageSize)
+	lastPage := max(1, int((page.Total+pageSize-1)/pageSize))
 	if page.Page > lastPage {
 		page.Page = lastPage
 	}
@@ -120,10 +121,11 @@ func fixtureVocabularyBrowsePaging(page domain.VocabularyBrowsePage, query domai
 	if query.Upcoming {
 		total, inventoryTotal, scopedInventoryTotal, filtered := fixtureVocabularyBrowseFilteredRows(all, query)
 		page.Total, page.InventoryTotal, page.ScopedInventoryTotal = total, inventoryTotal, scopedInventoryTotal
-		lastPage := max(1, int((total+24)/25))
+		pageSize := int64(domain.VocabularyBrowsePageSize)
+		lastPage := max(1, int((total+pageSize-1)/pageSize))
 		page.Page = min(page.Page, lastPage)
-		start := (page.Page - 1) * 25
-		end := min(start+25, len(filtered))
+		start := (page.Page - 1) * domain.VocabularyBrowsePageSize
+		end := min(start+domain.VocabularyBrowsePageSize, len(filtered))
 		if start > len(filtered) {
 			start = len(filtered)
 		}
@@ -132,8 +134,8 @@ func fixtureVocabularyBrowsePaging(page domain.VocabularyBrowsePage, query domai
 	}
 	page.Total, page.InventoryTotal, page.ScopedInventoryTotal = 26, 26, 26
 	page.Page = min(page.Page, 2)
-	start := (page.Page - 1) * 25
-	page.Rows = all[start:min(start+25, 26)]
+	start := (page.Page - 1) * domain.VocabularyBrowsePageSize
+	page.Rows = all[start:min(start+domain.VocabularyBrowsePageSize, 26)]
 	return page
 }
 
@@ -191,38 +193,19 @@ func fixtureVocabularyBrowseStateRows(rows []domain.VocabularyBrowseRow, state d
 // fixtureVocabularyBrowseUpcomingRows keeps the fixture Book's words that come
 // up, sets their counts and orders them by count then earliest first occurrence.
 func fixtureVocabularyBrowseUpcomingRows(rows []domain.VocabularyBrowseRow) []domain.VocabularyBrowseRow {
-	type upcomingRow struct {
-		row   domain.VocabularyBrowseRow
-		first int
-	}
-	kept := make([]upcomingRow, 0, len(rows))
+	kept := make([]domain.UpcomingBrowseRow, 0, len(rows))
 	for _, row := range rows {
 		count, first := fixtureUpcomingOf(row)
 		if count < 1 {
 			continue
 		}
 		row.UpcomingCount = int64(count)
-		kept = append(kept, upcomingRow{row: row, first: first})
+		kept = append(kept, domain.UpcomingBrowseRow{Row: row, First: first})
 	}
-	slices.SortStableFunc(kept, func(a, b upcomingRow) int {
-		if a.row.UpcomingCount != b.row.UpcomingCount {
-			if a.row.UpcomingCount > b.row.UpcomingCount {
-				return -1
-			}
-			return 1
-		}
-		switch {
-		case a.first < b.first:
-			return -1
-		case a.first > b.first:
-			return 1
-		default:
-			return 0
-		}
-	})
+	domain.SortUpcomingBrowseRows(kept)
 	filtered := make([]domain.VocabularyBrowseRow, len(kept))
 	for i := range kept {
-		filtered[i] = kept[i].row
+		filtered[i] = kept[i].Row
 	}
 	return filtered
 }

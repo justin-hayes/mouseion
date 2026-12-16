@@ -8,12 +8,20 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
-const vocabularyBrowsePageSize = 25
+// bookWordsComingUpOffer reports whether a Book may offer the Coming up
+// filter: it is Started and has a current completed analysis in effect.
+type bookWordsComingUpOffer bool
+
+const (
+	bookWordsComingUpUnavailable bookWordsComingUpOffer = false
+	bookWordsComingUpOffered     bookWordsComingUpOffer = true
+)
 
 // bookWordsProblem names why the Book detail page could not show its word list.
 // A problem is never rendered as an empty or partial result.
@@ -181,16 +189,35 @@ func vocabularyBrowseErrorStatus(err error, ctx context.Context) int {
 }
 
 func vocabularyBrowseLastPage(total int64) int {
-	return int((total + vocabularyBrowsePageSize - 1) / vocabularyBrowsePageSize)
+	pageSize := int64(domain.VocabularyBrowsePageSize)
+	return int((total + pageSize - 1) / pageSize)
+}
+
+// bookWordsComingUpOfferOf reports whether a Book has Upcoming text a learner
+// can filter its word list to: it is Started and has a current completed
+// analysis in effect. A newer queued, running or failed run leaves the published
+// analysis in effect, so the Book keeps its Upcoming text.
+func bookWordsComingUpOfferOf(book domain.MyBook) bookWordsComingUpOffer {
+	classification := book.Classification()
+	if book.ReadingBucket == domain.ReadingBucketStarted && classification.AnalysisInEffect() && classification.Evidence == domain.BookAnalyzed {
+		return bookWordsComingUpOffered
+	}
+	return bookWordsComingUpUnavailable
+}
+
+// upcomingQueryValue is the raw upcoming query value shown in a malformed-link
+// explanation; repeated values are joined so none is hidden.
+func upcomingQueryValue(values url.Values) string {
+	return strings.Join(values["upcoming"], ", ")
 }
 
 // loadBookWords reads the complete word list of one Book with each word's Study
 // state and reports the HTTP status the page must carry. A stale evidence
 // revision or a page outside the result is refused with an explanation instead
 // of silently clamping or falling back.
-func (h *Handler) loadBookWords(ctx context.Context, r *http.Request, owner, language, bookID string, upcomingAvailable bool) (bookWordsView, int) {
+func (h *Handler) loadBookWords(ctx context.Context, r *http.Request, owner, language, bookID string, comingUp bookWordsComingUpOffer) (bookWordsView, int) {
 	values := r.URL.Query()
-	view, problem, status := parseBookWordsRequest(values, language, bookID, upcomingAvailable)
+	view, problem, status := parseBookWordsRequest(values, language, bookID, comingUp)
 	if problem != bookWordsReady {
 		view.Problem = problem
 		return view, status
@@ -221,12 +248,13 @@ func (h *Handler) loadBookWords(ctx context.Context, r *http.Request, owner, lan
 
 // parseBookWordsRequest builds the word-list request from the page query and
 // rejects a malformed page number or Coming up value.
-func parseBookWordsRequest(values url.Values, language, bookID string, upcomingAvailable bool) (bookWordsView, bookWordsProblem, int) {
-	view := bookWordsView{BookID: bookID, Language: language, Prefix: values.Get("q"), State: values.Get("state"), RequestedPage: values.Get("page"), UpcomingAvailable: upcomingAvailable}
+func parseBookWordsRequest(values url.Values, language, bookID string, comingUp bookWordsComingUpOffer) (bookWordsView, bookWordsProblem, int) {
+	view := bookWordsView{BookID: bookID, Language: language, Prefix: values.Get("q"), State: values.Get("state"), RequestedPage: values.Get("page"), UpcomingAvailable: comingUp == bookWordsComingUpOffered}
 	state, ok := bookWordStateFilterOf(view.State)
-	upcomingRaw, upcomingPresent := values.Get("upcoming"), values.Has("upcoming")
-	view.RequestedUpcoming = upcomingRaw
-	view.Upcoming = upcomingPresent && upcomingRaw == "1" && upcomingAvailable
+	upcomingValues, upcomingPresent := values["upcoming"]
+	upcomingValid := upcomingPresent && len(upcomingValues) == 1 && upcomingValues[0] == "1"
+	view.RequestedUpcoming = upcomingQueryValue(values)
+	view.Upcoming = upcomingValid && view.UpcomingAvailable
 	view.Query = domain.VocabularyBrowseQuery{
 		Language: language, Prefix: view.Prefix, CurrentBookID: bookID, ReadingBookID: bookID,
 		// The list is the Book's complete identity set in frequency order; the

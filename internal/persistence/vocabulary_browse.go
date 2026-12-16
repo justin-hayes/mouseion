@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -13,8 +12,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
-
-const vocabularyBrowsePageSize = 25
 
 // ListVocabularyBrowsePage projects current analyzer tokens through the
 // owner's occurrence decisions and annotates each identity with its Study state
@@ -95,7 +92,7 @@ func vocabularyBrowseArgs(owner, language string, queryParams domain.VocabularyB
 	return []any{
 		owner, language, strings.TrimSpace(queryParams.Prefix), queryParams.BookIDs, queryParams.UPOS,
 		queryParams.Sort, queryParams.Page, queryParams.CurrentBookID, int64(domain.MatureDays), string(queryParams.StudyState),
-		upcomingActive, upcoming.StartOffset, upcoming.StartSentence,
+		upcomingActive, upcoming.StartOffset, upcoming.StartSentence, int64(domain.VocabularyBrowsePageSize),
 	}
 }
 
@@ -103,44 +100,25 @@ func vocabularyBrowseArgs(owner, language string, queryParams domain.VocabularyB
 // counts, orders them by upcoming count then earliest first occurrence (the
 // SQL rows already preserve Browse order), and pages them.
 func pageUpcomingBrowseRows(rows []domain.VocabularyBrowseRow, upcoming BookUpcomingText, language string, page int) ([]domain.VocabularyBrowseRow, int64) {
-	type upcomingRow struct {
-		row   domain.VocabularyBrowseRow
-		first int
-	}
-	kept := make([]upcomingRow, 0, len(rows))
+	kept := make([]domain.UpcomingBrowseRow, 0, len(rows))
 	for _, row := range rows {
 		word, ok := upcoming.Words[domain.WordItem(language, row.CanonicalLemma, row.UPOS, row.LexicalDiscriminator)]
 		if !ok || word.Count < 1 {
 			continue
 		}
 		row.UpcomingCount = int64(word.Count)
-		kept = append(kept, upcomingRow{row: row, first: word.First})
+		kept = append(kept, domain.UpcomingBrowseRow{Row: row, First: word.First})
 	}
-	slices.SortStableFunc(kept, func(a, b upcomingRow) int {
-		if a.row.UpcomingCount != b.row.UpcomingCount {
-			if a.row.UpcomingCount > b.row.UpcomingCount {
-				return -1
-			}
-			return 1
-		}
-		switch {
-		case a.first < b.first:
-			return -1
-		case a.first > b.first:
-			return 1
-		default:
-			return 0
-		}
-	})
+	domain.SortUpcomingBrowseRows(kept)
 	total := int64(len(kept))
-	start := (page - 1) * vocabularyBrowsePageSize
+	start := (page - 1) * domain.VocabularyBrowsePageSize
 	if start >= len(kept) || start < 0 {
 		return nil, total
 	}
-	end := min(start+vocabularyBrowsePageSize, len(kept))
+	end := min(start+domain.VocabularyBrowsePageSize, len(kept))
 	pageRows := make([]domain.VocabularyBrowseRow, 0, end-start)
 	for _, item := range kept[start:end] {
-		pageRows = append(pageRows, item.row)
+		pageRows = append(pageRows, item.Row)
 	}
 	return pageRows, total
 }
@@ -281,8 +259,8 @@ WITH all_books AS (
   ORDER BY CASE WHEN $6='occurrences' THEN occurrences END DESC,
              CASE WHEN $8<>'' THEN across_books_occurrences END DESC,
 	           CASE WHEN $6='books' THEN books END DESC, lemma, upos, discriminator
-	  LIMIT CASE WHEN $11 THEN NULL::bigint ELSE 25::bigint END
-	  OFFSET CASE WHEN $11 THEN 0::bigint ELSE (($7::bigint-1)*25) END
+	  LIMIT CASE WHEN $11 THEN NULL::bigint ELSE $14::bigint END
+	  OFFSET CASE WHEN $11 THEN 0::bigint ELSE (($7::bigint-1)*$14::bigint) END
 ), summary AS (
    SELECT (SELECT count(*)::bigint FROM eligible) AS total,
           (SELECT count(*)::bigint FROM identity_totals WHERE in_scope) AS scoped_total,

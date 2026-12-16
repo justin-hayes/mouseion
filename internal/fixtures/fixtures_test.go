@@ -450,66 +450,80 @@ func TestVocabularyBrowseComingUpFilterOrdersCountsAndShowsCounts(t *testing.T) 
 		return page
 	}
 
-	page := browse(t, query)
-	assert.Equal(t, int64(3), page.Total)
-	require.Len(t, page.Rows, 3)
-	assert.Equal(t, "gehen", page.Rows[0].CanonicalLemma, "filter off keeps the fixture order")
-	assert.Zero(t, page.Rows[0].UpcomingCount, "filter off sets no upcoming count")
+	t.Run("filter off keeps the fixture order and sets no count", func(t *testing.T) {
+		page := browse(t, query)
+		require.Equal(t, int64(3), page.Total)
+		require.Len(t, page.Rows, 3)
+		require.Equal(t, "gehen", page.Rows[0].CanonicalLemma, "filter off keeps the fixture order")
+		require.Zero(t, page.Rows[0].UpcomingCount, "filter off sets no upcoming count")
+	})
 
 	upcoming := query
 	upcoming.Upcoming = true
-	page = browse(t, upcoming)
-	assert.Equal(t, int64(2), page.Total, "gehen is not in the upcoming text")
-	assert.Equal(t, int64(3), page.InventoryTotal)
-	assert.Equal(t, int64(3), page.ScopedInventoryTotal)
-	require.Len(t, page.Rows, 2)
-	assert.Equal(t, "lesen", page.Rows[0].CanonicalLemma, "the higher upcoming count leads")
-	assert.Equal(t, int64(3), page.Rows[0].UpcomingCount)
-	assert.Equal(t, "haus", page.Rows[1].CanonicalLemma)
-	assert.Equal(t, int64(2), page.Rows[1].UpcomingCount)
+	t.Run("filter on keeps only upcoming words in count order", func(t *testing.T) {
+		page := browse(t, upcoming)
+		require.Equal(t, int64(2), page.Total, "gehen is not in the upcoming text")
+		require.Equal(t, int64(3), page.InventoryTotal)
+		require.Equal(t, int64(3), page.ScopedInventoryTotal)
+		require.Len(t, page.Rows, 2)
+		require.Equal(t, "lesen", page.Rows[0].CanonicalLemma, "the higher upcoming count leads")
+		require.Equal(t, int64(3), page.Rows[0].UpcomingCount)
+		require.Equal(t, "haus", page.Rows[1].CanonicalLemma)
+		require.Equal(t, int64(2), page.Rows[1].UpcomingCount)
+	})
 
-	prefixed := upcoming
-	prefixed.Prefix = "ha"
-	page = browse(t, prefixed)
-	assert.Equal(t, int64(1), page.Total)
-	require.Len(t, page.Rows, 1)
-	assert.Equal(t, "haus", page.Rows[0].CanonicalLemma)
+	t.Run("prefix narrows the kept upcoming words", func(t *testing.T) {
+		prefixed := upcoming
+		prefixed.Prefix = "ha"
+		page := browse(t, prefixed)
+		require.Equal(t, int64(1), page.Total)
+		require.Len(t, page.Rows, 1)
+		require.Equal(t, "haus", page.Rows[0].CanonicalLemma)
+	})
 
-	mature := upcoming
-	mature.StudyState = domain.VocabularyStudyMature
-	page = browse(t, mature)
-	assert.Equal(t, int64(1), page.Total)
-	require.Len(t, page.Rows, 1)
-	assert.Equal(t, "haus", page.Rows[0].CanonicalLemma)
+	t.Run("state narrows the kept upcoming words", func(t *testing.T) {
+		mature := upcoming
+		mature.StudyState = domain.VocabularyStudyMature
+		page := browse(t, mature)
+		require.Equal(t, int64(1), page.Total)
+		require.Len(t, page.Rows, 1)
+		require.Equal(t, "haus", page.Rows[0].CanonicalLemma)
+	})
 
-	paging := domain.VocabularyBrowseQuery{Language: "de", CurrentBookID: BookID, ReadingBookID: BookID, Prefix: "paging", Page: 1, Upcoming: true}
-	page = browse(t, paging)
-	assert.Equal(t, int64(4), page.Total)
-	assert.Equal(t, int64(26), page.InventoryTotal)
-	require.Len(t, page.Rows, 4)
-	assert.Equal(t, []string{"paging02", "paging01", "paging00", "paging03"}, []string{
-		page.Rows[0].CanonicalLemma, page.Rows[1].CanonicalLemma, page.Rows[2].CanonicalLemma, page.Rows[3].CanonicalLemma,
-	}, "count descending, then earliest first occurrence")
-	assert.Equal(t, int64(3), page.Rows[0].UpcomingCount)
-	assert.Equal(t, int64(2), page.Rows[1].UpcomingCount)
-	assert.Equal(t, int64(2), page.Rows[2].UpcomingCount)
+	t.Run("paging rows order by count then earliest first occurrence", func(t *testing.T) {
+		paging := domain.VocabularyBrowseQuery{Language: "de", CurrentBookID: BookID, ReadingBookID: BookID, Prefix: "paging", Page: 1, Upcoming: true}
+		page := browse(t, paging)
+		require.Equal(t, int64(4), page.Total)
+		require.Equal(t, int64(26), page.InventoryTotal)
+		require.Len(t, page.Rows, 4)
+		require.Equal(t, []string{"paging02", "paging01", "paging00", "paging03"}, []string{
+			page.Rows[0].CanonicalLemma, page.Rows[1].CanonicalLemma, page.Rows[2].CanonicalLemma, page.Rows[3].CanonicalLemma,
+		}, "count descending, then earliest first occurrence")
+		require.Equal(t, int64(3), page.Rows[0].UpcomingCount)
+		require.Equal(t, int64(2), page.Rows[1].UpcomingCount)
+		require.Equal(t, int64(2), page.Rows[2].UpcomingCount)
+	})
 }
 
 func TestFixtureNoAnalysisScenarioAgreesBetweenDetailAndBrowse(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()
 	require.NoError(t, store.SetVocabularyBrowseScenario(VocabularyBrowseScenarioNoAnalysis))
-	detail, err := store.GetBookDetail(ctx, OwnerID, BookID)
-	require.NoError(t, err)
-	assert.False(t, detail.Classification().CompletedAnalysis(), "Book detail offers no Upcoming text in the no-analysis scenario")
-	page, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{CurrentBookID: BookID, Page: 1})
-	require.NoError(t, err)
-	require.Len(t, page.Books, 1)
-	assert.False(t, page.Books[0].HasCurrentAnalysis)
+	t.Run("the no-analysis scenario hides the completed analysis in detail and Browse", func(t *testing.T) {
+		detail, err := store.GetBookDetail(ctx, OwnerID, BookID)
+		require.NoError(t, err)
+		require.False(t, detail.Classification().CompletedAnalysis(), "Book detail offers no Upcoming text in the no-analysis scenario")
+		page, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{CurrentBookID: BookID, Page: 1})
+		require.NoError(t, err)
+		require.Len(t, page.Books, 1)
+		require.False(t, page.Books[0].HasCurrentAnalysis)
+	})
 	require.NoError(t, store.SetVocabularyBrowseScenario(VocabularyBrowseScenarioDefault))
-	detail, err = store.GetBookDetail(ctx, OwnerID, BookID)
-	require.NoError(t, err)
-	assert.True(t, detail.Classification().CompletedAnalysis(), "the default fixture Book has a completed analysis")
+	t.Run("the default fixture Book has a completed analysis", func(t *testing.T) {
+		detail, err := store.GetBookDetail(ctx, OwnerID, BookID)
+		require.NoError(t, err)
+		require.True(t, detail.Classification().CompletedAnalysis(), "the default fixture Book has a completed analysis")
+	})
 }
 
 func TestVocabularyBrowseScenariosSetTheWorkingDeskStates(t *testing.T) {

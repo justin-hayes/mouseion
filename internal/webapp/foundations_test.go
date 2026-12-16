@@ -142,7 +142,7 @@ func loadBrowseForTest(t *testing.T, services Services, target, bookID string) (
 	t.Helper()
 	h := &Handler{services: services}
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
-	view, status := h.loadBookWords(request.Context(), request, "owner-1", "de", bookID, true)
+	view, status := h.loadBookWords(request.Context(), request, "owner-1", "de", bookID, bookWordsComingUpOffered)
 	var output bytes.Buffer
 	require.NoError(t, BookWords(view).Render(context.Background(), &output))
 	return view, status, output.String()
