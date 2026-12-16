@@ -120,7 +120,6 @@ func TestStudyTodayPlansAndServesFiveFirstProductionsInOrder(t *testing.T) {
 
 	// Grading the card completes it and advances to the next planned card.
 	form := productionGradeForm(t, page, "got-it")
-	form.Del("keep-going")
 	response := s.post("/study/production/grades", form)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	plan = s.dayPlan("de", domain.StudyDay(s.clock.Now()))
@@ -230,7 +229,6 @@ func TestStudyTodayFinishingRequiresProductionEntries(t *testing.T) {
 	require.Contains(t, next, `id="study-production-heading"`)
 	require.Contains(t, next, "1 review left today.")
 	form := productionGradeForm(t, next, "got-it")
-	form.Del("keep-going")
 	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
 	plan = s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	assert.True(t, plan.Finished(), "finishing requires the Production entry")
@@ -264,7 +262,6 @@ func TestStudyTodayProductionAgainReturnsAndGapIsRecorded(t *testing.T) {
 	}
 	require.Contains(t, page, `id="study-production-heading"`)
 	form := productionGradeForm(t, page, "again")
-	form.Del("keep-going")
 	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
 
 	plan = s.dayPlan("de", domain.StudyDay(s.clock.Now()))
@@ -291,7 +288,6 @@ func TestStudyTodayProductionAgainReturnsAndGapIsRecorded(t *testing.T) {
 		pageNow := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 		if strings.Contains(pageNow, `id="study-production-heading"`) {
 			f := productionGradeForm(t, pageNow, "got-it")
-			f.Del("keep-going")
 			require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", f).Code)
 			break
 		}
@@ -321,7 +317,6 @@ func TestStudyTodayProductionStaleAndDuplicatePostsWriteNothing(t *testing.T) {
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	require.Contains(t, page, `id="study-production-heading"`)
 	form := productionGradeForm(t, page, "got-it")
-	form.Del("keep-going")
 	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
 	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	require.Equal(t, 1, plan.AnswerCount)
@@ -342,7 +337,6 @@ func TestStudyTodayProductionStaleAndDuplicatePostsWriteNothing(t *testing.T) {
 
 	// A form naming the wrong plan kind is refused with no writes.
 	stale := productionGradeForm(t, page, "got-it")
-	stale.Del("keep-going")
 	stale.Set("plan_kind", string(domain.StudyDayPlanReview))
 	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", stale).Code)
 	plan = s.dayPlan("de", domain.StudyDay(s.clock.Now()))
@@ -361,7 +355,6 @@ func TestStudyTodayProductionGradeCrossingStudyDayBindsToNewPlan(t *testing.T) {
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	require.Contains(t, page, `id="study-production-heading"`)
 	form := productionGradeForm(t, page, "got-it")
-	form.Del("keep-going")
 
 	s.clock.Set(time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC)) // 05:00 Berlin
 	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
@@ -410,7 +403,6 @@ func TestStudyTodayProductionRevealAndGradeWithoutJavaScript(t *testing.T) {
 	require.Contains(t, page, `name="plan_item"`)
 	require.Contains(t, page, "1 review left today.")
 	form := productionGradeForm(t, page, "got-it")
-	form.Del("keep-going")
 	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
 	final := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	assert.True(t, final.Finished())
@@ -510,63 +502,24 @@ func TestStudyTodayRecognitionLapseTombstonesProductionEntry(t *testing.T) {
 	assert.Equal(t, logsBefore, s.productionLog(word.ID), "the lapse writes no Production log")
 }
 
-func TestStudyKeepGoingExcludesPlannedProductionAndItsGradeWritesNothing(t *testing.T) {
+func TestStudyTodayProductionProgressIsKeptAndScheduledNextDay(t *testing.T) {
 	t.Parallel()
 	s := newPlanProductionHarness(t, []string{"haus"}, map[string]float64{"haus": 4.2})
 	word := s.seedProductionWords("haus")["haus"]
-
-	// Complete Today's first-production card, so Today is finished and Keep
-	// going opens; the planned identity stays excluded even after completion.
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	require.Contains(t, page, `id="study-production-heading"`)
 	form := productionGradeForm(t, page, "got-it")
-	form.Del("keep-going")
-	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
-	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
-	require.True(t, plan.Finished())
-	productionBefore, ok := s.productionProgress(word.ID)
-	require.True(t, ok)
-	logsBefore := s.productionLog(word.ID)
-
-	keepGoing := getAs(t, s.h, "/de/study/keep-going", s.cookies).Body.String()
-	assert.NotContains(t, keepGoing, `id="study-production-heading"`, "Keep going never serves a Production identity planned Today")
-	revealed := getAs(t, s.h, "/de/study/keep-going?answer=1&keep-going=1&production=1&card="+word.ID+"&context_kind=introducing", s.cookies).Body.String()
-	assert.NotContains(t, revealed, `id="study-production-heading"`, "Keep going never reveals a Production identity planned Today")
-
-	// A Keep going grade for the same planned identity writes nothing.
-	gradeForm := s.keepGoingForm(word)
-	gradeForm.Set("reps", "1")
-	gradeForm.Set("grade", "got-it")
-	gradeForm.Set("context_kind", "introducing")
-	response := s.post("/study/production/grades", gradeForm)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	productionAfter, ok := s.productionProgress(word.ID)
-	require.True(t, ok)
-	assert.Equal(t, productionBefore, productionAfter)
-	assert.Equal(t, logsBefore, s.productionLog(word.ID))
-}
-
-func TestStudyProductionProgressMadeInKeepGoingIsKeptAndScheduled(t *testing.T) {
-	t.Parallel()
-	s := newPlanProductionHarness(t, []string{"haus"}, map[string]float64{"haus": 4.2})
-	word := s.seedProductionWords("haus")["haus"]
-	// No plan exists yet, so the direct Keep going first grade is not planned
-	// Today and is allowed.
-	form := s.keepGoingForm(word)
-	form.Set("reps", "0")
-	form.Set("grade", "got-it")
-	form.Set("context_kind", "introducing")
 	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", form).Code)
 	production, ok := s.productionProgress(word.ID)
-	require.True(t, ok, "Keep going creates Production progress")
+	require.True(t, ok, "grading the planned Production card creates Production progress")
 	assert.Equal(t, domain.StudyStateReview, production.Memory.State)
 	assert.True(t, domain.NextStudyDayStart(s.clock.Now()).Equal(production.Memory.Due))
 
 	s.clock.Set(berlinTime(t, 26, 6))
-	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	page = getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	item, ok := planItemForLemmaKind(plan, "haus", domain.StudyDayPlanProductionReview)
-	require.True(t, ok, "the Production progress made in Keep going is scheduled the next day")
+	require.True(t, ok, "the Production progress made Today is scheduled the next day")
 	assert.True(t, item.RemovedAt.IsZero())
 	require.Contains(t, page, `id="study-production-heading"`)
 }

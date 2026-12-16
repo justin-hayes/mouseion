@@ -70,12 +70,12 @@ and [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
 
 ## Production practice
 
-Owned by [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
+Owned by ADR 0166 and
 [ADR 0192](../adr/0192-production-cards-activate-intermediate-vocabulary.md).
 
 | Canonical term | Meaning and usage | Avoid |
 |---|---|---|
-| **Production card** | A Keep going card that asks the learner to produce a Mature word that practises production from a sentence Study has shown for it, with the word blanked and the sentence's translation as the cue. **Again** and **Got it** answer it; nothing is typed. | Cloze card, reverse card, recall card |
+| **Production card** | A card in Today's daily plan that asks the learner to produce a Mature word that practises production from a sentence Study has shown for it, with the word blanked and the sentence's translation as the cue. **Again** and **Got it** answer it; nothing is typed. | Cloze card, reverse card, recall card |
 | **Production band** | The language-frequency range in which a Mature word practises production by default (ADR 0192 §2): its language frequency is at least Zipf 3.5 and below Zipf 5.0. A language without frequency data has no band. | Frequency band, intermediate band, production range |
 | **Production choice** | The learner's answer to whether a word practises production, kept per word vocabulary identity in one study language: *include* or *exclude*. The latest choice wins, and a choice changes no Study progress, coverage, evidence or Production progress. | Production override, production setting, opt-in |
 | **Practise producing** | The quiet control in a word's recognition card secondary actions that records *include* for a word item that does not practise production, naming the word and its part of speech ("Practise producing *Gewissheit* (noun)"). It is never offered for an Idiom and works without JavaScript. | Add to production, force production, production card (the card it leads to) |

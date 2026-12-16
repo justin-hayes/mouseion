@@ -1,21 +1,18 @@
-import { expect, Page, signIn, test } from '../support/test';
-import { finishToday, revealInPlace } from '../support/study';
-
-// done empties today's plan, so German's Today is Done and offers Keep going.
-async function done(page: Page) {
-  await signIn(page);
-  await finishToday(page);
-  await expect(page.getByRole('link', { name: 'Keep going' })).toBeVisible();
-}
+import { expect, signIn, test } from '../support/test';
+import { revealInPlace } from '../support/study';
 
 test.describe('Production cards', () => {
-  test('blank a Mature word, reveal its answer and grade it in Keep going', async ({ page }) => {
-    await done(page);
-    await page.getByRole('link', { name: 'Keep going' }).click();
+  test('blank a Mature word, reveal its answer, choose, undo and grade it in Today', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/de/study');
 
-    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going');
-    await expect(page.locator('#study-keep-going-label')).toHaveText('Keep going');
+    // Today's plan serves the first Production card in the focus layout with
+    // Today's header.
     await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'End session' })).toHaveAttribute('href', '/study');
+    await expect(page.locator('.study-session-header')).toBeVisible();
+    await expect(page.locator('#study-keep-going-label')).toHaveCount(0);
 
     // Before the answer: the sentence leads, the translation is the cue below
     // it, and the part of speech sits below the translation. The word is
@@ -68,70 +65,29 @@ test.describe('Production cards', () => {
     expect(answerStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
     // Don't practise producing on the answer side excludes the word and offers
-    // an immediate Undo on the next card. Undo deletes the row and restores
-    // the in-band word's Production card.
+    // an immediate Undo above the next Production card.
     const dontPractise = page.locator('#study-dont-practise-producing');
     await expect(dontPractise).toBeVisible();
     await expect(dontPractise).toContainText("Don't practise producing Haus (noun)");
     await dontPractise.click();
-    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going' && !!url.searchParams.get('production-undo'));
+    await expect(page).toHaveURL(url => url.pathname === '/de/study' && !!url.searchParams.get('production-undo'));
     await expect(page.locator('#study-production-choice-undo')).toBeVisible();
     await expect(page.locator('#study-production-choice-undo')).toContainText('Stopped practising producing Haus (noun).');
-    await expect(page.locator('#study-production-heading')).toHaveCount(0);
-    // The next card is Wald's recognition card, and the Undo form keeps it.
-    await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();
-    await expect(page.locator('.study-card__target')).toHaveText('Wald');
-    await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click());
+    await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
+    await expect(page.locator('#study-production-sentence')).toContainText('Wald');
+    await expect(page.locator('#study-production-translation')).toHaveText('The forest is quiet.');
+
+    // Undo restores the choice and the word's Production card.
     await page.locator('#study-production-choice-undo-button').click();
-    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going'
-      && url.searchParams.get('answer') === '1'
-      && !!url.searchParams.get('card')
-      && !url.searchParams.get('production-undo'));
-    await expect(page.locator('.study-card__back')).toBeVisible();
+    await expect(page).toHaveURL(url => url.pathname === '/de/study' && !url.searchParams.has('production-undo'));
     await expect(page.locator('#study-production-choice-undo')).toHaveCount(0);
-    // A fresh pull serves the restored Production card again.
-    await page.goto('/de/study/keep-going');
     await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
     await expect(page.locator('#study-production-sentence')).toContainText('Haus');
+
+    // Got it grades only the Production progress and moves on to the next card.
     await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click(), page.locator('#study-production-answer'));
-
-    // Got it grades only the Production progress and stays in Keep going.
     await page.getByRole('button', { name: 'Got it' }).click();
-    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going');
-    await expect(page.locator('#study-keep-going-label')).toHaveText('Keep going');
-    await expect(page.locator('#study-production-heading')).toHaveCount(0);
-
-    // The next pull serves the out-of-band recognition word; its answer side
-    // offers Practise producing, which returns to the same revealed card.
-    await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();
-    await expect(page.locator('.study-card__target')).toHaveText('Wald');
-    await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click());
-    const practise = page.locator('#study-practise-producing');
-    await expect(practise).toBeVisible();
-    await expect(practise).toContainText('Practise producing Wald (noun)');
-    await practise.click();
-    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going' && url.searchParams.get('answer') === '1' && url.searchParams.get('keep-going') === '1');
-    await expect(page.locator('.study-card__back')).toBeVisible();
-    await expect(page.locator('#study-practise-producing')).toHaveCount(0);
-    const dontPractiseWald = page.locator('#study-dont-practise-producing');
-    await expect(dontPractiseWald).toBeVisible();
-    await expect(dontPractiseWald).toContainText("Don't practise producing Wald (noun)");
-
-    // Excluding an included word from its recognition card offers Undo, which
-    // restores include and the revealed card.
-    await dontPractiseWald.click();
-    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going' && url.searchParams.get('answer') === '1' && !!url.searchParams.get('production-undo'));
-    await expect(page.locator('#study-production-choice-undo')).toBeVisible();
-    await expect(page.locator('.study-card__back')).toBeVisible();
-    await page.locator('#study-production-choice-undo-button').click();
-    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going' && url.searchParams.get('answer') === '1' && !url.searchParams.get('production-undo'));
-    await expect(page.locator('.study-card__back')).toBeVisible();
-    await expect(page.locator('#study-dont-practise-producing')).toBeVisible();
-    await expect(page.locator('#study-practise-producing')).toHaveCount(0);
-
-    // Grading the recognition card leaves its Production card in Keep going.
-    await page.getByRole('button', { name: 'Got it' }).click();
-    await expect(page).toHaveURL(url => url.pathname === '/de/study/keep-going');
+    await expect(page).toHaveURL(/\/de\/study$/);
     await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
     await expect(page.locator('#study-production-sentence')).toContainText('Wald');
     await expect(page.locator('#study-production-translation')).toHaveText('The forest is quiet.');

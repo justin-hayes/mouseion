@@ -553,7 +553,7 @@ way.
 
 Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
 The **Checklist** is the Study surface apart from Today. It has no daily cap
-and is never part of Today's finish line or Keep going. It is offered when at
+and is never part of Today's finish line. It is offered when at
 least one of its sources is offered: **Most common** and **Coming up**. The
 old page and form addresses redirect to the Checklist with the matching source
 and record nothing; no Study, Done or overview row links to a retired page.
@@ -779,78 +779,15 @@ Boosts are retired: new words are ordered only by the reading-driven tiers and
 Lookups (ADR 0156), and no surface offers or lists them. A word that was on a
 Boost keeps its Study progress and is ordered like any other.
 
-### Keep going
-
-- **When it appears.** Once a language's Today's plan is finished, its Study
-  page offers **Keep going**: an optional stream that serves one item at a time.
-  Today and its finish line are unchanged, New-word batches are retired, and
-  Keep going is never part of the finish line. It is per language; a Paused
-  language has none. While Keep going coexists with the daily plan, it does not
-  serve a Production card for a word whose Production entry is in today's plan
-  (completed or not); Keep going answers never update plan state. Production
-  progress made in Keep going is kept and scheduled for a later day.
-- **What it serves.** Each pull serves the highest-scoring item: an Early
-  review of a word in study that is not yet due, or a Production card for a
-  Mature word that practises production (below). Keep going no longer
-  introduces new words: planned new words belong to Today's plan. Same-day
-  repeats of words answered Again in Keep going come first. A same-day repeat
-  that is not due yet waits behind every scored card; once nothing worth the
-  time is left, it is served before Keep going ends.
-  - All kinds of item are scored as expected memory gained per second, times
-    the word's reading weight.
-  - A review scores the memory gain FSRS predicts for reviewing it now, over
-    the expected seconds a review takes.
-  - A new word scores the memory an introduction gains, over its full time
-    cost: the introduction plus the reviews it will need over the following
-    weeks. Those future reviews count as time, not as a separate charge.
-  - The reading weight comes from the evidence the reading tiers use: upcoming
-    counts, Lookups and library frequency. It is 1 plus the log of each signal,
-    scaled by provisional coefficients: 1.0 for the Current reading's upcoming
-    count, 0.5 for the sum of other Started Books' counts, 0.5 for Lookups and
-    0.25 for library occurrences. Today's plan keeps the tiers.
-  - The other constants are provisional too, and named together in the domain
-    package:
-    `KeepGoingRecallFloor` 0.97, `KeepGoingReviewSeconds` 8,
-    `KeepGoingIntroductionSeconds` 20, `KeepGoingNewWordReviews` 3.9,
-    `KeepGoingNewWordSeconds` 20 + 3.9 × 8 ≈ 51, `KeepGoingNewWordGain` 0.99
-    (`ln(1 + 1.7)`), `KeepGoingStopScore` ≈ 0.0097 a second (half an unweighted
-    new word's), `KeepGoingContextPlanLimit` 10, `DistinctFormWeight` 1.5,
-    `UpcomingDistinctFormWeight` 2, `KeepGoingProductionSeconds` 12,
-    `KeepGoingFirstProductionReviews` 4.4, `KeepGoingFirstProductionCost`
-    12 + 4.4 × 12 ≈ 65, `KeepGoingFirstProductionGain` 0.80 and
-    `KeepGoingFirstProductionsPerDay` 10.
-- **Early reviews.** A review of a word not yet due is an **Early review**. It
-  is graded and scheduled like any review, so it moves the word's next due date
-  and shrinks later due sets.
-  - A word whose predicted recall is above 0.97 is never offered.
-  - A Mature word is offered only when a Review context is ready for it.
-    Opening Keep going plans Review contexts for the leading candidates.
-  - The card says why it was offered, such as "Coming up 3× in *Der Process*"
-    or "Due in 9 days", worked out when it is shown.
-  - A Mature word whose ready Review context shows a Distinct form has its
-    reading weight multiplied by 1.5, or by 2 when that form is in Upcoming
-    text ([ADR 0165](../adr/0165-distinct-forms.md) decision 4). Its card
-    names the form instead of the word's reading reason: "Coming up: "sah" 3×
-    in *Der Process*" when a Started Book is about to need it, with the form's
-    count in that Book, or "New form: "sah"" when none is.
-- **New words.** Keep going no longer introduces new words: planned new words
-  belong to Today's daily plan, spread among its reviews up to New words a day.
-- **Study status.** Acquiring and Maintaining offer Early reviews and
-  Production cards; Paused has no Keep going. Keep going appears only once the
-  day's plan is finished.
-- **How it ends.** When nothing left is worth the time, Keep going says
-  "Nothing worth studying now" and ends; a same-day repeat still to come that
-  day is served first. **End session** ends it at any time.
-
 ### Production cards
 
 Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
 [ADR 0192](../adr/0192-production-cards-activate-intermediate-vocabulary.md).
 
 - **What they are.** Today serves the day's planned **Production cards** for
-  a word that practises production, and Keep going still serves unplanned ones
-  until it retires: a sentence Study has shown for it (its Study material or a
-  used Review context) with the word blanked, every part of a separable verb or
+  a word that practises production: a sentence Study has shown for it (its
+  Study material or a used Review context) with the word blanked, every part of
+  a separable verb or
   multiword token included. The sentence's translation follows as the cue, with
   its English target alignment emphasised, and the word's part of speech below
   it. The learner recalls the word, shows the answer and grades **Again** or
@@ -929,13 +866,10 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   changes Study progress, so it never makes a word Mature, ends its maturity,
   or changes coverage or the Study evidence page. Today's Production entries
   count in its plan and finishing without changing Study progress.
-- **In Keep going.** Until Keep going retires, an unplanned production review
-  scores like an Early review, at about 12 seconds a card and under the same
-  recall floor. A first production attempt scores its reading weight against
-  its time and the production reviews it will need, and the legacy path makes at
-  most 10 first attempts a Study day; Today plans at most five. A production
-  Again repeats within Keep going. Production progress made in Keep going is
-  kept and scheduled, so a later day's plan includes its due Production review.
+- **Keep going and Early reviews (retired).** The optional **Keep going**
+  stream after Today and its **Early reviews** are retired (ADR 0193 §10): their
+  page and form addresses redirect to the language's Today and record nothing,
+  Production progress is kept, and Today's daily plan is the only Study session.
 
 ## Study material
 
@@ -1318,8 +1252,8 @@ Study will serve them, with parity to the modern languages:
 - One shared Today across several languages.
 - Browsing upcoming words and saving words for later.
 - Progress per meaning, and "this word also means...".
-- Audio. (Production cards, also left out of the pilot, are built in Keep
-  going; see [ADR 0166](../adr/0166-production-cards-in-keep-going.md).)
+- Audio. (Production cards, also left out of the pilot, are built in Today's
+  daily plan; see [ADR 0166](../adr/0166-production-cards-in-keep-going.md).)
 - External frequency lists.
 
 ### After the pilot: the cutover
@@ -1405,7 +1339,3 @@ These were open after the pilot.
 
 Daily time spent; whether the day's plan is completed; whether tomorrow ever
 feels like a penalty.
-
-For Keep going (ADR 0164 decision 9): how often it is used and for how long;
-the Again rate of Early reviews against reviews answered when due; and the size
-of the next Study day's due set after a Keep going session.

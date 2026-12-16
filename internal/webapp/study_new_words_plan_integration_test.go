@@ -222,7 +222,7 @@ func TestStudyNewWordIntroductionAgainAlreadyKnownAndDiscardUndo(t *testing.T) {
 
 		// When no fresh card remains, the pending Again repeat is served.
 		repeat := s.currentCard()
-		assert.Equal(t, first.ID, repeat.ID, "Keep going/Today serves the pending repeat")
+		assert.Equal(t, first.ID, repeat.ID, "Today serves the pending repeat")
 		assert.Equal(t, "/de/study", s.answer("/study/grades", repeat, url.Values{"grade": {"got-it"}}))
 		plan = s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 		assert.Equal(t, 3, plan.AnswerCount)
@@ -296,7 +296,7 @@ func TestStudyRetiredBatchAddressesRedirectAndRecordNothingOverPostgres(t *testi
 		get := getAs(t, s.h, path, s.cookies)
 		assert.Equal(t, http.StatusFound, get.Code, path)
 		assert.Equal(t, "/de/study", get.Header().Get("Location"), path)
-		post := s.post(path, url.Values{"language": {"de"}, "offer": {"1"}, "keep-going": {"1"}})
+		post := s.post(path, url.Values{"language": {"de"}, "offer": {"1"}})
 		assert.Equal(t, http.StatusSeeOther, post.Code, path)
 		assert.Equal(t, "/de/study", post.Header().Get("Location"), path)
 	}

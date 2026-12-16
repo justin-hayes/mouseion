@@ -355,7 +355,7 @@ func upcomingOccurrenceIdentity(language string, structure domain.SnapshotStruct
 
 // addUpcomingForms records the forms the Book's counted occurrences take, and
 // each Book's count of them, so a Review context can prefer a form in the
-// upcoming text and Keep going can name where a Distinct form is coming up. It
+// upcoming text and a Review context can name where a Distinct form is coming up. It
 // runs after the read so a separable prefix on a later page still splits its
 // verb. morphology decodes each distinct stored feature set once for the whole
 // language-wide read.

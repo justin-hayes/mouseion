@@ -15,69 +15,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// SeedProductionProgress gives a word Production progress on a day-scale
-// schedule seen stability days ago, so a browser fixture can show a Production
-// review without a first grade. Its recall is about 0.90, below Keep going's
-// floor.
-func (s *Store) SeedProductionProgress(owner, progressID string, stability int, now time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.studyProductionSeq++
-	s.studyProduction = append(s.studyProduction, domain.ProductionProgress{
-		ID: fmt.Sprintf("fixture-study-production-%d", s.studyProductionSeq), OwnerID: owner, ProgressID: progressID,
-		Memory: domain.StudyMemory{
-			State: domain.StudyStateReview, Due: now.AddDate(0, 0, stability), Stability: float64(stability),
-			Difficulty: 5, ScheduledDays: 1, Reps: 1, LastReview: now.AddDate(0, 0, -stability),
-		},
-		CreatedAt: now, UpdatedAt: now,
-	})
-}
-
-// SeedMatureEarlyReviewWord puts a word in study on a Mature schedule that is
-// not due today, with ready translated material and one ready Review context,
-// so a browser fixture can show its recognition card in Keep going. Its
-// schedule is far enough along that its Early review does not outscore a
-// Production review, while still below Keep going's recall floor.
-func (s *Store) SeedMatureEarlyReviewWord(owner string, identity domain.StudyItem, content domain.StudyMaterialReadyContent, now time.Time) string {
-	s.mu.Lock()
-	offset := int64(200 + 10*len(s.lemmaOccurrences[lemmaOccurrenceKey(owner, content.BookID)]))
-	s.mu.Unlock()
-	s.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
-		OwnerID: owner, BookID: content.BookID, CorpusID: content.CorpusID, AnalysisRunID: content.AnalysisRunID,
-		SourceDocumentID: "fixture-unit", StartOffset: offset, EndOffset: offset + int64(len([]rune(content.TargetWord))),
-		SentenceOrdinal: content.SentenceOrdinal, TokenOrdinal: content.TokenOrdinal,
-		Surface: content.TargetWord, RawLemma: identity.CanonicalLemma, CanonicalLemma: identity.CanonicalLemma,
-		UPOS: identity.UPOS, SentenceText: content.Sentence,
-	})
-	id := s.SeedMatureStudyWord(owner, identity, content, now)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := range s.studyProgress {
-		if s.studyProgress[i].OwnerID != owner || s.studyProgress[i].ID != id {
-			continue
-		}
-		memory := &s.studyProgress[i].Memory
-		memory.State = domain.StudyStateReview
-		memory.Stability = 30
-		memory.Difficulty = 5
-		memory.ScheduledDays = domain.MatureDays + 9
-		memory.Reps = 6
-		memory.Due = now.AddDate(0, 0, 10)
-		memory.LastReview = now.AddDate(0, 0, -10)
-	}
-	s.studyReviewContexts = append(s.studyReviewContexts, domain.ReviewContext{
-		ID: fmt.Sprintf("fixture-review-context-%d", len(s.studyReviewContexts)+1), OwnerID: owner, ProgressID: id,
-		Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
-		BookID: content.BookID, AnalysisRunID: content.AnalysisRunID, CorpusID: content.CorpusID,
-		SentenceOrdinal: content.SentenceOrdinal, TokenOrdinal: content.TokenOrdinal,
-		Sentence: content.Sentence, TargetWord: content.TargetWord, Gloss: content.Gloss,
-		SentenceTranslation:        content.SentenceTranslation,
-		SentenceTranslationTargets: append([]string{}, content.SentenceTranslationTargets...),
-		RankingStep:                1, CreatedAt: now.UTC(),
-	})
-	return id
-}
-
 // ListStudyProduction returns every word's Production progress in the study
 // language, oldest first.
 func (s *Store) ListStudyProduction(_ context.Context, owner, language string) ([]domain.ProductionProgress, error) {

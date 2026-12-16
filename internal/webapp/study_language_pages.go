@@ -14,13 +14,12 @@ import (
 type studyLanguagePageKind string
 
 const (
-	pageKindCorpus         studyLanguagePageKind = "corpus"
-	pageKindConcordance    studyLanguagePageKind = "concordance"
-	pageKindSentenceStudy  studyLanguagePageKind = "sentence-study"
-	pageKindStudy          studyLanguagePageKind = "study"
-	pageKindStudyKeepGoing studyLanguagePageKind = "study-keep-going"
-	pageKindStudyReports   studyLanguagePageKind = "study-reports"
-	pageKindStudyEvidence  studyLanguagePageKind = "study-evidence"
+	pageKindCorpus        studyLanguagePageKind = "corpus"
+	pageKindConcordance   studyLanguagePageKind = "concordance"
+	pageKindSentenceStudy studyLanguagePageKind = "sentence-study"
+	pageKindStudy         studyLanguagePageKind = "study"
+	pageKindStudyReports  studyLanguagePageKind = "study-reports"
+	pageKindStudyEvidence studyLanguagePageKind = "study-evidence"
 	// pageKindStudyChecklist is the Checklist landing page, listing the
 	// sources the language offers (ADR 0191 §1).
 	pageKindStudyChecklist studyLanguagePageKind = "study-checklist"
@@ -54,7 +53,6 @@ var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
 	pageKindConcordance:                   {Path: "corpus/concordance", Landing: pageKindConcordance},
 	pageKindSentenceStudy:                 {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
 	pageKindStudy:                         {Path: "study", Landing: pageKindStudy},
-	pageKindStudyKeepGoing:                {Path: "study/keep-going", Landing: pageKindStudy},
 	pageKindStudyReports:                  {Path: "study/reports", Landing: pageKindStudy},
 	pageKindStudyEvidence:                 {Path: "study/evidence", Landing: pageKindStudy},
 	pageKindStudyChecklist:                {Path: "study/checklist", Landing: pageKindStudyChecklist},
@@ -237,6 +235,11 @@ func (h *Handler) matchLanguagePage(r *http.Request) (http.Handler, bool) {
 	case "reading/switch":
 		r.SetPathValue("lang", prefix)
 		return h.user(http.HandlerFunc(h.switchReadingPage)), true
+	case "study/keep-going":
+		// The retired post-Done stream redirects to the language's Today
+		// session, whatever query the old address carries.
+		r.SetPathValue("lang", prefix)
+		return h.user(h.legacyPrefixedPage(legacyLanguagePage{successor: pageKindStudy, dropQuery: true})), true
 	}
 	if retired, ok := legacyLanguagePages[rest]; ok {
 		r.SetPathValue("lang", prefix)

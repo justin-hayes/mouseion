@@ -101,11 +101,6 @@ type studyCorrectedOccurrenceStore interface {
 	FindStudyOccurrences(ctx context.Context, owner string, identity domain.StudyItem, source domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, error)
 }
 
-// studyReviewLogStore is a word's graded reviews, read for the batch summary.
-type studyReviewLogStore interface {
-	ListStudyReviewLog(ctx context.Context, owner, progressID string) ([]domain.StudyReviewLog, error)
-}
-
 // studyCurrentMaterialStore is the language's current Study material, which an
 // idle page counts and a batch offer chooses from.
 type studyCurrentMaterialStore interface {
@@ -155,12 +150,10 @@ type studyCardStore interface {
 }
 
 // studyCardGradeStore is what grading a card takes: the learner's progress
-// above the floor, the Review-context readiness a Mature card needs, and the
-// grade write.
+// above the floor and the grade write.
 type studyCardGradeStore interface {
 	studyProgressStore
 	studyFrequencyStore
-	keepGoingReviewStore
 	RecordStudyGrade(ctx context.Context, owner string, record domain.StudyGradeRecord) error
 }
 
@@ -205,9 +198,9 @@ type studyPageView struct {
 	PrimerSessionSpan      int
 	PrimerSessionTotal     int
 	PrimerSessionPreparing int
-	// Production is the Production card to show now, if one is chosen: a Keep
-	// going card for a Mature word (ADR 0166). At most one of Card, Production
-	// and Reported is set.
+	// Production is the Production card to show now, if one is chosen: a
+	// planned Production entry for a Mature word (ADR 0166, ADR 0193 §3). At
+	// most one of Card, Production and Reported is set.
 	Production *studyProductionCardView
 	// NewWordsPerDay is the language's New words a day setting (ADR 0193 §3,
 	// §9), shown by the settings form on Today.
@@ -254,9 +247,6 @@ type studyPageView struct {
 	// could not be prepared. They stay out of Today, and return when the
 	// evidence changes.
 	WaitingForSentence []string
-	// KeepGoing is true on the Keep going page and on the forms it renders, so
-	// every action returns there instead of Today. It is never part of a run.
-	KeepGoing bool
 	// Checklist is the one Checklist entry Today's details show: each offered
 	// source's figures, nil when no source is offered or every offered source's
 	// figures could not be read (ADR 0191 §7).
@@ -361,8 +351,7 @@ type studyCardView struct {
 	// off, so it is not offered then.
 	NoReport bool
 	// Reason is why the card was offered: the New-word reason shown on an
-	// introduction for a reading tier (spec #3261), or an Early review's reason
-	// in Keep going (ADR 0164); nil where it has none.
+	// introduction for a reading tier (spec #3261); nil where it has none.
 	Reason *studyCardReason
 	// ContextKind and ContextID say which sentence the card showed: the
 	// introducing material, or a prepared Review context.
@@ -370,33 +359,23 @@ type studyCardView struct {
 	ContextID   string
 	// PlanItemID and PlanKind mark a card served from the day's daily plan, so
 	// its answer completes that plan entry (ADR 0193 §5). They are empty for a
-	// card outside the plan (a batch card or Keep going).
+	// card outside the plan (a Primer card).
 	PlanItemID string
 	PlanKind   string
 }
 
 // studyCardReason is why Study offered a card before the answer: a new word is
 // coming up repeatedly in a Book's upcoming text, was looked up repeatedly in
-// the language, or both in the Current reading; an Early review in Keep going
-// says the same, or how many days until it is due, or names the Distinct form it
-// would show (ADR 0165 decision 4).
+// the language, or both in the Current reading.
 type studyCardReason struct {
 	// Count is the upcoming count that placed the word in tier 1, tier 2 or
-	// tier 3, or the Distinct form's upcoming count; LookupCount is the resolved
-	// Lookup count that placed it in tier 1 or tier 4. At least one is set, and a
-	// tier-1 reason sets both. An Early review sets at most one of them, in the
-	// order Keep going decides.
+	// tier 3; LookupCount is the resolved Lookup count that placed it in tier 1
+	// or tier 4. At least one is set, and a tier-1 reason sets both.
 	Count       int
 	LookupCount int
 	BookTitle   string
 	// Language is the Book's language, for pronunciation of the title.
 	Language string
-	// DueInDays is how many Study days until an Early review is due, set only
-	// when no reading evidence explains why Keep going offered it.
-	DueInDays int
-	// Form is the Distinct form an Early review would show, set only when that
-	// reason replaces the word's reading reason.
-	Form string
 }
 
 // study serves /{language}/study. Opening it asks for Study material to be
@@ -744,7 +723,7 @@ func (h *Handler) loadStudyPlanProductionCard(r *http.Request, store studySessio
 	if !found {
 		return false, h.removeIneligiblePlanItem(ctx, store, owner, item, now)
 	}
-	if err := h.presentNeutralStudyProductionCard(r, store, owner, view, candidate, sentence, showAnswer); err != nil {
+	if err := h.presentStudyProductionCard(r, store, owner, view, candidate, sentence, showAnswer); err != nil {
 		return false, err
 	}
 	view.Production.PlanItemID = item.ID
@@ -1499,9 +1478,10 @@ func wordRune(r rune) bool {
 }
 
 // studyForm reads the language of a Study action and answers the request when
-// it is missing or the language has no Study. It returns the language and the
-// page to return to: Keep going when the form carried its marker, else Today,
-// with the run, if the form carries one.
+// it is missing or the language has no Study. An old post-Done stream form
+// carrying its retired marker records nothing and returns to the language's
+// Today session. It returns the language and Today's address for the action's
+// redirect.
 func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, back string, ok bool) {
 	if !h.checkCSRF(w, r) {
 		return "", "", false
@@ -1511,7 +1491,12 @@ func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, b
 		http.NotFound(w, r)
 		return "", "", false
 	}
-	return language, studyVisitOf(r.Form).back(language), true
+	back = studyLanguagePath(pageKindStudy, language)
+	if retiredStudyStreamFormMarker(r.Form) {
+		redirect(w, r, back)
+		return "", "", false
+	}
+	return language, back, true
 }
 
 // studyBackWith adds a query to the page a Study form returns to.
@@ -1523,46 +1508,6 @@ func studyBackWith(back, query string) string {
 		return back + "&" + query
 	}
 	return back + "?" + query
-}
-
-// studyVisit is where a Study action returns to: the Keep going marker the
-// request carried.
-type studyVisit struct {
-	KeepGoing bool
-}
-
-// studyVisitOf reads the visit marker a Study form carries.
-func studyVisitOf(values url.Values) studyVisit {
-	return studyVisit{KeepGoing: studyKeepGoingOf(values)}
-}
-
-// back is the page the action returns to: Keep going when the form carried its
-// marker, else Today.
-func (v studyVisit) back(language string) string {
-	if v.KeepGoing {
-		return studyLanguagePath(pageKindStudyKeepGoing, language)
-	}
-	return studyLanguagePath(pageKindStudy, language)
-}
-
-// studyActionBack is where an answer returns to: the page the form named
-// (Keep going for a Keep going form, else Today).
-func studyActionBack(back string) string {
-	return back
-}
-
-// studyKeepGoingReadyContexts is the readiness read a Keep going form needs to
-// answer a Mature word. It reads nothing outside Keep going, where no Mature
-// word can be answered without its Review context.
-func (h *Handler) studyKeepGoingReadyContexts(r *http.Request, store keepGoingReviewStore, owner, language string, progress []domain.StudyProgress, keepGoing bool) (map[string]domain.ReviewContext, error) {
-	if !keepGoing {
-		return map[string]domain.ReviewContext{}, nil
-	}
-	selection, err := h.studyKeepGoingReviewData(r.Context(), store, owner, language, progress)
-	if err != nil {
-		return nil, err
-	}
-	return domain.StudyKeepGoingReadyContexts(progress, selection.Contexts, selection.ReadText, selection.Shown), nil
 }
 
 // studyGradeRequest is the grade and card context a grade form submitted.
@@ -1630,8 +1575,7 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	// The answer belongs to the Study day of the server clock that captures it.
 	// Ensure that day's plan so a session crossing 05:00 continues from the new
 	// day's plan and an old form never updates yesterday's plan entry or count.
-	keepGoing := studyKeepGoingOf(r.Form)
-	target, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, *current, r.Form, now, keepGoing)
+	target, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, *current, r.Form, now)
 	if err != nil {
 		fail(w, err)
 		return
@@ -1640,12 +1584,7 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 		redirect(w, r, back)
 		return
 	}
-	readyContexts, err := h.studyKeepGoingReadyContexts(r, store, owner, language, progress, keepGoing)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if current.Memory.Reps != form.reps || !domain.StudyCardAnswerable(*current, keepGoing, readyContexts, now) {
+	if current.Memory.Reps != form.reps || !domain.StudyCardAnswerable(*current, now) {
 		redirect(w, r, back)
 		return
 	}
@@ -1667,7 +1606,7 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	switch {
 	case err == nil:
 		h.prepareAfterReviewContext(r, owner, language, current, form.contextKind)
-		redirect(w, r, studyActionBack(back))
+		redirect(w, r, back)
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:
@@ -1680,17 +1619,14 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 // names the entry's kind and item; the entry is matched by identity and kind in
 // the current day's plan, so a session crossing 05:00 binds the new day's entry
 // instead of yesterday's. An unbound old batch-introduction submission is
-// refused with ok false; a Keep going form is never a plan answer.
+// refused with ok false.
 type studyPlanAnswerTarget struct {
 	plan   domain.StudyDayPlan
 	entry  domain.StudyDayPlanItem
 	isPlan bool
 }
 
-func (h *Handler) studyPlanAnswerTarget(ctx context.Context, owner, language string, current domain.StudyProgress, form url.Values, now time.Time, keepGoing bool) (studyPlanAnswerTarget, bool, error) {
-	if keepGoing {
-		return studyPlanAnswerTarget{}, true, nil
-	}
+func (h *Handler) studyPlanAnswerTarget(ctx context.Context, owner, language string, current domain.StudyProgress, form url.Values, now time.Time) (studyPlanAnswerTarget, bool, error) {
 	plan, err := h.ensureStudyDayPlan(ctx, owner, language, now)
 	if err != nil {
 		return studyPlanAnswerTarget{}, false, err
@@ -1792,12 +1728,11 @@ func (h *Handler) alreadyKnownStudyCard(store studyAlreadyKnownStore, w http.Res
 		http.NotFound(w, r)
 		return
 	}
-	keepGoing := studyKeepGoingOf(r.Form)
-	if current.Memory.Reps != reps || !domain.StudyCardAnswerable(*current, keepGoing, nil, now) || !domain.StudyAlreadyKnownOffered(*current) {
+	if current.Memory.Reps != reps || !domain.StudyCardAnswerable(*current, now) || !domain.StudyAlreadyKnownOffered(*current) {
 		redirect(w, r, back)
 		return
 	}
-	target, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, *current, r.Form, now, keepGoing)
+	target, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, *current, r.Form, now)
 	if err != nil {
 		fail(w, err)
 		return
@@ -1818,7 +1753,7 @@ func (h *Handler) alreadyKnownStudyCard(store studyAlreadyKnownStore, w http.Res
 	err = store.RecordStudyAlreadyKnown(r.Context(), owner, record)
 	switch {
 	case err == nil:
-		redirect(w, r, studyActionBack(back))
+		redirect(w, r, back)
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:

@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -50,7 +49,7 @@ func productionCardView(progress domain.StudyProgress, sentence domain.StudyProd
 		ProgressID: progress.ID, Choice: string(domain.StudyProductionExclude),
 		Source: studyProductionChoiceSourceProduction, Headword: "Haus", PartOfSpeech: "noun",
 	}
-	return studyPageView{Language: "de", KeepGoing: true, Production: card}
+	return studyPageView{Language: "de", Production: card}
 }
 
 // renderProductionView renders one Production card directly, so the card's
@@ -87,7 +86,8 @@ func TestStudyProductionCardBlanksTheWordAboveItsCue(t *testing.T) {
 
 	t.Run("Show answer loads the page and names the revealed answer's fragment", func(t *testing.T) {
 		t.Parallel()
-		require.Contains(t, page, `action="/de/study/keep-going#study-production-answer"`, "the answer page's address moves the focus navigation start point to the answer")
+		require.Contains(t, page, `action="/de/study#study-production-answer"`, "the answer page's address moves the focus navigation start point to the answer")
+		require.NotContains(t, page, `name="keep-going"`, "the card carries no retired marker")
 		require.NotContains(t, page, "autofocus", "the card never steals focus from a full-page response")
 	})
 
@@ -104,13 +104,10 @@ func TestStudyProductionCardBlanksTheWordAboveItsCue(t *testing.T) {
 		require.NotContains(t, page, `id="study-report"`, "a Production card offers no report")
 	})
 
-	t.Run("the reason shows before the answer", func(t *testing.T) {
+	t.Run("the card carries no retired reason line", func(t *testing.T) {
 		t.Parallel()
-		view := productionCardView(productionCardWord(), productionMaterialSentence(), false)
-		view.Production.Reason = &studyCardReason{DueInDays: 30}
-		page := renderProductionView(t, view)
-		require.Contains(t, page, "Due in 30 days", "the reason line follows the Early review's rules")
-		require.Less(t, strings.Index(page, "data-study-reason"), strings.Index(page, `id="study-production-answer"`), "the reason sits on the question side")
+		page := renderProductionView(t, productionCardView(productionCardWord(), productionMaterialSentence(), false))
+		require.NotContains(t, page, "data-study-reason", "a Production card carries no Early-review reason")
 	})
 }
 
@@ -189,10 +186,10 @@ func TestStudyProductionCardShowsTheReviewContextSentence(t *testing.T) {
 		require.Contains(t, page, `name="context_kind" value="review-context"`)
 		require.Contains(t, page, `name="context_id" value="context-1"`)
 	})
-	t.Run("its grade names the production rep count and leaves Keep going", func(t *testing.T) {
+	t.Run("its grade names the production rep count", func(t *testing.T) {
 		t.Parallel()
 		require.Contains(t, page, `name="reps" value="2"`, "the grade carries the production rep count shown")
-		require.Contains(t, page, `name="keep-going" value="1"`)
+		require.NotContains(t, page, `name="keep-going"`, "the grade carries no retired marker")
 	})
 }
 
@@ -256,13 +253,10 @@ func TestStudyProductionCardBlanksASeparableVerbsVerbAndParticle(t *testing.T) {
 	candidate := domain.StudyProductionCandidate{
 		Progress: progress, Production: domain.ProductionProgress{ID: "production-1", ProgressID: progress.ID},
 	}
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study/keep-going", nil)
-	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/study", nil)
 
-	view := studyPageView{Language: "de", KeepGoing: true}
-	ok, err := h.presentStudyProductionCard(request, store, "owner", &view, candidate, sentence, false, domain.KeepGoingReading{}, now)
-	require.NoError(t, err)
-	require.True(t, ok)
+	view := studyPageView{Language: "de"}
+	require.NoError(t, h.presentStudyProductionCard(request, store, "owner", &view, candidate, sentence, false))
 	front := renderProductionView(t, view)
 	_, beforeAnswer, found := strings.Cut(front, `id="study-production-sentence"`)
 	require.True(t, found, "the Production card has a sentence")
@@ -273,10 +267,8 @@ func TestStudyProductionCardBlanksASeparableVerbsVerbAndParticle(t *testing.T) {
 	assert.Contains(t, beforeAnswer, `<mark class="study-card__target" data-study-answer hidden>steht</mark>`, "the verb is present but hidden")
 	assert.Contains(t, beforeAnswer, `<mark class="study-card__target" data-study-answer hidden>auf</mark>`, "the particle is present but hidden")
 
-	view = studyPageView{Language: "de", KeepGoing: true}
-	ok, err = h.presentStudyProductionCard(request, store, "owner", &view, candidate, sentence, true, domain.KeepGoingReading{}, now)
-	require.NoError(t, err)
-	require.True(t, ok)
+	view = studyPageView{Language: "de"}
+	require.NoError(t, h.presentStudyProductionCard(request, store, "owner", &view, candidate, sentence, true))
 	revealed := renderProductionView(t, view)
 	assert.Equal(t, 2, strings.Count(revealed, `<mark class="study-card__target" data-study-answer>`), "the answer marks the verb and its particle")
 	assert.Equal(t, 2, strings.Count(revealed, `<span class="study-card__blank" data-study-replaced hidden>`), "the answer hides both blanks")
