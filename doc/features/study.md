@@ -72,8 +72,8 @@ for about eight weeks on German.
 ## The Study overview
 
 `/study` lists every study language the learner has, in the overview's
-automatic order (see Study order below), each a card with one **Continue** link to that language's Today
-at `/{language}/study`. A served row shows the language, the incomplete entries
+automatic order (see Study order below), each a card with one **Continue** link
+to that language's Today at `/{language}/study`. A served row shows the language, the incomplete entries
 of today's daily plan in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows, leaving out
 Paused languages), or **Done** when none are, its **Study status** only when

@@ -1530,9 +1530,8 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   still fall due." On compact screens only the chosen status's meaning shows.
 - **Card footer.** The **Reported words** link (named "Reported words in
   German") and the **Study evidence** link (named "Study evidence for German")
-  on every card of a language Study serves, Paused languages included, plus the
-  Move up / Move down buttons of Study priority, each in its own form and
-  hidden where no move applies. The **Discarded words** link (named "Discarded
+  on every card of a language Study serves, Paused languages included.
+  The **Discarded words** link (named "Discarded
   words in German, none" or "…, 3 items") is on every card, including a
   language Study does not serve, and goes to that language's Discarded section
   on its Corpus page (`/de/corpus#study-discards-heading`). Its figure counts
@@ -1559,8 +1558,9 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   primary **Browse the Catalog** link.
 - **Compact focus card.** Below 48rem the page opens with the one focus card
   (the dark hero from `StudyMobile.dc.html`) above the language cards: the
-  first language in Study priority order with work left, named as a small
-  uppercase label on `--focus`. It shows the reviews due with **Review N**
+  first served language with cards left in the overview's automatic order,
+  including a Paused language when no non-Paused language has cards left, named
+  as a small uppercase label on `--focus`. It shows the reviews due with **Review N**
   (never "words", so an Idiom is not miscalled), or "Reviews done" with a check
   in `--on-focus-mature`, the New-word batches left and **Learn new words**
   with no number. A batch taken earlier and not yet introduced has no figure:

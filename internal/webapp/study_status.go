@@ -47,8 +47,8 @@ type studyProgressStore interface {
 }
 
 // studyStatusStore is the aggregate the Study status reads and handlers hold
-// (ADR 0145): the status and last-studied time the learner chose per language,
-// the grouped due count, and the progress read the Study pages make. Helpers
+// (ADR 0145): the status chosen per language, each language's last-studied
+// time, the grouped due count, and the progress read the Study pages make. Helpers
 // take only the seam they call — the shared studyStatus helper reads through
 // studyStatusReadStore, and the overview's order through studyLastStudiedStore
 // — and the Study store embeds the aggregate, so wiring still passes one value
