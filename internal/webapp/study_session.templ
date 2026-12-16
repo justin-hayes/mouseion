@@ -9,7 +9,7 @@ import (
 // the way out and the session's progress, in place of the main navigation, then
 // the card or the card just reported.
 templ StudySession(csrf string, view studyPageView) {
-	@studySessionHeader(view)
+	@studySessionHeader(csrf, view)
 	<main id="main-content" class="study-session" tabindex="-1">
 		<h1 class="sr-only">Study · { cmp.Or(view.LanguageLabel, view.Language) }</h1>
 		if studySessionHasNotices(view) {
@@ -67,7 +67,7 @@ templ studyEndSessionLink() {
 // studySessionHeader is the focus layout's header: End session back to Study,
 // the Primer session's segmented progress when the card belongs to one, or else
 // the cards left today.
-templ studySessionHeader(view studyPageView) {
+templ studySessionHeader(csrf string, view studyPageView) {
 	{{ progress := studySessionProgress(view) }}
 	<header class="study-session-header">
 		<div class="study-session-header__inner">
@@ -81,6 +81,7 @@ templ studySessionHeader(view studyPageView) {
 					</div>
 				}
 			</div>
+			@studyNoNewWordsTodayControl(csrf, view)
 			if progress != nil {
 				<p class="study-session-header__label" aria-hidden="true">
 					<span class="study-session-header__long">{ studySessionLabel(view) }</span>

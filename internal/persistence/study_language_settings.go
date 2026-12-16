@@ -138,21 +138,26 @@ func (s *PostgresStore) StudyNewWordsPerDay(ctx context.Context, owner, language
 	return domain.StudyNewWordsPerDay(value), nil
 }
 
-// SetStudyNewWordsPerDay records the language's New words a day setting. It
-// changes only the setting and updated_at: a language with no setting row gets
-// one with the Acquiring status, and an existing row keeps its status and
-// priority.
+// SetStudyNewWordsPerDay records the language's New words a day setting and
+// amends today's plan in the same transaction (ADR 0193 §6, §9): raising it
+// adds ready candidates, lowering it removes unshown new-word entries from the
+// end, and both re-spread the rest of the session. A language with no setting
+// row gets one with the Acquiring status, and an existing row keeps its status
+// and priority; a day with no plan has nothing to amend.
 func (s *PostgresStore) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
 	if !value.Valid() {
 		return fmt.Errorf("set Study new words per day: invalid value %d", value)
 	}
-	err := s.queries().UpsertStudyNewWordsPerDay(ctx, sqlcgen.UpsertStudyNewWordsPerDayParams{
-		Owner: owner, Language: canonicalization.NormalizeLanguage(language), NewWordsPerDay: int(value), UpdatedAt: now,
+	language = canonicalization.NormalizeLanguage(language)
+	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		if err := q.UpsertStudyNewWordsPerDay(ctx, sqlcgen.UpsertStudyNewWordsPerDayParams{
+			Owner: owner, Language: language, NewWordsPerDay: int(value), UpdatedAt: now,
+		}); err != nil {
+			return fmt.Errorf("set Study new words per day: %w", err)
+		}
+		return s.recomputeStudyDayPlanForSettingTx(ctx, q, tx, owner, language, value, now)
 	})
-	if err != nil {
-		return fmt.Errorf("set Study new words per day: %w", err)
-	}
-	return nil
 }
 
 // StudyLanguagePriorities is the position the learner gave each study language;

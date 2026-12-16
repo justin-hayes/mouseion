@@ -365,6 +365,14 @@ func (h *contractHarness) PresentStudyDayPlanNewWord(owner, planID, itemID strin
 	return h.store.PresentStudyDayPlanNewWord(context.Background(), owner, planID, itemID, now)
 }
 
+func (h *contractHarness) SetNoNewWordsToday(owner, language string, disabled bool, now time.Time) error {
+	return h.store.SetNoNewWordsToday(context.Background(), owner, language, disabled, now)
+}
+
+func (h *contractHarness) StudyReviewForecast(owner, language string, now time.Time) (int, error) {
+	return h.store.StudyReviewForecast(context.Background(), owner, language, now)
+}
+
 func (h *contractHarness) SeedIntroducedStudyWord(t *testing.T, owner string, _ domain.StudyItem, materialID string, now time.Time) domain.StudyProgress {
 	t.Helper()
 	h.store.mu.Lock()

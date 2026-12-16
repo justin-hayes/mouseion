@@ -597,6 +597,14 @@ func (h *postgresHarness) PresentStudyDayPlanNewWord(owner, planID, itemID strin
 	return h.store.PresentStudyDayPlanNewWord(h.ctx, owner, planID, itemID, now)
 }
 
+func (h *postgresHarness) SetNoNewWordsToday(owner, language string, disabled bool, now time.Time) error {
+	return h.store.SetNoNewWordsToday(h.ctx, owner, language, disabled, now)
+}
+
+func (h *postgresHarness) StudyReviewForecast(owner, language string, now time.Time) (int, error) {
+	return h.store.StudyReviewForecast(h.ctx, owner, language, now)
+}
+
 func (h *postgresHarness) SeedIntroducedStudyWord(t *testing.T, owner string, identity domain.StudyItem, materialID string, now time.Time) domain.StudyProgress {
 	t.Helper()
 	var id string

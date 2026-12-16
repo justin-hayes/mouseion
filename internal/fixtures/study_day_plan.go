@@ -74,21 +74,43 @@ func (s *Store) EnsureStudyDayPlan(ctx context.Context, owner, language string, 
 // to the New words a day setting, in the fixture stream order, from words whose
 // current ready material is usable in Read text. The fixture has no idiom
 // switch, so Idioms are left out.
-//
-//nolint:gocognit // the candidate eligibility checks share one read of fixture state.
 func (s *Store) planNewWords(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyDayPlanItem, error) {
 	s.mu.Lock()
 	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
-	limit := domain.DefaultStudyNewWordsPerDay
-	if values := s.studyNewWordsPerDay[owner]; values != nil {
-		if value, ok := values[language]; ok {
-			limit = value
-		}
-	}
+	limit := defaultStudyNewWordsPerDayFor(s, owner, language)
 	s.mu.Unlock()
 	if status != domain.StudyStatusAcquiring || limit <= 0 {
 		return nil, nil
 	}
+	candidates, err := s.readyNewWordCandidatesWithProgress(ctx, owner, language, progress, now)
+	if err != nil {
+		return nil, err
+	}
+	if len(candidates) > int(limit) {
+		candidates = candidates[:int(limit)]
+	}
+	items := make([]domain.StudyDayPlanItem, 0, len(candidates))
+	for _, identity := range candidates {
+		items = append(items, domain.StudyDayPlanItem{Kind: domain.StudyDayPlanNewWord, Item: identity})
+	}
+	return items, nil
+}
+
+func defaultStudyNewWordsPerDayFor(s *Store, owner, language string) domain.StudyNewWordsPerDay {
+	if values := s.studyNewWordsPerDay[owner]; values != nil {
+		if value, ok := values[language]; ok {
+			return value
+		}
+	}
+	return domain.DefaultStudyNewWordsPerDay
+}
+
+// readyNewWordCandidatesWithProgress is the fixture store's ready, usable
+// new-word candidates in stream order, without the setting's limit. The
+// caller supplies the progress snapshot.
+//
+//nolint:gocognit // the candidate eligibility checks share one read of fixture state.
+func (s *Store) readyNewWordCandidatesWithProgress(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyItem, error) {
 	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
 		return nil, err
@@ -154,7 +176,7 @@ func (s *Store) planNewWords(ctx context.Context, owner, language string, progre
 			words = append(words, candidate)
 		}
 	}
-	return domain.PlanStudyDayNewWords(words, eligibleReady, limit), nil
+	return domain.EligibleStudyDayNewWordCandidates(words, eligibleReady), nil
 }
 
 func (s *Store) newWordBlockedIdentities(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) (map[domain.StudyItem]bool, error) {

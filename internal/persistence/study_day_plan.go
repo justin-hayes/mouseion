@@ -69,8 +69,6 @@ func (s *PostgresStore) EnsureStudyDayPlan(ctx context.Context, owner, language 
 // §9; ADR 0156, ADR 0160). It skips non-Acquiring languages and a setting of
 // zero without reading candidates. The caller's transaction supplies every
 // read, so the plan is built from one snapshot.
-//
-//nolint:gocognit // the candidate eligibility checks share one snapshot read.
 func (s *PostgresStore) planStudyDayNewWords(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyDayPlanItem, error) {
 	statuses, err := s.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
@@ -86,6 +84,26 @@ func (s *PostgresStore) planStudyDayNewWords(ctx context.Context, owner, languag
 	if limit <= 0 {
 		return nil, nil
 	}
+	candidates, err := s.readyNewWordCandidates(ctx, owner, language, progress, now)
+	if err != nil {
+		return nil, err
+	}
+	ready := make(map[domain.StudyItem]bool, len(candidates))
+	ordered := make([]domain.StudyCandidate, 0, len(candidates))
+	for _, identity := range candidates {
+		ready[identity] = true
+		ordered = append(ordered, domain.StudyCandidate{StudyItem: identity})
+	}
+	return domain.PlanStudyDayNewWords(ordered, ready, limit), nil
+}
+
+// readyNewWordCandidates returns the ready, usable new-word candidates in
+// reading-driven stream order (ADR 0156, ADR 0160), without the setting's
+// limit, for making a plan and for adding candidates to it later (ADR 0193
+// §3, §6, §9). Every read uses the caller's transaction snapshot.
+//
+//nolint:gocognit // the candidate eligibility checks share one snapshot read.
+func (s *PostgresStore) readyNewWordCandidates(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyItem, error) {
 	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
 		return nil, err
@@ -147,7 +165,7 @@ func (s *PostgresStore) planStudyDayNewWords(ctx context.Context, owner, languag
 			}
 		}
 	}
-	return domain.PlanStudyDayNewWords(stream.Ordered(idioms), eligibleReady, limit), nil
+	return domain.EligibleStudyDayNewWordCandidates(stream.Ordered(idioms), eligibleReady), nil
 }
 
 // newWordBlockedIdentities names the identities today's new-word selection must
