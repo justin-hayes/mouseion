@@ -44,20 +44,20 @@ func checklistLinkFixtureStore(t *testing.T) *fixtures.Store {
 	return store
 }
 
-// TestStudyPageShowsOneChecklistLinkWithEachOfferedSourcesFigures holds the
-// Study page's one Checklist entry: each offered source's figures, in place of
-// the separate Screening and Priming links (ADR 0191 §7).
-func TestStudyPageShowsOneChecklistLinkWithEachOfferedSourcesFigures(t *testing.T) {
+// TestStudyDetailsPageShowsOneChecklistLinkWithEachOfferedSourcesFigures holds
+// the Study details page's one Checklist entry: each offered source's figures,
+// in place of the separate Screening and Priming links (ADR 0191 §7, ADR 0194
+// §2).
+func TestStudyDetailsPageShowsOneChecklistLinkWithEachOfferedSourcesFigures(t *testing.T) {
 	t.Parallel()
 	store := checklistLinkFixtureStore(t)
 	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
 
-	page := getAs(t, h, "/de/study", cookies).Body.String()
+	page := getAs(t, h, "/de/study/details", cookies).Body.String()
 
-	assert.Contains(t, page, `id="study-checklist-link"`)
-	assert.Equal(t, 1, strings.Count(page, `id="study-checklist-link"`), "one Checklist link")
+	assert.Equal(t, 1, strings.Count(page, `class="study-overview__checklist"`), "one Checklist link")
 	assert.Contains(t, page, `href="/de/study/checklist"`)
-	assert.Contains(t, page, `>Checklist</a>`)
+	assert.Contains(t, page, `>Checklist<span class="metadata">`)
 	assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
 	assert.Contains(t, page, "12 coming up")
 	assert.Contains(t, page, `<em lang="de">Der lange Weg nach Hause</em>`)
@@ -141,14 +141,14 @@ func TestStudyPageChecklistLinkShowsOnlyOfferedSources(t *testing.T) {
 			store := tc.build(t)
 			require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", tc.status, time.Now()))
 			h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
-			page := getAs(t, h, "/de/study", cookies).Body.String()
+			page := getAs(t, h, "/de/study/details", cookies).Body.String()
 
 			if !tc.expectLink {
-				assert.NotContains(t, page, `id="study-checklist-link"`)
+				assert.NotContains(t, page, `class="study-overview__checklist"`)
 				assert.NotContains(t, page, `href="/de/study/checklist"`)
 				return
 			}
-			require.Contains(t, page, `id="study-checklist-link"`)
+			require.Contains(t, page, `class="study-overview__checklist"`)
 			if tc.expectComingUp {
 				assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
 			} else {
@@ -177,7 +177,7 @@ func TestStudyChecklistLinkDegradesOnFailedFigureReads(t *testing.T) {
 		h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
 			services.Store.Study = screeningReadFailure{StudyStore: services.Store.Study}
 		})
-		page := getAs(t, h, "/de/study", cookies)
+		page := getAs(t, h, "/de/study/details", cookies)
 		require.Equal(t, http.StatusOK, page.Code)
 		body := page.Body.String()
 		assert.Contains(t, body, `id="study-checklist-link-coming-up"`, "Coming up still shows")
@@ -189,7 +189,7 @@ func TestStudyChecklistLinkDegradesOnFailedFigureReads(t *testing.T) {
 		h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
 			services.Store.Study = screeningCountFailure{StudyStore: services.Store.Study}
 		})
-		page := getAs(t, h, "/de/study", cookies)
+		page := getAs(t, h, "/de/study/details", cookies)
 		require.Equal(t, http.StatusOK, page.Code)
 		assert.Contains(t, page.Body.String(), `id="study-checklist-link-coming-up"`)
 		assert.NotContains(t, page.Body.String(), `id="study-checklist-link-most-common"`)
@@ -200,7 +200,7 @@ func TestStudyChecklistLinkDegradesOnFailedFigureReads(t *testing.T) {
 		h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
 			services.Store.Study = checklistSignalsFailure{StudyStore: services.Store.Study}
 		})
-		page := getAs(t, h, "/de/study", cookies)
+		page := getAs(t, h, "/de/study/details", cookies)
 		require.Equal(t, http.StatusOK, page.Code)
 		body := page.Body.String()
 		assert.Contains(t, body, `id="study-checklist-link-most-common"`, "Most common still shows")
@@ -212,9 +212,9 @@ func TestStudyChecklistLinkDegradesOnFailedFigureReads(t *testing.T) {
 		h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
 			services.Store.Study = checklistEntryFailure{StudyStore: services.Store.Study}
 		})
-		page := getAs(t, h, "/de/study", cookies)
+		page := getAs(t, h, "/de/study/details", cookies)
 		require.Equal(t, http.StatusOK, page.Code)
-		assert.NotContains(t, page.Body.String(), `id="study-checklist-link"`, "no figures leaves no link")
+		assert.NotContains(t, page.Body.String(), `class="study-overview__checklist"`, "no figures leaves no link")
 	})
 }
 
@@ -231,15 +231,13 @@ func TestStudyChecklistLinkForASourceEvidenceLanguageWithFrequencyEvidence(t *te
 		StudyAvailable: func(string) bool { return true },
 		Clock:          time.Now,
 	}}
-	view := studyPageView{Language: "la", Status: domain.StudyStatusAcquiring}
+	checklist := h.studyChecklistLink(t.Context(), fixtures.OwnerID, "la", domain.StudyStatusAcquiring)
 
-	h.loadStudyChecklistLink(t.Context(), fixtures.OwnerID, &view)
-
-	require.NotNil(t, view.Checklist)
-	require.NotNil(t, view.Checklist.MostCommon)
-	assert.Zero(t, view.Checklist.MostCommon.Waiting)
-	assert.Zero(t, view.Checklist.MostCommon.Checked)
-	assert.Nil(t, view.Checklist.ComingUp, "Coming up is never offered to a source-evidence language")
+	require.NotNil(t, checklist)
+	require.NotNil(t, checklist.MostCommon)
+	assert.Zero(t, checklist.MostCommon.Waiting)
+	assert.Zero(t, checklist.MostCommon.Checked)
+	assert.Nil(t, checklist.ComingUp, "Coming up is never offered to a source-evidence language")
 }
 
 // TestStudyChecklistComingUpLinkReadFailures covers the link loader's own

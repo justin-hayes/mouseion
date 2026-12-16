@@ -58,7 +58,7 @@ in the same transaction as its answer ([ADR 0193](../adr/0193-one-daily-session-
 Today finishes once the plan has no incomplete entries, planned new words and
 Production entries included. **The Checklist** is the Study surface apart from Today;
 its **Most common** and **Coming up** sources are both live (below). The
-language's Study page, its Done page and its Study overview row each link once
+language's Study details page and its Study overview row each link once
 to the Checklist with each offered source's figures. The old Priming and
 Screening page and form addresses redirect to the Checklist with the matching
 source and record nothing.
@@ -97,6 +97,19 @@ recent and name order.
 The same languages as the language picker appear: those with
 Books, and those with Study progress but no Books.
 
+A finishing activity lands here with a short completion message instead of a
+separate Done page: `/study?finished=<activity>&language=<code>`, where the
+activity is `today`, `checklist` or `reports`. The overview renders one inline
+status paragraph only when the query names an allowlisted activity and the
+language matches one of its own served rows, using that row's English label:
+`<Label>: today's study is complete.`, `<Label>: checklist complete.` or
+`<Label>: no reported words left.`. The language never comes from raw query
+text. Opening a language's Study page when its plan has nothing left to serve
+redirects silently to `/study`; actionable offers (a reported card, a discard
+or Production-choice Undo, or No new words today's Undo after setting it)
+still render so the learner can act before the overview redirect. End session
+is a plain link to `/study` and adds no message.
+
 ### Study details page
 
 Each language Study serves has one **Study details page** at
@@ -112,8 +125,10 @@ counts (New words, naming Idioms when any); how many new words are waiting for
 a sentence the learner has read, in the Study evidence page's words; the words
 **waiting for a usable sentence** after a correction; the words with **no
 suitable context left**; the words **withdrawn by a correction**; and the
-**Sources** notices. Each section is absent when it has nothing to show. These
-sections stay on Today's finished state as well until it is removed.
+**Sources** notices. Each section is absent when it has nothing to show.
+Today no longer carries these settings and sections: it keeps only the
+unavailable-language page, its notices for words being prepared, withdrawn or
+held, its offers and Undo receipts, and the No new words today control.
 
 The setting forms are plain forms that work without
 JavaScript and return to the details page with a message naming the saved
@@ -570,6 +585,18 @@ ready or another review comes due. New-word entries are part of the plan and
 its finish line: one answered Again stays incomplete until its repeat is
 complete, and one answered Got it or Already known is complete.
 
+Completing the last incomplete entry redirects the answer directly to the
+Study overview with today's completion message (`/study?finished=today&language=<code>`).
+There is no Done page: Today's finished state and its links are gone. Opening
+a language's Study page when its plan has nothing left to serve returns
+silently to `/study`; a valid reported card, discard Undo, Production-choice
+Undo or No new words today Undo still renders first so the learner can act.
+When a report's last card leaves the plan, a wrong-word report lands on the
+overview's completion message at once and an Unsuitable-context report shows
+its card until Next lands there; a discard and a Production choice keep their
+Undo offers. End session is a plain link to `/study` and says nothing about
+completion.
+
 ### New words a day
 
 - **Setting.** Each language has a **New words a day** setting: `0`, `5`, `10`,
@@ -624,18 +651,17 @@ The **Checklist** is the Study surface apart from Today. It has no daily cap
 and is never part of Today's finish line. It is offered when at
 least one of its sources is offered: **Most common** and **Coming up**. The
 old page and form addresses redirect to the Checklist with the matching source
-and record nothing; no Study, Done or overview row links to a retired page.
+and record nothing; no Study, Details or overview row links to a retired page.
 
-- **Entry points.** The language's Study page shows one Checklist link, with
-  each offered source's figures, and its Study details page shows the same
-  link and figures: Coming up's default-span word count and source
-  Book ("N coming up in *Book*"), and Most common's words waiting and checked
-  ("N common words to check · M words checked"). A zero count is shown as zero.
-  The Done page shows the same one link, never a second, and the Study overview
-  row links to the Checklist whenever the language offers a source. No link
-  appears when no source is offered (Paused, Latin and Ancient Greek). A figure
-  whose read fails is omitted and logged, never shown as a false zero; when
-  every offered figure is unavailable the link is left out.
+- **Entry points.** The language's Study details page shows one Checklist
+  link, with each offered source's figures: Coming up's default-span word
+  count and source Book ("N coming up in *Book*"), and Most common's words
+  waiting and checked ("N common words to check · M words checked"). A zero
+  count is shown as zero. The Study overview row links to the Checklist
+  whenever the language offers a source. No link appears when no source is
+  offered (Paused, Latin and Ancient Greek). A figure whose read fails is
+  omitted and logged, never shown as a false zero; when every offered figure is
+  unavailable the link is left out.
 - **Landing page.** `/{language}/study/checklist` lists the sources the language
   offers. The Most common source appears only for an Acquiring language with
   External frequency evidence. It shows how many words are waiting and how many

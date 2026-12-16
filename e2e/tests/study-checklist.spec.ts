@@ -11,20 +11,19 @@ async function signIn(page: Page) {
 // The Checklist landing page lists the language's sources, and each source
 // starts on its present-tense Checklist page (ADR 0191 §1-§3).
 test.describe('Study Checklist', () => {
-  test('the Study page, Done page and overview row show one Checklist link with each offered source figure', async ({ page }) => {
+  test('the Study details page and overview row show one Checklist link with each offered source figure', async ({ page }) => {
     await signIn(page);
+    // With its plan empty, Today returns to the overview.
     await page.goto('/de/study');
+    await expect(page).toHaveURL(/\/study$/);
 
-    // A New-word batch on offer takes the focus layout; declining it reaches
-    // the Done page with Today's details.
-    await expect(page.locator('#study-finished')).toBeVisible();
+    await page.goto('/de/study/details');
+    await expect(page.locator('#study-finished')).toHaveCount(0);
     await expect(page.locator('#study-done-priming')).toHaveCount(0);
-    await expect(page.locator('#study-checklist-link')).toHaveCount(1);
-
-    const link = page.locator('#study-checklist-link');
-    const checklistLink = link.getByRole('link', { name: 'Checklist' });
-    await expect(checklistLink).toBeVisible();
-    await expect(checklistLink).toHaveAttribute('href', '/de/study/checklist');
+    const link = page.locator('a.study-overview__checklist');
+    await expect(link).toHaveCount(1);
+    await expect(link).toHaveAttribute('href', '/de/study/checklist');
+    await expect(link).toContainText('Checklist');
     await expect(link.locator('#study-checklist-link-coming-up')).toHaveText('12 coming up in Der lange Weg nach Hause');
     await expect(link.locator('#study-checklist-link-most-common')).toHaveText('42 common words to check · 0 words checked');
 

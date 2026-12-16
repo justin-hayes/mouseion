@@ -25,7 +25,8 @@ func (s *studyHarness) preparedTwelve() {
 		words = append(words, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: len(twelveWords) - i})
 	}
 	s.seedBook("reading", words...)
-	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(s.t, s.h, "/de/study", s.cookies)
+	require.Contains(s.t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clearTodayPlan()
 }

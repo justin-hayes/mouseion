@@ -235,7 +235,7 @@ func TestStudyNoNewWordsTodayAndUndoRePlanTheRestOfTheDay(t *testing.T) {
 
 	response := s.post("/study/no-new-words-today", url.Values{"language": {"de"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study?no-new-words-today=1", response.Header().Get("Location"))
 	flagged := s.dayPlan("de", studyDay)
 	assert.True(t, flagged.NoNewWordsToday)
 	assertFixedEntriesKeepPlaces(t, before, flagged)

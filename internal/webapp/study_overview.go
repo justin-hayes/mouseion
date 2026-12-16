@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -109,7 +111,55 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	if hero != nil {
 		h.studyOverviewHeroReading(r.Context(), owner, hero)
 	}
-	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows))
+	completion := studyCompletionMessage(r.URL.Query(), rows)
+	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows, completion))
+}
+
+// studyCompletionActivity is the activity whose completion the overview
+// names. Only these activities carry a completion message (ADR 0194 §1).
+type studyCompletionActivity string
+
+const (
+	studyCompletionToday     studyCompletionActivity = "today"
+	studyCompletionChecklist studyCompletionActivity = "checklist"
+	studyCompletionReports   studyCompletionActivity = "reports"
+)
+
+// studyCompletionURL builds the Study overview address for an activity's
+// completion message. The overview resolves the language against its own
+// served rows and never reflects this query's text (ADR 0194 §1).
+func studyCompletionURL(activity studyCompletionActivity, language string) string {
+	query := url.Values{}
+	query.Set("finished", string(activity))
+	query.Set("language", canonicalization.NormalizeLanguage(language))
+	return "/study?" + query.Encode()
+}
+
+// studyCompletionMessage renders the completion message an activity's redirect
+// asks for, resolved only against a served row of the overview's own
+// languages, so raw query text is never reflected. An unknown activity, a
+// missing or unknown language, or a language Study does not serve gives no
+// message.
+func studyCompletionMessage(query url.Values, rows []studyOverviewRow) string {
+	activity := studyCompletionActivity(strings.TrimSpace(query.Get("finished")))
+	language := canonicalization.NormalizeLanguage(query.Get("language"))
+	if language == "" {
+		return ""
+	}
+	for _, row := range rows {
+		if !row.Available || row.Language != language {
+			continue
+		}
+		switch activity {
+		case studyCompletionToday:
+			return row.Label + ": today's study is complete."
+		case studyCompletionChecklist:
+			return row.Label + ": checklist complete."
+		case studyCompletionReports:
+			return row.Label + ": no reported words left."
+		}
+	}
+	return ""
 }
 
 // ensureOverviewPlans makes today's plan for every served language the

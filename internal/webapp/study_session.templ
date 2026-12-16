@@ -41,9 +41,11 @@ templ StudySession(csrf string, view studyPageView) {
 		} else {
 			@StudyCard(csrf, view)
 		}
-		<footer class="study-session__footer">
-			@studyTodayDetails(csrf, view)
-		</footer>
+		if len(view.SourceNotices) > 0 {
+			<footer class="study-session__footer">
+				@studySourceNotices(view.SourceNotices)
+			</footer>
+		}
 	</main>
 	@studyShortcutsScript()
 }

@@ -50,7 +50,8 @@ func TestStudyPlanOffersAHyphenatedWordWhosePartsAreFrequent(t *testing.T) {
 		"fr": {"grand": 5.79, "mère": 5.45}, // the hyphenated form itself is absent
 	}))
 	s.seedBookIn("fr", "grand-mere", testutil.CorpusWord{Lemma: "grand-mère", UPOS: "NOUN", Occurrences: 1})
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/fr/study", s.cookies).Code)
+	opened := getAs(t, s.h, "/fr/study", s.cookies)
+	require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("fr")
 	s.clearTodayPlanFor("fr")
 

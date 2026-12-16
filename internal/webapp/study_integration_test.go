@@ -532,10 +532,11 @@ func TestStudyOpeningTodayQueuesOnePlanningJobAndSettlesTheStream(t *testing.T) 
 
 	// Opening the page queues one planning job and never calls a provider or
 	// plans: no River client is running yet, so any planning or provider call
-	// here would be the request making it.
+	// here would be the request making it. With no material ready, the plan
+	// has nothing left to serve and Today returns to the overview.
 	page := getAs(t, s.h, "/de/study", s.cookies)
-	require.Equal(t, http.StatusOK, page.Code)
-	assert.Contains(t, page.Body.String(), "0 new words are ready.")
+	require.Equal(t, http.StatusSeeOther, page.Code)
+	assert.Equal(t, "/study", page.Header().Get("Location"))
 	t.Run("a page request never calls a provider", func(t *testing.T) { require.Zero(t, s.provider.Calls()) })
 	t.Run("a page request reserves no material; the planning job does", func(t *testing.T) { require.Empty(t, s.lemmasByReservation()) })
 	t.Run("a page request queues one planning job", func(t *testing.T) { require.Equal(t, 1, s.planJobs()) })
@@ -567,11 +568,13 @@ func studyWordPair() []testutil.CorpusWord {
 }
 
 // prepared seeds a Book with two words and prepares their material, so both
-// are ready.
+// are ready. Opening Today before preparation may find its plan empty and
+// return to the overview; it still queues the preparation job.
 func (s *studyHarness) prepared() {
 	s.t.Helper()
 	s.seedBook("reading", studyWordPair()...)
-	require.Equal(s.t, http.StatusOK, getAs(s.t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(s.t, s.h, "/de/study", s.cookies)
+	require.Contains(s.t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clearTodayPlan()
 }
@@ -670,10 +673,14 @@ func TestStudyTakingABatchIntroducesWordsAndGradesThemOnTheCard(t *testing.T) {
 	assert.Equal(t, second.ID, s.currentCard().ID, "the repeat is served when nothing else is due")
 	page = getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	assert.Contains(t, page, "Show answer")
-	require.Equal(t, http.StatusSeeOther, grade(s.currentCard(), "got-it").Code)
+	last := grade(s.currentCard(), "got-it")
+	require.Equal(t, http.StatusSeeOther, last.Code)
+	assert.Equal(t, "/study?finished=today&language=de", last.Header().Get("Location"), "the final answer lands on the overview with today's completion")
 	assert.Len(t, s.reviewLog(second.ID), 2, "every grade writes a review-log row")
 	assert.True(t, domain.NextStudyDayStart(taken).Equal(s.progressByID(second.ID).Memory.Due))
-	assert.Contains(t, getAs(t, s.h, "/de/study", s.cookies).Body.String(), "Nothing to study right now.")
+	finished := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusSeeOther, finished.Code)
+	assert.Equal(t, "/study", finished.Header().Get("Location"), "reopening a finished Today is silent")
 }
 
 func (s *studyHarness) progressByID(id string) domain.StudyProgress {

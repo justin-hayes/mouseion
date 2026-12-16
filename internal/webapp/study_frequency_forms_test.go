@@ -142,7 +142,7 @@ func TestStudyPageReadsEachWordsFrequencyFormsOnce(t *testing.T) {
 		s.Store.Study = countingFormsPage{Store: inner, forms: store}
 	})
 
-	response := getAs(t, h, "/de/study", cookies)
+	response := getAs(t, h, "/de/study/details", cookies)
 
 	require.Equal(t, http.StatusOK, response.Code)
 	times := store.timesRead()

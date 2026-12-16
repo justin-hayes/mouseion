@@ -647,8 +647,8 @@ func seedChecklistIfRequested(store *fixtures.Store) {
 	if err := store.SeedChecklistScenario(fixtures.OwnerID); err != nil {
 		log.Fatalf("seed Checklist scenario: %v", err)
 	}
-	// The Checklist scenario expects today's plan to be empty, so Today shows
-	// its Done page with the Checklist links rather than new-word cards.
+	// The Checklist scenario expects today's plan to be empty, so Today returns
+	// to the overview rather than serving new-word cards.
 	if err := store.SetStudyNewWordsPerDay(context.Background(), fixtures.OwnerID, "de", 0, time.Now()); err != nil {
 		log.Fatalf("keep the Checklist scenario's plan free of new words: %v", err)
 	}

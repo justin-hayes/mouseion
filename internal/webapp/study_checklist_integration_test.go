@@ -407,7 +407,8 @@ func TestStudyChecklistMostCommonNotYetNeverReturnsAndIsIntroducedOrdinarily(t *
 	assert.Equal(t, before.MatureTokenCount, after.MatureTokenCount, "Not yet changes no coverage")
 
 	// The word is still an ordinary New-word candidate, introduced with its Gloss.
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	opened := getAs(t, s.h, "/de/study", s.cookies)
+	require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
 	s.prepare("de")
 	s.clearTodayPlan()
 	s.take()
@@ -586,7 +587,8 @@ func TestScreenedWordWithoutAPassingSentenceIsWithdrawnUntilEvidenceReturns(t *t
 
 	s.clock.Set(berlinTime(t, 26, 8))
 	s.prepare("de")
-	page := s.page()
+	s.page()
+	page := getAs(t, s.h, "/de/study/details", s.cookies).Body.String()
 
 	withdrawn := s.word("buch")
 	assert.True(t, withdrawn.Withdrawn)

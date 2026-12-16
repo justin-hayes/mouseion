@@ -47,12 +47,13 @@ func (s *studyHarness) seedChecklistLinkSources() {
 	s.prepare("de")
 }
 
-// todayDetailsPage sets New words a day to 0 before opening a language's Study
-// page, so Today's plan holds no new words and its Done details are shown.
-func (s *studyHarness) todayDetailsPage(language string) string {
+// detailsPageForChecklist sets New words a day to 0 and opens the language's
+// Study details page, where the Checklist link and its figures live (ADR 0194
+// §2).
+func (s *studyHarness) detailsPageForChecklist(language string) string {
 	s.t.Helper()
 	require.NoError(s.t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, language, 0, s.clock.Now()))
-	return getAs(s.t, s.h, "/"+language+"/study", s.cookies).Body.String()
+	return getAs(s.t, s.h, "/"+language+"/study/details", s.cookies).Body.String()
 }
 
 // overviewRow returns one language's rendered Study overview row.
@@ -65,7 +66,7 @@ func (s *studyHarness) overviewRow(language string) string {
 }
 
 // TestStudyChecklistEntryPointsCoverOfferedSources holds ADR 0191 §7 across the
-// Study page, Done page and Study overview row: one Checklist link with each
+// Study details page and Study overview row: one Checklist link with each
 // offered source's figures, no Priming or Screening links, absent when no
 // source is offered.
 func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
@@ -75,11 +76,10 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
 		s.seedChecklistLinkSources()
 
-		page := s.todayDetailsPage("de")
-		assert.Contains(t, page, `id="study-finished"`)
-		assert.Equal(t, 1, strings.Count(page, `id="study-checklist-link"`), "Done shows one Checklist link")
+		page := s.detailsPageForChecklist("de")
+		assert.Equal(t, 1, strings.Count(page, `class="study-overview__checklist"`), "details shows one Checklist link")
 		assert.Contains(t, page, `href="/de/study/checklist"`)
-		assert.Contains(t, page, `>Checklist</a>`)
+		assert.Contains(t, page, `>Checklist<span class="metadata">`)
 		assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
 		assert.Contains(t, page, "2 coming up")
 		assert.Contains(t, page, "Study priming")
@@ -109,10 +109,11 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		assert.NotContains(t, row, "New words left in today's plan")
 		assert.NotContains(t, row, `study-overview__new-words`)
 
-		// A focused card page still promises none of Today's details.
+		// A focused card page promises none of the details' Checklist link.
 		require.NoError(t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, "de", 10, s.clock.Now()))
 		s.clearTodayPlan()
 		focused := s.page()
+		assert.NotContains(t, focused, `class="study-overview__checklist"`)
 		assert.NotContains(t, focused, `id="study-checklist-link"`)
 		assert.NotContains(t, focused, `id="study-done-priming"`)
 	})
@@ -123,8 +124,8 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		s.seedChecklistLinkSources()
 		require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusMaintaining, s.clock.Now()))
 
-		page := s.todayDetailsPage("de")
-		assert.Contains(t, page, `id="study-checklist-link"`)
+		page := s.detailsPageForChecklist("de")
+		assert.Contains(t, page, `class="study-overview__checklist"`)
 		assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
 		assert.NotContains(t, page, `id="study-checklist-link-most-common"`, "Most common is not offered")
 		assert.NotContains(t, page, `id="study-priming-link"`)
@@ -146,8 +147,8 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		s.seedChecklistLinkSources()
 		require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusPaused, s.clock.Now()))
 
-		page := s.todayDetailsPage("de")
-		assert.NotContains(t, page, `id="study-checklist-link"`)
+		page := s.detailsPageForChecklist("de")
+		assert.NotContains(t, page, `class="study-overview__checklist"`)
 		assert.NotContains(t, page, `href="/de/study/checklist"`)
 		assert.NotContains(t, page, `id="study-done-priming"`)
 		assert.NotContains(t, page, `href="/de/study/priming"`)
@@ -172,8 +173,8 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 		s.seedCurrentReadingPosition(t, primerBook, 0)
 		s.prepare("nl")
 
-		page := s.todayDetailsPage("nl")
-		assert.Contains(t, page, `id="study-checklist-link"`)
+		page := s.detailsPageForChecklist("nl")
+		assert.Contains(t, page, `class="study-overview__checklist"`)
 		assert.Contains(t, page, `href="/nl/study/checklist"`)
 		assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
 		assert.Contains(t, page, "1 coming up")
@@ -198,8 +199,8 @@ func TestStudyChecklistEntryPointsCoverOfferedSources(t *testing.T) {
 			}
 			s.seedBookIn(language, "classical", testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 2})
 
-			page := s.todayDetailsPage(language)
-			assert.NotContains(t, page, `id="study-checklist-link"`)
+			page := s.detailsPageForChecklist(language)
+			assert.NotContains(t, page, `class="study-overview__checklist"`)
 			assert.NotContains(t, page, `href="/`+language+`/study/checklist"`)
 			assert.NotContains(t, page, `id="study-done-priming"`)
 			assert.NotContains(t, page, `href="/`+language+`/study/priming"`)

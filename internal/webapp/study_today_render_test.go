@@ -14,7 +14,7 @@ func TestStudyTodayShowsNoBoostsWhateverTheStudyStatus(t *testing.T) {
 	for _, status := range []domain.StudyStatus{domain.StudyStatusAcquiring, domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
 		t.Run(status.Label(), func(t *testing.T) {
 			t.Parallel()
-			page := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, Finished: true, Status: status})
+			page := renderStudyPage(t, studyPageView{Language: "de", LanguageLabel: "German", Available: true, Status: status})
 			require.NotContains(t, page, `id="study-boosts"`)
 			require.NotContains(t, page, `data-study-boost`)
 			require.NotContains(t, page, "Waiting:")
@@ -32,7 +32,7 @@ func TestStudyTodayDoesNotShowTheNewWordsPerDayForm(t *testing.T) {
 		t.Run(status.Label(), func(t *testing.T) {
 			t.Parallel()
 			page := renderStudyPage(t, studyPageView{
-				Language: "de", LanguageLabel: "German", Available: true, Finished: true,
+				Language: "de", LanguageLabel: "German", Available: true,
 				Status: status,
 			})
 			require.NotContains(t, page, `action="/study/new-words-per-day"`)

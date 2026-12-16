@@ -63,23 +63,24 @@ func primingFixtureStore(t *testing.T) *fixtures.Store {
 	return store
 }
 
-// TestDoneTodayShowsOneChecklistLinkAndOffersNoPrimerBatch holds ADR 0190 §1
-// and ADR 0191 §7: Today no longer shows a Primer batch offer, and a Done Today
-// shows one Checklist link instead of the old duplicate Priming links.
-func TestDoneTodayShowsOneChecklistLinkAndOffersNoPrimerBatch(t *testing.T) {
+// Today no longer offers a Primer batch and redirects to the overview when
+// nothing is left; its Study details page carries one Checklist link instead
+// of the old duplicate Priming links (ADR 0190 §1, ADR 0191 §7, ADR 0194 §1).
+func TestDoneTodayRedirectsAndOffersNoPrimerBatch(t *testing.T) {
 	t.Parallel()
 	store := primingFixtureStore(t)
 	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
 
-	page := getAs(t, h, "/de/study", cookies).Body.String()
+	done := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusSeeOther, done.Code)
+	assert.Equal(t, "/study", done.Header().Get("Location"))
+
+	page := getAs(t, h, "/de/study/details", cookies).Body.String()
 	assert.NotContains(t, page, `id="study-primer-batch-heading"`, "Today offers no Primer batch")
 	assert.NotContains(t, page, `id="study-primer-offer"`)
 	assert.NotContains(t, page, `action="/study/primer/batches/take"`)
-	assert.Contains(t, page, `id="study-finished"`)
-	assert.Equal(t, 1, strings.Count(page, `id="study-checklist-link"`), "one Checklist link on Done")
+	assert.Equal(t, 1, strings.Count(page, `class="study-overview__checklist"`), "one Checklist link on details")
 	assert.Contains(t, page, `href="/de/study/checklist"`)
-	assert.Contains(t, page, `>Checklist</a>`)
-	assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
 	assert.Contains(t, page, "12 coming up")
 	assert.NotContains(t, page, `id="study-done-priming"`)
 	assert.NotContains(t, page, `id="study-priming-link"`)

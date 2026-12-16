@@ -104,7 +104,7 @@ func TestStudyUndoRoutesRedirectAndEndTheOffer(t *testing.T) {
 			"csrf_token": {token}, "language": {"de"},
 		}, cookies)
 		require.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		assert.Equal(t, "/study?finished=today&language=de", response.Header().Get("Location"), "moving on ends the offer on the overview with today's completion")
 		ended, err := store.GetStudyReport(t.Context(), fixtures.OwnerID, report.ID)
 		require.NoError(t, err)
 		assert.Equal(t, domain.StudyReportEndRetired, ended.EndReason)

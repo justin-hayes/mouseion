@@ -23,7 +23,7 @@ type studyDetailsView struct {
 	Counts      domain.StudyMaterialCounts
 	IdiomCounts domain.StudyMaterialCounts
 	// WaitingForSentence, NoSuitableContext and Withdrawn name the words a
-	// correction or report took out of Today, as Today's details list them.
+	// correction or report took out of Today, as Study details lists them.
 	WaitingForSentence []string
 	NoSuitableContext  []string
 	Withdrawn          []string

@@ -53,6 +53,13 @@ type studyDayPlanStore interface {
 	RemoveStudyDayPlanItem(ctx context.Context, owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error
 }
 
+// studyDayPlanReadStore reads the committed daily plan for a Study day, so an
+// answer checks the plan it completed rather than the next GET's clock
+// (ADR 0193 §5).
+type studyDayPlanReadStore interface {
+	GetStudyDayPlan(ctx context.Context, owner, language, studyDay string) (domain.StudyDayPlan, error)
+}
+
 // studyProductionContextReadStore is the Review contexts and Read text a
 // Production card's sentence choice reads.
 type studyProductionContextReadStore interface {
@@ -166,6 +173,7 @@ type studyCardStore interface {
 type studyCardGradeStore interface {
 	studyProgressStore
 	studyFrequencyStore
+	studyDayPlanReadStore
 	RecordStudyGrade(ctx context.Context, owner string, record domain.StudyGradeRecord) error
 }
 
@@ -174,6 +182,7 @@ type studyCardGradeStore interface {
 type studyAlreadyKnownStore interface {
 	studyProgressStore
 	studyFrequencyStore
+	studyDayPlanReadStore
 	RecordStudyAlreadyKnown(ctx context.Context, owner string, record domain.StudyAlreadyKnownRecord) error
 }
 
@@ -224,11 +233,9 @@ type studyPageView struct {
 	// Status is the language's Study status (ADR 0145). Under Maintaining or
 	// Paused Today's plan holds no new words.
 	Status domain.StudyStatus
-	// Remaining is how many of Today's due reviews are still unanswered, the
-	// same-day repeats included. Finished is true once none is left, and stays
-	// true until the next Study day.
+	// Remaining is how many of Today's plan entries are still incomplete,
+	// same-day repeats included; zero once the plan is finished for the day.
 	Remaining int
-	Finished  bool
 	// Reintroducing is how many due reviews wait for new Study material after a
 	// correction; Withdrawn names the words a correction left with no valid
 	// occurrence. Their progress is kept.
@@ -257,10 +264,6 @@ type studyPageView struct {
 	// could not be prepared. They stay out of Today, and return when the
 	// evidence changes.
 	WaitingForSentence []string
-	// Checklist is the one Checklist entry Today's details show: each offered
-	// source's figures, nil when no source is offered or every offered source's
-	// figures could not be read (ADR 0191 §7).
-	Checklist *studyChecklistEntry
 }
 
 // cardFace is what a graded card and a reported card present alike: the
@@ -400,9 +403,28 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
+		if view.Remaining == 0 && !studyFinishedViewKept(r, view) {
+			redirect(w, r, "/study")
+			return
+		}
 		view.SourceNotices = h.pageSourceNotices(r.Context(), h.services.Store.Study, owner, view)
 	}
 	render(w, r, StudyPage(user(r), h.csrf(w, r), view))
+}
+
+// studyFinishedViewKept reports whether a finished Today still has something
+// actionable to show before the overview redirect: a card or offer, a
+// validated receipt for a just-reported card, a discard or Production-choice
+// Undo, a word waiting for its sentence or new material, a held word, or the
+// No new words today Undo the setting just reached (ADR 0194 §1). Naked or
+// stale receipt parameters keep nothing.
+func studyFinishedViewKept(r *http.Request, view studyPageView) bool {
+	if view.Card != nil || view.Production != nil || view.PrimerCard != nil ||
+		view.Reported != nil || view.Discarded != nil || view.ProductionChoiceUndo != nil ||
+		view.FirstMaterial > 0 || view.Reintroducing > 0 || view.Held > 0 {
+		return true
+	}
+	return view.NoNewWordsToday && r.URL.Query().Get(studyNoNewWordsTodayParam) == "1"
 }
 
 // pageSourceNotices are the notices of a source-evidence language's Study page,
@@ -486,9 +508,9 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 	if err := store.RetireClosedStudyReports(r.Context(), owner, language, h.now()); err != nil {
 		return err
 	}
-	// The corrections are made, so the page's counts and batch offer can share
-	// one read of each word's Corpus forms for the frequency floor, and its
-	// cards can share one read of the language's Production choices.
+	// The corrections are made, so the page's counts can share one read of
+	// each word's Corpus forms for the frequency floor, and its cards can
+	// share one read of the language's Production choices.
 	r = r.WithContext(withStudyFormsRead(r.Context(), owner, language))
 	r = r.WithContext(withStudyProductionChoicesRead(r.Context(), owner, language))
 	// The reported card is read first: while its Undo offer is shown, the page
@@ -502,16 +524,7 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 	if err := h.loadStudyView(r, store, owner, view); err != nil {
 		return err
 	}
-	if err := h.loadStudyProductionChoiceUndo(r, owner, view); err != nil {
-		return err
-	}
-	// The Checklist entry reads Read text and the Primer span, and a card page
-	// promises none while a batch offer promises exactly one (spec #3452,
-	// #3453). It is Today's details page, which shows the link, that pays for it.
-	if !studyFocused(*view) {
-		h.loadStudyChecklistLink(r.Context(), owner, view)
-	}
-	return nil
+	return h.loadStudyProductionChoiceUndo(r, owner, view)
 }
 
 // noteCorrections records the words a correction left waiting for new
@@ -649,9 +662,9 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err != nil {
 		return err
 	}
-	// Today's "N left", the finish line and the due chip all count the plan's
-	// incomplete entries (ADR 0193 §5).
-	view.Remaining, view.Finished = plan.Remaining(), plan.Finished()
+	// Today's "N left" and the due chip both count the plan's incomplete
+	// entries (ADR 0193 §5).
+	view.Remaining = plan.Remaining()
 	if shell := shellViewFromContext(ctx); shell != nil {
 		shell.setStudyDue(view.Language, view.Remaining)
 	}
@@ -679,7 +692,7 @@ func (h *Handler) loadStudyTodayBody(r *http.Request, store studySessionBatchSto
 	if err != nil || served {
 		return err
 	}
-	view.Remaining, view.Finished = plan.Remaining(), plan.Finished()
+	view.Remaining = plan.Remaining()
 	return h.markStudyDayPlanStarted(ctx, store, owner, *plan, now)
 }
 
@@ -698,7 +711,7 @@ func (h *Handler) loadStudyPlanCards(r *http.Request, store studySessionBatchSto
 				return served, err
 			}
 			removePlanItemInMemory(plan, item.ID, now, domain.StudyDayPlanRemovedIneligible)
-			view.Remaining, view.Finished = plan.Remaining(), plan.Finished()
+			view.Remaining = plan.Remaining()
 			continue
 		}
 		if item.Kind == domain.StudyDayPlanNewWord {
@@ -885,7 +898,7 @@ func removePlanItemInMemory(plan *domain.StudyDayPlan, itemID string, now time.T
 }
 
 // markStudyDayPlanStarted records the day's session first presented: a plan
-// card is served or the plan's finished state is shown.
+// card is served or the day's state with nothing left to serve is shown.
 func (h *Handler) markStudyDayPlanStarted(ctx context.Context, store studyDayPlanStore, owner string, plan domain.StudyDayPlan, now time.Time) error {
 	if plan.ID == "" || !plan.StartedAt.IsZero() || !plan.Finished() {
 		return nil
@@ -1644,6 +1657,39 @@ func parseStudyGradeRequest(r *http.Request) (studyGradeRequest, string) {
 	}, ""
 }
 
+// studyFinishedOverview is the Study overview address with today's completion
+// message when the committed plan for the answer's captured Study day has
+// nothing left, or empty while work remains (ADR 0193 §5, ADR 0194 §1).
+func (h *Handler) studyFinishedOverview(ctx context.Context, store studyDayPlanReadStore, owner, language, studyDay string) (string, error) {
+	plan, err := store.GetStudyDayPlan(ctx, owner, language, studyDay)
+	if err != nil {
+		return "", err
+	}
+	if !plan.Finished() {
+		return "", nil
+	}
+	return studyCompletionURL(studyCompletionToday, language), nil
+}
+
+// redirectAfterPlanAnswer sends a recorded answer directly to the Study
+// overview with today's completion message when it finished the captured
+// plan, or back to its return path otherwise (ADR 0194 §1).
+func (h *Handler) redirectAfterPlanAnswer(w http.ResponseWriter, r *http.Request, store studyDayPlanReadStore, owner, language, studyDay, back string, planBound bool) {
+	if !planBound {
+		redirect(w, r, back)
+		return
+	}
+	overview, err := h.studyFinishedOverview(r.Context(), store, owner, language, studyDay)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if overview == "" {
+		overview = back
+	}
+	redirect(w, r, overview)
+}
+
 // gradeStudyCard records the learner's grade for the card they were shown.
 func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
@@ -1714,7 +1760,7 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	switch {
 	case err == nil:
 		h.prepareAfterReviewContext(r, owner, language, current, form.contextKind)
-		redirect(w, r, back)
+		h.redirectAfterPlanAnswer(w, r, store, owner, language, target.plan.StudyDay, back, target.isPlan)
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:
@@ -1862,7 +1908,7 @@ func (h *Handler) alreadyKnownStudyCard(store studyAlreadyKnownStore, w http.Res
 	err = store.RecordStudyAlreadyKnown(r.Context(), owner, record)
 	switch {
 	case err == nil:
-		redirect(w, r, back)
+		h.redirectAfterPlanAnswer(w, r, store, owner, language, target.plan.StudyDay, back, target.isPlan)
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:

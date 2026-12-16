@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -56,8 +55,7 @@ func todayRemaining(t *testing.T, page string) int {
 	t.Helper()
 	match := todayRemainingPattern.FindStringSubmatch(page)
 	if match == nil {
-		require.True(t, strings.Contains(page, `id="study-finished"`) ||
-			strings.Contains(page, "Reviews done for today"), "Today shows a count or is finished")
+		require.Contains(t, page, "Reviews done for today", "Today shows a count, a session header, or returns to the overview")
 		return 0
 	}
 	count, err := strconv.Atoi(match[1])

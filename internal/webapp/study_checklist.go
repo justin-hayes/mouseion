@@ -11,7 +11,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// studyChecklistEntry is the one Checklist entry shown on the Study page, Done
+// studyChecklistEntry is the one Checklist entry shown on the Study details
 // page and Study overview row. A nil source means the source is not offered;
 // zero counts are real figures.
 type studyChecklistEntry struct {
@@ -117,18 +117,9 @@ func (h *Handler) studyChecklistMostCommonFiguresWithReserved(ctx context.Contex
 	return &studyChecklistMostCommonFigures{Waiting: len(candidates), Checked: checked}, nil
 }
 
-// loadStudyChecklistLink fills the Study page's one Checklist entry with each
-// offered source's figures. A failed read is a degraded capability, not a
-// failed page: the failed source's figure is omitted and the error logged,
-// never shown as a false zero, and the entry is left nil when every offered
-// source's figure is unavailable or no source is offered (ADR 0191 §7).
-func (h *Handler) loadStudyChecklistLink(ctx context.Context, owner string, view *studyPageView) {
-	view.Checklist = h.studyChecklistLink(ctx, owner, view.Language, view.Status)
-}
-
-// studyChecklistLink builds the one Checklist entry shared by the Study page,
-// Done page and Study overview row: each offered source's figures, or nil when
-// no source is offered or every figure read failed.
+// studyChecklistLink builds the one Checklist entry shared by the Study
+// details page and Study overview row: each offered source's figures, or nil
+// when no source is offered or every figure read failed.
 func (h *Handler) studyChecklistLink(ctx context.Context, owner, language string, status domain.StudyStatus) *studyChecklistEntry {
 	return h.studyChecklistLinkWithReservations(ctx, owner, language, status, h.activePlannedNewWords)
 }
