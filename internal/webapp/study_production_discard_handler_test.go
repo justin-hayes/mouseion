@@ -1,6 +1,8 @@
 package webapp
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -198,6 +200,97 @@ func TestStudyProductionDiscardRefusesInvalidOrStaleForms(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, plan.Items, 1)
 	assert.True(t, plan.Items[0].Active(), "no refused form removes the plan entry")
+}
+
+// productionDiscardFailureStore answers one Production discard read or write
+// with a fixed error, so the handler's error branches are tested.
+type productionDiscardFailureStore struct {
+	StudyStore
+	failListProgress error
+	failEligibility  error
+	failPlan         error
+	failDiscard      error
+}
+
+func (s productionDiscardFailureStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
+	if s.failListProgress != nil {
+		return nil, s.failListProgress
+	}
+	return s.StudyStore.ListStudyProgress(ctx, owner, language)
+}
+
+func (s productionDiscardFailureStore) ListStudyProductionChoices(ctx context.Context, owner, language string) (map[domain.StudyItem]domain.StudyProductionChoice, error) {
+	if s.failEligibility != nil {
+		return nil, s.failEligibility
+	}
+	return s.StudyStore.ListStudyProductionChoices(ctx, owner, language)
+}
+
+func (s productionDiscardFailureStore) GetStudyDayPlan(ctx context.Context, owner, language, studyDay string) (domain.StudyDayPlan, error) {
+	if s.failPlan != nil {
+		return domain.StudyDayPlan{}, s.failPlan
+	}
+	return s.StudyStore.GetStudyDayPlan(ctx, owner, language, studyDay)
+}
+
+func (s productionDiscardFailureStore) DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
+	if s.failDiscard != nil {
+		return domain.StudyDiscard{}, s.failDiscard
+	}
+	return s.StudyStore.DiscardStudyItem(ctx, owner, record)
+}
+
+// TestStudyProductionDiscardReportsStoreFailures proves each failing store
+// read or write in the Production discard branch answers a server error.
+func TestStudyProductionDiscardReportsStoreFailures(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("database down")
+	for name, apply := range map[string]func(*productionDiscardFailureStore){
+		"progress read":    func(s *productionDiscardFailureStore) { s.failListProgress = failure },
+		"eligibility read": func(s *productionDiscardFailureStore) { s.failEligibility = failure },
+		"plan read":        func(s *productionDiscardFailureStore) { s.failPlan = failure },
+		"discard write":    func(s *productionDiscardFailureStore) { s.failDiscard = failure },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var base *fixtures.Store
+			var wrapper *productionDiscardFailureStore
+			h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+				base = fixtureProductionWordSetup(t, services)
+				wrapper = &productionDiscardFailureStore{StudyStore: base}
+				services.Store.Study = wrapper
+			})
+			card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
+			apply(wrapper)
+			response := readingTestRequest(t, h, "/study/discards", productionDiscardForm(csrf, card, entry), cookies)
+			assert.Equal(t, http.StatusInternalServerError, response.Code)
+			discards, err := base.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			assert.Empty(t, discards)
+		})
+	}
+}
+
+// TestStudyProductionDiscardTreatsAStaleStoreWriteAsARedirect proves a store
+// refusal of the Production discard (stale or gone) returns to Today without
+// writing anything.
+func TestStudyProductionDiscardTreatsAStaleStoreWriteAsARedirect(t *testing.T) {
+	t.Parallel()
+	var base *fixtures.Store
+	var wrapper *productionDiscardFailureStore
+	h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+		base = fixtureProductionWordSetup(t, services)
+		wrapper = &productionDiscardFailureStore{StudyStore: base}
+		services.Store.Study = wrapper
+	})
+	card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
+	wrapper.failDiscard = domain.ErrStudyStale
+	response := readingTestRequest(t, h, "/study/discards", productionDiscardForm(csrf, card, entry), cookies)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	discards, err := base.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, discards)
 }
 
 // TestStudyProductionDiscardRefusesIneligibleWordOrMissingPlan proves a
