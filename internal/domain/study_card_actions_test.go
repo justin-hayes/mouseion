@@ -45,6 +45,10 @@ func TestStudyCardActionsOrdersRecognitionCards(t *testing.T) {
 			name: "an unknown card type offers nothing", cardType: StudyCardType(99), itemKind: StudyItemWord,
 			want: nil,
 		},
+		{
+			name: "an unknown item kind offers nothing", cardType: StudyCardRecognition, itemKind: StudyItemKind(99),
+			want: nil,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
