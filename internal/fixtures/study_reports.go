@@ -138,12 +138,6 @@ func (s *Store) openStudyReportForMaterialLocked(owner string, identity domain.S
 	return s.openReportOfMaterialLocked(owner, material, kind)
 }
 
-// fixtureSameSentence reports whether two occurrences are in the same sentence
-// of the same analysis run.
-func fixtureSameSentence(a, b domain.StudyOccurrenceRef) bool {
-	return a.BookID == b.BookID && a.AnalysisRunID == b.AnalysisRunID && a.CorpusID == b.CorpusID && a.SentenceOrdinal == b.SentenceOrdinal
-}
-
 // removeReportedWordFromPlanLocked takes the reported word's active entries out
 // of the day's plan: a Wrong-word report holds it (§7 held), while an
 // Unsuitable-context report leaves with reason reintroduced, whether it was on
