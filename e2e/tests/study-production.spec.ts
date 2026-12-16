@@ -87,7 +87,7 @@ test.describe('Production cards', () => {
     await expect(moreActions.nth(0).locator('#study-dont-practise-producing')).toBeVisible();
     await expect(moreActions.nth(1).locator('#study-discard')).toBeVisible();
     await expect(moreActions.nth(2)).toHaveAttribute('id', 'study-report');
-  await expect(moreActions.nth(2).locator('summary')).toBeVisible();
+    await expect(moreActions.nth(2).locator('summary')).toBeVisible();
     const report = more.locator('#study-report');
     await expect(report.locator('summary')).toHaveText('Report Haus (noun)');
     await report.locator('summary').click();

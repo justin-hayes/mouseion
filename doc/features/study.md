@@ -1165,7 +1165,7 @@ review is not graded. The learner picks one of two kinds and may add a note.
   continues to rotate from the next one.
 - **Reported words.** Study lists open Wrong-word reports, each with a link to
   its occurrence and **Dismiss**.
-- Reports are made in Today only.
+- Reports are made on Today's cards.
 
 ### Discarding
 

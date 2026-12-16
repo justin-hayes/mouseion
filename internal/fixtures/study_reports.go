@@ -508,6 +508,11 @@ func (s *Store) removeStudyProgressLocked(owner, id string) {
 			return entry.OwnerID == owner && production[entry.ProductionID]
 		})
 	}
+	for i := range s.studyReports {
+		if s.studyReports[i].OwnerID == owner && s.studyReports[i].ProgressID == id {
+			s.studyReports[i].ProgressID = ""
+		}
+	}
 	for i := range s.studyProgress {
 		if s.studyProgress[i].OwnerID == owner && s.studyProgress[i].ID == id {
 			s.studyProgress = append(s.studyProgress[:i], s.studyProgress[i+1:]...)

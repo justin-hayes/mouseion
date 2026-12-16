@@ -356,6 +356,7 @@ func studyReportScenarios() []Scenario {
 		{Name: "a report on an Idiom retires its own sentence apart from a word spelled like it", Run: idiomReportScenario},
 		{Name: "a Production report validates its cue and changes the word", Run: productionReportCueScenario},
 		{Name: "a Production report on a used Review context retires the context and Undo restores it", Run: productionReviewContextReportScenario},
+		{Name: "a retiring report with no progress row retires its sentence by identity after the word is introduced", Run: retiredPrimerReportScenario},
 	}
 }
 
@@ -959,4 +960,79 @@ func productionReviewContextReportScenario(t *testing.T, h Harness) {
 	contexts = storedReviewContexts(t, h, owner, word)
 	require.Len(t, contexts, 1)
 	assert.False(t, contexts[0].Retired, "Undo makes the context usable again")
+}
+
+// retiredPrimerReportScenario checks that an Unsuitable-context report whose
+// progress row is gone (as a Primer card's material-only report leaves it) still
+// retires its sentence by the word's vocabulary identity: once the word is back
+// in study, the occurrence is retired as its Review context and excluded from
+// its Production sentences.
+func retiredPrimerReportScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, reports, progress, materials := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress(), h.Study()
+	planStore, choices := h.StudyDayPlan(), h.StudyProductionChoices()
+	discards := h.StudyDiscards()
+	seedReviewBook(t, h)
+	occurrences := reviewContextRefs(t, h, owner)
+	ref := occurrences[0]
+	identity := studyNoun("weg")
+	readyMaterial := func() string {
+		sentence, err := h.StudyCorrections().StudyOccurrenceSentence(owner, ref)
+		require.NoError(t, err)
+		materialID, created, err := materials.ReserveStudyMaterial(owner, identity)
+		require.NoError(t, err)
+		require.True(t, created)
+		content := studyReadyContent()
+		content.BookID, content.AnalysisRunID, content.CorpusID = ref.BookID, ref.AnalysisRunID, ref.CorpusID
+		content.SentenceOrdinal, content.TokenOrdinal = ref.SentenceOrdinal, ref.TokenOrdinal
+		content.Sentence, content.TargetWord = sentence.Text, "Weg"
+		require.NoError(t, materials.RecordStudyMaterialReady(owner, materialID, content))
+		return materialID
+	}
+	word := seedIntroducedStudyWord(t, h, owner, identity, readyMaterial(), studyReportDay)
+
+	// The report is made while the word has progress; discarding the never-graded
+	// word removes its progress, and the report row keeps only its identity (its
+	// progress_id becomes NULL, as a Primer card's material-only report has).
+	report, err := reports.CreateStudyReport(owner, reportRecord(word, domain.StudyReportUnsuitableContext, ""))
+	require.NoError(t, err)
+	assert.Equal(t, ref.BookID, report.Source.BookID)
+	discard, err := discards.DiscardStudyItem(owner, domain.StudyDiscardRecord{
+		ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, DiscardedAt: studyReportDay.Add(2 * time.Hour),
+	})
+	require.NoError(t, err)
+	storedReport, err := reports.GetStudyReport(owner, report.ID)
+	require.NoError(t, err)
+	assert.Empty(t, storedReport.ProgressID, "the report keeps only the word's identity")
+	assert.Equal(t, word.StudyItem, storedReport.StudyItem)
+	require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID, studyReportDay.Add(3*time.Hour)))
+
+	// The word is introduced again from fresh material. A new Review context at
+	// the reported sentence is retired by identity, though the report has no
+	// progress row, and the material's retired sentence gives Production no
+	// usable cue.
+	restored := seedIntroducedStudyWord(t, h, owner, identity, readyMaterial(), studyReportDay.Add(4*time.Hour))
+	require.NoError(t, progress.RecordStudyReviewContext(owner, reviewContextRecord(t, h, owner, restored, ref)))
+	contexts := storedReviewContexts(t, h, owner, restored)
+	require.Len(t, contexts, 1)
+	assert.True(t, contexts[0].Retired, "the report retires the sentence by identity without a progress row")
+
+	after := domain.StudyMemory{
+		State: domain.StudyStateReview, Due: studyReportDay.Add(30 * 24 * time.Hour),
+		Stability: 30, Difficulty: 5.1, ScheduledDays: 30, Reps: 1, LastReview: studyReportDay,
+	}
+	require.NoError(t, progress.RecordStudyGrade(owner, domain.StudyGradeRecord{
+		ProgressID: restored.ID, ExpectedReps: restored.Memory.Reps, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: studyReportDay, StudyDay: "2026-11-25", After: after,
+	}))
+	at := studyReportDay.Add(5 * time.Hour)
+	_, err = choices.SetStudyProductionChoice(owner, Language, restored.ID, domain.StudyProductionInclude, at)
+	require.NoError(t, err)
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, at)
+	require.NoError(t, err)
+	for _, item := range plan.Items {
+		if item.Kind == domain.StudyDayPlanProductionReview || item.Kind == domain.StudyDayPlanFirstProduction {
+			t.Fatalf("a retired sentence gave Production an entry: %+v", item)
+		}
+	}
 }
