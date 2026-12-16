@@ -58,8 +58,8 @@ func (h *Handler) registerReadingRoutes() {
 // reached from a word.
 func (h *Handler) registerStudyRoutes() {
 	h.perLanguagePrefixedOnly(pageKindStudy, h.study)
-	h.perLanguagePrefixedOnly(pageKindStudyKeepGoing, h.studyKeepGoing)
 	h.mux.Handle("GET /study", h.user(http.HandlerFunc(h.studyOverview)))
+	h.mux.Handle("GET /study/keep-going", h.user(http.HandlerFunc(retiredStudyStreamPageRedirect)))
 	h.perLanguage(pageKindStudyReports, h.studyReports)
 	h.perLanguage(pageKindStudyEvidence, h.studyEvidence)
 	h.perLanguage(pageKindStudyChecklist, h.studyChecklist)

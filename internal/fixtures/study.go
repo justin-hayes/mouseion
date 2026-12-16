@@ -880,12 +880,6 @@ func (s Study) EnqueuePrimerPreparation(context.Context, string, string, int) er
 // mature word's Review contexts up front, since it binds no provider or River.
 func (s Study) EnqueueReviewContextPreparation(context.Context, string, string) error { return nil }
 
-// PlanReviewContexts prepares nothing: the fixture server seeds a mature word's
-// Review contexts up front, since it binds no provider or River.
-func (s Study) PlanReviewContexts(context.Context, string, string, []domain.StudyProgress, int) error {
-	return nil
-}
-
 // IdiomsActive is false: the fixture server has no idiom switch.
 func (s Study) IdiomsActive(string) bool { return false }
 

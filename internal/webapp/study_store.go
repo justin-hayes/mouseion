@@ -17,7 +17,6 @@ type StudyStore interface {
 	primerStore
 	studySessionBatchStore
 	studyStatusStore
-	keepGoingStore
 }
 
 // studyWiringStore groups the narrow stores the composite still carries so
@@ -30,6 +29,7 @@ type studyWiringStore interface {
 	StudyDiscardUndoStore
 	StudyMaterialPlacementStore
 	StudyScreeningStore
+	StudyEvidenceStore
 	// studyFrequencyFormsStore is the Frequency forms and Book Lookups seam
 	// (study_frequency_forms.go).
 	studyFrequencyFormsStore
@@ -63,9 +63,8 @@ type StudyMaterialPlacementStore interface {
 // StudyEvidenceStore is the Study evidence page's language-wide read: every
 // Encounter and resolved Lookup with its moment and written form, and each
 // word's Study history, computed from current facts and stored nowhere (#3272).
-// StudyEvidenceForms is the same forms alone. Review-context preparation ranks
-// against it, and Keep going weighs and names the Distinct form a ready context
-// would show (ADR 0165 decisions 3-4).
+// StudyEvidenceForms is the same forms alone; Review-context preparation ranks
+// against it (ADR 0165 decisions 3-4).
 type StudyEvidenceStore interface {
 	StudyEvidence(ctx context.Context, owner, language string) (domain.StudyEvidenceFacts, error)
 	StudyEvidenceForms(ctx context.Context, owner, language string) (domain.StudyEvidenceForms, error)
@@ -207,11 +206,6 @@ type Study interface {
 	// EnqueueReviewContextPreparation asks for one Review context ahead for the
 	// mature words whose next review is due by the end of the next Study day.
 	EnqueueReviewContextPreparation(ctx context.Context, owner, language string) error
-	// PlanReviewContexts asks for a Review context for at most limit of the given
-	// Mature words that still need one, in the order given: the leading
-	// candidates Keep going scored as if their context were ready (ADR 0164
-	// decision 4).
-	PlanReviewContexts(ctx context.Context, owner, language string, words []domain.StudyProgress, limit int) error
 	// EnsureStudyDayPlan makes or reads the learner's daily plan for the
 	// language and Study day containing now (ADR 0193 §2, §11).
 	EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error)

@@ -214,32 +214,3 @@ func TestStudyAlreadyKnownOverTheFixtureStoreIsOfferedOnlyOnTheIntroduction(t *t
 	assert.Len(t, events, 1)
 	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), `id="study-finished"`)
 }
-
-func TestStudyKeepGoingOverTheFixtureStoreWaitsForADoneToday(t *testing.T) {
-	t.Parallel()
-	h, cookies, csrf, store, clock := studyFixtureSession(t)
-
-	// Opening Study plans and presents a new word; its active entry keeps Today
-	// open and Keep going sends the learner back.
-	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Show answer")
-	early := getAs(t, h, "/de/study/keep-going", cookies)
-	require.Equal(t, http.StatusSeeOther, early.Code)
-	assert.Equal(t, "/de/study", early.Header().Get("Location"))
-
-	// Answering the introduction Already known finishes today's plan.
-	entry, card := fixtureActiveNewWord(t, store, clock)
-	values := url.Values{
-		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID}, "reps": {"0"},
-	}
-	for key, value := range fixturePlanFields(entry) {
-		values.Set(key, value[0])
-	}
-	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/already-known", values, cookies).Code)
-	assert.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), `id="study-keep-going"`, "a Done Today offers Keep going")
-
-	// Keep going no longer introduces new words.
-	page := getAs(t, h, "/de/study/keep-going", cookies)
-	require.Equal(t, http.StatusOK, page.Code)
-	assert.NotContains(t, page.Body.String(), "New word", "Keep going introduces no new word")
-	assert.Contains(t, page.Body.String(), "Nothing worth studying now")
-}

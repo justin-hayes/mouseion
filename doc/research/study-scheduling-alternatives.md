@@ -220,7 +220,7 @@ factor L = R + 0.1 on Again. [P]
 
 1. *Late review (R below target).* The wiki says "FSRS is also much better at
    scheduling cards that have been reviewed late". [P: `ABC-of-FSRS.md`]
-2. *Early review or high R.* SInc → 1; nothing breaks, the review is just
+2. *Early scheduling or high R.* SInc → 1; nothing breaks, the review is just
    worth little in the model's terms. [P by formula, derived]
 3. *Time resolution.* Through FSRS-6, R is defined over integer-day
    intervals (py-fsrs computes R from `.days`, `scheduler.py:232-234`).

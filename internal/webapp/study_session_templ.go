@@ -197,7 +197,7 @@ func studySessionHasNotices(view studyPageView) bool {
 
 // studyEndSessionLink is the Study session's way out: End session, a plain link
 // to the Study overview, icon only with the same accessible name on compact
-// widths. Today's session and Keep going share it.
+// widths.
 func studyEndSessionLink() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
