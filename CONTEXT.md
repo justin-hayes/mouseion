@@ -1488,8 +1488,7 @@ _Avoid_: suspended, frozen, inactive, archived.
 Retired by ADR 0194 §4-§5: the **Study overview** orders itself from each
 language's status, cards left today and latest recognition or Production review,
 so the learner maintains no order. The old priority form redirects to the
-overview and records nothing, and the priority column is no longer read or
-written.
+overview and records nothing, and the priority column is dropped.
 _Avoid_: weight, ranking, preferred language.
 
 **Study overview**:
