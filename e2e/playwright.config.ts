@@ -20,6 +20,12 @@ export default defineConfig({
   // each worker drives a browser and its own fixture server, so match cores.
   workers: process.env.CI ? '100%' : 4,
   timeout: 15_000,
+  // A stalled CI shard used to be cancelled at the job's 20-minute timeout with
+  // no diagnosis. End the run at 10 minutes so Playwright fails and reports the
+  // tests still in progress, leaving room in the job budget for the five-minute
+  // image pull, setup, and the outer run limit in .github/workflows/ci.yml.
+  // Local runs stay unlimited.
+  globalTimeout: process.env.CI ? 10 * 60_000 : undefined,
   expect: { timeout: 5_000 },
   // One retry keeps a transient failure from failing the shard outright, but
   // a test that passes only on retry is flaky and must not pass CI.

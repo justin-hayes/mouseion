@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -34,36 +35,88 @@ var germanPost1996PolicyData = func() germanPost1996Policy {
 	return policy
 }()
 
+const (
+	// GermanProfileName and GermanProfileVersion identify the normalization
+	// profile registered for the de language. GermanProfileVersion equals the
+	// producer's GERMAN_NORMALIZATION_VERSION, the version stamped on every
+	// German analysis, so Lookup by a stamped version always resolves. Every
+	// change that raises the producer's German version raises this constant to
+	// match and keeps the previous version registered in the default registry
+	// (germanHistoricalVersions); TestGermanProfileVersionMatchesProducer
+	// fails otherwise.
+	//
+	// Version 2 lowercases lemmas and applies the equivalence table. Version 3
+	// selects the first usable analyzer lemma alternative. Versions 4 and 5
+	// strip edge decoration after selection. Version 6 adds the complete
+	// pre-1996 mapping table (ADR 0065). Versions 7-16 changed only the
+	// producer's analysis, not the canonical-lemma rules, and apply the
+	// version 6 rules.
+	GermanProfileName    = "german-standard-post-1996"
+	GermanProfileVersion = "16"
+
+	// germanLanguage is the base language tag the profile serves.
+	germanLanguage = "de"
+
+	// germanPrimaryAnalyzerLemmaVersion, germanEdgeCleanupVersion and
+	// germanV6EquivalencesVersion are the German normalization versions that
+	// introduced each rule. Later producer versions inherit the closest earlier
+	// rule set.
+	germanPrimaryAnalyzerLemmaVersion = 3
+	germanEdgeCleanupVersion          = 4
+	germanV6EquivalencesVersion       = 6
+)
+
+// germanHistoricalVersions are the earlier German profile versions that stay
+// registered so an analysis stamped with one can still be reproduced. Version 1
+// is not registered because the producer introduced the German profile at
+// version 2. Versions 7-15 changed only the producer's analysis and normalise
+// identically to version 6 in Go; they stay registered so Lookup resolves every
+// German version the producer has stamped.
+var germanHistoricalVersions = []string{"2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"}
+
 // GermanPost1996Profile is the conservative German standard-orthography
 // profile. Version 6 adds explicit pre-1996 spelling equivalences; older
 // versions remain registered for reproducible historical normalization.
 type GermanPost1996Profile struct{ version string }
 
 func GermanPost1996() GermanPost1996Profile { return GermanPost1996Profile{} }
-func (GermanPost1996Profile) Name() string  { return "german-standard-post-1996" }
+func (GermanPost1996Profile) Name() string  { return GermanProfileName }
 func (p GermanPost1996Profile) Version() string {
 	if p.version == "" {
-		return "6"
+		return GermanProfileVersion
 	}
 	return p.version
 }
-func (GermanPost1996Profile) Language() string { return "de" }
+func (GermanPost1996Profile) Language() string { return germanLanguage }
 func (p GermanPost1996Profile) Canonical(s string) string {
-	if p.Version() == "3" {
+	version := p.Version()
+	if germanVersionAtLeast(version, germanPrimaryAnalyzerLemmaVersion) {
 		s = PrimaryAnalyzerLemma(s)
-	} else if p.Version() == "4" || p.Version() == "5" || p.Version() == "6" {
-		s = cleanLemmaEdges(PrimaryAnalyzerLemma(s))
+	}
+	if germanVersionAtLeast(version, germanEdgeCleanupVersion) {
+		s = cleanLemmaEdges(s)
 	}
 	s = Lemma(s)
 	if modern, ok := germanPost1996PolicyData.Equivalences[s]; ok {
 		return modern
 	}
-	if p.Version() == "6" {
+	if germanVersionAtLeast(version, germanV6EquivalencesVersion) {
 		if modern, ok := germanPost1996PolicyData.V6Equivalences[s]; ok {
 			return modern
 		}
 	}
 	return s
+}
+
+// germanVersionAtLeast reports whether a numeric German profile version
+// introduced a rule. A version this package cannot parse is treated as the
+// active rules, so only the registered historical versions change behaviour.
+func germanVersionAtLeast(version string, minimum int) bool {
+	parsed, err := strconv.Atoi(version)
+	if err != nil {
+		return true
+	}
+	return parsed >= minimum
 }
 
 // PrimaryAnalyzerLemma is the first non-empty alternative of an analyzer lemma

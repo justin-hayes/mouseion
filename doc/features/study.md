@@ -475,10 +475,12 @@ as it stands, with unfinished entries kept as history.
   Corpus change stamped up to 35 minutes before a scan still releases the
   word, because a change is stamped before it commits and the scan may have
   missed it.
-- **After the answer.** A Review context card shows that context's Gloss,
-  translation and citation headword. Beside "Met N× in your reading · last
-  <age>" it says "From *Title*", the source Book's title carrying its language,
-  for the introducing sentence and a Review context alike. The
+- **After the answer.** A Review context card shows the word's Learned meaning
+  as its Gloss, the same Gloss as its introducing-sentence reviews, with that
+  context's translation and citation headword. The context's stored Gloss is
+  kept as agreement evidence and is not shown. Beside "Met N× in your reading
+  · last <age>" it says "From *Title*", the source Book's title carrying its
+  language, for the introducing sentence and a Review context alike. The
   answer side, both lines included, is rendered with the question and hidden
   until the answer is shown. A card whose sentence has no Book to name omits
   the line, and the answer side does not mark a form as new.

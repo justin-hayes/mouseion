@@ -43,7 +43,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfiles check-dockerfiles-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
+.PHONY: setup build test test-go test-js test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfiles check-dockerfiles-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-template-clock check-template-clock-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
 # Extra flags for `make lint-go`; CI adds a checkstyle report for SonarQube Cloud.
@@ -341,8 +341,8 @@ check-frontend-css: tools
 
 # Validate the classical generator's golden EPUB fixtures with the pinned
 # EPUBCheck release, failing on any error or warning. Needs Java;
-# tools/epubcheck.sh downloads and verifies the release under .tmp and checks
-# every .epub under internal/classicalepub.
+# tools/epubcheck.sh downloads and verifies the release into the per-user tool
+# cache and checks every .epub under internal/classicalepub.
 check-classical-epub:
 	tools/epubcheck.sh
 
@@ -379,6 +379,18 @@ check-forbidigo-exclusions:
 
 check-forbidigo-exclusions-only:
 	tools/forbidigo-exclusions-check.sh
+
+# golangci-lint skips generated files, so a time.Now written inside a .templ
+# template would reach the generated Go with no forbidigo finding. Reject it
+# in the templates themselves, naming the same clock seam as the forbidigo
+# rule. The -only target is the same check without the script's test, which
+# `make check-tools` runs.
+check-template-clock:
+	tools/template-clock-check_test.sh
+	tools/template-clock-check.sh
+
+check-template-clock-only:
+	tools/template-clock-check.sh
 
 # Every ADR needs a unique number, a matching '# ADR NNNN:' title and a bold
 # Status: line; CI runs the file check on every pull request, documentation-only
@@ -583,7 +595,7 @@ PREFLIGHT_BROWSER ?= 0
 PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration) \
 	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke)
 
-preflight: tools check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfiles-only check-go-mod-tidy-only check-forbidigo-exclusions-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
+preflight: tools check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfiles-only check-go-mod-tidy-only check-forbidigo-exclusions-only check-template-clock-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
 	$(MISE_PATH) uv lock --project nlp --check
 	git diff --exit-code
 
@@ -643,7 +655,7 @@ dictionary-index:
 gen: go-tmp tools
 	mkdir -p gen/go gen/python $(GOTMPDIR)
 	test -x $(VENV_BIN)/python || $(MAKE) setup
-	$(VENV_BIN)/python -c 'import importlib.metadata; assert importlib.metadata.version("grpcio-tools") == "1.86.0"' || { printf '%s\n' "grpcio-tools 1.86.0 is missing from $(VENV); run 'make setup'." >&2; exit 1; }
+	@$(VENV_BIN)/python -c 'import importlib.metadata, pathlib, re, sys, tomllib; deps = tomllib.loads(pathlib.Path("nlp/pyproject.toml").read_text(encoding="utf-8"))["dependency-groups"]["dev"]; pin = next(d.replace(" ", "") for d in deps if d.replace(" ", "").startswith("grpcio-tools==")); expected = pin.split("==", 1)[1]; installed = next((d.version for d in importlib.metadata.distributions() if re.sub(r"[-_.]+", "-", d.metadata["Name"] or "").lower() == "grpcio-tools"), "not installed"); sys.exit(f"grpcio-tools in $(VENV) is {installed}, but nlp/pyproject.toml pins {expected}; run '\''make setup'\''.") if installed != expected else None'
 	# --pyi_out emits typed stubs next to the generated Python messages so a
 	# static type checker understands the NLP request and response types.
 	$(MISE_PATH) protoc -I proto --plugin=protoc-gen-go=$(PROTOC_GEN_GO) --go_out=gen/go --go_opt=paths=source_relative --plugin=protoc-gen-go-grpc=$(PROTOC_GEN_GO_GRPC) --go-grpc_out=gen/go --go-grpc_opt=paths=source_relative --python_out=gen/python --pyi_out=gen/python $(PROTO_FILE)

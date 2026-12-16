@@ -55,6 +55,13 @@ func assertNormalizationMatchesParityFixture(t *testing.T, fixturePath string, p
 // version resolves.
 func assertProfileVersionMatchesProducer(t *testing.T, language, nameConstant, versionConstant, goName, goVersion string) {
 	t.Helper()
+	assertProfileVersionMatchesProducerFrom(t, language, nameConstant, versionConstant, goName, goVersion, 1)
+}
+
+// assertProfileVersionMatchesProducerFrom is assertProfileVersionMatchesProducer
+// for a language whose producer stamps integer versions starting at firstVersion.
+func assertProfileVersionMatchesProducerFrom(t *testing.T, language, nameConstant, versionConstant, goName, goVersion string, firstVersion int) {
+	t.Helper()
 	source, err := os.ReadFile("../../nlp/src/mouseion_nlp/producer.py")
 	require.NoError(t, err)
 	name := producerConstant(t, source, nameConstant)
@@ -66,7 +73,7 @@ func assertProfileVersionMatchesProducer(t *testing.T, language, nameConstant, v
 	require.NoError(t, err)
 	assert.Equal(t, name, active.Name())
 	assert.Equal(t, version, active.Version())
-	assertRegisteredVersionsContiguous(t, language, name, version)
+	assertRegisteredVersionsContiguousFrom(t, language, name, version, firstVersion)
 }
 
 // assertRegisteredVersionsContiguous holds that the registry resolves every
@@ -74,9 +81,17 @@ func assertProfileVersionMatchesProducer(t *testing.T, language, nameConstant, v
 // leave a gap an older stamped analysis would fall into.
 func assertRegisteredVersionsContiguous(t *testing.T, language, name, version string) {
 	t.Helper()
+	assertRegisteredVersionsContiguousFrom(t, language, name, version, 1)
+}
+
+// assertRegisteredVersionsContiguousFrom holds that the registry resolves every
+// integer version from firstVersion through the active profile, so a later bump
+// cannot leave a gap an older stamped analysis would fall into.
+func assertRegisteredVersionsContiguousFrom(t *testing.T, language, name, version string, firstVersion int) {
+	t.Helper()
 	latest, err := strconv.Atoi(version)
 	require.NoError(t, err)
-	for v := 1; v <= latest; v++ {
+	for v := firstVersion; v <= latest; v++ {
 		stamped := strconv.Itoa(v)
 		profile, err := Lookup(language, stamped)
 		require.NoError(t, err, "%s version %s must stay registered", language, stamped)

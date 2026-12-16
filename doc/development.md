@@ -8,11 +8,13 @@ How to build, test, and change Mouseion. For running an installation, see the
 - Go: the toolchain version is the `go` directive in `go.mod`. Every Go tool
   the build runs is a `tool` directive in `go.mod`, invoked through `go tool`
   with no install step: templ, govulncheck, actionlint, deadcode, and the
-  protobuf plugins `protoc-gen-go` and `protoc-gen-go-grpc`.
+  protobuf plugins `protoc-gen-go` and `protoc-gen-go-grpc`. The pinned templ's
+  minimum Go version must stay at or below that `go` directive.
 - Python: the exact interpreter is in `.python-version`, which uv reads for
   `uv sync`, `uv run`, `uv tool run` and `uv python install`; `requires-python`
-  in `nlp/pyproject.toml` stays the package's compatibility range. Moving to a
-  newer Python is its own change; see "Holds" under "Dependency updates".
+  in `nlp/pyproject.toml` stays the package's compatibility range. Python is
+  held below 3.14 in `renovate.json5`; moving to it is its own change, lifted
+  as described under "Holds" under "Dependency updates".
 - Everything else (uv, Node, protoc, sqlc, golangci-lint, Biome, ShellCheck and
   the Tailwind CLI): `make tools` installs them through mise at the versions
   pinned in `mise.toml` and verified against the committed `mise.lock`
@@ -20,8 +22,18 @@ How to build, test, and change Mouseion. For running an installation, see the
   Any make target that needs a tool installs it from the lock on first use. Run
   a tool directly with `bin/mise exec -- <tool>`, or through its make target.
 - Java 8 or newer for `make check-classical-epub`, which downloads the pinned
-  EPUBCheck release into `.tmp/epubcheck/` (gitignored).
+  EPUBCheck release into the shared tool cache described below.
 - Docker, for the Testcontainers-based integration tests.
+
+The pinned tools the repository downloads itself rather than through mise
+(daisyUI for the frontend CSS build and EPUBCheck) are cached once per user in
+`${MOUSEION_TOOL_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/mouseion/tools}`, keyed
+by tool and version, so every worktree reuses the same files and a version bump
+downloads beside the old one. Set `MOUSEION_TOOL_CACHE` to override the
+location. The SHA-256 checksum pinned in the script is verified on every use,
+including cached files. Frontend CSS still stages the unversioned daisyUI
+plugin path under the per-worktree `.tmp/frontend-css/` directory because the
+stylesheet source references it.
 
 Go dependencies are pinned in `go.mod`/`go.sum`. Python dependencies are
 declared in `nlp/pyproject.toml` and locked, with hashes, in `nlp/uv.lock`
@@ -83,7 +95,7 @@ rather than suppressing it.
 | `make preflight` | Runs what CI runs for a full-change pull request: `make lint`, the JavaScript and Python tests, the Go unit tests, deadcode, `make actionlint`, `make check-tools`, `make check-codeowners`, `make check-shellcheck`, the ADR, Dockerfile, module-tidiness and stylesheet checks, the Classical and Study frequency checks, generation freshness (regenerate templ, protobuf and sqlc output, then fail on any diff), `uv lock --project nlp --check`, and `make vuln`. Each tool test runs once: the check targets' `-only` variants run the check without the test `make check-tools` already ran. Add every new CI check to its prerequisites. The Commit authors and PR-title checks are CI-only because they need a pull request title. It needs a clean checkout because of the diff check. The integration and browser suites are separate jobs, added with `PREFLIGHT_INTEGRATION=1` and `PREFLIGHT_BROWSER=1` |
 | `make lint` | golangci-lint (including `gofumpt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source and scripts and `tools/*.py`. Ruff enforces flake8-bandit security rules (`S`) and the `PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` size rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml`; Biome, installed by `make tools` via mise, over the first-party JavaScript sources and their tests (no npm packages); and `make e2e-typecheck` type-checks the Playwright specs, support code and configuration |
 | `make python-complexity` | Pinned complexipy over `nlp/src`, `nlp/scripts`, `tools/*.py` and `calibre-plugin/mouseion_push`, failing on any function above SonarQube Cloud's cognitive-complexity limit of 15 (`python:S3776`); `make lint` runs it |
-| `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (LuaJIT 2.1, busted 2.3.0-1, luacheck 1.2.0-1, dkjson 2.8-1 as the specs' JSON). On first use it builds that toolchain with hererocks (run by uv) into a per-user cache shared by every worktree; it needs a C compiler and network access then. `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
+| `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (the LuaJIT commit and the `luacheck`, `busted` and `dkjson` pins are in the Makefile's `KOREADER_PLUGIN_*` variables; `dkjson` is the specs' JSON). On first use it builds that toolchain with hererocks (run by uv) into a per-user cache shared by every worktree; it needs a C compiler and network access then. `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
 | `make deadcode` | Fails on any function in the packages the `main` packages import that none of them reaches, with tests not counted (see "Dead code check"). CI runs it in "Build and test" on Go changes |
 | `make vuln` | govulncheck over the whole module: fails on call-reachable vulnerabilities in dependencies or in the Go standard library and toolchain. CI runs it on Go changes |
 | `make browser-smoke` | Playwright suite against the in-memory fixture server |
@@ -101,7 +113,7 @@ rather than suppressing it.
 | `make templ` | Regenerate `internal/webapp/*_templ.go` |
 | `make classical-manifest` | Regenerate `internal/classical/manifest.jsonl` from `overrides.jsonl`, `layers.json` and the pinned upstream files named by `CLASSICAL_MANIFEST_UPSTREAM` |
 | `make verify-classical-manifest` | Reproduce the committed Classical manifest byte-for-byte; CI runs this gate |
-| `make check-classical-epub` | Validate the generator's golden EPUB fixtures under `internal/classicalepub/` with pinned EPUBCheck 5.4.0, failing on any error or warning; needs Java and fetches the release into `.tmp/epubcheck/`. CI runs this gate on Go changes |
+| `make check-classical-epub` | Validate the generator's golden EPUB fixtures under `internal/classicalepub/` with the EPUBCheck release pinned in `tools/epubcheck.sh`, failing on any error or warning; needs Java and fetches the release into the shared per-user tool cache. CI runs this gate on Go changes |
 | `make study-frequency-tables` | Regenerate the Study frequency tables in `internal/domain/studyfrequency/` from the pinned wordfreq release |
 | `make verify-study-frequency-tables` | Reproduce the committed Study frequency tables byte-for-byte; CI runs this gate with the regeneration checks |
 | `make frontend-css` | Rebuild the committed stylesheet `internal/webapp/static/app.css` from `internal/webapp/styles/` |
@@ -206,9 +218,10 @@ build tag is not analysed.
   measurement must not see another test's statements evicted. Leave it unset locally, where the named container is reused
   and skipped drops would accumulate `mouseion_t_*` databases until the 6-hour
   cleanup. Remove the
-  reusable container and its data volume with `docker rm -fv mouseion-test-postgres-19`. The name carries the PostgreSQL
-  major version (matching `compose.yaml`); remove an old `mouseion-test-postgres`
-  container, which tested against PostgreSQL 16.
+  reusable container and its data volume with `docker rm -fv <container-name>`,
+  using the name in `internal/testutil/postgres_integration.go` (it carries the
+  PostgreSQL major version matching `compose.yaml`); also remove an old
+  `mouseion-test-postgres` container.
   The harness cleans up after itself: the first time a process prepares a
   template, it drops `mouseion_t_*` test databases that have no
   open connection and are older than 6 hours (abandoned by a killed test
@@ -358,7 +371,10 @@ build tag is not analysed.
   [`e2e/README.md`](../e2e/README.md).
 - **Python** — pytest under `nlp/tests` covers the NLP producer, gRPC server,
   model provisioning, dictionary-index derivation, and the precision
-  measurement script.
+  measurement script. Recovery precision reports claim no percentage until 15
+  rewrites are reviewed and every closed-list lemma has a reviewed rewrite
+  (`nlp/src/mouseion_nlp/precision_evidence.py`); otherwise they state
+  `insufficient sample`.
 - **Go assertions** — independent checks in one test are named `t.Run`
   subtests that use `require`, and dependent steps stay one sequence. See
   [assertion conventions](agents/assertion-conventions.md); the Calibre book alias
@@ -531,9 +547,10 @@ cannot quietly delete the last end-to-end test of a feature.
 - **Undo of a reported context** — an Unsuitable-context report's card offers
   Undo; Undo restores the word's reported material, schedule and card.
 - **Mature reviews rotate contexts** — a Mature review shows a ready Review
-  context from text the learner has read, grades on the same schedule as an
-  introducing sentence, and the next Mature review uses the next context; with
-  none ready the review falls back to the introducing sentence.
+  context from text the learner has read, shows the word's Learned meaning as
+  its Gloss, grades on the same schedule as an introducing sentence, and the
+  next Mature review uses the next context; with none ready the review falls
+  back to the introducing sentence.
 - **The Production card** — Today's plan offers a Mature word a Production
   card with its sentence's word blanked and its translation's English target
   emphasised; Show answer fills the blank and names the word, and a grade
@@ -690,9 +707,14 @@ Fork pull requests cannot read repository secrets, so `SONAR_TOKEN` is
 unavailable there. The scan step is skipped for them, and the coverage steps
 still run, so the job succeeds without an analysis. Those pull requests get no
 SonarQube Cloud analysis, so the required quality gate never reports and they
-cannot merge as they are. Renovate pushes its branches to this repository, so
-its pull requests read repository secrets and get an analysis like any other
-branch.
+cannot merge as they are.
+
+A same-repository pull request without `SONAR_TOKEN` fails the
+`SonarQube Cloud analysis` job with a message naming the missing `SONAR_TOKEN`
+secret and saying it belongs in repository Actions secrets, not Dependabot
+secrets, instead of skipping the scan and leaving the required quality gate
+unreported. Renovate pushes its branches to this repository, so its pull
+requests read repository secrets and get an analysis like any other branch.
 
 ## Regenerating screenshots
 
@@ -833,8 +855,9 @@ directions.
 
 ## Continuous integration
 
-CI runs on ephemeral GitHub-hosted `ubuntu-24.04` runners, so pull requests
-from forks never execute on maintainer infrastructure. The build, lint,
+CI runs on ephemeral GitHub-hosted Ubuntu runners (the image is pinned in the
+workflows), so pull requests from forks never execute on maintainer
+infrastructure. The build, lint,
 vulnerability, integration, and browser-smoke jobs run in parallel; the Go
 unit-test step in "Build and test" runs under the race detector through
 `make test-go RACE=1`, and the "Integration tests" job runs through
@@ -848,7 +871,13 @@ Playwright shards behind a single `Browser smoke` check. Shards run the suite in
 a digest-pinned Playwright image that already contains the browsers and their
 system libraries, so they do not install APT packages or download browsers
 ([e2e/README.md](../e2e/README.md) describes the pin and its coupling to the
-locked `@playwright/test` version). Each job
+locked `@playwright/test` version). Each shard bounds the image pull at five
+minutes and the container run at 11 minutes, with Playwright's run-level
+`globalTimeout` at 10 minutes; those limits fit below the 20-minute shard job
+timeout so a stalled start-up or test run fails early with the step or tests
+still in progress instead of being cancelled with no diagnosis. The fixture
+server also fails its own 30-second readiness check with a named message. Each
+job
 starts from a clean machine and restores the mise-installed tools from a GitHub
 Actions cache keyed on `mise.lock` and `bin/mise`, plus Go modules and
 golangci-lint's analysis cache from caches keyed on the corresponding lock and
@@ -896,12 +925,13 @@ fixed while the branch is built, before it is marked ready.
 `tools/ci-changes.sh` maps each changed path to the checks it affects; its
 `case` table is the only definition. The first matching rule wins, so order
 matters. A path no rule matches runs every check, and manual dispatch does too.
-Build tooling (`Makefile`, `tools/**`, `.github/workflows/**`) also runs every
-check. "Build and test" runs the Go steps for `go`, the Python steps for
-`python`, and the regeneration checks for `generated`; `frontend` adds the
-stylesheet check. The `changes` job classifies first, then runs its own checks
-on that result: every pull request runs the classifier's test
-(`tools/ci-changes_test.sh`), checks the ADR files themselves with
+Mise tool pins (`mise.toml`, `mise.lock`) and build tooling (`Makefile`,
+`tools/**`, `.github/workflows/**`) also run every check. "Build and test"
+runs the Go steps for `go`, the Python steps for `python`, and the regeneration
+checks for `generated`; `frontend` adds the stylesheet check. The `changes`
+job classifies first, then runs its own checks on that result: every pull
+request runs the classifier's test (`tools/ci-changes_test.sh`), checks the ADR
+files themselves with
 `make check-adr-only`, and checks CODEOWNERS coverage. A `tools/` change runs
 `make check-tools`, which runs every `tools/*_test.sh`, so a new tool test is
 picked up with no workflow edit; the classifier test then runs there instead of
@@ -940,12 +970,13 @@ commit, failing when a shipped migration was edited, deleted or renamed.
 | Go dependencies (`go.mod`, `go.sum`) | Go and regeneration | run | run |
 | Python dependencies (`nlp/pyproject.toml`, `nlp/uv.lock`) | Python and regeneration | skipped | skipped |
 | Renovate config (`renovate.json5`) | every check | run | run |
+| Mise tool pins (`mise.toml`, `mise.lock`) | every check | run | run |
 | Build tooling, workflow, unmatched paths, manual dispatch | every check | run | run |
 
 The `lua` class gates its own job, "KOReader plugin lint and test", which runs
-`make koreader-plugin-check` (pinned `luacheck` and `busted` on LuaJIT 2.1). It
-runs for every `koreader/` path except the embed package's Go test, for build
-tooling, unmatched paths, and manual dispatch.
+`make koreader-plugin-check` (the pinned `luacheck` and `busted` on the LuaJIT
+from the Makefile). It runs for every `koreader/` path except the embed
+package's Go test, for build tooling, unmatched paths, and manual dispatch.
 
 Browser smoke is a single required check. It passes when its four shards
 succeed, or when they are skipped because the classification did not require
@@ -1062,11 +1093,11 @@ changes its line.
 
 | Group | Members | Finish the pull request by |
 | --- | --- | --- |
-| `protobuf-family` | `protoc` (mise), `google.golang.org/protobuf` and `protoc-gen-go-grpc` (gomod), `protobuf`, `grpcio` and `grpcio-tools` (pep621) | Updating the `grpcio-tools` assertion in the Makefile's `gen` target when it moved, then `make setup` and `make gen` (which runs the mise `protoc`), reviewing `git diff gen/` and committing it. The group is one pull request for every update type, because a `grpcio-tools` minor can require a `protobuf` major. |
+| `protobuf-family` | `protoc` (mise), `google.golang.org/protobuf` and `protoc-gen-go-grpc` (gomod), `protobuf`, `grpcio` and `grpcio-tools` (pep621) | `make setup` and `make gen` (which runs the mise `protoc`), reviewing `git diff gen/` and committing it. The group is one pull request for every update type, because a `grpcio-tools` minor can require a `protobuf` major. |
 | `templ` | the `github.com/a-h/templ` module and `TEMPL_VERSION` in the Makefile | Checking the release's minimum Go version against the `go` directive, then `make templ` and committing the regenerated `internal/webapp/*_templ.go`. Until then the build fails on the committed views. |
 | `playwright` | `@playwright/test` and the `PLAYWRIGHT_IMAGE` tag and digest in `ci.yml` | Nothing extra: see [`e2e/README.md`](../e2e/README.md), "Dependency and update policy". |
 | `uv` | `uv` in `mise.toml` | `mise.toml` is now uv's only source of truth; keep `nlp/Dockerfile`'s `uv==` pin equal by hand (see "Manual bumps"). The group rule in `renovate.json5` still names the removed `astral-sh/uv` member and will be cleaned up in a follow-up, so no grouped uv update arrives until then. |
-| `go-toolchain` | the `go` directive in `go.mod` and the `golang` image in `Dockerfile` | Nothing extra; both stay below 1.28 (see "Holds"). |
+| `go-toolchain` | the `go` directive in `go.mod` and the `golang` image in `Dockerfile` | Nothing extra; both stay within the held Go version (see "Holds"). |
 
 Each group waits until at least two of its members have an update
 (`minimumGroupSize: 2`), so a group never arrives half done.
@@ -1093,10 +1124,10 @@ naming this section.
 
 | Hold | Applies to | Lift when |
 | --- | --- | --- |
-| Go below 1.28 | the `go` directive and the `golang` image | The Go toolchain is raised by hand (see "Manual bumps"); move the bound up in the same change. |
-| Python below 3.14 | the `python` image in `nlp/Dockerfile`, `.python-version`, and `requires-python` in `nlp/pyproject.toml` | Moving to the new Python version is decided. Confirm the pinned `grpcio` has wheels for it (1.86.0 has 3.14 wheels), then raise the Python pin and the bound together. |
-| Node below 21 | `node` in `mise.toml` | Moving off the held Node major is decided; that change removes the hold. |
-| goldmark below 2 | the `github.com/yuin/goldmark` replace in `go.mod` | The replace is dropped (`golang.org/x/tools` requires a fixed goldmark), or a dependency imports `github.com/yuin/goldmark/v2`, which needs its own require, not this replace. |
+| Go hold (`allowedVersions` in `renovate.json5`) | the `go` directive and the `golang` image | The Go toolchain is raised by hand (see "Manual bumps"); move the bound up in the same change. |
+| Python below 3.14 (`allowedVersions` in `renovate.json5`) | the `python` image in `nlp/Dockerfile`, `.python-version`, and `requires-python` in `nlp/pyproject.toml` | Moving to 3.14 is its own change, not a dependency update. Confirm the `grpcio` pinned in `nlp/pyproject.toml` has wheels for it, then raise the `python` image tag, `.python-version`, `requires-python`, and the bound together. |
+| Node hold (`allowedVersions` in `renovate.json5`) | `node` in `mise.toml` | Moving off the held Node major is decided; that change removes the hold. |
+| goldmark hold (`allowedVersions` in `renovate.json5`) | the `github.com/yuin/goldmark` replace in `go.mod` | The replace is dropped (`golang.org/x/tools` requires a fixed goldmark), or a dependency imports goldmark's next major module path, which needs its own require, not this replace. |
 
 ### Manual bumps
 
@@ -1112,13 +1143,13 @@ as listed.
   `min_version` if the new mise is required, then run
   `make check-mise-bootstrap check-mise-config`.
 - **Go toolchain** (the `go` directive in `go.mod`, the `golang:` tag in the
-  `Dockerfile`, and the `<1.28` bound in `renovate.json5`): raise all three
+  `Dockerfile`, and the Go hold bound in `renovate.json5`): raise all three
   together. CI reads `go.mod`, so it follows without a separate edit;
   `make check-dockerfiles`, which CI runs on Go and Python changes, fails when
   the image is older than the `go` directive. A `make vuln` finding that is
   fixed only in a newer Go release, in the standard library or toolchain, is
-  cleared the same way. A patch raise inside 1.27 arrives as a normal
-  `go-toolchain` pull request.
+  cleared the same way. A patch raise within the held Go minor arrives as a
+  normal `go-toolchain` pull request.
 - **NLP image uv** (the `uv==` pin in `nlp/Dockerfile`): the image installs uv
   before syncing the lock, so the pin stays; keep it equal to `uv` in
   `mise.toml`, which `make check-dockerfiles` verifies.

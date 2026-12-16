@@ -37,7 +37,11 @@ lemma and UPOS are what the tagger made of the normalised input.
 | Kind | Reviewed | False positives | Precision |
 | --- | ---: | ---: | ---: |
 | all-caps | 43 | 9 | 79.1% |
-| polytonic | 9 | 1 | 88.9% |
+| polytonic | 9 | 1 | insufficient sample (9 of 15 reviewed rewrites) |
+
+A precision percentage is claimed only when at least 15 rewrites are
+reviewed; otherwise the report states insufficient sample and the count
+that fell short.
 
 A row is one token whose written form is all-caps or polytonic. The
 normalised column is the exact text the tagger read at the token's

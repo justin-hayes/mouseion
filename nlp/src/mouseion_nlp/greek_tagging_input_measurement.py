@@ -26,6 +26,7 @@ from .greek_normalization import (
     is_all_caps_greek_word,
     normalize_tagging_input,
 )
+from .precision_evidence import assess_precision, precision_policy_lines
 from .producer import Producer, SourceDocument
 
 SOURCE_TITLE = "Βέρθερος: Μυθιστόρημα"
@@ -272,23 +273,23 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         ]
     )
     if measurement.reviewed_rows:
-        precision = (
-            100
-            * (measurement.reviewed_rows - measurement.reviewed_false_positives)
-            / measurement.reviewed_rows
+        sample = assess_precision(
+            measurement.reviewed_rows,
+            measurement.reviewed_false_positives,
         )
         lines.extend(
             [
                 f"| Spot-check rows reviewed | {measurement.reviewed_rows} |",
                 f"| False positives in the reviewed rows | {measurement.reviewed_false_positives} |",
-                f"| Precision on the reviewed rows | {precision:.1f}% |",
+                f"| Precision on the reviewed rows | {sample.cell()} |",
             ]
         )
     else:
+        sample = assess_precision(0, 0)
         lines.extend(
             [
                 "| Spot-check rows reviewed | 0 |",
-                "| Precision | not claimed (these are not the reviewed sources) |",
+                f"| Precision | {sample.unreviewed_cell('these are not the reviewed sources')} |",
             ]
         )
     lines.extend(
@@ -303,12 +304,14 @@ def render_report(measurement: Measurement, provenance: ReportProvenance) -> str
         ("polytonic", measurement.reviewed_polytonic, measurement.false_positive_polytonic),
     ):
         if measurement.reviewed_sources and reviewed:
-            precision = 100 * (reviewed - false_positives) / reviewed
-            lines.append(f"| {kind} | {reviewed} | {false_positives} | {precision:.1f}% |")
+            sample = assess_precision(reviewed, false_positives)
+            lines.append(f"| {kind} | {reviewed} | {false_positives} | {sample.cell()} |")
         else:
             lines.append(f"| {kind} | 0 | 0 | not claimed |")
     lines.extend(
         [
+            "",
+            *precision_policy_lines(),
             "",
             "A row is one token whose written form is all-caps or polytonic. The",
             "normalised column is the exact text the tagger read at the token's",

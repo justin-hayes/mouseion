@@ -229,8 +229,8 @@ jobs:
         run: make deadcode
 
       # go.mod and Dockerfile changes mark the go class; nlp/Dockerfile marks
-      # the python class; .python-version and mise.toml are unmatched and mark
-      # every class.
+      # the python class; mise.toml and mise.lock mark every class, and
+      # .python-version is unmatched and therefore also marks every class.
       - name: Verify Dockerfile images match their sources of truth
         if: needs.changes.outputs.go == 'true' || needs.changes.outputs.python == 'true'
         run: make check-dockerfiles
@@ -240,6 +240,13 @@ jobs:
       - name: Check forbidigo exclusions name their rule
         if: needs.changes.outputs.go == 'true'
         run: make check-forbidigo-exclusions
+
+      # golangci-lint skips generated files, so a time.Now written in a .templ
+      # template would reach the generated Go with no forbidigo finding.
+      # Template changes mark the go class, so this runs on them.
+      - name: Check templates read time through the injected clock
+        if: needs.changes.outputs.go == 'true'
+        run: make check-template-clock
 
       - name: Test coverage filter behavior
         if: needs.changes.outputs.go == 'true'
@@ -841,22 +848,32 @@ jobs:
               exit 1
               ;;
           esac
+      # A fresh runner pulls the large image for every shard. Bound the pull at
+      # five minutes so a stalled registry fails naming this step instead of
+      # consuming the job's 20-minute timeout.
+      - name: Pull Playwright browser image
+        run: tools/browser-image-pull.sh "$PLAYWRIGHT_IMAGE"
+
       # Runs in the pinned image, so no APT or browser download happens here.
       # --network=host reaches the loopback fixture server; --ipc=host gives
       # Chromium the shared memory it needs; --init reaps child processes. Files
       # are written as the runner user so the failure-artifact upload works.
+      # Playwright's 10-minute globalTimeout in e2e/playwright.config.ts reports
+      # a stalled test run; the 11-minute outer limit catches a container that
+      # stalls before Playwright starts or before its report is written.
       - name: Run browser smoke
         env:
           CI: true
         run: |
-          docker run --rm --init --ipc=host --network=host \
-            --user "$(id -u):$(id -g)" \
-            -e CI -e HOME=/tmp \
-            -e MOUSEION_FIXTURE_BIN=/work/.tmp/browser-fixture/fixtureserver \
-            -v "$GITHUB_WORKSPACE:/work" \
-            -w /work/e2e \
-            "$PLAYWRIGHT_IMAGE" \
-            npx playwright test --shard=${{ matrix.shard }}/4
+          tools/browser-smoke-run.sh 660 -- \
+            docker run --rm --init --ipc=host --network=host \
+              --user "$(id -u):$(id -g)" \
+              -e CI -e HOME=/tmp \
+              -e MOUSEION_FIXTURE_BIN=/work/.tmp/browser-fixture/fixtureserver \
+              -v "$GITHUB_WORKSPACE:/work" \
+              -w /work/e2e \
+              "$PLAYWRIGHT_IMAGE" \
+              npx playwright test --shard=${{ matrix.shard }}/4
       - name: Upload browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -919,9 +936,21 @@ jobs:
     env:
       # Fork pull requests get no repository secrets, so the scan is skipped
       # there; the quality gate then never reports (doc/development.md).
+      # Same-repository pull requests without the secret fail the job below.
       HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
+      IS_FORK_PULL_REQUEST: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
 
     steps:
+      # A same-repository pull request can read Actions secrets, so a missing
+      # token is a configuration error. Failing first keeps the required
+      # SonarCloud Code Analysis check from silently staying unreported, even
+      # when a later setup step would fail.
+      - name: Require SONAR_TOKEN for same-repository pull requests
+        if: env.HAS_SONAR_TOKEN != 'true' && env.IS_FORK_PULL_REQUEST != 'true'
+        run: |
+          echo "::error::SONAR_TOKEN is missing. This same-repository pull request cannot be analysed by SonarQube Cloud. Add the SONAR_TOKEN secret under Settings > Secrets and variables > Actions (repository Actions secrets, not Dependabot secrets)." >&2
+          exit 1
+
       # SonarQube Cloud needs full history to resolve the pull-request base and
       # the new-code period.
       - name: Checkout

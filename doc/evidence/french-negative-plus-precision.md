@@ -35,6 +35,10 @@ holding only *plus*. The raw lemma and the source text stay untouched.
 | Spot-check rows reviewed | 30 |
 | Precision on the reviewed rows | 100.0% |
 
+A precision percentage is claimed only when at least 15 rewrites are
+reviewed; otherwise the report states insufficient sample and the count
+that fell short.
+
 A retag is correct when the token's *plus* is a negation particle: the
 second half of *ne…plus*, or part of negative concord such as *plus
 jamais* and *non plus*. It is wrong when *plus* is comparative or

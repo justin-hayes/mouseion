@@ -29,6 +29,10 @@ capitalized, so a lowercase word the analyzer tagged `NOUN` (an
 attributive adjective with its noun elided) stays on its lemma.
 
 Every move below was read in its complete sentence and labelled by hand.
+A precision percentage is claimed only when at least 15 rewrites are
+reviewed and every lemma on the rule's closed list has a reviewed
+rewrite; otherwise the report states insufficient sample and the count or
+lemmas that fell short.
 
 ## Counts
 
@@ -41,6 +45,8 @@ Every move below was read in its complete sentence and labelled by hand.
 | Moved tokens wrong | 0 |
 | Moved tokens without a label | 0 |
 | Moved tokens to an unexpected lemma | 0 |
+| Reviewed rewrites | 4 |
+| Precision on the reviewed rows | insufficient sample (4 of 15 reviewed rewrites) |
 | Tokens left on `arm` | 8 |
 | Tokens left on `reich` | 2 |
 

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -15,13 +16,227 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// planStore is an in-memory store for the planner's decisions. It embeds the
-// seams a test does not exercise, so a method a test did not set up panics
+// unexercisedSeamStore answers every Study seam a test does not exercise with an
+// immediate failure naming the seam. planStore and withdrawnReviewStore embed it
+// and override the methods their tests exercise, so NewService can wire one
+// store value to every seam while a test that strays still fails loudly.
+type unexercisedSeamStore struct{}
+
+// unexercisedSeam names the seam a test reached by mistake.
+func unexercisedSeam(seam string) string {
+	return "study test harness: test reached unexercised seam " + seam
+}
+
+func (unexercisedSeamStore) GetStudyMaterial(context.Context, string, string) (domain.StudyMaterial, error) {
+	panic(unexercisedSeam("ReportStore.GetStudyMaterial"))
+}
+
+func (unexercisedSeamStore) StudyOccurrenceLocator(context.Context, string, domain.StudyOccurrenceRef) (domain.StudyOccurrenceRef, error) {
+	panic(unexercisedSeam("CorrectionStore.StudyOccurrenceLocator"))
+}
+
+func (unexercisedSeamStore) FindStudyOccurrences(context.Context, string, domain.StudyItem, domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, error) {
+	panic(unexercisedSeam("CorrectionStore.FindStudyOccurrences"))
+}
+
+func (unexercisedSeamStore) ListStudyOccurrences(context.Context, string, domain.StudyItem) ([]domain.StudyOccurrenceRef, error) {
+	panic(unexercisedSeam("CorrectionStore.ListStudyOccurrences"))
+}
+
+func (unexercisedSeamStore) SetStudyWordWithdrawn(context.Context, string, string, bool, time.Time) error {
+	panic(unexercisedSeam("CorrectionStore.SetStudyWordWithdrawn"))
+}
+
+func (unexercisedSeamStore) StudyOccurrenceState(context.Context, string, string, domain.StudyOccurrenceRef) (domain.StudyOccurrenceState, error) {
+	panic(unexercisedSeam("ReportStore.StudyOccurrenceState"))
+}
+
+func (unexercisedSeamStore) ListOpenWrongWordReportsForBook(context.Context, string, string) ([]domain.StudyReport, error) {
+	panic(unexercisedSeam("ReportStore.ListOpenWrongWordReportsForBook"))
+}
+
+func (unexercisedSeamStore) EndStudyReport(context.Context, string, string, domain.StudyReportEnd, time.Time) error {
+	panic(unexercisedSeam("ReportStore.EndStudyReport"))
+}
+
+func (unexercisedSeamStore) ListStudyIdiomCandidates(context.Context, string, string, string) ([]domain.StudyCandidate, int64, error) {
+	panic(unexercisedSeam("plannerStreamStore.ListStudyIdiomCandidates"))
+}
+
+func (unexercisedSeamStore) ListStudyEffectiveTokens(context.Context, string, string, string, string, []int64) (map[int64][]analyzer.Token, error) {
+	panic(unexercisedSeam("idiomReviewReadStore.ListStudyEffectiveTokens"))
+}
+
+func (unexercisedSeamStore) ListStudyIdiomSentenceRefs(context.Context, string, string, string, []string) ([]persistence.StudyIdiomSentenceRef, error) {
+	panic(unexercisedSeam("idiomReviewReadStore.ListStudyIdiomSentenceRefs"))
+}
+
+func (unexercisedSeamStore) StudyOccurrenceSentence(context.Context, string, domain.StudyOccurrenceRef) (domain.StudySentence, error) {
+	panic(unexercisedSeam("idiomReviewReadStore.StudyOccurrenceSentence"))
+}
+
+func (unexercisedSeamStore) RestoreStudyMaterial(context.Context, string, domain.StudyProgress) error {
+	panic(unexercisedSeam("idiomReviewWriteStore.RestoreStudyMaterial"))
+}
+
+func (unexercisedSeamStore) ListStudyReviewContexts(context.Context, string, string, string) ([]domain.ReviewContext, error) {
+	panic(unexercisedSeam("plannerReviewContextStore.ListStudyReviewContexts"))
+}
+
+func (unexercisedSeamStore) ListStudyReviewContextScans(context.Context, string, string) ([]domain.ReviewContextScan, error) {
+	panic(unexercisedSeam("plannerReviewContextStore.ListStudyReviewContextScans"))
+}
+
+func (unexercisedSeamStore) StudyCorpusChangedAt(context.Context, string, string) (time.Time, error) {
+	panic(unexercisedSeam("plannerReviewContextStore.StudyCorpusChangedAt"))
+}
+
+func (unexercisedSeamStore) LockStudyPlannerTriggerTx(context.Context, pgx.Tx, string, string) error {
+	panic(unexercisedSeam("plannerTriggerStore.LockStudyPlannerTriggerTx"))
+}
+
+func (unexercisedSeamStore) WaitingStudyJobTx(context.Context, pgx.Tx, string, []string, string, string) (bool, error) {
+	panic(unexercisedSeam("plannerTriggerStore.WaitingStudyJobTx"))
+}
+
+func (unexercisedSeamStore) ListStudyPlanningTargets(context.Context) ([]persistence.StudyPlanningTarget, error) {
+	panic(unexercisedSeam("plannerTargetStore.ListStudyPlanningTargets"))
+}
+
+func (unexercisedSeamStore) EnsureStudyDayPlan(context.Context, string, string, time.Time) (domain.StudyDayPlan, error) {
+	panic(unexercisedSeam("studyDayPlanStore.EnsureStudyDayPlan"))
+}
+
+func (unexercisedSeamStore) TopUpStudyDayPlanNewWords(context.Context, string, string, time.Time) (domain.StudyDayPlan, error) {
+	panic(unexercisedSeam("studyDayPlanStore.TopUpStudyDayPlanNewWords"))
+}
+
+func (unexercisedSeamStore) SwapStaleStudyDayPlanNewWord(context.Context, string, string, string, time.Time) (domain.StudyDayPlanItem, bool, error) {
+	panic(unexercisedSeam("studyDayPlanStore.SwapStaleStudyDayPlanNewWord"))
+}
+
+func (unexercisedSeamStore) PresentStudyDayPlanNewWord(context.Context, string, string, string, time.Time) (domain.StudyCard, error) {
+	panic(unexercisedSeam("studyDayPlanStore.PresentStudyDayPlanNewWord"))
+}
+
+func (unexercisedSeamStore) SetStudyNewWordsPerDay(context.Context, string, string, domain.StudyNewWordsPerDay, time.Time) error {
+	panic(unexercisedSeam("studyDayPlanStore.SetStudyNewWordsPerDay"))
+}
+
+func (unexercisedSeamStore) SetStudyStatusAndReplan(context.Context, string, string, domain.StudyStatus, time.Time) error {
+	panic(unexercisedSeam("studyDayPlanStore.SetStudyStatusAndReplan"))
+}
+
+func (unexercisedSeamStore) SetNoNewWordsToday(context.Context, string, string, bool, time.Time) error {
+	panic(unexercisedSeam("studyDayPlanStore.SetNoNewWordsToday"))
+}
+
+func (unexercisedSeamStore) StudyReviewForecast(context.Context, string, string, time.Time) (int, error) {
+	panic(unexercisedSeam("studyDayPlanStore.StudyReviewForecast"))
+}
+
+func (unexercisedSeamStore) WithStudyIdioms(func(string) bool, string) {
+	panic(unexercisedSeam("studyDayPlanStore.WithStudyIdioms"))
+}
+
+func (unexercisedSeamStore) Begin(context.Context) (pgx.Tx, error) {
+	panic(unexercisedSeam("plannerRefreshStore.Begin"))
+}
+
+func (unexercisedSeamStore) ListOpenStudyReports(context.Context, string, string, domain.StudyReportKind) ([]domain.StudyReport, error) {
+	panic(unexercisedSeam("ReportStore.ListOpenStudyReports"))
+}
+
+func (unexercisedSeamStore) CompleteStudyRefreshes(context.Context, string, string, time.Time) error {
+	panic(unexercisedSeam("plannerRefreshStore.CompleteStudyRefreshes"))
+}
+
+func (unexercisedSeamStore) GetStudyStream(context.Context, string, string) (domain.StudyStream, error) {
+	panic(unexercisedSeam("plannerStreamStore.GetStudyStream"))
+}
+
+func (unexercisedSeamStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
+	panic(unexercisedSeam("plannerStreamStore.ListStudyProgress"))
+}
+
+func (unexercisedSeamStore) ListCurrentStudyMaterial(context.Context, string, string) ([]domain.StudyMaterial, error) {
+	panic(unexercisedSeam("plannerMaterialReadStore.ListCurrentStudyMaterial"))
+}
+
+func (unexercisedSeamStore) ListStudyMaterialSentences(context.Context, string, string) (map[string]persistence.StudyMaterialSentence, error) {
+	panic(unexercisedSeam("plannerMaterialReadStore.ListStudyMaterialSentences"))
+}
+
+func (unexercisedSeamStore) StudyReadText(context.Context, string, string) ([]domain.StudyBookReadText, error) {
+	panic(unexercisedSeam("readTextStore.StudyReadText"))
+}
+
+func (unexercisedSeamStore) StudyCurrentAnalyses(context.Context, string, string) ([]domain.StudyAnalysisRef, error) {
+	panic(unexercisedSeam("readingEvidenceReader.StudyCurrentAnalyses"))
+}
+
+func (unexercisedSeamStore) SupersedeStudyMaterial(context.Context, string, string) error {
+	panic(unexercisedSeam("CorrectionStore.SupersedeStudyMaterial"))
+}
+
+func (unexercisedSeamStore) RelocateStudyMaterial(context.Context, string, string, domain.StudyOccurrenceRef) error {
+	panic(unexercisedSeam("CorrectionStore.RelocateStudyMaterial"))
+}
+
+func (unexercisedSeamStore) ListStudyDiscards(context.Context, string, string) ([]domain.StudyDiscard, error) {
+	panic(unexercisedSeam("plannerStreamStore.ListStudyDiscards"))
+}
+
+func (unexercisedSeamStore) StudyLanguageStatuses(context.Context, string) (map[string]domain.StudyStatus, error) {
+	panic(unexercisedSeam("plannerStreamStore.StudyLanguageStatuses"))
+}
+
+func (unexercisedSeamStore) StudyFrequencyTable(string) domain.StudyFrequencyTable {
+	panic(unexercisedSeam("plannerStreamStore.StudyFrequencyTable"))
+}
+
+func (unexercisedSeamStore) ListStudyFrequencyForms(context.Context, string, string, []domain.StudyItem) (map[domain.StudyItem][]string, error) {
+	panic(unexercisedSeam("plannerStreamStore.ListStudyFrequencyForms"))
+}
+
+func (unexercisedSeamStore) ListStudyRefreshes(context.Context, string, string) ([]domain.StudyRefresh, error) {
+	panic(unexercisedSeam("plannerMaterialReadStore.ListStudyRefreshes"))
+}
+
+func (unexercisedSeamStore) ListRetiredStudyOccurrencesOfWord(context.Context, string, domain.StudyItem) ([]domain.StudyOccurrenceRef, error) {
+	panic(unexercisedSeam("plannerRefreshStore.ListRetiredStudyOccurrencesOfWord"))
+}
+
+func (unexercisedSeamStore) DeleteStudyRefresh(context.Context, string, string) error {
+	panic(unexercisedSeam("plannerRefreshStore.DeleteStudyRefresh"))
+}
+
+func (unexercisedSeamStore) DeleteStudyRefreshTx(context.Context, pgx.Tx, string, string) error {
+	panic(unexercisedSeam("plannerRefreshStore.DeleteStudyRefreshTx"))
+}
+
+func (unexercisedSeamStore) ReserveStudyMaterialTx(context.Context, pgx.Tx, string, domain.StudyItem) (string, bool, error) {
+	panic(unexercisedSeam("plannerMaterialStore.ReserveStudyMaterialTx"))
+}
+
+func (unexercisedSeamStore) ReserveStudyRefreshTx(context.Context, pgx.Tx, string, domain.StudyItem, string, domain.StudyOccurrenceRef) (string, bool, error) {
+	panic(unexercisedSeam("plannerRefreshStore.ReserveStudyRefreshTx"))
+}
+
+func (unexercisedSeamStore) ClearStudyMaterialReadingEvidenceTx(context.Context, pgx.Tx, string, string) error {
+	panic(unexercisedSeam("plannerMaterialStore.ClearStudyMaterialReadingEvidenceTx"))
+}
+
+func (unexercisedSeamStore) ReopenStudyMaterialNoDictionaryEntry(context.Context, string, string, string) error {
+	panic(unexercisedSeam("plannerMaterialReadStore.ReopenStudyMaterialNoDictionaryEntry"))
+}
+
+// planStore is an in-memory store for the planner's decisions. It embeds
+// unexercisedSeamStore so a seam a test does not exercise panics with its name
 // rather than answering with an empty value. It records every write, so a test
 // asserts what the planner decided and nothing about how a database stores it.
 type planStore struct {
-	ReportStore
-	plannerTriggerStore
+	unexercisedSeamStore
 
 	stream      domain.StudyStream
 	statuses    map[string]domain.StudyStatus
@@ -70,6 +285,10 @@ func (s *planStore) Begin(context.Context) (pgx.Tx, error) {
 	s.txs = append(s.txs, tx)
 	return tx, nil
 }
+
+// WithStudyIdioms accepts the idiom switch WithIdioms hands the day-plan store.
+// Planning reads the switch from the Service, so the fake keeps nothing.
+func (s *planStore) WithStudyIdioms(func(string) bool, string) {}
 
 func (s *planStore) ListOpenStudyReports(context.Context, string, string, domain.StudyReportKind) ([]domain.StudyReport, error) {
 	return nil, nil
@@ -262,16 +481,14 @@ func (r *recordingRiver) InsertTx(_ context.Context, _ pgx.Tx, args river.JobArg
 	return &rivertype.JobInsertResult{}, nil
 }
 
-// newPlanner builds the Service over the planner seams a test exercises, with
-// the lanes it does not turned off and a recording River client. The seams it
-// does not wire stay nil, so a test that unexpectedly reaches one panics.
+// newPlanner builds the Service through its constructor over the planner seams
+// a test exercises, with the lanes it does not turned off and a recording River
+// client. Unexercised seams fail with their name, so a test that unexpectedly
+// reaches one fails loudly.
 func newPlanner(t *testing.T, store *planStore) (*Service, *recordingRiver) {
 	t.Helper()
 	client := &recordingRiver{store: store}
-	service := &Service{
-		planning: store, materialRead: store, refresh: store, material: store,
-		reports: store, client: client, now: testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)).Func(),
-	}
+	service := NewService(store, client, testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)).Func())
 	return service.WithReviewContexts(false), client
 }
 
@@ -279,4 +496,37 @@ func newPlanner(t *testing.T, store *planStore) (*Service, *recordingRiver) {
 func plan(t *testing.T, service *Service) {
 	t.Helper()
 	require.NoError(t, service.PlanPreparation(t.Context(), "owner", "de"))
+}
+
+// Both Study test helpers wire every seam through the public constructor, so an
+// unexercised seam must still fail with a message naming it.
+func TestStudyTestHelpersFailLoudlyOnAnUnexercisedSeam(t *testing.T) {
+	t.Parallel()
+	planner, _ := newPlanner(t, &planStore{})
+	withdrawn := newWithdrawnReviewer(&withdrawnReviewStore{planStore: &planStore{}})
+
+	t.Run("planner", func(t *testing.T) {
+		t.Parallel()
+		require.PanicsWithValue(t, unexercisedSeam("studyDayPlanStore.EnsureStudyDayPlan"), func() {
+			if _, err := planner.EnsureStudyDayPlan(t.Context(), "owner", "de", time.Time{}); err != nil {
+				t.Errorf("unexpected error: %v", err)
+			}
+		})
+	})
+	t.Run("withdrawn reviewer planner seam", func(t *testing.T) {
+		t.Parallel()
+		require.PanicsWithValue(t, unexercisedSeam("ReportStore.ListOpenStudyReports"), func() {
+			if err := withdrawn.PlanPreparation(t.Context(), "owner", "de"); err != nil {
+				t.Errorf("unexpected error: %v", err)
+			}
+		})
+	})
+	t.Run("withdrawn reviewer river seam", func(t *testing.T) {
+		t.Parallel()
+		require.PanicsWithValue(t, unexercisedSeam("riverClient.Insert"), func() {
+			if err := withdrawn.EnqueueStudyPreparation(t.Context(), "owner", "de"); err != nil {
+				t.Errorf("unexpected error: %v", err)
+			}
+		})
+	})
 }

@@ -172,11 +172,12 @@ def test_reviewed_false_positives_lower_precision(monkeypatch) -> None:
     monkeypatch.setattr(
         french_negative_plus_measurement,
         "REVIEWED_FALSE_POSITIVES",
-        {(1, 3): "comparative marked negative"},
+        {(15, 0): "comparative marked negative"},
     )
 
-    measurement = measure(corpus())
+    measurement = measure(retag_corpus(15))
 
+    assert measurement.reviewed_rows == 15
     assert measurement.reviewed_false_positives == 1
     report = render_report(
         measurement,
@@ -188,7 +189,32 @@ def test_reviewed_false_positives_lower_precision(monkeypatch) -> None:
             generator_command="command",
         ),
     )
-    assert "0.0%" in report
+    assert "| Precision on the reviewed rows | 93.3% |" in report
+    assert "false positive — comparative marked negative" in report
+
+
+def test_a_thin_reviewed_sample_claims_no_precision(monkeypatch) -> None:
+    monkeypatch.setattr(
+        french_negative_plus_measurement,
+        "REVIEWED_FALSE_POSITIVES",
+        {(1, 3): "comparative marked negative"},
+    )
+
+    measurement = measure(corpus())
+    report = render_report(
+        measurement,
+        ReportProvenance(
+            source_title="title",
+            source_url="url",
+            source_sha256="hash",
+            stanza_version="stanza",
+            generator_command="command",
+        ),
+    )
+
+    assert "| Precision on the reviewed rows | insufficient sample (" in report
+    assert "1 of 15 reviewed rewrites" in report
+    assert "0.0%" not in report
     assert "false positive — comparative marked negative" in report
 
 
