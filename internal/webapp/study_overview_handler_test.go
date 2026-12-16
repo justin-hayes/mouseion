@@ -220,7 +220,7 @@ func TestStudyOverviewLinksToChecklistWhileTheLanguageOffersASource(t *testing.T
 
 	_, rows := overviewRowsFromPage(t, getAs(t, h, "/study", cookies).Body.String())
 	require.Contains(t, rows["de"], `href="/de/study/checklist"`, "an Acquiring German offers a Checklist source")
-	require.Contains(t, rows["de"], `aria-label="Checklist for German: 0 coming up · 1 common word to check · 0 words checked"`)
+	require.Contains(t, rows["de"], `aria-label="Checklist for German: 1 common word to check · 0 words checked"`)
 	require.NotContains(t, rows["de"], `href="/de/study/priming"`)
 	require.NotContains(t, rows["de"], `href="/de/study/screening"`)
 

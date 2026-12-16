@@ -110,20 +110,24 @@ func (s *studyHarness) confirmComingUp(t *testing.T, sessionID string, notYet, d
 	return words
 }
 
-// TestStudyChecklistComingUpStartsWithLandingPickerAndConfirmsChecklistPages is
-// the Coming-up source's essential path (ADR 0191 §2-§6, §8): the Checklist
-// landing shows the source Book and span picker with the default preselected,
-// starting writes one taken session and its ready cards, the Checklist page
-// confirms checked_at, the pre-screen and Discards in one transaction, and the
-// card step then serves only the checked Not-yet words.
-func TestStudyChecklistComingUpStartsWithLandingPickerAndConfirmsChecklistPages(t *testing.T) {
+// TestStudyChecklistComingUpStartsWithPickerAndConfirmsChecklistPages is the
+// Coming-up source's essential path (ADR 0191 §2-§6, §8): the dedicated
+// Coming-up page shows the source Book and span picker with the default
+// preselected, starting writes one taken session and its ready cards, the
+// Checklist page confirms checked_at, the pre-screen and Discards in one
+// transaction, and the card step then serves only the checked Not-yet words.
+func TestStudyChecklistComingUpStartsWithPickerAndConfirmsChecklistPages(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
 	s.seedPrimingBook(t)
 
 	landing := getAs(t, s.h, "/de/study/checklist", s.cookies)
-	require.Equal(t, http.StatusOK, landing.Code)
-	picker := landing.Body.String()
+	require.Equal(t, http.StatusSeeOther, landing.Code)
+	assert.Equal(t, "/de/study/checklist/most-common", landing.Header().Get("Location"))
+
+	pickerPage := getAs(t, s.h, "/de/study/checklist/coming-up", s.cookies)
+	require.Equal(t, http.StatusOK, pickerPage.Code)
+	picker := pickerPage.Body.String()
 	for _, shown := range []string{
 		`id="study-checklist-coming-up-heading">Coming up`,
 		`id="study-checklist-coming-up-book"`, "Study priming",
@@ -292,8 +296,8 @@ func TestStudyChecklistComingUpSessionHoldsUnreadyWordsAndServesThemAsPrepared(t
 	book := s.seedUnreadyPrimingBook(t, "priming-unready", primingBook()...)
 	baumMaterial := s.readyPrimingMaterial(t, book, "baum")
 
-	landing := getAs(t, s.h, "/de/study/checklist", s.cookies).Body.String()
-	assert.Equal(t, 3, strings.Count(landing, `>3 words<`), "one count per span includes the unready words")
+	pickerPage := getAs(t, s.h, "/de/study/checklist/coming-up", s.cookies).Body.String()
+	assert.Equal(t, 3, strings.Count(pickerPage, `>3 words<`), "one count per span includes the unready words")
 
 	sessionID := s.startComingUpChecklistSession(t, "6000")
 	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
@@ -721,17 +725,21 @@ func TestStudyChecklistComingUpLeavesOutALanguageThatCannotOfferIt(t *testing.T)
 		s.seedPrimingBook(t)
 		require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusMaintaining, s.clock.Now()))
 
+		picker := getAs(t, s.h, "/de/study/checklist/coming-up", s.cookies)
+		require.Equal(t, http.StatusOK, picker.Code)
+		assert.Contains(t, picker.Body.String(), `id="study-checklist-coming-up-start"`)
+
 		landing := getAs(t, s.h, "/de/study/checklist", s.cookies)
-		require.Equal(t, http.StatusOK, landing.Code)
-		assert.Contains(t, landing.Body.String(), `id="study-checklist-coming-up-start"`)
+		require.Equal(t, http.StatusSeeOther, landing.Code)
+		assert.Equal(t, "/de/study", landing.Header().Get("Location"), "Maintaining offers no Checklist source")
 
 		oldPicker := getAs(t, s.h, "/de/study/priming", s.cookies)
 		require.Equal(t, http.StatusSeeOther, oldPicker.Code)
 		assert.Equal(t, studyChecklistComingUpPath("de"), oldPicker.Header().Get("Location"), "the old Priming address redirects to Coming up")
 
 		studyPage := s.detailsPage("de")
-		assert.Contains(t, studyPage, `class="study-overview__checklist"`)
-		assert.Contains(t, studyPage, `id="study-checklist-link-coming-up"`)
+		assert.NotContains(t, studyPage, `class="study-overview__checklist"`)
+		assert.NotContains(t, studyPage, `id="study-checklist-link-coming-up"`)
 		assert.NotContains(t, studyPage, `id="study-priming-link"`)
 		assert.NotContains(t, studyPage, `href="/de/study/priming"`)
 

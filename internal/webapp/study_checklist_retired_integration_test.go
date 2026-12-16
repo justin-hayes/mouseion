@@ -194,7 +194,9 @@ func TestRetiredStudyChecklistFormEndpointsRedirectAndRecordNothing(t *testing.T
 	assert.Equal(t, before, retiredStudyStateSnapshot(t, s))
 
 	// The Checklist routes still work after the old addresses retired.
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study/checklist", s.cookies).Code)
+	landing := getAs(t, s.h, "/de/study/checklist", s.cookies)
+	require.Equal(t, http.StatusSeeOther, landing.Code)
+	assert.Equal(t, "/de/study/checklist/most-common", landing.Header().Get("Location"))
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Code)
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study/checklist/coming-up", s.cookies).Code)
 	require.Equal(t, http.StatusOK, getAs(t, s.h, sessionPath, s.cookies).Code)
