@@ -81,6 +81,8 @@ jobs:
       - name: Go and Python coverage
         env:
           MOUSEION_TEST_DISPOSABLE_CONTAINER: '1'
+          # Pull Docker Hub images through Google's mirror, as ci.yml does.
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io
         run: make coverage
 
       # Lint reports are inputs to SonarQube Cloud only. Enforcement stays with
