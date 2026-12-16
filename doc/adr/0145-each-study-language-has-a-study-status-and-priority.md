@@ -1,6 +1,6 @@
 # ADR 0145: Each study language has a Study status and priority
 
-Status: **Accepted; implemented (#2981, #2984)** · Date: 2026-11-29 ·
+Status: **Accepted; implemented (#2981, #2984); the priority decisions (4's priority column and 5) amended by [ADR 0194](0194-study-ends-on-the-overview-and-study-priority-retires.md) §4–§5, Study status stands** · Date: 2026-11-29 ·
 Author: Justin + OpenCode
 
 Tracked by [#2958](https://github.com/justin-hayes/mouseion/issues/2958)
