@@ -80,11 +80,12 @@ Paused languages), or **Done** when none are, its **Study status** only when
 not Acquiring, the **Checklist** link with each offered source's figures while
 the language offers a source (named "Checklist for <Language>"; absent for
 Paused, Latin and Ancient Greek), and a **Details** link to its
-[Study details page](#study-details-page). The new-word figures, the Study
-status control, the Study evidence link, Reported words and Discarded words are
-reached through Details; the retired batch figures and the "more new words are
-ready" waiting line are gone, and the "being prepared" half of Today's line
-stays on Today. A language Study does not serve yet comes last, after the
+[Study details page](#study-details-page). The new-word figures leave the row,
+since today's cards left already count the daily plan's incomplete entries;
+the Study status control, the Study evidence link, Reported words and Discarded
+words are reached through Details. The retired batch figures and the "more new
+words are ready" waiting line are gone, and the "being prepared" half of
+Today's line stays on Today. A language Study does not serve yet comes last, after the
 Paused group, with no count and no link to Today, marked "Study not available
 yet", and keeps its Discarded words link to the Corpus page's list, where
 Restore lives and a discard can outlive the language's Study availability.
@@ -1213,8 +1214,8 @@ happened.
 ## Study evidence
 
 Each study language has a read-only page at `/{language}/study/evidence`,
-linked from the language's row on the Study overview, Paused languages included
-(ADR 0156). It shows whether Study is reducing the learner's dictionary use. It
+linked from the language's Study details page, Paused languages included
+(ADR 0156, ADR 0194 §2). It shows whether Study is reducing the learner's dictionary use. It
 is computed from current data every time it is read and stored nowhere, so it
 always agrees with the learner's Devices and analyses. It is not a Study report:
 that is a learner's Wrong-word or Unsuitable-context report (see

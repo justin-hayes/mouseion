@@ -2,12 +2,9 @@ package webapp
 
 import "github.com/justin-hayes/mouseion/internal/domain"
 
-templ StudyOverviewPage(user domain.User, csrf string, hero *studyOverviewHeroView, rows []studyOverviewRow, notice string, priorityNotice string, pausedOpen bool) {
+templ StudyOverviewPage(user domain.User, csrf string, hero *studyOverviewHeroView, rows []studyOverviewRow, priorityNotice string, pausedOpen bool) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
 		@PageHeader("Study", "Your languages and what's due in each today.", nil)
-		if notice != "" {
-			<p id="study-status-notice" class="study-status" role="status">{ notice }</p>
-		}
 		if priorityNotice != "" {
 			<p id="study-priority-notice" class="study-status" role="status">{ priorityNotice }</p>
 		}

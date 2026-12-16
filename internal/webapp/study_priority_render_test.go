@@ -13,7 +13,7 @@ import (
 func renderStudyOverviewWithPriority(t *testing.T, rows []studyOverviewRow, notice string, pausedOpen bool) string {
 	t.Helper()
 	var page bytes.Buffer
-	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", nil, rows, "", notice, pausedOpen).Render(t.Context(), &page))
+	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", nil, rows, notice, pausedOpen).Render(t.Context(), &page))
 	return page.String()
 }
 

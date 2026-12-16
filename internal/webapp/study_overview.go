@@ -119,7 +119,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 	if hero != nil {
 		h.studyOverviewHeroReading(r.Context(), owner, hero)
 	}
-	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows, "", studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
+	render(w, r, StudyOverviewPage(user(r), h.csrf(w, r), hero, rows, studyPriorityNotice(query, rows), studyPriorityPausedOpen(query, rows)))
 }
 
 // ensureOverviewPlans makes today's plan for every served language the
@@ -216,8 +216,8 @@ func studyOverviewChecklistLabel(row studyOverviewRow) string {
 }
 
 // studyOverviewDiscarded fills in how many items the learner discarded in the
-// row's language. A failed read is a degraded capability, not a failed page: the
-// row keeps its link and says the count is unavailable.
+// language. A failed read is a degraded capability, not a failed page: the
+// link stays and says the count is unavailable.
 func (h *Handler) studyOverviewDiscarded(ctx context.Context, store studyOverviewStore, owner string, row *studyOverviewRow) {
 	discards, err := store.ListStudyDiscards(ctx, owner, row.Language)
 	if err != nil {
@@ -347,7 +347,7 @@ func studyOverviewBadge(language string) string {
 }
 
 // studyOverviewStatusID is the element that says what a status means on a
-// language's card, so the switch can point at the one that applies.
+// language's Study details page, so the switch can point at the one that applies.
 func studyOverviewStatusID(language string, status domain.StudyStatus) string {
 	return studyOverviewRowID(language) + "-" + string(status)
 }

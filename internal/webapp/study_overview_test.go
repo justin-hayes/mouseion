@@ -24,7 +24,7 @@ func renderStudyOverview(t *testing.T, rows []studyOverviewRow) string {
 func renderStudyOverviewWithHero(t *testing.T, hero *studyOverviewHeroView, rows []studyOverviewRow) string {
 	t.Helper()
 	var page bytes.Buffer
-	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", hero, rows, "", "", false).Render(context.Background(), &page))
+	require.NoError(t, StudyOverviewPage(domain.User{ID: "owner", Username: "learner"}, "csrf", hero, rows, "", false).Render(context.Background(), &page))
 	return page.String()
 }
 
