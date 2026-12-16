@@ -140,19 +140,11 @@ type studyDayPlanSwapper interface {
 	SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error)
 }
 
-// studyPreScreenedStore reads the language's Pre-screened words, which a
-// New-word batch never introduces and the new-word counts leave out (ADR 0190
-// §5).
-type studyPreScreenedStore interface {
-	ListStudyPreScreenedWords(ctx context.Context, owner, language string) ([]domain.StudyPreScreenedWord, error)
-}
-
 // studyNewWordCountsStore is the new-word count's reads: the current material,
 // the items a batch passes over, and the frequency floor.
 type studyNewWordCountsStore interface {
 	studyCurrentMaterialStore
 	studyHoldsStore
-	studyPreScreenedStore
 	studyFrequencyStore
 }
 
@@ -1317,28 +1309,6 @@ func (h *Handler) studyUnoffered(ctx context.Context, store studyHoldsStore, own
 	return append(held, discarded...), nil
 }
 
-// studyPreScreenedIdentities names the language's active Pre-screened words: the
-// raw Already-known Primer answers with no Study progress, through
-// domain.StudyPreScreened (ADR 0190 §5, ADR 0194 §4). A Lookup does not cancel
-// the pre-screen. A New-word batch never introduces one, and the new-word
-// counts leave it out.
-func (h *Handler) studyPreScreenedIdentities(ctx context.Context, store studyPreScreenedStore, owner, language string) ([]domain.StudyItem, error) {
-	words, err := store.ListStudyPreScreenedWords(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	identities := make([]domain.StudyItem, 0, len(words))
-	for _, word := range words {
-		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
-			AlreadyKnownAnswer: true,
-			InStudy:            word.InStudy,
-		}) {
-			identities = append(identities, word.StudyItem)
-		}
-	}
-	return identities, nil
-}
-
 // studyHoldsStore names the items a New-word batch passes over without a Study
 // progress: the words an open Wrong-word report holds and the items the learner
 // discarded.
@@ -1454,10 +1424,9 @@ func studyHoldsIdioms(progress []domain.StudyProgress) bool {
 // newWordMaterialCounts counts the new-word candidates by material state, and
 // the Idioms among them separately so the page can name each kind. A candidate
 // is an item a batch could still introduce (domain.StudyNewWordCandidates): not
-// in study, not held by a Wrong-word report, not discarded, not Pre-screened, at
-// or above the Study frequency floor, and an Idiom only while the language's
-// idiom switch is on. It reads the current material once, as the page always
-// has. It does not
+// in study, not held by a Wrong-word report, not discarded, at or above the Study
+// frequency floor, and an Idiom only while the language's idiom switch is on. It
+// reads the current material once, as the page always has. It does not
 // test ready material against Read text: that read is the costliest on the page
 // and only a batch offer needs it, so material the offer would drop for lying
 // outside Read text is counted until planning replaces it.
@@ -1471,11 +1440,6 @@ func (h *Handler) newWordMaterialCounts(r *http.Request, store studyNewWordCount
 	if err != nil {
 		return domain.StudyMaterialCounts{}, domain.StudyMaterialCounts{}, err
 	}
-	preScreened, err := h.studyPreScreenedIdentities(ctx, store, owner, language)
-	if err != nil {
-		return domain.StudyMaterialCounts{}, domain.StudyMaterialCounts{}, err
-	}
-	held = append(held, preScreened...)
 	active := h.services.Study != nil && h.services.Study.IdiomsActive(language)
 	candidates := domain.StudyNewWordCandidates(material, progress, held, active)
 	identities := make([]domain.StudyItem, len(candidates))

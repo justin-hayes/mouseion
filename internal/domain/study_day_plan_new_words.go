@@ -5,9 +5,8 @@ import "time"
 // PlanStudyDayNewWords takes the day's new-word entries from the stream order
 // (ADR 0156): up to limit distinct candidates whose current material is ready
 // and usable, each identity once, in the order given. Eligibility (the floor,
-// holds, Discards, Pre-screens, Read text and the Study status) is the caller's
-// eligibility map; the limit is the learner's New words a day setting (ADR 0193
-// §3, §9).
+// holds, Discards, Read text and the Study status) is the caller's eligibility
+// map; the limit is the learner's New words a day setting (ADR 0193 §3, §9).
 func PlanStudyDayNewWords(ordered []StudyCandidate, eligibleReady map[StudyItem]bool, limit StudyNewWordsPerDay) []StudyDayPlanItem {
 	if limit <= 0 {
 		return nil
@@ -177,10 +176,9 @@ func TopUpStudyDayPlanNewWords(plan StudyDayPlan, ordered []StudyCandidate, elig
 
 // StudyDayPlanNewWordStale reports whether a planned new-word entry is stale
 // (ADR 0193 §6): its identity is no longer in the current eligible ready
-// candidate set (material, Read text, frequency floor, holds, Discards,
-// Pre-screens, Corpus candidates), or another active plan entry holds the same
-// identity. The caller only swaps an unshown entry; a shown entry keeps its
-// bound card.
+// candidate set (material, Read text, frequency floor, holds, Discards, Corpus
+// candidates), or another active plan entry holds the same identity. The caller
+// only swaps an unshown entry; a shown entry keeps its bound card.
 func StudyDayPlanNewWordStale(plan StudyDayPlan, item StudyDayPlanItem, eligible map[StudyItem]bool) bool {
 	if item.Kind != StudyDayPlanNewWord {
 		return false

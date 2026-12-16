@@ -41,7 +41,7 @@ func TestStudyDetailsPageShowsSettingsAndLinksForEachStudyStatus(t *testing.T) {
 	for status, tc := range cases {
 		t.Run(status.Label(), func(t *testing.T) {
 			t.Parallel()
-			s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
+			s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities()})
 			s.seedChecklistLinkSources()
 			require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", status, s.clock.Now()))
 			s.exec(`INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, discarded_at) VALUES ($1, 'word', 'de', 'fort', 'NOUN', $2)`, s.owner.ID, s.clock.Now())
@@ -137,7 +137,7 @@ func TestStudyDetailsChangingSettingsReturnsWithMessage(t *testing.T) {
 // check in the Most common source (ADR 0193 §10, ADR 0195 §2).
 func TestStudyDetailsChecklistFiguresReserveAnExistingPlansNewWords(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities()})
 	s.seedChecklistLinkSources()
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	plan, err := s.store.GetStudyDayPlan(s.ctx, s.owner.ID, "de", domain.StudyDay(s.clock.Now()))
@@ -156,7 +156,7 @@ func TestStudyDetailsChecklistFiguresReserveAnExistingPlansNewWords(t *testing.T
 // changes, and the Last study language stays as it was (ADR 0195 §2).
 func TestStudyDetailsOpeningIsReadOnly(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities()})
 	s.seedChecklistLinkSources()
 	reportBook := s.seedBook("detail-report", testutil.CorpusWord{Lemma: "fenster", UPOS: "NOUN", Occurrences: 1})
 	s.seedScreeningHeldReport(reportBook, "fenster")

@@ -1,8 +1,8 @@
 package fixtures
 
 // Contract status: illustrative. The fixture store's remaining historical
-// Primer card state serves the pre-screen fixture behavior until #4147 retires
-// it.
+// Primer card state serves the retired fixture snapshot until #4150 drops the
+// Primer tables.
 
 import (
 	"context"
@@ -13,15 +13,15 @@ import (
 )
 
 // fixturePrimerCardRecord is one historical Primer card row in the fixture
-// store: its owner plus the card record pre-screen state reads.
+// store: its owner plus the card record the retired snapshot reads.
 type fixturePrimerCardRecord struct {
 	OwnerID string
 	Record  domain.StudyPrimerCardRecord
 }
 
-// SeedStudyPreScreen gives the learner a historical Primer card first answered
-// Already known, so the word reads as a Pre-screened word.
-func (s *Store) SeedStudyPreScreen(owner, language string, identity domain.StudyItem, at time.Time) {
+// SeedStudyPrimerCard gives the learner a historical Primer card with the given
+// first answer.
+func (s *Store) SeedStudyPrimerCard(owner, language string, identity domain.StudyItem, answer domain.StudyPrimerAnswer, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.studyPrimerCards = append(s.studyPrimerCards, fixturePrimerCardRecord{
@@ -29,7 +29,7 @@ func (s *Store) SeedStudyPreScreen(owner, language string, identity domain.Study
 		Record: domain.StudyPrimerCardRecord{
 			StudyItem:   domain.WordItem(canonicalization.NormalizeLanguage(language), identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator),
 			StudyDay:    domain.StudyDay(at),
-			FirstAnswer: domain.StudyPrimerAnswerAlreadyKnown,
+			FirstAnswer: answer,
 		},
 	})
 }

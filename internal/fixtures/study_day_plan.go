@@ -109,9 +109,9 @@ func (s *Store) readyNewWordCandidatesWithProgress(_ context.Context, owner, lan
 // orderedNewWordCandidatesLocked reads the fixture's eligible ready new-word
 // candidates in stream order and the set of their identities. The predicate is
 // the one new-word selection uses (ADR 0193 §3, §9; ADR 0156, ADR 0160):
-// current ready material usable in Read text, not held, discarded,
-// withdrawn, re-introducing, context-replaced, Pre-screened or in study, above
-// the frequency floor, and a current Corpus candidate. The caller holds s.mu.
+// current ready material usable in Read text, not held, discarded, withdrawn,
+// re-introducing, context-replaced or in study, above the frequency floor, and
+// a current Corpus candidate. The caller holds s.mu.
 //
 //nolint:funlen,gocognit // the candidate eligibility checks share one locked read.
 func (s *Store) orderedNewWordCandidatesLocked(owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyCandidate, map[domain.StudyItem]bool) {
@@ -133,28 +133,6 @@ func (s *Store) orderedNewWordCandidatesLocked(owner, language string, progress 
 	for _, identity := range domain.StudyDiscardedIdentities(discards) {
 		identity.Language = language
 		blocked[identity] = true
-	}
-	seenPreScreened := map[domain.StudyItem]bool{}
-	planned := s.activePlannedNewWordsLocked(owner, language, now)
-	for _, card := range s.studyPrimerCards {
-		cardLanguage := canonicalization.NormalizeLanguage(card.Record.Language)
-		cardIdentity := card.Record.StudyItem
-		cardIdentity.Language = language
-		if card.OwnerID != owner || cardLanguage != language || card.Record.FirstAnswer != domain.StudyPrimerAnswerAlreadyKnown || seenPreScreened[cardIdentity] {
-			continue
-		}
-		seenPreScreened[cardIdentity] = true
-		word := s.preScreenedWordLocked(owner, language, cardIdentity)
-		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
-			AlreadyKnownAnswer: true, InStudy: word.InStudy,
-		}) {
-			identity := word.StudyItem
-			identity.Language = language
-			if planned[identity] {
-				continue // a word already in today's plan stays planned (ADR 0194 §4)
-			}
-			blocked[identity] = true
-		}
 	}
 	for _, word := range progress {
 		if domain.StudyNewWordProgressExcluded(word, now) {

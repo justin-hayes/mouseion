@@ -75,7 +75,7 @@ func TestStudyChecklistEntryPointsCoverMostCommonFigures(t *testing.T) {
 	t.Parallel()
 	t.Run("Acquiring with Most common", func(t *testing.T) {
 		t.Parallel()
-		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
+		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities()})
 		s.seedChecklistLinkSources()
 
 		page := s.detailsPageForChecklist("de")
@@ -121,7 +121,7 @@ func TestStudyChecklistEntryPointsCoverMostCommonFigures(t *testing.T) {
 
 	t.Run("Maintaining offers no source", func(t *testing.T) {
 		t.Parallel()
-		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
+		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities()})
 		s.seedChecklistLinkSources()
 		require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusMaintaining, s.clock.Now()))
 
@@ -145,7 +145,7 @@ func TestStudyChecklistEntryPointsCoverMostCommonFigures(t *testing.T) {
 
 	t.Run("Paused offers no source", func(t *testing.T) {
 		t.Parallel()
-		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
+		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities()})
 		s.seedChecklistLinkSources()
 		require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusPaused, s.clock.Now()))
 
@@ -167,7 +167,7 @@ func TestStudyChecklistEntryPointsCoverMostCommonFigures(t *testing.T) {
 
 	t.Run("a language without External frequency evidence offers no source", func(t *testing.T) {
 		t.Parallel()
-		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
+		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities()})
 		s.seedBookIn("nl", "dutch-reading", testutil.CorpusWord{Lemma: "huis", UPOS: "NOUN", Occurrences: 1})
 		primerBook := s.seedBookIn("nl", "dutch-priming", testutil.CorpusWord{Lemma: "bloem", UPOS: "NOUN", Occurrences: 2})
 		s.clearBookReadText(t, primerBook)
@@ -192,7 +192,7 @@ func TestStudyChecklistEntryPointsCoverMostCommonFigures(t *testing.T) {
 
 	t.Run("a failed figure read omits the link", func(t *testing.T) {
 		t.Parallel()
-		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities(), primer: true})
+		s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities()})
 		s.seedChecklistLinkSources()
 		s.h.services.Store.Study = checklistLinksFigureReadFailure{StudyStore: s.store}
 

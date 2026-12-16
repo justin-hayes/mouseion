@@ -276,10 +276,6 @@ type studyHarnessOptions struct {
 	// reviewContexts registers Review-context preparation. It is off by
 	// default so unrelated harness tests make no extra provider calls.
 	reviewContexts bool
-	// primer enables the temporary Pre-screened entrance kept until #4147
-	// retires it. It is off by default so unrelated harness tests stay as the
-	// feature under test expects.
-	primer bool
 	// scaleLibrary, when non-nil, replaces the migrated template with the
 	// scale-library template it returns. That template already holds the
 	// harness's account, so the harness signs in as it instead of creating one.
@@ -356,7 +352,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	require.NoError(t, err)
 
 	clock := testutil.NewManualClock(time.Date(2026, 11, 25, 4, 0, 0, 0, time.UTC))
-	studyService := study.NewService(store, client, clock.Func()).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithReviewContexts(options.reviewContexts).WithPrimer(options.primer)
+	studyService := study.NewService(store, client, clock.Func()).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithReviewContexts(options.reviewContexts)
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
 	withdrawnWorker.Reviewer = studyService

@@ -51,7 +51,6 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "a daily plan tops up new words only before it starts, swaps a stale unshown new word in place after it starts, and leaves a stale entry with no candidate unshown", Run: studyDayPlanNewWordTopUpAndSwapScenario},
 		{Name: "top-up and raising do not replace a new word removed for a §7 reason", Run: studyDayPlanTopUpAfterRemovalScenario},
 		{Name: "active planned new words reserve their word from a Most-common Checklist confirmation", Run: studyDayPlanNewWordReservationScenario},
-		{Name: "a planned new word stays planned when its pre-screen returns, while a restored pre-screened word not in the plan is not offered as new", Run: studyDayPlanPreScreenedScenario},
 		{Name: "a Production exclude leaves today's plan entry ineligible, a same-day undo restores it, and fresh include, other reasons, a lapse and a later day leave guards intact", Run: studyDayPlanProductionIneligibleScenario},
 		{Name: "a New words a day change re-plans today's unshown new words, restoring setting tombstones and re-spreading without moving reviews or shown entries", Run: studyDayPlanSettingRecomputeScenario},
 		{Name: "raising New words a day after a status cycle and lowered setting refills the status-tombstoned slots", Run: studyDayPlanSettingRaisesAfterStatusCycleScenario},
@@ -963,46 +962,6 @@ func studyDayPlanNewWordTopUpAndSwapScenario(t *testing.T, h Harness) {
 	assert.False(t, stored.Finished(), "a stale entry never strands N left as finished")
 }
 
-// studyDayPlanPreScreenedScenario holds ADR 0194 §4's daily-plan rule: a word
-// already in today's plan stays planned and offered when its pre-screen
-// returns, while a restored Pre-screened word that holds no slot is still not
-// offered as a new word.
-func studyDayPlanPreScreenedScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner := h.Seeds().Owner()
-	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	haus, buch := studyNoun("haus"), studyNoun("buch")
-	readyNewWordCandidate(t, h, owner, haus)
-	plan, err := h.StudyDayPlan().EnsureStudyDayPlan(owner, Language, now)
-	require.NoError(t, err)
-	require.Len(t, plan.Items, 1)
-	entry := plan.Items[0]
-	require.Equal(t, domain.StudyDayPlanNewWord, entry.Kind)
-	require.Equal(t, haus, entry.Item)
-
-	// The planned word's pre-screen returns on read, as it does for a word a
-	// Lookup released before ADR 0194, and a second ready word's pre-screen
-	// stands with no slot in today's plan.
-	seedStudyPreScreen(t, h, owner, haus, now)
-	readyNewWordCandidate(t, h, owner, buch)
-	seedStudyPreScreen(t, h, owner, buch, now)
-
-	topped, err := h.StudyDayPlan().TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(time.Minute))
-	require.NoError(t, err)
-	var newWords []domain.StudyDayPlanItem
-	for _, item := range topped.Items {
-		if item.Kind == domain.StudyDayPlanNewWord && item.Active() {
-			newWords = append(newWords, item)
-		}
-	}
-	require.Len(t, newWords, 1, "a restored Pre-screened word not in the plan is not offered as a new word")
-	assert.Equal(t, haus, newWords[0].Item, "the planned word stays in the plan when its pre-screen returns")
-
-	card, err := h.StudyDayPlan().PresentStudyDayPlanNewWord(owner, plan.ID, entry.ID, now.Add(2*time.Minute))
-	require.NoError(t, err, "the planned word stays offered after its pre-screen returns")
-	assert.Equal(t, haus, card.Progress.StudyItem)
-}
-
 func studyDayPlanNewWordReservationScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
@@ -1031,10 +990,4 @@ func studyDayPlanNewWordReservationScenario(t *testing.T, h Harness) {
 	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
 	require.NoError(t, err)
 	assert.Empty(t, progress, "the skipped confirmation writes nothing")
-
-	// A Pre-screened entrance also records nothing for a reserved word.
-	seedStudyPreScreen(t, h, owner, haus, now)
-	entries, err := h.StudyScreening().RecordStudyPreScreenedEntrances(owner, Language, []domain.StudyItem{haus}, now.Add(2*time.Minute))
-	require.NoError(t, err)
-	assert.Empty(t, entries, "the reserved word does not enter from a Pre-screen")
 }

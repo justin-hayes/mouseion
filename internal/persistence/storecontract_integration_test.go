@@ -479,14 +479,6 @@ func (h *postgresHarness) CountStudyScreenedWords(owner, language string) (int, 
 	return h.store.CountStudyScreenedWords(h.ctx, owner, language)
 }
 
-func (h *postgresHarness) ListStudyPreScreenedWords(owner, language string) ([]domain.StudyPreScreenedWord, error) {
-	return h.store.ListStudyPreScreenedWords(h.ctx, owner, language)
-}
-
-func (h *postgresHarness) RecordStudyPreScreenedEntrances(owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error) {
-	return h.store.RecordStudyPreScreenedEntrances(h.ctx, owner, language, identities, now)
-}
-
 func (h *postgresHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {
 	return h.store.ListCurrentStudyMaterial(h.ctx, owner, language)
 }
@@ -553,24 +545,6 @@ func (h *postgresHarness) SetNoNewWordsToday(owner, language string, disabled bo
 
 func (h *postgresHarness) StudyReviewForecast(owner, language string, now time.Time) (int, error) {
 	return h.store.StudyReviewForecast(h.ctx, owner, language, now)
-}
-
-// SeedStudyPreScreen restores a Primer card first answered Already known, as a
-// pre-screen released by a Lookup before ADR 0194 becomes Pre-screened again on
-// read.
-func (h *postgresHarness) SeedStudyPreScreen(t *testing.T, owner, language string, identity domain.StudyItem, at time.Time) {
-	t.Helper()
-	var batchID string
-	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `
-INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at, answered_at)
-VALUES ($1, $2, $3, 'taken', $4, $4)
-RETURNING id::text`, owner, language, at.UTC().Format(time.DateOnly), at.UTC()).Scan(&batchID))
-	_, err := h.store.Pool().Exec(h.ctx, `
-INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, "position",
-                               first_answer, first_answered_at, checked_at)
-VALUES ($1, $2, $3, $4, $5, $6, 0, 'already-known', $7, $7)`,
-		owner, batchID, language, identity.CanonicalLemma, string(identity.UPOS), identity.LexicalDiscriminator, at.UTC())
-	require.NoError(t, err)
 }
 
 func (h *postgresHarness) SeedIntroducedStudyWord(t *testing.T, owner string, identity domain.StudyItem, materialID string, now time.Time) domain.StudyProgress {

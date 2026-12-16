@@ -184,46 +184,7 @@ func (s *PostgresStore) screeningCandidatesMet(ctx context.Context, owner, langu
 			Forms:            forms[candidate.StudyItem], InReadText: true,
 		})
 	}
-	return s.screeningWithoutPreScreened(ctx, owner, language, screening)
-}
-
-// screeningWithoutPreScreened drops the Pre-screened words from the candidates:
-// the full Pre-screened-word definition, applied in the shared candidate read so
-// Screening's listing and its confirmation agree (ADR 0190 §5, §10; ADR 0194
-// §4). A word is pre-screened when a Primer card's first answer is Already
-// known and it has no Study progress; a Lookup does not cancel it, and a word
-// with Study progress is handled by the eligibility rule. The raw answers are
-// read in one query over the candidates.
-func (s *PostgresStore) screeningWithoutPreScreened(ctx context.Context, owner, language string, candidates []domain.StudyScreeningCandidate) ([]domain.StudyScreeningCandidate, error) {
-	if len(candidates) == 0 {
-		return candidates, nil
-	}
-	identities := make([]domain.StudyItem, len(candidates))
-	for i, candidate := range candidates {
-		identities[i] = candidate.StudyItem
-	}
-	alreadyKnown, err := s.studyPrimerAlreadyKnownAmong(ctx, owner, language, identities)
-	if err != nil {
-		return nil, err
-	}
-	if len(alreadyKnown) == 0 {
-		return candidates, nil
-	}
-	inStudy, err := s.StudyWordsInStudy(ctx, owner, language, identities)
-	if err != nil {
-		return nil, err
-	}
-	kept := make([]domain.StudyScreeningCandidate, 0, len(candidates))
-	for _, candidate := range candidates {
-		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
-			AlreadyKnownAnswer: alreadyKnown[candidate.StudyItem],
-			InStudy:            inStudy[candidate.StudyItem],
-		}) {
-			continue
-		}
-		kept = append(kept, candidate)
-	}
-	return kept, nil
+	return screening, nil
 }
 
 // screeningFormsAndLemmaTotals reads the candidates' frequency forms and their
@@ -450,8 +411,7 @@ func screeningWriteDiscard(ctx context.Context, q *sqlcgen.Queries, owner, langu
 
 // screeningWriteAlreadyKnown stores one word's superseded placeholder, Mature
 // progress at its spread due time, and its Already-known event (ADR 0179 §6-7).
-// It is the write path Screening and a Pre-screened entry share; source says
-// which claim the event records.
+// source says which claim the event records.
 func screeningWriteAlreadyKnown(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, item domain.StudyItem, due, answeredAt time.Time, source domain.StudyAlreadyKnownSource) error {
 	materialID, err := q.InsertStudyScreeningMaterial(ctx, sqlcgen.InsertStudyScreeningMaterialParams{
 		Owner: owner, Language: language, CanonicalLemma: item.CanonicalLemma, Upos: string(item.UPOS),
@@ -574,4 +534,20 @@ func (s *PostgresStore) CountStudyScreenedWords(ctx context.Context, owner, lang
 		return 0, fmt.Errorf("count screened words: %w", err)
 	}
 	return int(screened), nil
+}
+
+// screeningFirstReviewsLockSalt namespaces the per-owner/language advisory lock
+// that serialises Screening's page write, so two writers cannot both claim the
+// same first-review places (ADR 0179 §7).
+const screeningFirstReviewsLockSalt = 195
+
+// lockScreeningFirstReviews takes the transaction-scoped lock the writer of the
+// shared first-review spread takes before reading its load. It releases with
+// the transaction.
+func lockScreeningFirstReviews(ctx context.Context, tx pgx.Tx, owner, language string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, $2))`,
+		owner+":"+language, screeningFirstReviewsLockSalt); err != nil {
+		return fmt.Errorf("lock Screening first reviews: %w", err)
+	}
+	return nil
 }

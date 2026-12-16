@@ -127,7 +127,7 @@ func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyI
 		}
 		for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, book.BookID)] {
 			identity, counts := s.effectiveStudyIdentityLocked(owner, book.BookID, language, occurrence)
-			if !counts || s.studyScreeningNotYetLocked(owner, identity) || s.preScreenedLocked(owner, language, identity) {
+			if !counts || s.studyScreeningNotYetLocked(owner, identity) {
 				continue
 			}
 			candidate := tallies[identity]
@@ -361,29 +361,6 @@ func (s *Store) screenedReviewedLocked(owner, progressID string) bool {
 func (s *Store) studyScreeningNotYetLocked(owner string, identity domain.StudyItem) bool {
 	for _, answer := range s.studyScreeningNotYet {
 		if answer.OwnerID == owner && answer.StudyItem == identity {
-			return true
-		}
-	}
-	return false
-}
-
-// preScreenedLocked reports whether a word is a Pre-screened word (ADR 0190 §5,
-// §10; ADR 0194 §4): a Primer card first answer Already known and no Study
-// progress. A Lookup does not cancel it. It is computed, never stored, and the
-// rule itself is domain.StudyPreScreened. The caller holds s.mu.
-func (s *Store) preScreenedLocked(owner, language string, identity domain.StudyItem) bool {
-	return domain.StudyPreScreened(domain.StudyPreScreenedFacts{
-		AlreadyKnownAnswer: s.alreadyKnownPrimerAnswerLocked(owner, language, identity),
-		InStudy:            s.progressIndexLocked(owner, identity) >= 0,
-	})
-}
-
-// alreadyKnownPrimerAnswerLocked reports a Primer card first answer Already
-// known for the word. The caller holds s.mu.
-func (s *Store) alreadyKnownPrimerAnswerLocked(owner, language string, identity domain.StudyItem) bool {
-	for _, card := range s.studyPrimerCards {
-		if card.OwnerID == owner && card.Record.Language == language && card.Record.StudyItem == identity &&
-			card.Record.FirstAnswer == domain.StudyPrimerAnswerAlreadyKnown {
 			return true
 		}
 	}
