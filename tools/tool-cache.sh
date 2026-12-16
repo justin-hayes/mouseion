@@ -92,10 +92,14 @@ download_verified() {
       rm -rf "$tmp"
       return 1
     fi
-    # Keep an entry another process published while this download ran.
-    if ! mv -n "$tmp/$asset" "$path"; then
-      rm -rf "$tmp"
-      return 1
+    # Publish with a hard link so an entry another process created while this
+    # download ran is kept, and neither process can replace the other's file.
+    if ! ln "$tmp/$asset" "$path" 2>/dev/null; then
+      if [[ ! -f "$path" ]]; then
+        rm -rf "$tmp"
+        echo "Could not publish $path" >&2
+        return 1
+      fi
     fi
     rm -rf "$tmp"
   fi
