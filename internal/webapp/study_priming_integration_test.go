@@ -23,6 +23,11 @@ func TestStudyOrdinaryNewWordAcceptsAlreadyKnown(t *testing.T) {
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
 	word := domain.WordItem("de", "baum", "NOUN", "")
+	s.exec(`
+INSERT INTO study_already_known_event (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
+                                       source, answered_at, study_day)
+VALUES ($1, 'word', 'de', 'baum', 'NOUN', '', 'priming', $2, $3)`,
+		s.owner.ID, s.clock.Now().UTC(), domain.StudyDay(s.clock.Now()))
 
 	s.prepare("de")
 	assert.Empty(t, s.progress(), "the word claims nothing on its own")
@@ -45,8 +50,12 @@ func TestStudyOrdinaryNewWordAcceptsAlreadyKnown(t *testing.T) {
 	assert.False(t, progress[0].Screened, "the ordinary introduction is not a screened answer")
 	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	require.Len(t, events, 1)
-	assert.Equal(t, domain.StudyAlreadyKnownIntroduction, events[0].Source)
+	require.Len(t, events, 2, "the historical priming event stays beside the new introduction event")
+	sources := make([]domain.StudyAlreadyKnownSource, 0, len(events))
+	for _, event := range events {
+		sources = append(sources, event.Source)
+	}
+	assert.ElementsMatch(t, []domain.StudyAlreadyKnownSource{domain.StudyAlreadyKnownPriming, domain.StudyAlreadyKnownIntroduction}, sources)
 }
 
 // TestStudyMeetingAWordInReadTextDoesNotEnterIt holds ADR 0196 §4: first
@@ -155,6 +164,11 @@ func TestStudyMostCommonOffersAWordWithoutStudyProgress(t *testing.T) {
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
 	word := domain.WordItem("de", "baum", "NOUN", "")
+	s.exec(`
+INSERT INTO study_already_known_event (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
+                                       source, answered_at, study_day)
+VALUES ($1, 'word', 'de', 'baum', 'NOUN', '', 'priming', $2, $3)`,
+		s.owner.ID, s.clock.Now().UTC(), domain.StudyDay(s.clock.Now()))
 
 	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
@@ -169,6 +183,10 @@ func TestStudyMostCommonOffersAWordWithoutStudyProgress(t *testing.T) {
 	assert.True(t, progress[0].Screened)
 	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	require.Len(t, events, 1)
-	assert.Equal(t, domain.StudyAlreadyKnownScreening, events[0].Source)
+	require.Len(t, events, 2, "the historical priming event stays beside the new Screening event")
+	sources := make([]domain.StudyAlreadyKnownSource, 0, len(events))
+	for _, event := range events {
+		sources = append(sources, event.Source)
+	}
+	assert.ElementsMatch(t, []domain.StudyAlreadyKnownSource{domain.StudyAlreadyKnownPriming, domain.StudyAlreadyKnownScreening}, sources)
 }
