@@ -142,9 +142,6 @@ pre-screened words are no longer a category.
 
 ## Alternatives considered
 
-- **Keep Coming up and simplify it.** Rejected: each simplification still
-  leaves a second preparation lane, a deferred-claim trigger and a plan
-  reservation for a feature whose value is unproven.
 - **Convert pending pre-screens to Mature.** Rejected: the claim was made
   without the word's sentence, and introducing the word lets the learner
   answer Already known again.
