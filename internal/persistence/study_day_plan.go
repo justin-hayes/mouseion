@@ -553,8 +553,10 @@ func nullableIntPtr(value pgtype.Int4) *int {
 // (not removed rows), restores a removed new-word row whose candidate is
 // eligible again and adds new entries in reading-driven order, then re-spreads
 // the unseen entries with anchors and history fixed. The plan row serializes
-// concurrent loads; the plan is re-read under its lock. A started plan, a
-// non-Acquiring language, No new words today or a zero setting changes nothing.
+// concurrent loads; the plan is re-read under its lock. It locks only the plan
+// row because it writes no progress row, so the progress-before-plan order has
+// no inversion. A started plan, No new words today, a non-Acquiring language
+// or a zero setting changes nothing.
 //
 //nolint:funlen,gocognit // one transaction reads the snapshot, plans, and writes the changed rows.
 func (s *PostgresStore) TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
@@ -592,14 +594,12 @@ func (s *PostgresStore) TopUpStudyDayPlanNewWords(ctx context.Context, owner, pl
 		if err != nil {
 			return err
 		}
-		if domain.StudyStatusOf(statuses, plan.Language) != domain.StudyStatusAcquiring {
-			return nil
-		}
+		status := domain.StudyStatusOf(statuses, plan.Language)
 		limit, err := txStore.StudyNewWordsPerDay(ctx, owner, plan.Language)
 		if err != nil {
 			return err
 		}
-		if limit <= 0 || plan.PlannedNewWords() >= int(limit) {
+		if !domain.StudyDayPlanNewWordsTopUpAllowed(plan, status, limit) || plan.PlannedNewWords() >= int(limit) {
 			return nil
 		}
 		progress, err := txStore.ListStudyProgress(ctx, owner, plan.Language)

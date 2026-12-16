@@ -154,3 +154,42 @@ func TestRespreadStudyDayPlanItemsRejectsInvalidPositions(t *testing.T) {
 	_, err = RespreadStudyDayPlanItems([]StudyDayPlanItem{{ID: "a", Position: -1, Kind: StudyDayPlanReview}})
 	require.Error(t, err, "a negative position is refused")
 }
+
+func TestRespreadStudyDayPlanItemsKeepsProductionOrderAndReturningEntries(t *testing.T) {
+	t.Parallel()
+	first := spreadEntry(StudyDayPlanFirstProduction, "f1")
+	first.Position = 3 << 32
+	prod := spreadEntry(StudyDayPlanProductionReview, "p1")
+	prod.Position = 2 << 32
+	word := spreadEntry(StudyDayPlanNewWord, "n1")
+	word.Position = 1 << 32
+	returns := 6
+	again := spreadEntry(StudyDayPlanNewWord, "again")
+	again.Position = 5 << 32
+	again.ReturnsAfter = &returns
+	review1, review2 := spreadReview("r1"), spreadReview("r2")
+	review1.Position, review2.Position = 0, 4<<32
+
+	items, err := RespreadStudyDayPlanItems([]StudyDayPlanItem{again, review2, first, prod, word, review1})
+	require.NoError(t, err)
+	lemmas, positions := spreadOrderAndPositions(items)
+	assert.Equal(t, []string{"r1", "n1", "p1", "r2", "again", "f1"}, lemmas)
+	assert.Equal(t, int64(0), positions[0])
+	assert.Equal(t, int64(4)<<32, positions[3])
+	assert.Equal(t, int64(5)<<32, positions[4], "an Again entry with a return threshold is frozen in place")
+	require.NotNil(t, items[4].ReturnsAfter)
+	assert.Equal(t, 6, *items[4].ReturnsAfter)
+}
+
+func TestRespreadStudyDayPlanItemsWithoutReviewsUsesSparseOrder(t *testing.T) {
+	t.Parallel()
+	word := spreadEntry(StudyDayPlanNewWord, "n1")
+	word.Position = 9 << 32
+	production := spreadEntry(StudyDayPlanProductionReview, "p1")
+	production.Position = 2 << 32
+	items, err := RespreadStudyDayPlanItems([]StudyDayPlanItem{production, word})
+	require.NoError(t, err)
+	lemmas, positions := spreadOrderAndPositions(items)
+	assert.Equal(t, []string{"n1", "p1"}, lemmas, "round-robin tie order places new words before Production entries")
+	assert.Equal(t, []int64{0, 1 << 32}, positions)
+}

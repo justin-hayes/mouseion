@@ -260,3 +260,60 @@ func TestStudyDayPlanNewWordStaleAndNextSwapCandidate(t *testing.T) {
 	assert.False(t, ok, "no unused ready candidate leaves the entry as it was")
 	assert.Equal(t, StudyDayPlanItem{}, none)
 }
+
+func TestStudyDayPlanNewWordsTopUpAllowedChecksTheGuards(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	plan := StudyDayPlan{Language: "de"}
+	assert.True(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusAcquiring, 5))
+
+	plan.NoNewWordsToday = true
+	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusAcquiring, 5), "No new words today skips the top-up")
+	plan.NoNewWordsToday = false
+	plan.StartedAt = now
+	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusAcquiring, 5), "a started plan skips the top-up")
+	plan.StartedAt = time.Time{}
+	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusMaintaining, 5), "Maintaining skips the top-up")
+	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusPaused, 5), "Paused skips the top-up")
+	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusAcquiring, 0), "a zero setting skips the top-up")
+}
+
+func TestTopUpStudyDayPlanNewWordsLeavesShownAndProductionEntriesAlone(t *testing.T) {
+	t.Parallel()
+	word := func(lemma string) StudyItem { return WordItem("de", lemma, "NOUN", "") }
+	now := berlin(11, 25, 9, 0)
+	shown := StudyDayPlanItem{ID: "shown", Position: 1 << 32, Kind: StudyDayPlanNewWord, Item: word("shown"), ShownAt: now}
+	production := StudyDayPlanItem{ID: "prod", Position: 2 << 32, Kind: StudyDayPlanProductionReview, Item: word("prod")}
+	review := StudyDayPlanItem{ID: "r1", Position: 0, Kind: StudyDayPlanReview, Item: word("review")}
+	plan := StudyDayPlan{Language: "de", Items: []StudyDayPlanItem{review, shown, production}}
+	ordered := []StudyCandidate{{StudyItem: word("added")}}
+	eligible := map[StudyItem]bool{word("added"): true}
+
+	updated, changed, err := TopUpStudyDayPlanNewWords(plan, ordered, eligible, 2)
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.Len(t, updated.Items, 4)
+	byID := map[string]StudyDayPlanItem{}
+	for _, item := range updated.Items {
+		byID[item.ID] = item
+	}
+	assert.Equal(t, int64(0), byID["r1"].Position, "a recognition review keeps its anchor position")
+	assert.Equal(t, shown.Position, byID["shown"].Position, "a shown entry keeps its position")
+	assert.True(t, byID["shown"].ShownAt.Equal(now), "a shown entry keeps its marks")
+	assert.Equal(t, StudyDayPlanProductionReview, byID["prod"].Kind)
+	assert.Equal(t, production.Item, byID["prod"].Item, "a Production entry is left in the plan")
+	assert.Equal(t, 2, updated.PlannedNewWords())
+}
+
+func TestTopUpStudyDayPlanNewWordsDoesNotRestoreARemovedShownEntry(t *testing.T) {
+	t.Parallel()
+	word := func(lemma string) StudyItem { return WordItem("de", lemma, "NOUN", "") }
+	now := berlin(11, 25, 9, 0)
+	plan := StudyDayPlan{Language: "de", Items: []StudyDayPlanItem{
+		{ID: "shown", Position: 0, Kind: StudyDayPlanNewWord, Item: word("a"), ShownAt: now, RemovedAt: now, RemovedReason: StudyDayPlanRemovedSetting},
+	}}
+	updated, changed, err := TopUpStudyDayPlanNewWords(plan, []StudyCandidate{{StudyItem: word("a")}}, map[StudyItem]bool{word("a"): true}, 5)
+	require.NoError(t, err)
+	assert.False(t, changed)
+	assert.False(t, updated.Items[0].RemovedAt.IsZero(), "a removed shown row is left as it is")
+}

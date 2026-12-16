@@ -75,6 +75,16 @@ func StudyNewWordProgressExcluded(p StudyProgress, now time.Time) bool {
 	return p.StudyContextReplaced(now) || StudyNewWordProgressBlocks(p)
 }
 
+// StudyDayPlanNewWordsTopUpAllowed reports whether the plan may be topped up
+// with new words at now (ADR 0193 §6): the plan has not started, No new words
+// today is not set, the language is Acquiring and the setting is above zero.
+// The plan's flag and status live with the plan and its language; a caller that
+// only has the plan's items and the candidate list still uses this guard before
+// loading candidates.
+func StudyDayPlanNewWordsTopUpAllowed(plan StudyDayPlan, status StudyStatus, setting StudyNewWordsPerDay) bool {
+	return plan.StartedAt.IsZero() && !plan.NoNewWordsToday && status == StudyStatusAcquiring && setting > 0
+}
+
 // PlannedNewWords is how many new-word entries the plan holds that have not
 // been removed: active and completed entries both count toward New words a day
 // (ADR 0193 §3, §6). A removed entry does not count.
@@ -132,7 +142,7 @@ func TopUpStudyDayPlanNewWords(plan StudyDayPlan, ordered []StudyCandidate, elig
 		seen[identity] = true
 		if index, exists := byIdentity[identity]; exists {
 			item := &items[index]
-			if item.RemovedAt.IsZero() || !item.CompletedAt.IsZero() {
+			if item.RemovedAt.IsZero() || !item.CompletedAt.IsZero() || !item.ShownAt.IsZero() {
 				continue
 			}
 			item.RemovedAt, item.RemovedReason = time.Time{}, ""

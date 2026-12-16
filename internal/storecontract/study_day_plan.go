@@ -710,6 +710,18 @@ func studyDayPlanNewWordTopUpAndSwapScenario(t *testing.T, h Harness) {
 	assert.True(t, restoredBuch.RemovedAt.IsZero())
 	assert.Equal(t, 2, restored.PlannedNewWords())
 
+	// A zero setting or a non-Acquiring status adds nothing.
+	require.NoError(t, h.StudyLanguageSettings().SetStudyNewWordsPerDay(owner, Language, 0, now.Add(110*time.Second)))
+	zeroSetting, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(111*time.Second))
+	require.NoError(t, err)
+	assert.Len(t, zeroSetting.Items, 2, "a zero setting tops up nothing")
+	require.NoError(t, h.StudyLanguageSettings().SetStudyNewWordsPerDay(owner, Language, domain.DefaultStudyNewWordsPerDay, now.Add(112*time.Second)))
+	require.NoError(t, h.StudyLanguageSettings().SetStudyLanguageStatus(owner, Language, domain.StudyStatusMaintaining, now.Add(113*time.Second)))
+	maintaining, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(114*time.Second))
+	require.NoError(t, err)
+	assert.Len(t, maintaining.Items, 2, "Maintaining tops up nothing")
+	require.NoError(t, h.StudyLanguageSettings().SetStudyLanguageStatus(owner, Language, domain.StudyStatusAcquiring, now.Add(115*time.Second)))
+
 	// Once the plan has started, more ready material adds nothing.
 	require.NoError(t, planStore.StartStudyDayPlan(owner, plan.ID, now.Add(2*time.Minute)))
 	readyNewWordCandidate(t, h, owner, hund)

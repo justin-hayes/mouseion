@@ -242,7 +242,7 @@ func (s *Store) TopUpStudyDayPlanNewWords(_ context.Context, owner, planID strin
 			limit = value
 		}
 	}
-	if status != domain.StudyStatusAcquiring || limit <= 0 || plan.PlannedNewWords() >= int(limit) {
+	if !domain.StudyDayPlanNewWordsTopUpAllowed(*plan, status, limit) || plan.PlannedNewWords() >= int(limit) {
 		return cloneStudyDayPlan(*plan), nil
 	}
 	progress := s.listStudyProgressLocked(owner, language)
