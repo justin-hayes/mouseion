@@ -588,8 +588,7 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 // yet in study whose sentence an Analysis update changed or, for an Idiom, now
 // lies outside Read text, so it is prepared again like a new item, and moves one
 // whose sentence is unchanged onto the new analysis. A word's material outside
-// Read text is kept until the learner meets the word elsewhere, so Primer
-// material prepared from unread text survives (ADR 0178 §6). An item in study
+// Read text is kept until the learner meets the word elsewhere. An item in study
 // keeps its material here and is refreshed separately (ADR 0154 §3); an Idiom is
 // left as it is while its language's switch is off (ADR 0154 §7). An occurrence
 // the stored material cannot locate, or one the current analysis no longer

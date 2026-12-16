@@ -50,6 +50,7 @@ func TestStudyMaterialIsPreparedOnlyFromReadText(t *testing.T) {
 			assert.Equal(t, domain.StudyMaterialPending, word.State, "%s has no material from unread text", lemma)
 		}
 	}
+	assert.Zero(t, s.counts().Ready, "no Study material is ready from unread text")
 	assert.Zero(t, providerCallsFor(s, "haus"), "no provider call prepares material outside Read text")
 	assert.Zero(t, providerCallsFor(s, "tisch"), "a lookup does not lift the Read-text restriction")
 
