@@ -331,17 +331,22 @@ practises production from a sentence Study has shown for it (ADR 0166, ADR
   repeated. The part-of-speech hint gives way to the headword row — the citation
   headword, then its part of speech and forms — with the Meaning beneath it in
   the same face, and no back panel, divider or tinted answer background; focus
-  moves to the revealed answer. The card offers only **Again** and **Got it**;
-  Already known, Discard and the reports belong to the recognition card.
-- **Don't practise producing.** Its one secondary action is a quiet
-  `.study-quiet` button under the grades naming the word and its part of speech,
+  moves to the revealed answer. The grade row holds only **Again** and **Got
+  it**; Already known and the reports belong to the recognition card. Once the
+  answer is shown the card's More menu gathers its secondary actions:
+  **Don't practise producing** then **Discard**.
+- **Don't practise producing.** It is a quiet `.study-quiet` button in the
+  card's More menu beneath the grades naming the word and its part of speech,
   never offered for an Idiom; excluding removes the word's active Production
   entries from today's plan and keeps its Production progress. The next card
   carries the "Stopped practising producing <word> (<part of speech>)." status
   line in the established Discard Undo pattern (`study-status`,
   `role="status"`, outline **Undo** button) whose form preserves the rendered
-  card and revealed answer. Without the shortcuts script, Show answer loads
-  Today with the card and sentence it names revealed. See
+  card and revealed answer. **Discard** follows it in the menu as the shared
+  discard control, naming the word and part of speech and holding the word
+  everywhere with Undo on the next card, keeping its Study and Production
+  progress. Without the shortcuts script, Show answer loads Today with the card
+  and sentence it names revealed. See
   [ADR 0192](../adr/0192-production-cards-activate-intermediate-vocabulary.md).
 
 ## Study pending actions
@@ -383,9 +388,10 @@ Discard, Undo and Restore are one workflow for removing an item the learner
 will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discarding)):
 
 - **Discard** is a quiet button in the revealed Study card's More menu, after
-  the Production choice and before Report, in its own CSRF form. Its label names
-  the item and its part of speech ("Never study **31er** (noun)"; an Idiom is
-  "(idiom)"), and its accessible name ends with a visually hidden
+  the Production choice and before Report where those are offered (a Production
+  card has Don't practise producing then Discard), in its own CSRF form. Its
+  label names the item and its part of speech ("Never study **31er** (noun)";
+  an Idiom is "(idiom)"), and its accessible name ends with a visually hidden
   "everywhere", so it is not mistaken for a skip (ADR 0146). It is not offered
   on a card of an item already held.
 - **Undo** is a status line (`role="status"`) on the next card, naming the

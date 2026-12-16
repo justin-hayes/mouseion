@@ -20,6 +20,8 @@ templ studyMoreMenu(csrf string, view studyPageView, menu studyMoreMenuView) {
 					if action == domain.StudyCardActionDiscard {
 						if menu.CardType == domain.StudyCardPrimer {
 							@studyChecklistComingUpDiscardForm(csrf, view, "study-primer-discard")
+						} else if menu.CardType == domain.StudyCardProduction {
+							@studyProductionDiscardForm(csrf, view)
 						} else {
 							@studyDiscardForm(csrf, view)
 						}

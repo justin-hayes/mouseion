@@ -50,7 +50,9 @@ func StudyCardActions(cardType StudyCardType, itemKind StudyItemKind) []StudyCar
 			return []StudyCardAction{StudyCardActionDiscard}
 		}
 	case StudyCardProduction:
-		return nil
+		if itemKind == StudyItemWord {
+			return []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard}
+		}
 	}
 	return nil
 }

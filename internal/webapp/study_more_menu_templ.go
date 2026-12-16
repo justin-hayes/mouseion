@@ -56,6 +56,11 @@ func studyMoreMenu(csrf string, view studyPageView, menu studyMoreMenuView) temp
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
+					} else if menu.CardType == domain.StudyCardProduction {
+						templ_7745c5c3_Err = studyProductionDiscardForm(csrf, view).Render(ctx, templ_7745c5c3_Buffer)
+						if templ_7745c5c3_Err != nil {
+							return templ_7745c5c3_Err
+						}
 					} else {
 						templ_7745c5c3_Err = studyDiscardForm(csrf, view).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
