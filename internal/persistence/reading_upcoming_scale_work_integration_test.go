@@ -95,7 +95,7 @@ func TestStudyReadingSignalsWorkOnNovelLengthBooks(t *testing.T) {
 		tierBook, err = store.StudyTierBook(ctx, owner.ID, item)
 	})
 	require.NoError(t, err)
-	t.Run("a tier-2 word names the Current reading", func(t *testing.T) {
+	t.Run("a tier-1 word names the Current reading", func(t *testing.T) {
 		require.Equal(t, books[0], tierBook)
 	})
 	t.Run("the tier Book read stays within its work budget", func(t *testing.T) {

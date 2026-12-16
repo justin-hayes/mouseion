@@ -86,37 +86,48 @@ SELECT ct.sentence_ordinal, ct.token_ordinal, ct.start_offset, ct.end_offset
 	require.NoError(t, rows.Err())
 }
 
-// TestStudyLeadsWithWordsLookedUpRepeatedlyAndExplainsWhy holds tier 4's
-// effect on the stream and its card: a word looked up twice is prepared and
-// offered before a more frequent word, which stays in today's order.
-func TestStudyLeadsWithWordsLookedUpRepeatedlyAndExplainsWhy(t *testing.T) {
+// TestStudyLeadsWithWordsUpcomingInTheCurrentReadingAndOrdersLookedUpOnesByFrequency
+// holds ADR 0194 §2's effect on the stream and its cards: a word looked up twice
+// is offered in frequency order behind a more frequent word and its card shows
+// no New-word reason, while a word upcoming at least UpcomingMinCount times in
+// the Current reading still leads tier 1 and explains why.
+func TestStudyLeadsWithWordsUpcomingInTheCurrentReadingAndOrdersLookedUpOnesByFrequency(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	book := s.seedBook("reading",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3},
-		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2})
-	s.seedWordLookups(t, book, "buch", domain.LookupMinCount)
+		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 2},
+		testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 3})
+	// The Reading position sits after "haus" and "buch" are read wholly and
+	// after the first "tisch" occurrence, leaving two "tisch" upcoming in the
+	// Current reading.
+	s.markStarted(t, book)
+	s.seedCurrentReadingPosition(t, book, 6)
+	s.seedWordLookups(t, book, "buch", 2)
 
 	s.startStudy()
 
 	stream, err := s.store.GetStudyStream(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"buch", "haus"}, lemmasOf(stream.Ordered(nil)),
-		"the repeatedly looked-up word leads the more frequent one")
-	placement := stream.Signals
-	assert.Equal(t, domain.StudyTierLookedUp, domain.StudyPlacementOf(domain.WordItem("de", "buch", "NOUN", ""), placement).Tier)
+	assert.Equal(t, []string{"tisch", "haus", "buch"}, lemmasOf(stream.Ordered(nil)),
+		"the word upcoming twice in the Current reading leads; the repeatedly looked-up word stays in frequency order behind the more frequent word")
+	assert.Equal(t, domain.StudyTierUpcomingCurrent,
+		domain.StudyPlacementOf(domain.WordItem("de", "tisch", "NOUN", ""), stream.Signals).Tier)
+	assert.Equal(t, domain.StudyTierFrequency,
+		domain.StudyPlacementOf(domain.WordItem("de", "buch", "NOUN", ""), stream.Signals).Tier)
 
 	s.take()
-	require.Equal(t, "buch", s.currentCard().CanonicalLemma, "the first card offered is the repeatedly looked-up word")
+	first := s.currentCard()
+	require.Equal(t, "tisch", first.CanonicalLemma, "the first card offered is the word upcoming in the Current reading")
 	page, queries := s.tracedPage()
 	t.Run("the question card says why before the answer", func(t *testing.T) {
-		require.Contains(t, page, "You looked this up 2×")
+		require.Contains(t, page, `Coming up 2× in <em lang="de">Study reading</em>`)
 		require.Contains(t, page, `data-study-reason`)
 	})
-	// The reason needs only the Upcoming and Lookup counts; Read text is the
-	// costliest part of the old language-wide read and the card never uses it
-	// (#3452). The placed Read span pieces are not named: the card's encounter
-	// line reads them too.
+	// The reason needs only the Upcoming count; Read text is the costliest part
+	// of the old language-wide read and the card never uses it (#3452). The
+	// placed Read span pieces are not named: the card's encounter line reads
+	// them too.
 	t.Run("an introduction card reads no Read text", func(t *testing.T) {
 		require.NotEmpty(t, queries, "the tracer records the render's queries")
 		for _, readTextQuery := range []string{
@@ -125,6 +136,15 @@ func TestStudyLeadsWithWordsLookedUpRepeatedlyAndExplainsWhy(t *testing.T) {
 			require.NotContains(t, queries, readTextQuery)
 		}
 	})
+
+	s.grade(first, "got-it")
+	second := s.currentCard()
+	require.Equal(t, "haus", second.CanonicalLemma, "the more frequent word follows in frequency order")
+	s.grade(second, "got-it")
+	require.Equal(t, "buch", s.currentCard().CanonicalLemma, "the repeatedly looked-up word is offered in frequency order")
+	buchPage := s.page()
+	assert.NotContains(t, buchPage, "You looked this up", "a Lookup no longer explains a new word (ADR 0194 §2)")
+	assert.NotContains(t, buchPage, `data-study-reason`, "the frequency-order card shows no New-word reason")
 }
 
 // tracedPage renders Today under a request-timing context and returns the page

@@ -206,10 +206,10 @@ batch is declined its **Learn these words** stays under Today's finished line.
 - **New-word reason.** An introduction card whose word a reading tier placed
   says why under the kind heading, in the quiet `study-card__note` style
   (`data-study-reason`), before the answer: "Coming up 4× in *Der Process*" for
-  tiers 1–3, with "· you looked this up 3×" added in tiers 1–2, or "You looked
-  this up 3×" in tier 4. A frequency-order word and a review show
-  none, and the reason never changes ordering or scheduling. It is worked out
-  for the card's word when shown and stored nowhere ([ADR 0156](../adr/0156-reading-driven-new-words.md)).
+  tiers 1 and 2. A frequency-order word and a review show none, and the reason
+  never changes ordering or scheduling. It is worked out for the card's word
+  when shown and stored nowhere ([ADR 0156](../adr/0156-reading-driven-new-words.md);
+  [ADR 0194](../adr/0194-lookups-are-evidence-only.md) §2).
 - A card note sits directly under the card's kind heading, as quiet pencil-tone
   text in the established `study-card__note` style. A correction's note says
   "Corrected: a new sentence for a word already in study." A refresh whose new

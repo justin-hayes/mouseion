@@ -384,13 +384,12 @@ display only: it never changes Study, an order or a bucket.
   before it pages, so a page stays full and "more" stays true only when another
   listed card follows. An imported classical word shows its citation headword,
   as the word list does.
-- **Counts are per occurrence.** "looked up N×" on the Book's word list, the
-  language-wide and per-identity Lookup counts that order Study, and the Study
-  evidence page's Lookup events count each occurrence once, however many times
-  it was looked up; an evidence event takes the occurrence's newest Lookup
-  time. Confirmed Lemma corrections and Occurrence exclusions apply to the count
-  as to the word shown, and a Lookup that is unresolved or counts as no word
-  counts for nothing.
+- **Counts are per occurrence.** "looked up N×" on the Book's word list and the
+  Study evidence page's Lookup events count each occurrence once, however many
+  times it was looked up; an evidence event takes the occurrence's newest
+  Lookup time. Confirmed Lemma corrections and Occurrence exclusions apply to
+  the count as to the word shown, and a Lookup that is unresolved or counts as
+  no word counts for nothing.
 - **How a Lookup is counted.** A Lookup counts towards the same words that keep
   its card listed, at the occurrence it resolved to. A Lookup of a Multiword
   token (*zum* = *zu* + *dem*) counts once towards each of its words that has an
@@ -400,8 +399,7 @@ display only: it never changes Study, an order or a bucket.
   takes the occurrence's newest Lookup time. A word with no identity counts
   towards nothing, and a confirmed Lemma correction or Occurrence exclusion
   applies to each word, as it does on the list. "looked up N×" on the Book's
-  word list, the Study Lookup counts and the evidence page's Lookup events all
-  read this one count.
+  word list and the evidence page's Lookup events both read this one count.
 - **Too rare to study.** A resolved word below the Study frequency floor
   (ADR 0160) that is not in study shows the neutral status badge "Too rare to
   study" beside it, titled "Used less than about once per million words of

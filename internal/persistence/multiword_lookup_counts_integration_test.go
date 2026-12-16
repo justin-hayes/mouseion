@@ -15,8 +15,8 @@ import (
 // TestAMultiwordLookupCountsTowardsEachWordItListsOnce holds spec #3611: a
 // Lookup of a Multiword token (zum = zu + buch, which share its span) counts
 // once towards each of its words that has an effective identity, in the
-// persistence read every consumer shares: the language-wide counts that order
-// Study, the per-identity counts and the Study evidence page's Lookup events.
+// persistence read every consumer shares: the per-identity counts and the
+// Study evidence page's Lookup events.
 func TestAMultiwordLookupCountsTowardsEachWordItListsOnce(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -51,15 +51,7 @@ func TestAMultiwordLookupCountsTowardsEachWordItListsOnce(t *testing.T) {
 
 	zuItem := domain.WordItem("de", "zu", "NOUN", "")
 	buchItem := domain.WordItem("de", "buch", "NOUN", "")
-	tuchItem := domain.WordItem("de", "tuch", "NOUN", "")
-	hausItem := domain.WordItem("de", "haus", "NOUN", "")
 
-	languageCounts := func(t *testing.T) map[domain.StudyItem]int {
-		t.Helper()
-		counts, err := languageLookupCounts(ctx, store.Pool(), owner.ID, "de")
-		require.NoError(t, err)
-		return counts
-	}
 	identityCounts := func(t *testing.T) map[domain.LookupIdentity]int64 {
 		t.Helper()
 		counts, err := identityLookupCounts(ctx, store.Pool(), owner.ID, "de", []domain.LookupIdentity{
@@ -85,10 +77,6 @@ func TestAMultiwordLookupCountsTowardsEachWordItListsOnce(t *testing.T) {
 	}
 
 	t.Run("two words with identities count once each, however many Lookups name the occurrence", func(t *testing.T) {
-		counts := languageCounts(t)
-		assert.Equal(t, 1, counts[zuItem])
-		assert.Equal(t, 1, counts[buchItem])
-		assert.Equal(t, 1, counts[hausItem], "a Lookup outside a Multiword token counts as before")
 		assert.Equal(t, map[domain.LookupIdentity]int64{
 			{Language: "de", CanonicalLemma: "zu", UPOS: "NOUN"}:   1,
 			{Language: "de", CanonicalLemma: "buch", UPOS: "NOUN"}: 1,
@@ -103,9 +91,6 @@ func TestAMultiwordLookupCountsTowardsEachWordItListsOnce(t *testing.T) {
 
 	t.Run("an exclusion on the token's span removes its first word, and the other still counts", func(t *testing.T) {
 		correctLookup(t, ctx, store, owner.ID, book, zu, "", true)
-		counts := languageCounts(t)
-		assert.NotContains(t, counts, zuItem, "a word with no identity counts towards nothing")
-		assert.Equal(t, 1, counts[buchItem])
 		assert.Equal(t, map[domain.LookupIdentity]int64{{Language: "de", CanonicalLemma: "buch", UPOS: "NOUN"}: 1}, identityCounts(t))
 		events := evidenceLookups(t)
 		assert.NotContains(t, events, zuItem)
@@ -116,10 +101,6 @@ func TestAMultiwordLookupCountsTowardsEachWordItListsOnce(t *testing.T) {
 
 	t.Run("a Lemma correction moves the first word's count to the corrected identity", func(t *testing.T) {
 		correctLookup(t, ctx, store, owner.ID, book, zu, "tuch", false)
-		counts := languageCounts(t)
-		assert.NotContains(t, counts, zuItem)
-		assert.Equal(t, 1, counts[tuchItem])
-		assert.Equal(t, 1, counts[buchItem])
 		assert.Equal(t, map[domain.LookupIdentity]int64{
 			{Language: "de", CanonicalLemma: "tuch", UPOS: "NOUN"}: 1,
 			{Language: "de", CanonicalLemma: "buch", UPOS: "NOUN"}: 1,
@@ -132,6 +113,8 @@ func TestAMultiwordLookupCountsTowardsEachWordItListsOnce(t *testing.T) {
 		_, err := store.Pool().Exec(ctx, `UPDATE corpus_tokens SET canonical_lemma='zu'
 			WHERE owner_id=$1 AND corpus_id=$2 AND sentence_ordinal=0 AND token_ordinal=1`, owner.ID, book.corpusID)
 		require.NoError(t, err)
-		assert.Equal(t, 1, languageCounts(t)[zuItem], "an occurrence counts once towards an identity")
+		assert.Equal(t, map[domain.LookupIdentity]int64{
+			{Language: "de", CanonicalLemma: "zu", UPOS: "NOUN"}: 1,
+		}, identityCounts(t), "an occurrence counts once towards an identity")
 	})
 }

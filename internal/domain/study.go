@@ -122,19 +122,16 @@ func (s StudyStream) Ordered(idioms []StudyCandidate) []StudyCandidate {
 }
 
 // OrderStudyStream returns the candidates in stream order, with where each was
-// placed. The reading signals place the candidates in tiers (spec #3261): tier 1
-// words, upcoming in the Current reading and looked up at least once in the
-// language, lead; tier 2 words, upcoming at least UpcomingMinCount times in the
-// Current reading, follow tier 1; tier 3 words, upcoming as often in another
-// Started Book, follow tier 2. Tier 1 and 2 rank by the count in the Current
-// reading. Tier 3 ranks by the count in its best Book; the Book read most
-// recently only chooses which Book names the placement, never the order between
-// words. Tier 4 words, looked up at least LookupMinCount times in the language,
-// follow tier 3 and rank by their count. Every tier breaks remaining ties by
-// today's frequency order across the Books in Reading (an Idiom's count is its
-// candidate count in the Corpus), then by kind (words before Idioms) and key, so
-// the order is deterministic. Idioms take no part in the reading tiers. The
-// input is not modified.
+// placed. The reading signals place the candidates in tiers (spec #3261, ADR 0194
+// §2): tier 1 words, upcoming at least UpcomingMinCount times in the Current
+// reading, lead and rank by that count; tier 2 words, upcoming as often in
+// another Started Book, follow and rank by the count in their best Book. The
+// Book read most recently only chooses which Book names the placement, never the
+// order between words. Every tier breaks remaining ties by today's frequency
+// order across the Books in Reading (an Idiom's count is its candidate count in
+// the Corpus), then by kind (words before Idioms) and key, so the order is
+// deterministic. Idioms take no part in the reading tiers and stay in tier 3,
+// today's frequency order. The input is not modified.
 func OrderStudyStream(candidates []StudyCandidate, signals StudyReadingSignals) StudyOrder {
 	ordered := append([]StudyCandidate{}, candidates...)
 	placements := make(map[StudyItem]StudyPlacement, len(candidates))
@@ -165,7 +162,7 @@ func studyStreamBefore(a, b StudyCandidate, placements map[StudyItem]StudyPlacem
 // to today's frequency order for remaining ties.
 func studyTierEvidenceBefore(a, b StudyPlacement) (before, decided bool) {
 	switch a.Tier {
-	case StudyTierUpcomingLookedUp, StudyTierUpcomingCurrent:
+	case StudyTierUpcomingCurrent:
 		if a.UpcomingCount != b.UpcomingCount {
 			return a.UpcomingCount > b.UpcomingCount, true
 		}
@@ -175,12 +172,8 @@ func studyTierEvidenceBefore(a, b StudyPlacement) (before, decided bool) {
 		if a.UpcomingCount != b.UpcomingCount {
 			return a.UpcomingCount > b.UpcomingCount, true
 		}
-	case StudyTierLookedUp:
-		if a.LookupCount != b.LookupCount {
-			return a.LookupCount > b.LookupCount, true
-		}
 	case StudyTierFrequency:
-		// Tier 5 ranks by frequency alone.
+		// Tier 3 ranks by frequency alone.
 	}
 	return false, false
 }

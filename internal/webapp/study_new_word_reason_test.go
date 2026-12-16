@@ -75,8 +75,7 @@ func renderedNewWordReason(t *testing.T, reason *studyCardReason, showAnswer boo
 }
 
 // An introduction in a reading tier says why Study offered the word (spec
-// #3261): the upcoming count and the Book, in the Book's language, with the
-// language-wide Lookup count when tier 1 combines the two.
+// #3261, ADR 0194 §2): the upcoming count and the Book, in the Book's language.
 func TestStudyNewWordReasonSaysWhyAReadingTierOfferedTheWord(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -92,21 +91,10 @@ func TestStudyNewWordReasonSaysWhyAReadingTierOfferedTheWord(t *testing.T) {
 			notShown:  []string{"you looked this up"},
 		},
 		{
-			name:      "an upcoming word looked up gives both counts",
-			placement: domain.StudyPlacement{Tier: domain.StudyTierUpcomingLookedUp, UpcomingCount: 1, LookupCount: 1, BookID: "book-reading"},
-			shown:     []string{`Coming up 1× in <em lang="de">Study reading</em>`, "· you looked this up 1×"},
-		},
-		{
 			name:      "a word upcoming in another Started Book names that Book",
 			placement: domain.StudyPlacement{Tier: domain.StudyTierUpcomingOther, UpcomingCount: 2, BookID: "book-other"},
 			shown:     []string{`Coming up 2× in <em lang="de">Study other</em>`},
 			notShown:  []string{"Study reading"},
-		},
-		{
-			name:      "a word looked up repeatedly names no Book",
-			placement: domain.StudyPlacement{Tier: domain.StudyTierLookedUp, LookupCount: 2},
-			shown:     []string{"You looked this up 2×"},
-			notShown:  []string{"Coming up"},
 		},
 	}
 	for _, tc := range cases {
@@ -160,7 +148,8 @@ func TestStudyNewWordReasonIsLeftOffWhenNoReadingExplainsTheWord(t *testing.T) {
 
 	t.Run("a frequency-order word", func(t *testing.T) {
 		t.Parallel()
-		require.Nil(t, loadedNewWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierFrequency}))
+		require.Nil(t, loadedNewWordReason(t, domain.StudyPlacement{Tier: domain.StudyTierFrequency}),
+			"a frequency-order word, including one looked up repeatedly, has no New-word reason")
 		page := renderedNewWordReason(t, nil, false)
 		require.Contains(t, page, "New word")
 		require.NotContains(t, page, "data-study-reason", "the card shows no reading reason")

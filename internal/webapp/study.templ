@@ -246,17 +246,10 @@ func studyCardKindClass(introduction bool) string {
 }
 
 // studyCardReasonView is why Study offered a card, in the words a card uses: a
-// Book about to need the word, or a Lookup count.
+// Book about to need the word.
 templ studyCardReasonView(reason *studyCardReason) {
 	<p id="study-reason" class="study-card__note" data-study-reason>
-		if reason.LookupCount > 0 && reason.Count == 0 {
-			You looked this up { fmt.Sprint(reason.LookupCount) }×
-		} else {
-			Coming up { fmt.Sprint(reason.Count) }× in <em lang={ reason.Language }>{ reason.BookTitle }</em>
-			if reason.LookupCount > 0 {
-				· you looked this up { fmt.Sprint(reason.LookupCount) }×
-			}
-		}
+		Coming up { fmt.Sprint(reason.Count) }× in <em lang={ reason.Language }>{ reason.BookTitle }</em>
 	</p>
 }
 
