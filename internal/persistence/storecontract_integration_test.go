@@ -167,6 +167,10 @@ func (h *postgresHarness) SetStudyLanguageStatus(owner, language string, status 
 	return h.store.SetStudyLanguageStatus(h.ctx, owner, language, status, now)
 }
 
+func (h *postgresHarness) SetStudyStatusAndReplan(owner, language string, status domain.StudyStatus, now time.Time) error {
+	return h.store.SetStudyStatusAndReplan(h.ctx, owner, language, status, now)
+}
+
 func (h *postgresHarness) StudyLanguagePriorities(owner string) (map[string]int, error) {
 	return h.store.StudyLanguagePriorities(h.ctx, owner)
 }

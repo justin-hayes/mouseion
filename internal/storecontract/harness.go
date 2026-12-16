@@ -294,6 +294,9 @@ type StudyDayPlanStore interface {
 	// SetNoNewWordsToday sets or undoes No new words today on today's plan,
 	// tombstoning or restoring unshown new words and re-spreading (ADR 0193 §6).
 	SetNoNewWordsToday(owner, language string, disabled bool, now time.Time) error
+	// SetStudyStatusAndReplan records the Study status and ensures and amends
+	// today's plan in one operation (ADR 0193 §3, §6, §9).
+	SetStudyStatusAndReplan(owner, language string, status domain.StudyStatus, now time.Time) error
 	// StudyReviewForecast counts tomorrow's recognition and Production reviews
 	// due on the next Study day (ADR 0193 §9).
 	StudyReviewForecast(owner, language string, now time.Time) (int, error)

@@ -48,6 +48,13 @@ func (s *Service) SetStudyNewWordsPerDay(ctx context.Context, owner, language st
 	return s.dayPlan.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
 }
 
+// SetStudyStatus records the language's Study status and ensures and amends
+// today's plan for the change in the same operation (ADR 0193 §3, §6, §9).
+func (s *Service) SetStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
+	language = canonicalization.NormalizeLanguage(language)
+	return s.dayPlan.SetStudyStatusAndReplan(ctx, owner, language, status, now)
+}
+
 // SetNoNewWordsToday sets or undoes No new words today on today's plan
 // (ADR 0193 §6, §9). It ensures today's plan exists first, then the store
 // records the flag and recomputes the plan in one transaction.

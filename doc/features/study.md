@@ -78,10 +78,10 @@ not serve yet comes last, after the Paused group, with no count and no link, mar
 available yet". A served row also shows **New words left in today's plan**,
 the active incomplete `new-word` entries of today's plan in that language
 ("2 words", "1 word", "none"), in any Study status. It is not masked by the
-current status: a plan made under Acquiring keeps counting its remaining new
-words after the status changes. The retired batch figures and the "more new
-words are ready" waiting line are gone; the "being prepared" half of Today's
-line stays on Today. Every served row, Paused included, also links to that
+current status: a shown new word keeps counting after the status changes,
+while a status change tombstones the unshown new words. The retired batch
+figures and the "more new words are ready" waiting line are gone; the "being
+prepared" half of Today's line stays on Today. Every served row, Paused included, also links to that
 language's [Study evidence](#study-evidence) page. A served row whose language
 offers at least one Checklist source also links to the **Checklist**, named
 "Checklist for <Language>"; a Paused
@@ -119,7 +119,26 @@ nothing changes until the learner chooses. A status is the learner's own and
 never adds a study language: the set stays derived from Books and Study progress,
 and a chosen status is kept when the language's last Book is removed and is there
 when a Book of that language returns. A language Study does not serve has no
-control and refuses a status. Choosing a status changes no progress or material; the status decides what is prepared (see Preparation), and choosing Acquiring queues planning at once. A plan made under Acquiring keeps its new words when the status changes; only a fresh Maintaining or Paused plan holds none (re-planning on a status change is a later ticket).
+control and refuses a status. Choosing a status changes no progress or material; the status decides what is prepared (see Preparation), and choosing Acquiring queues planning at once. Choosing a status saves it and, in one transaction, ensures and amends today's plan; when no plan exists yet it is made under the new status. Choosing the same status again changes nothing in the plan.
+
+Changing status mid-day re-plans the rest of the day: only entries not yet shown
+are recomputed. Recognition reviews and shown or completed entries never move or
+leave, and every removed entry is a tombstone with reason `status` that keeps
+its position and history and writes no grade. Switching to Maintaining removes
+unshown new words. Switching to Paused removes unshown new words and unshown
+Production entries, while Production cards already shown remain answerable.
+Switching back to Acquiring restores status-tombstoned new words in original
+position order while they are still ready candidates, then fills up to New
+words a day from the ready candidates in reading order, restoring a ready
+candidate's own `setting` tombstone instead of duplicating it once the flag is
+clear, and respecting No new words today (the flag persists across status
+changes and neither restores nor adds new words). Unpausing or switching to Maintaining from Paused restores
+status-tombstoned Production entries that were in today's plan while their word
+still practises production and has a usable Production cue, fills unused
+first-attempt slots up to five from ready candidates in the first-attempt order,
+and never adds a Production review that was not in the morning plan. After any
+status change the active unshown new-word and Production entries are re-spread
+around reviews and shown entries using the shared spread rule.
 
 A **Paused** language moves into a group at the end of the overview, after the
 other served languages and before those Study does not serve. The group is
@@ -128,11 +147,10 @@ shows its own due count and status control. A Paused language's reviews still
 fall due, its Today still opens and serves them, its plan still exists, and the
 Study tab's due chip leaves it out: the chip is the total incomplete entries of
 today's plans over Acquiring and Maintaining languages, and is absent when none
-are left. Its daily plan holds recognition reviews only. Pausing removes
-today's unshown Production entries with reason `status`, while cards already
-shown remain answerable; unpausing or changing the status restores eligible
-removed entries and fills unused first-attempt slots, without adding Production
-reviews that were not in the morning plan.
+are left. Its daily plan holds recognition reviews only while it stays Paused;
+pausing tombstones today's unshown new words and Production entries with reason
+`status`, while cards already shown remain answerable (see above for what
+returning restores).
 
 ### Study priority
 
@@ -266,9 +284,10 @@ that entry `j` of `K` follows `ceil((j+1)*R/(K+1))` reviews for `R` reviews. Eac
 entry stores its position sparsely as `int64(index) << 32`, leaving gaps for a
 later re-spread without moving anchors.
 
-When a setting change, No new words today or its undo changes the entries not
-yet shown, the active unshown new-word and Production entries are spread evenly
-again over the rest of the session using the same tie order and rule. Recognition
+When a setting or Study status change, No new words today or its undo changes
+the entries not yet shown, the active unshown new-word and Production entries
+are spread evenly again over the rest of the session using the same tie order
+and rule. Recognition
 reviews and every shown, completed or removed entry keep their exact positions
 and relative order; each movable kind keeps its order. An old dense or exhausted
 gap overflows into the next feasible gap, and entries with no gap left are

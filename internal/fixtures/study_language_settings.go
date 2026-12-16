@@ -30,13 +30,7 @@ func (s *Store) SetStudyLanguageStatus(_ context.Context, owner, language string
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.studyStatuses == nil {
-		s.studyStatuses = map[string]map[string]domain.StudyStatus{}
-	}
-	if s.studyStatuses[owner] == nil {
-		s.studyStatuses[owner] = map[string]domain.StudyStatus{}
-	}
-	s.studyStatuses[owner][language] = status
+	s.setStudyStatusLocked(owner, language, status)
 	normalized := canonicalization.NormalizeLanguage(language)
 	studyDay := domain.StudyDay(now)
 	if status == domain.StudyStatusPaused {
@@ -45,6 +39,18 @@ func (s *Store) SetStudyLanguageStatus(_ context.Context, owner, language string
 	}
 	s.restoreStatusProductionPlanItemsLocked(owner, normalized, studyDay)
 	return nil
+}
+
+// setStudyStatusLocked records the learner's chosen status for one language.
+// The caller holds s.mu.
+func (s *Store) setStudyStatusLocked(owner, language string, status domain.StudyStatus) {
+	if s.studyStatuses == nil {
+		s.studyStatuses = map[string]map[string]domain.StudyStatus{}
+	}
+	if s.studyStatuses[owner] == nil {
+		s.studyStatuses[owner] = map[string]domain.StudyStatus{}
+	}
+	s.studyStatuses[owner][language] = status
 }
 
 // pauseProductionPlanItemsLocked tombstones the day's unshown Production
