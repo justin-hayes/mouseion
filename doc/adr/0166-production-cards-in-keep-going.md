@@ -233,7 +233,7 @@ offered, and Idioms still get no Production card.
   or a used Review context. A **Wrong-word** report holds the word. An
   **Unsuitable-context** report on a Review context retires that context, as
   on a Mature review; on the Study material it re-introduces the word, as on
-  an introduction. A retired sentence is not used for production again.
+  an introduction.
 - **The Production entry** leaves the daily plan with its existing reason
   (`held` or `reintroduced`), and the word keeps its Production progress
   (§5), as §4 already decides for a held or Discarded word.

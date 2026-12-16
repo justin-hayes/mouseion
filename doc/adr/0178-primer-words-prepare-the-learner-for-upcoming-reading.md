@@ -1,6 +1,6 @@
 # ADR 0178: Primer words prepare the learner for upcoming reading
 
-Status: **Accepted; implemented by [#3646](https://github.com/justin-hayes/mouseion/issues/3646) and its tickets; §2–§8 amended by [ADR 0190](0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md); §3's resolved-Lookup exclusion superseded by [ADR 0194](0194-lookups-are-evidence-only.md) §3; §5 amended 2026-12-16** · Date: 2026-12-09 · Author: Justin + OpenCode
+Status: **Accepted; implemented by [#3646](https://github.com/justin-hayes/mouseion/issues/3646) and its tickets; §2–§8 amended by [ADR 0190](0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md); §3's resolved-Lookup exclusion superseded by [ADR 0194](0194-lookups-are-evidence-only.md) §3; §5 amended [2026-12-16](#amendment-2026-12-16-report-on-a-primer-card-and-discard-only-on-its-back)** · Date: 2026-12-09 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Decided in a grilling session on
 pre-learning the words of the next stretch of reading. The stored shape is
@@ -124,6 +124,9 @@ beside it.
      undo. Already known is not: it would claim knowledge without a context,
      and the learner can still answer it when the word is introduced. Study
      reports are not offered, because there is no context to report on.
+     Superseded by the
+     [2026-12-16 amendment](#amendment-2026-12-16-report-on-a-primer-card-and-discard-only-on-its-back):
+     Discard and Report are offered in the More menu on the back.
    - **Across Study days:** Got it at a word's first showing in a batch retires
      it from priming, so a word the learner already knows does not return. A
      word first answered Again is offered again on a later Study day. Priming a
@@ -286,8 +289,8 @@ A report applies to the Primer material's occurrence:
   is held, which already ends its priming, and it is repaired as for any
   report ([ADR 0135](0135-study-reports.md) §2).
 - **Unsuitable context** retires the Primer material's sentence for the word,
-  as on an introducing sentence, so the word is prepared again before it is
-  shown or introduced ([ADR 0135](0135-study-reports.md) §3).
+  as on an introducing sentence ([ADR 0135](0135-study-reports.md) §3), so
+  the word is prepared again before it is shown or introduced.
 
 Either way the card leaves the Primer session. The card still shows no
 sentence (§5, §6). What Discard and each report kind do is unchanged, and

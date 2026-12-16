@@ -1,6 +1,6 @@
 # ADR 0190: Priming is its own surface, and Primer cards pre-screen
 
-Status: **Accepted; implemented by [#4025](https://github.com/justin-hayes/mouseion/issues/4025) and its tickets; decisions 1, 3, 5, 9 and 10 amended by [ADR 0191](0191-the-checklist-merges-priming-and-screening.md); §5 and §10's cancelling-Lookup clauses superseded by [ADR 0194](0194-lookups-are-evidence-only.md) §4; §3 and §5 amended 2026-12-16** · Date: 2026-12-14 · Author: Justin + OpenCode
+Status: **Accepted; implemented by [#4025](https://github.com/justin-hayes/mouseion/issues/4025) and its tickets; decisions 1, 3, 5, 9 and 10 amended by [ADR 0191](0191-the-checklist-merges-priming-and-screening.md); §5 and §10's cancelling-Lookup clauses superseded by [ADR 0194](0194-lookups-are-evidence-only.md) §4; §3 and §5 amended [2026-12-16](#amendment-2026-12-16-report-on-a-primer-card-and-discard-only-on-its-back)** · Date: 2026-12-14 · Author: Justin + OpenCode
 
 Decided in a grilling session on taking priming out of Today. The stored shape
 is settled here, before any SQL is written ([ADR 0038](0038-schema-change-governance.md),
@@ -90,6 +90,8 @@ now, not to the learner giving the answer now.
    Discard. Once the Gloss is shown the learner answers Again or Got it, as
    before; a recognition claim made after seeing the meaning is not the claim
    Screening trusts. The answer has the same immediate undo as Discard.
+   Discard's place on the front is superseded by the
+   [2026-12-16 amendment](#amendment-2026-12-16-report-on-a-primer-card-and-discard-only-on-its-back).
    - **It claims nothing yet.** The word becomes a **Pre-screened word**: it is
      no longer a Primer word, it does not appear on Screening, and it has no
      Study progress. It counts toward nothing that reads Study progress.
@@ -217,9 +219,8 @@ there, with its existing undo.
 A report applies to the Primer material's occurrence, as the
 [2026-12-16 amendment to ADR 0178](0178-primer-words-prepare-the-learner-for-upcoming-reading.md#amendment-2026-12-16-report-on-a-primer-card-and-discard-only-on-its-back)
 records: Wrong word holds the word, and Unsuitable context retires the Primer
-material's sentence so the word is prepared again. Under §3, a reported card
-leaves the Primer session, as a Discarded one does, and the session's "N of M"
-progress no longer counts it.
+material's sentence so the word is prepared again. Either way the card leaves
+the Primer session.
 
 Again and Got it keep their meanings (§7). What Discard and each report kind do
 is unchanged, and the stored shape (§10) does not change.
