@@ -41,26 +41,6 @@ func identityLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language 
 	return counts, nil
 }
 
-// languageLookupCounts totals the owner's Lookups in one study language by
-// effective vocabulary identity, across every Book and with no time window:
-// the language-wide count that places repeatedly looked-up words in tier 4
-// (spec #3261). It reads once (plus one read of the words of each Multiword occurrence), applies each Book's Lemma corrections and
-// Occurrence exclusions as the word list does, and keys the result like a Study
-// item. An unresolved or stale Lookup and a Lookup that resolves to no identity
-// or another identity counts for nothing. Identities with no resolved Lookup are
-// absent.
-func languageLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language string) (map[domain.StudyItem]int, error) {
-	counts := make(map[domain.StudyItem]int)
-	err := forEachResolvedLookup(ctx, db, owner, language, func(_ sqlcgen.ListResolvedLookupOccurrencesRow, identity domain.LookupIdentity) error {
-		counts[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)]++
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return counts, nil
-}
-
 // markLookedUpWords sets LookedUpCount on the page's rows: how many occurrences
 // of the Book's current analysis the owner's Lookups resolved to with each row's
 // effective vocabulary identity. Repeats of one occurrence count once, and a

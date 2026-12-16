@@ -14,31 +14,22 @@ import (
 )
 
 // StudyReadingSignals reads the reading facts that place a language's new words
-// in tiers (spec #3261): every word's resolved Lookup count across the
-// language's Books, the Current reading's upcoming word-token counts by
-// effective vocabulary identity, and every other Started Book's counts. It
-// reuses the reading-state projection for the buckets, the Last reads and the
-// Current reading, and the resolved Position anchors for the reading position,
-// all in one call. It reads no Read text: StudyReadText does, for the callers
-// that quote or fingerprint it (#3452). No Device data changes Study progress
-// or scheduling.
+// in tiers (spec #3261, ADR 0194 §2): the Current reading's upcoming word-token
+// counts by effective vocabulary identity, and every other Started Book's
+// counts. It reuses the reading-state projection for the buckets, the Last
+// reads and the Current reading, and the resolved Position anchors for the
+// reading position, all in one call. It reads no Read text: StudyReadText does,
+// for the callers that quote or fingerprint it (#3452). No Device data changes
+// Study progress or scheduling.
 func (s *PostgresStore) StudyReadingSignals(ctx context.Context, owner, language string) (domain.StudyReadingSignals, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	signals := domain.StudyReadingSignals{
 		UpcomingCurrent: map[domain.StudyItem]int{},
 		UpcomingForms:   map[domain.StudyItem]domain.StudyUpcomingFormSet{},
-		LookupCounts:    map[domain.StudyItem]int{},
 	}
 	if language == "" {
 		return signals, nil
 	}
-	// Tier 4 needs no Started Book: a Lookup in a Read or To Read Book still
-	// counts.
-	lookups, err := languageLookupCounts(ctx, s.dbtx(), owner, language)
-	if err != nil {
-		return domain.StudyReadingSignals{}, err
-	}
-	signals.LookupCounts = lookups
 	projection, err := s.ReadingProjection(ctx, owner)
 	if err != nil {
 		return domain.StudyReadingSignals{}, err
@@ -143,9 +134,9 @@ func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, languag
 }
 
 // StudyTierBook is the Book that earned an item's reading tier (spec #3261):
-// the Current reading for tiers 1 and 2, the Book whose upcoming text placed a
-// tier-3 item, and "" when the item's tier has no Book preference. It reads the
-// same placement the stream orders by, without building every word's counts or
+// the Current reading for tier 1, the Book whose upcoming text placed a tier-2
+// item, and "" when the item's tier has no Book preference. It reads the same
+// placement the stream orders by, without building every word's counts or
 // upcoming forms.
 func (s *PostgresStore) StudyTierBook(ctx context.Context, owner string, item domain.StudyItem) (string, error) {
 	if item.IsIdiom() {
@@ -159,7 +150,7 @@ func (s *PostgresStore) StudyTierBook(ctx context.Context, owner string, item do
 }
 
 // studyStartedBook is one Started Book in the Study language, with the Last read
-// that breaks a tier-3 tie.
+// that breaks a tier-2 tie.
 type studyStartedBook struct {
 	BookID   string
 	LastRead *time.Time
@@ -169,7 +160,7 @@ type studyStartedBook struct {
 // reading when it is in that language, from the reading-state projection. The
 // Current reading is one across every study language (ADR 0155), and it orders
 // only in its own (ADR 0156): while it is in another language, current is ""
-// and every Started Book in this language falls in tier 3.
+// and every Started Book in this language falls in tier 2.
 func studyReadingBooks(projection domain.ReadingProjection, language string) (started []studyStartedBook, current string) {
 	for _, book := range projection.Books {
 		if book.Language == language && book.Bucket == domain.ReadingBucketStarted {

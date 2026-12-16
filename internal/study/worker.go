@@ -107,9 +107,8 @@ type materialSettlementStore interface {
 // tierBookReader names the Book that earned an item's reading tier (spec
 // #3261).
 type tierBookReader interface {
-	// StudyTierBook is the Current reading for tiers 1 and 2, the tier-3 Book
-	// whose upcoming text placed the item, or "" when its tier has no Book
-	// preference.
+	// StudyTierBook is the Current reading for tier 1, the tier-2 Book whose
+	// upcoming text placed the item, or "" when its tier has no Book preference.
 	StudyTierBook(ctx context.Context, owner string, item domain.StudyItem) (string, error)
 }
 
@@ -794,7 +793,7 @@ func primerSoonest(choices []sentenceChoice, soonest, soonestOutside *sentenceCh
 // sentence the learner has met while reading, the latest Encounter first, then
 // the Book that earned its reading tier, and finally the whole Corpus's best
 // (ADR 0156, spec #3261). A book preference is only the Book's already-read
-// part; an item in a tier with no Book preference, such as tier 4 or 5, falls
+// part; an item in a tier with no Book preference, such as tier 3, falls
 // straight through to the Corpus. The concordance lists the preferred Book's
 // occurrences first and is read page by page until the choice is settled or the
 // evidence is exhausted. A met sentence can appear later, so the search reads on

@@ -636,8 +636,8 @@ func (s *Store) studyPrimerCardLocked(owner, cardID string) *domain.StudyPrimerC
 }
 
 // primerSignalPlacement is where the seeded Primer span places a word for a
-// card's reason: tier 2 (upcoming in the Current reading), naming the source
-// Book. A word with no seeded signal is tier 5.
+// card's reason: tier 1 (upcoming in the Current reading), naming the source
+// Book. A word with no seeded signal is tier 3.
 func (s *Store) primerSignalPlacement(owner, language string, item domain.StudyItem) domain.StudyPlacement {
 	s.mu.Lock()
 	defer s.mu.Unlock()
