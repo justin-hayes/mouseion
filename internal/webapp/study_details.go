@@ -9,8 +9,9 @@ import (
 )
 
 // studyDetailsView is one language's Study details page: its Study status
-// control, New words a day setting, Checklist entry with figures, and links to
-// Reported words, Discarded words and Study evidence (ADR 0194 §2).
+// control, New words a day setting, Checklist entry with figures, links to
+// Reported words, Discarded words and Study evidence, and what Study is
+// preparing and what has left it (ADR 0194 §2).
 type studyDetailsView struct {
 	Language, LanguageLabel string
 	Status                  domain.StudyStatus
@@ -18,6 +19,19 @@ type studyDetailsView struct {
 	Checklist               *studyChecklistEntry
 	Discarded               int
 	DiscardsUnavailable     bool
+	// Counts and IdiomCounts are the preparation counts, absent when all zero.
+	Counts      domain.StudyMaterialCounts
+	IdiomCounts domain.StudyMaterialCounts
+	// WaitingForSentence, NoSuitableContext and Withdrawn name the words a
+	// correction or report took out of Today, as Today's details list them.
+	WaitingForSentence []string
+	NoSuitableContext  []string
+	Withdrawn          []string
+	// WaitingWords is how many new words wait for a sentence in Read text,
+	// absent at zero.
+	WaitingWords int
+	// SourceNotices are the imported-source notices, absent when none.
+	SourceNotices []string
 	// Notice is the confirmation derived from persisted state after a saved
 	// setting, or empty.
 	Notice string
@@ -60,6 +74,28 @@ func (h *Handler) studyDetails(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	progress, err := h.services.Store.Study.ListStudyProgress(r.Context(), owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	counts, idiomCounts, err := h.newWordMaterialCounts(r, h.services.Store.Study, owner, language, progress)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	corrections := studyPageView{Language: language}
+	if err := h.noteCorrections(r.Context(), h.services.Store.Study, owner, &corrections, progress, h.now()); err != nil {
+		fail(w, err)
+		return
+	}
+	facts, err := h.services.Store.Study.StudyEvidence(r.Context(), owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sourceView := studyPageView{Language: language, IdiomsInStudy: studyHoldsIdioms(progress)}
+	sourceNotices := h.pageSourceNotices(r.Context(), h.services.Store.Study, owner, sourceView)
 	row := studyOverviewRow{Language: language, Label: label}
 	h.studyOverviewDiscarded(r.Context(), h.services.Store.Study, owner, &row)
 	view := studyDetailsView{
@@ -68,6 +104,13 @@ func (h *Handler) studyDetails(w http.ResponseWriter, r *http.Request) {
 		Checklist:           h.studyChecklistLinkReadOnly(r.Context(), owner, language, status),
 		Discarded:           row.Discarded,
 		DiscardsUnavailable: row.DiscardsUnavailable,
+		Counts:              counts,
+		IdiomCounts:         idiomCounts,
+		WaitingForSentence:  corrections.WaitingForSentence,
+		NoSuitableContext:   corrections.NoSuitableContext,
+		Withdrawn:           corrections.Withdrawn,
+		WaitingWords:        facts.WaitingWords,
+		SourceNotices:       sourceNotices,
 		Notice:              studyDetailsNotice(r.URL.Query(), label, status, setting),
 	}
 	render(w, r, StudyDetailsPage(user(r), h.csrf(w, r), view))

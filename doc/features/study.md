@@ -102,7 +102,17 @@ and beside **End session** in Today's session header, with a **Back to Study**
 link. It holds the language's **Study status** control, its **New words a day**
 setting, the Checklist link with each offered source's figures, Reported words,
 a link to the language's Discarded words on the Corpus page (with the count),
-and Study evidence. The setting forms are plain forms that work without
+and Study evidence.
+
+It also shows what Study is preparing and what has left it: the preparation
+counts (New words, naming Idioms when any); how many new words are waiting for
+a sentence the learner has read, in the Study evidence page's words; the words
+**waiting for a usable sentence** after a correction; the words with **no
+suitable context left**; the words **withdrawn by a correction**; and the
+**Sources** notices. Each section is absent when it has nothing to show. These
+sections stay on Today's finished state as well until it is removed.
+
+The setting forms are plain forms that work without
 JavaScript and return to the details page with a message naming the saved
 status or setting. Opening the page prepares nothing and records nothing: it
 makes no daily plan, reconciles no reports, queues no preparation and leaves

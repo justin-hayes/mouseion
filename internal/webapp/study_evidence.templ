@@ -14,11 +14,7 @@ templ StudyEvidencePage(user domain.User, csrf string, view studyEvidenceView) {
 		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindStudy, view.Language)) }>Back to Study</a></p>
 		if view.WaitingWords > 0 {
 			<p class="study-evidence__waiting" data-study-evidence-waiting>
-				if view.WaitingWords == 1 {
-					1 new word is waiting for a sentence you've read.
-				} else {
-					{ strconv.Itoa(view.WaitingWords) } new words are waiting for a sentence you've read.
-				}
+				@studyWaitingForReadSentenceText(view.WaitingWords)
 			</p>
 		}
 		if !view.HasEvents && !view.HasReviews && view.WaitingWords == 0 {
