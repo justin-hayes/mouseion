@@ -42,7 +42,7 @@ func (s *PostgresStore) RecordLookups(ctx context.Context, ownerID, deviceID str
 		return domain.LookupReceipt{}, err // registering a document may have linked a digest with Highlights waiting
 	}
 	// Study planning is queued by the resolution job, after the new Lookups are
-	// resolved: a plan that ran here could read the old Lookup counts.
+	// resolved (ADR 0156 §6); the plan reads no Lookup counts (ADR 0194 §1).
 	if err := tx.Commit(ctx); err != nil {
 		return domain.LookupReceipt{}, err
 	}

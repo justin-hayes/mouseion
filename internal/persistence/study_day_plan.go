@@ -192,9 +192,11 @@ func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner
 
 // newWordBlockedIdentities names the identities today's new-word selection must
 // skip: held, discarded, withdrawn, re-introducing or context-replaced words,
-// words already in study, and active Pre-screened words (including holds with
-// no Study progress). An untouched legacy batch row does not block (ADR 0193
-// §10).
+// words already in study, and active Pre-screened words not already holding an
+// active entry in today's plan (including holds with no Study progress). A word
+// already in the daily plan stays planned for that Study day when its
+// pre-screen returns (ADR 0194 §4). An untouched legacy batch row does not
+// block (ADR 0193 §10).
 func (s *PostgresStore) newWordBlockedIdentities(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) (map[domain.StudyItem]bool, error) {
 	blocked := map[domain.StudyItem]bool{}
 	reports, err := s.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
@@ -212,11 +214,22 @@ func (s *PostgresStore) newWordBlockedIdentities(ctx context.Context, owner, lan
 	if err != nil {
 		return nil, err
 	}
+	var planned map[domain.StudyItem]bool
+	if len(preScreenedWords) > 0 {
+		planned, err = s.activePlannedNewWordIdentities(ctx, owner, language, now)
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, word := range preScreenedWords {
+		identity := planIdentity(word.StudyItem, language)
+		if planned[identity] {
+			continue
+		}
 		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
-			AlreadyKnownAnswer: true, InStudy: word.InStudy, HasResolvedLookup: word.HasResolvedLookup,
+			AlreadyKnownAnswer: true, InStudy: word.InStudy,
 		}) {
-			blocked[planIdentity(word.StudyItem, language)] = true
+			blocked[identity] = true
 		}
 	}
 	for _, word := range progress {

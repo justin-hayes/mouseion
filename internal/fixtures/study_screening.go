@@ -368,14 +368,13 @@ func (s *Store) studyScreeningNotYetLocked(owner string, identity domain.StudyIt
 }
 
 // preScreenedLocked reports whether a word is a Pre-screened word (ADR 0190 §5,
-// §10): a Primer card first answer Already known, no Study progress and no
-// resolved Lookup that cancels the pre-screen. It is computed, never stored, and
-// the rule itself is domain.StudyPreScreened. The caller holds s.mu.
+// §10; ADR 0194 §4): a Primer card first answer Already known and no Study
+// progress. A Lookup does not cancel it. It is computed, never stored, and the
+// rule itself is domain.StudyPreScreened. The caller holds s.mu.
 func (s *Store) preScreenedLocked(owner, language string, identity domain.StudyItem) bool {
 	return domain.StudyPreScreened(domain.StudyPreScreenedFacts{
 		AlreadyKnownAnswer: s.alreadyKnownPrimerAnswerLocked(owner, language, identity),
 		InStudy:            s.progressIndexLocked(owner, identity) >= 0,
-		HasResolvedLookup:  s.resolvedLookupOfLocked(owner, language, identity),
 	})
 }
 
@@ -389,14 +388,6 @@ func (s *Store) alreadyKnownPrimerAnswerLocked(owner, language string, identity 
 		}
 	}
 	return false
-}
-
-// resolvedLookupOfLocked reports a resolved Lookup of the word, which cancels
-// its pre-screen (ADR 0190 §5). It reads the one resolved-Lookup fact the store
-// keeps (resolvedLookupFactsLocked). The caller holds s.mu.
-func (s *Store) resolvedLookupOfLocked(owner, language string, identity domain.StudyItem) bool {
-	identity.Language = canonicalization.NormalizeLanguage(identity.Language)
-	return s.resolvedLookupFactsLocked(owner, language)[identity] > 0
 }
 
 // screenedLocked reports whether the word was answered Already known on a

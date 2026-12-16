@@ -31,10 +31,12 @@ type fakeStore struct {
 	// materials are other material records by ID: a refresh's replaced material.
 	materials map[string]domain.StudyMaterial
 	// priorities are the concordance priorities the search asked for.
-	priorities   []string
-	occurrences  []domain.ConcordanceResultOccurrence
-	ready        *domain.StudyMaterialReadyContent
-	unpreparable string
+	priorities []string
+	// omitLookupCounts records each concordance read's OmitLookupCounts flag.
+	omitLookupCounts []bool
+	occurrences      []domain.ConcordanceResultOccurrence
+	ready            *domain.StudyMaterialReadyContent
+	unpreparable     string
 	// omissionPin is the dictionary pin a no-dictionary-entry omission recorded.
 	omissionPin string
 	// occurrencesErr fails listing the occurrences an attempt saw.
@@ -252,6 +254,7 @@ func (s *fakeStore) GetStudyMaterial(_ context.Context, _, id string) (domain.St
 // with many occurrences is read over many pages.
 func (s *fakeStore) ListVocabularyConcordance(_ context.Context, _, _ string, lookup domain.ConcordanceLookup) (domain.ConcordanceResult, error) {
 	s.priorities = append(s.priorities, lookup.Priority)
+	s.omitLookupCounts = append(s.omitLookupCounts, lookup.OmitLookupCounts)
 	if lookup.Page > len(s.occurrences) {
 		return domain.ConcordanceResult{}, nil
 	}
@@ -447,6 +450,38 @@ func TestWorkPrefersAMetSentenceOverTheTierBook(t *testing.T) {
 	require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
 	require.NotNil(t, store.ready)
 	assert.Equal(t, otherBook, store.ready.BookID, "the met sentence wins over the tier Book")
+}
+
+// Every Study sentence search reads its concordance without Lookup counts: the
+// new-word lane, the Primer lane and Review-context preparation (ADR 0194 §1,
+// §5).
+func TestStudyConcordanceReadsOmitLookupCounts(t *testing.T) {
+	t.Parallel()
+	t.Run("new-word material", func(t *testing.T) {
+		t.Parallel()
+		store := &fakeStore{occurrences: []domain.ConcordanceResultOccurrence{occurrence(otherBook, goodText, 1)}}
+		require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
+		require.NotEmpty(t, store.omitLookupCounts)
+		assert.NotContains(t, store.omitLookupCounts, false, "a new-word read omits Lookup counts")
+	})
+	t.Run("Primer material", func(t *testing.T) {
+		t.Parallel()
+		store := &fakeStore{
+			primerSource: domain.StudyPrimerSource{BookID: primerBook, StartOffset: 100, StartSentence: 1},
+			occurrences:  []domain.ConcordanceResultOccurrence{occurrence(primerBook, otherText, 1)},
+		}
+		require.NoError(t, workPrimer(newWorker(store, &fakeEnricher{meaning: resolved()})))
+		require.NotEmpty(t, store.omitLookupCounts)
+		assert.NotContains(t, store.omitLookupCounts, false, "a Primer read omits Lookup counts")
+	})
+	t.Run("Review-context preparation", func(t *testing.T) {
+		t.Parallel()
+		worker, store, _ := newReviewContextFixture()
+		store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
+		require.NoError(t, reviewContextWork(worker))
+		require.NotEmpty(t, store.omitLookupCounts)
+		assert.NotContains(t, store.omitLookupCounts, false, "a Review-context read omits Lookup counts")
+	})
 }
 
 func TestWorkRecordsASentenceQualityOmissionWithoutCallingTheProvider(t *testing.T) {

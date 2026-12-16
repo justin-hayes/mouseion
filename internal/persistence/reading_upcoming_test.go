@@ -23,7 +23,7 @@ func TestStudyReadingBooksTakesOnlyItsLanguage(t *testing.T) {
 	started, current := studyReadingBooks(projection, "de")
 
 	assert.Equal(t, []studyStartedBook{{BookID: "de-started", LastRead: &lastRead}}, started,
-		"only the language's Started Books contribute, with the Last read that breaks a tier-3 tie")
+		"only the language's Started Books contribute, with the Last read that breaks a tier-2 tie")
 	assert.Empty(t, current, "a Current reading in another language leaves this language's order unchanged")
 }
 

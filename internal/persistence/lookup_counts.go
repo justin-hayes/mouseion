@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
-	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -38,52 +37,6 @@ func identityLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language 
 	})
 	if err != nil {
 		return nil, err
-	}
-	return counts, nil
-}
-
-// languageLookupCounts totals the owner's Lookups in one study language by
-// effective vocabulary identity, across every Book and with no time window:
-// the language-wide count that places repeatedly looked-up words in tier 4
-// (spec #3261). It reads once (plus one read of the words of each Multiword occurrence), applies each Book's Lemma corrections and
-// Occurrence exclusions as the word list does, and keys the result like a Study
-// item. An unresolved or stale Lookup and a Lookup that resolves to no identity
-// or another identity counts for nothing. Identities with no resolved Lookup are
-// absent.
-func languageLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language string) (map[domain.StudyItem]int, error) {
-	counts := make(map[domain.StudyItem]int)
-	err := forEachResolvedLookup(ctx, db, owner, language, func(_ sqlcgen.ListResolvedLookupOccurrencesRow, identity domain.LookupIdentity) error {
-		counts[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)]++
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return counts, nil
-}
-
-// IdentityLookupCounts totals the owner's resolved Lookups for the asked-for
-// word identities in one study language, across every Book and with no time
-// window, keyed as Study items. An unresolved or stale Lookup, or one that
-// resolves to another identity, counts nothing; an identity with no resolved
-// Lookup is absent. Primer selection reads it to keep priming to words the
-// learner has never looked up (ADR 0178 §3).
-func (s *PostgresStore) IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error) {
-	language = canonicalization.NormalizeLanguage(language)
-	asked := make([]domain.LookupIdentity, 0, len(identities))
-	for _, identity := range identities {
-		asked = append(asked, domain.LookupIdentity{
-			Language: identity.Language, CanonicalLemma: identity.CanonicalLemma,
-			UPOS: identity.UPOS, LexicalDiscriminator: identity.LexicalDiscriminator,
-		})
-	}
-	counted, err := identityLookupCounts(ctx, s.dbtx(), owner, language, asked)
-	if err != nil {
-		return nil, err
-	}
-	counts := make(map[domain.StudyItem]int64, len(counted))
-	for identity, count := range counted {
-		counts[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)] = count
 	}
 	return counts, nil
 }

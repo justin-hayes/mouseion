@@ -19,7 +19,6 @@ func TestStudyPreScreenedEnters(t *testing.T) {
 	}{
 		{"a met Pre-screened word enters", StudyPreScreenedWord{StudyItem: word, Occurrences: []StudyOccurrenceRef{occurrence}}, true},
 		{"a word never met in Read text stays pre-screened", StudyPreScreenedWord{StudyItem: word}, false},
-		{"a looked-up word lapses", StudyPreScreenedWord{StudyItem: word, HasResolvedLookup: true, Occurrences: []StudyOccurrenceRef{occurrence}}, false},
 		{"a word already in study is untouched", StudyPreScreenedWord{StudyItem: word, InStudy: true, Occurrences: []StudyOccurrenceRef{occurrence}}, false},
 	}
 	for _, test := range tests {

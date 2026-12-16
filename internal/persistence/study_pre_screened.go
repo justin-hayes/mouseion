@@ -21,10 +21,11 @@ import (
 const preScreenedOccurrenceReadBatch = 1000
 
 // ListStudyPreScreenedWords reads every word a Primer card first answered
-// Already known, with the facts planning decides entry on (ADR 0190 §5): Study
-// progress, a cancelling resolved Lookup, and the word's occurrences in Read
-// text. The rule itself is domain.StudyPreScreenedEnters. Nothing is seeded from
-// the upcoming span: only what the learner has already read carries the claim.
+// Already known, with the facts planning decides entry on (ADR 0190 §5, ADR
+// 0194 §4): Study progress and the word's occurrences in Read text. A Lookup
+// does not cancel the pre-screen. The rule itself is
+// domain.StudyPreScreenedEnters. Nothing is seeded from the upcoming span: only
+// what the learner has already read carries the claim.
 func (s *PostgresStore) ListStudyPreScreenedWords(ctx context.Context, owner, language string) ([]domain.StudyPreScreenedWord, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	if language == "" {
@@ -47,10 +48,6 @@ func (s *PostgresStore) ListStudyPreScreenedWords(ctx context.Context, owner, la
 	if err != nil {
 		return nil, err
 	}
-	lookups, err := s.IdentityLookupCounts(ctx, owner, language, identities)
-	if err != nil {
-		return nil, err
-	}
 	occurrences, err := s.studyPreScreenedOccurrencesAmong(ctx, owner, language, identities)
 	if err != nil {
 		return nil, err
@@ -58,10 +55,9 @@ func (s *PostgresStore) ListStudyPreScreenedWords(ctx context.Context, owner, la
 	words := make([]domain.StudyPreScreenedWord, 0, len(identities))
 	for _, identity := range identities {
 		words = append(words, domain.StudyPreScreenedWord{
-			StudyItem:         identity,
-			InStudy:           inStudy[identity],
-			HasResolvedLookup: lookups[identity] > 0,
-			Occurrences:       occurrences[identity],
+			StudyItem:   identity,
+			InStudy:     inStudy[identity],
+			Occurrences: occurrences[identity],
 		})
 	}
 	return words, nil
@@ -149,10 +145,10 @@ func preScreenedWanted(identities []domain.StudyItem, language string) (map[doma
 }
 
 // RecordStudyPreScreenedEntrances stores the Pre-screened words that now enter
-// study, in one transaction (ADR 0190 §5–§6). It rechecks every word against
-// live state: the Primer answer is still Already known, there is no Study
-// progress (withdrawn included), no resolved Lookup cancels the pre-screen, the
-// word is not Discarded, and Read text still holds an occurrence. Each eligible
+// study, in one transaction (ADR 0190 §5–§6, ADR 0194 §4). It rechecks every
+// word against live state: the Primer answer is still Already known, there is
+// no Study progress (withdrawn included), the word is not Discarded, and Read
+// text still holds an occurrence. Each eligible
 // word gets Screening's write shape: a superseded unpreparable placeholder,
 // Mature progress at the shared first-review spread's due time, and an
 // Already-known event with source priming. The write takes the same
@@ -233,9 +229,8 @@ func writePreScreenedEntrance(ctx context.Context, q *sqlcgen.Queries, owner, la
 }
 
 // preScreenedEligibleAmong rechecks the given words inside the entry
-// transaction. It reads the raw Primer answers, Study progress, resolved
-// Lookups, discards and Read-text occurrences once each, then applies the one
-// domain rule.
+// transaction. It reads the raw Primer answers, Study progress, discards and
+// Read-text occurrences once each, then applies the one domain rule.
 func (s *PostgresStore) preScreenedEligibleAmong(ctx context.Context, owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedWord, error) {
 	_, asked := preScreenedWanted(identities, language)
 	if len(asked) == 0 {
@@ -246,10 +241,6 @@ func (s *PostgresStore) preScreenedEligibleAmong(ctx context.Context, owner, lan
 		return nil, err
 	}
 	inStudy, err := s.StudyWordsInStudy(ctx, owner, language, asked)
-	if err != nil {
-		return nil, err
-	}
-	lookups, err := s.IdentityLookupCounts(ctx, owner, language, asked)
 	if err != nil {
 		return nil, err
 	}
@@ -275,10 +266,9 @@ func (s *PostgresStore) preScreenedEligibleAmong(ctx context.Context, owner, lan
 			continue
 		}
 		word := domain.StudyPreScreenedWord{
-			StudyItem:         identity,
-			InStudy:           inStudy[identity],
-			HasResolvedLookup: lookups[identity] > 0,
-			Occurrences:       occurrences[identity],
+			StudyItem:   identity,
+			InStudy:     inStudy[identity],
+			Occurrences: occurrences[identity],
 		}
 		if answers[identity] && !discarded[identity] && domain.StudyPreScreenedEnters(word) {
 			eligible = append(eligible, word)

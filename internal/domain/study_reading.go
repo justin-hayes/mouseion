@@ -12,7 +12,7 @@ import (
 )
 
 // UpcomingMinCount is how often a word must come up in a Started Book's
-// upcoming text before it leads the Study stream (spec #3261, tier 2).
+// upcoming text before it leads the Study stream (spec #3261, tier 1).
 const UpcomingMinCount = 2
 
 // UpcomingHorizon is how many word tokens after its Reading position a Book's
@@ -21,30 +21,19 @@ const UpcomingMinCount = 2
 // do not use it up.
 const UpcomingHorizon = 15000
 
-// LookupMinCount is how often a word must be looked up in the language's Books
-// before it leads today's frequency order (spec #3261, tier 4). Every resolved
-// Lookup counts, with no time window; an unresolved one counts nothing.
-const LookupMinCount = 2
-
-// StudyTier is where the New-word stream placed an item (spec #3261). The
-// reading tiers lead in order, and tier 5 is today's frequency order.
+// StudyTier is where the New-word stream placed an item (spec #3261, ADR 0194
+// §2). The reading tiers lead in order, and tier 3 is today's frequency order.
 type StudyTier int
 
 const (
-	// StudyTierUpcomingLookedUp is tier 1: upcoming in the Current reading and
-	// looked up at least once in any Book of the language.
-	StudyTierUpcomingLookedUp StudyTier = 1
-	// StudyTierUpcomingCurrent is tier 2: upcoming at least UpcomingMinCount
+	// StudyTierUpcomingCurrent is tier 1: upcoming at least UpcomingMinCount
 	// times in the Current reading.
-	StudyTierUpcomingCurrent StudyTier = 2
-	// StudyTierUpcomingOther is tier 3: upcoming at least UpcomingMinCount
+	StudyTierUpcomingCurrent StudyTier = 1
+	// StudyTierUpcomingOther is tier 2: upcoming at least UpcomingMinCount
 	// times in a non-Current Started Book of the language.
-	StudyTierUpcomingOther StudyTier = 3
-	// StudyTierLookedUp is tier 4: looked up at least LookupMinCount times in
-	// any Book of the language.
-	StudyTierLookedUp StudyTier = 4
-	// StudyTierFrequency is tier 5: today's frequency order.
-	StudyTierFrequency StudyTier = 5
+	StudyTierUpcomingOther StudyTier = 2
+	// StudyTierFrequency is tier 3: today's frequency order.
+	StudyTierFrequency StudyTier = 3
 )
 
 // StudyPlacement is where the stream placed one item and the evidence behind its
@@ -53,11 +42,8 @@ type StudyPlacement struct {
 	Tier StudyTier
 	// UpcomingCount is the item's count in the upcoming text that placed it.
 	UpcomingCount int
-	// LookupCount is the item's resolved Lookup count that placed it in tier 1
-	// or tier 4.
-	LookupCount int
-	// BookID is the Book whose upcoming text placed it; empty for a Lookup or
-	// a frequency placement.
+	// BookID is the Book whose upcoming text placed it; empty for a frequency
+	// placement.
 	BookID string
 	// BookLastRead is the tier Book's Last read, nil when it has none or for
 	// a placement that names no Book.
@@ -262,7 +248,7 @@ func InStudyReadText(readText []StudyBookReadText, bookID string, offset int64) 
 }
 
 // StudyBookUpcoming is one Started Book's upcoming word counts and its Last
-// read, the facts tier 3 ranks and names a word by (spec #3261).
+// read, the facts tier 2 ranks and names a word by (spec #3261).
 type StudyBookUpcoming struct {
 	BookID string
 	// LastRead is the Book's Last read, nil when it has none.
@@ -292,34 +278,19 @@ type StudyReadingSignals struct {
 	// 2) and to name a Distinct form a Review context would show (ADR 0165 decision
 	// 4), and stored nowhere.
 	UpcomingForms map[StudyItem]StudyUpcomingFormSet
-	// LookupCounts is each word's resolved Lookup count across every Book of
-	// the language, with no time window. An unresolved Lookup, a stale
-	// resolution and one that resolves to another identity count nothing.
-	LookupCounts map[StudyItem]int
 }
 
 // StudyPlacementOf is where the signals place one item: tier 1 when a word comes
-// up in the Current reading and was looked up at least once in the language,
-// tier 2 when it comes up at least UpcomingMinCount times there, tier 3 when it
-// does in another Started Book of the language, then tier 4 when it was looked up
-// at least LookupMinCount times in the language, otherwise today's frequency
-// tier. A word in an earlier tier stays there. A tier 5 placement shows no
-// New-word reason.
+// up at least UpcomingMinCount times in the Current reading, tier 2 when it does
+// in another Started Book of the language, otherwise today's frequency tier. A
+// word in an earlier tier stays there. A tier 3 placement shows no New-word
+// reason.
 func StudyPlacementOf(item StudyItem, signals StudyReadingSignals) StudyPlacement {
 	if item.IsIdiom() {
 		return StudyPlacement{Tier: StudyTierFrequency}
 	}
 	if signals.CurrentBookID != "" {
 		upcoming := signals.UpcomingCurrent[item]
-		lookups := signals.LookupCounts[item]
-		if upcoming > 0 && lookups > 0 {
-			return StudyPlacement{
-				Tier:          StudyTierUpcomingLookedUp,
-				UpcomingCount: upcoming,
-				LookupCount:   lookups,
-				BookID:        signals.CurrentBookID,
-			}
-		}
 		if upcoming >= UpcomingMinCount {
 			return StudyPlacement{Tier: StudyTierUpcomingCurrent, UpcomingCount: upcoming, BookID: signals.CurrentBookID}
 		}
@@ -327,13 +298,10 @@ func StudyPlacementOf(item StudyItem, signals StudyReadingSignals) StudyPlacemen
 	if placement, ok := upcomingOtherPlacement(item, signals.CurrentBookID, signals.UpcomingOther); ok {
 		return placement
 	}
-	if count := signals.LookupCounts[item]; count >= LookupMinCount {
-		return StudyPlacement{Tier: StudyTierLookedUp, LookupCount: count}
-	}
 	return StudyPlacement{Tier: StudyTierFrequency}
 }
 
-// upcomingOtherPlacement is the tier-3 placement of a word: the other Started
+// upcomingOtherPlacement is the tier-2 placement of a word: the other Started
 // Book whose upcoming text holds it most often, at least UpcomingMinCount times.
 // The Current reading takes no part here, even if a caller sends its counts. A
 // tie between Books goes to the later Last read; an equal Last read to the lower

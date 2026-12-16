@@ -389,6 +389,23 @@ func (h *contractHarness) StudyReviewForecast(owner, language string, now time.T
 	return h.store.StudyReviewForecast(context.Background(), owner, language, now)
 }
 
+// SeedStudyPreScreen restores a Primer card first answered Already known, as a
+// Pre-screened word computed on read.
+func (h *contractHarness) SeedStudyPreScreen(_ *testing.T, owner, language string, identity domain.StudyItem, at time.Time) {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	h.store.studyPrimerCards = append(h.store.studyPrimerCards, domain.StudyPrimerCard{
+		ID:              fmt.Sprintf("contract-primer-card-%d", len(h.store.studyPrimerCards)+1),
+		OwnerID:         owner,
+		BatchID:         "contract-primer-batch",
+		StudyItem:       domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator),
+		Position:        len(h.store.studyPrimerCards),
+		FirstAnswer:     domain.StudyPrimerAnswerAlreadyKnown,
+		FirstAnsweredAt: at.UTC(),
+		CheckedAt:       at.UTC(),
+	})
+}
+
 func (h *contractHarness) SeedIntroducedStudyWord(t *testing.T, owner string, _ domain.StudyItem, materialID string, now time.Time) domain.StudyProgress {
 	t.Helper()
 	h.store.mu.Lock()

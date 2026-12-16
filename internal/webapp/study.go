@@ -376,15 +376,11 @@ type studyCardView struct {
 }
 
 // studyCardReason is why Study offered a card before the answer: a new word is
-// coming up repeatedly in a Book's upcoming text, was looked up repeatedly in
-// the language, or both in the Current reading.
+// coming up repeatedly in a Book's upcoming text.
 type studyCardReason struct {
-	// Count is the upcoming count that placed the word in tier 1, tier 2 or
-	// tier 3; LookupCount is the resolved Lookup count that placed it in tier 1
-	// or tier 4. At least one is set, and a tier-1 reason sets both.
-	Count       int
-	LookupCount int
-	BookTitle   string
+	// Count is the upcoming count that placed the word in tier 1 or tier 2.
+	Count     int
+	BookTitle string
 	// Language is the Book's language, for pronunciation of the title.
 	Language string
 }
@@ -1059,8 +1055,7 @@ func (h *Handler) loadCardSource(ctx context.Context, owner, language, bookID st
 
 // loadNewWordReason says why Study offered a new word, from current evidence and
 // stored nowhere (spec #3261). It is shown on an introduction for a reading tier
-// only: today's frequency-order word shows none. Tier 1 combines the Current
-// reading's upcoming count with the language-wide Lookup count.
+// only: today's frequency-order word shows none.
 func (h *Handler) loadNewWordReason(ctx context.Context, store studyReasonStore, owner, language string, progress domain.StudyProgress, card *studyCardView) error {
 	reason, ok, err := h.studyWordReason(ctx, store, owner, language, progress.StudyItem)
 	if err != nil {
@@ -1078,10 +1073,9 @@ type studyReasonStore interface {
 }
 
 // studyWordReason is why Study offered a word before the answer, from current
-// evidence and stored nowhere: a reading tier's count and the Book that
-// placed it, or a Lookup count. ok is false when no reading explains the word.
-// A Primer card reads it too, so its front says why the word is coming up
-// (ADR 0178 §5).
+// evidence and stored nowhere: a reading tier's count and the Book that placed
+// it. ok is false when no reading tier explains the word. A Primer card reads
+// it too, so its front says why the word is coming up (ADR 0178 §5).
 func (h *Handler) studyWordReason(ctx context.Context, store studyReasonStore, owner, language string, item domain.StudyItem) (studyCardReason, bool, error) {
 	if item.IsIdiom() {
 		return studyCardReason{}, false, nil
@@ -1090,15 +1084,8 @@ func (h *Handler) studyWordReason(ctx context.Context, store studyReasonStore, o
 	if err != nil {
 		return studyCardReason{}, false, err
 	}
-	switch placement.Tier {
-	case domain.StudyTierUpcomingLookedUp, domain.StudyTierUpcomingCurrent, domain.StudyTierUpcomingOther, domain.StudyTierLookedUp:
-	case domain.StudyTierFrequency:
+	if placement.Tier != domain.StudyTierUpcomingCurrent && placement.Tier != domain.StudyTierUpcomingOther {
 		return studyCardReason{}, false, nil
-	default:
-		return studyCardReason{}, false, nil
-	}
-	if placement.Tier == domain.StudyTierLookedUp {
-		return studyCardReason{LookupCount: placement.LookupCount}, true, nil
 	}
 	detail, err := h.services.Store.MyBooks.GetBookDetail(ctx, owner, placement.BookID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -1114,10 +1101,9 @@ func (h *Handler) studyWordReason(ctx context.Context, store studyReasonStore, o
 		bookLanguage = language
 	}
 	return studyCardReason{
-		Count:       placement.UpcomingCount,
-		LookupCount: placement.LookupCount,
-		BookTitle:   myBookDisplayTitle(detail),
-		Language:    bookLanguage,
+		Count:     placement.UpcomingCount,
+		BookTitle: myBookDisplayTitle(detail),
+		Language:  bookLanguage,
 	}, true, nil
 }
 
@@ -1324,9 +1310,10 @@ func (h *Handler) studyUnoffered(ctx context.Context, store studyHoldsStore, own
 }
 
 // studyPreScreenedIdentities names the language's active Pre-screened words: the
-// raw Already-known Primer answers with no Study progress and no resolved
-// Lookup, through domain.StudyPreScreened (ADR 0190 §5). A New-word batch never
-// introduces one, and the new-word counts leave it out.
+// raw Already-known Primer answers with no Study progress, through
+// domain.StudyPreScreened (ADR 0190 §5, ADR 0194 §4). A Lookup does not cancel
+// the pre-screen. A New-word batch never introduces one, and the new-word
+// counts leave it out.
 func (h *Handler) studyPreScreenedIdentities(ctx context.Context, store studyPreScreenedStore, owner, language string) ([]domain.StudyItem, error) {
 	words, err := store.ListStudyPreScreenedWords(ctx, owner, language)
 	if err != nil {
@@ -1337,7 +1324,6 @@ func (h *Handler) studyPreScreenedIdentities(ctx context.Context, store studyPre
 		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
 			AlreadyKnownAnswer: true,
 			InStudy:            word.InStudy,
-			HasResolvedLookup:  word.HasResolvedLookup,
 		}) {
 			identities = append(identities, word.StudyItem)
 		}

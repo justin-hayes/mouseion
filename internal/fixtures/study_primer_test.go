@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestFixturePrimerSignalsAndLookupCounts holds the fixture store's Primer
-// span, placement and Lookup counts (ADR 0178 §3).
-func TestFixturePrimerSignalsAndLookupCounts(t *testing.T) {
+// TestFixturePrimerSignalsAndPlacement holds the fixture store's Primer span
+// and placement (ADR 0178 §3).
+func TestFixturePrimerSignalsAndPlacement(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()
 	require.NoError(t, store.SeedPrimingScenario(OwnerID))
@@ -43,28 +43,6 @@ func TestFixturePrimerSignalsAndLookupCounts(t *testing.T) {
 		placement, err := store.StudyPlacement(ctx, OwnerID, domain.WordItem("de", "unbekannt", "NOUN", ""))
 		require.NoError(t, err)
 		assert.Equal(t, domain.StudyTierFrequency, placement.Tier)
-	})
-
-	t.Run("resolved Lookups count by identity, and another language's do not", func(t *testing.T) {
-		other := domain.WordItem("de", "anderes", "NOUN", "")
-		italian := domain.WordItem("it", "casa", "NOUN", "")
-		store.lookups = append(store.lookups,
-			fixtureLookup{owner: OwnerID, resolution: domain.LookupResolution{Resolved: true, Identity: &domain.LookupIdentity{
-				Language: "de", CanonicalLemma: "tisch", UPOS: "NOUN",
-			}}},
-			fixtureLookup{owner: OwnerID, resolution: domain.LookupResolution{Resolved: true, Identity: &domain.LookupIdentity{
-				Language: "it", CanonicalLemma: "casa", UPOS: "NOUN",
-			}}},
-			fixtureLookup{owner: OwnerID, resolution: domain.LookupResolution{Resolved: true, Words: []domain.LookupWord{
-				{Surface: "anderes", Identity: &domain.LookupIdentity{Language: "de", CanonicalLemma: "anderes", UPOS: "NOUN"}},
-				{Surface: "x", Identity: nil},
-			}}},
-			fixtureLookup{owner: OwnerID, resolution: domain.LookupResolution{}},
-		)
-		counts, err := store.IdentityLookupCounts(ctx, OwnerID, "de", []domain.StudyItem{tisch, other, italian})
-		require.NoError(t, err)
-		assert.Equal(t, map[domain.StudyItem]int64{tisch: 1, other: 1}, counts,
-			"a resolved identity and a Multiword word count; an unresolved, another language's and another owner's do not")
 	})
 }
 

@@ -35,6 +35,46 @@ func planEntryByID(t *testing.T, plan domain.StudyDayPlan, id string) domain.Stu
 	return domain.StudyDayPlanItem{}
 }
 
+// TestStudyTodayOffersAPlannedWordWhosePreScreenReturns holds ADR 0194 §4: a
+// word already in today's plan stays offered when its pre-screen returns.
+func TestStudyTodayOffersAPlannedWordWhosePreScreenReturns(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("haus")}))
+	s.seedBook("only", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	s.prepare("de")
+	require.NoError(t, s.planner.PlanDayRollover(s.ctx))
+	now := s.clock.Now()
+	day := domain.StudyDay(now)
+	plan := s.dayPlan("de", day)
+	require.Len(t, plan.Items, 1)
+	entry := plan.Items[0]
+	require.Equal(t, domain.StudyDayPlanNewWord, entry.Kind)
+	require.Equal(t, domain.WordItem("de", "haus", "NOUN", ""), entry.Item)
+
+	// Restore the word's Pre-screened answer as a pre-screen a Lookup released
+	// before ADR 0194 does on read; Checklist confirmation skips an active
+	// planned word, so the legacy row is seeded directly.
+	var batchID string
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at, answered_at)
+VALUES ($1, 'de', $2, 'taken', $3, $3)
+RETURNING id::text`, s.owner.ID, day, now.UTC()).Scan(&batchID))
+	_, err := s.store.Pool().Exec(s.ctx, `
+INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, "position",
+                               first_answer, first_answered_at, checked_at)
+VALUES ($1, $2, 'de', 'haus', 'NOUN', '', 0, 'already-known', $3, $3)`, s.owner.ID, batchID, now.UTC())
+	require.NoError(t, err)
+
+	page := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), `study-card__kind--new`, "Today serves the planned word after its pre-screen returns")
+	after := s.dayPlan("de", day)
+	served := planEntryByID(t, after, entry.ID)
+	assert.Equal(t, entry.Item, served.Item, "the planned entry keeps its word")
+	assert.False(t, served.ShownAt.IsZero(), "the planned word was offered")
+}
+
 func TestStudyPlanTopUpNewWordsBeforeFirstCardAndNotAfter(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

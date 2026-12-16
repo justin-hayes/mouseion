@@ -421,6 +421,11 @@ type ConcordanceLookup struct {
 	// lookup, such as Study's sentence search, reads the history once (#3441).
 	// Any other kind of lookup ignores it.
 	Encounters map[LookupIdentity]EncounterStats
+	// OmitLookupCounts skips reading resolved Lookup counts for the page's
+	// Encounter summaries. Study's sentence searches set it: a Lookup is
+	// evidence only and Study reads no Lookup counts (ADR 0194 §1, §5). The
+	// Concordance page leaves it false so its reading history shows them.
+	OmitLookupCounts bool
 }
 
 // ConcordancePriorityNone captures that no Book was being read when the
