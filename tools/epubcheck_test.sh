@@ -144,7 +144,7 @@ out=$(run_epubcheck "$work/repo-a" "$payload_a" 2>&1) && status=0 || status=$?
 if [[ $status -ne 0 && $out == *"Checksum verification failed"* && ! -e $cached_a && ! -e $log ]]; then
   pass "a corrupted cached archive is rejected and removed"
 else
-  fail "corrupted cache: status=$status output=[$out] exists=$(test -e "$cached_a" && echo yes || echo no)"
+  fail "corrupted cache: status=$status output=[$out] exists=$([[ -e "$cached_a" ]] && echo yes || echo no)"
 fi
 
 if ((failures > 0)); then

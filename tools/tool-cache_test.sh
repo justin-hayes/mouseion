@@ -140,7 +140,7 @@ out=$(download_verified owner/demo v1.0.0 demo.bin "$path_a" "$sha_a" 2>&1) && s
 if [[ $status -ne 0 && $out == *"Checksum verification failed"* && ! -e $path_a && ! -e $STUB_DOWNLOAD_LOG ]]; then
   pass "a corrupted cached asset is rejected and removed"
 else
-  fail "corrupted cache: status=$status output=[$out] exists=$(test -e "$path_a" && echo yes || echo no)"
+  fail "corrupted cache: status=$status output=[$out] exists=$([[ -e "$path_a" ]] && echo yes || echo no)"
 fi
 
 # A downloaded file that fails its checksum is rejected and leaves no entry.
@@ -152,7 +152,7 @@ out=$(download_verified owner/demo v3.0.0 demo.bin "$path_c" "$sha_b" 2>&1) && s
 if [[ $status -ne 0 && $out == *"Checksum verification failed"* && ! -e $path_c && -e $STUB_DOWNLOAD_LOG ]]; then
   pass "a downloaded asset with a bad checksum is rejected and removed"
 else
-  fail "bad download checksum: status=$status output=[$out] exists=$(test -e "$path_c" && echo yes || echo no)"
+  fail "bad download checksum: status=$status output=[$out] exists=$([[ -e "$path_c" ]] && echo yes || echo no)"
 fi
 
 # When gh fails, curl is the fallback.
@@ -181,7 +181,7 @@ STUB_GH_FAIL=0 STUB_POPULATE_PATH="$path_concurrent" \
 if [[ $status -eq 0 && "$path_concurrent" -ef "$marker" ]]; then
   pass "a concurrent cache fill is not overwritten"
 else
-  fail "concurrent fill: status=$status path_exists=$(test -e "$path_concurrent" && echo yes || echo no)"
+  fail "concurrent fill: status=$status path_exists=$([[ -e "$path_concurrent" ]] && echo yes || echo no)"
 fi
 unset STUB_POPULATE_PATH STUB_POPULATE_PAYLOAD STUB_POPULATE_MARKER || true
 
