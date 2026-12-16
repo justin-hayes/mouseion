@@ -96,8 +96,10 @@ expect "fixture server source runs browser and Go" "browser build go" \
   cmd/fixtureserver/main.go
 expect "shared Go package used by fixture server runs browser and Go" "browser build go" \
   internal/domain/books.go
-expect "embedded Go data runs browser and Go" "browser build go" \
+expect "embedded German policy runs browser, Go, and python" "browser build go python" \
   internal/canonicalization/german_post1996.json
+expect "embedded French policy runs browser, Go, and python" "browser build go python" \
+  internal/canonicalization/french_spelling_variants.json
 expect "embedded Greek doublet table runs browser, Go, and python" "browser build go python" \
   internal/canonicalization/greek_doublets.json
 expect "embedded Study frequency data runs browser, Go, and regeneration" "browser build generated go" \

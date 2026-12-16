@@ -19,8 +19,17 @@ def test_canonical_lemma_matches_every_frozen_profile_version() -> None:
     """Every stored analysis keeps the canonical lemma its profile version produced."""
     rows = _frozen_rows()
     assert rows, "the frozen canonicalization fixture must not be empty"
+    seen: set[tuple[str, str, str]] = set()
     mismatches = []
     for row in rows:
+        key = (row["language"], row["version"], row["raw"])
+        if key in seen:
+            mismatches.append(f"duplicate frozen row {key!r}")
+            continue
+        seen.add(key)
+        if "canonical" not in row:
+            mismatches.append(f"frozen row {key!r} has no canonical output")
+            continue
         got = canonical_lemma(row["language"], row["raw"], version=row["version"])
         if got != row["canonical"]:
             mismatches.append(

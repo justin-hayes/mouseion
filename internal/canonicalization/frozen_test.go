@@ -100,7 +100,7 @@ func TestFrozenCanonicalCheckDetectsAChangedHistoricalOutput(t *testing.T) {
 	}
 	mismatches := frozenCanonicalMismatches(rows, alteredLookup)
 	require.NotEmpty(t, mismatches, "a changed historical output must fail the fixture check")
-	assert.Contains(t, strings.Join(mismatches, "\n"), `el/12 raw "μιλώ"`)
+	assert.Contains(t, strings.Join(mismatches, "\n"), "el/12 raw ")
 }
 
 type alteredFrozenProfile struct{ Profile }

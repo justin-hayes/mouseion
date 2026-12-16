@@ -20,6 +20,7 @@
 {"language":"de","profile":"german-standard-post-1996","version":"2","raw":"  Daß  ","canonical":"dass","note":"surrounding whitespace trimmed and equivalence applied"}
 {"language":"de","profile":"german-standard-post-1996","version":"2","raw":"geleiten|leiten","canonical":"geleiten|leiten","note":"version 3 selects the first analyzer lemma alternative"}
 {"language":"de","profile":"german-standard-post-1996","version":"2","raw":"  | geleiten | leiten ","canonical":"| geleiten | leiten","note":"version 3 selects the first usable pipe alternative"}
+{"language":"de","profile":"german-standard-post-1996","version":"2","raw":" | ","canonical":"|","note":"no usable analyzer lemma alternative"}
 {"language":"de","profile":"german-standard-post-1996","version":"2","raw":"Souveränität›","canonical":"souveränität›","note":"version 4 strips edge decoration"}
 {"language":"de","profile":"german-standard-post-1996","version":"2","raw":"/oder","canonical":"/oder","note":"version 4 strips leading edge punctuation"}
 {"language":"de","profile":"german-standard-post-1996","version":"2","raw":"$Haus","canonical":"$haus","note":"version 4 strips leading edge symbol"}
@@ -52,6 +53,7 @@
 {"language":"de","profile":"german-standard-post-1996","version":"3","raw":"  Daß  ","canonical":"dass","note":"surrounding whitespace trimmed and equivalence applied"}
 {"language":"de","profile":"german-standard-post-1996","version":"3","raw":"geleiten|leiten","canonical":"geleiten","note":"version 3 selects the first analyzer lemma alternative"}
 {"language":"de","profile":"german-standard-post-1996","version":"3","raw":"  | geleiten | leiten ","canonical":"geleiten","note":"version 3 selects the first usable pipe alternative"}
+{"language":"de","profile":"german-standard-post-1996","version":"3","raw":" | ","canonical":"","note":"no usable analyzer lemma alternative"}
 {"language":"de","profile":"german-standard-post-1996","version":"3","raw":"Souveränität›","canonical":"souveränität›","note":"version 4 strips edge decoration"}
 {"language":"de","profile":"german-standard-post-1996","version":"3","raw":"/oder","canonical":"/oder","note":"version 4 strips leading edge punctuation"}
 {"language":"de","profile":"german-standard-post-1996","version":"3","raw":"$Haus","canonical":"$haus","note":"version 4 strips leading edge symbol"}
@@ -84,6 +86,7 @@
 {"language":"de","profile":"german-standard-post-1996","version":"4","raw":"  Daß  ","canonical":"dass","note":"surrounding whitespace trimmed and equivalence applied"}
 {"language":"de","profile":"german-standard-post-1996","version":"4","raw":"geleiten|leiten","canonical":"geleiten","note":"version 3 selects the first analyzer lemma alternative"}
 {"language":"de","profile":"german-standard-post-1996","version":"4","raw":"  | geleiten | leiten ","canonical":"geleiten","note":"version 3 selects the first usable pipe alternative"}
+{"language":"de","profile":"german-standard-post-1996","version":"4","raw":" | ","canonical":"","note":"no usable analyzer lemma alternative"}
 {"language":"de","profile":"german-standard-post-1996","version":"4","raw":"Souveränität›","canonical":"souveränität","note":"version 4 strips edge decoration"}
 {"language":"de","profile":"german-standard-post-1996","version":"4","raw":"/oder","canonical":"oder","note":"version 4 strips leading edge punctuation"}
 {"language":"de","profile":"german-standard-post-1996","version":"4","raw":"$Haus","canonical":"haus","note":"version 4 strips leading edge symbol"}
@@ -116,6 +119,7 @@
 {"language":"de","profile":"german-standard-post-1996","version":"5","raw":"  Daß  ","canonical":"dass","note":"surrounding whitespace trimmed and equivalence applied"}
 {"language":"de","profile":"german-standard-post-1996","version":"5","raw":"geleiten|leiten","canonical":"geleiten","note":"version 3 selects the first analyzer lemma alternative"}
 {"language":"de","profile":"german-standard-post-1996","version":"5","raw":"  | geleiten | leiten ","canonical":"geleiten","note":"version 3 selects the first usable pipe alternative"}
+{"language":"de","profile":"german-standard-post-1996","version":"5","raw":" | ","canonical":"","note":"no usable analyzer lemma alternative"}
 {"language":"de","profile":"german-standard-post-1996","version":"5","raw":"Souveränität›","canonical":"souveränität","note":"version 4 strips edge decoration"}
 {"language":"de","profile":"german-standard-post-1996","version":"5","raw":"/oder","canonical":"oder","note":"version 4 strips leading edge punctuation"}
 {"language":"de","profile":"german-standard-post-1996","version":"5","raw":"$Haus","canonical":"haus","note":"version 4 strips leading edge symbol"}
@@ -148,6 +152,7 @@
 {"language":"de","profile":"german-standard-post-1996","version":"6","raw":"  Daß  ","canonical":"dass","note":"surrounding whitespace trimmed and equivalence applied"}
 {"language":"de","profile":"german-standard-post-1996","version":"6","raw":"geleiten|leiten","canonical":"geleiten","note":"version 3 selects the first analyzer lemma alternative"}
 {"language":"de","profile":"german-standard-post-1996","version":"6","raw":"  | geleiten | leiten ","canonical":"geleiten","note":"version 3 selects the first usable pipe alternative"}
+{"language":"de","profile":"german-standard-post-1996","version":"6","raw":" | ","canonical":"","note":"no usable analyzer lemma alternative"}
 {"language":"de","profile":"german-standard-post-1996","version":"6","raw":"Souveränität›","canonical":"souveränität","note":"version 4 strips edge decoration"}
 {"language":"de","profile":"german-standard-post-1996","version":"6","raw":"/oder","canonical":"oder","note":"version 4 strips leading edge punctuation"}
 {"language":"de","profile":"german-standard-post-1996","version":"6","raw":"$Haus","canonical":"haus","note":"version 4 strips leading edge symbol"}

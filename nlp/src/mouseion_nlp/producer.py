@@ -3093,11 +3093,16 @@ def _canonical_unicode_casefold_lemma(lemma: str) -> str:
     return unicodedata.normalize("NFC", joined).casefold()
 
 
-def _primary_lemma(lemma: str) -> str:
-    """Return the first usable alternative from Stanza's pipe lemma form."""
-    alternatives = [
+def _lemma_alternatives(lemma: str) -> list[str]:
+    """Return the usable pipe-separated lemma alternatives in order."""
+    return [
         alternative for alternative in (part.strip() for part in lemma.split("|")) if alternative
     ]
+
+
+def _primary_lemma(lemma: str) -> str:
+    """Return the first usable alternative from Stanza's pipe lemma form."""
+    alternatives = _lemma_alternatives(lemma)
     if len(set(alternatives)) > 1:
         logger.warning(
             "analyzer returned differing lemma alternatives; using the first",
@@ -3108,11 +3113,8 @@ def _primary_lemma(lemma: str) -> str:
 
 def _first_lemma_alternative(lemma: str) -> str:
     """Return the first usable pipe-separated alternative without logging."""
-    for part in lemma.split("|"):
-        alternative = part.strip()
-        if alternative:
-            return alternative
-    return ""
+    alternatives = _lemma_alternatives(lemma)
+    return alternatives[0] if alternatives else ""
 
 
 def _aligned_word_ordinals(
@@ -5368,7 +5370,7 @@ class Producer:
             lemma = _first_lemma_alternative(lemma)
         if _version_at_least(german_version, GERMAN_EDGE_CLEANUP_VERSION):
             lemma = _clean_german_edges(lemma)
-        value = _simple_lower(lemma.strip())
+        value = lemma.strip().lower()
         equivalences = GERMAN_NORMALIZATION_POLICY["equivalences"]
         if value in equivalences:
             return equivalences[value]
