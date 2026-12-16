@@ -9,8 +9,7 @@ import (
 )
 
 // FirstProductionsPerDay is how many first Production attempts a language
-// plans per Study day (ADR 0193 §3). It is separate from Keep going's legacy
-// cap until Keep going retires.
+// plans per Study day (ADR 0193 §3).
 const FirstProductionsPerDay = 5
 
 // StudyProductionPlanWord is one study word's Production circumstances at plan

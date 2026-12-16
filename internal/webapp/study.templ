@@ -55,9 +55,6 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 					<p id="study-idle">Nothing to study right now.</p>
 				</section>
 			}
-			if studyKeepGoingLink(view) {
-				<p id="study-keep-going"><a class="button button--outline" href={ templ.SafeURL(studyKeepGoingPath(view.Language)) }>Keep going</a></p>
-			}
 			@studyTodayDetails(csrf, view)
 		}
 		@studyShortcutsScript()
@@ -225,20 +222,11 @@ func studyCardKindClass(introduction bool) string {
 	return "study-card__kind study-card__kind--review"
 }
 
-// studyCardReasonView is why Study offered a card, in the words a card uses: the
-// Distinct form Keep going would show, a Book about to need the word or form, a
-// Lookup count, or the days until it is due.
+// studyCardReasonView is why Study offered a card, in the words a card uses: a
+// Book about to need the word, or a Lookup count.
 templ studyCardReasonView(reason *studyCardReason) {
 	<p id="study-reason" class="study-card__note" data-study-reason>
-		if reason.Form != "" {
-			if reason.Count > 0 {
-				Coming up: "{ reason.Form }" { fmt.Sprint(reason.Count) }× in <em lang={ reason.Language }>{ reason.BookTitle }</em>
-			} else {
-				New form: "{ reason.Form }"
-			}
-		} else if reason.DueInDays > 0 {
-			Due in { countNoun(reason.DueInDays, "day", "days") }
-		} else if reason.LookupCount > 0 && reason.Count == 0 {
+		if reason.LookupCount > 0 && reason.Count == 0 {
 			You looked this up { fmt.Sprint(reason.LookupCount) }×
 		} else {
 			Coming up { fmt.Sprint(reason.Count) }× in <em lang={ reason.Language }>{ reason.BookTitle }</em>
@@ -251,18 +239,13 @@ templ studyCardReasonView(reason *studyCardReason) {
 
 // studyRevealForm is a card's Show answer form: the marker the script hooks,
 // the answer page's address, and the workflow's own hidden fields as children.
-// Without the script it loads the answer page. The address is the page on
-// screen, so Show answer keeps a Keep going card in Keep going, and it carries
-// the card's identity so the answer page reveals that card. focusTarget, when
-// set, is the id of the revealed answer the address names as its fragment, so
-// without the script the browser's focus navigation starts at the answer.
+// Without the script it loads the answer page. focusTarget, when set, is the id
+// of the revealed answer the address names as its fragment, so without the
+// script the browser's focus navigation starts at the answer.
 templ studyRevealForm(view studyPageView, focusTarget string) {
 	<div class="study-session__actions study-session__actions--reveal">
 		<form method="get" action={ templ.SafeURL(studyRevealAction(view, focusTarget)) } data-study-reveal-form>
 			<input type="hidden" name="answer" value="1"/>
-			if view.KeepGoing && view.Card != nil {
-				<input type="hidden" name={ studyKeepGoingCardParam } value={ view.Card.ProgressID }/>
-			}
 			if view.ProductionChoiceUndo != nil {
 				<input type="hidden" name={ studyProductionChoiceUndoParam } value={ view.ProductionChoiceUndo.Token }/>
 			}
@@ -279,8 +262,6 @@ func studyRevealAction(view studyPageView, focusTarget string) string {
 	action := studyLanguagePath(pageKindStudy, view.Language)
 	if view.PrimerSessionID != "" {
 		action = studyChecklistComingUpSessionPath(view.Language, view.PrimerSessionID)
-	} else if view.KeepGoing {
-		action = studyLanguagePath(pageKindStudyKeepGoing, view.Language)
 	}
 	if focusTarget != "" {
 		action += "#" + focusTarget
@@ -827,13 +808,9 @@ templ studyPlanFields(view studyPageView) {
 	}
 }
 
-// studyVisitFields keeps the request's Keep going marker through a Study form,
-// so the form's redirect returns to Keep going, and a Primer session's ID so a
+// studyVisitFields keeps a Primer session's ID through a Study form, so a
 // session-scoped form returns to that session. Every Study form includes it.
 templ studyVisitFields(view studyPageView) {
-	if view.KeepGoing {
-		<input type="hidden" name={ studyKeepGoingParam } value={ studyKeepGoingOn }/>
-	}
 	if view.PrimerSessionID != "" {
 		<input type="hidden" name={ studyPrimerSessionParam } value={ view.PrimerSessionID }/>
 	}

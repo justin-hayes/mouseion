@@ -45,9 +45,9 @@ type studyProductionChoiceStore interface {
 type studyProductionChoicesReadKey struct{}
 
 // studyProductionChoicesRead is the language's Production choices one Study
-// page render has read. Keep going's candidate assembly, its reveal and the
-// recognition card's control share the page's one read. It is read lazily, so
-// a page whose cards never need choices reads none.
+// page render has read. Today's Production cards and the recognition card's
+// control share the page's one read. It is read lazily, so a page whose cards
+// never need choices reads none.
 type studyProductionChoicesRead struct {
 	owner, language string
 	choices         map[domain.StudyItem]domain.StudyProductionChoice
@@ -129,24 +129,11 @@ func (h *Handler) loadStudyProductionChoice(r *http.Request, store studyCardStor
 	return nil
 }
 
-// studyProductionChoiceScopeStore is what checking whether a card may record a
-// Production choice reads: the learner's progress, Review-context readiness,
-// the language's frequency data and its Production choices.
-type studyProductionChoiceScopeStore interface {
-	keepGoingReviewStore
-	studyProductionEligibilityStore
-}
-
 // studyProductionChoiceOfferedOnRecognitionCard reports whether a recognition
 // card may record the choice now: the card is answerable, and the choice is
 // either the stored one (a no-op repeat) or the control the card offers.
-func (h *Handler) studyProductionChoiceOfferedOnRecognitionCard(r *http.Request, store studyProductionChoiceScopeStore, owner, language string, progress []domain.StudyProgress, current *domain.StudyProgress, choice domain.StudyProductionChoice, now time.Time) (bool, error) {
-	keepGoing := studyKeepGoingOf(r.Form)
-	readyContexts, err := h.studyKeepGoingReadyContexts(r, store, owner, language, progress, keepGoing)
-	if err != nil {
-		return false, err
-	}
-	if !domain.StudyCardAnswerable(*current, keepGoing, readyContexts, now) {
+func (h *Handler) studyProductionChoiceOfferedOnRecognitionCard(r *http.Request, store studyProductionEligibilityStore, owner, language string, current *domain.StudyProgress, choice domain.StudyProductionChoice, now time.Time) (bool, error) {
+	if !domain.StudyCardAnswerable(*current, now) {
 		return false, nil
 	}
 	choices, err := h.studyProductionChoices(r.Context(), store, owner, language)
@@ -209,8 +196,7 @@ func validStudyProductionChoiceSource(choice domain.StudyProductionChoice, sourc
 // bad request. The word is scoped to the learner and language; an unknown or
 // foreign word is not found. An exclude that changed the choice returns with a
 // signed undo token; a recognition form also returns to its card still
-// revealed (Today with answer=1, or Keep going with answer=1, keep-going=1 and
-// the card's id).
+// revealed (answer=1).
 func (h *Handler) setStudyProductionChoice(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -240,7 +226,7 @@ func (h *Handler) setStudyProductionChoice(w http.ResponseWriter, r *http.Reques
 	}
 	var offered bool
 	if source == studyProductionChoiceSourceRecognition {
-		offered, err = h.studyProductionChoiceOfferedOnRecognitionCard(r, store, owner, language, progress, current, choice, now)
+		offered, err = h.studyProductionChoiceOfferedOnRecognitionCard(r, store, owner, language, current, choice, now)
 	} else {
 		offered, err = h.studyProductionChoiceOfferedOnProductionCard(r, store, owner, language, current)
 	}
@@ -264,7 +250,7 @@ func (h *Handler) setStudyProductionChoice(w http.ResponseWriter, r *http.Reques
 		}
 		return
 	}
-	query, err := h.studyProductionChoiceRedirectQuery(r, owner, language, progressID, source, choice, change)
+	query, err := h.studyProductionChoiceRedirectQuery(owner, language, source, choice, change)
 	if err != nil {
 		fail(w, err)
 		return
@@ -275,14 +261,10 @@ func (h *Handler) setStudyProductionChoice(w http.ResponseWriter, r *http.Reques
 // studyProductionChoiceRedirectQuery is the query a set choice returns with:
 // a recognition form returns to its revealed card, and an effective exclude
 // adds the signed undo token.
-func (h *Handler) studyProductionChoiceRedirectQuery(r *http.Request, owner, language, progressID, source string, choice domain.StudyProductionChoice, change domain.StudyProductionChoiceChange) (url.Values, error) {
+func (h *Handler) studyProductionChoiceRedirectQuery(owner, language, source string, choice domain.StudyProductionChoice, change domain.StudyProductionChoiceChange) (url.Values, error) {
 	query := url.Values{}
 	if source == studyProductionChoiceSourceRecognition {
 		query.Set("answer", "1")
-		if studyVisitOf(r.Form).KeepGoing {
-			query.Set(studyKeepGoingParam, studyKeepGoingOn)
-			query.Set(studyKeepGoingCardParam, progressID)
-		}
 	}
 	if choice == domain.StudyProductionExclude && change.Changed {
 		token, err := h.signStudyProductionChoiceUndo(owner, language, change)

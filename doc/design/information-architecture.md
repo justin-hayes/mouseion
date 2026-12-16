@@ -155,11 +155,8 @@ priority order, with its reviews due, New-word batches left, Study status
 (that language's Discarded section on its Corpus page), Checklist (while the
 language offers a source), and Move up/down.
 **Today** (`/{language}/study`) holds the Study
-session, the New-word offer and the Study status lines. **Keep going**
-(`/{language}/study/keep-going`) is the optional stream after Today is Done: the
-same card served one item at a time, in the focus layout with its own Keep going
-header and ending view. **Reported words** lists words held by Wrong-word
-reports. **Checklist** (`/{language}/study/checklist`) is the Study surface
+session and the Study status lines. **Reported words** lists words held by
+Wrong-word reports. **Checklist** (`/{language}/study/checklist`) is the Study surface
 apart from Today; its landing page lists the sources the language offers.
 **Most common** (`/{language}/study/checklist/most-common`, confirm
 `POST /study/checklist/most-common/confirm`) checks the most common words met in

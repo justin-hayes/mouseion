@@ -65,7 +65,7 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if state == studyCardDue {
-		_, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, current, r.Form, now, studyKeepGoingOf(r.Form))
+		_, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, current, r.Form, now)
 		if err != nil {
 			fail(w, err)
 			return
@@ -91,7 +91,7 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err == nil:
-		redirectAfterDiscard(w, r, studyActionBack(back), discard)
+		redirectAfterDiscard(w, r, back, discard)
 	case errors.Is(err, domain.ErrNotFound) && state == studyCardUnknown:
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):

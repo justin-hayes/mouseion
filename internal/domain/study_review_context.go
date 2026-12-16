@@ -177,8 +177,8 @@ func ReviewContextsNeeded(progress []StudyProgress, contexts []ReviewContext, sc
 
 // ReviewContextsLackingReady is ReviewContextsNeeded without its due window: the
 // Mature words with no ready Review context that may have one prepared, whatever
-// their next review's date. Keep going uses it to plan a context for the words it
-// scored, where the due date is not what makes them leading.
+// their next review's date. The day rollover uses it for each planned Mature
+// review.
 func ReviewContextsLackingReady(progress []StudyProgress, contexts []ReviewContext, scans []ReviewContextScan, corpusChangedAt time.Time) []StudyProgress {
 	ready := map[string]bool{}
 	for _, context := range contexts {

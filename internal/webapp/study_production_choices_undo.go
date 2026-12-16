@@ -22,16 +22,11 @@ const studyProductionChoiceUndoParam = "production-undo"
 
 // studyProductionChoiceUndoView is the Undo offer of a "Don't practise
 // producing" choice, shown above the next card: the signed token, the word it
-// names, and the hidden fields that return the learner to the card they were
-// on.
+// names, and the hidden answer field that preserves the revealed card.
 type studyProductionChoiceUndoView struct {
-	Token string
-	Name  string
-	// Answer, Card, Production, ContextKind and ContextID preserve the page
-	// and card the learner was on when they undo.
-	Answer                       bool
-	Card, ContextKind, ContextID string
-	Production                   bool
+	Token  string
+	Name   string
+	Answer bool
 }
 
 // productionChoiceUndoPayload is the signed payload of a Production choice
@@ -215,43 +210,21 @@ func (h *Handler) undoStudyProductionChoice(w http.ResponseWriter, r *http.Reque
 }
 
 // studyProductionChoiceUndoBack rebuilds the page the Undo form was posted
-// from, keeping the card and revealed answer it showed.
+// from, keeping the revealed answer it showed.
 func studyProductionChoiceUndoBack(r *http.Request, back string) string {
 	query := url.Values{}
 	if r.FormValue("answer") == "1" {
 		query.Set("answer", "1")
 	}
-	if studyKeepGoingOf(r.Form) {
-		query.Set(studyKeepGoingParam, studyKeepGoingOn)
-		addStudyProductionChoiceUndoKeepGoingQuery(r, query)
-	}
 	return studyBackWith(back, query.Encode())
-}
-
-// addStudyProductionChoiceUndoKeepGoingQuery keeps the Keep going card and
-// revealed Production sentence the Undo form was posted from.
-func addStudyProductionChoiceUndoKeepGoingQuery(r *http.Request, query url.Values) {
-	if card := strings.TrimSpace(r.FormValue("card")); card != "" {
-		query.Set(studyKeepGoingCardParam, card)
-	}
-	if r.FormValue(studyProductionRevealParam) != studyProductionRevealOn {
-		return
-	}
-	query.Set(studyProductionRevealParam, studyProductionRevealOn)
-	if kind, ok := domain.ParseReviewContextKind(strings.TrimSpace(r.FormValue("context_kind"))); ok {
-		query.Set("context_kind", string(kind))
-	}
-	if id := strings.TrimSpace(r.FormValue("context_id")); id != "" {
-		query.Set("context_id", id)
-	}
 }
 
 // loadStudyProductionChoiceUndo reads the Production choice undo offer a Study
 // page was asked to show: the signed token must verify for the learner and
 // language, and the store must still offer Undo for its receipt. It runs after
-// the page's card is loaded, so the form preserves the card and answer rendered
-// beneath the notice. Reading the page, querying Undoable and revealing a card
-// are not Study actions and do not close the offer.
+// the page's card is loaded, so the form preserves the answer rendered beneath
+// the notice. Reading the page, querying Undoable and revealing a card are not
+// Study actions and do not close the offer.
 func (h *Handler) loadStudyProductionChoiceUndo(r *http.Request, owner string, view *studyPageView) error {
 	token := strings.TrimSpace(r.URL.Query().Get(studyProductionChoiceUndoParam))
 	if token == "" {
@@ -272,33 +245,16 @@ func (h *Handler) loadStudyProductionChoiceUndo(r *http.Request, owner string, v
 	undo := &studyProductionChoiceUndoView{
 		Token: token, Name: headword + " (" + partOfSpeech + ")",
 	}
-	query := r.URL.Query()
 	// The card rendered beneath the notice is the one Undo returns to, not
 	// necessarily the card the incoming URL named.
 	switch {
 	case view.Card != nil:
 		undo.Answer = view.Card.ShowAnswer
-		if view.KeepGoing {
-			undo.Card = view.Card.ProgressID
-		}
 	case view.Production != nil:
 		undo.Answer = view.Production.ShowAnswer
-		if view.KeepGoing {
-			undo.Card = view.Production.ProgressID
-			undo.Production = true
-			undo.ContextKind = view.Production.ContextKind
-			undo.ContextID = view.Production.ContextID
-		}
 	default:
-		// No card is rendered beneath it (Today idle or Keep going Done), so
-		// keep the page's own marker.
-		undo.Answer = query.Get("answer") == "1"
-		if view.KeepGoing {
-			undo.Card = strings.TrimSpace(query.Get(studyKeepGoingCardParam))
-			undo.Production = query.Get(studyProductionRevealParam) == studyProductionRevealOn
-			undo.ContextKind = strings.TrimSpace(query.Get("context_kind"))
-			undo.ContextID = strings.TrimSpace(query.Get("context_id"))
-		}
+		// No card is rendered beneath it, so keep the page's own marker.
+		undo.Answer = r.URL.Query().Get("answer") == "1"
 	}
 	view.ProductionChoiceUndo = undo
 	return nil

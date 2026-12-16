@@ -14,8 +14,8 @@ import (
 
 // studyStatusReadStore is the Study status read alone: the status the learner
 // chose for each language, a language with none absent. The shared studyStatus
-// helper takes it, so Today, Keep going and Screening read the status without
-// the family's writes (ADR 0145).
+// helper takes it, so Today and Screening read the status without the family's
+// writes (ADR 0145).
 type studyStatusReadStore interface {
 	StudyLanguageStatuses(ctx context.Context, owner string) (map[string]domain.StudyStatus, error)
 }

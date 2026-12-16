@@ -205,9 +205,10 @@ func TestStudyTodayServesReviewsFromPlanAndStaysFinished(t *testing.T) {
 	assert.NotContains(t, finished, s.progressByLemma("neu").ID, "a review coming due mid-day is not served")
 	assert.True(t, s.dayPlan("de", studyDay).Finished(), "Today stays finished")
 	assert.Empty(t, s.reviewLog(s.progressByLemma("neu").ID), "the off-plan review is not graded")
-	// Keep going is gated by the plan's finished state, not a second live
-	// recognition due set.
-	assert.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study/keep-going", s.cookies).Code)
+	// The old post-Done address redirects to Today and starts nothing else.
+	old := getAs(t, s.h, "/de/study/keep-going", s.cookies)
+	assert.Equal(t, http.StatusSeeOther, old.Code)
+	assert.Equal(t, "/de/study", old.Header().Get("Location"))
 }
 
 func TestStudyOverviewMakesPlansForEveryServedRow(t *testing.T) {

@@ -245,28 +245,3 @@ func TestStudyTodayQueuesReviewContextPreparationInEveryStatus(t *testing.T) {
 		})
 	}
 }
-
-// reviewedContext returns the stored Review context with the given ID.
-func (s *studyHarness) reviewedContext(id string) domain.ReviewContext {
-	s.t.Helper()
-	context, ok := s.contextByID(id)
-	require.True(s.t, ok, "no review context %s", id)
-	return context
-}
-
-// contextByID reports whether a Review context with the ID is still stored.
-func (s *studyHarness) contextByID(id string) (domain.ReviewContext, bool) {
-	s.t.Helper()
-	for _, context := range s.reviewContexts() {
-		if context.ID == id {
-			return context, true
-		}
-	}
-	return domain.ReviewContext{}, false
-}
-
-// newReviewContextHarness is a German harness that prepares Review contexts.
-func newReviewContextHarness(t *testing.T) *studyHarness {
-	t.Helper()
-	return newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
-}
