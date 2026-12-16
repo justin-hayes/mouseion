@@ -576,6 +576,47 @@ func primerMaterialUnsuitableScenario(t *testing.T, h Harness) {
 	require.NoError(t, progress.RevealStudyPrimerCard(owner, Language, otherCards[0].ID, studyReportDay.Add(8*time.Hour)))
 	require.ErrorIs(t, reports.UndoStudyReport(owner, otherReport.ID, studyReportDay.Add(9*time.Hour)), domain.ErrStudyStale,
 		"a later Primer reveal closes Undo")
+
+	// A later Primer Discard closes Undo too.
+	discardIdentity := studyNoun("katze")
+	discardMaterial := readyStudyWord(t, materials, owner, discardIdentity)
+	discardSession, err := progress.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, studyReportDay.Add(10*time.Hour),
+		[]domain.StudyBatchItem{{StudyItem: discardIdentity, MaterialID: discardMaterial}})
+	require.NoError(t, err)
+	discardCards, err := progress.StudyPrimerSessionCards(owner, Language, discardSession.ID)
+	require.NoError(t, err)
+	require.Len(t, discardCards, 1)
+	discardRecord := primerReportRecord(discardMaterial, domain.StudyReportUnsuitableContext, "")
+	discardRecord.CreatedAt = studyReportDay.Add(11 * time.Hour)
+	discardReport, err := reports.CreateStudyReport(owner, discardRecord)
+	require.NoError(t, err)
+	_, err = h.StudyDiscards().DiscardStudyPrimerCard(owner, Language, discardCards[0].ID, studyReportDay.Add(12*time.Hour))
+	require.NoError(t, err)
+	require.ErrorIs(t, reports.UndoStudyReport(owner, discardReport.ID, studyReportDay.Add(13*time.Hour)), domain.ErrStudyStale,
+		"a later Primer Discard closes Undo")
+
+	// A later Checklist confirmation closes Undo too.
+	confirmIdentity := studyNoun("vogel")
+	confirmMaterial := readyStudyWord(t, materials, owner, confirmIdentity)
+	seedPrimerSource(t, h, owner, map[domain.StudyItem]domain.StudyPrimerSignal{
+		confirmIdentity: {Count: domain.UpcomingMinCount},
+	})
+	confirmSession, err := progress.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, studyReportDay.Add(14*time.Hour),
+		[]domain.StudyBatchItem{{StudyItem: confirmIdentity, MaterialID: confirmMaterial}})
+	require.NoError(t, err)
+	confirmCards, err := progress.StudyPrimerSessionCards(owner, Language, confirmSession.ID)
+	require.NoError(t, err)
+	require.Len(t, confirmCards, 1)
+	confirmRecord := primerReportRecord(confirmMaterial, domain.StudyReportUnsuitableContext, "")
+	confirmRecord.CreatedAt = studyReportDay.Add(15 * time.Hour)
+	confirmReport, err := reports.CreateStudyReport(owner, confirmRecord)
+	require.NoError(t, err)
+	_, err = progress.RecordStudyPrimerChecklistPage(owner, Language, confirmSession.ID, domain.StudyPrimerChecklistAnswer{
+		Cards: []string{confirmCards[0].ID}, NotYet: []string{confirmCards[0].ID}, AnsweredAt: studyReportDay.Add(16 * time.Hour),
+	})
+	require.NoError(t, err)
+	require.ErrorIs(t, reports.UndoStudyReport(owner, confirmReport.ID, studyReportDay.Add(17*time.Hour)), domain.ErrStudyStale,
+		"a later Primer Checklist confirmation closes Undo")
 }
 
 // idiomReportScenario checks that a report on either an Idiom or a word spelled

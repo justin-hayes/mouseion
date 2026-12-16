@@ -871,8 +871,10 @@ func restoreReportedMaterial(ctx context.Context, q *sqlcgen.Queries, owner stri
 	if progress.ID == "" {
 		// A material-only report (a Primer card's) has no progress row and no
 		// previous material: Undo makes the reported material current again and
-		// supersedes any replacement prepared since.
-		if report.MaterialID == "" {
+		// supersedes any replacement prepared since. A report that had previous
+		// state (a Today card whose progress row was later removed) keeps its
+		// old no-op.
+		if report.PreviousMaterialID != "" || report.MaterialID == "" {
 			return nil
 		}
 		return makeStudyMaterialCurrent(ctx, q, owner, report.StudyItem, report.MaterialID)

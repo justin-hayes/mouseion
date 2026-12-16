@@ -708,7 +708,7 @@ func (s *Store) UndoStudyReport(_ context.Context, owner, id string, now time.Ti
 	report.EndedAt, report.EndReason = now.UTC(), domain.StudyReportEndUndone
 	progress := s.progressByIDLocked(owner, report.ProgressID)
 	if progress == nil {
-		if report.MaterialID == "" {
+		if report.PreviousMaterialID != "" || report.MaterialID == "" {
 			return nil
 		}
 		s.makeStudyMaterialCurrentLocked(owner, report.StudyItem, report.MaterialID)
