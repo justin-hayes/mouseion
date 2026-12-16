@@ -149,7 +149,7 @@ type StudyPrimerFacts struct {
 	Retired map[StudyItem]bool
 	// AlreadyKnown names the words a Primer card first answered Already known.
 	// PreScreened is the words among them that are Pre-screened words: no
-	// Study progress and no cancelling Lookup (ADR 0190 §5, §10).
+	// Study progress (ADR 0190 §5, §10).
 	AlreadyKnown map[StudyItem]bool
 	PreScreened  map[StudyItem]bool
 	// Reserved names the active new words planned in today's daily plan; they
@@ -211,7 +211,6 @@ type StudyPrimerEvidence struct {
 	Signals    StudyPrimerSignals
 	Stream     StudyStream
 	Encounters map[LookupIdentity]EncounterStats
-	Lookups    map[StudyItem]int64
 	TooRare    map[StudyItem]bool
 	Progress   []StudyProgress
 	Held       []StudyItem
@@ -226,7 +225,6 @@ type StudyPrimerEvidence struct {
 func StudyPrimerFactsOf(evidence StudyPrimerEvidence) StudyPrimerFacts {
 	cards := StudyPrimerCardFactsOf(evidence.Cards)
 	inStudy := studyProgressSet(evidence.Progress)
-	lookedUp := studyLookedUp(evidence.Lookups)
 	return StudyPrimerFacts{
 		Signals:      evidence.Signals,
 		Occurrences:  studyOccurrences(evidence.Stream),
@@ -237,23 +235,21 @@ func StudyPrimerFactsOf(evidence StudyPrimerEvidence) StudyPrimerFacts {
 		Discarded:    studyItemSet(evidence.Discarded),
 		Retired:      cards.Retired,
 		AlreadyKnown: cards.AlreadyKnown,
-		PreScreened:  studyPreScreenedSet(cards.AlreadyKnown, inStudy, lookedUp),
+		PreScreened:  studyPreScreenedSet(cards.AlreadyKnown, inStudy),
 		States:       evidence.States,
 		Reserved:     evidence.Reserved,
 	}
 }
 
 // studyPreScreenedSet is the words among the Already-known answers that are
-// Pre-screened words: no Study progress and no resolved Lookup (ADR 0190 §5,
-// §10). The rule is single-sourced in StudyPreScreened; every consumer reads
-// this set.
-func studyPreScreenedSet(alreadyKnown, inStudy, lookedUp map[StudyItem]bool) map[StudyItem]bool {
+// Pre-screened words: no Study progress (ADR 0190 §5, §10; ADR 0194 §4). The
+// rule is single-sourced in StudyPreScreened; every consumer reads this set.
+func studyPreScreenedSet(alreadyKnown, inStudy map[StudyItem]bool) map[StudyItem]bool {
 	preScreened := make(map[StudyItem]bool, len(alreadyKnown))
 	for item := range alreadyKnown {
 		if StudyPreScreened(StudyPreScreenedFacts{
 			AlreadyKnownAnswer: true,
 			InStudy:            inStudy[item],
-			HasResolvedLookup:  lookedUp[item],
 		}) {
 			preScreened[item] = true
 		}
@@ -280,17 +276,6 @@ func studyMet(encounters map[LookupIdentity]EncounterStats) map[StudyItem]bool {
 		}
 	}
 	return met
-}
-
-// studyLookedUp names the words with at least one resolved Lookup.
-func studyLookedUp(lookups map[StudyItem]int64) map[StudyItem]bool {
-	lookedUp := make(map[StudyItem]bool, len(lookups))
-	for item, count := range lookups {
-		if count > 0 {
-			lookedUp[item] = true
-		}
-	}
-	return lookedUp
 }
 
 // studyItemSet is the set of the given items.

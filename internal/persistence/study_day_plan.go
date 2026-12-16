@@ -214,7 +214,7 @@ func (s *PostgresStore) newWordBlockedIdentities(ctx context.Context, owner, lan
 	}
 	for _, word := range preScreenedWords {
 		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
-			AlreadyKnownAnswer: true, InStudy: word.InStudy, HasResolvedLookup: word.HasResolvedLookup,
+			AlreadyKnownAnswer: true, InStudy: word.InStudy,
 		}) {
 			blocked[planIdentity(word.StudyItem, language)] = true
 		}

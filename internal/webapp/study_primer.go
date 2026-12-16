@@ -28,16 +28,13 @@ type primerCardStore interface {
 }
 
 // primerReadingStore is the reading evidence Primer selection reads: the
-// learner's encounters and Lookup counts, the candidate occurrence counts, the
-// words in study, the material and its Gloss, the New-word reason, the words a
-// report holds or the learner discarded, and the frequency floor (ADR 0160,
-// ADR 0178 §3). Its embedded seams are the reads it shares with other Study
-// pages.
+// learner's encounters, the candidate occurrence counts, the words in study,
+// the material and its Gloss, the New-word reason, the words a report holds or
+// the learner discarded, and the frequency floor (ADR 0160, ADR 0178 §3). Its
+// embedded seams are the reads it shares with other Study pages.
 type primerReadingStore interface {
-	// IdentityEncounters and IdentityLookupCounts are the two facts Primer
-	// selection reads of the learner's reading.
+	// IdentityEncounters is the reading fact Primer selection reads.
 	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
-	IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error)
 	// ListStudyCandidatesAmong is the candidate read alone for the given
 	// identities, without the language-wide reading signals: Primer selection
 	// reads only candidate occurrence counts across the language's Books,
@@ -218,12 +215,11 @@ func (h *Handler) studyCitationHeadword(ctx context.Context, language string, it
 }
 
 // primerSelectionStore is the reading evidence Primer selection reads: the
-// learner's encounters and Lookup counts, the candidate occurrence counts, the
-// card records, the words a report holds or the learner discarded, and the
-// frequency floor (ADR 0160, ADR 0178 §3).
+// learner's encounters, the candidate occurrence counts, the card records, the
+// words a report holds or the learner discarded, and the frequency floor
+// (ADR 0160, ADR 0178 §3).
 type primerSelectionStore interface {
 	IdentityEncounters(ctx context.Context, owner string, identities []domain.LookupIdentity) (map[domain.LookupIdentity]domain.EncounterStats, error)
-	IdentityLookupCounts(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error)
 	ListStudyCandidatesAmong(ctx context.Context, owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error)
 	ListStudyPrimerCardRecords(ctx context.Context, owner, language string) ([]domain.StudyPrimerCardRecord, error)
 	studyHoldsStore
@@ -278,10 +274,6 @@ func (h *Handler) primerFacts(ctx context.Context, store primerSelectionStore, d
 	if err != nil {
 		return domain.StudyPrimerFacts{}, err
 	}
-	lookups, err := store.IdentityLookupCounts(ctx, day.Owner, day.Language, identities)
-	if err != nil {
-		return domain.StudyPrimerFacts{}, err
-	}
 	above, err := h.aboveStudyFrequencyFloorItems(ctx, store, day.Owner, day.Language, identities)
 	if err != nil {
 		return domain.StudyPrimerFacts{}, err
@@ -312,7 +304,6 @@ func (h *Handler) primerFacts(ctx context.Context, store primerSelectionStore, d
 		Signals:    signals,
 		Stream:     domain.StudyStream{Candidates: candidates},
 		Encounters: encounters,
-		Lookups:    lookups,
 		TooRare:    primerTooRare(identities, above),
 		Progress:   progress,
 		Held:       held,

@@ -388,8 +388,8 @@ type StudyScreeningStore interface {
 	// CountStudyScreenedWords is how many words the learner has screened.
 	CountStudyScreenedWords(owner, language string) (int, error)
 	// ListStudyPreScreenedWords is every word a Primer card first answered
-	// Already known, with Study progress, a cancelling resolved Lookup and the
-	// word's Read-text occurrences (ADR 0190 §5).
+	// Already known, with Study progress and the word's Read-text occurrences
+	// (ADR 0190 §5, ADR 0194 §4).
 	ListStudyPreScreenedWords(owner, language string) ([]domain.StudyPreScreenedWord, error)
 	// RecordStudyPreScreenedEntrances stores the still-eligible words that
 	// enter study now, sharing Screening's write path and first-review spread.

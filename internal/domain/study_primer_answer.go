@@ -42,22 +42,19 @@ func (a StudyPrimerAnswer) Grade() (StudyGrade, bool) {
 }
 
 // StudyPreScreenedFacts are the facts that decide whether a word is a
-// Pre-screened word. Later tickets extend the inputs, never the rule.
+// Pre-screened word.
 type StudyPreScreenedFacts struct {
 	// AlreadyKnownAnswer reports a Primer card first answer Already known.
 	AlreadyKnownAnswer bool
 	// InStudy reports Study progress for the word, withdrawn included.
 	InStudy bool
-	// HasResolvedLookup reports a Lookup that resolved to the word, which
-	// cancels the pre-screen (ADR 0190 §5, §10).
-	HasResolvedLookup bool
 }
 
 // StudyPreScreened reports whether a word is a Pre-screened word: a Primer card
-// first answer Already known, no Study progress, and no resolved Lookup that
-// cancels the pre-screen (ADR 0190 §5, §10). It is computed, never stored.
-// Meeting the word in Read text is an entry condition, not part of being
-// pre-screened, and Discard is an independent exclusion.
+// first answer Already known and no Study progress (ADR 0190 §5, §10; ADR 0194
+// §4). A Lookup does not cancel it. It is computed, never stored. Meeting the
+// word in Read text is an entry condition, not part of being pre-screened, and
+// Discard is an independent exclusion.
 func StudyPreScreened(facts StudyPreScreenedFacts) bool {
-	return facts.AlreadyKnownAnswer && !facts.InStudy && !facts.HasResolvedLookup
+	return facts.AlreadyKnownAnswer && !facts.InStudy
 }

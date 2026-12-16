@@ -46,61 +46,6 @@ func (s *Store) StudyPrimerSignals(_ context.Context, owner, language string, _ 
 	return signals, nil
 }
 
-// IdentityLookupCounts counts the seeded resolved Lookups for the asked-for
-// words in the language. The fixture has no Book analysis behind a Lookup, so
-// only a seeded resolution counts; an identity with none is absent.
-func (s *Store) IdentityLookupCounts(_ context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem]int64, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	language = canonicalization.NormalizeLanguage(language)
-	facts := s.resolvedLookupFactsLocked(owner, language)
-	counts := make(map[domain.StudyItem]int64)
-	for _, identity := range identities {
-		identity.Language = language
-		if count := facts[identity]; count > 0 {
-			counts[identity] = count
-		}
-	}
-	return counts, nil
-}
-
-// resolvedLookupFactsLocked counts each resolved Lookup word identity of the
-// learner in the language. Primer's Lookup counts and Screening's pre-screen
-// cancel both read this one fact; the rule they decide with stays in domain.
-// The fixture has no Book analysis behind a Lookup, so only a seeded resolution
-// counts. The caller holds s.mu.
-func (s *Store) resolvedLookupFactsLocked(owner, language string) map[domain.StudyItem]int64 {
-	language = canonicalization.NormalizeLanguage(language)
-	facts := make(map[domain.StudyItem]int64)
-	for _, stored := range s.lookups {
-		if stored.owner != owner || !stored.resolution.Resolved {
-			continue
-		}
-		for _, identity := range resolvedLookupIdentities(stored.resolution) {
-			if canonicalization.NormalizeLanguage(identity.Language) != language {
-				continue
-			}
-			facts[domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)]++
-		}
-	}
-	return facts
-}
-
-// resolvedLookupIdentities are the word identities a resolved Lookup names: its
-// own, and each word of the Multiword token it resolved to.
-func resolvedLookupIdentities(resolution domain.LookupResolution) []domain.LookupIdentity {
-	var identities []domain.LookupIdentity
-	if resolution.Identity != nil {
-		identities = append(identities, *resolution.Identity)
-	}
-	for _, word := range resolution.Words {
-		if word.Identity != nil {
-			identities = append(identities, *word.Identity)
-		}
-	}
-	return identities
-}
-
 // primerScenarioWords are the words the browser Primer scenario primes: common
 // German nouns the fixture dictionary gives an article and plural, in the order
 // the seeded span ranks them.
@@ -514,7 +459,6 @@ func (s *Store) primerChecklistFactsLocked(owner, language string, asked []domai
 		Signals:    signals,
 		Stream:     domain.StudyStream{Candidates: s.primerChecklistCandidatesLocked(owner, language, wanted)},
 		Encounters: s.identityEncountersLocked(owner, lookupIdentities),
-		Lookups:    s.primerChecklistLookupsLocked(owner, language, asked),
 		TooRare:    s.primerChecklistTooRareLocked(owner, language, asked),
 		Progress:   s.primerChecklistProgressLocked(owner, language),
 		Held:       domain.StudyHeldIdentities(s.primerChecklistReportsLocked(owner, language)),
@@ -522,19 +466,6 @@ func (s *Store) primerChecklistFactsLocked(owner, language string, asked []domai
 		Cards:      s.listStudyPrimerCardRecordsLocked(owner, language),
 		States:     fixtureMaterialStates(material),
 	})
-}
-
-// primerChecklistLookupsLocked reads the asked words' resolved Lookup counts.
-// The caller holds s.mu.
-func (s *Store) primerChecklistLookupsLocked(owner, language string, asked []domain.StudyItem) map[domain.StudyItem]int64 {
-	lookupFacts := s.resolvedLookupFactsLocked(owner, language)
-	lookups := make(map[domain.StudyItem]int64, len(asked))
-	for _, item := range asked {
-		if count := lookupFacts[item]; count > 0 {
-			lookups[item] = count
-		}
-	}
-	return lookups
 }
 
 // primerChecklistTooRareLocked names the asked words below the Study frequency

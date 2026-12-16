@@ -295,7 +295,7 @@ func studyScenarios() []Scenario {
 		{Name: "Primer card records retire a first-showing Got it and return a first Again to a later session", Run: primerCardRecordsScenario},
 		{Name: "a Primer card's turn is stored, and an Again repeat starts on the front", Run: primerRevealScenario},
 		{Name: "Already known on a Checklist page pre-screens a Primer word, leaves Priming, and takes no Discard or grade", Run: primerPreScreenScenario},
-		{Name: "a resolved Lookup cancels a Primer word's pre-screen and Screening offers it again", Run: primerPreScreenCancelledByLookupScenario},
+		{Name: "a resolved Lookup does not cancel a Pre-screened word and Screening still skips it", Run: primerPreScreenSurvivesLookupScenario},
 		{Name: "a Lookup after a Pre-screened word enters study leaves the entered claim untouched", Run: primerPreScreenLookupAfterEntryScenario},
 		{Name: "a Primer session is taken with its span and serves every ready word", Run: primerSessionScenario},
 		{Name: "a confirmed Coming-up Checklist page records checked_at, the pre-screen and Discards in one transaction", Run: primerChecklistPageScenario},
@@ -607,11 +607,10 @@ func primerPreScreenScenario(t *testing.T, h Harness) {
 	assert.Equal(t, []domain.StudyItem{haus}, skippedItems, "Screening's confirmation skips a Pre-screened word")
 }
 
-// primerPreScreenCancelledByLookupScenario holds the cancelling Lookup of the
-// Pre-screened-word definition: a Pre-screened word the learner first meets by
-// looking it up is an ordinary met word again, so Screening's listing and
-// confirmation offer it (ADR 0190 §5, §10).
-func primerPreScreenCancelledByLookupScenario(t *testing.T, h Harness) {
+// primerPreScreenSurvivesLookupScenario holds ADR 0194 §4: a resolved Lookup
+// does not cancel the pre-screen, so the Pre-screened word stays offline from
+// Screening's listing and its confirmation and claims nothing yet.
+func primerPreScreenSurvivesLookupScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
 	lookupBook := seedBook(t, h, BookSeed{Text: &BookTextSeed{
@@ -653,9 +652,9 @@ func primerPreScreenCancelledByLookupScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	assert.Empty(t, events, "a pre-screen records no Already-known event")
 
-	// The learner's first meeting with it is a resolved Lookup, so the
-	// pre-screen lapses: it is no longer Pre-screened, claims nothing, and is an
-	// ordinary met word again for Screening and the new-word stream.
+	// The learner looks the word up, and the Lookup resolves. The pre-screen
+	// survives: the word is still Pre-screened, is still held out of Screening,
+	// and claims nothing yet.
 	device := h.Kosync().SeedDevice(t, owner, kosyncDeviceName)
 	pushDigest(t, h, owner, device, kosyncDigest, 0.5, domain.KosyncMetadata{}, positionEpoch)
 	recordLookups(t, h, owner, device, lookupOf("item-0", "item-0", "Text of", "", positionEpoch))
@@ -667,31 +666,32 @@ func primerPreScreenCancelledByLookupScenario(t *testing.T, h Harness) {
 	preScreened, err := h.StudyScreening().ListStudyPreScreenedWords(owner, Language)
 	require.NoError(t, err)
 	require.Len(t, preScreened, 1)
-	assert.True(t, preScreened[0].HasResolvedLookup, "the resolved Lookup is read")
-	assert.False(t, domain.StudyPreScreenedEnters(preScreened[0]), "a looked-up word is no longer Pre-screened")
+	assert.False(t, preScreened[0].InStudy)
+	assert.NotEmpty(t, preScreened[0].Occurrences, "the seeded Book meets the word in Read text")
+	assert.True(t, domain.StudyPreScreenedEnters(preScreened[0]), "a resolved Lookup does not cancel the pre-screen")
 	progress, err = h.StudyProgress().ListStudyProgress(owner, Language)
 	require.NoError(t, err)
-	assert.Empty(t, progress, "the lapsed pre-screen still claims no Study progress")
+	assert.Empty(t, progress, "the surviving pre-screen still claims no Study progress")
 	events, err = h.StudyProgress().ListStudyAlreadyKnownEvents(owner, Language)
 	require.NoError(t, err)
-	assert.Empty(t, events, "the lapsed pre-screen records no Already-known event")
+	assert.Empty(t, events, "the surviving pre-screen records no Already-known event")
 	candidates, err := h.Study().ListStudyCandidates(owner, Language)
 	require.NoError(t, err)
 	require.Len(t, candidates, 1)
-	assert.Equal(t, haus, candidates[0].StudyItem, "the looked-up word is an ordinary new-word candidate")
+	assert.Equal(t, haus, candidates[0].StudyItem, "the word stays a Corpus candidate")
 	stream, err := h.Study().GetStudyStream(owner, Language)
 	require.NoError(t, err)
 	require.Len(t, stream.Candidates, 1)
-	assert.Equal(t, haus, stream.Candidates[0].StudyItem, "the lapsed pre-screen never leaves the new-word stream order")
+	assert.Equal(t, haus, stream.Candidates[0].StudyItem, "a Lookup never changes the new-word stream order")
 	offered, err := h.StudyScreening().ListStudyScreeningCandidates(owner, Language)
 	require.NoError(t, err)
-	assert.Contains(t, screeningByIdentity(offered), haus, "a cancelling Lookup returns the word to Screening")
+	assert.NotContains(t, screeningByIdentity(offered), haus, "a resolved Lookup does not return the word to Screening")
 
 	screeningSkipped, err := h.StudyScreening().RecordStudyScreeningPage(owner, Language, domain.StudyScreeningAnswer{
 		Words: []domain.StudyItem{haus}, AnsweredAt: now.Add(time.Minute),
 	})
 	require.NoError(t, err)
-	assert.Empty(t, screeningSkipped, "Screening's confirmation accepts the looked-up word")
+	assert.Equal(t, []domain.StudyItem{haus}, screeningSkipped, "Screening's confirmation still skips a Pre-screened word")
 }
 
 // studyCandidatesAmongScenario holds ListStudyCandidatesAmong to the full
@@ -916,7 +916,7 @@ func introducedStudyWord(t *testing.T, h Harness, owner string, identity domain.
 // primerPreScreenLookupAfterEntryScenario holds the settled rule that a Lookup
 // after entry changes nothing: the word already has Study progress, so it is
 // not Pre-screened, and the entered claim and its one Already-known event stay
-// (ADR 0190 §5; spec #4025 "Lookup cancels", settled).
+// (ADR 0190 §5, ADR 0194 §4).
 func primerPreScreenLookupAfterEntryScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
@@ -971,7 +971,6 @@ func primerPreScreenLookupAfterEntryScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	require.Len(t, preScreened, 1)
 	assert.True(t, preScreened[0].InStudy, "the entered word is in study")
-	assert.True(t, preScreened[0].HasResolvedLookup, "the later Lookup is read")
 	assert.False(t, domain.StudyPreScreenedEnters(preScreened[0]), "an entered word is not Pre-screened")
 
 	// Re-running the entry changes nothing: no second claim and no second event.

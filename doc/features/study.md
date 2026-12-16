@@ -742,10 +742,10 @@ coverage.
   When the learner first meets it in Read text, in any Book of
   the language, it enters study as Already known with source `priming`, its
   first review spread with Most common's and sharing their 40-a-day limit, and
-  confirmed from that text. If the learner first meets it by looking it up, the
-  claim lapses and the word is introduced in the ordinary way. A Pre-screened
-  word the learner never meets claims nothing indefinitely. The Study evidence
-  page leaves pre-screened words out of both the primed and not-primed rows.
+  confirmed from that text. A Lookup does not lift the pre-screen: the word
+  still enters study only once met in Read text. A Pre-screened word the
+  learner never meets claims nothing indefinitely. The Study evidence page
+  leaves pre-screened words out of both the primed and not-primed rows.
 - **Leaving early.** The learner may leave at any card. Answers given are kept,
   and the next session starts afresh from the Reading position then; a session
   is never resumed.
