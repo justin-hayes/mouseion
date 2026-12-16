@@ -54,7 +54,8 @@ download_verified() {
 download_verified \
   saadeghi/daisyui "v$daisyui_version" "daisyui.mjs" \
   "$daisyui" "$daisyui_sha256"
-cp "$daisyui" "$daisyui_plugin"
+cp "$daisyui" "$daisyui_plugin.tmp.$$"
+mv -f "$daisyui_plugin.tmp.$$" "$daisyui_plugin"
 
 if [[ "${1:-}" == "--print-tailwind-path" ]]; then
   printf '%s\n' "$tailwind"
