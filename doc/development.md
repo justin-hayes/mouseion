@@ -455,9 +455,10 @@ cannot quietly delete the last end-to-end test of a feature.
 - **Moving a Paused language** — a move inside the Paused group keeps both
   groups' places and opens the Paused group on the moved row; un-pausing
   returns a language to the place its position gives.
-- **Lookups leading Today** — a word looked up repeatedly is prepared and
-  offered before a more frequent word, its card says why before the answer
-  shows, and the introduction card reads no Read text.
+- **Upcoming in the Current reading leading Today** — a word coming up at least
+  `UpcomingMinCount` times in the Current reading is prepared and offered
+  before a more frequent word, its card says why before the answer shows, and
+  the introduction card reads no Read text.
 - **Read text before a new word** — a word whose only sentences lie outside
   Read text waits, and Today says it is being prepared; it is offered once a
   counting Read span covers one of its sentences. (That planning keeps material

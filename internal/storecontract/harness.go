@@ -498,6 +498,25 @@ type studyWordSeeder interface {
 	SeedIntroducedStudyWord(t *testing.T, owner string, identity domain.StudyItem, materialID string, now time.Time) domain.StudyProgress
 }
 
+// studyPreScreenSeeder is the seeding seam a store adapter provides to restore
+// a Primer Already-known answer on a word without a Primer session write, as a
+// pre-screen released by a Lookup before ADR 0194 becomes Pre-screened again on
+// read.
+type studyPreScreenSeeder interface {
+	SeedStudyPreScreen(t *testing.T, owner, language string, identity domain.StudyItem, at time.Time)
+}
+
+// seedStudyPreScreen restores a Pre-screened word through the adapter's seeding
+// seam.
+func seedStudyPreScreen(t *testing.T, h Harness, owner, language string, identity domain.StudyItem, at time.Time) {
+	t.Helper()
+	seeder, ok := h.Seeds().(studyPreScreenSeeder)
+	if !ok {
+		t.Fatalf("store adapter %T does not support seeding a Pre-screened word", h.Seeds())
+	}
+	seeder.SeedStudyPreScreen(t, owner, language, identity, at)
+}
+
 // seedIntroducedStudyWord puts a word with ready material into Study, new and
 // due now, through the adapter's seeding seam. It is for scenarios whose
 // subject is not new-word selection.

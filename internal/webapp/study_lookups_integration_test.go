@@ -4,39 +4,41 @@ package webapp
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/reqtiming"
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// seedWordLookups gives the Book a linked digest and stores count resolved
-// Lookups of word against its current analysis, as the plugin and the
-// resolution job would: each at a distinct occurrence of the word, so a count
-// of N is N occurrences. It returns once the Lookups resolve.
+// seedWordLookups gives the Book a linked digest and sends count Lookups of
+// word through the KOReader batch, then resolves them with the production
+// resolver: each at a distinct occurrence of the word, so a count of N is N
+// occurrences. It returns once the Lookups resolve.
 func (s *studyHarness) seedWordLookups(t *testing.T, book domain.Book, word string, count int) {
 	t.Helper()
-	var runID, corpusID, unitID string
+	var runID, corpusID, unitID, sourceID string
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
-SELECT ct.analysis_run_id::text, ct.corpus_id::text, cs.unit_id::text
+SELECT ct.analysis_run_id::text, ct.corpus_id::text, cs.unit_id::text, bca.source_material_id::text
   FROM corpus_tokens ct
   JOIN corpus_sentences cs ON cs.owner_id=ct.owner_id AND cs.analysis_run_id=ct.analysis_run_id
     AND cs.corpus_id=ct.corpus_id AND cs.sentence_ordinal=ct.sentence_ordinal
- WHERE ct.owner_id=$1 AND ct.canonical_lemma=$2
-   AND ct.analysis_run_id=(SELECT bca.analysis_run_id FROM book_current_analyses bca WHERE bca.owner_id=$1 AND bca.book_id=$3)
- LIMIT 1`, s.owner.ID, word, book.ID).Scan(&runID, &corpusID, &unitID))
+  JOIN book_current_analyses bca ON bca.owner_id=ct.owner_id AND bca.analysis_run_id=ct.analysis_run_id
+ WHERE ct.owner_id=$1 AND ct.canonical_lemma=$2 AND bca.book_id=$3
+ LIMIT 1`, s.owner.ID, word, book.ID).Scan(&runID, &corpusID, &unitID, &sourceID))
 	type occurrence struct{ sentence, token, start, end int64 }
 	var occurrences []occurrence
 	rows, err := s.store.Pool().Query(s.ctx, `
 SELECT ct.sentence_ordinal, ct.token_ordinal, ct.start_offset, ct.end_offset
   FROM corpus_tokens ct
- WHERE ct.owner_id=$1 AND ct.canonical_lemma=$2 AND ct.analysis_run_id=$3
+ WHERE ct.owner_id=$1 AND ct.canonical_lemma=$2 AND ct.analysis_run_id=$3 AND ct.corpus_id=$4
  ORDER BY ct.sentence_ordinal, ct.token_ordinal
- LIMIT $4`, s.owner.ID, word, runID, count)
+ LIMIT $5`, s.owner.ID, word, runID, corpusID, count)
 	require.NoError(t, err)
 	t.Cleanup(func() { rows.Close() })
 	for rows.Next() {
@@ -46,6 +48,48 @@ SELECT ct.sentence_ordinal, ct.token_ordinal, ct.start_offset, ct.end_offset
 	}
 	require.NoError(t, rows.Err())
 	require.Len(t, occurrences, count, "the Book has as many occurrences of %q as Lookups seeded", word)
+
+	// The seedBook analysis lays its sentences at rising offsets in its one
+	// extracted unit; give the source unit that same text so the production
+	// resolver can match each Lookup's context to its occurrence.
+	type sentenceRow struct {
+		text       string
+		start, end int64
+	}
+	var sentences []sentenceRow
+	var unitEnd int64
+	rows, err = s.store.Pool().Query(s.ctx, `
+SELECT sentence_text, start_offset, end_offset
+  FROM corpus_sentences
+ WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 AND unit_id=$4
+ ORDER BY sentence_ordinal`, s.owner.ID, runID, corpusID, unitID)
+	require.NoError(t, err)
+	for rows.Next() {
+		var sentence sentenceRow
+		require.NoError(t, rows.Scan(&sentence.text, &sentence.start, &sentence.end))
+		sentences = append(sentences, sentence)
+		unitEnd = max(unitEnd, sentence.end)
+	}
+	require.NoError(t, rows.Err())
+	rows.Close()
+	runes := []rune(strings.Repeat(" ", int(unitEnd)))
+	for _, sentence := range sentences {
+		text := []rune(sentence.text)
+		require.Len(t, text, int(sentence.end-sentence.start))
+		copy(runes[sentence.start:sentence.end], text)
+	}
+	tx, err := s.store.Pool().Begin(s.ctx)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "transaction", func() error { return txcleanup.Rollback(s.ctx, tx) })
+	_, err = tx.Exec(s.ctx, `ALTER TABLE source_material_units DISABLE TRIGGER source_material_units_immutable`)
+	require.NoError(t, err)
+	_, err = tx.Exec(s.ctx, `UPDATE source_material_units SET text=$4 WHERE owner_id=$1 AND source_material_id=$2 AND unit_id=$3`,
+		s.owner.ID, sourceID, unitID, string(runes))
+	require.NoError(t, err)
+	_, err = tx.Exec(s.ctx, `ALTER TABLE source_material_units ENABLE TRIGGER source_material_units_immutable`)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(s.ctx))
+
 	digest := "studylookups" + book.ID[:8]
 	_, err = s.store.Pool().Exec(s.ctx, `INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1, $2, $3, 'confirmed')
 		ON CONFLICT DO NOTHING`, s.owner.ID, digest, book.ID)
@@ -58,8 +102,11 @@ SELECT ct.sentence_ordinal, ct.token_ordinal, ct.start_offset, ct.end_offset
 		deviceID = device.ID
 	}
 	lookups := make([]domain.Lookup, 0, count)
-	for i := range count {
-		lookups = append(lookups, domain.Lookup{Word: word, LookedUpAt: time.Now().UTC().Add(-time.Duration(i) * time.Minute)})
+	for i, at := range occurrences {
+		lookups = append(lookups, domain.Lookup{
+			Word: word, ContextBefore: string(runes[:at.start]), ContextAfter: string(runes[at.end:]),
+			LookedUpAt: time.Now().UTC().Add(-time.Duration(i) * time.Minute),
+		})
 	}
 	for i := range lookups {
 		lookups[i].Digest = digest
@@ -70,20 +117,17 @@ SELECT ct.sentence_ordinal, ct.token_ordinal, ct.start_offset, ct.end_offset
 	}, time.Now().UTC())
 	require.NoError(t, err)
 	require.Equal(t, count, receipt.Accepted)
-	rows, err = s.store.Pool().Query(s.ctx, `SELECT id::text FROM lookups WHERE owner_id=$1 AND document_digest=$2 AND word=$3 ORDER BY id`, s.owner.ID, digest, word)
-	require.NoError(t, err)
-	defer rows.Close()
-	index := 0
-	for rows.Next() {
-		var lookupID string
-		require.NoError(t, rows.Scan(&lookupID))
-		at := occurrences[index]
-		_, err := s.store.Pool().Exec(s.ctx, `INSERT INTO lookup_resolutions (lookup_id, analysis_run_id, unit_id, span_start, span_end, sentence_ordinal, token_ordinal)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`, lookupID, runID, unitID, at.start, at.end, at.sentence, at.token)
-		require.NoError(t, err)
-		index++
-	}
-	require.NoError(t, rows.Err())
+	require.NoError(t, s.store.ResolveBookLookups(s.ctx, s.owner.ID, book.ID))
+
+	var resolved, distinctOccurrences int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+SELECT count(*), count(DISTINCT (r.sentence_ordinal, r.token_ordinal))
+  FROM lookup_resolutions r
+  JOIN lookups l ON l.id=r.lookup_id
+ WHERE l.owner_id=$1 AND l.document_digest=$2 AND l.word=$3
+   AND r.analysis_run_id IS NOT NULL AND r.reason IS NULL`, s.owner.ID, digest, word).Scan(&resolved, &distinctOccurrences))
+	require.Equal(t, count, resolved, "the production resolver tied every Lookup to an occurrence")
+	require.Equal(t, count, distinctOccurrences, "each Lookup resolved to a distinct occurrence")
 }
 
 // TestStudyLeadsWithWordsUpcomingInTheCurrentReadingAndOrdersLookedUpOnesByFrequency

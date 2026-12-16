@@ -162,13 +162,9 @@ func studyStreamBefore(a, b StudyCandidate, placements map[StudyItem]StudyPlacem
 // to today's frequency order for remaining ties.
 func studyTierEvidenceBefore(a, b StudyPlacement) (before, decided bool) {
 	switch a.Tier {
-	case StudyTierUpcomingCurrent:
-		if a.UpcomingCount != b.UpcomingCount {
-			return a.UpcomingCount > b.UpcomingCount, true
-		}
-	case StudyTierUpcomingOther:
-		// The tier Book's Last read chose the placement's Book, not the order
-		// between two words: an equal count falls through to frequency.
+	case StudyTierUpcomingCurrent, StudyTierUpcomingOther:
+		// Both upcoming tiers rank by count; an equal count falls through to
+		// frequency (the tier Book chose the placement's Book, not the order).
 		if a.UpcomingCount != b.UpcomingCount {
 			return a.UpcomingCount > b.UpcomingCount, true
 		}
