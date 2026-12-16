@@ -50,19 +50,33 @@ func studyPrimerChecklistCardReady(card StudyPrimerCard, eligible map[StudyItem]
 }
 
 // StudyPrimerCardStepCards returns the checked cohort the card step serves and
-// counts: the checked cards that were not pre-screened on a Checklist page and
-// are not discarded, in position order. A Got-it card stays in the cohort:
+// counts in position order: checked cards that were not pre-screened on a
+// Checklist page, whose word is not unoffered (held by an open Wrong-word
+// report or discarded), and whose stored material has not been retired by an
+// Unsuitable-context report. A card keeps a material taken earlier across an
+// ordinary refresh or replacement; only a report retiring that material takes
+// it out, and an undone report returns it. A Got-it card stays in the cohort:
 // NextStudyPrimerCard skips it because it is Complete, while the progress
 // denominator M and numerator still count it.
-func StudyPrimerCardStepCards(cards []StudyPrimerCard, discards []StudyDiscard) []StudyPrimerCard {
-	checked := make([]StudyPrimerCard, 0, len(cards))
+func StudyPrimerCardStepCards(cards []StudyPrimerCard, unoffered []StudyItem, retiredMaterials map[string]bool) []StudyPrimerCard {
+	unofferedSet := make(map[StudyItem]bool, len(unoffered))
+	for _, item := range unoffered {
+		unofferedSet[item] = true
+	}
+	cohort := make([]StudyPrimerCard, 0, len(cards))
 	for _, card := range cards {
 		if card.CheckedAt.IsZero() || card.FirstAnswer == StudyPrimerAnswerAlreadyKnown {
 			continue
 		}
-		checked = append(checked, card)
+		if unofferedSet[card.StudyItem] {
+			continue
+		}
+		if card.MaterialID != "" && retiredMaterials[card.MaterialID] {
+			continue
+		}
+		cohort = append(cohort, card)
 	}
-	return StudyPrimerCardsWithoutDiscards(checked, discards)
+	return cohort
 }
 
 // StudyPrimerCardQueue is the card step's queue: Cohort is every card that

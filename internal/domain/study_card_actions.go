@@ -47,7 +47,7 @@ func StudyCardActions(cardType StudyCardType, itemKind StudyItemKind) []StudyCar
 		}
 	case StudyCardPrimer:
 		if itemKind == StudyItemWord {
-			return []StudyCardAction{StudyCardActionDiscard}
+			return []StudyCardAction{StudyCardActionDiscard, StudyCardActionReport}
 		}
 	case StudyCardProduction:
 		if itemKind == StudyItemWord {

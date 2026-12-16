@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,6 +53,9 @@ type StudyReportEndingStore interface {
 type StudyReportEvidenceStore interface {
 	ListRetiredStudyOccurrences(owner, progressID string) ([]domain.StudyOccurrenceRef, error)
 	ListRetiredStudyOccurrencesOfWord(owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
+	// ListRetiredStudyMaterialIDs returns the given materials whose sentence a
+	// non-undone Unsuitable-context report retired for the word's identity.
+	ListRetiredStudyMaterialIDs(owner string, materialIDs []string) (map[string]bool, error)
 	// StudyOccurrenceState says whether a reported occurrence is still in the
 	// current analysis of its Book, and whether the learner excluded or
 	// corrected it.
@@ -144,6 +148,10 @@ func studyReportScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Equal(t, report.Source, material.Source(), "the material the report names survives")
 
+			again, err := reports.CreateStudyReport(owner, reportRecord(word, domain.StudyReportWrongWord, "again"))
+			require.NoError(t, err)
+			assert.Equal(t, report.ID, again.ID, "a repeat after the unreviewed progress left returns the open report")
+
 			require.NoError(t, reports.DismissStudyReport(owner, report.ID, studyReportDay.Add(2*time.Hour)))
 			open, err = reports.ListOpenStudyReports(owner, Language, domain.StudyReportWrongWord)
 			require.NoError(t, err)
@@ -186,6 +194,10 @@ func studyReportScenarios() []Scenario {
 			}
 			_, err = reports.CreateStudyReport(owner, reportRecord(word, domain.StudyReportWrongWord, string(long)))
 			require.Error(t, err, "a note has a bound")
+			badCue := reportRecord(word, domain.StudyReportWrongWord, "")
+			badCue.ExpectedProductionReps = new(int64)
+			_, err = reports.CreateStudyReport(owner, badCue)
+			require.ErrorIs(t, err, domain.ErrStudyStale, "an incomplete Production cue is stale")
 
 			require.NoError(t, h.StudyCorrections().SetStudyWordWithdrawn(owner, word.ID, true, studyReportDay))
 			_, err = reports.CreateStudyReport(owner, reportRecord(word, domain.StudyReportWrongWord, ""))
@@ -357,7 +369,213 @@ func studyReportScenarios() []Scenario {
 		{Name: "a Production report validates its cue and changes the word", Run: productionReportCueScenario},
 		{Name: "a Production report on a used Review context retires the context and Undo restores it", Run: productionReviewContextReportScenario},
 		{Name: "a retiring report with no progress row retires its sentence by identity after the word is introduced", Run: retiredPrimerReportScenario},
+		{Name: "a material-only Primer Wrong-word report holds the word and resolves repeats and conflicts by cue", Run: primerMaterialWrongWordScenario},
+		{Name: "a material-only Primer Unsuitable-context report retires the material, Undo restores it and a later Primer action closes undo", Run: primerMaterialUnsuitableScenario},
 	}
+}
+
+// primerReportRecord builds a material-only report record for the material.
+func primerReportRecord(materialID string, kind domain.StudyReportKind, note string) domain.StudyReportRecord {
+	return domain.StudyReportRecord{
+		ProgressID: "", MaterialID: materialID, Kind: kind, Note: note, CreatedAt: studyReportDay.Add(time.Hour),
+	}
+}
+
+// primerMaterialWrongWordScenario checks a Primer card's material-only
+// Wrong-word report: it copies the material, holds the word by identity, writes
+// no Study progress, repeats exactly and conflicts on another cue.
+func primerMaterialWrongWordScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, reports, progress := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress()
+	identity := studyNoun("haus")
+	materialID := readyStudyWord(t, h.Study(), owner, identity)
+	material, err := h.Study().GetStudyMaterial(owner, materialID)
+	require.NoError(t, err)
+
+	badCue := primerReportRecord(materialID, domain.StudyReportWrongWord, "")
+	badCue.ExpectedProductionReps = new(int64)
+	badCue.PlanID, badCue.PlanItemID, badCue.PlanKind = uuid.NewString(), uuid.NewString(), domain.StudyDayPlanFirstProduction
+	_, err = reports.CreateStudyReport(owner, badCue)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a material-only report carries no Production cue")
+
+	record := primerReportRecord(materialID, domain.StudyReportWrongWord, "  wrong  ")
+	report, err := reports.CreateStudyReport(owner, record)
+	require.NoError(t, err)
+	assert.NotEmpty(t, report.ID)
+	assert.Empty(t, report.ProgressID, "a Primer report has no Study progress row")
+	assert.Equal(t, identity, report.StudyItem)
+	assert.Equal(t, materialID, report.MaterialID)
+	assert.Equal(t, "wrong", report.Note, "the note is trimmed")
+	assert.Equal(t, material.Source(), report.Source)
+	assert.Equal(t, material.Sentence, report.Sentence)
+	assert.Equal(t, material.TargetWord, report.TargetWord)
+	assert.Equal(t, material.Gloss, report.Gloss)
+	assert.Equal(t, material.SentenceTranslation, report.SentenceTranslation)
+	assert.Empty(t, report.PreviousMaterialID, "a Wrong-word report changes no material")
+	assert.True(t, report.Held())
+
+	listed, err := progress.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, listed, "a material-only report writes no Study progress")
+	open, err := reports.ListOpenStudyReports(owner, Language, domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	assert.Equal(t, []domain.StudyItem{identity}, domain.StudyHeldIdentities(open))
+
+	again, err := reports.CreateStudyReport(owner, record)
+	require.NoError(t, err)
+	assert.Equal(t, report.ID, again.ID, "an exact repeat returns the open report")
+	assert.Equal(t, "wrong", again.Note)
+
+	// A second material for the same word is another cue: an open Wrong-word
+	// report on the identity conflicts without writing, and the original exact
+	// repeat still returns the open report.
+	require.NoError(t, h.StudyCorrections().SupersedeStudyMaterial(owner, materialID))
+	secondID := readyStudyWord(t, h.Study(), owner, identity)
+	conflict := primerReportRecord(secondID, domain.StudyReportWrongWord, "second")
+	_, err = reports.CreateStudyReport(owner, conflict)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a different cue conflicts with the open Wrong-word report")
+	open, err = reports.ListOpenStudyReports(owner, Language, domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	assert.Len(t, open, 1)
+	again, err = reports.CreateStudyReport(owner, record)
+	require.NoError(t, err)
+	assert.Equal(t, report.ID, again.ID, "the exact repeat still returns its report")
+
+	// A material that is no longer ready and current is stale for a new report.
+	staleID := readyStudyWord(t, h.Study(), owner, studyNoun("hund"))
+	require.NoError(t, h.StudyCorrections().SupersedeStudyMaterial(owner, staleID))
+	_, err = reports.CreateStudyReport(owner, primerReportRecord(staleID, domain.StudyReportWrongWord, ""))
+	require.ErrorIs(t, err, domain.ErrStudyStale)
+	_, err = reports.CreateStudyReport(h.Seeds().OtherOwner(), record)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	_, err = reports.CreateStudyReport(owner, primerReportRecord("not-a-uuid", domain.StudyReportWrongWord, ""))
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	_, err = reports.CreateStudyReport(owner, primerReportRecord(uuid.NewString(), domain.StudyReportWrongWord, ""))
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	pending, created, err := h.Study().ReserveStudyMaterial(owner, studyNoun("katze"))
+	require.NoError(t, err)
+	require.True(t, created)
+	_, err = reports.CreateStudyReport(owner, primerReportRecord(pending, domain.StudyReportWrongWord, ""))
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a material that is not ready is stale")
+
+	require.NoError(t, reports.DismissStudyReport(owner, report.ID, studyReportDay.Add(2*time.Hour)))
+	open, err = reports.ListOpenStudyReports(owner, Language, domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	assert.Empty(t, open, "Dismiss releases the held word")
+	assert.Empty(t, domain.StudyHeldIdentities(open))
+}
+
+// primerMaterialUnsuitableScenario checks a Primer card's material-only
+// Unsuitable-context report: it retires the material and its sentence, Undo
+// makes the reported material current again, and a later Primer card action
+// closes the Undo window.
+func primerMaterialUnsuitableScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, reports, progress, materials := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress(), h.Study()
+	identity := studyNoun("haus")
+	materialID := readyStudyWord(t, materials, owner, identity)
+	material, err := materials.GetStudyMaterial(owner, materialID)
+	require.NoError(t, err)
+	session, err := progress.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, studyReportDay,
+		[]domain.StudyBatchItem{{StudyItem: identity, MaterialID: materialID}})
+	require.NoError(t, err)
+	cards, err := progress.StudyPrimerSessionCards(owner, Language, session.ID)
+	require.NoError(t, err)
+	require.Len(t, cards, 1)
+
+	badContext := primerReportRecord(materialID, domain.StudyReportUnsuitableContext, "")
+	badContext.ContextKind, badContext.ReviewContextID = domain.ReviewContextReview, uuid.NewString()
+	_, err = reports.CreateStudyReport(owner, badContext)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a material-only report names no Review context")
+
+	record := primerReportRecord(materialID, domain.StudyReportUnsuitableContext, "not this sentence")
+	report, err := reports.CreateStudyReport(owner, record)
+	require.NoError(t, err)
+	assert.Empty(t, report.ProgressID)
+	assert.Equal(t, identity, report.StudyItem)
+	assert.Equal(t, materialID, report.MaterialID)
+	assert.Equal(t, material.Source(), report.Source)
+	assert.Equal(t, material.Gloss, report.Gloss)
+	assert.Empty(t, report.PreviousMaterialID)
+	assert.False(t, report.Held())
+
+	retired, err := reports.ListRetiredStudyOccurrencesOfWord(owner, identity)
+	require.NoError(t, err)
+	assert.Equal(t, []domain.StudyOccurrenceRef{report.Source}, retired)
+	retiredIDs, err := reports.ListRetiredStudyMaterialIDs(owner, []string{materialID})
+	require.NoError(t, err)
+	assert.True(t, retiredIDs[materialID], "the card's stored material is retired")
+	otherIDs, err := reports.ListRetiredStudyMaterialIDs(owner, nil)
+	require.NoError(t, err)
+	assert.Empty(t, otherIDs)
+	current, err := materials.ListCurrentStudyMaterial(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, current, "the reported material is superseded, not current")
+	listed, err := progress.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, listed, "a material-only report writes no Study progress")
+	assert.Equal(t, materialID, cards[0].MaterialID, "the card keeps its stored material for Undo")
+
+	replacement, created, err := materials.ReserveStudyMaterial(owner, identity)
+	require.NoError(t, err)
+	require.True(t, created)
+	// The replacement is another material row at the same sentence occurrence:
+	// the retired material read matches it by the sentence too.
+	content := studyReadyContent()
+	content.BookID, content.AnalysisRunID, content.CorpusID = material.BookID, material.AnalysisRunID, material.CorpusID
+	content.SentenceOrdinal, content.TokenOrdinal = material.SentenceOrdinal, material.TokenOrdinal
+	content.Sentence, content.TargetWord = material.Sentence, material.TargetWord
+	content.Gloss, content.SentenceTranslation = material.Gloss, material.SentenceTranslation
+	require.NoError(t, materials.RecordStudyMaterialReady(owner, replacement, content))
+	retiredIDs, err = reports.ListRetiredStudyMaterialIDs(owner, []string{replacement})
+	require.NoError(t, err)
+	assert.True(t, retiredIDs[replacement], "a material at the retired sentence is retired by identity and occurrence")
+
+	// Undo immediately after the report restores the reported material and
+	// supersedes the replacement.
+	require.NoError(t, reports.UndoStudyReport(owner, report.ID, studyReportDay.Add(2*time.Hour)))
+	ended, err := reports.GetStudyReport(owner, report.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyReportEndUndone, ended.EndReason)
+	current, err = materials.ListCurrentStudyMaterial(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, current, 1)
+	assert.Equal(t, materialID, current[0].ID, "the reported material is current again")
+	retired, err = reports.ListRetiredStudyOccurrencesOfWord(owner, identity)
+	require.NoError(t, err)
+	assert.Empty(t, retired, "Undo unretires the sentence")
+	retiredIDs, err = reports.ListRetiredStudyMaterialIDs(owner, []string{materialID, replacement})
+	require.NoError(t, err)
+	assert.False(t, retiredIDs[materialID])
+	assert.False(t, retiredIDs[replacement])
+
+	// Report the material again; a later Primer answer closes the Undo window.
+	record.CreatedAt = studyReportDay.Add(3 * time.Hour)
+	second, err := reports.CreateStudyReport(owner, record)
+	require.NoError(t, err)
+	require.NoError(t, progress.AnswerStudyPrimerCard(owner, Language, cards[0].ID, domain.StudyGradeAgain, studyReportDay.Add(4*time.Hour)))
+	require.ErrorIs(t, reports.UndoStudyReport(owner, second.ID, studyReportDay.Add(5*time.Hour)), domain.ErrStudyStale,
+		"a later Primer answer closes Undo")
+	stillOpen, err := reports.GetStudyReport(owner, second.ID)
+	require.NoError(t, err)
+	assert.True(t, stillOpen.Open(), "the refused Undo leaves the report open")
+
+	// A later Primer reveal closes Undo the same way.
+	otherIdentity := studyNoun("hund")
+	otherMaterial := readyStudyWord(t, materials, owner, otherIdentity)
+	otherSession, err := progress.StartStudyPrimerSession(owner, Language, domain.PrimerSpanDefault, studyReportDay.Add(6*time.Hour),
+		[]domain.StudyBatchItem{{StudyItem: otherIdentity, MaterialID: otherMaterial}})
+	require.NoError(t, err)
+	otherCards, err := progress.StudyPrimerSessionCards(owner, Language, otherSession.ID)
+	require.NoError(t, err)
+	require.Len(t, otherCards, 1)
+	otherRecord := primerReportRecord(otherMaterial, domain.StudyReportUnsuitableContext, "")
+	otherRecord.CreatedAt = studyReportDay.Add(7 * time.Hour)
+	otherReport, err := reports.CreateStudyReport(owner, otherRecord)
+	require.NoError(t, err)
+	require.NoError(t, progress.RevealStudyPrimerCard(owner, Language, otherCards[0].ID, studyReportDay.Add(8*time.Hour)))
+	require.ErrorIs(t, reports.UndoStudyReport(owner, otherReport.ID, studyReportDay.Add(9*time.Hour)), domain.ErrStudyStale,
+		"a later Primer reveal closes Undo")
 }
 
 // idiomReportScenario checks that a report on either an Idiom or a word spelled

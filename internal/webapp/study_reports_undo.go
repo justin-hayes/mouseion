@@ -1,8 +1,10 @@
 package webapp
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -11,9 +13,16 @@ import (
 // is shown (ADR 0135 §3). The store refuses once another Study action followed
 // or the learner moved on; like a stale grade, that and a report already ended
 // change nothing and the learner is sent back to Study. An undone report returns
-// the word's card, with its answer side shown as it was reported.
+// the word's card, with its answer side shown as it was reported. A Primer
+// session's form is scoped to the session and card whose material the report
+// named, and returns to the session path.
 func (h *Handler) undoStudyReport(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
+	if !ok {
+		return
+	}
+	owner, store := user(r).ID, h.services.Store.Study
+	back, scoped, ok := h.scopedStudyReportBack(w, r, owner, language, back)
 	if !ok {
 		return
 	}
@@ -21,9 +30,19 @@ func (h *Handler) undoStudyReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := h.services.Store.Study.UndoStudyReport(r.Context(), user(r).ID, report.ID, h.now())
+	if scoped {
+		if !h.reportBelongsToPrimerSessionCard(r.Context(), store, owner, language, r, report) {
+			redirect(w, r, back)
+			return
+		}
+	}
+	err := store.UndoStudyReport(r.Context(), owner, report.ID, h.now())
 	switch {
 	case err == nil:
+		if scoped {
+			redirect(w, r, back)
+			return
+		}
 		redirect(w, r, studyBackWith(back, "answer=1"))
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
@@ -33,9 +52,16 @@ func (h *Handler) undoStudyReport(w http.ResponseWriter, r *http.Request) {
 }
 
 // nextAfterStudyReport moves the learner on from the reported card: the Undo
-// offer ends and the report retires its sentence for good (ADR 0135 §3).
+// offer ends and the report retires its sentence for good (ADR 0135 §3). A
+// Primer session's form is scoped to the session and card whose material the
+// report named, and returns to the session path.
 func (h *Handler) nextAfterStudyReport(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
+	if !ok {
+		return
+	}
+	owner, store := user(r).ID, h.services.Store.Study
+	back, scoped, ok := h.scopedStudyReportBack(w, r, owner, language, back)
 	if !ok {
 		return
 	}
@@ -43,9 +69,59 @@ func (h *Handler) nextAfterStudyReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.services.Store.Study.EndStudyReport(r.Context(), user(r).ID, report.ID, domain.StudyReportEndRetired, h.now()); err != nil && !errors.Is(err, domain.ErrNotFound) {
+	if report.Kind != domain.StudyReportUnsuitableContext {
+		redirect(w, r, back)
+		return
+	}
+	if scoped {
+		if !h.reportBelongsToPrimerSessionCard(r.Context(), store, owner, language, r, report) {
+			redirect(w, r, back)
+			return
+		}
+	}
+	if err := store.EndStudyReport(r.Context(), owner, report.ID, domain.StudyReportEndRetired, h.now()); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		fail(w, err)
 		return
 	}
 	redirect(w, r, back)
+}
+
+// scopedStudyReportBack reads the Primer session a report's Undo or Next form
+// is scoped to. A form with no session keeps Today's return path; an invalid
+// session refuses the action and sends the learner back to Today.
+func (h *Handler) scopedStudyReportBack(w http.ResponseWriter, r *http.Request, owner, language, back string) (string, bool, bool) {
+	sessionBack, scoped, sessionOK := h.studySessionFormBack(r.Context(), h.services.Store.Study, owner, language, r)
+	if !scoped {
+		return back, false, true
+	}
+	if !sessionOK {
+		redirect(w, r, back)
+		return "", true, false
+	}
+	return sessionBack, true, true
+}
+
+// reportBelongsToPrimerSessionCard reports whether a scoped Primer report form
+// names a Primer Unsuitable-context report on the session card's material: no
+// Study progress, the report's language, and the card in the session with the
+// same stored material.
+func (h *Handler) reportBelongsToPrimerSessionCard(ctx context.Context, store StudyStore, owner, language string, r *http.Request, report domain.StudyReport) bool {
+	if report.ProgressID != "" || report.Language != language || report.MaterialID == "" {
+		return false
+	}
+	sessionID := strings.TrimSpace(r.FormValue(studyPrimerSessionParam))
+	cardID := strings.TrimSpace(r.FormValue("card"))
+	if sessionID == "" || cardID == "" {
+		return false
+	}
+	cards, err := store.StudyPrimerSessionCards(ctx, owner, language, sessionID)
+	if err != nil {
+		return false
+	}
+	for _, card := range cards {
+		if card.ID == cardID {
+			return card.MaterialID == report.MaterialID
+		}
+	}
+	return false
 }

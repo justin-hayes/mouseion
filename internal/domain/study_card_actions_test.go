@@ -26,8 +26,8 @@ func TestStudyCardActionsOrdersRecognitionCards(t *testing.T) {
 			want: []StudyCardAction{StudyCardActionDiscard, StudyCardActionReport},
 		},
 		{
-			name: "a Primer word offers discard", cardType: StudyCardPrimer, itemKind: StudyItemWord,
-			want: []StudyCardAction{StudyCardActionDiscard},
+			name: "a Primer word offers discard and report", cardType: StudyCardPrimer, itemKind: StudyItemWord,
+			want: []StudyCardAction{StudyCardActionDiscard, StudyCardActionReport},
 		},
 		{
 			name: "a Production word offers production choice, discard and report", cardType: StudyCardProduction, itemKind: StudyItemWord,
