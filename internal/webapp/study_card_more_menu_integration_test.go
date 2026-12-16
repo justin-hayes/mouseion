@@ -82,7 +82,7 @@ func TestStudyRecognitionCardMoreMenuIsHiddenBeforeAnswerAndOrderedAfter(t *test
 		assert.Equal(t, domain.StudyProductionInclude, s.productionChoices("de")[card.StudyItem])
 	})
 
-	t.Run("the rendered Report form retires the sentence and shows the reported card", func(t *testing.T) {
+	t.Run("the rendered Report form retires the sentence, shows the reported card and undoes", func(t *testing.T) {
 		t.Parallel()
 		s := newStudyHarness(t)
 		s.prepared()
@@ -95,9 +95,44 @@ func TestStudyRecognitionCardMoreMenuIsHiddenBeforeAnswerAndOrderedAfter(t *test
 		require.Equal(t, http.StatusSeeOther, response.Code)
 		shown := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
 		require.Contains(t, shown, `id="study-reported"`, "an unsuitable-context report shows the reported card once more")
-		require.Len(t, s.unsuitableReports(), 1)
-		assert.Equal(t, card.ID, s.unsuitableReports()[0].ProgressID)
+		reports := s.unsuitableReports()
+		require.Len(t, reports, 1)
+		assert.Equal(t, card.ID, reports[0].ProgressID)
+
+		undoAction, undoFields := renderedFormFor(t, shown, `id="study-reported-undo"`)
+		s.waitForNewMaterial(card.CanonicalLemma, card.MaterialID)
+		undo := s.post(undoAction, undoFields)
+		require.Equal(t, http.StatusSeeOther, undo.Code)
+		assert.Empty(t, s.unsuitableReports(), "Undo ends the report")
+		ended, err := s.store.GetStudyReport(s.ctx, s.owner.ID, reports[0].ID)
+		require.NoError(t, err)
+		assert.Equal(t, domain.StudyReportEndUndone, ended.EndReason)
+		assert.Equal(t, card.MaterialID, s.progressByID(card.ID).MaterialID, "Undo restores the reported material")
 	})
+}
+
+// TestStudyRecognitionCardMoreMenuExcludeFromTheRenderedFormAndUndo covers the
+// rendered Don't practise producing form in the More menu and its Undo offer:
+// the choice is stored exclude and Undo deletes the row when there was no
+// earlier choice.
+func TestStudyRecognitionCardMoreMenuExcludeFromTheRenderedFormAndUndo(t *testing.T) {
+	t.Parallel()
+	s := newProductionHarness(t)
+	word := s.seedProductionWord()
+	s.makeRecognitionCardDue(word.ID)
+	back := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+
+	action, fields := renderedFormFor(t, back, `id="study-dont-practise-producing"`)
+	response := s.post(action, fields)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, domain.StudyProductionExclude, s.productionChoices("de")[word.StudyItem])
+
+	offer := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
+	require.Contains(t, offer, `id="study-production-choice-undo-button"`)
+	undoAction, undoFields := renderedFormFor(t, offer, `id="study-production-choice-undo-button"`)
+	undo := s.post(undoAction, undoFields)
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	assert.Empty(t, s.productionChoices("de"), "Undo deletes the row when there was no earlier choice")
 }
 
 // TestStudyRecognitionCardMoreMenuDiscardFromTheRenderedForm covers a Discard
@@ -184,4 +219,31 @@ func TestStudyIdiomCardMoreMenuOffersDiscardThenReportWithoutProductionChoice(t 
 	require.Len(t, reports, 1)
 	assert.True(t, reports[0].IsIdiom())
 	assert.Equal(t, card.ID, reports[0].ProgressID)
+}
+
+// TestStudyIdiomCardMoreMenuWithholdsReportWhileTheSwitchIsOff covers the
+// recognition Idiom card against Postgres once the language's idiom switch is
+// off: its More menu keeps Discard only and offers no Report or Production
+// choice.
+func TestStudyIdiomCardMoreMenuWithholdsReportWhileTheSwitchIsOff(t *testing.T) {
+	t.Parallel()
+	lookup := newFakeIdiomLookup(germanIdiom("mit dem haus"))
+	on := true
+	avoidance := germanIdiomAvoidance(t, lookup, true)
+	switchOn := avoidance.Enabled
+	avoidance.Enabled = func(language string) bool { return on && switchOn(language) }
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), idioms: avoidance})
+	book := s.seedBook("reading", studyWordPair()...)
+	s.buildIdiomCounts(book, lookup)
+	s.preparedIdiom()
+	s.take()
+	s.showIdiomCard()
+	on = false
+
+	back := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	require.Contains(t, back, `<details class="study-more" id="study-more" data-study-more>`)
+	require.Contains(t, back, `id="study-discard"`)
+	assert.NotContains(t, back, `id="study-report"`, "Report is withheld while the idiom switch is off")
+	assert.NotContains(t, back, `id="study-practise-producing"`)
+	assert.NotContains(t, back, `id="study-dont-practise-producing"`)
 }

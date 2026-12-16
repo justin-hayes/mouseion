@@ -535,9 +535,10 @@ as it stands, with unfinished entries kept as history.
   word** and **Unsuitable context**. Before the answer is shown the menu is
   not offered. The grade row holds only **Again** and **Got it**, with
   **Already known** on an introduction. An Idiom's menu offers Discard and
-  Report only. The menu is a native disclosure that works without JavaScript,
-  the shortcuts script opens and closes it with `m`, and every action's effect
-  and Undo offer are unchanged.
+  Report only, and withholds Report while the language's idiom switch is off.
+  The menu is a native disclosure that works without JavaScript, the shortcuts
+  script opens and closes it with `m`, and every action's effect and Undo
+  offer are unchanged.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
   back after five further answers in the session, before the next entry in plan
   order, or at once when no other card is left. When Study introduces a word, a
@@ -1142,9 +1143,9 @@ bus"). The learner can **Discard** a word or Idiom when Study introduces it or
 on one of its reviews in Today, and a word on its Primer card (ADR 0178).
 
 - **The action names what it discards**, for example "Discard *31er* (noun)
-  everywhere", and sits in the card's More menu before **Report**, not in its
-  place: a wrong identity is a Wrong-word report, not a discard. It takes
-  effect at once, with an undo on the next card.
+  everywhere". On a recognition card it sits in the card's More menu before
+  **Report**, not in its place: a wrong identity is a Wrong-word report, not a
+  discard. It takes effect at once, with an undo on the next card.
 - **It applies to the item everywhere** in the study language's Corpus,
   including Books added later. A word is keyed by its vocabulary identity, so
   another part of speech of the same lemma stays separate. An occurrence

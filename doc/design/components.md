@@ -354,13 +354,10 @@ submits as before.
 
 ## Study report controls
 
-The Report control is the third action in a revealed Study card's More menu, a
-quiet nested native `details` disclosure whose summary names the word and its
-part of speech, "Report *word* (*part of speech*)" ("Report *headword*
-(idiom)" for an Idiom). It holds a radio fieldset "What's wrong?" with the two
-report kinds, each asked in the learner's words ("The highlighted word isn't
-*Haus*", "The sentence isn't good for learning this word") with what the report
-does beneath, an optional note, and **Send report**; **Cancel**, which closes
+The Report control is an action in a revealed Study card's More menu, after the Production choice and Discard where those are offered: a quiet nested native `details` disclosure whose summary names the word and its part of speech, "Report *word* (*part of speech*)" ("Report *headword* (idiom)" for an Idiom). It holds a radio fieldset "What's wrong?" with the card's report kinds, each asked in the
+learner's words ("The highlighted word isn't *Haus*", "The sentence isn't good
+for learning this word") with what the report does beneath, an optional note,
+and **Send report**; **Cancel**, which closes
 the disclosure, is shown only once the shortcuts script runs, since the summary
 closes it without JavaScript. The form carries the CSRF token, language, card,
 reps, material and the context kind and Review context it showed like a grade
