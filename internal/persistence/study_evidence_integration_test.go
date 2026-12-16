@@ -403,9 +403,13 @@ VALUES ($1, $2, 'de', 'haus', 'NOUN', '', $3, 0, 'again', $4)`, owner.ID, batchI
 	facts, err := store.StudyEvidence(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	tallies := facts.Tallies()
-	require.Equal(t, domain.StudyEvidenceTally{Encounters: 2, Lookups: 2}, tallies[domain.StudyEvidenceRowNotInStudy],
-		"the events before and after the Primer card answer all count in the one Not-in-study row")
-	require.Len(t, tallies, len(domain.StudyEvidenceRows()), "the table has no primed split")
+	require.Equal(t, map[domain.StudyEvidenceRow]domain.StudyEvidenceTally{
+		domain.StudyEvidenceRowNotInStudy:             {Encounters: 2, Lookups: 2},
+		domain.StudyEvidenceRowInStudy:                {},
+		domain.StudyEvidenceRowMatureShown:            {},
+		domain.StudyEvidenceRowMatureDistinctNotShown: {},
+		domain.StudyEvidenceRowMatureOtherNotShown:    {},
+	}, tallies, "the events before and after the Primer card answer all count in the one Not-in-study row")
 }
 
 // TestStudyEvidenceCountsAlreadyKnownPrimerAnswerWordInNotInStudy holds that a
@@ -415,9 +419,9 @@ func TestStudyEvidenceCountsAlreadyKnownPrimerAnswerWordInNotInStudy(t *testing.
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "study-evidence-prescreened")
+	owner, err := store.CreateUser(ctx, "study-evidence-already-known-primer")
 	require.NoError(t, err)
-	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "study-evidence-prescreened-palma", "keyhash")
+	device, err := store.CreateDevice(ctx, owner.ID, "Palma", "study-evidence-already-known-primer-palma", "keyhash")
 	require.NoError(t, err)
 
 	lookedUpAt := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
@@ -427,13 +431,13 @@ func TestStudyEvidenceCountsAlreadyKnownPrimerAnswerWordInNotInStudy(t *testing.
 		{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "sb", Head: 1, Start: 0, End: 4},
 		{Surface: "Hund", Lemma: "hund", Upos: "NOUN", Dependency: "root", Head: 1, Start: 5, End: 9},
 	}
-	_, _, runID := seedEvidenceBook(t, ctx, store, owner.ID, device.ID, "Später", "later", "studyevevidenceprescreened",
+	_, _, runID := seedEvidenceBook(t, ctx, store, owner.ID, device.ID, "Später", "later", "studyevevidencealreadyknownprimer",
 		sentence, tokens, answeredAt.Add(30*time.Minute))
 
 	var lookupID string
 	require.NoError(t, store.Pool().QueryRow(ctx, `
 INSERT INTO lookups (owner_id, document_digest, device_id, word, selection, looked_up_at)
-VALUES ($1, 'studyevevidenceprescreened', $2, 'Haus', 'Haus', $3)
+VALUES ($1, 'studyevevidencealreadyknownprimer', $2, 'Haus', 'Haus', $3)
 RETURNING id::text`, owner.ID, device.ID, lookedUpAt).Scan(&lookupID))
 	_, err = store.Pool().Exec(ctx, `
 INSERT INTO lookup_resolutions (lookup_id, analysis_run_id, unit_id, span_start, span_end, sentence_ordinal, token_ordinal)

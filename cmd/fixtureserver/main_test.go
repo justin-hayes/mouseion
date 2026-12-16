@@ -477,9 +477,15 @@ func TestSeedStudyEvidence(t *testing.T) {
 	require.True(t, facts.HasData())
 
 	tallies := facts.Tallies()
+	t.Run("the rows are the five of the evidence table", func(t *testing.T) {
+		rows := make([]domain.StudyEvidenceRow, 0, len(tallies))
+		for row := range tallies {
+			rows = append(rows, row)
+		}
+		require.ElementsMatch(t, domain.StudyEvidenceRows(), rows)
+	})
 	t.Run("one word of each state keeps the rows meaningful", func(t *testing.T) {
 		require.Equal(t, domain.StudyEvidenceTally{Encounters: 6, Lookups: 2}, tallies[domain.StudyEvidenceRowNotInStudy])
-		require.Len(t, tallies, len(domain.StudyEvidenceRows()), "the table has one Not-in-study row")
 		require.Equal(t, domain.StudyEvidenceTally{Encounters: 3, Lookups: 1}, tallies[domain.StudyEvidenceRowInStudy])
 	})
 	t.Run("the Mature word is split by whether its form was shown", func(t *testing.T) {
