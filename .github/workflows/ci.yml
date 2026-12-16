@@ -475,7 +475,7 @@ jobs:
     container:
       # Renovate is updated by Renovate: the github-actions manager extracts this
       # job container image and proposes version+digest updates.
-      image: renovate/renovate:45.34.2@sha256:c3e374093248db6a321c698b9e796f29d1fd9eed01c593a462737cb36f461154
+      image: ghcr.io/renovatebot/renovate:45.34.2@sha256:c3e374093248db6a321c698b9e796f29d1fd9eed01c593a462737cb36f461154
       # The image's default user cannot write the checkout; run the job as root.
       options: --user root
     steps:
@@ -496,7 +496,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: renovate/renovate:45.34.2@sha256:c3e374093248db6a321c698b9e796f29d1fd9eed01c593a462737cb36f461154
+      image: ghcr.io/renovatebot/renovate:45.34.2@sha256:c3e374093248db6a321c698b9e796f29d1fd9eed01c593a462737cb36f461154
       options: --user root
     steps:
       - name: Fail when change detection failed
@@ -681,6 +681,10 @@ jobs:
       - name: Go integration test
         env:
           MOUSEION_TEST_DISPOSABLE_CONTAINER: '1'
+          # Pull Docker Hub images (postgres, Testcontainers' ryuk) through
+          # Google's mirror: Docker Hub throttles anonymous pulls from shared
+          # runner IPs ("too many failed login attempts").
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io
         run: make test-integration RACE=1 GO_COVERAGE=1
 
       - name: Upload coverage for SonarQube Cloud
