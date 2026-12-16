@@ -229,10 +229,14 @@ func inProductionBand(mass float64) bool {
 // translation and lying in Read text, in a deterministic order. The material
 // comes first; the contexts follow in rank order, then analysis run, occurrence
 // and id, as NextReadyReviewContext orders them. The creation time is never
-// compared: the choice must not depend on read order.
-func StudyProductionSentences(material StudyMaterial, position StudyMaterialPosition, contexts []ReviewContext, readText []StudyBookReadText) []StudyProductionSentence {
+// compared: the choice must not depend on read order. A sentence an
+// Unsuitable-context report retired for the word is never returned, whichever
+// role it played: a retired Review context carries Retired, and retired names
+// the word's retired occurrences so a material whose sentence was retired
+// through a Review-context report is excluded too.
+func StudyProductionSentences(material StudyMaterial, position StudyMaterialPosition, contexts []ReviewContext, readText []StudyBookReadText, retired []StudyOccurrenceRef) []StudyProductionSentence {
 	var sentences []StudyProductionSentence
-	if StudyProductionSentenceUsable(material, position, readText) {
+	if StudyProductionSentenceUsable(material, position, readText) && !RetiredStudyOccurrence(retired, material.Source()) {
 		sentences = append(sentences, StudyProductionSentence{
 			ContextKind: ReviewContextIntroducing,
 			BookID:      material.BookID, CorpusID: material.CorpusID,
@@ -269,10 +273,10 @@ func StudyProductionSentences(material StudyMaterial, position StudyMaterialPosi
 }
 
 // productionContextUsable reports whether a Review context can cue a Production
-// card: a graded review has shown it, it carries a translation, and its
-// occurrence lies in the Book's Read text.
+// card: a graded review has shown it, no report retired its sentence, it
+// carries a translation, and its occurrence lies in the Book's Read text.
 func productionContextUsable(context ReviewContext, readText []StudyBookReadText) bool {
-	return context.Used && strings.TrimSpace(context.SentenceTranslation) != "" &&
+	return context.Used && !context.Retired && strings.TrimSpace(context.SentenceTranslation) != "" &&
 		InStudyReadText(readText, context.BookID, context.BookStartOffset)
 }
 

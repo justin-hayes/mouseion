@@ -186,6 +186,10 @@ type StudyReportEvidenceStore interface {
 	// ListRetiredStudyOccurrencesOfWord is the same by the word's vocabulary
 	// identity, for material preparation, which knows no progress row.
 	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
+	// ListRetiredStudyMaterialIDs returns the given materials whose sentence a
+	// non-undone Unsuitable-context report retired for the word's identity, so
+	// a Primer card step leaves a reported card out and Undo returns it.
+	ListRetiredStudyMaterialIDs(ctx context.Context, owner string, materialIDs []string) (map[string]bool, error)
 	// StudyOccurrenceState says whether a reported occurrence is still in the
 	// current analysis of its Book, and whether the learner excluded or
 	// corrected it.

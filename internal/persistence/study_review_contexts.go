@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -74,14 +75,69 @@ func (s *PostgresStore) retiredStudyReviewContexts(ctx context.Context, owner st
 			words = append(words, item.ProgressID)
 		}
 	}
-	retired, err := s.retiredStudyOccurrences(ctx, owner, words)
+	identities, err := s.studyProgressIdentities(ctx, owner, words)
 	if err != nil {
 		return nil, err
 	}
+	languages := map[string]bool{}
+	for _, identity := range identities {
+		languages[identity.Language] = true
+	}
+	retired := map[domain.StudyItem][]domain.StudyOccurrenceRef{}
+	for language := range languages {
+		byIdentity, err := s.retiredStudyOccurrencesByIdentity(ctx, owner, language)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(retired, byIdentity)
+	}
 	for i := range contexts {
-		contexts[i].Retired = domain.RetiredStudyOccurrence(retired[contexts[i].ProgressID], contexts[i].Source())
+		identity, ok := identities[contexts[i].ProgressID]
+		if !ok {
+			continue
+		}
+		contexts[i].Retired = domain.RetiredStudyOccurrence(retired[identity], contexts[i].Source())
 	}
 	return contexts, nil
+}
+
+// studyProgressIdentities maps the named Study progress rows to their word
+// identities, so retirement is looked up by identity rather than progress row
+// (a Primer report has no progress row).
+func (s *PostgresStore) studyProgressIdentities(ctx context.Context, owner string, progressIDs []string) (map[string]domain.StudyItem, error) {
+	rows, err := s.queries().ListStudyProgressIdentities(ctx, sqlcgen.ListStudyProgressIdentitiesParams{Owner: owner, Progress: progressIDs})
+	if err != nil {
+		return nil, fmt.Errorf("list study progress identities: %w", err)
+	}
+	identities := make(map[string]domain.StudyItem, len(rows))
+	for _, row := range rows {
+		identities[row.ProgressID] = domain.StudyItem{
+			ItemKind: studyItemKind(row.ItemKind), Language: row.Language,
+			CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos),
+			LexicalDiscriminator: row.LexicalDiscriminator,
+		}
+	}
+	return identities, nil
+}
+
+// retiredStudyOccurrencesByIdentity reads the retirements of the owner's words
+// in one study language, keyed by the word's vocabulary identity: the
+// Unsuitable-context reports not ended as undone, in every run each sentence
+// is known in.
+func (s *PostgresStore) retiredStudyOccurrencesByIdentity(ctx context.Context, owner, language string) (map[domain.StudyItem][]domain.StudyOccurrenceRef, error) {
+	rows, err := s.queries().ListRetiredStudyReportsOfLanguage(ctx, sqlcgen.ListRetiredStudyReportsOfLanguageParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
+	if err != nil {
+		return nil, wrapRetiredReports(err)
+	}
+	byIdentity := map[domain.StudyItem][]domain.StudyReport{}
+	for _, report := range studyReportsFromRows(rows) {
+		byIdentity[report.StudyItem] = append(byIdentity[report.StudyItem], report)
+	}
+	retired := make(map[domain.StudyItem][]domain.StudyOccurrenceRef, len(byIdentity))
+	for identity, list := range byIdentity {
+		retired[identity] = s.locatedReportSources(ctx, owner, list)
+	}
+	return retired, nil
 }
 
 // allStudyReviewContexts lists every stored context, as it was written.
@@ -433,23 +489,6 @@ func (s *PostgresStore) RecordStudyReviewContext(ctx context.Context, owner stri
 		return fmt.Errorf("record study review context: %w", err)
 	}
 	return nil
-}
-
-// retiredStudyOccurrences reads the retirements of the words that have contexts.
-func (s *PostgresStore) retiredStudyOccurrences(ctx context.Context, owner string, words []string) (map[string][]domain.StudyOccurrenceRef, error) {
-	rows, err := s.queries().ListRetiredStudyReportsOfWords(ctx, sqlcgen.ListRetiredStudyReportsOfWordsParams{Owner: owner, Progress: words})
-	if err != nil {
-		return nil, wrapRetiredReports(err)
-	}
-	byWord := map[string][]domain.StudyReport{}
-	for _, report := range studyReportsFromRows(rows) {
-		byWord[report.ProgressID] = append(byWord[report.ProgressID], report)
-	}
-	retired := make(map[string][]domain.StudyOccurrenceRef, len(byWord))
-	for progress, list := range byWord {
-		retired[progress] = s.locatedReportSources(ctx, owner, list)
-	}
-	return retired, nil
 }
 
 func wrapRetiredReports(err error) error {

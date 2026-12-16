@@ -35,10 +35,13 @@ test('the Study session serves a blended review, new word and Production card wi
   // Before Show answer the answer side and grades are hidden.
   await expect(page.locator('#study-gloss')).toBeHidden();
   await expect(page.getByRole('button', { name: /^Again/ })).not.toBeVisible();
+  await expect(page.locator('#study-more')).toBeHidden();
   await page.evaluate(() => document.documentElement.setAttribute('data-grade-marker', 'kept'));
   await page.keyboard.press('1');
+  await page.keyboard.press('m');
   await expect(page.locator('html')).toHaveAttribute('data-grade-marker', 'kept');
   await expect(page.locator('#study-gloss')).toBeHidden();
+  await expect(page.locator('#study-more')).not.toHaveAttribute('open', '');
 
   await revealInPlace(page, () => page.getByRole('button', { name: /Show answer/ }).click());
   await expect(page.locator('#study-gloss')).toBeVisible();
@@ -53,6 +56,25 @@ test('the Study session serves a blended review, new word and Production card wi
   } else {
     await expect(again.locator('.study-key')).toBeVisible();
   }
+
+  // Once the answer is shown the More menu gathers the secondary actions in
+  // order, and m opens it and moves focus to its summary.
+  const more = page.locator('#study-more');
+  await expect(more).toBeVisible();
+  const moreSummary = page.locator('#study-more > summary');
+  await expect(moreSummary).toHaveAttribute('aria-keyshortcuts', 'm');
+  if (!isCompact()) await expect(moreSummary.locator('.study-key')).toBeVisible();
+  await page.keyboard.press('m');
+  await expect(more).toHaveAttribute('open', '');
+  await expect(moreSummary).toBeFocused();
+  const moreActions = more.locator('.study-more__actions > *');
+    await expect(moreActions).toHaveCount(3);
+    await expect(moreActions.nth(0).locator('#study-practise-producing')).toBeVisible();
+    await expect(moreActions.nth(1).locator('#study-discard')).toBeVisible();
+    await expect(moreActions.nth(2).locator('summary')).toBeVisible();
+  await expect(more.locator('#study-report > summary')).toContainText('Report Buch (noun)');
+  await page.keyboard.press('m');
+  await expect(more).not.toHaveAttribute('open', '');
   await expectNoOverflow(page);
 
   // 2 is Got it; the blended session serves the planned new word next.

@@ -1,0 +1,42 @@
+package webapp
+
+import "github.com/justin-hayes/mouseion/internal/domain"
+
+// studyMoreMenu is a card's secondary actions gathered in one More disclosure,
+// in the order domain.StudyCardActions fixes. It is a native details element
+// that works without JavaScript; the shortcuts script binds its summary to the
+// m key. Every action is the existing form unchanged. A card whose filtered
+// list is empty renders no menu at all.
+templ studyMoreMenu(csrf string, view studyPageView, menu studyMoreMenuView) {
+	{{ actions := menu.Actions() }}
+	if len(actions) > 0 {
+		<details class="study-more" id="study-more" data-study-more>
+			<summary class="study-more__summary" data-study-key="m">More <kbd class="study-key">M</kbd></summary>
+			<div class="study-more__actions">
+				for _, action := range actions {
+					if action == domain.StudyCardActionProductionChoice {
+						@studyProductionChoiceForm(csrf, view, *menu.ProductionChoice)
+					}
+					if action == domain.StudyCardActionDiscard {
+						if menu.CardType == domain.StudyCardPrimer {
+							@studyChecklistComingUpDiscardForm(csrf, view, "study-primer-discard")
+						} else if menu.CardType == domain.StudyCardProduction {
+							@studyProductionDiscardForm(csrf, view)
+						} else {
+							@studyDiscardForm(csrf, view)
+						}
+					}
+					if action == domain.StudyCardActionReport {
+						if menu.CardType == domain.StudyCardPrimer {
+							@studyPrimerReportForm(csrf, view, menu.ReportLabel)
+						} else if menu.CardType == domain.StudyCardProduction {
+							@studyProductionReportForm(csrf, view, menu.ReportLabel)
+						} else {
+							@studyReportForm(csrf, view, menu.ReportLabel)
+						}
+					}
+				}
+			</div>
+		</details>
+	}
+}

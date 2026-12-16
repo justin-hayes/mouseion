@@ -212,6 +212,9 @@ type studyPageView struct {
 	PrimerCard      *studyPrimerCardView
 	PrimerBatch     *studyProgressView
 	PrimerSessionID string
+	// PrimerReported is the Primer card's Unsuitable-context report shown once
+	// more with Undo and Next, in place of the next card or the session end.
+	PrimerReported *studyPrimerReportedView
 	// PrimerSessionSpan is the session's span in word tokens and
 	// PrimerSessionTotal its cards after discards, zero when none was ready.
 	// PrimerSessionPreparing is how many more qualifying words in that span are
@@ -845,6 +848,12 @@ func (h *Handler) loadStudyPlanProductionCard(r *http.Request, store studySessio
 		return false, err
 	}
 	view.Production.PlanKind = string(item.Kind)
+	view.Production.PlanID, view.Production.PlanItemID = plan.ID, item.ID
+	token, err := h.signStudyProductionReportCue(owner, *view, sentence)
+	if err != nil {
+		return false, err
+	}
+	view.Production.ReportToken = token
 	view.Card = nil
 	if !showAnswer {
 		return true, h.markStudyDayPlanServed(ctx, store, owner, *plan, item, now)

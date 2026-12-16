@@ -20,6 +20,27 @@ templ studyDiscardForm(csrf string, view studyPageView) {
 	</form>
 }
 
+// studyProductionDiscardForm is the Discard control of a Production card in its
+// More menu (ADR 0146, ADR 0166 §3). It is the same identity Discard as a
+// recognition card's, naming the word and part of speech, posted from a
+// Production card with its Study progress, Study rep count, material and plan
+// entry so the shared discard route validates the Production card it came from.
+templ studyProductionDiscardForm(csrf string, view studyPageView) {
+	<form class="study-card__discard" method="post" action="/study/discards">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
+		<input type="hidden" name="reps" value={ fmt.Sprint(view.Production.StudyReps) }/>
+		<input type="hidden" name="material" value={ view.Production.MaterialID }/>
+		<input type="hidden" name="source" value="production"/>
+		if view.Production.PlanKind != "" {
+			<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
+		}
+		@studyVisitFields(view)
+		<button id="study-discard" class="study-quiet" type="submit"><span>Never study <strong lang={ view.Language }>{ view.Production.DiscardName }</strong> ({ view.Production.DiscardPartOfSpeech })<span class="sr-only">{ " everywhere" }</span></span></button>
+	</form>
+}
+
 // studyDiscardsSection lists the language's Discarded items on the Corpus page,
 // each with Restore (ADR 0146 §8). Restore is the only edit made here. A list
 // that could not be read says so and how to retry; it is never shown as empty.

@@ -46,6 +46,10 @@ type primerReadingStore interface {
 	// state a session's words are chosen from.
 	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
 	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
+	// ListRetiredStudyMaterialIDs names the given materials whose sentence a
+	// non-undone Unsuitable-context report retired for the word's identity, so
+	// the card step drops a reported card and Undo returns it.
+	ListRetiredStudyMaterialIDs(ctx context.Context, owner string, materialIDs []string) (map[string]bool, error)
 	studyReasonStore
 	studyHoldsStore
 	studyFrequencyStore
@@ -106,9 +110,12 @@ type primerStore interface {
 // page (ADR 0191 §6).
 type studyPrimerCardView struct {
 	CardID, BatchID string
-	ShowAnswer      bool
-	Headword        string
-	Gloss           string
+	// MaterialID is the Study material the card took and its Gloss comes from,
+	// which a report on the card names.
+	MaterialID string
+	ShowAnswer bool
+	Headword   string
+	Gloss      string
 	// PartOfSpeech is the word's part of speech under its headword; Forms is
 	// the dictionary forms line. Both are empty where the language or index
 	// gives none.
@@ -159,7 +166,7 @@ func (h *Handler) loadStudyPrimerCard(r *http.Request, store primerCardViewStore
 	}
 	discardName, discardPartOfSpeech := studyDiscardName(view.Language, card.StudyItem)
 	primer := &studyPrimerCardView{
-		CardID: card.ID, BatchID: card.BatchID,
+		CardID: card.ID, BatchID: card.BatchID, MaterialID: card.MaterialID,
 		// The server records the turn, so the back stays shown across a reload
 		// and an Again repeat starts on the front (ADR 0190 §5, §7, §10).
 		ShowAnswer: !card.RevealedAt.IsZero(),

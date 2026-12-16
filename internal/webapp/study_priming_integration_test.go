@@ -198,9 +198,21 @@ SELECT outcome, span, offered_at = answered_at
 	assert.Contains(t, cardStep, "Word 1 of 1")
 	assert.Contains(t, cardStep, `action="/study/checklist/coming-up/cards/grades"`)
 	assert.Contains(t, cardStep, `action="/study/checklist/coming-up/cards/reveals"`)
-	assert.Contains(t, cardStep, `action="/study/checklist/coming-up/cards/discards"`)
+	assert.NotContains(t, cardStep, `action="/study/checklist/coming-up/cards/discards"`, "the unrevealed front offers no Discard")
+	assert.NotContains(t, cardStep, `id="study-more"`, "the unrevealed front offers no More menu")
+	assert.NotContains(t, cardStep, `id="study-primer-discard"`)
 	assert.NotContains(t, cardStep, `study-primer-already-known`)
 	assert.NotContains(t, cardStep, "study-card__sentence", "a Primer card never shows a sentence")
+
+	require.Equal(t, http.StatusSeeOther, s.post("/study/checklist/coming-up/cards/reveals", url.Values{
+		"language": {"de"}, "card": {cards[0].ID}, studyPrimerSessionParam: {sessionID},
+	}).Code)
+	revealed := getAs(t, s.h, studyChecklistComingUpSessionPath("de", sessionID), s.cookies).Body.String()
+	assert.Contains(t, revealed, `id="study-primer-gloss"`)
+	assert.Contains(t, revealed, `<details class="study-more" id="study-more" data-study-more>`)
+	assert.Contains(t, revealed, `action="/study/checklist/coming-up/cards/discards"`)
+	assert.Equal(t, 1, strings.Count(revealed, `id="study-primer-discard"`), "Discard appears once, in the More menu")
+	assert.NotContains(t, revealed, `id="study-primer-discard-front"`)
 
 	// Leaving records nothing extra and a later session starts afresh from the
 	// Reading position: the pre-screened and Discarded words drop out, the
@@ -213,6 +225,73 @@ SELECT outcome, span, offered_at = answered_at
 	require.Len(t, fresh, 1)
 	assert.Equal(t, cards[0].StudyItem, fresh[0].StudyItem)
 	assert.True(t, fresh[0].CheckedAt.IsZero())
+}
+
+// TestStudyChecklistComingUpPrimerCardMoreMenuDiscardUndo holds the Primer
+// card's More menu over a real store: the unrevealed front offers no secondary
+// action, the revealed back offers Discard once in the menu, and Discard from
+// that rendered form removes the card from the cohort and its "N of M" count
+// until its existing Undo restores it (ADR 0178 §5, ADR 0190 §5 as amended).
+func TestStudyChecklistComingUpPrimerCardMoreMenuDiscardUndo(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s.seedPrimingBook(t)
+	sessionID := s.startComingUpChecklistSession(t, "6000")
+	cards, err := s.store.StudyPrimerSessionCards(s.ctx, s.owner.ID, "de", sessionID)
+	require.NoError(t, err)
+	require.Len(t, cards, 3)
+
+	s.confirmComingUp(t, sessionID, []string{cards[0].ID, cards[1].ID}, nil)
+	sessionPath := studyChecklistComingUpSessionPath("de", sessionID)
+
+	front := getAs(t, s.h, sessionPath, s.cookies).Body.String()
+	assert.Contains(t, front, "Word 1 of 2")
+	assert.NotContains(t, front, `id="study-more"`)
+	assert.NotContains(t, front, `id="study-primer-discard"`)
+	assert.NotContains(t, front, `action="/study/checklist/coming-up/cards/discards"`)
+
+	reveal := s.post("/study/checklist/coming-up/cards/reveals", url.Values{
+		"language": {"de"}, "card": {cards[0].ID}, studyPrimerSessionParam: {sessionID},
+	})
+	require.Equal(t, http.StatusSeeOther, reveal.Code)
+	revealed := getAs(t, s.h, sessionPath, s.cookies).Body.String()
+	require.Contains(t, revealed, `<details class="study-more" id="study-more" data-study-more>`)
+	require.Equal(t, 1, strings.Count(revealed, `action="/study/checklist/coming-up/cards/discards"`))
+	require.Equal(t, 1, strings.Count(revealed, `id="study-primer-discard"`))
+	assert.NotContains(t, revealed, `id="study-primer-discard-front"`)
+
+	discard := s.post("/study/checklist/coming-up/cards/discards", url.Values{
+		"language": {"de"}, "card": {cards[0].ID}, studyPrimerSessionParam: {sessionID},
+	})
+	require.Equal(t, http.StatusSeeOther, discard.Code)
+	location := discard.Header().Get("Location")
+	require.Contains(t, location, sessionPath)
+	parsed, err := url.Parse(location)
+	require.NoError(t, err)
+	discardID := parsed.Query().Get(studyDiscardedParam)
+	require.NotEmpty(t, discardID)
+
+	discards, err := s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	assert.Equal(t, cards[0].StudyItem, discards[0].StudyItem)
+
+	offered := getAs(t, s.h, location, s.cookies).Body.String()
+	assert.Contains(t, offered, `id="study-discarded"`)
+	assert.Contains(t, offered, `action="/study/discards/`+discardID+`/undo"`)
+	assert.Contains(t, offered, "Word 1 of 1", "Discard leaves the cohort and its N of M count")
+
+	undo := s.post("/study/discards/"+discardID+"/undo", url.Values{
+		"language": {"de"}, studyPrimerSessionParam: {sessionID},
+	})
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	assert.Equal(t, sessionPath, undo.Header().Get("Location"))
+	restored := getAs(t, s.h, sessionPath, s.cookies).Body.String()
+	assert.Contains(t, restored, "Word 1 of 2", "Undo restores the card to the cohort")
+	assert.NotContains(t, restored, `id="study-discarded"`)
+	discards, err = s.store.ListStudyDiscards(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, discards)
 }
 
 // TestStudyChecklistComingUpSessionEndsOnOverview holds the end of a real

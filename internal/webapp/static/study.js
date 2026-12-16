@@ -1,10 +1,11 @@
 // Keyboard shortcuts for the Study card flow, as progressive enhancement: Space
-// is Show answer and 1–3 are the grades, each the button carrying the key in
-// data-study-key. Show answer also reveals the card in place: the script takes
-// over the reveal form's submit, so a click, Enter or Space shows the answer
-// without a request and replaces the history entry with the address the form
-// would have loaded. Every control is an ordinary form that works without this
-// script; the key hints on the buttons are shown only once it runs.
+// is Show answer and 1–3 are the grades, each the control carrying the key in
+// data-study-key. A summary control toggles its disclosure instead, so m opens
+// a card's More menu. Show answer also reveals the card in place: the script
+// takes over the reveal form's submit, so a click, Enter or Space shows the
+// answer without a request and replaces the history entry with the address the
+// form would have loaded. Every control is an ordinary form that works without
+// this script; the key hints on the buttons are shown only once it runs.
 //
 // The script is a plain browser script. When loaded by Node (the unit tests in
 // internal/webapp/static/test), it exports install so a fake document can drive it.
@@ -115,6 +116,22 @@
     return found;
   }
 
+  // isDetails reports whether a node is a real <details> element.
+  function isDetails(node) {
+    return node?.tagName?.toUpperCase?.() === 'DETAILS';
+  }
+
+  // toggleDisclosure toggles the real <details> that holds a summary, whether
+  // it is the summary's parent or nearest ancestor; opening focuses the summary
+  // so Tab moves into the menu.
+  function toggleDisclosure(summary) {
+    var parent = summary.parentElement;
+    var details = isDetails(parent) ? parent : summary.closest?.('details');
+    if (!isDetails(details)) return;
+    details.open = !details.open;
+    if (details.open) summary.focus?.();
+  }
+
   // Only a form inside the Study card flow or the batch offer is a Study
   // action; the shell's other controls are never touched.
   var SCOPE_SELECTOR = '.study-session, .study-batch';
@@ -154,41 +171,46 @@
       if (evt.persisted) clearPending();
     });
 
-    function shortcutButtons() {
-      return doc.querySelectorAll('button[data-study-key]');
+    function shortcutControls() {
+      return doc.querySelectorAll('[data-study-key]');
     }
 
     function enhance() {
-      var buttons = shortcutButtons();
-      if (buttons.length === 0) return;
+      var controls = shortcutControls();
+      if (controls.length === 0) return;
       doc.documentElement.classList.add('study-shortcuts');
-      buttons.forEach((button) => {
-        button.setAttribute('aria-keyshortcuts', button.dataset.studyKey);
+      controls.forEach((control) => {
+        control.setAttribute('aria-keyshortcuts', control.dataset.studyKey);
       });
       doc.querySelectorAll('[data-study-report-cancel]').forEach((cancel) => {
         cancel.hidden = false;
       });
     }
 
-    // shortcutButton finds the enabled, visible button whose key matches.
-    function shortcutButton(key) {
-      var button = null;
-      shortcutButtons().forEach((candidate) => {
-        if (button || candidate.dataset.studyKey !== key || candidate.disabled) return;
+    // shortcutControl finds the enabled, visible control whose key matches.
+    function shortcutControl(key) {
+      var control = null;
+      shortcutControls().forEach((candidate) => {
+        if (control || candidate.dataset.studyKey !== key || candidate.disabled) return;
         // Skip a control in a hidden region: the learner cannot see it, so its
         // key must do nothing rather than submit an answer they have not read.
         if (candidate.closest?.('[hidden]')) return;
-        button = candidate;
+        control = candidate;
       });
-      return button;
+      return control;
     }
 
     doc.addEventListener('keydown', (evt) => {
       if (!canShortcut(evt)) return;
-      var button = shortcutButton(keyName(evt));
-      if (!button) return;
+      if (pending) return;
+      var control = shortcutControl(keyName(evt));
+      if (!control) return;
       evt.preventDefault();
-      pressShortcut(button);
+      if (control.tagName?.toLowerCase() === 'summary') {
+        toggleDisclosure(control);
+        return;
+      }
+      pressShortcut(control);
     });
 
     // revealSubmit claims a reveal form's submit when the page has the answer

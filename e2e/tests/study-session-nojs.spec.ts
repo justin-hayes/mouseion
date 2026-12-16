@@ -16,6 +16,7 @@ test('the Study session reveals and grades a blended review, new word and Produc
 
   // The blended session starts with the recognition review.
   await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();
+  await expect(page.locator('#study-more')).toBeHidden();
   const show = page.getByRole('button', { name: 'Show answer' });
   await expect(show.locator('.study-key')).toBeHidden();
   await expect(show).not.toHaveAttribute('aria-keyshortcuts', /.*/);
@@ -24,7 +25,17 @@ test('the Study session reveals and grades a blended review, new word and Produc
   await expect(page.locator('#study-gloss')).toBeVisible();
   const gotIt = page.getByRole('button', { name: /^Got it/ });
   await expect(gotIt.locator('.study-key')).toBeHidden();
-  await page.locator('#study-report summary').click();
+  const more = page.locator('#study-more');
+  await expect(more).toBeVisible();
+  await expect(page.locator('#study-more > summary')).not.toHaveAttribute('aria-keyshortcuts', /.*/);
+  await expect(page.locator('#study-more .study-key')).toBeHidden();
+  await page.locator('#study-more > summary').click();
+  await expect(more).toHaveAttribute('open', '');
+  const moreActions = more.locator('.study-more__actions > *');
+  await expect(moreActions.nth(0).locator('#study-practise-producing')).toBeVisible();
+  await expect(moreActions.nth(1).locator('#study-discard')).toBeVisible();
+  await expect(moreActions.nth(2).locator('summary')).toBeVisible();
+  await page.locator('#study-report > summary').click();
   await expect(page.getByRole('button', { name: 'Send report' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
 

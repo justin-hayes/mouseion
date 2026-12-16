@@ -260,6 +260,12 @@ type Querier interface {
 	// report's material_id is always the word's current material. No row means the
 	// shown sentence is not ready and current.
 	CreateStudyReport(ctx context.Context, arg CreateStudyReportParams) (StudyReport, error)
+	// Records a material-only report (a Primer card's report) copying the
+	// occurrence, sentence, Gloss and translation from the card's ready word
+	// material, which may have been superseded since the card took it, with no
+	// Study progress row and no previous-state fields. No row means the material is
+	// not ready, is a refresh row, or is not the learner's.
+	CreateStudyReportFromMaterial(ctx context.Context, arg CreateStudyReportFromMaterialParams) (StudyReport, error)
 	CreateUser(ctx context.Context, username string) (CreateUserRow, error)
 	CreateUserWithPassword(ctx context.Context, arg CreateUserWithPasswordParams) (CreateUserWithPasswordRow, error)
 	CuratedSentenceExists(ctx context.Context, arg CuratedSentenceExistsParams) (bool, error)
@@ -516,6 +522,10 @@ type Querier interface {
 	GetOnboardingEreaderStepSkipped(ctx context.Context, id string) (bool, error)
 	GetOpenStudyReport(ctx context.Context, arg GetOpenStudyReportParams) (StudyReport, error)
 	GetOpenStudyReportOfMaterial(ctx context.Context, arg GetOpenStudyReportOfMaterialParams) (StudyReport, error)
+	// The open Wrong-word report of the word's vocabulary identity, matching the
+	// unique open Wrong-word index: a word is held once whether or not its progress
+	// row remains.
+	GetOpenWrongWordStudyReportOfIdentity(ctx context.Context, arg GetOpenWrongWordStudyReportOfIdentityParams) (StudyReport, error)
 	GetPendingLibraryFile(ctx context.Context, arg GetPendingLibraryFileParams) (GetPendingLibraryFileRow, error)
 	// Previously read import queries. The Current reading itself comes from the
 	// reading state projection (ADR 0153).
@@ -615,6 +625,11 @@ type Querier interface {
 	GetStudyProductionChoiceByID(ctx context.Context, arg GetStudyProductionChoiceByIDParams) (StudyProductionChoice, error)
 	GetStudyProgress(ctx context.Context, arg GetStudyProgressParams) (StudyProgress, error)
 	GetStudyReport(ctx context.Context, arg GetStudyReportParams) (StudyReport, error)
+	// One Review context of a word with the facts a Production report's cue needs:
+	// whether it agrees with the Learned meaning, whether a graded review has used
+	// it, whether an Unsuitable-context report retired its sentence, and its
+	// occurrence.
+	GetStudyReportReviewContext(ctx context.Context, arg GetStudyReportReviewContextParams) (GetStudyReportReviewContextRow, error)
 	GetUserByID(ctx context.Context, id string) (GetUserByIDRow, error)
 	GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error)
 	// Concordance occurrence queries read from the shared occurrence model.
@@ -627,6 +642,9 @@ type Querier interface {
 	// an older revision does not cover the current one.
 	HasCurrentGeneratedLibraryFile(ctx context.Context, arg HasCurrentGeneratedLibraryFileParams) (bool, error)
 	HasReferenceTranslations(ctx context.Context, translationPinSha256 string) (bool, error)
+	// Whether an Unsuitable-context report not ended as undone retires the sentence
+	// of this occurrence for the word's vocabulary identity.
+	HasRetiringStudyReportForOccurrence(ctx context.Context, arg HasRetiringStudyReportForOccurrenceParams) (bool, error)
 	// Core persistence queries: users, sessions, supported languages, analysis
 	// jobs, catalogue sync, source materials, artifacts, corpora, vocabulary
 	// states, example/curated sentences, and processing history.
@@ -1193,9 +1211,19 @@ type Querier interface {
 	// Books; an empty one lists every Book. A Lookup with no resolution, an
 	// unresolved one or a stale one is not listed.
 	ListResolvedLookupOccurrences(ctx context.Context, arg ListResolvedLookupOccurrencesParams) ([]ListResolvedLookupOccurrencesRow, error)
+	// The given Study materials whose sentence a non-undone Unsuitable-context
+	// report retired for the word's identity, whether the report named the material
+	// itself or its sentence as a Review context. A Primer card step leaves a card
+	// whose stored material is retired out of its cohort and count.
+	ListRetiredStudyMaterialIDs(ctx context.Context, arg ListRetiredStudyMaterialIDsParams) ([]string, error)
 	// The same by the word's vocabulary identity, which the word's material
 	// preparation knows.
 	ListRetiredStudyReportsOfIdentity(ctx context.Context, arg ListRetiredStudyReportsOfIdentityParams) ([]StudyReport, error)
+	// The Unsuitable-context reports that retire occurrences for the owner's words
+	// in one study language, matched by the word's vocabulary identity rather than
+	// its progress row (ADR 0135 §3; a Primer report has no progress row). Ending a
+	// report because the learner moved on keeps its sentence retired.
+	ListRetiredStudyReportsOfLanguage(ctx context.Context, arg ListRetiredStudyReportsOfLanguageParams) ([]StudyReport, error)
 	// The Unsuitable-context reports that retire one word's occurrences: those not
 	// ended as undone (ADR 0135 §3). Ending a report because the learner moved on
 	// keeps its sentence retired.
@@ -1443,6 +1471,8 @@ type Querier interface {
 	// a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 	// is none.
 	ListStudyProgress(ctx context.Context, arg ListStudyProgressParams) ([]ListStudyProgressRow, error)
+	// The vocabulary identities of the learner's Study progress rows named by ID.
+	ListStudyProgressIdentities(ctx context.Context, arg ListStudyProgressIdentitiesParams) ([]ListStudyProgressIdentitiesRow, error)
 	// The languages the learner has Study progress in, whether or not a Book of the
 	// language is still in My Books.
 	ListStudyProgressLanguages(ctx context.Context, ownerID string) ([]ListStudyProgressLanguagesRow, error)
@@ -1764,6 +1794,11 @@ type Querier interface {
 	// the item moves its due time without racing a grade.
 	LockStudyProgressOfIdentity(ctx context.Context, arg LockStudyProgressOfIdentityParams) (StudyProgress, error)
 	LockStudyReport(ctx context.Context, arg LockStudyReportParams) (StudyReport, error)
+	// Locks one Study material record for a material-only report (a Primer card's
+	// report, whose word has no Study progress row), with the facts the report
+	// copies and whether the material is a refresh row. A card keeps the material
+	// it took (ADR 0191 §6), so a material superseded since may still be reported.
+	LockStudyReportMaterial(ctx context.Context, arg LockStudyReportMaterialParams) (LockStudyReportMaterialRow, error)
 	// Locks the owner's pushed, undismissed Document so a push or another link of
 	// the digest waits. No row means nothing to link.
 	LockUndismissedKosyncDocument(ctx context.Context, arg LockUndismissedKosyncDocumentParams) (string, error)
@@ -1979,9 +2014,15 @@ type Querier interface {
 	// later call changes nothing.
 	StartStudyDayPlan(ctx context.Context, arg StartStudyDayPlanParams) error
 	// Whether the learner took any Study action in the language after the instant:
-	// a graded review, an Already-known answer, or another report or discard.
-	// Times are the database's own clock. The report or discard being undone is
-	// named so it does not count as its own follower.
+	// a graded review, a Production grade, an Already-known answer, another report
+	// or discard, or a Primer card action (reveal, answer or Checklist confirmation)
+	// when the undone target is a Primer report (the named report has no Study
+	// progress row). A Primer card action does not close a Discard or
+	// Production-choice Undo, which name no report, nor a Today report's Undo, so
+	// their existing offers behave as before. Times are the database's own clock; a
+	// Primer card's updated_at advances only when the learner acts on it, not when
+	// serving records a taken material. The report or discard being undone is named
+	// so it does not count as its own follower.
 	StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error)
 	// Whether the material the word is reviewed in has been replaced, so a grade of
 	// its card is stale.
@@ -2010,7 +2051,8 @@ type Querier interface {
 	SwapStudyDayPlanNewWordItem(ctx context.Context, arg SwapStudyDayPlanNewWordItemParams) (int64, error)
 	// Records the card's word's current ready Study material on a card with none
 	// yet (ADR 0191 §6, §8). A card already holding material, or a word with no
-	// current ready material, changes no row.
+	// current ready material, changes no row. It leaves updated_at alone: serving a
+	// waiting card is not a learner action and must not close an Undo window.
 	TakeStudyPrimerCardMaterial(ctx context.Context, arg TakeStudyPrimerCardMaterialParams) (StudyPrimerCard, error)
 	TouchCalibreLibraryPush(ctx context.Context, arg TouchCalibreLibraryPushParams) error
 	// Records last seen at most once a minute: a newer write inside the minute is a no-op.

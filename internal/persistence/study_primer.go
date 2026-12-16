@@ -208,7 +208,7 @@ func (s *PostgresStore) StudyPrimerSessionCards(ctx context.Context, owner, lang
 // already holds material keeps it, and one whose word has no current ready
 // material is returned unchanged so it remains waiting. A card that is not the
 // learner's or not in the language is ErrNotFound.
-func (s *PostgresStore) TakeStudyPrimerCardMaterial(ctx context.Context, owner, language, cardID string, now time.Time) (domain.StudyPrimerCard, error) {
+func (s *PostgresStore) TakeStudyPrimerCardMaterial(ctx context.Context, owner, language, cardID string, _ time.Time) (domain.StudyPrimerCard, error) {
 	if !validUUID(cardID) {
 		return domain.StudyPrimerCard{}, ErrNotFound
 	}
@@ -228,7 +228,7 @@ func (s *PostgresStore) TakeStudyPrimerCardMaterial(ctx context.Context, owner, 
 			return nil
 		}
 		updated, err := q.TakeStudyPrimerCardMaterial(ctx, sqlcgen.TakeStudyPrimerCardMaterialParams{
-			Now: now.UTC(), Owner: owner, ID: cardID, Language: language,
+			Owner: owner, ID: cardID, Language: language,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil

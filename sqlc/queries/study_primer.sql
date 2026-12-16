@@ -72,10 +72,10 @@ SELECT * FROM study_primer_card
 -- name: TakeStudyPrimerCardMaterial :one
 -- Records the card's word's current ready Study material on a card with none
 -- yet (ADR 0191 §6, §8). A card already holding material, or a word with no
--- current ready material, changes no row.
+-- current ready material, changes no row. It leaves updated_at alone: serving a
+-- waiting card is not a learner action and must not close an Undo window.
 UPDATE study_primer_card AS card
-   SET material_id = m.id,
-       updated_at = sqlc.arg('now')::timestamptz
+   SET material_id = m.id
   FROM study_material AS m
  WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id')
    AND card.language = sqlc.arg('language')
@@ -95,7 +95,7 @@ RETURNING card.*;
 -- Got it is not turned. A repeat keeps the turn's first time.
 UPDATE study_primer_card AS card
    SET revealed_at = COALESCE(card.revealed_at, sqlc.arg('revealed_at')::timestamptz),
-       updated_at = sqlc.arg('revealed_at')::timestamptz
+       updated_at = clock_timestamp()
  WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
    AND card.got_it_at IS NULL AND card.first_answer IS DISTINCT FROM 'already-known';
 
@@ -110,7 +110,7 @@ UPDATE study_primer_card AS card
        first_answered_at = CASE WHEN sqlc.arg('already_known')::boolean
                                 THEN COALESCE(card.first_answered_at, sqlc.arg('checked_at')::timestamptz)
                                 ELSE card.first_answered_at END,
-       updated_at = sqlc.arg('checked_at')::timestamptz
+       updated_at = clock_timestamp()
  WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.batch_id = sqlc.arg('batch')
    AND card.language = sqlc.arg('language') AND card.checked_at IS NULL;
 
@@ -273,7 +273,7 @@ UPDATE study_primer_card AS card
                                 WHERE existing.owner_id = card.owner_id
                                   AND existing.batch_id = card.batch_id)
                          ELSE card."position" END,
-       updated_at = sqlc.arg('answered_at')::timestamptz
+       updated_at = clock_timestamp()
  WHERE card.owner_id = sqlc.arg('owner') AND card.id = sqlc.arg('id') AND card.language = sqlc.arg('language')
    AND card.got_it_at IS NULL
    AND card.first_answer IS DISTINCT FROM 'already-known';

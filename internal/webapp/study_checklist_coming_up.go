@@ -320,12 +320,11 @@ func (h *Handler) renderStudyChecklistComingUpChecklistPage(w http.ResponseWrite
 // waiting cards still being prepared, and "N of M" progress over the cohort
 // after dropped waiting words leave it (ADR 0191 §6).
 func (h *Handler) serveStudyChecklistComingUpCardStep(w http.ResponseWriter, r *http.Request, owner, language, label string, batch domain.StudyPrimerBatch, rawCards []domain.StudyPrimerCard, material []domain.StudyMaterial, signals domain.StudyPrimerSignals) {
-	discards, err := h.services.Store.Study.ListStudyDiscards(r.Context(), owner, language)
+	stepCards, err := h.studyChecklistComingUpStepCards(r.Context(), h.services.Store.Study, owner, language, rawCards)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	stepCards := domain.StudyPrimerCardStepCards(rawCards, discards)
 	queue := domain.StudyPrimerCardStepQueue(stepCards, material, signals.Source)
 	view := studyChecklistComingUpSessionView{
 		Skipped: screeningSkipped(r),
@@ -335,13 +334,22 @@ func (h *Handler) serveStudyChecklistComingUpCardStep(w http.ResponseWriter, r *
 			PrimerSessionPreparing: len(queue.Waiting),
 		},
 	}
+	if err := h.loadPrimerReportedCard(r, owner, language, rawCards, &view.Page); err != nil {
+		fail(w, err)
+		return
+	}
+	if view.Page.PrimerReported != nil {
+		view.Page.PrimerSessionPreparing = 0
+	}
 	if err := h.loadDiscardedOffer(r, owner, &view.Page); err != nil {
 		fail(w, err)
 		return
 	}
-	if err := h.loadStudyChecklistComingUpNextCard(r, h.services.Store.Study, owner, language, &view.Page, queue); err != nil {
-		fail(w, err)
-		return
+	if view.Page.PrimerReported == nil {
+		if err := h.loadStudyChecklistComingUpNextCard(r, h.services.Store.Study, owner, language, &view.Page, queue); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	if studyChecklistComingUpFinished(len(rawCards), view.Page) {
 		redirect(w, r, studyCompletionURL(studyCompletionChecklist, language))
@@ -353,11 +361,101 @@ func (h *Handler) serveStudyChecklistComingUpCardStep(w http.ResponseWriter, r *
 
 // studyChecklistComingUpFinished reports whether a Coming-up session has
 // finished: it is a real session with cards (not a zero-card empty entry), no
-// card is left to serve or still being prepared, and no actionable Discard Undo
-// receipt is on screen (ADR 0195 §1). The card step is only entered once no
-// eligible unchecked card remains.
+// card is left to serve or still being prepared, and no actionable Discard or
+// Primer report Undo is on screen (ADR 0195 §1). The card step is only entered
+// once no eligible unchecked card remains.
 func studyChecklistComingUpFinished(cardCount int, view studyPageView) bool {
-	return cardCount > 0 && view.Discarded == nil && view.PrimerCard == nil && view.PrimerSessionPreparing == 0
+	return cardCount > 0 && view.Discarded == nil && view.PrimerReported == nil && view.PrimerCard == nil && view.PrimerSessionPreparing == 0
+}
+
+// studyRetiredMaterialStore is the narrow read that names the materials an
+// Unsuitable-context report retired, so a Primer card step leaves a reported
+// card out of its cohort and Undo returns it.
+type studyRetiredMaterialStore interface {
+	ListRetiredStudyMaterialIDs(ctx context.Context, owner string, materialIDs []string) (map[string]bool, error)
+}
+
+// primerCardStepCohortStore is what the Coming-up card step's cohort reads:
+// the words an open Wrong-word report holds or the learner discarded, and the
+// stored materials a report retired.
+type primerCardStepCohortStore interface {
+	studyHoldsStore
+	studyRetiredMaterialStore
+}
+
+// studyChecklistComingUpStepCards reads the session's card-step cohort: its
+// checked cards that are not unoffered (held or discarded) and whose stored
+// material has not been retired by an Unsuitable-context report (domain
+// StudyPrimerCardStepCards). Serving the card step and guarding a card action
+// share this one loader.
+func (h *Handler) studyChecklistComingUpStepCards(ctx context.Context, store primerCardStepCohortStore, owner, language string, rawCards []domain.StudyPrimerCard) ([]domain.StudyPrimerCard, error) {
+	reports, err := store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
+	if err != nil {
+		return nil, err
+	}
+	discards, err := store.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	retiredMaterials, err := h.retiredPrimerCardMaterials(ctx, store, owner, rawCards)
+	if err != nil {
+		return nil, err
+	}
+	return domain.StudyPrimerCardStepCards(rawCards, domain.StudyUnofferedIdentities(reports, discards), retiredMaterials), nil
+}
+
+// retiredPrimerCardMaterials reads which of the session cards' stored materials
+// a non-undone Unsuitable-context report retired.
+func (h *Handler) retiredPrimerCardMaterials(ctx context.Context, store studyRetiredMaterialStore, owner string, cards []domain.StudyPrimerCard) (map[string]bool, error) {
+	seen := map[string]bool{}
+	ids := make([]string, 0, len(cards))
+	for _, card := range cards {
+		if card.MaterialID == "" || seen[card.MaterialID] {
+			continue
+		}
+		seen[card.MaterialID] = true
+		ids = append(ids, card.MaterialID)
+	}
+	if len(ids) == 0 {
+		return map[string]bool{}, nil
+	}
+	return store.ListRetiredStudyMaterialIDs(ctx, owner, ids)
+}
+
+// loadPrimerReportedCard reads the Primer Unsuitable-context report a session
+// page was asked to show once more: the learner's open, undoable material-only
+// report in this language whose material belongs to a card of the session. It
+// never reads a sentence, translation or source Book.
+func (h *Handler) loadPrimerReportedCard(r *http.Request, owner, language string, cards []domain.StudyPrimerCard, view *studyPageView) error {
+	id := strings.TrimSpace(r.URL.Query().Get(studyReportedParam))
+	if id == "" {
+		return nil
+	}
+	store := h.services.Store.Study
+	report, err := store.GetStudyReport(r.Context(), owner, id)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if report.Kind != domain.StudyReportUnsuitableContext || !report.Open() || report.Language != language || report.ProgressID != "" {
+		return nil
+	}
+	undoable, err := store.StudyReportUndoable(r.Context(), owner, id)
+	if err != nil {
+		return err
+	}
+	if !undoable {
+		return nil
+	}
+	for _, card := range cards {
+		if card.MaterialID != "" && card.MaterialID == report.MaterialID {
+			view.PrimerReported = &studyPrimerReportedView{ReportID: report.ID, CardID: card.ID}
+			return nil
+		}
+	}
+	return nil
 }
 
 // primerCardStepStore is what serving a card step's next card reads: taking a
@@ -650,12 +748,12 @@ func (h *Handler) guardStudyChecklistComingUpCard(store primerStore, w http.Resp
 		redirect(w, r, back)
 		return "", false
 	}
-	discards, err := store.ListStudyDiscards(r.Context(), owner, language)
+	stepCards, err := h.studyChecklistComingUpStepCards(r.Context(), store, owner, language, rawCards)
 	if err != nil {
 		fail(w, err)
 		return "", false
 	}
-	queue := domain.StudyPrimerCardStepQueue(domain.StudyPrimerCardStepCards(rawCards, discards), material, signals.Source)
+	queue := domain.StudyPrimerCardStepQueue(stepCards, material, signals.Source)
 	if !slices.ContainsFunc(queue.Ready, func(card domain.StudyPrimerCard) bool {
 		return card.ID == cardID && card.MaterialID != ""
 	}) {

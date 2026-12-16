@@ -333,6 +333,7 @@ type fixtureProductionPlanReads struct {
 	material   map[string]domain.StudyMaterial
 	positions  map[string]domain.StudyMaterialPosition
 	contexts   map[string][]domain.ReviewContext
+	retired    map[string][]domain.StudyOccurrenceRef
 	readText   []domain.StudyBookReadText
 	table      domain.StudyFrequencyTable
 	forms      map[domain.StudyItem][]string
@@ -385,10 +386,15 @@ func (s *Store) readProductionPlanInputsLocked(owner, language string, progress 
 	for _, reviewContext := range s.listStudyReviewContextsLocked(owner, language, "") {
 		contextsByProgress[reviewContext.ProgressID] = append(contextsByProgress[reviewContext.ProgressID], reviewContext)
 	}
+	retiredByIdentity := s.retiredOccurrencesByIdentityLocked(owner, language)
+	retiredByProgress := make(map[string][]domain.StudyOccurrenceRef, len(progress))
+	for _, word := range progress {
+		retiredByProgress[word.ID] = retiredByIdentity[word.StudyItem]
+	}
 	table := s.StudyFrequencyTable(language)
 	return fixtureProductionPlanReads{
 		production: productionByProgress, choices: choices, material: materialByID, positions: positions,
-		contexts: contextsByProgress, readText: readText, table: table,
+		contexts: contextsByProgress, retired: retiredByProgress, readText: readText, table: table,
 		forms: s.productionPlanFrequencyFormsLocked(owner, language, progress, table),
 	}
 }
@@ -426,7 +432,7 @@ func fixtureHasUsableProductionSentence(reads fixtureProductionPlanReads, word d
 	if !ok {
 		return false
 	}
-	sentences := domain.StudyProductionSentences(material, reads.positions[word.MaterialID], reads.contexts[word.ID], reads.readText)
+	sentences := domain.StudyProductionSentences(material, reads.positions[word.MaterialID], reads.contexts[word.ID], reads.readText, reads.retired[word.ID])
 	return slices.ContainsFunc(sentences, domain.StudyProductionSentenceBlankable)
 }
 
@@ -691,6 +697,26 @@ func studyDayPlanItemHasIdentity(item domain.StudyDayPlanItem, identity domain.S
 // re-spreads the active unshown entries (ADR 0193 §4, §7). The caller holds
 // s.mu.
 func (s *Store) removeStudyDayPlanItemsForIdentityLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
+	return s.removeStudyDayPlanItemsForIdentityMatchingLocked(owner, language, identity, reason, actionAt,
+		func(domain.StudyDayPlanItem) bool { return true })
+}
+
+// removeStudyDayPlanProductionItemsForIdentityLocked removes only the word's
+// active Production entries from the plan for the Study day containing actionAt,
+// leaving recognition and new-word entries active (ADR 0157 §12). The caller
+// holds s.mu.
+func (s *Store) removeStudyDayPlanProductionItemsForIdentityLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
+	return s.removeStudyDayPlanItemsForIdentityMatchingLocked(owner, language, identity, reason, actionAt,
+		func(item domain.StudyDayPlanItem) bool {
+			return item.Kind == domain.StudyDayPlanProductionReview || item.Kind == domain.StudyDayPlanFirstProduction
+		})
+}
+
+// removeStudyDayPlanItemsForIdentityMatchingLocked marks the word's active
+// entries matching remove in the plan for the Study day containing actionAt as
+// removed for reason, then re-spreads the active unshown entries. The caller
+// holds s.mu.
+func (s *Store) removeStudyDayPlanItemsForIdentityMatchingLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time, remove func(domain.StudyDayPlanItem) bool) error {
 	language = canonicalization.NormalizeLanguage(language)
 	studyDay := domain.StudyDay(actionAt)
 	removedAt := actionAt.UTC()
@@ -702,7 +728,7 @@ func (s *Store) removeStudyDayPlanItemsForIdentityLocked(owner, language string,
 		changed := false
 		for j := range plan.Items {
 			item := &plan.Items[j]
-			if !item.Active() || !studyDayPlanItemHasIdentity(*item, identity) {
+			if !item.Active() || !studyDayPlanItemHasIdentity(*item, identity) || !remove(*item) {
 				continue
 			}
 			item.RemovedAt, item.RemovedReason = removedAt, reason

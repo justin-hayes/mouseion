@@ -103,15 +103,22 @@ func TestStudyPrimerCardStepCards(t *testing.T) {
 		makeCard("got-it", 4, true, StudyPrimerAnswerGotIt, true),
 		makeCard("again", 5, true, StudyPrimerAnswerAgain, false),
 	}
-	discards := []StudyDiscard{{StudyItem: cards[3].StudyItem}}
+	reported := makeCard("reported", 6, true, "", false)
+	reported.MaterialID = "material-retired"
+	cards = append(cards, reported)
+	cards[1].MaterialID = "material-kept"
+	cards[4].MaterialID = "material-kept"
+	cards[5].MaterialID = "material-again"
+	unoffered := []StudyItem{cards[3].StudyItem}
+	retired := map[string]bool{"material-retired": true, "material-not-on-a-card": true}
 
-	cohort := StudyPrimerCardStepCards(cards, discards)
+	cohort := StudyPrimerCardStepCards(cards, unoffered, retired)
 	ids := make([]string, 0, len(cohort))
 	for _, card := range cohort {
 		ids = append(ids, card.ID)
 	}
 	assert.Equal(t, []string{"not-yet", "got-it", "again"}, ids,
-		"only checked, not pre-screened and not discarded cards; Got it stays in the cohort")
+		"only checked, not pre-screened, not unoffered cards whose stored material is not retired; Got it stays in the cohort")
 
 	next, ok := NextStudyPrimerCard(cohort)
 	require.True(t, ok)
@@ -120,6 +127,27 @@ func TestStudyPrimerCardStepCards(t *testing.T) {
 	assert.Equal(t, 3, total, "Got it stays in the progress denominator")
 	assert.Equal(t, 1, answered, "Got it stays in the progress numerator")
 	assert.True(t, current)
+
+	t.Run("a kept card survives an ordinary material replacement", func(t *testing.T) {
+		t.Parallel()
+		kept := makeCard("kept", 0, true, "", false)
+		kept.MaterialID = "material-old"
+		waiting := makeCard("waiting", 1, true, "", false)
+		assert.Equal(t, []StudyPrimerCard{kept, waiting}, StudyPrimerCardStepCards([]StudyPrimerCard{kept, waiting}, nil, map[string]bool{"material-replacement": true}),
+			"only the reported material leaves; a replaced current material does not")
+	})
+	t.Run("an undone report returns the retired card", func(t *testing.T) {
+		t.Parallel()
+		card := makeCard("reported", 0, true, "", false)
+		card.MaterialID = "material-reported"
+		assert.Empty(t, StudyPrimerCardStepCards([]StudyPrimerCard{card}, nil, map[string]bool{"material-reported": true}))
+		assert.Equal(t, []StudyPrimerCard{card}, StudyPrimerCardStepCards([]StudyPrimerCard{card}, nil, nil))
+	})
+	t.Run("a held or discarded identity leaves the cohort", func(t *testing.T) {
+		t.Parallel()
+		held := makeCard("held", 0, true, "", false)
+		assert.Empty(t, StudyPrimerCardStepCards([]StudyPrimerCard{held}, []StudyItem{held.StudyItem}, nil))
+	})
 }
 
 // TestStudyPrimerCardStepQueueOrdersReadyBeforeWaitingAndDropsStoppedWords

@@ -229,25 +229,7 @@ templ StudyCard(csrf string, view studyPageView) {
 					@studyAlreadyKnownForm(csrf, view)
 				}
 			</div>
-			if view.Card.DiscardLabel != "" || !view.Card.NoReport || view.Card.ProductionChoice != nil {
-				<div class="study-session__more">
-					if view.Card.DiscardLabel != "" {
-						@studyDiscardForm(csrf, view)
-					}
-					if view.Card.DiscardLabel != "" && (!view.Card.NoReport || view.Card.ProductionChoice != nil) {
-						<span class="study-session__separator" aria-hidden="true">·</span>
-					}
-					if !view.Card.NoReport {
-						@studyReportForm(csrf, view)
-					}
-					if !view.Card.NoReport && view.Card.ProductionChoice != nil {
-						<span class="study-session__separator" aria-hidden="true">·</span>
-					}
-					if view.Card.ProductionChoice != nil {
-						@studyProductionChoiceForm(csrf, view, *view.Card.ProductionChoice)
-					}
-				</div>
-			}
+			@studyMoreMenu(csrf, view, view.Card.moreMenu())
 		</div>
 		if !view.Card.ShowAnswer {
 			@studyRevealForm(view, "") {
@@ -519,11 +501,13 @@ func outlineSenseClass(sense outlineSenseView) string {
 	return "study-sense"
 }
 
-// studyReportForm is the Report control of a revealed card (ADR 0135), a quiet
-// disclosure under the grades. The reported review is not graded.
-templ studyReportForm(csrf string, view studyPageView) {
+// studyReportForm is the Report action of a revealed card's More menu (ADR
+// 0135), a quiet nested disclosure. The reported review is not graded. Its
+// summary names the item and its part of speech, "Report <word> (<part of
+// speech>)".
+templ studyReportForm(csrf string, view studyPageView, summary string) {
 	<details class="study-report" id="study-report">
-		<summary class="study-quiet">Something wrong with this card?</summary>
+		<summary class="study-quiet">{ summary }</summary>
 		<form class="study-report__form" method="post" action="/study/reports">
 			<input type="hidden" name="csrf_token" value={ csrf }/>
 			<input type="hidden" name="language" value={ view.Language }/>

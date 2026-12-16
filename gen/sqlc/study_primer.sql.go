@@ -24,7 +24,7 @@ UPDATE study_primer_card AS card
                                 WHERE existing.owner_id = card.owner_id
                                   AND existing.batch_id = card.batch_id)
                          ELSE card."position" END,
-       updated_at = $2::timestamptz
+       updated_at = clock_timestamp()
  WHERE card.owner_id = $3 AND card.id = $4 AND card.language = $5
    AND card.got_it_at IS NULL
    AND card.first_answer IS DISTINCT FROM 'already-known'
@@ -696,7 +696,7 @@ UPDATE study_primer_card AS card
        first_answered_at = CASE WHEN $2::boolean
                                 THEN COALESCE(card.first_answered_at, $1::timestamptz)
                                 ELSE card.first_answered_at END,
-       updated_at = $1::timestamptz
+       updated_at = clock_timestamp()
  WHERE card.owner_id = $3 AND card.id = $4 AND card.batch_id = $5
    AND card.language = $6 AND card.checked_at IS NULL
 `
@@ -732,7 +732,7 @@ func (q *Queries) RecordStudyPrimerChecklistCard(ctx context.Context, arg Record
 const revealStudyPrimerCard = `-- name: RevealStudyPrimerCard :execrows
 UPDATE study_primer_card AS card
    SET revealed_at = COALESCE(card.revealed_at, $1::timestamptz),
-       updated_at = $1::timestamptz
+       updated_at = clock_timestamp()
  WHERE card.owner_id = $2 AND card.id = $3 AND card.language = $4
    AND card.got_it_at IS NULL AND card.first_answer IS DISTINCT FROM 'already-known'
 `
@@ -763,11 +763,10 @@ func (q *Queries) RevealStudyPrimerCard(ctx context.Context, arg RevealStudyPrim
 
 const takeStudyPrimerCardMaterial = `-- name: TakeStudyPrimerCardMaterial :one
 UPDATE study_primer_card AS card
-   SET material_id = m.id,
-       updated_at = $1::timestamptz
+   SET material_id = m.id
   FROM study_material AS m
- WHERE card.owner_id = $2 AND card.id = $3
-   AND card.language = $4
+ WHERE card.owner_id = $1 AND card.id = $2
+   AND card.language = $3
    AND card.material_id IS NULL
    AND m.owner_id = card.owner_id AND m.language = card.language
    AND m.item_kind = 'word'
@@ -779,7 +778,6 @@ RETURNING card.id, card.owner_id, card.batch_id, card.language, card.canonical_l
 `
 
 type TakeStudyPrimerCardMaterialParams struct {
-	Now      time.Time
 	Owner    string
 	ID       string
 	Language string
@@ -787,14 +785,10 @@ type TakeStudyPrimerCardMaterialParams struct {
 
 // Records the card's word's current ready Study material on a card with none
 // yet (ADR 0191 §6, §8). A card already holding material, or a word with no
-// current ready material, changes no row.
+// current ready material, changes no row. It leaves updated_at alone: serving a
+// waiting card is not a learner action and must not close an Undo window.
 func (q *Queries) TakeStudyPrimerCardMaterial(ctx context.Context, arg TakeStudyPrimerCardMaterialParams) (StudyPrimerCard, error) {
-	row := q.db.QueryRow(ctx, takeStudyPrimerCardMaterial,
-		arg.Now,
-		arg.Owner,
-		arg.ID,
-		arg.Language,
-	)
+	row := q.db.QueryRow(ctx, takeStudyPrimerCardMaterial, arg.Owner, arg.ID, arg.Language)
 	var i StudyPrimerCard
 	err := row.Scan(
 		&i.ID,

@@ -108,7 +108,9 @@ templ StudyChecklistComingUpSession(user domain.User, csrf string, view studyChe
 				if view.Page.PrimerSessionPreparing > 0 {
 					<p id="study-checklist-coming-up-preparing">{ studyChecklistComingUpPreparingText(view.Page.PrimerSessionPreparing) }</p>
 				}
-				if view.Page.PrimerCard != nil {
+				if view.Page.PrimerReported != nil {
+					@StudyPrimerReportedCard(csrf, view.Page)
+				} else if view.Page.PrimerCard != nil {
 					@StudyChecklistComingUpCardStep(csrf, view.Page)
 				} else if view.Page.PrimerSessionTotal == 0 {
 					@studyChecklistComingUpEmpty(view.Page)
@@ -152,8 +154,9 @@ templ studyChecklistComingUpSessionHeader(view studyPageView) {
 // StudyChecklistComingUpCardStep is the Coming-up card step's Primer card: the
 // word and its notes, never a sentence. It has no Already-known control: that
 // question was answered on the Checklist page (ADR 0191 §6). The front is the
-// citation headword and New-word reason; the back is the Gloss, part of speech
-// and forms; Again, Got it and Discard stay as they were.
+// citation headword and New-word reason, with no secondary action; the back is
+// the Gloss, part of speech and forms, with Again and Got it and the More menu
+// holding the actions the card rule maps.
 templ StudyChecklistComingUpCardStep(csrf string, view studyPageView) {
 	{{ card := view.PrimerCard }}
 	<section class="study-card study-card--primer" aria-labelledby="study-primer-heading">
@@ -191,16 +194,11 @@ templ StudyChecklistComingUpCardStep(csrf string, view studyPageView) {
 				@studyChecklistComingUpGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
 				@studyChecklistComingUpGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
 			</div>
-			<div class="study-session__more">
-				@studyChecklistComingUpDiscardForm(csrf, view, "study-primer-discard")
-			</div>
+			if card.ShowAnswer {
+				@studyMoreMenu(csrf, view, view.PrimerCard.moreMenu())
+			}
 		</div>
 		if !card.ShowAnswer {
-			<div class="study-session__actions study-session__actions--front">
-				<div class="study-session__more">
-					@studyChecklistComingUpDiscardForm(csrf, view, "study-primer-discard-front")
-				</div>
-			</div>
 			@studyChecklistComingUpRevealForm(csrf, view)
 		}
 	</section>
@@ -225,6 +223,63 @@ templ studyChecklistComingUpDiscardForm(csrf string, view studyPageView, id stri
 		@studyChecklistComingUpCardFields(csrf, view)
 		<button id={ id } class="study-quiet" type="submit"><span>Never study <strong lang={ view.Language }>{ view.PrimerCard.DiscardName }</strong> ({ view.PrimerCard.DiscardPartOfSpeech })<span class="sr-only">{ " everywhere" }</span></span></button>
 	</form>
+}
+
+// studyPrimerReportForm is the Primer card's Report action: a quiet nested
+// disclosure in the revealed card's More menu, reporting the card's stored
+// material sentence. The card shows no sentence, so the copy explains that the
+// report concerns the unseen source sentence and that a wrong Gloss on the
+// right word is an Unsuitable context, not a Wrong word.
+templ studyPrimerReportForm(csrf string, view studyPageView, summary string) {
+	<details class="study-report" id="study-report">
+		<summary class="study-quiet">{ summary }</summary>
+		<form class="study-report__form" method="post" action="/study/checklist/coming-up/cards/reports">
+			@studyChecklistComingUpCardFields(csrf, view)
+			<fieldset class="study-report__kinds">
+				<legend>What's wrong?</legend>
+				@studyReportKind("wrong_word", true, studyPrimerWrongWordQuestion(view.PrimerCard.Headword), studyPrimerWrongWordConsequence)
+				@studyReportKind("unsuitable_context", false, studyPrimerUnsuitableQuestion, studyPrimerUnsuitableConsequence)
+			</fieldset>
+			<label class="study-report__note">Note (optional)<textarea name="note" maxlength={ fmt.Sprint(domain.StudyReportNoteMax) } rows="2"></textarea></label>
+			<div class="study-report__actions">
+				<button class="study-report__cancel" type="button" data-study-report-cancel hidden>Cancel</button>
+				<button class="study-report__send" type="submit">Send report</button>
+			</div>
+		</form>
+	</details>
+}
+
+// StudyPrimerReportedCard shows a Primer card's Unsuitable-context report once
+// more with Undo and Next. It never shows the sentence, translation, Gloss or
+// source Book: the unseen sentence is never revealed (ADR 0178 §5-§6).
+templ StudyPrimerReportedCard(csrf string, view studyPageView) {
+	{{ reported := view.PrimerReported }}
+	<section class="study-card study-card--reported" aria-labelledby="study-reported-heading">
+		<div class="study-card__face">
+			<div class="study-card__front">
+				<h2 id="study-reported-heading" class="study-card__kind study-card__kind--reported">Reported</h2>
+				<p id="study-reported" class="study-status study-card__note">Reported as an unsuitable context. This sentence will not be used for this word again, and the word is prepared again before it is shown or introduced.</p>
+			</div>
+		</div>
+		<div class="study-session__actions">
+			<div class="study-grades">
+				<form method="post" action={ "/study/reports/" + reported.ReportID + "/undo" }>
+					<input type="hidden" name="csrf_token" value={ csrf }/>
+					<input type="hidden" name="language" value={ view.Language }/>
+					<input type="hidden" name="card" value={ reported.CardID }/>
+					<input type="hidden" name={ studyPrimerSessionParam } value={ view.PrimerSessionID }/>
+					<button id="study-reported-undo" class="study-grade study-grade--plain" type="submit"><span class="study-grade__label">Undo</span></button>
+				</form>
+				<form method="post" action={ "/study/reports/" + reported.ReportID + "/next" }>
+					<input type="hidden" name="csrf_token" value={ csrf }/>
+					<input type="hidden" name="language" value={ view.Language }/>
+					<input type="hidden" name="card" value={ reported.CardID }/>
+					<input type="hidden" name={ studyPrimerSessionParam } value={ view.PrimerSessionID }/>
+					<button id="study-reported-next" class="study-grade study-grade--got-it" type="submit"><span class="study-grade__label">Next</span></button>
+				</form>
+			</div>
+		</div>
+	</section>
 }
 
 // studyChecklistComingUpCardFields are the hidden fields every Coming-up card

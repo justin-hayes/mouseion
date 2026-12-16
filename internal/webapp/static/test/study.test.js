@@ -23,6 +23,25 @@ function fakeButton(key, extra) {
   return Object.assign(button, extra);
 }
 
+function fakeDetails(open = false) {
+  return { open, tagName: 'DETAILS' };
+}
+
+function fakeSummary(key, details, extra) {
+  const summary = fakeButton(key, { tagName: 'SUMMARY', parentElement: details, ...extra });
+  summary.focused = 0;
+  summary.focus = () => {
+    summary.focused += 1;
+  };
+  return summary;
+}
+
+function testSummaryHidden(key, details) {
+  return fakeSummary(key, details, {
+    closest: (selector) => (selector === '[hidden]' ? { hidden: true } : null),
+  });
+}
+
 // A button the browser would not paint because it, or an ancestor, carries the
 // hidden attribute — the actions region on the question side of a card.
 function fakeHiddenButton(key, extra) {
@@ -100,7 +119,7 @@ function fakeDocument({
     classes,
     documentElement: { classList: { add: (name) => classes.add(name) } },
     querySelectorAll(selector) {
-      if (selector === 'button[data-study-key]') return buttons;
+      if (selector === '[data-study-key]') return buttons;
       if (selector === '[data-study-report-cancel]') return cancels;
       if (selector === '[data-study-answer]') return answers;
       if (selector === '[data-study-replaced]') return blanks;
@@ -152,13 +171,15 @@ test('typing is true only inside editable controls', () => {
   assert.equal(typing({ closest: () => ({}) }), true);
 });
 
-test('enhance marks the buttons and reveals the cancel controls', () => {
+test('enhance marks the shortcut controls and reveals the cancel controls', () => {
   const button = fakeButton('1');
+  const summary = fakeSummary('m', { open: false });
   const cancel = { hidden: true };
-  const doc = fakeDocument({ buttons: [button], cancels: [cancel] });
+  const doc = fakeDocument({ buttons: [button, summary], cancels: [cancel] });
   install(doc);
   assert.ok(doc.classes.has('study-shortcuts'));
   assert.equal(button.attrs['aria-keyshortcuts'], '1');
+  assert.equal(summary.attrs['aria-keyshortcuts'], 'm');
   assert.equal(cancel.hidden, false);
 });
 
@@ -233,6 +254,73 @@ test('keys are ignored with modifiers, repeats, typing, or no matching enabled b
   });
   assert.ok(ignored.every((evt) => !evt.prevented));
   assert.equal(button.clicked, 0);
+});
+
+test('m toggles the More disclosure and focuses its summary when opening', () => {
+  const details = fakeDetails();
+  const summary = fakeSummary('m', details);
+  const doc = fakeDocument({ buttons: [summary] });
+  install(doc);
+  const open = keydown({ key: 'm' });
+  doc.listeners.keydown(open);
+  assert.equal(open.prevented, true);
+  assert.equal(details.open, true);
+  assert.equal(summary.focused, 1);
+  assert.equal(summary.clicked, 0, 'a summary toggles its details rather than clicking');
+  const close = keydown({ key: 'm' });
+  doc.listeners.keydown(close);
+  assert.equal(close.prevented, true);
+  assert.equal(details.open, false);
+  assert.equal(summary.focused, 1, 'closing leaves focus where it is');
+});
+
+test('m toggles the nearest real details when its parent is not one', () => {
+  const details = fakeDetails();
+  const parent = { tagName: 'DIV' };
+  const summary = fakeSummary('m', parent, {
+    closest: (selector) => (selector === 'details' ? details : null),
+  });
+  const doc = fakeDocument({ buttons: [summary] });
+  install(doc);
+  const evt = keydown({ key: 'm' });
+  doc.listeners.keydown(evt);
+  assert.equal(evt.prevented, true);
+  assert.equal(details.open, true);
+  assert.equal(summary.focused, 1);
+});
+
+test('a summary whose parent and ancestors are not details does nothing', () => {
+  const parent = { tagName: 'DIV', open: false };
+  const summary = fakeSummary('m', parent, { closest: () => null });
+  const doc = fakeDocument({ buttons: [summary] });
+  install(doc);
+  const evt = keydown({ key: 'm' });
+  doc.listeners.keydown(evt);
+  assert.equal(evt.prevented, true);
+  assert.equal(parent.open, false);
+  assert.equal(summary.focused, 0);
+});
+
+test('a More summary inside a hidden region does nothing', () => {
+  const details = fakeDetails();
+  const summary = testSummaryHidden('m', details);
+  const doc = fakeDocument({ buttons: [summary] });
+  install(doc);
+  const evt = keydown({ key: 'm' });
+  doc.listeners.keydown(evt);
+  assert.equal(evt.prevented, false);
+  assert.equal(details.open, false);
+  assert.equal(summary.focused, 0);
+});
+
+test('a summary with no parent disclosure does nothing', () => {
+  const summary = fakeSummary('m', null);
+  const doc = fakeDocument({ buttons: [summary] });
+  install(doc);
+  const evt = keydown({ key: 'm' });
+  doc.listeners.keydown(evt);
+  assert.equal(evt.prevented, true);
+  assert.equal(summary.focused, 0);
 });
 
 test('only the first matching button is used', () => {
@@ -465,7 +553,7 @@ function pendingButton(name) {
   return button;
 }
 
-function pendingPage(count) {
+function pendingPage(count, shortcutControls = []) {
   const buttons = Array.from({ length: count }, (_, i) => pendingButton(`b${i}`));
   const scope = { querySelectorAll: (selector) => (selector === 'button' ? buttons : []) };
   const forms = buttons.map((button) => {
@@ -474,7 +562,7 @@ function pendingPage(count) {
     form.scope = scope;
     return form;
   });
-  const doc = fakeDocument({ allButtons: buttons });
+  const doc = fakeDocument({ allButtons: buttons, buttons: shortcutControls });
   const winListeners = {};
   install(doc, fakeHistory(), {
     addEventListener: (n, fn) => {
@@ -557,6 +645,18 @@ test('the Report disclosure stays shut while an answer is pending', () => {
   const shut = { ...open, prevented: false };
   doc.listeners.click(shut);
   assert.equal(shut.prevented, true);
+});
+
+test('a shortcut does nothing while an answer is pending', () => {
+  const details = fakeDetails();
+  const summary = fakeSummary('m', details);
+  const { buttons, forms, doc } = pendingPage(2, [summary]);
+  doc.listeners.submit({ ...submit(forms[0]), submitter: buttons[0] });
+  const evt = keydown({ key: 'm' });
+  doc.listeners.keydown(evt);
+  assert.equal(evt.prevented, false);
+  assert.equal(details.open, false);
+  assert.equal(summary.focused, 0);
 });
 
 test('a second submit while pending is cancelled', () => {

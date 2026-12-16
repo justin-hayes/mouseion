@@ -91,17 +91,23 @@ func TestStudyProductionCardBlanksTheWordAboveItsCue(t *testing.T) {
 		require.NotContains(t, page, "autofocus", "the card never steals focus from a full-page response")
 	})
 
-	t.Run("the answer side offers only Don't practise producing as a secondary action", func(t *testing.T) {
+	t.Run("the answer side's More menu waits hidden with Don't practise producing, Discard and Report", func(t *testing.T) {
 		t.Parallel()
-		require.Contains(t, page, `class="study-session__more"`)
+		require.Contains(t, page, `<div class="study-session__actions" data-study-answer hidden>`)
+		require.Contains(t, page, `class="study-more"`)
 		require.Contains(t, page, `id="study-dont-practise-producing"`)
 		require.Contains(t, page, `<span>Don't practise producing <strong lang="de">Haus</strong> (noun)</span>`)
 		require.Contains(t, page, `<input type="hidden" name="choice" value="exclude">`)
 		require.Contains(t, page, `<input type="hidden" name="source" value="production">`)
+		require.Contains(t, page, `id="study-discard"`)
+		require.Contains(t, page, `<span>Never study <strong lang="de">Haus</strong> (noun)<span class="sr-only"> everywhere</span></span>`)
+		require.Contains(t, page, `id="study-report"`)
+		require.Contains(t, page, `<summary class="study-quiet">Report Haus (noun)</summary>`)
+		require.Less(t, strings.Index(page, `id="study-dont-practise-producing"`), strings.Index(page, `id="study-discard"`), "Don't practise producing comes before Discard")
+		require.Less(t, strings.Index(page, `id="study-discard"`), strings.Index(page, `id="study-report"`), "Discard comes before Report")
+		assert.NotContains(t, page, `class="study-session__more"`, "no inline secondary actions remain")
 		require.NotContains(t, page, `id="study-practise-producing"`, "the Production card only offers Don't practise producing")
 		require.NotContains(t, page, "Already known", "a Production card never offers Already known")
-		require.NotContains(t, page, `id="study-discard"`, "a Production card offers no Discard")
-		require.NotContains(t, page, `id="study-report"`, "a Production card offers no report")
 	})
 
 	t.Run("the card carries no retired reason line", func(t *testing.T) {
@@ -166,6 +172,65 @@ func TestStudyProductionShowAnswerFillsTheBlankAndNamesTheAnswer(t *testing.T) {
 	})
 }
 
+// TestStudyProductionCardMoreMenuOrdersProductionChoiceThenDiscard checks the
+// revealed Production card's More menu: its actions in the rule's order, the
+// Discard form carrying the word's Study reps, material, production source and
+// plan entry, and no Discard on a held word.
+func TestStudyProductionCardMoreMenuOrdersProductionChoiceThenDiscard(t *testing.T) {
+	t.Parallel()
+
+	t.Run("the menu orders Don't practise producing, Discard and Report after the answer", func(t *testing.T) {
+		t.Parallel()
+		progress := productionCardWord()
+		progress.MaterialID = "material-1"
+		progress.Memory.Reps = 6
+		view := productionCardView(progress, productionMaterialSentence(), true)
+		view.Production.PlanKind = string(domain.StudyDayPlanFirstProduction)
+		view.Production.PlanID, view.Production.PlanItemID = "plan-1", "item-1"
+		view.Production.ReportToken = "cue-token"
+		page := renderProductionView(t, view)
+		requirePageOrder(t, page,
+			`<div class="study-session__actions" data-study-answer>`,
+			`class="study-grades"`,
+			`<details class="study-more" id="study-more" data-study-more>`,
+			`<summary class="study-more__summary" data-study-key="m">More <kbd class="study-key">M</kbd></summary>`,
+			`id="study-dont-practise-producing"`,
+			`id="study-discard"`,
+			`<details class="study-report" id="study-report">`,
+		)
+		require.Contains(t, page, `action="/study/discards"`)
+		require.Contains(t, page, `<input type="hidden" name="progress" value="p-1">`)
+		require.Contains(t, page, `<input type="hidden" name="reps" value="6">`, "the Discard form carries the word's Study rep count, not its production rep count")
+		require.Contains(t, page, `<input type="hidden" name="material" value="material-1">`)
+		require.Contains(t, page, `<input type="hidden" name="source" value="production">`)
+		require.Contains(t, page, `<input type="hidden" name="plan_kind" value="first-production">`)
+		require.Contains(t, page, `<span>Never study <strong lang="de">Haus</strong> (noun)<span class="sr-only"> everywhere</span></span>`)
+		require.Contains(t, page, `<details class="study-report" id="study-report">`)
+		require.Contains(t, page, `<summary class="study-quiet">Report Haus (noun)</summary>`)
+		require.Contains(t, page, `action="/study/reports"`)
+		require.Contains(t, page, `<input type="hidden" name="reps" value="6">`, "the Report form carries the word's Study rep count")
+		require.Contains(t, page, `<input type="hidden" name="production_reps" value="2">`, "and the production rep count shown")
+		require.Contains(t, page, `<input type="hidden" name="context_kind" value="introducing">`)
+		require.Contains(t, page, `<input type="hidden" name="cue_token" value="cue-token">`)
+		require.Contains(t, page, `value="wrong_word"`)
+		require.Contains(t, page, `value="unsuitable_context"`)
+		require.Contains(t, page, "The highlighted word isn&#39;t Haus")
+		require.Contains(t, page, "the word comes back on the next Study day from another one")
+		require.Contains(t, page, `maxlength="500"`)
+		assert.NotContains(t, page, "Already known")
+	})
+
+	t.Run("a held word's menu withholds Discard", func(t *testing.T) {
+		t.Parallel()
+		progress := productionCardWord()
+		progress.Held = true
+		page := renderProductionView(t, productionCardView(progress, productionMaterialSentence(), true))
+		require.Contains(t, page, `id="study-more"`)
+		require.Contains(t, page, `id="study-dont-practise-producing"`)
+		assert.NotContains(t, page, `id="study-discard"`)
+	})
+}
+
 func TestStudyProductionCardShowsTheReviewContextSentence(t *testing.T) {
 	t.Parallel()
 	sentence := domain.StudyProductionSentence{
@@ -185,6 +250,16 @@ func TestStudyProductionCardShowsTheReviewContextSentence(t *testing.T) {
 		t.Parallel()
 		require.Contains(t, page, `name="context_kind" value="review-context"`)
 		require.Contains(t, page, `name="context_id" value="context-1"`)
+	})
+	t.Run("the report form carries the Review context and its consequence", func(t *testing.T) {
+		t.Parallel()
+		view := productionCardView(productionCardWord(), sentence, true)
+		view.Production.ReportToken = "cue-token"
+		shown := renderProductionView(t, view)
+		require.Contains(t, shown, `<input type="hidden" name="context_kind" value="review-context">`)
+		require.Contains(t, shown, `<input type="hidden" name="context_id" value="context-1">`)
+		require.Contains(t, shown, "its next Mature review uses another one")
+		require.NotContains(t, shown, "the word comes back on the next Study day from another one")
 	})
 	t.Run("its grade names the production rep count", func(t *testing.T) {
 		t.Parallel()

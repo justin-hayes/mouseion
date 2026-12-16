@@ -19,6 +19,16 @@ export async function revealInPlace(page: Page, reveal: () => Promise<void>, ans
   expect(await page.evaluate(() => history.length)).toBe(historyLength);
 }
 
+// openMore opens a Study card's More menu disclosure, which gathers its
+// secondary actions in the answer side.
+export async function openMore(page: Page) {
+  const more = page.locator('#study-more');
+  await expect(more).toBeVisible();
+  const open = await more.evaluate(details => (details as HTMLDetailsElement).open);
+  if (!open) await page.locator('#study-more > summary').click();
+  await expect(more).toHaveAttribute('open', '');
+}
+
 // finishToday empties Today's plan through its card controls. A Got it on the
 // last card lands on the overview; a Discard leaves its Undo receipt on the
 // ordinary Today page.
@@ -30,6 +40,7 @@ export async function finishToday(page: Page) {
     await show.first().click();
     const discard = page.locator('#study-discard');
     if ((await discard.count()) > 0) {
+      await openMore(page);
       await discard.click();
     } else {
       await page.getByRole('button', { name: 'Got it' }).click();
