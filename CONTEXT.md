@@ -53,6 +53,16 @@ the **New-word reason** and **Study evidence**, and lets reading order new words
 [ADR 0157](doc/adr/0157-mature-reviews-rotate-contexts.md) defines **Review
 context** and makes Mature reviews rotate; its D2, which retires Fluency, is
 implemented.
+Proposed, not yet implemented:
+[ADR 0194](doc/adr/0194-set-aside-replaces-discard-and-study-reports.md)
+defines **Set aside** below, which will replace **Discarded** and the on-card
+**Study report**;
+[ADR 0195](doc/adr/0195-today-sorts-out-known-words.md) will retire **Most
+common** and let Already known and Set aside leave New words a day unspent; and
+[ADR 0196](doc/adr/0196-priming-is-its-own-surface-again.md) will retire the
+**Checklist**, **Checklist page**, **Not yet** and **Pre-screened word**,
+making **Coming up** the **Priming** surface again. Until each ships, the
+entries below describe what is implemented.
 The cutover retired **Known vocabulary**, **Prepared deck** and every term that
 served them, marked retired below the way **Inbox** is: **Recurring
 vocabulary**, **Book vocabulary candidates**, **Reserved vocabulary**,
@@ -824,7 +834,8 @@ _Avoid_: in progress, reading (the page's name), current.
 The bucket of a Book in Reading whose latest Reading event is an On hold Book
 status. Putting a Book aside on a Device moves it here without removing it from
 Reading; setting it back to Reading makes it Started again (ADR 0153).
-_Avoid_: paused, abandoned (KOReader's stored value), set aside.
+_Avoid_: paused, abandoned (KOReader's stored value), set aside (a Study
+item's state).
 
 **Reading event**:
 A fact the reading state projection orders: a Book status report, from any
@@ -1319,6 +1330,18 @@ same lemma stays a separate item.
 _Avoid_: ignored, suppressed, skipped, suspended, buried, dismissed (a Study
 report's ending), Already known (a claim of knowledge), Occurrence exclusion
 (one occurrence only).
+
+**Set aside** (proposed, [ADR 0194](doc/adr/0194-set-aside-replaces-discard-and-study-reports.md)):
+The one way out of any Study card besides its answers, and the state it puts an
+item in. A set-aside item is held by its vocabulary identity: Study offers none
+of its cards until the learner sorts it, it claims no knowledge, and an item in
+study keeps its Study progress. It records the card it was set aside from, so
+the learner can later sort it on the Corpus page's Set aside list: Restore,
+Already known, Wrong word or Bad sentence. An item left unsorted is one the
+learner judged not worth studying. It will replace **Discarded** and the
+on-card **Study report**.
+_Avoid_: discard, park, snooze, suspend, bury, flag, ignore, On hold (a Book's
+bucket).
 
 **Study day**:
 The learner's day for Study. It begins at a fixed early-morning hour rather

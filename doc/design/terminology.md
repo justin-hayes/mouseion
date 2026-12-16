@@ -54,6 +54,7 @@ Owned by [ADR 0135](../adr/0135-study-reports.md).
 | **Held** | A word an open Wrong-word report keeps out of Today; counted in plain words ("1 word is held because you reported it"). | Suspended, Paused |
 | **Discard** | The control that removes a word or Idiom from Study everywhere, with Undo on the next card and Restore from the Corpus page or Book detail. A discard is never a grade and claims no knowledge. See [`study.md` § Discarding](../features/study.md#discarding). | Delete, Ignore, Suspend |
 | **Discarded** | The state of an item the learner discarded, shown on Book detail and in the Corpus page's list. | Removed, Known |
+| **Set aside** (proposed, [ADR 0194](../adr/0194-set-aside-replaces-discard-and-study-reports.md)) | The one control on every Study card besides its answers, and the state it leaves the item in: held, claiming no knowledge, until sorted on the Corpus page's Set aside list (Restore, Already known, Wrong word, Bad sentence). It will replace **Discard**, **Discarded** and the card's **Report**; until it ships, the rows above apply. | Discard, Park, Flag, Snooze, On hold |
 | **Undo** | Takes back a Study action while its offer is shown: an Unsuitable-context report (**Next** moves on and ends it), a discard (any other Study action ends it), or **Don't practise producing** (another Study action, a later Production choice for the same word or a Production grade in the language ends it). | Revert, Cancel report |
 
 ## Study cards and the Checklist
