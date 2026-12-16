@@ -215,14 +215,9 @@ const (
 
 // StudyPreparationPlaces names the items that take no place in the new-word
 // preparation window although their material could: the items waiting on
-// reading evidence that has not changed (issue #3315) and those whose ready
-// material lies outside Read text of a word not yet introduced. The second is
-// Primer material (ADR 0178 §6): the Primer lane prepares it from upcoming
-// text, and since the word cannot be offered until the learner reads it, it
-// must not crowd out a word the New-word lane can prepare now.
+// reading evidence that has not changed (issue #3315).
 type StudyPreparationPlaces struct {
-	Waiting         map[StudyItem]bool
-	OutsideReadText map[StudyItem]bool
+	Waiting map[StudyItem]bool
 }
 
 // StudyPreparationTargets returns the items, in stream order, whose material
@@ -249,12 +244,12 @@ func StudyPreparationTargets(ordered []StudyCandidate, states map[StudyItem]Stud
 }
 
 // StudyTakesPreparationPlace reports whether a word takes a place in the
-// preparation window: it is not unpreparable and takes neither of the places
-// that hold a word out of the window (StudyPreparationPlaces), so it counts
-// towards StudyPreparationWindow (issue #3315, ADR 0178 §6). Planning stops
-// once enough words that take a place have passed.
+// preparation window: it is not unpreparable and is not waiting on unchanged
+// reading evidence (StudyPreparationPlaces), so it counts towards
+// StudyPreparationWindow (issue #3315). Planning stops once enough words that
+// take a place have passed.
 func StudyTakesPreparationPlace(item StudyItem, states map[StudyItem]StudyMaterialState, places StudyPreparationPlaces) bool {
-	return states[item] != StudyMaterialUnpreparable && !places.Waiting[item] && !places.OutsideReadText[item]
+	return states[item] != StudyMaterialUnpreparable && !places.Waiting[item]
 }
 
 // StudyWaitingOnReading names the items whose material waits on exactly this
