@@ -2,12 +2,9 @@ package webapp
 
 import "github.com/justin-hayes/mouseion/internal/domain"
 
-templ StudyOverviewPage(user domain.User, csrf string, hero *studyOverviewHeroView, rows []studyOverviewRow, notice string, priorityNotice string, pausedOpen bool) {
+templ StudyOverviewPage(user domain.User, csrf string, hero *studyOverviewHeroView, rows []studyOverviewRow, priorityNotice string, pausedOpen bool) {
 	@ShellLayout("Study", &user, csrf, NavigationStudy) {
 		@PageHeader("Study", "Your languages and what's due in each today.", nil)
-		if notice != "" {
-			<p id="study-status-notice" class="study-status" role="status">{ notice }</p>
-		}
 		if priorityNotice != "" {
 			<p id="study-priority-notice" class="study-status" role="status">{ priorityNotice }</p>
 		}
@@ -58,10 +55,10 @@ templ StudyOverviewPage(user domain.User, csrf string, hero *studyOverviewHeroVi
 }
 
 // studyOverviewHeroCard is the one focus card on compact widths: the first
-// language in Study priority order with work left, its cards left and the new
-// words left in today's plan, the action that opens that language's Today, and its
-// Current reading when the learner has one there. study.css shows it only
-// below 48rem; the card's action is the compact screen's way into Study.
+// language in Study priority order with work left, its cards left or Cards
+// done, the action that opens that language's Today, and its Current reading
+// when the learner has one there. study.css shows it only below 48rem; the
+// card's action is the compact screen's way into Study.
 templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
 	<section id="study-hero" class="study-hero" data-language={ hero.Language } aria-labelledby="study-hero-language">
 		<div class="study-hero__head">
@@ -86,14 +83,18 @@ templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
 	</section>
 }
 
-// studyOverviewItem is one language's card: its identity and figures, the
-// Study status switch with what each status means, and the order, Reported
-// words and Discarded words controls.
+// studyOverviewItem is one language's card: its language, its Study status
+// label when not Acquiring, the incomplete entries of today's plan or Done, the
+// action into Today, the Checklist link when offered, and Details. An unserved
+// language says Study is not available yet and keeps its Discarded words link.
 templ studyOverviewItem(row studyOverviewRow, csrf string) {
 	<li class="study-overview__row" id={ studyOverviewRowID(row.Language) } data-language={ row.Language }>
 		<div class="study-overview__head">
 			<span class="study-overview__badge" aria-hidden="true">{ studyOverviewBadge(row.Language) }</span>
 			<h2 class="study-overview__language">{ row.Label }</h2>
+			if row.Available && row.Status != domain.StudyStatusAcquiring {
+				<span class="study-overview__status-label">Study status: { row.Status.Label() }</span>
+			}
 			if row.Available {
 				<dl class="study-overview__figures">
 					<div>
@@ -104,10 +105,6 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 							}
 							{ studyOverviewDue(row) }
 						</dd>
-					</div>
-					<div>
-						<dt>New words left in today's plan</dt>
-						<dd class="study-overview__new-words">{ studyOverviewNewWordsLeftText(row.NewWordsLeft) }</dd>
 					</div>
 				</dl>
 				<a class="button button--outline study-overview__link" href={ templ.SafeURL(studyLanguagePath(pageKindStudy, row.Language)) } aria-label={ "Continue " + row.Label }>Continue</a>
@@ -120,15 +117,11 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 		</div>
 		if row.Available {
 			<div class="study-overview__controls">
-				@studyStatusControl(csrf, row.Language, row.Label, row.Status, "")
 				<div class="study-overview__more-actions">
 					<a class="button--quiet study-overview__details" href={ templ.SafeURL(studyLanguagePath(pageKindStudyDetails, row.Language)) }>Details</a>
-					<a class="study-overview__reported" href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, row.Language)) } aria-label={ "Reported words in " + row.Label }>Reported words</a>
-					@studyOverviewDiscardedLink(row)
 					if row.Checklist != nil {
 						<a class="study-overview__checklist" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, row.Language)) } aria-label={ studyOverviewChecklistLabel(row) }>Checklist<span class="metadata">@studyChecklistLinkFigures(row.Language, *row.Checklist)</span></a>
 					}
-					<a class="study-overview__evidence" href={ templ.SafeURL(studyLanguagePath(pageKindStudyEvidence, row.Language)) } aria-label={ "Study evidence for " + row.Label }>Study evidence</a>
 					if row.CanMoveUp || row.CanMoveDown {
 						<form class="study-overview__order" method="post" action="/study/priority" role="group" aria-label={ row.Label + " Study priority" }>
 							<input type="hidden" name="csrf_token" value={ csrf }/>
@@ -148,15 +141,11 @@ templ studyOverviewItem(row studyOverviewRow, csrf string) {
 }
 
 // studyStatusControl is a language's Study status switch and what each status
-// means. origin is carried on the form when another page owns the return, such
-// as the Study details page; empty keeps the overview's return.
-templ studyStatusControl(csrf, language, label string, status domain.StudyStatus, origin string) {
+// means, on the Study details page.
+templ studyStatusControl(csrf, language, label string, status domain.StudyStatus) {
 	<form class="study-overview__status" method="post" action="/study/status" role="group" aria-label={ label + " Study status: " + status.Label() } aria-describedby={ studyOverviewStatusID(language, status) }>
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ language }/>
-		if origin != "" {
-			<input type="hidden" name="origin" value={ origin }/>
-		}
 		<span class="study-overview__status-label">Study status for { label }</span>
 		<span class="study-overview__switch">
 			for _, option := range domain.StudyStatuses() {
@@ -185,10 +174,10 @@ templ studyStatusControl(csrf, language, label string, status domain.StudyStatus
 	</div>
 }
 
-// studyOverviewDiscardedLink is a language card's Discarded words link to the
-// Corpus page's list, where Restore lives. Its figure says "none" when nothing
-// is discarded. Every card has it, including a language Study does not serve:
-// a discard can outlive that availability.
+// studyOverviewDiscardedLink is a language's Discarded words link to the Corpus
+// page's list, where Restore lives. Its figure says "none" when nothing is
+// discarded. It is on an unserved language's overview row and on the Study
+// details page: a discard can outlive a language's Study availability.
 templ studyOverviewDiscardedLink(row studyOverviewRow) {
 	<a class="study-overview__discarded" href={ templ.SafeURL(studyLanguagePath(pageKindCorpus, row.Language) + "#study-discards-heading") } aria-label={ studyOverviewDiscardedLabel(row) }>Discarded words<span class="metadata">{ studyOverviewDiscarded(row) }</span></a>
 }

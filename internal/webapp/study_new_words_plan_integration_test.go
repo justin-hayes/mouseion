@@ -310,7 +310,7 @@ func TestStudyRetiredBatchAddressesRedirectAndRecordNothingOverPostgres(t *testi
 	assert.Equal(t, progressBefore, s.progress())
 }
 
-func TestStudyOverviewCountsNewWordsLeftAndDueChipUnchanged(t *testing.T) {
+func TestStudyOverviewCountsIncompletePlanEntriesWithoutANewWordFigure(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
@@ -324,9 +324,9 @@ func TestStudyOverviewCountsNewWordsLeftAndDueChipUnchanged(t *testing.T) {
 	require.Equal(t, http.StatusOK, overview.Code)
 	body := overview.Body.String()
 	_, rows := overviewRowsFromPage(t, body)
-	assert.Contains(t, rows["de"], "New words left in today's plan")
-	assert.Contains(t, rows["de"], `study-overview__new-words">2 words`)
-	assert.Contains(t, rows["de"], "4 cards left")
+	assert.NotContains(t, rows["de"], "New words left in today's plan")
+	assert.NotContains(t, rows["de"], `study-overview__new-words`)
+	assert.Contains(t, rows["de"], "4 cards left", "the row counts the plan's incomplete entries, new words included")
 	assert.NotContains(t, body, "more new word", "the waiting line is retired")
 	assert.NotContains(t, body, "batches left")
 

@@ -17,7 +17,7 @@ templ StudyDetailsPage(user domain.User, csrf string, view studyDetailsView) {
 		<div class="study-details">
 			<section aria-labelledby="study-details-status-heading">
 				<h2 id="study-details-status-heading">Study status</h2>
-				@studyStatusControl(csrf, view.Language, view.LanguageLabel, view.Status, "details")
+				@studyStatusControl(csrf, view.Language, view.LanguageLabel, view.Status)
 			</section>
 			@studyNewWordsPerDayForm(csrf, view.Language, view.NewWordsPerDay)
 			<section aria-labelledby="study-details-links-heading">

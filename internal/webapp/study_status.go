@@ -4,7 +4,6 @@ import (
 	"context"
 	"log"
 	"net/http"
-	"net/url"
 	"slices"
 	"time"
 
@@ -64,9 +63,10 @@ type studyStatusStore interface {
 }
 
 // setStudyStatus records the Study status the learner chose for a study
-// language on the Study overview (ADR 0145). It changes no progress or material, and choosing Acquiring queues planning. A language Study does not
-// serve, or that is not one of the learner's study languages, is refused: a
-// status never adds a study language.
+// language on its Study details page (ADR 0145, ADR 0194 §2). It changes no
+// progress or material, and choosing Acquiring queues planning. A language
+// Study does not serve, or that is not one of the learner's study languages,
+// is refused: a status never adds a study language.
 func (h *Handler) setStudyStatus(store studyStatusWriteStore, w http.ResponseWriter, r *http.Request) {
 	if !h.checkCSRF(w, r) {
 		return
@@ -102,11 +102,7 @@ func (h *Handler) setStudyStatus(store studyStatusWriteStore, w http.ResponseWri
 			log.Printf("mouseion: enqueue study preparation: %v", err)
 		}
 	}
-	if r.FormValue("origin") == "details" {
-		redirect(w, r, studyLanguagePath(pageKindStudyDetails, language)+"?saved=status")
-		return
-	}
-	redirect(w, r, "/study?"+url.Values{"status_language": {language}, "status": {string(status)}}.Encode())
+	redirect(w, r, studyLanguagePath(pageKindStudyDetails, language)+"?saved=status")
 }
 
 // setStudyStatusValue records the status and re-plans today's plan through the
@@ -116,20 +112,4 @@ func (h *Handler) setStudyStatusValue(ctx context.Context, store studyStatusWrit
 		return h.services.Study.SetStudyStatus(ctx, owner, language, status, now)
 	}
 	return store.SetStudyStatusAndReplan(ctx, owner, language, status, now)
-}
-
-// studyStatusNotice is the confirmation the overview shows after a status was
-// chosen, from the redirect's query. It names the status the row now shows,
-// not the one the query claims, and is empty unless the query names a real
-// status and a language Study serves.
-func studyStatusNotice(query url.Values, rows []studyOverviewRow) string {
-	if _, ok := domain.ParseStudyStatus(query.Get("status")); !ok {
-		return ""
-	}
-	for _, row := range rows {
-		if row.Language == query.Get("status_language") && row.Available {
-			return row.Label + " is now " + row.Status.Label() + "."
-		}
-	}
-	return ""
 }

@@ -14,17 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestStudyOverviewNewWordsLeftText(t *testing.T) {
-	t.Parallel()
-	cases := map[int]string{0: "none", 1: "1 word", 4: "4 words"}
-	for count, want := range cases {
-		t.Run(want, func(t *testing.T) {
-			t.Parallel()
-			require.Equal(t, want, studyOverviewNewWordsLeftText(count))
-		})
-	}
-}
-
 // overviewDiscardStore answers the overview's Discarded list read.
 type overviewDiscardStore struct {
 	discards []domain.StudyDiscard
