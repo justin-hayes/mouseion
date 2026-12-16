@@ -333,6 +333,7 @@ type fixtureProductionPlanReads struct {
 	material   map[string]domain.StudyMaterial
 	positions  map[string]domain.StudyMaterialPosition
 	contexts   map[string][]domain.ReviewContext
+	retired    map[string][]domain.StudyOccurrenceRef
 	readText   []domain.StudyBookReadText
 	table      domain.StudyFrequencyTable
 	forms      map[domain.StudyItem][]string
@@ -385,10 +386,15 @@ func (s *Store) readProductionPlanInputsLocked(owner, language string, progress 
 	for _, reviewContext := range s.listStudyReviewContextsLocked(owner, language, "") {
 		contextsByProgress[reviewContext.ProgressID] = append(contextsByProgress[reviewContext.ProgressID], reviewContext)
 	}
+	retiredByIdentity := s.retiredOccurrencesByIdentityLocked(owner, language)
+	retiredByProgress := make(map[string][]domain.StudyOccurrenceRef, len(progress))
+	for _, word := range progress {
+		retiredByProgress[word.ID] = retiredByIdentity[word.StudyItem]
+	}
 	table := s.StudyFrequencyTable(language)
 	return fixtureProductionPlanReads{
 		production: productionByProgress, choices: choices, material: materialByID, positions: positions,
-		contexts: contextsByProgress, readText: readText, table: table,
+		contexts: contextsByProgress, retired: retiredByProgress, readText: readText, table: table,
 		forms: s.productionPlanFrequencyFormsLocked(owner, language, progress, table),
 	}
 }
@@ -426,7 +432,7 @@ func fixtureHasUsableProductionSentence(reads fixtureProductionPlanReads, word d
 	if !ok {
 		return false
 	}
-	sentences := domain.StudyProductionSentences(material, reads.positions[word.MaterialID], reads.contexts[word.ID], reads.readText)
+	sentences := domain.StudyProductionSentences(material, reads.positions[word.MaterialID], reads.contexts[word.ID], reads.readText, reads.retired[word.ID])
 	return slices.ContainsFunc(sentences, domain.StudyProductionSentenceBlankable)
 }
 

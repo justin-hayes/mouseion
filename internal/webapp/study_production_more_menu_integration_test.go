@@ -16,9 +16,9 @@ import (
 
 // TestStudyProductionCardMoreMenuIsHiddenBeforeAnswerAndOrderedAfter covers the
 // Production card over HTTP against Postgres: the More menu waits hidden with
-// the answer side, once revealed it orders Don't practise producing then
-// Discard, and the rendered Production choice form still excludes the word and
-// undoes.
+// the answer side, once revealed it orders Don't practise producing, Discard
+// then Report, and the rendered Production choice form still excludes the word
+// and undoes.
 func TestStudyProductionCardMoreMenuIsHiddenBeforeAnswerAndOrderedAfter(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
@@ -42,9 +42,10 @@ func TestStudyProductionCardMoreMenuIsHiddenBeforeAnswerAndOrderedAfter(t *testi
 		`<summary class="study-more__summary" data-study-key="m">More <kbd class="study-key">M</kbd></summary>`,
 		`id="study-dont-practise-producing"`,
 		`id="study-discard"`,
+		`id="study-report"`,
 	)
 	require.Contains(t, back, `<span>Never study <strong lang="de">Haus</strong> (noun)<span class="sr-only"> everywhere</span></span>`)
-	assert.NotContains(t, back, `id="study-report"`, "a Production card offers no report yet")
+	require.Contains(t, back, `<summary class="study-quiet">Report Haus (noun)</summary>`)
 	assert.NotContains(t, back, "Already known")
 
 	t.Run("the rendered Discard form carries the word's Study state and plan entry", func(t *testing.T) {

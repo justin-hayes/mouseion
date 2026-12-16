@@ -83,10 +83,20 @@ test.describe('Production cards', () => {
     await expect(more).not.toHaveAttribute('open', '');
     await openMore(page);
     const moreActions = more.locator('.study-more__actions > *');
-    await expect(moreActions).toHaveCount(2);
+    await expect(moreActions).toHaveCount(3);
     await expect(moreActions.nth(0).locator('#study-dont-practise-producing')).toBeVisible();
     await expect(moreActions.nth(1).locator('#study-discard')).toBeVisible();
-    await expect(more.locator('#study-report')).toHaveCount(0);
+    await expect(moreActions.nth(2)).toHaveAttribute('id', 'study-report');
+    await expect(moreActions.nth(2).locator('summary')).toBeVisible();
+    const report = more.locator('#study-report');
+    await expect(report.locator('summary')).toHaveText('Report Haus (noun)');
+    await report.locator('summary').click();
+    await expect(report).toHaveAttribute('open', '');
+    await expect(report.locator('form')).toBeVisible();
+    await expect(report.locator('input[name="kind"][value="wrong_word"]')).toBeChecked();
+    await expect(report.locator('input[name="kind"][value="unsuitable_context"]')).toBeVisible();
+    await report.locator('summary').click();
+    await expect(report).not.toHaveAttribute('open', '');
 
     // Discard from the menu holds the word, removes its Production plan entry
     // and offers Undo; Undo restores the card.

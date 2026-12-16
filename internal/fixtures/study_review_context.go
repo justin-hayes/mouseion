@@ -99,7 +99,10 @@ func (s *Store) applyReviewContextRulesLocked(owner string, words, used map[stri
 		return item, true, false
 	}
 	item.Used = used[item.ID]
-	retired := s.retiredLocked(owner, func(r domain.StudyReport) bool { return r.ProgressID == item.ProgressID })
+	var retired []domain.StudyOccurrenceRef
+	if progress := s.progressByIDLocked(owner, item.ProgressID); progress != nil {
+		retired = s.retiredLocked(owner, func(r domain.StudyReport) bool { return r.StudyItem == progress.StudyItem })
+	}
 	item.Retired = domain.RetiredStudyOccurrence(retired, item.Source())
 	item.SentenceTranslationTargets = append([]string{}, item.SentenceTranslationTargets...)
 	item.Cited = item.Cited.Clone()

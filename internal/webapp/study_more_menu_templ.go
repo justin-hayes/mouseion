@@ -73,9 +73,16 @@ func studyMoreMenu(csrf string, view studyPageView, menu studyMoreMenuView) temp
 					return templ_7745c5c3_Err
 				}
 				if action == domain.StudyCardActionReport {
-					templ_7745c5c3_Err = studyReportForm(csrf, view, menu.ReportLabel).Render(ctx, templ_7745c5c3_Buffer)
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
+					if menu.CardType == domain.StudyCardProduction {
+						templ_7745c5c3_Err = studyProductionReportForm(csrf, view, menu.ReportLabel).Render(ctx, templ_7745c5c3_Buffer)
+						if templ_7745c5c3_Err != nil {
+							return templ_7745c5c3_Err
+						}
+					} else {
+						templ_7745c5c3_Err = studyReportForm(csrf, view, menu.ReportLabel).Render(ctx, templ_7745c5c3_Buffer)
+						if templ_7745c5c3_Err != nil {
+							return templ_7745c5c3_Err
+						}
 					}
 				}
 			}

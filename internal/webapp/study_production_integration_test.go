@@ -186,7 +186,7 @@ func TestStudyTodayServesAProductionCardForAMatureWord(t *testing.T) {
 		require.Contains(t, page, `<mark class="study-card__target" data-study-answer hidden>`, "the word is present but hidden before the answer")
 		require.Less(t, strings.Index(page, `class="study-card__blank"`), strings.Index(page, `id="study-production-translation"`), "the translation is below the blank")
 	})
-	t.Run("the answer side's More menu waits hidden with Don't practise producing then Discard", func(t *testing.T) {
+	t.Run("the answer side's More menu waits hidden with Don't practise producing, Discard and Report", func(t *testing.T) {
 		t.Parallel()
 		require.Contains(t, page, `<div class="study-session__actions" data-study-answer hidden>`)
 		require.Contains(t, page, `class="study-more"`)
@@ -195,9 +195,10 @@ func TestStudyTodayServesAProductionCardForAMatureWord(t *testing.T) {
 		require.Contains(t, page, `id="study-discard"`)
 		require.Contains(t, page, `<span>Never study <strong lang="de">Haus</strong> (noun)<span class="sr-only"> everywhere</span></span>`)
 		require.Less(t, strings.Index(page, `id="study-dont-practise-producing"`), strings.Index(page, `id="study-discard"`))
+		require.Less(t, strings.Index(page, `id="study-discard"`), strings.Index(page, `id="study-report"`), "Report follows Discard")
+		require.Contains(t, page, `id="study-report"`)
 		require.NotContains(t, page, `class="study-session__more"`)
 		require.NotContains(t, page, "Already known", "a Production card never offers Already known")
-		require.NotContains(t, page, `id="study-report"`, "a Production card offers no report")
 	})
 	t.Run("the card carries no retired reason line or marker", func(t *testing.T) {
 		t.Parallel()

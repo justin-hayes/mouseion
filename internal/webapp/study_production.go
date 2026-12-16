@@ -47,16 +47,23 @@ type studyProductionCardView struct {
 	// ProductionChoice is the answer side's Don't practise producing control
 	// (ADR 0192 §4).
 	ProductionChoice *productionChoiceActionView
+	// PlanID and PlanItemID name the daily plan entry the card was served from.
+	// ReportToken is the signed cue of the card's report form, binding the
+	// shown sentence and state, so a stale or tampered report writes nothing.
+	PlanID, PlanItemID string
+	ReportToken        string
 }
 
 // moreMenu builds a Production card's More menu view from the card's fields.
-// A Production card is always a word item; Report comes in #4129.
+// A Production card is always a word item, so its More menu holds production
+// choice, Discard and Report.
 func (c studyProductionCardView) moreMenu() studyMoreMenuView {
 	return studyMoreMenuView{
 		CardType:         domain.StudyCardProduction,
 		ItemKind:         domain.StudyItemWord,
 		ProductionChoice: c.ProductionChoice,
 		DiscardLabel:     c.DiscardLabel,
+		ReportLabel:      studyReportActionLabel(c.Headword, c.PartOfSpeech, false),
 	}
 }
 
@@ -103,8 +110,13 @@ func (h *Handler) studyProductionCandidates(ctx context.Context, store studyProd
 	if err != nil {
 		return nil, nil, err
 	}
+	retired, err := h.studyProductionRetired(ctx, store, owner, progress)
+	if err != nil {
+		return nil, nil, err
+	}
 	table := h.studyFrequencyTable(store, language)
 	inputs := newStudyProductionInputs(material, positions, contexts, production, uses, readText, table, choices)
+	inputs.retired = retired
 	identities, usable := inputs.prospectiveSentences(progress)
 	inputs.usable = usable
 	if table != nil && len(identities) > 0 {
@@ -129,6 +141,33 @@ type studyProductionReadStore interface {
 	ListStudyProduction(ctx context.Context, owner, language string) ([]domain.ProductionProgress, error)
 }
 
+// studyProductionRetiredStore reads the occurrences an Unsuitable-context
+// report retired for one word identity, so a retired sentence never cues a
+// Production card in either role.
+type studyProductionRetiredStore interface {
+	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
+}
+
+// studyProductionRetired reads each progress word's retired occurrences once
+// per vocabulary identity, keyed by progress ID.
+func (h *Handler) studyProductionRetired(ctx context.Context, store studyProductionRetiredStore, owner string, progress []domain.StudyProgress) (map[string][]domain.StudyOccurrenceRef, error) {
+	retired := make(map[string][]domain.StudyOccurrenceRef, len(progress))
+	byIdentity := map[domain.StudyItem][]domain.StudyOccurrenceRef{}
+	for _, item := range progress {
+		refs, ok := byIdentity[item.StudyItem]
+		if !ok {
+			var err error
+			refs, err = store.ListRetiredStudyOccurrencesOfWord(ctx, owner, item.StudyItem)
+			if err != nil {
+				return nil, err
+			}
+			byIdentity[item.StudyItem] = refs
+		}
+		retired[item.ID] = refs
+	}
+	return retired, nil
+}
+
 // studyProductionUsesStore is a Production card's sentence rotation: each
 // progress's sentences and when the card last showed each.
 type studyProductionUsesStore interface {
@@ -142,6 +181,7 @@ type studyProductionUsesStore interface {
 type studyProductionCandidateStore interface {
 	studyProductionReadStore
 	studyProductionUsesStore
+	studyProductionRetiredStore
 	studyCurrentMaterialStore
 	StudyMaterialPlacementStore
 	studyFrequencyStore
@@ -177,6 +217,7 @@ type studyProductionInputs struct {
 	table      domain.StudyFrequencyTable
 	forms      map[domain.StudyItem][]string
 	choices    map[domain.StudyItem]domain.StudyProductionChoice
+	retired    map[string][]domain.StudyOccurrenceRef
 	usable     map[string][]domain.StudyProductionSentence
 }
 
@@ -212,7 +253,7 @@ func (in studyProductionInputs) sentences(item domain.StudyProgress) ([]domain.S
 	if !ok {
 		return nil, false
 	}
-	sentences := domain.StudyProductionSentences(material, in.positions[item.MaterialID], in.contexts[item.ID], in.readText)
+	sentences := domain.StudyProductionSentences(material, in.positions[item.MaterialID], in.contexts[item.ID], in.readText, in.retired[item.ID])
 	sentences = blankableProductionSentences(sentences)
 	return sentences, len(sentences) > 0
 }

@@ -34,6 +34,7 @@ SELECT p.owner_id, p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical
   FROM study_progress p
   JOIN study_material m ON m.owner_id = p.owner_id AND m.id = p.material_id
   LEFT JOIN study_review_context c ON c.owner_id = p.owner_id AND c.id = $3::uuid AND c.progress_id = p.id
+       AND c.agreement = 'agrees'
  WHERE p.owner_id = $5 AND p.id = $6
    AND m.state = 'ready' AND m.superseded_at IS NULL
    AND ($3::uuid IS NULL OR c.id IS NOT NULL)
@@ -359,6 +360,106 @@ func (q *Queries) GetStudyReport(ctx context.Context, arg GetStudyReportParams) 
 	return i, err
 }
 
+const getStudyReportReviewContext = `-- name: GetStudyReportReviewContext :one
+SELECT (c.agreement = 'agrees')::boolean AS agrees,
+       EXISTS (SELECT 1 FROM study_review_log l
+                WHERE l.owner_id = c.owner_id AND l.progress_id = c.progress_id AND l.review_context_id = c.id)::boolean AS used,
+       EXISTS (SELECT 1 FROM study_report r
+                WHERE r.owner_id = c.owner_id AND r.item_kind = p.item_kind AND r.language = p.language
+                  AND r.canonical_lemma = p.canonical_lemma AND r.upos = p.upos AND r.lexical_discriminator = p.lexical_discriminator
+                  AND r.kind = 'unsuitable_context' AND r.end_reason IS DISTINCT FROM 'undone'
+                  AND r.book_id = c.book_id AND r.analysis_run_id = c.analysis_run_id
+                  AND r.corpus_id = c.corpus_id AND r.sentence_ordinal = c.sentence_ordinal)::boolean AS retired,
+       c.book_id::text AS book_id, c.analysis_run_id::text AS analysis_run_id, c.corpus_id::text AS corpus_id,
+       c.sentence_ordinal, c.token_ordinal
+  FROM study_review_context c
+  JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
+ WHERE c.owner_id = $1::uuid AND c.id = $2::uuid AND c.progress_id = $3::uuid
+`
+
+type GetStudyReportReviewContextParams struct {
+	Owner    string
+	Context  string
+	Progress string
+}
+
+type GetStudyReportReviewContextRow struct {
+	Agrees          bool
+	Used            bool
+	Retired         bool
+	BookID          string
+	AnalysisRunID   string
+	CorpusID        string
+	SentenceOrdinal int64
+	TokenOrdinal    int64
+}
+
+// One Review context of a word with the facts a Production report's cue needs:
+// whether it agrees with the Learned meaning, whether a graded review has used
+// it, whether an Unsuitable-context report retired its sentence, and its
+// occurrence.
+func (q *Queries) GetStudyReportReviewContext(ctx context.Context, arg GetStudyReportReviewContextParams) (GetStudyReportReviewContextRow, error) {
+	row := q.db.QueryRow(ctx, getStudyReportReviewContext, arg.Owner, arg.Context, arg.Progress)
+	var i GetStudyReportReviewContextRow
+	err := row.Scan(
+		&i.Agrees,
+		&i.Used,
+		&i.Retired,
+		&i.BookID,
+		&i.AnalysisRunID,
+		&i.CorpusID,
+		&i.SentenceOrdinal,
+		&i.TokenOrdinal,
+	)
+	return i, err
+}
+
+const hasRetiringStudyReportForOccurrence = `-- name: HasRetiringStudyReportForOccurrence :one
+SELECT EXISTS (
+    SELECT 1 FROM study_report r
+     WHERE r.owner_id = $1::uuid
+       AND r.item_kind = $2 AND r.language = $3
+       AND r.canonical_lemma = $4 AND r.upos = $5
+       AND r.lexical_discriminator = $6
+       AND r.kind = 'unsuitable_context' AND r.end_reason IS DISTINCT FROM 'undone'
+       AND r.book_id = $7::uuid AND r.analysis_run_id = $8::uuid
+       AND r.corpus_id = $9::uuid AND r.sentence_ordinal = $10
+)::boolean AS retired
+`
+
+type HasRetiringStudyReportForOccurrenceParams struct {
+	Owner                string
+	ItemKind             string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	Book                 string
+	AnalysisRun          string
+	Corpus               string
+	SentenceOrdinal      int64
+}
+
+// Whether an Unsuitable-context report not ended as undone retires the sentence
+// of this occurrence for the word's vocabulary identity.
+func (q *Queries) HasRetiringStudyReportForOccurrence(ctx context.Context, arg HasRetiringStudyReportForOccurrenceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasRetiringStudyReportForOccurrence,
+		arg.Owner,
+		arg.ItemKind,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+		arg.Book,
+		arg.AnalysisRun,
+		arg.Corpus,
+		arg.SentenceOrdinal,
+	)
+	var retired bool
+	err := row.Scan(&retired)
+	return retired, err
+}
+
 const isStudyItemHeld = `-- name: IsStudyItemHeld :one
 SELECT (EXISTS (SELECT 1 FROM study_report r
                  WHERE r.owner_id = $1 AND r.item_kind = $2 AND r.language = $3 AND r.canonical_lemma = $4
@@ -600,6 +701,74 @@ func (q *Queries) ListRetiredStudyReportsOfIdentity(ctx context.Context, arg Lis
 	return items, nil
 }
 
+const listRetiredStudyReportsOfLanguage = `-- name: ListRetiredStudyReportsOfLanguage :many
+SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, kind, note, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation, previous_material_id, previous_corrected_at, previous_learned_meaning, created_at, recorded_at, ended_at, end_reason, previous_learned_sense_ids, previous_learned_entry_ids, previous_learned_dictionary_pin, item_kind, previous_meaning_refreshed_at FROM study_report
+ WHERE owner_id = $1 AND language = $2 AND kind = 'unsuitable_context'
+   AND end_reason IS DISTINCT FROM 'undone'
+ ORDER BY created_at, id
+`
+
+type ListRetiredStudyReportsOfLanguageParams struct {
+	Owner    string
+	Language string
+}
+
+// The Unsuitable-context reports that retire occurrences for the owner's words
+// in one study language, matched by the word's vocabulary identity rather than
+// its progress row (ADR 0135 §3; a Primer report has no progress row). Ending a
+// report because the learner moved on keeps its sentence retired.
+func (q *Queries) ListRetiredStudyReportsOfLanguage(ctx context.Context, arg ListRetiredStudyReportsOfLanguageParams) ([]StudyReport, error) {
+	rows, err := q.db.Query(ctx, listRetiredStudyReportsOfLanguage, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StudyReport{}
+	for rows.Next() {
+		var i StudyReport
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+			&i.ProgressID,
+			&i.MaterialID,
+			&i.Kind,
+			&i.Note,
+			&i.BookID,
+			&i.AnalysisRunID,
+			&i.CorpusID,
+			&i.SentenceOrdinal,
+			&i.TokenOrdinal,
+			&i.Sentence,
+			&i.TargetWord,
+			&i.Gloss,
+			&i.SentenceTranslation,
+			&i.PreviousMaterialID,
+			&i.PreviousCorrectedAt,
+			&i.PreviousLearnedMeaning,
+			&i.CreatedAt,
+			&i.RecordedAt,
+			&i.EndedAt,
+			&i.EndReason,
+			&i.PreviousLearnedSenseIds,
+			&i.PreviousLearnedEntryIds,
+			&i.PreviousLearnedDictionaryPin,
+			&i.ItemKind,
+			&i.PreviousMeaningRefreshedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRetiredStudyReportsOfWord = `-- name: ListRetiredStudyReportsOfWord :many
 SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, kind, note, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation, previous_material_id, previous_corrected_at, previous_learned_meaning, created_at, recorded_at, ended_at, end_reason, previous_learned_sense_ids, previous_learned_entry_ids, previous_learned_dictionary_pin, item_kind, previous_meaning_refreshed_at FROM study_report
  WHERE owner_id = $1 AND progress_id = $2 AND kind = 'unsuitable_context'
@@ -721,6 +890,54 @@ func (q *Queries) ListRetiredStudyReportsOfWords(ctx context.Context, arg ListRe
 			&i.PreviousLearnedDictionaryPin,
 			&i.ItemKind,
 			&i.PreviousMeaningRefreshedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudyProgressIdentities = `-- name: ListStudyProgressIdentities :many
+SELECT p.id::text AS progress_id, p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator
+  FROM study_progress p
+ WHERE p.owner_id = $1 AND p.id = ANY ($2::uuid[])
+`
+
+type ListStudyProgressIdentitiesParams struct {
+	Owner    string
+	Progress []string
+}
+
+type ListStudyProgressIdentitiesRow struct {
+	ProgressID           string
+	ItemKind             string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// The vocabulary identities of the learner's Study progress rows named by ID.
+func (q *Queries) ListStudyProgressIdentities(ctx context.Context, arg ListStudyProgressIdentitiesParams) ([]ListStudyProgressIdentitiesRow, error) {
+	rows, err := q.db.Query(ctx, listStudyProgressIdentities, arg.Owner, arg.Progress)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyProgressIdentitiesRow{}
+	for rows.Next() {
+		var i ListStudyProgressIdentitiesRow
+		if err := rows.Scan(
+			&i.ProgressID,
+			&i.ItemKind,
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
 		); err != nil {
 			return nil, err
 		}
