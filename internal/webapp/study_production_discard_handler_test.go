@@ -1,0 +1,242 @@
+package webapp
+
+import (
+	"net/http"
+	"net/url"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// fixtureProductionMaterial is the translated sentence a fixture Production
+// word carries so its first Production attempt is planned.
+func fixtureProductionMaterial() domain.StudyMaterialReadyContent {
+	return domain.StudyMaterialReadyContent{
+		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
+		SentenceOrdinal: 1, TokenOrdinal: 1, Sentence: "Hier steht das Haus.", TargetWord: "Haus",
+		Gloss: "a building", SentenceTranslation: "Here stands the house.",
+		SentenceTranslationTargets: []string{"house"},
+	}
+}
+
+// fixtureProductionWordSetup seeds a German in-band Mature word with a usable
+// Production sentence and no new words planned, so Today serves its first
+// Production attempt.
+func fixtureProductionWordSetup(t *testing.T, services *Services) *fixtures.Store {
+	t.Helper()
+	store, ok := services.Store.Study.(*fixtures.Store)
+	require.True(t, ok)
+	store.WithStudyFrequencies(func(string) domain.StudyFrequencyTable {
+		return domain.StudyFrequencyTable{"haus": 4.2, "buch": 4.2}
+	})
+	require.NoError(t, store.SetStudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de", 0, services.Clock()))
+	store.SeedMatureStudyWord(fixtures.OwnerID, domain.WordItem("de", "haus", "NOUN", ""), fixtureProductionMaterial(), services.Clock())
+	return store
+}
+
+// fixtureProductionDiscardCard returns the fixture Production card and its
+// planned first-production entry after Today has made and served the plan.
+func fixtureProductionDiscardCard(t *testing.T, h http.Handler, cookies []*http.Cookie, store *fixtures.Store, now func() time.Time) (domain.StudyProgress, domain.StudyDayPlanItem) {
+	t.Helper()
+	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1)
+	plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now()))
+	require.NoError(t, err)
+	for _, item := range plan.Items {
+		if item.Kind == domain.StudyDayPlanFirstProduction && item.Item.CanonicalLemma == "haus" {
+			return progress[0], item
+		}
+	}
+	t.Fatal("the plan holds no first-production entry for haus")
+	return domain.StudyProgress{}, domain.StudyDayPlanItem{}
+}
+
+// productionDiscardForm is the form a Production card's Discard control
+// submits.
+func productionDiscardForm(csrf string, card domain.StudyProgress, entry domain.StudyDayPlanItem) url.Values {
+	return url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID},
+		"source": {"production"}, "plan_kind": {string(entry.Kind)},
+	}
+}
+
+// TestStudyProductionDiscardRecordsTheDiscardAndUndoRestoresThePlan covers the
+// fixture store's Production-card Discard: the word is held, its active plan
+// entries leave discarded, the next page offers Undo, a repeat writes nothing
+// more, and Undo restores the entry in place.
+func TestStudyProductionDiscardRecordsTheDiscardAndUndoRestoresThePlan(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+		fixtureProductionWordSetup(t, services)
+	})
+	card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
+	form := productionDiscardForm(csrf, card, entry)
+
+	response := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	assert.Equal(t, card.StudyItem, discards[0].StudyItem)
+	assert.Equal(t, "/de/study?discarded="+discards[0].ID, response.Header().Get("Location"))
+
+	plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 1)
+	assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, plan.Items[0].RemovedReason)
+	assert.Equal(t, entry.Position, plan.Items[0].Position)
+	assert.Equal(t, 0, plan.Remaining())
+	held, err := store.GetStudyProgress(t.Context(), fixtures.OwnerID, card.ID)
+	require.NoError(t, err)
+	assert.True(t, held.Held, "the discarded word keeps its Study progress and is held")
+	assert.Equal(t, card.Memory.Reps, held.Memory.Reps)
+
+	offer := getAs(t, h, response.Header().Get("Location"), cookies).Body.String()
+	require.Contains(t, offer, `id="study-discarded"`)
+	require.Contains(t, offer, "Discarded Haus (noun) everywhere.")
+
+	// A repeat after the word is held redirects without a new offer.
+	again := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Equal(t, "/de/study", again.Header().Get("Location"), "a repeat issues no new Undo offer")
+	discards, err = store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Len(t, discards, 1)
+
+	undo := readingTestRequest(t, h, "/study/discards/"+discards[0].ID+"/undo", url.Values{"csrf_token": {csrf}, "language": {"de"}}, cookies)
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	restored, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+	require.NoError(t, err)
+	require.Len(t, restored.Items, 1)
+	assert.True(t, restored.Items[0].Active(), "same-day Undo restores the plan entry")
+	assert.Equal(t, entry.Position, restored.Items[0].Position)
+	assert.Equal(t, 1, restored.Remaining())
+	discards, err = store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, discards)
+}
+
+// TestStudyProductionDiscardRefusesInvalidOrStaleForms proves the Production
+// branch refuses malformed fields as a bad request, unknown source as a bad
+// request, and wrong, stale or unrecognised card state with a redirect that
+// writes nothing.
+func TestStudyProductionDiscardRefusesInvalidOrStaleForms(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+		fixtureProductionWordSetup(t, services)
+	})
+	card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
+
+	for name, tc := range map[string]struct {
+		mutate func(url.Values)
+		want   int
+	}{
+		"a malformed count is a bad request": {
+			mutate: func(f url.Values) { f.Set("reps", "x") }, want: http.StatusBadRequest,
+		},
+		"a zero count is a bad request": {
+			mutate: func(f url.Values) { f.Set("reps", "0") }, want: http.StatusBadRequest,
+		},
+		"a negative count is a bad request": {
+			mutate: func(f url.Values) { f.Set("reps", "-1") }, want: http.StatusBadRequest,
+		},
+		"a missing progress is a bad request": {
+			mutate: func(f url.Values) { f.Del("progress") }, want: http.StatusBadRequest,
+		},
+		"an empty material is a bad request": {
+			mutate: func(f url.Values) { f.Set("material", "") }, want: http.StatusBadRequest,
+		},
+		"an unknown source is a bad request": {
+			mutate: func(f url.Values) { f.Set("source", "elsewhere") }, want: http.StatusBadRequest,
+		},
+		"a missing plan kind redirects without writing": {
+			mutate: func(f url.Values) { f.Del("plan_kind") }, want: http.StatusSeeOther,
+		},
+		"a non-production plan kind redirects without writing": {
+			mutate: func(f url.Values) { f.Set("plan_kind", "review") }, want: http.StatusSeeOther,
+		},
+		"a mismatched production plan kind redirects without writing": {
+			mutate: func(f url.Values) { f.Set("plan_kind", string(domain.StudyDayPlanProductionReview)) }, want: http.StatusSeeOther,
+		},
+		"a stale count redirects without writing": {
+			mutate: func(f url.Values) { f.Set("reps", strconv.FormatInt(card.Memory.Reps+1, 10)) }, want: http.StatusSeeOther,
+		},
+		"a wrong material redirects without writing": {
+			mutate: func(f url.Values) { f.Set("material", "00000000-0000-4000-8000-000000000001") }, want: http.StatusSeeOther,
+		},
+		"an unknown progress redirects without writing": {
+			mutate: func(f url.Values) { f.Set("progress", "00000000-0000-4000-8000-000000000001") }, want: http.StatusSeeOther,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			form := productionDiscardForm(csrf, card, entry)
+			tc.mutate(form)
+			response := readingTestRequest(t, h, "/study/discards", form, cookies)
+			assert.Equal(t, tc.want, response.Code)
+			if tc.want == http.StatusSeeOther {
+				assert.Equal(t, "/de/study", response.Header().Get("Location"))
+			}
+		})
+	}
+	t.Run("a forged token is refused", func(t *testing.T) {
+		form := productionDiscardForm("forged", card, entry)
+		assert.Equal(t, http.StatusForbidden, readingTestRequest(t, h, "/study/discards", form, cookies).Code)
+	})
+
+	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, discards, "no refused form writes a discard")
+	plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 1)
+	assert.True(t, plan.Items[0].Active(), "no refused form removes the plan entry")
+}
+
+// TestStudyProductionDiscardRefusesIneligibleWordOrMissingPlan proves a
+// Production discard writes nothing once the word is no longer Production
+// eligible, or when today's plan has not been made.
+func TestStudyProductionDiscardRefusesIneligibleWordOrMissingPlan(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a word that left the Production band", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			fixtureProductionWordSetup(t, services)
+		})
+		card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
+		store.WithStudyFrequencies(func(string) domain.StudyFrequencyTable {
+			return domain.StudyFrequencyTable{"haus": 5.0, "buch": 4.2}
+		})
+		response := readingTestRequest(t, h, "/study/discards", productionDiscardForm(csrf, card, entry), cookies)
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		assert.Empty(t, discards)
+	})
+
+	t.Run("no plan made yet", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+			fixtureProductionWordSetup(t, services)
+		})
+		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, progress, 1)
+		entry := domain.StudyDayPlanItem{Kind: domain.StudyDayPlanFirstProduction}
+		response := readingTestRequest(t, h, "/study/discards", productionDiscardForm(csrf, progress[0], entry), cookies)
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		assert.Empty(t, discards)
+	})
+}

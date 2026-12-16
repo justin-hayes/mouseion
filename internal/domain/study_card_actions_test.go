@@ -30,8 +30,8 @@ func TestStudyCardActionsOrdersRecognitionCards(t *testing.T) {
 			want: nil,
 		},
 		{
-			name: "a Production word is not mapped yet", cardType: StudyCardProduction, itemKind: StudyItemWord,
-			want: nil,
+			name: "a Production word offers production choice and discard", cardType: StudyCardProduction, itemKind: StudyItemWord,
+			want: []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard},
 		},
 		{
 			name: "a Primer idiom is impossible and offers nothing", cardType: StudyCardPrimer, itemKind: StudyItemIdiom,

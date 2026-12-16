@@ -33,6 +33,13 @@ func studyDiscardName(language string, item domain.StudyItem) (headword, partOfS
 	return lemmadisplay.Format(language, item.CanonicalLemma, item.UPOS), concordancePartOfSpeechName(item.UPOS)
 }
 
+// The source of a Discard form: a recognition card or a Production card, so the
+// shared discard route validates the card the form came from.
+const (
+	studyDiscardSourceRecognition = "recognition"
+	studyDiscardSourceProduction  = "production"
+)
+
 // discardStudyCard records the learner's discard of the word whose card, an
 // introduction or a review, they were shown (ADR 0146). The discard is an
 // answer, never a grade: no review-log row or schedule change is written. A new
@@ -46,6 +53,16 @@ func studyDiscardName(language string, item domain.StudyItem) (headword, partOfS
 func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
+		return
+	}
+	source := strings.TrimSpace(r.FormValue("source"))
+	switch source {
+	case studyDiscardSourceProduction:
+		h.discardStudyProductionCard(w, r, language, back)
+		return
+	case "", studyDiscardSourceRecognition:
+	default:
+		http.Error(w, "invalid discard", http.StatusBadRequest)
 		return
 	}
 	reps, repsErr := strconv.ParseInt(r.FormValue("reps"), 10, 64)
@@ -94,6 +111,73 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		redirectAfterDiscard(w, r, back, discard)
 	case errors.Is(err, domain.ErrNotFound) && state == studyCardUnknown:
 		http.NotFound(w, r)
+	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
+		redirect(w, r, back)
+	default:
+		fail(w, err)
+	}
+}
+
+// discardStudyProductionCard records the learner's Discard of the word whose
+// Production card they were shown (ADR 0146, ADR 0166 §3). It is the same
+// discard by vocabulary identity as a recognition card's, validated against the
+// Production card's Study progress, material, Production eligibility and active
+// Production plan entry instead of a due recognition card. A stale, unknown or
+// no-longer-offered form returns to Today without writing.
+func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Request, language, back string) {
+	reps, repsErr := strconv.ParseInt(r.FormValue("reps"), 10, 64)
+	progressID := strings.TrimSpace(r.FormValue("progress"))
+	materialID := strings.TrimSpace(r.FormValue("material"))
+	planKind := domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind")))
+	// A Production word is Mature with Study reps, and the store treats an
+	// empty material as a wildcard; both must be present on its discard.
+	if repsErr != nil || reps <= 0 || progressID == "" || materialID == "" {
+		http.Error(w, "invalid discard", http.StatusBadRequest)
+		return
+	}
+	if planKind != domain.StudyDayPlanProductionReview && planKind != domain.StudyDayPlanFirstProduction {
+		redirect(w, r, back)
+		return
+	}
+	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
+	progress, err := store.ListStudyProgress(r.Context(), owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	current := findStudyProgress(progress, progressID)
+	if current == nil || current.Memory.Reps != reps || current.MaterialID != materialID || studyDiscardLabel(language, *current) == "" {
+		redirect(w, r, back)
+		return
+	}
+	eligible, err := h.studyProductionEligibility(r.Context(), store, owner, language, current.StudyItem)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !domain.StudyProductionEligible(*current, eligible) {
+		redirect(w, r, back)
+		return
+	}
+	plan, err := store.GetStudyDayPlan(r.Context(), owner, language, domain.StudyDay(now))
+	if errors.Is(err, domain.ErrNotFound) {
+		redirect(w, r, back)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if _, found := activeStudyDayPlanProduction(plan, *current, planKind); !found {
+		redirect(w, r, back)
+		return
+	}
+	discard, err := store.DiscardStudyItem(r.Context(), owner, domain.StudyDiscardRecord{
+		ProgressID: progressID, MaterialID: materialID, ExpectedReps: reps, DiscardedAt: now,
+	})
+	switch {
+	case err == nil:
+		redirectAfterDiscard(w, r, back, discard)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
 	default:
