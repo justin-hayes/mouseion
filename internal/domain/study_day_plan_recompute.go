@@ -25,7 +25,7 @@ func RecomputeStudyDayPlanForSetting(plan StudyDayPlan, candidates []StudyItem, 
 		changed = removeActiveUnshownNewWordsUntil(&items, 0, now)
 	} else {
 		target := int(setting)
-		count := countNonRemovedNewWords(items)
+		count := countSettingNewWords(items)
 		switch {
 		case count > target:
 			changed = removeActiveUnshownNewWordsUntil(&items, target, now)
@@ -62,8 +62,8 @@ func SetStudyDayPlanNoNewWordsToday(plan StudyDayPlan, disabled bool, setting St
 	changed := false
 	if status == StudyStatusAcquiring {
 		target := int(setting)
-		count := countNonRemovedNewWords(items)
-		restoredCount, restored := restoreSettingRemovedNewWords(&items, target, count)
+		count := countSettingNewWords(items)
+		restoredCount, restored := restoreSettingRemovedNewWords(&items, candidates, target, count, plan.Language)
 		count = restoredCount
 		changed = changed || restored
 		if count < target {
@@ -96,13 +96,14 @@ func sortedStudyDayPlanItems(items []StudyDayPlanItem) []StudyDayPlanItem {
 	return sorted
 }
 
-// countNonRemovedNewWords counts the plan's new-word entries that still belong
-// to it: active, shown, Again and completed alike. Setting-removed entries do
-// not count; the setting's cap counts entries already shown and completed too.
-func countNonRemovedNewWords(items []StudyDayPlanItem) int {
+// countSettingNewWords counts the plan's new-word entries that occupy a slot
+// under the setting: active, shown, Again and completed entries alike, and
+// entries removed for a reason other than setting. Only a setting tombstone
+// frees its slot, so a §7 removal is never replaced by another new word.
+func countSettingNewWords(items []StudyDayPlanItem) int {
 	count := 0
 	for _, item := range items {
-		if item.Kind == StudyDayPlanNewWord && item.RemovedAt.IsZero() {
+		if item.Kind == StudyDayPlanNewWord && item.RemovedReason != StudyDayPlanRemovedSetting {
 			count++
 		}
 	}
@@ -133,7 +134,7 @@ func removeActiveUnshownNewWordsUntil(items *[]StudyDayPlanItem, target int, now
 		}
 		return removable[i].id > removable[j].id
 	})
-	count := countNonRemovedNewWords(*items)
+	count := countSettingNewWords(*items)
 	changed := false
 	for _, entry := range removable {
 		if count <= target {
@@ -148,8 +149,18 @@ func removeActiveUnshownNewWordsUntil(items *[]StudyDayPlanItem, target int, now
 }
 
 // restoreSettingRemovedNewWords clears setting tombstones on unshown new words
-// in original position order while the count is below target.
-func restoreSettingRemovedNewWords(items *[]StudyDayPlanItem, target, count int) (int, bool) {
+// in original position order while the count is below target. Only identities
+// that are still ready candidates are restored, so a word Discarded, held, or
+// otherwise no longer eligible in between stays out of the plan.
+func restoreSettingRemovedNewWords(items *[]StudyDayPlanItem, candidates []StudyItem, target, count int, language string) (int, bool) {
+	ready := make(map[StudyItem]bool, len(candidates))
+	for _, candidate := range candidates {
+		identity := candidate
+		if language != "" {
+			identity.Language = language
+		}
+		ready[identity] = true
+	}
 	type candidate struct {
 		index    int
 		position int64
@@ -157,8 +168,12 @@ func restoreSettingRemovedNewWords(items *[]StudyDayPlanItem, target, count int)
 	}
 	var removable []candidate
 	for index, item := range *items {
+		identity := item.Item
+		if language != "" {
+			identity.Language = language
+		}
 		if item.Kind == StudyDayPlanNewWord && !item.RemovedAt.IsZero() &&
-			item.RemovedReason == StudyDayPlanRemovedSetting && item.ShownAt.IsZero() && item.CompletedAt.IsZero() {
+			item.RemovedReason == StudyDayPlanRemovedSetting && item.ShownAt.IsZero() && item.CompletedAt.IsZero() && ready[identity] {
 			removable = append(removable, candidate{index: index, position: item.Position, id: item.ID})
 		}
 	}
@@ -187,7 +202,7 @@ func restoreSettingRemovedNewWords(items *[]StudyDayPlanItem, target, count int)
 // plan identity appears twice; a new identity is appended as a new-word entry
 // for the spread to place.
 func addNewWordCandidates(items *[]StudyDayPlanItem, candidates []StudyItem, target int, language string) bool {
-	count := countNonRemovedNewWords(*items)
+	count := countSettingNewWords(*items)
 	nextPosition := maxStudyDayPlanPosition(*items) + 1
 	changed := false
 	for _, candidate := range candidates {

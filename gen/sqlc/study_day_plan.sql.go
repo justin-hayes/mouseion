@@ -790,10 +790,11 @@ func (q *Queries) StartStudyDayPlan(ctx context.Context, arg StartStudyDayPlanPa
 	return err
 }
 
-const updateStudyDayPlanItemPosition = `-- name: UpdateStudyDayPlanItemPosition :exec
+const updateStudyDayPlanItemPosition = `-- name: UpdateStudyDayPlanItemPosition :execrows
 UPDATE study_day_plan_item
    SET position = $1::bigint
  WHERE owner_id = $2 AND plan_id = $3::uuid AND id = $4::uuid
+   AND kind <> 'review' AND shown_at IS NULL AND completed_at IS NULL AND removed_at IS NULL
 `
 
 type UpdateStudyDayPlanItemPositionParams struct {
@@ -803,14 +804,18 @@ type UpdateStudyDayPlanItemPositionParams struct {
 	ID       string
 }
 
-// Moves one active unshown plan entry when the rest of the session is
-// re-spread; fixed entries are never renumbered.
-func (q *Queries) UpdateStudyDayPlanItemPosition(ctx context.Context, arg UpdateStudyDayPlanItemPositionParams) error {
-	_, err := q.db.Exec(ctx, updateStudyDayPlanItemPosition,
+// Moves one active unshown non-review plan entry when the rest of the session
+// is re-spread; reviews, shown entries, completed entries and tombstones are
+// never renumbered.
+func (q *Queries) UpdateStudyDayPlanItemPosition(ctx context.Context, arg UpdateStudyDayPlanItemPositionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateStudyDayPlanItemPosition,
 		arg.Position,
 		arg.Owner,
 		arg.Plan,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -202,10 +202,14 @@ func applyStudyDayPlanAmendmentTx(ctx context.Context, q *sqlcgen.Queries, owner
 			}
 		}
 		if previous.Position != item.Position {
-			if err := q.UpdateStudyDayPlanItemPosition(ctx, sqlcgen.UpdateStudyDayPlanItemPositionParams{
+			rows, err := q.UpdateStudyDayPlanItemPosition(ctx, sqlcgen.UpdateStudyDayPlanItemPositionParams{
 				Position: item.Position, Owner: owner, Plan: planID, ID: item.ID,
-			}); err != nil {
+			})
+			if err != nil {
 				return fmt.Errorf("update study day plan item position: %w", err)
+			}
+			if rows != 1 {
+				return fmt.Errorf("update study day plan item position: item %s is not movable", item.ID)
 			}
 		}
 	}

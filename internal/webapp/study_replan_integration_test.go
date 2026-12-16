@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -99,11 +100,49 @@ func assertPlanPositionsUnique(t *testing.T, plan domain.StudyDayPlan) {
 	}
 }
 
-func TestStudyNewWordsPerDayMidDayChangeRePlansUnshownEntries(t *testing.T) {
-	t.Parallel()
+// newReplanHarness prepares ready new words, three due reviews and two
+// first-production entries so a re-spread moves both new-word and Production
+// entries while reviews and shown entries stay fixed.
+func newReplanHarness(t *testing.T) *studyHarness {
+	t.Helper()
 	s := newStudyHarness(t)
 	s.seedReadyWords(20)
 	s.seedReviewedWords(3)
+	table := aboveFloor(studyWindowWords...)
+	for _, lemma := range []string{"haustier", "fenster"} {
+		table[lemma] = 4.2
+	}
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": table}))
+	s.seedBook("production",
+		testutil.CorpusWord{Lemma: "haustier", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "fenster", UPOS: "NOUN", Occurrences: 1})
+	s.seedProductionWords("haustier", "fenster")
+	return s
+}
+
+func assertUnshownEntryMoved(t *testing.T, before, after domain.StudyDayPlan, label string) {
+	t.Helper()
+	afterByID := map[string]domain.StudyDayPlanItem{}
+	for _, item := range after.Items {
+		afterByID[item.ID] = item
+	}
+	moved := false
+	for _, item := range before.Items {
+		if item.Kind == domain.StudyDayPlanReview || !item.ShownAt.IsZero() || item.ReturnsAfter != nil ||
+			!item.CompletedAt.IsZero() || !item.RemovedAt.IsZero() {
+			continue
+		}
+		next, ok := afterByID[item.ID]
+		if ok && next.Active() && next.ShownAt.IsZero() && next.Position != item.Position {
+			moved = true
+		}
+	}
+	assert.True(t, moved, label)
+}
+
+func TestStudyNewWordsPerDayMidDayChangeRePlansUnshownEntries(t *testing.T) {
+	t.Parallel()
+	s := newReplanHarness(t)
 	studyDay := domain.StudyDay(s.clock.Now())
 
 	page := s.page()
@@ -167,6 +206,7 @@ func TestStudyNewWordsPerDayMidDayChangeRePlansUnshownEntries(t *testing.T) {
 	assert.Equal(t, 5, planNonRemovedNewWordCount(lowered), "lowering removes unshown entries to the setting")
 	assertFixedEntriesKeepPlaces(t, beforeLower, lowered)
 	assertPlanPositionsUnique(t, lowered)
+	assertUnshownEntryMoved(t, beforeLower, lowered, "lowering re-spreads the remaining unshown entries")
 	removed := 0
 	for _, item := range replanNewWordItems(lowered) {
 		if item.RemovedAt.IsZero() {
@@ -183,9 +223,7 @@ func TestStudyNewWordsPerDayMidDayChangeRePlansUnshownEntries(t *testing.T) {
 
 func TestStudyNoNewWordsTodayAndUndoRePlanTheRestOfTheDay(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarness(t)
-	s.seedReadyWords(10)
-	s.seedReviewedWords(3)
+	s := newReplanHarness(t)
 	studyDay := domain.StudyDay(s.clock.Now())
 
 	page := s.page()
@@ -202,6 +240,7 @@ func TestStudyNoNewWordsTodayAndUndoRePlanTheRestOfTheDay(t *testing.T) {
 	assert.True(t, flagged.NoNewWordsToday)
 	assertFixedEntriesKeepPlaces(t, before, flagged)
 	assertPlanPositionsUnique(t, flagged)
+	assertUnshownEntryMoved(t, before, flagged, "No new words today re-spreads the remaining unshown entries")
 	var removedIDs []string
 	for _, item := range replanNewWordItems(flagged) {
 		if item.RemovedAt.IsZero() {
@@ -226,6 +265,7 @@ func TestStudyNoNewWordsTodayAndUndoRePlanTheRestOfTheDay(t *testing.T) {
 	assert.False(t, restored.NoNewWordsToday)
 	assertFixedEntriesKeepPlaces(t, before, restored)
 	assertPlanPositionsUnique(t, restored)
+	assertUnshownEntryMoved(t, flagged, restored, "undo re-spreads the unshown entries")
 	assert.Len(t, restored.Items, len(before.Items))
 	for _, id := range removedIDs {
 		entry := replanPlanItem(t, restored, id)
@@ -242,6 +282,52 @@ func TestStudyNoNewWordsTodayAndUndoRePlanTheRestOfTheDay(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, s.post("/study/no-new-words-today", url.Values{"language": {"la"}}).Code)
 	assert.Equal(t, http.StatusNotFound, s.post("/study/no-new-words-today", url.Values{"language": {"fr"}}).Code)
 	assert.Equal(t, planBeforeRefused, s.dayPlan("de", studyDay))
+}
+
+func TestStudyNewWordsPerDayDoesNotReplaceADiscardedNewWord(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedReadyWords(20)
+	studyDay := domain.StudyDay(s.clock.Now())
+	card := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
+	discarded := s.dayPlan("de", studyDay)
+	require.Len(t, replanNewWordItems(discarded), 10, "the default setting planned ten new words")
+	removed := 0
+	for _, item := range replanNewWordItems(discarded) {
+		if item.Item.CanonicalLemma == card.CanonicalLemma {
+			assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, item.RemovedReason)
+			removed++
+		}
+	}
+	require.Equal(t, 1, removed)
+
+	// Saving the same setting again does not replace the Discarded word.
+	require.Equal(t, http.StatusSeeOther, s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"10"}}).Code)
+	same := s.dayPlan("de", studyDay)
+	assert.Len(t, replanNewWordItems(same), 10, "a Discarded new word still occupies its setting slot")
+	removed = 0
+	for _, item := range replanNewWordItems(same) {
+		if item.Item.CanonicalLemma == card.CanonicalLemma {
+			assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, item.RemovedReason)
+			removed++
+		}
+	}
+	assert.Equal(t, 1, removed)
+
+	// Raising to 20 adds the next ten ready candidates, not a replacement for
+	// the Discarded slot.
+	require.Equal(t, http.StatusSeeOther, s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"20"}}).Code)
+	raised := s.dayPlan("de", studyDay)
+	assert.Len(t, replanNewWordItems(raised), 20)
+	identities := map[domain.StudyItem]bool{}
+	for _, item := range replanNewWordItems(raised) {
+		assert.False(t, identities[item.Item], "raising creates no duplicate identity")
+		identities[item.Item] = true
+		if item.Item.CanonicalLemma == card.CanonicalLemma {
+			assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, item.RemovedReason)
+		}
+	}
 }
 
 func (s *studyHarness) rawPost(path string, form url.Values) *httptest.ResponseRecorder {

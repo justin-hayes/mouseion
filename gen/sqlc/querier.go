@@ -2009,9 +2009,10 @@ type Querier interface {
 	UpdateBookMetadata(ctx context.Context, arg UpdateBookMetadataParams) (UpdateBookMetadataRow, error)
 	UpdateCorpusArtifactHash(ctx context.Context, arg UpdateCorpusArtifactHashParams) error
 	UpdateExampleSentenceText(ctx context.Context, arg UpdateExampleSentenceTextParams) error
-	// Moves one active unshown plan entry when the rest of the session is
-	// re-spread; fixed entries are never renumbered.
-	UpdateStudyDayPlanItemPosition(ctx context.Context, arg UpdateStudyDayPlanItemPositionParams) error
+	// Moves one active unshown non-review plan entry when the rest of the session
+	// is re-spread; reviews, shown entries, completed entries and tombstones are
+	// never renumbered.
+	UpdateStudyDayPlanItemPosition(ctx context.Context, arg UpdateStudyDayPlanItemPositionParams) (int64, error)
 	UpdateStudyProductionMemory(ctx context.Context, arg UpdateStudyProductionMemoryParams) error
 	UpdateStudyProgressDue(ctx context.Context, arg UpdateStudyProgressDueParams) error
 	UpdateStudyProgressMemory(ctx context.Context, arg UpdateStudyProgressMemoryParams) error

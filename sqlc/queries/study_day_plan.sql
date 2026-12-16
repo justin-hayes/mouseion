@@ -230,9 +230,11 @@ UPDATE study_day_plan
    SET no_new_words_today = sqlc.arg('no_new_words_today')::boolean
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id')::uuid;
 
--- name: UpdateStudyDayPlanItemPosition :exec
--- Moves one active unshown plan entry when the rest of the session is
--- re-spread; fixed entries are never renumbered.
+-- name: UpdateStudyDayPlanItemPosition :execrows
+-- Moves one active unshown non-review plan entry when the rest of the session
+-- is re-spread; reviews, shown entries, completed entries and tombstones are
+-- never renumbered.
 UPDATE study_day_plan_item
    SET position = sqlc.arg('position')::bigint
- WHERE owner_id = sqlc.arg('owner') AND plan_id = sqlc.arg('plan')::uuid AND id = sqlc.arg('id')::uuid;
+ WHERE owner_id = sqlc.arg('owner') AND plan_id = sqlc.arg('plan')::uuid AND id = sqlc.arg('id')::uuid
+   AND kind <> 'review' AND shown_at IS NULL AND completed_at IS NULL AND removed_at IS NULL;

@@ -252,7 +252,9 @@ and relative order; each movable kind keeps its order. An old dense or exhausted
 gap overflows into the next feasible gap, and entries with no gap left are
 appended after the last fixed entry; anchors are never renumbered. A candidate
 whose identity already has a `setting`-tombstoned entry in the plan restores
-that same row instead of creating a duplicate.
+that same row instead of creating a duplicate. A `setting` tombstone frees its
+slot under the setting, while a new word removed for another reason keeps
+occupying its slot and is never replaced.
 
 ### No new words today and tomorrow's forecast
 
@@ -269,8 +271,10 @@ that same row instead of creating a duplicate.
   (`POST /study/no-new-words-today/undo`), which clears the flag and restores
   the plan's `setting`-tombstoned unshown new-word entries by original position
   order up to the current setting, filling any remaining room from the next
-  ready candidates, then re-spreads. It restores the same rows; entries removed
-  by lowering the setting are restored only when a raise reaches them. The flag
+  ready candidates, then re-spreads. It restores the same rows while their
+  word is still a ready candidate; a word that stopped being eligible while the
+  flag was set stays out, and entries removed by lowering the setting are
+  restored only when a raise reaches them. The flag
   lives on today's plan and expires with the Study day: an undo after 05:00
   clears only the new day's plan and leaves the old plan as it stands. The flag
   persists across Study status changes; under Maintaining or Paused no new

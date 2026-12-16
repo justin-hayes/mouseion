@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"fmt"
 	"sort"
 )
 
@@ -97,12 +98,20 @@ type indexedStudyDayPlanItem struct {
 func RespreadStudyDayPlanItems(items []StudyDayPlanItem) ([]StudyDayPlanItem, error) {
 	indexed := make([]indexedStudyDayPlanItem, len(items))
 	seen := make(map[studyDayPlanIdentityKey]bool, len(items))
+	seenPositions := make(map[int64]bool, len(items))
 	for i, item := range items {
 		key := studyDayPlanIdentityOfItem(item)
 		if seen[key] {
 			return nil, ErrDuplicateStudyDayPlanIdentity
 		}
 		seen[key] = true
+		if item.Position < 0 {
+			return nil, fmt.Errorf("respread study day plan items: negative position %d", item.Position)
+		}
+		if seenPositions[item.Position] {
+			return nil, fmt.Errorf("respread study day plan items: duplicate position %d", item.Position)
+		}
+		seenPositions[item.Position] = true
 		indexed[i] = indexedStudyDayPlanItem{item: item, index: i}
 	}
 	if len(indexed) == 0 {
@@ -170,7 +179,7 @@ func RespreadStudyDayPlanItems(items []StudyDayPlanItem) ([]StudyDayPlanItem, er
 }
 
 func respreadableStudyDayPlanItem(item StudyDayPlanItem) bool {
-	if !item.Active() || !item.ShownAt.IsZero() {
+	if !item.Active() || !item.ShownAt.IsZero() || item.ReturnsAfter != nil {
 		return false
 	}
 	switch item.Kind {
