@@ -84,7 +84,7 @@ func (s *PostgresStore) planStudyDayNewWords(ctx context.Context, owner, languag
 	if limit <= 0 {
 		return nil, nil
 	}
-	ordered, eligible, err := s.orderedStudyNewWordCandidates(ctx, owner, language, progress, now)
+	ordered, eligible, _, err := s.orderedStudyNewWordCandidates(ctx, owner, language, progress, now)
 	if err != nil {
 		return nil, err
 	}
@@ -101,24 +101,25 @@ func (s *PostgresStore) planStudyDayNewWords(ctx context.Context, owner, languag
 // caller's transaction supplies every read, so callers reuse one snapshot.
 //
 //nolint:gocognit // the candidate eligibility checks share one snapshot read.
-func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyCandidate, map[domain.StudyItem]bool, error) {
+func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyCandidate, map[domain.StudyItem]bool, map[domain.StudyItem]domain.StudyMaterial, error) {
 	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	positions, err := s.ListStudyMaterialPositions(ctx, owner, language)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	readText, err := s.StudyReadText(ctx, owner, language)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	blocked, err := s.newWordBlockedIdentities(ctx, owner, language, progress, now)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	identities := make([]domain.StudyItem, 0, len(material))
+	readyMaterial := make(map[domain.StudyItem]domain.StudyMaterial, len(material))
 	seen := make(map[domain.StudyItem]bool, len(material))
 	for _, item := range material {
 		identity := planIdentity(item.StudyItem, language)
@@ -130,16 +131,17 @@ func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner
 		}
 		seen[identity] = true
 		identities = append(identities, identity)
+		readyMaterial[identity] = item
 	}
 	if len(identities) == 0 {
-		return nil, map[domain.StudyItem]bool{}, nil
+		return nil, map[domain.StudyItem]bool{}, map[domain.StudyItem]domain.StudyMaterial{}, nil
 	}
 	above, err := s.identitiesAboveStudyFrequencyFloor(ctx, owner, language, identities)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(above) == 0 {
-		return nil, map[domain.StudyItem]bool{}, nil
+		return nil, map[domain.StudyItem]bool{}, map[domain.StudyItem]domain.StudyMaterial{}, nil
 	}
 	aboveReady := make(map[domain.StudyItem]bool, len(above))
 	for _, identity := range above {
@@ -147,13 +149,13 @@ func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner
 	}
 	stream, err := s.GetStudyStreamAmong(ctx, owner, language, above)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var idioms []domain.StudyCandidate
 	if s.studyIdiomsActive != nil && s.studyIdiomsActive(language) && strings.TrimSpace(s.studyIdiomIndexVersion) != "" {
 		candidates, _, err := s.ListStudyIdiomCandidates(ctx, owner, language, s.studyIdiomIndexVersion)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for _, candidate := range candidates {
 			identity := planIdentity(candidate.StudyItem, language)
@@ -169,7 +171,7 @@ func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner
 		ordered[i].StudyItem = planIdentity(ordered[i].StudyItem, language)
 		eligible[ordered[i].StudyItem] = true
 	}
-	return ordered, eligible, nil
+	return ordered, eligible, readyMaterial, nil
 }
 
 // newWordBlockedIdentities names the identities today's new-word selection must
@@ -606,7 +608,7 @@ func (s *PostgresStore) TopUpStudyDayPlanNewWords(ctx context.Context, owner, pl
 		if err != nil {
 			return err
 		}
-		ordered, eligible, err := txStore.orderedStudyNewWordCandidates(ctx, owner, plan.Language, progress, now)
+		ordered, eligible, _, err := txStore.orderedStudyNewWordCandidates(ctx, owner, plan.Language, progress, now)
 		if err != nil {
 			return err
 		}
@@ -723,7 +725,7 @@ func (s *PostgresStore) SwapStaleStudyDayPlanNewWord(ctx context.Context, owner,
 		if err != nil {
 			return err
 		}
-		ordered, eligible, err := txStore.orderedStudyNewWordCandidates(ctx, owner, language, progress, now)
+		ordered, eligible, _, err := txStore.orderedStudyNewWordCandidates(ctx, owner, language, progress, now)
 		if err != nil {
 			return err
 		}
@@ -770,7 +772,7 @@ func (s *PostgresStore) SwapStaleStudyDayPlanNewWord(ctx context.Context, owner,
 		if err != nil {
 			return err
 		}
-		ordered, eligible, err = txStore.orderedStudyNewWordCandidates(ctx, owner, language, progress, now)
+		ordered, eligible, _, err = txStore.orderedStudyNewWordCandidates(ctx, owner, language, progress, now)
 		if err != nil {
 			return err
 		}
@@ -932,6 +934,30 @@ func (s *PostgresStore) PresentStudyDayPlanNewWord(ctx context.Context, owner, p
 			return ErrNotFound
 		}
 		identity := planIdentity(entry.Item, planRow.Language)
+		initialUnshown := entry.ShownAt.IsZero()
+		txStore := &PostgresStore{
+			pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies,
+			studyIdiomsActive: s.studyIdiomsActive, studyIdiomIndexVersion: s.studyIdiomIndexVersion,
+		}
+		var resolvedMaterial domain.StudyMaterial
+		if initialUnshown {
+			progressList, err := txStore.ListStudyProgress(ctx, owner, planRow.Language)
+			if err != nil {
+				return err
+			}
+			_, eligible, materials, err := txStore.orderedStudyNewWordCandidates(ctx, owner, planRow.Language, progressList, now)
+			if err != nil {
+				return err
+			}
+			if domain.StudyDayPlanNewWordStale(studyDayPlanWithItems(planRow, items), entry, eligible) {
+				return ErrNotFound
+			}
+			material, ok := materials[identity]
+			if !ok {
+				return ErrNotFound
+			}
+			resolvedMaterial = material
+		}
 		// Lock the word's progress row first where one exists, before the plan.
 		_, err = q.LockStudyProgressOfIdentity(ctx, sqlcgen.LockStudyProgressOfIdentityParams{
 			Owner: owner, ItemKind: identity.ItemKind.String(), Language: identity.Language,
@@ -959,7 +985,7 @@ func (s *PostgresStore) PresentStudyDayPlanNewWord(ctx context.Context, owner, p
 			return ErrNotFound
 		}
 		entry = studyDayPlanItemFromRow(entryRow, planRow.Language)
-		if entry.Kind != domain.StudyDayPlanNewWord || !entry.Active() || entry.Item != identity {
+		if entry.Kind != domain.StudyDayPlanNewWord || !entry.Active() || entry.Item != identity || entry.ShownAt.IsZero() != initialUnshown {
 			return ErrNotFound
 		}
 		held, err := q.IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
@@ -972,22 +998,20 @@ func (s *PostgresStore) PresentStudyDayPlanNewWord(ctx context.Context, owner, p
 		if held {
 			return ErrNotFound
 		}
-		txStore := &PostgresStore{
-			pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies,
-			studyIdiomsActive: s.studyIdiomsActive, studyIdiomIndexVersion: s.studyIdiomIndexVersion,
-		}
 		progressList, err := txStore.ListStudyProgress(ctx, owner, planRow.Language)
 		if err != nil {
 			return err
 		}
 		current := progressByIdentity(progressList, identity)
-		var material domain.StudyMaterial
+		material := resolvedMaterial
 		var progress domain.StudyProgress
 		switch {
 		case current == nil:
-			material, err = txStore.resolveNewWordMaterial(ctx, owner, planRow.Language, identity)
-			if err != nil {
-				return err
+			if material.ID == "" {
+				material, err = txStore.resolveNewWordMaterial(ctx, owner, planRow.Language, identity)
+				if err != nil {
+					return err
+				}
 			}
 			row, err := q.IntroduceStudyWord(ctx, sqlcgen.IntroduceStudyWordParams{
 				Now: now, Owner: owner, Material: material.ID, Language: planRow.Language,
@@ -1010,9 +1034,11 @@ func (s *PostgresStore) PresentStudyDayPlanNewWord(ctx context.Context, owner, p
 				}
 				progress = *current
 			} else {
-				material, err = txStore.resolveNewWordMaterial(ctx, owner, planRow.Language, identity)
-				if err != nil {
-					return err
+				if material.ID == "" {
+					material, err = txStore.resolveNewWordMaterial(ctx, owner, planRow.Language, identity)
+					if err != nil {
+						return err
+					}
 				}
 				row, err := q.RebindUntouchedStudyProgress(ctx, sqlcgen.RebindUntouchedStudyProgressParams{
 					Now: now, Owner: owner, ID: current.ID, Material: material.ID,

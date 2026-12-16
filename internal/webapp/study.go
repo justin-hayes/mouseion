@@ -729,23 +729,10 @@ func planWithoutSkippedItems(plan domain.StudyDayPlan, skipped map[string]bool) 
 // a later turn to retry.
 func (h *Handler) loadStudyPlanNewWordCard(r *http.Request, store studySessionBatchStore, owner string, plan *domain.StudyDayPlan, item domain.StudyDayPlanItem, now time.Time, view *studyPageView) (bool, error) {
 	ctx := r.Context()
-	updated, swapped, err := h.swapStaleStudyDayPlanNewWord(ctx, owner, plan.ID, item, now)
-	if errors.Is(err, domain.ErrNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if swapped {
-		item = updated
-		for i := range plan.Items {
-			if plan.Items[i].ID == item.ID {
-				plan.Items[i].Item = item.Item
-				break
-			}
-		}
-	}
 	card, err := h.presentStudyDayPlanNewWord(ctx, owner, *plan, item, now)
+	if errors.Is(err, domain.ErrNotFound) && item.ShownAt.IsZero() {
+		item, card, err = h.swapAndPresentStudyDayPlanNewWord(ctx, owner, plan, item, now)
+	}
 	if errors.Is(err, domain.ErrNotFound) {
 		return false, nil
 	}
@@ -758,6 +745,28 @@ func (h *Handler) loadStudyPlanNewWordCard(r *http.Request, store studySessionBa
 	view.Card.PlanItemID = item.ID
 	view.Card.PlanKind = string(item.Kind)
 	return true, nil
+}
+
+// swapAndPresentStudyDayPlanNewWord swaps a stale unshown entry at its turn
+// and presents the replacement in the same entry row. A stale entry with no
+// ready candidate returns domain.ErrNotFound, leaving it unshown.
+func (h *Handler) swapAndPresentStudyDayPlanNewWord(ctx context.Context, owner string, plan *domain.StudyDayPlan, item domain.StudyDayPlanItem, now time.Time) (domain.StudyDayPlanItem, domain.StudyCard, error) {
+	updated, swapped, err := h.swapStaleStudyDayPlanNewWord(ctx, owner, plan.ID, item, now)
+	if err != nil {
+		return item, domain.StudyCard{}, err
+	}
+	if !swapped {
+		return item, domain.StudyCard{}, domain.ErrNotFound
+	}
+	item = updated
+	for i := range plan.Items {
+		if plan.Items[i].ID == item.ID {
+			plan.Items[i].Item = item.Item
+			break
+		}
+	}
+	card, err := h.presentStudyDayPlanNewWord(ctx, owner, *plan, item, now)
+	return item, card, err
 }
 
 func isProductionPlanItem(kind domain.StudyDayPlanItemKind) bool {

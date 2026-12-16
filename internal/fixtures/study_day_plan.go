@@ -709,6 +709,13 @@ func (s *Store) PresentStudyDayPlanNewWord(_ context.Context, owner, planID, ite
 	if s.studyHeldLocked(owner, identity) {
 		return domain.StudyCard{}, errNotFound
 	}
+	if item.ShownAt.IsZero() {
+		progressList := s.listStudyProgressLocked(owner, plan.Language)
+		_, eligible := s.orderedNewWordCandidatesLocked(owner, plan.Language, progressList, now)
+		if domain.StudyDayPlanNewWordStale(*plan, *item, eligible) {
+			return domain.StudyCard{}, errNotFound
+		}
+	}
 	index := s.progressIndexLocked(owner, identity)
 	var progress *domain.StudyProgress
 	if index >= 0 {
