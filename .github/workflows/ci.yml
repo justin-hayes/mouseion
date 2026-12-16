@@ -229,8 +229,8 @@ jobs:
         run: make deadcode
 
       # go.mod and Dockerfile changes mark the go class; nlp/Dockerfile marks
-      # the python class; .python-version and mise.toml are unmatched and mark
-      # every class.
+      # the python class; mise.toml and mise.lock mark every class, and
+      # .python-version is unmatched and therefore also marks every class.
       - name: Verify Dockerfile images match their sources of truth
         if: needs.changes.outputs.go == 'true' || needs.changes.outputs.python == 'true'
         run: make check-dockerfiles
