@@ -94,7 +94,14 @@ func pathTo(parent map[string]string, root, target string) []string {
 // the first one to inspect.
 func assertClosureExcludes(t *testing.T, adrSection, root string, forbidden []string) {
 	t.Helper()
-	imports := dependencyImports(t, root)
+	assertGraphExcludes(t, dependencyImports(t, root), adrSection, root, forbidden)
+}
+
+// assertGraphExcludes checks the package graph that dependencyImports returns
+// against forbidden. Callers that transform the graph, such as the fixture
+// server's allowlist filter, share this core so the failure text is the same.
+func assertGraphExcludes(t *testing.T, imports map[string][]string, adrSection, root string, forbidden []string) {
+	t.Helper()
 	for _, forbiddenPath := range forbidden {
 		var shortest []string
 		for dep := range imports {
