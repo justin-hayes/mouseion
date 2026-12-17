@@ -1,7 +1,8 @@
 # ADR 0148: Named entities from the analysis
 
-Status: **Accepted; implemented (#3084, #3134); decision 5's Named-entity check amended by [ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md)** · Date: 2026-11-30 ·
-Author: Justin + OpenCode
+Status: **Accepted; implemented (#3084, #3134); decision 5's Named-entity
+check amended by [ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md)**
+· Date: 2026-11-30 · Author: Justin + OpenCode
 
 Tracked by [#3041](https://github.com/justin-hayes/mouseion/issues/3041).
 The probe in decision 4 is recorded in

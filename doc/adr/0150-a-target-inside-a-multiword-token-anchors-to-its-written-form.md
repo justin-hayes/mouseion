@@ -1,7 +1,8 @@
 # ADR 0150: A target inside a Multiword token anchors to its written form
 
-Status: **Accepted; implemented (#3080); §3 amended by [ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md)** · Date: 2026-12-01 ·
-Author: Justin + OpenCode
+Status: **Accepted; implemented (#3080); §3 amended by
+[ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md)**
+· Date: 2026-12-01 · Author: Justin + OpenCode
 
 Amends the token-anchor decision of
 [ADR 0102](0102-french-language-support.md), which accepts an anchor only when

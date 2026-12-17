@@ -100,8 +100,9 @@ name *Rosa* followed by the word *rosa*, the word can never be chosen.
    overlaps any entity word. The written form counts as the anchor when the
    word sits inside a Multiword token. `targetAnchorInsideNamedEntity`'s
    first-match veto is removed: a name elsewhere in the sentence that shares
-   the target's surface no longer vetoes it. When this ADR's decision 5 falls back
-   to surface matching, the fallback anchor is the one checked, so a card can never bold part of a name.
+   the target's surface no longer vetoes it. When the fallback of decision 5
+   above applies, the fallback anchor is the one checked, so a card can never
+   bold part of a name.
 
 ### Surfaces that anchor a target
 
