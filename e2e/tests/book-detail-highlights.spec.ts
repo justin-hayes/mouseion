@@ -31,13 +31,15 @@ test('Book detail lists the Book Highlights as quotations, the unresolved ones b
   await expectNoPageOverflow(page, 'Highlights fit the viewport');
 });
 
-test('Book detail pages the Highlights', async ({ page }) => {
+test('Book detail pages the Highlights in place', async ({ page }) => {
   await signIn(page);
   await page.goto(detail);
 
   await page.locator('#book-detail-highlights').getByRole('link', { name: 'Next' }).click();
 
-  await expect(page).toHaveURL(/\?highlights=2#book-detail-highlights$/);
+  await expect(page).toHaveURL(/\?highlights=2$/);
+  await expect(page.locator('#book-detail-highlights-heading')).toBeFocused();
+  await expect(page.locator('#book-detail-lookups').getByRole('link', { name: 'Next' })).toHaveAttribute('href', /\?lookups=2&highlights=2#book-detail-lookups$/);
   const items = page.locator('#book-detail-highlights li[data-highlight]');
   await expect(items).toHaveCount(2);
   await expect(items.first().locator('blockquote')).toHaveText('Habe nun, ach! Philosophie 20');

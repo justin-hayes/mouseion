@@ -1,8 +1,9 @@
 // Book detail enhancements. Everything here is optional: without JavaScript
-// each compact word row opens with its own disclosure. The word filter applies
-// only with Search, so moving through the Study state options never moves
-// focus or sends a request.
-((browserDocument, computedStyle) => {
+// each compact word row opens with its own disclosure, and every list's links
+// already carry the other lists' parameters. The word filter applies only with
+// Search, so moving through the Study state options never moves focus or sends
+// a request.
+((browserDocument, computedStyle, browserLocation) => {
   // On compact screens a word row is one line that expands on tap. A tap on
   // the row outside its links and controls toggles the row's disclosure, so
   // the whole row is the target, not only the chevron.
@@ -33,13 +34,92 @@
     if (compact.addEventListener) compact.addEventListener('change', sync);
   }
 
-  function install(doc, style) {
+  // The query parameters each paged list owns, as in book_detail_lists.go.
+  const LIST_PARAMS = {
+    words: ['q', 'state', 'upcoming', 'page', 'rev'],
+    lookups: ['lookups'],
+    highlights: ['highlights'],
+    'reading-days': ['reading_days'],
+  };
+
+  function carriedParams(list) {
+    return Object.keys(LIST_PARAMS)
+      .filter((name) => name !== list)
+      .flatMap((name) => LIST_PARAMS[name]);
+  }
+
+  function carryInto(address, keys, current, base) {
+    const url = new URL(address, base);
+    for (const key of keys) {
+      url.searchParams.delete(key);
+      for (const value of current.getAll(key)) url.searchParams.append(key, value);
+    }
+    return url.pathname + url.search + url.hash;
+  }
+
+  function onThisPage(address, loc) {
+    return new URL(address || '', loc.href).pathname === loc.pathname;
+  }
+
+  function syncLink(link, keys, current, loc) {
+    link.setAttribute('href', carryInto(link.getAttribute('href'), keys, current, loc.href));
+    if (link.hasAttribute('hx-get')) link.setAttribute('hx-get', carryInto(link.getAttribute('hx-get'), keys, current, loc.href));
+  }
+
+  function syncForm(doc, form, keys, current) {
+    for (const input of form.querySelectorAll('input[data-carried]')) input.remove();
+    const submit = form.querySelector('button[type="submit"]');
+    for (const key of keys) {
+      for (const value of current.getAll(key)) {
+        const carried = doc.createElement('input');
+        carried.type = 'hidden';
+        carried.name = key;
+        carried.value = value;
+        carried.setAttribute('data-carried', '');
+        form.insertBefore(carried, submit);
+      }
+    }
+  }
+
+  // Every link and GET form of a paged list carries the other lists'
+  // parameters, rendered from the address the page loaded at. After htmx pages
+  // one list in place and pushes the new address, the other lists' links and
+  // forms would carry the old one, so they take the carried parameters from
+  // the current address instead. Links and forms to other pages are left alone.
+  function syncCarriedParams(doc, loc) {
+    const current = new URLSearchParams(loc.search);
+    let synced = 0;
+    for (const region of doc.querySelectorAll('[data-book-list]')) {
+      const keys = carriedParams(region.dataset.bookList);
+      const links = Array.from(region.querySelectorAll('a[href]:not([href^="#"])')).filter((link) => onThisPage(link.getAttribute('href'), loc));
+      const forms = Array.from(region.querySelectorAll('form[method="get"]')).filter((form) => onThisPage(form.getAttribute('action'), loc));
+      for (const link of links) syncLink(link, keys, current, loc);
+      for (const form of forms) syncForm(doc, form, keys, current);
+      synced += links.length + forms.length;
+    }
+    return synced;
+  }
+
+  function install(doc, style, loc) {
     doc.addEventListener('click', (evt) => {
       toggleRow(evt, style);
     });
+    if (loc) {
+      for (const type of ['htmx:after:swap', 'htmx:after:history:restore']) {
+        doc.addEventListener(type, () => {
+          syncCarriedParams(doc, loc);
+        });
+      }
+    }
     openSideWhenWide(doc, typeof matchMedia === 'undefined' ? null : matchMedia);
   }
 
-  if (browserDocument) install(browserDocument, computedStyle);
-  if (typeof module !== 'undefined' && module.exports) module.exports = { install: install, toggleRow: toggleRow, openSideWhenWide: openSideWhenWide };
-})(typeof document === 'undefined' ? null : document, typeof getComputedStyle === 'undefined' ? null : getComputedStyle);
+  if (browserDocument) install(browserDocument, computedStyle, browserLocation);
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { install: install, toggleRow: toggleRow, openSideWhenWide: openSideWhenWide, syncCarriedParams: syncCarriedParams };
+  }
+})(
+  typeof document === 'undefined' ? null : document,
+  typeof getComputedStyle === 'undefined' ? null : getComputedStyle,
+  typeof location === 'undefined' ? null : location,
+);

@@ -118,16 +118,62 @@
     return true;
   }
 
-  function focusVocabularyResultsAfterSwap(doc, evt) {
-    const ctx = evt.detail?.ctx;
-    if (ctx?.target?.id !== 'vocabulary-browse-results') return false;
-    const heading = doc.getElementById('vocabulary-results-heading');
+  // The Book detail lists htmx pages in place, by the section it swaps, and
+  // the heading each one focuses afterwards.
+  const BOOK_LIST_HEADINGS = {
+    'vocabulary-browse-results': 'vocabulary-results-heading',
+    'book-detail-lookups': 'book-detail-lookups-heading',
+    'book-detail-highlights': 'book-detail-highlights-heading',
+    'book-detail-reading-time': 'book-detail-reading-time-heading',
+  };
+
+  // After htmx swaps a Book detail list, focus moves to the list's heading
+  // without scrolling; keepBookListPagerInPlace decides what stays on screen.
+  function focusBookListAfterSwap(doc, evt) {
+    const headingID = BOOK_LIST_HEADINGS[evt.detail?.ctx?.target?.id];
+    if (!headingID) return false;
+    const heading = doc.getElementById(headingID);
     if (!heading) return false;
-    heading.focus();
-    if (ctx.sourceEvent?.target?.closest?.('nav[aria-label="Word pages"]')) {
-      heading.scrollIntoView({ block: 'start' });
-    }
+    heading.focus({ preventScroll: true });
     return true;
+  }
+
+  // Where the pager the learner used sat on screen before htmx swapped its
+  // Book detail list, by its label, or null when the swap came from elsewhere.
+  function rememberBookListPager(evt) {
+    const ctx = evt.detail?.ctx;
+    if (!BOOK_LIST_HEADINGS[ctx?.target?.id]) return null;
+    const nav = ctx.sourceElement?.closest?.('nav[aria-label]');
+    if (!nav) return null;
+    return { label: nav.getAttribute('aria-label'), top: nav.getBoundingClientRect().top };
+  }
+
+  // After the swap, the new page's pager is scrolled back to where the old one
+  // sat, so the learner can keep paging without chasing it. The browser's own
+  // scroll anchoring does not do this reliably: the rows it anchors to are
+  // replaced. At either end of the page's scroll range the browser clamps it.
+  function keepBookListPagerInPlace(doc, win, pager) {
+    if (!pager) return false;
+    const nav = Array.from(doc.querySelectorAll('nav[aria-label]')).find((element) => element.getAttribute('aria-label') === pager.label);
+    if (!nav) return false;
+    const shift = nav.getBoundingClientRect().top - pager.top;
+    if (Math.abs(shift) >= 1) win.scrollBy(0, shift);
+    return true;
+  }
+
+  // A Book detail list's heading carries autofocus for a full-page response.
+  // htmx focuses a swapped autofocus element itself, scrolling it into view,
+  // before htmx:after:swap; dropping the attribute when the swap settles leaves
+  // focus to focusBookListAfterSwap.
+  function dropBookListAutofocus(doc) {
+    let dropped = 0;
+    for (const headingID of Object.values(BOOK_LIST_HEADINGS)) {
+      const heading = doc.getElementById(headingID);
+      if (!heading?.hasAttribute('autofocus')) continue;
+      heading.removeAttribute('autofocus');
+      dropped += 1;
+    }
+    return dropped;
   }
 
   function focusVocabularyResultsAfterHistoryRestore(doc, pathname) {
@@ -202,8 +248,17 @@
     doc.addEventListener('click', (evt) => {
       closeMenusOnOutsideClick(doc, evt);
     });
+    let bookListPager = null;
+    doc.addEventListener('htmx:before:swap', (evt) => {
+      bookListPager = rememberBookListPager(evt);
+    });
+    doc.addEventListener('htmx:after:settle', () => {
+      dropBookListAutofocus(doc);
+    });
     doc.addEventListener('htmx:after:swap', (evt) => {
-      focusVocabularyResultsAfterSwap(doc, evt);
+      focusBookListAfterSwap(doc, evt);
+      keepBookListPagerInPlace(doc, win, bookListPager);
+      bookListPager = null;
     });
     doc.addEventListener('htmx:after:history:restore', () => {
       focusVocabularyResultsAfterHistoryRestore(doc, win.location.pathname);
@@ -245,7 +300,10 @@
       showConcordanceRecovery,
       showVocabularyRecovery,
       isConcordancePath,
-      focusVocabularyResultsAfterSwap,
+      focusBookListAfterSwap,
+      dropBookListAutofocus,
+      rememberBookListPager,
+      keepBookListPagerInPlace,
       focusVocabularyResultsAfterHistoryRestore,
       focusConcordanceSummaryAfterSwap,
       focusConcordanceSummaryAfterHistoryRestore,

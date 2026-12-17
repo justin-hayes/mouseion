@@ -19,14 +19,14 @@ import (
 templ BookLookups(view bookLookupsView, language string) {
 	if view.Failed {
 		<section id="book-detail-lookups" class="book-quotes book-lookups" aria-labelledby="book-detail-lookups-heading">
-			<h2 id="book-detail-lookups-heading" class="book-card__title">Lookups</h2>
+			<h2 id="book-detail-lookups-heading" class="book-card__title" tabindex="-1">Lookups</h2>
 			<p role="alert">The Lookups could not be loaded. The rest of this Book is unaffected; reload the page to try again.</p>
 		</section>
 	} else if view.Page.Total > 0 || len(view.Page.Lookups) > 0 {
-		<section id="book-detail-lookups" class="book-quotes book-lookups" aria-labelledby="book-detail-lookups-heading">
-			<h2 id="book-detail-lookups-heading" class="book-card__title">Lookups</h2>
+		<section id="book-detail-lookups" class="book-quotes book-lookups" aria-labelledby="book-detail-lookups-heading" data-book-list="lookups">
+			<h2 id="book-detail-lookups-heading" class="book-card__title" tabindex="-1">Lookups</h2>
 			if len(view.Page.Lookups) == 0 {
-				<p>There are no Lookups on this page. <a href={ templ.SafeURL(bookLookupsPageURL(view.BookID, 1)) }>Back to the first page</a></p>
+				<p>There are no Lookups on this page. <a href={ templ.SafeURL(bookLookupsPageURL(view, 1)) }>Back to the first page</a></p>
 			}
 			<ol class="book-quotes__list">
 				for _, lookup := range view.Page.Lookups {
@@ -47,10 +47,14 @@ templ BookLookups(view bookLookupsView, language string) {
 			if view.Number > 1 || view.Page.More {
 				<nav class="book-pager" aria-label="Lookup pages">
 					if view.Number > 1 {
-						<a class="button--outline" href={ templ.SafeURL(bookLookupsPageURL(view.BookID, view.Number-1)) }>Previous</a>
+						@bookListPageLink("#book-detail-lookups", bookLookupsPageURL(view, view.Number-1), bookLookupsPageRequest(view, view.Number-1)) {
+							Previous
+						}
 					}
 					if view.Page.More {
-						<a class="button--outline" href={ templ.SafeURL(bookLookupsPageURL(view.BookID, view.Number+1)) }>Next</a>
+						@bookListPageLink("#book-detail-lookups", bookLookupsPageURL(view, view.Number+1), bookLookupsPageRequest(view, view.Number+1)) {
+							Next
+						}
 					}
 				</nav>
 			}

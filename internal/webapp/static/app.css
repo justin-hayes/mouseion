@@ -7926,6 +7926,7 @@
     font-weight: 600;
   }
   .book-words {
+    position: relative;
     overflow: hidden;
   }
   .book-words__header {
@@ -8001,6 +8002,12 @@
   .book-words__notice {
     margin: 0;
     padding: 0 28px var(--space-4);
+  }
+  .book-words__pending.htmx-request {
+    position: absolute;
+    z-index: 1;
+    inset-inline: 0;
+    background: var(--surface);
   }
   .book-words__summary {
     margin: 0;

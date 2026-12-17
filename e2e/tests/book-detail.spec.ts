@@ -1,4 +1,4 @@
-import { expect, openBookSide, Page, test } from '../support/test';
+import { expect, expectSteady, openBookSide, Page, pagerTop, test } from '../support/test';
 import { renderedTextContrast } from '../support/contrast';
 
 const detail = '/books/fixture-book';
@@ -227,20 +227,17 @@ test('Word list keeps the page and controls while exploring a word on page two',
   await expect(row.getByRole('button')).toHaveCount(0);
 });
 
-test('Word list pagination lands on the new results rather than above them', async ({ page }) => {
+test('Word list pagination focuses the new results without moving the pager', async ({ page }) => {
   await signIn(page);
   await page.goto(`${detail}?q=paging`);
+  const pager = page.getByRole('navigation', { name: 'Word pages' });
   for (const [direction, number] of [['Next', 2], ['Previous', 1]] as const) {
-    await page.getByRole('navigation', { name: 'Word pages' }).getByRole('link', { name: direction }).click();
+    const link = pager.getByRole('link', { name: direction });
+    await link.scrollIntoViewIfNeeded();
+    const before = await pagerTop(page, 'Word pages');
+    await link.click();
     await expect(page.getByText(`Page ${number} of 2`)).toBeVisible();
-    const heading = page.locator('#vocabulary-results-heading');
-    await expect(heading).toBeFocused();
-    const results = await heading.evaluate(element => {
-      const bounds = element.getBoundingClientRect();
-      return { top: bounds.top, bottom: bounds.bottom, viewportHeight: window.innerHeight };
-    });
-    expect(results.top).toBeGreaterThanOrEqual(-1); // Subpixel rounding at narrow widths.
-    expect(results.bottom).toBeLessThan(results.viewportHeight);
-    expect(results.top).toBeLessThan(160);
+    await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+    await expectSteady(page, 'Word pages', before);
   }
 });

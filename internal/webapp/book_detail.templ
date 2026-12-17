@@ -2,6 +2,9 @@ package webapp
 
 import (
 	"fmt"
+	"maps"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -313,7 +316,7 @@ templ BookDetailActions(book domain.MyBook, state domain.BookState, csrf string,
 // by canonical-lemma prefix and Study state. Its only edit is Restore on a
 // Discarded word (ADR 0146 §8); other fixes start from a Wrong-word report.
 templ BookWords(view bookWordsView) {
-	<section id="vocabulary-workflow" class="book-card book-words" aria-labelledby="reading-browse-heading" hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
+	<section id="vocabulary-workflow" class="book-card book-words" aria-labelledby="reading-browse-heading" data-book-list="words" hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
 		<div class="book-words__header">
 			<div class="book-words__heading">
 				<h2 id="reading-browse-heading" class="book-card__title">Words in this book</h2>
@@ -326,7 +329,7 @@ templ BookWords(view bookWordsView) {
 				@bookWordsFilterForm(view)
 			}
 		</div>
-		<p id="vocabulary-pending" class="htmx-indicator book-words__notice" role="status">Loading words. The previous results remain visible until the request completes.</p>
+		<p id="vocabulary-pending" class="htmx-indicator book-words__notice book-words__pending" role="status">Loading words. The previous results remain visible until the request completes.</p>
 		switch view.Problem {
 			case bookWordsFailed, bookWordsTimedOut:
 				@bookWordsRecovery(view) {
@@ -343,6 +346,7 @@ templ BookWords(view bookWordsView) {
 						if view.Query.Revision != "" {
 							<input type="hidden" name="rev" value={ view.Query.Revision }/>
 						}
+						@bookDetailCarryInputs(view.Carry)
 						<button type="submit">Retry</button>
 					</form>
 					<a class="vocabulary-action-link" href={ templ.SafeURL(bookWordsFirstPageURL(view)) }>Clear search</a>
@@ -403,8 +407,20 @@ templ bookWordsFilterForm(view bookWordsView) {
 				<span>Coming up</span>
 			</label>
 		}
+		@bookDetailCarryInputs(view.Carry)
 		<button class="book-words__apply" type="submit">Search</button>
 	</form>
+}
+
+// bookDetailCarryInputs keeps the other lists' parameters in a list's GET
+// form. static/layout.js replaces the data-carried inputs when htmx pages
+// another list in place.
+templ bookDetailCarryInputs(carry url.Values) {
+	for _, key := range slices.Sorted(maps.Keys(carry)) {
+		for _, value := range carry[key] {
+			<input type="hidden" name={ key } value={ value } data-carried/>
+		}
+	}
 }
 
 templ bookWordsRecovery(view bookWordsView) {
@@ -561,6 +577,17 @@ templ BookWordsPager(view bookWordsView) {
 			}
 		</nav>
 	</div>
+}
+
+// bookListPageLink is a Previous or Next link of a Book detail list that pages
+// only that list in place: htmx swaps the list's section, which target names,
+// and pushes the address. Without JavaScript the link loads the page at the
+// list, by its fragment; request is the same address without it, so htmx does
+// not scroll to the section.
+templ bookListPageLink(target, href, request string) {
+	<a class="button--outline" href={ templ.SafeURL(href) } hx-get={ templ.SafeURL(request) } hx-target={ target } hx-select={ target } hx-swap="outerHTML" hx-push-url="true" hx-sync={ target + ":replace" } hx-config="timeout:9s">
+		{ children... }
+	</a>
 }
 
 func bookWordsLastPage(page domain.VocabularyBrowsePage) int {

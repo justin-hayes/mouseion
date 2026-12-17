@@ -97,10 +97,14 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusBadRequest
 	}
 	csrf := h.csrf(w, r)
+	query := r.URL.Query()
 	if view.Words != nil {
 		view.Words.CSRF = csrf
+		view.Words.Carry = bookDetailCarry(query, bookLookupsParams, bookHighlightsParams, bookReadingDaysParams)
 	}
-	query := r.URL.Query()
+	view.Lookups.Carry = bookDetailCarry(query, bookWordsParams, bookHighlightsParams, bookReadingDaysParams)
+	view.Highlights.Carry = bookDetailCarry(query, bookWordsParams, bookLookupsParams, bookReadingDaysParams)
+	view.ReadingTime.Carry = bookDetailCarry(query, bookWordsParams, bookLookupsParams, bookHighlightsParams)
 	renderStatus(w, r, status, BookDetailPage(owner, csrf, view, query.Get("message"), query.Get("error")))
 }
 

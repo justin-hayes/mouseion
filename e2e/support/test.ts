@@ -157,3 +157,20 @@ export function activityPill(page: Page) {
   const compact = page.viewportSize()!.width < 768;
   return page.locator('#site-header-activity').locator(compact ? 'a.activity-pill' : 'summary');
 }
+
+// pagerTop is where the named pager sits in the viewport.
+export async function pagerTop(page: Page, name: string) {
+  const box = await page.getByRole('navigation', { name }).boundingBox();
+  return box!.y;
+}
+
+// expectSteady checks that paging a list in place left the pager under the
+// pointer, unless the page reached the end of its scroll range, where the
+// browser has to move it.
+export async function expectSteady(page: Page, name: string, before: number) {
+  const after = await pagerTop(page, name);
+  const atLimit = await page.evaluate(
+    () => window.scrollY <= 0 || window.scrollY >= document.documentElement.scrollHeight - window.innerHeight - 1,
+  );
+  if (!atLimit) expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
+}

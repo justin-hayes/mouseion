@@ -82,6 +82,9 @@ type bookWordsView struct {
 	// gives focus to the results heading, never to a different row.
 	FocusRow      string
 	FocusRowFound bool
+	// Carry is the other lists' parameters every link and form of the list
+	// keeps.
+	Carry url.Values
 }
 
 // RestoreLabel names the word on its Restore control, with its part of speech
@@ -356,8 +359,8 @@ type bookWordsFilter struct {
 }
 
 // bookWordsURL is the Book detail page at one page of its word list under the
-// filter.
-func bookWordsURL(bookID string, filter bookWordsFilter, page int, revision, row string) string {
+// filter, carrying the other lists' parameters.
+func bookWordsURL(bookID string, filter bookWordsFilter, page int, revision, row string, carry url.Values) string {
 	values := url.Values{}
 	if filter.Prefix != "" {
 		values.Set("q", filter.Prefix)
@@ -377,43 +380,39 @@ func bookWordsURL(bookID string, filter bookWordsFilter, page int, revision, row
 	if page > 1 {
 		values.Set("page", strconv.Itoa(page))
 	}
-	location := bookDetailURL(bookID)
-	if encoded := values.Encode(); encoded != "" {
-		location += "?" + encoded
-	}
-	return location
+	return bookDetailAddress(bookID, values, carry, "")
 }
 
 // bookWordsUnfilteredURL is the Book's word list with every filter cleared at
 // its first page.
 func bookWordsUnfilteredURL(view bookWordsView) string {
-	return bookWordsURL(view.BookID, bookWordsFilter{}, 1, "", "")
+	return bookWordsURL(view.BookID, bookWordsFilter{}, 1, "", "", view.Carry)
 }
 
 // bookWordsPageURL is another page of the same filtered list at the loaded
 // evidence revision.
 func bookWordsPageURL(page int, view bookWordsView) string {
-	return bookWordsURL(cmp.Or(view.Page.CurrentBookID, view.BookID), view.Filter(), page, view.Page.CorpusRevision, "")
+	return bookWordsURL(cmp.Or(view.Page.CurrentBookID, view.BookID), view.Filter(), page, view.Page.CorpusRevision, "", view.Carry)
 }
 
 // bookWordsRefreshURL re-checks count readiness for the same filter and page.
 // It is a plain link: it never requeues work.
 func bookWordsRefreshURL(view bookWordsView) string {
-	return bookWordsURL(view.BookID, view.Filter(), view.Query.Page, "", "")
+	return bookWordsURL(view.BookID, view.Filter(), view.Query.Page, "", "", view.Carry)
 }
 
 // bookWordsClearPrefixURL drops only the prefix.
 func bookWordsClearPrefixURL(view bookWordsView) string {
-	return bookWordsURL(view.BookID, bookWordsFilter{State: view.State, Upcoming: view.Upcoming}, 1, "", "")
+	return bookWordsURL(view.BookID, bookWordsFilter{State: view.State, Upcoming: view.Upcoming}, 1, "", "", view.Carry)
 }
 
 // bookWordsAllStatesURL drops only the Study state filter.
 func bookWordsAllStatesURL(view bookWordsView) string {
-	return bookWordsURL(view.BookID, bookWordsFilter{Prefix: view.Prefix, Upcoming: view.Upcoming}, 1, "", "")
+	return bookWordsURL(view.BookID, bookWordsFilter{Prefix: view.Prefix, Upcoming: view.Upcoming}, 1, "", "", view.Carry)
 }
 
 // bookWordsFirstPageURL restarts the list at its first page, dropping any stale
 // revision or page.
 func bookWordsFirstPageURL(view bookWordsView) string {
-	return bookWordsURL(view.BookID, view.Filter(), 1, "", "")
+	return bookWordsURL(view.BookID, view.Filter(), 1, "", "", view.Carry)
 }
