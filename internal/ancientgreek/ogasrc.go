@@ -365,12 +365,6 @@ type interpretState struct {
 }
 
 func newInterpretState(definition domain.ReadingUnitDefinition, unitID string, latin bool, profile canonicalization.Profile) *interpretState {
-	normalization := analyzer.NormalizationProfile{Name: "ancient-greek", Version: "1"}
-	if latin {
-		// Latin records the active profile it normalized with, so the stored
-		// canonical lemma and its profile identity always agree.
-		normalization = analyzer.NormalizationProfile{Name: profile.Name(), Version: profile.Version()}
-	}
 	return &interpretState{
 		unitID:  unitID,
 		dialect: dialectFor(latin),
@@ -381,7 +375,9 @@ func newInterpretState(definition domain.ReadingUnitDefinition, unitID string, l
 				AnalyzerName:    ImportAnalyzerName,
 				AnalyzerVersion: InterpretationVersion(definition),
 			},
-			NormalizationProfile: normalization,
+			// Record the active profile the tokens were normalized with, so the
+			// stored canonical lemma and its profile identity always agree.
+			NormalizationProfile: analyzer.NormalizationProfile{Name: profile.Name(), Version: profile.Version()},
 		},
 		unmapped:    map[FeatureValueCount]int{},
 		numbered:    map[string]struct{}{},

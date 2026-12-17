@@ -8,11 +8,3 @@ import "testing"
 func TestItalianNormalizationMatchesProducerParityFixture(t *testing.T) {
 	assertNormalizationMatchesParityFixture(t, "../../nlp/testdata/italian_normalization_parity.jsonl", Italian())
 }
-
-// TestItalianProfileVersionMatchesProducer fails when Go has not registered the
-// profile name and version the producer stamps on Italian analyses.
-func TestItalianProfileVersionMatchesProducer(t *testing.T) {
-	assertProfileVersionMatchesProducer(t, "it",
-		"ITALIAN_NORMALIZATION_PROFILE", "ITALIAN_NORMALIZATION_VERSION",
-		ItalianProfileName, ItalianProfileVersion)
-}

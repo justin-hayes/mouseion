@@ -169,6 +169,10 @@ FRENCH_NORMALIZATION_PROFILE = "french"
 # folds the reviewed 1990 and œ/oe spelling variants to the dictionary's main
 # headword in the canonical lemma only (ADR 0187 §5).
 FRENCH_NORMALIZATION_VERSION = "11"
+ANCIENT_GREEK_NORMALIZATION_PROFILE = "ancient-greek"
+ANCIENT_GREEK_NORMALIZATION_VERSION = "1"
+LATIN_NORMALIZATION_PROFILE = "latin"
+LATIN_NORMALIZATION_VERSION = "1"
 DEFAULT_NORMALIZATION_PROFILE = "unicode-casefold"
 DEFAULT_NORMALIZATION_VERSION = "1.2.0"
 ITALIAN_NORMALIZATION_PROFILE = "italian"
@@ -220,6 +224,18 @@ ITALIAN_NORMALIZATION_VERSION = "14"
 # dedicated profile existed (internal/canonicalization/italian.go). A lookup by
 # this stamp keeps the language-neutral normalization it actually recorded.
 ITALIAN_LEGACY_NORMALIZATION_VERSION = "1.5.0"
+# The normalization profile each served language stamps on its analyses. A new
+# language or version must also be registered in Go and updated in
+# nlp/testdata/normalization_profiles.json, which nlp/tests/test_normalization_profiles.py
+# verifies against this producer.
+NORMALIZATION_PROFILES = {
+    "de": (GERMAN_NORMALIZATION_PROFILE, GERMAN_NORMALIZATION_VERSION),
+    "el": (GREEK_NORMALIZATION_PROFILE, GREEK_NORMALIZATION_VERSION),
+    "fr": (FRENCH_NORMALIZATION_PROFILE, FRENCH_NORMALIZATION_VERSION),
+    "grc": (ANCIENT_GREEK_NORMALIZATION_PROFILE, ANCIENT_GREEK_NORMALIZATION_VERSION),
+    "it": (ITALIAN_NORMALIZATION_PROFILE, ITALIAN_NORMALIZATION_VERSION),
+    "la": (LATIN_NORMALIZATION_PROFILE, LATIN_NORMALIZATION_VERSION),
+}
 # German canonicalization version gates (internal/canonicalization/german.go):
 # version 3 selects the first analyzer lemma alternative, version 4 strips edge
 # decoration, and version 6 adds the reviewed pre-1996 equivalences. The
@@ -4733,15 +4749,10 @@ class Producer:
         """Return the normalization profile name and version emitted for a language."""
         if self.normalization_profile is not None:
             return self.normalization_profile, self.normalization_version or ""
-        if self._is_german(language):
-            return GERMAN_NORMALIZATION_PROFILE, GERMAN_NORMALIZATION_VERSION
-        if self._is_greek(language):
-            return GREEK_NORMALIZATION_PROFILE, GREEK_NORMALIZATION_VERSION
-        if self._is_french(language):
-            return FRENCH_NORMALIZATION_PROFILE, FRENCH_NORMALIZATION_VERSION
-        if self._is_italian(language):
-            return ITALIAN_NORMALIZATION_PROFILE, ITALIAN_NORMALIZATION_VERSION
-        return DEFAULT_NORMALIZATION_PROFILE, DEFAULT_NORMALIZATION_VERSION
+        return NORMALIZATION_PROFILES.get(
+            _language_family(language),
+            (DEFAULT_NORMALIZATION_PROFILE, DEFAULT_NORMALIZATION_VERSION),
+        )
 
     def native_tag_scheme(self, language: str) -> str:
         """Return the Native tag scheme emitted for a language, or '' for none."""

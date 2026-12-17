@@ -8243,7 +8243,7 @@ def test_normalization_identity_matches_the_recorded_profile() -> None:
     producer = Producer(
         pipeline_factory=lambda _language: lambda _value: SimpleNamespace(sentences=[])
     )
-    for language in ("de", "el", "fr", "it"):
+    for language in producer_module.NORMALIZATION_PROFILES:
         artifact = producer.analyze("x", language)
         assert producer.normalization_identity(language) == (
             artifact.normalization_profile.name,

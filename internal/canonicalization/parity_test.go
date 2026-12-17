@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"os"
-	"regexp"
 	"strconv"
 	"testing"
 
@@ -48,34 +47,6 @@ func assertNormalizationMatchesParityFixture(t *testing.T, fixturePath string, p
 	require.NotEmpty(t, rows)
 }
 
-// assertProfileVersionMatchesProducer pins the Go profile registered for
-// language to the profile name and version the producer stamps on analyses in
-// that language: the active profile must carry the stamped version, and every
-// earlier integer version must stay addressable, so Lookup by any stamped
-// version resolves.
-func assertProfileVersionMatchesProducer(t *testing.T, language, nameConstant, versionConstant, goName, goVersion string) {
-	t.Helper()
-	assertProfileVersionMatchesProducerFrom(t, language, nameConstant, versionConstant, goName, goVersion, 1)
-}
-
-// assertProfileVersionMatchesProducerFrom is assertProfileVersionMatchesProducer
-// for a language whose producer stamps integer versions starting at firstVersion.
-func assertProfileVersionMatchesProducerFrom(t *testing.T, language, nameConstant, versionConstant, goName, goVersion string, firstVersion int) {
-	t.Helper()
-	source, err := os.ReadFile("../../nlp/src/mouseion_nlp/producer.py")
-	require.NoError(t, err)
-	name := producerConstant(t, source, nameConstant)
-	version := producerConstant(t, source, versionConstant)
-
-	assert.Equal(t, goName, name, "Go profile name matches the producer")
-	assert.Equal(t, goVersion, version, "raise the Go profile version with every producer %s bump", language)
-	active, err := For(language)
-	require.NoError(t, err)
-	assert.Equal(t, name, active.Name())
-	assert.Equal(t, version, active.Version())
-	assertRegisteredVersionsContiguousFrom(t, language, name, version, firstVersion)
-}
-
 // assertRegisteredVersionsContiguous holds that the registry resolves every
 // integer version from 1 through the active profile, so a later bump cannot
 // leave a gap an older stamped analysis would fall into.
@@ -98,12 +69,4 @@ func assertRegisteredVersionsContiguousFrom(t *testing.T, language, name, versio
 		assert.Equal(t, name, profile.Name())
 		assert.Equal(t, stamped, profile.Version())
 	}
-}
-
-// producerConstant returns the quoted value of a producer.py assignment.
-func producerConstant(t *testing.T, source []byte, constant string) string {
-	t.Helper()
-	match := regexp.MustCompile(`(?m)^` + constant + ` = "([^"]+)"$`).FindSubmatch(source)
-	require.NotNil(t, match, "producer.py must declare %s", constant)
-	return string(match[1])
 }

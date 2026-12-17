@@ -1,0 +1,26 @@
+{
+  "de": {
+    "profile": "german-standard-post-1996",
+    "version": "16"
+  },
+  "el": {
+    "profile": "modern-greek",
+    "version": "16"
+  },
+  "fr": {
+    "profile": "french",
+    "version": "11"
+  },
+  "grc": {
+    "profile": "ancient-greek",
+    "version": "1"
+  },
+  "it": {
+    "profile": "italian",
+    "version": "14"
+  },
+  "la": {
+    "profile": "latin",
+    "version": "1"
+  }
+}
