@@ -85,6 +85,7 @@ func TestRetiredTablesIncludeStudyCutover(t *testing.T) {
 		"deck_preparation_translation_outcomes",
 		"custom_vocabulary_deck_preparations",
 		"custom_vocabulary_deck_preparation_identities",
+		"study_screening_not_yet",
 	} {
 		assert.True(t, retired[name], "%s is not in the retired set", name)
 	}

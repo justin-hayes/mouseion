@@ -1,0 +1,43 @@
+-- The Checklist Not-yet storage is retired (ADR 0197 §8; ticket #4174). The
+-- Checklist and its Screening page were removed in #4172, so nothing reads or
+-- writes study_screening_not_yet; the table is dropped with no archive and
+-- nothing replaces it. Already-known events (including source='screening'),
+-- the source check constraint from 000153 and every other Study table and row
+-- are untouched.
+--
+-- Compatibility boundary: the previous application version still reads and
+-- writes this table, so stop it before this migration runs; no old and new
+-- application versions may run against the schema at the same time.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Impact: drops one table, public.study_screening_not_yet, its primary key,
+-- owner foreign key, item_kind and identity checks and the
+-- study_screening_not_yet_language_idx index. Its stored Not-yet answers are
+-- discarded; they claimed nothing (ADR 0179 §9). The lock is ACCESS EXCLUSIVE
+-- on that table for the short DDL.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs as one transaction; a failure leaves the schema unchanged
+-- apart from golang-migrate's dirty version. To tell an unapplied 164 from a
+-- failed 164, read schema_migrations: version 163 with dirty = false means 164
+-- never ran, so restart; version 164 with dirty = true means the failed run
+-- applied nothing, so fix the reported cause, `migrate force 163` (the
+-- migration before 164), and restart so the migration runs 164 again. See
+-- doc/operations.md ("Start the rest of the stack"). The DROP TABLE is plain,
+-- not IF EXISTS (like 000122), relying on golang-migrate applying the version
+-- once, and a manual rerun of the file after success fails on the missing
+-- table.
+--
+-- Failure detection: a malformed statement makes the migration abort; a
+-- wrong-but-valid shape would surface as a startup query naming the dropped
+-- table, and after the migration to_regclass('public.study_screening_not_yet')
+-- is NULL.
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration recreates the empty table at its final 000150 shape as a
+-- development convenience, never restores its rows. A production rollback
+-- restores the pre-migration database backup instead, never relies on the down
+-- migration.
+--
+-- Destructive structural DDL only.
+DROP TABLE public.study_screening_not_yet;
