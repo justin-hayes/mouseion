@@ -8,9 +8,9 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -53,7 +53,7 @@ func TestCatalogCompleteLoop(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.MyBookBucketToRead, classicalBook.WorkflowBucket())
 	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'book_id'=$2`,
-		analysis.ClassicalPreparationQueue, classicalBook.Book.ID), "classical Add queues its preparation")
+		jobqueue.ClassicalPreparationQueue, classicalBook.Book.ID), "classical Add queues its preparation")
 
 	// 3. "I've read this" records Read without acquiring anything.
 	previouslyRead := perform(t, h, http.MethodPost, "/catalogs/classical/units/homer-iliad/previously-read", url.Values{"csrf_token": {csrf}}, cookies)

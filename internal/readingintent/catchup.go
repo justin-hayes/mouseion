@@ -7,8 +7,8 @@ import (
 	"log"
 	"strconv"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 )
@@ -159,14 +159,14 @@ func (c *CatchUp) readingProjection(ctx context.Context, owner string, cache map
 type CatchUpArgs struct{}
 
 // Kind implements river.JobArgs.
-func (CatchUpArgs) Kind() string { return analysis.PreparationCatchUpQueue }
+func (CatchUpArgs) Kind() string { return jobqueue.PreparationCatchUpQueue }
 
 // InsertOpts keeps the catch-up unique while its River row exists. Unlike
 // preparation jobs, a settled catch-up still blocks another until River prunes
 // the row, because its work is a switchover sweep, not a retry.
 func (CatchUpArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
-		Queue:       analysis.PreparationCatchUpQueue,
+		Queue:       jobqueue.PreparationCatchUpQueue,
 		MaxAttempts: 3,
 		UniqueOpts:  river.UniqueOpts{ByArgs: true, ByState: catchUpJobStates},
 	}
@@ -236,13 +236,13 @@ func AddCatchUpWorker(workers *river.Workers) *CatchUpWorker {
 type GenerationCatchUpArgs struct{}
 
 // Kind implements river.JobArgs.
-func (GenerationCatchUpArgs) Kind() string { return analysis.ClassicalGenerationCatchUpKind }
+func (GenerationCatchUpArgs) Kind() string { return jobqueue.ClassicalGenerationCatchUpKind }
 
 // InsertOpts keeps the sweep unique only while it is live. A completed,
 // discarded or cancelled sweep never blocks the next startup's sweep.
 func (GenerationCatchUpArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
-		Queue:       analysis.ClassicalGenerationQueue,
+		Queue:       jobqueue.ClassicalGenerationQueue,
 		MaxAttempts: 3,
 		UniqueOpts:  river.UniqueOpts{ByArgs: true, ByQueue: true, ByState: liveCatchUpJobStates},
 	}

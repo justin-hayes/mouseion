@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -76,7 +76,7 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 	book := owned[loopTreatiseKey]
 	require.NotEmpty(t, book)
 	queues, bookIDs := h.preparationJobs(t)
-	require.Equal(t, []string{analysis.ClassicalPreparationQueue}, queues)
+	require.Equal(t, []string{jobqueue.ClassicalPreparationQueue}, queues)
 	require.Equal(t, []string{book}, bookIDs, "exactly one preparation, for the whole-work Book")
 
 	// Reading shows one ordinary row with no position.
@@ -93,7 +93,7 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 	h.startWorkers(t)
 	h.waitForBookAnalysis(t, learner.ID, book)
 	assert.Equal(t, int64(1), h.sourceServed())
-	assert.Equal(t, 1, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue))
+	assert.Equal(t, 1, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue))
 	assert.NotEmpty(t, h.waitForPreparedDefinition(t, learner.ID, book))
 
 	// Reading lists the Work as one ordinary entry.
@@ -120,7 +120,7 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 	// The learner with per-book Books still adds the whole Work; the old
 	// Books stay ordinary rows and the whole Work is a separate Book.
 	require.NoError(t, h.store.SetActiveStudyLanguage(h.ctx, legacy.ID, classical.Language))
-	before := countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue)
+	before := countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue)
 	legacyAdd := perform(t, h.handler, http.MethodPost, addAction, url.Values{"csrf_token": {legacyCSRF}}, legacyCookies)
 	require.Equal(t, http.StatusSeeOther, legacyAdd.Code, legacyAdd.Body.String())
 	assert.Contains(t, legacyAdd.Header().Get("Location"), url.QueryEscape("Added 1 Book to Reading."))
@@ -129,7 +129,7 @@ func TestClassicalWholeWorkBookLoop(t *testing.T) {
 	wholeBook := legacyOwned[loopTreatiseKey]
 	require.NotEmpty(t, wholeBook)
 	assert.NotContains(t, legacyBooks, wholeBook)
-	assert.Equal(t, before+1, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue))
+	assert.Equal(t, before+1, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue))
 	page := perform(t, h.handler, http.MethodGet, "/reading", nil, legacyCookies)
 	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
 	for _, id := range append([]string{wholeBook}, legacyBooks...) {

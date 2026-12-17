@@ -16,16 +16,12 @@ import (
 	"github.com/justin-hayes/mouseion/internal/classicalepub"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
-
-// ClassicalGenerationQueue is the serial queue generation shares with Classical
-// preparation. A generation job is its own kind, but it never runs beside a
-// preparation for the same installation.
-const ClassicalGenerationQueue = ClassicalPreparationQueue
 
 // ErrClassicalGenerationTextMismatch refuses to write a device file whose cut
 // no longer equals the published sentences. Such a file would break Highlight
@@ -48,7 +44,7 @@ func (ClassicalGenerationArgs) Kind() string { return "generate_classical_librar
 // runs. A failed job is re-enqueued by Activity's Retry (#3411).
 func (ClassicalGenerationArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
-		Queue:       ClassicalGenerationQueue,
+		Queue:       jobqueue.ClassicalGenerationQueue,
 		MaxAttempts: 1,
 		UniqueOpts:  river.UniqueOpts{ByArgs: true, ByQueue: true, ByState: liveJobStates},
 	}

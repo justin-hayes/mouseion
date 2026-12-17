@@ -17,6 +17,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/constructions"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/assert"
@@ -254,18 +255,18 @@ func TestClassicalPreparationPublishesNothingWhenTheConstructionBuildFails(t *te
 
 	require.Eventually(t, func() bool {
 		var attempted int
-		return pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND attempt >= 1`, analysis.ClassicalPreparationQueue).Scan(&attempted) == nil && attempted >= 1
+		return pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND attempt >= 1`, jobqueue.ClassicalPreparationQueue).Scan(&attempted) == nil && attempted >= 1
 	}, 60*time.Second, 50*time.Millisecond, "the preparation job never ran")
 	// Wait for an attempt to finish failing, not merely start. Each Book has
 	// its own job, so the failure is read from a job that recorded one rather
 	// than from any job that has started.
 	require.Eventually(t, func() bool {
 		var failing int
-		return pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND errors IS NOT NULL`, analysis.ClassicalPreparationQueue).Scan(&failing) == nil && failing >= 1
+		return pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1 AND errors IS NOT NULL`, jobqueue.ClassicalPreparationQueue).Scan(&failing) == nil && failing >= 1
 	}, 60*time.Second, 50*time.Millisecond, "the preparation attempt never finished")
 
 	var failure string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT errors::text FROM river_job WHERE kind=$1 AND errors IS NOT NULL LIMIT 1`, analysis.ClassicalPreparationQueue).Scan(&failure))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT errors::text FROM river_job WHERE kind=$1 AND errors IS NOT NULL LIMIT 1`, jobqueue.ClassicalPreparationQueue).Scan(&failure))
 	assert.Contains(t, failure, "construction build failed", "the build, not another step, failed the attempt")
 
 	count := func(query string) int {

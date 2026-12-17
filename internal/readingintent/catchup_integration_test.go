@@ -17,6 +17,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
@@ -72,13 +73,13 @@ func TestCatchUpQueuesPreparationOnceForUnpreparedBooksInReading(t *testing.T) {
 	require.NoError(t, catchUp.Run(ctx))
 
 	assert.Equal(t, 1, countCatchUpJobs(t, pool, analysis.EPUBAcquisitionQueue), "only the metadata-only Book queues acquisition")
-	assert.Equal(t, 1, countCatchUpJobs(t, pool, analysis.ClassicalPreparationQueue), "the classical Book queues preparation")
+	assert.Equal(t, 1, countCatchUpJobs(t, pool, jobqueue.ClassicalPreparationQueue), "the classical Book queues preparation")
 	assert.Equal(t, 1, countCatchUpJobs(t, pool, (analysis.JobArgs{}).Kind()), "the EPUB Book queues analysis")
 
 	// A second run converges on the live jobs and queues nothing.
 	require.NoError(t, catchUp.Run(ctx))
 	assert.Equal(t, 1, countCatchUpJobs(t, pool, analysis.EPUBAcquisitionQueue))
-	assert.Equal(t, 1, countCatchUpJobs(t, pool, analysis.ClassicalPreparationQueue))
+	assert.Equal(t, 1, countCatchUpJobs(t, pool, jobqueue.ClassicalPreparationQueue))
 	assert.Equal(t, 1, countCatchUpJobs(t, pool, (analysis.JobArgs{}).Kind()))
 
 	detail := mustDetail(t, ctx, store, owner.ID, classicalBook)
@@ -224,7 +225,7 @@ func TestCatchUpBackfillJoinsTheReadingFeedAtTheTop(t *testing.T) {
 	workers := river.NewWorkers()
 	analysis.AddClassicalGenerationWorker(workers, store, catchUpGenerationConfig(), files)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  map[string]river.QueueConfig{analysis.ClassicalPreparationQueue: {MaxWorkers: 1}},
+		Queues:  map[string]river.QueueConfig{jobqueue.ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
 	})
 	require.NoError(t, err)

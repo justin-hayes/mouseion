@@ -23,6 +23,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/classical"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -152,7 +153,7 @@ func preparationHarnessForSource(t *testing.T, source preparationSource, transla
 	analysis.AddClassicalTranslationWorker(workers, store, config)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues: map[string]river.QueueConfig{
-			analysis.ClassicalPreparationQueue: {MaxWorkers: 1},
+			jobqueue.ClassicalPreparationQueue: {MaxWorkers: 1},
 			analysis.ClassicalTranslationQueue: {MaxWorkers: 1},
 		},
 		Workers: workers,
@@ -274,12 +275,12 @@ func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
 	// Add queues the dedicated job; the shared analysis queue is never used.
 	assert.Zero(t, layerRequests.source.Load(), "enqueueing a preparation fetches nothing")
 	var prepJobs, analysisJobs int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue).Scan(&prepJobs))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue).Scan(&prepJobs))
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind='analyze_corpus'`).Scan(&analysisJobs))
 	assert.Equal(t, 2, prepJobs)
 	assert.Zero(t, analysisJobs, "classical preparation never uses the shared analysis queue")
 	var classicalQueueRows, analysisQueueRows int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE queue=$1`, analysis.ClassicalPreparationQueue).Scan(&classicalQueueRows))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE queue=$1`, jobqueue.ClassicalPreparationQueue).Scan(&classicalQueueRows))
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE queue='analysis'`).Scan(&analysisQueueRows))
 	assert.Equal(t, 2, classicalQueueRows)
 	assert.Zero(t, analysisQueueRows, "EPUB analysis is not delayed by classical jobs")
@@ -290,10 +291,10 @@ func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, firstHandle.Queued)
 	var firstJobID int64
-	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM river_job WHERE kind=$1 AND args->>'book_id'=$2`, analysis.ClassicalPreparationQueue, ids[0]).Scan(&firstJobID))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM river_job WHERE kind=$1 AND args->>'book_id'=$2`, jobqueue.ClassicalPreparationQueue, ids[0]).Scan(&firstJobID))
 	assert.Equal(t, firstJobID, firstHandle.JobID)
 	var prepJobsAfter int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue).Scan(&prepJobsAfter))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue).Scan(&prepJobsAfter))
 	assert.Equal(t, 2, prepJobsAfter, "ensure-once keeps one job per Book and revision")
 
 	require.NoError(t, client.Start(ctx))
@@ -387,7 +388,7 @@ func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
 	_, err = pool.Exec(ctx, `DELETE FROM classical_prepared_definitions WHERE owner_id=$1 AND book_id=$2`, learner.ID, secondID)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `UPDATE river_job SET state='discarded', finalized_at=now(), unique_key=NULL
-		WHERE kind=$1 AND args->>'book_id'=$2`, analysis.ClassicalPreparationQueue, secondID)
+		WHERE kind=$1 AND args->>'book_id'=$2`, jobqueue.ClassicalPreparationQueue, secondID)
 	require.NoError(t, err)
 	resumed, err := service.SubmitClassicalPreparation(ctx, learner.ID, secondID)
 	require.NoError(t, err)
