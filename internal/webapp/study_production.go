@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
+	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -118,7 +119,11 @@ func (h *Handler) studyProductionCandidates(ctx context.Context, store studyProd
 	inputs := newStudyProductionInputs(material, positions, contexts, production, uses, readText, table, choices)
 	inputs.retired = retired
 	identities, usable := inputs.prospectiveSentences(progress)
-	inputs.usable = usable
+	loaded, err := loadProductionSentences(ctx, store, owner, usable)
+	if err != nil {
+		return nil, nil, err
+	}
+	inputs.usable = blankableProductionSentencesByProgress(usable, loaded)
 	if table != nil && len(identities) > 0 {
 		forms, err := h.studyFrequencyForms(ctx, store, owner, language, identities)
 		if err != nil {
@@ -186,6 +191,7 @@ type studyProductionCandidateStore interface {
 	StudyMaterialPlacementStore
 	studyFrequencyStore
 	studyProductionChoiceReadStore
+	studySentencesStore
 }
 
 // studyProductionPositions is where each current Study material's introducing
@@ -254,7 +260,6 @@ func (in studyProductionInputs) sentences(item domain.StudyProgress) ([]domain.S
 		return nil, false
 	}
 	sentences := domain.StudyProductionSentences(material, in.positions[item.MaterialID], in.contexts[item.ID], in.readText, in.retired[item.ID])
-	sentences = blankableProductionSentences(sentences)
 	return sentences, len(sentences) > 0
 }
 
@@ -302,12 +307,43 @@ func (in studyProductionInputs) candidate(item domain.StudyProgress) (domain.Stu
 	}, true
 }
 
+// loadProductionSentences reads the persisted sentences of every candidate
+// Production sentence in one read per corpus, so blankability is judged on the
+// same occurrence anchor the card will mark.
+func loadProductionSentences(ctx context.Context, store studySentencesStore, owner string, usable map[string][]domain.StudyProductionSentence) (map[sentenceKey]analyzer.Sentence, error) {
+	keys := make([]sentenceKey, 0)
+	for _, sentences := range usable {
+		for _, sentence := range sentences {
+			keys = append(keys, sentenceKey{corpusID: sentence.CorpusID, sentenceOrdinal: sentence.SentenceOrdinal})
+		}
+	}
+	return loadSentencesByCorpus(ctx, store, owner, keys)
+}
+
+// blankableProductionSentencesByProgress keeps, per progress, the sentences
+// the card can blank with the same anchored occurrence it will reveal, so the
+// blank never covers a different word from the answer.
+func blankableProductionSentencesByProgress(usable map[string][]domain.StudyProductionSentence, loaded map[sentenceKey]analyzer.Sentence) map[string][]domain.StudyProductionSentence {
+	kept := make(map[string][]domain.StudyProductionSentence, len(usable))
+	for progressID, sentences := range usable {
+		filtered := blankableProductionSentences(sentences, loaded)
+		if len(filtered) > 0 {
+			kept[progressID] = filtered
+		}
+	}
+	return kept
+}
+
 // blankableProductionSentences keeps the sentences whose target the card can
-// find whole, so the blank never gives the answer away.
-func blankableProductionSentences(sentences []domain.StudyProductionSentence) []domain.StudyProductionSentence {
+// mark whole under its own occurrence anchor (ADR 0198), so the blank never
+// covers a different word from the one the answer reveals.
+func blankableProductionSentences(sentences []domain.StudyProductionSentence, loaded map[sentenceKey]analyzer.Sentence) []domain.StudyProductionSentence {
 	kept := make([]domain.StudyProductionSentence, 0, len(sentences))
 	for _, sentence := range sentences {
-		if _, _, _, marked := markTarget(sentence.Sentence, sentence.TargetWord); marked {
+		loadedSentence, found := loaded[sentenceKey{corpusID: sentence.CorpusID, sentenceOrdinal: sentence.SentenceOrdinal}]
+		face := cardFace{}
+		applyCardOccurrence(&face, sentence.Sentence, loadedSentence, found, sentence.TokenOrdinal, sentence.TargetWord, sentence.MatchedTokenOrdinals)
+		if face.Marked || len(face.Segments) > 0 {
 			kept = append(kept, sentence)
 		}
 	}
@@ -318,12 +354,11 @@ func blankableProductionSentences(sentences []domain.StudyProductionSentence) []
 // marks, forms and Don't practise producing control.
 func (h *Handler) presentStudyProductionCard(r *http.Request, store studySentencesStore, owner string, view *studyPageView, candidate domain.StudyProductionCandidate, sentence domain.StudyProductionSentence, showAnswer bool) error {
 	view.Production = newStudyProductionCardView(view.Language, candidate, sentence, showAnswer)
-	if err := h.markMultiwordCard(r.Context(), store, owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.TokenOrdinal, &view.Production.cardFace); err != nil {
+	loaded, found, err := loadCardSentence(r.Context(), store, owner, sentence.CorpusID, sentence.SentenceOrdinal)
+	if err != nil {
 		return err
 	}
-	if err := h.markSeparableCard(r.Context(), store, owner, candidate.Progress, sentence.CorpusID, sentence.SentenceOrdinal, sentence.MatchedTokenOrdinals, &view.Production.cardFace); err != nil {
-		return err
-	}
+	applyCardOccurrence(&view.Production.cardFace, sentence.Sentence, loaded, found, sentence.TokenOrdinal, sentence.TargetWord, sentence.MatchedTokenOrdinals)
 	h.loadCardForms(r.Context(), view.Language, candidate.Progress, &view.Production.cardFace)
 	headword, partOfSpeech := studyDiscardName(view.Language, candidate.Progress.StudyItem)
 	view.Production.ProductionChoice = &productionChoiceActionView{

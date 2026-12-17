@@ -70,8 +70,8 @@ type SentenceQuality struct {
 // persisted dependency parse. A target that is a word inside a Multiword token
 // anchors to its written form. The sentence's Named entities make those GDEX
 // overlays count spans beside PROPN words (ADR 0148).
-func ScoreSentenceQuality(language, target string, firstEncounter int64, sentence analyzer.Sentence) SentenceQuality {
-	quality := ScoreGenericSentenceQuality(language, target, firstEncounter, sentence)
+func ScoreSentenceQuality(language, target string, firstEncounter int64, sentence analyzer.Sentence, occurrenceTokenOrdinal ...int64) SentenceQuality {
+	quality := ScoreGenericSentenceQuality(language, target, firstEncounter, sentence, occurrenceTokenOrdinal...)
 	scoreGDEXQuality(language, &quality, strings.TrimSpace(sentence.Text), target, sentence.Tokens, sentence.Entities)
 	quality.Accepted = quality.Score >= minimumSentenceScore && !containsRejection(quality.Reasons)
 	return quality
@@ -82,16 +82,29 @@ func ScoreSentenceQuality(language, target string, firstEncounter int64, sentenc
 // only the boundary rule. ScoreSentenceQuality adds the language's GDEX overlay,
 // if any. The GDEX measurement harness scores both sides explicitly so its
 // before/after comparison stays reproducible after an overlay ships.
-func ScoreGenericSentenceQuality(language, target string, firstEncounter int64, sentence analyzer.Sentence) SentenceQuality {
+func ScoreGenericSentenceQuality(language, target string, firstEncounter int64, sentence analyzer.Sentence, occurrenceTokenOrdinal ...int64) SentenceQuality {
+	return scoreGenericSentenceQuality(language, target, firstEncounter, sentence, firstOccurrenceOrdinal(occurrenceTokenOrdinal))
+}
+
+func scoreGenericSentenceQuality(language, target string, firstEncounter int64, sentence analyzer.Sentence, occurrenceTokenOrdinal *int64) SentenceQuality {
 	text := strings.TrimSpace(sentence.Text)
 	quality := SentenceQuality{Reasons: make([]string, 0, 8)}
 	scoreLengthQuality(&quality, text)
-	scoreTargetQuality(&quality, text, target, sentence.Tokens, sentence.Location.StartOffset, sentence.MultiwordTokens)
+	scoreTargetQuality(&quality, text, target, sentence, occurrenceTokenOrdinal)
 	scoreSourceLocationQuality(&quality, firstEncounter)
 	scoreBoundaryQuality(&quality, language, text)
 	scoreStructuralNoiseQuality(&quality, text)
 	quality.Accepted = quality.Score >= minimumSentenceScore && !containsRejection(quality.Reasons)
 	return quality
+}
+
+// firstOccurrenceOrdinal returns the optional occurrence token ordinal a
+// scoring caller supplied, or nil for a caller with no occurrence.
+func firstOccurrenceOrdinal(ordinals []int64) *int64 {
+	if len(ordinals) == 0 {
+		return nil
+	}
+	return &ordinals[0]
 }
 
 // award grants points and records the matching acceptance reason.
@@ -125,8 +138,16 @@ func scoreLengthQuality(quality *SentenceQuality, text string) {
 }
 
 // scoreTargetQuality requires the selected target to appear as a whole word.
-func scoreTargetQuality(quality *SentenceQuality, text, target string, tokens []analyzer.Token, sentenceStartOffset uint64, multiwords []analyzer.MultiwordToken) {
-	if targetIndex(text, strings.TrimSpace(target), tokens, sentenceStartOffset, multiwords) < 0 {
+// With an occurrence token ordinal the occurrence anchors on its own persisted
+// span (ADR 0198 decision 6); a caller with no occurrence keeps the surface
+// matcher as its fallback.
+func scoreTargetQuality(quality *SentenceQuality, text, target string, sentence analyzer.Sentence, occurrenceTokenOrdinal *int64) {
+	if occurrenceTokenOrdinal != nil {
+		if _, _, ok := OccurrenceAnchorSpan(sentence, *occurrenceTokenOrdinal, target); !ok {
+			quality.reject("target not present as a word")
+			return
+		}
+	} else if targetIndex(text, strings.TrimSpace(target), sentence.Tokens, sentence.Location.StartOffset, sentence.MultiwordTokens) < 0 {
 		quality.reject("target not present as a word")
 		return
 	}

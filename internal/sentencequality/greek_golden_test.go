@@ -536,9 +536,25 @@ func checkedParity(corpus greekGoldenCorpus) int {
 // generated producer canonicalization of its recorded raw lemma.
 func checkGreekTarget(t *testing.T, replay *greekGoldenReplay, id string, parsed analyzer.Sentence, target greekGoldenTarget, parityInputs map[string]greekGoldenParity) {
 	t.Helper()
-	_, primary, found := greekTokenOrdinalAt(parsed, target.Span[0])
+	ordinal, primary, found := greekTokenOrdinalAt(parsed, target.Span[0])
 	require.True(t, found, "%s/%s: no token at %v", id, target.Form, target.Span)
 	upos := domain.UPOS(target.Pos)
+
+	anchorStart, anchorEnd, anchored := sentencequality.OccurrenceAnchorSpan(parsed, int64(ordinal), primary.Surface)
+	expectedStart, expectedEnd := primary.Location.StartOffset, primary.Location.EndOffset
+	detail := "anchor missing for " + primary.Surface
+	if multiword, inside := multiwordOf(parsed, ordinal); inside {
+		expectedStart, expectedEnd = multiword.Location.StartOffset, multiword.Location.EndOffset
+		detail = "anchor is not the written span of " + multiword.WrittenForm
+	} else if anchored && (anchorStart != expectedStart || anchorEnd != expectedEnd) {
+		detail = "anchor is " + strconv.FormatUint(anchorStart, 10) + ":" +
+			strconv.FormatUint(anchorEnd, 10) + ", not " + strconv.FormatUint(expectedStart, 10) +
+			":" + strconv.FormatUint(expectedEnd, 10)
+	}
+	if anchored {
+		anchored = anchorStart == expectedStart && anchorEnd == expectedEnd
+	}
+	replay.check(t, "target", id, target.Span[0], "anchor", detail, anchored)
 
 	eligibility := domain.OccurrenceEligible("el", target.Lemma, upos, primary.Dependency)
 	replay.check(

@@ -1017,6 +1017,11 @@ func (h *Handler) loadStudyCard(r *http.Request, store studyCardStore, owner str
 		return err
 	}
 	h.loadCardEncounters(ctx, owner, view.Language, card.Progress, &view.Card.cardFace)
+	// Mark the sentence before reading the forms line: its dictionary lookup
+	// names the bolded text, which is now the occurrence's own surface (ADR 0198).
+	if err := h.markCardSentence(ctx, store, owner, card, view.Card); err != nil {
+		return err
+	}
 	h.loadCardForms(ctx, view.Language, card.Progress, &view.Card.cardFace)
 	// A Review context's sentence comes from its own Book; every other card's
 	// comes from the material's source occurrence. The line is hidden until the
@@ -1032,7 +1037,7 @@ func (h *Handler) loadStudyCard(r *http.Request, store studyCardStore, owner str
 			return err
 		}
 	}
-	return h.markCardSentence(ctx, store, owner, card, view.Card)
+	return nil
 }
 
 // loadCardSource names the Book a card's sentence comes from, so the answer can
@@ -1113,46 +1118,63 @@ func (h *Handler) studyWordReason(ctx context.Context, store studyReasonStore, o
 	}, true, nil
 }
 
-// markCardSentence marks a card's sentence from the positions its material
-// stored: an Idiom's matched words, or the written form of the Multiword token
-// holding a word's target. A Review-context card marks its own sentence instead.
+// markCardSentence marks a card's sentence from the occurrence its material or
+// Review context stored: the target's own anchor, then any stored component
+// token marks. An Idiom marks its stored matched words. A sentence that can no
+// longer be read keeps the surface fallback.
 func (h *Handler) markCardSentence(ctx context.Context, store studySentencesStore, owner string, card domain.StudyCard, view *studyCardView) error {
-	if card.Context != nil && !card.Progress.IsIdiom() {
-		if err := h.markMultiwordCard(ctx, store, owner, card.Progress, card.Context.CorpusID, card.Context.SentenceOrdinal, card.Context.TokenOrdinal, &view.cardFace); err != nil {
-			return err
-		}
-		return h.markSeparableCard(ctx, store, owner, card.Progress, card.Context.CorpusID, card.Context.SentenceOrdinal, card.Context.MatchedTokenOrdinals, &view.cardFace)
+	if card.Progress.IsIdiom() {
+		return h.markIdiomCard(ctx, store, owner, card, view)
 	}
-	if err := h.markIdiomCard(ctx, store, owner, card, view); err != nil {
-		return err
+	corpusID, sentenceText, targetWord := card.Material.CorpusID, card.Material.Sentence, card.Material.TargetWord
+	sentenceOrdinal, tokenOrdinal := card.Material.SentenceOrdinal, card.Material.TokenOrdinal
+	marks := card.Material.MatchedTokenOrdinals
+	if card.Context != nil {
+		reviewContext := card.Context
+		corpusID, sentenceText, targetWord = reviewContext.CorpusID, reviewContext.Sentence, reviewContext.TargetWord
+		sentenceOrdinal, tokenOrdinal = reviewContext.SentenceOrdinal, reviewContext.TokenOrdinal
+		marks = reviewContext.MatchedTokenOrdinals
 	}
-	if err := h.markMultiwordCard(ctx, store, owner, card.Progress, card.Material.CorpusID, card.Material.SentenceOrdinal, card.Material.TokenOrdinal, &view.cardFace); err != nil {
-		return err
-	}
-	return h.markSeparableCard(ctx, store, owner, card.Progress, card.Material.CorpusID, card.Material.SentenceOrdinal, card.Material.MatchedTokenOrdinals, &view.cardFace)
-}
-
-// markSeparableCard marks a separable verb's verb and each of its particles
-// from the positions preparation stored (ADR 0067 decision 3): the verb is
-// aufstehen's stehe and its auf, however far apart they stand. Only the stored
-// token surfaces are read, never the dependency parse. A word with no stored
-// positions, material prepared before they were stored, and a sentence that can
-// no longer be read keep the single-span marking taken from the target word.
-func (h *Handler) markSeparableCard(ctx context.Context, store studySentencesStore, owner string, progress domain.StudyProgress, corpusID string, sentenceOrdinal int64, marks []int, face *cardFace) error {
-	if progress.IsIdiom() || len(marks) == 0 {
-		return nil
-	}
-	sentences, err := store.ListCorpusSentences(ctx, owner, corpusID, []int64{sentenceOrdinal})
+	loaded, found, err := loadCardSentence(ctx, store, owner, corpusID, sentenceOrdinal)
 	if err != nil {
 		return err
 	}
-	face.markSeparable(sentences[sentenceOrdinal].Tokens, marks)
+	applyCardOccurrence(&view.cardFace, sentenceText, loaded, found, tokenOrdinal, targetWord, marks)
 	return nil
+}
+
+// loadCardSentence reads the corpus sentence of a card's occurrence. A missing
+// sentence is reported not found so the card keeps its surface fallback.
+func loadCardSentence(ctx context.Context, store studySentencesStore, owner, corpusID string, sentenceOrdinal int64) (analyzer.Sentence, bool, error) {
+	if store == nil || corpusID == "" {
+		return analyzer.Sentence{}, false, nil
+	}
+	sentences, err := store.ListCorpusSentences(ctx, owner, corpusID, []int64{sentenceOrdinal})
+	if err != nil {
+		return analyzer.Sentence{}, false, err
+	}
+	sentence, found := sentences[sentenceOrdinal]
+	return sentence, found, nil
+}
+
+// markWrittenForm bolds the written form of the Multiword token that holds the
+// word at tokenOrdinal, when the sentence reads it as written. It is the
+// card's surface fallback for a Multiword token with no persisted offsets.
+func (f *cardFace) markWrittenForm(multiwords []analyzer.MultiwordToken, tokenOrdinal int64) {
+	written := sentencequality.WrittenFormOf(multiwords, tokenOrdinal)
+	if written == "" {
+		return
+	}
+	sentence := f.Before + f.Target + f.After
+	if before, marked, after, found := markTarget(sentence, written); found {
+		f.Before, f.Target, f.After, f.Marked = before, marked, after, found
+	}
 }
 
 // markSeparable marks the tokens at marks, a separable verb's verb and
 // particles, in the card's sentence. Fewer than two readable tokens leave the
-// single-span marking as it was.
+// single-span marking as it was. It is the surface fallback for stored marks
+// with no persisted offsets.
 func (f *cardFace) markSeparable(tokens []analyzer.Token, marks []int) {
 	sentence := f.Before + f.Target + f.After
 	var spans []markedSpan
@@ -1223,53 +1245,21 @@ func segmentSpans(sentence string, spans []markedSpan) ([]sentenceSegment, bool)
 	return segments, true
 }
 
-// markIdiomCard marks an Idiom card's matched words from the positions its
-// material stored: the surface of each matched token of the sentence. An Idiom
-// whose sentence can no longer be read keeps the marking taken from its target
-// word.
+// markIdiomCard marks an Idiom card's matched words from the stored token
+// ordinals, each on its own persisted span. A sentence that can no longer be
+// read, or an Idiom whose offsets are not persisted, keeps the surface
+// fallback.
 func (h *Handler) markIdiomCard(ctx context.Context, store studySentencesStore, owner string, card domain.StudyCard, view *studyCardView) error {
 	if !card.Progress.IsIdiom() || len(card.Material.MatchedTokenOrdinals) == 0 {
 		return nil
 	}
 	material := card.Material
-	sentences, err := store.ListCorpusSentences(ctx, owner, material.CorpusID, []int64{material.SentenceOrdinal})
+	loaded, found, err := loadCardSentence(ctx, store, owner, material.CorpusID, material.SentenceOrdinal)
 	if err != nil {
 		return err
 	}
-	forms := matchedSurfaces(sentences[material.SentenceOrdinal].Tokens, material.MatchedTokenOrdinals)
-	if len(forms) > 0 {
-		view.markIdiom(material.Sentence, forms)
-	}
+	applyIdiomOccurrence(&view.cardFace, material.Sentence, loaded, found, material.MatchedTokenOrdinals, material.TargetWord)
 	return nil
-}
-
-// markMultiwordCard marks the written form of the Multiword token that holds a
-// card's target word: the card's target stays the word (dire), and the sentence
-// shows dirglielo in bold. A card whose sentence has no such token, or can no
-// longer be read, keeps the marking taken from its target word.
-func (h *Handler) markMultiwordCard(ctx context.Context, store studySentencesStore, owner string, progress domain.StudyProgress, corpusID string, sentenceOrdinal, tokenOrdinal int64, face *cardFace) error {
-	if progress.IsIdiom() {
-		return nil
-	}
-	sentences, err := store.ListCorpusSentences(ctx, owner, corpusID, []int64{sentenceOrdinal})
-	if err != nil {
-		return err
-	}
-	face.markWrittenForm(sentences[sentenceOrdinal].MultiwordTokens, tokenOrdinal)
-	return nil
-}
-
-// markWrittenForm bolds the written form of the Multiword token that holds the
-// word at tokenOrdinal, when the sentence reads it as written.
-func (f *cardFace) markWrittenForm(multiwords []analyzer.MultiwordToken, tokenOrdinal int64) {
-	written := sentencequality.WrittenFormOf(multiwords, tokenOrdinal)
-	if written == "" {
-		return
-	}
-	sentence := f.Before + f.Target + f.After
-	if before, marked, after, found := markTarget(sentence, written); found {
-		f.Before, f.Target, f.After, f.Marked = before, marked, after, found
-	}
 }
 
 // matchedSurfaces are the surfaces of the tokens at the matched ordinals, in
