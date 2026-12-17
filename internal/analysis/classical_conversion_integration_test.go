@@ -676,7 +676,7 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 	require.NotZero(t, handle.JobID, "a confirmed classical update queues preparation")
 
 	_, err = updates.SubmitAnalysisUpdate(ctx, seed.ownerID, seed.bookID, seed.sourceID, candidate.PublishedRunID, "stale-target")
-	require.ErrorIs(t, err, ErrAnalysisUpdateChanged)
+	require.ErrorIs(t, err, domain.ErrAnalysisUpdateChanged)
 
 	_, err = updates.SubmitAnalysisUpdate(ctx, seed.ownerID, seed.bookID, seed.sourceID, candidate.PublishedRunID, candidate.Target.Key())
 	require.NoError(t, err, "a replay of the confirmed update is idempotent")

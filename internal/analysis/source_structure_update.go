@@ -15,11 +15,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
-// ErrSourceStructureUpdateChanged reports that the checked source structure
-// offer, the expected source evidence, or the running extraction contract
-// changed after the learner was shown it. Nothing is adopted or queued.
-var ErrSourceStructureUpdateChanged = errors.New("source structure update offer changed")
-
 // sourceStructureStore is the persistence the source structure update needs:
 // the advisory offer and decision reads, the confirmation's exact source and
 // durable check reads, and the owner analysis lock it takes in its adoption
@@ -177,7 +172,7 @@ func (s *Service) checkedStructureExtraction(ctx context.Context, owner, bookID,
 		return domain.ExtractedSnapshot{}, fmt.Errorf("load source structure check: %w", err)
 	}
 	if !found || check.Outcome != domain.SourceStructureUpdateAvailable || check.ResultIdentity != expected.ResultIdentity {
-		return domain.ExtractedSnapshot{}, ErrSourceStructureUpdateChanged
+		return domain.ExtractedSnapshot{}, domain.ErrSourceStructureUpdateChanged
 	}
 	extraction, err := epub.ExtractV2(source.RetainedData)
 	if err != nil {
@@ -189,10 +184,10 @@ func (s *Service) checkedStructureExtraction(ctx context.Context, owner, bookID,
 		Structure:         extraction.Structure,
 	}
 	if extracted.Units.SchemaVersion != expected.TargetContractVersion || extracted.Structure.ConventionSet != expected.ConventionSet {
-		return domain.ExtractedSnapshot{}, ErrSourceStructureUpdateChanged
+		return domain.ExtractedSnapshot{}, domain.ErrSourceStructureUpdateChanged
 	}
 	if sourcecheck.ResultIdentity(extracted) != expected.ResultIdentity {
-		return domain.ExtractedSnapshot{}, ErrSourceStructureUpdateChanged
+		return domain.ExtractedSnapshot{}, domain.ErrSourceStructureUpdateChanged
 	}
 	return extracted, nil
 }
@@ -203,7 +198,7 @@ func (s *Service) checkedStructureExtraction(ctx context.Context, owner, bookID,
 func (s *Service) loadCheckedStructureSource(ctx context.Context, owner, bookID, sourceID string, expected domain.SourceStructureUpdateExpectation) (persistence.SourceStructureAdoptionSource, error) {
 	target := sourcecheck.Target{ContractVersion: expected.TargetContractVersion, ConventionSet: expected.ConventionSet}
 	if err := target.Validate(); err != nil || target != sourcecheck.ConfiguredTarget() {
-		return persistence.SourceStructureAdoptionSource{}, ErrSourceStructureUpdateChanged
+		return persistence.SourceStructureAdoptionSource{}, domain.ErrSourceStructureUpdateChanged
 	}
 	source, err := s.loadAdoptionSource(ctx, owner, sourceID)
 	if err != nil {
@@ -213,10 +208,10 @@ func (s *Service) loadCheckedStructureSource(ctx context.Context, owner, bookID,
 		return persistence.SourceStructureAdoptionSource{}, domain.ErrAnalysisJobNotFound
 	}
 	if source.Source.MediaType != epub.MediaType() {
-		return persistence.SourceStructureAdoptionSource{}, ErrEPUBRequired
+		return persistence.SourceStructureAdoptionSource{}, domain.ErrEPUBRequired
 	}
 	if source.ContentRevisionID != expected.ContentRevisionID || len(source.RetainedData) == 0 {
-		return persistence.SourceStructureAdoptionSource{}, ErrSourceStructureUpdateChanged
+		return persistence.SourceStructureAdoptionSource{}, domain.ErrSourceStructureUpdateChanged
 	}
 	return source, nil
 }
@@ -231,7 +226,7 @@ func (s *Service) adoptAndQueueStructure(ctx context.Context, tx pgx.Tx, owner, 
 	})
 	if err != nil {
 		if errors.Is(err, persistence.ErrSourceEvidenceChanged) {
-			return domain.AnalysisJobHandle{}, ErrSourceStructureUpdateChanged
+			return domain.AnalysisJobHandle{}, domain.ErrSourceStructureUpdateChanged
 		}
 		return domain.AnalysisJobHandle{}, err
 	}

@@ -42,10 +42,7 @@ const (
 	defaultJobTimeout              = 30 * time.Minute
 )
 
-var (
-	ErrEPUBRequired                 = errors.New("analysis requires an EPUB source")
-	ErrDependencyParsingUnavailable = errors.New("NLP service is misconfigured: dependency parsing is unavailable")
-)
+var ErrDependencyParsingUnavailable = errors.New("NLP service is misconfigured: dependency parsing is unavailable")
 
 type JobArgs struct {
 	RunID             string `json:"run_id,omitempty" river:"unique"`
@@ -245,7 +242,7 @@ func (s *Service) loadSubmissionInputs(ctx context.Context, tx pgx.Tx, owner, bo
 		return JobArgs{}, domain.ErrAnalysisJobNotFound
 	}
 	if inputs.MediaType != "application/epub+zip" {
-		return JobArgs{}, ErrEPUBRequired
+		return JobArgs{}, domain.ErrEPUBRequired
 	}
 	if inputs.ContentRevisionID == "" || inputs.SnapshotID == "" {
 		return JobArgs{}, domain.ErrExtractedUnitsUnavailable

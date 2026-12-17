@@ -496,10 +496,10 @@ func TestAnalysisUpdateReplacesOutdatedAnalysisThroughOneConfirmedRun(t *testing
 	// The service moved on again before the learner confirmed.
 	h.pipeline.set("3", "3")
 	_, err = h.service.SubmitAnalysisUpdate(ctx, h.owner, book.ID, source.ID, offer.PublishedRunID, offer.Target.Key())
-	require.ErrorIs(t, err, ErrAnalysisUpdateChanged)
+	require.ErrorIs(t, err, domain.ErrAnalysisUpdateChanged)
 	h.pipeline.set("2", "2")
 	_, err = h.service.SubmitAnalysisUpdate(ctx, h.owner, book.ID, source.ID, "00000000-0000-0000-0000-000000000000", offer.Target.Key())
-	require.ErrorIs(t, err, ErrAnalysisUpdateChanged, "a changed published analysis is revalidated too")
+	require.ErrorIs(t, err, domain.ErrAnalysisUpdateChanged, "a changed published analysis is revalidated too")
 	assert.Equal(t, 1, h.runCount(t, ctx, source.ID), "a changed offer submits nothing")
 
 	gate := make(chan error)
@@ -596,7 +596,7 @@ func TestAnalysisUpdateReplacesOutdatedAnalysisThroughOneConfirmedRun(t *testing
 		h.owner, book.ID, update.RunID).Scan(&excluded))
 	assert.Zero(t, excluded, "and the copied exclusion")
 	replayed, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, book.ID, source.ID, offer.PublishedRunID, offer.Target.Key())
-	require.ErrorIs(t, err, ErrAnalysisUpdateChanged, "a replayed confirmation sees the refreshed state")
+	require.ErrorIs(t, err, domain.ErrAnalysisUpdateChanged, "a replayed confirmation sees the refreshed state")
 	assert.Zero(t, replayed)
 }
 
@@ -622,7 +622,7 @@ func TestAnalysisUpdateCandidatesNothingWhenTheCurrentIdentityIsUnknown(t *testi
 			require.NoError(t, err)
 			assert.Empty(t, offers)
 			_, err = h.service.SubmitAnalysisUpdate(ctx, h.owner, book.ID, source.ID, original.RunID, target)
-			require.ErrorIs(t, err, ErrAnalysisUpdateChanged)
+			require.ErrorIs(t, err, domain.ErrAnalysisUpdateChanged)
 		})
 	}
 	without := NewService(h.store.Pool(), h.service.client)

@@ -57,5 +57,5 @@ func TestAddClassicalGenerationWorkerRunsAJobOverAFakeStore(t *testing.T) {
 	err := worker.Work(context.Background(), &river.Job[ClassicalGenerationArgs]{
 		Args: ClassicalGenerationArgs{OwnerID: target.OwnerID, BookID: target.BookID},
 	})
-	require.ErrorIs(t, err, ErrWithdrawnClassicalDefinition)
+	require.ErrorIs(t, err, domain.ErrWithdrawnClassicalDefinition)
 }

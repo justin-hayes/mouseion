@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
@@ -118,9 +117,9 @@ func TestSourceStructureUpdateConfirmationReportsRefusals(t *testing.T) {
 		status  int
 		message string
 	}{
-		{"offer changed", analysis.ErrSourceStructureUpdateChanged, http.StatusSeeOther, sourceStructureUpdateChangedMessage},
+		{"offer changed", domain.ErrSourceStructureUpdateChanged, http.StatusSeeOther, sourceStructureUpdateChangedMessage},
 		{"not found", domain.ErrAnalysisJobNotFound, http.StatusNotFound, ""},
-		{"no EPUB", analysis.ErrEPUBRequired, http.StatusSeeOther, sourceStructureUpdateChangedMessage},
+		{"no EPUB", domain.ErrEPUBRequired, http.StatusSeeOther, sourceStructureUpdateChangedMessage},
 		{"missing units", domain.ErrExtractedUnitsUnavailable, http.StatusSeeOther, sourceStructureUpdateChangedMessage},
 		{"operational", errors.New("database down"), http.StatusInternalServerError, ""},
 	} {

@@ -80,7 +80,7 @@ func (s *Service) SubmitClassicalGeneration(ctx context.Context, owner, bookID s
 		return result, err
 	}
 	if target.Withdrawn {
-		return result, ErrWithdrawnClassicalDefinition
+		return result, domain.ErrWithdrawnClassicalDefinition
 	}
 	if handle, done, err := s.classicalGenerationSettled(ctx, owner, bookID); done || err != nil {
 		return handle, err
@@ -224,7 +224,7 @@ func (s *Service) RetryClassicalGeneration(ctx context.Context, owner, bookID st
 		return result, err
 	}
 	if target.Withdrawn {
-		return result, ErrWithdrawnClassicalDefinition
+		return result, domain.ErrWithdrawnClassicalDefinition
 	}
 	current, err := s.classicalGenerationStore.LoadClassicalGenerationTarget(ctx, owner, bookID)
 	if err != nil {
@@ -305,7 +305,7 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 	}
 	if target.Withdrawn {
 		// A withdrawn definition keeps the file it has and gets no new one.
-		return ErrWithdrawnClassicalDefinition
+		return domain.ErrWithdrawnClassicalDefinition
 	}
 	current, err := w.Store.LoadClassicalGenerationTarget(ctx, target.OwnerID, target.BookID)
 	if err != nil {
@@ -476,7 +476,7 @@ func ClassicalGenerationFailureCode(err error) domain.BookPreparationCode {
 	switch {
 	case errors.Is(err, ErrClassicalGenerationTextMismatch):
 		return domain.BookPreparationCodeClassicalGenerationMismatch
-	case errors.Is(err, ErrWithdrawnClassicalDefinition):
+	case errors.Is(err, domain.ErrWithdrawnClassicalDefinition):
 		return domain.BookPreparationCodeDefinitionWithdrawn
 	default:
 		return domain.BookPreparationCodeClassicalGenerationFailed
