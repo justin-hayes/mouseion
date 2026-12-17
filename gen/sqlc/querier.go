@@ -1367,9 +1367,6 @@ type Querier interface {
 	// a correction.
 	// held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
 	// discarded (ADR 0146 §5).
-	// screened is true while the word was answered Already known on a Screening
-	// page (ADR 0179 §6) or entered study from a retired pre-screen (ADR 0196 §4),
-	// so it never counts against the new-word allowance.
 	// context_reported_at is when its latest Unsuitable-context report that retires
 	// a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 	// is none.
