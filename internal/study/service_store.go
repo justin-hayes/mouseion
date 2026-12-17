@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 )
 
 // serviceStore is the one value NewService receives. It composes the narrow
@@ -15,7 +16,7 @@ import (
 // refresh reservation and deletion, the material enqueueing, the day-rollover
 // targets and the trigger coalescing. The Postgres store satisfies it.
 type serviceStore interface {
-	ReportStore
+	studyrules.ReportStore
 	idiomReviewStore
 	plannerStreamStore
 	plannerMaterialReadStore

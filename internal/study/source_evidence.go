@@ -10,6 +10,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/sourceevidence"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 	"github.com/riverqueue/river"
 )
 
@@ -32,25 +33,6 @@ type SourceEvidence struct {
 	Available func(policy cardpolicy.Policy) bool
 }
 
-// DictionaryPin is the pinned revision of the dictionary the policy names, read
-// from the loaded index, or empty when there is no dictionary or it does not say.
-// A no-dictionary-entry omission is recorded against it, and Study preparation
-// tries the word again when it changes.
-func DictionaryPin(lexical enrichment.LexicalProvider, policy cardpolicy.Policy) string {
-	switch policy.Entries {
-	case cardpolicy.EntryLSJ:
-		if pinned, ok := lexical.(interface{ AncientGreekLSJPin() string }); ok {
-			return strings.TrimSpace(pinned.AncientGreekLSJPin())
-		}
-	case cardpolicy.EntryLewisShort:
-		if pinned, ok := lexical.(interface{ LatinLSPin() string }); ok {
-			return strings.TrimSpace(pinned.LatinLSPin())
-		}
-	case cardpolicy.EntryNone:
-	}
-	return ""
-}
-
 // workSourceEvidence prepares a source-evidence word's material in the order
 // ADR 0138 §1 gives: the payload gate, the dictionary entries, the Representative
 // sentence and its passage, the evidence-assisted pass, then the outcome. A
@@ -68,7 +50,7 @@ func (w *MaterialWorker) workSourceEvidence(ctx context.Context, owner string, m
 	}
 	resolution, found := sourceevidence.ResolveStudy(ctx, evidence.Lexical, policy, material.CanonicalLemma, nil)
 	if !found {
-		return w.unpreparableFor(ctx, owner, material, domain.ConcordanceResultOccurrence{}, domain.StudyOmissionNoDictionaryEntry, DictionaryPin(evidence.Lexical, policy))
+		return w.unpreparableFor(ctx, owner, material, domain.ConcordanceResultOccurrence{}, domain.StudyOmissionNoDictionaryEntry, studyrules.DictionaryPin(evidence.Lexical, policy))
 	}
 	senses := sourceevidence.PassSenses(policy, resolution.Entries)
 	if len(senses) == 0 || strings.TrimSpace(resolution.Pin) == "" {

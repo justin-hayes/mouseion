@@ -1,4 +1,4 @@
-package study
+package studyrules
 
 import "github.com/justin-hayes/mouseion/internal/cardpolicy"
 

@@ -19,7 +19,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/lemmareview"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
-	"github.com/justin-hayes/mouseion/internal/study"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 	"github.com/justin-hayes/mouseion/internal/webapp"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 )
@@ -158,7 +158,7 @@ func newFixtureWebapp(store *fixtures.Store, deviceStore *fixtures.DeviceStore, 
 	h, err := webapp.NewWithError(webapp.Services{
 		Auth: authService, WebAuth: authHandler, Store: storeDeps,
 		Analysis: fixtures.Analysis{Store: store}, AnalysisInsights: fixtures.ClassicalInsights{},
-		Study: fixtures.Study{Store: store}, StudyScheduler: study.NewScheduler(), StudyRecaller: study.NewScheduler(), Capabilities: fixtures.Capabilities{},
+		Study: fixtures.Study{Store: store}, StudyScheduler: studyrules.NewScheduler(), StudyRecaller: studyrules.NewScheduler(), Capabilities: fixtures.Capabilities{},
 		Dictionary:           fixtures.Dictionary{},
 		ClassicalPreparation: fixtures.ClassicalPreparation{}, ReadingIntent: readingIntent,
 		Classical:     classicalCatalog,

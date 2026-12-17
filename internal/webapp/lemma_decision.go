@@ -8,7 +8,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmareview"
-	"github.com/justin-hayes/mouseion/internal/study"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 )
 
 // This file is the Lemma decision workflow the Wrong-word remediation screen
@@ -82,7 +82,7 @@ func (h *Handler) repairStudyReports(r *http.Request, owner, bookID string) {
 	if h.services.Store.Study == nil {
 		return
 	}
-	if err := study.ReconcileBookReports(r.Context(), h.services.Store.Study, owner, bookID, h.now()); err != nil {
+	if err := studyrules.ReconcileBookReports(r.Context(), h.services.Store.Study, owner, bookID, h.now()); err != nil {
 		log.Printf("mouseion: repair study reports after a lemma decision: %v", err)
 	}
 }

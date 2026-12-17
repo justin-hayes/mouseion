@@ -287,6 +287,7 @@ linters:
             - github.com/justin-hayes/mouseion/internal/sourceevidence$
             - github.com/justin-hayes/mouseion/internal/study$
             - github.com/justin-hayes/mouseion/internal/studycard$
+            - github.com/justin-hayes/mouseion/internal/studyrules$
             - github.com/justin-hayes/mouseion/internal/syntax$
             - github.com/justin-hayes/mouseion/internal/syntax/agdt$
             - github.com/justin-hayes/mouseion/internal/webauth$
