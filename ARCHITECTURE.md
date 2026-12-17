@@ -583,7 +583,7 @@ flowchart TB
         studyrules[studyrules]
     end
     server --> webapp & webauth & calibrepush & readingfeed
-    server --> analysis & study & sourcecheck
+    server --> analysis & study & sourcecheck & studyrules
     fixture --> webapp & studyrules
     webapp --> webauth --> auth
     webapp --> readingintent & studyrules & classical

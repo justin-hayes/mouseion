@@ -274,12 +274,13 @@ rules in this ADR ship with no suppressions.
 - **Allow persistence only in `cmd/`.** Rejected. Analysis and study enqueue
   River jobs in the same transaction as the durable state they write (ADR 0010,
   ADR 0134), so they own the adapter for that transaction.
-- **Fix the fixture-server closure here.** Deferred. The web app, `readingintent`
-  and `study` reach the database by design, so §4 pins only the fixtures
-  store's closure; [#3833](https://github.com/justin-hayes/mouseion/issues/3833)
-  owns the full `cmd/fixtureserver` closure. The 2026-12-17 amendment adopted
-  it once the plan moved the four edges into `domain`, `classical`,
-  `studyrules` and `jobqueue`.
+- **Fix the fixture-server closure here.** Deferred at first: the web app,
+  `readingintent` and `study` reached the database by design, so §4 then pinned
+  only the fixtures store's closure;
+  [#3833](https://github.com/justin-hayes/mouseion/issues/3833) owned the full
+  `cmd/fixtureserver` closure. The 2026-12-17 amendment adopted it once the
+  plan moved the four edges into `domain`, `classical`, `studyrules` and
+  `jobqueue`.
 
 ## Consequences
 
