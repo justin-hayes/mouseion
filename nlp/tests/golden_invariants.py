@@ -8,6 +8,7 @@ need no provisioned models.
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,14 +17,8 @@ from mouseion_nlp.producer import french_clitic_split
 
 # The UPOS classes Go's OccurrenceEligible admits as vocabulary.
 VOCABULARY_UPOS = frozenset({"ADJ", "ADV", "NOUN", "VERB"})
-# Producer-synthesized tokens that never came from an analyzer word. Every
-# exemption a replay applies is named here; nothing is exempted silently.
-RAW_LEMMA_EXEMPTIONS = frozenset(
-    {
-        "italian-unsplit-contraction-component",
-        "french-imperative-clitic-split-component",
-    }
-)
+# Named exemptions for producer-synthesized tokens that never came from an
+# analyzer word; nothing is exempted silently.
 ITALIAN_SPLIT_EXEMPTION = "italian-unsplit-contraction-component"
 FRENCH_SPLIT_EXEMPTION = "french-imperative-clitic-split-component"
 
@@ -90,6 +85,22 @@ class CapturedProducer:
         return artifact
 
 
+def capturing_pipeline_factory(pipeline_factory: Any, documents: list[Any]) -> Any:
+    """Wrap a pipeline factory so each analyze call records its Document."""
+
+    def factory(language: str) -> Any:
+        pipeline = pipeline_factory(language)
+
+        def run(text: str) -> Any:
+            document = pipeline(text)
+            documents.append(document)
+            return document
+
+        return run
+
+    return factory
+
+
 @dataclass(frozen=True)
 class _AnalyzerWord:
     raw_lemma: str
@@ -100,7 +111,6 @@ class _AnalyzerWord:
 @dataclass(frozen=True)
 class _AnalyzerToken:
     span: tuple[int, int]
-    text: str
     words: tuple[_AnalyzerWord, ...]
 
 
@@ -167,17 +177,11 @@ def _analyzer_tokens(document_sentence: Any) -> list[_AnalyzerToken]:
             continue
         start = min(word.span[0] for word in words)
         end = max(word.span[1] for word in words)
-        tokens.append(
-            _AnalyzerToken(
-                span=(start, end),
-                text=str(getattr(token, "text", "") or ""),
-                words=tuple(words),
-            )
-        )
+        tokens.append(_AnalyzerToken(span=(start, end), words=tuple(words)))
     return tokens
 
 
-def _span_member(spans: list[tuple[int, int]]) -> list[int]:
+def _span_members(spans: list[tuple[int, int]]) -> list[int]:
     seen: dict[tuple[int, int], int] = {}
     members = []
     for span in spans:
@@ -186,7 +190,7 @@ def _span_member(spans: list[tuple[int, int]]) -> list[int]:
     return members
 
 
-def _tokens_by_multiword(sentence: Any) -> dict[int, Any]:
+def _multiword_by_ordinal(sentence: Any) -> dict[int, Any]:
     membership: dict[int, Any] = {}
     tokens = list(sentence.tokens)
     for multiword in sentence.multiword_tokens:
@@ -197,33 +201,44 @@ def _tokens_by_multiword(sentence: Any) -> dict[int, Any]:
     return membership
 
 
-def _output_units(sentence: Any) -> list[tuple[str, list[int], tuple[int, int], Any]]:
+@dataclass(frozen=True)
+class _OutputUnit:
+    multiword: Any | None
+    indices: tuple[int, ...]
+    span: tuple[int, int]
+
+
+def _output_units(sentence: Any) -> list[_OutputUnit]:
     """Return the sentence's output tokens grouped by observed Multiword token."""
     tokens = list(sentence.tokens)
-    membership = _tokens_by_multiword(sentence)
-    units: list[tuple[str, list[int], tuple[int, int], Any]] = []
+    membership = _multiword_by_ordinal(sentence)
+    units: list[_OutputUnit] = []
     index = 0
     while index < len(tokens):
         token = tokens[index]
         multiword = membership.get(index)
         if multiword is not None and multiword.first_word_ordinal == index:
-            indices = [
+            indices = tuple(
                 ordinal
                 for ordinal in range(index, multiword.last_word_ordinal + 1)
                 if ordinal < len(tokens)
-            ]
+            )
             units.append(
-                (
-                    "multiword",
-                    indices,
-                    (multiword.location.start_offset, multiword.location.end_offset),
-                    multiword,
+                _OutputUnit(
+                    multiword=multiword,
+                    indices=indices,
+                    span=(multiword.location.start_offset, multiword.location.end_offset),
                 )
             )
             index = multiword.last_word_ordinal + 1
             continue
-        span = (token.location.start_offset, token.location.end_offset)
-        units.append(("token", [index], span, None))
+        units.append(
+            _OutputUnit(
+                multiword=None,
+                indices=(index,),
+                span=(token.location.start_offset, token.location.end_offset),
+            )
+        )
         index += 1
     return units
 
@@ -248,12 +263,30 @@ def _overlapping_doc_tokens(
     return matched, index
 
 
-def _raw_lemma_token_check(  # noqa: PLR0913 - the address and verdict are one result
-    sentence_index: int,
-    token_index: int,
-    start: int,
-    end: int,
-    member: int,
+@dataclass(frozen=True)
+class _TokenAddress:
+    sentence_index: int
+    token_index: int
+    start: int
+    end: int
+    member: int
+
+
+def _token_address(
+    sentence_index: int, tokens: list[Any], members: list[int], ordinal: int
+) -> _TokenAddress:
+    token = tokens[ordinal]
+    return _TokenAddress(
+        sentence_index,
+        ordinal,
+        token.location.start_offset,
+        token.location.end_offset,
+        members[ordinal],
+    )
+
+
+def _raw_lemma_token_check(
+    address: _TokenAddress,
     expected: str | None,
     observed: str,
     *,
@@ -261,17 +294,31 @@ def _raw_lemma_token_check(  # noqa: PLR0913 - the address and verdict are one r
     context: str = "",
 ) -> TokenCheck:
     if exemption is not None:
+        passed = expected is None or observed == expected
+        detail = f"{exemption}: {context}"
+        if not passed:
+            detail = f"{detail}; raw_lemma {observed!r} != component lemma {expected!r}"
         return TokenCheck(
-            sentence_index,
-            token_index,
-            start,
-            end,
-            member,
-            True,
-            f"{exemption}: {context}",
+            address.sentence_index,
+            address.token_index,
+            address.start,
+            address.end,
+            address.member,
+            passed,
+            detail,
             exemption,
         )
     passed = expected is not None and observed == expected
+    if passed:
+        return TokenCheck(
+            address.sentence_index,
+            address.token_index,
+            address.start,
+            address.end,
+            address.member,
+            True,
+            "",
+        )
     detail = (
         f"raw_lemma {observed!r} != {expected!r}"
         if expected is not None
@@ -279,182 +326,147 @@ def _raw_lemma_token_check(  # noqa: PLR0913 - the address and verdict are one r
     )
     if context:
         detail = f"{context}; {detail}"
-    return TokenCheck(sentence_index, token_index, start, end, member, passed, detail)
+    return TokenCheck(
+        address.sentence_index,
+        address.token_index,
+        address.start,
+        address.end,
+        address.member,
+        False,
+        detail,
+    )
 
 
-def _check_multiword_unit(  # noqa: PLR0913 - the unit and its output tokens are one check
+def _check_multiword_unit(  # noqa: PLR0913 - the unit and sentence context are one check
     sentence_index: int,
-    unit: tuple[str, list[int], tuple[int, int], Any],
+    unit: _OutputUnit,
     sentence: Any,
     doc_tokens: list[_AnalyzerToken],
     cursor: int,
     members: list[int],
     language: str,
 ) -> tuple[list[TokenCheck], int]:
-    _kind, indices, span, multiword = unit
+    indices = unit.indices
+    multiword = unit.multiword
     tokens = list(sentence.tokens)
-    matched, next_cursor = _overlapping_doc_tokens(doc_tokens, cursor, span)
-    results: list[TokenCheck] = []
+    matched, next_cursor = _overlapping_doc_tokens(doc_tokens, cursor, unit.span)
     if len(matched) != 1:
-        for ordinal in indices:
-            token = tokens[ordinal]
-            results.append(
-                _raw_lemma_token_check(
-                    sentence_index,
-                    ordinal,
-                    token.location.start_offset,
-                    token.location.end_offset,
-                    members[ordinal],
-                    None,
-                    token.raw_lemma,
-                    context=f"multiword {multiword.written_form!r} matches {len(matched)} analyzer tokens",
-                )
+        return [
+            _raw_lemma_token_check(
+                _token_address(sentence_index, tokens, members, ordinal),
+                None,
+                tokens[ordinal].raw_lemma,
+                context=(
+                    f"multiword {multiword.written_form!r} matches {len(matched)} analyzer tokens"
+                ),
             )
-        return results, next_cursor
+            for ordinal in indices
+        ], next_cursor
     doc_token = matched[0]
     if len(doc_token.words) == len(indices):
-        for ordinal, word in zip(indices, doc_token.words, strict=True):
-            token = tokens[ordinal]
-            results.append(
-                _raw_lemma_token_check(
-                    sentence_index,
-                    ordinal,
-                    token.location.start_offset,
-                    token.location.end_offset,
-                    members[ordinal],
-                    word.raw_lemma,
-                    token.raw_lemma,
-                )
+        return [
+            _raw_lemma_token_check(
+                _token_address(sentence_index, tokens, members, ordinal),
+                word.raw_lemma,
+                tokens[ordinal].raw_lemma,
             )
-        return results, next_cursor
+            for ordinal, word in zip(indices, doc_token.words, strict=True)
+        ], next_cursor
+    folded = _folded_contraction(multiword.written_form)
+    exemption: str | None = None
+    expected_by_ordinal: dict[int, str] = {}
     if (
         language == "it"
         and len(doc_token.words) == 1
-        and len(indices) > 1
-        and _folded_contraction(multiword.written_form) in ITALIAN_CONTRACTIONS
+        and len(indices) == 2
+        and folded in ITALIAN_CONTRACTIONS
     ):
-        for ordinal in indices:
-            token = tokens[ordinal]
-            results.append(
-                _raw_lemma_token_check(
-                    sentence_index,
-                    ordinal,
-                    token.location.start_offset,
-                    token.location.end_offset,
-                    members[ordinal],
-                    None,
-                    token.raw_lemma,
-                    exemption=ITALIAN_SPLIT_EXEMPTION,
-                    context=multiword.written_form,
-                )
-            )
-        return results, next_cursor
-    if (
+        exemption = ITALIAN_SPLIT_EXEMPTION
+        preposition, _article = ITALIAN_CONTRACTIONS[folded]
+        expected_by_ordinal = {indices[0]: preposition, indices[1]: "il"}
+    elif (
         language == "fr"
         and len(doc_token.words) == 1
         and len(indices) > 1
         and french_clitic_split(multiword.written_form, doc_token.words[0].upos) is not None
     ):
-        for ordinal in indices:
-            token = tokens[ordinal]
-            results.append(
-                _raw_lemma_token_check(
-                    sentence_index,
-                    ordinal,
-                    token.location.start_offset,
-                    token.location.end_offset,
-                    members[ordinal],
-                    None,
-                    token.raw_lemma,
-                    exemption=FRENCH_SPLIT_EXEMPTION,
-                    context=multiword.written_form,
-                )
-            )
-        return results, next_cursor
-    for ordinal in indices:
-        token = tokens[ordinal]
-        results.append(
+        exemption = FRENCH_SPLIT_EXEMPTION
+    if exemption is not None:
+        return [
             _raw_lemma_token_check(
-                sentence_index,
-                ordinal,
-                token.location.start_offset,
-                token.location.end_offset,
-                members[ordinal],
-                None,
-                token.raw_lemma,
-                context=(
-                    f"multiword {multiword.written_form!r} has "
-                    f"{len(indices)} output words from {len(doc_token.words)} analyzer words"
-                ),
+                _token_address(sentence_index, tokens, members, ordinal),
+                expected_by_ordinal.get(ordinal),
+                tokens[ordinal].raw_lemma,
+                exemption=exemption,
+                context=multiword.written_form,
             )
+            for ordinal in indices
+        ], next_cursor
+    detail = (
+        f"multiword {multiword.written_form!r} has {len(indices)} output words from "
+        f"{len(doc_token.words)} analyzer words"
+    )
+    return [
+        _raw_lemma_token_check(
+            _token_address(sentence_index, tokens, members, ordinal),
+            None,
+            tokens[ordinal].raw_lemma,
+            context=detail,
         )
-    return results, next_cursor
+        for ordinal in indices
+    ], next_cursor
 
 
-def _check_single_token_unit(  # noqa: PLR0913 - the unit and its output token are one check
+def _check_single_token_unit(  # noqa: PLR0913 - the unit and sentence context are one check
     sentence_index: int,
-    unit: tuple[str, list[int], tuple[int, int], Any],
+    unit: _OutputUnit,
     sentence: Any,
     doc_tokens: list[_AnalyzerToken],
     cursor: int,
     members: list[int],
 ) -> tuple[list[TokenCheck], int]:
-    _kind, indices, span, _multiword = unit
-    ordinal = indices[0]
-    token = list(sentence.tokens)[ordinal]
-    matched, next_cursor = _overlapping_doc_tokens(doc_tokens, cursor, span)
-    start = token.location.start_offset
-    end = token.location.end_offset
+    ordinal = unit.indices[0]
+    tokens = list(sentence.tokens)
+    token = tokens[ordinal]
+    address = _token_address(sentence_index, tokens, members, ordinal)
+    matched, next_cursor = _overlapping_doc_tokens(doc_tokens, cursor, unit.span)
     if not matched:
         return [
             _raw_lemma_token_check(
-                sentence_index,
-                ordinal,
-                start,
-                end,
-                members[ordinal],
+                address,
                 None,
                 token.raw_lemma,
                 context="no analyzer word spans this token",
             )
         ], next_cursor
-    expected = matched[0].words[0].raw_lemma
-    context = ""
-    if len(matched) == 1 and len(matched[0].words) == 1:
-        expected = matched[0].words[0].raw_lemma
-    elif len(matched) == 1:
-        # A spurious multiword split the producer collapses keeps the first
-        # analyzer word's identity; its raw lemma is that word's lemma.
-        expected = matched[0].words[0].raw_lemma
-        context = "collapsed analyzer split"
+    if len(matched) == 1:
+        doc_token = matched[0]
+        context = "" if len(doc_token.words) == 1 else "collapsed analyzer split"
+        return [
+            _raw_lemma_token_check(
+                address,
+                doc_token.words[0].raw_lemma,
+                token.raw_lemma,
+                context=context,
+            )
+        ], next_cursor
+    # A compound the producer re-merges keeps the analyzer word its dictionary
+    # part of speech names, falling back to the last fragment.
+    parts = [doc_token.words[0] for doc_token in matched if len(doc_token.words) == 1]
+    if len(parts) == len(matched):
+        source = next(
+            (word for word in reversed(parts) if word.upos == token.pos),
+            parts[-1],
+        )
+        expected = source.raw_lemma
     else:
-        # A compound the producer re-merges came from one of the analyzer words.
-        candidates = {word.raw_lemma for doc_token in matched for word in doc_token.words}
-        if token.raw_lemma in candidates:
-            return [
-                _raw_lemma_token_check(
-                    sentence_index,
-                    ordinal,
-                    start,
-                    end,
-                    members[ordinal],
-                    token.raw_lemma,
-                    token.raw_lemma,
-                    context="merged analyzer words",
-                )
-            ], next_cursor
-        expected = " / ".join(sorted(candidates))
-        context = "merged analyzer words"
+        expected = None
     return [
         _raw_lemma_token_check(
-            sentence_index,
-            ordinal,
-            start,
-            end,
-            members[ordinal],
+            address,
             expected,
             token.raw_lemma,
-            context=context,
+            context="merged analyzer words",
         )
     ], next_cursor
 
@@ -466,14 +478,14 @@ def raw_lemma_checks(document: Any, sentences: list[Any], language: str) -> list
     for sentence_index, sentence in enumerate(sentences):
         tokens = list(sentence.tokens)
         spans = [(token.location.start_offset, token.location.end_offset) for token in tokens]
-        members = _span_member(spans)
+        members = _span_members(spans)
         doc_sentence = (
             doc_sentences[sentence_index] if sentence_index < len(doc_sentences) else None
         )
         doc_tokens = _analyzer_tokens(doc_sentence) if doc_sentence is not None else []
         cursor = 0
         for unit in _output_units(sentence):
-            if unit[0] == "multiword":
+            if unit.multiword is not None:
                 unit_results, cursor = _check_multiword_unit(
                     sentence_index,
                     unit,
@@ -500,6 +512,7 @@ def contraction_component_checks(
     sentences: list[Any], contractions: frozenset[str] | set[str]
 ) -> list[MultiwordCheck]:
     """Check no contraction component may ever become vocabulary."""
+    folded_contractions = {_folded_contraction(form) for form in contractions}
     results: list[MultiwordCheck] = []
     for sentence_index, sentence in enumerate(sentences):
         tokens = list(sentence.tokens)
@@ -508,9 +521,9 @@ def contraction_component_checks(
             (multiword.location.start_offset, multiword.location.end_offset)
             for multiword in multiwords
         ]
-        for multiword, member in zip(multiwords, _span_member(spans), strict=True):
+        for multiword, member in zip(multiwords, _span_members(spans), strict=True):
             folded = _folded_contraction(multiword.written_form)
-            if folded not in contractions:
+            if folded not in folded_contractions:
                 continue
             failures = []
             for ordinal in range(multiword.first_word_ordinal, multiword.last_word_ordinal + 1):
@@ -562,13 +575,13 @@ def source_text_checks(text: str, sentences: list[Any]) -> list[SourceTextCheck]
     for sentence in sentences:
         tokens = list(sentence.tokens)
         spans = [(token.location.start_offset, token.location.end_offset) for token in tokens]
-        token_members = _span_member(spans)
+        token_members = _span_members(spans)
         multiwords = list(sentence.multiword_tokens)
         mwt_spans = [
             (multiword.location.start_offset, multiword.location.end_offset)
             for multiword in multiwords
         ]
-        for multiword, member in zip(multiwords, _span_member(mwt_spans), strict=True):
+        for multiword, member in zip(multiwords, _span_members(mwt_spans), strict=True):
             start = multiword.location.start_offset
             end = multiword.location.end_offset
             sliced = text[start:end] if 0 <= start <= end <= len(text) else None
@@ -615,3 +628,35 @@ def source_text_checks(text: str, sentences: list[Any]) -> list[SourceTextCheck]
                 )
             )
     return results
+
+
+def check_entry_invariants(  # noqa: PLR0913 - the entry, replay and key callback are one check
+    entry_id: str,
+    text: str,
+    artifact: Any,
+    document: Any,
+    language: str,
+    contractions: frozenset[str] | set[str],
+    replay: Any,
+    key: Callable[[str, int | None, int | None, int, str], tuple],
+) -> None:
+    """Report every whole-corpus invariant through a replay's check machinery."""
+    sentences = list(artifact.sentences)
+    for check in raw_lemma_checks(document, sentences, language):
+        replay.check(
+            key("token", check.start, check.end, check.member, "raw_lemma"),
+            f"token {check.start}:{check.end} member {check.member}: {check.detail}",
+            check.passed,
+        )
+    for check in contraction_component_checks(sentences, contractions):
+        replay.check(
+            key("multiword", check.start, check.end, check.member, "contraction"),
+            f"multiword {check.start}:{check.end} member {check.member}: {check.detail}",
+            check.passed,
+        )
+    for check in source_text_checks(text, sentences):
+        replay.check(
+            key(check.scope, check.start, check.end, check.member, "source_text"),
+            check.detail,
+            check.passed,
+        )

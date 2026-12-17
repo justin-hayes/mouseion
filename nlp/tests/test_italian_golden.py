@@ -51,12 +51,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-import pytest
 from golden_invariants import (
     CapturedProducer,
-    contraction_component_checks,
-    raw_lemma_checks,
-    source_text_checks,
+    capturing_pipeline_factory,
+    check_entry_invariants,
 )
 
 from mouseion_nlp.italian_tables import ITALIAN_CONTRACTIONS
@@ -293,16 +291,7 @@ def italian_producer() -> CapturedProducer:
     producer_module._stanza_pipeline.cache_clear()
     environment = {"STANZA_RESOURCES_DIR": os.environ[STANZA_RESOURCES_ENV]}
     documents: list = []
-
-    def factory(language: str):
-        pipeline = producer_module._stanza_pipeline(language)
-
-        def run(text: str):
-            document = pipeline(text)
-            documents.append(document)
-            return document
-
-        return run
+    factory = capturing_pipeline_factory(producer_module._stanza_pipeline, documents)
 
     try:
         with patch.dict(os.environ, environment, clear=False):
@@ -488,27 +477,18 @@ def _check_targets(entry: dict, observed_first: dict[int, object], replay: _Repl
 def _check_source_and_component_invariants(
     entry: dict, artifact, document, replay: _Replay
 ) -> None:
-    sentences = list(artifact.sentences)
-    for check in raw_lemma_checks(document, sentences, "it"):
-        replay.check(
-            _key("token", entry["id"], check.start, "raw_lemma"),
-            f"token {check.start}:{check.end} member {check.member}: {check.detail}",
-            check.passed,
-        )
-    for check in contraction_component_checks(sentences, ITALIAN_CONTRACTIONS):
-        replay.check(
-            _key("multiword", entry["id"], check.start, "contraction"),
-            f"multiword {check.start}:{check.end} member {check.member}: {check.detail}",
-            check.passed,
-        )
-    for check in source_text_checks(entry["text"], sentences):
-        if check.scope == "boundary":
-            key = _key("boundary", entry["id"], None, "source_text")
-        elif check.scope == "multiword":
-            key = _key("multiword", entry["id"], check.start, "source_text")
-        else:
-            key = _key("token", entry["id"], check.start, "source_text")
-        replay.check(key, check.detail, check.passed)
+    check_entry_invariants(
+        entry["id"],
+        entry["text"],
+        artifact,
+        document,
+        "it",
+        ITALIAN_CONTRACTIONS,
+        replay,
+        key=lambda scope, start, _end, _member, invariant: _key(
+            scope, entry["id"], start, invariant
+        ),
+    )
 
 
 def _replay_entry(entry: dict, artifact, document, replay: _Replay) -> None:

@@ -12,6 +12,7 @@ from golden_invariants import (
 )
 
 from mouseion_nlp import Producer
+from mouseion_nlp.greek_tables import GREEK_CONTRACTIONS
 from mouseion_nlp.italian_tables import ITALIAN_CONTRACTIONS
 
 
@@ -179,3 +180,33 @@ def test_raw_lemma_check_accepts_producer_synthesized_french_clitic_components()
     assert len(checks) == 2
     assert all(check.passed for check in checks)
     assert {check.exemption for check in checks} == {"french-imperative-clitic-split-component"}
+
+
+def test_contraction_check_matches_greek_forms_ending_in_final_sigma() -> None:
+    """Case folding turns final sigma into sigma, so both sides must fold alike."""
+    for written in ("στης", "στους", "στις"):
+        tokens = [
+            SimpleNamespace(surface="σ", pos="ADP", raw_lemma="σε"),
+            SimpleNamespace(surface="τους", pos="VERB", raw_lemma="ο"),
+        ]
+        sentence = SimpleNamespace(
+            tokens=tokens,
+            multiword_tokens=[
+                SimpleNamespace(
+                    written_form=written,
+                    first_word_ordinal=0,
+                    last_word_ordinal=1,
+                    location=SimpleNamespace(start_offset=0, end_offset=len(written)),
+                )
+            ],
+        )
+
+        checks = contraction_component_checks([sentence], GREEK_CONTRACTIONS)
+        assert len(checks) == 1
+        assert not checks[0].passed
+        assert "VERB" in checks[0].detail
+
+        tokens[1].pos = "DET"
+        checks = contraction_component_checks([sentence], GREEK_CONTRACTIONS)
+        assert len(checks) == 1
+        assert checks[0].passed
