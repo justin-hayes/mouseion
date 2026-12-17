@@ -15,6 +15,9 @@ on:
     - cron: '41 4 * * *'
       timezone: Europe/Berlin
   workflow_dispatch:
+  # TEMPORARY: evidence runs for #3968; removed before merge.
+  push:
+    branches: [issue-3968-fresh-dingo]
 
 concurrency:
   group: golden-${{ github.workflow }}-${{ github.ref }}
