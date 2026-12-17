@@ -10254,7 +10254,7 @@
       },
       {
        "surface": "rendez-vous",
-       "raw_lemma": "rendez-vous",
+       "raw_lemma": "rendre",
        "canonical_lemma": "rendez-vous",
        "pos": "NOUN",
        "span": [
@@ -10333,7 +10333,8 @@
         31,
         42
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       }
      ]
     }
@@ -12488,7 +12489,7 @@
       },
       {
        "surface": "presqu'île",
-       "raw_lemma": "presqu'île",
+       "raw_lemma": "île",
        "canonical_lemma": "presqu'île",
        "pos": "NOUN",
        "span": [
@@ -12637,7 +12638,8 @@
         3,
         13
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "qu'",
@@ -12957,7 +12959,7 @@
       },
       {
        "surface": "entr'ouvrit",
-       "raw_lemma": "entrouvrir",
+       "raw_lemma": "ouvrir",
        "canonical_lemma": "entrouvrir",
        "pos": "VERB",
        "span": [
@@ -13175,7 +13177,8 @@
         5,
         16
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "œil",

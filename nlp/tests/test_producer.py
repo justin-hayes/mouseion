@@ -2143,11 +2143,11 @@ def test_italian_rejects_the_spurious_bel_and_nulla_splits() -> None:
         ".",
     ]
     bel = sentence.tokens[1]
-    assert (bel.raw_lemma, bel.canonical_lemma, bel.pos) == ("bello", "bello", "ADJ")
+    assert (bel.raw_lemma, bel.canonical_lemma, bel.pos) == ("bene", "bello", "ADJ")
     assert bel.morphology == {"Gender": "Masc", "Number": "Sing"}
     assert bel.dependency == "amod"
     nulla = sentence.tokens[5]
-    assert (nulla.raw_lemma, nulla.canonical_lemma, nulla.pos) == ("nulla", "nulla", "PRON")
+    assert (nulla.raw_lemma, nulla.canonical_lemma, nulla.pos) == ("nu", "nulla", "PRON")
     assert nulla.morphology == {"Gender": "Masc", "Number": "Sing", "PronType": "Ind"}
     assert nulla.dependency == "obj", "the merged pronoun keeps the analyzer's relation"
     assert sentence.multiword_tokens == []
@@ -8476,7 +8476,7 @@ def test_french_rejoins_a_dated_compound_form_to_its_current_headword() -> None:
     ]
     merged = sentence.tokens[1]
     assert (merged.canonical_lemma, merged.pos) == ("entrouvrir", "VERB")
-    assert merged.raw_lemma == "entrouvrir", "the dictionary headword is the raw lemma too"
+    assert merged.raw_lemma == "ouvrir", "the raw lemma is the analyzer's source word"
     assert (merged.dependency, merged.head) == ("root", 1), "the compound is the sentence root"
 
 

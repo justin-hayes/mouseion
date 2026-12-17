@@ -8032,7 +8032,7 @@
       },
       {
        "surface": "nulla",
-       "raw_lemma": "nulla",
+       "raw_lemma": "nu",
        "canonical_lemma": "nulla",
        "pos": "PRON",
        "span": [
@@ -12689,7 +12689,7 @@
       },
       {
        "surface": "bel",
-       "raw_lemma": "bello",
+       "raw_lemma": "bene",
        "canonical_lemma": "bello",
        "pos": "ADJ",
        "span": [
@@ -12866,7 +12866,8 @@
         3,
         6
        ],
-       "vocabulary": true
+       "vocabulary": true,
+       "repaired": true
       },
       {
        "form": "signor",
@@ -24958,7 +24959,7 @@
       },
       {
        "surface": "nulla",
-       "raw_lemma": "nulla",
+       "raw_lemma": "nu",
        "canonical_lemma": "nulla",
        "pos": "PRON",
        "span": [

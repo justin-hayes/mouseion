@@ -50,8 +50,9 @@ The optional allowlist has one record per currently failing invariant:
 
 ``scope`` is one of boundary, token, target, multiword, sentence or idiom;
 ``check`` is python or go; ``invariant`` names the exact assertion
-(boundaries, tokens, lemma, upos, multiword, parse, boundary, eligibility,
-parity, display or match). Each record is owned by the ticket that repairs it,
+(boundaries, tokens, lemma, upos, raw_lemma, multiword, contraction,
+source_text, parse, boundary, eligibility, parity, display or match). Each
+record is owned by the ticket that repairs it,
 so later tickets delete only their own records. An ``accepted-model-limit``
 record carries a ``reason`` instead of a ticket and is the only kind that
 survives #3948. The whole ``allowlist`` key may be absent once it is empty.
@@ -95,8 +96,13 @@ from types import ModuleType
 from unittest.mock import patch
 
 import pytest
+from golden_invariants import (
+    CapturedProducer,
+    capturing_pipeline_factory,
+    check_entry_invariants,
+)
 
-from mouseion_nlp import Producer
+from mouseion_nlp.greek_tables import GREEK_CONTRACTIONS
 
 STANZA_RESOURCES_ENV = "MOUSEION_TEST_STANZA_RESOURCES_DIR"
 # Select a ticket's entries without the whole 90-entry replay:
@@ -120,10 +126,10 @@ EXPECTED_TARGETS = 711
 # Every allowlist record must name one of these check/invariant pairs, so an
 # exception can never waive a whole object or the wrong assertion.
 INVARIANTS = {
-    ("python", "boundary"): {"boundaries"},
-    ("python", "token"): {"tokens", "lemma", "upos"},
+    ("python", "boundary"): {"boundaries", "source_text"},
+    ("python", "token"): {"tokens", "lemma", "upos", "raw_lemma", "source_text"},
     ("python", "target"): {"lemma", "upos"},
-    ("python", "multiword"): {"multiword"},
+    ("python", "multiword"): {"multiword", "contraction", "source_text"},
     ("python", "sentence"): {"parse"},
     ("go", "sentence"): {"boundary"},
     ("go", "target"): {"eligibility", "parity", "display"},
@@ -542,15 +548,18 @@ def _check_allowlist(entries: dict[str, dict]) -> None:
 
 
 @pytest.fixture(scope="module")
-def greek_producer() -> Producer:
-    """Build the real Greek pipeline from the provisioned pinned models."""
+def greek_producer() -> CapturedProducer:
+    """Build the real Greek pipeline and capture each Document before mapping."""
     from mouseion_nlp import producer as producer_module
 
     producer_module._stanza_pipeline.cache_clear()
     environment = {"STANZA_RESOURCES_DIR": os.environ[STANZA_RESOURCES_ENV]}
+    documents: list = []
+    factory = capturing_pipeline_factory(producer_module._stanza_pipeline, documents)
+
     try:
         with patch.dict(os.environ, environment, clear=False):
-            producer = Producer()
+            producer = CapturedProducer(factory, documents)
             producer.warmup("el")
             yield producer
     finally:
@@ -779,17 +788,37 @@ def _check_targets(entry: dict, observed_first: dict[int, object], replay: _Repl
             )
 
 
-def _replay_entry(entry: dict, artifact, replay: _Replay) -> None:
+def _check_source_and_component_invariants(
+    entry: dict, artifact, document, replay: _Replay
+) -> None:
+    check_entry_invariants(
+        entry["id"],
+        entry["text"],
+        artifact,
+        document,
+        "el",
+        GREEK_CONTRACTIONS,
+        replay,
+        key=lambda scope, start, _end, _member, invariant: _key(
+            scope, entry["id"], start, invariant
+        ),
+    )
+
+
+def _replay_entry(entry: dict, artifact, document, replay: _Replay) -> None:
     sentences = list(artifact.sentences)
     _check_boundaries(entry, sentences, replay)
     observed_first = _check_tokens(entry, sentences, replay)
     _check_parse(entry, sentences, replay)
     _check_multiwords(entry, sentences, replay)
     _check_targets(entry, observed_first, replay)
+    _check_source_and_component_invariants(entry, artifact, document, replay)
 
 
 @requires_provisioned_models
-def test_greek_golden_corpus_matches_the_pinned_models(greek_producer: Producer) -> None:
+def test_greek_golden_corpus_matches_the_pinned_models(
+    greek_producer: CapturedProducer,
+) -> None:
     allowlisted = {
         _exception_key(item, item.get("span")): item
         for item in _allowlist()
@@ -800,6 +829,6 @@ def test_greek_golden_corpus_matches_the_pinned_models(greek_producer: Producer)
     for entry in SELECTED_STRINGS:
         artifact = greek_producer.analyze(entry["text"], "el")
         assert artifact.normalization_profile.name == "modern-greek", entry["id"]
-        _replay_entry(entry, artifact, replay)
+        _replay_entry(entry, artifact, greek_producer.document, replay)
     messages = replay.finish()
     assert not messages, "\n".join(messages)

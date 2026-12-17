@@ -29,9 +29,9 @@ The optional allowlist has one record per currently failing invariant:
 
 ``scope`` is one of boundary, token, target, multiword or entity; ``check`` is
 python or go; ``invariant`` names the exact assertion (boundaries, tokens,
-lemma, upos, dependency, idiom, multiword, entity, eligibility, parity or
-anchor). ``member`` is the object's 0-based index among objects of the same
-scope and span, so the two words of *auquel* at ``[16, 22]`` are addressed
+lemma, upos, raw_lemma, dependency, idiom, multiword, contraction, source_text,
+entity, eligibility, parity or anchor). ``member`` is the object's 0-based index
+among objects of the same scope and span, so the two words of *auquel* at ``[16, 22]`` are addressed
 separately. A repairable record names its defect class and the ticket that
 repairs it, so a ticket deletes only its own records. An
 ``accepted-model-limit`` record carries a ``reason`` instead of a ticket; the
@@ -78,8 +78,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from golden_invariants import (
+    CapturedProducer,
+    capturing_pipeline_factory,
+    check_entry_invariants,
+)
 
-from mouseion_nlp import Producer
+from mouseion_nlp.french_tables import FRENCH_CONTRACTIONS
 
 STANZA_RESOURCES_ENV = "MOUSEION_TEST_STANZA_RESOURCES_DIR"
 # Select a ticket's entries without the whole 90-entry replay:
@@ -108,10 +113,10 @@ EXPECTED_LEARNER_TARGETS = 552
 # Every allowlist record must name one of these check/invariant pairs, so an
 # exception can never waive a whole object or the wrong assertion.
 INVARIANTS = {
-    ("python", "boundary"): {"boundaries"},
-    ("python", "token"): {"tokens", "lemma", "upos", "dependency"},
+    ("python", "boundary"): {"boundaries", "source_text"},
+    ("python", "token"): {"tokens", "lemma", "upos", "dependency", "raw_lemma", "source_text"},
     ("python", "target"): {"lemma", "upos", "idiom"},
-    ("python", "multiword"): {"multiword"},
+    ("python", "multiword"): {"multiword", "contraction", "source_text"},
     ("python", "entity"): {"entity"},
     ("go", "target"): {"eligibility", "parity", "anchor", "entity"},
     ("go", "multiword"): {"multiword"},
@@ -675,15 +680,18 @@ def _target_key(entry_id: str, target: dict) -> str:
 
 
 @pytest.fixture(scope="module")
-def french_producer() -> Producer:
-    """Build the real French pipeline from the provisioned pinned models."""
+def french_producer() -> CapturedProducer:
+    """Build the real French pipeline and capture each Document before mapping."""
     from mouseion_nlp import producer as producer_module
 
     producer_module._stanza_pipeline.cache_clear()
     environment = {"STANZA_RESOURCES_DIR": os.environ[STANZA_RESOURCES_ENV]}
+    documents: list = []
+    factory = capturing_pipeline_factory(producer_module._stanza_pipeline, documents)
+
     try:
         with patch.dict(os.environ, environment, clear=False):
-            producer = Producer()
+            producer = CapturedProducer(factory, documents)
             producer.warmup("fr")
             yield producer
     finally:
@@ -692,13 +700,15 @@ def french_producer() -> Producer:
 
 @requires_provisioned_models
 def test_french_golden_anchoring_section_matches_the_pinned_models(
-    french_producer: Producer,
+    french_producer: CapturedProducer,
 ) -> None:
     anchored = 0
     offset_anchored = 0
+    replay = _Replay({})
     for entry in ANCHORING_SECTION:
         artifact = french_producer.analyze(entry["text"], "fr")
         assert artifact.normalization_profile.name == "french", entry["id"]
+        _check_source_and_component_invariants(entry, artifact, french_producer.document, replay)
         sentences = list(artifact.sentences)
         assert [sentence.text for sentence in sentences] == [
             expected["text"] for expected in entry["sentences"]
@@ -724,6 +734,8 @@ def test_french_golden_anchoring_section_matches_the_pinned_models(
                     offset_anchored += 1
     assert anchored == EXPECTED_TARGETS
     assert offset_anchored == EXPECTED_OFFSET_ANCHORED
+    messages = replay.finish()
+    assert not messages, "\n".join(messages)
 
 
 class _Replay:
@@ -1035,7 +1047,28 @@ def _check_idioms(entry: dict, observed_tokens: list, replay: _Replay) -> None:
             )
 
 
-def _replay_entry(entry: dict, artifact, replay: _Replay) -> None:
+def _check_source_and_component_invariants(
+    entry: dict, artifact, document, replay: _Replay
+) -> None:
+    check_entry_invariants(
+        entry["id"],
+        entry["text"],
+        artifact,
+        document,
+        "fr",
+        FRENCH_CONTRACTIONS,
+        replay,
+        key=lambda scope, start, end, member, invariant: _key(
+            scope,
+            entry["id"],
+            None if start is None else [start, end],
+            member,
+            invariant,
+        ),
+    )
+
+
+def _replay_entry(entry: dict, artifact, document, replay: _Replay) -> None:
     sentences = list(artifact.sentences)
     _check_boundaries(entry, sentences, replay)
     observed_tokens = _check_tokens(entry, sentences, replay)
@@ -1043,6 +1076,7 @@ def _replay_entry(entry: dict, artifact, replay: _Replay) -> None:
     _check_entities(entry, sentences, replay)
     _check_targets(entry, observed_tokens, replay)
     _check_idioms(entry, observed_tokens, replay)
+    _check_source_and_component_invariants(entry, artifact, document, replay)
 
 
 def _python_allowlist(entry_ids: set[str] | None = None) -> dict[tuple, dict]:
@@ -1057,12 +1091,12 @@ def _python_allowlist(entry_ids: set[str] | None = None) -> dict[tuple, dict]:
 @pytest.mark.skipif(REFRESH_ENTRY_IDS is not None, reason="refresh mode writes the corpus")
 @pytest.mark.parametrize("entry", LEARNER_CASES, ids=lambda entry: entry["id"])
 def test_french_golden_learner_entry_matches_the_pinned_models(
-    french_producer: Producer, entry: dict
+    french_producer: CapturedProducer, entry: dict
 ) -> None:
     replay = _Replay(_python_allowlist({entry["id"]}))
     artifact = french_producer.analyze(entry["text"], "fr")
     assert artifact.normalization_profile.name == "french", entry["id"]
-    _replay_entry(entry, artifact, replay)
+    _replay_entry(entry, artifact, french_producer.document, replay)
     messages = replay.finish()
     assert not messages, "\n".join(messages)
 
@@ -1159,7 +1193,7 @@ def _write_corpus_entry(entry: dict) -> None:
     [entry for entry in LEARNER_SECTION if entry["id"] in (REFRESH_ENTRY_IDS or set())],
     ids=lambda entry: entry["id"],
 )
-def test_french_golden_refresh_entry(french_producer: Producer, entry: dict) -> None:
+def test_french_golden_refresh_entry(french_producer: CapturedProducer, entry: dict) -> None:
     artifact = french_producer.analyze(entry["text"], "fr")
     _write_corpus_entry(_refreshed_entry(entry, artifact))
 

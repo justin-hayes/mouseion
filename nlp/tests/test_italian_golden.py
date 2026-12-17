@@ -20,8 +20,9 @@ The optional allowlist has one record per currently failing invariant:
 
 ``scope`` is one of boundary, token, target, multiword or entity; ``check`` is
 python or go; ``invariant`` names the exact assertion (boundaries, tokens,
-lemma, upos, multiword, entity, eligibility, parity or anchor). Each record is
-owned by the ticket that repairs it, so later tickets delete only their own
+lemma, upos, raw_lemma, multiword, contraction, source_text, entity,
+eligibility, parity or anchor). Each record is owned by the ticket that repairs
+it, so later tickets delete only their own
 records. A record whose invariant starts passing fails the check, which keeps
 the allowlist shrinking. An ``accepted-model-limit`` record carries a
 ``reason`` instead of a ticket and is the only kind that survives #3888. The
@@ -50,8 +51,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from golden_invariants import (
+    CapturedProducer,
+    capturing_pipeline_factory,
+    check_entry_invariants,
+)
 
-from mouseion_nlp import Producer
+from mouseion_nlp.italian_tables import ITALIAN_CONTRACTIONS
 
 STANZA_RESOURCES_ENV = "MOUSEION_TEST_STANZA_RESOURCES_DIR"
 CORPUS = json.loads(
@@ -68,10 +74,10 @@ EXPECTED_TARGETS = 386
 # Every allowlist record must name one of these check/invariant pairs, so an
 # exception can never waive a whole object or the wrong assertion.
 INVARIANTS = {
-    ("python", "boundary"): {"boundaries"},
-    ("python", "token"): {"tokens", "lemma", "upos"},
+    ("python", "boundary"): {"boundaries", "source_text"},
+    ("python", "token"): {"tokens", "lemma", "upos", "raw_lemma", "source_text"},
     ("python", "target"): {"lemma", "upos"},
-    ("python", "multiword"): {"multiword"},
+    ("python", "multiword"): {"multiword", "contraction", "source_text"},
     ("python", "entity"): {"entity"},
     ("go", "target"): {"eligibility", "parity", "anchor", "entity"},
     ("go", "multiword"): {"multiword"},
@@ -278,15 +284,18 @@ def test_italian_golden_corpus_is_self_consistent() -> None:
 
 
 @pytest.fixture(scope="module")
-def italian_producer() -> Producer:
-    """Build the real Italian pipeline from the provisioned pinned models."""
+def italian_producer() -> CapturedProducer:
+    """Build the real Italian pipeline and capture each Document before mapping."""
     from mouseion_nlp import producer as producer_module
 
     producer_module._stanza_pipeline.cache_clear()
     environment = {"STANZA_RESOURCES_DIR": os.environ[STANZA_RESOURCES_ENV]}
+    documents: list = []
+    factory = capturing_pipeline_factory(producer_module._stanza_pipeline, documents)
+
     try:
         with patch.dict(os.environ, environment, clear=False):
-            producer = Producer()
+            producer = CapturedProducer(factory, documents)
             producer.warmup("it")
             yield producer
     finally:
@@ -465,17 +474,37 @@ def _check_targets(entry: dict, observed_first: dict[int, object], replay: _Repl
             )
 
 
-def _replay_entry(entry: dict, artifact, replay: _Replay) -> None:
+def _check_source_and_component_invariants(
+    entry: dict, artifact, document, replay: _Replay
+) -> None:
+    check_entry_invariants(
+        entry["id"],
+        entry["text"],
+        artifact,
+        document,
+        "it",
+        ITALIAN_CONTRACTIONS,
+        replay,
+        key=lambda scope, start, _end, _member, invariant: _key(
+            scope, entry["id"], start, invariant
+        ),
+    )
+
+
+def _replay_entry(entry: dict, artifact, document, replay: _Replay) -> None:
     sentences = list(artifact.sentences)
     _check_boundaries(entry, sentences, replay)
     observed_first = _check_tokens(entry, sentences, replay)
     _check_multiwords(entry, sentences, replay)
     _check_entities(entry, sentences, replay)
     _check_targets(entry, observed_first, replay)
+    _check_source_and_component_invariants(entry, artifact, document, replay)
 
 
 @requires_provisioned_models
-def test_italian_golden_corpus_matches_the_pinned_models(italian_producer: Producer) -> None:
+def test_italian_golden_corpus_matches_the_pinned_models(
+    italian_producer: CapturedProducer,
+) -> None:
     allowlisted = {
         _exception_key(item, item.get("span")): item
         for item in _allowlist()
@@ -485,6 +514,6 @@ def test_italian_golden_corpus_matches_the_pinned_models(italian_producer: Produ
     for entry in CORPUS["strings"]:
         artifact = italian_producer.analyze(entry["text"], "it")
         assert artifact.normalization_profile.name == "italian", entry["id"]
-        _replay_entry(entry, artifact, replay)
+        _replay_entry(entry, artifact, italian_producer.document, replay)
     messages = replay.finish()
     assert not messages, "\n".join(messages)

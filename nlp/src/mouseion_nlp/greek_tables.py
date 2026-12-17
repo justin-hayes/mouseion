@@ -1,9 +1,10 @@
-"""The Greek lemma-repair key and UPOS set shared by the generator and producer.
+"""Shared Greek table data.
 
 ``nlp/scripts/derive_greek_lemma_repair.py`` writes the committed form table in
-this key and with these tags, and the producer reads it back with the same
-definitions, so the two sides cannot drift apart. The module imports nothing
-heavy: the generator runs without the analyzer.
+the lemma-repair key and with these UPOS tags, and the producer reads it back
+with the same definitions, so the two sides cannot drift apart. The golden
+replay reads the contraction written-form table under ADR 0102. The module
+imports nothing heavy: the generator runs without the analyzer.
 """
 
 from __future__ import annotations
@@ -33,6 +34,13 @@ GREEK_LEMMA_REPAIR_UPOS = frozenset(
         "VERB",
         "X",
     }
+)
+
+
+# The written forms the analyzer expands into the preposition *σε* and a
+# definite article. Their components are ADP/DET and never vocabulary.
+GREEK_CONTRACTIONS: frozenset[str] = frozenset(
+    {"στο", "στη", "στην", "στον", "στου", "στης", "στους", "στις", "στα"}
 )
 
 
