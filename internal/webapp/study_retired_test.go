@@ -52,7 +52,7 @@ func retiredStudyPageCases(destination string) []struct{ name, path, location st
 	}
 }
 
-// TestRetiredStudyAddressesRedirectToStudy holds the retired Checklist,
+// TestRetiredStudyPageAddressesRedirectToStudy holds the retired Checklist,
 // Most-common, Coming-up, Priming and Screening page addresses: each answers
 // with one redirect to the language's Study page (ADR 0197 §5), resolving the
 // language like any per-language page and dropping the old query. No request

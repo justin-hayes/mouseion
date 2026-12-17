@@ -47,7 +47,7 @@ var retiredStudyPostAddresses = []string{
 
 // retiredStudySessionField is the hidden session field an old Coming-up form
 // carried. On the shared Discard Undo it marks a retired Coming-up submission
-// that redirects without touching the discard (ADR 0196 §6).
+// that redirects without touching the discard (ADR 0197 §5).
 const retiredStudySessionField = "session"
 
 // retiredStudyRunRedirect retires Start all: an overview page left open from
