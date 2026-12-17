@@ -1,7 +1,8 @@
 # ADR 0148: Named entities from the analysis
 
-Status: **Accepted; implemented (#3084, #3134)** · Date: 2026-11-30 ·
-Author: Justin + OpenCode
+Status: **Accepted; implemented (#3084, #3134); decision 5's Named-entity
+check amended by [ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md)**
+· Date: 2026-11-30 · Author: Justin + OpenCode
 
 Tracked by [#3041](https://github.com/justin-hayes/mouseion/issues/3041).
 The probe in decision 4 is recorded in
@@ -70,6 +71,15 @@ Greek. Imported Ancient Greek and Latin analyses carry no entities.
    *Haus* in a name is still a word worth learning. A word inside any entity is
    never chosen as a representative sentence's target. Where a run has no
    entities, the `PROPN` exclusion applies as before.
+
+   > **Amended by [ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md)
+   > (2026-12-17).** The card bolded the first match of the target's surface,
+   > so Study also vetoed a sentence when that first-match anchor lay inside a
+   > Named entity, even when the scored occurrence did not. A card now anchors
+   > on its own occurrence. The Named-entity check uses that occurrence's own
+   > anchor: its word, or its Multiword token's written form. The first-match
+   > veto is retired. A name elsewhere in the sentence that shares the
+   > target's surface no longer rejects the sentence. Implementation follows.
 6. **GDEX moves to entities.** Where entities exist, GDEX's named-entity
    density counts each entity span once, so a multi-word name counts once, plus
    every `PROPN` word outside any span, so a name the model missed still

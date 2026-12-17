@@ -1,6 +1,6 @@
 # ADR 0102: French language support
 
-Status: **Accepted; implemented (#2156); vocabulary-identity section amended by [ADR 0186](0186-italian-vocabulary-identity.md) §1 and [ADR 0187](0187-french-vocabulary-identity.md)** · Date: 2026-10-17 · Author: Justin + opencode
+Status: **Accepted; implemented (#2156); vocabulary-identity section amended by [ADR 0186](0186-italian-vocabulary-identity.md) §1 and [ADR 0187](0187-french-vocabulary-identity.md); target-anchoring section amended by [ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md)** · Date: 2026-10-17 · Author: Justin + opencode
 
 Tracked by [#2157](https://github.com/justin-hayes/mouseion/issues/2157) under
 [#2156](https://github.com/justin-hayes/mouseion/issues/2156). Builds on
@@ -169,6 +169,16 @@ basic French function words. NOUN *pas* ("step") stays eligible, and so do
 
 ### Target anchoring: anchor on persisted token offsets
 
+> **Amended by [ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md)
+> (2026-12-17).** A card now anchors on the persisted token span of the
+> occurrence Study scored, and no longer on the first match of the target's
+> surface. ADR 0150's Multiword-token written-form rule and its
+> first-word-at-a-span rule still apply. The word-bounded matcher and the
+> first-matching-token rule below remain only as the fallback for an occurrence
+> with no persisted offsets. The rejected alternative "Anchoring on token
+> offsets first, for every target" is now adopted, so German and Greek results
+> change where a surface recurs. Implementation follows.
+
 Card export guarantees, for every language, that an eligible target is anchored
 in its unchanged source sentence. This includes a target after an ASCII or curly
 apostrophe elision and before an inversion hyphen. The mechanism is the
@@ -324,6 +334,10 @@ public or commercial use, remain unsupported.
   surface occurs more than once in a sentence, it could select a different
   occurrence than today. That would change German and Greek results, which must
   stay unchanged.
+
+  > **Reversed by [ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md).**
+  > Choosing a different occurrence is the fix: a card must bold the occurrence
+  > that was scored.
 - **Normalizing apostrophes in source text.** Rejected: it rewrites the
   author's text, and curly-apostrophe elision still lacks a boundary.
 - **Blanket pronominal identities** (`se laver` distinct from `laver`).

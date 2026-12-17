@@ -1,7 +1,8 @@
 # ADR 0150: A target inside a Multiword token anchors to its written form
 
-Status: **Accepted; implemented (#3080)** · Date: 2026-12-01 ·
-Author: Justin + OpenCode
+Status: **Accepted; implemented (#3080); §3 amended by
+[ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md)**
+· Date: 2026-12-01 · Author: Justin + OpenCode
 
 Amends the token-anchor decision of
 [ADR 0102](0102-french-language-support.md), which accepts an anchor only when
@@ -36,6 +37,17 @@ although the sentence is a good example of it.
    first matching token in sentence order anchors; a sentence with no persisted
    Multiword tokens, or analysed before they were stored, keeps its previous
    result, including the rejection of a word whose span is its token's.
+
+   > **Amended by [ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md)
+   > (2026-12-17).** A card anchors on the scored occurrence's own persisted
+   > token span. It no longer anchors on the first word-bounded match or the
+   > first matching token in sentence order. Decision 1 applies to that
+   > occurrence: a word inside a Multiword token anchors to its token's written
+   > form. An occurrence located by its span resolves to the first word at
+   > that span, as the section below defines. The first-match rules remain
+   > only as the fallback for an occurrence with no persisted offsets, and
+   > German and Greek results change where a surface recurs. Implementation
+   > follows.
 
 ## Alternatives considered
 
