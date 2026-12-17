@@ -50,15 +50,6 @@ var retiredStudyPostAddresses = []string{
 // that redirects without touching the discard (ADR 0197 §5).
 const retiredStudySessionField = "session"
 
-// retiredStudyRunRedirect retires Start all: an overview page left open from
-// before the change still posts here, and the learner returns to the overview.
-func (h *Handler) retiredStudyRunRedirect(w http.ResponseWriter, r *http.Request) {
-	if !h.checkCSRF(w, r) {
-		return
-	}
-	redirect(w, r, "/study")
-}
-
 // retiredStudyPriorityRedirect retires the old Study priority Move up and Move
 // down form: an overview page left open from before the change still posts
 // here, and the learner returns to the overview having recorded nothing
@@ -68,13 +59,6 @@ func (h *Handler) retiredStudyPriorityRedirect(w http.ResponseWriter, r *http.Re
 		return
 	}
 	redirect(w, r, "/study")
-}
-
-// retiredStudyRunPageRedirect retires the run's Continue and "All done for
-// today" pages: the learner returns to the overview, whatever query the old
-// address carries.
-func retiredStudyRunPageRedirect(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/study", http.StatusMovedPermanently)
 }
 
 // redirectRetiredStudyPage sends the learner to the language's Study page

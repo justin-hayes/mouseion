@@ -9,12 +9,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The Study run is retired: its old addresses still work as redirects, and a
-// Today that still carries run or skip parameters shows the ordinary Today.
+// The Study run routes are retired and answer the ordinary not-found
+// response, and a Today that still carries run or skip parameters shows the
+// ordinary Today.
 
-func TestRetiredStudyRunAddressesRedirectToTheOverview(t *testing.T) {
+func TestRetiredStudyRunAddressesAreNotFound(t *testing.T) {
 	t.Parallel()
-	h, cookies, _, _ := readingFixtureSession(t)
+	h, cookies, csrf, _ := readingFixtureSession(t)
+	ordinary := getAs(t, h, "/no-such-study-run-page", cookies)
+	require.Equal(t, http.StatusNotFound, ordinary.Code)
+
+	t.Run("POST /study/run", func(t *testing.T) {
+		t.Parallel()
+		response := readingTestRequest(t, h, "/study/run", url.Values{"csrf_token": {csrf}}, cookies)
+		assert.Equal(t, ordinary.Code, response.Code)
+		assert.Equal(t, ordinary.Body.String(), response.Body.String())
+		assert.Empty(t, response.Header().Get("Location"))
+	})
 
 	for _, path := range []string{
 		"/study/run/continue",
@@ -26,29 +37,11 @@ func TestRetiredStudyRunAddressesRedirectToTheOverview(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()
 			response := getAs(t, h, path, cookies)
-			assert.Equal(t, http.StatusMovedPermanently, response.Code, path)
-			assert.Equal(t, "/study", response.Header().Get("Location"), path)
+			assert.Equal(t, ordinary.Code, response.Code, path)
+			assert.Equal(t, ordinary.Body.String(), response.Body.String(), path)
+			assert.Empty(t, response.Header().Get("Location"), path)
 		})
 	}
-}
-
-func TestRetiredStartAllRedirectsToTheOverview(t *testing.T) {
-	t.Parallel()
-	h, cookies, csrf, _ := readingFixtureSession(t)
-
-	t.Run("an old overview form goes to the overview", func(t *testing.T) {
-		t.Parallel()
-		response := readingTestRequest(t, h, "/study/run", url.Values{"csrf_token": {csrf}}, cookies)
-		require.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Equal(t, "/study", response.Header().Get("Location"))
-	})
-
-	t.Run("a forged CSRF token is refused", func(t *testing.T) {
-		t.Parallel()
-		response := readingTestRequest(t, h, "/study/run", url.Values{"csrf_token": {"forged"}}, cookies)
-		require.Equal(t, http.StatusForbidden, response.Code)
-		assert.Empty(t, response.Header().Get("Location"), "a refused request does not redirect")
-	})
 }
 
 func TestTodayIgnoresStaleRunParameters(t *testing.T) {

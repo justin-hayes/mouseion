@@ -70,10 +70,6 @@ func TestStudyOverviewCardShowsOnlyTheNextSteps(t *testing.T) {
 	assert.NotContains(t, page, `aria-label="Study evidence for German"`)
 	assert.NotContains(t, page, `href="/de/corpus#study-discards-heading"`, "Discarded words lives on Study details")
 	assert.NotRegexp(t, `(?i)\bmode\b`, page)
-	t.Run("the overview offers no Start all, even with work left", func(t *testing.T) {
-		t.Parallel()
-		require.NotContains(t, page, `id="study-run-start"`)
-	})
 	assert.NotContains(t, page, `id="study-overview-done"`, "reviews are due")
 }
 
@@ -520,9 +516,5 @@ func TestStudyOverviewHeroOpensThePlainToday(t *testing.T) {
 	t.Run("the card opens the ordinary Today", func(t *testing.T) {
 		t.Parallel()
 		require.Contains(t, page, `class="button study-hero__action" href="/`+hero[1]+`/study"`)
-	})
-	t.Run("with no run parameter", func(t *testing.T) {
-		t.Parallel()
-		require.NotContains(t, page, "run=1")
 	})
 }
