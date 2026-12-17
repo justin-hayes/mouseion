@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"context"
 	"log"
 	"net/http"
 	"time"
@@ -43,28 +42,6 @@ func (p studyPlan) nextLanguage() (studyNextLanguage, bool) {
 		}
 	}
 	return studyNextLanguage{}, false
-}
-
-// activePlannedNewWords is the set of word identities holding an active
-// new-word entry in the language's plan for today (ADR 0193 §3, §10). Checklist
-// confirmation reserves these words while its entry is active, without counting
-// them as Study progress.
-func (h *Handler) activePlannedNewWords(ctx context.Context, owner, language string, now time.Time) (map[domain.StudyItem]bool, error) {
-	plan, err := h.ensureStudyDayPlan(ctx, owner, language, now)
-	if err != nil {
-		return nil, err
-	}
-	return plan.ActiveNewWordIdentities(), nil
-}
-
-// reservedPlannedNewWord reports whether identity (normalized to language) is
-// held by an active planned new-word entry.
-func reservedPlannedNewWord(reserved map[domain.StudyItem]bool, language string, identity domain.StudyItem) bool {
-	if len(reserved) == 0 {
-		return false
-	}
-	normalized := domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)
-	return reserved[normalized]
 }
 
 // studyPlanFor reads the plan. A language's cards left are the incomplete

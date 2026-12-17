@@ -372,7 +372,7 @@ func TestStudyReportDismissFallsBackToReportedWordsWhenTheOpenReadFails(t *testi
 	store := fixtures.NewStore()
 	report := seedStudyReport(t, store, "weg", domain.StudyReportWrongWord)
 	h, cookies, token, _ := fixtureSessionWithStore(t, store, func(services *Services) {
-		services.Store.Study = screeningReportsFailure{StudyStore: services.Store.Study}
+		services.Store.Study = openReportsFailure{StudyStore: services.Store.Study}
 	})
 
 	response := dismissReportForm(t, h, cookies, token, report.ID)
@@ -403,6 +403,13 @@ func (dismissStudyReportFailure) DismissStudyReport(context.Context, string, str
 	return assert.AnError
 }
 
+// openReportsFailure fails the open-report read.
+type openReportsFailure struct{ StudyStore }
+
+func (openReportsFailure) ListOpenStudyReports(context.Context, string, string, domain.StudyReportKind) ([]domain.StudyReport, error) {
+	return nil, errors.New("reports unavailable")
+}
+
 // TestStudyRemediationFallsBackToReportedWordsWhenTheOpenReadFails holds a
 // failed post-repair open-report read: the repair stands and the learner goes
 // to Reported words without a completion message.
@@ -411,7 +418,7 @@ func TestStudyRemediationFallsBackToReportedWordsWhenTheOpenReadFails(t *testing
 	store := fixtures.NewStore()
 	report := seedStudyReport(t, store, "weg", domain.StudyReportWrongWord)
 	h, cookies, token, _ := fixtureSessionWithStore(t, store, func(services *Services) {
-		services.Store.Study = screeningReportsFailure{StudyStore: services.Store.Study}
+		services.Store.Study = openReportsFailure{StudyStore: services.Store.Study}
 	})
 	path := "/study/reports/" + report.ID + "/remediation"
 

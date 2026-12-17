@@ -1325,8 +1325,8 @@ type studyHoldsStore interface {
 
 // studyHolds names the items a New-word batch passes over without a Study
 // progress to say so: the words an open Wrong-word report holds and the items
-// the learner discarded. A Checklist page marks the two reasons separately
-// (ADR 0179 §6), so they are returned separately.
+// the learner discarded. Callers show the two reasons separately, so they are
+// returned separately.
 func (h *Handler) studyHolds(ctx context.Context, store studyHoldsStore, owner, language string) (held, discarded []domain.StudyItem, err error) {
 	reports, err := store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
 	if err != nil {

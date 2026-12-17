@@ -222,29 +222,6 @@ func planIdentity(item domain.StudyItem, language string) domain.StudyItem {
 	return item
 }
 
-// activePlannedNewWordIdentities is the set of word identities holding an
-// active new-word entry in the language's plan for the Study day containing now
-// (ADR 0193 §3, §10). Checklist confirmation reserves these words while their
-// entry is active, without counting them as Study progress.
-func (s *PostgresStore) activePlannedNewWordIdentities(ctx context.Context, owner, language string, now time.Time) (map[domain.StudyItem]bool, error) {
-	language = canonicalization.NormalizeLanguage(language)
-	day, err := studyDayDate(domain.StudyDay(now))
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.queries().ListActiveStudyDayPlanNewWords(ctx, sqlcgen.ListActiveStudyDayPlanNewWordsParams{
-		Owner: owner, Language: language, StudyDay: day,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("list active planned new words: %w", err)
-	}
-	reserved := make(map[domain.StudyItem]bool, len(rows))
-	for _, row := range rows {
-		reserved[studyItemOfPlanIdentity(row.ItemKind, language, row.CanonicalLemma, row.Upos, row.LexicalDiscriminator)] = true
-	}
-	return reserved, nil
-}
-
 const newWordFrequencyBatch = 1000
 
 // identitiesAboveStudyFrequencyFloor drops the identities below the Study

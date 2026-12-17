@@ -3,7 +3,6 @@
 package webapp
 
 import (
-	"net/http"
 	"net/url"
 	"testing"
 
@@ -153,40 +152,4 @@ VALUES ($1, 'word', 'de', 'baum', 'NOUN', '', 'priming', $2, $3)`,
 	require.NoError(t, err)
 	assert.Empty(t, targets)
 	assert.NotContains(t, targets, persistence.StudyPlanningTarget{Owner: s.owner.ID, Language: "de"})
-}
-
-// TestStudyMostCommonOffersAWordWithoutStudyProgress holds ADR 0196 §4: a word
-// not in study with no Screening Not-yet answer is an ordinary candidate in
-// Most common's listing and its confirmation records a Screening event.
-func TestStudyMostCommonOffersAWordWithoutStudyProgress(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("baum")}))
-	s.seedBook("reading", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
-	word := domain.WordItem("de", "baum", "NOUN", "")
-	s.exec(`
-INSERT INTO study_already_known_event (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
-                                       source, answered_at, study_day)
-VALUES ($1, 'word', 'de', 'baum', 'NOUN', '', 'priming', $2, $3)`,
-		s.owner.ID, s.clock.Now().UTC(), domain.StudyDay(s.clock.Now()))
-
-	page := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
-	require.Equal(t, http.StatusOK, page.Code)
-	values := screeningFormWords(t, page.Body.String())
-	require.Equal(t, []string{screeningWordValue(word)}, values, "Most common offers the word")
-
-	response := s.post("/study/checklist/most-common/confirm", url.Values{"language": {"de"}, "word": values})
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	progress := s.progress()
-	require.Len(t, progress, 1)
-	assert.True(t, domain.IsStudyMature(progress[0]))
-	assert.True(t, progress[0].Screened)
-	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	require.Len(t, events, 2, "the historical priming event stays beside the new Screening event")
-	sources := make([]domain.StudyAlreadyKnownSource, 0, len(events))
-	for _, event := range events {
-		sources = append(sources, event.Source)
-	}
-	assert.ElementsMatch(t, []domain.StudyAlreadyKnownSource{domain.StudyAlreadyKnownPriming, domain.StudyAlreadyKnownScreening}, sources)
 }

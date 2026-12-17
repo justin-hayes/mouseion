@@ -56,11 +56,12 @@ Acquiring or Maintaining, and, under Acquiring, its planned new words up to
 **New words a day**, spread evenly among the reviews, with each entry completed
 in the same transaction as its answer ([ADR 0193](../adr/0193-one-daily-session-works-from-a-daily-plan.md)).
 Today finishes once the plan has no incomplete entries, planned new words and
-Production entries included. **The Checklist** is the Study surface apart from Today;
-its one source is **Most common** (below). The retired Coming-up and Priming page
-and form addresses redirect to the Checklist when Most common is offered and
-otherwise to Study, and record nothing; the old Screening addresses keep their
-Most-common target and skipped notice.
+Production entries included. The Checklist is retired ([ADR
+0197](../adr/0197-the-checklist-is-retired.md)): its landing address,
+Most-common page, Confirm form and every earlier Priming, Screening and
+Coming-up page and form address redirect to the language's Study page and
+record nothing, while words answered Already known on it keep their Mature
+progress, due dates and `screening` events.
 
 The work was built in two milestones. Milestone 1 is Today: reviews and planned
 new words. Milestone 2, Fluency, followed during the pilot's first
@@ -570,8 +571,7 @@ as it stands, with unfinished entries kept as history.
   back after five further answers in the session, before the next entry in plan
   order, or at once when no other card is left. When Study introduces a word, a
   third answer, **Already known**, sits beside them (see the cutover below); it
-  is not a grade. It can also be answered for many words at a time on a
-  Checklist page (below; ADR 0191).
+  is not a grade.
 - Intervals come from FSRS, aiming at 90% recall, slightly randomised so that
   words introduced together do not stay bunched. Again maps to FSRS Again and
   Got it to Good. There is no Hard or Easy grade.
@@ -650,69 +650,6 @@ completion.
   redirect to the language's Today, recording nothing; forged posts stay 403.
   A page left open from before the cutover cannot take or decline a batch, and
   an old batch-introduction form is refused on the shared answer routes.
-- **Checklist overlap.** While a new-word entry is active in today's plan, its
-  word identity is reserved against a competing Most common page: Most common
-  does not offer it and Checklist confirmation leaves it untouched. The
-  reservation is checked again at write time, is not Study progress and does not
-  use a Checklist page cap. Checklist Discard keeps its existing Discard/restore
-  path.
-
-### Checklist
-
-Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md);
-retired to one source by [ADR 0196](../adr/0196-coming-up-is-retired.md).
-The **Checklist** is the Study surface apart from Today. It has no daily cap
-and is never part of Today's finish line. Its one source is **Most common**,
-offered only for an Acquiring language with External frequency evidence
-(ADR 0196 §5). Maintaining languages, Acquiring languages without External
-frequency evidence, Paused languages, Latin and Ancient Greek have no Checklist.
-The retired Coming-up and Priming page and form
-addresses redirect to the Checklist when Most common is offered and otherwise
-to Study, and record nothing; the old Screening addresses keep their
-Most-common target and skipped notice. No Study, Details or overview row links
-to a retired page.
-
-- **Landing address.** `/{language}/study/checklist` redirects straight to
-  Most common when the language offers it, and otherwise to its Study page. It
-  renders no page of its own and lists no sources.
-- **Most common.** `/{language}/study/checklist/most-common` shows a **Checklist
-  page** of up to 40 words not yet in study, most common in the language first:
-  ordered by the External frequency evidence of the lemma's own form weighted by
-  the word's Part-of-speech share (ADR 0181). Only words met in Read text,
-  above the Study frequency floor, and never Idioms appear. Each word is shown
-  as its citation headword (with its article for a German noun where the
-  dictionary gives one) and its part of speech only; no Gloss, sentence,
-  translation or New-word reason, and no provider call.
-- **Answers.** Every word starts **Already known**. The learner may turn a word
-  into **Not yet** or **Discard**, then Confirms the page, which records the
-  whole page in one transaction. A word that stopped qualifying while the page
-  was open is left untouched and the next page says how many; Discard wins over
-  Not yet. The controls are plain forms and work without JavaScript. A
-  confirmed page has no Undo; Restore from the Corpus page is the remedy. Leaving
-  before Confirm records nothing. After Confirm the next page is shown; a
-  confirmation that leaves no word waiting goes to the language's Study page.
-  A skipped count is shown on the next Most-common page.
-  Opening an empty Most-common page shows "No words left to check" and is not
-  itself a completion.
-- **What a confirmation records.** Most common writes the existing stored
-  result: an Already-known word becomes Mature at once, counts in coverage, and
-  records an Already-known event with source `screening`; its first review comes
-  on a later Study day, at most 40 screened first reviews a day, with real
-  Study material prepared from Read text shortly before it is due. Again on
-  that review lapses it like any word. A Not-yet word
-  claims nothing, stores its Not-yet answer, never returns to the Most-common
-  source, and is introduced in the ordinary way later. A Discarded word leaves
-  Study everywhere and claims no knowledge. Confirming calls no provider and
-  prepares no material and changes no new-word plan.
-- **Addresses.** The Checklist landing and Most-common page live under the
-  language's Study path; Confirm posts to
-  `/study/checklist/most-common/confirm`. Opening Most common or confirming it
-  when the language no longer offers it records nothing and goes to Study.
-  The retired Coming-up and Priming page addresses and form endpoints redirect
-  to the Checklist when Most common is offered and otherwise to Study, and
-  record nothing; the old Screening addresses keep their Most-common target
-  and skipped notice.
-
 ### Where new words come from
 
 - Candidates are vocabulary identities in the study language, evidenced by the

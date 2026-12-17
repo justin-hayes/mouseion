@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,7 +22,7 @@ func retiredStudyStateSnapshot(t *testing.T, s *studyHarness) string {
 	t.Helper()
 	var b strings.Builder
 	for _, table := range []string{
-		"study_progress", "study_discard", "study_already_known_event", "study_screening_not_yet",
+		"study_progress", "study_discard", "study_already_known_event",
 		"study_material", "study_review_log", "study_day_plan", "study_day_plan_item",
 	} {
 		var rows string
@@ -50,14 +49,10 @@ type retiredStudySeed struct {
 	sessionID, cardID, discardID string
 }
 
-// retiredStudySeedState seeds German's Most-common Checklist, a Dutch Book so
-// Last study language nl is known but offers no Checklist, and one undiscarded
-// discard; it creates no daily plan.
+// retiredStudySeedState seeds a German Book, a Dutch Book so Last study
+// language nl is known, and one undiscarded discard; it creates no daily plan.
 func (s *studyHarness) retiredStudySeedState(t *testing.T) retiredStudySeed {
 	t.Helper()
-	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor(
-		"haus", "buch", "wiese",
-	)}))
 	s.seedBook("reading",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},
 		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1},
@@ -80,38 +75,48 @@ RETURNING id::text`, s.owner.ID, now).Scan(&discardID))
 	return retiredStudySeed{sessionID: "old-session", cardID: "old-card", discardID: discardID}
 }
 
-// TestRetiredStudyChecklistAddressesRedirectToChecklist covers every old
-// Coming-up and Priming page address in integration: prefixed and unprefixed,
-// the Last study language, ?language=, language fallback, dropped old queries,
-// both destination branches, Screening's unchanged skipped notice, and no study
-// language going to Reading (ADR 0196 §6, ADR 0191 §7). No request changes
-// stored state.
-func TestRetiredStudyChecklistAddressesRedirectToChecklist(t *testing.T) {
+// TestRetiredStudyAddressesRedirectToStudy covers every old Checklist,
+// Most-common, Coming-up, Priming and Screening page address in integration:
+// prefixed and unprefixed, the Last study language, ?language=, language
+// fallback, dropped old queries, and no study language going to Reading
+// (ADR 0197 §5). No request changes stored state.
+func TestRetiredStudyAddressesRedirectToStudy(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities()})
 	seed := s.retiredStudySeedState(t)
 	before := retiredStudyStateSnapshot(t, s)
 
-	offered := "/de/study/checklist/most-common"
-	unoffered := "/nl/study"
+	german := "/de/study"
+	dutch := "/nl/study"
 	for _, tc := range []struct{ name, path, location string }{
-		{"prefixed Coming-up picker", "/de/study/checklist/coming-up", offered},
-		{"prefixed Coming-up session drops its query", "/de/study/checklist/coming-up/session?session=" + seed.sessionID + "&notice=no-words", offered},
-		{"prefixed Priming", "/de/study/priming", offered},
-		{"prefixed Priming session drops its session", "/de/study/priming/session?session=" + seed.sessionID, offered},
-		{"prefixed Dutch Coming-up goes to Study", "/nl/study/checklist/coming-up", unoffered},
-		{"prefixed Dutch Priming goes to Study", "/nl/study/priming", unoffered},
-		{"unprefixed Coming-up uses ?language=", "/study/checklist/coming-up?language=de", offered},
-		{"unprefixed Coming-up session drops its session", "/study/checklist/coming-up/session?session=" + seed.sessionID + "&language=de", offered},
-		{"unprefixed Priming uses ?language=", "/study/priming?language=de", offered},
-		{"unprefixed Priming session uses ?language=", "/study/priming/session?session=" + seed.sessionID + "&language=de", offered},
-		{"unprefixed Coming-up without a query uses Last language", "/study/checklist/coming-up?session=" + seed.sessionID, unoffered},
-		{"unprefixed Priming uses Last language", "/study/priming?session=old", unoffered},
-		{"unknown prefix falls back to Last language", "/fr/study/priming", unoffered},
-		{"unknown prefix Coming-up session falls back", "/fr/study/checklist/coming-up/session?session=old", unoffered},
-		{"prefixed Screening keeps skipped", "/de/study/screening?skipped=2", "/de/study/checklist/most-common?skipped=2"},
-		{"unprefixed Screening uses Last language", "/study/screening?skipped=2", "/nl/study/checklist/most-common?skipped=2"},
-		{"unavailable prefix Screening falls back", "/fr/study/screening?skipped=2", "/nl/study/checklist"},
+		{"prefixed Checklist landing", "/de/study/checklist", german},
+		{"prefixed Most common", "/de/study/checklist/most-common", german},
+		{"prefixed Coming-up picker", "/de/study/checklist/coming-up", german},
+		{"prefixed Coming-up session drops its query", "/de/study/checklist/coming-up/session?session=" + seed.sessionID + "&notice=no-words", german},
+		{"prefixed Priming", "/de/study/priming", german},
+		{"prefixed Priming session drops its session", "/de/study/priming/session?session=" + seed.sessionID, german},
+		{"prefixed Screening drops its skipped notice", "/de/study/screening?skipped=2", german},
+		{"prefixed Dutch Checklist landing", "/nl/study/checklist", dutch},
+		{"prefixed Dutch Most common", "/nl/study/checklist/most-common", dutch},
+		{"prefixed Dutch Coming-up", "/nl/study/checklist/coming-up", dutch},
+		{"prefixed Dutch Priming", "/nl/study/priming", dutch},
+		{"prefixed Dutch Screening", "/nl/study/screening?skipped=2", dutch},
+		{"unprefixed Checklist uses ?language=", "/study/checklist?language=de", german},
+		{"unprefixed Most common uses ?language=", "/study/checklist/most-common?language=de", german},
+		{"unprefixed Coming-up uses ?language=", "/study/checklist/coming-up?language=de", german},
+		{"unprefixed Coming-up session drops its session", "/study/checklist/coming-up/session?session=" + seed.sessionID + "&language=de", german},
+		{"unprefixed Priming uses ?language=", "/study/priming?language=de", german},
+		{"unprefixed Priming session uses ?language=", "/study/priming/session?session=" + seed.sessionID + "&language=de", german},
+		{"unprefixed Screening uses ?language=", "/study/screening?skipped=2&language=de", german},
+		{"unprefixed Checklist without a query uses Last language", "/study/checklist?session=" + seed.sessionID, dutch},
+		{"unprefixed Most common uses Last language", "/study/checklist/most-common?session=" + seed.sessionID, dutch},
+		{"unprefixed Coming-up without a query uses Last language", "/study/checklist/coming-up?session=" + seed.sessionID, dutch},
+		{"unprefixed Priming uses Last language", "/study/priming?session=old", dutch},
+		{"unprefixed Screening uses Last language", "/study/screening?skipped=2", dutch},
+		{"unknown prefix falls back to Last language", "/fr/study/priming", dutch},
+		{"unknown prefix Coming-up session falls back", "/fr/study/checklist/coming-up/session?session=old", dutch},
+		{"unknown prefix Checklist falls back", "/fr/study/checklist", dutch},
+		{"unknown prefix Screening falls back", "/fr/study/screening?skipped=2", dutch},
 	} {
 		response := getAs(t, s.h, tc.path, s.cookies)
 		require.Equal(t, http.StatusSeeOther, response.Code, tc.name)
@@ -124,8 +129,10 @@ func TestRetiredStudyChecklistAddressesRedirectToChecklist(t *testing.T) {
 	empty := createAccount(t, s.ctx, s.store, "retired-empty-learner", "empty-password")
 	cookies, _ := loginCookies(t, s.h, empty.Username, "empty-password")
 	for _, path := range []string{
+		"/study/checklist", "/study/checklist/most-common", "/study/screening",
 		"/study/checklist/coming-up", "/study/checklist/coming-up/session",
 		"/study/priming", "/study/priming/session",
+		"/de/study/checklist", "/de/study/checklist/most-common", "/de/study/screening",
 		"/de/study/checklist/coming-up", "/de/study/priming",
 	} {
 		response := getAs(t, s.h, path, cookies)
@@ -134,12 +141,12 @@ func TestRetiredStudyChecklistAddressesRedirectToChecklist(t *testing.T) {
 	}
 }
 
-// TestRetiredStudyChecklistFormEndpointsRedirectAndRecordNothing covers every
-// old Coming-up, Priming and Primer form endpoint against real stored state:
-// each redirects to the language's destination (Most common when offered,
-// otherwise Study), ignores obsolete fields, and records nothing. Forged and
-// missing CSRF stay 403 and an unserved language stays 404.
-func TestRetiredStudyChecklistFormEndpointsRedirectAndRecordNothing(t *testing.T) {
+// TestRetiredStudyFormEndpointsRedirectAndRecordNothing covers every old
+// Checklist Confirm, Coming-up, Priming, Primer and Screening form endpoint
+// against real stored state: each redirects to the language's Study page,
+// ignores obsolete fields, and records nothing. Forged and missing CSRF stay
+// 403 and an unserved language stays 404.
+func TestRetiredStudyFormEndpointsRedirectAndRecordNothing(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{
 		capabilities: checklistLinksCapabilities(),
@@ -169,6 +176,7 @@ func TestRetiredStudyChecklistFormEndpointsRedirectAndRecordNothing(t *testing.T
 			form       url.Values
 			location   string
 		}{
+			{"Checklist Confirm ignores malformed words", "/study/checklist/most-common/confirm", form(url.Values{"word": {"not-a-word"}}), destination},
 			{"Coming-up start ignores an invalid span", "/study/checklist/coming-up/start", form(url.Values{"span": {"5000"}}), destination},
 			{"Coming-up confirm ignores malformed words", "/study/checklist/coming-up/confirm", form(url.Values{"word": {"not-a-word"}}), destination},
 			{"Coming-up card grade", "/study/checklist/coming-up/cards/grades", form(url.Values{"grade": {"got-it"}}), destination},
@@ -181,14 +189,15 @@ func TestRetiredStudyChecklistFormEndpointsRedirectAndRecordNothing(t *testing.T
 			{"old Primer reveal", "/study/primer/reveals", form(nil), destination},
 			{"old Primer Already-known undo", "/study/primer/already-known/undo", form(nil), destination},
 			{"old Primer discard", "/study/primer/discards", form(nil), destination},
+			{"old Screening post ignores malformed words", "/study/screening", form(url.Values{"word": {"not-a-word"}}), destination},
 		}
 	}
 
 	for _, branch := range []struct {
 		name, language, destination string
 	}{
-		{"offered", "de", "/de/study/checklist/most-common"},
-		{"unoffered", "nl", "/nl/study"},
+		{"German", "de", "/de/study"},
+		{"Dutch", "nl", "/nl/study"},
 	} {
 		for _, tc := range formCases(branch.language, branch.destination) {
 			response := s.post(tc.path, tc.form)
@@ -237,21 +246,16 @@ func TestRetiredStudyChecklistFormEndpointsRedirectAndRecordNothing(t *testing.T
 	}
 	assert.Equal(t, before, retiredStudyStateSnapshot(t, s))
 
-	// The Checklist routes still work after the old addresses retired, and the
-	// historical session is never reopened.
-	landing := getAs(t, s.h, "/de/study/checklist", s.cookies)
-	require.Equal(t, http.StatusSeeOther, landing.Code)
-	assert.Equal(t, "/de/study/checklist/most-common", landing.Header().Get("Location"))
-	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study/checklist/most-common", s.cookies).Code)
 	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
-	assert.Empty(t, events, "a confirmed old page does not write an event")
+	assert.Empty(t, events, "the retired endpoints record nothing")
 }
 
 // TestMarkedRetiredComingUpUndoLeavesADiscardIntact holds the shared Discard
 // Undo route: an old Coming-up card's Undo carried a hidden session field and
-// redirects to the §6 destination without looking up the session or touching a
-// real, otherwise-undoable discard. An unmarked Today Undo still works.
+// redirects to the language's Study page without looking up the session or
+// touching a real, otherwise-undoable discard. An unmarked Today Undo still
+// works.
 func TestMarkedRetiredComingUpUndoLeavesADiscardIntact(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{
@@ -281,25 +285,11 @@ func TestMarkedRetiredComingUpUndoLeavesADiscardIntact(t *testing.T) {
 		"language": {"de"}, "session": {seed.sessionID},
 	})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/checklist/most-common", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
 	assert.Equal(t, before, retiredStudyStateSnapshot(t, s), "the marked old form claims nothing")
 	_, undoable, err = s.store.StudyDiscardUndoable(s.ctx, s.owner.ID, seed.discardID)
 	require.NoError(t, err)
 	assert.True(t, undoable, "the discard stays intact and undoable")
-
-	// The unoffered branch: an old marked form for a language without Most
-	// common goes to Study and still records nothing.
-	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusMaintaining, s.clock.Now()))
-	unofferedBefore := retiredStudyStateSnapshot(t, s)
-	response = s.post("/study/discards/"+seed.discardID+"/undo", url.Values{
-		"language": {"de"}, "session": {seed.sessionID},
-	})
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
-	assert.Equal(t, unofferedBefore, retiredStudyStateSnapshot(t, s), "the unoffered marked form claims nothing")
-	_, undoable, err = s.store.StudyDiscardUndoable(s.ctx, s.owner.ID, seed.discardID)
-	require.NoError(t, err)
-	assert.True(t, undoable, "the discard stays intact after the unoffered branch")
 
 	// The same discard is still undoable by an ordinary unmarked Today Undo.
 	unmarked := s.post("/study/discards/"+seed.discardID+"/undo", url.Values{"language": {"de"}})

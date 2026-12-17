@@ -73,9 +73,8 @@ func TestStudyMaterialIsPreparedOnlyFromReadText(t *testing.T) {
 }
 
 // TestTodayOffersNoPrimerBatchAndIsDoneWithoutThem is the retirement's
-// essential path (ADR 0190 §1, §9): Today shows no Primer batch offer, is Done
-// once its reviews are answered and its New-word batch is taken, and links
-// quietly to the Checklist.
+// essential path (ADR 0190 §1, §9): Today shows no Primer batch offer and is
+// Done once its reviews are answered and its New-word batch is taken.
 func TestTodayOffersNoPrimerBatchAndIsDoneWithoutThem(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman()})

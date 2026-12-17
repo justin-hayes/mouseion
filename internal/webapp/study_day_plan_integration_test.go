@@ -115,9 +115,8 @@ func TestStudyPageMakesADailyPlanOnDemandOnce(t *testing.T) {
 	assert.True(t, plan.StartedAt.Equal(again.StartedAt))
 	assert.True(t, plan.Items[0].ShownAt.Equal(again.Items[0].ShownAt))
 
-	// A report, evidence or Most-common Checklist page also makes it when it
-	// is missing.
-	for _, path := range []string{"/de/study/reports", "/de/study/evidence", "/de/study/checklist/most-common"} {
+	// A report or evidence page also makes it when it is missing.
+	for _, path := range []string{"/de/study/reports", "/de/study/evidence"} {
 		t.Run(path, func(t *testing.T) {
 			h := newStudyHarness(t)
 			h.seedWord("de", "haus", h.clock.Now().Add(-time.Hour))
@@ -131,19 +130,16 @@ func TestStudyPageMakesADailyPlanOnDemandOnce(t *testing.T) {
 		})
 	}
 
-	t.Run("/de/study/checklist redirects to Most common", func(t *testing.T) {
-		h := newStudyHarness(t)
-		h.seedWord("de", "haus", h.clock.Now().Add(-time.Hour))
-		landing := getAs(t, h.h, "/de/study/checklist", h.cookies)
-		require.Equal(t, http.StatusSeeOther, landing.Code)
-		assert.Equal(t, "/de/study/checklist/most-common", landing.Header().Get("Location"))
-		response := getAs(t, h.h, landing.Header().Get("Location"), h.cookies)
-		require.Equal(t, http.StatusOK, response.Code)
-		plan, err := h.store.GetStudyDayPlan(h.ctx, h.owner.ID, "de", domain.StudyDay(h.clock.Now()))
-		require.NoError(t, err)
-		require.Len(t, plan.Items, 1)
-		assert.True(t, plan.StartedAt.IsZero(), "a passive page makes the plan without starting it")
-		assert.True(t, plan.Items[0].ShownAt.IsZero())
+	t.Run("a retired Checklist address redirects to Study and makes no plan", func(t *testing.T) {
+		for _, path := range []string{"/de/study/checklist", "/de/study/checklist/most-common"} {
+			h := newStudyHarness(t)
+			h.seedWord("de", "haus", h.clock.Now().Add(-time.Hour))
+			response := getAs(t, h.h, path, h.cookies)
+			require.Equal(t, http.StatusSeeOther, response.Code, path)
+			assert.Equal(t, "/de/study", response.Header().Get("Location"), path)
+			_, err := h.store.GetStudyDayPlan(h.ctx, h.owner.ID, "de", domain.StudyDay(h.clock.Now()))
+			require.ErrorIs(t, err, domain.ErrNotFound, "a retired address records nothing: %s", path)
+		}
 	})
 }
 

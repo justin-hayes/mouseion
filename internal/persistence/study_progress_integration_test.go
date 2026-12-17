@@ -51,3 +51,70 @@ func TestStudyWordsInStudyReadsOnlyTheAskedWords(t *testing.T) {
 	assert.NotContains(t, inStudy, domain.IdiomItem("de", "ins gras beissen"),
 		"an Idiom is no word identity here")
 }
+
+// TestListStudyProgressReadsAScreeningAnswerAsMatureAwaitingItsFirstMaterial
+// holds ADR 0197 §3: a word answered Already known on a retired Checklist page
+// keeps its Mature progress, its first review due on its spread day, its
+// Already-known event with source screening, and its superseded placeholder
+// waiting for the first Study material prepared from Read text (ADR 0179 §8).
+// The real material that replaces the placeholder completes the word without
+// marking it corrected.
+func TestListStudyProgressReadsAScreeningAnswerAsMatureAwaitingItsFirstMaterial(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-screening-first-material")
+	require.NoError(t, err)
+
+	answeredAt := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	due := domain.NextStudyDayStart(answeredAt)
+	var placeholderID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+INSERT INTO study_material(owner_id, language, canonical_lemma, upos, state, omission_reason, superseded_at)
+VALUES($1, 'de', 'haus', 'NOUN', 'unpreparable', 'screening', $2)
+RETURNING id::text`, owner.ID, answeredAt).Scan(&placeholderID))
+	var progressID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+INSERT INTO study_progress(owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, last_review)
+VALUES($1, 'de', 'haus', 'NOUN', $2, $3, 'haus', 'review', $4, 30, 5, 30, 1, $3)
+RETURNING id::text`,
+		owner.ID, placeholderID, answeredAt, due).Scan(&progressID))
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO study_already_known_event (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, source, answered_at, study_day)
+VALUES ($1, 'word', 'de', 'haus', 'NOUN', '', $2, $3, 'screening', $4, $5)`,
+		owner.ID, progressID, placeholderID, answeredAt, domain.StudyDay(answeredAt))
+	require.NoError(t, err)
+
+	progress, err := store.ListStudyProgress(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1)
+	word := progress[0]
+	assert.True(t, domain.IsStudyMature(word), "the recorded answer stays Mature")
+	assert.True(t, due.Equal(word.Memory.Due), "its first review is due on its spread day")
+	assert.True(t, word.Reintroducing, "the placeholder is superseded")
+	assert.True(t, word.AwaitingFirstMaterial, "it is the word's first material waiting, not a correction")
+	assert.False(t, word.Corrected())
+	events, err := store.ListStudyAlreadyKnownEvents(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, domain.StudyAlreadyKnownScreening, events[0].Source)
+	assert.Equal(t, placeholderID, events[0].MaterialID)
+	assert.Equal(t, progressID, events[0].ProgressID)
+
+	// The material prepared from Read text replaces the placeholder: the word
+	// was never corrected, only answered Already known on a Screening page.
+	_, err = store.Pool().Exec(ctx, `
+INSERT INTO study_material(owner_id, language, canonical_lemma, upos, state, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation)
+VALUES($1, 'de', 'haus', 'NOUN', 'ready', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 0, 0, 'Anna ist nicht mit dem Haus.', 'Haus', 'house', 'Anna is not with the house.')`, owner.ID)
+	require.NoError(t, err)
+	require.NoError(t, store.CompleteStudyReintroductions(ctx, owner.ID, "de", due.Add(time.Hour)))
+
+	progress, err = store.ListStudyProgress(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 1)
+	word = progress[0]
+	assert.False(t, word.Reintroducing)
+	assert.False(t, word.AwaitingFirstMaterial)
+	assert.True(t, word.CorrectedAt.IsZero(), "a first material is not a correction")
+	assert.False(t, word.Corrected())
+}

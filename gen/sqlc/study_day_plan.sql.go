@@ -288,57 +288,6 @@ func (q *Queries) InsertStudyDayPlanItem(ctx context.Context, arg InsertStudyDay
 	return i, err
 }
 
-const listActiveStudyDayPlanNewWords = `-- name: ListActiveStudyDayPlanNewWords :many
-SELECT i.item_kind, i.canonical_lemma, i.upos, i.lexical_discriminator
-  FROM study_day_plan p
-  JOIN study_day_plan_item i ON i.owner_id = p.owner_id AND i.plan_id = p.id
- WHERE p.owner_id = $1 AND p.language = $2::text
-   AND p.study_day = $3::date
-   AND i.kind = 'new-word'
-   AND i.completed_at IS NULL AND i.removed_at IS NULL
-`
-
-type ListActiveStudyDayPlanNewWordsParams struct {
-	Owner    string
-	Language string
-	StudyDay pgtype.Date
-}
-
-type ListActiveStudyDayPlanNewWordsRow struct {
-	ItemKind             string
-	CanonicalLemma       string
-	Upos                 string
-	LexicalDiscriminator string
-}
-
-// The word identities holding an active new-word entry in a language's plan for
-// one Study day, so a competing Checklist confirmation reserves them while their
-// entry is active (ADR 0193 §3, §10).
-func (q *Queries) ListActiveStudyDayPlanNewWords(ctx context.Context, arg ListActiveStudyDayPlanNewWordsParams) ([]ListActiveStudyDayPlanNewWordsRow, error) {
-	rows, err := q.db.Query(ctx, listActiveStudyDayPlanNewWords, arg.Owner, arg.Language, arg.StudyDay)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListActiveStudyDayPlanNewWordsRow{}
-	for rows.Next() {
-		var i ListActiveStudyDayPlanNewWordsRow
-		if err := rows.Scan(
-			&i.ItemKind,
-			&i.CanonicalLemma,
-			&i.Upos,
-			&i.LexicalDiscriminator,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listStudyDayPlanItems = `-- name: ListStudyDayPlanItems :many
 SELECT id, owner_id, plan_id, position, kind, item_kind, canonical_lemma, upos, lexical_discriminator, shown_at, completed_at, removed_at, removed_reason, returns_after FROM study_day_plan_item
  WHERE owner_id = $1 AND plan_id = $2

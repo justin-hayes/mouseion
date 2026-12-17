@@ -893,30 +893,6 @@ func (s *Store) boundNewWordMaterialLocked(owner, materialID string) (domain.Stu
 	return domain.StudyMaterial{}, false
 }
 
-// activePlannedNewWordsLocked is the set of word identities holding an active
-// new-word entry in the language's plan for the Study day containing now
-// (ADR 0193 §3, §10). The caller holds s.mu.
-func (s *Store) activePlannedNewWordsLocked(owner, language string, now time.Time) map[domain.StudyItem]bool {
-	language = canonicalization.NormalizeLanguage(language)
-	studyDay := domain.StudyDay(now)
-	reserved := map[domain.StudyItem]bool{}
-	for i := range s.studyDayPlans {
-		plan := &s.studyDayPlans[i]
-		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
-			continue
-		}
-		for _, item := range plan.Items {
-			if item.Kind != domain.StudyDayPlanNewWord || !item.Active() {
-				continue
-			}
-			identity := item.Item
-			identity.Language = language
-			reserved[identity] = true
-		}
-	}
-	return reserved
-}
-
 // cloneStudyDayPlan returns a deep copy of the plan and its items.
 func cloneStudyDayPlan(plan domain.StudyDayPlan) domain.StudyDayPlan {
 	clone := plan

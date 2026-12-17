@@ -229,32 +229,6 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   exclusive: a refresh never shows the Corrected mark, and when both would
   apply the Corrected mark takes precedence.
 
-## Checklist landing and Checklist page
-
-Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md)
-and [ADR 0196](../adr/0196-coming-up-is-retired.md).
-The retired Coming-up and Priming page and form addresses redirect
-to the Checklist when Most common is offered and otherwise to Study, and record
-nothing; the old Screening addresses keep their Most-common target and skipped
-notice.
-
-The **Checklist landing address** (`/{language}/study/checklist`) is a
-redirect: it goes straight to Most common when the language offers it
-(Acquiring with External frequency evidence), and otherwise to its Study page.
-It renders no page of its own and has no source list or picker.
-
-The **Checklist page** uses the ordinary page shell, the list layout and
-`.study-checklist__*` tap-target classes, with `study-checklist-*` element IDs
-for its controls. It shows up to 40 words, each row one 44px line with the
-citation headword (with its article where the dictionary gives one), its part
-of speech, a **Not yet** checkbox inside the word's label and a quiet
-**Discard** checkbox named "Discard <word> (<part of speech>) everywhere".
-Every word starts Already known and each page has one **Confirm** form; a page
-with no words uses the shared empty state ("No words left to check") and a
-confirmation that left a stale word untouched says how many. The confirmation
-that leaves no word waiting goes to the language's Study page. It works without
-JavaScript.
-
 ## Production card
 
 A **Production card** in Today asks the learner to produce a Mature word that

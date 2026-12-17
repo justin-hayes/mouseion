@@ -132,7 +132,7 @@ func TestStudyDetailsShowsNoChecklistFiguresForAnExistingPlansNewWords(t *testin
 	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
 	plan, err := s.store.GetStudyDayPlan(s.ctx, s.owner.ID, "de", domain.StudyDay(s.clock.Now()))
 	require.NoError(t, err)
-	require.NotEmpty(t, plan.ActiveNewWordIdentities(), "Today planned its new words")
+	require.NotEmpty(t, plan.Items, "Today planned its new words")
 
 	response := getAs(t, s.h, "/de/study/details", s.cookies)
 	require.Equal(t, http.StatusOK, response.Code)
