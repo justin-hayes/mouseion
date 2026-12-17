@@ -105,7 +105,7 @@ func TestBookDetailListsTheReadingDaysAndPagesThem(t *testing.T) {
 	assert.Contains(t, body, "1 h 35 min")
 	assert.Contains(t, body, "under 1 min")
 	assert.Less(t, strings.Index(body, `datetime="2026-03-10">Mar 10, 2026<`), strings.Index(body, `datetime="2026-03-09">Mar 9, 2026<`), "newest first")
-	assert.Contains(t, body, bookReadingDaysPageURL(fixtures.BookID, 2), "a next page link")
+	assert.Contains(t, body, bookReadingDaysPageURL(bookReadingTimeView{BookID: fixtures.BookID}, 2), "a next page link")
 	assert.NotContains(t, body, ">Previous<", "no previous link on the first page")
 	assert.Equal(t, 0, stub.lastOffset)
 	assert.Equal(t, bookReadingDaysPageSize, stub.lastLimit)
@@ -114,7 +114,7 @@ func TestBookDetailListsTheReadingDaysAndPagesThem(t *testing.T) {
 	second := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?reading_days=2", nil, cookies)
 	require.Equal(t, http.StatusOK, second.Code)
 	assert.Equal(t, bookReadingDaysPageSize, stub.lastOffset)
-	assert.Contains(t, second.Body.String(), bookReadingDaysPageURL(fixtures.BookID, 1), "a previous page link")
+	assert.Contains(t, second.Body.String(), bookReadingDaysPageURL(bookReadingTimeView{BookID: fixtures.BookID}, 1), "a previous page link")
 	assert.NotContains(t, second.Body.String(), ">Next<")
 
 	stub.days.Days = nil

@@ -12,7 +12,10 @@ const {
   showConcordanceRecovery,
   showVocabularyRecovery,
   isConcordancePath,
-  focusVocabularyResultsAfterSwap,
+  focusBookListAfterSwap,
+  dropBookListAutofocus,
+  rememberBookListPager,
+  keepBookListPagerInPlace,
   focusVocabularyResultsAfterHistoryRestore,
   focusConcordanceSummaryAfterSwap,
   focusConcordanceSummaryAfterHistoryRestore,
@@ -213,8 +216,10 @@ function fakeFocusable() {
     focused: false,
     scrolled: false,
     scrollOptions: null,
-    focus() {
+    focusOptions: null,
+    focus(options) {
       this.focused = true;
+      this.focusOptions = options;
     },
     scrollIntoView(options) {
       this.scrolled = true;
@@ -227,40 +232,82 @@ function elementDoc(id, element) {
   return { getElementById: (wanted) => (wanted === id ? element : null) };
 }
 
-test('focusVocabularyResultsAfterSwap ignores other targets', () => {
+test('focusBookListAfterSwap ignores other targets', () => {
   const doc = elementDoc('vocabulary-results-heading', fakeFocusable());
-  assert.equal(focusVocabularyResultsAfterSwap(doc, {}), false);
-  assert.equal(focusVocabularyResultsAfterSwap(doc, { detail: { ctx: { target: { id: 'other' } } } }), false);
+  assert.equal(focusBookListAfterSwap(doc, {}), false);
+  assert.equal(focusBookListAfterSwap(doc, { detail: { ctx: { target: { id: 'other' } } } }), false);
 });
 
-test('focusVocabularyResultsAfterSwap focuses the results heading', () => {
-  const heading = fakeFocusable();
-  const doc = elementDoc('vocabulary-results-heading', heading);
-  const evt = { detail: { ctx: { target: { id: 'vocabulary-browse-results' } } } };
-  assert.equal(focusVocabularyResultsAfterSwap(doc, evt), true);
-  assert.equal(heading.focused, true);
-  assert.equal(heading.scrolled, false);
+test('focusBookListAfterSwap focuses each list heading without scrolling', () => {
+  for (const [target, headingID] of [
+    ['vocabulary-browse-results', 'vocabulary-results-heading'],
+    ['book-detail-lookups', 'book-detail-lookups-heading'],
+    ['book-detail-highlights', 'book-detail-highlights-heading'],
+    ['book-detail-reading-time', 'book-detail-reading-time-heading'],
+  ]) {
+    const heading = fakeFocusable();
+    const doc = elementDoc(headingID, heading);
+    assert.equal(focusBookListAfterSwap(doc, { detail: { ctx: { target: { id: target } } } }), true);
+    assert.equal(heading.focused, true);
+    assert.deepEqual(heading.focusOptions, { preventScroll: true });
+    assert.equal(heading.scrolled, false);
+  }
 });
 
-test('focusVocabularyResultsAfterSwap scrolls to the results after paging', () => {
-  const heading = fakeFocusable();
-  const doc = elementDoc('vocabulary-results-heading', heading);
-  const evt = {
-    detail: {
-      ctx: {
-        target: { id: 'vocabulary-browse-results' },
-        sourceEvent: { target: { closest: (selector) => (selector === 'nav[aria-label="Word pages"]' ? {} : null) } },
-      },
-    },
-  };
-  assert.equal(focusVocabularyResultsAfterSwap(doc, evt), true);
-  assert.equal(heading.scrolled, true);
-  assert.deepEqual(heading.scrollOptions, { block: 'start' });
-});
-
-test('focusVocabularyResultsAfterSwap does nothing without the heading', () => {
+test('focusBookListAfterSwap does nothing without the heading', () => {
   const doc = elementDoc('missing', fakeFocusable());
-  assert.equal(focusVocabularyResultsAfterSwap(doc, { detail: { ctx: { target: { id: 'vocabulary-browse-results' } } } }), false);
+  assert.equal(focusBookListAfterSwap(doc, { detail: { ctx: { target: { id: 'vocabulary-browse-results' } } } }), false);
+});
+
+function fakeNav(label, top) {
+  return { getAttribute: (name) => (name === 'aria-label' ? label : null), getBoundingClientRect: () => ({ top }) };
+}
+
+function pagerSwap(targetID, nav) {
+  return { detail: { ctx: { target: { id: targetID }, sourceElement: { closest: (selector) => (selector === 'nav[aria-label]' ? nav : null) } } } };
+}
+
+test('rememberBookListPager records where the used pager sat', () => {
+  assert.deepEqual(rememberBookListPager(pagerSwap('book-detail-lookups', fakeNav('Lookup pages', 420))), { label: 'Lookup pages', top: 420 });
+});
+
+test('rememberBookListPager ignores other swaps and controls outside a pager', () => {
+  assert.equal(rememberBookListPager({}), null);
+  assert.equal(rememberBookListPager(pagerSwap('library-results', fakeNav('Pages', 1))), null);
+  assert.equal(rememberBookListPager(pagerSwap('vocabulary-browse-results', null)), null);
+});
+
+test('keepBookListPagerInPlace scrolls the new pager back to where the old one sat', () => {
+  const scrolled = [];
+  const win = { scrollBy: (x, y) => scrolled.push([x, y]) };
+  const doc = { querySelectorAll: () => [fakeNav('Highlight pages', 10), fakeNav('Word pages', 900)] };
+  assert.equal(keepBookListPagerInPlace(doc, win, { label: 'Word pages', top: 300 }), true);
+  assert.deepEqual(scrolled, [[0, 600]]);
+  assert.equal(keepBookListPagerInPlace(doc, win, { label: 'Word pages', top: 900.4 }), true);
+  assert.deepEqual(scrolled, [[0, 600]], 'a subpixel difference is left alone');
+});
+
+test('keepBookListPagerInPlace does nothing without a remembered or rendered pager', () => {
+  const win = { scrollBy: () => assert.fail('no scroll expected') };
+  assert.equal(keepBookListPagerInPlace({ querySelectorAll: () => [] }, win, null), false);
+  assert.equal(keepBookListPagerInPlace({ querySelectorAll: () => [] }, win, { label: 'Word pages', top: 0 }), false);
+});
+
+test('dropBookListAutofocus removes autofocus from the list headings only', () => {
+  const autofocused = () => {
+    const attributes = new Set(['autofocus']);
+    return { hasAttribute: (name) => attributes.has(name), removeAttribute: (name) => attributes.delete(name) };
+  };
+  const words = autofocused();
+  const lookups = autofocused();
+  lookups.removeAttribute('autofocus');
+  const other = autofocused();
+  const elements = { 'vocabulary-results-heading': words, 'book-detail-lookups-heading': lookups, other };
+  const doc = { getElementById: (id) => elements[id] ?? null };
+  assert.equal(dropBookListAutofocus(doc), 1);
+  assert.equal(words.hasAttribute('autofocus'), false);
+  assert.equal(other.hasAttribute('autofocus'), true);
+  assert.equal(dropBookListAutofocus(doc), 0);
 });
 
 test('focusVocabularyResultsAfterHistoryRestore focuses the heading only on a Book page', () => {
@@ -503,7 +550,16 @@ test('install wires every listener and the globals the markup calls', () => {
   const doc = listenerDoc();
   const win = listenerWindow();
   install(doc, win);
-  for (const type of ['submit', 'keydown', 'click', 'htmx:after:swap', 'htmx:after:history:restore', 'DOMContentLoaded']) {
+  for (const type of [
+    'submit',
+    'keydown',
+    'click',
+    'htmx:before:swap',
+    'htmx:after:settle',
+    'htmx:after:swap',
+    'htmx:after:history:restore',
+    'DOMContentLoaded',
+  ]) {
     assert.ok(doc.listeners.has(type), `missing ${type} listener`);
   }
   assert.equal(doc.listeners.get('htmx:after:swap').length, 3);

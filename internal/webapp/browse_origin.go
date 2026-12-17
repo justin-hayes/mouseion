@@ -140,7 +140,7 @@ func (o browseOrigin) Apply(raw string) string {
 // Study state filter, page, evidence revision and row the learner left from.
 // The page revalidates the evidence revision before showing anything.
 func (o browseOrigin) ReturnURL() string {
-	return bookWordsURL(o.BookID, bookWordsFilter{Prefix: o.Prefix, State: o.State, Upcoming: o.Upcoming}, max(o.Page, 1), o.Revision, o.Row)
+	return bookWordsURL(o.BookID, bookWordsFilter{Prefix: o.Prefix, State: o.State, Upcoming: o.Upcoming}, max(o.Page, 1), o.Revision, o.Row, nil)
 }
 
 // browseRowKey identifies a Browse row by its effective identity. The lexical

@@ -43,13 +43,21 @@ func bookReadingDaysPageNumber(value string) int {
 }
 
 // bookReadingDaysPageURL is the Book detail address that shows the Reading
-// days page.
-func bookReadingDaysPageURL(bookID string, number int) string {
-	address := bookDetailURL(bookID)
+// days page, carrying the other lists' parameters. Its fragment brings a full
+// page load to the section.
+func bookReadingDaysPageURL(view bookReadingTimeView, number int) string {
+	return bookReadingDaysPageRequest(view, number) + "#book-detail-reading-time"
+}
+
+// bookReadingDaysPageRequest is bookReadingDaysPageURL without the fragment,
+// for htmx, which would otherwise scroll to the section after paging it in
+// place.
+func bookReadingDaysPageRequest(view bookReadingTimeView, number int) string {
+	own := url.Values{}
 	if number > 1 {
-		address += "?" + url.Values{"reading_days": {strconv.Itoa(number)}}.Encode()
+		own.Set("reading_days", strconv.Itoa(number))
 	}
-	return address + "#book-detail-reading-time"
+	return bookDetailAddress(view.BookID, own, view.Carry, "")
 }
 
 // bookReadingTimeView is a Book's Reading time.
@@ -67,6 +75,8 @@ type bookReadingTimeView struct {
 	// DaysFailed is set when only the Reading days could not be read: the Reading
 	// time still shows, and the list says it could not be loaded.
 	DaysFailed bool
+	// Carry is the other lists' parameters the page links keep.
+	Carry url.Values
 }
 
 // loadBookReadingTime reads the Book's Reading time and the page of its

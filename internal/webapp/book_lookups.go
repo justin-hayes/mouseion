@@ -36,6 +36,8 @@ type bookLookupsView struct {
 	// Failed is set when the Lookups could not be read, so the section says so
 	// instead of the whole Book page failing.
 	Failed bool
+	// Carry is the other lists' parameters the page links keep.
+	Carry url.Values
 }
 
 // tooRare reports whether the resolved identity is below the Study frequency
@@ -161,13 +163,21 @@ func bookLookupIdentities(lookups []domain.BookLookup, language string) []domain
 	return identities
 }
 
-// bookLookupsPageURL is the Book detail address that shows the Lookups page.
-func bookLookupsPageURL(bookID string, number int) string {
-	address := bookDetailURL(bookID)
+// bookLookupsPageURL is the Book detail address that shows the Lookups page,
+// carrying the other lists' parameters. Its fragment brings a full page load to
+// the section.
+func bookLookupsPageURL(view bookLookupsView, number int) string {
+	return bookLookupsPageRequest(view, number) + "#book-detail-lookups"
+}
+
+// bookLookupsPageRequest is bookLookupsPageURL without the fragment, for htmx,
+// which would otherwise scroll to the section after paging it in place.
+func bookLookupsPageRequest(view bookLookupsView, number int) string {
+	own := url.Values{}
 	if number > 1 {
-		address += "?" + url.Values{"lookups": {strconv.Itoa(number)}}.Encode()
+		own.Set("lookups", strconv.Itoa(number))
 	}
-	return address + "#book-detail-lookups"
+	return bookDetailAddress(view.BookID, own, view.Carry, "")
 }
 
 // lookupEmphasis is the text a Lookup emphasises in its context: the selection,

@@ -849,6 +849,10 @@ states to these closed variants instead of constructing arbitrary class names.
 - After an HTMX swap the enhanced result regions (Reading results, the Book
   word list, Concordance results) move focus to their results heading or
   summary; components never steal focus after a full-page response.
+- Book detail pages its Words, Lookups, Highlights and Reading days in place.
+  Paging one moves focus to its heading without scrolling and keeps the pager
+  where it was on screen. Every list's links and forms carry the other lists'
+  pages, so paging one never resets another.
 - Animation, colour and spatial alignment never provide the only way to
   understand or operate a control.
 

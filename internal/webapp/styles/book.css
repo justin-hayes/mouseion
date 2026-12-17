@@ -524,6 +524,7 @@ body.reading-shell details.book-side-more > summary {
 /* Words in this book */
 
 .book-words {
+  position: relative;
   overflow: hidden;
 }
 
@@ -610,6 +611,15 @@ button.book-words__apply {
 .book-words__notice {
   margin: 0;
   padding: 0 28px var(--space-4);
+}
+
+/* The loading notice covers the results summary where it would otherwise
+   push the list down, so paging never moves the pager under the pointer. */
+.book-words__pending.htmx-request {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  background: var(--surface);
 }
 
 .book-words__summary {

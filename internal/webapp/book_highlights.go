@@ -37,6 +37,8 @@ type bookHighlightsView struct {
 	// Failed is set when the Highlights could not be read, so the section says
 	// so instead of the whole Book page failing.
 	Failed bool
+	// Carry is the other lists' parameters the page links keep.
+	Carry url.Values
 }
 
 // maxBookHighlightsPage bounds the page number so its offset cannot overflow.
@@ -83,6 +85,24 @@ func bookHighlightsPageURL(bookID string, number int) string {
 		address += "?" + url.Values{"highlights": {strconv.Itoa(number)}}.Encode()
 	}
 	return address + "#book-detail-highlights"
+}
+
+// bookHighlightsPagerURL is the Highlights page link of Book detail, carrying
+// the other lists' parameters. bookHighlightsPageURL stays the plain address,
+// which Sentence study accepts as its return.
+func bookHighlightsPagerURL(view bookHighlightsView, number int) string {
+	return bookHighlightsPageRequest(view, number) + "#book-detail-highlights"
+}
+
+// bookHighlightsPageRequest is bookHighlightsPagerURL without the fragment,
+// for htmx, which would otherwise scroll to the section after paging it in
+// place.
+func bookHighlightsPageRequest(view bookHighlightsView, number int) string {
+	own := url.Values{}
+	if number > 1 {
+		own.Set("highlights", strconv.Itoa(number))
+	}
+	return bookDetailAddress(view.BookID, own, view.Carry, "")
 }
 
 // highlightUnresolvedText says why a Highlight is not tied to the Book's text,

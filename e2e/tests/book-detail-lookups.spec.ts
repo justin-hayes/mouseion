@@ -1,4 +1,4 @@
-import { expect, Page, signIn, test } from '../support/test';
+import { expect, expectSteady, Page, pagerTop, signIn, test } from '../support/test';
 
 // The fixture server links one Document to the lemma-flag Book and gives it 23
 // Lookups from a Device named Fixture Boox, newest first, 20 to a page; one
@@ -76,23 +76,51 @@ test('a Lookup of a Previously read Book without text says the Book needs its te
   await expectNoPageOverflow(page, 'the unresolved Lookup fits the viewport');
 });
 
-test('Book detail pages the Lookups', async ({ page }) => {
+test('Book detail pages the Lookups in place without moving the pager', async ({ page }) => {
   await signIn(page);
   await page.goto(detail);
+  const highlights = page.locator('#book-detail-highlights');
+  await highlights.evaluate((element) => element.setAttribute('data-stable', 'yes'));
+  const highlightsNext = highlights.getByRole('link', { name: 'Next' });
 
   const section = page.locator('#book-detail-lookups');
   await expect(section.getByRole('link', { name: 'Previous' })).toHaveCount(0);
-  await section.getByRole('link', { name: 'Next' }).click();
+  const next = section.getByRole('link', { name: 'Next' });
+  await next.scrollIntoViewIfNeeded();
+  const before = await pagerTop(page, 'Lookup pages');
+  await next.click();
 
-  await expect(page).toHaveURL(/\?lookups=2#book-detail-lookups$/);
+  await expect(page).toHaveURL(/\?lookups=2$/);
   const items = page.locator('#book-detail-lookups li[data-lookup]');
   await expect(items).toHaveCount(2);
   await expect(items.last().locator('mark')).toHaveText('Ablaßhändler');
   await expect(page.locator('#book-detail-lookups').getByRole('link', { name: 'Next' })).toHaveCount(0);
+  await expect(page.locator('#book-detail-lookups-heading')).toBeFocused();
+  await expectSteady(page, 'Lookup pages', before);
+  // Only the Lookups were swapped, and the Highlights pager now keeps their page.
+  await expect(highlights).toHaveAttribute('data-stable', 'yes');
+  await expect(highlightsNext).toHaveAttribute('href', `${detail}?highlights=2&lookups=2#book-detail-highlights`);
+  await expect(highlightsNext).toHaveAttribute('hx-get', `${detail}?highlights=2&lookups=2`);
 
   await page.locator('#book-detail-lookups').getByRole('link', { name: 'Previous' }).click();
   await expect(page.locator('#book-detail-lookups li[data-lookup]')).toHaveCount(20);
+  await expect(page).toHaveURL(new RegExp(`${detail}$`));
+  await expect(highlightsNext).toHaveAttribute('href', `${detail}?highlights=2#book-detail-highlights`);
   await expectNoPageOverflow(page, 'the pager fits the viewport');
+});
+
+test('Book detail pages the Lookups without JavaScript', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+  const page = await context.newPage();
+  try {
+    await signIn(page);
+    await page.goto(detail);
+    await page.locator('#book-detail-lookups').getByRole('link', { name: 'Next' }).click();
+    await expect(page).toHaveURL(/\?lookups=2#book-detail-lookups$/);
+    await expect(page.locator('#book-detail-lookups li[data-lookup]')).toHaveCount(2);
+  } finally {
+    await context.close();
+  }
 });
 
 test('a Lookup of a word too rare to study says so, and a common word does not', async ({ page }) => {
