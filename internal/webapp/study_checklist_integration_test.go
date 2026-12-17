@@ -69,42 +69,37 @@ SELECT $1, 'de', $2, 'NOUN', id, $3, 'seeded', 'review', $4, 5, 5, 1, 1, $3 FROM
 	require.NoError(s.t, err)
 }
 
-// TestStudyChecklistLandingShowsMostCommonWaitingAndComingUpPicker holds the
-// landing page: it lists Most common with its waiting figure, starts it with a
-// link, and shows the Coming-up source with the source Book and span picker
-// inline (ADR 0191 §1-§2).
-func TestStudyChecklistLandingShowsMostCommonWaitingAndComingUpPicker(t *testing.T) {
+// TestStudyChecklistLandingRedirectsToMostCommonOverTheDatabase holds the
+// Checklist landing address: with Most common offered it redirects straight to
+// the Most-common page, which shows the words waiting (ADR 0196 §5).
+func TestStudyChecklistLandingRedirectsToMostCommonOverTheDatabase(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedScreeningWords()
 
 	response := getAs(t, s.h, "/de/study/checklist", s.cookies)
-	require.Equal(t, http.StatusOK, response.Code)
-	page := response.Body.String()
-	assert.Contains(t, page, `id="study-checklist-most-common-waiting">3 words waiting`)
-	assert.Contains(t, page, `id="study-checklist-most-common-checked">0 words checked`)
-	assert.Contains(t, page, `id="study-checklist-most-common-start"`)
-	assert.Contains(t, page, `href="/de/study/checklist/most-common"`)
-	assert.Contains(t, page, `id="study-checklist-coming-up-heading">Coming up`)
-	assert.Contains(t, page, `id="study-checklist-coming-up-empty"`, "a language with no source Book says so")
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/checklist/most-common", response.Header().Get("Location"))
+	assert.NotContains(t, response.Body.String(), "study-checklist-coming-up")
+
+	page := getAs(t, s.h, response.Header().Get("Location"), s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), `id="study-checklist-heading">Most common`)
+	assert.Equal(t, 3, strings.Count(page.Body.String(), `class="study-checklist__word"`))
 }
 
-// TestStudyChecklistLandingSaysNoWordsAndOffersNoStart holds an offered source
-// with no words waiting: the landing page says so and offers no start, and the
-// direct page shows the Checklist empty state (ADR 0191 §2).
-func TestStudyChecklistLandingSaysNoWordsAndOffersNoStart(t *testing.T) {
+// TestStudyChecklistLandingWithNoWordsRedirectsToMostCommonEmptyPageOverTheDatabase
+// holds an offered source with no words waiting: the landing redirects to Most
+// common, which shows the Checklist empty state (ADR 0196 §5).
+func TestStudyChecklistLandingWithNoWordsRedirectsToMostCommonEmptyPageOverTheDatabase(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor("haus")}))
 	s.seedBook("reading", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
 
 	response := getAs(t, s.h, "/de/study/checklist", s.cookies)
-	require.Equal(t, http.StatusOK, response.Code)
-	page := response.Body.String()
-	assert.Contains(t, page, `id="study-checklist-most-common-empty">No common words are waiting to check.`)
-	assert.Contains(t, page, `id="study-checklist-most-common-checked">0 words checked`)
-	assert.NotContains(t, page, `id="study-checklist-most-common-start"`)
-	assert.NotContains(t, page, `href="/de/study/checklist/most-common"`)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/checklist/most-common", response.Header().Get("Location"))
 
 	direct := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
 	require.Equal(t, http.StatusOK, direct.Code)
@@ -113,10 +108,10 @@ func TestStudyChecklistLandingSaysNoWordsAndOffersNoStart(t *testing.T) {
 }
 
 // TestStudyChecklistSourcesFollowStatusPolicyAndFrequency holds availability by
-// Study status, card policy and External frequency evidence: Most common needs
-// Acquiring with frequency evidence, Coming up needs the modern-language route
-// in Acquiring or Maintaining, and a language with no source (Paused, Latin,
-// Ancient Greek) sends both Checklist pages back to Study (ADR 0191 §1-§2).
+// Study status and External frequency evidence: the Checklist offers only Most
+// common, which needs an Acquiring language with External frequency evidence;
+// Maintaining, Paused, a language without frequency evidence, Latin and
+// Ancient Greek have no Checklist and both addresses go to Study (ADR 0196 §5).
 func TestStudyChecklistSourcesFollowStatusPolicyAndFrequency(t *testing.T) {
 	t.Parallel()
 	capabilities := staticCapabilities{value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{
@@ -128,16 +123,25 @@ func TestStudyChecklistSourcesFollowStatusPolicyAndFrequency(t *testing.T) {
 		language           string
 		status             domain.StudyStatus
 		seed               func(*studyHarness)
-		landingOffered     bool
+		landingLocation    string
 		mostCommonLocation string
+		mostCommonStatus   int
 	}{
-		"German Maintaining offers only Coming up": {
+		"German Acquiring with frequency evidence offers Most common": {
+			language: "de", status: domain.StudyStatusAcquiring,
+			seed: func(s *studyHarness) {
+				s.useFrequencies(screeningFrequenciesForScreening())
+				s.seedBook("reading", screeningWords()...)
+			},
+			landingLocation: "/de/study/checklist/most-common", mostCommonStatus: http.StatusOK,
+		},
+		"German Maintaining offers no source": {
 			language: "de", status: domain.StudyStatusMaintaining,
 			seed: func(s *studyHarness) {
 				s.useFrequencies(screeningFrequenciesForScreening())
 				s.seedBook("reading", screeningWords()...)
 			},
-			landingOffered: true, mostCommonLocation: "/de/study/checklist",
+			landingLocation: "/de/study", mostCommonLocation: "/de/study",
 		},
 		"German Paused offers no source": {
 			language: "de", status: domain.StudyStatusPaused,
@@ -145,28 +149,28 @@ func TestStudyChecklistSourcesFollowStatusPolicyAndFrequency(t *testing.T) {
 				s.useFrequencies(screeningFrequenciesForScreening())
 				s.seedBook("reading", screeningWords()...)
 			},
-			mostCommonLocation: "/de/study",
+			landingLocation: "/de/study", mostCommonLocation: "/de/study",
 		},
-		"Dutch Acquiring with no frequency data offers only Coming up": {
+		"Dutch Acquiring with no frequency data offers no source": {
 			language: "nl", status: domain.StudyStatusAcquiring,
 			seed: func(s *studyHarness) {
 				s.seedBookIn("nl", "dutch", testutil.CorpusWord{Lemma: "huis", UPOS: "NOUN", Occurrences: 2})
 			},
-			landingOffered: true, mostCommonLocation: "/nl/study/checklist",
+			landingLocation: "/nl/study", mostCommonLocation: "/nl/study",
 		},
 		"Latin offers no source": {
 			language: "la", status: domain.StudyStatusAcquiring,
 			seed: func(s *studyHarness) {
 				s.seedBookIn("la", "latin", testutil.CorpusWord{Lemma: "dico", UPOS: "VERB", Occurrences: 2})
 			},
-			mostCommonLocation: "/la/study",
+			landingLocation: "/la/study", mostCommonLocation: "/la/study",
 		},
 		"Ancient Greek offers no source": {
 			language: "grc", status: domain.StudyStatusAcquiring,
 			seed: func(s *studyHarness) {
 				s.seedBookIn("grc", "greek", testutil.CorpusWord{Lemma: "λόγος", UPOS: "NOUN", Occurrences: 2})
 			},
-			mostCommonLocation: "/grc/study",
+			landingLocation: "/grc/study", mostCommonLocation: "/grc/study",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -176,18 +180,17 @@ func TestStudyChecklistSourcesFollowStatusPolicyAndFrequency(t *testing.T) {
 			require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, tc.language, tc.status, s.clock.Now()))
 
 			landing := getAs(t, s.h, "/"+tc.language+"/study/checklist", s.cookies)
-			if tc.landingOffered {
-				require.Equal(t, http.StatusOK, landing.Code)
-				assert.Contains(t, landing.Body.String(), `id="study-checklist-coming-up-heading"`)
-				assert.NotContains(t, landing.Body.String(), `id="study-checklist-most-common"`)
-			} else {
-				require.Equal(t, http.StatusSeeOther, landing.Code)
-				assert.Equal(t, "/"+tc.language+"/study", landing.Header().Get("Location"))
-			}
+			require.Equal(t, http.StatusSeeOther, landing.Code)
+			assert.Equal(t, tc.landingLocation, landing.Header().Get("Location"))
 
 			mostCommon := getAs(t, s.h, "/"+tc.language+"/study/checklist/most-common", s.cookies)
-			require.Equal(t, http.StatusSeeOther, mostCommon.Code)
-			assert.Equal(t, tc.mostCommonLocation, mostCommon.Header().Get("Location"))
+			if tc.mostCommonStatus == http.StatusOK {
+				require.Equal(t, http.StatusOK, mostCommon.Code)
+				assert.Contains(t, mostCommon.Body.String(), `id="study-checklist-heading">Most common`)
+			} else {
+				require.Equal(t, http.StatusSeeOther, mostCommon.Code)
+				assert.Equal(t, tc.mostCommonLocation, mostCommon.Header().Get("Location"))
+			}
 		})
 	}
 }
@@ -314,9 +317,9 @@ func TestStudyChecklistMostCommonConfirmAnswersThePageAlreadyKnown(t *testing.T)
 	planAfter := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	assert.Equal(t, planBefore.Items, planAfter.Items, "the Checklist changes neither today's plan membership nor its count")
 
-	landing := getAs(t, s.h, "/de/study/checklist", s.cookies).Body.String()
-	assert.Contains(t, landing, `id="study-checklist-most-common-empty"`, "no words wait after the page")
-	assert.Contains(t, landing, `id="study-checklist-most-common-checked">3 words checked`)
+	landing := getAs(t, s.h, "/de/study/checklist", s.cookies)
+	require.Equal(t, http.StatusSeeOther, landing.Code)
+	assert.Equal(t, "/de/study/checklist/most-common", landing.Header().Get("Location"), "the landing goes to Most common")
 	empty := getAs(t, s.h, "/de/study/checklist/most-common", s.cookies)
 	require.Equal(t, http.StatusOK, empty.Code, "opening the empty page is not itself a completion")
 	assert.Contains(t, empty.Body.String(), "No words left to check")

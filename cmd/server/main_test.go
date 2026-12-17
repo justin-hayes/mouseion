@@ -343,7 +343,8 @@ func TestRegisterStudyWorkerRegistersTheJobKind(t *testing.T) {
 		// default config River fetches a kind with no registered worker and
 		// fails the attempt with UnknownJobKindError; the job is discarded once
 		// its attempts are spent, so a leftover retired job at deploy changes
-		// nothing.
+		// nothing. The retired study_prepare_primer_material kind has no worker
+		// either; migration 000162 deletes its leftover jobs.
 		require.Error(t, river.AddWorkerSafely(workers, &study.MaterialWorker{}))
 		require.Error(t, river.AddWorkerSafely(workers, &study.PlanWorker{}))
 		require.Error(t, river.AddWorkerSafely(workers, &study.DayRolloverWorker{}))

@@ -59,18 +59,6 @@ func (c studyCardView) moreMenu() studyMoreMenuView {
 	}
 }
 
-// moreMenu builds a Primer card's More menu view: Primer cards are always
-// words and offer Discard then Report once on the revealed back, never on the
-// front (ADR 0178 §5, ADR 0190 §5 as amended 2026-12-16).
-func (c studyPrimerCardView) moreMenu() studyMoreMenuView {
-	return studyMoreMenuView{
-		CardType:     domain.StudyCardPrimer,
-		ItemKind:     domain.StudyItemWord,
-		DiscardLabel: studyDiscardActionLabel(c.DiscardName, c.DiscardPartOfSpeech),
-		ReportLabel:  studyReportActionLabel(c.Headword, c.PartOfSpeech, false),
-	}
-}
-
 // studyReportActionLabel names the Report action in a card's More menu:
 // "Report <word> (<part of speech>)", or "Report <headword> (idiom)" for an
 // Idiom. The part of speech is the lowercase name the Discard and Production

@@ -9,61 +9,11 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// studyProgressView is where the card shown stands in a Primer session: one
-// segment per card, the answered ones first. Current is true when the card is
-// not yet answered, so its segment is the one in progress; a repeat of an
-// answered card has none. It is shared by the Primer session and its progress
-// bar.
-type studyProgressView struct {
-	Total, Answered int
-	Current         bool
-}
-
-// studyProgressSegment is one card's segment of the session progress.
-type studyProgressSegment struct {
-	Answered, Current bool
-}
-
-// Segments are the session's segments in order: the answered cards, then the
-// card in progress, then the rest.
-func (p studyProgressView) Segments() []studyProgressSegment {
-	segments := make([]studyProgressSegment, p.Total)
-	for i := range segments {
-		segments[i] = studyProgressSegment{Answered: i < p.Answered, Current: p.Current && i == p.Answered}
-	}
-	return segments
-}
-
-// Label is the progress in words, "Word 4 of 10" on a new card and "3 of 10
-// answered" on a repeat; Short is its compact form, "4 / 10" or "3 / 10".
-func (p studyProgressView) Label() string {
-	if p.Current {
-		return fmt.Sprintf("Word %d of %d", p.Answered+1, p.Total)
-	}
-	return fmt.Sprintf("%d of %d answered", p.Answered, p.Total)
-}
-
-func (p studyProgressView) Short() string {
-	if p.Current {
-		return fmt.Sprintf("%d / %d", p.Answered+1, p.Total)
-	}
-	return fmt.Sprintf("%d / %d", p.Answered, p.Total)
-}
-
 // studyFocused reports whether Today is the Study session: a card, the card
-// just reported, or a Primer card, in the focus layout without the main
+// just reported or a Production card, in the focus layout without the main
 // navigation. Today with no card to answer keeps the ordinary page.
 func studyFocused(view studyPageView) bool {
-	return view.Available && (view.Reported != nil || view.Card != nil || view.PrimerCard != nil || view.Production != nil)
-}
-
-// studySessionLabel is the label of the header's segmented progress: the
-// Primer progress on its card.
-func studySessionLabel(view studyPageView) string {
-	if view.PrimerBatch != nil {
-		return view.PrimerBatch.Label()
-	}
-	return ""
+	return view.Available && (view.Reported != nil || view.Card != nil || view.Production != nil)
 }
 
 // capitalized is text with its first letter upper-cased: "Noun" from "noun".

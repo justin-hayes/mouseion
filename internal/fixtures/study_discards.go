@@ -141,7 +141,7 @@ func (s *Store) UndoStudyDiscard(_ context.Context, owner, id string, now time.T
 		return errNotFound
 	}
 	discard := s.studyDiscards[index]
-	if s.studyActionSince(owner, discard.Language, s.studyDiscardSeq[id], false) {
+	if s.studyActionSince(owner, discard.Language, s.studyDiscardSeq[id]) {
 		return domain.ErrStudyStale
 	}
 	s.studyDiscards = append(s.studyDiscards[:index], s.studyDiscards[index+1:]...)
@@ -174,7 +174,7 @@ func (s *Store) StudyDiscardUndoable(_ context.Context, owner, id string) (domai
 		return domain.StudyDiscard{}, false, nil
 	}
 	discard := s.studyDiscards[index]
-	return discard, !s.studyActionSince(owner, discard.Language, s.studyDiscardSeq[id], false), nil
+	return discard, !s.studyActionSince(owner, discard.Language, s.studyDiscardSeq[id]), nil
 }
 
 func (s *Store) studyDiscardIndexLocked(owner, id string) int {

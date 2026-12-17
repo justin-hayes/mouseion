@@ -57,9 +57,9 @@ type studyOverviewRow struct {
 	// stays and says so instead of claiming none.
 	Discarded           int
 	DiscardsUnavailable bool
-	// Checklist is the one Checklist entry shown on the card (ADR 0191 §1-§2,
-	// §7): each offered source's figures, or nil when no source is offered or
-	// every figure read failed. The card links to the Checklist when non-nil.
+	// Checklist is the one Checklist entry shown on the card (ADR 0196 §5):
+	// Most common's figures, or nil when it is not offered or its figure read
+	// failed. The card links to the Checklist when non-nil.
 	Checklist *studyChecklistEntry
 }
 
@@ -235,10 +235,10 @@ func studyOverviewHeroAction(_ *studyOverviewHeroView) string {
 	return "Continue"
 }
 
-// studyChecklistLinkForOverview fills the row's one Checklist entry with each
-// offered source's figures, using the same loader as the Study page. The
-// overview stays a pure read; a failed figure read is omitted rather than
-// failing the page.
+// studyChecklistLinkForOverview fills the row's one Checklist entry with Most
+// common's figures, using the same loader as the Study page. The overview
+// stays a pure read; a failed figure read is omitted rather than failing the
+// page.
 func (h *Handler) studyChecklistLinkForOverview(ctx context.Context, owner, language string, row *studyOverviewRow) {
 	row.Checklist = h.studyChecklistLink(ctx, owner, language, row.Status)
 }

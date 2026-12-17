@@ -33,13 +33,10 @@ func (s *PostgresStore) CreateStudyReport(ctx context.Context, owner string, rec
 	if !ok {
 		return domain.StudyReport{}, fmt.Errorf("create study report: note is longer than %d characters", domain.StudyReportNoteMax)
 	}
-	if record.ProgressID != "" && !validUUID(record.ProgressID) {
+	if !validUUID(record.ProgressID) {
 		return domain.StudyReport{}, ErrNotFound
 	}
 	if record.ReviewContextID != "" && !validUUID(record.ReviewContextID) {
-		return domain.StudyReport{}, domain.ErrStudyStale
-	}
-	if record.ProgressID == "" && record.ReviewContextID != "" {
 		return domain.StudyReport{}, domain.ErrStudyStale
 	}
 	if !record.ValidProductionCue() {
@@ -59,12 +56,7 @@ func (s *PostgresStore) CreateStudyReport(ctx context.Context, owner string, rec
 
 // createStudyReport runs CreateStudyReport inside its transaction, with the
 // word locked.
-//
-//nolint:gocognit // the Progress and material-only report branches share one transition with its plan removal.
 func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, note string) (domain.StudyReport, error) {
-	if record.ProgressID == "" {
-		return createStudyMaterialReport(ctx, q, owner, record, note)
-	}
 	progress, existing, err := lockReportedWord(ctx, q, owner, record)
 	if err != nil {
 		return domain.StudyReport{}, err
@@ -104,86 +96,6 @@ func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, re
 		return domain.StudyReport{}, err
 	}
 	return studyReportFromRow(created), nil
-}
-
-// createStudyMaterialReport records a material-only report: a Primer card's
-// report, whose word has no Study progress row. The material is locked, an
-// exact repeat returns its report, and a new report copies the ready word
-// material's occurrence, sentence, Gloss and translation, even when the
-// material was superseded after the card took it (ADR 0191 §6). The report
-// holds the word (Wrong word) or supersedes the material (Unsuitable context)
-// and leaves any active plan entries of the word's identity out as held or
-// reintroduced.
-//
-//nolint:gocognit // the repeat, ready-material validation and creation branches commit in one transition.
-func createStudyMaterialReport(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, note string) (domain.StudyReport, error) {
-	if record.ReviewContextID != "" || record.HasProductionCue() {
-		return domain.StudyReport{}, domain.ErrStudyStale
-	}
-	if !validUUID(record.MaterialID) {
-		return domain.StudyReport{}, ErrNotFound
-	}
-	row, err := q.LockStudyReportMaterial(ctx, sqlcgen.LockStudyReportMaterialParams{Owner: owner, ID: record.MaterialID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.StudyReport{}, ErrNotFound
-	}
-	if err != nil {
-		return domain.StudyReport{}, fmt.Errorf("lock study report material: %w", err)
-	}
-	identity := domain.StudyItem{
-		ItemKind: studyItemKind(row.ItemKind), Language: row.Language, CanonicalLemma: row.CanonicalLemma,
-		UPOS: domain.UPOS(row.Upos), LexicalDiscriminator: row.LexicalDiscriminator,
-	}
-	source := domain.StudyOccurrenceRef{
-		BookID: row.BookID, AnalysisRunID: row.AnalysisRunID, CorpusID: row.CorpusID,
-		SentenceOrdinal: row.SentenceOrdinal, TokenOrdinal: row.TokenOrdinal,
-	}
-	existing, found, err := openStudyReportForMaterial(ctx, q, owner, identity, row.ID, record.Kind)
-	if err != nil {
-		return domain.StudyReport{}, err
-	}
-	if found {
-		if !domain.StudyReportMatchesCue(existing, row.ID, source) {
-			return domain.StudyReport{}, domain.ErrStudyStale
-		}
-		return existing, nil
-	}
-	if row.ItemKind != domain.StudyItemWord.String() || row.State != string(domain.StudyMaterialReady) || row.Refresh {
-		return domain.StudyReport{}, domain.ErrStudyStale
-	}
-	created, err := q.CreateStudyReportFromMaterial(ctx, sqlcgen.CreateStudyReportFromMaterialParams{
-		Kind: string(record.Kind), Note: note, CreatedAt: record.CreatedAt.UTC(), Owner: owner, Material: row.ID,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.StudyReport{}, domain.ErrStudyStale
-	}
-	if err != nil && isUniqueViolation(err) {
-		return repeatedMaterialStudyReportOnConflict(ctx, q, owner, identity, row.ID, source, record)
-	}
-	if err != nil {
-		return domain.StudyReport{}, fmt.Errorf("create study report from material: %w", err)
-	}
-	if err := retireReportedSentence(ctx, q, owner, record, created); err != nil {
-		return domain.StudyReport{}, err
-	}
-	if err := removeReportedWordFromPlanTx(ctx, q, owner, row.Language, identity, record); err != nil {
-		return domain.StudyReport{}, err
-	}
-	return studyReportFromRow(created), nil
-}
-
-// repeatedMaterialStudyReportOnConflict resolves a unique violation on a
-// material-only report insert: an exact repeat returns that report, while a
-// conflicting open report leaves nothing written.
-func repeatedMaterialStudyReportOnConflict(ctx context.Context, q *sqlcgen.Queries, owner string, identity domain.StudyItem, materialID string, source domain.StudyOccurrenceRef, record domain.StudyReportRecord) (domain.StudyReport, error) {
-	repeated, found, err := openStudyReportForMaterial(ctx, q, owner, identity, materialID, record.Kind)
-	if err != nil {
-		return domain.StudyReport{}, err
-	}
-	if !found || !domain.StudyReportMatchesCue(repeated, materialID, source) {
-		return domain.StudyReport{}, domain.ErrStudyStale
-	}
-	return repeated, nil
 }
 
 // removeReportedWordFromPlanTx takes the reported word's active entries out of
@@ -264,8 +176,8 @@ func lockReportedWord(ctx context.Context, q *sqlcgen.Queries, owner string, rec
 
 // openProgressGoneStudyReport finds the open report a repeat names when the
 // word's Study progress row is gone. A Wrong-word report is looked up by the
-// word's vocabulary identity, as the unique open Wrong-word index and the
-// Primer path do; an Unsuitable-context report by its material.
+// word's vocabulary identity, as the unique open Wrong-word index does; an
+// Unsuitable-context report by its material.
 func openProgressGoneStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord) (domain.StudyReport, bool, error) {
 	if record.Kind != domain.StudyReportWrongWord || !validUUID(record.MaterialID) {
 		return openStudyReportOfMaterial(ctx, q, owner, record.MaterialID, record.Kind)
@@ -510,8 +422,8 @@ func openStudyReportOf(ctx context.Context, q *sqlcgen.Queries, owner string, pr
 
 // openStudyReportForMaterial finds the open report of the kind on the word's
 // identity (Wrong word) or material (Unsuitable context). The Wrong-word
-// lookup matches the unique open Wrong-word index, so both the progress and
-// material-only paths share it.
+// lookup matches the unique open Wrong-word index, so a word whose progress
+// row is gone is found the same way.
 func openStudyReportForMaterial(ctx context.Context, q *sqlcgen.Queries, owner string, identity domain.StudyItem, material string, kind domain.StudyReportKind) (domain.StudyReport, bool, error) {
 	if kind == domain.StudyReportWrongWord {
 		row, err := q.GetOpenWrongWordStudyReportOfIdentity(ctx, sqlcgen.GetOpenWrongWordStudyReportOfIdentityParams{
@@ -553,30 +465,6 @@ func (s *PostgresStore) GetOpenStudyReportOfMaterial(ctx context.Context, owner,
 		return domain.StudyReport{}, ErrNotFound
 	}
 	return report, nil
-}
-
-// ListRetiredStudyMaterialIDs returns the given Study materials whose sentence a
-// non-undone Unsuitable-context report retired for the word's identity, whether
-// the report named the material itself or its sentence as a Review context.
-func (s *PostgresStore) ListRetiredStudyMaterialIDs(ctx context.Context, owner string, materialIDs []string) (map[string]bool, error) {
-	ids := make([]string, 0, len(materialIDs))
-	for _, id := range materialIDs {
-		if validUUID(id) {
-			ids = append(ids, id)
-		}
-	}
-	if len(ids) == 0 {
-		return map[string]bool{}, nil
-	}
-	rows, err := s.queries().ListRetiredStudyMaterialIDs(ctx, sqlcgen.ListRetiredStudyMaterialIDsParams{Owner: owner, Materials: ids})
-	if err != nil {
-		return nil, fmt.Errorf("list retired study materials: %w", err)
-	}
-	retired := make(map[string]bool, len(rows))
-	for _, id := range rows {
-		retired[id] = true
-	}
-	return retired, nil
 }
 
 // RetireClosedStudyReports ends, as retired, the learner's open
@@ -854,18 +742,7 @@ func (s *PostgresStore) StudyReportUndoable(ctx context.Context, owner, id strin
 // the word's learned meaning, correction time and meaning-refresh time are as
 // they were.
 func restoreReportedMaterial(ctx context.Context, q *sqlcgen.Queries, owner string, report domain.StudyReport, progress domain.StudyProgress) error {
-	if progress.ID == "" {
-		// A material-only report (a Primer card's) has no progress row and no
-		// previous material: Undo makes the reported material current again and
-		// supersedes any replacement prepared since. A report that had previous
-		// state (a Today card whose progress row was later removed) keeps its
-		// old no-op.
-		if report.PreviousMaterialID != "" || report.MaterialID == "" {
-			return nil
-		}
-		return makeStudyMaterialCurrent(ctx, q, owner, report.StudyItem, report.MaterialID)
-	}
-	if report.PreviousMaterialID == "" {
+	if report.PreviousMaterialID == "" || progress.ID == "" {
 		return nil
 	}
 	if err := makeStudyMaterialCurrent(ctx, q, owner, progress.StudyItem, report.PreviousMaterialID); err != nil {

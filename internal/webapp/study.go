@@ -74,15 +74,13 @@ type studyDayPlanEnsurer interface {
 }
 
 // studySessionBatchStore is the aggregate the Today handler group holds: the
-// card's seam, the New-word batch's, the Primer surface's, and the report
-// reconciliation the page runs before it loads. Today reads one store value
-// through it (ADR 0088), and the Study store embeds it so wiring still passes
-// one value to every family.
+// card's seam, the New-word batch's, and the report reconciliation the page
+// runs before it loads. Today reads one store value through it (ADR 0088), and
+// the Study store embeds it so wiring still passes one value to every family.
 type studySessionBatchStore interface {
 	studySessionStore
 	studyNewWordCountsStore
 	studyNewWordsPerDayStore
-	primerStore
 	StudyReportStore
 	studyProductionChoiceStore
 	StudyMaterialPlacementStore
@@ -142,19 +140,11 @@ type studyDayPlanSwapper interface {
 	SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error)
 }
 
-// studyPreScreenedStore reads the language's Pre-screened words, which a
-// New-word batch never introduces and the new-word counts leave out (ADR 0190
-// §5).
-type studyPreScreenedStore interface {
-	ListStudyPreScreenedWords(ctx context.Context, owner, language string) ([]domain.StudyPreScreenedWord, error)
-}
-
 // studyNewWordCountsStore is the new-word count's reads: the current material,
 // the items a batch passes over, and the frequency floor.
 type studyNewWordCountsStore interface {
 	studyCurrentMaterialStore
 	studyHoldsStore
-	studyPreScreenedStore
 	studyFrequencyStore
 }
 
@@ -206,22 +196,6 @@ type studyPageView struct {
 	IdiomCounts domain.StudyMaterialCounts
 	// Card is the word to show now, if one is due.
 	Card *studyCardView
-	// PrimerCard is the Priming session's card to answer and PrimerBatch its
-	// place in the session. PrimerSession is the ID of the session the card
-	// belongs to, which every form then carries (ADR 0190 §3).
-	PrimerCard      *studyPrimerCardView
-	PrimerBatch     *studyProgressView
-	PrimerSessionID string
-	// PrimerReported is the Primer card's Unsuitable-context report shown once
-	// more with Undo and Next, in place of the next card or the session end.
-	PrimerReported *studyPrimerReportedView
-	// PrimerSessionSpan is the session's span in word tokens and
-	// PrimerSessionTotal its cards after discards, zero when none was ready.
-	// PrimerSessionPreparing is how many more qualifying words in that span are
-	// still being prepared (ADR 0190 §3, story 12).
-	PrimerSessionSpan      int
-	PrimerSessionTotal     int
-	PrimerSessionPreparing int
 	// Production is the Production card to show now, if one is chosen: a
 	// planned Production entry for a Mature word (ADR 0166, ADR 0193 §3). At
 	// most one of Card, Production and Reported is set.
@@ -380,7 +354,7 @@ type studyCardView struct {
 	ContextID   string
 	// PlanKind marks a card served from the day's daily plan, so its answer
 	// completes that plan entry (ADR 0193 §5). It is empty for a card outside
-	// the plan (a Primer card).
+	// the plan.
 	PlanKind string
 }
 
@@ -426,7 +400,7 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 // the overview and its held notice is shown on Today while work remains.
 // Naked or stale receipt parameters keep nothing.
 func studyFinishedViewKept(r *http.Request, view studyPageView) bool {
-	if view.Card != nil || view.Production != nil || view.PrimerCard != nil ||
+	if view.Card != nil || view.Production != nil ||
 		view.Reported != nil || view.Discarded != nil || view.ProductionChoiceUndo != nil ||
 		view.FirstMaterial > 0 || view.Reintroducing > 0 {
 		return true
@@ -465,8 +439,6 @@ func (h *Handler) pageSourceNotices(ctx context.Context, store studyCurrentMater
 		}
 		passagePins = append(passagePins, view.Card.Source.passagePin)
 	}
-	// A Primer card shows no source-evidence outline or passage; only a word
-	// card does.
 	if material, err := store.ListCurrentStudyMaterial(ctx, owner, view.Language); err == nil {
 		for _, item := range material {
 			passagePins = append(passagePins, item.Passage.TranslationPin)
@@ -490,9 +462,6 @@ func (h *Handler) pageSourceNotices(ctx context.Context, store studyCurrentMater
 // Wiktionary-derived data too.
 func (h *Handler) studyShowsWiktionary(view studyPageView) bool {
 	if view.Card != nil && view.Card.Forms != "" {
-		return true
-	}
-	if view.PrimerCard != nil && view.PrimerCard.Forms != "" {
 		return true
 	}
 	if view.Production != nil && view.Production.Forms != "" {
@@ -1112,8 +1081,7 @@ type studyReasonStore interface {
 
 // studyWordReason is why Study offered a word before the answer, from current
 // evidence and stored nowhere: a reading tier's count and the Book that placed
-// it. ok is false when no reading tier explains the word. A Primer card reads
-// it too, so its front says why the word is coming up (ADR 0178 §5).
+// it. ok is false when no reading tier explains the word.
 func (h *Handler) studyWordReason(ctx context.Context, store studyReasonStore, owner, language string, item domain.StudyItem) (studyCardReason, bool, error) {
 	if item.IsIdiom() {
 		return studyCardReason{}, false, nil
@@ -1347,28 +1315,6 @@ func (h *Handler) studyUnoffered(ctx context.Context, store studyHoldsStore, own
 	return append(held, discarded...), nil
 }
 
-// studyPreScreenedIdentities names the language's active Pre-screened words: the
-// raw Already-known Primer answers with no Study progress, through
-// domain.StudyPreScreened (ADR 0190 §5, ADR 0194 §4). A Lookup does not cancel
-// the pre-screen. A New-word batch never introduces one, and the new-word
-// counts leave it out.
-func (h *Handler) studyPreScreenedIdentities(ctx context.Context, store studyPreScreenedStore, owner, language string) ([]domain.StudyItem, error) {
-	words, err := store.ListStudyPreScreenedWords(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	identities := make([]domain.StudyItem, 0, len(words))
-	for _, word := range words {
-		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
-			AlreadyKnownAnswer: true,
-			InStudy:            word.InStudy,
-		}) {
-			identities = append(identities, word.StudyItem)
-		}
-	}
-	return identities, nil
-}
-
 // studyHoldsStore names the items a New-word batch passes over without a Study
 // progress: the words an open Wrong-word report holds and the items the learner
 // discarded.
@@ -1379,8 +1325,8 @@ type studyHoldsStore interface {
 
 // studyHolds names the items a New-word batch passes over without a Study
 // progress to say so: the words an open Wrong-word report holds and the items
-// the learner discarded. Primer selection keeps the two rules apart (ADR 0178
-// §3), so they are returned separately.
+// the learner discarded. A Checklist page marks the two reasons separately
+// (ADR 0179 §6), so they are returned separately.
 func (h *Handler) studyHolds(ctx context.Context, store studyHoldsStore, owner, language string) (held, discarded []domain.StudyItem, err error) {
 	reports, err := store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
 	if err != nil {
@@ -1484,10 +1430,9 @@ func studyHoldsIdioms(progress []domain.StudyProgress) bool {
 // newWordMaterialCounts counts the new-word candidates by material state, and
 // the Idioms among them separately so the page can name each kind. A candidate
 // is an item a batch could still introduce (domain.StudyNewWordCandidates): not
-// in study, not held by a Wrong-word report, not discarded, not Pre-screened, at
-// or above the Study frequency floor, and an Idiom only while the language's
-// idiom switch is on. It reads the current material once, as the page always
-// has. It does not
+// in study, not held by a Wrong-word report, not discarded, at or above the Study
+// frequency floor, and an Idiom only while the language's idiom switch is on. It
+// reads the current material once, as the page always has. It does not
 // test ready material against Read text: that read is the costliest on the page
 // and only a batch offer needs it, so material the offer would drop for lying
 // outside Read text is counted until planning replaces it.
@@ -1501,11 +1446,6 @@ func (h *Handler) newWordMaterialCounts(r *http.Request, store studyNewWordCount
 	if err != nil {
 		return domain.StudyMaterialCounts{}, domain.StudyMaterialCounts{}, err
 	}
-	preScreened, err := h.studyPreScreenedIdentities(ctx, store, owner, language)
-	if err != nil {
-		return domain.StudyMaterialCounts{}, domain.StudyMaterialCounts{}, err
-	}
-	held = append(held, preScreened...)
 	active := h.services.Study != nil && h.services.Study.IdiomsActive(language)
 	candidates := domain.StudyNewWordCandidates(material, progress, held, active)
 	identities := make([]domain.StudyItem, len(candidates))
@@ -1614,12 +1554,8 @@ func wordRune(r rune) bool {
 // Today session. It returns the language and Today's address for the action's
 // redirect.
 func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, back string, ok bool) {
-	if !h.checkCSRF(w, r) {
-		return "", "", false
-	}
-	language = canonicalization.NormalizeLanguage(r.FormValue("language"))
-	if language == "" || !h.services.StudyAvailable(language) {
-		http.NotFound(w, r)
+	language, ok = h.studyFormLanguage(w, r)
+	if !ok {
 		return "", "", false
 	}
 	back = studyLanguagePath(pageKindStudy, language)
@@ -1628,6 +1564,21 @@ func (h *Handler) studyForm(w http.ResponseWriter, r *http.Request) (language, b
 		return "", "", false
 	}
 	return language, back, true
+}
+
+// studyFormLanguage validates a Study form's CSRF token and served language
+// without choosing a return page or applying the retired post-Done marker.
+// Missing or forged CSRF is 403; a missing or unserved language is 404.
+func (h *Handler) studyFormLanguage(w http.ResponseWriter, r *http.Request) (language string, ok bool) {
+	if !h.checkCSRF(w, r) {
+		return "", false
+	}
+	language = canonicalization.NormalizeLanguage(r.FormValue("language"))
+	if language == "" || !h.services.StudyAvailable(language) {
+		http.NotFound(w, r)
+		return "", false
+	}
+	return language, true
 }
 
 // studyBackWith adds a query to the page a Study form returns to.

@@ -105,81 +105,6 @@ func (q *Queries) CreateStudyReport(ctx context.Context, arg CreateStudyReportPa
 	return i, err
 }
 
-const createStudyReportFromMaterial = `-- name: CreateStudyReportFromMaterial :one
-INSERT INTO study_report (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, kind, note,
-                          book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation,
-                          previous_material_id, previous_corrected_at, previous_meaning_refreshed_at, previous_learned_meaning,
-                          previous_learned_sense_ids, previous_learned_entry_ids, previous_learned_dictionary_pin, created_at)
-SELECT m.owner_id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical_discriminator,
-       NULL::uuid, m.id, $1::text, $2::text,
-       m.book_id, m.analysis_run_id, m.corpus_id, m.sentence_ordinal, m.token_ordinal,
-       m.sentence, m.target_word, m.gloss, m.sentence_translation,
-       NULL::uuid, NULL::timestamptz, NULL::timestamptz, NULL::text,
-       NULL::text[], NULL::text[], NULL::text, $3::timestamptz
-  FROM study_material m
- WHERE m.owner_id = $4 AND m.id = $5::uuid
-   AND m.item_kind = 'word' AND m.state = 'ready' AND m.refresh_of_id IS NULL
-RETURNING id, owner_id, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, kind, note, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation, previous_material_id, previous_corrected_at, previous_learned_meaning, created_at, recorded_at, ended_at, end_reason, previous_learned_sense_ids, previous_learned_entry_ids, previous_learned_dictionary_pin, item_kind, previous_meaning_refreshed_at
-`
-
-type CreateStudyReportFromMaterialParams struct {
-	Kind      string
-	Note      string
-	CreatedAt time.Time
-	Owner     string
-	Material  string
-}
-
-// Records a material-only report (a Primer card's report) copying the
-// occurrence, sentence, Gloss and translation from the card's ready word
-// material, which may have been superseded since the card took it, with no
-// Study progress row and no previous-state fields. No row means the material is
-// not ready, is a refresh row, or is not the learner's.
-func (q *Queries) CreateStudyReportFromMaterial(ctx context.Context, arg CreateStudyReportFromMaterialParams) (StudyReport, error) {
-	row := q.db.QueryRow(ctx, createStudyReportFromMaterial,
-		arg.Kind,
-		arg.Note,
-		arg.CreatedAt,
-		arg.Owner,
-		arg.Material,
-	)
-	var i StudyReport
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.Language,
-		&i.CanonicalLemma,
-		&i.Upos,
-		&i.LexicalDiscriminator,
-		&i.ProgressID,
-		&i.MaterialID,
-		&i.Kind,
-		&i.Note,
-		&i.BookID,
-		&i.AnalysisRunID,
-		&i.CorpusID,
-		&i.SentenceOrdinal,
-		&i.TokenOrdinal,
-		&i.Sentence,
-		&i.TargetWord,
-		&i.Gloss,
-		&i.SentenceTranslation,
-		&i.PreviousMaterialID,
-		&i.PreviousCorrectedAt,
-		&i.PreviousLearnedMeaning,
-		&i.CreatedAt,
-		&i.RecordedAt,
-		&i.EndedAt,
-		&i.EndReason,
-		&i.PreviousLearnedSenseIds,
-		&i.PreviousLearnedEntryIds,
-		&i.PreviousLearnedDictionaryPin,
-		&i.ItemKind,
-		&i.PreviousMeaningRefreshedAt,
-	)
-	return i, err
-}
-
 const deleteUnreviewedStudyProgress = `-- name: DeleteUnreviewedStudyProgress :execrows
 DELETE FROM study_progress p
  WHERE p.owner_id = $1 AND p.id = $2 AND p.reps = 0
@@ -766,53 +691,6 @@ func (q *Queries) ListOpenStudyReportsForBook(ctx context.Context, arg ListOpenS
 	return items, nil
 }
 
-const listRetiredStudyMaterialIDs = `-- name: ListRetiredStudyMaterialIDs :many
-SELECT m.id::text AS id
-  FROM study_material m
- WHERE m.owner_id = $1::uuid
-   AND m.id = ANY ($2::uuid[])
-   AND EXISTS (
-     SELECT 1 FROM study_report r
-      WHERE r.owner_id = m.owner_id AND r.kind = 'unsuitable_context'
-        AND r.end_reason IS DISTINCT FROM 'undone'
-        AND r.item_kind = m.item_kind AND r.language = m.language
-        AND r.canonical_lemma = m.canonical_lemma AND r.upos = m.upos
-        AND r.lexical_discriminator = m.lexical_discriminator
-        AND (r.material_id = m.id
-          OR (r.book_id = m.book_id AND r.analysis_run_id = m.analysis_run_id
-              AND r.corpus_id = m.corpus_id AND r.sentence_ordinal = m.sentence_ordinal))
-   )
-`
-
-type ListRetiredStudyMaterialIDsParams struct {
-	Owner     string
-	Materials []string
-}
-
-// The given Study materials whose sentence a non-undone Unsuitable-context
-// report retired for the word's identity, whether the report named the material
-// itself or its sentence as a Review context. A Primer card step leaves a card
-// whose stored material is retired out of its cohort and count.
-func (q *Queries) ListRetiredStudyMaterialIDs(ctx context.Context, arg ListRetiredStudyMaterialIDsParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, listRetiredStudyMaterialIDs, arg.Owner, arg.Materials)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listRetiredStudyReportsOfIdentity = `-- name: ListRetiredStudyReportsOfIdentity :many
 SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, kind, note, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation, previous_material_id, previous_corrected_at, previous_learned_meaning, created_at, recorded_at, ended_at, end_reason, previous_learned_sense_ids, previous_learned_entry_ids, previous_learned_dictionary_pin, item_kind, previous_meaning_refreshed_at FROM study_report
  WHERE owner_id = $1 AND item_kind = $2 AND language = $3 AND canonical_lemma = $4
@@ -905,7 +783,7 @@ type ListRetiredStudyReportsOfLanguageParams struct {
 
 // The Unsuitable-context reports that retire occurrences for the owner's words
 // in one study language, matched by the word's vocabulary identity rather than
-// its progress row (ADR 0135 §3; a Primer report has no progress row). Ending a
+// its progress row (ADR 0135 §3; a report may outlive its progress row). Ending a
 // report because the learner moved on keeps its sentence retired.
 func (q *Queries) ListRetiredStudyReportsOfLanguage(ctx context.Context, arg ListRetiredStudyReportsOfLanguageParams) ([]StudyReport, error) {
 	rows, err := q.db.Query(ctx, listRetiredStudyReportsOfLanguage, arg.Owner, arg.Language)
@@ -1189,72 +1067,6 @@ func (q *Queries) LockStudyReport(ctx context.Context, arg LockStudyReportParams
 	return i, err
 }
 
-const lockStudyReportMaterial = `-- name: LockStudyReportMaterial :one
-SELECT m.id::text AS id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical_discriminator,
-       m.state, (m.refresh_of_id IS NOT NULL)::boolean AS refresh,
-       COALESCE(m.book_id::text, '')::text AS book_id, COALESCE(m.analysis_run_id::text, '')::text AS analysis_run_id,
-       COALESCE(m.corpus_id::text, '')::text AS corpus_id,
-       COALESCE(m.sentence_ordinal, 0)::bigint AS sentence_ordinal, COALESCE(m.token_ordinal, 0)::bigint AS token_ordinal,
-       m.sentence, m.target_word, m.gloss, m.sentence_translation
-  FROM study_material m
- WHERE m.owner_id = $1 AND m.id = $2::uuid
- FOR UPDATE
-`
-
-type LockStudyReportMaterialParams struct {
-	Owner string
-	ID    string
-}
-
-type LockStudyReportMaterialRow struct {
-	ID                   string
-	ItemKind             string
-	Language             string
-	CanonicalLemma       string
-	Upos                 string
-	LexicalDiscriminator string
-	State                string
-	Refresh              bool
-	BookID               string
-	AnalysisRunID        string
-	CorpusID             string
-	SentenceOrdinal      int64
-	TokenOrdinal         int64
-	Sentence             string
-	TargetWord           string
-	Gloss                string
-	SentenceTranslation  string
-}
-
-// Locks one Study material record for a material-only report (a Primer card's
-// report, whose word has no Study progress row), with the facts the report
-// copies and whether the material is a refresh row. A card keeps the material
-// it took (ADR 0191 §6), so a material superseded since may still be reported.
-func (q *Queries) LockStudyReportMaterial(ctx context.Context, arg LockStudyReportMaterialParams) (LockStudyReportMaterialRow, error) {
-	row := q.db.QueryRow(ctx, lockStudyReportMaterial, arg.Owner, arg.ID)
-	var i LockStudyReportMaterialRow
-	err := row.Scan(
-		&i.ID,
-		&i.ItemKind,
-		&i.Language,
-		&i.CanonicalLemma,
-		&i.Upos,
-		&i.LexicalDiscriminator,
-		&i.State,
-		&i.Refresh,
-		&i.BookID,
-		&i.AnalysisRunID,
-		&i.CorpusID,
-		&i.SentenceOrdinal,
-		&i.TokenOrdinal,
-		&i.Sentence,
-		&i.TargetWord,
-		&i.Gloss,
-		&i.SentenceTranslation,
-	)
-	return i, err
-}
-
 const restoreStudyProgressMaterial = `-- name: RestoreStudyProgressMaterial :exec
 UPDATE study_progress
    SET material_id = $1, learned_meaning = $2,
@@ -1314,15 +1126,6 @@ SELECT (
     OR EXISTS (SELECT 1 FROM study_discard d
                 WHERE d.owner_id = $1 AND d.language = $2 AND d.id IS DISTINCT FROM $5::uuid
                   AND d.recorded_at > $3::timestamptz)
-    OR (
-      EXISTS (SELECT 1 FROM study_report r
-               WHERE r.owner_id = $1 AND r.id = $4::uuid
-                 AND r.progress_id IS NULL)
-      AND EXISTS (SELECT 1 FROM study_primer_card pc
-                   WHERE pc.owner_id = $1 AND pc.language = $2
-                     AND pc.updated_at > pc.created_at
-                     AND pc.updated_at > $3::timestamptz)
-    )
 )::boolean AS acted
 `
 
@@ -1335,15 +1138,9 @@ type StudyActionSinceParams struct {
 }
 
 // Whether the learner took any Study action in the language after the instant:
-// a graded review, a Production grade, an Already-known answer, another report
-// or discard, or a Primer card action (reveal, answer or Checklist confirmation)
-// when the undone target is a Primer report (the named report has no Study
-// progress row). A Primer card action does not close a Discard or
-// Production-choice Undo, which name no report, nor a Today report's Undo, so
-// their existing offers behave as before. Times are the database's own clock; a
-// Primer card's updated_at advances only when the learner acts on it, not when
-// serving records a taken material. The report or discard being undone is named
-// so it does not count as its own follower.
+// a graded review, a Production grade, an Already-known answer, or another
+// report or discard. Times are the database's own clock. The report or discard
+// being undone is named so it does not count as its own follower.
 func (q *Queries) StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error) {
 	row := q.db.QueryRow(ctx, studyActionSince,
 		arg.Owner,

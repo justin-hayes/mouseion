@@ -63,7 +63,6 @@ templ StudyProductionCard(csrf string, view studyPageView) {
 				if view.Production.PlanKind != "" {
 					<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
 				}
-				@studyVisitFields(view)
 			}
 		}
 	</section>
@@ -99,7 +98,6 @@ templ studyProductionReportForm(csrf string, view studyPageView, summary string)
 			<input type="hidden" name="production_reps" value={ fmt.Sprint(view.Production.Reps) }/>
 			<input type="hidden" name="source" value="production"/>
 			<input type="hidden" name="cue_token" value={ view.Production.ReportToken }/>
-			@studyVisitFields(view)
 			<fieldset class="study-report__kinds">
 				<legend>What's wrong?</legend>
 				@studyReportKind("wrong_word", true, studyReportWordLabel(view.Production.Headword), "Wrong word: the highlighted word is a different word here, so the Gloss does not fit. The word is held and gets no reviews until you repair the occurrence.")
@@ -138,7 +136,6 @@ templ studyProductionGradeForm(csrf string, view studyPageView, grade, key, labe
 		if view.Production.PlanKind != "" {
 			<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
 		}
-		@studyVisitFields(view)
 		@studyGradeButton(key, label, hint, variant)
 	</form>
 }

@@ -12,8 +12,8 @@ import (
 // Read spans and Lookups stand for. One word of each state keeps the rows and
 // their rates meaningful; "Haus" is shown, "Hause" is another unshown form, and
 // "Häusern" is a Distinct unshown form, so all three Mature rows are populated.
-// "Hund" is not in study and was not primed, and "Maus" is not in study and was
-// primed before every Encounter, so both not-in-study rows are populated.
+// "Hund" and "Maus" are both not in study, so the one Not-in-study row is
+// populated.
 // A word with reviews only seeds the second table: four Mature reviews with a
 // Review context (one Again), two with the introducing sentence (one Again),
 // and one each of a pre-D1 review and a non-Mature review that do not count.
@@ -51,21 +51,16 @@ func seedStudyEvidence(store *fixtures.Store) {
 			event(buch, domain.StudyEvidenceEncounter, now.Add(-40*time.Minute), "Buches"),
 			event(buch, domain.StudyEvidenceEncounter, now.Add(-5*time.Minute), "Buch"),
 			event(buch, domain.StudyEvidenceLookup, now.Add(-45*time.Minute), "Buch"),
-			// Not in study, not primed: four Encounters, two of them followed
-			// by a Lookup.
+			// Not in study: four Encounters, two of them followed by a Lookup.
 			event(hund, domain.StudyEvidenceEncounter, now.Add(-3*time.Hour), "Hund"),
 			event(hund, domain.StudyEvidenceLookup, now.Add(-3*time.Hour+time.Minute), "Hund"),
 			event(hund, domain.StudyEvidenceEncounter, now.Add(-2*time.Hour), "Hunde"),
 			event(hund, domain.StudyEvidenceLookup, now.Add(-2*time.Hour+time.Minute), "Hunde"),
 			event(hund, domain.StudyEvidenceEncounter, now.Add(-time.Hour), "Hund"),
 			event(hund, domain.StudyEvidenceEncounter, now.Add(-time.Hour), "Hund"),
-			// Not in study, primed: a Primer card was first answered before both
-			// Encounters, and no Lookup followed them.
+			// Not in study too: two Encounters, no Lookup followed them.
 			event(maus, domain.StudyEvidenceEncounter, now.Add(-4*time.Hour), "Maus"),
 			event(maus, domain.StudyEvidenceEncounter, now.Add(-3*time.Hour-30*time.Minute), "Mäuse"),
-		},
-		Primed: domain.StudyEvidencePrimed{
-			maus: {now.Add(-5 * time.Hour)},
 		},
 		Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{
 			haus: {AlreadyKnown: []domain.StudyEvidenceAlreadyKnown{{At: now.Add(-24 * time.Hour)}}},

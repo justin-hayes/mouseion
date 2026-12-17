@@ -80,8 +80,8 @@ type plannerTargetStore interface {
 // PlanDayRollover makes each served learner and language's daily plan, then
 // queues one coalesced plan, Review contexts for the plan's active reviews and
 // one coalesced check of the withdrawn words, in every Study status. The
-// targets are the learner's Books union Study-progress languages (and pending
-// Primer claims), deduplicated and filtered to the languages Study serves. The
+// targets are the learner's Books union Study-progress languages, deduplicated
+// and filtered to the languages Study serves. The
 // plan is committed before Review contexts are queued, so a queue failure makes
 // the rollover retry even when the plan already exists. A job already waiting
 // for a language absorbs the rollover, so a burst still queues one of each.

@@ -20,13 +20,6 @@ func studyDiscardLabel(language string, progress domain.StudyProgress) string {
 		return ""
 	}
 	headword, partOfSpeech := studyDiscardName(language, progress.StudyItem)
-	return studyDiscardActionLabel(headword, partOfSpeech)
-}
-
-// studyDiscardActionLabel names a Discard control for an item with the given
-// headword and part of speech: "Discard <word> (<part of speech>) everywhere",
-// the same wording on a recognition card and a Primer card.
-func studyDiscardActionLabel(headword, partOfSpeech string) string {
 	return "Discard " + headword + " (" + partOfSpeech + ") everywhere"
 }
 

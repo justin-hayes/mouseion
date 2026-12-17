@@ -39,10 +39,6 @@ func (h *postgresHarness) ListRetiredStudyOccurrencesOfWord(owner string, identi
 	return h.store.ListRetiredStudyOccurrencesOfWord(h.ctx, owner, identity)
 }
 
-func (h *postgresHarness) ListRetiredStudyMaterialIDs(owner string, materialIDs []string) (map[string]bool, error) {
-	return h.store.ListRetiredStudyMaterialIDs(h.ctx, owner, materialIDs)
-}
-
 func (h *postgresHarness) StudyOccurrenceState(owner, language string, source domain.StudyOccurrenceRef) (domain.StudyOccurrenceState, error) {
 	return h.store.StudyOccurrenceState(h.ctx, owner, language, source)
 }

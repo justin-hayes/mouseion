@@ -18,18 +18,14 @@ templ studyMoreMenu(csrf string, view studyPageView, menu studyMoreMenuView) {
 						@studyProductionChoiceForm(csrf, view, *menu.ProductionChoice)
 					}
 					if action == domain.StudyCardActionDiscard {
-						if menu.CardType == domain.StudyCardPrimer {
-							@studyChecklistComingUpDiscardForm(csrf, view, "study-primer-discard")
-						} else if menu.CardType == domain.StudyCardProduction {
+						if menu.CardType == domain.StudyCardProduction {
 							@studyProductionDiscardForm(csrf, view)
 						} else {
 							@studyDiscardForm(csrf, view)
 						}
 					}
 					if action == domain.StudyCardActionReport {
-						if menu.CardType == domain.StudyCardPrimer {
-							@studyPrimerReportForm(csrf, view, menu.ReportLabel)
-						} else if menu.CardType == domain.StudyCardProduction {
+						if menu.CardType == domain.StudyCardProduction {
 							@studyProductionReportForm(csrf, view, menu.ReportLabel)
 						} else {
 							@studyReportForm(csrf, view, menu.ReportLabel)

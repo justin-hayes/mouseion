@@ -88,8 +88,8 @@ func (s *Store) SeedScreeningScenario(owner string) {
 }
 
 // seedScreeningScenario seeds the Screening occurrences with the given German
-// frequency table, which the combined Checklist scenario extends with its
-// disjoint Primer words.
+// frequency table, which the combined Checklist scenario extends with its own
+// disjoint words.
 func (s *Store) seedScreeningScenario(owner string, table domain.StudyFrequencyTable) {
 	s.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
 		if canonicalization.NormalizeLanguage(language) != "de" {
@@ -127,7 +127,7 @@ func (s *Store) screeningTalliesLocked(owner, language string) map[domain.StudyI
 		}
 		for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, book.BookID)] {
 			identity, counts := s.effectiveStudyIdentityLocked(owner, book.BookID, language, occurrence)
-			if !counts || s.studyScreeningNotYetLocked(owner, identity) || s.preScreenedLocked(owner, language, identity) {
+			if !counts || s.studyScreeningNotYetLocked(owner, identity) {
 				continue
 			}
 			candidate := tallies[identity]
@@ -367,31 +367,9 @@ func (s *Store) studyScreeningNotYetLocked(owner string, identity domain.StudyIt
 	return false
 }
 
-// preScreenedLocked reports whether a word is a Pre-screened word (ADR 0190 §5,
-// §10; ADR 0194 §4): a Primer card first answer Already known and no Study
-// progress. A Lookup does not cancel it. It is computed, never stored, and the
-// rule itself is domain.StudyPreScreened. The caller holds s.mu.
-func (s *Store) preScreenedLocked(owner, language string, identity domain.StudyItem) bool {
-	return domain.StudyPreScreened(domain.StudyPreScreenedFacts{
-		AlreadyKnownAnswer: s.alreadyKnownPrimerAnswerLocked(owner, language, identity),
-		InStudy:            s.progressIndexLocked(owner, identity) >= 0,
-	})
-}
-
-// alreadyKnownPrimerAnswerLocked reports a Primer card first answer Already
-// known for the word. The caller holds s.mu.
-func (s *Store) alreadyKnownPrimerAnswerLocked(owner, language string, identity domain.StudyItem) bool {
-	for _, card := range s.studyPrimerCards {
-		if card.OwnerID == owner && card.Language == language && card.StudyItem == identity &&
-			card.FirstAnswer == domain.StudyPrimerAnswerAlreadyKnown {
-			return true
-		}
-	}
-	return false
-}
-
 // screenedLocked reports whether the word was answered Already known on a
-// Screening page or entered study from a pre-screen. The caller holds s.mu.
+// Screening page or entered study from a now-retired pre-screen. The caller
+// holds s.mu.
 func (s *Store) screenedLocked(owner, progressID string) bool {
 	for _, event := range s.studyAlreadyKnown {
 		if event.OwnerID == owner && event.ProgressID == progressID &&

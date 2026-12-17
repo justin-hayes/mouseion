@@ -8,9 +8,6 @@ const (
 	// StudyCardRecognition is a Today recognition card: a word's sentence with
 	// the word marked, introduced or reviewed (ADR 0135).
 	StudyCardRecognition StudyCardType = iota
-	// StudyCardPrimer is a Primer card in a Coming-up Checklist session (ADR
-	// 0178, ADR 0190).
-	StudyCardPrimer
 	// StudyCardProduction is a Today Production card (ADR 0166).
 	StudyCardProduction
 )
@@ -44,10 +41,6 @@ func StudyCardActions(cardType StudyCardType, itemKind StudyItemKind) []StudyCar
 			return []StudyCardAction{StudyCardActionDiscard, StudyCardActionReport}
 		default:
 			return nil
-		}
-	case StudyCardPrimer:
-		if itemKind == StudyItemWord {
-			return []StudyCardAction{StudyCardActionDiscard, StudyCardActionReport}
 		}
 	case StudyCardProduction:
 		if itemKind == StudyItemWord {

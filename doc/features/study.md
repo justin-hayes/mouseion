@@ -57,11 +57,12 @@ Acquiring or Maintaining, and, under Acquiring, its planned new words up to
 in the same transaction as its answer ([ADR 0193](../adr/0193-one-daily-session-works-from-a-daily-plan.md)).
 Today finishes once the plan has no incomplete entries, planned new words and
 Production entries included. **The Checklist** is the Study surface apart from Today;
-its **Most common** and **Coming up** sources are both live (below). The
-language's Study details page and its Study overview row each link once
-to the Checklist with each offered source's figures. The old Priming and
-Screening page and form addresses redirect to the Checklist with the matching
-source and record nothing.
+its one source is **Most common** (below). The language's Study details page and
+its Study overview row each link once to the Checklist with Most common's figures,
+absent when Most common is not offered. The retired Coming-up and Priming page
+and form addresses redirect to the Checklist when Most common is offered and
+otherwise to Study, and record nothing; the old Screening addresses keep their
+Most-common target and skipped notice.
 
 The work was built in two milestones. Milestone 1 is Today: reviews and planned
 new words. Milestone 2, Fluency, followed during the pilot's first
@@ -77,9 +78,10 @@ to that language's Today at `/{language}/study`. A served row shows the language
 of today's daily plan in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows, leaving out
 Paused languages), or **Done** when none are, its **Study status** only when
-not Acquiring, the **Checklist** link with each offered source's figures while
-the language offers a source (named "Checklist for <Language>"; absent for
-Paused, Latin and Ancient Greek), and a **Details** link to its
+not Acquiring, the **Checklist** link with Most common's figures while Most
+common is offered (named "Checklist for <Language>"; absent for Paused,
+Maintaining, Acquiring without External frequency evidence, Latin and Ancient
+Greek), and a **Details** link to its
 [Study details page](#study-details-page). The new-word figures leave the row,
 since today's cards left already count the daily plan's incomplete entries;
 the Study status control, the Study evidence link, Reported words and Discarded
@@ -116,9 +118,9 @@ Each language Study serves has one **Study details page** at
 `/{language}/study/details`, reached as **Details** from its Study overview row
 and beside **End session** in Today's session header, with a **Back to Study**
 link. It holds the language's **Study status** control, its **New words a day**
-setting, the Checklist link with each offered source's figures, Reported words,
-a link to the language's Discarded words on the Corpus page (with the count),
-and Study evidence.
+setting, the Checklist link with Most common's figures while Most common is
+offered, Reported words, a link to the language's Discarded words on the Corpus
+page (with the count), and Study evidence.
 
 It also shows what Study is preparing and what has left it: the preparation
 counts (New words, naming Idioms when any); how many new words are waiting for
@@ -260,8 +262,8 @@ completed count towards the setting and are never moved. Under Acquiring, the
 plan takes up to the setting's number of new-word entries in reading-driven
 stream order (ADR 0156) from candidates whose current ready Study material is
 usable and fully in Read text. Held, discarded, withdrawn, re-introducing,
-context-replaced and in-study words are left out, as are active Pre-screened
-words; the Study frequency floor applies to words before tiers (ADR 0160),
+context-replaced and in-study words are left out; the Study frequency floor
+applies to words before tiers (ADR 0160),
 while Idioms join tier 3 one slot each only when the idiom switch is on and
 current candidate evidence exists. A legacy taken-batch progress row with
 `state=new, reps=0` is not reinterpreted as Study membership and stays eligible
@@ -655,44 +657,38 @@ completion.
   A page left open from before the cutover cannot take or decline a batch, and
   an old batch-introduction form is refused on the shared answer routes.
 - **Checklist overlap.** While a new-word entry is active in today's plan, its
-  word identity is reserved against a competing Checklist or Pre-screen
-  entrance: Most common and Coming up do not offer it, Checklist confirmation
-  leaves its card untouched, a new Checklist session writes no card for it, and
-  a Pre-screened entrance writes nothing for it. The reservation is checked
-  again at write time, is not Study progress and does not use a Checklist page
-  cap. Checklist Discard keeps its existing Discard/restore path.
+  word identity is reserved against a competing Most common page: Most common
+  does not offer it and Checklist confirmation leaves it untouched. The
+  reservation is checked again at write time, is not Study progress and does not
+  use a Checklist page cap. Checklist Discard keeps its existing Discard/restore
+  path.
 
 ### Checklist
 
-Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
+Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md);
+retired to one source by [ADR 0196](../adr/0196-coming-up-is-retired.md).
 The **Checklist** is the Study surface apart from Today. It has no daily cap
-and is never part of Today's finish line. It is offered when at
-least one of its sources is offered: **Most common** and **Coming up**. The
-old page and form addresses redirect to the Checklist with the matching source
-and record nothing; no Study, Details or overview row links to a retired page.
+and is never part of Today's finish line. Its one source is **Most common**,
+offered only for an Acquiring language with External frequency evidence
+(ADR 0196 §5). Maintaining languages, Acquiring languages without External
+frequency evidence, Paused languages, Latin and Ancient Greek have no Checklist
+and no Checklist link. The retired Coming-up and Priming page and form
+addresses redirect to the Checklist when Most common is offered and otherwise
+to Study, and record nothing; the old Screening addresses keep their
+Most-common target and skipped notice. No Study, Details or overview row links
+to a retired page.
 
-- **Entry points.** The language's Study details page shows one Checklist
-  link, with each offered source's figures: Coming up's default-span word
-  count and source Book ("N coming up in *Book*"), and Most common's words
-  waiting and checked ("N common words to check · M words checked"). A zero
-  count is shown as zero. The Study overview row links to the Checklist
-  whenever the language offers a source. No link appears when no source is
-  offered (Paused, Latin and Ancient Greek). A figure whose read fails is
-  omitted and logged, never shown as a false zero; when every offered figure is
-  unavailable the link is left out.
-- **Landing page.** `/{language}/study/checklist` lists the sources the language
-  offers. The Most common source appears only for an Acquiring language with
-  External frequency evidence. It shows how many words are waiting and how many
-  are already checked. The checked figure counts the words answered Already
-  known on Most-common Checklist pages; words answered Not yet or Discarded are
-  not counted as checked. A source with no words says so and offers no Start
-  link; while words wait, starting Most common is one link. Coming up shows the
-  source Book and its span picker inline, with one qualifying Primer-word count
-  per span (ready or not) and the default span preselected; it offers Start
-  while any span holds a word, and says so with no Start when the source Book is
-  absent or every span is empty. A language with no source offered (including
-  Paused languages, Latin and Ancient Greek) has no Checklist landing page and
-  goes back to its Study page.
+- **Entry points.** The language's Study details page and Study overview row
+  each show one Checklist link with Most common's figures: the words waiting
+  and the words checked ("N common words to check · M words checked"). The
+  checked figure counts the words answered Already known on Most-common
+  Checklist pages; words answered Not yet or Discarded are not counted as
+  checked. A zero count is shown as zero. No link appears when Most common is
+  not offered. A figure whose read fails is omitted and logged, never shown as
+  a false zero; the link is left out rather than showing a zero.
+- **Landing address.** `/{language}/study/checklist` redirects straight to
+  Most common when the language offers it, and otherwise to its Study page. It
+  renders no page of its own and lists no sources.
 - **Most common.** `/{language}/study/checklist/most-common` shows a **Checklist
   page** of up to 40 words not yet in study, most common in the language first:
   ordered by the External frequency evidence of the lemma's own form weighted by
@@ -715,126 +711,21 @@ and record nothing; no Study, Details or overview row links to a retired page.
 - **What a confirmation records.** Most common writes the existing stored
   result: an Already-known word becomes Mature at once, counts in coverage, and
   records an Already-known event with source `screening`; its first review comes
-  on a later Study day, at most 40 screened first reviews a day, shared with
-  Coming-up claims, with real Study material prepared from Read text shortly
-  before it is due. Again on that review lapses it like any word. A Not-yet word
+  on a later Study day, at most 40 screened first reviews a day, with real
+  Study material prepared from Read text shortly before it is due. Again on
+  that review lapses it like any word. A Not-yet word
   claims nothing, stores its Not-yet answer, never returns to the Most-common
   source, and is introduced in the ordinary way later. A Discarded word leaves
   Study everywhere and claims no knowledge. Confirming calls no provider and
   prepares no material and changes no new-word plan.
-- **Addresses.** The Checklist landing and its source pages live under the
+- **Addresses.** The Checklist landing and Most-common page live under the
   language's Study path; Confirm posts to
-  `/study/checklist/most-common/confirm` for Most common. Confirming or opening
-  a source when the language no longer offers it records nothing and goes to the
-  Checklist landing when another source is still offered, otherwise to Study.
-  The retired Priming and Screening page addresses and form endpoints redirect
-  to the Checklist's matching source and record nothing.
-
-#### Coming up
-
-Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md),
-[ADR 0190](../adr/0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md)
-and [ADR 0178](../adr/0178-primer-words-prepare-the-learner-for-upcoming-reading.md).
-A **Primer word** is a word coming up in the reading ahead that the learner has
-never met; Coming up checks the learner's span on Checklist pages and then
-offers its Not-yet words on **Primer cards**, without any sentence. Coming up
-creates no Study progress and claims no knowledge: a Primer word is not in
-study, and nothing it does reaches FSRS, the forecast, the finish line or
-coverage.
-
-- **Its own source.** `/{language}/study/checklist/coming-up` shows the same
-  picker as the landing page: the source Book and the three spans of about 10,
-  25 (the default) and 60 pages, that is 2,500, 6,000 or 15,000 word tokens from
-  the Reading position. Each span shows one count of every qualifying Primer
-  word in it, ready or not; a longer span holds more words, not rarer ones. A
-  language with no source Book says so and offers no Start; a source Book with
-  no qualifying word in any span offers no Start either. Starting posts the
-  chosen span.
-- **Which languages.** Acquiring and Maintaining languages whose card policy is
-  the modern-language provider route. Latin and Ancient Greek stay deferred.
-- **Which words.** A word occurs at least `UpcomingMinCount` (2) times in the
-  chosen span of the Current reading's Upcoming text, counted as Upcoming text
-  counts them. When the Current reading is in another language, the language's
-  most recently read Started Book takes its place. The learner has no
-  Encounter of the word in any Book of the language. It
-  passes the Study frequency floor, is not in study, Discarded or held, and is a
-  word, never an Idiom. A word already tried against this source and found to
-  have no passing upcoming sentence does not qualify. A **Pre-screened word** is
-  not a Primer word. Primer words rank by their count in the span, then by the
-  soonest first occurrence, then by tier 3's order. The picker's counts and the
-  session's selection use this one qualification rule.
-- **A Primer session.** Starting records one taken session with the chosen span
-  and its cards, one per qualifying word in rank order, whether or not its Study
-  material is ready; a ready word's row records its material and an unready
-  word's records none. A longer span still queues preparation for its extra
-  unready words in the Primer preparation lane, unchanged. The session first
-  serves its **Checklist pages**: up to 40 cards at a time, each shown as its
-  citation headword with its article where the language has one and its part of
-  speech only, starting Already known with **Not yet** and **Discard** per card
-  and one **Confirm**. Every word in the session is on its Checklist pages,
-  ready or not. Confirming records the page in one transaction: every word gets
-  checked; Already known pre-screens the word (its first answer is
-  `already-known`, with no Study progress or Already-known event yet); Discard
-  applies the existing identity-keyed discard (Discard wins over Not yet); Not
-  yet stays unanswered for the card step. A word that stopped qualifying while
-  the page was open is left untouched and the page says how many. Leaving
-  before Confirm records nothing for that page, and a later session starts
-  afresh from the Reading position then.
-- **The card step.** Once no unchecked card is left, the session serves Primer
-  cards for its checked words that are not pre-screened, not discarded and not
-  yet Got it, in rank order, with "N of M" progress over them. A card shows its
-  word's current ready Study material, taken when the card is first served and
-  then kept; a reload keeps the material the card took. Cards still waiting for
-  material are served after every ready card, and the step says how many are
-  being prepared; while only waiting cards are left it shows that count instead
-  of a card. A waiting word whose material cannot be prepared, because its
-  preparation finds no passing upcoming sentence or was marked unpreparable,
-  leaves the card step and its "N of M" count. The front shows the citation
-  headword and the New-word reason, and offers no secondary action; the back
-  shows the Gloss of the word's Study material, the part-of-speech line and the
-  forms line. There is no sentence, translation, "Met N×" line or source Book.
-  Once the back is shown, the card's **More** menu offers **Discard** *word*
-  (part of speech) everywhere once, with its usual undo, then **Report** *word*
-  (part of speech). A report from a Primer card is on the card's stored material
-  sentence (see [Study reports](#study-reports)): **Wrong word** holds the word
-  so it leaves priming and offers its remediation screen; **Unsuitable context**
-  retires the card's material sentence so the word is prepared again before it
-  is shown, and shows the reported card once more without the sentence, with
-  **Undo** and **Next**. Either kind takes the card out of the session and its
-  "N of M" count; Undo returns an Unsuitable-context card, Next keeps it out.
-  **Again** brings the card back later in its session; **Got it** retires the
-  word for later sessions. The server records the turn, so a reload keeps the
-  Gloss shown and an Again repeat starts on the front. Already known is not
-  offered on the card: the Checklist page already asked. A word not retired by
-  its card can return on a later session's Checklist page.
-- **Already known pre-screens the word.** The word becomes a **Pre-screened
-  word**: it claims nothing yet, and leaves the Checklist's Coming-up source.
-  When the learner first meets it in Read text, in any Book of
-  the language, it enters study as Already known with source `priming`, its
-  first review spread with Most common's and sharing their 40-a-day limit, and
-  confirmed from that text. A Lookup does not lift the pre-screen: the word
-  still enters study only once met in Read text. A Pre-screened word the
-  learner never meets claims nothing indefinitely. The Study evidence page
-  leaves pre-screened words out of both the primed and not-primed rows.
-- **End and leaving.** A session started from the picker with cards finishes
-  when it has no unchecked, ready or waiting card left and no actionable Discard
-  Undo receipt or Primer report Undo is on screen: opening the session,
-  including after the action that left that state, returns to the Study
-  overview with the checklist completion message instead of showing a Session
-  done page. A zero-card session says "No words are coming up" and is not a
-  completion, and a session with a valid Discard Undo receipt or Primer report
-  Undo stays on screen so the Undo remains actionable.
-  The learner may leave at any card; leaving is not a completion. Answers given
-  are kept, and the next session starts afresh from the Reading position then; a
-  session is never resumed.
-- **Across sessions.** Got it at a word's first showing retires it from primer
-  cards. A word first answered Again, or left unanswered in a session, may be
-  offered again in a later session. A word stops being a Primer word when the
-  learner first meets it in Read text, it enters study, it is Discarded, or it
-  stops qualifying. A word that is then met is introduced through the usual
-  new-word order, with no extra boost.
-- **Preparation.** Material is prepared ahead for every word in the default
-  span. Opening a longer span queues preparation for the rest of its words.
+  `/study/checklist/most-common/confirm`. Opening Most common or confirming it
+  when the language no longer offers it records nothing and goes to Study.
+  The retired Coming-up and Priming page addresses and form endpoints redirect
+  to the Checklist when Most common is offered and otherwise to Study, and
+  record nothing; the old Screening addresses keep their Most-common target
+  and skipped notice.
 
 ### Where new words come from
 
@@ -1043,27 +934,14 @@ when one is ready.
   change, not on every plan. A waiting word also does not hold the preparation
   window: until its reading evidence changes, planning reaches past it to
   prepare and offer other new words, so a waiting head does not by itself leave
-  the learner without new words. A word not yet introduced whose ready material
-  now lies outside Read text is prepared again before it is offered, and
-  meanwhile the plan uses other ready words. Material for a word already in
-  study is never replaced by this rule, and a Study material refresh keeps the
-  same occurrence.
-- **Primer words** (ADR 0178; #3646). A Primer word's
-  Study material is prepared from its soonest upcoming occurrence that passes
-  the sentence-quality gate, the Idiom-avoiding search and the lemma-mismatch
-  move-on, so its sentence is unread when it is prepared. It is never *shown*
-  from outside Read text: the Primer card shows only its Gloss, and no surface
-  shows its sentence, translation or alignment, or introduces the word, until
-  that sentence is Read text. A learner reading in order meets the word first
-  at that sentence, so the material usually serves the introduction too; a word
-  met first elsewhere is prepared again before it is offered, as above. Primer
-  material has its own lane, every qualifying word within the default span
-  (6,000 word tokens) prepared ahead, queued by the same triggers in an
-  Acquiring or Maintaining language, and neither lane holds the other's window.
-  Opening a session with a longer span queues the rest of its words; the lane is
-  otherwise unchanged, so a session's unready words still wait for it. A word
-  with no passing upcoming sentence is not primed and is not marked unpreparable
-  for it; its waiting card leaves the card step.
+  the learner without new words. A word not yet introduced whose ready
+  material's sentence now lies outside Read text has that material superseded
+  on the next plan and is prepared again from Read text like any new word, as
+  an Idiom's is; it then counts in the preparation window like any new word
+  that is not waiting on unchanged reading evidence. Material already inside
+  Read text is unchanged, material for a word already in study is never
+  replaced by this rule, and a Study material refresh keeps the same occurrence
+  (ADR 0154).
 - Preparation is demand-led and stays about one Study day's maximum offer (30
   words) ahead of the learner, so providers are not paid for words the learner
   may never reach. It is triggered when Today is opened, when a new-word plan is prepared,
@@ -1076,10 +954,9 @@ when one is ready.
   same, so a trigger costs at most about one day's maximum offer of provider
   calls, and nothing is sent without configuration and consent.
 - Preparation follows the language's Study status. Under Maintaining or Paused
-  no new-word material is prepared; re-introduction still is. Primer material
-  follows its own lane, which an Acquiring or Maintaining language keeps. Every
-  trigger still queues planning, and planning
-  decides. Choosing Acquiring queues planning at once, as opening Today does.
+  no new-word material is prepared; re-introduction still is. Every trigger
+  still queues planning, and planning decides. Choosing Acquiring queues
+  planning at once, as opening Today does.
 - A word whose sentences all fail the sentence-quality gate, or whose meaning
   is omitted by the provider on its merits, is marked unpreparable with its
   reason and skipped. Any other provider omission is retried later.
@@ -1176,13 +1053,10 @@ checks that its introducing occurrence still resolves to the word's identity.
 ### Study reports
 
 Decided in [ADR 0135](../adr/0135-study-reports.md). When Study material is
-wrong, the learner reports it from Today's cards and from a **Primer card** in
-a Coming-up session. **Report** appears after **Show answer**, in the card's
-More menu (see [Reviews](#reviews)). The reported review is not graded. The
-learner picks one of two kinds and may add a note. A Primer card has no sentence
-and no Study progress: its report is on the card's stored material sentence,
-the learner has not seen it, and the form's copy explains that a wrong Gloss on
-the right word is an Unsuitable context rather than a Wrong word.
+wrong, the learner reports it from Today's cards. **Report** appears after
+**Show answer**, in the card's More menu (see [Reviews](#reviews)). The
+reported review is not graded. The learner picks one of two kinds and may add a
+note.
 
 - **Wrong word.** The occurrence belongs to another vocabulary identity, for
   example `kam … umhin` studied as `kommen` rather than `umhinkommen`.
@@ -1208,11 +1082,6 @@ the right word is an Unsuitable context rather than a Wrong word.
     while another open report remains it returns to Reported words. A repeat
     dismissal of an ended report changes nothing and returns to Reported words
     with no completion message.
-  - On a **Primer card** the report opens on the card's material occurrence
-    with no Study progress row. The word is held by its identity, so it leaves
-    priming and a later session passes it over; the card leaves the session
-    and its "N of M" count. The report appears in Reported words with its
-    remediation screen and Dismiss, as any Wrong-word report does.
 - **Unsuitable context.** The identity is right, but the context does not teach
   the word's own meaning, for example `immer` inside the Idiom *immer wieder*,
   or a wrong Gloss or translation.
@@ -1237,16 +1106,6 @@ the right word is an Unsuitable context rather than a Wrong word.
   - The learner can undo the report while the card is still shown, as on
     Today's cards; the Undo restores the material or ends the report as undone,
     while the plan entry stays removed.
-  - On a **Primer card** the report opens on the card's material occurrence
-    with no Study progress row. The card's material is superseded and its
-    sentence retired, so the word is prepared again before it is shown or
-    introduced, and the card leaves the session and its "N of M" count. The
-    session shows the reported card once more without the sentence, translation,
-    Gloss or source Book, offering Undo and Next; Undo restores the reported
-    material and the card rejoins the session, while Next ends the report
-    retired and keeps the sentence retired and the card out. Any later Primer
-    card action in the language — an answer, reveal, Discard or Checklist
-    confirmation — closes the Undo window like any other Study action.
   - The rejected context's Gloss and translation are kept as evidence.
 - **Nothing left.** If no valid context remains for the word's introducing
   material, the word is withdrawn as after a correction, with its own reason
@@ -1255,22 +1114,19 @@ the right word is an Unsuitable context rather than a Wrong word.
   continues to rotate from the next one.
 - **Reported words.** Study lists open Wrong-word reports, each with a link to
   its occurrence and **Dismiss**.
-- Reports are made on Today's cards (recognition and Production) and on a
-  Primer card in a Coming-up session.
+- Reports are made on Today's cards (recognition and Production).
 
 ### Discarding
 
 Decided in [ADR 0146](../adr/0146-learners-can-discard-study-items.md). Some
 words are real but not worth learning, such as German *31er* ("the number 31
 bus"). The learner can **Discard** a word or Idiom when Study introduces it or
-on one of its reviews in Today, on its Production card, and a word on its
-Primer card (ADR 0178).
+on one of its reviews in Today, and on its Production card.
 
 - **The action names what it discards**, for example "Discard *31er* (noun)
   everywhere". It sits in the card's More menu — on a recognition card before
   **Report**, not in its place: a wrong identity is a Wrong-word report, not a
-  discard; on a Production card after Don't practise producing — or on a Primer
-  card. It takes effect at once, with an undo on the next card.
+  discard; on a Production card after Don't practise producing. It takes effect at once, with an undo on the next card.
 - **It applies to the item everywhere** in the study language's Corpus,
   including Books added later. A word is keyed by its vocabulary identity, so
   another part of speech of the same lemma stays separate. An occurrence
@@ -1297,8 +1153,8 @@ Primer card (ADR 0178).
 - **Restoring.** The Corpus page lists the language's Discarded items, each
   with **Restore**. A Book's detail page shows Discarded beside Mature, in
   study and not yet introduced, with **Restore**.
-- Discarding is offered in Today's recognition and Production cards and on a
-  Primer card; it is not offered elsewhere.
+- Discarding is offered in Today's recognition and Production cards; it is not
+  offered elsewhere.
 
 ## Fluency (retired)
 
@@ -1348,12 +1204,7 @@ report, or an Idiom.
 Its first table, **Lookups per 100 Encounters**, has one row per state of the
 word at the moment the learner met it:
 
-- not in study, where a Discarded word counts. It splits into words **primed**
-  before that moment (a Primer card of theirs was answered) and words **not
-  primed** (ADR 0178, #3646). Pre-screened words (answered Already known on a
-  Coming-up Checklist page) are left out of both rows.
-  Primer words are chosen for being frequent in the coming text, so the two rows
-  are not matched groups and the comparison is indicative only;
+- not in study, where a Discarded word counts;
 - in study, not Mature;
 - Mature, in a form Study has shown;
 - Mature, in a Distinct form Study has not shown;

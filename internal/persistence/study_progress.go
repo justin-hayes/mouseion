@@ -69,15 +69,15 @@ func (s *PostgresStore) StudyWordsInStudy(ctx context.Context, owner, language s
 	return inStudy, nil
 }
 
-// StudyPlanningTarget is one learner and Study language with progress. The
-// Study-day rollover plans each one.
+// StudyPlanningTarget is one learner and Study language with a Book or progress.
+// The Study-day rollover plans each one.
 type StudyPlanningTarget struct {
 	Owner, Language string
 }
 
-// ListStudyPlanningTargets returns every learner and Study language with
-// progress, whatever its Study status, so the Study-day rollover can plan each
-// one without Today being opened.
+// ListStudyPlanningTargets returns every learner and Study language with a Book
+// or Study progress, whatever its Study status, so the Study-day rollover can
+// plan each one without Today being opened.
 func (s *PostgresStore) ListStudyPlanningTargets(ctx context.Context) ([]StudyPlanningTarget, error) {
 	rows, err := sqlcgen.New(s.pool).ListStudyPlanningTargets(ctx)
 	if err != nil {

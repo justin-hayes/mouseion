@@ -25,16 +25,21 @@ type studyDiscardedView struct {
 // stays and the learner is sent back to Study. A discard already undone is
 // treated the same way, so a second tap changes nothing.
 func (h *Handler) undoStudyDiscard(w http.ResponseWriter, r *http.Request) {
-	_, back, ok := h.studyForm(w, r)
+	language, ok := h.studyFormLanguage(w, r)
 	if !ok {
 		return
 	}
-	if sessionBack, scoped, sessionOK := h.studySessionFormBack(r.Context(), h.services.Store.Study, user(r).ID, r.FormValue("language"), r); scoped {
-		if !sessionOK {
-			redirect(w, r, back)
-			return
-		}
-		back = sessionBack
+	back := studyLanguagePath(pageKindStudy, language)
+	if strings.TrimSpace(r.FormValue(retiredStudySessionField)) != "" {
+		// An old Coming-up card's Undo carried the session ID as a hidden
+		// field: it is a retired form and sends the learner on recording
+		// nothing (ADR 0196 §6).
+		h.redirectRetiredStudyPage(w, r, language)
+		return
+	}
+	if retiredStudyStreamFormMarker(r.Form) {
+		redirect(w, r, back)
+		return
 	}
 	err := h.services.Store.Study.UndoStudyDiscard(r.Context(), user(r).ID, r.PathValue("id"), h.now())
 	switch {

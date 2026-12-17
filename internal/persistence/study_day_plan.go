@@ -111,10 +111,10 @@ func (s *PostgresStore) readyNewWordCandidates(ctx context.Context, owner, langu
 // in reading-driven order and the set of their identities (ADR 0193 §3, §9;
 // ADR 0156, ADR 0160). The predicate is the one new-word selection uses:
 // current ready material whose sentence lies in Read text, not held,
-// discarded, withdrawn, re-introducing, context-replaced, Pre-screened or in
-// study, above the frequency floor, and still a current Corpus candidate.
-// Idiom candidates join in stream order when the idiom switch is on. The
-// caller's transaction supplies every read, so callers reuse one snapshot.
+// discarded, withdrawn, re-introducing, context-replaced or in study, above the
+// frequency floor, and still a current Corpus candidate. Idiom candidates join
+// in stream order when the idiom switch is on. The caller's transaction
+// supplies every read, so callers reuse one snapshot.
 //
 //nolint:gocognit // the candidate eligibility checks share one snapshot read.
 func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyCandidate, map[domain.StudyItem]bool, map[domain.StudyItem]domain.StudyMaterial, error) {
@@ -192,11 +192,8 @@ func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner
 
 // newWordBlockedIdentities names the identities today's new-word selection must
 // skip: held, discarded, withdrawn, re-introducing or context-replaced words,
-// words already in study, and active Pre-screened words not already holding an
-// active entry in today's plan (including holds with no Study progress). A word
-// already in the daily plan stays planned for that Study day when its
-// pre-screen returns (ADR 0194 §4). An untouched legacy batch row does not
-// block (ADR 0193 §10).
+// and words already in study. An untouched legacy batch row does not block
+// (ADR 0193 §10).
 func (s *PostgresStore) newWordBlockedIdentities(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) (map[domain.StudyItem]bool, error) {
 	blocked := map[domain.StudyItem]bool{}
 	reports, err := s.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
@@ -209,28 +206,6 @@ func (s *PostgresStore) newWordBlockedIdentities(ctx context.Context, owner, lan
 	}
 	for _, identity := range append(domain.StudyHeldIdentities(reports), domain.StudyDiscardedIdentities(discards)...) {
 		blocked[planIdentity(identity, language)] = true
-	}
-	preScreenedWords, err := s.ListStudyPreScreenedWords(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	var planned map[domain.StudyItem]bool
-	if len(preScreenedWords) > 0 {
-		planned, err = s.activePlannedNewWordIdentities(ctx, owner, language, now)
-		if err != nil {
-			return nil, err
-		}
-	}
-	for _, word := range preScreenedWords {
-		identity := planIdentity(word.StudyItem, language)
-		if planned[identity] {
-			continue
-		}
-		if domain.StudyPreScreened(domain.StudyPreScreenedFacts{
-			AlreadyKnownAnswer: true, InStudy: word.InStudy,
-		}) {
-			blocked[identity] = true
-		}
 	}
 	for _, word := range progress {
 		if domain.StudyNewWordProgressExcluded(word, now) {
@@ -249,8 +224,8 @@ func planIdentity(item domain.StudyItem, language string) domain.StudyItem {
 
 // activePlannedNewWordIdentities is the set of word identities holding an
 // active new-word entry in the language's plan for the Study day containing now
-// (ADR 0193 §3, §10). Checklist and Pre-screen entrances reserve these words
-// while their entry is active, without counting them as Study progress.
+// (ADR 0193 §3, §10). Checklist confirmation reserves these words while their
+// entry is active, without counting them as Study progress.
 func (s *PostgresStore) activePlannedNewWordIdentities(ctx context.Context, owner, language string, now time.Time) (map[domain.StudyItem]bool, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	day, err := studyDayDate(domain.StudyDay(now))

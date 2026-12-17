@@ -443,7 +443,7 @@ func TestSeedScreeningIfRequested(t *testing.T) {
 }
 
 func TestSeedChecklistIfRequested(t *testing.T) {
-	t.Run("seeds both Checklist sources with disjoint words", func(t *testing.T) {
+	t.Run("seeds the Most-common Checklist words", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_STUDY_CHECKLIST", "1")
 		store := fixtures.NewStore()
 		seedChecklistIfRequested(store)
@@ -454,18 +454,17 @@ func TestSeedChecklistIfRequested(t *testing.T) {
 			lemmas = append(lemmas, candidate.CanonicalLemma)
 		}
 		require.Subset(t, lemmas, []string{"tisch", "fenster"})
-		signals, err := store.StudyPrimerSignals(t.Context(), fixtures.OwnerID, "de", domain.PrimerSpanDefault)
-		require.NoError(t, err)
-		require.NotEmpty(t, signals.Words)
-		assert.InDelta(t, 3.4, store.StudyFrequencyTable("de")["garten"], 1e-9, "one table covers both sets")
+		assert.InDelta(t, 4.5, store.StudyFrequencyTable("de")["tisch"], 1e-9, "the Most-common order stays stated")
 	})
 	t.Run("seeds nothing otherwise", func(t *testing.T) {
 		t.Setenv("MOUSEION_FIXTURE_STUDY_CHECKLIST", "")
 		store := fixtures.NewStore()
 		seedChecklistIfRequested(store)
-		signals, err := store.StudyPrimerSignals(t.Context(), fixtures.OwnerID, "de", domain.PrimerSpanDefault)
+		candidates, err := store.ListStudyScreeningCandidates(t.Context(), fixtures.OwnerID, "de")
 		require.NoError(t, err)
-		assert.Empty(t, signals.Words)
+		for _, candidate := range candidates {
+			assert.NotContains(t, []string{"tisch", "fenster"}, candidate.CanonicalLemma)
+		}
 	})
 }
 
@@ -477,9 +476,15 @@ func TestSeedStudyEvidence(t *testing.T) {
 	require.True(t, facts.HasData())
 
 	tallies := facts.Tallies()
+	t.Run("the rows are the five of the evidence table", func(t *testing.T) {
+		rows := make([]domain.StudyEvidenceRow, 0, len(tallies))
+		for row := range tallies {
+			rows = append(rows, row)
+		}
+		require.ElementsMatch(t, domain.StudyEvidenceRows(), rows)
+	})
 	t.Run("one word of each state keeps the rows meaningful", func(t *testing.T) {
-		require.Equal(t, domain.StudyEvidenceTally{Encounters: 2}, tallies[domain.StudyEvidenceRowNotInStudyPrimed])
-		require.Equal(t, domain.StudyEvidenceTally{Encounters: 4, Lookups: 2}, tallies[domain.StudyEvidenceRowNotInStudyNotPrimed])
+		require.Equal(t, domain.StudyEvidenceTally{Encounters: 6, Lookups: 2}, tallies[domain.StudyEvidenceRowNotInStudy])
 		require.Equal(t, domain.StudyEvidenceTally{Encounters: 3, Lookups: 1}, tallies[domain.StudyEvidenceRowInStudy])
 	})
 	t.Run("the Mature word is split by whether its form was shown", func(t *testing.T) {

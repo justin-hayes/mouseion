@@ -1,6 +1,6 @@
 # ADR 0135: Study reports hold a word or replace its context
 
-Status: **Accepted; implemented (#2725); amended by ADR 0136 (§2 repair path), ADR 0137 (Idiom reports); §1 and §4 amended [2026-12-16](#amendment-2026-12-16-reports-in-a-primer-session) (reports in a Primer session)** · Date: 2026-11-26 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2725); amended by ADR 0136 (§2 repair path), ADR 0137 (Idiom reports); §1 and §4 amended [2026-12-16](#amendment-2026-12-16-reports-in-a-primer-session) (reports in a Primer session), whose Primer-card reports were retired with Primer cards by [ADR 0196](0196-coming-up-is-retired.md)** · Date: 2026-11-26 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. Justin decided it in a grilling
 session prompted by two faulty Study cards seen in the pilot.

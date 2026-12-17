@@ -144,11 +144,10 @@ func (s *Store) StudyReadingSignals(context.Context, string, string) (domain.Stu
 	return domain.StudyReadingSignals{}, nil
 }
 
-// StudyPlacement places a word by the seeded Primer span, so a Primer card's
-// reason can name its Book and count. A word outside the seeded span is
-// placed by the empty signals StudyReadingSignals gives.
-func (s *Store) StudyPlacement(_ context.Context, owner string, item domain.StudyItem) (domain.StudyPlacement, error) {
-	return s.primerSignalPlacement(owner, item.Language, item), nil
+// StudyPlacement places a word by the empty signals StudyReadingSignals gives:
+// the fixture store records no Reading signals, so every word is tier 3.
+func (s *Store) StudyPlacement(_ context.Context, _ string, item domain.StudyItem) (domain.StudyPlacement, error) {
+	return domain.StudyPlacementOf(item, domain.StudyReadingSignals{}), nil
 }
 
 // StudyReadText is the whole of every Book the fixture store can quote: every
@@ -899,10 +898,6 @@ func (s Study) SetNoNewWordsToday(ctx context.Context, owner, language string, d
 func (s Study) StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error) {
 	return s.Store.StudyReviewForecast(ctx, owner, language, now)
 }
-
-// EnqueuePrimerPreparation prepares nothing: the fixture server seeds the
-// Priming scenario's materials up front, since it binds no provider or River.
-func (s Study) EnqueuePrimerPreparation(context.Context, string, string, int) error { return nil }
 
 // EnqueueReviewContextPreparation prepares nothing: the fixture server seeds a
 // mature word's Review contexts up front, since it binds no provider or River.

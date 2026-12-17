@@ -108,14 +108,6 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	return bookID
 }
 
-// SeedPrimerSource gives the language a Primer span holding the given words,
-// as a fixture's seeded source Book does.
-func (h *contractHarness) SeedPrimerSource(_ *testing.T, owner, language string, words map[domain.StudyItem]domain.StudyPrimerSignal) string {
-	bookID := "contract-primer-book-" + language
-	h.store.SeedStudyPrimerSignals(owner, language, bookID, words)
-	return bookID
-}
-
 // contractSignals are the analysis signals of a seeded acquired Book: analysed,
 // or with its content only when the seed leaves it unanalysed.
 func contractSignals(seed storecontract.BookSeed) domain.AnalysisSignals {
@@ -385,23 +377,6 @@ func (h *contractHarness) StudyReviewForecast(owner, language string, now time.T
 	return h.store.StudyReviewForecast(context.Background(), owner, language, now)
 }
 
-// SeedStudyPreScreen restores a Primer card first answered Already known, as a
-// Pre-screened word computed on read.
-func (h *contractHarness) SeedStudyPreScreen(_ *testing.T, owner, language string, identity domain.StudyItem, at time.Time) {
-	h.store.mu.Lock()
-	defer h.store.mu.Unlock()
-	h.store.studyPrimerCards = append(h.store.studyPrimerCards, domain.StudyPrimerCard{
-		ID:              fmt.Sprintf("contract-primer-card-%d", len(h.store.studyPrimerCards)+1),
-		OwnerID:         owner,
-		BatchID:         "contract-primer-batch",
-		StudyItem:       domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator),
-		Position:        len(h.store.studyPrimerCards),
-		FirstAnswer:     domain.StudyPrimerAnswerAlreadyKnown,
-		FirstAnsweredAt: at.UTC(),
-		CheckedAt:       at.UTC(),
-	})
-}
-
 func (h *contractHarness) SeedIntroducedStudyWord(t *testing.T, owner string, _ domain.StudyItem, materialID string, now time.Time) domain.StudyProgress {
 	t.Helper()
 	h.store.mu.Lock()
@@ -420,38 +395,6 @@ func (h *contractHarness) SeedIntroducedStudyWord(t *testing.T, owner string, _ 
 	}
 	require.FailNow(t, "material not found for seeding an introduced word")
 	return domain.StudyProgress{}
-}
-
-func (h *contractHarness) ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error) {
-	return h.store.ListStudyPrimerCardRecords(context.Background(), owner, language)
-}
-
-func (h *contractHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error {
-	return h.store.AnswerStudyPrimerCard(context.Background(), owner, language, cardID, answer, now)
-}
-
-func (h *contractHarness) RevealStudyPrimerCard(owner, language, cardID string, now time.Time) error {
-	return h.store.RevealStudyPrimerCard(context.Background(), owner, language, cardID, now)
-}
-
-func (h *contractHarness) StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
-	return h.store.StartStudyPrimerSession(context.Background(), owner, language, span, now, words)
-}
-
-func (h *contractHarness) StudyPrimerSession(owner, language, batchID string) (domain.StudyPrimerBatch, error) {
-	return h.store.StudyPrimerSession(context.Background(), owner, language, batchID)
-}
-
-func (h *contractHarness) StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
-	return h.store.StudyPrimerSessionCards(context.Background(), owner, language, batchID)
-}
-
-func (h *contractHarness) TakeStudyPrimerCardMaterial(owner, language, cardID string, now time.Time) (domain.StudyPrimerCard, error) {
-	return h.store.TakeStudyPrimerCardMaterial(context.Background(), owner, language, cardID, now)
-}
-
-func (h *contractHarness) RecordStudyPrimerChecklistPage(owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
-	return h.store.RecordStudyPrimerChecklistPage(context.Background(), owner, language, sessionID, answer)
 }
 
 func (h *contractHarness) NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error) {
@@ -490,10 +433,6 @@ func (h *contractHarness) GetStudyStreamAmong(owner, language string, identities
 	return h.store.GetStudyStreamAmong(context.Background(), owner, language, identities)
 }
 
-func (h *contractHarness) StudyPrimerSignals(owner, language string, span int) (domain.StudyPrimerSignals, error) {
-	return h.store.StudyPrimerSignals(context.Background(), owner, language, span)
-}
-
 func (h *contractHarness) ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidatesAmong(context.Background(), owner, language, identities)
 }
@@ -516,14 +455,6 @@ func (h *contractHarness) RecordStudyScreeningPage(owner, language string, answe
 
 func (h *contractHarness) CountStudyScreenedWords(owner, language string) (int, error) {
 	return h.store.CountStudyScreenedWords(context.Background(), owner, language)
-}
-
-func (h *contractHarness) ListStudyPreScreenedWords(owner, language string) ([]domain.StudyPreScreenedWord, error) {
-	return h.store.ListStudyPreScreenedWords(context.Background(), owner, language)
-}
-
-func (h *contractHarness) RecordStudyPreScreenedEntrances(owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error) {
-	return h.store.RecordStudyPreScreenedEntrances(context.Background(), owner, language, identities, now)
 }
 
 func (h *contractHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {

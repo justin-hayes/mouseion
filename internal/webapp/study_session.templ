@@ -1,22 +1,16 @@
 package webapp
 
-import (
-	"cmp"
-	"fmt"
-)
+import "cmp"
 
 // StudySession is Today's card flow in the focus layout: its own header with
-// the way out and the session's progress, in place of the main navigation, then
-// the card or the card just reported.
+// the way out, in place of the main navigation, then the card or the card just
+// reported.
 templ StudySession(csrf string, view studyPageView) {
 	@studySessionHeader(csrf, view)
 	<main id="main-content" class="study-session" tabindex="-1">
 		<h1 class="sr-only">Study · { cmp.Or(view.LanguageLabel, view.Language) }</h1>
 		if studySessionHasNotices(view) {
 			<div class="study-session__notices">
-				if studySessionProgress(view) != nil && view.Remaining > 0 {
-					<p id="study-remaining" class="study-status">{ studyRemainingText(view.Remaining) }</p>
-				}
 				if view.FirstMaterial > 0 {
 					<p id="study-preparing" class="study-status">{ studyFirstMaterialText(view.FirstMaterial) }</p>
 				}
@@ -51,8 +45,7 @@ templ StudySession(csrf string, view studyPageView) {
 }
 
 func studySessionHasNotices(view studyPageView) bool {
-	return (studySessionProgress(view) != nil && view.Remaining > 0) ||
-		view.FirstMaterial > 0 || view.Reintroducing > 0 || view.Held > 0 || view.Discarded != nil ||
+	return view.FirstMaterial > 0 || view.Reintroducing > 0 || view.Held > 0 || view.Discarded != nil ||
 		view.ProductionChoiceUndo != nil
 }
 
@@ -73,60 +66,23 @@ templ studyDetailsLink(language string) {
 }
 
 // studySessionHeader is the focus layout's header: End session back to Study
-// beside Details, the Primer session's segmented progress when the card belongs
-// to one, or else the cards left today.
+// beside Details, with the card state or the cards left today.
 templ studySessionHeader(csrf string, view studyPageView) {
-	{{ progress := studySessionProgress(view) }}
 	<header class="study-session-header">
 		<div class="study-session-header__inner">
 			<div class="study-session-header__start">
 				@studyEndSessionLink()
 				@studyDetailsLink(view.Language)
 			</div>
-			<div class="study-session-header__progress">
-				if progress != nil {
-					<div id="study-batch-progress" class="study-progress" role="progressbar" aria-label="Batch progress" aria-valuemin="0" aria-valuemax={ fmt.Sprint(progress.Total) } aria-valuenow={ fmt.Sprint(progress.Answered) } aria-valuetext={ studySessionLabel(view) }>
-						for _, segment := range progress.Segments() {
-							<span class={ studySegmentClass(segment) }></span>
-						}
-					</div>
-				}
-			</div>
+			<div class="study-session-header__spacer" aria-hidden="true"></div>
 			@studyNoNewWordsTodayControl(csrf, view)
-			if progress != nil {
-				<p class="study-session-header__label" aria-hidden="true">
-					<span class="study-session-header__long">{ studySessionLabel(view) }</span>
-					<span class="study-session-header__short">{ progress.Short() }</span>
-				</p>
-			} else if view.Reported != nil && view.Remaining == 0 {
+			if view.Reported != nil && view.Remaining == 0 {
 				<p class="study-session-header__label">Reported</p>
 			} else if view.Remaining > 0 {
 				<p class="study-session-header__label"><span id="study-remaining">{ studyRemainingText(view.Remaining) }</span></p>
 			}
 		</div>
 	</header>
-}
-
-// studySessionProgress is the segmented progress the header shows: the Primer
-// session's on a card of it, none otherwise.
-func studySessionProgress(view studyPageView) *studyProgressView {
-	switch {
-	case view.Reported != nil:
-		return nil
-	case view.PrimerBatch != nil:
-		return view.PrimerBatch
-	}
-	return nil
-}
-
-func studySegmentClass(segment studyProgressSegment) string {
-	switch {
-	case segment.Answered:
-		return "study-progress__segment study-progress__segment--answered"
-	case segment.Current:
-		return "study-progress__segment study-progress__segment--current"
-	}
-	return "study-progress__segment"
 }
 
 // studyGradeButton is one equal grade button: its label, the keyboard

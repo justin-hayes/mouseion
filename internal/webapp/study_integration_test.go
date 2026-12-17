@@ -276,9 +276,6 @@ type studyHarnessOptions struct {
 	// reviewContexts registers Review-context preparation. It is off by
 	// default so unrelated harness tests make no extra provider calls.
 	reviewContexts bool
-	// primer registers Primer preparation. It is off by default so unrelated
-	// harness tests' jobs and material stay as the feature under test expects.
-	primer bool
 	// scaleLibrary, when non-nil, replaces the migrated template with the
 	// scale-library template it returns. That template already holds the
 	// harness's account, so the harness signs in as it instead of creating one.
@@ -340,8 +337,6 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	// return nothing, so the prepare step can work the same workers in-process.
 	materialWorker := &study.MaterialWorker{Store: store, Prefer: store, Settle: store, Enricher: enricher, Evidence: evidence, Idioms: options.idioms}
 	river.AddWorker(workers, materialWorker)
-	primerWorker := &study.PrimerMaterialWorker{Material: materialWorker}
-	river.AddWorker(workers, primerWorker)
 	reviewContextWorker := &study.ReviewContextWorker{
 		Store: store, Enricher: enricher, MaySend: func(string) error { return nil },
 		Evidence: evidence, MaySendAgreement: func(string) error { return nil }, Idioms: options.idioms,
@@ -355,11 +350,11 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	require.NoError(t, err)
 
 	clock := testutil.NewManualClock(time.Date(2026, 11, 25, 4, 0, 0, 0, time.UTC))
-	studyService := study.NewService(store, client, clock.Func()).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithReviewContexts(options.reviewContexts).WithPrimer(options.primer)
+	studyService := study.NewService(store, client, clock.Func()).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithReviewContexts(options.reviewContexts)
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
 	withdrawnWorker.Reviewer = studyService
-	preparation := newPreparationWorkers(t, store, config, planWorker, materialWorker, primerWorker, reviewContextWorker)
+	preparation := newPreparationWorkers(t, store, config, planWorker, materialWorker, reviewContextWorker)
 	preparation.withdrawn = rivertest.NewWorker(t, riverpgxv5.New(store.Pool()), config, withdrawnWorker)
 	webAuth := auth.New(store, time.Hour, time.Now)
 	h := New(Services{

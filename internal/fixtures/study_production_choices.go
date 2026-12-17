@@ -112,7 +112,7 @@ func (s *Store) StudyProductionChoiceUndoable(_ context.Context, owner, language
 	if !s.studyProductionChoiceUndoMatchesLocked(record, owner, language, receipt) {
 		return record, false, nil
 	}
-	if s.studyActionSince(owner, language, s.studyProductionChoiceActions[record.ID], false) {
+	if s.studyActionSince(owner, language, s.studyProductionChoiceActions[record.ID]) {
 		return record, false, nil
 	}
 	if s.studyProductionReviewSinceLocked(owner, language, record.UpdatedAt) {
@@ -142,7 +142,7 @@ func (s *Store) UndoStudyProductionChoice(_ context.Context, owner, language str
 	if !s.studyProductionChoiceUndoMatchesLocked(*record, owner, language, receipt) {
 		return domain.ErrStudyStale
 	}
-	if s.studyActionSince(owner, language, s.studyProductionChoiceActions[record.ID], false) ||
+	if s.studyActionSince(owner, language, s.studyProductionChoiceActions[record.ID]) ||
 		s.studyProductionReviewSinceLocked(owner, language, record.UpdatedAt) {
 		return domain.ErrStudyStale
 	}

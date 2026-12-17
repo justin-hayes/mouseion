@@ -1,6 +1,6 @@
 # ADR 0190: Priming is its own surface, and Primer cards pre-screen
 
-Status: **Accepted; implemented by [#4025](https://github.com/justin-hayes/mouseion/issues/4025) and its tickets; decisions 1, 3, 5, 9 and 10 amended by [ADR 0191](0191-the-checklist-merges-priming-and-screening.md); §5 and §10's cancelling-Lookup clauses superseded by [ADR 0194](0194-lookups-are-evidence-only.md) §4; decision 9's Done link amended by [ADR 0195](0195-study-ends-on-the-overview-and-study-priority-retires.md) §1; §3 and §5 amended [2026-12-16](#amendment-2026-12-16-report-on-a-primer-card-and-discard-only-on-its-back)** · Date: 2026-12-14 · Author: Justin + OpenCode
+Status: **Superseded by [ADR 0196](0196-coming-up-is-retired.md); was implemented by [#4025](https://github.com/justin-hayes/mouseion/issues/4025) and its tickets; decisions 1, 3, 5, 9 and 10 were amended by [ADR 0191](0191-the-checklist-merges-priming-and-screening.md); §5 and §10's cancelling-Lookup clauses were superseded by [ADR 0194](0194-lookups-are-evidence-only.md) §4; decision 9's Done link was amended by [ADR 0195](0195-study-ends-on-the-overview-and-study-priority-retires.md) §1; §3 and §5 were amended [2026-12-16](#amendment-2026-12-16-report-on-a-primer-card-and-discard-only-on-its-back)** · Date: 2026-12-14 · Author: Justin + OpenCode
 
 Decided in a grilling session on taking priming out of Today. The stored shape
 is settled here, before any SQL is written ([ADR 0038](0038-schema-change-governance.md),

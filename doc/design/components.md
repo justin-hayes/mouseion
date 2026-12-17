@@ -82,7 +82,6 @@ The handoff's shared blocks, as built:
 | Credentials dialog | Show a new login once, with Copy buttons | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
 | Study overview card | One language's cards left or Done, status label when not Acquiring, Continue, Details and optional Checklist link | Acquiring, Maintaining or Paused; done, unavailable-count and empty states | Study overview |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books | Per-language pages: Reading, Today, Study reports, Corpus |
-| Primer card | Show one word from the learner's upcoming reading in a Coming-up Checklist session, without a sentence (ADR 0178, ADR 0190, ADR 0191) | Front or answer; session in progress | Coming up, the Checklist |
 
 ## Corpus page
 
@@ -125,8 +124,8 @@ both without JavaScript, and Previous and Next paging links.
 
 ## Study session
 
-Today's card flow (`/{language}/study` while a card, the card just reported, a
-Production card or a Primer card is shown) is the **Study session**, in a focus
+Today's card flow (`/{language}/study` while a card, the card just reported or a
+Production card is shown) is the **Study session**, in a focus
 layout (`shellStyleFocus`) without the site header and main navigation
 (`doc/design/redesign/designs/StudySession*.dc.html`). The skip link still
 leads to `main#main-content`. Today with no card to answer keeps the ordinary
@@ -139,13 +138,9 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
 - **Header:** **End session**, a plain link to the Study overview (icon only,
   with the same accessible name, on compact widths); **Details** to the
   language's Study details page; the **No new words today** control or its
-  **Undo**, with tomorrow's forecast beside it (ADR 0193 §6, §9); and the
-  Primer session's segmented progress when a Primer card is shown ("Word 4 of
-  10", "4 / 10" on compact widths), or otherwise "Reported" on a reported
-  card with nothing left, or the reviews left today ("2 reviews left today").
-  The Primer progress is a `role="progressbar"` with one segment per checked
-  word, answered words in `--ink-blue`, the current word in `--blue-soft`,
-  the rest in `--track`. No figure is invented.
+  **Undo**, with tomorrow's forecast beside it (ADR 0193 §6, §9); and
+  "Reported" on a reported card with nothing left, or the reviews left today
+  ("2 reviews left today"). No figure is invented.
 - **Card:** the kind as a pill (New word, Review, Reported), the
   sentence large in Literata (`--font-serif`) with the studied word marked in
   the In-study tint and underline (a separable verb marks its verb and each
@@ -172,9 +167,7 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   (part of speech) everywhere, then **Report** *word* (part of speech); an
   Idiom offers Discard then Report only. Each action is the existing form
   unchanged, and an action the card withholds (such as Report while an Idiom's
-  idiom switch is off) is left out. A card whose Show answer posts to the
-  server and re-renders the back, such as a Primer card, omits the menu
-  entirely before the answer.
+  idiom switch is off) is left out.
 - **Production choice:** a word item's quiet `.study-quiet` **Practise
   producing** control naming the word and its part of speech appears first in
   the More menu when the word does not practise production, or **Don't practise
@@ -236,71 +229,23 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   exclusive: a refresh never shows the Corrected mark, and when both would
   apply the Corrected mark takes precedence.
 
-## Primer card and Coming up
-
-A Primer card reuses the Study session's focus layout but not its
-sentence-bearing card (ADR 0178 §5, ADR 0191 §6). It is served in the card step
-of a Coming-up Checklist session; Today no longer offers or serves Primer cards
-(ADR 0190 §1).
-
-- **Front.** The kind pill "Primer word", the citation headword in Literata with
-  its article where the language's dictionary gives one (*der Tisch*), and the
-  New-word reason ("Coming up 4× in *Der Process*"). No sentence is ever shown:
-  the material is prepared from text the learner has not read yet.
-- **Back.** The Meaning (the material's Gloss), then the part-of-speech and the
-  dictionary forms line in the established answer panel. No sentence, sentence
-  translation, English target alignment, encounter line, From line or source
-  sections: those belong to the sentence-bearing card.
-- **Answers.** Again and Got it on the back, each a CSRF form; there is no
-  Already known on the card (the Checklist page asked). Again
-  returns the card later in its session and Got it completes it; neither touches
-  Study progress. The server records the turn, so the back stays shown after a
-  reload and an Again repeat starts on the front. The front offers no secondary
-  action: once the back is shown, the card's **More** menu offers **Discard**
-  *word* (part of speech) everywhere once, with its usual Undo on the next card,
-  then **Report** *word* (part of speech) in the shared Report disclosure
-  (see Study report controls). The card loads no shortcuts script, so its menu
-  is a plain disclosure.
-- **Reported card.** An Unsuitable-context report on a Primer card replaces the
-  card with a plain **Reported** panel, text that the sentence will not be used
-  for the word again and the word is prepared again before it is shown or
-  introduced, and **Undo** and **Next** buttons scoped to the session and card.
-  It never shows the unseen sentence, translation, Gloss or source Book.
-- **Progress.** The focus header shows the card step's progress over its
-  checked Not-yet words, one segment per word, with "N of M" wording. Ready
-  cards come before waiting cards; while waiting cards remain the step shows
-  "N being prepared", and while only waiting cards remain it shows that count
-  instead of a card. A waiting word whose material cannot be prepared leaves the
-  step and its count. A card takes its word's current ready
-  Study material when first served and keeps it across reloads.
-- **Entry and session.** Coming up is a source of the Checklist landing page
-  (`/{language}/study/checklist`) with the source Book and the span picker
-  inline (about 10, 25 and 60 pages, default 25, one qualifying count per span).
-  Starting serves the session's Checklist pages first, then the card step. The
-  learner may leave at any page or card. See the Coming-up rows in
-  [`screen-inventory.md`](screen-inventory.md).
-
 ## Checklist landing and Checklist page
 
-Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md).
+Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md)
+and [ADR 0196](../adr/0196-coming-up-is-retired.md).
 The language's Study details page and its Study overview row show one
-**Checklist** link, with each offered source's figures: Coming up's
-default-span count and source Book ("N coming up in *Book*") and Most common's
-words to check and checked count ("N common words to check · M words checked").
-The link is absent when no source is offered, and a failed figure read is
-logged and omitted, never shown as a zero. The retired page and form addresses
-redirect to the Checklist's matching source and record nothing.
+**Checklist** link, with Most common's words to check and checked count
+("N common words to check · M words checked"). The link is absent when Most
+common is not offered, and a failed figure read is logged and omitted, never
+shown as a zero. The retired Coming-up and Priming page and form addresses redirect
+to the Checklist when Most common is offered and otherwise to Study, and record
+nothing; the old Screening addresses keep their Most-common target and skipped
+notice.
 
-The **Checklist landing page** (`/{language}/study/checklist`) uses the ordinary
-page shell and lists the sources the language offers. The **Most common**
-section shows how many words wait and how many are already checked (words
-answered Already known on Most-common Checklist pages, never Not yet or
-Discarded), with a one-tap **Check most common words** link while words wait;
-with no words it says so and offers no link. **Coming up** shows the source
-Book and span picker inline, with the default span preselected and one
-qualifying Primer-word count per span, and a Start button while any span holds a
-word; without a source Book or with no words it says so and offers no Start. A
-language with no source offered goes back to Study.
+The **Checklist landing address** (`/{language}/study/checklist`) is a
+redirect: it goes straight to Most common when the language offers it
+(Acquiring with External frequency evidence), and otherwise to its Study page.
+It renders no page of its own and has no source list or picker.
 
 The **Checklist page** uses the ordinary page shell, the list layout and
 `.study-checklist__*` tap-target classes, with `study-checklist-*` element IDs
@@ -313,18 +258,6 @@ with no words uses the shared empty state ("No words left to check") and a
 confirmation that left a stale word untouched says how many. The confirmation
 that leaves no word waiting returns to the Study overview with the checklist
 completion message. It works without JavaScript.
-
-A **Coming-up Checklist session** (`/{language}/study/checklist/coming-up/session`)
-first shows the shared Checklist page over the session's unchecked cards (card
-IDs as form keys, up to 40 at a time), then once every eligible unchecked card
-is confirmed shows the card-step focus layout with "N of M" progress over its
-checked Not-yet cards, the Primer card and the shared Discard Undo. A real
-session with cards finishes when nothing remains to serve or prepare and no
-actionable Discard Undo receipt is on screen, returning to the Study overview
-with the checklist completion message; a zero-card session says no words are
-coming up. A card action never bypasses the Checklist pages; the retired
-Priming and Screening page and form addresses redirect to the Checklist's
-matching source and record nothing.
 
 ## Production card
 
@@ -388,9 +321,7 @@ and **Send report**; **Cancel**, which closes
 the disclosure, is shown only once the shortcuts script runs, since the summary
 closes it without JavaScript. The form carries the CSRF token, language, card,
 reps, material and the context kind and Review context it showed like a grade
-does; on a Primer card it carries the session and card and reports the card's
-stored material sentence, with copy about the unseen source sentence and a
-wrong Gloss; on a Production card it also carries the Study reps, Production
+does; on a Production card it also carries the Study reps, Production
 reps, plan entry and a signed cue token of the card's state and shown sentence.
 The reported card is a card face with **Undo** (outline) and **Next**
 (primary), each its own CSRF form, so neither is a bare link. Reported words
@@ -1562,14 +1493,14 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   check in `--mature`, or "Cards unavailable" when the count cannot be read),
   **Continue**, an outline link to that language's Today named "Continue
   German", and the card's controls: a quiet **Details** link to its Study
-  details page and the **Checklist** link when a source is offered. A served
+  details page and the **Checklist** link when Most common is offered. A served
   row carries no new-word or batch figures, no Reported words, Discarded
   words or Study evidence link, and no Study status control.
-- **Checklist link.** Named "Checklist for German" with each offered source's
-  figures on the link, it goes to the language's Checklist landing page while
-  the language offers at least one source (ADR 0191 §1-§2, §7): Acquiring or
-  Maintaining on the modern-language card policy, or Acquiring with External
-  frequency evidence. Paused cards, Latin and Ancient Greek have no link. A
+- **Checklist link.** Named "Checklist for German" with Most common's figures
+  on the link, it goes to the language's Checklist landing address while the
+  language offers Most common (ADR 0196 §5): an Acquiring language with
+  External frequency evidence. Maintaining, Acquiring without External
+  frequency evidence, Paused cards, Latin and Ancient Greek have no link. A
   failed figure read is logged and omitted, never shown as a zero.
 - **Unserved language.** A language Study does not serve comes last, after the
   Paused group, with its name, "Study not available yet", and the **Discarded
@@ -1580,8 +1511,8 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   called a word, and says "unavailable" when the count could not be read.
 - **Paused group.** Paused languages sit after the other served languages in
   a collapsed native `<details>` group whose summary says "N paused"; each row
-  inside keeps its cards count, status label, Continue, Details and Checklist
-  link when offered. The Study tab's due chip leaves them out.
+  inside keeps its cards count, status label, Continue and Details. The Study
+  tab's due chip leaves them out.
 - **Done note.** When no served language has cards left (a Paused language's
   cards count) and none is unreadable, `EmptyState` "You're done for today"
   says "No reviews are due. Your next ones start with the next Study day, at

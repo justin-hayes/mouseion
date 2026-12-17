@@ -5,7 +5,6 @@ package persistence_test
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -317,63 +316,6 @@ func (h *postgresHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	return book.ID
 }
 
-// SeedPrimerSource creates a Started Book whose upcoming text holds each given
-// word with its count, so the store's Primer span reads exactly those words.
-func (h *postgresHarness) SeedPrimerSource(t *testing.T, owner, language string, words map[domain.StudyItem]domain.StudyPrimerSignal) string {
-	t.Helper()
-	h.books++
-	identifier := fmt.Sprintf("contract-primer-%d", h.books)
-	const fullText = "contract primer source"
-	unitID := domain.EPUBUnitID(0, "primer")
-	material := domain.SourceMaterial{
-		OwnerID: owner, Language: language, SourceIdentifier: identifier, Title: "Contract Primer Book",
-		MediaType: "application/epub+zip", Content: []byte(fullText), FullText: fullText,
-	}
-	units := domain.ExtractedUnits{SchemaVersion: 1, Units: []domain.ExtractedUnit{{
-		ID: unitID, Order: 0, SpineIndex: 0, ManifestID: "primer", Text: fullText, EndOffset: uint64(len(fullText)),
-	}}}
-	source, err := h.store.PutSourceMaterialWithExtractedSnapshot(h.ctx, material, units, domain.SnapshotStructure{})
-	require.NoError(t, err)
-	book, err := h.store.CreateBook(h.ctx, domain.Book{OwnerID: owner, Title: source.Title, MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: language})
-	require.NoError(t, err)
-	require.NoError(t, h.store.LinkSourceToBook(h.ctx, owner, book.ID, source.ID))
-	runID, corpusID := h.completeAnalysis(t, owner, book.ID, source.ID, identifier, language, false)
-
-	items := make([]domain.StudyItem, 0, len(words))
-	for item := range words {
-		items = append(items, item)
-	}
-	slices.SortFunc(items, func(a, b domain.StudyItem) int { return strings.Compare(a.CanonicalLemma, b.CanonicalLemma) })
-	var ordinal, offset int64
-	for _, item := range items {
-		count := max(words[item].Count, 1)
-		sentence := testutil.CorpusSentence(language, testutil.CorpusWord{Lemma: item.CanonicalLemma, UPOS: item.UPOS})
-		for range count {
-			ordinal, offset = testutil.SeedCorpusSentence(t, h.ctx, h.store.Pool(), owner, corpusID, language, runID, unitID, ordinal, offset, sentence)
-		}
-	}
-	tx, err := h.store.Pool().Begin(h.ctx)
-	require.NoError(t, err)
-	require.NoError(t, persistence.BuildVocabularyBrowseCountsTx(h.ctx, tx, owner, book.ID, source.ID, runID, corpusID, language))
-	require.NoError(t, tx.Commit(h.ctx))
-
-	digest := fmt.Sprintf("contractprimer%d%032x", h.books, time.Now().UnixNano())
-	device, err := h.store.CreateDevice(h.ctx, owner, "Contract Primer Device", fmt.Sprintf("contract-primer-device-%d", h.books), "keyhash")
-	require.NoError(t, err)
-	observed := time.Now().UTC()
-	receipt, err := h.store.RecordBookStatuses(h.ctx, owner, device.ID, domain.BookStatusBatch{
-		Documents: []domain.BookStatusDocument{{Digest: digest, Title: book.Title, Authors: "Contract"}},
-		Statuses: []domain.BookStatusReport{{
-			Digest: digest, Status: domain.BookStatusReading,
-			StatusDate: observed.Format(time.DateOnly), ObservedAt: observed,
-		}},
-	}, observed)
-	require.NoError(t, err)
-	require.Equal(t, 1, receipt.Accepted)
-	require.NoError(t, h.store.LinkUnlinkedDocument(h.ctx, owner, digest, book.ID))
-	return book.ID
-}
-
 // leaveUnitsOutOfStudy marks the seeded units flagged Unselected as not
 // selected, as front and back matter would be. Units are immutable once
 // written, so the seed lifts the guard for its own transaction only.
@@ -513,10 +455,6 @@ func (h *postgresHarness) GetStudyStreamAmong(owner, language string, identities
 	return h.store.GetStudyStreamAmong(h.ctx, owner, language, identities)
 }
 
-func (h *postgresHarness) StudyPrimerSignals(owner, language string, span int) (domain.StudyPrimerSignals, error) {
-	return h.store.StudyPrimerSignals(h.ctx, owner, language, span)
-}
-
 func (h *postgresHarness) ListStudyCandidatesAmong(owner, language string, identities []domain.StudyItem) ([]domain.StudyCandidate, error) {
 	return h.store.ListStudyCandidatesAmong(h.ctx, owner, language, identities)
 }
@@ -539,14 +477,6 @@ func (h *postgresHarness) RecordStudyScreeningPage(owner, language string, answe
 
 func (h *postgresHarness) CountStudyScreenedWords(owner, language string) (int, error) {
 	return h.store.CountStudyScreenedWords(h.ctx, owner, language)
-}
-
-func (h *postgresHarness) ListStudyPreScreenedWords(owner, language string) ([]domain.StudyPreScreenedWord, error) {
-	return h.store.ListStudyPreScreenedWords(h.ctx, owner, language)
-}
-
-func (h *postgresHarness) RecordStudyPreScreenedEntrances(owner, language string, identities []domain.StudyItem, now time.Time) ([]domain.StudyPreScreenedEntrance, error) {
-	return h.store.RecordStudyPreScreenedEntrances(h.ctx, owner, language, identities, now)
 }
 
 func (h *postgresHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {
@@ -617,24 +547,6 @@ func (h *postgresHarness) StudyReviewForecast(owner, language string, now time.T
 	return h.store.StudyReviewForecast(h.ctx, owner, language, now)
 }
 
-// SeedStudyPreScreen restores a Primer card first answered Already known, as a
-// pre-screen released by a Lookup before ADR 0194 becomes Pre-screened again on
-// read.
-func (h *postgresHarness) SeedStudyPreScreen(t *testing.T, owner, language string, identity domain.StudyItem, at time.Time) {
-	t.Helper()
-	var batchID string
-	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `
-INSERT INTO study_primer_batch (owner_id, language, study_day, outcome, offered_at, answered_at)
-VALUES ($1, $2, $3, 'taken', $4, $4)
-RETURNING id::text`, owner, language, at.UTC().Format(time.DateOnly), at.UTC()).Scan(&batchID))
-	_, err := h.store.Pool().Exec(h.ctx, `
-INSERT INTO study_primer_card (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, "position",
-                               first_answer, first_answered_at, checked_at)
-VALUES ($1, $2, $3, $4, $5, $6, 0, 'already-known', $7, $7)`,
-		owner, batchID, language, identity.CanonicalLemma, string(identity.UPOS), identity.LexicalDiscriminator, at.UTC())
-	require.NoError(t, err)
-}
-
 func (h *postgresHarness) SeedIntroducedStudyWord(t *testing.T, owner string, identity domain.StudyItem, materialID string, now time.Time) domain.StudyProgress {
 	t.Helper()
 	var id string
@@ -651,38 +563,6 @@ RETURNING id::text`, owner, now.UTC(), materialID).Scan(&id)
 	require.NoError(t, err)
 	progress.StudyItem = identity
 	return progress
-}
-
-func (h *postgresHarness) ListStudyPrimerCardRecords(owner, language string) ([]domain.StudyPrimerCardRecord, error) {
-	return h.store.ListStudyPrimerCardRecords(h.ctx, owner, language)
-}
-
-func (h *postgresHarness) AnswerStudyPrimerCard(owner, language, cardID string, answer domain.StudyGrade, now time.Time) error {
-	return h.store.AnswerStudyPrimerCard(h.ctx, owner, language, cardID, answer, now)
-}
-
-func (h *postgresHarness) RevealStudyPrimerCard(owner, language, cardID string, now time.Time) error {
-	return h.store.RevealStudyPrimerCard(h.ctx, owner, language, cardID, now)
-}
-
-func (h *postgresHarness) StartStudyPrimerSession(owner, language string, span int, now time.Time, words []domain.StudyBatchItem) (domain.StudyPrimerBatch, error) {
-	return h.store.StartStudyPrimerSession(h.ctx, owner, language, span, now, words)
-}
-
-func (h *postgresHarness) StudyPrimerSession(owner, language, batchID string) (domain.StudyPrimerBatch, error) {
-	return h.store.StudyPrimerSession(h.ctx, owner, language, batchID)
-}
-
-func (h *postgresHarness) StudyPrimerSessionCards(owner, language, batchID string) ([]domain.StudyPrimerCard, error) {
-	return h.store.StudyPrimerSessionCards(h.ctx, owner, language, batchID)
-}
-
-func (h *postgresHarness) TakeStudyPrimerCardMaterial(owner, language, cardID string, now time.Time) (domain.StudyPrimerCard, error) {
-	return h.store.TakeStudyPrimerCardMaterial(h.ctx, owner, language, cardID, now)
-}
-
-func (h *postgresHarness) RecordStudyPrimerChecklistPage(owner, language, sessionID string, answer domain.StudyPrimerChecklistAnswer) (int, error) {
-	return h.store.RecordStudyPrimerChecklistPage(h.ctx, owner, language, sessionID, answer)
 }
 
 func (h *postgresHarness) NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error) {

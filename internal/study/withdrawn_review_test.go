@@ -97,7 +97,7 @@ func (unexercisedRiver) InsertTx(context.Context, pgx.Tx, river.JobArgs, *river.
 // off. Unexercised seams fail with their name, so reaching one fails loudly.
 func newWithdrawnReviewer(store *withdrawnReviewStore) *Service {
 	return NewService(store, unexercisedRiver{}, testutil.NewManualClock(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)).Func()).
-		WithPrimer(false).WithReviewContexts(false)
+		WithReviewContexts(false)
 }
 
 func (s *withdrawnReviewStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {

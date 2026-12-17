@@ -35,42 +35,6 @@ SELECT p.owner_id, p.item_kind, p.language, p.canonical_lemma, p.upos, p.lexical
    AND (sqlc.narg('review_context')::uuid IS NULL OR c.id IS NOT NULL)
 RETURNING *;
 
--- name: LockStudyReportMaterial :one
--- Locks one Study material record for a material-only report (a Primer card's
--- report, whose word has no Study progress row), with the facts the report
--- copies and whether the material is a refresh row. A card keeps the material
--- it took (ADR 0191 §6), so a material superseded since may still be reported.
-SELECT m.id::text AS id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical_discriminator,
-       m.state, (m.refresh_of_id IS NOT NULL)::boolean AS refresh,
-       COALESCE(m.book_id::text, '')::text AS book_id, COALESCE(m.analysis_run_id::text, '')::text AS analysis_run_id,
-       COALESCE(m.corpus_id::text, '')::text AS corpus_id,
-       COALESCE(m.sentence_ordinal, 0)::bigint AS sentence_ordinal, COALESCE(m.token_ordinal, 0)::bigint AS token_ordinal,
-       m.sentence, m.target_word, m.gloss, m.sentence_translation
-  FROM study_material m
- WHERE m.owner_id = sqlc.arg('owner') AND m.id = sqlc.arg('id')::uuid
- FOR UPDATE;
-
--- name: CreateStudyReportFromMaterial :one
--- Records a material-only report (a Primer card's report) copying the
--- occurrence, sentence, Gloss and translation from the card's ready word
--- material, which may have been superseded since the card took it, with no
--- Study progress row and no previous-state fields. No row means the material is
--- not ready, is a refresh row, or is not the learner's.
-INSERT INTO study_report (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, kind, note,
-                          book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation,
-                          previous_material_id, previous_corrected_at, previous_meaning_refreshed_at, previous_learned_meaning,
-                          previous_learned_sense_ids, previous_learned_entry_ids, previous_learned_dictionary_pin, created_at)
-SELECT m.owner_id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical_discriminator,
-       NULL::uuid, m.id, sqlc.arg('kind')::text, sqlc.arg('note')::text,
-       m.book_id, m.analysis_run_id, m.corpus_id, m.sentence_ordinal, m.token_ordinal,
-       m.sentence, m.target_word, m.gloss, m.sentence_translation,
-       NULL::uuid, NULL::timestamptz, NULL::timestamptz, NULL::text,
-       NULL::text[], NULL::text[], NULL::text, sqlc.arg('created_at')::timestamptz
-  FROM study_material m
- WHERE m.owner_id = sqlc.arg('owner') AND m.id = sqlc.arg('material')::uuid
-   AND m.item_kind = 'word' AND m.state = 'ready' AND m.refresh_of_id IS NULL
-RETURNING *;
-
 -- name: GetOpenWrongWordStudyReportOfIdentity :one
 -- The open Wrong-word report of the word's vocabulary identity, matching the
 -- unique open Wrong-word index: a word is held once whether or not its progress
@@ -82,27 +46,6 @@ SELECT * FROM study_report
    AND kind = 'wrong_word' AND ended_at IS NULL
  ORDER BY created_at, id
  LIMIT 1;
-
--- name: ListRetiredStudyMaterialIDs :many
--- The given Study materials whose sentence a non-undone Unsuitable-context
--- report retired for the word's identity, whether the report named the material
--- itself or its sentence as a Review context. A Primer card step leaves a card
--- whose stored material is retired out of its cohort and count.
-SELECT m.id::text AS id
-  FROM study_material m
- WHERE m.owner_id = sqlc.arg('owner')::uuid
-   AND m.id = ANY (sqlc.arg('materials')::uuid[])
-   AND EXISTS (
-     SELECT 1 FROM study_report r
-      WHERE r.owner_id = m.owner_id AND r.kind = 'unsuitable_context'
-        AND r.end_reason IS DISTINCT FROM 'undone'
-        AND r.item_kind = m.item_kind AND r.language = m.language
-        AND r.canonical_lemma = m.canonical_lemma AND r.upos = m.upos
-        AND r.lexical_discriminator = m.lexical_discriminator
-        AND (r.material_id = m.id
-          OR (r.book_id = m.book_id AND r.analysis_run_id = m.analysis_run_id
-              AND r.corpus_id = m.corpus_id AND r.sentence_ordinal = m.sentence_ordinal))
-   );
 
 -- name: DeleteUnreviewedStudyProgress :execrows
 -- A Wrong-word report of a word with no graded review leaves it unintroduced
@@ -201,15 +144,9 @@ UPDATE study_progress
 
 -- name: StudyActionSince :one
 -- Whether the learner took any Study action in the language after the instant:
--- a graded review, a Production grade, an Already-known answer, another report
--- or discard, or a Primer card action (reveal, answer or Checklist confirmation)
--- when the undone target is a Primer report (the named report has no Study
--- progress row). A Primer card action does not close a Discard or
--- Production-choice Undo, which name no report, nor a Today report's Undo, so
--- their existing offers behave as before. Times are the database's own clock; a
--- Primer card's updated_at advances only when the learner acts on it, not when
--- serving records a taken material. The report or discard being undone is named
--- so it does not count as its own follower.
+-- a graded review, a Production grade, an Already-known answer, or another
+-- report or discard. Times are the database's own clock. The report or discard
+-- being undone is named so it does not count as its own follower.
 SELECT (
     EXISTS (SELECT 1 FROM study_review_log l
               JOIN study_progress p ON p.owner_id = l.owner_id AND p.id = l.progress_id
@@ -226,15 +163,6 @@ SELECT (
     OR EXISTS (SELECT 1 FROM study_discard d
                 WHERE d.owner_id = sqlc.arg('owner') AND d.language = sqlc.arg('language') AND d.id IS DISTINCT FROM sqlc.narg('discard')::uuid
                   AND d.recorded_at > sqlc.arg('since')::timestamptz)
-    OR (
-      EXISTS (SELECT 1 FROM study_report r
-               WHERE r.owner_id = sqlc.arg('owner') AND r.id = sqlc.narg('report')::uuid
-                 AND r.progress_id IS NULL)
-      AND EXISTS (SELECT 1 FROM study_primer_card pc
-                   WHERE pc.owner_id = sqlc.arg('owner') AND pc.language = sqlc.arg('language')
-                     AND pc.updated_at > pc.created_at
-                     AND pc.updated_at > sqlc.arg('since')::timestamptz)
-    )
 )::boolean AS acted;
 
 -- name: SupersedeOtherCurrentStudyMaterialOfWord :execrows
@@ -279,7 +207,7 @@ SELECT (m.superseded_at IS NOT NULL)::boolean AS superseded
 -- name: ListRetiredStudyReportsOfLanguage :many
 -- The Unsuitable-context reports that retire occurrences for the owner's words
 -- in one study language, matched by the word's vocabulary identity rather than
--- its progress row (ADR 0135 §3; a Primer report has no progress row). Ending a
+-- its progress row (ADR 0135 §3; a report may outlive its progress row). Ending a
 -- report because the learner moved on keeps its sentence retired.
 SELECT * FROM study_report
  WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language') AND kind = 'unsuitable_context'

@@ -1,6 +1,6 @@
 # ADR 0191: The Checklist merges Priming and Screening
 
-Status: **Accepted; implementation follows [#4084](https://github.com/justin-hayes/mouseion/issues/4084); §4's cancelling-Lookup clause superseded by [ADR 0194](0194-lookups-are-evidence-only.md) §4** · Date: 2026-12-15 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4084](https://github.com/justin-hayes/mouseion/issues/4084); §4's cancelling-Lookup clause superseded by [ADR 0194](0194-lookups-are-evidence-only.md) §4; partially superseded by [ADR 0196](0196-coming-up-is-retired.md) (clauses in §9)** · Date: 2026-12-15 · Author: Justin + OpenCode
 
 Accepted by merging this ADR's pull request. The stored shape is settled here,
 before any SQL is written ([ADR 0038](0038-schema-change-governance.md),

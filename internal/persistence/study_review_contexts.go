@@ -103,7 +103,7 @@ func (s *PostgresStore) retiredStudyReviewContexts(ctx context.Context, owner st
 
 // studyProgressIdentities maps the named Study progress rows to their word
 // identities, so retirement is looked up by identity rather than progress row
-// (a Primer report has no progress row).
+// (a report whose word's progress row is gone still retires its sentence).
 func (s *PostgresStore) studyProgressIdentities(ctx context.Context, owner string, progressIDs []string) (map[string]domain.StudyItem, error) {
 	rows, err := s.queries().ListStudyProgressIdentities(ctx, sqlcgen.ListStudyProgressIdentitiesParams{Owner: owner, Progress: progressIDs})
 	if err != nil {

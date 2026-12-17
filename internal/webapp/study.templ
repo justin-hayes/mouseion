@@ -233,7 +233,6 @@ templ StudyCard(csrf string, view studyPageView) {
 		</div>
 		if !view.Card.ShowAnswer {
 			@studyRevealForm(view, "") {
-				@studyVisitFields(view)
 			}
 		}
 	</section>
@@ -273,13 +272,9 @@ templ studyRevealForm(view studyPageView, focusTarget string) {
 }
 
 // studyRevealAction is the page Show answer loads, with the revealed answer's
-// fragment where the card names one. A Primer session's card reveals within its
-// session, so the session ID survives the request (ADR 0190 §3).
+// fragment where the card names one.
 func studyRevealAction(view studyPageView, focusTarget string) string {
 	action := studyLanguagePath(pageKindStudy, view.Language)
-	if view.PrimerSessionID != "" {
-		action = studyChecklistComingUpSessionPath(view.Language, view.PrimerSessionID)
-	}
 	if focusTarget != "" {
 		action += "#" + focusTarget
 	}
@@ -315,13 +310,11 @@ templ StudyReportedCard(csrf string, view studyPageView) {
 				<form method="post" action={ "/study/reports/" + view.Reported.ReportID + "/undo" }>
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ view.Language }/>
-					@studyVisitFields(view)
 					<button id="study-reported-undo" class="study-grade study-grade--plain" type="submit"><span class="study-grade__label">Undo</span></button>
 				</form>
 				<form method="post" action={ "/study/reports/" + view.Reported.ReportID + "/next" }>
 					<input type="hidden" name="csrf_token" value={ csrf }/>
 					<input type="hidden" name="language" value={ view.Language }/>
-					@studyVisitFields(view)
 					<button id="study-reported-next" class="study-grade study-grade--got-it" type="submit"><span class="study-grade__label">Next</span></button>
 				</form>
 			</div>
@@ -519,7 +512,6 @@ templ studyReportForm(csrf string, view studyPageView, summary string) {
 				<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
 			}
 			@studyPlanFields(view)
-			@studyVisitFields(view)
 			<fieldset class="study-report__kinds">
 				<legend>What's wrong?</legend>
 				if view.Card.Idiom {
@@ -567,7 +559,6 @@ templ studyGradeForm(csrf string, view studyPageView, grade, key, label, hint, v
 			<input type="hidden" name="context_id" value={ view.Card.ContextID }/>
 		}
 		@studyPlanFields(view)
-		@studyVisitFields(view)
 		@studyGradeButton(key, label, hint, variant)
 	</form>
 }
@@ -582,7 +573,6 @@ templ studyAlreadyKnownForm(csrf string, view studyPageView) {
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
 		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
 		@studyPlanFields(view)
-		@studyVisitFields(view)
 		@studyGradeButton("3", "Already known", "Mark as Mature", "known")
 	</form>
 }
@@ -815,13 +805,5 @@ templ StudyRemediationMatchPreview(match studyRemediationMatchPreview) {
 templ studyPlanFields(view studyPageView) {
 	if view.Card != nil && view.Card.PlanKind != "" {
 		<input type="hidden" name="plan_kind" value={ view.Card.PlanKind }/>
-	}
-}
-
-// studyVisitFields keeps a Primer session's ID through a Study form, so a
-// session-scoped form returns to that session. Every Study form includes it.
-templ studyVisitFields(view studyPageView) {
-	if view.PrimerSessionID != "" {
-		<input type="hidden" name={ studyPrimerSessionParam } value={ view.PrimerSessionID }/>
 	}
 }

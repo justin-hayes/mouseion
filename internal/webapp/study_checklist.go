@@ -5,18 +5,16 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 
-	"github.com/justin-hayes/mouseion/internal/cardpolicy"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // studyChecklistEntry is the one Checklist entry shown on the Study details
-// page and Study overview row. A nil source means the source is not offered;
-// zero counts are real figures.
+// page and Study overview row, holding Most common's figures. Nil means Most
+// common is not offered or its figure read failed; zero counts are real
+// figures.
 type studyChecklistEntry struct {
 	MostCommon *studyChecklistMostCommonFigures
-	ComingUp   *studyChecklistComingUpFigures
 }
 
 // studyChecklistMostCommonFigures holds the Most common source's figures:
@@ -29,31 +27,14 @@ type studyChecklistMostCommonFigures struct {
 	Checked int
 }
 
-// studyChecklistComingUpFigures holds the Coming up source's figures: the
-// source Book and the default span's Primer word count (every qualifying Primer
-// word, ready or not).
-type studyChecklistComingUpFigures struct {
-	BookTitle string
-	Words     int
-}
-
-// studyChecklistLandingView is the Checklist landing page: the sources the
-// language offers and their figures.
-type studyChecklistLandingView struct {
-	Language, LanguageLabel string
-	studyChecklistEntry
-	ComingUpPicker *studyChecklistComingUpPicker
-}
-
-// studyChecklistPageView is the shared Checklist page: a source-agnostic list
-// of up to 40 words, each starting Already known, with one Confirm form.
+// studyChecklistPageView is the Checklist page: a list of up to 40 words in
+// source order, each starting Already known, with one Confirm form.
 type studyChecklistPageView struct {
 	Language, LanguageLabel string
 	Title, Description      string
 	Heading                 string
 	Note                    string
 	Action                  string
-	Session                 string
 	Words                   []studyChecklistWordView
 	Total                   int
 	Skipped                 int
@@ -81,26 +62,15 @@ func checklistWordView(word studyScreeningWordView) studyChecklistWordView {
 	}
 }
 
-// studyChecklistSources reports which Checklist sources a language offers,
-// reading Study availability, card policy and External frequency evidence
-// through the one domain rule.
-func (h *Handler) studyChecklistSources(language string, status domain.StudyStatus) domain.StudyChecklistSources {
+// studyChecklistOffered reports whether a language offers the Checklist,
+// reading Study availability and External frequency evidence through the one
+// domain rule (ADR 0196 §5).
+func (h *Handler) studyChecklistOffered(language string, status domain.StudyStatus) bool {
 	return domain.StudyChecklistOffered(
 		status,
 		h.services.StudyAvailable(language),
-		cardpolicy.For(language).SourceEvidence,
 		h.studyFrequencyTable(h.services.Store.Study, language) != nil,
 	)
-}
-
-// studyChecklistMostCommonFigures reads the Most common source's waiting and
-// checked figures for the given language and status.
-func (h *Handler) studyChecklistMostCommonFigures(ctx context.Context, owner, language string, status domain.StudyStatus) (*studyChecklistMostCommonFigures, error) {
-	reserved, err := h.activePlannedNewWords(ctx, owner, language, h.now())
-	if err != nil {
-		return nil, err
-	}
-	return h.studyChecklistMostCommonFiguresWithReserved(ctx, owner, language, status, reserved)
 }
 
 // studyChecklistMostCommonFiguresWithReserved reads the Most common figures
@@ -118,8 +88,8 @@ func (h *Handler) studyChecklistMostCommonFiguresWithReserved(ctx context.Contex
 }
 
 // studyChecklistLink builds the one Checklist entry shared by the Study
-// details page and Study overview row: each offered source's figures, or nil
-// when no source is offered or every figure read failed.
+// details page and Study overview row: Most common's figures, or nil when the
+// source is not offered or its figure read failed.
 func (h *Handler) studyChecklistLink(ctx context.Context, owner, language string, status domain.StudyStatus) *studyChecklistEntry {
 	return h.studyChecklistLinkWithReservations(ctx, owner, language, status, h.activePlannedNewWords)
 }
@@ -131,119 +101,54 @@ func (h *Handler) studyChecklistLinkReadOnly(ctx context.Context, owner, languag
 }
 
 func (h *Handler) studyChecklistLinkWithReservations(ctx context.Context, owner, language string, status domain.StudyStatus, readReservations plannedNewWordsRead) *studyChecklistEntry {
-	sources := h.studyChecklistSources(language, status)
-	if !sources.MostCommon && !sources.ComingUp {
+	if !h.studyChecklistOffered(language, status) {
 		return nil
 	}
-	entry := &studyChecklistEntry{}
-	if sources.MostCommon {
-		reserved, err := readReservations(ctx, owner, language, h.now())
-		if err != nil {
-			log.Printf("mouseion: list Most common figures for the Checklist link: %v", err)
-		} else if figures, err := h.studyChecklistMostCommonFiguresWithReserved(ctx, owner, language, status, reserved); err != nil {
-			log.Printf("mouseion: list Most common figures for the Checklist link: %v", err)
-		} else {
-			entry.MostCommon = figures
-		}
-	}
-	if sources.ComingUp {
-		figures, err := h.loadStudyChecklistComingUpLinkWithReservations(ctx, owner, language, readReservations)
-		if err != nil {
-			log.Printf("mouseion: load Coming up figures for the Checklist link: %v", err)
-		} else {
-			entry.ComingUp = figures
-		}
-	}
-	if entry.MostCommon == nil && entry.ComingUp == nil {
+	reserved, err := readReservations(ctx, owner, language, h.now())
+	if err != nil {
+		log.Printf("mouseion: list Most common figures for the Checklist link: %v", err)
 		return nil
 	}
-	return entry
+	figures, err := h.studyChecklistMostCommonFiguresWithReserved(ctx, owner, language, status, reserved)
+	if err != nil {
+		log.Printf("mouseion: list Most common figures for the Checklist link: %v", err)
+		return nil
+	}
+	return &studyChecklistEntry{MostCommon: figures}
 }
 
 // studyChecklistEntryPlainText is the Checklist entry's figures as plain text,
 // for a link's accessible name; the template renders the same wording as
 // markup.
 func studyChecklistEntryPlainText(entry studyChecklistEntry) string {
-	parts := make([]string, 0, 2)
-	if entry.ComingUp != nil {
-		text := checklistComingUpLinkText(entry.ComingUp.Words)
-		if entry.ComingUp.BookTitle != "" {
-			text += " in " + entry.ComingUp.BookTitle
-		}
-		parts = append(parts, text)
+	if entry.MostCommon == nil {
+		return ""
 	}
-	if entry.MostCommon != nil {
-		parts = append(parts, checklistMostCommonLinkText(entry.MostCommon.Waiting, entry.MostCommon.Checked))
-	}
-	return strings.Join(parts, " · ")
-}
-
-// loadStudyChecklistComingUpLinkWithReservations reads the Coming up source's
-// entry figures: the source Book's title and the default span's qualifying
-// Primer word count (ADR 0191 §2).
-func (h *Handler) loadStudyChecklistComingUpLinkWithReservations(ctx context.Context, owner, language string, readReservations plannedNewWordsRead) (*studyChecklistComingUpFigures, error) {
-	store := h.services.Store.Study
-	progress, err := store.ListStudyProgress(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	signals, words, _, err := h.primerSpanSelectionWith(ctx, store, newPrimerDay(owner, language), progress, domain.PrimerSpanDefault, readReservations)
-	if err != nil {
-		return nil, err
-	}
-	bookTitle := ""
-	if signals.Source.BookID != "" {
-		bookTitle = h.studyBookTitle(ctx, owner, signals.Source.BookID)
-	}
-	return &studyChecklistComingUpFigures{BookTitle: bookTitle, Words: len(words)}, nil
+	return checklistMostCommonLinkText(entry.MostCommon.Waiting, entry.MostCommon.Checked)
 }
 
 // studyChecklist serves /{language}/study/checklist: the Checklist landing
-// page listing the sources the language offers. A language with no source
-// offered goes back to its Study page.
+// address redirects straight to Most common when the language offers it and
+// otherwise back to its Study page (ADR 0196 §5).
 func (h *Handler) studyChecklist(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
-	language, label := activeStudyLanguageForContext(r.Context())
+	language, _ := activeStudyLanguageForContext(r.Context())
 	status, err := h.studyStatus(r.Context(), h.services.Store.Study, owner, language)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	sources := h.studyChecklistSources(language, status)
-	if !sources.MostCommon && !sources.ComingUp {
+	if !h.studyChecklistOffered(language, status) {
 		redirect(w, r, studyLanguagePath(pageKindStudy, language))
 		return
 	}
-	if _, err := h.ensureStudyDayPlan(r.Context(), owner, language, h.now()); err != nil {
-		fail(w, err)
-		return
-	}
-	view := studyChecklistLandingView{Language: language, LanguageLabel: label}
-	if sources.MostCommon {
-		figures, err := h.studyChecklistMostCommonFigures(r.Context(), owner, language, status)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		view.MostCommon = figures
-	}
-	if sources.ComingUp {
-		bookTitle, words, picker, err := h.loadStudyChecklistComingUp(r.Context(), h.services.Store.Study, owner, language)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		view.ComingUp = &studyChecklistComingUpFigures{BookTitle: bookTitle, Words: words}
-		view.ComingUpPicker = &picker
-	}
-	render(w, r, StudyChecklistLanding(user(r), h.csrf(w, r), view))
+	redirect(w, r, studyLanguagePath(pageKindStudyChecklistMostCommon, language))
 }
 
 // studyChecklistMostCommon serves /{language}/study/checklist/most-common: the
 // next Checklist page of the language's most common met words, computed and
 // ordered as Screening is. It reads no Study material and makes no provider call.
-// A language that does not offer the source goes to the landing page when
-// another source is offered, otherwise to its Study page.
+// A language that does not offer the source goes to its Study page.
 func (h *Handler) studyChecklistMostCommon(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language, label := activeStudyLanguageForContext(r.Context())
@@ -252,9 +157,8 @@ func (h *Handler) studyChecklistMostCommon(w http.ResponseWriter, r *http.Reques
 		fail(w, err)
 		return
 	}
-	sources := h.studyChecklistSources(language, status)
-	if !sources.MostCommon {
-		redirect(w, r, studyChecklistSourceRefusalPath(language, sources))
+	if !h.studyChecklistOffered(language, status) {
+		redirect(w, r, studyLanguagePath(pageKindStudy, language))
 		return
 	}
 	if _, err := h.ensureStudyDayPlan(r.Context(), owner, language, h.now()); err != nil {
@@ -291,7 +195,7 @@ func (h *Handler) studyChecklistMostCommon(w http.ResponseWriter, r *http.Reques
 // page with Screening's unchanged transaction, then sends the learner on to the
 // next page, or to the Study overview with its completion message when no word
 // remains waiting (ADR 0195 §1). A language that no longer offers the source
-// records nothing and goes back to the landing page or Study.
+// records nothing and goes to its Study page.
 func (h *Handler) confirmStudyChecklistMostCommon(w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
 	if !ok {
@@ -303,9 +207,8 @@ func (h *Handler) confirmStudyChecklistMostCommon(w http.ResponseWriter, r *http
 		fail(w, err)
 		return
 	}
-	sources := h.studyChecklistSources(language, status)
-	if !sources.MostCommon {
-		redirect(w, r, studyChecklistSourceRefusalPath(language, sources))
+	if !h.studyChecklistOffered(language, status) {
+		redirect(w, r, studyLanguagePath(pageKindStudy, language))
 		return
 	}
 	skipped, ok := h.recordScreeningAnswer(w, r, language)

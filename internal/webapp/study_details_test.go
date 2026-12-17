@@ -32,7 +32,6 @@ func TestStudyDetailsPageRendersSettingsAndLinks(t *testing.T) {
 		Language: "de", LanguageLabel: "German",
 		Status: domain.StudyStatusPaused, NewWordsPerDay: 20,
 		Checklist: &studyChecklistEntry{
-			ComingUp:   &studyChecklistComingUpFigures{BookTitle: "Der lange Weg nach Hause", Words: 12},
 			MostCommon: &studyChecklistMostCommonFigures{Waiting: 2, Checked: 0},
 		},
 		Discarded: 3,
@@ -52,8 +51,8 @@ func TestStudyDetailsPageRendersSettingsAndLinks(t *testing.T) {
 	assert.Contains(t, page, `href="/de/study/reports"`)
 	assert.Contains(t, page, `aria-label="Reported words in German"`)
 	assert.Contains(t, page, `href="/de/study/checklist"`)
-	assert.Contains(t, page, `aria-label="Checklist for German: 12 coming up in Der lange Weg nach Hause · 2 common words to check · 0 words checked"`)
-	assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
+	assert.Contains(t, page, `aria-label="Checklist for German: 2 common words to check · 0 words checked"`)
+	assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
 	assert.Contains(t, page, `id="study-checklist-link-most-common">2 common words to check · 0 words checked`)
 	assert.Contains(t, page, `href="/de/corpus#study-discards-heading"`)
 	assert.Contains(t, page, `aria-label="Discarded words in German, 3 items"`)

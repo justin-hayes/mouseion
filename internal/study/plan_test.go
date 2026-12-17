@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
@@ -24,13 +23,6 @@ func candidates(lemmas ...string) []domain.StudyCandidate {
 
 func acquiring() map[string]domain.StudyStatus {
 	return map[string]domain.StudyStatus{"de": domain.StudyStatusAcquiring}
-}
-
-// metAt is the stats of a word the learner met in the given sentence of a Book.
-func metAt(item domain.StudyItem, key domain.EncounterOccurrenceKey) map[domain.LookupIdentity]domain.EncounterStats {
-	return map[domain.LookupIdentity]domain.EncounterStats{
-		encounterIdentityOf(item): {Count: 1, OccurrenceLast: map[domain.EncounterOccurrenceKey]time.Time{key: {}}},
-	}
 }
 
 // materialAt is a word's ready material whose source sentence sits at the given
@@ -89,47 +81,25 @@ func TestPlanningNeverPreparesAWordBelowTheFrequencyFloor(t *testing.T) {
 	})
 }
 
-// A word prepared from a Book's Read text keeps its material when that
-// sentence leaves Read text, and is prepared again only once the learner has
-// met the word at another sentence (ADR 0178 §6; spec #3261, #3349).
-func TestPlanningKeepsMaterialOutsideReadTextUntilTheWordIsMet(t *testing.T) {
+// A word prepared from a Book's Read text whose sentence now lies outside Read
+// text has that material superseded and is prepared again from Read text, like
+// an Idiom whose sentence lies outside Read text (ADR 0159 §4, ADR 0196 §3).
+func TestPlanningSupersedesMaterialOutsideReadTextAndPreparesAgain(t *testing.T) {
 	t.Parallel()
 	haus := germanNoun("haus")
 	material, sentence := materialAt(haus, "m1", 100, 110)
 	outside := []domain.StudyBookReadText{{BookID: "reading", Ranges: []domain.StudyReadRange{{Start: 0, End: 50}}}}
-	own := domain.EncounterOccurrenceKey{BookID: "reading", UnitID: "unit", Start: 100, End: 110}
-	elsewhere := domain.EncounterOccurrenceKey{BookID: "reading", UnitID: "unit", Start: 10, End: 20}
-	newStore := func(met map[domain.LookupIdentity]domain.EncounterStats) *planStore {
+	newStore := func() *planStore {
 		return &planStore{
 			stream: domain.StudyStream{Candidates: candidates("haus")}, statuses: acquiring(),
 			material: []domain.StudyMaterial{material}, sentences: map[string]persistence.StudyMaterialSentence{"m1": sentence},
-			read: outside, met: met,
+			read: outside,
 		}
 	}
 
-	t.Run("a word never met elsewhere keeps its material", func(t *testing.T) {
+	t.Run("a word not in study is prepared again from Read text", func(t *testing.T) {
 		t.Parallel()
-		store := newStore(nil)
-		service, client := newPlanner(t, store)
-
-		plan(t, service)
-
-		assert.Empty(t, store.superseded)
-		assert.Empty(t, store.reservedWords)
-		assert.Empty(t, client.jobs, "a kept word queues no preparation")
-	})
-	t.Run("the word met only at its own sentence keeps its material", func(t *testing.T) {
-		t.Parallel()
-		store := newStore(metAt(haus, own))
-		service, _ := newPlanner(t, store)
-
-		plan(t, service)
-
-		assert.Empty(t, store.superseded)
-	})
-	t.Run("a word met at another sentence is prepared again from it", func(t *testing.T) {
-		t.Parallel()
-		store := newStore(metAt(haus, elsewhere))
+		store := newStore()
 		service, client := newPlanner(t, store)
 
 		plan(t, service)
@@ -138,9 +108,9 @@ func TestPlanningKeepsMaterialOutsideReadTextUntilTheWordIsMet(t *testing.T) {
 		assert.Equal(t, []string{"haus"}, store.lemmas(), "and prepared again")
 		assert.Len(t, client.jobs, 1)
 	})
-	t.Run("a word in study keeps its material even when it was met elsewhere", func(t *testing.T) {
+	t.Run("a word in study keeps its material", func(t *testing.T) {
 		t.Parallel()
-		store := newStore(metAt(haus, elsewhere))
+		store := newStore()
 		store.progress = []domain.StudyProgress{{StudyItem: haus}}
 		service, client := newPlanner(t, store)
 
@@ -151,7 +121,7 @@ func TestPlanningKeepsMaterialOutsideReadTextUntilTheWordIsMet(t *testing.T) {
 	})
 	t.Run("material inside Read text is left alone", func(t *testing.T) {
 		t.Parallel()
-		store := newStore(metAt(haus, elsewhere))
+		store := newStore()
 		store.read = []domain.StudyBookReadText{{BookID: "reading", Ranges: []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}}}}
 		service, _ := newPlanner(t, store)
 

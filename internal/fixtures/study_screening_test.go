@@ -1,6 +1,7 @@
 package fixtures
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -46,4 +47,36 @@ func TestScreeningReviewLoadCountsOnlyThisLearnersScreeningEvents(t *testing.T) 
 	assert.Equal(t, 1, load[0].Scheduled)
 	assert.Equal(t, 1, load[0].Reviewed, "a word with a review-log row has had its first review")
 	assert.Equal(t, domain.StudyDay(progress.Memory.Due), load[0].StudyDay)
+}
+
+// TestAnEnteredPreScreenKeepsItsScreenedMarkerAndSharedLoad holds ADR 0196 §4:
+// a word already in study from a retired pre-screen keeps its historical
+// Already-known event with source priming, its screened marker, its place in
+// the shared first-review load and its reviews, while the checked count stays
+// Most common's alone.
+func TestAnEnteredPreScreenKeepsItsScreenedMarkerAndSharedLoad(t *testing.T) {
+	t.Parallel()
+	store := NewStore()
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	word := domain.WordItem("de", "haus", "NOUN", "")
+	store.studyProgress = append(store.studyProgress, domain.StudyProgress{
+		ID: "study-progress-primed", OwnerID: OwnerID, StudyItem: word,
+		Memory: domain.StudyAlreadyKnownMemory(domain.StudyMemory{}, now),
+	})
+	store.studyAlreadyKnown = append(store.studyAlreadyKnown, domain.StudyAlreadyKnownEvent{
+		OwnerID: OwnerID, StudyItem: word, ProgressID: "study-progress-primed",
+		Source: domain.StudyAlreadyKnownPriming, AnsweredAt: now,
+	})
+	store.studyReviewLog = append(store.studyReviewLog, domain.StudyReviewLog{
+		OwnerID: OwnerID, ProgressID: "study-progress-primed",
+	})
+
+	assert.True(t, store.screenedLocked(OwnerID, "study-progress-primed"))
+	count, err := store.CountStudyScreenedWords(context.Background(), OwnerID, "de")
+	require.NoError(t, err)
+	assert.Zero(t, count, "the checked count counts Most common answers only")
+	load := store.screeningReviewLoadLocked(OwnerID, "de")
+	require.Len(t, load, 1)
+	assert.Equal(t, 1, load[0].Scheduled)
+	assert.Equal(t, 1, load[0].Reviewed)
 }

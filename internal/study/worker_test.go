@@ -68,10 +68,6 @@ type fakeStore struct {
 	batches []int
 	// tierBook is the Book that earned the item's reading tier; "" for none.
 	tierBook string
-	// primerSource is the Primer source Book and where its upcoming text
-	// starts; primerSourceErr fails reading it.
-	primerSource    domain.StudyPrimerSource
-	primerSourceErr error
 	// pinned is the occurrence a refresh is prepared from.
 	pinned domain.ConcordanceResultOccurrence
 	// pinnedErr fails reading the pinned occurrence.
@@ -135,10 +131,6 @@ func (s *fakeStore) StudyReadText(context.Context, string, string) ([]domain.Stu
 		return s.readText, nil
 	}
 	return s.wholeBookReadText(), nil
-}
-
-func (s *fakeStore) StudyPrimerSource(context.Context, string, string) (domain.StudyPrimerSource, error) {
-	return s.primerSource, s.primerSourceErr
 }
 
 // wholeBookReadText is every Book the test names, read in full: the default
@@ -452,9 +444,8 @@ func TestWorkPrefersAMetSentenceOverTheTierBook(t *testing.T) {
 	assert.Equal(t, otherBook, store.ready.BookID, "the met sentence wins over the tier Book")
 }
 
-// Every Study sentence search reads its concordance without Lookup counts: the
-// new-word lane, the Primer lane and Review-context preparation (ADR 0194 §1,
-// §5).
+// Every Study sentence search reads its concordance without Lookup counts:
+// new-word material and Review-context preparation (ADR 0194 §1, §5).
 func TestStudyConcordanceReadsOmitLookupCounts(t *testing.T) {
 	t.Parallel()
 	t.Run("new-word material", func(t *testing.T) {
@@ -463,16 +454,6 @@ func TestStudyConcordanceReadsOmitLookupCounts(t *testing.T) {
 		require.NoError(t, work(newWorker(store, &fakeEnricher{meaning: resolved()})))
 		require.NotEmpty(t, store.omitLookupCounts)
 		assert.NotContains(t, store.omitLookupCounts, false, "a new-word read omits Lookup counts")
-	})
-	t.Run("Primer material", func(t *testing.T) {
-		t.Parallel()
-		store := &fakeStore{
-			primerSource: domain.StudyPrimerSource{BookID: primerBook, StartOffset: 100, StartSentence: 1},
-			occurrences:  []domain.ConcordanceResultOccurrence{occurrence(primerBook, otherText, 1)},
-		}
-		require.NoError(t, workPrimer(newWorker(store, &fakeEnricher{meaning: resolved()})))
-		require.NotEmpty(t, store.omitLookupCounts)
-		assert.NotContains(t, store.omitLookupCounts, false, "a Primer read omits Lookup counts")
 	})
 	t.Run("Review-context preparation", func(t *testing.T) {
 		t.Parallel()
@@ -774,7 +755,7 @@ func TestSentenceForReportsAReadingEvidenceError(t *testing.T) {
 	worker := &MaterialWorker{Store: readTextFailureStore{}}
 	_, _, _, _, err := worker.sentenceFor(context.Background(), "owner", domain.StudyMaterial{
 		StudyItem: domain.WordItem("de", "haus", "NOUN", ""), State: domain.StudyMaterialPending,
-	}, nil, laneNewWord)
+	}, nil)
 	require.EqualError(t, err, "Read text unavailable")
 }
 
@@ -783,7 +764,7 @@ func TestSentenceForReportsAPinnedOccurrenceError(t *testing.T) {
 	worker := &MaterialWorker{Store: pinnedOccurrenceFailureStore{}}
 	_, _, _, _, err := worker.sentenceFor(context.Background(), "owner", domain.StudyMaterial{
 		ID: "refresh", RefreshOfID: "material", StudyItem: domain.WordItem("de", "haus", "NOUN", ""), State: domain.StudyMaterialPending,
-	}, nil, laneNewWord)
+	}, nil)
 	require.EqualError(t, err, "pinned unavailable")
 }
 
@@ -800,4 +781,11 @@ func TestRecordReadingEvidenceReportsAStoreError(t *testing.T) {
 	worker := &MaterialWorker{Settle: readingEvidenceFailureStore{}}
 	err := worker.recordReadingEvidence(context.Background(), "owner", domain.StudyMaterial{ID: "m1"}, readingEvidence{})
 	require.EqualError(t, err, "write unavailable")
+}
+
+// A worker with no dependencies reports a configuration failure rather than
+// panicking.
+func TestMaterialWorkersRequireConfiguration(t *testing.T) {
+	t.Parallel()
+	require.Error(t, (&MaterialWorker{}).Work(context.Background(), nil))
 }

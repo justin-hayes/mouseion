@@ -10,20 +10,19 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// TestPrimerMaterialIsPreparedFromUpcomingTextAndServesTheIntroduction is the
-// Primer lane's essential path (ADR 0178 §6, spec #3646 story 6): Study
-// prepares a Primer word's material from the sentence it is about to meet, and
-// once a Read span covers that sentence the word is introduced as a new word
-// with the same material and no second provider call.
-func TestPrimerMaterialIsPreparedFromUpcomingTextAndServesTheIntroduction(t *testing.T) {
+// TestStudyMaterialIsPreparedOnlyFromReadText is the essential path of the
+// retired Primer lane (ADR 0159 §4, ADR 0196 §3): a word whose only passing
+// sentences lie outside Read text gets no Study material and asks no provider.
+// Once the learner reads the Book, the ordinary new-word path prepares the
+// material from Read text and serves the introduction.
+func TestStudyMaterialIsPreparedOnlyFromReadText(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman()})
 	book := s.seedBook("primer",
 		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2},
 		testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 2})
@@ -32,63 +31,55 @@ func TestPrimerMaterialIsPreparedFromUpcomingTextAndServesTheIntroduction(t *tes
 	s.clearBookReadText(t, book)
 	s.markStarted(t, book)
 	s.seedCurrentReadingPosition(t, book, 0)
-	// A word the learner looked up is still primed (ADR 0194 §3).
+	// A word the learner looked up still waits for Read text (ADR 0194 §3).
 	s.seedWordLookups(t, book, "tisch", 1)
 
-	signals, err := s.store.StudyPrimerSignals(s.ctx, s.owner.ID, "de", domain.PrimerSpanDefault)
-	require.NoError(t, err)
-	require.Equal(t, book.ID, signals.Source.BookID)
-	require.NotEmpty(t, signals.Words)
-
 	s.prepare("de")
 
-	var primerJobs int
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
-		`SELECT count(*) FROM river_job WHERE kind=$1 AND args->>'owner_id'=$2`,
-		(study.PreparePrimerMaterialArgs{}).Kind(), s.owner.ID).Scan(&primerJobs))
-	require.Positive(t, primerJobs, "the Primer lane queued its preparation job")
+	material := s.materialByLemma()
+	for _, lemma := range []string{"haus", "tisch"} {
+		if word, ok := material[lemma]; ok {
+			assert.Equal(t, domain.StudyMaterialPending, word.State, "%s has no material from unread text", lemma)
+		}
+	}
+	assert.Zero(t, s.counts().Ready, "no Study material is ready from unread text")
+	assert.Zero(t, providerCallsFor(s, "haus"), "no provider call prepares material outside Read text")
+	assert.Zero(t, providerCallsFor(s, "tisch"), "a lookup does not lift the Read-text restriction")
 
-	primer, ok := s.materialByLemma()["haus"]
-	require.True(t, ok, "the Primer lane prepared the word")
-	require.Equal(t, domain.StudyMaterialReady, primer.State)
-	assert.NotEmpty(t, primer.Sentence)
-	assert.Empty(t, readRangesFor(s, book.ID), "the sentence is outside Read text when it is prepared")
-	require.Equal(t, 1, providerCallsFor(s, "haus"), "one provider call prepares the Primer material")
-	tisch := s.materialByLemma()["tisch"]
-	assert.Equal(t, domain.StudyMaterialReady, tisch.State,
-		"a looked-up word is primed from its upcoming sentence")
-	assert.NotEmpty(t, tisch.Sentence)
-
-	// Reading the sentence makes it Read text. The new-word lane now introduces
-	// the word with exactly the material the Primer lane prepared.
+	// Reading the Book makes its sentences Read text. The ordinary new-word path
+	// now prepares the material from Read text.
 	s.readWholeBook(t, book)
 	s.prepare("de")
-	material := s.materialByLemma()["haus"]
-	assert.Equal(t, primer.ID, material.ID, "the same material serves the introduction")
-	assert.Equal(t, primer.Sentence, material.Sentence)
-	assert.Equal(t, primer.Gloss, material.Gloss)
-	require.Equal(t, 1, providerCallsFor(s, "haus"), "no second provider call")
+	material = s.materialByLemma()
+	haus, ok := material["haus"]
+	require.True(t, ok, "the new-word path prepared the word from Read text")
+	require.Equal(t, domain.StudyMaterialReady, haus.State)
+	assert.NotEmpty(t, haus.Sentence)
+	require.Equal(t, 1, providerCallsFor(s, "haus"), "one provider call prepares the Read-text material")
+	tisch := material["tisch"]
+	assert.Equal(t, domain.StudyMaterialReady, tisch.State)
+	assert.NotEmpty(t, tisch.Sentence)
 
 	s.take()
 	progress := s.progress()
-	var haus *domain.StudyProgress
+	var hausProgress *domain.StudyProgress
 	for i := range progress {
 		if progress[i].CanonicalLemma == "haus" {
-			haus = &progress[i]
+			hausProgress = &progress[i]
 		}
 	}
-	require.NotNil(t, haus, "the word is introduced as a new word")
-	assert.Equal(t, primer.Gloss, haus.LearnedMeaning, "the primed Gloss is the meaning learned")
+	require.NotNil(t, hausProgress, "the word is introduced as a new word")
+	assert.Equal(t, haus.Gloss, hausProgress.LearnedMeaning, "the Read-text Gloss is the meaning learned")
 }
 
 // TestTodayOffersNoPrimerBatchAndIsDoneWithoutThem is the retirement's
 // essential path (ADR 0190 §1, §9): Today shows no Primer batch offer, is Done
 // once its reviews are answered and its New-word batch is taken, and links
-// quietly to Priming.
+// quietly to the Checklist.
 func TestTodayOffersNoPrimerBatchAndIsDoneWithoutThem(t *testing.T) {
 	t.Parallel()
-	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), primer: true})
-	// A Started, Current-reading Book whose words are still upcoming is the
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman()})
+	// A Started, Current-reading Book whose words are still upcoming is not a
 	// Priming source; a read Book supplies Today's New-word batch.
 	primerBook := s.seedBook("primer-source",
 		testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 2},
@@ -119,7 +110,8 @@ func TestTodayOffersNoPrimerBatchAndIsDoneWithoutThem(t *testing.T) {
 	assert.NotContains(t, page, `id="study-primer-batch-heading"`)
 	assert.Equal(t, 1, strings.Count(page, `class="study-overview__checklist"`), "details shows one Checklist link")
 	assert.Contains(t, page, `href="/de/study/checklist"`)
-	assert.Contains(t, page, `id="study-checklist-link-coming-up"`)
+	assert.Contains(t, page, `id="study-checklist-link-most-common"`)
+	assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
 	assert.NotContains(t, page, `id="study-done-priming"`)
 	assert.NotContains(t, page, `href="/de/study/priming"`)
 	assert.NotContains(t, page, "Prime for upcoming reading")

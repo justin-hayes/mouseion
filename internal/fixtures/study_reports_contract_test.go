@@ -38,10 +38,6 @@ func (h *contractHarness) ListRetiredStudyOccurrencesOfWord(owner string, identi
 	return h.store.ListRetiredStudyOccurrencesOfWord(context.Background(), owner, identity)
 }
 
-func (h *contractHarness) ListRetiredStudyMaterialIDs(owner string, materialIDs []string) (map[string]bool, error) {
-	return h.store.ListRetiredStudyMaterialIDs(context.Background(), owner, materialIDs)
-}
-
 func (h *contractHarness) StudyOccurrenceState(owner, language string, source domain.StudyOccurrenceRef) (domain.StudyOccurrenceState, error) {
 	return h.store.StudyOccurrenceState(context.Background(), owner, language, source)
 }

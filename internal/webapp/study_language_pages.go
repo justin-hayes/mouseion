@@ -21,19 +21,12 @@ const (
 	pageKindStudyDetails  studyLanguagePageKind = "study-details"
 	pageKindStudyReports  studyLanguagePageKind = "study-reports"
 	pageKindStudyEvidence studyLanguagePageKind = "study-evidence"
-	// pageKindStudyChecklist is the Checklist landing page, listing the
-	// sources the language offers (ADR 0191 §1).
+	// pageKindStudyChecklist is the Checklist landing address, which redirects
+	// to Most common when offered and otherwise to Study (ADR 0196 §5).
 	pageKindStudyChecklist studyLanguagePageKind = "study-checklist"
 	// pageKindStudyChecklistMostCommon is the Most common Checklist source,
-	// falling back to the Checklist landing page.
+	// falling back to the Checklist landing address.
 	pageKindStudyChecklistMostCommon studyLanguagePageKind = "study-checklist-most-common"
-	// pageKindStudyChecklistComingUp is the Coming-up Checklist source's span
-	// picker, falling back to the Checklist landing page.
-	pageKindStudyChecklistComingUp studyLanguagePageKind = "study-checklist-coming-up"
-	// pageKindStudyChecklistComingUpSession is one Coming-up session, addressed
-	// by the ID starting it returned; a session's ID does not survive a change
-	// of language.
-	pageKindStudyChecklistComingUpSession studyLanguagePageKind = "study-checklist-coming-up-session"
 )
 
 // studyLanguagePage describes one per-language surface. Path is the route
@@ -50,22 +43,20 @@ type studyLanguagePage struct {
 // Handler.perLanguage. Reading is not in it: it is one page at /reading, and
 // its retired prefixed addresses redirect there.
 var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
-	pageKindCorpus:                        {Path: "corpus", Landing: pageKindConcordance},
-	pageKindConcordance:                   {Path: "corpus/concordance", Landing: pageKindConcordance},
-	pageKindSentenceStudy:                 {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
-	pageKindStudy:                         {Path: "study", Landing: pageKindStudy},
-	pageKindStudyDetails:                  {Path: "study/details", Landing: pageKindStudy},
-	pageKindStudyReports:                  {Path: "study/reports", Landing: pageKindStudy},
-	pageKindStudyEvidence:                 {Path: "study/evidence", Landing: pageKindStudy},
-	pageKindStudyChecklist:                {Path: "study/checklist", Landing: pageKindStudyChecklist},
-	pageKindStudyChecklistMostCommon:      {Path: "study/checklist/most-common", Landing: pageKindStudyChecklist},
-	pageKindStudyChecklistComingUp:        {Path: "study/checklist/coming-up", Landing: pageKindStudyChecklist},
-	pageKindStudyChecklistComingUpSession: {Path: "study/checklist/coming-up/session", Landing: pageKindStudyChecklistComingUp},
+	pageKindCorpus:                   {Path: "corpus", Landing: pageKindConcordance},
+	pageKindConcordance:              {Path: "corpus/concordance", Landing: pageKindConcordance},
+	pageKindSentenceStudy:            {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
+	pageKindStudy:                    {Path: "study", Landing: pageKindStudy},
+	pageKindStudyDetails:             {Path: "study/details", Landing: pageKindStudy},
+	pageKindStudyReports:             {Path: "study/reports", Landing: pageKindStudy},
+	pageKindStudyEvidence:            {Path: "study/evidence", Landing: pageKindStudy},
+	pageKindStudyChecklist:           {Path: "study/checklist", Landing: pageKindStudyChecklist},
+	pageKindStudyChecklistMostCommon: {Path: "study/checklist/most-common", Landing: pageKindStudyChecklist},
 }
 
-// legacyLanguagePage is a retired per-language address and the Checklist
-// source page that replaced it. dropQuery is set where the old query belonged
-// to the retired surface alone, such as a Primer session's ID.
+// legacyLanguagePage is a retired per-language address and the page kind that
+// replaced it. dropQuery is set where the old query belonged to the retired
+// surface alone, such as a retired session's ID.
 type legacyLanguagePage struct {
 	successor studyLanguagePageKind
 	dropQuery bool
@@ -74,16 +65,14 @@ type legacyLanguagePage struct {
 // legacyLanguagePages are retired addresses and the page kind that replaced
 // each. The Vocabulary destination became Corpus; its addresses never return,
 // so each one redirects straight to its successor in a single hop. The old
-// Priming and Screening addresses redirect to the Checklist source that
-// replaced them (ADR 0191 §7); an old Primer session drops its session query
-// because sessions are never resumed (ADR 0190 §3).
+// Screening addresses keep their skipped notice (ADR 0191 §7); the retired
+// Coming-up and Priming addresses live in retiredStudyAddresses because their
+// destination depends on whether Most common is offered (ADR 0196 §6).
 var legacyLanguagePages = map[string]legacyLanguagePage{
 	"vocabulary":                      {successor: pageKindCorpus},
 	"vocabulary/concordance":          {successor: pageKindConcordance},
 	"vocabulary/concordance/sentence": {successor: pageKindSentenceStudy},
 	"study/screening":                 {successor: pageKindStudyChecklistMostCommon},
-	"study/priming":                   {successor: pageKindStudyChecklistComingUp, dropQuery: true},
-	"study/priming/session":           {successor: pageKindStudyChecklistComingUp, dropQuery: true},
 }
 
 // legacyLanguage registers the unprefixed route of a retired address. It
@@ -258,6 +247,10 @@ func (h *Handler) matchLanguagePage(r *http.Request) (http.Handler, bool) {
 		// session, whatever query the old address carries.
 		r.SetPathValue("lang", prefix)
 		return h.user(h.legacyPrefixedPage(legacyLanguagePage{successor: pageKindStudy, dropQuery: true})), true
+	}
+	if retiredStudyAddresses[rest] {
+		r.SetPathValue("lang", prefix)
+		return h.user(http.HandlerFunc(h.retiredStudyPrefixedPageRedirect)), true
 	}
 	if retired, ok := legacyLanguagePages[rest]; ok {
 		r.SetPathValue("lang", prefix)
