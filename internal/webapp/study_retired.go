@@ -128,9 +128,11 @@ func (h *Handler) retiredStudyBatchPostRedirect(w http.ResponseWriter, r *http.R
 // and decline pages, sending a learner to their session in the valid language
 // the old bookmark named or else the normal active Study language. Only one of
 // the learner's own languages is valid: StudyAvailable alone accepts any tag.
+// The redirect uses the shell's stored language, not the query's string.
 func (h *Handler) retiredStudyBatchPageRedirect(w http.ResponseWriter, r *http.Request) {
-	language := canonicalization.NormalizeLanguage(r.URL.Query().Get("language"))
-	if !shellViewFromContext(r.Context()).hasLanguage(language) || !h.services.StudyAvailable(language) {
+	queried := canonicalization.NormalizeLanguage(r.URL.Query().Get("language"))
+	language := shellViewFromContext(r.Context()).learnerLanguage(queried)
+	if language == "" || !h.services.StudyAvailable(language) {
 		language, _ = activeStudyLanguageForContext(r.Context())
 	}
 	// #nosec G710 -- SafeReturnPath rejects external redirect destinations.
