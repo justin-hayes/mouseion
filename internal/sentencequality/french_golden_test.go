@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"unicode"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,7 +14,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/idiom"
 	"github.com/justin-hayes/mouseion/internal/sentencequality"
-	"github.com/justin-hayes/mouseion/internal/textmatch"
 )
 
 // frenchGoldenPath is the committed French golden corpus. The opt-in Python
@@ -58,83 +56,6 @@ func frenchTokenAt(sentence analyzer.Sentence, target goldenTarget) (int, analyz
 		}
 	}
 	return 0, analyzer.Token{}, false
-}
-
-// tokenContaining returns the one token that contains span.
-func tokenContaining(sentence analyzer.Sentence, span [2]uint64) (analyzer.Token, bool) {
-	for _, token := range sentence.Tokens {
-		if token.Location.StartOffset <= span[0] && span[1] <= token.Location.EndOffset {
-			return token, true
-		}
-	}
-	return analyzer.Token{}, false
-}
-
-// multiwordContaining returns the one Multiword token that contains span.
-func multiwordContaining(sentence analyzer.Sentence, span [2]uint64) (analyzer.MultiwordToken, bool) {
-	for _, multiword := range sentence.MultiwordTokens {
-		if multiword.Location.StartOffset <= span[0] && span[1] <= multiword.Location.EndOffset {
-			return multiword, true
-		}
-	}
-	return analyzer.MultiwordToken{}, false
-}
-
-// isWordRune mirrors textmatch.isWordRune: a word-bounded occurrence cannot
-// start or end next to one of these.
-func isWordRune(character rune) bool {
-	return unicode.IsLetter(character) || unicode.IsNumber(character) ||
-		unicode.IsMark(character) || strings.ContainsRune("'’‐‑-", character)
-}
-
-// foldedWordOccurrences counts the word-bounded, case-folded occurrences of
-// target in text. A form repeated more than once cannot be located by
-// AnchorSpan, which always takes the first occurrence.
-func foldedWordOccurrences(text, target string) int {
-	targetRunes := []rune(target)
-	textRunes := []rune(text)
-	if len(targetRunes) == 0 || len(targetRunes) > len(textRunes) {
-		return 0
-	}
-	count := 0
-	for index := 0; index+len(targetRunes) <= len(textRunes); index++ {
-		end := index + len(targetRunes)
-		if (index > 0 && isWordRune(textRunes[index-1])) || (end < len(textRunes) && isWordRune(textRunes[end])) {
-			continue
-		}
-		if strings.EqualFold(string(textRunes[index:end]), target) {
-			count++
-		}
-	}
-	return count
-}
-
-// reviewedAnchor returns the text AnchorSpan should locate and the reviewed
-// span it must land on. A target inside one persisted token (an inversion
-// hyphen or clitic) anchors to that token, and one inside a Multiword token
-// anchors to its written form: those are the explicit multiword exceptions.
-func reviewedAnchor(sentence analyzer.Sentence, target goldenTarget) (string, [2]uint64) {
-	if token, inside := tokenContaining(sentence, target.Span); inside {
-		tokenSpan := [2]uint64{token.Location.StartOffset, token.Location.EndOffset}
-		if multiword, inMultiword := multiwordContaining(sentence, tokenSpan); inMultiword &&
-			(multiword.Location.StartOffset != target.Span[0] ||
-				multiword.Location.EndOffset != target.Span[1]) {
-			// A producer split gives each word its own span but keeps the
-			// written Multiword token; AnchorSpan maps the word to the written
-			// form, so the reviewed span is the Multiword's.
-			return token.Surface, [2]uint64{multiword.Location.StartOffset, multiword.Location.EndOffset}
-		}
-		if tokenSpan != [2]uint64{target.Span[0], target.Span[1]} {
-			return token.Surface, tokenSpan
-		}
-		return target.Form, [2]uint64{target.Span[0], target.Span[1]}
-	}
-	if multiword, inside := multiwordContaining(sentence, target.Span); inside &&
-		(multiword.Location.StartOffset != target.Span[0] ||
-			multiword.Location.EndOffset != target.Span[1]) {
-		return multiword.WrittenForm, [2]uint64{multiword.Location.StartOffset, multiword.Location.EndOffset}
-	}
-	return target.Form, target.Span
 }
 
 // hasDependencyParse reports whether a corpus sentence records the dependency
@@ -314,29 +235,19 @@ func TestFrenchGoldenCompanion(t *testing.T) {
 					normalized.CanonicalLemma == primary.CanonicalLemma,
 				)
 
-				subject, reviewed := reviewedAnchor(parsed, target)
-				anchorStart, anchorEnd, anchored := sentencequality.AnchorSpan(parsed, subject)
-				cleaned := textmatch.CleanLexicalSurface(subject)
-				detail := "anchor missing for " + subject
+				anchorStart, anchorEnd, anchored := sentencequality.OccurrenceAnchorSpan(parsed, int64(ordinal), primary.Surface)
+				expectedStart, expectedEnd := primary.Location.StartOffset, primary.Location.EndOffset
+				detail := "anchor missing for " + primary.Surface
+				if multiword, inside := multiwordOf(parsed, ordinal); inside {
+					expectedStart, expectedEnd = multiword.Location.StartOffset, multiword.Location.EndOffset
+					detail = "anchor is not the written span of " + multiword.WrittenForm
+				} else if anchored && (anchorStart != expectedStart || anchorEnd != expectedEnd) {
+					detail = "anchor is " + strconv.FormatUint(anchorStart, 10) + ":" +
+						strconv.FormatUint(anchorEnd, 10) + ", not " + strconv.FormatUint(expectedStart, 10) +
+						":" + strconv.FormatUint(expectedEnd, 10)
+				}
 				if anchored {
-					switch {
-					case cleaned != subject:
-						// The reviewed span carries edge punctuation the anchor
-						// cleaner strips (M., etc.), so its cleaned word anchors
-						// inside the reviewed span.
-						anchored = reviewed[0] <= anchorStart && anchorEnd <= reviewed[1] &&
-							anchorStart < anchorEnd
-						detail = "anchor is not inside the punctuated reviewed span"
-					case foldedWordOccurrences(sentence.Text, cleaned) <= 1:
-						// AnchorSpan takes the first occurrence, so a form
-						// repeated in the sentence cannot locate this word.
-						// Leave that case unverifiable rather than accepting any
-						// landing spot.
-						anchored = anchorStart == reviewed[0] && anchorEnd == reviewed[1]
-						detail = "anchor is " + strconv.FormatUint(anchorStart, 10) + ":" +
-							strconv.FormatUint(anchorEnd, 10) + ", not " + strconv.FormatUint(reviewed[0], 10) +
-							":" + strconv.FormatUint(reviewed[1], 10)
-					}
+					anchored = anchorStart == expectedStart && anchorEnd == expectedEnd
 				}
 				replay.check(t, "target", entry.ID, target.Span, member, "anchor", detail, anchored)
 
@@ -345,7 +256,7 @@ func TestFrenchGoldenCompanion(t *testing.T) {
 					continue
 				}
 				seenQuality[qualityKey] = true
-				quality := sentencequality.ScoreSentenceQuality("fr", primary.Surface, 0, parsed)
+				quality := sentencequality.ScoreSentenceQuality("fr", primary.Surface, 0, parsed, int64(ordinal))
 				_, rejected := frenchGoldenQualityRejections[qualityKey]
 				assert.Equal(t, !rejected, quality.Accepted, "%s/%s at %d: quality=%+v", entry.ID, target.Form, target.Span[0], quality.Reasons)
 			}

@@ -1,9 +1,11 @@
 package sentencequality
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/checked"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -306,4 +308,156 @@ func TestTargetSpanAnchorsAWordInsideAMultiwordTokenToItsWrittenForm(t *testing.
 		assert.Empty(t, WrittenFormOf(multiwords, 6))
 		assert.Empty(t, WrittenFormOf(multiwords, -1))
 	})
+}
+
+// spaceTokens builds persisted tokens for a space-separated sentence with
+// document-absolute code-point spans.
+func spaceTokens(t *testing.T, sentence string) []analyzer.Token {
+	t.Helper()
+	var tokens []analyzer.Token
+	runes := []rune(sentence)
+	add := func(surface string, start, end int) {
+		startOffset, err := checked.Uint64FromInt(start)
+		require.NoError(t, err)
+		endOffset, err := checked.Uint64FromInt(end)
+		require.NoError(t, err)
+		tokens = append(tokens, tokenAt(surface, startOffset, endOffset))
+	}
+	start := -1
+	for index, r := range runes {
+		if r == ' ' {
+			if start >= 0 {
+				add(string(runes[start:index]), start, index)
+				start = -1
+			}
+			continue
+		}
+		if start < 0 {
+			start = index
+		}
+	}
+	if start >= 0 {
+		add(string(runes[start:]), start, len(runes))
+	}
+	return tokens
+}
+
+// TestOccurrenceAnchorSpanAnchorsTheScoredOccurrenceRepeatedSurface pins ADR
+// 0198 decisions 1–2: when a target's surface recurs, the anchor is the scored
+// occurrence's own persisted token span in every language, not the first
+// match.
+func TestOccurrenceAnchorSpanAnchorsTheScoredOccurrenceRepeatedSurface(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		sentence      string
+		target        string
+		first, second int64
+		firstWant     string
+		secondWant    string
+		language      string
+	}{
+		{
+			name: "italian posto", sentence: "Il problema è stato posto prima e il tuo posto è dopo .",
+			target: "posto", first: 4, second: 9, firstWant: "posto", secondWant: "posto", language: "it",
+		},
+		{
+			name: "french livre", sentence: "Elle a acheté un livre et une livre de cerises .",
+			target: "livre", first: 4, second: 7, firstWant: "livre", secondWant: "livre", language: "fr",
+		},
+		{
+			name: "french tour", sentence: "Après avoir fait le tour de la vieille tour .",
+			target: "tour", first: 4, second: 8, firstWant: "tour", secondWant: "tour", language: "fr",
+		},
+		{
+			name: "german repeated noun", sentence: "Die Bank liegt an der Bank .",
+			target: "Bank", first: 1, second: 5, firstWant: "Bank", secondWant: "Bank", language: "de",
+		},
+		{
+			name: "greek repeated noun", sentence: "Η πόρτα έχει μια πόρτα .",
+			target: "πόρτα", first: 1, second: 4, firstWant: "πόρτα", secondWant: "πόρτα", language: "el",
+		},
+		{
+			name: "italian common noun after name", sentence: "Rosa aveva raccolto una rosa .",
+			target: "rosa", first: 4, second: 4, firstWant: "rosa", secondWant: "rosa", language: "it",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sentence := analyzer.Sentence{Text: test.sentence, Tokens: spaceTokens(t, test.sentence)}
+			ordinal := test.second
+			if test.target == "rosa" {
+				ordinal = 4
+			}
+			start, end, ok := OccurrenceAnchorSpan(sentence, ordinal, test.target)
+			require.True(t, ok)
+			assert.Equal(t, test.secondWant, string([]rune(test.sentence)[start:end]))
+			if ordinal != test.first {
+				start, end, ok = OccurrenceAnchorSpan(sentence, test.first, test.target)
+				require.True(t, ok)
+				assert.Equal(t, test.firstWant, string([]rune(test.sentence)[start:end]))
+			}
+			quality := ScoreSentenceQuality(test.language, test.target, 0, sentence, ordinal)
+			assert.Contains(t, quality.Reasons, "target present")
+		})
+	}
+}
+
+// TestOccurrenceAnchorSpanUsesOwnMultiwordWrittenForm pins ADR 0198 decision 3:
+// a word inside a Multiword token anchors to its written form, and its words
+// share one anchor.
+func TestOccurrenceAnchorSpanUsesOwnMultiwordWrittenForm(t *testing.T) {
+	const sentence = "Mario non vuole dirglielo domani ."
+	whole := analyzer.SourceLocation{StartOffset: 16, EndOffset: 25}
+	word := func(surface string) analyzer.Token { return analyzer.Token{Surface: surface, Location: whole} }
+	tokens := []analyzer.Token{
+		tokenAt("Mario", 0, 5), tokenAt("non", 6, 9), tokenAt("vuole", 10, 15),
+		word("dire"), word("gli"), word("lo"), tokenAt("domani", 26, 32), tokenAt(".", 33, 34),
+	}
+	multiwords := []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirglielo", Location: whole}}
+	sentenceValue := analyzer.Sentence{Text: sentence, Tokens: tokens, MultiwordTokens: multiwords}
+	for _, ordinal := range []int64{3, 4, 5} {
+		start, end, ok := OccurrenceAnchorSpan(sentenceValue, ordinal, tokens[ordinal].Surface)
+		require.True(t, ok)
+		assert.Equal(t, "dirglielo", string([]rune(sentence)[start:end]))
+	}
+}
+
+// TestOccurrenceAnchorSpanFallbackAndInvalidOffsets pins ADR 0198 decision 5:
+// an occurrence without persisted offsets anchors by the ADR 0102 surface
+// fallback; persisted offsets that fail verification never fall back to another
+// occurrence.
+func TestOccurrenceAnchorSpanFallbackAndInvalidOffsets(t *testing.T) {
+	const sentence = "Das Haus ist ein Haus ."
+	t.Run("unknown token offsets use the surface fallback", func(t *testing.T) {
+		tokens := []analyzer.Token{{Surface: "Das"}, {Surface: "Haus"}, {Surface: "ist"}, {Surface: "ein"}, {Surface: "Haus"}, {Surface: "."}}
+		value := analyzer.Sentence{Text: sentence, Tokens: tokens}
+		assert.False(t, OccurrenceHasPersistedOffsets(value, 4))
+		start, end, ok := OccurrenceAnchorSpan(value, 4, "Haus")
+		require.True(t, ok)
+		assert.Equal(t, "Haus", string([]rune(sentence)[start:end]))
+	})
+	t.Run("stale offsets reject without falling back to another occurrence", func(t *testing.T) {
+		tokens := spaceTokens(t, sentence)
+		tokens[4] = tokenAt("Haus", 0, 4)
+		value := analyzer.Sentence{Text: sentence, Tokens: tokens}
+		assert.True(t, OccurrenceHasPersistedOffsets(value, 4))
+		_, _, ok := OccurrenceAnchorSpan(value, 4, "Haus")
+		assert.False(t, ok, "a stale occurrence must not bold the earlier Haus")
+	})
+}
+
+// TestTrimmedByteSpanAccountsForLeadingWhitespace pins ADR 0198 decision 1's
+// conversion from the persisted source sentence to the card's trimmed text.
+func TestTrimmedByteSpanAccountsForLeadingWhitespace(t *testing.T) {
+	value := analyzer.Sentence{
+		Text:     "  Das Haus steht dort.",
+		Location: analyzer.SourceLocation{StartOffset: 100, EndOffset: 122},
+		Tokens:   []analyzer.Token{tokenAt("Haus", 106, 110)},
+	}
+	start, end, ok := OccurrenceAnchorSpan(value, 0, "Haus")
+	require.True(t, ok)
+	assert.Equal(t, uint64(106), start)
+	assert.Equal(t, uint64(110), end)
+	trimmedStart, trimmedEnd, ok := TrimmedByteSpan(value, start, end)
+	require.True(t, ok)
+	assert.Equal(t, "Haus", strings.TrimSpace(value.Text)[trimmedStart:trimmedEnd])
 }

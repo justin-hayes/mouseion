@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
@@ -383,6 +384,10 @@ func (s reportedCardStore) StudyOccurrenceLocator(_ context.Context, _ string, r
 		return ref, nil
 	}
 	return s.locate(ref)
+}
+
+func (reportedCardStore) ListCorpusSentences(context.Context, string, string, []int64) (map[int64]analyzer.Sentence, error) {
+	return map[int64]analyzer.Sentence{}, nil
 }
 
 // The reported card is shown once more only for the learner's own open,

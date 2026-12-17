@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 	"github.com/justin-hayes/mouseion/internal/studycard"
@@ -48,24 +49,70 @@ func (h *Handler) studyReports(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		titles := h.studyReportBookTitles(r.Context(), owner, reports)
-		for _, report := range reports {
-			entry := studyReportEntry{
-				ID: report.ID, Word: lemmadisplay.Format(language, report.CanonicalLemma, report.UPOS),
-				BookTitle: titles[report.Source.BookID], Date: domain.StudyDay(report.CreatedAt), Note: report.Note,
-			}
-			if titles[report.Source.BookID] != studyReportMissingBook {
-				entry.RemediationPath = studyRemediationPath(report.ID)
-			}
-			entry.Before, entry.Target, entry.After, entry.Marked = markTarget(report.Sentence, report.TargetWord)
-			view.Reports = append(view.Reports, entry)
+		entries, err := h.studyReportEntries(r.Context(), owner, language, reports)
+		if err != nil {
+			fail(w, err)
+			return
 		}
+		view.Reports = entries
 	}
 	render(w, r, StudyReportsPage(user(r), h.csrf(w, r), view))
 }
 
+// studyReportEntries renders each open report's sentence and Book for the
+// Reported words page, anchoring each sentence on the report's source
+// occurrence (ADR 0198).
+func (h *Handler) studyReportEntries(ctx context.Context, owner, language string, reports []domain.StudyReport) ([]studyReportEntry, error) {
+	titles := h.studyReportBookTitles(ctx, owner, reports)
+	loaded, err := h.loadReportSentences(ctx, owner, reports)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]studyReportEntry, 0, len(reports))
+	for _, report := range reports {
+		entry := studyReportEntry{
+			ID: report.ID, Word: lemmadisplay.Format(language, report.CanonicalLemma, report.UPOS),
+			BookTitle: titles[report.Source.BookID], Date: domain.StudyDay(report.CreatedAt), Note: report.Note,
+		}
+		if titles[report.Source.BookID] != studyReportMissingBook {
+			entry.RemediationPath = studyRemediationPath(report.ID)
+		}
+		if report.IsIdiom() {
+			entry.Before, entry.Target, entry.After, entry.Marked = markTarget(report.Sentence, report.TargetWord)
+		} else {
+			loadedSentence, found := loaded[productionSentenceKey{corpusID: report.Source.CorpusID, sentenceOrdinal: report.Source.SentenceOrdinal}]
+			entry.Before, entry.Target, entry.After, entry.Marked = anchoredTargetText(report.Sentence, loadedSentence, found, report.Source.TokenOrdinal, report.TargetWord)
+		}
+		entries = append(entries, entry)
+	}
+	return entries, nil
+}
+
 // studyReportMissingBook names a Book that has left the library.
 const studyReportMissingBook = "A Book no longer in your library"
+
+// loadReportSentences reads the corpus sentences the open reports name, once
+// per corpus, so every report's sentence marks its own source occurrence.
+func (h *Handler) loadReportSentences(ctx context.Context, owner string, reports []domain.StudyReport) (map[productionSentenceKey]analyzer.Sentence, error) {
+	ordinals := map[string][]int64{}
+	for _, report := range reports {
+		if report.IsIdiom() || report.Source.CorpusID == "" {
+			continue
+		}
+		ordinals[report.Source.CorpusID] = append(ordinals[report.Source.CorpusID], report.Source.SentenceOrdinal)
+	}
+	loaded := map[productionSentenceKey]analyzer.Sentence{}
+	for corpusID, list := range ordinals {
+		sentences, err := h.services.Store.Study.ListCorpusSentences(ctx, owner, corpusID, list)
+		if err != nil {
+			return nil, err
+		}
+		for ordinal, sentence := range sentences {
+			loaded[productionSentenceKey{corpusID: corpusID, sentenceOrdinal: ordinal}] = sentence
+		}
+	}
+	return loaded, nil
+}
 
 // studyReportBookTitles names the Books the reports' occurrences are in. A Book
 // that has left the library is named as such.
@@ -334,10 +381,16 @@ func (h *Handler) loadReportedCard(r *http.Request, owner string, view *studyPag
 		ShowAnswer: true, Headword: lemmadisplay.Format(view.Language, report.CanonicalLemma, report.UPOS),
 		Gloss: report.Gloss, Translation: report.SentenceTranslation,
 	}
-	face.Before, face.Target, face.After, face.Marked = markTarget(report.Sentence, report.TargetWord)
 	if report.IsIdiom() {
+		face.Before, face.Target, face.After, face.Marked = markTarget(report.Sentence, report.TargetWord)
 		face.TranslationHTML = studycard.HighlightEnglishTargets(report.SentenceTranslation, nil, "")
 		face.markIdiom(report.Sentence, idiomForms(report.TargetWord))
+	} else {
+		loaded, found, err := loadCardSentence(r.Context(), h.services.Store.Study, owner, report.Source.CorpusID, report.Source.SentenceOrdinal)
+		if err != nil {
+			return err
+		}
+		face.Before, face.Target, face.After, face.Marked = anchoredTargetText(report.Sentence, loaded, found, report.Source.TokenOrdinal, report.TargetWord)
 	}
 	h.loadCardSource(r.Context(), owner, view.Language, report.Source.BookID, &face)
 	reviewContext, err := h.reportOnReviewContext(r.Context(), owner, report)

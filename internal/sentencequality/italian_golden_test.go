@@ -3,7 +3,6 @@ package sentencequality_test
 import (
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,7 +11,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/sentencequality"
-	"github.com/justin-hayes/mouseion/internal/textmatch"
 )
 
 // italianGoldenPath is the committed Italian golden corpus. The opt-in Python
@@ -160,34 +158,25 @@ func TestItalianGoldenCompanion(t *testing.T) {
 					normalized.CanonicalLemma == primary.CanonicalLemma,
 				)
 
-				anchorStart, anchorEnd, anchored := sentencequality.AnchorSpan(parsed, primary.Surface)
+				anchorStart, anchorEnd, anchored := sentencequality.OccurrenceAnchorSpan(parsed, int64(ordinal), primary.Surface)
 				detail := "anchor missing"
+				expectedStart, expectedEnd := primary.Location.StartOffset, primary.Location.EndOffset
+				if multiword, inside := multiwordOf(parsed, ordinal); inside {
+					expectedStart, expectedEnd = multiword.Location.StartOffset, multiword.Location.EndOffset
+					detail = "anchor is not the written span of " + multiword.WrittenForm
+				} else if anchored && (anchorStart != expectedStart || anchorEnd != expectedEnd) {
+					detail = "anchor is " + strconv.FormatUint(anchorStart, 10) + ":" +
+						strconv.FormatUint(anchorEnd, 10) + ", not " + strconv.FormatUint(expectedStart, 10) +
+						":" + strconv.FormatUint(expectedEnd, 10)
+				}
 				if anchored {
-					if multiword, inside := multiwordOf(parsed, ordinal); inside {
-						// AnchorSpan takes the first occurrence, so a surface repeated
-						// in the sentence (two *pel*) cannot locate this word. Accept
-						// that anchor as unverifiable, as the non-unique ordinary-target
-						// branch below does; a unique contraction still must anchor on
-						// its whole written span.
-						anchored = (anchorStart == multiword.Location.StartOffset &&
-							anchorEnd == multiword.Location.EndOffset) ||
-							!uniqueSurface(parsed, textmatch.CleanLexicalSurface(primary.Surface))
-						detail = "anchor is not the written span of " + multiword.WrittenForm
-					} else if uniqueSurface(parsed, textmatch.CleanLexicalSurface(primary.Surface)) {
-						sentenceStart := parsed.Location.StartOffset
-						observed := string([]rune(sentence.Text)[anchorStart-sentenceStart : anchorEnd-sentenceStart])
-						anchored = strings.EqualFold(
-							textmatch.CleanLexicalSurface(observed),
-							textmatch.CleanLexicalSurface(primary.Surface),
-						)
-						detail = "anchor lands on " + observed
-					}
+					anchored = anchorStart == expectedStart && anchorEnd == expectedEnd
 				}
 				replay.check(t, "target", entry.ID, target.Span, 0, "anchor", detail, anchored)
 
 				qualityKey := italianQualityKey(entry.ID, target.Span[0])
 				seenQuality[qualityKey] = true
-				quality := sentencequality.ScoreSentenceQuality("it", primary.Surface, 0, parsed)
+				quality := sentencequality.ScoreSentenceQuality("it", primary.Surface, 0, parsed, int64(ordinal))
 				_, rejected := italianGoldenQualityRejections[qualityKey]
 				assert.Equal(t, !rejected, quality.Accepted, "%s/%s at %d: quality=%+v", entry.ID, target.Form, target.Span[0], quality.Reasons)
 			}
@@ -274,24 +263,20 @@ func TestItalianFullLemmaComponentsAnchor(t *testing.T) {
 					default:
 						continue
 					}
-					componentStart, componentEnd, anchored := sentencequality.AnchorSpan(parsed, component.Surface)
-					detail := "anchor missing"
+					componentStart, componentEnd, anchored := sentencequality.OccurrenceAnchorSpan(parsed, int64(index), component.Surface)
+					detail := "anchor does not land on " + component.Surface
+					expectedStart, expectedEnd := component.Location.StartOffset, component.Location.EndOffset
+					if multiword, inside := multiwordOf(parsed, index); inside {
+						// The written form is the card's whole mark for a clitic
+						// written on the verb.
+						expectedStart, expectedEnd = multiword.Location.StartOffset, multiword.Location.EndOffset
+						detail = "anchor is not the written span of " + multiword.WrittenForm
+						written++
+					} else {
+						separate++
+					}
 					if anchored {
-						if multiword, inside := multiwordOf(parsed, index); inside {
-							// The written form is the card's whole mark for a clitic
-							// written on the verb.
-							anchored = (componentStart == multiword.Location.StartOffset &&
-								componentEnd == multiword.Location.EndOffset) ||
-								!uniqueSurface(parsed, textmatch.CleanLexicalSurface(component.Surface))
-							detail = "anchor is not the written span of " + multiword.WrittenForm
-							written++
-						} else {
-							anchored = (componentStart == component.Location.StartOffset &&
-								componentEnd == component.Location.EndOffset) ||
-								!uniqueSurface(parsed, textmatch.CleanLexicalSurface(component.Surface))
-							detail = "anchor does not land on " + component.Surface
-							separate++
-						}
+						anchored = componentStart == expectedStart && componentEnd == expectedEnd
 					}
 					assert.True(t, anchored, "%s/%s: clitic %q: %s", entry.ID, target.Form, component.Surface, detail)
 				}

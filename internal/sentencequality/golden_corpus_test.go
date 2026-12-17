@@ -18,7 +18,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/checked"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/textmatch"
 )
 
 type goldenToken struct {
@@ -230,14 +229,4 @@ func multiwordOf(sentence analyzer.Sentence, ordinal int) (analyzer.MultiwordTok
 		}
 	}
 	return analyzer.MultiwordToken{}, false
-}
-
-func uniqueSurface(sentence analyzer.Sentence, target string) bool {
-	count := 0
-	for _, token := range sentence.Tokens {
-		if strings.EqualFold(textmatch.CleanLexicalSurface(token.Surface), target) {
-			count++
-		}
-	}
-	return count == 1
 }

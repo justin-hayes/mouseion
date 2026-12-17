@@ -442,7 +442,7 @@ func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, mater
 	if targetInsideNamedEntity(sentence, occurrence) {
 		return sentenceChoice{}, occurrence, false, nil
 	}
-	quality := sentencequality.ScoreSentenceQuality(material.Language, occurrence.Surface, occurrence.BookStartOffset, sentence)
+	quality := sentencequality.ScoreSentenceQuality(material.Language, occurrence.Surface, occurrence.BookStartOffset, sentence, occurrence.TokenOrdinal)
 	if !quality.Accepted {
 		return sentenceChoice{}, occurrence, false, nil
 	}
@@ -1042,7 +1042,7 @@ func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence 
 	if effectiveDiscriminator(occurrence, sentence) != identity.LexicalDiscriminator || targetInsideNamedEntity(sentence, occurrence) {
 		return sentenceChoice{}, scoredSkipped, nil
 	}
-	quality := sentencequality.ScoreSentenceQuality(identity.Language, occurrence.Surface, occurrence.BookStartOffset, sentence)
+	quality := sentencequality.ScoreSentenceQuality(identity.Language, occurrence.Surface, occurrence.BookStartOffset, sentence, occurrence.TokenOrdinal)
 	if !quality.Accepted {
 		return sentenceChoice{}, scoredSkipped, nil
 	}
@@ -1070,24 +1070,22 @@ func insideNamedEntity(entities []analyzer.NamedEntity, ordinal int64) bool {
 	return false
 }
 
-// targetInsideNamedEntity reports whether the occurrence's target word, or the
-// anchor the card will bold for the target surface, lies inside a Named entity.
-// The card marks the first text match of the target, or a Multiword token's
-// written form, not necessarily the scored occurrence, so targetAnchorInside
-// resolves the same anchor sentencequality scores (ADR 0148 decision 5).
+// targetInsideNamedEntity reports whether the occurrence's own word, or the
+// anchor the card will bold for the occurrence, lies inside any Named entity
+// (ADR 0148 decision 5 as amended by ADR 0198 decision 7). The Named-entity
+// check uses the occurrence's own anchor: its word, or its Multiword token's
+// written form. When the occurrence has no persisted offsets the fallback
+// surface anchor is checked, so a card can never bold part of a name. A name
+// elsewhere in the sentence that shares the target's surface no longer vetoes
+// the occurrence.
 func targetInsideNamedEntity(sentence analyzer.Sentence, occurrence domain.ConcordanceResultOccurrence) bool {
-	return insideNamedEntity(sentence.Entities, occurrence.TokenOrdinal) ||
-		targetAnchorInsideNamedEntity(sentence, occurrence.Surface)
-}
-
-// targetAnchorInsideNamedEntity reports whether the anchor the card will bold
-// for target overlaps any entity word. A later name that happens to share the
-// surface never vetoes a safe earlier anchor.
-func targetAnchorInsideNamedEntity(sentence analyzer.Sentence, target string) bool {
+	if insideNamedEntity(sentence.Entities, occurrence.TokenOrdinal) {
+		return true
+	}
 	if len(sentence.Entities) == 0 {
 		return false
 	}
-	start, end, ok := sentencequality.AnchorSpan(sentence, target)
+	start, end, ok := sentencequality.OccurrenceAnchorSpan(sentence, occurrence.TokenOrdinal, occurrence.Surface)
 	if !ok {
 		return false
 	}

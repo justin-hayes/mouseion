@@ -34,27 +34,28 @@ func TestWorkRejectsASentenceWhoseTargetIsInsideANamedEntity(t *testing.T) {
 	}
 }
 
-// The card bolds the first text match of the target, not the selected
-// occurrence, so a repeated surface can still bold part of a name even when the
-// occurrence itself is outside the entity.
-func TestWorkRejectsASentenceWhenAnotherWordWithTheTargetSurfaceIsInsideANamedEntity(t *testing.T) {
+// The card anchors on its own occurrence, not the first text match of the
+// target, so a name elsewhere in the sentence that shares the target's surface
+// no longer vetoes a scored occurrence outside every entity (ADR 0198
+// decision 7: ADR 0148 decision 5's first-match veto is retired).
+func TestWorkAcceptsASentenceWhenAnotherWordWithTheTargetSurfaceIsInsideANamedEntity(t *testing.T) {
 	store := &fakeStore{}
 	first := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"})
 	first.Text = strings.Replace(first.Text, "Anna", "Haus", 1)
 	first.Text = strings.Replace(first.Text, "haus", "Haus", 1)
 	first.Tokens[0].Surface, first.Tokens[0].RawLemma, first.Tokens[0].CanonicalLemma, first.Tokens[0].UPOS = "Haus", "haus", "haus", "NOUN"
 	first.Tokens[len(first.Tokens)-1].Surface = "Haus"
-	inside := occurrence(otherBook, first.Text, 1)
-	inside.Surface, inside.TokenOrdinal = "Haus", int64(len(first.Tokens)-1)
-	store.occurrences = append(store.occurrences, inside)
+	chosen := occurrence(otherBook, first.Text, 1)
+	chosen.Surface, chosen.TokenOrdinal = "Haus", int64(len(first.Tokens)-1)
+	store.occurrences = append(store.occurrences, chosen)
 	store.tokens = map[int64][]analyzer.Token{1: first.Tokens}
 	store.entities = map[int64][]analyzer.NamedEntity{1: {{FirstWord: 0, LastWord: 0, Type: analyzer.NamedEntityPlace}}}
-	outside := addSentence(store, 2, "auf")
+	addSentence(store, 2, "auf")
 	worker := newWorker(store, &fakeEnricher{meaning: resolved()})
 
 	require.NoError(t, work(worker))
-	require.NotNil(t, store.ready, "a sentence without the repeated surface is usable")
-	assert.Equal(t, outside, store.ready.Sentence, "a sentence whose target surface also lies inside an entity is never chosen")
+	require.NotNil(t, store.ready)
+	assert.Equal(t, first.Text, store.ready.Sentence, "the scored occurrence outside the entity is accepted despite the earlier name")
 }
 
 // The card bolds the first match of the target. A later name that shares the
