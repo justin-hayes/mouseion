@@ -12,16 +12,13 @@ import (
 // revision and source pin, not an NLP pipeline identity (ADR 0116).
 
 const (
-	// ClassicalUpdateAnalyzerName is the analyzer name of a classical update
-	// target; its AnalyzerVersion is the interpretation version.
-	ClassicalUpdateAnalyzerName      = "classical-preparation"
 	classicalUpdateNormalizationName = "classical-source"
 )
 
 // classicalUpdateTarget builds the stable target a confirmation carries back.
 func classicalUpdateTarget(interpretationVersion, sourceFileSHA256 string, revision int) domain.AnalysisUpdateTarget {
 	return domain.AnalysisUpdateTarget{
-		AnalyzerName:         ClassicalUpdateAnalyzerName,
+		AnalyzerName:         domain.ClassicalUpdateAnalyzerName,
 		AnalyzerVersion:      interpretationVersion,
 		NormalizationProfile: classicalUpdateNormalizationName,
 		NormalizationVersion: sourceFileSHA256 + ":" + strconv.Itoa(revision),
@@ -76,7 +73,7 @@ func (s *Service) submitClassicalAnalysisUpdate(ctx context.Context, owner, book
 		return domain.AnalysisJobHandle{}, false, nil
 	}
 	if candidate.PublishedRunID != expectedRunID || candidate.Target.Key() != expectedTarget {
-		return domain.AnalysisJobHandle{}, true, ErrAnalysisUpdateChanged
+		return domain.AnalysisJobHandle{}, true, domain.ErrAnalysisUpdateChanged
 	}
 	handle, err := s.SubmitClassicalPreparation(ctx, owner, bookID)
 	if err != nil {

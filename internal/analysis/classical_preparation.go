@@ -53,10 +53,6 @@ var liveJobStates = []rivertype.JobState{
 	rivertype.JobStateScheduled,
 }
 
-// ErrWithdrawnClassicalDefinition refuses preparation of a Reading unit the
-// running release no longer carries.
-var ErrWithdrawnClassicalDefinition = errors.New("analysis: the Reading unit is no longer in the Classical catalog")
-
 // ClassicalPreparationArgs names one Book and the definition revision to
 // prepare. River uniqueness is scoped to the live states, so a completed run is
 // a no-op and a failed or interrupted run can be submitted again.
@@ -148,7 +144,7 @@ func (s *Service) SubmitClassicalPreparation(ctx context.Context, owner, bookID 
 	}
 	if target.Withdrawn {
 		s.recordRefusedPreparation(ctx, target)
-		return result, ErrWithdrawnClassicalDefinition
+		return result, domain.ErrWithdrawnClassicalDefinition
 	}
 	submission, err := s.classicalPreparationSubmissionState(ctx, owner, bookID, target)
 	if err != nil {
@@ -311,7 +307,7 @@ func classicalPreparationFailureCode(err error) domain.BookPreparationCode {
 	switch {
 	case err == nil:
 		return ""
-	case errors.Is(err, ErrWithdrawnClassicalDefinition):
+	case errors.Is(err, domain.ErrWithdrawnClassicalDefinition):
 		return domain.BookPreparationCodeClassicalWithdrawn
 	case errors.Is(err, classical.ErrLegacyRows):
 		return domain.BookPreparationCodeClassicalCatalogLegacyRows
@@ -383,7 +379,7 @@ func (w *ClassicalPreparationWorker) Work(ctx context.Context, job *river.Job[Cl
 		}
 	}()
 	if target.Withdrawn {
-		return ErrWithdrawnClassicalDefinition
+		return domain.ErrWithdrawnClassicalDefinition
 	}
 	if err := refuseClassicalPreparationOnLegacyRows(ctx, w.Store); err != nil {
 		return err

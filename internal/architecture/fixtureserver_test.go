@@ -21,7 +21,6 @@ type importEdge struct {
 // named on its line so the allowlist only shrinks; an entry whose edge
 // disappears fails until it is deleted.
 var fixtureServerAllowlist = []importEdge{
-	{from: "github.com/justin-hayes/mouseion/internal/webapp", to: "github.com/justin-hayes/mouseion/internal/analysis"},        // removed by #4186
 	{from: "github.com/justin-hayes/mouseion/internal/readingintent", to: "github.com/justin-hayes/mouseion/internal/analysis"}, // removed by #4187
 }
 

@@ -14,7 +14,7 @@ import (
 func TestClassicalGenerationFailureCodeIsStable(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, domain.BookPreparationCodeClassicalGenerationMismatch, ClassicalGenerationFailureCode(ErrClassicalGenerationTextMismatch))
-	assert.Equal(t, domain.BookPreparationCodeDefinitionWithdrawn, ClassicalGenerationFailureCode(ErrWithdrawnClassicalDefinition))
+	assert.Equal(t, domain.BookPreparationCodeDefinitionWithdrawn, ClassicalGenerationFailureCode(domain.ErrWithdrawnClassicalDefinition))
 	assert.Equal(t, domain.BookPreparationCodeClassicalGenerationFailed, ClassicalGenerationFailureCode(errors.New("cut failed")))
 }
 
@@ -42,7 +42,7 @@ func TestRetryClassicalGenerationRefusesAWithdrawnDefinition(t *testing.T) {
 
 	_, err := service.RetryClassicalGeneration(context.Background(), "owner-1", "book-1")
 
-	require.ErrorIs(t, err, ErrWithdrawnClassicalDefinition)
+	require.ErrorIs(t, err, domain.ErrWithdrawnClassicalDefinition)
 	assert.Equal(t, domain.BookPreparationCodeDefinitionWithdrawn, ClassicalGenerationFailureCode(err))
 	assert.Zero(t, store.putCalls, "a withdrawn retry writes nothing")
 }

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -343,7 +342,7 @@ func TestClassicalPreparationSubmissions(t *testing.T) {
 		{name: "already current", handle: domain.ClassicalPreparationHandle{Complete: true}, kind: SubmissionAlreadyCurrent},
 		{name: "queued", handle: domain.ClassicalPreparationHandle{JobID: 7, Queued: true}, kind: SubmissionQueued, job: 7},
 		{name: "legacy rows", err: classical.ErrLegacyRows, kind: SubmissionRefused, refusal: RefusalLegacyRows},
-		{name: "withdrawn definition", err: analysis.ErrWithdrawnClassicalDefinition, kind: SubmissionRefused, refusal: RefusalWithdrawnDefinition},
+		{name: "withdrawn definition", err: domain.ErrWithdrawnClassicalDefinition, kind: SubmissionRefused, refusal: RefusalWithdrawnDefinition},
 		{name: "source refused", handle: domain.ClassicalPreparationHandle{Terminal: true}, kind: SubmissionRefused, refusal: RefusalSourceRefused},
 		{name: "preparation unavailable", err: ErrPreparationUnavailable, kind: SubmissionRefused, refusal: RefusalPreparationUnavailable},
 		{name: "could not start", err: errors.New("preparation failed"), kind: SubmissionCouldNotStart},
@@ -521,7 +520,7 @@ func TestEPUBAnalysisSubmissions(t *testing.T) {
 		refusal RefusalCode
 	}{
 		{name: "no usable units", err: domain.ErrExtractedUnitsUnavailable, kind: SubmissionRefused, refusal: RefusalNoUsableEPUBUnits},
-		{name: "EPUB required", err: analysis.ErrEPUBRequired, kind: SubmissionRefused, refusal: RefusalNoUsableEPUBUnits},
+		{name: "EPUB required", err: domain.ErrEPUBRequired, kind: SubmissionRefused, refusal: RefusalNoUsableEPUBUnits},
 		{name: "could not start", err: errors.New("analysis failed"), kind: SubmissionCouldNotStart},
 	}
 	for _, tt := range tests {

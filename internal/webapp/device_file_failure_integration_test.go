@@ -347,6 +347,6 @@ func TestClassicalGenerationRetryOnAWithdrawnDefinitionFailsWithItsCode(t *testi
 	assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM book_preparation_failures`))
 
 	_, err := h.service.RetryClassicalGeneration(h.ctx, h.owner.ID, h.bookID)
-	require.ErrorIs(t, err, analysis.ErrWithdrawnClassicalDefinition)
+	require.ErrorIs(t, err, domain.ErrWithdrawnClassicalDefinition)
 	assert.Equal(t, domain.BookPreparationCodeDefinitionWithdrawn, analysis.ClassicalGenerationFailureCode(err))
 }

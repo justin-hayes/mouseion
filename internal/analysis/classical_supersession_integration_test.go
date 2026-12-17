@@ -470,7 +470,7 @@ func TestClassicalWithdrawnBookKeepsItsDeviceFile(t *testing.T) {
 	err = worker.Work(h.ctx, &river.Job[ClassicalGenerationArgs]{Args: ClassicalGenerationArgs{
 		OwnerID: h.ownerID, BookID: h.first.bookID, RunID: h.preparedRun(t, h.first.bookID),
 	}})
-	require.ErrorIs(t, err, ErrWithdrawnClassicalDefinition)
+	require.ErrorIs(t, err, domain.ErrWithdrawnClassicalDefinition)
 
 	after := h.fileState(t, h.first.bookID)
 	assert.Equal(t, before, after, "the withdrawn Book keeps its file")

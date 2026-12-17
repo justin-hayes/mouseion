@@ -27,11 +27,6 @@ type analysisUpdateStore interface {
 	LockOwnerAnalysisTx(ctx context.Context, tx pgx.Tx, owner string) error
 }
 
-// ErrAnalysisUpdateChanged reports that the published analysis or the current
-// Analysis pipeline identity changed after the learner was offered an Analysis
-// update. Nothing is submitted; the learner reviews the refreshed offer.
-var ErrAnalysisUpdateChanged = errors.New("analysis update offer changed")
-
 // WithCapabilities lets the service read the current Analysis pipeline
 // identity from the running analysis service. Without it every Book is
 // treated as current and no Analysis update is offered (ADR 0107).
@@ -235,7 +230,7 @@ func (s *Service) submitEPUBAnalysisUpdate(ctx context.Context, owner, bookID, s
 	}
 	row, err := s.store.GetPublishedAnalysisUpdateTx(ctx, tx, owner, bookID, sourceID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.AnalysisJobHandle{}, ErrAnalysisUpdateChanged
+		return domain.AnalysisJobHandle{}, domain.ErrAnalysisUpdateChanged
 	}
 	if err != nil {
 		return domain.AnalysisJobHandle{}, err
@@ -243,7 +238,7 @@ func (s *Service) submitEPUBAnalysisUpdate(ctx context.Context, owner, bookID, s
 	published := publishedAnalysisFromPersistence(row)
 	target, ok := currentTarget(capabilities, args.Language)
 	if !known || !ok || published.runID != expectedRunID || target.Key() != expectedTarget {
-		return domain.AnalysisJobHandle{}, ErrAnalysisUpdateChanged
+		return domain.AnalysisJobHandle{}, domain.ErrAnalysisUpdateChanged
 	}
 	identity := domain.AnalysisPipelineIdentity{AnalyzerName: args.AnalyzerName, AnalyzerVersion: args.AnalyzerVersion, ConfigIdentity: args.ConfigIdentity, NormalizationProfile: target.NormalizationProfile, NormalizationVersion: target.NormalizationVersion}
 	result, handled, err := s.submitExistingRun(ctx, tx, owner, args, &identity)

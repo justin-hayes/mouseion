@@ -101,7 +101,7 @@ func (p classicalPreparation) Prepare(ctx context.Context, owner string, book do
 		switch {
 		case errors.Is(err, classical.ErrLegacyRows):
 			return Submission{Kind: SubmissionRefused, Refusal: RefusalLegacyRows, Route: RouteClassical, Book: book}
-		case errors.Is(err, analysis.ErrWithdrawnClassicalDefinition):
+		case errors.Is(err, domain.ErrWithdrawnClassicalDefinition):
 			return Submission{Kind: SubmissionRefused, Refusal: RefusalWithdrawnDefinition, Route: RouteClassical, Book: book}
 		default:
 			return Submission{Kind: SubmissionCouldNotStart, Route: RouteClassical, Book: book}
@@ -143,7 +143,7 @@ func (p epubPreparation) Prepare(ctx context.Context, owner string, book domain.
 	handle, err := p.analysis.SubmitReadingBookAnalysis(ctx, owner, book.Book.ID, book.Acquired.Source.ID)
 	if err != nil {
 		logAnalysisFailure(owner, book.Book.ID, "analysis submission", err)
-		if errors.Is(err, domain.ErrExtractedUnitsUnavailable) || errors.Is(err, analysis.ErrEPUBRequired) {
+		if errors.Is(err, domain.ErrExtractedUnitsUnavailable) || errors.Is(err, domain.ErrEPUBRequired) {
 			return Submission{Kind: SubmissionRefused, Refusal: RefusalNoUsableEPUBUnits, Route: RouteEPUB, Book: book}
 		}
 		return Submission{Kind: SubmissionCouldNotStart, Route: RouteEPUB, Book: book, Err: err}

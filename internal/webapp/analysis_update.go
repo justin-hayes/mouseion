@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -93,7 +92,7 @@ func analysisUpdateConfirmationLines(note string, corrections, exclusions int) s
 // analysisUpdateChangeNote looks up the change note of a Classical target's
 // interpretation version. An NLP target never has one.
 func analysisUpdateChangeNote(target domain.AnalysisUpdateTarget) (string, bool) {
-	if target.AnalyzerName != analysis.ClassicalUpdateAnalyzerName {
+	if target.AnalyzerName != domain.ClassicalUpdateAnalyzerName {
 		return "", false
 	}
 	return classical.ChangeNote(target.AnalyzerVersion)
@@ -136,8 +135,8 @@ func countNoun(count int, singular, plural string) string {
 // the learner confirmed is no longer current. Nothing is queued and the learner
 // reviews the refreshed offer.
 func analysisUpdateOfferChanged(err error) bool {
-	return errors.Is(err, analysis.ErrAnalysisUpdateChanged) ||
-		errors.Is(err, analysis.ErrEPUBRequired) ||
+	return errors.Is(err, domain.ErrAnalysisUpdateChanged) ||
+		errors.Is(err, domain.ErrEPUBRequired) ||
 		errors.Is(err, domain.ErrExtractedUnitsUnavailable)
 }
 

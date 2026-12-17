@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -83,7 +82,7 @@ func (h *Handler) retryDeviceFile(w http.ResponseWriter, r *http.Request) {
 		bookActionRedirect(w, r, bookID, "error", classicalGenerationNothingQueuedMessage)
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
-	case errors.Is(err, analysis.ErrWithdrawnClassicalDefinition):
+	case errors.Is(err, domain.ErrWithdrawnClassicalDefinition):
 		bookActionRedirect(w, r, bookID, "error", classicalGenerationWithdrawnMessage)
 	default:
 		bookActionRedirect(w, r, bookID, "error", classicalGenerationRetryFailedMessage)

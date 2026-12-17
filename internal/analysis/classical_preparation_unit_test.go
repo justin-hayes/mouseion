@@ -186,7 +186,7 @@ func TestSubmitClassicalPreparationPreTransactionOutcomes(t *testing.T) {
 		},
 		"withdrawn": {
 			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalStore: &preparationStoreStub{target: withWithdrawn(target)}},
-			owner:   "owner-1", bookID: "book-1", wantErr: ErrWithdrawnClassicalDefinition.Error(),
+			owner:   "owner-1", bookID: "book-1", wantErr: domain.ErrWithdrawnClassicalDefinition.Error(),
 		},
 		"complete check error": {
 			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalStore: &preparationStoreStub{target: target, completeErr: errors.New("check failed")}},
@@ -239,7 +239,7 @@ func TestSubmitClassicalGenerationPreTransactionOutcomes(t *testing.T) {
 		},
 		"withdrawn": {
 			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: withWithdrawn(target)}},
-			owner:   "owner-1", bookID: "book-1", wantErr: ErrWithdrawnClassicalDefinition.Error(),
+			owner:   "owner-1", bookID: "book-1", wantErr: domain.ErrWithdrawnClassicalDefinition.Error(),
 		},
 		"published analysis load error": {
 			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target, generationTargetErr: errors.New("check failed")}},
@@ -284,7 +284,7 @@ func TestClassicalPreparationFailureClassification(t *testing.T) {
 		code  domain.BookPreparationCode
 	}{
 		{name: "nil", err: nil, stage: domain.BookPreparationStageNone},
-		{name: "withdrawn", err: ErrWithdrawnClassicalDefinition, stage: domain.BookPreparationStageWithdrawn, code: domain.BookPreparationCodeClassicalWithdrawn},
+		{name: "withdrawn", err: domain.ErrWithdrawnClassicalDefinition, stage: domain.BookPreparationStageWithdrawn, code: domain.BookPreparationCodeClassicalWithdrawn},
 		{name: "legacy", err: classical.ErrLegacyRows, stage: domain.BookPreparationStageCatalog, code: domain.BookPreparationCodeClassicalCatalogLegacyRows},
 		{name: "download", err: &ancientgreek.ImportError{Code: ancientgreek.CodeSourceDownloadFailed}, stage: domain.BookPreparationStageFetch, code: ancientgreek.CodeSourceDownloadFailed},
 		{name: "pin mismatch", err: &ancientgreek.ImportError{Code: ancientgreek.CodePinMismatch}, stage: domain.BookPreparationStageSource, code: ancientgreek.CodePinMismatch},

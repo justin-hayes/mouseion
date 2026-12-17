@@ -1466,7 +1466,7 @@ func TestAnalysisSubmissionRejectsIneligibleSourcesAndBooks(t *testing.T) {
 		{name: "source belongs to another book", submit: func() (domain.AnalysisJobHandle, error) {
 			return service.SubmitReadingBookAnalysis(ctx, owner.ID, otherBook.ID, linkedSource.ID)
 		}, wantErr: domain.ErrAnalysisJobNotFound},
-		{name: "non-EPUB source", submit: func() (domain.AnalysisJobHandle, error) { return service.SubmitAnalysis(ctx, owner.ID, nonEPUB.ID) }, wantErr: ErrEPUBRequired},
+		{name: "non-EPUB source", submit: func() (domain.AnalysisJobHandle, error) { return service.SubmitAnalysis(ctx, owner.ID, nonEPUB.ID) }, wantErr: domain.ErrEPUBRequired},
 		{name: "EPUB without current revision", submit: func() (domain.AnalysisJobHandle, error) { return service.SubmitAnalysis(ctx, owner.ID, legacyEPUB.ID) }, wantErr: domain.ErrExtractedUnitsUnavailable},
 		{name: "EPUB without extracted units", submit: func() (domain.AnalysisJobHandle, error) {
 			return service.SubmitAnalysis(ctx, owner.ID, missingUnits.ID)

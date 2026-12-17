@@ -194,7 +194,7 @@ func TestSourceStructureUpdateAdoptionRejectsConcurrentSourceChange(t *testing.T
 	snapshots := structureSnapshotCount(t, ctx, h.pool, h.owner.ID, source.ID)
 
 	_, err = h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
-	require.ErrorIs(t, err, ErrSourceStructureUpdateChanged)
+	require.ErrorIs(t, err, domain.ErrSourceStructureUpdateChanged)
 	assert.Equal(t, before, currentSnapshot(t, ctx, h.pool, h.owner.ID, source.ID), "a changed source is never adopted")
 	assert.Equal(t, snapshots, structureSnapshotCount(t, ctx, h.pool, h.owner.ID, source.ID))
 	assert.Zero(t, structureRunCount(t, ctx, h.pool, h.owner.ID, source.ID))
@@ -277,7 +277,7 @@ func TestSourceStructureUpdateMissingBytesAndImportedSourcesOfferNothing(t *test
 			ConventionSet: domain.StructureConventionSet,
 		}, missing.ContentDigest),
 	})
-	require.ErrorIs(t, err, ErrSourceStructureUpdateChanged)
+	require.ErrorIs(t, err, domain.ErrSourceStructureUpdateChanged)
 	assert.Equal(t, 1, structureSnapshotCount(t, ctx, h.pool, h.owner.ID, missing.ID))
 	assert.Zero(t, structureRunCount(t, ctx, h.pool, h.owner.ID, missing.ID))
 
@@ -292,7 +292,7 @@ func TestSourceStructureUpdateMissingBytesAndImportedSourcesOfferNothing(t *test
 		ContentRevisionID: imported.ContentRevisionID, SnapshotID: "00000000-0000-0000-0000-000000000000",
 		TargetContractVersion: domain.ExtractedUnitsSchemaVersionV2, ConventionSet: domain.StructureConventionSet,
 	})
-	require.ErrorIs(t, err, ErrEPUBRequired)
+	require.ErrorIs(t, err, domain.ErrEPUBRequired)
 }
 
 func TestSourceStructureUpdateAdoptionPreservesPublishedAnalysisAndDecisions(t *testing.T) {
@@ -397,7 +397,7 @@ func TestSourceStructureUpdateRejectsUncheckedOrMismatchedOffers(t *testing.T) {
 	staleTarget := candidate.Expectation()
 	staleTarget.TargetContractVersion = domain.ExtractedUnitsSchemaVersionV1
 	_, err = h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, staleTarget)
-	require.ErrorIs(t, err, ErrSourceStructureUpdateChanged)
+	require.ErrorIs(t, err, domain.ErrSourceStructureUpdateChanged)
 
 	_, err = h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, "00000000-0000-0000-0000-000000000000", candidate.Expectation())
 	require.ErrorIs(t, err, domain.ErrAnalysisJobNotFound)
@@ -409,12 +409,12 @@ func TestSourceStructureUpdateRejectsUncheckedOrMismatchedOffers(t *testing.T) {
 	staleSnapshot := candidate.Expectation()
 	staleSnapshot.SnapshotID = "00000000-0000-0000-0000-000000000000"
 	_, err = h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, staleSnapshot)
-	require.ErrorIs(t, err, ErrSourceStructureUpdateChanged)
+	require.ErrorIs(t, err, domain.ErrSourceStructureUpdateChanged)
 
 	wrongIdentity := candidate.Expectation()
 	wrongIdentity.ResultIdentity = "sha256:unchecked"
 	_, err = h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, wrongIdentity)
-	require.ErrorIs(t, err, ErrSourceStructureUpdateChanged)
+	require.ErrorIs(t, err, domain.ErrSourceStructureUpdateChanged)
 	assert.Zero(t, structureRunCount(t, ctx, h.pool, h.owner.ID, source.ID))
 }
 

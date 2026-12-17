@@ -448,7 +448,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		assert.NotContains(t, myBookRowHTML(t, page.Body.String(), bookID), `action="/library/books/`+bookID+`/remove"`)
 
 		_, err := h.submit(learner.ID, bookID)
-		require.ErrorIs(t, err, analysis.ErrWithdrawnClassicalDefinition)
+		require.ErrorIs(t, err, domain.ErrWithdrawnClassicalDefinition)
 		jobs := h.jobsPage(cookies).Body.String()
 		assert.Contains(t, jobs, string(domain.BookPreparationCodeClassicalWithdrawn), "a refused withdrawn preparation still appears on the jobs surface")
 		assert.Contains(t, jobs, "<td>Classical preparation</td><td>Failed</td>", "an orphan failure row is presented as failed, not queued")
@@ -545,7 +545,7 @@ func TestClassicalPreparationWithdrawnPreparedBookStaysReadable(t *testing.T) {
 	require.NoError(t, h.store.SetActiveStudyLanguage(h.ctx, learner.ID, classical.Language))
 
 	_, submitErr := h.submit(learner.ID, bookID)
-	require.ErrorIs(t, submitErr, analysis.ErrWithdrawnClassicalDefinition)
+	require.ErrorIs(t, submitErr, domain.ErrWithdrawnClassicalDefinition)
 }
 
 // TestClassicalPreparationRetryRoutesToPreparation proves Reading's retry sends
