@@ -509,3 +509,90 @@ func TestTrimmedByteSpanAccountsForLeadingWhitespace(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "Haus", strings.TrimSpace(value.Text)[trimmedStart:trimmedEnd])
 }
+
+// TestOccurrenceAnchorSpanEdgeCases pins the empty-target, unknown
+// Multiword-offset and unverifiable written-form branches.
+func TestOccurrenceAnchorSpanEdgeCases(t *testing.T) {
+	const sentence = "Mario non vuole dirglielo domani ."
+	whole := analyzer.SourceLocation{StartOffset: 16, EndOffset: 25}
+	word := func(surface string) analyzer.Token { return analyzer.Token{Surface: surface, Location: whole} }
+	tokens := []analyzer.Token{
+		tokenAt("Mario", 0, 5), tokenAt("non", 6, 9), tokenAt("vuole", 10, 15),
+		word("dire"), word("gli"), word("lo"), tokenAt("domani", 26, 32), tokenAt(".", 33, 34),
+	}
+	t.Run("an empty target uses the occurrence surface", func(t *testing.T) {
+		value := analyzer.Sentence{Text: sentence, Tokens: tokens}
+		start, end, ok := OccurrenceAnchorSpan(value, 6, "")
+		require.True(t, ok)
+		assert.Equal(t, "domani", string([]rune(sentence)[start:end]))
+		assert.False(t, OccurrenceHasPersistedOffsets(value, -1))
+		assert.False(t, OccurrenceHasPersistedOffsets(value, 99))
+	})
+	t.Run("a Multiword with unknown offsets falls back", func(t *testing.T) {
+		value := analyzer.Sentence{
+			Text: sentence, Tokens: tokens,
+			MultiwordTokens: []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirglielo"}},
+		}
+		assert.False(t, OccurrenceHasPersistedOffsets(value, 3))
+		_, _, ok := OccurrenceAnchorSpan(value, 3, "dire")
+		assert.False(t, ok)
+	})
+	t.Run("a written form the sentence text does not carry is rejected", func(t *testing.T) {
+		value := analyzer.Sentence{
+			Text: sentence, Tokens: tokens,
+			MultiwordTokens: []analyzer.MultiwordToken{{FirstWord: 3, LastWord: 5, WrittenForm: "dirgliela", Location: whole}},
+		}
+		_, _, ok := OccurrenceAnchorSpan(value, 3, "dire")
+		assert.False(t, ok)
+	})
+	t.Run("empty targets never fall back", func(t *testing.T) {
+		value := analyzer.Sentence{Text: sentence}
+		_, _, ok := OccurrenceAnchorSpan(value, 0, "")
+		assert.False(t, ok)
+	})
+	t.Run("out-of-bounds document spans are rejected", func(t *testing.T) {
+		_, _, ok := documentSpanFromBytes(analyzer.Sentence{Text: sentence}, -1, 2)
+		assert.False(t, ok)
+	})
+}
+
+// TestTrimmedByteSpanRejectsInvalidSpans pins the conversion guards.
+func TestTrimmedByteSpanRejectsInvalidSpans(t *testing.T) {
+	sentence := analyzer.Sentence{Text: "  Das Haus steht dort.", Location: analyzer.SourceLocation{StartOffset: 100, EndOffset: 122}}
+	for _, test := range []struct {
+		name       string
+		start, end uint64
+	}{
+		{name: "start before sentence", start: 99, end: 110},
+		{name: "end before start", start: 112, end: 110},
+		{name: "inside leading whitespace", start: 100, end: 101},
+		{name: "end past trimmed text", start: 106, end: 200},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, _, ok := TrimmedByteSpan(sentence, test.start, test.end)
+			assert.False(t, ok)
+		})
+	}
+	t.Run("a span at the end of the trimmed text is bytes at its end", func(t *testing.T) {
+		trimmed := strings.TrimSpace(sentence.Text)
+		start, end, ok := TrimmedByteSpan(sentence, 100+uint64(len([]rune(sentence.Text)))-1, 100+uint64(len([]rune(sentence.Text))))
+		require.True(t, ok)
+		assert.Equal(t, len(trimmed)-1, start)
+		assert.Equal(t, len(trimmed), end)
+	})
+	t.Run("an empty span at the end is allowed", func(t *testing.T) {
+		length := uint64(len([]rune(sentence.Text)))
+		atEnd := 100 + length - 1
+		start, end, ok := TrimmedByteSpan(sentence, atEnd, atEnd)
+		require.True(t, ok)
+		assert.Equal(t, start, end)
+	})
+	t.Run("reversed rune offsets are rejected", func(t *testing.T) {
+		_, _, ok := runeOffsetsToBytes("abc", 2, 1)
+		assert.False(t, ok)
+	})
+	t.Run("a start outside the text is rejected", func(t *testing.T) {
+		_, _, ok := runeOffsetsToBytes("abc", 4, 4)
+		assert.False(t, ok)
+	})
+}
