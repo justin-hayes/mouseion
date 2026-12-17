@@ -451,74 +451,6 @@ func studyChecklistDiscardControl(language string, word studyChecklistWordView) 
 	})
 }
 
-// studyChecklistLinkFigures renders the figures of the one Checklist link on
-// the Study details page and Study overview row: Most common's waiting and
-// checked counts. A zero count is a real figure.
-func studyChecklistLinkFigures(language string, entry studyChecklistEntry) templ.Component {
-	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
-		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
-		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
-			return templ_7745c5c3_CtxErr
-		}
-		templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
-		if !templ_7745c5c3_IsBuffer {
-			defer func() {
-				templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
-				if templ_7745c5c3_Err == nil {
-					templ_7745c5c3_Err = templ_7745c5c3_BufErr
-				}
-			}()
-		}
-		ctx = templ.InitializeContext(ctx)
-		ctx = templ.ClearChildren(ctx)
-		if entry.MostCommon != nil {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<span id=\"study-checklist-link-most-common\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var23 string
-			templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs(checklistMostCommonLinkText(entry.MostCommon.Waiting, entry.MostCommon.Checked))
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/study_checklist.templ`, Line: 96, Col: 127}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "</span>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-		}
-		return nil
-	})
-}
-
-// checklistCountText formats a Checklist count with thousands separators, as
-// the link's example figure does ("1,240 common words to check").
-func checklistCountText(count int) string {
-	digits := fmt.Sprintf("%d", count)
-	for i := len(digits) - 3; i > 0; i -= 3 {
-		digits = digits[:i] + "," + digits[i:]
-	}
-	return digits
-}
-
-// checklistCommonWordsToCheckText is the Checklist link's Most common figure:
-// how many common words wait to be checked.
-func checklistCommonWordsToCheckText(count int) string {
-	if count == 1 {
-		return "1 common word to check"
-	}
-	return checklistCountText(count) + " common words to check"
-}
-
-// checklistMostCommonLinkText is the Checklist link's whole Most common figure:
-// how many common words wait to be checked and how many are already checked.
-func checklistMostCommonLinkText(waiting, checked int) string {
-	return checklistCommonWordsToCheckText(waiting) + " · " + checklistCheckedText(checked)
-}
-
 // checklistWordsText says how many words the Checklist page shows, and how many
 // wait when the page is full.
 func checklistWordsText(shown, total int) string {
@@ -529,16 +461,6 @@ func checklistWordsText(shown, total int) string {
 		return "1 word."
 	}
 	return fmt.Sprintf("%d words.", shown)
-}
-
-// checklistCheckedText is the Most common source's count of words answered
-// Already known on Most-common Checklist pages. Not-yet and Discarded answers
-// are not counted.
-func checklistCheckedText(count int) string {
-	if count == 1 {
-		return "1 word checked"
-	}
-	return checklistCountText(count) + " words checked"
 }
 
 // checklistSkippedText says how many words a confirmation left untouched

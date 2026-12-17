@@ -10,27 +10,6 @@ import (
 	"time"
 )
 
-const countStudyScreenedWords = `-- name: CountStudyScreenedWords :one
-SELECT count(*)::bigint AS screened
-  FROM study_already_known_event
- WHERE owner_id = $1 AND language = $2
-   AND source = 'screening'
-`
-
-type CountStudyScreenedWordsParams struct {
-	Owner    string
-	Language string
-}
-
-// How many words the learner has answered Already known on a Screening page,
-// which the Study page's Screening link shows (ADR 0179 §1).
-func (q *Queries) CountStudyScreenedWords(ctx context.Context, arg CountStudyScreenedWordsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countStudyScreenedWords, arg.Owner, arg.Language)
-	var screened int64
-	err := row.Scan(&screened)
-	return screened, err
-}
-
 const insertStudyScreeningMaterial = `-- name: InsertStudyScreeningMaterial :one
 INSERT INTO study_material (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, state, omission_reason, superseded_at, created_at, updated_at)
 VALUES ($1, 'word', $2, $3, $4, $5,

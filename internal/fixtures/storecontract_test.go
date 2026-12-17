@@ -453,10 +453,6 @@ func (h *contractHarness) RecordStudyScreeningPage(owner, language string, answe
 	return h.store.RecordStudyScreeningPage(context.Background(), owner, language, answer)
 }
 
-func (h *contractHarness) CountStudyScreenedWords(owner, language string) (int, error) {
-	return h.store.CountStudyScreenedWords(context.Background(), owner, language)
-}
-
 func (h *contractHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {
 	return h.store.ListCurrentStudyMaterial(context.Background(), owner, language)
 }

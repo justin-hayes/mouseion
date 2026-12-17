@@ -278,11 +278,8 @@ func TestStudyChecklistMostCommonConfirmAnswersThePageAlreadyKnown(t *testing.T)
 
 	response := s.post("/study/checklist/most-common/confirm", url.Values{"language": {"de"}, "word": values})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/study?finished=checklist&language=de", response.Header().Get("Location"),
-		"confirming the last page lands on the overview with the completion message")
-	overview := completionOverview(t, s, response.Header().Get("Location"))
-	assert.Contains(t, overview, `id="study-completion-notice"`)
-	assert.Contains(t, overview, "German: checklist complete.")
+	assert.Equal(t, "/de/study", response.Header().Get("Location"),
+		"confirming the last page goes to the language's Study page")
 
 	progress := s.progress()
 	require.Len(t, progress, 4, "the three words join Baum in study")

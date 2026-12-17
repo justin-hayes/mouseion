@@ -234,9 +234,6 @@ type Querier interface {
 	// The caller passes domain.StudyDayStart and domain.NextStudyDayStart of now,
 	// so SQL needs no time zone.
 	CountStudyReviewsDueByLanguage(ctx context.Context, arg CountStudyReviewsDueByLanguageParams) ([]CountStudyReviewsDueByLanguageRow, error)
-	// How many words the learner has answered Already known on a Screening page,
-	// which the Study page's Screening link shows (ADR 0179 §1).
-	CountStudyScreenedWords(ctx context.Context, arg CountStudyScreenedWordsParams) (int64, error)
 	// Records the River job as the owner's next display handle for the run.
 	CreateAnalysisJob(ctx context.Context, arg CreateAnalysisJobParams) (int64, error)
 	// Creates the immutable run for a submission's snapshot identity with its first

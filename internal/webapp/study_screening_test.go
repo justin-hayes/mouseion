@@ -172,13 +172,6 @@ func (screeningWithdrawnStore) ListStudyProgress(context.Context, string, string
 	}}, nil
 }
 
-// screeningCountFailure is a Study store whose checked-word count fails.
-type screeningCountFailure struct{ StudyStore }
-
-func (screeningCountFailure) CountStudyScreenedWords(context.Context, string, string) (int, error) {
-	return 0, errors.New("count unavailable")
-}
-
 // screeningWriteFailure is a Study store whose page confirmation fails.
 type screeningWriteFailure struct{ StudyStore }
 

@@ -9,14 +9,13 @@ import (
 )
 
 // studyDetailsView is one language's Study details page: its Study status
-// control, New words a day setting, Checklist entry with figures, links to
-// Reported words, Discarded words and Study evidence, and what Study is
-// preparing and what has left it (ADR 0195 §2).
+// control, New words a day setting, links to Reported words, Discarded words
+// and Study evidence, and what Study is preparing and what has left it
+// (ADR 0195 §2).
 type studyDetailsView struct {
 	Language, LanguageLabel string
 	Status                  domain.StudyStatus
 	NewWordsPerDay          domain.StudyNewWordsPerDay
-	Checklist               *studyChecklistEntry
 	Discarded               int
 	DiscardsUnavailable     bool
 	// Counts and IdiomCounts are the preparation counts, absent when all zero.
@@ -91,7 +90,6 @@ func (h *Handler) studyDetails(w http.ResponseWriter, r *http.Request) {
 	view := studyDetailsView{
 		Language: language, LanguageLabel: label,
 		Status: status, NewWordsPerDay: setting,
-		Checklist:           h.studyChecklistLinkReadOnly(r.Context(), owner, language, status),
 		Discarded:           row.Discarded,
 		DiscardsUnavailable: row.DiscardsUnavailable,
 		Counts:              counts,

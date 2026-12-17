@@ -10,7 +10,7 @@ async function signIn(page: Page) {
 
 // The Checklist landing address opens Most common straight away (ADR 0196 §5).
 test.describe('Study Checklist', () => {
-  test('the Study details page and overview row show one Checklist link with Most common figures', async ({ page }) => {
+  test('the Study details page and overview row show no Checklist link or figures', async ({ page }) => {
     await signIn(page);
     // With its plan empty, Today returns to the overview.
     await page.goto('/de/study');
@@ -19,22 +19,15 @@ test.describe('Study Checklist', () => {
     await page.goto('/de/study/details');
     await expect(page.locator('#study-finished')).toHaveCount(0);
     await expect(page.locator('#study-done-priming')).toHaveCount(0);
-    const link = page.locator('a.study-overview__checklist');
-    await expect(link).toHaveCount(1);
-    await expect(link).toHaveAttribute('href', '/de/study/checklist');
-    await expect(link).toContainText('Checklist');
-    await expect(link.locator('#study-checklist-link-coming-up')).toHaveCount(0);
-    await expect(link.locator('#study-checklist-link-most-common')).toHaveText('42 common words to check · 0 words checked');
+    await expect(page.locator('a.study-overview__checklist')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^Checklist for / })).toHaveCount(0);
+    await expect(page.locator('#study-checklist-link-most-common')).toHaveCount(0);
 
     await page.goto('/study');
     const row = page.locator('#study-language-de');
-    const overviewLink = row.locator('.study-overview__checklist');
-    await expect(overviewLink).toBeVisible();
-    await expect(overviewLink).toHaveAttribute('href', '/de/study/checklist');
-    await expect(overviewLink).toHaveAttribute('aria-label', 'Checklist for German: 42 common words to check · 0 words checked');
-    await expect(overviewLink).toContainText('Checklist');
-    await expect(overviewLink.locator('#study-checklist-link-coming-up')).toHaveCount(0);
-    await expect(overviewLink.locator('#study-checklist-link-most-common')).toHaveText('42 common words to check · 0 words checked');
+    await expect(row.locator('.study-overview__checklist')).toHaveCount(0);
+    await expect(row.getByRole('link', { name: /^Checklist for / })).toHaveCount(0);
+    await expect(row.locator('#study-checklist-link-most-common')).toHaveCount(0);
     await expect(row.locator('.study-overview__priming')).toHaveCount(0);
   });
 
@@ -96,7 +89,7 @@ test.describe('Study Checklist', () => {
     await expect(page).toHaveURL(/\/de\/study\/checklist\/most-common$/);
     await expect(page.locator('#study-checklist-words > li')).toHaveCount(2);
     await page.goto('/de/study/details');
-    await expect(page.locator('#study-checklist-link-most-common')).toHaveText('2 common words to check · 39 words checked');
+    await expect(page.locator('a.study-overview__checklist')).toHaveCount(0);
     await page.goto('/de/study/checklist/most-common');
 
     // A word turns to Not yet and back before the page is confirmed.
@@ -107,10 +100,10 @@ test.describe('Study Checklist', () => {
     await expect(toggle).not.toBeChecked();
 
     // Confirming the last page answers the remaining words and returns to the
-    // overview with the completion message.
+    // language's Study page with no completion notice.
     await page.locator('#study-checklist-confirm').click();
-    await expect(page).toHaveURL(/\/study\?finished=checklist&language=de$/);
-    await expect(page.locator('#study-completion-notice')).toHaveText('German: checklist complete.');
+    await expect(page).toHaveURL(/\/study$/);
+    await expect(page.locator('#study-completion-notice')).toHaveCount(0);
 
     await page.goto('/de/corpus');
     await expect(page.locator('#study-discards')).toContainText('Tisch');
@@ -120,6 +113,6 @@ test.describe('Study Checklist', () => {
     await expect(page.locator('#study-checklist-words')).toHaveCount(0);
     await expect(page.getByText('No words left to check')).toBeVisible();
     await page.goto('/de/study/details');
-    await expect(page.locator('#study-checklist-link-most-common')).toHaveText('0 common words to check · 41 words checked');
+    await expect(page.locator('a.study-overview__checklist')).toHaveCount(0);
   });
 });

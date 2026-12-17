@@ -379,17 +379,3 @@ func (s *Store) screenedLocked(owner, progressID string) bool {
 	}
 	return false
 }
-
-// CountStudyScreenedWords is how many words the learner has answered Already
-// known on a Screening page in the language, which the Study link shows.
-func (s *Store) CountStudyScreenedWords(_ context.Context, owner, language string) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	count := 0
-	for _, event := range s.studyAlreadyKnown {
-		if event.OwnerID == owner && event.Language == language && event.Source == domain.StudyAlreadyKnownScreening {
-			count++
-		}
-	}
-	return count, nil
-}

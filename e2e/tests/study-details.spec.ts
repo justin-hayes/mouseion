@@ -16,7 +16,8 @@ test.describe('Study details page', () => {
     await expect(page.getByRole('button', { name: 'Acquiring', exact: true })).toBeDisabled();
     await expect(page.getByRole('combobox', { name: 'New words a day' })).toHaveValue('10');
     await expect(page.getByRole('link', { name: 'Reported words in German' })).toHaveAttribute('href', '/de/study/reports');
-    await expect(page.getByRole('link', { name: /^Checklist for German:/ })).toHaveAttribute('href', '/de/study/checklist');
+    await expect(page.locator('a.study-overview__checklist')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^Checklist for / })).toHaveCount(0);
     await expect(page.getByRole('link', { name: /^Discarded words in German, / })).toHaveAttribute('href', '/de/corpus#study-discards-heading');
     await expect(page.getByRole('link', { name: 'Study evidence for German' })).toHaveAttribute('href', '/de/study/evidence');
 

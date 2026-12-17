@@ -160,14 +160,6 @@ SELECT (p.due AT TIME ZONE 'Europe/Berlin')::date::text AS study_day,
  GROUP BY 1
  ORDER BY 1;
 
--- name: CountStudyScreenedWords :one
--- How many words the learner has answered Already known on a Screening page,
--- which the Study page's Screening link shows (ADR 0179 §1).
-SELECT count(*)::bigint AS screened
-  FROM study_already_known_event
- WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language')
-   AND source = 'screening';
-
 -- name: InsertStudyScreeningMaterial :one
 -- The superseded unpreparable placeholder a Screening Already-known answer
 -- points the word's progress at (ADR 0179 §6). It is superseded at insert, so

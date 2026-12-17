@@ -85,8 +85,8 @@ templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
 
 // studyOverviewItem is one language's card: its language, its Study status
 // label when not Acquiring, the incomplete entries of today's plan or Done, the
-// action into Today, the Checklist link when offered, and Details. An unserved
-// language says Study is not available yet and keeps its Discarded words link.
+// action into Today, and Details. An unserved language says Study is not
+// available yet and keeps its Discarded words link.
 templ studyOverviewItem(row studyOverviewRow) {
 	<li class="study-overview__row" id={ studyOverviewRowID(row.Language) } data-language={ row.Language }>
 		<div class="study-overview__head">
@@ -119,9 +119,6 @@ templ studyOverviewItem(row studyOverviewRow) {
 			<div class="study-overview__controls">
 				<div class="study-overview__more-actions">
 					<a class="button--quiet study-overview__details" href={ templ.SafeURL(studyLanguagePath(pageKindStudyDetails, row.Language)) }>Details</a>
-					if row.Checklist != nil {
-						<a class="study-overview__checklist" href={ templ.SafeURL(studyLanguagePath(pageKindStudyChecklist, row.Language)) } aria-label={ studyChecklistLinkLabel(row.Label, row.Checklist) }>Checklist<span class="metadata">@studyChecklistLinkFigures(row.Language, *row.Checklist)</span></a>
-					}
 				</div>
 			</div>
 		}

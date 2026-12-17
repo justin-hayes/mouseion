@@ -25,9 +25,8 @@ func TestStudyCompletionMessage(t *testing.T) {
 			query: url.Values{"finished": {"today"}, "language": {"de"}},
 			want:  "German: today's study is complete.",
 		},
-		"checklist names the served language": {
+		"a finished checklist query has no message": {
 			query: url.Values{"finished": {"checklist"}, "language": {"de"}},
-			want:  "German: checklist complete.",
 		},
 		"reports names the served language": {
 			query: url.Values{"finished": {"reports"}, "language": {"de"}},
@@ -63,7 +62,6 @@ func TestStudyCompletionMessage(t *testing.T) {
 func TestStudyCompletionURL(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "/study?finished=today&language=de", studyCompletionURL(studyCompletionToday, "de"))
-	assert.Equal(t, "/study?finished=checklist&language=de", studyCompletionURL(studyCompletionChecklist, "de"))
 	assert.Equal(t, "/study?finished=reports&language=de", studyCompletionURL(studyCompletionReports, "de"))
 }
 

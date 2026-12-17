@@ -209,24 +209,46 @@ func TestStudyOverviewListsALanguageWithProgressAndNoBooks(t *testing.T) {
 	require.Contains(t, rows["fr"], `href="/fr/study"`)
 }
 
-// A language card links to the Checklist while the language offers a source,
-// and a Paused language's card does not (ADR 0191 §1-§2, §7).
-func TestStudyOverviewLinksToChecklistWhileTheLanguageOffersASource(t *testing.T) {
+// The overview row shows no Checklist link or figures, whatever the language's
+// Study status.
+func TestStudyOverviewShowsNoChecklistLinkForAnyStatus(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
-	h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
-		services.Clock = func() time.Time { return now }
-	})
+	cases := map[string]domain.StudyStatus{
+		"Acquiring with External frequency evidence": domain.StudyStatusAcquiring,
+		"Maintaining": domain.StudyStatusMaintaining,
+		"Paused":      domain.StudyStatusPaused,
+	}
+	for name, status := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, cookies, _, store := readingFixtureSessionWith(t, func(services *Services) {
+				services.Clock = func() time.Time { return now }
+			})
+			if status != domain.StudyStatusAcquiring {
+				require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", status, now))
+			}
 
-	_, rows := overviewRowsFromPage(t, getAs(t, h, "/study", cookies).Body.String())
-	require.Contains(t, rows["de"], `href="/de/study/checklist"`, "an Acquiring German offers a Checklist source")
-	require.Contains(t, rows["de"], `aria-label="Checklist for German: 1 common word to check · 0 words checked"`)
-	require.NotContains(t, rows["de"], `href="/de/study/priming"`)
-	require.NotContains(t, rows["de"], `href="/de/study/screening"`)
+			_, rows := overviewRowsFromPage(t, getAs(t, h, "/study", cookies).Body.String())
+			require.NotContains(t, rows["de"], `href="/de/study/checklist"`)
+			require.NotContains(t, rows["de"], `class="study-overview__checklist"`)
+			require.NotContains(t, rows["de"], "Checklist for German")
+			require.NotContains(t, rows["de"], "common words to check")
+			require.NotContains(t, rows["de"], `href="/de/study/priming"`)
+			require.NotContains(t, rows["de"], `href="/de/study/screening"`)
+		})
+	}
+}
 
-	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusPaused, now))
-	_, rows = overviewRowsFromPage(t, getAs(t, h, "/study", cookies).Body.String())
-	require.NotContains(t, rows["de"], `href="/de/study/checklist"`, "a Paused German offers no Checklist source")
+// A stale finished=checklist query shows no completion notice.
+func TestStudyOverviewShowsNoNoticeForFinishedChecklist(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, _ := readingFixtureSessionWith(t, nil)
+
+	page := getAs(t, h, "/study?finished=checklist&language=de", cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.NotContains(t, page.Body.String(), `id="study-completion-notice"`)
+	assert.NotContains(t, page.Body.String(), "checklist complete")
 }
 
 // /study is the overview and a language's /<language>/study is its Today: the

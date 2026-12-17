@@ -47,9 +47,6 @@ type StudyScreeningStore interface {
 	// in one transaction: each is Already known unless it is listed in NotYet.
 	// It returns the words it skipped because they are no longer eligible.
 	RecordStudyScreeningPage(ctx context.Context, owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error)
-	// CountStudyScreenedWords is how many words the learner has answered
-	// Already known on a Screening page in the language.
-	CountStudyScreenedWords(ctx context.Context, owner, language string) (int, error)
 }
 
 // StudyMaterialPlacementStore is where each current ready material's

@@ -351,8 +351,6 @@ type StudyScreeningStore interface {
 	// in one transaction: Already known unless listed in NotYet. It returns the
 	// words it skipped.
 	RecordStudyScreeningPage(owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error)
-	// CountStudyScreenedWords is how many words the learner has screened.
-	CountStudyScreenedWords(owner, language string) (int, error)
 }
 
 // StudyProductionStore is the Production progress, log and grade surface under

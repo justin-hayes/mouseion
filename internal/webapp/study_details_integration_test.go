@@ -23,22 +23,15 @@ func (s *studyHarness) detailsPage(language string) string {
 	return response.Body.String()
 }
 
-// The Study details page shows its settings and links for every Study status;
-// its one Checklist link appears only when Most common is offered.
+// The Study details page shows its settings and links for every Study status,
+// with no Checklist link or figures for any of them.
 func TestStudyDetailsPageShowsSettingsAndLinksForEachStudyStatus(t *testing.T) {
 	t.Parallel()
-	cases := map[domain.StudyStatus]struct {
-		checklist     bool
-		headingFigure string
-	}{
-		domain.StudyStatusAcquiring: {
-			checklist:     true,
-			headingFigure: `<span id="study-checklist-link-most-common">3 common words to check · 0 words checked</span>`,
-		},
-		domain.StudyStatusMaintaining: {},
-		domain.StudyStatusPaused:      {},
-	}
-	for status, tc := range cases {
+	for _, status := range []domain.StudyStatus{
+		domain.StudyStatusAcquiring,
+		domain.StudyStatusMaintaining,
+		domain.StudyStatusPaused,
+	} {
 		t.Run(status.Label(), func(t *testing.T) {
 			t.Parallel()
 			s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities()})
@@ -62,18 +55,16 @@ func TestStudyDetailsPageShowsSettingsAndLinksForEachStudyStatus(t *testing.T) {
 			assert.Contains(t, page, `aria-label="Study evidence for German"`)
 			assert.Contains(t, page, `href="/de/study/evidence"`)
 
-			assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
-			if tc.checklist {
-				assert.Contains(t, page, `href="/de/study/checklist"`)
-				assert.Contains(t, page, tc.headingFigure)
-			} else {
-				assert.NotContains(t, page, `href="/de/study/checklist"`)
-				assert.NotContains(t, page, `class="study-overview__checklist"`)
-				assert.NotContains(t, page, `id="study-checklist-link-most-common"`)
-			}
+			assert.NotContains(t, page, `href="/de/study/checklist"`)
+			assert.NotContains(t, page, `class="study-overview__checklist"`)
+			assert.NotContains(t, page, `id="study-checklist-link-most-common"`)
+			assert.NotContains(t, page, "common words to check")
 
 			row := s.overviewRow("de")
 			assert.Contains(t, row, `href="/de/study/details"`)
+			assert.NotContains(t, row, `href="/de/study/checklist"`)
+			assert.NotContains(t, row, `class="study-overview__checklist"`)
+			assert.NotContains(t, row, "common words to check")
 			assert.NotContains(t, row, `href="/de/study/evidence"`, "the evidence link lives on the details page")
 			assert.NotContains(t, row, `action="/study/status"`, "the status control lives on the details page")
 			if status == domain.StudyStatusAcquiring {
@@ -132,10 +123,9 @@ func TestStudyDetailsChangingSettingsReturnsWithMessage(t *testing.T) {
 	assert.Equal(t, "/de/study/details?saved=status", response.Header().Get("Location"))
 }
 
-// Opening Study details reads Checklist reservations from an existing plan:
-// words holding an active planned new-word entry are not counted as waiting to
-// check in the Most common source (ADR 0193 §10, ADR 0195 §2).
-func TestStudyDetailsChecklistFiguresReserveAnExistingPlansNewWords(t *testing.T) {
+// Opening Study details never shows Checklist figures, even when Today has
+// planned new words and the language has External frequency evidence.
+func TestStudyDetailsShowsNoChecklistFiguresForAnExistingPlansNewWords(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: checklistLinksCapabilities()})
 	s.seedChecklistLinkSources()
@@ -147,8 +137,9 @@ func TestStudyDetailsChecklistFiguresReserveAnExistingPlansNewWords(t *testing.T
 	response := getAs(t, s.h, "/de/study/details", s.cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	page := response.Body.String()
-	assert.Contains(t, page, `id="study-checklist-link-most-common">0 common words to check · 0 words checked`)
-	assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
+	assert.NotContains(t, page, `href="/de/study/checklist"`)
+	assert.NotContains(t, page, `id="study-checklist-link-most-common"`)
+	assert.NotContains(t, page, "common words to check")
 }
 
 // Opening Study details with both Checklist sources seeded and no plan makes
@@ -203,9 +194,9 @@ func TestStudyDetailsOpeningIsReadOnly(t *testing.T) {
 		response := getAs(t, s.h, "/de/study/details", s.cookies)
 		require.Equal(t, http.StatusOK, response.Code)
 		page := response.Body.String()
-		assert.Contains(t, page, `href="/de/study/checklist"`)
-		assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
-		assert.Contains(t, page, `id="study-checklist-link-most-common">3 common words to check · 0 words checked`)
+		assert.NotContains(t, page, `href="/de/study/checklist"`)
+		assert.NotContains(t, page, `id="study-checklist-link-most-common"`)
+		assert.NotContains(t, page, "common words to check")
 		assert.Contains(t, page, `id="study-preparation-heading"`)
 		assert.Contains(t, page, `id="study-waiting-sentence"`)
 		assert.Contains(t, page, `<li>Dorf</li>`)
