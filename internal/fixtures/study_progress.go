@@ -29,7 +29,6 @@ func (s *Store) listStudyProgressLocked(owner, language string) []domain.StudyPr
 			continue
 		}
 		item.Reintroducing = s.studySuperseded[item.MaterialID]
-		item.Screened = s.screenedLocked(owner, item.ID)
 		item.Held = s.studyHeldLocked(owner, item.StudyItem)
 		item.ContextReportedAt = s.contextReportedAtLocked(owner, item.ID)
 		progress = append(progress, item)

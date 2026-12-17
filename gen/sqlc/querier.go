@@ -746,21 +746,6 @@ type Querier interface {
 	// the word returns no row: the conflict names no index, so one-ahead
 	// preparation stores nothing twice.
 	InsertStudyReviewContext(ctx context.Context, arg InsertStudyReviewContextParams) (string, error)
-	// The superseded unpreparable placeholder a Screening Already-known answer
-	// points the word's progress at (ADR 0179 §6). It is superseded at insert, so
-	// it never takes the word's one current-material place, even when the word
-	// already has prepared material (ADR 0136 cutover, migration 000081).
-	InsertStudyScreeningMaterial(ctx context.Context, arg InsertStudyScreeningMaterialParams) (string, error)
-	// Records the learner's Not yet answer for one word of a confirmed page
-	// (ADR 0179 §9). It claims nothing: the row only keeps the word out of
-	// Screening, and the word is introduced when a New-word batch reaches it. A
-	// repeated answer keeps the first.
-	InsertStudyScreeningNotYet(ctx context.Context, arg InsertStudyScreeningNotYetParams) error
-	// The word's Study progress after a Screening Already-known answer: Mature at
-	// once, with the lemma as its placeholder Learned meaning and the due time the
-	// first-review spread chose (ADR 0179 §6-7). The caller passes the memory
-	// domain.StudyAlreadyKnownMemory gives, with its due date replaced.
-	InsertStudyScreeningProgress(ctx context.Context, arg InsertStudyScreeningProgressParams) (string, error)
 	// Introduces a word from its ready, current Study material: the word enters
 	// study new and due now, with the material's Gloss, citations and dictionary
 	// pin as its learned meaning. A word already in study, held by an open
@@ -782,10 +767,6 @@ type Querier interface {
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
 	LibraryFileSHA256Referenced(ctx context.Context, sha256 string) (bool, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
-	// The word identities holding an active new-word entry in a language's plan for
-	// one Study day, so a competing Checklist confirmation reserves them while their
-	// entry is active (ADR 0193 §3, §10).
-	ListActiveStudyDayPlanNewWords(ctx context.Context, arg ListActiveStudyDayPlanNewWordsParams) ([]ListActiveStudyDayPlanNewWordsRow, error)
 	// Ambiguous documents (ADR 0143, spec #2873, spec #2908): a pushed Document
 	// digest that two or more of the owner's Books carry in a content revision,
 	// current or superseded, or that statistics report under several titles. The
@@ -1455,58 +1436,6 @@ type Querier interface {
 	// sentence is known in.
 	ListStudyReviewContexts(ctx context.Context, arg ListStudyReviewContextsParams) ([]ListStudyReviewContextsRow, error)
 	ListStudyReviewLog(ctx context.Context, arg ListStudyReviewLogParams) ([]StudyReviewLog, error)
-	// Screening (ADR 0179): the words a Screening page may offer.
-	// The effective vocabulary identities with at least one occurrence in Read
-	// text, so Screening offers only words the learner has met (ADR 0179 §3,
-	// ADR 0159). A sentence is Read text when it lies inside one of the given
-	// pieces: each Book's counting Read spans merged per unit
-	// (domain.StudyReadPieces, the per-sentence test of domain.StudyReadTextOf),
-	// as parallel arrays of a Book id, a unit and the half-open offsets in it.
-	//
-	// With only_identities false it reads every token of those sentences: the
-	// whole candidate list behind a page. With only_identities true it reads only
-	// the given identities' tokens, found through the run-and-lemma index and the
-	// learner corrections naming their lemmas, so confirming a page costs that
-	// page's words and not the learner's Read text (#3828); the caller keeps the
-	// identities it asked for, since a token found under its stored lemma may be
-	// read under its correction's.
-	//
-	// The eligibility is ListStudyCandidates': a Book in the study language whose
-	// Browse counts are ready at the builder version this file reads. The same
-	// vocabulary rules apply: a token on a speaker label, one inside a person
-	// entity unless a learner correction names it a word, and an excluded
-	// occurrence contribute nothing. A corrected token is read under its decision's lemma, as
-	// the frequency forms read it; its part of speech stays the token's, and its
-	// discriminator is cleared as selection.Effective clears it. A word the learner
-	// answered Not yet on a Screening page is never met again (ADR 0179 §3, §9).
-	// A Not yet answer is checked once per distinct identity, by its key.
-	ListStudyScreeningIdentities(ctx context.Context, arg ListStudyScreeningIdentitiesParams) ([]ListStudyScreeningIdentitiesRow, error)
-	// Each given lemma's Personal analyzed-Book occurrences under every part of
-	// speech, the denominator of the part-of-speech share (ADR 0181 §1). The Books
-	// are ListStudyScreeningIdentities': in the study language, current analysis,
-	// Browse counts ready. Every token counts, including parts of speech Screening
-	// never offers and occurrences that are not Eligible occurrences; only an
-	// excluded occurrence decision removes one, and a corrected token is read under
-	// its decision's lemma, as the Screening identities read it.
-	//
-	// With lookup false it counts in one scan of the library, which stays fast for
-	// a whole candidate list's thousands of lemmas. With lookup true it finds the
-	// tokens through the run-and-lemma index from the lemmas and the learner
-	// corrections naming them, so one page's few lemmas cost their occurrences and
-	// not the library's (#3828).
-	//
-	// The counted tokens keep their lemmas through a joined set, not "= ANY" of
-	// the array: once a prepared statement runs on a generic plan, ANY of a
-	// parameter compares each token with every lemma in turn, which took 3.7 s
-	// instead of 0.1 s for 3,456 lemmas over a 293,000-token library (#3829).
-	ListStudyScreeningLemmaOccurrences(ctx context.Context, arg ListStudyScreeningLemmaOccurrencesParams) ([]ListStudyScreeningLemmaOccurrencesRow, error)
-	// The screened first reviews already scheduled on each Study day, and how many
-	// of them have had that review, so a confirmed page keeps every day under
-	// ScreeningFirstReviewsPerDay (ADR 0179 §7). A word is screened when its
-	// Already-known event has source 'screening' or the retired 'priming'; it has
-	// had its first review when its review log has a row. The day is the Berlin
-	// date of the due time, which the writer always sets to a Study-day start.
-	ListStudyScreeningReviewLoad(ctx context.Context, arg ListStudyScreeningReviewLoadParams) ([]ListStudyScreeningReviewLoadRow, error)
 	// The Lemma corrections and Occurrence exclusions on the tokens of the given
 	// sentences of one Book's analysis: the decisions that make a lemma effective.
 	ListStudySentenceDecisions(ctx context.Context, arg ListStudySentenceDecisionsParams) ([]ListStudySentenceDecisionsRow, error)

@@ -216,21 +216,6 @@ func TestStudyDetailsIsReadOnlyOverTheFixtureStore(t *testing.T) {
 	assert.ErrorIs(t, err, domain.ErrNotFound, "opening Study details makes no daily plan")
 }
 
-// A failed plan read while Screening candidates reserve words is reported.
-func TestStudyDetailsScreeningCandidatesReportAPlanFailure(t *testing.T) {
-	t.Parallel()
-	h := &Handler{services: Services{Store: StoreDependencies{Study: detailsPlanEnsureFailure{StudyStore: fixtures.NewStore()}}, Clock: time.Now}}
-	_, err := h.studyScreeningCandidates(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusAcquiring)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "plan ensure unavailable")
-}
-
-type detailsPlanEnsureFailure struct{ StudyStore }
-
-func (detailsPlanEnsureFailure) EnsureStudyDayPlan(context.Context, string, string, time.Time) (domain.StudyDayPlan, error) {
-	return domain.StudyDayPlan{}, errors.New("plan ensure unavailable")
-}
-
 // A language Study does not serve has no Study details page.
 func TestStudyDetailsOverTheFixtureStoreIsNotFoundForAnUnservedLanguage(t *testing.T) {
 	t.Parallel()

@@ -107,6 +107,14 @@ func TestStudyFrequencyBelowFloorUsesAHyphenatedFormTheTableHolds(t *testing.T) 
 		"a form the table holds is used as it is, not combined from its parts")
 }
 
+func TestStudyFrequencyTotalSumsTheLemmaAndItsForms(t *testing.T) {
+	table := frequencyTable(map[string]float64{"haus": 3.0, "hauser": 2.0})
+	total := StudyFrequencyTotal(WordItem("de", "haus", "NOUN", ""), []string{"Hauser"}, table)
+	assert.InDelta(t, 1_000+100, total, 1e-9, "the lemma and its distinct forms are summed")
+	assert.Zero(t, StudyFrequencyTotal(IdiomItem("de", "ins gras beissen"), nil, table), "an Idiom has no evidence")
+	assert.Zero(t, StudyFrequencyTotal(WordItem("de", "haus", "NOUN", ""), nil, nil), "no table, no evidence")
+}
+
 func TestStudyFrequencyTableForCoversTheLanguagesWithData(t *testing.T) {
 	for _, language := range []string{"de", "it", "fr", "el"} {
 		assert.NotNil(t, StudyFrequencyTableFor(language), language)

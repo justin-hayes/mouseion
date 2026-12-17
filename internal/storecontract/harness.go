@@ -173,7 +173,6 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	StudyCorrections() StudyCorrectionsStore
 	StudyReports() StudyReportStore
 	StudyDiscards() StudyDiscardStore
-	StudyScreening() StudyScreeningStore
 	Positions() PositionStore
 	Kosync() KosyncProgressStore
 	Unlinked() UnlinkedDocumentStore
@@ -338,21 +337,6 @@ type StudyProgressStore interface {
 	RecordStudyReviewContext(owner string, record domain.ReviewContextRecord) error
 }
 
-// StudyScreeningStore is the Screening page's read (ADR 0179 §3, ADR 0181): the
-// effective vocabulary identities met in Read text, with their Personal
-// analyzed-Book occurrences, their lemma's occurrences under every part of
-// speech (the part-of-speech share's denominator) and the surface forms the
-// frequency floor sums,
-// leaving out a word the learner answered Not yet. The domain orders them and
-// applies the remaining eligibility.
-type StudyScreeningStore interface {
-	ListStudyScreeningCandidates(owner, language string) ([]domain.StudyScreeningCandidate, error)
-	// RecordStudyScreeningPage stores a confirmed page's still-eligible words
-	// in one transaction: Already known unless listed in NotYet. It returns the
-	// words it skipped.
-	RecordStudyScreeningPage(owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error)
-}
-
 // StudyProductionStore is the Production progress, log and grade surface under
 // test (ADR 0166): a word's second FSRS memory, created by its first grade and
 // never read by Study progress. The append-only trigger is SQL behavior with no
@@ -477,7 +461,6 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, studyCorrectionsScenarios()...)
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyDiscardScenarios()...)
-	scenarios = append(scenarios, studyScreeningScenarios()...)
 	scenarios = append(scenarios, studyEligibilityScenarios()...)
 	scenarios = append(scenarios, studyFrequencyFormsScenarios()...)
 	scenarios = append(scenarios, studyReviewContextScenarios()...)

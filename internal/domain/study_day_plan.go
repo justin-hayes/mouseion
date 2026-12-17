@@ -123,21 +123,6 @@ func (i StudyDayPlanItem) Active() bool {
 	return i.CompletedAt.IsZero() && i.RemovedAt.IsZero()
 }
 
-// ActiveNewWordIdentities is the set of word identities that hold an active
-// new-word entry in the plan, normalized to the plan's language (ADR 0193 §3,
-// §10). It is used to reserve planned new words against a competing Checklist
-// confirmation while their entry is active, without counting as Study progress.
-func (p StudyDayPlan) ActiveNewWordIdentities() map[StudyItem]bool {
-	reserved := make(map[StudyItem]bool)
-	for _, item := range p.Items {
-		if item.Kind != StudyDayPlanNewWord || !item.Active() {
-			continue
-		}
-		reserved[planItemIdentity(item.Item, p.Language)] = true
-	}
-	return reserved
-}
-
 // NextStudyDayPlanItem picks the next card to serve from the plan's active
 // incomplete entries only. Plan members are keyed by kind and identity, so a
 // word's recognition and Production entries never stand in for each other. An

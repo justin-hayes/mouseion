@@ -412,62 +412,6 @@ func TestSeedProductionIdiomIfRequested(t *testing.T) {
 	})
 }
 
-func TestSeedScreeningIfRequested(t *testing.T) {
-	t.Run("seeds words met in Read text with a stated frequency table", func(t *testing.T) {
-		t.Setenv("MOUSEION_FIXTURE_STUDY_SCREENING", "1")
-		store := fixtures.NewStore()
-		seedScreeningIfRequested(store)
-		candidates, err := store.ListStudyScreeningCandidates(context.Background(), fixtures.OwnerID, "de")
-		require.NoError(t, err)
-		lemmas := make([]string, 0, len(candidates))
-		for _, candidate := range candidates {
-			lemmas = append(lemmas, candidate.CanonicalLemma)
-			require.True(t, candidate.InReadText)
-		}
-		require.Subset(t, lemmas, []string{"tisch", "fenster"})
-		require.GreaterOrEqual(t, len(candidates), domain.ScreeningPageSize,
-			"the page is full; the server's own Haus and Hund fill the next")
-		require.InDelta(t, 4.5, store.StudyFrequencyTable("de")["tisch"], 1e-9, "the spec states its own order")
-		require.Equal(t, domain.StudyFrequencyTableFor("it"), store.StudyFrequencyTable("it"), "another language keeps its own table")
-	})
-	t.Run("seeds nothing otherwise", func(t *testing.T) {
-		t.Setenv("MOUSEION_FIXTURE_STUDY_SCREENING", "")
-		store := fixtures.NewStore()
-		seedScreeningIfRequested(store)
-		candidates, err := store.ListStudyScreeningCandidates(context.Background(), fixtures.OwnerID, "de")
-		require.NoError(t, err)
-		for _, candidate := range candidates {
-			require.NotContains(t, []string{"tisch", "fenster"}, candidate.CanonicalLemma)
-		}
-	})
-}
-
-func TestSeedChecklistIfRequested(t *testing.T) {
-	t.Run("seeds the Most-common Checklist words", func(t *testing.T) {
-		t.Setenv("MOUSEION_FIXTURE_STUDY_CHECKLIST", "1")
-		store := fixtures.NewStore()
-		seedChecklistIfRequested(store)
-		candidates, err := store.ListStudyScreeningCandidates(t.Context(), fixtures.OwnerID, "de")
-		require.NoError(t, err)
-		lemmas := make([]string, 0, len(candidates))
-		for _, candidate := range candidates {
-			lemmas = append(lemmas, candidate.CanonicalLemma)
-		}
-		require.Subset(t, lemmas, []string{"tisch", "fenster"})
-		assert.InDelta(t, 4.5, store.StudyFrequencyTable("de")["tisch"], 1e-9, "the Most-common order stays stated")
-	})
-	t.Run("seeds nothing otherwise", func(t *testing.T) {
-		t.Setenv("MOUSEION_FIXTURE_STUDY_CHECKLIST", "")
-		store := fixtures.NewStore()
-		seedChecklistIfRequested(store)
-		candidates, err := store.ListStudyScreeningCandidates(t.Context(), fixtures.OwnerID, "de")
-		require.NoError(t, err)
-		for _, candidate := range candidates {
-			assert.NotContains(t, []string{"tisch", "fenster"}, candidate.CanonicalLemma)
-		}
-	})
-}
-
 func TestSeedStudyEvidence(t *testing.T) {
 	store := fixtures.NewStore()
 	seedStudyEvidence(store)
