@@ -1,6 +1,6 @@
 # ADR 0181: Screening orders words by lemma frequency weighted by part-of-speech share
 
-Status: **Accepted; implementation follows [#3705](https://github.com/justin-hayes/mouseion/issues/3705)** · Date: 2026-12-11 · Author: Justin + OpenCode
+Status: **Superseded by [ADR 0197](0197-the-checklist-is-retired.md); was implemented by [#3705](https://github.com/justin-hayes/mouseion/issues/3705)** · Date: 2026-12-11 · Author: Justin + OpenCode
 
 Recorded by [#3704](https://github.com/justin-hayes/mouseion/issues/3704).
 
