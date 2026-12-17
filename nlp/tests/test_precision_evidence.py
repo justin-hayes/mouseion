@@ -5,6 +5,7 @@ from __future__ import annotations
 from mouseion_nlp.precision_evidence import (
     MIN_REVIEWED_REWRITES,
     assess_precision,
+    precision_policy_lines,
 )
 
 
@@ -59,3 +60,24 @@ def test_a_covering_sample_at_the_minimum_claims_precision() -> None:
 
     assert sample.sufficient is True
     assert sample.cell() == "93.3%"
+
+
+def test_an_unreviewed_input_also_refuses_a_percentage() -> None:
+    sample = assess_precision(0, 0, listed_lemmas=("farcela",))
+
+    cell = sample.unreviewed_cell("this input is not the reviewed corpus")
+
+    assert cell == (
+        "insufficient sample (0 of 15 reviewed rewrites; 1 of 1 listed lemmas "
+        "have no reviewed rewrite: `farcela`; this input is not the reviewed corpus)"
+    )
+    assert "%" not in cell
+
+
+def test_the_policy_prose_states_the_minimum_and_closed_list_rule() -> None:
+    plain = " ".join(precision_policy_lines())
+    listed = " ".join(precision_policy_lines(listed_lemmas=True))
+
+    assert f"at least {MIN_REVIEWED_REWRITES} rewrites are reviewed" in plain
+    assert f"at least {MIN_REVIEWED_REWRITES} rewrites are reviewed" in listed
+    assert "every lemma on the rule's closed list has a reviewed rewrite" in listed
