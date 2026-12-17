@@ -386,23 +386,6 @@ func TestLatinStudyRecordsTheCitedEntryWhenHomographsShareASenseID(t *testing.T)
 	assert.Equal(t, []string{"n10"}, f.store.ready.Cited.EntryIDs)
 }
 
-func TestDictionaryPinIsTheLoadedIndexsPinForThePoliciesDictionary(t *testing.T) {
-	lexicon := &greekLexicon{pin: " lsj-pin-1 "}
-	assert.Equal(t, "lsj-pin-1", DictionaryPin(lexicon, cardpolicy.For("grc")))
-	assert.Empty(t, DictionaryPin(lexicon, cardpolicy.For("la")), "an index that does not say has no pin")
-	assert.Empty(t, DictionaryPin(lexicon, cardpolicy.For("de")), "a modern language has no dictionary")
-	assert.Empty(t, DictionaryPin(nil, cardpolicy.For("grc")))
-}
-
-type pinnedLatinLexicon struct{ greekLexicon }
-
-func (*pinnedLatinLexicon) LatinLSPin() string { return " ls-pin-1 " }
-
-func TestDictionaryPinOfLatinIsTheLewisAndShortPin(t *testing.T) {
-	assert.Equal(t, "ls-pin-1", DictionaryPin(&pinnedLatinLexicon{}, cardpolicy.For("la")))
-	assert.Empty(t, DictionaryPin(&pinnedLatinLexicon{}, cardpolicy.For("grc")), "Greek reads LSJ's pin, which this index does not give")
-}
-
 func TestSourceEvidenceWordStillWithoutAnEntryIsRecordedAgainstTheNewPin(t *testing.T) {
 	f := newGreekFixture(t)
 	f.lexicon.found, f.lexicon.pin = false, "lsj-pin-1"

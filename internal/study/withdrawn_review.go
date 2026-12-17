@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 )
@@ -94,8 +95,8 @@ func (s *Service) ReviewWithdrawnWords(ctx context.Context, owner, language stri
 	return s.enqueueCoalescedPlan(ctx, owner, language)
 }
 
-// reviewWithdrawnWord checks one withdrawn word or Idiom; see ReviewWord and
-// ReviewIdiom.
+// reviewWithdrawnWord checks one withdrawn word or Idiom; see
+// studyrules.ReviewWord and ReviewIdiom.
 func (s *Service) reviewWithdrawnWord(ctx context.Context, owner string, word domain.StudyProgress, now time.Time) (bool, error) {
 	var (
 		moved bool
@@ -104,7 +105,7 @@ func (s *Service) reviewWithdrawnWord(ctx context.Context, owner string, word do
 	if word.IsIdiom() {
 		moved, err = s.ReviewIdiom(ctx, owner, word, now)
 	} else {
-		moved, err = ReviewWord(ctx, s.reports, owner, word, now)
+		moved, err = studyrules.ReviewWord(ctx, s.reports, owner, word, now)
 	}
 	if errors.Is(err, domain.ErrNotFound) {
 		return false, nil
@@ -134,7 +135,7 @@ func (s *Service) EnqueueWithdrawnReview(ctx context.Context, owner, language st
 // evidence. It queues nothing for a language Study does not serve. now is the
 // caller's clock.
 func EnqueueWithdrawnReviewTx(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string, now func() time.Time) error {
-	if language == "" || !Available(language) {
+	if language == "" || !studyrules.Available(language) {
 		return nil
 	}
 	kind := (WithdrawnReviewArgs{}).Kind()

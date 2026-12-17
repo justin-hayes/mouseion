@@ -11,8 +11,8 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/sourceevidence"
-	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/studycard"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 )
 
 // sourceCardView is what a source-evidence word's card back shows below the
@@ -99,7 +99,7 @@ func attachSourceEvidence(ctx context.Context, lexical enrichment.LexicalProvide
 	}
 	if shownPin == "" {
 		// The cited entry may be gone, yet the dictionary in use is still credited.
-		shownPin = study.DictionaryPin(lexical, policy)
+		shownPin = studyrules.DictionaryPin(lexical, policy)
 	}
 	source.dictionaryPin, source.passagePin = shownPin, passagePin
 	source.notices = sourceNotices(policy, shownPin, passagePin)

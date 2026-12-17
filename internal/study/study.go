@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -109,7 +110,7 @@ type Service struct {
 	refresh           plannerRefreshStore
 	material          plannerMaterialStore
 	targets           plannerTargetStore
-	reports           ReportStore
+	reports           studyrules.ReportStore
 	idiomReview       idiomReviewStore
 	dayPlan           studyDayPlanStore
 	client            riverClient
@@ -283,7 +284,7 @@ func EnqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language string, n
 // read the signal. It queues nothing for a language Study does not serve. now
 // is the caller's clock.
 func EnqueueCoalescedPlanningTx(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string, now func() time.Time) error {
-	if language == "" || !Available(language) {
+	if language == "" || !studyrules.Available(language) {
 		return nil
 	}
 	return insertCoalescedPlan(ctx, store, tx, owner, language, now)
@@ -329,7 +330,7 @@ func lockWaitingJob(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, k
 }
 
 func enqueuePlanningTx(ctx context.Context, tx pgx.Tx, owner, language, trigger string) error {
-	if language == "" || !Available(language) {
+	if language == "" || !studyrules.Available(language) {
 		return nil
 	}
 	client, err := planInserter()
@@ -506,7 +507,7 @@ func studyCandidateIdentities(candidates []domain.StudyCandidate) []domain.Study
 // refresh prepared after an Analysis update changed a word's sentence, before
 // planning reads the material (ADR 0154 §9).
 func (s *Service) reconcileBeforePlanning(ctx context.Context, owner, language string) error {
-	if err := ReconcileReports(ctx, s.reports, owner, language, s.now()); err != nil {
+	if err := studyrules.ReconcileReports(ctx, s.reports, owner, language, s.now()); err != nil {
 		return err
 	}
 	return s.refresh.CompleteStudyRefreshes(ctx, owner, language, s.now())

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/study"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 )
 
 // reconcileStudyCorrections applies the learner's corrections to the words in
@@ -82,8 +82,8 @@ func (h *Handler) keepIdiomsReviewable(ctx context.Context, owner, language stri
 }
 
 // reviewStudyWord checks one word's introducing occurrence against current
-// evidence and applies what that requires; see study.ReviewWord. An Idiom has
-// no introducing word occurrence: see study.Service.ReviewIdiom.
+// evidence and applies what that requires; see studyrules.ReviewWord. An Idiom
+// has no introducing word occurrence: see study.Service.ReviewIdiom.
 func (h *Handler) reviewStudyWord(ctx context.Context, owner string, word domain.StudyProgress, now time.Time) (bool, error) {
 	if word.IsIdiom() {
 		if h.services.Study == nil {
@@ -91,5 +91,5 @@ func (h *Handler) reviewStudyWord(ctx context.Context, owner string, word domain
 		}
 		return h.services.Study.ReviewIdiom(ctx, owner, word, now)
 	}
-	return study.ReviewWord(ctx, h.services.Store.Study, owner, word, now)
+	return studyrules.ReviewWord(ctx, h.services.Store.Study, owner, word, now)
 }
