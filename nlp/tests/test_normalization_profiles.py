@@ -10,8 +10,9 @@ from mouseion_nlp.producer import Producer
 
 MANIFEST = Path(__file__).parent.parent / "testdata" / "normalization_profiles.json"
 
-# The Classical catalog's languages are normalized by the producer's Classical
-# rules but have no Stanza pipeline configuration.
+# The Classical catalog's languages have no Stanza pipeline configuration; the
+# Go Classical importer stamps their profiles from the Go registry, which the
+# Go check verifies. The producer's Classical rules still declare their stamps.
 CLASSICAL_LANGUAGES = ("grc", "la")
 
 

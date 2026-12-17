@@ -8,3 +8,9 @@ import "testing"
 func TestItalianNormalizationMatchesProducerParityFixture(t *testing.T) {
 	assertNormalizationMatchesParityFixture(t, "../../nlp/testdata/italian_normalization_parity.jsonl", Italian())
 }
+
+// TestItalianRegisteredVersionsAreContiguous holds that every Italian version
+// from 1 through the active profile stays addressable.
+func TestItalianRegisteredVersionsAreContiguous(t *testing.T) {
+	assertRegisteredVersionsContiguous(t, "it", ItalianProfileName, ItalianProfileVersion)
+}

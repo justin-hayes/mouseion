@@ -28,3 +28,10 @@ func TestGermanNormalizationMatchesDictionaryParityFixture(t *testing.T) {
 	}
 	require.NoError(t, scanner.Err())
 }
+
+// TestGermanRegisteredVersionsAreContiguous holds that every German profile
+// version from the first one the producer stamped (2) through the active
+// version stays addressable.
+func TestGermanRegisteredVersionsAreContiguous(t *testing.T) {
+	assertRegisteredVersionsContiguousFrom(t, "de", GermanProfileName, GermanProfileVersion, 2)
+}

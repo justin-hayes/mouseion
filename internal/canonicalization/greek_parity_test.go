@@ -8,3 +8,9 @@ import "testing"
 func TestGreekNormalizationMatchesProducerParityFixture(t *testing.T) {
 	assertNormalizationMatchesParityFixture(t, "../../nlp/testdata/greek_normalization_parity.jsonl", ModernGreek())
 }
+
+// TestGreekRegisteredVersionsAreContiguous holds that every Modern Greek
+// version from 1 through the active profile stays addressable.
+func TestGreekRegisteredVersionsAreContiguous(t *testing.T) {
+	assertRegisteredVersionsContiguous(t, "el", ModernGreekProfileName, ModernGreekProfileVersion)
+}
