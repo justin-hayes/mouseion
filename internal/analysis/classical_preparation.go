@@ -18,6 +18,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/jobstop"
 	"github.com/justin-hayes/mouseion/internal/olaarchive"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
@@ -26,11 +27,6 @@ import (
 )
 
 const (
-	// ClassicalPreparationQueue is the dedicated serial queue classical Books
-	// prepare on. It is never the shared analysis queue, so a whole-work move
-	// never delays EPUB analysis.
-	ClassicalPreparationQueue = "classical_preparation"
-
 	// maxClassicalSourceBytes is the same 512 MiB hard ceiling the generator
 	// applies to a pinned work file.
 	maxClassicalSourceBytes int64 = 512 << 20
@@ -64,7 +60,7 @@ type ClassicalPreparationArgs struct {
 }
 
 // Kind implements river.JobArgs.
-func (ClassicalPreparationArgs) Kind() string { return ClassicalPreparationQueue }
+func (ClassicalPreparationArgs) Kind() string { return jobqueue.ClassicalPreparationQueue }
 
 // ClassicalPreparationStore is the persistence the preparation service and
 // worker need. *persistence.PostgresStore implements it.
@@ -177,7 +173,7 @@ func (s *Service) SubmitClassicalPreparation(ctx context.Context, owner, bookID 
 		ReadingUnitKey:     target.ReadingUnitKey,
 		DefinitionRevision: target.DefinitionRevision,
 	}, &river.InsertOpts{
-		Queue:       ClassicalPreparationQueue,
+		Queue:       jobqueue.ClassicalPreparationQueue,
 		MaxAttempts: 1,
 		UniqueOpts: river.UniqueOpts{
 			ByArgs:  true,
@@ -287,56 +283,6 @@ func classicalPreparationTerminal(ctx context.Context, store ClassicalPreparatio
 	}
 	return failure.Stage == domain.BookPreparationStageSource ||
 		failure.Stage == domain.BookPreparationStageWithdrawn, nil
-}
-
-// ClassicalPreparationFailure returns the stable stage and code to record for a
-// failed preparation. It never returns error text, source text or Greek. The
-// stage is read from the domain's one code-to-stage table.
-func ClassicalPreparationFailure(err error) (domain.BookPreparationStage, domain.BookPreparationCode) {
-	code := classicalPreparationFailureCode(err)
-	if code == "" {
-		return domain.BookPreparationStageNone, ""
-	}
-	return domain.ClassicalPreparationStageForCode(code), code
-}
-
-// classicalPreparationFailureCode maps a preparation error to the stable code
-// recorded for it. Adapter refusals collapse to their one aggregate code, and
-// an unrecognised import failure uses the import-stage code.
-func classicalPreparationFailureCode(err error) domain.BookPreparationCode {
-	switch {
-	case err == nil:
-		return ""
-	case errors.Is(err, domain.ErrWithdrawnClassicalDefinition):
-		return domain.BookPreparationCodeClassicalWithdrawn
-	case errors.Is(err, classical.ErrLegacyRows):
-		return domain.BookPreparationCodeClassicalCatalogLegacyRows
-	}
-	if importErr, ok := errors.AsType[*classical.PreparationError](err); ok {
-		switch importErr.Code {
-		case domain.BookPreparationCodeSourceDownloadFailed,
-			domain.BookPreparationCodeSourcePinMismatch,
-			domain.BookPreparationCodeSourceOversize,
-			domain.BookPreparationCodeSourceLayerUnknown:
-			return importErr.Code
-		case domain.BookPreparationCodeSourceFormatUnknown,
-			domain.BookPreparationCodeSourceMalformed, domain.BookPreparationCodeSourceUnknownPOS,
-			domain.BookPreparationCodeInterpretationUnknown, domain.BookPreparationCodeSentenceUnassigned,
-			domain.BookPreparationCodeSentenceAmbiguous, domain.BookPreparationCodeCitationRangeEmpty:
-			return domain.BookPreparationCodeSourceAdapterRefused
-		case domain.BookPreparationCodeNone, domain.BookPreparationCodeCatalogEntryMissing,
-			domain.BookPreparationCodeSourceAdapterRefused, domain.BookPreparationCodeSourceReadFailed,
-			domain.BookPreparationCodeOpeningMissing, domain.BookPreparationCodeLibraryFileMissing,
-			domain.BookPreparationCodeEPUBImportFailed, domain.BookPreparationCodeClassicalWithdrawn,
-			domain.BookPreparationCodeClassicalCatalogLegacyRows, domain.BookPreparationCodeClassicalFailed,
-			domain.BookPreparationCodeClassicalGenerationMismatch,
-			domain.BookPreparationCodeClassicalGenerationFailed,
-			domain.BookPreparationCodeDefinitionWithdrawn, domain.BookPreparationCodeAnalysisFailed,
-			domain.BookPreparationCodeDependencyParsingUnavailable,
-			domain.BookPreparationCodeAnalysisInterrupted:
-		}
-	}
-	return domain.BookPreparationCodeClassicalFailed
 }
 
 // ClassicalPreparationWorker prepares one classical Book: it makes the pinned
@@ -481,7 +427,7 @@ func (w *ClassicalPreparationWorker) ensureTranslationImport(ctx context.Context
 // identifiers, counts and codes. It never logs the error text, which could carry
 // source detail, and it never logs Greek.
 func (w *ClassicalPreparationWorker) recordFailure(ctx context.Context, target domain.ClassicalPreparationTarget, err error) {
-	stage, code := ClassicalPreparationFailure(err)
+	stage, code := classical.ClassicalPreparationFailure(err)
 	if stage == domain.BookPreparationStageNone {
 		return
 	}

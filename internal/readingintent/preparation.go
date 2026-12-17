@@ -6,7 +6,6 @@ import (
 	"log"
 	"strconv"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -160,7 +159,7 @@ func needsAcquisition(book domain.MyBook) bool {
 // logClassicalFailure writes the stable stage and code only: raw error text can
 // carry source detail, and Greek never belongs in operator logs.
 func logClassicalFailure(owner, bookID string, err error) {
-	stage, code := analysis.ClassicalPreparationFailure(err)
+	stage, code := classical.ClassicalPreparationFailure(err)
 	log.Printf("mouseion: classical preparation submission failed for owner %s book %s stage=%s code=%s",
 		strconv.Quote(owner), strconv.Quote(bookID), strconv.Quote(string(stage)), strconv.Quote(string(code)))
 }

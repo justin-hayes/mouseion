@@ -24,6 +24,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/classicalepub"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
@@ -167,7 +168,7 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	preparation := AddClassicalPreparationWorker(workers, store, config, time.Now)
 	AddClassicalGenerationWorker(workers, store, config, files)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  map[string]river.QueueConfig{ClassicalPreparationQueue: {MaxWorkers: 1}},
+		Queues:  map[string]river.QueueConfig{jobqueue.ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
 	})
 	require.NoError(t, err)

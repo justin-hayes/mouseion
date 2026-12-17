@@ -15,6 +15,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
@@ -178,7 +179,7 @@ func TestClassicalAnalysisUpdateIncludesTheCurrentBook(t *testing.T) {
 	require.GreaterOrEqual(t, len(bookIDs), 2)
 	assert.Equal(t, []string{h.firstID, h.secondID}, bookIDs[len(bookIDs)-2:], "each Book is queued like any other Book")
 	for _, queue := range queues[len(queues)-2:] {
-		assert.Equal(t, analysis.ClassicalPreparationQueue, queue)
+		assert.Equal(t, jobqueue.ClassicalPreparationQueue, queue)
 	}
 	assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind='analyze_corpus'`), "a classical update never calls the NLP service")
 	assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE queue='analysis'`))
@@ -212,7 +213,7 @@ func TestClassicalAnalysisUpdateOffersAndQueuesEachBookOnItsOwn(t *testing.T) {
 	require.GreaterOrEqual(t, len(bookIDs), 2)
 	assert.Equal(t, []string{h.firstID, h.secondID}, bookIDs[len(bookIDs)-2:])
 	for _, queue := range queues[len(queues)-2:] {
-		assert.Equal(t, analysis.ClassicalPreparationQueue, queue)
+		assert.Equal(t, jobqueue.ClassicalPreparationQueue, queue)
 	}
 	assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind='analyze_corpus'`), "no NLP cost")
 }

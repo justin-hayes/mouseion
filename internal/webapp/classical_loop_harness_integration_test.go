@@ -28,6 +28,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -271,7 +272,7 @@ func (h *classicalLoopHarness) preparationJobs(t *testing.T) (queues, bookIDs []
 // workPreparationJobs returns queued classical preparation jobs in insertion order.
 func workPreparationJobs(t *testing.T, pool *pgxpool.Pool) (queues, bookIDs []string) {
 	t.Helper()
-	rows, err := pool.Query(context.Background(), `SELECT queue::text, args->>'book_id' FROM river_job WHERE kind=$1 ORDER BY id`, analysis.ClassicalPreparationQueue)
+	rows, err := pool.Query(context.Background(), `SELECT queue::text, args->>'book_id' FROM river_job WHERE kind=$1 ORDER BY id`, jobqueue.ClassicalPreparationQueue)
 	require.NoError(t, err)
 	defer rows.Close()
 	for rows.Next() {
