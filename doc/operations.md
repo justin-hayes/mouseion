@@ -435,6 +435,16 @@ generated from the producer's canonicalization and the dictionary derivation by
 `nlp/scripts/derive_greek_golden_go_inputs.py`, and a default-CI test fails when
 it is stale, so only the pinned-model replay is opt-in.
 
+### Golden gates in CI
+
+Default CI checks, without models, that each golden corpus's recorded `model`
+(processors, package, model version and Stanza version) matches the pinned
+pipeline (`nlp/tests/test_golden_corpus_metadata.py`); a new corpus is
+registered there by its file-name prefix. The `golden-gates.yml` workflow runs
+all three pinned-model replays nightly against `main` and on demand
+(`gh workflow run golden-gates.yml --ref <branch>`), with the provisioned models
+cached and keyed on the pinned model configuration and the NLP lock.
+
 ## Dictionary index
 
 The optional dictionary index supplies dictionary evidence and morphology (article, gender, plural, IPA,

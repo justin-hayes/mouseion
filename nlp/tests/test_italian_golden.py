@@ -50,10 +50,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-import stanza
 
 from mouseion_nlp import Producer
-from mouseion_nlp.model_config import model_config_for_language
 
 STANZA_RESOURCES_ENV = "MOUSEION_TEST_STANZA_RESOURCES_DIR"
 CORPUS = json.loads(
@@ -293,15 +291,6 @@ def italian_producer() -> Producer:
             yield producer
     finally:
         producer_module._stanza_pipeline.cache_clear()
-
-
-@requires_provisioned_models
-def test_italian_golden_models_are_the_pinned_ones(italian_producer: Producer) -> None:
-    config = model_config_for_language("it")
-    assert stanza.__version__ == CORPUS["model"]["stanza_version"]
-    assert italian_producer.model_version("it") == CORPUS["model"]["model_version"]
-    assert config.processors == CORPUS["model"]["processors"]
-    assert config.package == CORPUS["model"]["package"]
 
 
 class _Replay:

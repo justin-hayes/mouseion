@@ -95,10 +95,8 @@ from types import ModuleType
 from unittest.mock import patch
 
 import pytest
-import stanza
 
 from mouseion_nlp import Producer
-from mouseion_nlp.model_config import model_config_for_language
 
 STANZA_RESOURCES_ENV = "MOUSEION_TEST_STANZA_RESOURCES_DIR"
 # Select a ticket's entries without the whole 90-entry replay:
@@ -557,15 +555,6 @@ def greek_producer() -> Producer:
             yield producer
     finally:
         producer_module._stanza_pipeline.cache_clear()
-
-
-@requires_provisioned_models
-def test_greek_golden_models_are_the_pinned_ones(greek_producer: Producer) -> None:
-    config = model_config_for_language("el")
-    assert stanza.__version__ == CORPUS["model"]["stanza_version"]
-    assert greek_producer.model_version("el") == CORPUS["model"]["model_version"]
-    assert config.processors == CORPUS["model"]["processors"]
-    assert config.package == CORPUS["model"]["package"]
 
 
 class _Replay:
