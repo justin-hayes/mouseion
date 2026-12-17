@@ -579,18 +579,20 @@ flowchart TB
         checked[checked]
         txcleanup[txcleanup]
         reqtiming[reqtiming]
+        jobqueue[jobqueue]
+        studyrules[studyrules]
     end
     server --> webapp & webauth & calibrepush & readingfeed
     server --> analysis & study & sourcecheck
-    fixture --> webapp
+    fixture --> webapp & studyrules
     webapp --> webauth --> auth
-    webapp --> readingintent & analysis & study & classical
+    webapp --> readingintent & studyrules & classical
     server --> persistence & libraryfile
     calibrepush --> readingintent & libraryfile & epub
-    readingintent --> analysis & classical & domain
-    analysis --> epub & analyzer & selection & persistence & classical & study
+    readingintent --> classical & domain & jobqueue
+    analysis --> epub & analyzer & selection & persistence & classical & study & jobqueue
     sourcecheck --> epub & domain
-    study --> enrichment & sentencequality & sourceevidence & idiom & persistence
+    study --> enrichment & sentencequality & sourceevidence & idiom & persistence & studyrules
     sentencequality --> gdex
     constructions --> syntax
     analyzer --> canonicalization
@@ -631,12 +633,14 @@ vocabulary identity. That is why it depends on `analyzer`, `canonicalization`,
 | [`dictionary`](internal/dictionary) | Read-only access to the dictionary index (Wiktionary, LSJ, Lewis & Short, idioms) |
 | [`enrichment`](internal/enrichment) | Dictionary and LLM enrichment and the external-provider privacy boundary |
 | [`cardpolicy`](internal/cardpolicy), [`sourceevidence`](internal/sourceevidence), [`studycard`](internal/studycard) | Each study language's card policy, the dictionary and passage evidence of source-evidence languages, and card text helpers |
-| [`study`](internal/study) | Study: FSRS scheduling, New-word batches, Study material and Review-context preparation and refresh, Study reports, Idioms |
+| [`study`](internal/study) | Study: New-word batches, Study material and Review-context preparation and refresh, Study item persistence, Idioms |
+| [`studyrules`](internal/studyrules) | Database-free Study rules: FSRS scheduling, Study reports, availability and dictionary pin |
 | [`lemmareview`](internal/lemmareview) | The preview-and-confirm step for a Lemma correction or Occurrence exclusion, used by the remediation screen |
 | [`bookcover`](internal/bookcover) | Cover normalization for pushed covers |
 | [`auth`](internal/auth), [`webauth`](internal/webauth) | Local accounts, Argon2id passwords, sessions, Device and Calibre library credentials, and the kosync, KOReader and Calibre endpoints |
 | [`webapp`](internal/webapp) | Handlers, templ views, styles, and static assets |
 | [`jobstop`](internal/jobstop), [`txcleanup`](internal/txcleanup), [`reqtiming`](internal/reqtiming), [`checked`](internal/checked) | Shared helpers: shutdown-cancelled jobs, transaction rollback, request timing, integer conversions |
+| [`jobqueue`](internal/jobqueue) | Shared River queue and kind names for `analysis` and `readingintent` |
 | [`fixtures`](internal/fixtures) | In-memory data for the browser acceptance suite |
 | [`storecontract`](internal/storecontract), [`testutil`](internal/testutil), [`testwrite`](internal/testwrite) | Test support: store contract scenarios run against both the PostgreSQL store and the fixtures, and shared test helpers |
 
