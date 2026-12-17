@@ -475,10 +475,6 @@ func (h *postgresHarness) RecordStudyScreeningPage(owner, language string, answe
 	return h.store.RecordStudyScreeningPage(h.ctx, owner, language, answer)
 }
 
-func (h *postgresHarness) CountStudyScreenedWords(owner, language string) (int, error) {
-	return h.store.CountStudyScreenedWords(h.ctx, owner, language)
-}
-
 func (h *postgresHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {
 	return h.store.ListCurrentStudyMaterial(h.ctx, owner, language)
 }

@@ -3,8 +3,7 @@ import { finishToday } from '../support/study';
 import { renderedTextContrast } from '../support/contrast';
 
 // The Lesepult Study overview (doc/design/redesign/designs/Study.dc.html and
-// StudyMobile.dc.html): one card per language with its next step, Details and
-// the Checklist link when offered.
+// StudyMobile.dc.html): one card per language with its next step and Details.
 function isCompact(projectName: string) {
   return projectName.startsWith('compact');
 }

@@ -524,18 +524,6 @@ func (s *PostgresStore) screeningEligibleAmong(ctx context.Context, owner, langu
 	return domain.OrderStudyScreening(eligible, table), nil
 }
 
-// CountStudyScreenedWords is how many words the learner has answered Already
-// known on a Screening page in the language, which the Study link shows.
-func (s *PostgresStore) CountStudyScreenedWords(ctx context.Context, owner, language string) (int, error) {
-	screened, err := s.queries().CountStudyScreenedWords(ctx, sqlcgen.CountStudyScreenedWordsParams{
-		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
-	})
-	if err != nil {
-		return 0, fmt.Errorf("count screened words: %w", err)
-	}
-	return int(screened), nil
-}
-
 // screeningFirstReviewsLockSalt namespaces the per-owner/language advisory lock
 // that serialises Screening's page write, so two writers cannot both claim the
 // same first-review places (ADR 0179 §7).

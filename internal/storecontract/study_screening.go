@@ -151,19 +151,12 @@ func studyScreeningScenarios() []Scenario {
 				assert.Equal(t, domain.StudyAlreadyKnownScreening, event.Source)
 				assert.True(t, now.Equal(event.AnsweredAt))
 			}
-			count, err := screening.CountStudyScreenedWords(owner, Language)
-			require.NoError(t, err)
-			assert.Equal(t, 2, count)
-
 			again, err := screening.RecordStudyScreeningPage(owner, Language, answer)
 			require.NoError(t, err)
 			assert.ElementsMatch(t, words, again, "an already-answered page skips its words rather than failing")
 			stillThere, err := h.StudyProgress().ListStudyProgress(owner, Language)
 			require.NoError(t, err)
 			assert.Len(t, stillThere, 2)
-			count, err = screening.CountStudyScreenedWords(owner, Language)
-			require.NoError(t, err)
-			assert.Equal(t, 2, count)
 
 			other, err := screening.RecordStudyScreeningPage(h.Seeds().OtherOwner(), Language, answer)
 			require.NoError(t, err)

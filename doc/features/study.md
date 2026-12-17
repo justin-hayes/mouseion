@@ -57,9 +57,7 @@ Acquiring or Maintaining, and, under Acquiring, its planned new words up to
 in the same transaction as its answer ([ADR 0193](../adr/0193-one-daily-session-works-from-a-daily-plan.md)).
 Today finishes once the plan has no incomplete entries, planned new words and
 Production entries included. **The Checklist** is the Study surface apart from Today;
-its one source is **Most common** (below). The language's Study details page and
-its Study overview row each link once to the Checklist with Most common's figures,
-absent when Most common is not offered. The retired Coming-up and Priming page
+its one source is **Most common** (below). The retired Coming-up and Priming page
 and form addresses redirect to the Checklist when Most common is offered and
 otherwise to Study, and record nothing; the old Screening addresses keep their
 Most-common target and skipped notice.
@@ -78,10 +76,7 @@ to that language's Today at `/{language}/study`. A served row shows the language
 of today's daily plan in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows, leaving out
 Paused languages), or **Done** when none are, its **Study status** only when
-not Acquiring, the **Checklist** link with Most common's figures while Most
-common is offered (named "Checklist for <Language>"; absent for Paused,
-Maintaining, Acquiring without External frequency evidence, Latin and Ancient
-Greek), and a **Details** link to its
+not Acquiring, and a **Details** link to its
 [Study details page](#study-details-page). The new-word figures leave the row,
 since today's cards left already count the daily plan's incomplete entries;
 the Study status control, the Study evidence link, Reported words and Discarded
@@ -101,11 +96,11 @@ Books, and those with Study progress but no Books.
 
 A finishing activity lands here with a short completion message instead of a
 separate Done page: `/study?finished=<activity>&language=<code>`, where the
-activity is `today`, `checklist` or `reports`. The overview renders one inline
+activity is `today` or `reports`. The overview renders one inline
 status paragraph only when the query names an allowlisted activity and the
 language matches one of its own served rows, using that row's English label:
-`<Label>: today's study is complete.`, `<Label>: checklist complete.` or
-`<Label>: no reported words left.`. The language never comes from raw query
+`<Label>: today's study is complete.` or `<Label>: no reported words left.`.
+The language never comes from raw query
 text. Opening a language's Study page when its plan has nothing left to serve
 redirects silently to `/study`; actionable offers (a reported card, a discard
 or Production-choice Undo, or No new words today's Undo after setting it)
@@ -118,8 +113,7 @@ Each language Study serves has one **Study details page** at
 `/{language}/study/details`, reached as **Details** from its Study overview row
 and beside **End session** in Today's session header, with a **Back to Study**
 link. It holds the language's **Study status** control, its **New words a day**
-setting, the Checklist link with Most common's figures while Most common is
-offered, Reported words, a link to the language's Discarded words on the Corpus
+setting, Reported words, a link to the language's Discarded words on the Corpus
 page (with the count), and Study evidence.
 
 It also shows what Study is preparing and what has left it: the preparation
@@ -671,21 +665,13 @@ The **Checklist** is the Study surface apart from Today. It has no daily cap
 and is never part of Today's finish line. Its one source is **Most common**,
 offered only for an Acquiring language with External frequency evidence
 (ADR 0196 §5). Maintaining languages, Acquiring languages without External
-frequency evidence, Paused languages, Latin and Ancient Greek have no Checklist
-and no Checklist link. The retired Coming-up and Priming page and form
+frequency evidence, Paused languages, Latin and Ancient Greek have no Checklist.
+The retired Coming-up and Priming page and form
 addresses redirect to the Checklist when Most common is offered and otherwise
 to Study, and record nothing; the old Screening addresses keep their
 Most-common target and skipped notice. No Study, Details or overview row links
 to a retired page.
 
-- **Entry points.** The language's Study details page and Study overview row
-  each show one Checklist link with Most common's figures: the words waiting
-  and the words checked ("N common words to check · M words checked"). The
-  checked figure counts the words answered Already known on Most-common
-  Checklist pages; words answered Not yet or Discarded are not counted as
-  checked. A zero count is shown as zero. No link appears when Most common is
-  not offered. A figure whose read fails is omitted and logged, never shown as
-  a false zero; the link is left out rather than showing a zero.
 - **Landing address.** `/{language}/study/checklist` redirects straight to
   Most common when the language offers it, and otherwise to its Study page. It
   renders no page of its own and lists no sources.
@@ -704,8 +690,8 @@ to a retired page.
   Not yet. The controls are plain forms and work without JavaScript. A
   confirmed page has no Undo; Restore from the Corpus page is the remedy. Leaving
   before Confirm records nothing. After Confirm the next page is shown; a
-  confirmation that leaves no word waiting returns to the Study overview with
-  the completion message. A skipped count is shown on the next Most-common page.
+  confirmation that leaves no word waiting goes to the language's Study page.
+  A skipped count is shown on the next Most-common page.
   Opening an empty Most-common page shows "No words left to check" and is not
   itself a completion.
 - **What a confirmation records.** Most common writes the existing stored

@@ -1,31 +1,11 @@
 package webapp
 
 import (
-	"context"
-	"log"
 	"net/http"
 	"strconv"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
-
-// studyChecklistEntry is the one Checklist entry shown on the Study details
-// page and Study overview row, holding Most common's figures. Nil means Most
-// common is not offered or its figure read failed; zero counts are real
-// figures.
-type studyChecklistEntry struct {
-	MostCommon *studyChecklistMostCommonFigures
-}
-
-// studyChecklistMostCommonFigures holds the Most common source's figures:
-// Waiting is how many eligible most-common words wait, and Checked is the
-// CountStudyScreenedWords figure: the words answered Already known on
-// Most-common Checklist pages. Not-yet and Discarded answers are not counted as
-// checked.
-type studyChecklistMostCommonFigures struct {
-	Waiting int
-	Checked int
-}
 
 // studyChecklistPageView is the Checklist page: a list of up to 40 words in
 // source order, each starting Already known, with one Confirm form.
@@ -71,60 +51,6 @@ func (h *Handler) studyChecklistOffered(language string, status domain.StudyStat
 		h.services.StudyAvailable(language),
 		h.studyFrequencyTable(h.services.Store.Study, language) != nil,
 	)
-}
-
-// studyChecklistMostCommonFiguresWithReserved reads the Most common figures
-// using active planned new-word reservations already read from the day's plan.
-func (h *Handler) studyChecklistMostCommonFiguresWithReserved(ctx context.Context, owner, language string, status domain.StudyStatus, reserved map[domain.StudyItem]bool) (*studyChecklistMostCommonFigures, error) {
-	candidates, err := h.studyScreeningCandidatesWithReserved(ctx, owner, language, status, reserved)
-	if err != nil {
-		return nil, err
-	}
-	checked, err := h.services.Store.Study.CountStudyScreenedWords(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	return &studyChecklistMostCommonFigures{Waiting: len(candidates), Checked: checked}, nil
-}
-
-// studyChecklistLink builds the one Checklist entry shared by the Study
-// details page and Study overview row: Most common's figures, or nil when the
-// source is not offered or its figure read failed.
-func (h *Handler) studyChecklistLink(ctx context.Context, owner, language string, status domain.StudyStatus) *studyChecklistEntry {
-	return h.studyChecklistLinkWithReservations(ctx, owner, language, status, h.activePlannedNewWords)
-}
-
-// studyChecklistLinkReadOnly is studyChecklistLink for a page that records
-// nothing when opened: it reads reservations from an existing plan only.
-func (h *Handler) studyChecklistLinkReadOnly(ctx context.Context, owner, language string, status domain.StudyStatus) *studyChecklistEntry {
-	return h.studyChecklistLinkWithReservations(ctx, owner, language, status, h.plannedNewWordsReadOnly)
-}
-
-func (h *Handler) studyChecklistLinkWithReservations(ctx context.Context, owner, language string, status domain.StudyStatus, readReservations plannedNewWordsRead) *studyChecklistEntry {
-	if !h.studyChecklistOffered(language, status) {
-		return nil
-	}
-	reserved, err := readReservations(ctx, owner, language, h.now())
-	if err != nil {
-		log.Printf("mouseion: list Most common figures for the Checklist link: %v", err)
-		return nil
-	}
-	figures, err := h.studyChecklistMostCommonFiguresWithReserved(ctx, owner, language, status, reserved)
-	if err != nil {
-		log.Printf("mouseion: list Most common figures for the Checklist link: %v", err)
-		return nil
-	}
-	return &studyChecklistEntry{MostCommon: figures}
-}
-
-// studyChecklistEntryPlainText is the Checklist entry's figures as plain text,
-// for a link's accessible name; the template renders the same wording as
-// markup.
-func studyChecklistEntryPlainText(entry studyChecklistEntry) string {
-	if entry.MostCommon == nil {
-		return ""
-	}
-	return checklistMostCommonLinkText(entry.MostCommon.Waiting, entry.MostCommon.Checked)
 }
 
 // studyChecklist serves /{language}/study/checklist: the Checklist landing
@@ -193,9 +119,9 @@ func (h *Handler) studyChecklistMostCommon(w http.ResponseWriter, r *http.Reques
 
 // confirmStudyChecklistMostCommon records a confirmed Most-common Checklist
 // page with Screening's unchanged transaction, then sends the learner on to the
-// next page, or to the Study overview with its completion message when no word
-// remains waiting (ADR 0195 §1). A language that no longer offers the source
-// records nothing and goes to its Study page.
+// next page, or to the language's Study page when no word remains waiting. A
+// language that no longer offers the source records nothing and goes to its
+// Study page.
 func (h *Handler) confirmStudyChecklistMostCommon(w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
 	if !ok {
@@ -221,7 +147,7 @@ func (h *Handler) confirmStudyChecklistMostCommon(w http.ResponseWriter, r *http
 		return
 	}
 	if len(remaining) == 0 {
-		redirect(w, r, studyCompletionURL(studyCompletionChecklist, language))
+		redirect(w, r, studyLanguagePath(pageKindStudy, language))
 		return
 	}
 	target := studyLanguagePath(pageKindStudyChecklistMostCommon, language)

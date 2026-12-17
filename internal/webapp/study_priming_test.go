@@ -14,8 +14,8 @@ import (
 )
 
 // Today no longer offers a Primer batch and redirects to the overview when
-// nothing is left; its Study details page carries one Checklist link instead
-// of the old duplicate Priming links (ADR 0190 §1, ADR 0191 §7, ADR 0195 §1).
+// nothing is left; its Study details page shows no Checklist link instead of
+// the old duplicate Priming links (ADR 0190 §1, ADR 0191 §7, ADR 0195 §1).
 func TestDoneTodayRedirectsAndOffersNoPrimerBatch(t *testing.T) {
 	t.Parallel()
 	store := fixtures.NewStore()
@@ -29,9 +29,9 @@ func TestDoneTodayRedirectsAndOffersNoPrimerBatch(t *testing.T) {
 	assert.NotContains(t, page, `id="study-primer-batch-heading"`, "Today offers no Primer batch")
 	assert.NotContains(t, page, `id="study-primer-offer"`)
 	assert.NotContains(t, page, `action="/study/primer/batches/take"`)
-	assert.Equal(t, 1, strings.Count(page, `class="study-overview__checklist"`), "one Checklist link on details")
-	assert.Contains(t, page, `href="/de/study/checklist"`)
-	assert.Contains(t, page, `id="study-checklist-link-most-common"`)
+	assert.Zero(t, strings.Count(page, `class="study-overview__checklist"`), "no Checklist link on details")
+	assert.NotContains(t, page, `href="/de/study/checklist"`)
+	assert.NotContains(t, page, `id="study-checklist-link-most-common"`)
 	assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
 	assert.NotContains(t, page, "coming up")
 	assert.NotContains(t, page, `id="study-done-priming"`)

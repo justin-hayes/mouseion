@@ -308,15 +308,3 @@ func TestScreeningCandidatesAmongReadsOnlyTheAskedWords(t *testing.T) {
 		require.ErrorContains(t, err, "read the placed Read spans of the language's Books")
 	})
 }
-
-// TestCountStudyScreenedWordsReportsAStorageFailure holds the Study link's
-// count error.
-func TestCountStudyScreenedWordsReportsAStorageFailure(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	store, err := Open(ctx, integrationDatabase(t, ctx))
-	require.NoError(t, err)
-	require.NoError(t, store.Close())
-	_, err = store.CountStudyScreenedWords(ctx, "00000000-0000-0000-0000-000000000000", "de")
-	require.Error(t, err)
-}

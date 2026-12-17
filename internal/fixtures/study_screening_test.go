@@ -1,7 +1,6 @@
 package fixtures
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -52,8 +51,7 @@ func TestScreeningReviewLoadCountsOnlyThisLearnersScreeningEvents(t *testing.T) 
 // TestAnEnteredPreScreenKeepsItsScreenedMarkerAndSharedLoad holds ADR 0196 §4:
 // a word already in study from a retired pre-screen keeps its historical
 // Already-known event with source priming, its screened marker, its place in
-// the shared first-review load and its reviews, while the checked count stays
-// Most common's alone.
+// the shared first-review load and its reviews.
 func TestAnEnteredPreScreenKeepsItsScreenedMarkerAndSharedLoad(t *testing.T) {
 	t.Parallel()
 	store := NewStore()
@@ -72,9 +70,6 @@ func TestAnEnteredPreScreenKeepsItsScreenedMarkerAndSharedLoad(t *testing.T) {
 	})
 
 	assert.True(t, store.screenedLocked(OwnerID, "study-progress-primed"))
-	count, err := store.CountStudyScreenedWords(context.Background(), OwnerID, "de")
-	require.NoError(t, err)
-	assert.Zero(t, count, "the checked count counts Most common answers only")
 	load := store.screeningReviewLoadLocked(OwnerID, "de")
 	require.Len(t, load, 1)
 	assert.Equal(t, 1, load[0].Scheduled)
