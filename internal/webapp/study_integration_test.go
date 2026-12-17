@@ -25,6 +25,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/study"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -271,7 +272,7 @@ type studyHarnessOptions struct {
 	// get; nil is every language's idiom switch off. See germanIdiomAvoidance.
 	idioms *study.IdiomAvoidance
 	// studyAvailable reports whether Study serves a language; nil is
-	// study.Available, every study language in production.
+	// studyrules.Available, every study language in production.
 	studyAvailable func(language string) bool
 	// reviewContexts registers Review-context preparation. It is off by
 	// default so unrelated harness tests make no extra provider calls.
@@ -360,7 +361,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	h := New(Services{
 		Auth: webAuth, WebAuth: webauth.New(webAuth, false, time.Hour), Store: storeDependencies(store),
 		Analysis: analysis.NewService(store.Pool(), nil), AnalysisInsights: analysisinsights.NewService(store), Capabilities: options.capabilities, Dictionary: options.dictionary,
-		Study: studyService, StudyScheduler: study.NewScheduler(), StudyRecaller: study.NewScheduler(), Clock: clock.Func(), SessionLifetime: time.Hour,
+		Study: studyService, StudyScheduler: studyrules.NewScheduler(), StudyRecaller: studyrules.NewScheduler(), Clock: clock.Func(), SessionLifetime: time.Hour,
 		StudyAvailable: options.studyAvailable,
 	})
 	var owner domain.User

@@ -8,6 +8,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 )
@@ -92,7 +93,7 @@ func (s *Service) PlanDayRollover(ctx context.Context) error {
 	}
 	now := s.now()
 	for _, target := range targets {
-		if !Available(target.Language) {
+		if !studyrules.Available(target.Language) {
 			continue
 		}
 		plan, err := s.EnsureStudyDayPlan(ctx, target.Owner, target.Language, now)

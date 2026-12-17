@@ -272,3 +272,12 @@ func idiomEvidence(ctx context.Context, store interface {
 	}
 	return seen, nil
 }
+
+// ignoreMissing drops the not-found of a word or material another request
+// already changed.
+func ignoreMissing(err error) error {
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	return err
+}

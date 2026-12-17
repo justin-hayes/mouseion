@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/study"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -248,7 +248,7 @@ func TestStudyMatureReviewGradingKeepsTheSchedule(t *testing.T) {
 
 	before := card.Progress.Memory
 	s.gradeShown(card, "got-it")
-	want, err := study.NewScheduler().Schedule(before, domain.StudyGradeGotIt, s.clock.Now())
+	want, err := studyrules.NewScheduler().Schedule(before, domain.StudyGradeGotIt, s.clock.Now())
 	require.NoError(t, err)
 	after := s.progressByID(word.ID)
 	assert.Equal(t, want.State, after.Memory.State, "a Review-context grade schedules exactly as the introducing sentence")

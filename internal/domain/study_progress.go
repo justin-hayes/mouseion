@@ -281,14 +281,14 @@ type StudyGradeRecord struct {
 }
 
 // StudyScheduler computes a word's next scheduling state from a grade. The
-// FSRS adapter in internal/study is its only implementation.
+// FSRS adapter in internal/studyrules is its only implementation.
 type StudyScheduler interface {
 	Schedule(memory StudyMemory, grade StudyGrade, now time.Time) (StudyMemory, error)
 }
 
 // StudyRecaller reports how likely a word is to be recalled at a time, from
 // its scheduling state. It only reads: it never writes Study progress. The
-// FSRS adapter in internal/study implements it alongside StudyScheduler.
+// FSRS adapter in internal/studyrules implements it alongside StudyScheduler.
 type StudyRecaller interface {
 	Recall(memory StudyMemory, now time.Time) (float64, error)
 }

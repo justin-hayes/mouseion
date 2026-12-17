@@ -22,7 +22,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/enrichment"
 	"github.com/justin-hayes/mouseion/internal/lemmareview"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
-	"github.com/justin-hayes/mouseion/internal/study"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 )
 
@@ -270,12 +270,12 @@ type Services struct {
 	// the Study page only reports what is ready.
 	Study Study
 	// StudyScheduler computes a word's next state when a Study card is graded.
-	// It is required for grading; the FSRS adapter in internal/study is the
-	// implementation.
+	// It is required for grading; the FSRS adapter in internal/studyrules is
+	// the implementation.
 	StudyScheduler domain.StudyScheduler
 	// StudyRecaller reports a word's predicted recall for Study scheduling and
-	// previews. The FSRS adapter in
-	// internal/study implements it alongside StudyScheduler.
+	// previews. The FSRS adapter in internal/studyrules implements it alongside
+	// StudyScheduler.
 	StudyRecaller domain.StudyRecaller
 	// Dictionary is the imported dictionary a source-evidence word's Study card
 	// reads its cited entries from. It may be nil, in which case the card shows
@@ -304,7 +304,7 @@ type Services struct {
 	// reference while the rest of the app keeps the real clock.
 	ActivityClock func() time.Time
 	// StudyAvailable reports whether Study serves a study language.
-	// NewWithError uses study.Available when it is nil. It is passed in rather
+	// NewWithError uses studyrules.Available when it is nil. It is passed in rather
 	// than read from the card policy so handlers built side by side (parallel
 	// tests) need no process-wide state.
 	StudyAvailable func(language string) bool
@@ -372,7 +372,7 @@ func withDefaults(s Services) (Services, error) {
 		s.ActivityClock = s.Clock
 	}
 	if s.StudyAvailable == nil {
-		s.StudyAvailable = study.Available
+		s.StudyAvailable = studyrules.Available
 	}
 	if s.LemmaReview == nil {
 		s.LemmaReview = lemmareview.New(lemmareview.Config{Store: s.Store.Reading, BrowseCounts: s.Analysis})

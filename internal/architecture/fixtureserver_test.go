@@ -23,8 +23,6 @@ type importEdge struct {
 var fixtureServerAllowlist = []importEdge{
 	{from: "github.com/justin-hayes/mouseion/internal/webapp", to: "github.com/justin-hayes/mouseion/internal/analysis"},        // removed by #4186
 	{from: "github.com/justin-hayes/mouseion/internal/readingintent", to: "github.com/justin-hayes/mouseion/internal/analysis"}, // removed by #4187
-	{from: "github.com/justin-hayes/mouseion/internal/webapp", to: "github.com/justin-hayes/mouseion/internal/study"},           // removed by #4188
-	{from: "github.com/justin-hayes/mouseion/cmd/fixtureserver", to: "github.com/justin-hayes/mouseion/internal/study"},         // removed by #4188
 }
 
 // filterAllowlistedImports returns a copy of imports with each allowlisted
