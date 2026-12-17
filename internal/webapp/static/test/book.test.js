@@ -132,18 +132,21 @@ function fakeElement(attributes = {}) {
   };
 }
 
+const isCarried = (child) => child.dataset && 'carried' in child.dataset;
+
 function fakeForm(action, carried) {
   const form = fakeElement({ method: 'get', action });
-  const submit = { submit: true };
+  const submit = { submit: true, before: (child) => form.children.splice(form.children.indexOf(submit), 0, child) };
   form.children = [...carried, submit];
-  form.querySelectorAll = (selector) => (selector === 'input[data-carried]' ? form.children.filter((child) => child.carried) : []);
-  form.querySelector = (selector) => (selector === 'button[type="submit"]' ? submit : null);
-  form.insertBefore = (child, before) => form.children.splice(form.children.indexOf(before), 0, child);
+  form.querySelectorAll = (selector) => (selector === 'input[data-carried]' ? form.children.filter(isCarried) : []);
+  form.querySelector = (selector) => (selector === 'button[type="submit"]' && form.children.includes(submit) ? submit : null);
+  form.append = (child) => form.children.push(child);
+  form.dropSubmit = () => form.children.splice(form.children.indexOf(submit), 1);
   return form;
 }
 
 function fakeCarriedInput(form, name, value) {
-  const input = { carried: true, name, value, remove: () => form.children.splice(form.children.indexOf(input), 1) };
+  const input = { dataset: { carried: '' }, name, value, remove: () => form.children.splice(form.children.indexOf(input), 1) };
   return input;
 }
 
@@ -157,14 +160,7 @@ function fakeRegion(list, links, forms = []) {
 function fakeDoc(regions) {
   return {
     querySelectorAll: () => regions,
-    createElement: () => {
-      const input = fakeElement();
-      input.carried = false;
-      input.setAttribute = (name) => {
-        if (name === 'data-carried') input.carried = true;
-      };
-      return input;
-    },
+    createElement: () => ({ dataset: {} }),
   };
 }
 
@@ -197,13 +193,23 @@ test("syncCarriedParams replaces the carried inputs of a list's GET forms", () =
 
   assert.equal(syncCarriedParams(doc, bookLocation('?q=ha&lookups=2&reading_days=4')), 1);
 
-  const carried = form.children.filter((child) => child.carried).map((child) => [child.name, child.value, child.type]);
+  const carried = form.children.filter(isCarried).map((child) => [child.name, child.value, child.type]);
   assert.deepEqual(carried, [
     ['lookups', '2', 'hidden'],
     ['reading_days', '4', 'hidden'],
   ]);
   assert.ok(form.children.at(-1).submit, 'the carried inputs come before the submit button');
   assert.equal(elsewhere.children.length, 1);
+});
+
+test('syncCarriedParams appends the carried inputs to a form without a submit button', () => {
+  const form = fakeForm('/books/b1', []);
+  form.dropSubmit();
+  syncCarriedParams(fakeDoc([fakeRegion('words', [], [form])]), bookLocation('?lookups=2'));
+  assert.deepEqual(
+    form.children.map((child) => [child.name, child.value]),
+    [['lookups', '2']],
+  );
 });
 
 test('install syncs the carried parameters after an htmx swap or history restore', () => {

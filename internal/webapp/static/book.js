@@ -8,11 +8,11 @@
   // the row outside its links and controls toggles the row's disclosure, so
   // the whole row is the target, not only the chevron.
   function toggleRow(evt, style) {
-    var target = evt.target;
+    const target = evt.target;
     if (!target?.closest) return false;
-    var row = target.closest('tr[data-book-word]');
+    const row = target.closest('tr[data-book-word]');
     if (!row || target.closest('a, button, input, select, summary, form, details')) return false;
-    var toggle = row.querySelector('details[data-book-word-toggle]');
+    const toggle = row.querySelector('details[data-book-word-toggle]');
     if (!toggle || style(toggle.parentElement).display === 'none') return false;
     toggle.open = !toggle.open;
     return true;
@@ -23,10 +23,10 @@
   // engines that implement it, but some report support without honouring it,
   // so the disclosure is also opened while the screen is wide.
   function openSideWhenWide(doc, media) {
-    var side = doc.getElementById?.('book-side-more');
+    const side = doc.getElementById?.('book-side-more');
     if (!side || !media) return;
-    var rendered = side.open;
-    var compact = media('(max-width: 767px)');
+    const rendered = side.open;
+    const compact = media('(max-width: 767px)');
     function sync() {
       side.open = compact.matches ? rendered : true;
     }
@@ -75,8 +75,9 @@
         carried.type = 'hidden';
         carried.name = key;
         carried.value = value;
-        carried.setAttribute('data-carried', '');
-        form.insertBefore(carried, submit);
+        carried.dataset.carried = '';
+        if (submit) submit.before(carried);
+        else form.append(carried);
       }
     }
   }
