@@ -5,6 +5,7 @@ import (
 	"net/url"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
+	"github.com/justin-hayes/mouseion/internal/webauth"
 )
 
 // Study addresses that are retired still work for a learner's old bookmarks
@@ -125,13 +126,17 @@ func (h *Handler) retiredStudyBatchPostRedirect(w http.ResponseWriter, r *http.R
 
 // retiredStudyBatchPageRedirect retires the old GET addresses of the batch take
 // and decline pages, sending a learner to their session in the valid language
-// the old bookmark named or else the normal active Study language.
+// the old bookmark named or else the normal active Study language. Only one of
+// the learner's own languages is valid: StudyAvailable alone accepts any tag.
+// The redirect uses the shell's stored language, not the query's string.
 func (h *Handler) retiredStudyBatchPageRedirect(w http.ResponseWriter, r *http.Request) {
-	language := canonicalization.NormalizeLanguage(r.URL.Query().Get("language"))
+	queried := canonicalization.NormalizeLanguage(r.URL.Query().Get("language"))
+	language := shellViewFromContext(r.Context()).learnerLanguage(queried)
 	if language == "" || !h.services.StudyAvailable(language) {
 		language, _ = activeStudyLanguageForContext(r.Context())
 	}
-	http.Redirect(w, r, studyLanguagePath(pageKindStudy, language), http.StatusFound) //nolint:gosec // language is a canonical study language and the path is fixed.
+	// #nosec G710 -- SafeReturnPath rejects external redirect destinations.
+	http.Redirect(w, r, webauth.SafeReturnPath(studyLanguagePath(pageKindStudy, language)), http.StatusFound)
 }
 
 // retiredStudyStreamFormMarker reports whether an old post-Done stream form

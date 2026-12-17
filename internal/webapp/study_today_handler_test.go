@@ -111,6 +111,17 @@ func TestStudyRetiredBatchAddressesRedirectAndRecordNothing(t *testing.T) {
 		require.Equal(t, http.StatusFound, response.Code, path)
 		require.Equal(t, "/de/study", response.Header().Get("Location"), path)
 	}
+	// A language the learner does not study falls back to the active language,
+	// so an old address cannot send the learner off-site.
+	for _, language := range []string{"/evil.example", "%2Fevil.example", "%5Cevil.example", "evil.example", "xx"} {
+		path := "/study/batches/take?language=" + language
+		response := getAs(t, h, path, cookies)
+		require.Equal(t, http.StatusFound, response.Code, path)
+		require.Equal(t, "/de/study", response.Header().Get("Location"), path)
+	}
+	italian := getAs(t, h, "/study/batches/decline?language=IT", cookies)
+	require.Equal(t, http.StatusFound, italian.Code)
+	require.Equal(t, "/it/study", italian.Header().Get("Location"))
 	for _, path := range []string{"/study/batches/take", "/study/batches/decline"} {
 		response := readingTestRequest(t, h, path, url.Values{
 			"csrf_token": {csrf}, "language": {"de"}, "offer": {"1"},

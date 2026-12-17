@@ -165,15 +165,22 @@ func (v *shellView) setStudyDue(language string, due int) {
 // hasLanguage reports whether language is one of the learner's study or known
 // vocabulary languages.
 func (v *shellView) hasLanguage(language string) bool {
+	return v.learnerLanguage(language) != ""
+}
+
+// learnerLanguage returns the learner's own language matching language, or ""
+// when it is not one of theirs. The result is the shell's stored value, never
+// the argument, so a redirect built from it carries no request input.
+func (v *shellView) learnerLanguage(language string) string {
 	if v == nil || language == "" {
-		return false
+		return ""
 	}
 	for _, option := range v.Options {
 		if option.Language == language {
-			return true
+			return option.Language
 		}
 	}
-	return false
+	return ""
 }
 
 // lastLanguage is the Last study language, empty for a nil view.
