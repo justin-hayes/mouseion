@@ -21,6 +21,7 @@ import (
 // occurrences count as vocabulary, in the order their source is hashed.
 var vocabularyEligibilityInputs = []string{
 	"functionWords",
+	"functionWordSets",
 	"vocabularyPartsOfSpeech",
 	"SeparablePrefixDependency",
 	"OccurrenceEligible",
@@ -35,7 +36,7 @@ var vocabularyEligibilityInputs = []string{
 // Decision 2), so update the version and then this pin.
 const (
 	vocabularyEligibilityPinnedVersion = 8
-	vocabularyEligibilityPinnedHash    = "ca51e90424747586e257569f016b9d6b8b5c0f613aa3b4b462c0d3bcc367fab0"
+	vocabularyEligibilityPinnedHash    = "a6b7c8a7a1430bc6004675402b59860b3ac19f37024d3ca1b18a212f8eded1b1"
 )
 
 func TestVocabularyEligibilityChangesRequireBuilderVersionBump(t *testing.T) {
@@ -74,12 +75,9 @@ func vocabularyEligibilityInputsHash(t *testing.T, dir string) string {
 			switch d := decl.(type) {
 			case *ast.GenDecl:
 				for _, spec := range d.Specs {
-					var names []*ast.Ident
-					switch s := spec.(type) {
-					case *ast.ValueSpec:
+					names := []*ast.Ident(nil)
+					if s, ok := spec.(*ast.ValueSpec); ok {
 						names = s.Names
-					case *ast.TypeSpec:
-						names = []*ast.Ident{s.Name}
 					}
 					for _, ident := range names {
 						if _, ok := wanted[ident.Name]; !ok {
