@@ -61,7 +61,9 @@ Production entries included. The Checklist is retired ([ADR
 Most-common page, Confirm form and every earlier Priming, Screening and
 Coming-up page and form address redirect to the language's Study page and
 record nothing, while words answered Already known on it keep their Mature
-progress, due dates and `screening` events.
+progress, due dates and `screening` events. A word awaiting its first material
+keeps its placeholder, which is still replaced by real Study material prepared
+from Read text within the existing lead (ADR 0197 §3).
 
 The work was built in two milestones. Milestone 1 is Today: reviews and planned
 new words. Milestone 2, Fluency, followed during the pilot's first
