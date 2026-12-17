@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"context"
 	"sort"
 	"strings"
 
@@ -12,6 +13,36 @@ import (
 type cardAnchor struct {
 	start, end int
 	found      bool
+}
+
+// sentenceKey identifies one persisted corpus sentence by corpus and sentence
+// ordinal, the shape every card source stores for its occurrence.
+type sentenceKey struct {
+	corpusID        string
+	sentenceOrdinal int64
+}
+
+// loadSentencesByCorpus reads the requested persisted sentences in one read
+// per corpus.
+func loadSentencesByCorpus(ctx context.Context, store studySentencesStore, owner string, keys []sentenceKey) (map[sentenceKey]analyzer.Sentence, error) {
+	ordinals := map[string][]int64{}
+	for _, key := range keys {
+		if key.corpusID == "" {
+			continue
+		}
+		ordinals[key.corpusID] = append(ordinals[key.corpusID], key.sentenceOrdinal)
+	}
+	loaded := map[sentenceKey]analyzer.Sentence{}
+	for corpusID, list := range ordinals {
+		sentences, err := store.ListCorpusSentences(ctx, owner, corpusID, list)
+		if err != nil {
+			return nil, err
+		}
+		for ordinal, sentence := range sentences {
+			loaded[sentenceKey{corpusID: corpusID, sentenceOrdinal: ordinal}] = sentence
+		}
+	}
+	return loaded, nil
 }
 
 // applyCardOccurrence marks a word card's sentence from its stored occurrence
@@ -124,6 +155,11 @@ func cardAnchorFromDocument(loaded analyzer.Sentence, sentenceText string, start
 // anchoredTargetText splits sentenceText around the occurrence's own anchor.
 func anchoredTargetText(sentenceText string, loaded analyzer.Sentence, found bool, tokenOrdinal int64, targetWord string) (before, marked, after string, ok bool) {
 	anchor := resolveCardAnchor(sentenceText, loaded, found, tokenOrdinal, targetWord)
+	if !anchor.found && found && !sentencequality.OccurrenceHasPersistedOffsets(loaded, tokenOrdinal) {
+		if written := sentencequality.WrittenFormOf(loaded.MultiwordTokens, tokenOrdinal); written != "" {
+			anchor = surfaceCardAnchor(sentenceText, written)
+		}
+	}
 	if !anchor.found {
 		return sentenceText, "", "", false
 	}
@@ -139,8 +175,7 @@ func applyCardTokenMarks(face *cardFace, sentenceText string, loaded analyzer.Se
 	if len(marks) < 2 {
 		return
 	}
-	if found && loaded.Text != "" && occurrenceMarksHaveOffsets(loaded, marks) {
-		spans, ok := occurrenceMarkSpans(loaded, sentenceText, marks)
+	if spans, attempted, ok := persistedMarkSpans(loaded, found, sentenceText, marks); attempted {
 		if ok && len(spans) >= 2 {
 			if segments, segmented := segmentSpans(sentenceText, spans); segmented {
 				face.Segments = segments
@@ -160,8 +195,7 @@ func applyCardTokenMarks(face *cardFace, sentenceText string, loaded analyzer.Se
 // read.
 func applyIdiomOccurrence(face *cardFace, sentenceText string, loaded analyzer.Sentence, found bool, marks []int, targetWord string) {
 	face.Idiom = true
-	if len(marks) > 0 && found && loaded.Text != "" && occurrenceMarksHaveOffsets(loaded, marks) {
-		spans, ok := occurrenceMarkSpans(loaded, sentenceText, marks)
+	if spans, attempted, ok := persistedMarkSpans(loaded, found, sentenceText, marks); attempted {
 		if ok && len(spans) > 0 {
 			if segments, segmented := segmentSpans(sentenceText, spans); segmented {
 				face.Segments = segments
@@ -178,6 +212,19 @@ func applyIdiomOccurrence(face *cardFace, sentenceText string, loaded analyzer.S
 		}
 	}
 	face.markIdiom(sentenceText, idiomForms(targetWord))
+}
+
+// persistedMarkSpans returns the ordered spans of marks anchored on their own
+// persisted occurrences. attempted is false when the marks have no persisted
+// offsets to anchor on (or the sentence could not be read), so the caller keeps
+// the surface fallback. attempted true with ok false means persisted offsets
+// failed verification.
+func persistedMarkSpans(loaded analyzer.Sentence, found bool, sentenceText string, marks []int) (spans []markedSpan, attempted, ok bool) {
+	if len(marks) == 0 || !found || loaded.Text == "" || !occurrenceMarksHaveOffsets(loaded, marks) {
+		return nil, false, false
+	}
+	spans, ok = occurrenceMarkSpans(loaded, sentenceText, marks)
+	return spans, true, ok
 }
 
 // occurrenceMarksHaveOffsets reports whether every stored mark's occurrence has

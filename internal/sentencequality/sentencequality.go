@@ -70,17 +70,8 @@ type SentenceQuality struct {
 // persisted dependency parse. A target that is a word inside a Multiword token
 // anchors to its written form. The sentence's Named entities make those GDEX
 // overlays count spans beside PROPN words (ADR 0148).
-func ScoreSentenceQuality(language, target string, args ...any) SentenceQuality {
-	firstEncounter, sentence, ordinal, ok := scoreCallArguments(target, args)
-	if !ok {
-		return SentenceQuality{Reasons: []string{"invalid scoring arguments"}}
-	}
-	var quality SentenceQuality
-	if ordinal == nil {
-		quality = ScoreGenericSentenceQuality(language, target, firstEncounter, sentence)
-	} else {
-		quality = ScoreGenericSentenceQuality(language, target, firstEncounter, sentence, *ordinal)
-	}
+func ScoreSentenceQuality(language, target string, firstEncounter int64, sentence analyzer.Sentence, occurrenceTokenOrdinal ...int64) SentenceQuality {
+	quality := ScoreGenericSentenceQuality(language, target, firstEncounter, sentence, occurrenceTokenOrdinal...)
 	scoreGDEXQuality(language, &quality, strings.TrimSpace(sentence.Text), target, sentence.Tokens, sentence.Entities)
 	quality.Accepted = quality.Score >= minimumSentenceScore && !containsRejection(quality.Reasons)
 	return quality
@@ -91,12 +82,8 @@ func ScoreSentenceQuality(language, target string, args ...any) SentenceQuality 
 // only the boundary rule. ScoreSentenceQuality adds the language's GDEX overlay,
 // if any. The GDEX measurement harness scores both sides explicitly so its
 // before/after comparison stays reproducible after an overlay ships.
-func ScoreGenericSentenceQuality(language, target string, args ...any) SentenceQuality {
-	firstEncounter, sentence, ordinal, ok := scoreCallArguments(target, args)
-	if !ok {
-		return SentenceQuality{Reasons: []string{"invalid scoring arguments"}}
-	}
-	return scoreGenericSentenceQuality(language, target, firstEncounter, sentence, ordinal)
+func ScoreGenericSentenceQuality(language, target string, firstEncounter int64, sentence analyzer.Sentence, occurrenceTokenOrdinal ...int64) SentenceQuality {
+	return scoreGenericSentenceQuality(language, target, firstEncounter, sentence, firstOccurrenceOrdinal(occurrenceTokenOrdinal))
 }
 
 func scoreGenericSentenceQuality(language, target string, firstEncounter int64, sentence analyzer.Sentence, occurrenceTokenOrdinal *int64) SentenceQuality {
@@ -111,38 +98,13 @@ func scoreGenericSentenceQuality(language, target string, firstEncounter int64, 
 	return quality
 }
 
-// scoreCallArguments reads a scoring call's optional arguments. A caller
-// supplies the first-encounter offset, the sentence and, when it knows its
-// occurrence, the occurrence's token ordinal before or after the sentence. A
-// call with no occurrence keeps the surface fallback.
-func scoreCallArguments(target string, args []any) (int64, analyzer.Sentence, *int64, bool) {
-	var integers []int64
-	var sentence analyzer.Sentence
-	hasSentence := false
-	for _, arg := range args {
-		switch value := arg.(type) {
-		case int:
-			integers = append(integers, int64(value))
-		case int64:
-			integers = append(integers, value)
-		case analyzer.Sentence:
-			sentence, hasSentence = value, true
-		}
+// firstOccurrenceOrdinal returns the optional occurrence token ordinal a
+// scoring caller supplied, or nil for a caller with no occurrence.
+func firstOccurrenceOrdinal(ordinals []int64) *int64 {
+	if len(ordinals) == 0 {
+		return nil
 	}
-	if !hasSentence || len(integers) == 0 || len(integers) > 2 {
-		return 0, analyzer.Sentence{}, nil, false
-	}
-	if len(integers) == 1 {
-		return integers[0], sentence, nil, true
-	}
-	ordinal := integers[1]
-	firstEncounter := integers[0]
-	if _, _, ok := OccurrenceAnchorSpan(sentence, ordinal, target); !ok {
-		if _, _, fallbackOK := OccurrenceAnchorSpan(sentence, integers[0], target); fallbackOK {
-			ordinal, firstEncounter = integers[0], integers[1]
-		}
-	}
-	return firstEncounter, sentence, &ordinal, true
+	return &ordinals[0]
 }
 
 // award grants points and records the matching acceptance reason.

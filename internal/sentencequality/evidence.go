@@ -11,29 +11,11 @@ import (
 )
 
 // AnchorSpan returns the document-absolute code-point span of the text a card
-// bolds in sentence. It accepts either a surface target, using the ADR 0102
-// surface matcher for a caller with no occurrence, or an occurrence token
-// ordinal with an optional target surface, using OccurrenceAnchorSpan.
-func AnchorSpan(sentence analyzer.Sentence, args ...any) (start, end uint64, ok bool) {
-	ordinal := int64(-1)
-	hasOrdinal, hasTarget := false, false
-	target := ""
-	for _, arg := range args {
-		switch value := arg.(type) {
-		case string:
-			target, hasTarget = value, true
-		case int:
-			ordinal, hasOrdinal = int64(value), true
-		case int64:
-			ordinal, hasOrdinal = value, true
-		}
-	}
-	if hasOrdinal {
-		return occurrenceAnchorSpan(sentence, ordinal, target)
-	}
-	if !hasTarget {
-		return 0, 0, false
-	}
+// bolds for target in sentence when no occurrence is known: the surface
+// matcher of ADR 0102, kept only as the fallback for an occurrence with no
+// persisted offsets. Callers that know their occurrence use
+// OccurrenceAnchorSpan instead.
+func AnchorSpan(sentence analyzer.Sentence, target string) (start, end uint64, ok bool) {
 	return fallbackAnchorSpan(sentence, textmatch.CleanLexicalSurface(target))
 }
 
@@ -48,10 +30,6 @@ func AnchorSpan(sentence analyzer.Sentence, args ...any) (start, end uint64, ok 
 // replaced by surface matching: the function reports false, so Study rejects
 // the occurrence and a card renders without a bold target.
 func OccurrenceAnchorSpan(sentence analyzer.Sentence, tokenOrdinal int64, target string) (start, end uint64, ok bool) {
-	return occurrenceAnchorSpan(sentence, tokenOrdinal, target)
-}
-
-func occurrenceAnchorSpan(sentence analyzer.Sentence, tokenOrdinal int64, target string) (start, end uint64, ok bool) {
 	surface := textmatch.CleanLexicalSurface(target)
 	if surface == "" && tokenOrdinal >= 0 && tokenOrdinal < int64(len(sentence.Tokens)) {
 		surface = textmatch.CleanLexicalSurface(sentence.Tokens[tokenOrdinal].Surface)

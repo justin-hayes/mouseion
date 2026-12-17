@@ -80,7 +80,7 @@ func (h *Handler) studyReportEntries(ctx context.Context, owner, language string
 		if report.IsIdiom() {
 			entry.Before, entry.Target, entry.After, entry.Marked = markTarget(report.Sentence, report.TargetWord)
 		} else {
-			loadedSentence, found := loaded[productionSentenceKey{corpusID: report.Source.CorpusID, sentenceOrdinal: report.Source.SentenceOrdinal}]
+			loadedSentence, found := loaded[sentenceKey{corpusID: report.Source.CorpusID, sentenceOrdinal: report.Source.SentenceOrdinal}]
 			entry.Before, entry.Target, entry.After, entry.Marked = anchoredTargetText(report.Sentence, loadedSentence, found, report.Source.TokenOrdinal, report.TargetWord)
 		}
 		entries = append(entries, entry)
@@ -93,25 +93,15 @@ const studyReportMissingBook = "A Book no longer in your library"
 
 // loadReportSentences reads the corpus sentences the open reports name, once
 // per corpus, so every report's sentence marks its own source occurrence.
-func (h *Handler) loadReportSentences(ctx context.Context, owner string, reports []domain.StudyReport) (map[productionSentenceKey]analyzer.Sentence, error) {
-	ordinals := map[string][]int64{}
+func (h *Handler) loadReportSentences(ctx context.Context, owner string, reports []domain.StudyReport) (map[sentenceKey]analyzer.Sentence, error) {
+	keys := make([]sentenceKey, 0, len(reports))
 	for _, report := range reports {
-		if report.IsIdiom() || report.Source.CorpusID == "" {
+		if report.IsIdiom() {
 			continue
 		}
-		ordinals[report.Source.CorpusID] = append(ordinals[report.Source.CorpusID], report.Source.SentenceOrdinal)
+		keys = append(keys, sentenceKey{corpusID: report.Source.CorpusID, sentenceOrdinal: report.Source.SentenceOrdinal})
 	}
-	loaded := map[productionSentenceKey]analyzer.Sentence{}
-	for corpusID, list := range ordinals {
-		sentences, err := h.services.Store.Study.ListCorpusSentences(ctx, owner, corpusID, list)
-		if err != nil {
-			return nil, err
-		}
-		for ordinal, sentence := range sentences {
-			loaded[productionSentenceKey{corpusID: corpusID, sentenceOrdinal: ordinal}] = sentence
-		}
-	}
-	return loaded, nil
+	return loadSentencesByCorpus(ctx, h.services.Store.Study, owner, keys)
 }
 
 // studyReportBookTitles names the Books the reports' occurrences are in. A Book

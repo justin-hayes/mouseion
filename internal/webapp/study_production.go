@@ -307,43 +307,23 @@ func (in studyProductionInputs) candidate(item domain.StudyProgress) (domain.Stu
 	}, true
 }
 
-// productionSentenceKey identifies one Production sentence's persisted
-// occurrence by corpus and sentence ordinal.
-type productionSentenceKey struct {
-	corpusID        string
-	sentenceOrdinal int64
-}
-
 // loadProductionSentences reads the persisted sentences of every candidate
 // Production sentence in one read per corpus, so blankability is judged on the
 // same occurrence anchor the card will mark.
-func loadProductionSentences(ctx context.Context, store studySentencesStore, owner string, usable map[string][]domain.StudyProductionSentence) (map[productionSentenceKey]analyzer.Sentence, error) {
-	ordinals := map[string][]int64{}
+func loadProductionSentences(ctx context.Context, store studySentencesStore, owner string, usable map[string][]domain.StudyProductionSentence) (map[sentenceKey]analyzer.Sentence, error) {
+	keys := make([]sentenceKey, 0)
 	for _, sentences := range usable {
 		for _, sentence := range sentences {
-			if sentence.CorpusID == "" {
-				continue
-			}
-			ordinals[sentence.CorpusID] = append(ordinals[sentence.CorpusID], sentence.SentenceOrdinal)
+			keys = append(keys, sentenceKey{corpusID: sentence.CorpusID, sentenceOrdinal: sentence.SentenceOrdinal})
 		}
 	}
-	loaded := map[productionSentenceKey]analyzer.Sentence{}
-	for corpusID, list := range ordinals {
-		sentences, err := store.ListCorpusSentences(ctx, owner, corpusID, list)
-		if err != nil {
-			return nil, err
-		}
-		for ordinal, sentence := range sentences {
-			loaded[productionSentenceKey{corpusID: corpusID, sentenceOrdinal: ordinal}] = sentence
-		}
-	}
-	return loaded, nil
+	return loadSentencesByCorpus(ctx, store, owner, keys)
 }
 
 // blankableProductionSentencesByProgress keeps, per progress, the sentences
 // the card can blank with the same anchored occurrence it will reveal, so the
 // blank never covers a different word from the answer.
-func blankableProductionSentencesByProgress(usable map[string][]domain.StudyProductionSentence, loaded map[productionSentenceKey]analyzer.Sentence) map[string][]domain.StudyProductionSentence {
+func blankableProductionSentencesByProgress(usable map[string][]domain.StudyProductionSentence, loaded map[sentenceKey]analyzer.Sentence) map[string][]domain.StudyProductionSentence {
 	kept := make(map[string][]domain.StudyProductionSentence, len(usable))
 	for progressID, sentences := range usable {
 		filtered := blankableProductionSentences(sentences, loaded)
@@ -357,10 +337,10 @@ func blankableProductionSentencesByProgress(usable map[string][]domain.StudyProd
 // blankableProductionSentences keeps the sentences whose target the card can
 // mark whole under its own occurrence anchor (ADR 0198), so the blank never
 // covers a different word from the one the answer reveals.
-func blankableProductionSentences(sentences []domain.StudyProductionSentence, loaded map[productionSentenceKey]analyzer.Sentence) []domain.StudyProductionSentence {
+func blankableProductionSentences(sentences []domain.StudyProductionSentence, loaded map[sentenceKey]analyzer.Sentence) []domain.StudyProductionSentence {
 	kept := make([]domain.StudyProductionSentence, 0, len(sentences))
 	for _, sentence := range sentences {
-		loadedSentence, found := loaded[productionSentenceKey{corpusID: sentence.CorpusID, sentenceOrdinal: sentence.SentenceOrdinal}]
+		loadedSentence, found := loaded[sentenceKey{corpusID: sentence.CorpusID, sentenceOrdinal: sentence.SentenceOrdinal}]
 		face := cardFace{}
 		applyCardOccurrence(&face, sentence.Sentence, loadedSentence, found, sentence.TokenOrdinal, sentence.TargetWord, sentence.MatchedTokenOrdinals)
 		if face.Marked || len(face.Segments) > 0 {

@@ -378,25 +378,31 @@ func TestOccurrenceAnchorSpanAnchorsTheScoredOccurrenceRepeatedSurface(t *testin
 		},
 		{
 			name: "italian common noun after name", sentence: "Rosa aveva raccolto una rosa .",
-			target: "rosa", first: 4, second: 4, firstWant: "rosa", secondWant: "rosa", language: "it",
+			target: "rosa", first: 0, second: 4, firstWant: "Rosa", secondWant: "rosa", language: "it",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			sentence := analyzer.Sentence{Text: test.sentence, Tokens: spaceTokens(t, test.sentence)}
 			ordinal := test.second
-			if test.target == "rosa" {
-				ordinal = 4
-			}
 			start, end, ok := OccurrenceAnchorSpan(sentence, ordinal, test.target)
 			require.True(t, ok)
 			assert.Equal(t, test.secondWant, string([]rune(test.sentence)[start:end]))
-			if ordinal != test.first {
-				start, end, ok = OccurrenceAnchorSpan(sentence, test.first, test.target)
-				require.True(t, ok)
-				assert.Equal(t, test.firstWant, string([]rune(test.sentence)[start:end]))
-			}
+			assert.Equal(t, sentence.Tokens[ordinal].Location.StartOffset, start, "the anchor is the scored occurrence's own span")
+			assert.Equal(t, sentence.Tokens[ordinal].Location.EndOffset, end)
+			start, end, ok = OccurrenceAnchorSpan(sentence, test.first, test.target)
+			require.True(t, ok)
+			assert.Equal(t, test.firstWant, string([]rune(test.sentence)[start:end]))
+			assert.Equal(t, sentence.Tokens[test.first].Location.StartOffset, start)
+			assert.Equal(t, sentence.Tokens[test.first].Location.EndOffset, end)
+			assert.NotEqual(t, sentence.Tokens[test.first].Location.StartOffset, sentence.Tokens[ordinal].Location.StartOffset)
 			quality := ScoreSentenceQuality(test.language, test.target, 0, sentence, ordinal)
 			assert.Contains(t, quality.Reasons, "target present")
+			staleOrdinal := 0
+			if strings.EqualFold(sentence.Tokens[staleOrdinal].Surface, test.target) {
+				staleOrdinal++
+			}
+			stale := ScoreSentenceQuality(test.language, test.target, 0, sentence, int64(staleOrdinal))
+			assert.NotContains(t, stale.Reasons, "target present", "an occurrence whose offset points at another token must not fall back")
 		})
 	}
 }
@@ -419,6 +425,48 @@ func TestOccurrenceAnchorSpanUsesOwnMultiwordWrittenForm(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, "dirglielo", string([]rune(sentence)[start:end]))
 	}
+
+	t.Run("italian della", func(t *testing.T) {
+		const dellaSentence = "Il libro della ragazza è qui ."
+		whole := analyzer.SourceLocation{StartOffset: 9, EndOffset: 14}
+		word := func(surface string) analyzer.Token { return analyzer.Token{Surface: surface, Location: whole} }
+		dellaTokens := []analyzer.Token{
+			tokenAt("Il", 0, 2), tokenAt("libro", 3, 8), word("di"), word("la"),
+			tokenAt("ragazza", 15, 22), tokenAt("è", 23, 24), tokenAt("qui", 25, 28), tokenAt(".", 29, 30),
+		}
+		value := analyzer.Sentence{
+			Text: dellaSentence, Tokens: dellaTokens,
+			MultiwordTokens: []analyzer.MultiwordToken{{FirstWord: 2, LastWord: 3, WrittenForm: "della", Location: whole}},
+		}
+		for _, ordinal := range []int64{2, 3} {
+			start, end, ok := OccurrenceAnchorSpan(value, ordinal, dellaTokens[ordinal].Surface)
+			require.True(t, ok)
+			assert.Equal(t, "della", string([]rune(dellaSentence)[start:end]))
+		}
+	})
+	t.Run("greek στο", func(t *testing.T) {
+		const greekSentence = "Το βιβλίο στο τραπέζι ."
+		runes := []rune(greekSentence)
+		startRune := strings.Index(greekSentence, "στο")
+		require.NotEqual(t, -1, startRune)
+		startIndex := len([]rune(greekSentence[:startRune]))
+		whole := analyzer.SourceLocation{StartOffset: uint64(startIndex), EndOffset: uint64(startIndex + 3)}
+		greekTokens := []analyzer.Token{
+			tokenAt("Το", 0, 2), tokenAt("βιβλίο", 3, 10),
+			{Surface: "σ", Location: whole},
+			{Surface: "το", Location: whole},
+			tokenAt("τραπέζι", uint64(startIndex+4), uint64(len(runes))),
+		}
+		value := analyzer.Sentence{
+			Text: greekSentence, Tokens: greekTokens,
+			MultiwordTokens: []analyzer.MultiwordToken{{FirstWord: 2, LastWord: 3, WrittenForm: "στο", Location: whole}},
+		}
+		for _, ordinal := range []int64{2, 3} {
+			start, end, ok := OccurrenceAnchorSpan(value, ordinal, greekTokens[ordinal].Surface)
+			require.True(t, ok)
+			assert.Equal(t, "στο", string([]rune(greekSentence)[start:end]))
+		}
+	})
 }
 
 // TestOccurrenceAnchorSpanFallbackAndInvalidOffsets pins ADR 0198 decision 5:
