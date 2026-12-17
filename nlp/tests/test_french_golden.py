@@ -78,10 +78,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-import stanza
 
 from mouseion_nlp import Producer
-from mouseion_nlp.model_config import model_config_for_language
 
 STANZA_RESOURCES_ENV = "MOUSEION_TEST_STANZA_RESOURCES_DIR"
 # Select a ticket's entries without the whole 90-entry replay:
@@ -690,15 +688,6 @@ def french_producer() -> Producer:
             yield producer
     finally:
         producer_module._stanza_pipeline.cache_clear()
-
-
-@requires_provisioned_models
-def test_french_golden_models_are_the_pinned_ones(french_producer: Producer) -> None:
-    config = model_config_for_language("fr")
-    assert stanza.__version__ == CORPUS["model"]["stanza_version"]
-    assert french_producer.model_version("fr") == CORPUS["model"]["model_version"]
-    assert config.processors == CORPUS["model"]["processors"]
-    assert config.package == CORPUS["model"]["package"]
 
 
 @requires_provisioned_models

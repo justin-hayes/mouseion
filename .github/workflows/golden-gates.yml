@@ -1,0 +1,140 @@
+name: Pinned-model golden gates
+
+# The French, Italian and Greek golden gates replay each committed golden
+# corpus through the pinned Stanza models (doc/operations.md). The models are
+# too large for pull-request CI, which checks only that each corpus records the
+# pinned pipeline (nlp/tests/test_golden_corpus_metadata.py). The replays run
+# here instead: nightly against main, and by hand
+# (`gh workflow run golden-gates.yml --ref <branch>`). The provisioned models
+# are cached, keyed on the pinned model configuration and the NLP lock, so a pin
+# bump provisions fresh models instead of reusing stale ones.
+on:
+  schedule:
+    # 04:41 in Berlin, after the wall-clock budget run. Not the top of the
+    # hour, where GitHub delays scheduled runs.
+    - cron: '41 4 * * *'
+      timezone: Europe/Berlin
+  workflow_dispatch:
+
+concurrency:
+  group: golden-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+# Read-only: contents for checkout, actions to list this workflow's runs. The
+# model cache uses the runner's own token. Unlisted scopes become none.
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  golden:
+    name: Pinned-model golden gates
+    runs-on: ubuntu-24.04
+    # Provisioning from a cold cache downloads a few gigabytes; the three
+    # replays then take minutes on CPU.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      # A scheduled run replays main's head. If the last successful run of this
+      # workflow replayed the same commit, there is nothing new to judge, so
+      # end the run early and say why. A manual run always runs.
+      - name: Skip when main has not changed since the last successful run
+        id: check
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow golden-gates.yml --branch main \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+          if [[ -n "$last" && "$last" == "$GITHUB_SHA" ]]; then
+            echo "main is still at $last, the commit the last successful run replayed; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "running: main is at $GITHUB_SHA, the last successful run replayed '${last:-nothing}'."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.check.outputs.skip != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # make setup takes uv from mise (ADR 0189), as ci.yml does.
+      - name: Restore mise tools cache
+        if: steps.check.outputs.skip != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+
+      - name: Install the locked Python environment
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: make setup
+
+      # HF_HOME must be set before the test process starts: the Greek-BERT
+      # cache location is resolved at import time.
+      - name: Choose the model directories
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          {
+            echo "STANZA_RESOURCES_DIR=$RUNNER_TEMP/stanza_resources"
+            echo "HF_HOME=$RUNNER_TEMP/huggingface"
+            echo "MOUSEION_TEST_STANZA_RESOURCES_DIR=$RUNNER_TEMP/stanza_resources"
+          } >> "$GITHUB_ENV"
+
+      # The key covers everything that decides which files provisioning
+      # fetches: the pinned model configuration, the provisioner, and the lock
+      # (the Stanza version is part of the provisioned marker).
+      - name: Restore the pinned models
+        id: models
+        if: steps.check.outputs.skip != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.STANZA_RESOURCES_DIR }}
+            ${{ env.HF_HOME }}
+          key: golden-models-${{ runner.os }}-${{ hashFiles('nlp/src/mouseion_nlp/model_config.py', 'nlp/src/mouseion_nlp/provision.py', 'nlp/uv.lock') }}
+
+      # Provisioning verifies what the cache restored and fetches only what is
+      # missing, so it runs on a cache hit too.
+      - name: Provision the pinned models
+        id: provision
+        if: steps.check.outputs.skip != 'true'
+        env:
+          MOUSEION_NLP_WARM_LANGUAGES: fr,it,el
+          PYTHONPATH: nlp/src:gen/python
+        run: .venv/bin/python -m mouseion_nlp.provision
+
+      # Saved before the replays, so a failing gate still keeps the models.
+      - name: Save the pinned models
+        if: steps.check.outputs.skip != 'true' && steps.models.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.STANZA_RESOURCES_DIR }}
+            ${{ env.HF_HOME }}
+          key: ${{ steps.models.outputs.cache-primary-key }}
+
+      # Each gate runs whenever provisioning succeeded, so one failing gate
+      # fails the run while the others still report.
+      - name: French golden gate
+        if: ${{ !cancelled() && steps.provision.outcome == 'success' }}
+        run: make french-golden
+
+      - name: Italian golden gate
+        if: ${{ !cancelled() && steps.provision.outcome == 'success' }}
+        run: make italian-golden
+
+      - name: Greek golden gate
+        if: ${{ !cancelled() && steps.provision.outcome == 'success' }}
+        run: make greek-golden
