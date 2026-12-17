@@ -693,7 +693,11 @@ type Token struct {
 	// surface is the lexical form with surrounding Unicode punctuation/symbols
 	// removed; sentence text and source offsets preserve the analyzer input.
 	Surface string `protobuf:"bytes,1,opt,name=surface,proto3" json:"surface,omitempty"`
-	// raw_lemma is preserved exactly as returned by the analyzer.
+	// raw_lemma is preserved exactly as returned by the analyzer for every word
+	// the producer maps from an analyzer word. Synthesized components — an
+	// Italian contraction the analyzer left unsplit and the producer split into
+	// preposition and article, or a French imperative clitic cluster it split —
+	// carry the producer-assigned component lemma.
 	RawLemma string `protobuf:"bytes,2,opt,name=raw_lemma,json=rawLemma,proto3" json:"raw_lemma,omitempty"`
 	// pos is the analyzer's coarse Universal POS (UPOS) tag.
 	Pos string `protobuf:"bytes,3,opt,name=pos,proto3" json:"pos,omitempty"`

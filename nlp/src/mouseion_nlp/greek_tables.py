@@ -36,6 +36,13 @@ GREEK_LEMMA_REPAIR_UPOS = frozenset(
 )
 
 
+# The written forms the analyzer expands into the preposition *σε* and a
+# definite article. Their components are ADP/DET and never vocabulary.
+GREEK_CONTRACTIONS: frozenset[str] = frozenset(
+    {"στο", "στη", "στην", "στον", "στου", "στης", "στους", "στις", "στα"}
+)
+
+
 def greek_lemma_repair_key(value: str) -> str:
     """Return the Greek key the lemma-repair table is written in.
 

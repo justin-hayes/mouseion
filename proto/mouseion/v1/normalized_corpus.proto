@@ -130,7 +130,11 @@ message Token {
   // surface is the lexical form with surrounding Unicode punctuation/symbols
   // removed; sentence text and source offsets preserve the analyzer input.
   string surface = 1;
-  // raw_lemma is preserved exactly as returned by the analyzer.
+  // raw_lemma is preserved exactly as returned by the analyzer for every word
+  // the producer maps from an analyzer word. Synthesized components — an
+  // Italian contraction the analyzer left unsplit and the producer split into
+  // preposition and article, or a French imperative clitic cluster it split —
+  // carry the producer-assigned component lemma.
   string raw_lemma = 2;
   // pos is the analyzer's coarse Universal POS (UPOS) tag.
   string pos = 3;

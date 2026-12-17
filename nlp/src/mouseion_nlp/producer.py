@@ -3157,7 +3157,7 @@ def _aligned_word_ordinals(
 
 @dataclass(frozen=True)
 class _SyntheticWord:
-    """An analyzer word the producer rebuilds for an Italian contraction repair."""
+    """An analyzer word the producer rebuilds for a language repair."""
 
     text: str
     lemma: str
@@ -3169,6 +3169,7 @@ class _SyntheticWord:
     head: int
     deprel: str
     xpos: str | None = None
+    raw_lemma: str | None = None
 
 
 @dataclass(frozen=True)
@@ -3271,6 +3272,7 @@ def _collapse_italian_spurious_split(
                 _SyntheticWord(
                     text=getattr(token, "text", ""),
                     lemma=lemma,
+                    raw_lemma=getattr(word, "lemma", None) or getattr(word, "text", ""),
                     upos=upos,
                     feats=feats,
                     start_char=start,
@@ -3313,6 +3315,7 @@ def _collapse_italian_unaccepted_split(token: Any) -> tuple[_SyntheticToken, dic
                 _SyntheticWord(
                     text=written,
                     lemma=lemma,
+                    raw_lemma=getattr(word, "lemma", None) or getattr(word, "text", ""),
                     upos=word.upos,
                     feats=getattr(word, "feats", None),
                     start_char=start,
@@ -4083,6 +4086,7 @@ def _merge_french_compound(
                 _SyntheticWord(
                     text=written,
                     lemma=lemma,
+                    raw_lemma=getattr(source, "lemma", None) or getattr(source, "text", ""),
                     upos=upos,
                     feats=getattr(source, "feats", None),
                     start_char=start,
@@ -4552,14 +4556,15 @@ class Producer:
                     token, word, start, end, original_text, tagging_text
                 )
                 lemma = word.lemma or word.text
+                raw_lemma = getattr(word, "raw_lemma", None) or lemma
                 primary_lemma = _primary_lemma(lemma)
                 if not primary_lemma:
                     logger.warning(
                         "analyzer token has no usable lemma alternative; rejecting token",
-                        extra={"raw_lemma": lemma},
+                        extra={"raw_lemma": raw_lemma},
                     )
                     continue
-                words.append((word, token, start, end, surface, lemma, primary_lemma))
+                words.append((word, token, start, end, surface, raw_lemma, primary_lemma))
         return words
 
     @staticmethod
