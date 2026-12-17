@@ -1,6 +1,6 @@
 # ADR 0195: Study ends on the overview, and Study priority retires
 
-Status: **Accepted; implementation follows [#4094](https://github.com/justin-hayes/mouseion/issues/4094); the Checklist link and session in §1–§3 retired by [ADR 0197](0197-the-checklist-is-retired.md) §6** · Date: 2026-12-16 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4094](https://github.com/justin-hayes/mouseion/issues/4094); the Checklist session and link in §1–§3 retired by [ADR 0197](0197-the-checklist-is-retired.md) §1 and §6** · Date: 2026-12-16 · Author: Justin + OpenCode
 
 Specified in [#4094](https://github.com/justin-hayes/mouseion/issues/4094).
 Amends [ADR 0190](0190-priming-is-its-own-surface-and-primer-cards-pre-screen.md)
