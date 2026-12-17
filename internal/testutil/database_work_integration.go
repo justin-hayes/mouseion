@@ -211,6 +211,11 @@ const (
 	databaseWorkVacuumRetry = 100 * time.Millisecond
 )
 
+// databaseWorkAfterDeadRows, when non-nil, runs after a vacuum pass leaves dead
+// rows and before the measurement waits to vacuum again. A test sets it to
+// release a snapshot while the measurement is waiting.
+var databaseWorkAfterDeadRows func()
+
 // vacuumUntilNoDeadRows vacuums and analyzes the test database until a pass
 // leaves no table with dead rows, or databaseWorkVacuumWait runs out.
 //
@@ -236,6 +241,9 @@ func vacuumUntilNoDeadRows(ctx context.Context, pool *pgxpool.Pool) error {
 		}
 		if len(dead) == 0 {
 			return nil
+		}
+		if databaseWorkAfterDeadRows != nil {
+			databaseWorkAfterDeadRows()
 		}
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
@@ -325,7 +333,6 @@ const databaseWorkQueryLimit = 120
 // that could not vacuum away the database's dead rows.
 type sessionActivity struct {
 	pid         int32
-	database    string
 	backendType string
 	state       string
 	backendXmin string
@@ -347,27 +354,27 @@ func deadRowsRemainingError(ctx context.Context, query rowQuerier, dead []tableW
 	if err != nil {
 		return fmt.Errorf("%s\n%w", report.String(), err)
 	}
-	report.WriteString("\nsessions in the test database and sessions holding a backend_xmin:")
+	report.WriteString("\nsessions in the test database and sessions with no database holding a backend_xmin:")
 	if len(sessions) == 0 {
 		report.WriteString("\n  none")
 	}
 	for _, session := range sessions {
-		fmt.Fprintf(&report, "\n  pid=%d database=%s backend_type=%s state=%s backend_xmin=%s xact_start=%s query=%q",
-			session.pid, session.database, session.backendType, session.state, session.backendXmin,
+		fmt.Fprintf(&report, "\n  pid=%d backend_type=%s state=%s backend_xmin=%s xact_start=%s query=%q",
+			session.pid, session.backendType, session.state, session.backendXmin,
 			session.xactStart, oneLine(session.query))
 	}
 	return errors.New(report.String())
 }
 
-// databaseSessions lists the current database's sessions and any session
-// holding a backend_xmin, wherever it is connected, ordered by pid.
+// databaseSessions lists the current database's sessions and any session with
+// no database that holds a backend_xmin, ordered by pid.
 func databaseSessions(ctx context.Context, query rowQuerier) ([]sessionActivity, error) {
 	rows, err := query.Query(ctx, `
-		SELECT pid, COALESCE(datname, ''), backend_type, COALESCE(state, ''), COALESCE(backend_xmin::text, ''),
+		SELECT pid, backend_type, COALESCE(state, ''), COALESCE(backend_xmin::text, ''),
 		       COALESCE(xact_start::text, ''), left(COALESCE(query, ''), $1)
 		  FROM pg_stat_activity
 		 WHERE datid = (SELECT oid FROM pg_database WHERE datname = current_database())
-		    OR backend_xmin IS NOT NULL
+		    OR (datid IS NULL AND backend_xmin IS NOT NULL)
 		 ORDER BY pid`, databaseWorkQueryLimit)
 	if err != nil {
 		return nil, fmt.Errorf("measure database work: read pg_stat_activity: %w", err)
@@ -376,7 +383,7 @@ func databaseSessions(ctx context.Context, query rowQuerier) ([]sessionActivity,
 	var sessions []sessionActivity
 	for rows.Next() {
 		var session sessionActivity
-		if err = rows.Scan(&session.pid, &session.database, &session.backendType, &session.state,
+		if err = rows.Scan(&session.pid, &session.backendType, &session.state,
 			&session.backendXmin, &session.xactStart, &session.query); err != nil {
 			return nil, fmt.Errorf("measure database work: read pg_stat_activity row: %w", err)
 		}

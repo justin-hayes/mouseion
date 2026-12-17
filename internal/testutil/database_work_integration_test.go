@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,8 +44,8 @@ func TestDatabaseWorkDoesNotDependOnWhenAutovacuumLastRan(t *testing.T) {
 		"the same query touched %d blocks before the table was vacuumed and %d after", stale.Total, vacuumed.Total)
 }
 
+//nolint:paralleltest // it replaces the package-wide dead-row hook.
 func TestDatabaseWorkWaitsForAnOldSnapshotToBeReleased(t *testing.T) {
-	t.Parallel()
 	ctx := context.Background()
 	databaseURL, pool := Postgres(t, ctx, migrateFreshTemplate)
 	holder := connect(t, databaseURL)
@@ -66,10 +67,11 @@ func TestDatabaseWorkWaitsForAnOldSnapshotToBeReleased(t *testing.T) {
 	require.NoError(t, err)
 
 	released := make(chan error, 1)
-	go func() {
-		time.Sleep(200 * time.Millisecond)
-		released <- snapshot.Rollback(ctx)
-	}()
+	var release sync.Once
+	databaseWorkAfterDeadRows = func() {
+		release.Do(func() { released <- snapshot.Rollback(ctx) })
+	}
+	t.Cleanup(func() { databaseWorkAfterDeadRows = nil })
 
 	stale := MeasureDatabaseWork(t, ctx, pool, func() {
 		var rows int64
