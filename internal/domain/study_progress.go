@@ -115,12 +115,7 @@ type StudyProgress struct {
 	// material is not prepared yet. It is Reintroducing too, but no correction:
 	// the word shows no Corrected mark.
 	AwaitingFirstMaterial bool
-	// Screened is true for a word a Screening page answered Already known. It
-	// never counts against the new-word allowance (ADR 0179 §1). It is derived
-	// from the word's screening Already-known event, so it outlives the
-	// placeholder the answer writes.
-	Screened             bool
-	CreatedAt, UpdatedAt time.Time
+	CreatedAt, UpdatedAt  time.Time
 }
 
 // StudyContextReplaced reports that the learner reported the word's context as

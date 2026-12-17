@@ -535,8 +535,6 @@ const listStudyProgress = `-- name: ListStudyProgress :many
 SELECT p.id, p.owner_id, p.language, p.canonical_lemma, p.upos, p.lexical_discriminator, p.material_id, p.introduced_at, p.learned_meaning, p.state, p.due, p.stability, p.difficulty, p.scheduled_days, p.reps, p.lapses, p.remaining_steps, p.last_review, p.withdrawn_at, p.created_at, p.updated_at, p.corrected_at, p.withdrawn_reason, p.learned_sense_ids, p.learned_entry_ids, p.learned_dictionary_pin, p.item_kind, p.meaning_refreshed_at, (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
        (m.omission_reason IS NOT DISTINCT FROM 'known_vocabulary_backfill'
         OR m.omission_reason IS NOT DISTINCT FROM 'screening')::boolean AS awaiting_first_material,
-       (EXISTS (SELECT 1 FROM study_already_known_event e
-                 WHERE e.owner_id = p.owner_id AND e.progress_id = p.id AND e.source IN ('screening', 'priming')))::boolean AS screened,
        (EXISTS (SELECT 1 FROM study_report r
                  WHERE r.owner_id = p.owner_id AND r.item_kind = p.item_kind AND r.language = p.language AND r.canonical_lemma = p.canonical_lemma
                    AND r.upos = p.upos AND r.lexical_discriminator = p.lexical_discriminator
@@ -562,7 +560,6 @@ type ListStudyProgressRow struct {
 	StudyProgress         StudyProgress
 	Reintroducing         bool
 	AwaitingFirstMaterial bool
-	Screened              bool
 	Held                  bool
 	ContextReportedAt     time.Time
 }
@@ -576,9 +573,6 @@ type ListStudyProgressRow struct {
 // a correction.
 // held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
 // discarded (ADR 0146 §5).
-// screened is true while the word was answered Already known on a Screening
-// page (ADR 0179 §6) or entered study from a retired pre-screen (ADR 0196 §4),
-// so it never counts against the new-word allowance.
 // context_reported_at is when its latest Unsuitable-context report that retires
 // a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 // is none.
@@ -622,7 +616,6 @@ func (q *Queries) ListStudyProgress(ctx context.Context, arg ListStudyProgressPa
 			&i.StudyProgress.MeaningRefreshedAt,
 			&i.Reintroducing,
 			&i.AwaitingFirstMaterial,
-			&i.Screened,
 			&i.Held,
 			&i.ContextReportedAt,
 		); err != nil {
