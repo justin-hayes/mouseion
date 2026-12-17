@@ -5,11 +5,14 @@ package testutil
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -59,7 +62,12 @@ func (s StatementWork) Work() int64 {
 // a table yet, which on a busy test server is a matter of timing: one Today
 // render measured about 9,000 blocks before autovacuum analyzed its tables
 // and 4,500 after. The vacuum freezes, so a page pinned by a checkpoint is
-// waited for rather than left unvacuumed. A measurement that pg_stat_statements evicted statements
+// waited for rather than left unvacuumed. The measurement also checks that the
+// vacuum removed every dead row, and vacuums again until none remain, because
+// a session holding an older snapshot stops the vacuum removing rows and the
+// tables keep scanning their full length; if dead rows still remain after the
+// bounded wait, the measurement fails with the tables and sessions rather than
+// measuring. A measurement that pg_stat_statements evicted statements
 // during fails rather than under-count.
 func MeasureDatabaseWork(t *testing.T, ctx context.Context, pool *pgxpool.Pool, call func()) DatabaseWork {
 	t.Helper()
@@ -160,13 +168,8 @@ func measureDatabaseWork(ctx context.Context, pool *pgxpool.Pool, call func()) (
 	if err := checkNestedTracking(ctx, pool); err != nil {
 		return DatabaseWork{}, err
 	}
-	// FREEZE makes the vacuum aggressive, so it waits for a page another
-	// process has pinned (the checkpointer writing it, on a busy test server)
-	// instead of skipping it. A skipped page keeps its dead rows, which stop
-	// the table being truncated past it, so the same query would scan more
-	// pages whenever the vacuum happened to meet a checkpoint.
-	if _, err := pool.Exec(ctx, `VACUUM (FREEZE, ANALYZE)`); err != nil {
-		return DatabaseWork{}, fmt.Errorf("measure database work: vacuum and analyze the test database: %w", err)
+	if err := vacuumUntilNoDeadRows(ctx, pool); err != nil {
+		return DatabaseWork{}, err
 	}
 	// A finished test's statements are forgotten: its clone is dropped, or in
 	// disposable-container mode its entries are reset. That keeps the live
@@ -197,6 +200,192 @@ func measureDatabaseWork(ctx context.Context, pool *pgxpool.Pool, call func()) (
 		return DatabaseWork{}, err
 	}
 	return work, evictionDuringMeasurement(evictedBefore, evictedAfter)
+}
+
+const (
+	// databaseWorkVacuumWait bounds how long a measurement keeps vacuuming when
+	// another session holds back removal of dead rows.
+	databaseWorkVacuumWait = 3 * time.Second
+	// databaseWorkVacuumRetry is the wait between vacuum passes while dead rows
+	// remain.
+	databaseWorkVacuumRetry = 100 * time.Millisecond
+)
+
+// vacuumUntilNoDeadRows vacuums and analyzes the test database until a pass
+// leaves no table with dead rows, or databaseWorkVacuumWait runs out.
+//
+// FREEZE makes the vacuum aggressive, so it waits for a page another process
+// has pinned (the checkpointer writing it, on a busy test server) instead of
+// skipping it. A skipped page keeps its dead rows, which stop the table being
+// truncated past it, so the same query would scan more pages whenever the
+// vacuum happened to meet a checkpoint. A session holding an older snapshot
+// similarly keeps deleted rows from being removed: after a vacuum,
+// pg_stat_user_tables.n_dead_tup counts the dead rows the vacuum could not
+// remove.
+func vacuumUntilNoDeadRows(ctx context.Context, pool *pgxpool.Pool) error {
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("measure database work: acquire a connection to vacuum the test database: %w", err)
+	}
+	defer conn.Release()
+	deadline := time.Now().Add(databaseWorkVacuumWait)
+	for {
+		dead, err := vacuumPass(ctx, conn)
+		if err != nil {
+			return err
+		}
+		if len(dead) == 0 {
+			return nil
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return deadRowsRemainingError(ctx, conn, dead)
+		}
+		if err := waitForNextVacuum(ctx, min(databaseWorkVacuumRetry, remaining)); err != nil {
+			return err
+		}
+	}
+}
+
+// vacuumPass vacuums and analyzes the test database once, and returns the
+// tables that still have dead rows.
+func vacuumPass(ctx context.Context, conn *pgxpool.Conn) ([]tableWithDeadRows, error) {
+	// Flush this backend's pending table statistics before vacuuming, so the
+	// dead-row counts the vacuum reports are not mixed with earlier DML's
+	// pending live and dead estimates. Then flush after vacuuming so the check
+	// reads the counts this pass left.
+	if _, err := conn.Exec(ctx, `SELECT pg_stat_force_next_flush()`); err != nil {
+		return nil, fmt.Errorf("measure database work: flush pending statistics before vacuuming: %w", err)
+	}
+	// INDEX_CLEANUP ON removes the dead item identifiers too. Without it,
+	// VACUUM's AUTO can skip index cleanup, and ANALYZE then still reports the
+	// removed rows as dead, so the dead-row check would never settle.
+	if _, err := conn.Exec(ctx, `VACUUM (FREEZE, ANALYZE, INDEX_CLEANUP ON)`); err != nil {
+		return nil, fmt.Errorf("measure database work: vacuum and analyze the test database: %w", err)
+	}
+	if _, err := conn.Exec(ctx, `SELECT pg_stat_force_next_flush()`); err != nil {
+		return nil, fmt.Errorf("measure database work: flush the vacuum's statistics: %w", err)
+	}
+	return tablesWithDeadRows(ctx, conn)
+}
+
+// waitForNextVacuum waits before another vacuum pass, or returns early when
+// ctx ends.
+func waitForNextVacuum(ctx context.Context, wait time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("measure database work: wait for the test database's dead rows to be removed: %w", ctx.Err())
+	case <-time.After(wait):
+		return nil
+	}
+}
+
+// tableWithDeadRows is a user table with the dead rows a vacuum could not
+// remove.
+type tableWithDeadRows struct {
+	name string
+	dead int64
+}
+
+// rowQuerier reads rows on a pool or one of its connections.
+type rowQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// tablesWithDeadRows lists the current database's user tables that still have
+// dead rows after a vacuum, by name.
+func tablesWithDeadRows(ctx context.Context, query rowQuerier) ([]tableWithDeadRows, error) {
+	rows, err := query.Query(ctx, `
+		SELECT relid::regclass::text, n_dead_tup
+		  FROM pg_stat_user_tables
+		 WHERE n_dead_tup > 0
+		 ORDER BY 1`)
+	if err != nil {
+		return nil, fmt.Errorf("measure database work: read tables with dead rows: %w", err)
+	}
+	defer rows.Close()
+	var dead []tableWithDeadRows
+	for rows.Next() {
+		var table tableWithDeadRows
+		if err = rows.Scan(&table.name, &table.dead); err != nil {
+			return nil, fmt.Errorf("measure database work: read table with dead rows: %w", err)
+		}
+		dead = append(dead, table)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("measure database work: read tables with dead rows: %w", err)
+	}
+	return dead, nil
+}
+
+// databaseWorkQueryLimit truncates a session's query in the diagnostic report.
+const databaseWorkQueryLimit = 120
+
+// sessionActivity is one session in the diagnostic report for a measurement
+// that could not vacuum away the database's dead rows.
+type sessionActivity struct {
+	pid         int32
+	database    string
+	backendType string
+	state       string
+	backendXmin string
+	xactStart   string
+	query       string
+}
+
+// deadRowsRemainingError reports the tables whose dead rows a measurement
+// could not vacuum away, and the sessions that may hold back their removal, so
+// the next occurrence identifies the session responsible.
+func deadRowsRemainingError(ctx context.Context, query rowQuerier, dead []tableWithDeadRows) error {
+	var report strings.Builder
+	fmt.Fprintf(&report, "measure database work: %d table(s) still have dead rows after vacuuming for %s:",
+		len(dead), databaseWorkVacuumWait)
+	for _, table := range dead {
+		fmt.Fprintf(&report, "\n  %s: %d dead rows", table.name, table.dead)
+	}
+	sessions, err := databaseSessions(ctx, query)
+	if err != nil {
+		return fmt.Errorf("%s\n%w", report.String(), err)
+	}
+	report.WriteString("\nsessions in the test database and sessions holding a backend_xmin:")
+	if len(sessions) == 0 {
+		report.WriteString("\n  none")
+	}
+	for _, session := range sessions {
+		fmt.Fprintf(&report, "\n  pid=%d database=%s backend_type=%s state=%s backend_xmin=%s xact_start=%s query=%q",
+			session.pid, session.database, session.backendType, session.state, session.backendXmin,
+			session.xactStart, oneLine(session.query))
+	}
+	return errors.New(report.String())
+}
+
+// databaseSessions lists the current database's sessions and any session
+// holding a backend_xmin, wherever it is connected, ordered by pid.
+func databaseSessions(ctx context.Context, query rowQuerier) ([]sessionActivity, error) {
+	rows, err := query.Query(ctx, `
+		SELECT pid, COALESCE(datname, ''), backend_type, COALESCE(state, ''), COALESCE(backend_xmin::text, ''),
+		       COALESCE(xact_start::text, ''), left(COALESCE(query, ''), $1)
+		  FROM pg_stat_activity
+		 WHERE datid = (SELECT oid FROM pg_database WHERE datname = current_database())
+		    OR backend_xmin IS NOT NULL
+		 ORDER BY pid`, databaseWorkQueryLimit)
+	if err != nil {
+		return nil, fmt.Errorf("measure database work: read pg_stat_activity: %w", err)
+	}
+	defer rows.Close()
+	var sessions []sessionActivity
+	for rows.Next() {
+		var session sessionActivity
+		if err = rows.Scan(&session.pid, &session.database, &session.backendType, &session.state,
+			&session.backendXmin, &session.xactStart, &session.query); err != nil {
+			return nil, fmt.Errorf("measure database work: read pg_stat_activity row: %w", err)
+		}
+		sessions = append(sessions, session)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("measure database work: read pg_stat_activity: %w", err)
+	}
+	return sessions, nil
 }
 
 // evictions is how many times pg_stat_statements has evicted its least-used

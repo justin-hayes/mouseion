@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -40,6 +41,137 @@ func TestDatabaseWorkDoesNotDependOnWhenAutovacuumLastRan(t *testing.T) {
 	vacuumed := MeasureDatabaseWork(t, ctx, pool, count)
 	require.Equal(t, vacuumed.Total, stale.Total,
 		"the same query touched %d blocks before the table was vacuumed and %d after", stale.Total, vacuumed.Total)
+}
+
+func TestDatabaseWorkWaitsForAnOldSnapshotToBeReleased(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	databaseURL, pool := Postgres(t, ctx, migrateFreshTemplate)
+	holder := connect(t, databaseURL)
+	t.Cleanup(func() { require.NoError(t, holder.Close(context.Background())) })
+
+	_, err := pool.Exec(ctx, `
+		CREATE TABLE stale_probe(id bigint PRIMARY KEY, body text NOT NULL) WITH (autovacuum_enabled = false);
+		INSERT INTO stale_probe SELECT n, 'body ' || n FROM generate_series(1, 100000) AS n`)
+	require.NoError(t, err)
+
+	// A snapshot older than the delete makes the first vacuum unable to remove
+	// the deleted rows.
+	snapshot, err := holder.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	require.NoError(t, err)
+	var before int64
+	require.NoError(t, snapshot.QueryRow(ctx, `SELECT count(*) FROM stale_probe`).Scan(&before))
+	require.EqualValues(t, 100000, before)
+	_, err = pool.Exec(ctx, `DELETE FROM stale_probe WHERE id > 1000`)
+	require.NoError(t, err)
+
+	released := make(chan error, 1)
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		released <- snapshot.Rollback(ctx)
+	}()
+
+	stale := MeasureDatabaseWork(t, ctx, pool, func() {
+		var rows int64
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM stale_probe WHERE body <> ''`).Scan(&rows))
+		require.EqualValues(t, 1000, rows)
+	})
+	require.NoError(t, <-released)
+
+	_, err = pool.Exec(ctx, `VACUUM (ANALYZE) stale_probe`)
+	require.NoError(t, err)
+	vacuumed := MeasureDatabaseWork(t, ctx, pool, func() {
+		var rows int64
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM stale_probe WHERE body <> ''`).Scan(&rows))
+		require.EqualValues(t, 1000, rows)
+	})
+	require.Equal(t, vacuumed.Total, stale.Total,
+		"the same query touched %d blocks while an old snapshot delayed the vacuum and %d after an explicit table vacuum",
+		stale.Total, vacuumed.Total)
+}
+
+func TestDatabaseWorkReportsAnOldSnapshotThatStopsVacuum(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	databaseURL, pool := Postgres(t, ctx, migrateFreshTemplate)
+	holder := connect(t, databaseURL)
+	t.Cleanup(func() { require.NoError(t, holder.Close(context.Background())) })
+
+	_, err := pool.Exec(ctx, `
+		CREATE TABLE stale_probe(id bigint PRIMARY KEY, body text NOT NULL) WITH (autovacuum_enabled = false);
+		INSERT INTO stale_probe SELECT n, 'body ' || n FROM generate_series(1, 1000) AS n`)
+	require.NoError(t, err)
+	snapshot, err := holder.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, snapshot.Rollback(context.Background())) })
+	var before int64
+	require.NoError(t, snapshot.QueryRow(ctx, `SELECT count(*) FROM stale_probe`).Scan(&before))
+	require.EqualValues(t, 1000, before)
+	var holderPID int32
+	require.NoError(t, holder.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID))
+	_, err = pool.Exec(ctx, `DELETE FROM stale_probe WHERE id > 100`)
+	require.NoError(t, err)
+
+	measured := false
+	_, err = measureDatabaseWork(ctx, pool, func() { measured = true })
+	require.Error(t, err)
+	require.False(t, measured, "the measurement must not run while dead rows remain")
+	require.Contains(t, err.Error(), "stale_probe")
+	require.Contains(t, err.Error(), fmt.Sprintf("pid=%d", holderPID))
+}
+
+func TestDatabaseWorkReportsVacuumFailures(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	t.Run("a closed pool cannot be acquired", func(t *testing.T) {
+		pool, err := pgxpool.New(ctx, integrationServerURL(t, ctx))
+		require.NoError(t, err)
+		pool.Close()
+		err = vacuumUntilNoDeadRows(ctx, pool)
+		require.ErrorContains(t, err, "acquire a connection to vacuum the test database")
+	})
+	t.Run("a canceled context fails before vacuuming", func(t *testing.T) {
+		_, pool := Postgres(t, ctx, migrateFreshTemplate)
+		conn, err := pool.Acquire(ctx)
+		require.NoError(t, err)
+		defer conn.Release()
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		_, err = vacuumPass(canceled, conn)
+		require.ErrorContains(t, err, "flush pending statistics before vacuuming")
+	})
+	t.Run("vacuum inside a transaction fails", func(t *testing.T) {
+		_, pool := Postgres(t, ctx, migrateFreshTemplate)
+		conn, err := pool.Acquire(ctx)
+		require.NoError(t, err)
+		defer conn.Release()
+		tx, err := conn.Begin(ctx)
+		require.NoError(t, err)
+		_, err = vacuumPass(ctx, conn)
+		require.ErrorContains(t, err, "vacuum and analyze the test database")
+		require.NoError(t, tx.Rollback(ctx))
+	})
+	t.Run("a canceled wait fails", func(t *testing.T) {
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		err := waitForNextVacuum(canceled, time.Second)
+		require.ErrorContains(t, err, "wait for the test database's dead rows to be removed")
+	})
+	t.Run("reading dead rows names the query", func(t *testing.T) {
+		pool, err := pgxpool.New(ctx, integrationServerURL(t, ctx))
+		require.NoError(t, err)
+		pool.Close()
+		_, err = tablesWithDeadRows(ctx, pool)
+		require.ErrorContains(t, err, "read tables with dead rows")
+	})
+	t.Run("failing to list sessions still names the dead tables", func(t *testing.T) {
+		pool, err := pgxpool.New(ctx, integrationServerURL(t, ctx))
+		require.NoError(t, err)
+		pool.Close()
+		err = deadRowsRemainingError(ctx, pool, []tableWithDeadRows{{name: "stale_probe", dead: 3}})
+		require.ErrorContains(t, err, "stale_probe")
+		require.ErrorContains(t, err, "read pg_stat_activity")
+	})
 }
 
 func TestDatabaseWorkForgetsDroppedTestDatabases(t *testing.T) {
