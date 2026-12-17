@@ -17,6 +17,9 @@ github-actions	.github/workflows/ci.yml	ghcr.io/renovatebot/renovate
 github-actions	.github/workflows/ci.yml	ubuntu
 github-actions	.github/workflows/dependency-review.yml	actions/dependency-review-action
 github-actions	.github/workflows/dependency-review.yml	ubuntu
+github-actions	.github/workflows/golden-gates.yml	actions/cache
+github-actions	.github/workflows/golden-gates.yml	actions/checkout
+github-actions	.github/workflows/golden-gates.yml	ubuntu
 github-actions	.github/workflows/sonarqube.yml	SonarSource/sonarqube-scan-action
 github-actions	.github/workflows/sonarqube.yml	actions/cache
 github-actions	.github/workflows/sonarqube.yml	actions/checkout
