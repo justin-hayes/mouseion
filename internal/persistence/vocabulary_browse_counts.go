@@ -14,14 +14,16 @@ import (
 )
 
 // VocabularyBrowseCountBuilderVersion identifies how a Book's vocabulary
-// browse counts are built. Version 7 adds the Modern Greek function words
-// (#3936) to the projection. Version 6 adds the Italian function words (#3876)
-// to the projection. Version 5 drops the closed Ancient Greek and Latin
-// function-word lists (ADR 0140) from the projection. Version 4 applies exact-snapshot speaker spans through
-// selection.Project. Version 3 derived counts only through selection.Project
-// (ADR 0087). Version 2 normalized identities like the projection in SQL;
-// version 1 matched verbatim.
-const VocabularyBrowseCountBuilderVersion = 7
+// browse counts are built. Version 8 adds the French function words non, point
+// and que (#3903 / #3973) to the projection. Version 7 adds the Modern Greek
+// function words (#3936) to the projection. Version 6 adds the Italian
+// function words (#3876) to the projection. Version 5 drops the closed Ancient
+// Greek and Latin function-word lists (ADR 0140) from the projection. Version
+// 4 applies exact-snapshot speaker spans through selection.Project. Version 3
+// derived counts only through selection.Project (ADR 0087). Version 2
+// normalized identities like the projection in SQL; version 1 matched
+// verbatim.
+const VocabularyBrowseCountBuilderVersion = 8
 
 var ErrBrowseCountDecisionsChanged = errors.New("occurrence decisions changed during Browse count rebuild")
 
