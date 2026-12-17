@@ -106,14 +106,13 @@ func (h *postgresHarness) ClearEPUBAcquisitionFailure(owner, bookID string) erro
 	return h.store.ClearEPUBAcquisitionFailure(h.ctx, owner, bookID)
 }
 
-func (h *postgresHarness) Store() storecontract.Store                        { return h }
-func (h *postgresHarness) LemmaReview() storecontract.LemmaReviewStore       { return h }
-func (h *postgresHarness) BookState() storecontract.BookStateStore           { return h }
-func (h *postgresHarness) Classical() storecontract.ClassicalStore           { return h }
-func (h *postgresHarness) Study() storecontract.StudyStore                   { return h }
-func (h *postgresHarness) StudyScreening() storecontract.StudyScreeningStore { return h }
-func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore   { return h }
-func (h *postgresHarness) StudyDayPlan() storecontract.StudyDayPlanStore     { return h }
+func (h *postgresHarness) Store() storecontract.Store                      { return h }
+func (h *postgresHarness) LemmaReview() storecontract.LemmaReviewStore     { return h }
+func (h *postgresHarness) BookState() storecontract.BookStateStore         { return h }
+func (h *postgresHarness) Classical() storecontract.ClassicalStore         { return h }
+func (h *postgresHarness) Study() storecontract.StudyStore                 { return h }
+func (h *postgresHarness) StudyProgress() storecontract.StudyProgressStore { return h }
+func (h *postgresHarness) StudyDayPlan() storecontract.StudyDayPlanStore   { return h }
 func (h *postgresHarness) StudyProduction() storecontract.StudyProductionStore {
 	return h
 }
@@ -465,18 +464,6 @@ func (h *postgresHarness) ListStudyCandidates(owner, language string) ([]domain.
 
 func (h *postgresHarness) ListStudyFrequencyForms(owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
 	return h.store.ListStudyFrequencyForms(h.ctx, owner, language, identities)
-}
-
-func (h *postgresHarness) ListStudyScreeningCandidates(owner, language string) ([]domain.StudyScreeningCandidate, error) {
-	return h.store.ListStudyScreeningCandidates(h.ctx, owner, language)
-}
-
-func (h *postgresHarness) RecordStudyScreeningPage(owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
-	return h.store.RecordStudyScreeningPage(h.ctx, owner, language, answer)
-}
-
-func (h *postgresHarness) CountStudyScreenedWords(owner, language string) (int, error) {
-	return h.store.CountStudyScreenedWords(h.ctx, owner, language)
 }
 
 func (h *postgresHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {

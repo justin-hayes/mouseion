@@ -1278,15 +1278,13 @@ button.study-overview__option[aria-pressed="true"] {
 
 .study-overview__reported,
 .study-overview__discarded,
-.study-overview__checklist,
 .study-overview__evidence {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
 }
 
-.study-overview__discarded,
-.study-overview__checklist {
+.study-overview__discarded {
   gap: var(--space-2);
 }
 
@@ -1457,91 +1455,4 @@ button.study-grade[aria-busy="true"],
 button.study-action[aria-busy="true"],
 .study-report__send[aria-busy="true"] {
   border-style: dashed;
-}
-
-/* Checklist page (ADR 0191 §3): the words the learner is checking, each its own
-   line at a 44px target, so the page stays quick on a phone. */
-.study-checklist__words {
-  display: grid;
-  gap: var(--space-2);
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.study-checklist__word {
-  display: flex;
-  align-items: baseline;
-  min-height: 44px;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-
-/* The word's answer control (ADR 0191 §3): a checkbox in the label, so tapping
-   the word toggles Already known and Not yet and the keyboard reaches it at a
-   44px target. An unchecked box is this page's Already known. */
-.study-checklist__answer {
-  display: flex;
-  flex: 1;
-  align-items: baseline;
-  min-height: 44px;
-  gap: var(--space-3);
-  cursor: pointer;
-}
-
-.study-checklist__answer-input {
-  flex: none;
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-}
-
-.study-checklist__not-yet {
-  margin-inline-start: auto;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.study-checklist__answer-input:checked ~ .study-checklist__headword,
-.study-checklist__answer-input:checked ~ .study-checklist__pos {
-  color: var(--in-study-text);
-}
-
-.study-checklist__answer-input:checked ~ .study-checklist__not-yet {
-  color: var(--in-study-text);
-  font-weight: 600;
-}
-
-.study-checklist__headword {
-  font-family: var(--font-serif);
-  font-weight: 600;
-}
-
-.study-checklist__pos {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-/* The word's Discard answer (ADR 0146, ADR 0191 §3): a quiet checkbox beside
-   the Already-known/Not-yet toggle, submitted with Confirm. */
-.study-checklist__discard {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  min-height: 44px;
-  gap: var(--space-1);
-  padding: 0 var(--space-1);
-  color: var(--muted);
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.study-checklist__discard-input {
-  flex: none;
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-  margin: 0;
-  accent-color: var(--ink-blue);
 }

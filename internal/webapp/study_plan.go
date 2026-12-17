@@ -1,8 +1,6 @@
 package webapp
 
 import (
-	"context"
-	"errors"
 	"log"
 	"net/http"
 	"time"
@@ -44,50 +42,6 @@ func (p studyPlan) nextLanguage() (studyNextLanguage, bool) {
 		}
 	}
 	return studyNextLanguage{}, false
-}
-
-// activePlannedNewWords is the set of word identities holding an active
-// new-word entry in the language's plan for today (ADR 0193 §3, §10). Checklist
-// confirmation reserves these words while its entry is active, without counting
-// them as Study progress.
-func (h *Handler) activePlannedNewWords(ctx context.Context, owner, language string, now time.Time) (map[domain.StudyItem]bool, error) {
-	plan, err := h.ensureStudyDayPlan(ctx, owner, language, now)
-	if err != nil {
-		return nil, err
-	}
-	return plan.ActiveNewWordIdentities(), nil
-}
-
-// plannedNewWordsRead reads the active planned new-word set at now.
-type plannedNewWordsRead func(ctx context.Context, owner, language string, now time.Time) (map[domain.StudyItem]bool, error)
-
-// plannedNewWordsReadOnly reads the active new-word identities from the
-// language's existing plan for today, without making a missing plan. The Study
-// details page reads Checklist figures with it so opening it prepares nothing
-// (ADR 0195 §2).
-func (h *Handler) plannedNewWordsReadOnly(ctx context.Context, owner, language string, now time.Time) (map[domain.StudyItem]bool, error) {
-	store := h.services.Store.Study
-	if store == nil {
-		return map[domain.StudyItem]bool{}, nil
-	}
-	plan, err := store.GetStudyDayPlan(ctx, owner, language, domain.StudyDay(now))
-	if errors.Is(err, domain.ErrNotFound) {
-		return map[domain.StudyItem]bool{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return plan.ActiveNewWordIdentities(), nil
-}
-
-// reservedPlannedNewWord reports whether identity (normalized to language) is
-// held by an active planned new-word entry.
-func reservedPlannedNewWord(reserved map[domain.StudyItem]bool, language string, identity domain.StudyItem) bool {
-	if len(reserved) == 0 {
-		return false
-	}
-	normalized := domain.WordItem(language, identity.CanonicalLemma, identity.UPOS, identity.LexicalDiscriminator)
-	return reserved[normalized]
 }
 
 // studyPlanFor reads the plan. A language's cards left are the incomplete

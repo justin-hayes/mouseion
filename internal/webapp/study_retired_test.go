@@ -1,6 +1,8 @@
 package webapp
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -15,73 +17,49 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// checklistFixtureSession is a signed-in learner whose German fixture store has
-// the Most-common Checklist scenario seeded.
-func checklistFixtureSession(t *testing.T, configure func(*Services)) (http.Handler, []*http.Cookie, string, *fixtures.Store) {
+// retiredStudyFixtureSession is a signed-in learner over a plain fixture store.
+func retiredStudyFixtureSession(t *testing.T, configure func(*Services)) (http.Handler, []*http.Cookie, string, *fixtures.Store) {
 	t.Helper()
 	store := fixtures.NewStore()
-	require.NoError(t, store.SeedChecklistScenario(fixtures.OwnerID))
 	if configure == nil {
 		configure = func(services *Services) { services.Dictionary = fixtures.Dictionary{} }
 	}
 	return fixtureSessionWithStore(t, store, configure)
 }
 
-// retiredStudyPageCases are the four retired Coming-up and Priming GET
-// suffixes, prefixed and unprefixed, with old queries to drop.
+// retiredStudyPageCases are the retired Checklist, Most-common, Coming-up,
+// Priming and Screening GET suffixes, prefixed and unprefixed, with old queries
+// to drop.
 func retiredStudyPageCases(destination string) []struct{ name, path, location string } {
 	return []struct{ name, path, location string }{
+		{"prefixed Checklist landing", "/de/study/checklist", destination},
+		{"prefixed Most common", "/de/study/checklist/most-common", destination},
 		{"prefixed Coming-up picker", "/de/study/checklist/coming-up", destination},
 		{"prefixed Coming-up session drops its query", "/de/study/checklist/coming-up/session?session=old&notice=no-words", destination},
 		{"prefixed Priming", "/de/study/priming", destination},
 		{"prefixed Priming session drops its session", "/de/study/priming/session?session=old&skipped=2", destination},
+		{"prefixed Screening drops its skipped notice", "/de/study/screening?skipped=2", destination},
+		{"unprefixed Checklist uses the queried language", "/study/checklist?language=de", destination},
+		{"unprefixed Most common uses the queried language", "/study/checklist/most-common?language=de", destination},
 		{"unprefixed Coming-up uses the queried language", "/study/checklist/coming-up?language=de", destination},
 		{"unprefixed Coming-up session drops its session", "/study/checklist/coming-up/session?session=old&language=de", destination},
 		{"unprefixed Priming uses the queried language", "/study/priming?language=de", destination},
 		{"unprefixed Primer session drops its session", "/study/priming/session?session=old&language=de", destination},
+		{"unprefixed Screening uses the queried language", "/study/screening?skipped=2&language=de", destination},
+		{"unavailable prefix falls back to the Last study language", "/nl/study/priming", destination},
+		{"unavailable prefix Coming-up falls back", "/nl/study/checklist/coming-up", destination},
+		{"unavailable prefix Checklist falls back", "/nl/study/checklist", destination},
 	}
 }
 
-// TestRetiredStudyPageAddressesRedirectToChecklist holds the retired Coming-up
-// and Priming page addresses: each answers with one redirect to the Most-common
-// Checklist page when the language offers it (ADR 0196 §6), resolving the
+// TestRetiredStudyPageAddressesRedirectToStudy holds the retired Checklist,
+// Most-common, Coming-up, Priming and Screening page addresses: each answers
+// with one redirect to the language's Study page (ADR 0197 §5), resolving the
 // language like any per-language page and dropping the old query. No request
 // records anything.
-func TestRetiredStudyPageAddressesRedirectToChecklist(t *testing.T) {
+func TestRetiredStudyPageAddressesRedirectToStudy(t *testing.T) {
 	t.Parallel()
-	h, cookies, _, store := checklistFixtureSession(t, nil)
-	require.NoError(t, store.SetActiveStudyLanguage(t.Context(), fixtures.OwnerID, "de"))
-	before := retiredFixtureState(t, store)
-
-	cases := retiredStudyPageCases("/de/study/checklist/most-common")
-	cases = append(cases,
-		struct{ name, path, location string }{"prefixed Screening", "/de/study/screening", "/de/study/checklist/most-common"},
-		struct{ name, path, location string }{"prefixed Screening keeps its skipped notice", "/de/study/screening?skipped=2", "/de/study/checklist/most-common?skipped=2"},
-		struct{ name, path, location string }{"unprefixed Screening uses the Last study language", "/study/screening?skipped=2", "/de/study/checklist/most-common?skipped=2"},
-		struct{ name, path, location string }{"unavailable prefix falls back to the Last study language", "/nl/study/priming", "/de/study/checklist/most-common"},
-		struct{ name, path, location string }{"unavailable prefix Coming-up falls back", "/nl/study/checklist/coming-up", "/de/study/checklist/most-common"},
-	)
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			response := getAs(t, h, tc.path, cookies)
-			require.Equal(t, http.StatusSeeOther, response.Code, tc.path)
-			assert.Equal(t, tc.location, response.Header().Get("Location"), tc.path)
-		})
-	}
-
-	assert.Equal(t, before, retiredFixtureState(t, store), "retired page redirects write nothing")
-}
-
-// TestRetiredStudyPageAddressesRedirectToStudyWithoutMostCommon holds the
-// other destination branch: when Most common is not offered, every retired
-// Coming-up and Priming page address goes to the language's Study page and
-// records nothing.
-func TestRetiredStudyPageAddressesRedirectToStudyWithoutMostCommon(t *testing.T) {
-	t.Parallel()
-	store := fixtures.NewStore()
-	require.NoError(t, store.SeedChecklistScenario(fixtures.OwnerID))
-	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusMaintaining, time.Now()))
-	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) { services.Dictionary = fixtures.Dictionary{} })
+	h, cookies, _, store := retiredStudyFixtureSession(t, nil)
 	require.NoError(t, store.SetActiveStudyLanguage(t.Context(), fixtures.OwnerID, "de"))
 	before := retiredFixtureState(t, store)
 
@@ -114,8 +92,9 @@ func retiredFixtureState(t *testing.T, store *fixtures.Store) string {
 	return fmt.Sprintf("progress=%+v\ndiscards=%+v\nevents=%+v\nmaterial=%+v\nactive=%q", progress, discards, events, material, active)
 }
 
-// retiredStudyFormCases are the ten retired Coming-up, Priming and Primer form
-// endpoints. Every obsolete field is ignored, never a 400.
+// retiredStudyFormCases are the retired Checklist Confirm, Coming-up, Priming,
+// Primer and Screening form endpoints. Every obsolete field is ignored, never a
+// 400.
 func retiredStudyFormCases(language, destination string) []struct {
 	name, path string
 	form       url.Values
@@ -135,6 +114,7 @@ func retiredStudyFormCases(language, destination string) []struct {
 		form       url.Values
 		location   string
 	}{
+		{"Checklist Confirm", "/study/checklist/most-common/confirm", form(nil), destination},
 		{"Coming-up start", "/study/checklist/coming-up/start", form(nil), destination},
 		{"Coming-up confirm", "/study/checklist/coming-up/confirm", form(nil), destination},
 		{"Coming-up card grade", "/study/checklist/coming-up/cards/grades", form(nil), destination},
@@ -147,38 +127,17 @@ func retiredStudyFormCases(language, destination string) []struct {
 		{"old Primer reveal without a session", "/study/primer/reveals", form(url.Values{"card": {"old-card"}}), destination},
 		{"old Primer Already-known undo", "/study/primer/already-known/undo", form(url.Values{"session": {"old-session"}}), destination},
 		{"old Primer discard", "/study/primer/discards", form(nil), destination},
+		{"old Screening post", "/study/screening", form(nil), destination},
 	}
 }
 
 // TestRetiredStudyFormEndpointsRedirectAndRecordNothing holds every retired
-// Coming-up, Priming and Primer form endpoint with a valid session and CSRF
-// token: each redirects to the language's destination and changes nothing
-// stored (ADR 0196 §6).
-func TestRetiredStudyFormEndpointsRedirectAndRecordNothing(t *testing.T) {
+// Checklist Confirm, Coming-up, Priming, Primer and Screening form endpoint
+// with a valid session and CSRF token: each redirects to the language's Study
+// page and changes nothing stored (ADR 0197 §5).
+func TestRetiredStudyFormEndpointsRedirectToStudyAndRecordNothing(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store := checklistFixtureSession(t, nil)
-	before := retiredFixtureState(t, store)
-
-	for _, tc := range retiredStudyFormCases("de", "/de/study/checklist/most-common") {
-		t.Run(tc.name, func(t *testing.T) {
-			tc.form.Set("csrf_token", csrf)
-			response := readingTestRequest(t, h, tc.path, tc.form, cookies)
-			require.Equal(t, http.StatusSeeOther, response.Code, tc.name)
-			assert.Equal(t, tc.location, response.Header().Get("Location"), tc.name)
-		})
-	}
-
-	assert.Equal(t, before, retiredFixtureState(t, store), "retired form posts record nothing")
-}
-
-// TestRetiredStudyFormEndpointsRedirectToStudyWithoutMostCommon holds the
-// unoffered destination branch for every retired form endpoint.
-func TestRetiredStudyFormEndpointsRedirectToStudyWithoutMostCommon(t *testing.T) {
-	t.Parallel()
-	store := fixtures.NewStore()
-	require.NoError(t, store.SeedChecklistScenario(fixtures.OwnerID))
-	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusMaintaining, time.Now()))
-	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, func(services *Services) { services.Dictionary = fixtures.Dictionary{} })
+	h, cookies, csrf, store := retiredStudyFixtureSession(t, nil)
 	before := retiredFixtureState(t, store)
 
 	for _, tc := range retiredStudyFormCases("de", "/de/study") {
@@ -207,44 +166,36 @@ func TestRetiredStudyPageWithoutAShellViewGoesToReading(t *testing.T) {
 	assert.Equal(t, "/reading", w.Header().Get("Location"))
 }
 
-// TestRetiredStudyPageFailsWhenTheStatusReadFails holds a failed status read
-// on a retired address answers 500 without a redirect or a write.
-func TestRetiredStudyPageFailsWhenTheStatusReadFails(t *testing.T) {
-	t.Parallel()
-	h, cookies, csrf, store := checklistFixtureSession(t, func(services *Services) {
-		services.Dictionary = fixtures.Dictionary{}
-		services.Store.Study = screeningStatusFailure{StudyStore: services.Store.Study}
-	})
-	before := retiredFixtureState(t, store)
+// retiredStudyStoreFailure fails the status and plan reads a retired address
+// must not make.
+type retiredStudyStoreFailure struct{ StudyStore }
 
-	get := getAs(t, h, "/de/study/priming", cookies)
-	require.Equal(t, http.StatusInternalServerError, get.Code)
-	assert.Empty(t, get.Header().Get("Location"))
-
-	post := readingTestRequest(t, h, "/study/priming/start", url.Values{
-		"csrf_token": {csrf}, "language": {"de"},
-	}, cookies)
-	require.Equal(t, http.StatusInternalServerError, post.Code)
-	assert.Empty(t, post.Header().Get("Location"))
-	assert.Equal(t, before, retiredFixtureState(t, store))
+func (retiredStudyStoreFailure) StudyLanguageStatuses(context.Context, string) (map[string]domain.StudyStatus, error) {
+	return nil, errors.New("statuses unavailable")
 }
 
-// TestRetiredStudyScreeningFormRedirectsToMostCommon holds the older
-// Screening form endpoint stays as it is: it redirects to Most common when the
-// language is served and records nothing.
-func TestRetiredStudyScreeningFormRedirectsToMostCommon(t *testing.T) {
+func (retiredStudyStoreFailure) EnsureStudyDayPlan(context.Context, string, string, time.Time) (domain.StudyDayPlan, error) {
+	return domain.StudyDayPlan{}, errors.New("plan ensure unavailable")
+}
+
+// TestRetiredStudyPageReadsNoStatusOrPlan holds a retired page still redirects
+// when both the status read and the daily-plan read would fail: the redirect
+// reads neither and writes nothing.
+func TestRetiredStudyPageReadsNoStatusOrPlan(t *testing.T) {
 	t.Parallel()
-	store := fixtures.NewStore()
-	require.NoError(t, store.SeedChecklistScenario(fixtures.OwnerID))
-	require.NoError(t, store.SetStudyLanguageStatus(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusMaintaining, time.Now()))
-	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, func(services *Services) { services.Dictionary = fixtures.Dictionary{} })
+	h, cookies, _, store := retiredStudyFixtureSession(t, func(services *Services) {
+		services.Dictionary = fixtures.Dictionary{}
+		services.Store.Study = retiredStudyStoreFailure{StudyStore: services.Store.Study}
+	})
+	require.NoError(t, store.SetActiveStudyLanguage(t.Context(), fixtures.OwnerID, "de"))
 	before := retiredFixtureState(t, store)
 
-	form := url.Values{"csrf_token": {csrf}, "language": {"de"}, "word": {"not-a-word"}}
-	response := readingTestRequest(t, h, "/study/screening", form, cookies)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/checklist/most-common", response.Header().Get("Location"))
-	assert.Equal(t, before, retiredFixtureState(t, store), "old Screening post records nothing")
+	for _, path := range []string{"/de/study/checklist", "/de/study/checklist/most-common", "/de/study/priming", "/de/study/screening"} {
+		response := getAs(t, h, path, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code, path)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"), path)
+	}
+	assert.Equal(t, before, retiredFixtureState(t, store))
 }
 
 // TestRetiredStudyFormEndpointsRefuseUnknownLanguage holds a retired form
@@ -252,9 +203,7 @@ func TestRetiredStudyScreeningFormRedirectsToMostCommon(t *testing.T) {
 // refuses it and it records nothing.
 func TestRetiredStudyFormEndpointsRefuseUnknownLanguage(t *testing.T) {
 	t.Parallel()
-	store := fixtures.NewStore()
-	require.NoError(t, store.SeedChecklistScenario(fixtures.OwnerID))
-	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+	h, cookies, csrf, store := retiredStudyFixtureSession(t, func(services *Services) {
 		services.Dictionary = fixtures.Dictionary{}
 		services.StudyAvailable = func(language string) bool { return language == "de" }
 	})
@@ -268,10 +217,6 @@ func TestRetiredStudyFormEndpointsRefuseUnknownLanguage(t *testing.T) {
 			assert.Empty(t, response.Header().Get("Location"), tc.path)
 		})
 	}
-	screening := readingTestRequest(t, h, "/study/screening", url.Values{
-		"csrf_token": {csrf}, "language": {"nl"}, "word": {"haus"},
-	}, cookies)
-	require.Equal(t, http.StatusNotFound, screening.Code)
 	assert.Equal(t, before, retiredFixtureState(t, store))
 }
 
@@ -280,9 +225,7 @@ func TestRetiredStudyFormEndpointsRefuseUnknownLanguage(t *testing.T) {
 // nothing.
 func TestRetiredStudyFormEndpointsRefuseMissingLanguage(t *testing.T) {
 	t.Parallel()
-	store := fixtures.NewStore()
-	require.NoError(t, store.SeedChecklistScenario(fixtures.OwnerID))
-	h, cookies, csrf, _ := fixtureSessionWithStore(t, store, func(services *Services) { services.Dictionary = fixtures.Dictionary{} })
+	h, cookies, csrf, store := retiredStudyFixtureSession(t, nil)
 	before := retiredFixtureState(t, store)
 
 	for _, tc := range retiredStudyFormCases("de", "") {
@@ -302,9 +245,7 @@ func TestRetiredStudyFormEndpointsRefuseMissingLanguage(t *testing.T) {
 // redirect or write.
 func TestRetiredStudyFormEndpointsRefuseForgedCSRF(t *testing.T) {
 	t.Parallel()
-	store := fixtures.NewStore()
-	require.NoError(t, store.SeedChecklistScenario(fixtures.OwnerID))
-	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) { services.Dictionary = fixtures.Dictionary{} })
+	h, cookies, _, store := retiredStudyFixtureSession(t, nil)
 	before := retiredFixtureState(t, store)
 
 	for _, tc := range retiredStudyFormCases("de", "") {
@@ -317,20 +258,16 @@ func TestRetiredStudyFormEndpointsRefuseForgedCSRF(t *testing.T) {
 			})
 		}
 	}
-	forgedScreening := readingTestRequest(t, h, "/study/screening", url.Values{
-		"csrf_token": {"forged"}, "language": {"de"}, "word": {"haus"},
-	}, cookies)
-	require.Equal(t, http.StatusForbidden, forgedScreening.Code)
 	assert.Equal(t, before, retiredFixtureState(t, store))
 }
 
 // TestMarkedRetiredComingUpUndoLeavesAUnitDiscardIntact holds the shared
 // Discard Undo route: an old Coming-up card's Undo carried a hidden session
 // field and is treated as a retired form, redirecting without touching a real,
-// otherwise-undoable discard (ADR 0196 §6).
+// otherwise-undoable discard (ADR 0197 §5).
 func TestMarkedRetiredComingUpUndoLeavesAUnitDiscardIntact(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store := checklistFixtureSession(t, nil)
+	h, cookies, csrf, store := retiredStudyFixtureSession(t, nil)
 	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 	word := domain.WordItem("de", "baum", "NOUN", "")
 	progressID := store.SeedMatureStudyWord(fixtures.OwnerID, word, domain.StudyMaterialReadyContent{
@@ -370,7 +307,7 @@ func TestMarkedRetiredComingUpUndoLeavesAUnitDiscardIntact(t *testing.T) {
 		"csrf_token": {csrf}, "language": {"de"}, "session": {"old-session"},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/checklist/most-common", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
 	assert.Equal(t, before, retiredFixtureState(t, store), "the marked old form claims nothing")
 	_, undoable, err = store.StudyDiscardUndoable(t.Context(), fixtures.OwnerID, discard.ID)
 	require.NoError(t, err)

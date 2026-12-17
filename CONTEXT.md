@@ -138,14 +138,16 @@ of the learner's analyzed Books. It is not personal analyzed-Book occurrences or
 evidence of learner knowledge.
 _Avoid_: personal corpus counts, universal Greek frequency.
 
-**Part-of-speech share**:
+**Part-of-speech share** (retired by
+[ADR 0197](doc/adr/0197-the-checklist-is-retired.md)):
 How much of a lemma's use in the learner's analyzed Books one vocabulary
 identity accounts for: its Personal analyzed-Book occurrences divided by the
 lemma's analyzed-Book occurrences under every part of speech, after the same
 confirmed occurrence decisions, including parts of speech that are never
 vocabulary such as PART, ADP, AUX or DET. A rare mis-tag has a
-tiny share: *nicht*/ADV is 1 of 1,319 *nicht* occurrences. Only the Most common
-source's order uses it (ADR 0181); it is not part of the Study frequency floor.
+tiny share: *nicht*/ADV is 1 of 1,319 *nicht* occurrences. The retired Most
+common source's order used it (ADR 0181); it is not part of the Study frequency
+floor.
 _Avoid_: POS ratio, tag confidence, lemma share.
 
 **Study frequency floor**:
@@ -1169,16 +1171,15 @@ _Avoid_: look-up word, vocabulary builder word, saved word.
 
 **Study**:
 The learner's in-Mouseion review of vocabulary from their reading, on one card
-surface: Today's daily plan of reviews and planned new words blended together,
-with the Checklist beside Today. A Mature word's review rotates through Review
+surface: Today's daily plan of reviews and planned new words blended together.
+It is the one place a learner says they already know a word, as Study introduces
+it in its sentence (ADR 0197). A Mature word's review rotates through Review
 contexts. It is one continuous stream per study language, drawn from the Corpus,
 and it is the only way the learner studies vocabulary. New words come in three
 reading tiers: words coming up in the Current reading, then in another Started
 Book, and only then by frequency across the Books in Reading (ADR 0156, ADR 0194
 §2). Lookups do not order them. Starting, putting aside or finishing a Book
-never changes what the learner knows, but reading it reorders new words. The
-language's Study details page and the Study overview row each show one link to
-the Checklist, with Most common's figures, while Most common is offered. It is
+never changes what the learner knows, but reading it reorders new words. It is
 separate from Sentence study, which studies one sentence's grammar.
 _Avoid_: review deck, practice, SRS, vocabulary study, Explore (a retired idea
 for browsing upcoming words).
@@ -1234,45 +1235,39 @@ new words now follow the reading tiers (ADR 0156).
 _Avoid_: readiness, goal, threshold (alone).
 
 **Already known**:
-An answer the learner can give when Study introduces a word or on a
-**Checklist page** (ADR 0191; ADR 0179). On a Checklist page the word enters
-study already Mature, and from then on is an ordinary word: a lapse ends its
-maturity. It is an answer, not a status, and nothing else marks a word as known.
+An answer the learner can give when Study introduces a word: the word enters
+study already Mature (ADR 0197 §2), and from then on is an ordinary word: a
+lapse ends its maturity. A word answered Already known on the retired Checklist
+keeps its Mature progress and its Already-known event with source `screening`
+(ADR 0197 §3). It is an answer, not a status, and nothing else marks a word as
+known.
 _Avoid_: Known (a retired fact), skip, ignore, mark as known.
 
-**Checklist**:
-The Study surface, apart from Today, where a learner answers Already known for
+**Checklist** (retired):
+The Study surface, apart from Today, where a learner answered Already known for
 the language's most common words met in Read text (ADR 0191, [ADR
-0196](doc/adr/0196-coming-up-is-retired.md) §5). It has one source, **Most
-common**, and is offered only for an Acquiring language with External frequency
-evidence. Its landing address, `/{language}/study/checklist`, redirects to the
-Most-common page, or to Study when Most common is not offered. The language's
-Study details page and its Study overview row show one Checklist link with Most
-common's waiting and checked figures; no link appears when Most common is not
-offered. The old Priming, Screening and Coming-up page and form addresses
-redirect to the Checklist when Most common is offered and otherwise to Study,
-recording nothing. It has no daily cap and is never part of Today's finish line.
+0196](doc/adr/0196-coming-up-is-retired.md) §5). Retired by [ADR
+0197](doc/adr/0197-the-checklist-is-retired.md) §1; its landing address,
+`/{language}/study/checklist`, its Most common page, its Confirm form and every
+earlier Priming, Screening and Coming-up page and form address redirect to the
+language's Study page and record nothing (ADR 0197 §5). Words answered there
+keep their Mature progress, due dates and `screening` Already-known events
+(ADR 0197 §3).
 _Avoid_: Screening, Screening page, Priming, placement test, vocabulary test, bulk import.
 
-**Checklist page**:
+**Checklist page** (retired):
 Up to 40 words on the Checklist, each shown as its headword (with its article
 where the dictionary gives one) and part of speech, each starting as Already
 known, which the learner may turn into Not yet or Discard before confirming the
-page. Confirming records the whole page at once in one transaction; nothing
-before it and no undo after it. A word that stopped qualifying is left
-untouched, and Discard wins over Not yet. The page makes
-Already known Mature at once and shares the 40-a-day first-review spread; Not
-yet stores the word so it never returns to Most common and is introduced
-ordinarily later; Discard leaves Study everywhere.
+page. Retired by [ADR 0197](doc/adr/0197-the-checklist-is-retired.md) §1;
+recorded answers stand (ADR 0197 §3).
 _Avoid_: batch (a New-word batch), screen, sheet.
 
-**Most common**:
+**Most common** (retired):
 The Checklist source defined by ADR 0179 and ADR 0181: the language's most
-common words met in Read text, above the Study frequency floor, never Idioms,
-shown in a Checklist page of up to 40 most common first, and offered in an
-Acquiring language with External frequency evidence. An Already-known answer
-makes the word Mature at once; Most common's checked figure, shown on the
-Checklist link, counts those Already-known answers, never Not yet or Discarded.
+common words met in Read text, above the Study frequency floor, shown in a
+Checklist page of up to 40. Retired by [ADR
+0197](doc/adr/0197-the-checklist-is-retired.md) §1 with the Checklist.
 _Avoid_: Screening, common words, frequency deck.
 
 **Coming up** (retired):
@@ -1280,17 +1275,19 @@ The Checklist source that offered the Primer words of the reading ahead over a
 chosen span, checked them on Checklist pages and taught the Not-yet words on
 Primer cards (ADR 0178, ADR 0190, ADR 0191 §2). Retired by [ADR
 0196](doc/adr/0196-coming-up-is-retired.md) as too complex for its unproven
-value; the Book's **Words in this book** list, filtered to Coming up, shows the
-reading ahead. Its old addresses redirect to the Checklist when Most common is
-offered and otherwise to Study, recording nothing. Study's reading-driven
-new-word order and the New-word reason "Coming up N× in *Title*" are not this
-source and stay.
+value, and the Checklist by [ADR
+0197](doc/adr/0197-the-checklist-is-retired.md); the Book's **Words in this
+book** list, filtered to Coming up, shows the reading ahead. Its old addresses
+redirect to the language's Study page, recording nothing (ADR 0197 §5). Study's
+reading-driven new-word order and the New-word reason "Coming up N× in *Title*"
+are not this source and stay.
 _Avoid_: Priming, pre-reading round, warm-up, Primer batch.
 
-**Not yet**:
+**Not yet** (retired):
 The answer on a Checklist page for a word the learner does not know or is not
-sure of. It claims nothing: the word is stored so it never returns to the
-Checklist, and it is introduced in the ordinary way later.
+sure of. Retired with the Checklist by [ADR
+0197](doc/adr/0197-the-checklist-is-retired.md) §1; a word answered Not yet is
+an ordinary candidate (ADR 0197 §3).
 _Avoid_: unknown, don't know, skip.
 
 **Discarded**:
@@ -1300,9 +1297,9 @@ never offers it again until the learner restores it. It claims no knowledge: it
 is never Mature by being discarded, and its tokens leave the analyzable-token
 total of Mature coverage. A Discarded item that was in study keeps its Study
 progress but is held, getting no reviews, so restoring it resumes where it was.
-The learner discards an item when Study introduces it, on one of its reviews or
-on a Checklist page, by its vocabulary identity, so another part of speech of
-the same lemma stays a separate item.
+The learner discards an item when Study introduces it or on one of its reviews,
+by its vocabulary identity, so another part of speech of the same lemma stays a
+separate item. Discards made on retired Checklist pages stand (ADR 0197 §3).
 _Avoid_: ignored, suppressed, skipped, suspended, buried, dismissed (a Study
 report's ending), Already known (a claim of knowledge), Occurrence exclusion
 (one occurrence only).
@@ -1323,8 +1320,7 @@ without a grade. The session header carries **No new words today** or its undo
 and tomorrow's review forecast; changing New words a day, No new words today or
 the Study status re-plans only the unshown entries and re-spreads the rest of
 the day, and a §7 removal or its same-day undo also re-spreads the unshown
-rest. The
-learner checks words on the Checklist, apart from Today. Once
+rest. Once
 finished, Today stays finished for the rest of the Study day. Completing the
 last entry redirects to the Study overview with a message naming the language,
 and opening a finished Today returns there silently; there is no Done page.
@@ -1347,9 +1343,7 @@ text. It is set on the language's **Study details page** with a plain form
 setting for future days and re-plans today's unshown new words at once: raising
 adds ready candidates, lowering removes unshown entries from the end with reason
 `setting` and re-spreads the rest of the session. Shown and completed entries
-count and stay. Maintaining and Paused plans hold none. While a planned new-word
-entry is active, its identity is reserved against a competing Most-common
-Checklist entrance without counting as progress or a Checklist page cap.
+count and stay. Maintaining and Paused plans hold none.
 _Avoid_: new-word allowance, batch cap, quota.
 
 **No new words today**:
@@ -1371,30 +1365,35 @@ _Avoid_: new-word freeze, pause new words, new-word quota.
 A word coming up often in the reading ahead that the learner had never met,
 which the Checklist's Coming up source offered on a Primer card without any
 context (ADR 0178, ADR 0191). Retired by [ADR
-0196](doc/adr/0196-coming-up-is-retired.md) §1; reading-driven new words and the
-Book's Words in this book list cover the reading ahead.
+0196](doc/adr/0196-coming-up-is-retired.md) §1 and the Checklist by [ADR
+0197](doc/adr/0197-the-checklist-is-retired.md); reading-driven new words and
+the Book's Words in this book list cover the reading ahead.
 _Avoid_: pre-learning word, pre-read list, preview (an incipit), flashcard.
 
 **Primer card** (retired):
 The context-free card that showed a Primer word with the Gloss of its Study
 material in a Primer session's card step. Retired by [ADR
-0196](doc/adr/0196-coming-up-is-retired.md) §1; a word discarded on one stays
+0196](doc/adr/0196-coming-up-is-retired.md) §1 and the Checklist by [ADR
+0197](doc/adr/0197-the-checklist-is-retired.md); a word discarded on one stays
 Discarded.
 _Avoid_: preview card, introduction card (a new word's first card).
 
 **Primer session** (retired):
 One run of the Checklist's Coming up source over a chosen span of upcoming
-reading. Retired by [ADR 0196](doc/adr/0196-coming-up-is-retired.md) §1; its old
-addresses redirect and record nothing.
+reading. Retired by [ADR 0196](doc/adr/0196-coming-up-is-retired.md) §1 and the
+Checklist by [ADR 0197](doc/adr/0197-the-checklist-is-retired.md); its old
+addresses redirect to the language's Study page and record nothing (ADR 0197
+§5).
 _Avoid_: Primer batch (retired), batch (a New-word batch), Priming, round.
 
 **Pre-screened word** (retired):
-A word answered Already known on a Coming-up Checklist page that had no Study
-progress, waiting to enter study when first met in Read text. Retired by [ADR
-0196](doc/adr/0196-coming-up-is-retired.md) §4: a pending claim is dropped and
-the word is introduced like any other new word; a word that already entered
-study this way keeps its progress, its Already-known event with source `priming`
-and its reviews.
+A word answered Already known on a now-retired Coming-up Checklist page that had
+no Study progress, waiting to enter study when first met in Read text. Retired
+by [ADR 0196](doc/adr/0196-coming-up-is-retired.md) §4, and the Checklist by
+[ADR 0197](doc/adr/0197-the-checklist-is-retired.md): a pending claim is
+dropped and the word is introduced like any other new word; a word that already
+entered study this way keeps its progress, its Already-known event with source
+`priming` and its reviews.
 _Avoid_: known word, pending known, provisional Mature.
 
 **New-word reason**:
@@ -1472,8 +1471,8 @@ latest recognition or Production review in the language), then by name, and
 unserved languages are by name. Each served row shows the
 language, its **Study status** only when not Acquiring, the incomplete entries
 of today's daily plan (labelled **Cards**) or **Done**, one **Continue** link
-to its Today, the Checklist link when offered, and a **Details** link to its
-**Study details page**. A language Study does not serve is last with "Study not
+to its Today, and a **Details** link to its **Study details page**. A language
+Study does not serve is last with "Study not
 available yet" and its Discarded words link. Opening it makes today's **daily
 plan** for every served language that has none, while preparing nothing and
 changing no Last study language. It has no active study language, and each
@@ -1484,9 +1483,8 @@ _Avoid_: hub, dashboard, shared Today, Today (for the overview).
 **Study details page**:
 The per-language page under Study, at `/{language}/study/details`, for a
 language Study serves (ADR 0195 §2). It holds the language's **Study status**
-control, **New words a day** setting, Checklist link with Most common's figures
-when it is offered, Reported words, a link to its Discarded words on the Corpus
-page, and Study evidence, and links back to Study. Each served overview row
+control, **New words a day** setting, Reported words, a link to its Discarded
+words on the Corpus page, and Study evidence, and links back to Study. Each served overview row
 links to it as **Details**, and Today's session header links beside **End
 session**. Opening it prepares nothing and records nothing: it makes no daily
 plan, reconciles no reports, queues no preparation and leaves the Last study

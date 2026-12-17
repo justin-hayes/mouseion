@@ -147,18 +147,6 @@ UPDATE study_day_plan_item i
 SELECT * FROM study_day_plan
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id')::uuid;
 
--- name: ListActiveStudyDayPlanNewWords :many
--- The word identities holding an active new-word entry in a language's plan for
--- one Study day, so a competing Checklist confirmation reserves them while their
--- entry is active (ADR 0193 §3, §10).
-SELECT i.item_kind, i.canonical_lemma, i.upos, i.lexical_discriminator
-  FROM study_day_plan p
-  JOIN study_day_plan_item i ON i.owner_id = p.owner_id AND i.plan_id = p.id
- WHERE p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')::text
-   AND p.study_day = sqlc.arg('study_day')::date
-   AND i.kind = 'new-word'
-   AND i.completed_at IS NULL AND i.removed_at IS NULL;
-
 -- name: RemoveIneligibleStudyDayPlanProductionItems :execrows
 -- Tombstones every active incomplete Production plan entry for one word and
 -- Study day with reason ineligible, without moving its position or faking a

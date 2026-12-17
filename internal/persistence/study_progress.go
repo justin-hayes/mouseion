@@ -27,7 +27,6 @@ func (s *PostgresStore) ListStudyProgress(ctx context.Context, owner, language s
 		item := studyProgressFromRow(row.StudyProgress)
 		item.Reintroducing = row.Reintroducing
 		item.AwaitingFirstMaterial = row.AwaitingFirstMaterial
-		item.Screened = row.Screened
 		item.Held = row.Held
 		if row.ContextReportedAt.Unix() != 0 {
 			item.ContextReportedAt = row.ContextReportedAt

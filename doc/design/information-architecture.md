@@ -153,8 +153,7 @@ separate analysis result page.
 The **Study overview** (`/study`) lists each study language as a card in its
 automatic order (ADR 0195 §4): each served card shows the language, its status
 label only when not Acquiring, today's cards left or Done from its daily plan,
-**Continue** to its Today, **Details** to its Study details page, and the
-Checklist link with Most common's figures while Most common is offered. A
+**Continue** to its Today, **Details** to its Study details page. A
 Paused language sits in
 the collapsed Paused group after the other served languages; a language Study
 does not serve comes last with "Study not available yet" and its Discarded
@@ -163,21 +162,12 @@ its completion message. **Today** (`/{language}/study`) holds the Study
 session and the Study status lines; a finished Today redirects silently to the
 overview unless an Undo receipt remains actionable. **Study details**
 (`/{language}/study/details`) holds the language's Study status control, New
-words a day, Checklist link with Most common's figures while Most common is
-offered, Reported words, Discarded words, Study evidence and what Study is
+words a day, Reported words, Discarded words, Study evidence and what Study is
 preparing and what has left it. **Reported
 words** (`/{language}/study/reports`) lists words held by Wrong-word reports.
-**Checklist** (`/{language}/study/checklist`) is the Study surface
-apart from Today; its landing address redirects to Most common when offered and
-otherwise to Study.
-**Most common** (`/{language}/study/checklist/most-common`, confirm
-`POST /study/checklist/most-common/confirm`) checks the most common words met in
-Read text a page at a time. The language's Study details page and its Study
-overview row each link once to the Checklist with Most common's figures; no
-link appears when Most common is not offered. The retired Coming-up and Priming
-page and form addresses redirect to the Checklist when Most common is offered
-and otherwise to Study, recording nothing; the old Screening addresses keep
-their Most-common target and `skipped` notice.
+Every retired Checklist, Most-common, Coming-up, Priming and Screening page and
+form address redirects to the language's Study page and records nothing (ADR
+0197 §5).
 **Study evidence** (`/{language}/study/evidence`) shows Lookups
 per 100 Encounters by the word's Study state when the learner met it.
 
@@ -259,8 +249,6 @@ Reading (/reading; /{language}/reading redirects)
 
 Study (/study)
     Today and the Study session (/{language}/study)
-    Checklist (/{language}/study/checklist redirects to Most common or Study)
-        Checklist Most common (/{language}/study/checklist/most-common)
     Reported words (/{language}/study/reports)
         remediation (/study/reports/{id}/remediation)
     Study evidence (/{language}/study/evidence)
@@ -288,9 +276,8 @@ picker submits to `/study-language`, which redirects to the chosen page.
 
 ### Per-language addresses
 
-Today, the Checklist pages, Study reports, Study evidence and the Corpus pages
-live under a language prefix (`/de/study`, `/de/study/checklist`,
-`/de/study/evidence`, `/de/corpus`). Their
+Today, Study reports, Study evidence and the Corpus pages live under a
+language prefix (`/de/study`, `/de/study/evidence`, `/de/corpus`). Their
 unprefixed forms redirect to the prefixed form in the query's valid
 `?language=`, else the Last study language. Reading is one page at `/reading`;
 its former per-language addresses are compatibility redirects whose prefix
@@ -324,11 +311,10 @@ targets never move back. `/` redirects to `/reading`.
 | `/settings` | `/reading` |
 | `/` | `/reading` (`301`) |
 
-The retired Coming-up and Priming page and form addresses redirect to the
-Checklist when Most common is offered and otherwise to Study, recording
-nothing; the old Screening addresses keep their Most-common target and
-`skipped` notice. Retired pages without a redirect (the Journey,
-Known vocabulary, deck preparation and Custom deck routes) return 404.
+The retired Checklist, Most-common, Coming-up, Priming and Screening page and
+form addresses redirect to the language's Study page, recording nothing (ADR
+0197 §5). Retired pages without a redirect (the Journey, Known vocabulary, deck
+preparation and Custom deck routes) return 404.
 
 ### Outside the web session
 

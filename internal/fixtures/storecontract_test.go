@@ -199,14 +199,13 @@ func (h *contractHarness) ClearEPUBAcquisitionFailure(owner, bookID string) erro
 	return h.store.ClearEPUBAcquisitionFailure(context.Background(), owner, bookID)
 }
 
-func (h *contractHarness) Store() storecontract.Store                        { return h }
-func (h *contractHarness) LemmaReview() storecontract.LemmaReviewStore       { return h }
-func (h *contractHarness) BookState() storecontract.BookStateStore           { return h }
-func (h *contractHarness) Classical() storecontract.ClassicalStore           { return h }
-func (h *contractHarness) Study() storecontract.StudyStore                   { return h }
-func (h *contractHarness) StudyScreening() storecontract.StudyScreeningStore { return h }
-func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore   { return h }
-func (h *contractHarness) StudyDayPlan() storecontract.StudyDayPlanStore     { return h }
+func (h *contractHarness) Store() storecontract.Store                      { return h }
+func (h *contractHarness) LemmaReview() storecontract.LemmaReviewStore     { return h }
+func (h *contractHarness) BookState() storecontract.BookStateStore         { return h }
+func (h *contractHarness) Classical() storecontract.ClassicalStore         { return h }
+func (h *contractHarness) Study() storecontract.StudyStore                 { return h }
+func (h *contractHarness) StudyProgress() storecontract.StudyProgressStore { return h }
+func (h *contractHarness) StudyDayPlan() storecontract.StudyDayPlanStore   { return h }
 func (h *contractHarness) StudyProduction() storecontract.StudyProductionStore {
 	return h
 }
@@ -443,18 +442,6 @@ func (h *contractHarness) ListStudyCandidates(owner, language string) ([]domain.
 
 func (h *contractHarness) ListStudyFrequencyForms(owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
 	return h.store.ListStudyFrequencyForms(context.Background(), owner, language, identities)
-}
-
-func (h *contractHarness) ListStudyScreeningCandidates(owner, language string) ([]domain.StudyScreeningCandidate, error) {
-	return h.store.ListStudyScreeningCandidates(context.Background(), owner, language)
-}
-
-func (h *contractHarness) RecordStudyScreeningPage(owner, language string, answer domain.StudyScreeningAnswer) ([]domain.StudyItem, error) {
-	return h.store.RecordStudyScreeningPage(context.Background(), owner, language, answer)
-}
-
-func (h *contractHarness) CountStudyScreenedWords(owner, language string) (int, error) {
-	return h.store.CountStudyScreenedWords(context.Background(), owner, language)
 }
 
 func (h *contractHarness) ListCurrentStudyMaterial(owner, language string) ([]domain.StudyMaterial, error) {

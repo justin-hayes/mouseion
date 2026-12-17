@@ -106,8 +106,6 @@ func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore)
 	seedAncientGreekVerbIfRequested(store)
 	seedReportStudyWordsIfRequested(store)
 	seedWaitingStudyMaterialIfRequested(store)
-	seedScreeningIfRequested(store)
-	seedChecklistIfRequested(store)
 	clearBooksNeedingActionIfRequested(store)
 	removeAllBooksIfRequested(store)
 	seedReadingSixBooksIfRequested(store)
@@ -115,10 +113,9 @@ func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore)
 	// New words join today's plan, and the Study tab's due chip makes a missing
 	// plan on the first page after sign-in. Prepare the seeded candidates now so
 	// that first plan holds the words a spec expects Today to serve.
-	// The Checklist and due-chip scenarios test their own word sets and counts
-	// without planned new words, so they keep their plans empty.
-	if os.Getenv("MOUSEION_FIXTURE_STUDY_CHECKLIST") != "1" &&
-		os.Getenv("MOUSEION_FIXTURE_STUDY_DUE") == "" && os.Getenv("MOUSEION_FIXTURE_STUDY_DUE_IT") == "" {
+	// The due-chip scenarios test their own word sets and counts without
+	// planned new words, so they keep their plans empty.
+	if os.Getenv("MOUSEION_FIXTURE_STUDY_DUE") == "" && os.Getenv("MOUSEION_FIXTURE_STUDY_DUE_IT") == "" {
 		fixtureStudy := fixtures.Study{Store: store}
 		for _, language := range []string{"de", "it", "grc"} {
 			if err := fixtureStudy.EnqueueStudyPreparation(context.Background(), fixtures.OwnerID, language); err != nil {
@@ -606,35 +603,6 @@ func seedWaitingStudyMaterialIfRequested(store *fixtures.Store) {
 		if err := store.SeedReadyStudyMaterial(fixtures.OwnerID, "de", 40); err != nil {
 			log.Fatalf("seed ready Study material: %v", err)
 		}
-	}
-}
-
-// seedScreeningIfRequested gives German four words the learner has met, with a
-// stated frequency table, when a fixture asks for it
-// (MOUSEION_FIXTURE_STUDY_SCREENING), so the Most-common Checklist page's
-// words and order are the spec's own. Every other spec keeps its usual Study
-// state.
-func seedScreeningIfRequested(store *fixtures.Store) {
-	if os.Getenv("MOUSEION_FIXTURE_STUDY_SCREENING") != "1" {
-		return
-	}
-	store.SeedScreeningScenario(fixtures.OwnerID)
-}
-
-// seedChecklistIfRequested gives German the Most-common Checklist scenario when
-// the Checklist browser spec asks for it (MOUSEION_FIXTURE_STUDY_CHECKLIST).
-// Every other spec keeps its usual Study state.
-func seedChecklistIfRequested(store *fixtures.Store) {
-	if os.Getenv("MOUSEION_FIXTURE_STUDY_CHECKLIST") != "1" {
-		return
-	}
-	if err := store.SeedChecklistScenario(fixtures.OwnerID); err != nil {
-		log.Fatalf("seed Checklist scenario: %v", err)
-	}
-	// The Checklist scenario expects today's plan to be empty, so Today returns
-	// to the overview rather than serving new-word cards.
-	if err := store.SetStudyNewWordsPerDay(context.Background(), fixtures.OwnerID, "de", 0, time.Now()); err != nil {
-		log.Fatalf("keep the Checklist scenario's plan free of new words: %v", err)
 	}
 }
 

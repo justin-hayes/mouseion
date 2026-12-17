@@ -80,7 +80,7 @@ The handoff's shared blocks, as built:
 | Device card | One KOReader Device or Calibre library with its status, last contact in local time and Revoke | Active or Revoked; update notice; Revoke confirmation open or closed | Devices & sync |
 | Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
 | Credentials dialog | Show a new login once, with Copy buttons | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
-| Study overview card | One language's cards left or Done, status label when not Acquiring, Continue, Details and optional Checklist link | Acquiring, Maintaining or Paused; done, unavailable-count and empty states | Study overview |
+| Study overview card | One language's cards left or Done, status label when not Acquiring, Continue and Details | Acquiring, Maintaining or Paused; done, unavailable-count and empty states | Study overview |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books | Per-language pages: Reading, Today, Study reports, Corpus |
 
 ## Corpus page
@@ -228,36 +228,6 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   and so did its meaning." until the learner answers. The two are mutually
   exclusive: a refresh never shows the Corrected mark, and when both would
   apply the Corrected mark takes precedence.
-
-## Checklist landing and Checklist page
-
-Decided by [ADR 0191](../adr/0191-the-checklist-merges-priming-and-screening.md)
-and [ADR 0196](../adr/0196-coming-up-is-retired.md).
-The language's Study details page and its Study overview row show one
-**Checklist** link, with Most common's words to check and checked count
-("N common words to check · M words checked"). The link is absent when Most
-common is not offered, and a failed figure read is logged and omitted, never
-shown as a zero. The retired Coming-up and Priming page and form addresses redirect
-to the Checklist when Most common is offered and otherwise to Study, and record
-nothing; the old Screening addresses keep their Most-common target and skipped
-notice.
-
-The **Checklist landing address** (`/{language}/study/checklist`) is a
-redirect: it goes straight to Most common when the language offers it
-(Acquiring with External frequency evidence), and otherwise to its Study page.
-It renders no page of its own and has no source list or picker.
-
-The **Checklist page** uses the ordinary page shell, the list layout and
-`.study-checklist__*` tap-target classes, with `study-checklist-*` element IDs
-for its controls. It shows up to 40 words, each row one 44px line with the
-citation headword (with its article where the dictionary gives one), its part
-of speech, a **Not yet** checkbox inside the word's label and a quiet
-**Discard** checkbox named "Discard <word> (<part of speech>) everywhere".
-Every word starts Already known and each page has one **Confirm** form; a page
-with no words uses the shared empty state ("No words left to check") and a
-confirmation that left a stale word untouched says how many. The confirmation
-that leaves no word waiting returns to the Study overview with the checklist
-completion message. It works without JavaScript.
 
 ## Production card
 
@@ -1480,10 +1450,9 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
 
 - **Header.** "Study" and "Your languages and what's due in each today."
 - **Completion message.** When the query names an allowlisted activity
-  (`today`, `checklist`, `reports`) and a served row's language, one inline
-  status paragraph says "<Label>: today's study is complete.", "<Label>:
-  checklist complete." or "<Label>: no reported words left."; raw query text
-  is never reflected (ADR 0195 §1).
+  (`today`, `reports`) and a served row's language, one inline
+  status paragraph says "<Label>: today's study is complete." or "<Label>: no
+  reported words left."; raw query text is never reflected (ADR 0195 §1).
 - **Language card.** One `<li class="study-overview__row">` per language in
   the automatic order (ADR 0195 §4) on `--surface` with a `--line` border and
   20px radius: a two-letter badge ("De") and the language name as an `h2`
@@ -1493,21 +1462,14 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   check in `--mature`, or "Cards unavailable" when the count cannot be read),
   **Continue**, an outline link to that language's Today named "Continue
   German", and the card's controls: a quiet **Details** link to its Study
-  details page and the **Checklist** link when Most common is offered. A served
-  row carries no new-word or batch figures, no Reported words, Discarded
-  words or Study evidence link, and no Study status control.
-- **Checklist link.** Named "Checklist for German" with Most common's figures
-  on the link, it goes to the language's Checklist landing address while the
-  language offers Most common (ADR 0196 §5): an Acquiring language with
-  External frequency evidence. Maintaining, Acquiring without External
-  frequency evidence, Paused cards, Latin and Ancient Greek have no link. A
-  failed figure read is logged and omitted, never shown as a zero.
+  details page. A served row carries no new-word or batch figures, no Reported
+  words, Discarded words or Study evidence link, and no Study status control.
 - **Unserved language.** A language Study does not serve comes last, after the
   Paused group, with its name, "Study not available yet", and the **Discarded
   words** link (named "Discarded words in German, none" or "…, 3 items") to
   that language's Corpus page's Discarded section
-  (`/de/corpus#study-discards-heading`); it has no cards figure, Continue,
-  Details or Checklist link. The link counts Study items, so an Idiom is not
+  (`/de/corpus#study-discards-heading`); it has no cards figure, Continue or
+  Details link. The link counts Study items, so an Idiom is not
   called a word, and says "unavailable" when the count could not be read.
 - **Paused group.** Paused languages sit after the other served languages in
   a collapsed native `<details>` group whose summary says "N paused"; each row

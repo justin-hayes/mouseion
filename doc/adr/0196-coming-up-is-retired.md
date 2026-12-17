@@ -1,6 +1,6 @@
 # ADR 0196: Coming up is retired
 
-Status: **Accepted; implementation follows [#4142](https://github.com/justin-hayes/mouseion/issues/4142)** · Date: 2026-12-16 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4142](https://github.com/justin-hayes/mouseion/issues/4142); §5 and §6's redirect target superseded by [ADR 0197](0197-the-checklist-is-retired.md)** · Date: 2026-12-16 · Author: Justin + OpenCode
 
 Specified in [#4142](https://github.com/justin-hayes/mouseion/issues/4142),
 which names this decision ADR 0195; that number was taken by

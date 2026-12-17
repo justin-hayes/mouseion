@@ -1304,15 +1304,19 @@ func (h *Handler) studyStatus(ctx context.Context, store studyStatusReadStore, o
 	return domain.StudyStatusOf(statuses, language), nil
 }
 
-// studyUnoffered names the items a batch and the new-word counts pass over: held
-// by an open Wrong-word report, or discarded. Both are few, and only their
-// identities are read.
+// studyUnoffered names the items a batch and the new-word counts pass over
+// without a Study progress to say so: held by an open Wrong-word report, or
+// discarded. Both are few, and only their identities are read.
 func (h *Handler) studyUnoffered(ctx context.Context, store studyHoldsStore, owner, language string) ([]domain.StudyItem, error) {
-	held, discarded, err := h.studyHolds(ctx, store, owner, language)
+	reports, err := store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
 	if err != nil {
 		return nil, err
 	}
-	return append(held, discarded...), nil
+	discards, err := store.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	return append(domain.StudyHeldIdentities(reports), domain.StudyDiscardedIdentities(discards)...), nil
 }
 
 // studyHoldsStore names the items a New-word batch passes over without a Study
@@ -1321,22 +1325,6 @@ func (h *Handler) studyUnoffered(ctx context.Context, store studyHoldsStore, own
 type studyHoldsStore interface {
 	ListOpenStudyReports(ctx context.Context, owner, language string, kind domain.StudyReportKind) ([]domain.StudyReport, error)
 	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
-}
-
-// studyHolds names the items a New-word batch passes over without a Study
-// progress to say so: the words an open Wrong-word report holds and the items
-// the learner discarded. A Checklist page marks the two reasons separately
-// (ADR 0179 §6), so they are returned separately.
-func (h *Handler) studyHolds(ctx context.Context, store studyHoldsStore, owner, language string) (held, discarded []domain.StudyItem, err error) {
-	reports, err := store.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
-	if err != nil {
-		return nil, nil, err
-	}
-	discards, err := store.ListStudyDiscards(ctx, owner, language)
-	if err != nil {
-		return nil, nil, err
-	}
-	return domain.StudyHeldIdentities(reports), domain.StudyDiscardedIdentities(discards), nil
 }
 
 // aboveStudyFrequencyFloorItems drops the identities too rare to study

@@ -50,7 +50,6 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "a planned new word is presented once, keeps its progress and material on a repeat, and completes on Again, Got it and Already known", Run: studyDayPlanNewWordAnswerScenario},
 		{Name: "a daily plan tops up new words only before it starts, swaps a stale unshown new word in place after it starts, and leaves a stale entry with no candidate unshown", Run: studyDayPlanNewWordTopUpAndSwapScenario},
 		{Name: "top-up and raising do not replace a new word removed for a §7 reason", Run: studyDayPlanTopUpAfterRemovalScenario},
-		{Name: "active planned new words reserve their word from a Most-common Checklist confirmation", Run: studyDayPlanNewWordReservationScenario},
 		{Name: "a Production exclude leaves today's plan entry ineligible, a same-day undo restores it, and fresh include, other reasons, a lapse and a later day leave guards intact", Run: studyDayPlanProductionIneligibleScenario},
 		{Name: "a New words a day change re-plans today's unshown new words, restoring setting tombstones and re-spreading without moving reviews or shown entries", Run: studyDayPlanSettingRecomputeScenario},
 		{Name: "raising New words a day after a status cycle and lowered setting refills the status-tombstoned slots", Run: studyDayPlanSettingRaisesAfterStatusCycleScenario},
@@ -960,34 +959,4 @@ func studyDayPlanNewWordTopUpAndSwapScenario(t *testing.T, h Harness) {
 	assert.True(t, remaining.ShownAt.IsZero())
 	assert.Equal(t, 2, stored.Remaining())
 	assert.False(t, stored.Finished(), "a stale entry never strands N left as finished")
-}
-
-func studyDayPlanNewWordReservationScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner := h.Seeds().Owner()
-	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
-	haus, hund := studyNoun("haus"), studyNoun("hund")
-	readyNewWordCandidate(t, h, owner, haus)
-	readyNewWordCandidate(t, h, owner, hund)
-	// The Most-common Checklist can offer both words too: they are met in Read
-	// text and above the frequency floor.
-	h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
-		{Surface: "Haus", Lemma: "haus", UPOS: "NOUN"},
-		{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"},
-	}})
-
-	plan, err := h.StudyDayPlan().EnsureStudyDayPlan(owner, Language, now)
-	require.NoError(t, err)
-	require.Len(t, plan.Items, 2, "both ready words are planned as new words")
-
-	// A Most-common Checklist confirmation started while the words are active
-	// skips the reserved planned new word.
-	skipped, err := h.StudyScreening().RecordStudyScreeningPage(owner, Language, domain.StudyScreeningAnswer{
-		Words: []domain.StudyItem{haus}, AnsweredAt: now,
-	})
-	require.NoError(t, err)
-	assert.Equal(t, []domain.StudyItem{haus}, skipped, "the reserved planned new word is skipped at the write check")
-	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
-	require.NoError(t, err)
-	assert.Empty(t, progress, "the skipped confirmation writes nothing")
 }

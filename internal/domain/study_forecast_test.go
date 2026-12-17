@@ -36,12 +36,11 @@ func TestStudyForecastUsesTheSameDayBoundaryAsToday(t *testing.T) {
 	assert.Equal(t, 3, StudyForecast(progress, now), "the next Study day began at 05:00 on 26 November and ends at 05:00 on 27 November")
 }
 
-func TestStudyForecastCountsScreenedFirstReviews(t *testing.T) {
+func TestStudyForecastCountsAlreadyKnownFirstReviewAsAnOrdinaryReview(t *testing.T) {
 	now := berlin(11, 26, 9, 0)
 	next := NextStudyDayStart(now)
-	screened := reviewWord("screened", StudyStateReview, next, now)
-	screened.Memory.ScheduledDays = StudyAlreadyKnownDays
-	screened.Screened = true
+	alreadyKnown := reviewWord("already-known", StudyStateReview, next, now)
+	alreadyKnown.Memory.ScheduledDays = StudyAlreadyKnownDays
 
-	assert.Equal(t, 1, StudyForecast([]StudyProgress{screened}, now), "a screened first review is an ordinary review in the forecast")
+	assert.Equal(t, 1, StudyForecast([]StudyProgress{alreadyKnown}, now), "an Already-known answer's first review is an ordinary review in the forecast")
 }

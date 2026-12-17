@@ -20,30 +20,20 @@ func studyCandidateCounts(t *testing.T, h Harness, owner, language string) map[d
 	return counts
 }
 
-// requireStudyEligible asserts that all three Study reads count the identity's
+// requireStudyEligible asserts that both Study reads count the identity's
 // occurrences and name exactly the given distinct surface forms for it.
 func requireStudyEligible(t *testing.T, h Harness, owner, language string, identity domain.StudyItem, occurrences int64, forms ...string) {
 	t.Helper()
 	assert.Equal(t, occurrences, studyCandidateCounts(t, h, owner, language)[identity], "an eligible occurrence is a Study candidate")
-	screening, err := h.StudyScreening().ListStudyScreeningCandidates(owner, language)
-	require.NoError(t, err)
-	byIdentity := screeningByIdentity(screening)
-	require.Contains(t, byIdentity, identity, "an eligible occurrence is a Screening candidate")
-	assert.Equal(t, occurrences, byIdentity[identity].Occurrences, "Screening counts the eligible occurrences")
-	assert.True(t, byIdentity[identity].InReadText)
 	read, err := h.Study().ListStudyFrequencyForms(owner, language, []domain.StudyItem{identity})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, forms, distinctStudyForms(read, identity), "only eligible occurrences contribute a form")
 }
 
-// requireStudyIneligible asserts that none of the three Study reads counts the
-// identity.
+// requireStudyIneligible asserts that neither Study read counts the identity.
 func requireStudyIneligible(t *testing.T, h Harness, owner, language string, identity domain.StudyItem) {
 	t.Helper()
 	assert.NotContains(t, studyCandidateCounts(t, h, owner, language), identity, "an ineligible occurrence is no Study candidate")
-	screening, err := h.StudyScreening().ListStudyScreeningCandidates(owner, language)
-	require.NoError(t, err)
-	assert.NotContains(t, screeningByIdentity(screening), identity, "an ineligible occurrence is no Screening candidate")
 	read, err := h.Study().ListStudyFrequencyForms(owner, language, []domain.StudyItem{identity})
 	require.NoError(t, err)
 	assert.Empty(t, read[identity], "an ineligible occurrence has no frequency form")
@@ -51,8 +41,8 @@ func requireStudyIneligible(t *testing.T, h Harness, owner, language string, ide
 
 // studyEligibilityScenarios pin the occurrence eligibility rule in the Study
 // reads: an occurrence that domain does not count as vocabulary contributes
-// no candidate, no Screening word and no frequency form, while an eligible
-// occurrence of the same Book does.
+// no candidate and no frequency form, while an eligible occurrence of the same
+// Book does.
 func studyEligibilityScenarios() []Scenario {
 	return []Scenario{
 		{Name: "study eligibility drops a separable verb particle but keeps another adverb", Run: func(t *testing.T, h Harness) {

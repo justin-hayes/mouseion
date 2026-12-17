@@ -73,9 +73,8 @@ func TestStudyMaterialIsPreparedOnlyFromReadText(t *testing.T) {
 }
 
 // TestTodayOffersNoPrimerBatchAndIsDoneWithoutThem is the retirement's
-// essential path (ADR 0190 §1, §9): Today shows no Primer batch offer, is Done
-// once its reviews are answered and its New-word batch is taken, and links
-// quietly to the Checklist.
+// essential path (ADR 0190 §1, §9): Today shows no Primer batch offer and is
+// Done once its reviews are answered and its New-word batch is taken.
 func TestTodayOffersNoPrimerBatchAndIsDoneWithoutThem(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman()})
@@ -108,9 +107,9 @@ func TestTodayOffersNoPrimerBatchAndIsDoneWithoutThem(t *testing.T) {
 	assert.Equal(t, "/study", done.Header().Get("Location"), "nothing is left to serve, so Today returns to the overview")
 	page = getAs(t, s.h, "/de/study/details", s.cookies).Body.String()
 	assert.NotContains(t, page, `id="study-primer-batch-heading"`)
-	assert.Equal(t, 1, strings.Count(page, `class="study-overview__checklist"`), "details shows one Checklist link")
-	assert.Contains(t, page, `href="/de/study/checklist"`)
-	assert.Contains(t, page, `id="study-checklist-link-most-common"`)
+	assert.Zero(t, strings.Count(page, `class="study-overview__checklist"`), "details shows no Checklist link")
+	assert.NotContains(t, page, `href="/de/study/checklist"`)
+	assert.NotContains(t, page, `id="study-checklist-link-most-common"`)
 	assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
 	assert.NotContains(t, page, `id="study-done-priming"`)
 	assert.NotContains(t, page, `href="/de/study/priming"`)

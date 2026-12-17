@@ -63,15 +63,9 @@ func (h *Handler) registerStudyRoutes() {
 	h.perLanguageReadOnly(pageKindStudyDetails, h.studyDetails)
 	h.perLanguage(pageKindStudyReports, h.studyReports)
 	h.perLanguage(pageKindStudyEvidence, h.studyEvidence)
-	h.perLanguage(pageKindStudyChecklist, h.studyChecklist)
-	h.perLanguage(pageKindStudyChecklistMostCommon, h.studyChecklistMostCommon)
-	h.mux.Handle("POST /study/checklist/coming-up/start", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
-	h.mux.Handle("POST /study/checklist/coming-up/confirm", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
-	h.mux.Handle("POST /study/checklist/coming-up/cards/grades", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
-	h.mux.Handle("POST /study/checklist/coming-up/cards/reveals", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
-	h.mux.Handle("POST /study/checklist/coming-up/cards/discards", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
-	h.mux.Handle("POST /study/checklist/coming-up/cards/reports", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
-	h.mux.Handle("POST /study/priming/start", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
+	for _, path := range retiredStudyPostAddresses {
+		h.mux.Handle("POST /"+path, h.user(http.HandlerFunc(h.retiredStudyPostRedirect)))
+	}
 	h.mux.Handle("POST /study/status", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.setStudyStatus(h.services.Store.Study, w, r)
 	})))
@@ -92,10 +86,6 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("GET /study/batches/decline", h.user(http.HandlerFunc(h.retiredStudyBatchPageRedirect)))
 	h.mux.Handle("POST /study/batches/take", h.user(http.HandlerFunc(h.retiredStudyBatchPostRedirect)))
 	h.mux.Handle("POST /study/batches/decline", h.user(http.HandlerFunc(h.retiredStudyBatchPostRedirect)))
-	h.mux.Handle("POST /study/primer/grades", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
-	h.mux.Handle("POST /study/primer/reveals", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
-	h.mux.Handle("POST /study/primer/already-known/undo", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
-	h.mux.Handle("POST /study/primer/discards", h.user(http.HandlerFunc(h.retiredStudyComingUpPostRedirect)))
 	h.mux.Handle("POST /study/grades", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.gradeStudyCard(h.services.Store.Study, w, r)
 	})))
@@ -105,8 +95,6 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/already-known", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.alreadyKnownStudyCard(h.services.Store.Study, w, r)
 	})))
-	h.mux.Handle("POST /study/screening", h.user(http.HandlerFunc(h.retiredStudyScreeningRedirect)))
-	h.mux.Handle("POST /study/checklist/most-common/confirm", h.user(http.HandlerFunc(h.confirmStudyChecklistMostCommon)))
 	h.mux.Handle("POST /study/reports", h.user(http.HandlerFunc(h.reportStudyCard)))
 	h.mux.Handle("POST /study/reports/{id}/dismiss", h.user(http.HandlerFunc(h.dismissStudyReport)))
 	h.mux.Handle("GET /study/reports/{id}/remediation", h.user(http.HandlerFunc(h.studyRemediation)))

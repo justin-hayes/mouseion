@@ -24,16 +24,13 @@ func renderStudyDetailsPage(t *testing.T, view studyDetailsView) string {
 }
 
 // The Study details page holds the language's settings and links: the Study
-// status control, New words a day, the Checklist link with its figures,
-// Reported words, Discarded words and Study evidence.
+// status control, New words a day, Reported words, Discarded words and Study
+// evidence.
 func TestStudyDetailsPageRendersSettingsAndLinks(t *testing.T) {
 	t.Parallel()
 	page := renderStudyDetailsPage(t, studyDetailsView{
 		Language: "de", LanguageLabel: "German",
 		Status: domain.StudyStatusPaused, NewWordsPerDay: 20,
-		Checklist: &studyChecklistEntry{
-			MostCommon: &studyChecklistMostCommonFigures{Waiting: 2, Checked: 0},
-		},
 		Discarded: 3,
 		Notice:    "German is now Paused.",
 	})
@@ -50,10 +47,9 @@ func TestStudyDetailsPageRendersSettingsAndLinks(t *testing.T) {
 	assert.Contains(t, page, `<option value="20" selected>20</option>`)
 	assert.Contains(t, page, `href="/de/study/reports"`)
 	assert.Contains(t, page, `aria-label="Reported words in German"`)
-	assert.Contains(t, page, `href="/de/study/checklist"`)
-	assert.Contains(t, page, `aria-label="Checklist for German: 2 common words to check · 0 words checked"`)
-	assert.NotContains(t, page, `id="study-checklist-link-coming-up"`)
-	assert.Contains(t, page, `id="study-checklist-link-most-common">2 common words to check · 0 words checked`)
+	assert.NotContains(t, page, `href="/de/study/checklist"`)
+	assert.NotContains(t, page, `class="study-overview__checklist"`)
+	assert.NotContains(t, page, "common words to check")
 	assert.Contains(t, page, `href="/de/corpus#study-discards-heading"`)
 	assert.Contains(t, page, `aria-label="Discarded words in German, 3 items"`)
 	assert.Contains(t, page, `Discarded words<span class="metadata">3 items</span>`)
@@ -61,15 +57,21 @@ func TestStudyDetailsPageRendersSettingsAndLinks(t *testing.T) {
 	assert.Contains(t, page, `aria-label="Study evidence for German"`)
 }
 
-func TestStudyDetailsPageOmitsTheChecklistLinkWhenNoSourceIsOffered(t *testing.T) {
+func TestStudyDetailsPageOmitsTheChecklistLinkForEveryLanguage(t *testing.T) {
 	t.Parallel()
-	page := renderStudyDetailsPage(t, studyDetailsView{
-		Language: "la", LanguageLabel: "Latin", Status: domain.StudyStatusAcquiring,
-		NewWordsPerDay: domain.DefaultStudyNewWordsPerDay,
-	})
-	assert.NotContains(t, page, `href="/la/study/checklist"`)
-	assert.NotContains(t, page, `class="study-overview__checklist"`)
-	assert.Contains(t, page, `aria-label="Discarded words in Latin, none"`)
+	for _, status := range []domain.StudyStatus{domain.StudyStatusAcquiring, domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
+		t.Run(status.Label(), func(t *testing.T) {
+			t.Parallel()
+			page := renderStudyDetailsPage(t, studyDetailsView{
+				Language: "la", LanguageLabel: "Latin", Status: status,
+				NewWordsPerDay: domain.DefaultStudyNewWordsPerDay,
+			})
+			assert.NotContains(t, page, `href="/la/study/checklist"`)
+			assert.NotContains(t, page, `class="study-overview__checklist"`)
+			assert.NotContains(t, page, "common words to check")
+			assert.Contains(t, page, `aria-label="Discarded words in Latin, none"`)
+		})
+	}
 }
 
 // The details page shows what Study is preparing and what has left it: the
@@ -212,54 +214,6 @@ func TestStudyDetailsIsReadOnlyOverTheFixtureStore(t *testing.T) {
 	assert.Equal(t, "it", stored, "opening Study details does not record the Last study language")
 	_, err = store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now))
 	assert.ErrorIs(t, err, domain.ErrNotFound, "opening Study details makes no daily plan")
-}
-
-// plannedNewWordsReadOnly reads reservations from the existing plan without
-// making one, and reports a plan read failure.
-func TestStudyDetailsPlannedNewWordsReadOnly(t *testing.T) {
-	t.Parallel()
-	t.Run("no Study store reads no reservations", func(t *testing.T) {
-		t.Parallel()
-		h := &Handler{}
-		reserved, err := h.plannedNewWordsReadOnly(t.Context(), "owner", "de", time.Now())
-		require.NoError(t, err)
-		assert.Empty(t, reserved)
-	})
-	t.Run("a failed plan read is reported", func(t *testing.T) {
-		t.Parallel()
-		h := &Handler{services: Services{Store: StoreDependencies{Study: detailsPlanReadFailure{}}}}
-		_, err := h.plannedNewWordsReadOnly(t.Context(), "owner", "de", time.Now())
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "plan unavailable")
-	})
-	t.Run("a missing plan reads no reservations", func(t *testing.T) {
-		t.Parallel()
-		h := &Handler{services: Services{Store: StoreDependencies{Study: fixtures.NewStore()}}}
-		reserved, err := h.plannedNewWordsReadOnly(t.Context(), fixtures.OwnerID, "de", time.Now())
-		require.NoError(t, err)
-		assert.Empty(t, reserved)
-	})
-}
-
-type detailsPlanReadFailure struct{ StudyStore }
-
-func (detailsPlanReadFailure) GetStudyDayPlan(context.Context, string, string, string) (domain.StudyDayPlan, error) {
-	return domain.StudyDayPlan{}, errors.New("plan unavailable")
-}
-
-// A failed plan read while Screening candidates reserve words is reported.
-func TestStudyDetailsScreeningCandidatesReportAPlanFailure(t *testing.T) {
-	t.Parallel()
-	h := &Handler{services: Services{Store: StoreDependencies{Study: detailsPlanEnsureFailure{StudyStore: fixtures.NewStore()}}, Clock: time.Now}}
-	_, err := h.studyScreeningCandidates(t.Context(), fixtures.OwnerID, "de", domain.StudyStatusAcquiring)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "plan ensure unavailable")
-}
-
-type detailsPlanEnsureFailure struct{ StudyStore }
-
-func (detailsPlanEnsureFailure) EnsureStudyDayPlan(context.Context, string, string, time.Time) (domain.StudyDayPlan, error) {
-	return domain.StudyDayPlan{}, errors.New("plan ensure unavailable")
 }
 
 // A language Study does not serve has no Study details page.
