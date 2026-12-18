@@ -51,6 +51,13 @@ type MatchedConvention struct {
 	Version  int
 }
 
+// SnapshotConvention is the current snapshot's schema version and matched
+// Markup convention, without its units or structure spans (ADR 0200 §4).
+type SnapshotConvention struct {
+	SchemaVersion     int
+	MatchedConvention MatchedConvention
+}
+
 // SnapshotStructure is the structure a snapshot records, kept separate from its
 // units so a v1 reader can say "structure not recorded" instead of inferring
 // prose, speakers or source lines from text.

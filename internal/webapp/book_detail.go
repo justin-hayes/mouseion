@@ -63,6 +63,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		language = bookLanguage
 	}
 	h.annotateBookToReadLanguage(r.Context(), owner.ID, language, &detail)
+	h.loadBookSnapshotConvention(r, owner.ID, &detail)
 	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, CanExportAnalysis: h.services.Store.AnalysisExport != nil && analysisExportOffered(detail), Now: h.now(), Ready: h.readyLanguages(r.Context())}
 	view.State = domain.ClassifyBookState(detail, view.Now, view.Ready)
 	if h.services.Store.PushProvenance != nil {

@@ -475,6 +475,62 @@ func TestBookAnalysisTechnicalDetailsNameAnOrphanedRun(t *testing.T) {
 	assert.Equal(t, "orphaned: no live River job", details["Job runner"])
 }
 
+func TestBookAnalysisTechnicalDetailsNameTheMarkupConvention(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	detailsOf := func(book domain.MyBook) map[string]string {
+		details := map[string]string{}
+		for _, detail := range bookAnalysisTechnicalDetails(book) {
+			details[detail.Term] = detail.Value
+		}
+		return details
+	}
+	book := domain.MyBook{Book: domain.Book{ID: "book", LanguageTag: "de"}}
+
+	t.Run("a v2 snapshot under the base convention reads Base", func(t *testing.T) {
+		t.Parallel()
+		book := book
+		book.SnapshotConvention = &domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV2}
+		assert.Equal(t, "Base", detailsOf(book)["Markup convention"])
+	})
+	t.Run("a v2 snapshot under a matched producer convention names it and its version", func(t *testing.T) {
+		t.Parallel()
+		book := book
+		book.SnapshotConvention = &domain.SnapshotConvention{
+			SchemaVersion:     domain.ExtractedUnitsSchemaVersionV2,
+			MatchedConvention: domain.MatchedConvention{Identity: "reclam", Version: 1},
+		}
+		assert.Equal(t, "Reclam, version 1", detailsOf(book)["Markup convention"])
+	})
+	t.Run("a v1 snapshot has no Markup convention row", func(t *testing.T) {
+		t.Parallel()
+		book := book
+		book.SnapshotConvention = &domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1}
+		_, ok := detailsOf(book)["Markup convention"]
+		assert.False(t, ok)
+	})
+	t.Run("a Book without a current snapshot has no Markup convention row", func(t *testing.T) {
+		t.Parallel()
+		_, ok := detailsOf(book)["Markup convention"]
+		assert.False(t, ok)
+	})
+	t.Run("the rendered Analysis card shows the row behind Technical details", func(t *testing.T) {
+		t.Parallel()
+		reclam := book
+		reclam.SnapshotConvention = &domain.SnapshotConvention{
+			SchemaVersion:     domain.ExtractedUnitsSchemaVersionV2,
+			MatchedConvention: domain.MatchedConvention{Identity: "reclam", Version: 1},
+		}
+		var output bytes.Buffer
+		require.NoError(t, BookDetailActions(reclam, domain.ClassifyBookState(reclam, now, nil), "csrf", false, now).Render(context.Background(), &output))
+		html := output.String()
+		_, technical, found := strings.Cut(html, "<summary>Technical details</summary>")
+		require.True(t, found)
+		assert.Contains(t, technical, "<dt>Markup convention</dt>")
+		assert.Contains(t, technical, "<dd><code>Reclam, version 1</code></dd>")
+	})
+}
+
 func TestBookReadingShareRecentKeepsTheNewestUnits(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)

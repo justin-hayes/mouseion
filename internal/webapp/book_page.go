@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 )
 
 // BookReadingFeedStore tells whether the Reading feed serves a Book: whether it
@@ -265,7 +267,20 @@ func bookAnalysisTechnicalDetails(book domain.MyBook) []bookTechnicalDetail {
 			details = append(details, bookTechnicalDetail{"Job runner", "orphaned: no live River job"})
 		}
 	}
+	if book.SnapshotConvention != nil && book.SnapshotConvention.SchemaVersion == domain.ExtractedUnitsSchemaVersionV2 {
+		details = append(details, bookTechnicalDetail{"Markup convention", markupConventionDetailValue(book.SnapshotConvention.MatchedConvention)})
+	}
 	return slices.DeleteFunc(details, func(detail bookTechnicalDetail) bool { return detail.Value == "" })
+}
+
+// markupConventionDetailValue is the Markup convention row's value: Base for
+// an empty matched convention, otherwise the identity title-cased with its
+// version (ADR 0200 §4).
+func markupConventionDetailValue(matched domain.MatchedConvention) string {
+	if matched.Identity == "" {
+		return "Base"
+	}
+	return fmt.Sprintf("%s, version %d", cases.Title(language.Und, cases.NoLower).String(matched.Identity), matched.Version)
 }
 
 // bookDocumentDigest shortens a Document digest to its first and last eight
