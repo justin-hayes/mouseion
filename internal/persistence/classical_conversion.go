@@ -44,7 +44,7 @@ func (s *PostgresStore) ConvertLegacyClassicalSource(ctx context.Context, conver
 	converted := false
 	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		var err error
-		converted, err = convertLegacyClassicalSourceTx(ctx, tx, conversion)
+		converted, err = s.convertLegacyClassicalSourceTx(ctx, tx, conversion)
 		return err
 	})
 	if err != nil {
@@ -56,7 +56,7 @@ func (s *PostgresStore) ConvertLegacyClassicalSource(ctx context.Context, conver
 // convertLegacyClassicalSourceTx holds every read and write in one transaction.
 // A retry that finds the source already keyed by the Reading unit changes
 // nothing.
-func convertLegacyClassicalSourceTx(ctx context.Context, tx pgx.Tx, conversion domain.ClassicalSourceConversion) (bool, error) {
+func (s *PostgresStore) convertLegacyClassicalSourceTx(ctx context.Context, tx pgx.Tx, conversion domain.ClassicalSourceConversion) (bool, error) {
 	identifier, revisionID, snapshotID, err := lockConvertedSource(ctx, tx, conversion)
 	if err != nil {
 		return false, err
@@ -70,7 +70,7 @@ func convertLegacyClassicalSourceTx(ctx context.Context, tx pgx.Tx, conversion d
 	if err := verifyPublishedConversionRunIfPresent(ctx, tx, conversion); err != nil {
 		return false, err
 	}
-	newRevisionID, err := writeConversionRevision(ctx, tx, conversion)
+	newRevisionID, err := s.writeConversionRevision(ctx, tx, conversion)
 	if err != nil {
 		return false, err
 	}
@@ -179,10 +179,15 @@ func verifyPublishedConversionRun(ctx context.Context, tx pgx.Tx, conversion dom
 	return nil
 }
 
-// writeConversionRevision reuses or inserts the unit-text content revision and
-// makes it the source's current revision.
-func writeConversionRevision(ctx context.Context, tx pgx.Tx, conversion domain.ClassicalSourceConversion) (string, error) {
+// writeConversionRevision puts the unit-text bytes in the bucket before the
+// transaction commits and reuses or inserts the content revision that
+// references them, making it the source's current revision.
+func (s *PostgresStore) writeConversionRevision(ctx context.Context, tx pgx.Tx, conversion domain.ClassicalSourceConversion) (string, error) {
 	content := []byte(conversion.UnitText)
+	objectKey, err := s.putSourceContent(ctx, content)
+	if err != nil {
+		return "", fmt.Errorf("write converted content revision: %w", err)
+	}
 	sum := sha256.Sum256(content)
 	digest := "sha256:" + hex.EncodeToString(sum[:])
 	q := sqlcgen.New(tx)
@@ -192,7 +197,7 @@ func writeConversionRevision(ctx context.Context, tx pgx.Tx, conversion domain.C
 	if errors.Is(err, pgx.ErrNoRows) {
 		revisionID, err = q.InsertSourceContentRevision(ctx, sqlcgen.InsertSourceContentRevisionParams{
 			OwnerID: conversion.OwnerID, SourceMaterialID: conversion.SourceMaterialID,
-			DigestVersion: 1, ContentDigest: digest, Content: content, FullText: conversion.UnitText,
+			DigestVersion: 1, ContentDigest: digest, ContentObjectKey: nullableTextArg(objectKey), FullText: conversion.UnitText,
 		})
 	}
 	if err != nil {

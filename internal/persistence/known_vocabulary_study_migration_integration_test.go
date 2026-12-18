@@ -70,7 +70,7 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, store.Pool())
 	// The current snapshot writer names the matched convention columns that
-	// migration 165 introduces; they are dropped again before migrating up.
+	// migration 167 introduces; they are dropped again before migrating up.
 	addMatchedConventionSnapshotColumns(t, ctx, store.Pool())
 	alice, err := store.CreateUser(ctx, "backfill-alice")
 	require.NoError(t, err)

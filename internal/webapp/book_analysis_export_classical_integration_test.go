@@ -217,7 +217,7 @@ func TestLatinImportedExportCarriesTheLatinNoticeOnlyForAnImportedAnalysis(t *te
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 	learner := createAccount(t, ctx, store, "latin-export", "learner-password")

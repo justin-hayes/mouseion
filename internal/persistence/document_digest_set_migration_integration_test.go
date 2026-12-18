@@ -4,11 +4,12 @@ package persistence
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/migrations"
@@ -31,7 +32,7 @@ func TestDocumentDigestSetBackfillFillsTheSetFromRevisionsAndLibraryFiles(t *tes
 	databaseURL, pool := postgresAt(t, ctx, documentDigestSetStructuralMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	// The current snapshot writer names the matched convention columns that
-	// migration 165 introduces, which this earlier schema does not have yet.
+	// migration 167 introduces, which this earlier schema does not have yet.
 	addMatchedConventionSnapshotColumns(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "document-digest-set-backfill")
 	require.NoError(t, err)
@@ -59,15 +60,18 @@ func TestDocumentDigestSetBackfillFillsTheSetFromRevisionsAndLibraryFiles(t *tes
 		var book string
 		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO books(owner_id, title, metadata_provenance, language_state, language_tag)
 			VALUES ($1, $2, 'catalog_sync', 'chosen', 'de') RETURNING id::text`, ownerID, identifier).Scan(&book))
-		source, err := store.PutSourceMaterialWithExtractedSnapshot(ctx, domain.SourceMaterial{
-			OwnerID: ownerID, Language: "de", SourceIdentifier: identifier, Title: identifier,
-			MediaType: "application/epub+zip", Content: zipMagicPadded(len(identifier), 4000), FullText: extraction.Book.FullText,
-		}, extraction.Book.ExtractedUnits, extraction.Structure)
+		content := zipMagicPadded(len(identifier), 4000)
+		sum := sha256.Sum256(content)
+		digest := "sha256:" + hex.EncodeToString(sum[:])
+		var sourceID, revision string
+		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_materials(owner_id, language, source_identifier, title, media_type, content_hash, content, full_text)
+			VALUES ($1, 'de', $2, $2, 'application/epub+zip', $3, $4, $5) RETURNING id::text`,
+			ownerID, identifier, digest, content, extraction.Book.FullText).Scan(&sourceID))
+		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_content_revisions(owner_id, source_material_id, digest_version, content_digest, content, full_text)
+			VALUES ($1, $2, 1, $3, $4, $5) RETURNING revision_id::text`,
+			ownerID, sourceID, digest, content, extraction.Book.FullText).Scan(&revision))
+		_, err := pool.Exec(ctx, `UPDATE source_materials SET book_id = $3, current_content_revision_id = $4 WHERE owner_id = $1 AND id = $2`, ownerID, sourceID, book, revision)
 		require.NoError(t, err)
-		_, err = pool.Exec(ctx, `UPDATE source_materials SET book_id = $3 WHERE owner_id = $1 AND id = $2`, ownerID, source.ID, book)
-		require.NoError(t, err)
-		var revision string
-		require.NoError(t, pool.QueryRow(ctx, `SELECT revision_id::text FROM source_content_revisions WHERE owner_id = $1 AND source_material_id = $2`, ownerID, source.ID).Scan(&revision))
 		if revisionDigest != "" {
 			_, err = pool.Exec(ctx, `UPDATE source_content_revisions SET document_digest = $3 WHERE owner_id = $1 AND revision_id = $2`, ownerID, revision, revisionDigest)
 			require.NoError(t, err)

@@ -793,11 +793,16 @@ func createConcordanceBook(t *testing.T, ctx context.Context, store *PostgresSto
 		fullTextBuilder.WriteString(unit.Text)
 	}
 	fullText := fullTextBuilder.String()
-	source, err := store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{
-		OwnerID: owner, Language: "de", SourceIdentifier: "concordance-" + suffix,
-		Title: title, MediaType: "application/epub+zip", Content: []byte("epub-" + suffix), FullText: fullText,
-	}, domain.ExtractedUnits{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1, Units: units})
-	require.NoError(t, err)
+	var source domain.SourceMaterial
+	if !sourceObjectKeyColumnPresent(t, ctx, store.Pool()) {
+		source = seedLegacySourceMaterial(t, ctx, store.Pool(), owner, "de", "concordance-"+suffix, title, []byte("epub-"+suffix), fullText, units)
+	} else {
+		source, err = store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{
+			OwnerID: owner, Language: "de", SourceIdentifier: "concordance-" + suffix,
+			Title: title, MediaType: "application/epub+zip", Content: []byte("epub-" + suffix), FullText: fullText,
+		}, domain.ExtractedUnits{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1, Units: units})
+		require.NoError(t, err)
+	}
 	require.NoError(t, store.LinkSourceToBook(ctx, owner, book.ID, source.ID))
 	return book, source
 }

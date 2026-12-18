@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -105,9 +104,8 @@ type LibraryFiles interface {
 // fixes it by pushing the Book from Calibre.
 var ErrNoLibraryFile = errors.New("analysis: Book has no pushed Library file")
 
-// ErrLibraryFileMissing reports a Library file the server no longer holds on
-// its volume.
-var ErrLibraryFileMissing = errors.New("analysis: Library file is missing from the Library file directory")
+// ErrLibraryFileMissing reports a Library file the object store no longer holds.
+var ErrLibraryFileMissing = errors.New("analysis: Library file is missing from the object store")
 
 // LibraryFileImporter prepares a Book from a local EPUB file: the Retained EPUB
 // derivation and the import every acquisition shares.
@@ -117,12 +115,9 @@ type LibraryFileImporter func(ctx context.Context, owner, language, bookID strin
 // push kept. A Book with no pending Library file has nothing to prepare from.
 type LibraryFileAcquisition struct {
 	Files LibraryFiles
-	// Path returns where the Library file with a SHA-256 is kept.
-	Path   func(sha256 string) (string, error)
+	// Read returns the bytes of the Library file with a SHA-256.
+	Read   func(ctx context.Context, sha256 string) ([]byte, error)
 	Import LibraryFileImporter
-	// Discard deletes a superseded file's bytes unless a Library file row, of
-	// any owner, still references them.
-	Discard func(ctx context.Context, sha256 string) error
 }
 
 // EPUBAcquisitionSubmission submits the existing analysis job after an EPUB is
@@ -216,13 +211,14 @@ func (w *EPUBAcquisitionWorker) acquireAndSubmit(ctx context.Context, owner, boo
 	}
 }
 
-// acquireFromLibraryFile prepares the Book from its pending Library file on
-// disk. On success the file becomes current, recording the content revision it
-// belongs to. A newer file pushed during the preparation is prepared next in
-// the same job, so the learner never has to retry it. A file that was unchanged
-// joins the published analysis's revision instead, so nothing is analysed. The
-// newest revision is then analysed, whatever the Book's bucket: a Book sent
-// as read joins the Corpus, and the Current reading stays in place.
+// acquireFromLibraryFile prepares the Book from its pending Library file in the
+// object store. On success the file becomes current, recording the content
+// revision it belongs to. A newer file pushed during the preparation is
+// prepared next in the same job, so the learner never has to retry it. A file
+// that was unchanged joins the published analysis's revision instead, so
+// nothing is analysed. The newest revision is then analysed, whatever the
+// Book's bucket: a Book sent as read joins the Corpus, and the Current reading
+// stays in place.
 func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owner, bookID string, jobID int64, file domain.LibraryFile) error {
 	imported, joined := false, false
 	for {
@@ -271,30 +267,31 @@ const (
 
 // prepareLibraryFile prepares one Library file: it joins the Book's current
 // content revision when the file is unchanged, and otherwise imports it and
-// makes it the Book's current file, deleting the bytes of the file it replaced.
+// makes it the Book's current file. The replaced file's object stays until the
+// sweep removes it (ADR 0199 §5).
 func (w *EPUBAcquisitionWorker) prepareLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) (libraryFilePreparation, error) {
 	book, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
 		return 0, err
 	}
-	path, err := w.Library.Path(file.SHA256)
+	data, err := w.Library.Read(ctx, file.SHA256)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			w.recordFailure(ctx, owner, bookID, ErrLibraryFileMissing)
+			return 0, ErrLibraryFileMissing
+		}
 		w.recordFailure(ctx, owner, bookID, err)
 		return 0, err
 	}
-	if _, statErr := os.Stat(path); errors.Is(statErr, fs.ErrNotExist) {
-		w.recordFailure(ctx, owner, bookID, ErrLibraryFileMissing)
-		return 0, ErrLibraryFileMissing
-	}
-	joined, err := w.joinUnchangedLibraryFile(ctx, owner, bookID, book, file, path)
+	joined, err := w.joinUnchangedLibraryFile(ctx, owner, bookID, book, file, data)
 	if err != nil {
 		return 0, err
 	}
 	if joined {
 		return libraryFileJoined, nil
 	}
-	local := epub.LocalFile{Path: path, Size: file.Size, Digest: "sha256:" + file.SHA256, DocumentDigest: file.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile}
+	local := epub.LocalFile{Content: data, Size: file.Size, Digest: "sha256:" + file.SHA256, DocumentDigest: file.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile}
 	if _, err := w.Library.Import(ctx, owner, book.Book.LanguageTag, bookID, local); err != nil {
 		w.recordFailure(ctx, owner, bookID, err)
 		return 0, err
@@ -326,13 +323,8 @@ func (w *EPUBAcquisitionWorker) prepareLibraryFile(ctx context.Context, owner, b
 // with no newer run queued, running, failed or cancelled. A comparison that
 // cannot run leaves the file to be prepared as today, and a join whose
 // transaction finds the Book no longer settled does the same.
-func (w *EPUBAcquisitionWorker) joinUnchangedLibraryFile(ctx context.Context, owner, bookID string, book domain.MyBook, file domain.LibraryFile, path string) (bool, error) {
+func (w *EPUBAcquisitionWorker) joinUnchangedLibraryFile(ctx context.Context, owner, bookID string, book domain.MyBook, file domain.LibraryFile, pending []byte) (bool, error) {
 	if book.Acquired == nil || !book.Acquired.Signals.SettledForUnchangedLibraryFile() {
-		return false, nil
-	}
-	pending, err := os.ReadFile(path) //nolint:gosec // the Library file directory's own path.
-	if err != nil {
-		logAcquisitionStepFailure(owner, bookID, "unchanged Library file read", err)
 		return false, nil
 	}
 	revisionID := book.Acquired.Source.ContentRevisionID
@@ -353,12 +345,13 @@ func (w *EPUBAcquisitionWorker) joinUnchangedLibraryFile(ctx context.Context, ow
 	return joined, nil
 }
 
-// finishLibraryFile runs complete, which makes the prepared file current, and
-// discards the file it replaced. A persistence failure is recorded as a
-// retryable import failure. It reports whether the file became current: a join
-// reports false when its transaction found the Book no longer settled.
+// finishLibraryFile runs complete, which makes the prepared file current. A
+// persistence failure is recorded as a retryable import failure. It reports
+// whether the file became current: a join reports false when its transaction
+// found the Book no longer settled. The replaced file's object is left for the
+// sweep.
 func (w *EPUBAcquisitionWorker) finishLibraryFile(ctx context.Context, owner, bookID string, complete func() (bool, string, error)) (bool, error) {
-	completed, superseded, err := complete()
+	completed, _, err := complete()
 	if err != nil {
 		// The Book has a source but its file is still pending: fail the job so
 		// the learner sees a retryable import failure.
@@ -370,20 +363,7 @@ func (w *EPUBAcquisitionWorker) finishLibraryFile(ctx context.Context, owner, bo
 	if !completed {
 		return false, nil
 	}
-	w.discardSuperseded(ctx, owner, bookID, superseded)
 	return true, nil
-}
-
-// discardSuperseded deletes the file the new current file replaced from the
-// volume. Its content revision keeps its Document digest. A failure is logged,
-// never the acquisition's: the leftover file is only unreferenced bytes.
-func (w *EPUBAcquisitionWorker) discardSuperseded(ctx context.Context, owner, bookID, sha256 string) {
-	if sha256 == "" || w.Library.Discard == nil {
-		return
-	}
-	if err := w.Library.Discard(context.WithoutCancel(ctx), sha256); err != nil {
-		logAcquisitionStepFailure(owner, bookID, "superseded Library file removal", err)
-	}
 }
 
 // submitAnalysis submits the existing analysis job against the source the

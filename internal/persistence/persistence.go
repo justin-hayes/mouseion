@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/migrations"
 	"github.com/lib/pq"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -107,6 +108,9 @@ type PostgresStore struct {
 	// planned regardless.
 	studyIdiomsActive      func(language string) bool
 	studyIdiomIndexVersion string
+	// objects holds every stored file (ADR 0199). Nil reads inline bytea rows
+	// only and fails reads that resolve an object reference.
+	objects objectstore.Store
 }
 
 // Pool exposes the shared pgx pool to infrastructure packages that need to
@@ -118,18 +122,26 @@ func (s *PostgresStore) Pool() *pgxpool.Pool { return s.pool }
 // keeps ownership of the pool.
 func NewStore(pool *pgxpool.Pool) *PostgresStore { return &PostgresStore{pool: pool} }
 
-// OpenOption adjusts the pool Open creates. Callers can only use the options
-// this package defines, such as WithRequestTiming.
-type OpenOption struct{ apply func(*pgxpool.Config) }
+// OpenOption adjusts the pool Open creates or binds a dependency to the store.
+// Callers can only use the options this package defines, such as
+// WithRequestTiming and WithObjectStore.
+type OpenOption struct {
+	apply     func(*pgxpool.Config)
+	configure func(*PostgresStore)
+}
 
 func Open(ctx context.Context, databaseURL string, opts ...OpenOption) (*PostgresStore, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
+	patch := make([]func(*PostgresStore), 0, len(opts))
 	for _, opt := range opts {
 		if opt.apply != nil {
 			opt.apply(cfg)
+		}
+		if opt.configure != nil {
+			patch = append(patch, opt.configure)
 		}
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -137,6 +149,9 @@ func Open(ctx context.Context, databaseURL string, opts ...OpenOption) (*Postgre
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
 	s := &PostgresStore{pool: pool}
+	for _, apply := range patch {
+		apply(s)
+	}
 	if err := s.Ping(ctx); err != nil {
 		pool.Close()
 		return nil, err

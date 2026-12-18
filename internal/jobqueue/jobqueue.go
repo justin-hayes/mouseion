@@ -18,4 +18,11 @@ const (
 	// ClassicalGenerationCatchUpKind is the Device-file sweep that runs at
 	// every startup. It shares the serial classical queue with preparation.
 	ClassicalGenerationCatchUpKind = "generate_classical_library_files_in_reading"
+	// ObjectCleanupQueue is the serial queue the unreferenced-object sweep runs
+	// on. It never shares the shared analysis queue, so a store sweep cannot
+	// delay EPUB analysis.
+	ObjectCleanupQueue = "object_cleanup"
+	// ObjectCleanupSweepKind is the periodic job that deletes objects no row
+	// references once they are past the grace period (ADR 0199 §5).
+	ObjectCleanupSweepKind = "sweep_unreferenced_objects"
 )

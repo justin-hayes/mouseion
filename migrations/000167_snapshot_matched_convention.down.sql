@@ -1,4 +1,4 @@
--- Reverse 000165_snapshot_matched_convention. Dropping the matched convention
+-- Reverse 000167_snapshot_matched_convention. Dropping the matched convention
 -- columns discards which producer Markup convention each snapshot's extraction
 -- matched; the snapshots, units and recorded structure rows stay in place. As
 -- with every down migration here, this is not assumed safe for destructive

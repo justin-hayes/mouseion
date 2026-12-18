@@ -124,7 +124,7 @@ func newAnalysisErrorHarness(t *testing.T) *analysisErrorHarness {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, url)
+	store, err := persistence.Open(ctx, url, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis error store", store.Close)
 	owner, err := store.CreateUser(ctx, "analysis-error-paths")

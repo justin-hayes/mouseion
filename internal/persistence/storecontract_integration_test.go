@@ -19,6 +19,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -28,11 +29,12 @@ import (
 
 // postgresHarness runs the shared store contracts against PostgreSQL.
 type postgresHarness struct {
-	ctx   context.Context
-	store *persistence.PostgresStore
-	owner string
-	other string
-	books int
+	ctx     context.Context
+	store   *persistence.PostgresStore
+	objects objectstore.Store
+	owner   string
+	other   string
+	books   int
 	// wordBooks are the Books seeded with text: each unit's words are analysed
 	// tokens of every analysis the harness completes for them.
 	wordBooks map[string]bool
@@ -44,14 +46,15 @@ func newPostgresHarness(t *testing.T) storecontract.Harness {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	url, _ := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, url)
+	objects := testutil.Garage(t, ctx).Store(t)
+	store, err := persistence.Open(ctx, url, persistence.WithObjectStore(objects))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 	owner, err := store.CreateUser(ctx, "contract-owner")
 	require.NoError(t, err)
 	other, err := store.CreateUser(ctx, "contract-other-owner")
 	require.NoError(t, err)
-	return &postgresHarness{ctx: ctx, store: store, owner: owner.ID, other: other.ID, wordBooks: map[string]bool{}}
+	return &postgresHarness{ctx: ctx, store: store, objects: objects, owner: owner.ID, other: other.ID, wordBooks: map[string]bool{}}
 }
 
 func TestStoreContracts(t *testing.T) {
@@ -69,7 +72,7 @@ func (h *postgresHarness) GetBookDetailWithChapter(owner, bookID string) (domain
 
 func (h *postgresHarness) ResolvePositionAnchors(owner, bookID string) error {
 	locators := persistence.PositionAnchoringLocators{Place: epub.PlacePosition, PlaceClassical: epub.PlaceClassicalPosition}
-	return persistence.ResolveBookPositionAnchorsWithPlanning(h.ctx, h.store.Pool(), owner, bookID, false, time.Now(), locators, nil)
+	return h.store.ResolveBookPositionAnchorsWithPlanning(h.ctx, owner, bookID, false, time.Now(), locators, nil)
 }
 
 func (h *postgresHarness) PositionAnchorCount(owner, bookID string) (int, error) {

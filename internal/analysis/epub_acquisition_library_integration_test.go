@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -16,6 +15,8 @@ import (
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/sourcecheck"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -33,12 +34,13 @@ type libraryHarness struct {
 	fileID   string
 	epub     []byte
 	digest   string
-	dir      libraryfile.Dir
+	files    libraryfile.Store
+	objects  *objectstoretest.Fake
 	analysis *acquisitionAnalysis
 }
 
 // newLibraryHarness pushes a To Read Book with a pending Library file, as the
-// push handler leaves it, and keeps the file on a temporary directory.
+// push handler leaves it, and keeps the file in the object store.
 func newLibraryHarness(t *testing.T, keepFile bool) *libraryHarness {
 	t.Helper()
 	return newLibraryHarnessFrom(t, keepFile, filepath.Join("..", "epub", "testfixtures", "epub3-main-text"))
@@ -50,7 +52,7 @@ func newLibraryHarnessFrom(t *testing.T, keepFile bool, fixture string) *library
 	t.Helper()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "library store", store.Close)
 	owner, err := store.CreateUser(ctx, "library-worker")
@@ -61,11 +63,12 @@ func newLibraryHarnessFrom(t *testing.T, keepFile bool, fixture string) *library
 	content := testutil.ZipEPUBDirectory(t, fixture)
 	sum := domain.EPUBContentDigest(content)
 	sha := sum[len("sha256:"):]
-	dir := libraryfile.NewDir(t.TempDir())
+	objects := objectstoretest.NewFake(time.Now)
+	files := libraryfile.NewStore(objects)
 	if keepFile {
-		source := filepath.Join(t.TempDir(), "pushed.epub")
-		require.NoError(t, os.WriteFile(source, content, 0o600))
-		require.NoError(t, dir.Keep(source, sha))
+		keptSHA, err := files.Put(ctx, content)
+		require.NoError(t, err)
+		require.Equal(t, sha, keptSHA)
 	}
 	pushed, err := store.PushCalibreBook(ctx, domain.CalibrePushBook{
 		OwnerID: owner.ID, CalibreLibraryID: library.ID, CalibreUUID: "11111111-2222-3333-4444-555555555555",
@@ -75,21 +78,26 @@ func newLibraryHarnessFrom(t *testing.T, keepFile bool, fixture string) *library
 	require.NoError(t, err)
 	pending, err := store.GetPendingLibraryFile(ctx, owner.ID, pushed.BookID)
 	require.NoError(t, err)
-	return &libraryHarness{store: store, owner: owner, bookID: pushed.BookID, library: library.ID, fileID: pending.ID, epub: content, digest: sha, dir: dir, analysis: &acquisitionAnalysis{}}
+	return &libraryHarness{store: store, owner: owner, bookID: pushed.BookID, library: library.ID, fileID: pending.ID, epub: content, digest: sha, files: files, objects: objects, analysis: &acquisitionAnalysis{}}
 }
 
 func (h *libraryHarness) worker() *EPUBAcquisitionWorker {
 	worker := &EPUBAcquisitionWorker{Store: h.store, Analysis: h.analysis}
 	return worker.WithLibraryFiles(LibraryFileAcquisition{
 		Files: h.store,
-		Path:  h.dir.Path,
-		Discard: func(ctx context.Context, sha256 string) error {
-			return h.dir.RemoveUnreferenced(ctx, sha256, h.store.LibraryFileReferenced)
-		},
+		Read:  h.files.Read,
 		Import: func(ctx context.Context, owner, language, bookID string, file epub.LocalFile) (epub.ImportResult, error) {
-			return epub.ImportLocalFile(ctx, epub.NewService(h.store, time.Now), owner, language, bookID, file)
+			return epub.ImportBytes(ctx, epub.NewService(h.store, time.Now), owner, language, bookID, file)
 		},
 	})
+}
+
+// has reports whether the object store holds the file with sha.
+func (h *libraryHarness) has(t *testing.T, sha string) bool {
+	t.Helper()
+	has, err := h.files.Has(t.Context(), sha)
+	require.NoError(t, err)
+	return has
 }
 
 func (h *libraryHarness) work(worker *EPUBAcquisitionWorker) error {
@@ -137,9 +145,7 @@ func TestEPUBAcquisitionWorkerPreparesAPushedBookFromItsLibraryFile(t *testing.T
 
 	_, err = h.store.GetPendingLibraryFile(ctx, h.owner.ID, h.bookID)
 	require.ErrorIs(t, err, domain.ErrNotFound)
-	path, err := h.dir.Path(h.digest)
-	require.NoError(t, err)
-	kept, err := os.ReadFile(path) //nolint:gosec // a test path.
+	kept, err := h.files.Read(ctx, h.digest)
 	require.NoError(t, err)
 	assert.Equal(t, h.epub, kept, "the Library file itself is untouched")
 }
@@ -229,9 +235,8 @@ func TestRetryAfterARestoredLibraryFilePreparesTheBookAndPromotesTheFile(t *test
 	worker := h.worker()
 	require.Error(t, h.work(worker), "the first run finds the file missing")
 
-	source := filepath.Join(t.TempDir(), "restored.epub")
-	require.NoError(t, os.WriteFile(source, h.epub, 0o600))
-	require.NoError(t, h.dir.Keep(source, h.digest))
+	_, err := h.files.Put(ctx, h.epub)
+	require.NoError(t, err)
 	require.NoError(t, h.work(worker), "Retry runs the job again")
 
 	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
@@ -251,9 +256,9 @@ func (h *libraryHarness) pushFile(t *testing.T, content []byte) (sha string) {
 	t.Helper()
 	sum := domain.EPUBContentDigest(content)
 	sha = sum[len("sha256:"):]
-	source := filepath.Join(t.TempDir(), "new.epub")
-	require.NoError(t, os.WriteFile(source, content, 0o600))
-	require.NoError(t, h.dir.Keep(source, sha))
+	keptSHA, err := h.files.Put(context.Background(), content)
+	require.NoError(t, err)
+	require.Equal(t, sha, keptSHA)
 	result, err := h.store.PushCalibreBook(context.Background(), domain.CalibrePushBook{
 		OwnerID: h.owner.ID, CalibreLibraryID: h.library, CalibreUUID: "11111111-2222-3333-4444-555555555555",
 		Title: "Pushed", Author: "Author", Language: "de",
@@ -288,7 +293,7 @@ func (h *libraryHarness) libraryFileRows(t *testing.T) map[string]string {
 	return states
 }
 
-func TestAnImportedNewFileBecomesCurrentAndTheSupersededFileIsDeleted(t *testing.T) {
+func TestAnImportedNewFileBecomesCurrentAndTheSupersededObjectStaysForTheSweep(t *testing.T) {
 	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
@@ -300,7 +305,7 @@ func TestAnImportedNewFileBecomesCurrentAndTheSupersededFileIsDeleted(t *testing
 
 	_, newSHA := h.pushNewFile(t)
 	require.Equal(t, map[string]string{"current": h.digest, "pending": newSHA}, h.libraryFileRows(t), "the current file keeps serving until the import succeeds")
-	require.True(t, h.dir.Has(h.digest))
+	require.True(t, h.has(t, h.digest))
 	require.NoError(t, h.work(worker))
 
 	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
@@ -311,15 +316,15 @@ func TestAnImportedNewFileBecomesCurrentAndTheSupersededFileIsDeleted(t *testing
 	var currentRevision string
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT content_revision_id::text FROM library_files WHERE owner_id = $1 AND book_id = $2`, h.owner.ID, h.bookID).Scan(&currentRevision))
 	assert.Equal(t, detail.Acquired.Source.ContentRevisionID, currentRevision, "the new file is current for the new revision")
-	assert.True(t, h.dir.Has(newSHA))
-	assert.False(t, h.dir.Has(h.digest), "the superseded file is gone from the volume")
+	assert.True(t, h.has(t, newSHA))
+	assert.True(t, h.has(t, h.digest), "the superseded object stays until the sweep")
 	var oldDigest *string
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT document_digest FROM source_content_revisions WHERE owner_id = $1 AND revision_id = $2`, h.owner.ID, firstRevision).Scan(&oldDigest))
 	require.NotNil(t, oldDigest)
 	assert.Equal(t, download.PartialMD5Of(h.epub), *oldDigest, "the superseded revision keeps its Document digest")
 }
 
-func TestASupersededFileAnotherLearnerStillReferencesStaysOnTheVolume(t *testing.T) {
+func TestASupersededFileAnotherLearnerStillReferencesStaysInTheBucket(t *testing.T) {
 	t.Parallel()
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
@@ -339,7 +344,7 @@ func TestASupersededFileAnotherLearnerStillReferencesStaysOnTheVolume(t *testing
 	h.pushNewFile(t)
 	require.NoError(t, h.work(worker))
 
-	assert.True(t, h.dir.Has(h.digest), "another learner's Book still names the file")
+	assert.True(t, h.has(t, h.digest), "another learner's Book still names the file")
 }
 
 func TestAFailedImportKeepsThePreviousFileCurrentAndThePendingFileForRetry(t *testing.T) {
@@ -357,8 +362,8 @@ func TestAFailedImportKeepsThePreviousFileCurrentAndThePendingFileForRetry(t *te
 	require.Error(t, h.work(worker))
 
 	assert.Equal(t, map[string]string{"current": h.digest, "pending": newSHA}, h.libraryFileRows(t))
-	assert.True(t, h.dir.Has(h.digest))
-	assert.True(t, h.dir.Has(newSHA))
+	assert.True(t, h.has(t, h.digest))
+	assert.True(t, h.has(t, newSHA))
 	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
 	require.NoError(t, err)
 	require.NotNil(t, detail.EPUBAcquisition)
@@ -376,7 +381,7 @@ func TestAMissingNewFileRecordsLibraryFileMissingAndRetrySucceedsOnceRestored(t 
 	worker := h.worker()
 	require.NoError(t, h.work(worker))
 	content, newSHA := h.pushNewFile(t)
-	require.NoError(t, h.dir.RemoveUnreferenced(context.Background(), newSHA, func(context.Context, string) (bool, error) { return false, nil }))
+	require.NoError(t, h.objects.Delete(context.Background(), objectstore.PrefixLibraryFiles+newSHA))
 
 	require.ErrorIs(t, h.work(worker), ErrLibraryFileMissing)
 	detail, err := h.store.GetBookDetail(context.Background(), h.owner.ID, h.bookID)
@@ -386,11 +391,30 @@ func TestAMissingNewFileRecordsLibraryFileMissingAndRetrySucceedsOnceRestored(t 
 	assert.Equal(t, domain.BookPreparationCodeLibraryFileMissing, detail.EPUBAcquisition.Code)
 	assert.Equal(t, map[string]string{"current": h.digest, "pending": newSHA}, h.libraryFileRows(t))
 
-	source := filepath.Join(t.TempDir(), "restored.epub")
-	require.NoError(t, os.WriteFile(source, content, 0o600))
-	require.NoError(t, h.dir.Keep(source, newSHA))
+	restoredSHA, err := h.files.Put(context.Background(), content)
+	require.NoError(t, err)
+	require.Equal(t, newSHA, restoredSHA)
 	require.NoError(t, h.work(worker))
 	assert.Equal(t, map[string]string{"current": newSHA}, h.libraryFileRows(t))
+}
+
+func TestEPUBAcquisitionWorkerFailsWithAnOrdinaryErrorWhenTheObjectStoreReadFails(t *testing.T) {
+	t.Parallel()
+	h := newLibraryHarness(t, true)
+	worker := h.worker()
+	worker.Library.Read = func(context.Context, string) ([]byte, error) {
+		return nil, errors.New("object store unreachable")
+	}
+
+	err := h.work(worker)
+
+	require.ErrorContains(t, err, "object store unreachable")
+	require.NotErrorIs(t, err, ErrLibraryFileMissing, "a store failure is not a missing file")
+	detail, getErr := h.store.GetBookDetail(context.Background(), h.owner.ID, h.bookID)
+	require.NoError(t, getErr)
+	require.NotNil(t, detail.EPUBAcquisition)
+	assert.Equal(t, domain.BookPreparationStageImport, detail.EPUBAcquisition.Stage)
+	assert.Equal(t, domain.BookPreparationCodeEPUBImportFailed, detail.EPUBAcquisition.Code)
 }
 
 func TestAReadBookWithAPendingLibraryFileIsPreparedFromIt(t *testing.T) {
@@ -406,7 +430,7 @@ func TestAReadBookWithAPendingLibraryFileIsPreparedFromIt(t *testing.T) {
 	require.NoError(t, h.work(worker))
 
 	assert.Equal(t, map[string]string{"current": newSHA}, h.libraryFileRows(t), "the new file is current")
-	assert.False(t, h.dir.Has(h.digest))
+	assert.True(t, h.has(t, h.digest), "the superseded object stays until the sweep")
 	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
 	require.NoError(t, err)
 	assert.False(t, detail.HasPendingLibraryFile)
@@ -458,7 +482,6 @@ func TestASecondPushDuringAnImportIsImportedNextWithoutAFailure(t *testing.T) {
 		result, err := realImport(ctx, owner, language, bookID, file)
 		if imports == 1 {
 			_, newSHA = h.pushNewFile(t)
-			require.NoError(t, h.dir.RemoveUnreferenced(ctx, h.digest, h.store.LibraryFileReferenced))
 		}
 		return result, err
 	}
@@ -675,7 +698,7 @@ func TestAMetadataOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
 		(PositionAnchorArgs{}).Kind()).Scan(&rawArgs))
 	var anchorArgs PositionAnchorArgs
 	require.NoError(t, json.Unmarshal(rawArgs, &anchorArgs))
-	require.NoError(t, NewPositionAnchorWorker(h.store, libraryfile.Dir{}, time.Now).Work(ctx, &river.Job[PositionAnchorArgs]{Args: anchorArgs}))
+	require.NoError(t, NewPositionAnchorWorker(h.store, libraryfile.NewStore(objectstoretest.NewFake(time.Now)), time.Now).Work(ctx, &river.Job[PositionAnchorArgs]{Args: anchorArgs}))
 
 	t.Run("the Book keeps its content revision, snapshot and published analysis", func(t *testing.T) {
 		require.Equal(t, revisionID, after.Acquired.Source.ContentRevisionID, "the Book keeps its content revision")
@@ -685,9 +708,9 @@ func TestAMetadataOnlyLibraryFileJoinsThePublishedRevision(t *testing.T) {
 	t.Run("no analysis is submitted for a joined file", func(t *testing.T) {
 		require.Equal(t, 1, h.analysis.calls)
 	})
-	t.Run("the pushed file becomes current and the replaced bytes are deleted", func(t *testing.T) {
+	t.Run("the pushed file becomes current and the replaced object stays for the sweep", func(t *testing.T) {
 		require.Equal(t, map[string]string{"current": variantSHA}, h.libraryFileRows(t), "the pushed file becomes current")
-		require.False(t, h.dir.Has(h.digest), "the replaced file's bytes are deleted")
+		require.True(t, h.has(t, h.digest), "the replaced object stays until the sweep")
 	})
 	t.Run("no revision, snapshot, unit or analysis run is created", func(t *testing.T) {
 		require.Equal(t, beforeCounts, h.preparationCounts(t))

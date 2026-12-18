@@ -56,7 +56,7 @@ func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	require.NoError(t, err)
 	// Current writers name the successor snapshot convention columns. Add empty
 	// stand-ins while seeding against this old schema, then drop them so
-	// migrations 45 and 165 still run below.
+	// migrations 45 and 167 still run below.
 	_, err = pool.Exec(ctx, `ALTER TABLE source_material_unit_snapshots ADD COLUMN structure_convention_set text`)
 	require.NoError(t, err)
 	addMatchedConventionSnapshotColumns(t, ctx, pool)

@@ -124,8 +124,8 @@ func bookLanguageStateColumn(t *testing.T, ctx context.Context, pool *pgxpool.Po
 }
 
 // addMatchedConventionSnapshotColumns adds the matched convention columns
-// migration 165 introduces while a migration test seeds through the current
-// store against an older schema. Callers that later run migration 165 must drop
+// migration 167 introduces while a migration test seeds through the current
+// store against an older schema. Callers that later run migration 167 must drop
 // them first so the migration's own additions succeed.
 func addMatchedConventionSnapshotColumns(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	t.Helper()

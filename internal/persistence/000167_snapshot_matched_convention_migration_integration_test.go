@@ -13,7 +13,7 @@ import (
 
 // snapshotMatchedConventionMigration records each snapshot's matched producer
 // Markup convention (ADR 0200 §4, ticket #4203).
-const snapshotMatchedConventionMigration uint = 165
+const snapshotMatchedConventionMigration uint = 167
 
 func TestSnapshotMatchedConventionMigrationKeepsExistingSnapshotsBase(t *testing.T) {
 	t.Parallel()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -104,6 +105,81 @@ func (emptyFeedStore) GetCurrentLibraryFile(context.Context, string, string) (do
 
 func (emptyFeedStore) GetActiveBookCoverResource(context.Context, string, string) (domain.BookCoverResource, error) {
 	return domain.BookCoverResource{}, errors.New("unused")
+}
+
+// fileRouteStore serves one Book's current file and fails where told.
+type fileRouteStore struct {
+	fileErr  error
+	coverErr error
+}
+
+func (fileRouteStore) ListReadingFeedBooks(context.Context, string, int, int) ([]domain.ReadingFeedBook, error) {
+	return nil, nil
+}
+
+func (fileRouteStore) ReadingProjection(context.Context, string) (domain.ReadingProjection, error) {
+	return domain.ReadingProjection{}, nil
+}
+
+func (s fileRouteStore) GetCurrentLibraryFile(context.Context, string, string) (domain.ReadingFeedFile, error) {
+	if s.fileErr != nil {
+		return domain.ReadingFeedFile{}, s.fileErr
+	}
+	return domain.ReadingFeedFile{SHA256: "sha", Title: "Book", Author: "Author"}, nil
+}
+
+func (s fileRouteStore) GetActiveBookCoverResource(context.Context, string, string) (domain.BookCoverResource, error) {
+	return domain.BookCoverResource{}, s.coverErr
+}
+
+type failingFiles struct{ err error }
+
+func (f failingFiles) Read(context.Context, string) ([]byte, error) { return nil, f.err }
+
+func TestFailedObjectReadsReturn503(t *testing.T) {
+	fixed := time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)
+	objectFailure := fmt.Errorf("%w: cover store down", domain.ErrObjectRead)
+	handler := webauth.RequireDevice(allowingDevices{}, New(fileRouteStore{coverErr: objectFailure}, failingFiles{err: errors.New("object store down")}, testutil.NewManualClock(fixed).Func()))
+
+	for _, path := range []string{"/opds/books/book/file", "/opds/books/book/cover"} {
+		t.Run(path, func(t *testing.T) {
+			request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, nil)
+			request.Header.Set("X-Auth-User", "device")
+			request.Header.Set("X-Auth-Key", "key")
+			response := httptest.NewRecorder()
+
+			handler.ServeHTTP(response, request)
+
+			require.Equal(t, http.StatusServiceUnavailable, response.Code)
+		})
+	}
+}
+
+// A database or internal failure while loading the feed file row or cover is
+// not an object-store read outage: it keeps answering 500.
+func TestRouteInternalErrorsReturn500(t *testing.T) {
+	fixed := time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)
+	databaseDown := errors.New("database down")
+	tests := map[string]struct {
+		store fileRouteStore
+		path  string
+	}{
+		"file row query":  {store: fileRouteStore{fileErr: databaseDown}, path: "/opds/books/book/file"},
+		"cover row query": {store: fileRouteStore{coverErr: databaseDown}, path: "/opds/books/book/cover"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			handler := webauth.RequireDevice(allowingDevices{}, New(tc.store, failingFiles{err: fmt.Errorf("%w: object store down", domain.ErrObjectRead)}, testutil.NewManualClock(fixed).Func()))
+			request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, tc.path, nil)
+			request.Header.Set("X-Auth-User", "device")
+			request.Header.Set("X-Auth-Key", "key")
+			response := httptest.NewRecorder()
+
+			handler.ServeHTTP(response, request)
+
+			require.Equal(t, http.StatusInternalServerError, response.Code)
+		})
+	}
 }
 
 // TestRootStampsAnEmptyFeedWithTheInjectedClock checks that the feed's updated

@@ -42,7 +42,7 @@ func TestDropBookLanguageStateMigration(t *testing.T) {
 	occurrencesBefore := concordanceOccurrenceRows(t, ctx, pool, owner.ID, book.ID)
 	require.NotEmpty(t, evidenceBefore, "the seeded Book is in my_books_evidence")
 	require.NotEmpty(t, occurrencesBefore, "the seeded Book has concordance occurrences")
-	// Remove the stand-in matched convention columns so migration 165 adds them.
+	// Remove the stand-in matched convention columns so migration 167 adds them.
 	dropMatchedConventionSnapshotColumns(t, ctx, pool)
 
 	migrateApplicationMigrationsToLatest(t, databaseURL)

@@ -4,6 +4,8 @@ package persistence
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -79,14 +81,21 @@ func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 	// Its content revision accepts a Catalog file's Document digest (ADR 0149).
 	extraction, err := epub.ExtractV2(testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt")))
 	require.NoError(t, err)
-	source, err := store.PutSourceMaterialWithExtractedSnapshot(ctx, domain.SourceMaterial{
-		OwnerID: owner.ID, Language: "de", SourceIdentifier: "converted", Title: "Converted",
-		MediaType: "application/epub+zip", Content: zipMagicPadded(len("converted"), 4000), FullText: extraction.Book.FullText,
-		DocumentDigest: strings.Repeat("c", 32), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile,
-	}, extraction.Book.ExtractedUnits, extraction.Structure)
+	content := zipMagicPadded(len("converted"), 4000)
+	sum := sha256.Sum256(content)
+	digest := "sha256:" + hex.EncodeToString(sum[:])
+	var sourceID, revisionID string
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_materials(owner_id, language, source_identifier, title, media_type, content_hash, content, full_text)
+		VALUES ($1, 'de', 'converted', 'Converted', 'application/epub+zip', $2, $3, $4) RETURNING id::text`,
+		owner.ID, digest, content, extraction.Book.FullText).Scan(&sourceID))
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_content_revisions(owner_id, source_material_id, digest_version, content_digest, content, full_text, document_digest)
+		VALUES ($1, $2, 1, $3, $4, $5, $6) RETURNING revision_id::text`,
+		owner.ID, sourceID, digest, content, extraction.Book.FullText, strings.Repeat("c", 32)).Scan(&revisionID))
+	_, err = pool.Exec(ctx, `UPDATE source_materials SET book_id = $3, current_content_revision_id = $4 WHERE owner_id = $1 AND id = $2`, owner.ID, sourceID, converted, revisionID)
 	require.NoError(t, err)
-	dropMatchedConventionSnapshotColumns(t, ctx, pool)
-	exec(`UPDATE source_materials SET book_id = $3 WHERE owner_id = $1 AND id = $2`, owner.ID, source.ID, converted)
+	_, err = pool.Exec(ctx, `INSERT INTO source_content_revision_document_digests(owner_id, revision_id, document_digest, origin) VALUES ($1, $2, $3, 'catalog_file')`,
+		owner.ID, revisionID, strings.Repeat("c", 32))
+	require.NoError(t, err)
 	// Another Book with an import failure and an unselected cover.
 	importing := newBook(owner.ID, "Importing")
 	alias(owner.ID, connection.ID, importing, "entry-import")
