@@ -177,6 +177,10 @@ func TestCookiesFollowPublicAddress(t *testing.T) {
 			assert.Empty(t, cleared.Value)
 			assert.Negative(t, cleared.MaxAge)
 			assertCookieAttributes(t, cleared, tc.wantSecure)
+			clearedCSRF := cookieNamed(t, logout.Result().Cookies(), tc.wantCSRF)
+			assert.Empty(t, clearedCSRF.Value)
+			assert.Negative(t, clearedCSRF.MaxAge)
+			assertCookieAttributes(t, clearedCSRF, tc.wantSecure)
 			_, err = authService.Authenticate(ctx, sessionCookie.Value)
 			require.Error(t, err, "form sign-out invalidated the active session")
 
@@ -194,6 +198,10 @@ func TestCookiesFollowPublicAddress(t *testing.T) {
 			assert.Empty(t, jsonCleared.Value)
 			assert.Negative(t, jsonCleared.MaxAge)
 			assertCookieAttributes(t, jsonCleared, tc.wantSecure)
+			jsonClearedCSRF := cookieNamed(t, jsonLogout.Result().Cookies(), tc.wantCSRF)
+			assert.Empty(t, jsonClearedCSRF.Value)
+			assert.Negative(t, jsonClearedCSRF.MaxAge)
+			assertCookieAttributes(t, jsonClearedCSRF, tc.wantSecure)
 			_, err = authService.Authenticate(ctx, sessionCookie.Value)
 			require.Error(t, err, "JSON sign-out invalidated the active session")
 		})
@@ -280,15 +288,4 @@ func hiddenToken(t *testing.T, body string) string {
 	match := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`).FindStringSubmatch(body)
 	require.Len(t, match, 2, "csrf token absent: %s", body)
 	return match[1]
-}
-
-func cookieNamed(t *testing.T, cookies []*http.Cookie, name string) *http.Cookie {
-	t.Helper()
-	for _, c := range cookies {
-		if c.Name == name {
-			return c
-		}
-	}
-	require.Failf(t, "cookie absent", "cookie %s absent", name)
-	return nil
 }

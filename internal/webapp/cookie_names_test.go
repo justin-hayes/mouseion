@@ -16,12 +16,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPlainCookieNamesAreIgnoredUnderHTTPS(t *testing.T) {
-	t.Parallel()
+func newHTTPSFixtureHandler(t *testing.T) http.Handler {
+	t.Helper()
 	address := mustParsePublicAddress(t, "https://mouseion.example.ts.net")
 	store := fixtures.NewStore()
 	authService := auth.New(fixtures.NewAuthStore(), time.Hour, time.Now)
-	h := New(Services{
+	return New(Services{
 		Clock: time.Now, Auth: authService,
 		WebAuth:         webauth.New(authService, address, time.Hour),
 		Store:           storeDependencies(store),
@@ -29,11 +29,14 @@ func TestPlainCookieNamesAreIgnoredUnderHTTPS(t *testing.T) {
 		PublicAddress:   address,
 		SessionLifetime: time.Hour,
 	})
+}
 
+func signInHTTPSFixture(t *testing.T, h http.Handler) (*http.Cookie, *http.Cookie) {
+	t.Helper()
 	loginPage := httptest.NewRecorder()
 	h.ServeHTTP(loginPage, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/login", nil))
 	require.Equal(t, http.StatusOK, loginPage.Code)
-	csrfCookieValue := cookieFromResponse(t, loginPage.Result().Cookies(), "__Host-mouseion_csrf")
+	csrfCookieValue := cookieNamed(t, loginPage.Result().Cookies(), "__Host-mouseion_csrf")
 	csrfToken := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`).FindStringSubmatch(loginPage.Body.String())[1]
 	loginRequest := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/login", strings.NewReader(url.Values{"csrf_token": {csrfToken}, "username": {fixtures.Username}, "password": {fixtures.Password}}.Encode()))
 	loginRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -41,8 +44,16 @@ func TestPlainCookieNamesAreIgnoredUnderHTTPS(t *testing.T) {
 	loginResponse := httptest.NewRecorder()
 	h.ServeHTTP(loginResponse, loginRequest)
 	require.Equal(t, http.StatusSeeOther, loginResponse.Code)
-	activeSession := cookieFromResponse(t, loginResponse.Result().Cookies(), "__Host-mouseion_session")
+	cookies := loginResponse.Result().Cookies()
+	return cookieNamed(t, cookies, "__Host-mouseion_session"), cookieNamed(t, cookies, "__Host-mouseion_csrf")
+}
+
+func TestPlainCookieNamesAreIgnoredUnderHTTPS(t *testing.T) {
+	t.Parallel()
+	h := newHTTPSFixtureHandler(t)
+	activeSession, activeCSRF := signInHTTPSFixture(t, h)
 	require.NotEmpty(t, activeSession.Value)
+	require.NotEmpty(t, activeCSRF.Value)
 	//nolint:gosec // a test request cookie; attributes matter only on responses.
 	oldSession := &http.Cookie{Name: webauth.CookieName, Value: activeSession.Value}
 
@@ -91,7 +102,50 @@ func TestPlainCookieNamesAreIgnoredUnderHTTPS(t *testing.T) {
 	})
 }
 
-func cookieFromResponse(t *testing.T, cookies []*http.Cookie, name string) *http.Cookie {
+func TestLogoutAllClearsPrefixedCookiesUnderHTTPS(t *testing.T) {
+	t.Parallel()
+	assertCleared := func(t *testing.T, cookies []*http.Cookie) {
+		t.Helper()
+		for _, name := range []string{"__Host-mouseion_session", "__Host-mouseion_csrf"} {
+			cookie := cookieNamed(t, cookies, name)
+			assert.Empty(t, cookie.Value)
+			assert.Negative(t, cookie.MaxAge)
+			assert.True(t, cookie.Secure)
+			assert.True(t, cookie.HttpOnly)
+			assert.Equal(t, "/", cookie.Path)
+			assert.Empty(t, cookie.Domain)
+			assert.Equal(t, http.SameSiteLaxMode, cookie.SameSite)
+		}
+	}
+
+	t.Run("form", func(t *testing.T) {
+		h := newHTTPSFixtureHandler(t)
+		session, csrf := signInHTTPSFixture(t, h)
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/logout-all", strings.NewReader(url.Values{"csrf_token": {csrf.Value}}.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.AddCookie(session)
+		request.AddCookie(csrf)
+		recorder := httptest.NewRecorder()
+		h.ServeHTTP(recorder, request)
+		require.Equal(t, http.StatusSeeOther, recorder.Code)
+		require.Equal(t, "/login", recorder.Header().Get("Location"))
+		assertCleared(t, recorder.Result().Cookies())
+	})
+
+	t.Run("JSON", func(t *testing.T) {
+		h := newHTTPSFixtureHandler(t)
+		session, _ := signInHTTPSFixture(t, h)
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/logout-all", nil)
+		request.Header.Set("Content-Type", "application/json")
+		request.AddCookie(session)
+		recorder := httptest.NewRecorder()
+		h.ServeHTTP(recorder, request)
+		require.Equal(t, http.StatusNoContent, recorder.Code)
+		assertCleared(t, recorder.Result().Cookies())
+	})
+}
+
+func cookieNamed(t *testing.T, cookies []*http.Cookie, name string) *http.Cookie {
 	t.Helper()
 	for _, c := range cookies {
 		if c.Name == name {

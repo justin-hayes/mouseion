@@ -486,6 +486,11 @@ func (h *Handler) clearSession(w http.ResponseWriter) {
 	http.SetCookie(w, webauth.NewCookie(name, "", h.services.PublicAddress, -1))
 }
 
+func (h *Handler) clearCSRF(w http.ResponseWriter) {
+	name := h.services.PublicAddress.CookieName(csrfCookie)
+	http.SetCookie(w, webauth.NewCookie(name, "", h.services.PublicAddress, -1))
+}
+
 func redirect(w http.ResponseWriter, r *http.Request, path string) {
 	// SafeReturnPath preserves local navigation while rejecting absolute and
 	// scheme-relative destinations supplied through request parameters.
