@@ -64,12 +64,19 @@ func putEPUBSource(t *testing.T, ctx context.Context, store *persistence.Postgre
 
 func putV2Source(t *testing.T, ctx context.Context, store *persistence.PostgresStore, ownerID, identifier string, data []byte) (domain.SourceMaterial, domain.ExtractedSnapshot) {
 	t.Helper()
+	return putV2SourceUnderConvention(t, ctx, store, ownerID, identifier, data, domain.StructureConventionSet)
+}
+
+func putV2SourceUnderConvention(t *testing.T, ctx context.Context, store *persistence.PostgresStore, ownerID, identifier string, data []byte, conventionSet string) (domain.SourceMaterial, domain.ExtractedSnapshot) {
+	t.Helper()
 	extraction, err := epub.ExtractV2(data)
 	require.NoError(t, err)
+	structure := extraction.Structure
+	structure.ConventionSet = conventionSet
 	source, err := store.PutSourceMaterialWithExtractedSnapshot(ctx, domain.SourceMaterial{
 		OwnerID: ownerID, Language: "de", SourceIdentifier: identifier, Title: extraction.Book.Title,
 		MediaType: epub.MediaType(), Content: data, FullText: extraction.Book.FullText,
-	}, extraction.Book.ExtractedUnits, extraction.Structure)
+	}, extraction.Book.ExtractedUnits, structure)
 	require.NoError(t, err)
 	bookID, err := store.ResolveOrCreateBookForAcquisition(ctx, ownerID, extraction.Book.SourceIdentifier, "de", extraction.Book.Title)
 	require.NoError(t, err)
@@ -357,6 +364,47 @@ func TestSourceStructureStartupScanSkipsCurrentTargetAndRepeats(t *testing.T) {
 	assert.Equal(t, 2, countJobs(t, ctx, pool, true), "only sources below the target contract are enqueued")
 	require.NoError(t, service.EnqueueStartupChecks(ctx))
 	assert.Equal(t, 2, countJobs(t, ctx, pool, true), "live exact keys are not re-enqueued")
+}
+
+func TestSourceStructureCheckSetIdentityOnlyChangeIsUnchangedAndCheckedOnce(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	store, pool := openStore(t, ctx)
+	owner := newOwner(t, ctx, store, "structure-set-identity")
+	data := minimalEPUB(t, `<p>Ein ruhiger Prosasatz.</p>`)
+	source, snapshot := putV2SourceUnderConvention(t, ctx, store, owner.ID, "set-identity-prose", data, "epub-structure/0")
+	require.Equal(t, "epub-structure/0", snapshot.Structure.ConventionSet)
+	target := checkTarget()
+	args := argsFor(source, snapshot)
+	service := NewService(store, newCheckClient(t, pool), target)
+
+	require.NoError(t, service.EnqueueStartupChecks(ctx))
+	require.Equal(t, 1, countJobs(t, ctx, pool, true), "a v2 snapshot under another convention set is a candidate")
+
+	extractions := 0
+	worker := &Worker{Store: store, Extract: func(data []byte) (epub.Extraction, error) {
+		extractions++
+		return epub.ExtractV2(data)
+	}}
+	require.NoError(t, runCheck(t, ctx, worker, args))
+	require.Equal(t, 1, extractions, "the Book is checked exactly once")
+
+	check, found, err := store.GetSourceStructureCheck(ctx, args.Key())
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, domain.SourceStructureUnchanged, check.Outcome, "a set-identity-only difference with an identical result is unchanged")
+	assert.NotEmpty(t, check.ResultIdentity)
+
+	offers, err := store.SourceStructureUpdateOffers(ctx, owner.ID, []string{source.ID}, target.ContractVersion, target.ConventionSet)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "an unchanged check offers nothing on Book detail")
+
+	require.NoError(t, service.EnqueueStartupChecks(ctx))
+	require.NoError(t, service.EnqueueSourceStructureCheck(ctx, owner.ID, source.ID))
+	assert.Equal(t, 1, countJobs(t, ctx, pool, false), "the recorded check is reused and the Book is not checked again")
+	require.NoError(t, runCheck(t, ctx, worker, args))
+	assert.Equal(t, 1, extractions, "a reused exact-key check does not extract again")
 }
 
 func TestSourceStructureCheckRejectsMismatchedExtractor(t *testing.T) {
