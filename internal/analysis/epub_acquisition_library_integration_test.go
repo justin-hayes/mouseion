@@ -49,7 +49,7 @@ func newLibraryHarnessFrom(t *testing.T, keepFile bool, fixture string) *library
 	t.Helper()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "library store", store.Close)
 	owner, err := store.CreateUser(ctx, "library-worker")

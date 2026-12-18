@@ -93,7 +93,7 @@ func (q *Queries) DeleteStalePositionAnchor(ctx context.Context, arg DeleteStale
 
 const getBookPositionAnchorSource = `-- name: GetBookPositionAnchorSource :one
 
-SELECT rev.content, snap.schema_version
+SELECT rev.content, COALESCE(rev.content_object_key, '')::text AS content_object_key, snap.schema_version
   FROM current_analysis_identity ca
   JOIN source_content_revisions rev ON rev.owner_id = ca.owner_id AND rev.revision_id = ca.content_revision_id
   JOIN source_material_unit_snapshots snap ON snap.owner_id = ca.owner_id AND snap.source_material_id = ca.source_material_id AND snap.snapshot_id = ca.snapshot_id
@@ -106,8 +106,9 @@ type GetBookPositionAnchorSourceParams struct {
 }
 
 type GetBookPositionAnchorSourceRow struct {
-	Content       []byte
-	SchemaVersion int
+	Content          []byte
+	ContentObjectKey string
+	SchemaVersion    int
 }
 
 // A progress_sync Position report is anchored to the sentence of the Book's
@@ -115,12 +116,13 @@ type GetBookPositionAnchorSourceRow struct {
 // report, so deleting the report deletes it. Reports whose Document digest is
 // not one the current content revision accepts (its digest set, ADR 0149) are
 // left out: they name another file, which could not anchor.
-// The bytes and extraction contract of the content revision the Book's current
-// analysis was built from.
+// The bytes' reference and extraction contract of the content revision the
+// Book's current analysis was built from; content is the legacy bytea fallback
+// for rows the backfill has not reached.
 func (q *Queries) GetBookPositionAnchorSource(ctx context.Context, arg GetBookPositionAnchorSourceParams) (GetBookPositionAnchorSourceRow, error) {
 	row := q.db.QueryRow(ctx, getBookPositionAnchorSource, arg.Owner, arg.Book)
 	var i GetBookPositionAnchorSourceRow
-	err := row.Scan(&i.Content, &i.SchemaVersion)
+	err := row.Scan(&i.Content, &i.ContentObjectKey, &i.SchemaVersion)
 	return i, err
 }
 

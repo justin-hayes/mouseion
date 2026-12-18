@@ -34,15 +34,14 @@ type structureAdoptionHarness struct {
 
 func newStructureAdoptionHarness(t *testing.T, ctx context.Context, name string) structureAdoptionHarness {
 	t.Helper()
-	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, url)
-	require.NoError(t, err)
-	testutil.Cleanup(t, "structure adoption store", store.Close)
+	_, pool := testutil.Postgres(t, ctx, persistence.Migrate)
+	store := persistence.NewStore(pool)
+	store.SetObjectStore(testutil.Garage(t, ctx).Store(t))
 	owner, err := store.CreateUser(ctx, name)
 	require.NoError(t, err)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
 	require.NoError(t, err)
-	return structureAdoptionHarness{store: store, pool: pool, service: NewService(pool, client), owner: owner}
+	return structureAdoptionHarness{store: store, pool: pool, service: NewService(pool, client).WithStore(store), owner: owner}
 }
 
 func (h structureAdoptionHarness) putV1BookSource(t *testing.T, ctx context.Context, identifier string, data, retained []byte) (domain.SourceMaterial, domain.Book) {
@@ -217,7 +216,7 @@ func TestSourceStructureUpdateAdoptionRollsBackBeforeCommit(t *testing.T) {
 	source, book := h.putV1BookSource(t, ctx, "rollback-faust", data, data)
 	check := h.check(t, ctx, source)
 	candidate := h.candidate(t, ctx, source)
-	h.service = NewService(h.pool, failingStructureClient{riverClient: h.service.client})
+	h.service = NewService(h.pool, failingStructureClient{riverClient: h.service.client}).WithStore(h.store)
 
 	_, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
 	require.ErrorContains(t, err, "simulated crash")

@@ -167,7 +167,8 @@ SELECT s.id::text,
        s.media_type,
        (CASE WHEN r.digest_version = 1 THEN r.content_digest ELSE s.content_hash END)::text AS content_hash,
        (COALESCE(r.content_digest, ''))::text AS content_digest,
-       COALESCE(r.content, s.content) AS content,
+       (CASE WHEN r.revision_id IS NOT NULL THEN COALESCE(r.content_object_key, '') ELSE COALESCE(s.content_object_key, '') END)::text AS content_object_key,
+       CASE WHEN r.revision_id IS NOT NULL THEN r.content ELSE s.content END::bytea AS content,
        COALESCE(r.full_text, s.full_text) AS full_text,
        (COALESCE(r.revision_id::text, ''))::text AS content_revision_id,
        COALESCE(r.digest_version, 0) AS digest_version,
@@ -194,6 +195,7 @@ type FindSourceMaterialForAcquisitionRow struct {
 	MediaType         string
 	ContentHash       string
 	ContentDigest     string
+	ContentObjectKey  string
 	Content           []byte
 	FullText          string
 	ContentRevisionID string
@@ -213,6 +215,7 @@ func (q *Queries) FindSourceMaterialForAcquisition(ctx context.Context, arg Find
 		&i.MediaType,
 		&i.ContentHash,
 		&i.ContentDigest,
+		&i.ContentObjectKey,
 		&i.Content,
 		&i.FullText,
 		&i.ContentRevisionID,
@@ -354,7 +357,8 @@ SELECT s.id::text,
        s.media_type,
        (CASE WHEN r.digest_version = 1 THEN r.content_digest ELSE s.content_hash END)::text AS content_hash,
        (COALESCE(r.content_digest, ''))::text AS content_digest,
-       COALESCE(r.content, s.content) AS content,
+       (CASE WHEN r.revision_id IS NOT NULL THEN COALESCE(r.content_object_key, '') ELSE COALESCE(s.content_object_key, '') END)::text AS content_object_key,
+       CASE WHEN r.revision_id IS NOT NULL THEN r.content ELSE s.content END::bytea AS content,
        COALESCE(r.full_text, s.full_text) AS full_text,
        (COALESCE(r.revision_id::text, ''))::text AS content_revision_id,
        COALESCE(r.digest_version, 0) AS digest_version,
@@ -378,6 +382,7 @@ type GetSourceMaterialRow struct {
 	MediaType         string
 	ContentHash       string
 	ContentDigest     string
+	ContentObjectKey  string
 	Content           []byte
 	FullText          string
 	ContentRevisionID string
@@ -385,6 +390,9 @@ type GetSourceMaterialRow struct {
 	CreatedAt         time.Time
 }
 
+// The choice between a revision's content and the material's own content is a
+// choice between the revision's reference/bytes and the material's, not a
+// per-column COALESCE (a revision may hold only its reference).
 func (q *Queries) GetSourceMaterial(ctx context.Context, arg GetSourceMaterialParams) (GetSourceMaterialRow, error) {
 	row := q.db.QueryRow(ctx, getSourceMaterial, arg.OwnerID, arg.ID)
 	var i GetSourceMaterialRow
@@ -397,6 +405,7 @@ func (q *Queries) GetSourceMaterial(ctx context.Context, arg GetSourceMaterialPa
 		&i.MediaType,
 		&i.ContentHash,
 		&i.ContentDigest,
+		&i.ContentObjectKey,
 		&i.Content,
 		&i.FullText,
 		&i.ContentRevisionID,
@@ -1070,7 +1079,7 @@ func (q *Queries) PutSharedLemma(ctx context.Context, arg PutSharedLemmaParams) 
 }
 
 const putSourceMaterial = `-- name: PutSourceMaterial :one
-INSERT INTO source_materials(owner_id, language, source_identifier, title, media_type, content_hash, content, full_text)
+INSERT INTO source_materials(owner_id, language, source_identifier, title, media_type, content_hash, content_object_key, full_text)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT(owner_id, source_identifier) DO UPDATE SET
   language = excluded.language, title = excluded.title, media_type = excluded.media_type
@@ -1084,7 +1093,7 @@ type PutSourceMaterialParams struct {
 	Title            string
 	MediaType        string
 	ContentHash      string
-	Content          []byte
+	ContentObjectKey pgtype.Text
 	FullText         string
 }
 
@@ -1096,7 +1105,7 @@ func (q *Queries) PutSourceMaterial(ctx context.Context, arg PutSourceMaterialPa
 		arg.Title,
 		arg.MediaType,
 		arg.ContentHash,
-		arg.Content,
+		arg.ContentObjectKey,
 		arg.FullText,
 	)
 	var id string

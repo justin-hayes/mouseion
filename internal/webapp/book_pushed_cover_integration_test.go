@@ -22,7 +22,7 @@ func TestACopiedCoverIsServedAndAPushReplacesOrKeepsIt(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 	alice := createAccount(t, ctx, store, "pushed-cover-alice", "alice-password")

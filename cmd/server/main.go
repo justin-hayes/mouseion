@@ -146,15 +146,11 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	store, err := migrateAndOpenStore(signalCtx, cfg.databaseURL, cfg.requestTiming)
+	store, err := openServerStore(signalCtx, cfg)
 	if err != nil {
 		return err
 	}
 	defer closeIntoResult("PostgreSQL store", store.Close, &err)
-	if err := checkObjectStore(signalCtx, cfg.objectStore); err != nil {
-		return err
-	}
-	log.Print("object store bucket checked")
 	if err := classical.Reconcile(signalCtx, store, classical.ManifestJSONL); err != nil {
 		return fmt.Errorf("reconcile Classical catalog manifest: %w", err)
 	}
@@ -410,14 +406,21 @@ func objectStoreConfigFromEnv() (objectStoreConfig, error) {
 	}, nil
 }
 
+// openObjectStore builds the S3-capable store from configuration. The same
+// store is checked at startup and handed to persistence so files written and
+// read through one instance reach the configured bucket.
+func openObjectStore(cfg objectStoreConfig) (objectstore.Store, error) {
+	store, err := objectstore.NewS3(cfg.options())
+	if err != nil {
+		return nil, fmt.Errorf("configure object store (%s, %s): %w", s3EndpointEnv, s3BucketEnv, err)
+	}
+	return store, nil
+}
+
 // checkObjectStore verifies the configured bucket with HeadBucket. A failure
 // names the store settings without revealing the secret, so a misconfigured
 // endpoint or key stops startup immediately (ADR 0199 §8).
-func checkObjectStore(ctx context.Context, cfg objectStoreConfig) error {
-	store, err := objectstore.NewS3(cfg.options())
-	if err != nil {
-		return fmt.Errorf("configure object store (%s, %s): %w", s3EndpointEnv, s3BucketEnv, err)
-	}
+func checkObjectStore(ctx context.Context, store objectstore.Store, cfg objectStoreConfig) error {
 	if err := store.CheckBucket(ctx); err != nil {
 		return fmt.Errorf("object store check failed for %s=%q, %s=%q (%s/%s): %w",
 			s3EndpointEnv, cfg.endpoint, s3BucketEnv, cfg.bucket, s3AccessKeyIDEnv, s3SecretAccessKeyEnv, err)
@@ -425,13 +428,35 @@ func checkObjectStore(ctx context.Context, cfg objectStoreConfig) error {
 	return nil
 }
 
+// openServerStore migrates and opens the database with the configured object
+// store, checks the bucket, and runs the startup backfill before the server
+// serves (ADR 0199 §8, §9). A failure closes the store it opened.
+func openServerStore(ctx context.Context, cfg serverConfig) (*persistence.PostgresStore, error) {
+	objects, err := openObjectStore(cfg.objectStore)
+	if err != nil {
+		return nil, err
+	}
+	store, err := migrateAndOpenStore(ctx, cfg.databaseURL, cfg.requestTiming, objects)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkObjectStore(ctx, objects, cfg.objectStore); err != nil {
+		return nil, errors.Join(err, store.Close())
+	}
+	log.Print("object store bucket checked")
+	if err := runStartupBackfill(ctx, store); err != nil {
+		return nil, errors.Join(err, store.Close())
+	}
+	return store, nil
+}
+
 // waitForObjectStore polls the bucket until it is reachable or timeout passes.
 // It gates the garage-init Compose service; the retry loop handles a store
 // that is still starting when the service begins.
 func waitForObjectStore(ctx context.Context, cfg objectStoreConfig, timeout, interval time.Duration) error {
-	store, err := objectstore.NewS3(cfg.options())
+	store, err := openObjectStore(cfg)
 	if err != nil {
-		return fmt.Errorf("configure object store (%s, %s): %w", s3EndpointEnv, s3BucketEnv, err)
+		return err
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -487,14 +512,18 @@ func acquisitionTempDirFromEnv() (string, error) {
 }
 
 // migrateAndOpenStore migrates before opening, so the shared store only ever
-// talks to the current schema.
-func migrateAndOpenStore(ctx context.Context, databaseURL string, timing reqtiming.Mode) (*persistence.PostgresStore, error) {
+// talks to the current schema. An optional object store attaches the bucket
+// persistence reads and writes.
+func migrateAndOpenStore(ctx context.Context, databaseURL string, timing reqtiming.Mode, objects ...objectstore.Store) (*persistence.PostgresStore, error) {
 	if err := persistence.Migrate(databaseURL); err != nil {
 		return nil, err
 	}
 	var opts []persistence.OpenOption
 	if timing != reqtiming.Off {
 		opts = append(opts, persistence.WithRequestTiming())
+	}
+	if len(objects) > 0 && objects[0] != nil {
+		opts = append(opts, persistence.WithObjectStore(objects[0]))
 	}
 	store, err := persistence.Open(ctx, databaseURL, opts...)
 	if err != nil {

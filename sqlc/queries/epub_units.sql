@@ -1,14 +1,14 @@
 -- Immutable source revisions and extracted EPUB-unit snapshots.
 
 -- name: UpsertSourceMaterialForExtractedUnits :one
-INSERT INTO source_materials(owner_id, language, source_identifier, title, media_type, content_hash, content, full_text)
+INSERT INTO source_materials(owner_id, language, source_identifier, title, media_type, content_hash, content_object_key, full_text)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT(owner_id, source_identifier) DO UPDATE SET
   language = excluded.language,
   title = excluded.title,
   media_type = excluded.media_type
 RETURNING id::text, owner_id::text, language, source_identifier, title, media_type,
-          content_hash, content, full_text, created_at;
+          content_hash, content, content_object_key, full_text, created_at;
 
 -- name: GetCurrentContentRevisionForUpdate :one
 SELECT (COALESCE(current_content_revision_id::text, ''))::text AS current_revision_id
@@ -46,7 +46,7 @@ FROM source_content_revisions
 WHERE owner_id = $1 AND source_material_id = $2 AND content_digest = $3;
 
 -- name: InsertSourceContentRevision :one
-INSERT INTO source_content_revisions(owner_id, source_material_id, digest_version, content_digest, content, full_text, document_digest)
+INSERT INTO source_content_revisions(owner_id, source_material_id, digest_version, content_digest, content_object_key, full_text, document_digest)
 VALUES ($1, $2, $3, $4, $5, $6, sqlc.narg('document_digest')::text)
 RETURNING revision_id::text;
 
@@ -92,13 +92,16 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
 
 -- name: GetSourceContentRevisionContent :one
 -- One content revision's stored Retained EPUB bytes, named by the caller. It
--- never implies that the revision is the source's current one.
-SELECT content
+-- never implies that the revision is the source's current one. The query
+-- returns the object reference and the bytea fallback for unbackfilled rows.
+SELECT content,
+       COALESCE(content_object_key, '')::text AS content_object_key
 FROM source_content_revisions
 WHERE owner_id = $1 AND revision_id = $2;
 
 -- name: GetCurrentSourceMaterialContent :one
-SELECT COALESCE(r.content, s.content) AS content,
+SELECT (CASE WHEN r.revision_id IS NOT NULL THEN r.content ELSE s.content END)::bytea AS content,
+       (CASE WHEN r.revision_id IS NOT NULL THEN COALESCE(r.content_object_key, '') ELSE COALESCE(s.content_object_key, '') END)::text AS content_object_key,
        COALESCE(r.full_text, s.full_text) AS full_text,
        (CASE WHEN r.digest_version = 1 THEN r.content_digest ELSE s.content_hash END)::text AS content_hash,
        COALESCE(r.content_digest, '') AS content_digest,

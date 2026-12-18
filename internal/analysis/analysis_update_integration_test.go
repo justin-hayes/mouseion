@@ -365,7 +365,7 @@ type analysisUpdateHarness struct {
 func newAnalysisUpdateHarness(t *testing.T, ctx context.Context, name string) analysisUpdateHarness {
 	t.Helper()
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, url)
+	store, err := persistence.Open(ctx, url, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
 	owner, err := store.CreateUser(ctx, name)
@@ -375,7 +375,7 @@ func newAnalysisUpdateHarness(t *testing.T, ctx context.Context, name string) an
 	require.NoError(t, err)
 	require.NoError(t, client.Start(ctx))
 	testutil.StopOnCleanup(t, "analysis client", client.Stop)
-	return analysisUpdateHarness{store: store, service: NewService(pool, client).WithCapabilities(pipeline), pipeline: pipeline, owner: owner.ID}
+	return analysisUpdateHarness{store: store, service: NewService(pool, client).WithStore(store).WithCapabilities(pipeline), pipeline: pipeline, owner: owner.ID}
 }
 
 // analyzedToReadBook analyses a To Read Book through the worker under the

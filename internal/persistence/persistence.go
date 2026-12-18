@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/migrations"
 	"github.com/lib/pq"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -107,6 +108,9 @@ type PostgresStore struct {
 	// planned regardless.
 	studyIdiomsActive      func(language string) bool
 	studyIdiomIndexVersion string
+	// objectStore holds every file's bytes, with source bytes under the
+	// sources/ prefix (ADR 0199). Source content reads resolve this reference.
+	objectStore objectstore.Store
 }
 
 // Pool exposes the shared pgx pool to infrastructure packages that need to
@@ -120,7 +124,22 @@ func NewStore(pool *pgxpool.Pool) *PostgresStore { return &PostgresStore{pool: p
 
 // OpenOption adjusts the pool Open creates. Callers can only use the options
 // this package defines, such as WithRequestTiming.
-type OpenOption struct{ apply func(*pgxpool.Config) }
+type OpenOption struct {
+	apply func(*pgxpool.Config)
+	store func(*PostgresStore)
+}
+
+// WithObjectStore attaches the S3-compatible bucket every stored file lives in
+// (ADR 0199). Persistence reads and writes source bytes through it.
+func WithObjectStore(store objectstore.Store) OpenOption {
+	return OpenOption{store: func(s *PostgresStore) { s.objectStore = store }}
+}
+
+// SetObjectStore attaches the bucket to an already open store, for a
+// composition root that opens the store after the database.
+func (s *PostgresStore) SetObjectStore(store objectstore.Store) {
+	s.objectStore = store
+}
 
 func Open(ctx context.Context, databaseURL string, opts ...OpenOption) (*PostgresStore, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
@@ -137,6 +156,11 @@ func Open(ctx context.Context, databaseURL string, opts ...OpenOption) (*Postgre
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
 	s := &PostgresStore{pool: pool}
+	for _, opt := range opts {
+		if opt.store != nil {
+			opt.store(s)
+		}
+	}
 	if err := s.Ping(ctx); err != nil {
 		pool.Close()
 		return nil, err
