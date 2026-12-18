@@ -516,7 +516,7 @@ func reclamPositionUnit(t *testing.T) (ExtractedUnit, []byte) {
 	)
 	extraction, err := extractContractWithConventions(data, domain.ExtractedUnitsSchemaVersionV2, []MarkupConvention{reclamMarkupConvention{}})
 	require.NoError(t, err)
-	require.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 1}, extraction.MatchedConvention)
+	require.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 2}, extraction.MatchedConvention)
 	require.Len(t, extraction.Book.ExtractedUnits.Units, 1)
 	return extraction.Book.ExtractedUnits.Units[0], data
 }
@@ -527,7 +527,7 @@ func reclamPositionUnit(t *testing.T) (ExtractedUnit, []byte) {
 func TestLocatePositionFollowsTheRecordedMarkupConvention(t *testing.T) {
 	withRegisteredMarkupConventions(t, reclamMarkupConvention{})
 	unit, data := reclamPositionUnit(t)
-	recorded := domain.MatchedConvention{Identity: "reclam", Version: 1}
+	recorded := domain.MatchedConvention{Identity: "reclam", Version: 2}
 	afterVerseNumber := runeIndex(unit.Text, "Zeile drei der Rede")
 	require.Positive(t, afterVerseNumber)
 	require.NotContains(t, unit.Text, "35", "the printed verse number contributes no text")
@@ -560,7 +560,7 @@ func TestLocatePositionFallsBackToTheUnitForAnUnknownRecordedConvention(t *testi
 		recorded domain.MatchedConvention
 	}{
 		{"an unknown producer", domain.MatchedConvention{Identity: "unknown-producer", Version: 1}},
-		{"an unknown version of a known producer", domain.MatchedConvention{Identity: "reclam", Version: 2}},
+		{"an unknown version of a known producer", domain.MatchedConvention{Identity: "reclam", Version: 3}},
 		{"a version with no identity", domain.MatchedConvention{Version: 1}},
 		{"the base convention on a Reclam-shaped document", domain.MatchedConvention{}},
 	}
@@ -585,7 +585,7 @@ func TestPlacePositionFollowsTheRecordedMarkupConvention(t *testing.T) {
 	}
 	xpointer := "/body/DocFragment[1]/body/div/p[2]/text().0"
 	t.Run("the recorded convention places at the exact character", func(t *testing.T) {
-		place, err := PlacePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{Identity: "reclam", Version: 1}, unit.Text, sentences)
+		place, err := PlacePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{Identity: "reclam", Version: 2}, unit.Text, sentences)
 		require.NoError(t, err)
 		require.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionExact, Offset: offset, Ordinal: 1}, place)
 	})
@@ -606,7 +606,7 @@ func reclamPositionBodyUnit(t *testing.T, body string) (ExtractedUnit, []byte) {
 	)
 	extraction, err := extractContractWithConventions(data, domain.ExtractedUnitsSchemaVersionV2, []MarkupConvention{reclamMarkupConvention{}})
 	require.NoError(t, err)
-	require.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 1}, extraction.MatchedConvention)
+	require.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 2}, extraction.MatchedConvention)
 	require.Len(t, extraction.Book.ExtractedUnits.Units, 1)
 	return extraction.Book.ExtractedUnits.Units[0], data
 }
@@ -617,7 +617,7 @@ func reclamPositionBodyUnit(t *testing.T, body string) (ExtractedUnit, []byte) {
 // exact offsets under the recorded Reclam convention.
 func TestLocatePositionReclamContinuationSplitsKeepExactOffsets(t *testing.T) {
 	withRegisteredMarkupConventions(t, reclamMarkupConvention{})
-	recorded := domain.MatchedConvention{Identity: "reclam", Version: 1}
+	recorded := domain.MatchedConvention{Identity: "reclam", Version: 2}
 
 	t.Run("a standalone direction splits its own group", func(t *testing.T) {
 		unit, data := reclamPositionBodyUnit(t, `

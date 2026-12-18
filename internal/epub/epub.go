@@ -330,7 +330,7 @@ func (x *spineExtractor) readDocument(spineIndex uint64, ref spineItem) (Extract
 	if !include {
 		return ExtractedUnit{}, false, nil
 	}
-	text, title, groups, err := x.extractDocument(name)
+	text, title, groups, conventionAncillary, err := x.extractDocument(name)
 	if err != nil {
 		return ExtractedUnit{}, false, invalid("extract spine document "+name, err)
 	}
@@ -359,6 +359,7 @@ func (x *spineExtractor) readDocument(spineIndex uint64, ref spineItem) (Extract
 		LandmarkTypes:    append([]string{}, x.landmarkTypes[name]...),
 	}
 	if x.schemaVersion >= domain.ExtractedUnitsSchemaVersionV2 {
+		unit.ConventionAncillary = conventionAncillary
 		if err := x.recordUnitStructure(unit.ID, groups); err != nil {
 			return ExtractedUnit{}, false, invalid("record source structure", err)
 		}
@@ -390,17 +391,18 @@ func contentDocument(items map[string]manifestItem, base string, ref spineItem) 
 }
 
 // extractDocument extracts one XHTML resource under the active contract. v2
-// also returns the groups that carry structure offsets relative to the unit.
-func (x *spineExtractor) extractDocument(name string) (string, string, []v2Group, error) {
+// also returns the groups that carry structure offsets relative to the unit
+// and whether the matched convention declares the unit Ancillary text.
+func (x *spineExtractor) extractDocument(name string) (string, string, []v2Group, bool, error) {
 	if x.schemaVersion < domain.ExtractedUnitsSchemaVersionV2 {
 		text, title, err := extractXHTML(x.files[name])
-		return text, title, nil, err
+		return text, title, nil, false, err
 	}
 	document, err := extractXHTMLV2(x.files[name], x.convention)
 	if err != nil {
-		return "", "", nil, err
+		return "", "", nil, false, err
 	}
-	return documentText(document.groups), document.title, document.groups, nil
+	return documentText(document.groups), document.title, document.groups, document.conventionAncillary, nil
 }
 
 // recordUnitStructure maps group-relative offsets into the exact unit text.

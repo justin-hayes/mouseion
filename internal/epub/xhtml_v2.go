@@ -35,8 +35,28 @@ type v2Group struct {
 
 // xhtmlV2Document is one extracted document under the v2 contract.
 type xhtmlV2Document struct {
-	groups []v2Group
-	title  string
+	groups              []v2Group
+	title               string
+	conventionAncillary bool
+}
+
+// conventionAncillaryScan applies a convention's Ancillary unit rule to one
+// content document (ADR 0203 §2): the unit is ancillary when it has at least
+// one paragraph with non-whitespace text, and every paragraph with
+// non-whitespace text carries at least one class, all accepted by the
+// convention's AncillaryClass.
+type conventionAncillaryScan struct {
+	open         []openConventionParagraph
+	depth        int
+	hasParagraph bool
+	allAncillary bool
+}
+
+// openConventionParagraph is one open <p> observed for the Ancillary unit rule.
+type openConventionParagraph struct {
+	depth   int
+	classes []string
+	text    bool
 }
 
 // v2Block is one block context on the extractor's open-element stack. The root
@@ -80,13 +100,19 @@ type xhtmlV2Extractor struct {
 	// pending carries the block context of an open group-start block that has
 	// ended while its group remains open for following line continuations.
 	pending *v2Block
+	// ancillary tracks the convention's Ancillary unit rule for this document.
+	ancillary conventionAncillaryScan
 }
 
 func newXHTMLV2ExtractorWithConvention(convention MarkupConvention) *xhtmlV2Extractor {
 	if convention == nil {
 		convention = baseMarkupConvention{}
 	}
-	return &xhtmlV2Extractor{convention: convention, blocks: []v2Block{{}}}
+	return &xhtmlV2Extractor{
+		convention: convention,
+		blocks:     []v2Block{{}},
+		ancillary:  conventionAncillaryScan{allAncillary: true},
+	}
 }
 
 // extractXHTMLV2 extracts one XHTML document under the v2 contract and the
@@ -117,20 +143,101 @@ func extractXHTMLV2(f *zip.File, convention MarkupConvention) (document xhtmlV2D
 		extractor.visit(tok)
 	}
 	extractor.flush()
-	return xhtmlV2Document{groups: extractor.groups, title: extractor.title}, nil
+	return xhtmlV2Document{groups: extractor.groups, title: extractor.title, conventionAncillary: extractor.conventionAncillary()}, nil
 }
 
 func (x *xhtmlV2Extractor) visit(tok xml.Token) {
 	switch value := tok.(type) {
 	case xml.StartElement:
+		x.observeConventionStart(value)
 		x.start(value)
 	case xml.EndElement:
-		x.end(strings.ToLower(value.Name.Local))
+		name := strings.ToLower(value.Name.Local)
+		x.observeConventionEnd(name)
+		x.end(name)
 	case xml.CharData:
+		x.observeConventionText(value)
 		if x.skip == 0 {
 			x.appendText(string(value))
 		}
 	}
+}
+
+// observeConventionStart tracks an open element for the Ancillary unit rule.
+// The rule observes every <p>, including paragraphs the convention skips as
+// apparatus or that carry classes outside its block vocabulary.
+func (x *xhtmlV2Extractor) observeConventionStart(element xml.StartElement) {
+	x.ancillary.depth++
+	if strings.ToLower(element.Name.Local) != "p" {
+		return
+	}
+	x.ancillary.open = append(x.ancillary.open, openConventionParagraph{
+		depth:   x.ancillary.depth,
+		classes: classNames(element.Attr),
+	})
+}
+
+// observeConventionEnd closes one open <p> and applies its contribution to the
+// document's Ancillary unit rule.
+func (x *xhtmlV2Extractor) observeConventionEnd(name string) {
+	open := x.ancillary.open
+	if name == "p" && len(open) > 0 && open[len(open)-1].depth == x.ancillary.depth {
+		paragraph := open[len(open)-1]
+		x.ancillary.open = open[:len(open)-1]
+		x.finishConventionParagraph(paragraph)
+	}
+	x.ancillary.depth--
+}
+
+// observeConventionText records non-whitespace text in every open paragraph.
+// Text in nested spans counts as its paragraph's text; text outside a <p>,
+// such as a heading, does not count either way.
+func (x *xhtmlV2Extractor) observeConventionText(data xml.CharData) {
+	if len(x.ancillary.open) == 0 {
+		return
+	}
+	hasText := false
+	for _, r := range string(data) {
+		if !unicode.IsSpace(r) {
+			hasText = true
+			break
+		}
+	}
+	if !hasText {
+		return
+	}
+	for index := range x.ancillary.open {
+		x.ancillary.open[index].text = true
+	}
+}
+
+// finishConventionParagraph folds one closed paragraph into the document's
+// Ancillary rule state. A text paragraph needs a class and every one of its
+// classes must be accepted; a paragraph without text does not count.
+func (x *xhtmlV2Extractor) finishConventionParagraph(paragraph openConventionParagraph) {
+	if !paragraph.text {
+		return
+	}
+	x.ancillary.hasParagraph = true
+	if len(paragraph.classes) == 0 {
+		x.ancillary.allAncillary = false
+		return
+	}
+	for _, class := range paragraph.classes {
+		if !x.convention.AncillaryClass(class) {
+			x.ancillary.allAncillary = false
+			return
+		}
+	}
+}
+
+// conventionAncillary reports whether the document is an Ancillary unit under
+// the matched producer convention. Base extraction never marks a unit.
+func (x *xhtmlV2Extractor) conventionAncillary() bool {
+	if x.convention.Identity() == (MarkupConventionIdentity{}) {
+		return false
+	}
+	return x.ancillary.hasParagraph && x.ancillary.allAncillary
 }
 
 func (x *xhtmlV2Extractor) start(element xml.StartElement) {

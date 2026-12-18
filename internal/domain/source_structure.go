@@ -11,7 +11,7 @@ import (
 // roles a v2 snapshot records (ADR 0103, ADR 0200). The identity is stored with
 // the snapshot so a later convention set is a different extraction, never an
 // in-place reinterpretation of old spans.
-const StructureConventionSet = "epub-structure/2"
+const StructureConventionSet = "epub-structure/3"
 
 // SourceStructureRole is the structural role a convention set resolves from
 // markup. A role is never a guessed speaker identity, and a heading is not a
