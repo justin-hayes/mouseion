@@ -196,62 +196,9 @@ routes serve the object bytes; a missing object or a store outage answers 503
 rather than an empty or broken image, while a Book without a cover or another
 learner's Book stays 404.
 
-**Startup backfill.** On every start, after the migrations and bucket check
-and before `web` serves or River starts, the server runs the object-store
-backfill step, copying any files still stored inline in PostgreSQL and with no
-object reference into the bucket and recording their key. The step is owned by
-the release operator through the normal startup: it only processes rows whose
-reference is unset, writes content-addressed objects, updates each row's
-reference in its own transaction and leaves the old `bytea` content untouched.
-An interrupted run resumes on the next start, and a later run changes nothing.
-A failure stops startup with the cause named, so `web` does not serve until the
-backfill finishes; fix the store and restart. Migrations
-`000168_retire_source_content_bytea` and `000169_retire_book_cover_bytes` drop
-the inline source and cover `bytea` columns, so the previous release cannot run
-against this schema even with no data step; restore the pre-upgrade database
-backup (and bucket) to roll back. Objects already copied stay in the bucket
-(the periodic cleanup job removes objects no row references). Back up the
-bucket together with the database.
-
 The object-store contract suite in
 `internal/objectstore/contract_test.go` is the check to run against a new
 S3-compatible store.
-
-### Startup object-store backfill
-
-Book covers still kept inline in PostgreSQL are copied into the object store by
-a data-only startup backfill, separate from schema migrations
-([ADR 0199 §9](adr/0199-files-live-in-s3-compatible-object-storage.md),
-[ADR 0038](adr/0038-schema-change-governance.md)). Its operational contract:
-
-- **Owner.** The operator who deploys the release. The web server runs the
-  backfill automatically, after migrations and the HeadBucket check and before
-  it starts River or serves any request, so no one starts it by hand.
-- **What it copies.** Any inline `bytea` row that still has no object
-  reference, under its content-addressed key (`sources/<sha256>` or
-  `covers/<sha256>`). Both inline-column families are now dropped by migrations
-  `000168_retire_source_content_bytea` and `000169_retire_book_cover_bytes`, so
-  a current schema has nothing left for this step to copy.
-- **Idempotent and safe to retry.** An object already present is skipped, and
-  writes are content-addressed, so a second start copies nothing. Each row is
-  independent, so an interrupted run (a crash, a signal or a store failure)
-  keeps the objects it already copied and the next start finishes the rest.
-- **Locking and impact.** Startup runs before the server listens or River
-  starts, so no request or job races the copy. It writes only object keys that
-  do not exist yet.
-- **Detecting failure.** Any store error stops startup with an error naming
-  the backfill and the store failure; `web` does not serve until the backfill
-  completes.
-- **Recovery.** Fix the cause (the store endpoint, bucket or credentials), then
-  start `web` again. The next run skips what is already in the bucket and
-  copies what is missing.
-- **Rollback.** Migrations `000168_retire_source_content_bytea` and
-  `000169_retire_book_cover_bytes` drop the inline source and cover `bytea`
-  columns, so the previous release cannot run against this schema even with no
-  data step; restore the pre-upgrade database backup (and bucket) instead.
-  Extra objects already in the bucket are harmless and are ignored. A later
-  release removes the remaining backfill step once the migrations have been
-  verified.
 
 ### Acquisition temporary directory
 
@@ -291,8 +238,7 @@ it deletes an object only when it is both past the grace period and unreferenced
 at the time it checks. A listing, reference-check or delete error fails the job
 run (River retries it) without deleting any referenced object, and it never
 deletes a key outside `library-files/<sha256>`, `sources/<sha256>` or
-`covers/<sha256>`. Old inline source `bytea` content is untouched by the sweep
-until a later release drops it.
+`covers/<sha256>`.
 
 ### Old Library file volume
 
