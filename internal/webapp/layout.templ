@@ -20,6 +20,9 @@ templ ShellLayout(title string, user *domain.User, csrf string, context Navigati
 				<meta name="theme-color" media="(prefers-color-scheme: dark)" content={ themeColorDark }/>
 			}
 			<title>{ title } · Mouseion</title>
+			<link rel="manifest" href="/static/manifest.webmanifest"/>
+			<link rel="icon" href="/static/icons/favicon.png" type="image/png" sizes="32x32"/>
+			<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" sizes="180x180"/>
 			<link rel="preload" href="/static/vendor/fonts/commissioner-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin/>
 			<link rel="stylesheet" href="/static/app.css"/><script src="/static/vendor/htmx-4.0.0.min.js" defer></script>
 			<script src="/static/my-books.js" defer></script>
