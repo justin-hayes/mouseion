@@ -109,16 +109,19 @@ entry may sit anywhere in the ZIP.
 
 ## Library files
 
-Mouseion keeps the EPUB exactly as pushed, the **Library file**, on the file
-volume `MOUSEION_LIBRARY_FILE_DIR`, named by its SHA-256 and not in PostgreSQL;
-backups must cover the volume as well as the database. A Book has at most one
-**current** Library file (the one its content revision was prepared from) and
-one **pending** one (a pushed file not yet prepared). A new file replaces any
-pending file; pushing the current file back cancels a pending one. Preparation
-imports the pending file, which then becomes current and **supersedes** the
-previous one. A superseded or cancelled file's bytes are deleted once no Library
-file row, of any learner, names its SHA-256; its Document digest stays recorded
-on the content revision, so a copy already on a device still links.
+Mouseion keeps the EPUB exactly as pushed, the **Library file**, in the
+S3-compatible object store under `library-files/<sha256>` (ADR 0199); the
+database records its SHA-256 and other metadata rather than the bytes, and
+backups must cover the bucket together with the database (the old
+`library-files` volume stays for the startup backfill until a later release
+removes it). A Book has at most one **current** Library file (the one its
+content revision was prepared from) and one **pending** one (a pushed file not
+yet prepared). A new file replaces any pending file; pushing the current file
+back cancels a pending one. Preparation imports the pending file, which then
+becomes current and **supersedes** the previous one. A superseded or cancelled
+file's object is not deleted inline; it waits for the scheduled cleanup job
+that removes unreferenced objects (ADR 0199 §5). Its Document digest stays
+recorded on the content revision, so a copy already on a device still links.
 
 ## Metadata ownership
 
@@ -137,8 +140,9 @@ A push is accepted once the file is kept and the Book exists. EPUB preparation
 then runs in the background from the Library file and prepares the Book whatever
 its bucket, so a Read or Previously read Book gains its text too.
 Its failures are Book preparation failures in Reading, and **Retry** works from
-the kept file. A missing file on the volume is recorded as
-`library_file_missing`.
+the kept file. A missing object in the store is recorded as
+`library_file_missing`; any other object-store failure is an ordinary job
+error.
 
 ## In Mouseion
 

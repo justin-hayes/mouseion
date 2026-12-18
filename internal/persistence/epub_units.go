@@ -150,7 +150,7 @@ func (s *PostgresStore) PutSourceMaterialWithExtractedSnapshot(ctx context.Conte
 		return out, err
 	}
 	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		out, err = putSourceMaterialWithExtractedUnits(ctx, sqlcgen.New(tx), v, units, structure, revision)
+		out, err = s.putSourceMaterialWithExtractedUnits(ctx, sqlcgen.New(tx), v, units, structure, revision)
 		return err
 	})
 	return out, err
@@ -194,21 +194,26 @@ func sourceMaterialContentIdentity(v domain.SourceMaterial) (contentRevisionInpu
 	return revision, nil
 }
 
-// putSourceMaterialWithExtractedUnits upserts the source-material row, resolves
-// its content revision, records the snapshot when the revision changed, and
-// returns the stored material with its current content. It runs in the caller's
-// transaction so the row lock, revision and units stay atomic. On failure it
-// returns the material built so far.
-func putSourceMaterialWithExtractedUnits(ctx context.Context, q *sqlcgen.Queries, v domain.SourceMaterial, units domain.ExtractedUnits, structure domain.SnapshotStructure, revision contentRevisionInput) (out domain.SourceMaterial, err error) {
+// putSourceMaterialWithExtractedUnits upserts the source-material row, puts
+// its content object, resolves its content revision, records the snapshot when
+// the revision changed, and returns the stored material with its current
+// content. It runs in the caller's transaction so the row lock, revision and
+// units stay atomic; the object is written before the transaction commits.
+// On failure it returns the material built so far.
+func (s *PostgresStore) putSourceMaterialWithExtractedUnits(ctx context.Context, q *sqlcgen.Queries, v domain.SourceMaterial, units domain.ExtractedUnits, structure domain.SnapshotStructure, revision contentRevisionInput) (out domain.SourceMaterial, err error) {
+	objectKey, err := s.putSourceContent(ctx, revision.content)
+	if err != nil {
+		return out, err
+	}
 	row, err := q.UpsertSourceMaterialForExtractedUnits(ctx, sqlcgen.UpsertSourceMaterialForExtractedUnitsParams{
 		OwnerID: v.OwnerID, Language: v.Language, SourceIdentifier: v.SourceIdentifier,
-		Title: v.Title, MediaType: v.MediaType, ContentHash: revision.digest, Content: revision.content, FullText: v.FullText,
+		Title: v.Title, MediaType: v.MediaType, ContentHash: revision.digest, ContentObjectKey: nullableTextArg(objectKey), FullText: v.FullText,
 	})
 	if err != nil {
 		return out, err
 	}
 	out = sourceMaterialFromFields(row.ID, row.OwnerID, row.Language, row.SourceIdentifier, row.Title, row.MediaType, row.ContentHash, "", "", row.Content, row.FullText, 0, row.CreatedAt)
-	revisionID, changed, err := putSourceMaterialRevision(ctx, q, out, revision)
+	revisionID, changed, err := putSourceMaterialRevision(ctx, q, out, revision, objectKey)
 	if err != nil {
 		return out, err
 	}
@@ -217,18 +222,22 @@ func putSourceMaterialWithExtractedUnits(ctx context.Context, q *sqlcgen.Queries
 			return out, err
 		}
 	}
-	return refreshStoredSourceMaterialContent(ctx, q, out)
+	return s.refreshStoredSourceMaterialContent(ctx, q, out)
 }
 
 // refreshStoredSourceMaterialContent replaces out's content fields with the
 // source's current stored content, which can belong to an earlier revision than
 // the one just written.
-func refreshStoredSourceMaterialContent(ctx context.Context, q *sqlcgen.Queries, out domain.SourceMaterial) (domain.SourceMaterial, error) {
+func (s *PostgresStore) refreshStoredSourceMaterialContent(ctx context.Context, q *sqlcgen.Queries, out domain.SourceMaterial) (domain.SourceMaterial, error) {
 	current, err := q.GetCurrentSourceMaterialContent(ctx, sqlcgen.GetCurrentSourceMaterialContentParams{OwnerID: out.OwnerID, ID: out.ID})
 	if err != nil {
 		return out, err
 	}
-	out.Content = current.Content
+	content, err := s.sourceContent(ctx, current.ContentObjectKey, current.Content)
+	if err != nil {
+		return out, fmt.Errorf("load source material %s content: %w", out.ID, err)
+	}
+	out.Content = content
 	out.FullText = current.FullText
 	out.ContentHash = current.ContentHash
 	out.ContentDigest = current.ContentDigest
@@ -242,14 +251,14 @@ func refreshStoredSourceMaterialContent(ctx context.Context, q *sqlcgen.Queries,
 // is new and making it current when it differs from the stored current
 // revision. It reports whether the current revision changed, which is the
 // signal to record the matching extracted-unit snapshot.
-func putSourceMaterialRevision(ctx context.Context, q *sqlcgen.Queries, source domain.SourceMaterial, revision contentRevisionInput) (revisionID string, changed bool, err error) {
+func putSourceMaterialRevision(ctx context.Context, q *sqlcgen.Queries, source domain.SourceMaterial, revision contentRevisionInput, contentObjectKey string) (revisionID string, changed bool, err error) {
 	currentRevisionID, err := q.GetCurrentContentRevisionForUpdate(ctx, sqlcgen.GetCurrentContentRevisionForUpdateParams{OwnerID: source.OwnerID, ID: source.ID})
 	if err != nil {
 		return "", false, err
 	}
 	revisionID, err = q.GetSourceContentRevisionByDigest(ctx, sqlcgen.GetSourceContentRevisionByDigestParams{OwnerID: source.OwnerID, SourceMaterialID: source.ID, ContentDigest: revision.digest})
 	if errors.Is(err, pgx.ErrNoRows) {
-		revisionID, err = q.InsertSourceContentRevision(ctx, sqlcgen.InsertSourceContentRevisionParams{OwnerID: source.OwnerID, SourceMaterialID: source.ID, DigestVersion: revision.digestVersion, ContentDigest: revision.digest, Content: revision.content, FullText: revision.fullText, DocumentDigest: nullableTextArg(revision.documentDigest)})
+		revisionID, err = q.InsertSourceContentRevision(ctx, sqlcgen.InsertSourceContentRevisionParams{OwnerID: source.OwnerID, SourceMaterialID: source.ID, DigestVersion: revision.digestVersion, ContentDigest: revision.digest, ContentObjectKey: nullableTextArg(contentObjectKey), FullText: revision.fullText, DocumentDigest: nullableTextArg(revision.documentDigest)})
 	} else if err == nil && revision.documentDigest != "" {
 		err = q.FillSourceContentRevisionDocumentDigest(ctx, sqlcgen.FillSourceContentRevisionDocumentDigestParams{OwnerID: source.OwnerID, RevisionID: revisionID, DocumentDigest: revision.documentDigest})
 	}
@@ -273,9 +282,13 @@ func putSourceMaterialRevision(ctx context.Context, q *sqlcgen.Queries, source d
 // source's current one, so a caller comparing a file with a revision says which
 // revision it means.
 func (s *PostgresStore) GetSourceContentRevisionContent(ctx context.Context, owner, revisionID string) ([]byte, error) {
-	content, err := s.queries().GetSourceContentRevisionContent(ctx, sqlcgen.GetSourceContentRevisionContentParams{OwnerID: owner, RevisionID: revisionID})
+	row, err := s.queries().GetSourceContentRevisionContent(ctx, sqlcgen.GetSourceContentRevisionContentParams{OwnerID: owner, RevisionID: revisionID})
 	if err != nil {
 		return nil, missing(err)
+	}
+	content, err := s.sourceContent(ctx, row.ContentObjectKey, row.Content)
+	if err != nil {
+		return nil, fmt.Errorf("load content revision %s content: %w", revisionID, err)
 	}
 	return content, nil
 }

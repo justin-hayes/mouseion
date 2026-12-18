@@ -19,6 +19,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -36,7 +37,7 @@ func TestCatchUpQueuesPreparationOnceForUnpreparedBooksInReading(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "reading intent store", store.Close)
 	owner, err := store.CreateUser(ctx, "catch-up-"+time.Now().Format("150405.000000000"))
@@ -97,7 +98,7 @@ func TestCatchUpEnqueueScheduling(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "catch-up enqueue store", store.Close)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
@@ -137,7 +138,7 @@ func TestCatchUpQueuesGenerationOnceForPreparedClassicalBooks(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "generation catch-up store", store.Close)
 	owner, err := store.CreateUser(ctx, "generation-catch-up")
@@ -201,7 +202,7 @@ func TestCatchUpBackfillJoinsTheReadingFeedAtTheTop(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "backfill feed store", store.Close)
 	owner, err := store.CreateUser(ctx, "generation-backfill-feed")
@@ -221,7 +222,7 @@ func TestCatchUpBackfillJoinsTheReadingFeedAtTheTop(t *testing.T) {
 	backfill := seedCatchUpClassicalBook(t, ctx, store, pool, owner.ID, "catch-up-feed-backfill")
 	clearCatchUpGenerationJobs(t, pool, owner.ID, backfill.bookID)
 
-	files := libraryfile.NewDir(t.TempDir())
+	files := libraryfile.NewStore(objectstoretest.NewFake(time.Now))
 	workers := river.NewWorkers()
 	analysis.AddClassicalGenerationWorker(workers, store, catchUpGenerationConfig(), files)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{

@@ -24,7 +24,7 @@ func TestAnalysisPersistsNativeTagsAndTheRunScheme(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, url)
+	store, err := persistence.Open(ctx, url, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
 	owner, err := store.CreateUser(ctx, "native-tag-alice")

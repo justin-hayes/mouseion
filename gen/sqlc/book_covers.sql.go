@@ -7,10 +7,12 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getActiveBookCoverResource = `-- name: GetActiveBookCoverResource :one
-SELECT pc.owner_id, pc.book_id, pc.media_type, pc.content_hash, pc.width, pc.height, pc.bytes
+SELECT pc.owner_id, pc.book_id, pc.media_type, pc.content_hash, pc.width, pc.height, pc.bytes, pc.bytes_object_key
 FROM book_covers pc
 WHERE pc.owner_id = $1 AND pc.book_id = $2
 `
@@ -21,13 +23,14 @@ type GetActiveBookCoverResourceParams struct {
 }
 
 type GetActiveBookCoverResourceRow struct {
-	OwnerID     string
-	BookID      string
-	MediaType   string
-	ContentHash string
-	Width       int
-	Height      int
-	Bytes       []byte
+	OwnerID        string
+	BookID         string
+	MediaType      string
+	ContentHash    string
+	Width          int
+	Height         int
+	Bytes          []byte
+	BytesObjectKey pgtype.Text
 }
 
 // As GetBookCoverResource, scoped to the owner's Book.
@@ -42,6 +45,7 @@ func (q *Queries) GetActiveBookCoverResource(ctx context.Context, arg GetActiveB
 		&i.Width,
 		&i.Height,
 		&i.Bytes,
+		&i.BytesObjectKey,
 	)
 	return i, err
 }
@@ -66,8 +70,10 @@ type GetBookCoverRow struct {
 
 // A Book's cover lives on the Book in book_covers: the image a push gave it,
 // or the image migration 124 copied from the Catalog entry it selected before
-// OPDS catalog connections were retired (ADR 0147). Cover bytes are read only
-// by the authenticated cover endpoint; every other projection is byte-free.
+// OPDS catalog connections were retired (ADR 0147). Cover bytes live in the
+// object store under the row's bytes_object_key (ADR 0199), or still in bytes
+// until the startup backfill copies them. Only the authenticated cover
+// endpoint reads them; every other projection is byte-free.
 func (q *Queries) GetBookCover(ctx context.Context, arg GetBookCoverParams) (GetBookCoverRow, error) {
 	row := q.db.QueryRow(ctx, getBookCover, arg.Owner, arg.Book)
 	var i GetBookCoverRow
@@ -76,7 +82,7 @@ func (q *Queries) GetBookCover(ctx context.Context, arg GetBookCoverParams) (Get
 }
 
 const getBookCoverResource = `-- name: GetBookCoverResource :one
-SELECT owner_id, book_id, media_type, content_hash, width, height, bytes
+SELECT owner_id, book_id, media_type, content_hash, width, height, bytes, bytes_object_key
 FROM book_covers
 WHERE owner_id = $1 AND book_id = $2
 `
@@ -87,13 +93,14 @@ type GetBookCoverResourceParams struct {
 }
 
 type GetBookCoverResourceRow struct {
-	OwnerID     string
-	BookID      string
-	MediaType   string
-	ContentHash string
-	Width       int
-	Height      int
-	Bytes       []byte
+	OwnerID        string
+	BookID         string
+	MediaType      string
+	ContentHash    string
+	Width          int
+	Height         int
+	Bytes          []byte
+	BytesObjectKey pgtype.Text
 }
 
 // The Book's own cover row: a pushed image, or the image copied from the
@@ -109,29 +116,91 @@ func (q *Queries) GetBookCoverResource(ctx context.Context, arg GetBookCoverReso
 		&i.Width,
 		&i.Height,
 		&i.Bytes,
+		&i.BytesObjectKey,
 	)
 	return i, err
 }
 
+const listBookCoversMissingObjectKey = `-- name: ListBookCoversMissingObjectKey :many
+SELECT owner_id, book_id, bytes
+FROM book_covers
+WHERE bytes_object_key IS NULL
+ORDER BY owner_id, book_id
+`
+
+type ListBookCoversMissingObjectKeyRow struct {
+	OwnerID string
+	BookID  string
+	Bytes   []byte
+}
+
+// The startup backfill's work list: every cover row whose bytes have not been
+// copied into the bucket yet.
+func (q *Queries) ListBookCoversMissingObjectKey(ctx context.Context) ([]ListBookCoversMissingObjectKeyRow, error) {
+	rows, err := q.db.Query(ctx, listBookCoversMissingObjectKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBookCoversMissingObjectKeyRow{}
+	for rows.Next() {
+		var i ListBookCoversMissingObjectKeyRow
+		if err := rows.Scan(&i.OwnerID, &i.BookID, &i.Bytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setBookCoverObjectKey = `-- name: SetBookCoverObjectKey :execrows
+UPDATE book_covers
+SET bytes_object_key = $1
+WHERE owner_id = $2 AND book_id = $3
+  AND bytes_object_key IS NULL
+`
+
+type SetBookCoverObjectKeyParams struct {
+	BytesObjectKey pgtype.Text
+	Owner          string
+	Book           string
+}
+
+// The backfill's per-row reference update. The guard keeps a rerun, or a
+// concurrent writer, from overwriting an existing reference.
+func (q *Queries) SetBookCoverObjectKey(ctx context.Context, arg SetBookCoverObjectKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setBookCoverObjectKey, arg.BytesObjectKey, arg.Owner, arg.Book)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const upsertBookPushedCover = `-- name: UpsertBookPushedCover :exec
-INSERT INTO book_covers (owner_id, book_id, media_type, width, height, content_hash, bytes, updated_at)
+INSERT INTO book_covers (owner_id, book_id, media_type, width, height, content_hash, bytes_object_key, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, now())
 ON CONFLICT (owner_id, book_id) DO UPDATE
 SET media_type = EXCLUDED.media_type, width = EXCLUDED.width, height = EXCLUDED.height,
-    content_hash = EXCLUDED.content_hash, bytes = EXCLUDED.bytes, updated_at = now()
+    content_hash = EXCLUDED.content_hash, bytes_object_key = EXCLUDED.bytes_object_key,
+    bytes = NULL, updated_at = now()
 `
 
 type UpsertBookPushedCoverParams struct {
-	Owner       string
-	Book        string
-	MediaType   string
-	Width       int
-	Height      int
-	ContentHash string
-	Bytes       []byte
+	Owner          string
+	Book           string
+	MediaType      string
+	Width          int
+	Height         int
+	ContentHash    string
+	BytesObjectKey pgtype.Text
 }
 
-// A pushed cover replaces the Book's earlier one.
+// A pushed cover replaces the Book's earlier one. The object is written before
+// this upsert commits; the row references it and clears any earlier inline
+// bytes.
 func (q *Queries) UpsertBookPushedCover(ctx context.Context, arg UpsertBookPushedCoverParams) error {
 	_, err := q.db.Exec(ctx, upsertBookPushedCover,
 		arg.Owner,
@@ -140,7 +209,7 @@ func (q *Queries) UpsertBookPushedCover(ctx context.Context, arg UpsertBookPushe
 		arg.Width,
 		arg.Height,
 		arg.ContentHash,
-		arg.Bytes,
+		arg.BytesObjectKey,
 	)
 	return err
 }

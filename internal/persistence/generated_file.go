@@ -1,6 +1,7 @@
 package persistence
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -20,7 +21,7 @@ type generatedFileCache struct {
 
 // bytes is the file's bytes, read on first use. A missing file is nil without
 // an error, so the caller records that the data could not be placed.
-func (c *generatedFileCache) bytes() ([]byte, error) {
+func (c *generatedFileCache) bytes(ctx context.Context) ([]byte, error) {
 	if c.read {
 		return c.data, c.err
 	}
@@ -28,7 +29,7 @@ func (c *generatedFileCache) bytes() ([]byte, error) {
 	if c.sha256 == "" || c.reader == nil {
 		return nil, nil
 	}
-	data, err := c.reader(c.sha256)
+	data, err := c.reader(ctx, c.sha256)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

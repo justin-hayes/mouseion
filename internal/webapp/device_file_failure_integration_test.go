@@ -24,6 +24,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -45,7 +46,7 @@ type deviceFileFailureHarness struct {
 	handler    http.Handler
 	service    *analysis.Service
 	client     *river.Client[pgx.Tx]
-	files      libraryfile.Dir
+	files      libraryfile.Store
 	owner      domain.User
 	bookID     string
 	cookies    []*http.Cookie
@@ -61,7 +62,7 @@ func newDeviceFileFailureHarness(t *testing.T) *deviceFileFailureHarness {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 
@@ -106,7 +107,7 @@ func newDeviceFileFailureHarness(t *testing.T) *deviceFileFailureHarness {
 		InterpretationVersion: target.InterpretationVersion, AnalysisRunID: written.RunID,
 	}))
 
-	files := libraryfile.NewDir(t.TempDir())
+	files := libraryfile.NewStore(objectstoretest.NewFake(time.Now))
 	workers := river.NewWorkers()
 	config := analysis.ClassicalPreparationConfig{Layers: classical.Layers{Layers: []classical.Layer{{
 		Key: "test-oga-text", Release: "v1", BaseURL: "https://example.test/data/",
@@ -273,10 +274,9 @@ func TestClassicalGenerationFailureShowsInActivityAndBookDetailWithRetry(t *test
 			WHERE owner_id = $1 AND book_id = $2 AND state = 'current' AND provenance = 'generated'`,
 			h.owner.ID, h.bookID).Scan(&sha) == nil
 	}, 30*time.Second, 50*time.Millisecond, "a successful retry did not store a device file")
-	path, err := h.files.Path(sha)
-	require.NoError(t, err)
-	_, err = os.Stat(path)
-	require.NoError(t, err, "the retried file is on the model's volume")
+	retriedFile, err := h.files.Read(h.ctx, sha)
+	require.NoError(t, err, "the retried file is in the object store")
+	assert.NotEmpty(t, retriedFile)
 
 	// The file route serves it to the learner's Device.
 	devices := auth.NewDeviceService(h.store, time.Now)

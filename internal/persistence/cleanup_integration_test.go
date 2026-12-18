@@ -8,13 +8,21 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
 func openIntegrationStore(t *testing.T, ctx context.Context, databaseURL string) *PostgresStore {
 	t.Helper()
-	store, err := Open(ctx, databaseURL)
+	return openIntegrationStoreWithObjectStore(t, ctx, databaseURL, testutil.Garage(t, ctx).Store(t))
+}
+
+// openIntegrationStoreWithObjectStore attaches the given bucket, so a test can
+// observe or break the stored objects directly.
+func openIntegrationStoreWithObjectStore(t *testing.T, ctx context.Context, databaseURL string, objects objectstore.Store) *PostgresStore {
+	t.Helper()
+	store, err := Open(ctx, databaseURL, WithObjectStore(objects))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "persistence store", store.Close)
 	return store

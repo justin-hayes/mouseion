@@ -91,7 +91,7 @@ rather than suppressing it.
 | `make coverage` | Python, JavaScript, and Go coverage reports in `.tmp/coverage/` (the Go integration part needs the `make test-integration` database prerequisites); `make coverage-python` and `make coverage-js` write only their part |
 | `make coverage-new` | `make coverage`, then previews SonarQube Cloud's 80% new-code coverage gate for the lines changed since `origin/main` and lists the uncovered ones |
 | `make coverage-new-ci PR=<n>` | The same preview for pull request `<n>`, against the coverage reports its latest successful CI run uploaded; lists the uncovered lines behind a failed coverage condition |
-| `make test-integration RACE=1` | PostgreSQL-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
+| `make test-integration RACE=1` | PostgreSQL- and Garage-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
 | `make preflight` | Runs what CI runs for a full-change pull request: `make lint`, the JavaScript and Python tests, the Go unit tests, deadcode, `make actionlint`, `make check-tools`, `make check-codeowners`, `make check-shellcheck`, the ADR, Dockerfile, module-tidiness and stylesheet checks, the Classical and Study frequency checks, generation freshness (regenerate templ, protobuf and sqlc output, then fail on any diff), `uv lock --project nlp --check`, and `make vuln`. Each tool test runs once: the check targets' `-only` variants run the check without the test `make check-tools` already ran. Add every new CI check to its prerequisites. The Commit authors and PR-title checks are CI-only because they need a pull request title. It needs a clean checkout because of the diff check. The integration and browser suites are separate jobs, added with `PREFLIGHT_INTEGRATION=1` and `PREFLIGHT_BROWSER=1` |
 | `make lint` | golangci-lint (including `gofumpt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source and scripts and `tools/*.py`. Ruff enforces flake8-bandit security rules (`S`) and the `PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` size rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml`; Biome, installed by `make tools` via mise, over the first-party JavaScript sources and their tests (no npm packages); and `make e2e-typecheck` type-checks the Playwright specs, support code and configuration |
 | `make python-complexity` | Pinned complexipy over `nlp/src`, `nlp/scripts`, `tools/*.py` and `calibre-plugin/mouseion_push`, failing on any function above SonarQube Cloud's cognitive-complexity limit of 15 (`python:S3776`); `make lint` runs it |
@@ -107,7 +107,7 @@ rather than suppressing it.
 | `make check-migrations` | Fail when a shipped migration was edited, deleted or renamed, the baseline included, and name each offending file; add a new migration instead. Compares with `main` locally, or with the pull request's base commit in CI, which runs it on Go changes |
 | `make actionlint` | Lint every workflow in `.github/workflows/` with the pinned actionlint. CI's `changes` job runs it when a workflow changes, so a workflow change cannot break a gate on an expression or syntax error |
 | `make check-shellcheck` | Run the mise-installed ShellCheck over every `tools/*.sh`. CI's "Build and test" job runs it on build changes, which includes every tools change |
-| `make dev` | Run the web server (needs PostgreSQL and the NLP service) |
+| `make dev` | Run the web server (needs PostgreSQL, the object store (`MOUSEION_S3_*`, Garage under Compose) and the NLP service) |
 | `make gen` | Regenerate protobuf code from `proto/` |
 | `make sqlc` | Regenerate `gen/sqlc` from `sqlc/queries/` and the migrations |
 | `make templ` | Regenerate `internal/webapp/*_templ.go` |
@@ -222,6 +222,12 @@ build tag is not analysed.
   using the name in `internal/testutil/postgres_integration.go` (it carries the
   PostgreSQL major version matching `compose.yaml`); also remove an old
   `mouseion-test-postgres` container.
+  Object-store integration tests call `testutil.Garage(t, ctx)`, which starts
+  or reuses the named Testcontainers Garage container
+  `mouseion-test-garage-2.6` (image `dxflrs/garage:v2.6.0`) and gives each test
+  its own key prefix so tests run in parallel. Remove that reusable container
+  with `docker rm -fv mouseion-test-garage-2.6` when its image or
+  configuration changes.
   The harness cleans up after itself: the first time a process prepares a
   template, it drops `mouseion_t_*` test databases that have no
   open connection and are older than 6 hours (abandoned by a killed test

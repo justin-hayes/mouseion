@@ -38,7 +38,7 @@ func setup(t *testing.T) (*persistence.PostgresStore, *auth.Service, http.Handle
 	t.Helper()
 	ctx := context.Background()
 	url, _ := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, url)
+	store, err := persistence.Open(ctx, url, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "auth store", store.Close)
 	s := auth.New(store, time.Hour, time.Now)

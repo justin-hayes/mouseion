@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
@@ -14,9 +15,13 @@ func (s *PostgresStore) PutSourceMaterial(ctx context.Context, v domain.SourceMa
 	if content == nil {
 		content = []byte{}
 	}
+	objectKey, err := s.putSourceContent(ctx, content)
+	if err != nil {
+		return out, err
+	}
 	id, err := s.queries().PutSourceMaterial(ctx, sqlcgen.PutSourceMaterialParams{
 		OwnerID: v.OwnerID, Language: v.Language, SourceIdentifier: v.SourceIdentifier, Title: v.Title,
-		MediaType: v.MediaType, ContentHash: v.ContentHash, Content: content, FullText: v.FullText,
+		MediaType: v.MediaType, ContentHash: v.ContentHash, ContentObjectKey: nullableTextArg(objectKey), FullText: v.FullText,
 	})
 	if err != nil {
 		return out, err
@@ -29,7 +34,11 @@ func (s *PostgresStore) GetSourceMaterial(ctx context.Context, owner, id string)
 	if err != nil {
 		return v, missing(err)
 	}
-	return sourceMaterialFromFields(row.SID, row.SOwnerID, row.Language, row.SourceIdentifier, row.Title, row.MediaType, row.ContentHash, row.ContentDigest, row.ContentRevisionID, row.Content, row.FullText, row.DigestVersion, row.CreatedAt), nil
+	content, err := s.sourceContent(ctx, row.ContentObjectKey, row.Content)
+	if err != nil {
+		return v, fmt.Errorf("load source material %s content: %w", id, err)
+	}
+	return sourceMaterialFromFields(row.SID, row.SOwnerID, row.Language, row.SourceIdentifier, row.Title, row.MediaType, row.ContentHash, row.ContentDigest, row.ContentRevisionID, content, row.FullText, row.DigestVersion, row.CreatedAt), nil
 }
 
 // FindSourceMaterialForAcquisition returns an existing owner-scoped source
@@ -47,7 +56,11 @@ func (s *PostgresStore) FindSourceMaterialForAcquisition(ctx context.Context, ow
 	if err != nil {
 		return domain.SourceMaterial{}, false, err
 	}
-	return sourceMaterialFromFields(row.SID, row.SOwnerID, row.Language, row.SourceIdentifier, row.Title, row.MediaType, row.ContentHash, row.ContentDigest, row.ContentRevisionID, row.Content, row.FullText, row.DigestVersion, row.CreatedAt), true, nil
+	content, err := s.sourceContent(ctx, row.ContentObjectKey, row.Content)
+	if err != nil {
+		return domain.SourceMaterial{}, false, fmt.Errorf("load source material %s content: %w", row.SID, err)
+	}
+	return sourceMaterialFromFields(row.SID, row.SOwnerID, row.Language, row.SourceIdentifier, row.Title, row.MediaType, row.ContentHash, row.ContentDigest, row.ContentRevisionID, content, row.FullText, row.DigestVersion, row.CreatedAt), true, nil
 }
 
 // FillContentRevisionDocumentDigest records a file's Document digest on a

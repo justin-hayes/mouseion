@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 )
 
 // ResolveBookPositionAnchorsWithPlanning anchors every progress_sync Position
@@ -35,7 +36,7 @@ import (
 // after the anchors are stored, it queues Study planning for a Started Book when
 // enqueue is not nil. The plan is therefore always inserted after the position it
 // must read, and a crash cannot leave the position stored with no plan.
-func ResolveBookPositionAnchorsWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, catchUp bool, now time.Time, locators PositionAnchoringLocators, enqueue StudyPlanningEnqueuer) error {
+func resolveBookPositionAnchorsWithPlanning(ctx context.Context, pool *pgxpool.Pool, objects objectstore.Store, owner, bookID string, catchUp bool, now time.Time, locators PositionAnchoringLocators, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		current, hasAnalysis, err := currentAnalysisForLookups(ctx, q, owner, bookID)
@@ -46,7 +47,7 @@ func ResolveBookPositionAnchorsWithPlanning(ctx context.Context, pool *pgxpool.P
 		if err != nil || len(reports) == 0 {
 			return err
 		}
-		anchoring, err := newPositionAnchoring(ctx, q, owner, bookID, current, locators)
+		anchoring, err := newPositionAnchoring(ctx, q, objects, owner, bookID, current, locators)
 		if err != nil {
 			return err
 		}
@@ -93,15 +94,15 @@ type PositionPlacer func(data []byte, spineIndex uint64, xpointer string, contra
 // and the unit's sentences. epub.PlaceClassicalPosition is the production one.
 type ClassicalPositionPlacer func(data []byte, spineIndex uint64, xpointer, sliceText string, sliceStart int64, sentences []domain.SentenceSpan) (domain.PositionPlace, error)
 
-// LibraryFileReader reads one Library file's bytes by its SHA-256.
-// libraryfile.Dir.Read is the production one.
-type LibraryFileReader func(sha256 string) ([]byte, error)
+// LibraryFileReader reads one Library file's bytes by its SHA-256 from the
+// object store. libraryfile.Store.Read is the production one.
+type LibraryFileReader func(ctx context.Context, sha256 string) ([]byte, error)
 
 // PositionAnchoringLocators are how anchoring reads a report's text: the EPUB
 // locator for a pushed or EPUB-prepared Book's file, the classical locator for a
-// generated one, and the Library file volume a generated file's bytes come from.
+// generated one, and the Library file store a generated file's bytes come from.
 // A locator or reader left nil places nothing, so a caller without a Library
-// file volume leaves a classical Book's reports at unit precision.
+// file store leaves a classical Book's reports at unit precision.
 type PositionAnchoringLocators struct {
 	Place           PositionPlacer
 	PlaceClassical  ClassicalPositionPlacer
@@ -118,6 +119,7 @@ type positionAnchoring struct {
 	owner         string
 	current       sqlcgen.GetBookCurrentAnalysisForLookupsRow
 	source        sqlcgen.GetBookPositionAnchorSourceRow
+	sourceContent []byte          // the revision's bytes, fetched once from the bucket or bytea fallback
 	generated     map[string]bool // Document digests of generated classical Library files
 	spine         spineMapping    // the current generated file's spine slices
 	text          domain.ChapterText
@@ -132,8 +134,12 @@ type unitAnchorText struct {
 	sentences []domain.SentenceSpan
 }
 
-func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, locators PositionAnchoringLocators) (*positionAnchoring, error) {
+func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, objects objectstore.Store, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, locators PositionAnchoringLocators) (*positionAnchoring, error) {
 	source, err := q.GetBookPositionAnchorSource(ctx, sqlcgen.GetBookPositionAnchorSourceParams{Owner: owner, Book: bookID})
+	if err != nil {
+		return nil, fmt.Errorf("read the revision of analysis %s: %w", current.AnalysisRunID, err)
+	}
+	content, err := loadSourceContent(ctx, objects, source.ContentObjectKey, source.Content)
 	if err != nil {
 		return nil, fmt.Errorf("read the revision of analysis %s: %w", current.AnalysisRunID, err)
 	}
@@ -158,7 +164,7 @@ func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, owner, bookID
 		return nil, err
 	}
 	return &positionAnchoring{
-		q: q, owner: owner, current: current, source: source, generated: generated, spine: spine,
+		q: q, owner: owner, current: current, source: source, sourceContent: content, generated: generated, spine: spine,
 		text:          domain.ChapterText{Analysed: true, DocumentDigests: digests, Units: units},
 		units:         map[string]unitAnchorText{},
 		locators:      locators,
@@ -216,7 +222,7 @@ func (a *positionAnchoring) anchor(ctx context.Context, report sqlcgen.ListBookR
 	if err != nil {
 		return anchor, true, nil //nolint:nilerr // AnchorChapter parsed it already; a unit anchor is all there is
 	}
-	place, err := a.locators.Place(a.source.Content, spine, report.Progress, a.source.SchemaVersion, unit.text, unit.sentences)
+	place, err := a.locators.Place(a.sourceContent, spine, report.Progress, a.source.SchemaVersion, unit.text, unit.sentences)
 	if err != nil {
 		return sqlcgen.PutPositionAnchorParams{}, false, fmt.Errorf("locate position %q: %w", report.Progress, err)
 	}
@@ -264,7 +270,7 @@ func (a *positionAnchoring) anchorClassical(ctx context.Context, report sqlcgen.
 	if a.locators.PlaceClassical == nil {
 		return anchor, true, nil
 	}
-	data, err := a.generatedFile.bytes()
+	data, err := a.generatedFile.bytes(ctx)
 	if err != nil {
 		return sqlcgen.PutPositionAnchorParams{}, false, err
 	}
@@ -407,7 +413,7 @@ func (s *PostgresStore) queuePluginDocumentAnchors(ctx context.Context, tx pgx.T
 // the store's pool, so analysis reaches it through the store instead of holding
 // a pool (ADR 0185 §3).
 func (s *PostgresStore) ResolveBookPositionAnchorsWithPlanning(ctx context.Context, owner, bookID string, catchUp bool, now time.Time, locators PositionAnchoringLocators, enqueue StudyPlanningEnqueuer) error {
-	return ResolveBookPositionAnchorsWithPlanning(ctx, s.pool, owner, bookID, catchUp, now, locators, enqueue)
+	return resolveBookPositionAnchorsWithPlanning(ctx, s.pool, s.objects, owner, bookID, catchUp, now, locators, enqueue)
 }
 
 // ListBooksWithReportsToAnchor lists the Books with Position reports to anchor

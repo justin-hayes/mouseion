@@ -4,6 +4,8 @@ package persistence
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -50,12 +52,21 @@ func TestDocumentDigestBackfillFillsOnlyCertainCatalogRevisions(t *testing.T) {
 	require.NoError(t, err)
 
 	seed := func(identifier, mediaType string, content []byte) domain.SourceMaterial {
-		source, err := store.PutSourceMaterialWithExtractedSnapshot(ctx, domain.SourceMaterial{
-			OwnerID: owner.ID, Language: "de", SourceIdentifier: identifier, Title: identifier,
-			MediaType: mediaType, Content: content, FullText: extraction.Book.FullText,
-		}, extraction.Book.ExtractedUnits, extraction.Structure)
+		sum := sha256.Sum256(content)
+		digest := "sha256:" + hex.EncodeToString(sum[:])
+		var sourceID, revision string
+		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_materials(owner_id,language,source_identifier,title,media_type,content_hash,content,full_text)
+			VALUES($1,'de',$2,$2,$3,$4,$5,$6)
+			ON CONFLICT(owner_id, source_identifier) DO UPDATE SET
+			  language = excluded.language, title = excluded.title, media_type = excluded.media_type
+			RETURNING id::text`,
+			owner.ID, identifier, mediaType, digest, content, extraction.Book.FullText).Scan(&sourceID))
+		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_content_revisions(owner_id,source_material_id,digest_version,content_digest,content,full_text)
+			VALUES($1,$2,1,$3,$4,$5) RETURNING revision_id::text`,
+			owner.ID, sourceID, digest, content, extraction.Book.FullText).Scan(&revision))
+		_, err := pool.Exec(ctx, `UPDATE source_materials SET current_content_revision_id=$3 WHERE owner_id=$1 AND id=$2`, owner.ID, sourceID, revision)
 		require.NoError(t, err)
-		return source
+		return domain.SourceMaterial{ID: sourceID, OwnerID: owner.ID, Language: "de", SourceIdentifier: identifier, Title: identifier, MediaType: mediaType, ContentHash: digest, Content: content, FullText: extraction.Book.FullText}
 	}
 	history := func(source domain.SourceMaterial, details map[string]any) {
 		details["source_material_id"] = source.ID

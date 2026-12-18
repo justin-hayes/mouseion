@@ -12,6 +12,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
@@ -57,7 +58,7 @@ func newReadSpanFixture(t *testing.T) *readSpanFixture {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, url)
+	store, err := persistence.Open(ctx, url, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
 	owner, err := store.CreateUser(ctx, "read-span-replacement")
@@ -116,7 +117,7 @@ func (f *readSpanFixture) placementJobs(t *testing.T) int {
 func (f *readSpanFixture) work(t *testing.T) {
 	t.Helper()
 	job := &river.Job[ReadSpanPlacementArgs]{Args: ReadSpanPlacementArgs{OwnerID: f.owner, BookID: f.book}}
-	require.NoError(t, NewReadSpanPlacementWorker(f.store, libraryfile.Dir{}, fixedTriggerClock).Work(f.ctx, job))
+	require.NoError(t, NewReadSpanPlacementWorker(f.store, libraryfile.NewStore(objectstoretest.NewFake(time.Now)), fixedTriggerClock).Work(f.ctx, job))
 }
 
 // forgetJobs drops the Book's queued placements, as a worker finishing them
