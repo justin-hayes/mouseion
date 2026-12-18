@@ -541,7 +541,7 @@ body.reading-shell .scope-unit label > :not(input) {
 
 .scope-summary {
   position: sticky;
-  top: 0;
+  top: var(--safe-top);
   z-index: 1;
   display: flex;
   justify-content: space-between;

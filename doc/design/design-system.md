@@ -302,9 +302,11 @@ Widths reflect content, not device classes:
   left edge.
 
 The `.narrow`, `.reading-width` and `.data-width` roles apply those measures.
-Every horizontal gutter is `max(<gutter>, var(--safe-left))` (or
-`--safe-right`), the side safe-area insets defined on `:root`, so content
-clears a notch when the viewport is drawn under it (`viewport-fit=cover`).
+Every vertical gutter is `max(<gutter>, var(--safe-top))` (or
+`--safe-bottom`) and every horizontal gutter is `max(<gutter>,
+var(--safe-left))` (or `--safe-right`), the safe-area insets defined on
+`:root`, so content clears the status bar, home indicator and notch when the
+viewport is drawn under them (`viewport-fit=cover`).
 
 ## Responsive behaviour
 

@@ -123,6 +123,32 @@ func TestSharedLayoutLinksManifestAndIconsOnSignInAndSignedInPages(t *testing.T)
 	}
 }
 
+func TestSharedLayoutDeclaresIOSHomeScreenWebAppOnSignInAndSignedInPages(t *testing.T) {
+	t.Parallel()
+	var login, signedIn bytes.Buffer
+	require.NoError(t, LoginPage("csrf", "", "/reading", false).Render(context.Background(), &login))
+	require.NoError(t, ShellLayout("Reading", &domain.User{Username: "learner"}, "csrf", NavigationReading).Render(context.Background(), &signedIn))
+
+	pages := []struct {
+		name string
+		html string
+	}{
+		{name: "sign-in", html: login.String()},
+		{name: "signed-in", html: signedIn.String()},
+	}
+	for _, page := range pages {
+		t.Run(page.name, func(t *testing.T) {
+			for _, tag := range []string{
+				`<meta name="apple-mobile-web-app-capable" content="yes">`,
+				`<meta name="apple-mobile-web-app-title" content="Mouseion">`,
+				`<meta name="apple-mobile-web-app-status-bar-style" content="default">`,
+			} {
+				assert.Equal(t, 1, strings.Count(page.html, tag), "expected exactly one %s", tag)
+			}
+		})
+	}
+}
+
 type iconClaim struct {
 	path   string
 	sizes  string
