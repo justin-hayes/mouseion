@@ -20,7 +20,8 @@ var reclamConventionIdentity = MarkupConventionIdentity{Identity: "reclam", Vers
 type reclamClassKind int
 
 const (
-	// reclamApparatusClass marks a printed verse number: no text, digits only.
+	// reclamApparatusClass marks a printed verse number: no text, digits
+	// optionally followed by one lowercase letter.
 	reclamApparatusClass reclamClassKind = iota + 1
 	// reclamVerseLineClass joins the previous verse line by one line break.
 	reclamVerseLineClass
@@ -125,8 +126,9 @@ func (reclamMarkupConvention) Identity() MarkupConventionIdentity {
 }
 
 // Fingerprint matches the whole Book only when every paragraph class is in
-// the Reclam vocabulary, every apparatus paragraph holds digits only, and at
-// least one apparatus paragraph exists (ADR 0200 §3).
+// the Reclam vocabulary, every apparatus paragraph holds a printed verse number
+// (digits optionally followed by one lowercase letter), and at least one
+// apparatus paragraph exists (ADR 0200 §3).
 func (reclamMarkupConvention) Fingerprint(documents []ConventionDocument) FingerprintResult {
 	seenKnown := false
 	unknownClass := false
@@ -169,7 +171,7 @@ type reclamDocumentScan struct {
 
 // scanReclamDocument reads one content document's paragraphs without
 // extracting text. Every paragraph class must be known, and each apparatus
-// paragraph must contain digits only.
+// paragraph must hold a printed verse number.
 func scanReclamDocument(content []byte) reclamDocumentScan {
 	var scan reclamDocumentScan
 	decoder := xml.NewDecoder(strings.NewReader(xhtmlEntityReplacer.Replace(string(content))))
@@ -257,7 +259,7 @@ func (s *reclamScanState) closeParagraph() {
 		return
 	}
 	s.scan.apparatusCount++
-	if !digitsOnly(paragraph.text.String()) {
+	if !reclamApparatusNumber(paragraph.text.String()) {
 		s.scan.badApparatus = true
 	}
 }
@@ -290,15 +292,22 @@ func reclamParagraphKind(classes []string) (reclamClassKind, bool) {
 	return kind, true
 }
 
-func digitsOnly(text string) bool {
+// reclamApparatusNumber reports whether an apparatus paragraph holds a
+// printed verse number: digits optionally followed by one lowercase letter.
+func reclamApparatusNumber(text string) bool {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return false
 	}
-	for _, r := range text {
-		if r < '0' || r > '9' {
-			return false
+	runes := []rune(text)
+	for index, r := range runes {
+		if r >= '0' && r <= '9' {
+			continue
 		}
+		if r >= 'a' && r <= 'z' && index == len(runes)-1 && index > 0 {
+			return true
+		}
+		return false
 	}
 	return true
 }

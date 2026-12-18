@@ -123,10 +123,10 @@ func TestReclamConventionFingerprintAndFallback(t *testing.T) {
 	})
 
 	t.Run("a non-numeric apparatus paragraph makes the fingerprint partial and extracts under base", func(t *testing.T) {
-		extraction := extractReclamBody(t, `<p class="b1_poemt">Zeile eins</p><div><p class="b1_poemrs"><span>35a</span></p><p class="b1_poem1">Zeile zwei</p></div>`)
+		extraction := extractReclamBody(t, `<p class="b1_poemt">Zeile eins</p><div><p class="b1_poemrs"><span>12a3</span></p><p class="b1_poem1">Zeile zwei</p></div>`)
 		assert.Equal(t, MarkupConventionIdentity{}, extraction.MatchedConvention)
 		unit := unitByManifest(t, extraction.Book, "doc")
-		assert.Contains(t, unit.Text, "35a")
+		assert.Contains(t, unit.Text, "12a3")
 	})
 
 	t.Run("production extraction leaves the unregistered Reclam convention unused", func(t *testing.T) {
@@ -177,8 +177,23 @@ func TestReclamConventionFingerprintAndFallback(t *testing.T) {
 				want:      FingerprintPartialMatch,
 			},
 			{
+				name:      "an apparatus number with a trailing letter matches",
+				documents: []ConventionDocument{reclamDocument(`<p class="b1_poemt">Zeile</p><p class="b1_poemrs">11831a</p>`)},
+				want:      FingerprintMatch,
+			},
+			{
+				name:      "another letter-suffixed apparatus number matches",
+				documents: []ConventionDocument{reclamDocument(`<p class="b1_poemt">Zeile</p><p class="b1_poemrst">11831i</p>`)},
+				want:      FingerprintMatch,
+			},
+			{
 				name:      "a non-numeric apparatus paragraph is a partial match",
-				documents: []ConventionDocument{reclamDocument(`<p class="b1_poemt">Zeile</p><p class="b1_poemrs">35a</p>`)},
+				documents: []ConventionDocument{reclamDocument(`<p class="b1_poemt">Zeile</p><p class="b1_poemrs">12a3</p>`)},
+				want:      FingerprintPartialMatch,
+			},
+			{
+				name:      "alphabetic apparatus text is a partial match",
+				documents: []ConventionDocument{reclamDocument(`<p class="b1_poemt">Zeile</p><p class="b1_poemrs">abc</p>`)},
 				want:      FingerprintPartialMatch,
 			},
 			{
