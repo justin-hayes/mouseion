@@ -103,10 +103,6 @@ type serverConfig struct {
 	// acquisitionTempDir holds Catalog files while they are acquired. Empty
 	// uses the system temporary directory.
 	acquisitionTempDir string
-	// libraryFileDir is the old Library file volume, read only by the startup
-	// backfill (ADR 0199 §9). It is required and must be readable; a read-only
-	// volume is accepted.
-	libraryFileDir string
 	// objectStore configures the S3-compatible bucket every stored file lives in
 	// (ADR 0199). Startup checks the bucket before the server serves.
 	objectStore objectstore.S3Options
@@ -226,8 +222,8 @@ func backfillObjectStore(ctx context.Context, store *persistence.PostgresStore) 
 }
 
 // checkAndBackfillObjectStore verifies the bucket and runs the startup
-// backfills before the web server serves: source bytes from the database and
-// Library files from the volume (ADR 0199 §9).
+// backfill before the web server serves: source bytes from the database
+// (ADR 0199 §9).
 func checkAndBackfillObjectStore(ctx context.Context, objects objectstore.Store, store *persistence.PostgresStore, cfg serverConfig) error {
 	if err := checkObjectStoreBucket(ctx, objects, cfg.objectStore); err != nil {
 		return err
@@ -235,9 +231,6 @@ func checkAndBackfillObjectStore(ctx context.Context, objects objectstore.Store,
 	log.Print("object store bucket checked")
 	if err := backfillObjectStore(ctx, store); err != nil {
 		return err
-	}
-	if err := persistence.BackfillObjects(ctx, objects, cfg.libraryFileDir); err != nil {
-		return fmt.Errorf("backfill object store: %w", err)
 	}
 	log.Print("object store backfill complete")
 	return nil
@@ -331,10 +324,6 @@ func loadServerConfig() (serverConfig, error) {
 	if err != nil {
 		return serverConfig{}, err
 	}
-	libraryFileDir, err := libraryFileDirFromEnv()
-	if err != nil {
-		return serverConfig{}, err
-	}
 	objectStore, err := objectStoreConfigFromEnv()
 	if err != nil {
 		return serverConfig{}, err
@@ -354,7 +343,6 @@ func loadServerConfig() (serverConfig, error) {
 		publicAddress:        publicAddress,
 		sessionLifetime:      24 * time.Hour,
 		acquisitionTempDir:   acquisitionTempDir,
-		libraryFileDir:       libraryFileDir,
 		objectStore:          objectStore,
 		httpShutdownTimeout:  defaultHTTPShutdownTimeout,
 		riverSoftStopTimeout: defaultRiverSoftStopTimeout,
@@ -470,20 +458,6 @@ func waitForObjectStore(ctx context.Context, cfg objectstore.S3Options, timeout,
 		case <-ticker.C:
 		}
 	}
-}
-
-// libraryFileDirFromEnv resolves the old Library file directory the startup
-// backfill reads. Library files now live in the object store, so the directory
-// only has to exist and be readable; a read-only volume is accepted.
-func libraryFileDirFromEnv() (string, error) {
-	dir := strings.TrimSpace(os.Getenv("MOUSEION_LIBRARY_FILE_DIR"))
-	if dir == "" {
-		return "", errors.New("MOUSEION_LIBRARY_FILE_DIR is required")
-	}
-	if err := libraryfile.CheckUsable(dir); err != nil {
-		return "", fmt.Errorf("invalid MOUSEION_LIBRARY_FILE_DIR: %w", err)
-	}
-	return dir, nil
 }
 
 // acquisitionTempDirFromEnv resolves where acquisition streams Catalog files.
