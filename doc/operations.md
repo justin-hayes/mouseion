@@ -5,15 +5,18 @@ testing the code, see the [development guide](development.md).
 
 Mouseion is **four processes**: PostgreSQL, a single-node Garage S3-compatible
 object store, the Python NLP gRPC service (Stanza), and the Go web server, which
-also runs the River background workers. The application is intended to be
-reachable only over a private network such as a Tailscale tailnet (plain HTTP
-over WireGuard, [ADR 0009](adr/0009-home-lab-auth-corpus-isolation.md)); do not
-expose it to the public internet.
+also runs the River background workers. The reference Compose deployment adds a
+Tailscale sidecar that serves it over HTTPS. The application is intended to be
+reachable only over a private network such as a Tailscale tailnet
+([ADR 0009](adr/0009-home-lab-auth-corpus-isolation.md),
+[ADR 0201](adr/0201-mouseion-is-served-over-https.md)); do not expose it to the
+public internet.
 
 ## Option A — Docker Compose
 
 ```sh
-cp .env.example .env   # set MOUSEION_DB_PASSWORD, the S3 key pair and Garage secrets
+cp .env.example .env   # set MOUSEION_DB_PASSWORD, the S3 key pair, the Garage
+                       # secrets, TS_AUTHKEY and MOUSEION_PUBLIC_URL
 docker compose up -d --build
 ```
 
@@ -23,6 +26,15 @@ have no defaults: Compose stops with a message naming the variable if one is
 unset or empty, and nothing in the repository supplies them. Use letters and
 digits only for the database password, or URL-encode the value, because it is
 embedded in the web service's database URL.
+
+`TS_AUTHKEY` also has no default: Compose stops with a message naming the
+variable if it is unset or empty. Create a non-ephemeral auth key in the tailnet
+admin console after enabling MagicDNS and HTTPS certificates in the tailnet, and
+put it in `.env`. Disable key expiry on the sidecar machine or tag it, so the
+sidecar does not expire while offline. If the tailnet already has a machine
+named `mouseion`, the sidecar joins as `mouseion-1`; set
+`MOUSEION_PUBLIC_URL=https://mouseion.<tailnet>.ts.net` to the hostname it
+actually received, so Mouseion knows the address it is reached at.
 
 Compose starts:
 
@@ -39,14 +51,18 @@ Compose starts:
   models into the named `stanza-data` volume
 - `nlp` — the Stanza gRPC service on `:50051`, started only after provisioning
   succeeds and its configured pipelines are warmed
-- `web` — the Go server on `http://localhost:8080`, started only after
-  `garage-init` completes successfully. It mounts the `library-files` volume
-  read-only so the startup backfill can copy any files still on it into the
-  bucket.
+- `web` — the Go server on plain HTTP `:8080` inside the compose network; it
+  publishes no host port and starts only after `garage-init` completes
+  successfully. It mounts the `library-files` volume read-only so the startup
+  backfill can copy any files still on it into the bucket.
+- `tailscale` — the official Tailscale image, joining the tailnet as `mouseion`
+  with state on the named `tailscale-state` volume, serving HTTPS on 443 with
+  `tailscale serve` and proxying to `web:8080` over the compose network (no
+  Funnel; the tailnet stays the only way in)
 
-Open `http://<host>:8080`. A fresh installation presents first-account
-onboarding; afterwards, learners sign in with existing accounts. There is no
-administrator role and no public-registration setting
+Open `https://mouseion.<tailnet>.ts.net`. A fresh installation presents
+first-account onboarding; afterwards, learners sign in with existing accounts.
+There is no administrator role and no public-registration setting
 ([ADR 0024](adr/0024-learner-owned-catalogs-no-admin.md)).
 
 ## Option B — run the processes manually
@@ -82,8 +98,12 @@ export PATH="$PATH:$GO_BIN_DIR:/usr/local/go/bin"
 make dev
 ```
 
-Then open `http://localhost:8080`. The Python environment is created by
-`make setup`; see the [development guide](development.md).
+Then open `http://localhost:8080`. This manual setup is for local development
+on `localhost`; a tailnet deployment requires a TLS proxy in front and an
+`https://` `MOUSEION_PUBLIC_URL` (ADR 0201 §1–2). Mouseion itself terminates
+no TLS, and there is no plain-HTTP listener on the tailnet. The Python
+environment is created by `make setup`; see the
+[development guide](development.md).
 
 ## Configuration
 
@@ -93,8 +113,9 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | --- | --- |
 | `MOUSEION_DATABASE_URL` | PostgreSQL connection string (required). |
 | `MOUSEION_DB_PASSWORD` | Compose only, required: the PostgreSQL password shared by `db` and `web`. Compose refuses to start when it is unset or empty. |
+| `TS_AUTHKEY` | Compose only, required for the Tailscale sidecar: a tailnet auth key. Compose refuses to start when it is unset or empty. The tailnet must have MagicDNS and HTTPS certificates enabled. |
 | `MOUSEION_HTTP_ADDR` | Web listen address; defaults to `:8080`. |
-| `MOUSEION_COOKIE_SECURE` | `true` only when serving HTTPS (for example through a TLS reverse proxy); defaults to `false`. |
+| `MOUSEION_PUBLIC_URL` | Absolute `http` or `https` URL naming the address Mouseion is reached at, e.g. `https://mouseion.<tailnet>.ts.net`; optional. Must have a host and no credential, path, query or fragment (a trailing `/` is allowed). With `https://`, session, CSRF and theme cookies are `Secure` and `__Host-` prefixed, every response carries HSTS (`Strict-Transport-Security: max-age=31536000`), and the Devices page shows addresses on this origin. When unset or `http://`, addresses come from the request and no HTTPS hardening is applied (ADR 0201 §4–5). A set value that does not parse stops startup. |
 | `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. The value is matched ignoring case and surrounding whitespace, and a blank value means off. Any other value stops startup. While timing is on, the wrapper that captures the response status hides net/http's unexported hook that `http.MaxBytesReader` uses to close an HTTP/1 connection after an oversized body; the size limit still applies, so use timing as a diagnostic and turn it off afterwards. Compose does not forward it: add it to the `web` service environment to use it there. |
 | `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical catalog download streams its source EPUB before ingest; must already exist. Calibre pushes hold the uploaded EPUB in memory within their 100 MiB cap and need no temporary file. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
 | `MOUSEION_LIBRARY_FILE_DIR` | Read-only directory the startup backfill reads existing Library files from (required). Library files now live in the object store under `library-files/<sha256>`; the directory must exist and be readable (a read-only volume is accepted) or the server refuses to start. Compose sets it to the `library-files` named volume, mounted read-only for the backfill; keep backing the volume up until a later release removes it (see below). |
@@ -367,9 +388,12 @@ and all using a **Device** from **Devices & sync** (`/devices`, in the account
 menu; [ADR 0143](adr/0143-device-credentials-and-the-koreader-integration.md)).
 Choose **Add e-reader**, name the Device, and copy the server address, username
 and password the dialog shows once; the password is never shown again, and a
-lost one means adding another Device. A Device's card shows when it was last
-seen, what it sends, and **Revoke**, which stops its credential at once. The
-page's **Set up** section carries the steps below.
+lost one means adding another Device. The Devices page shows every address on
+the `https://` origin from `MOUSEION_PUBLIC_URL` — in the Compose deployment,
+`https://mouseion.<tailnet>.ts.net`; when `MOUSEION_PUBLIC_URL` is unset or
+`http://`, the addresses come from the request (ADR 0201 §4). A Device's card
+shows when it was last seen, what it sends, and **Revoke**, which stops its
+credential at once. The page's **Set up** section carries the steps below.
 
 - **KOReader plugin** (`/koreader/v1`): download it from the page's **KOReader
   plugin** card, unzip it, copy `mouseion.koplugin` into `koreader/plugins/`,
@@ -380,8 +404,8 @@ page's **Set up** section carries the steps below.
   record this.
 - **Progress sync** (`/kosync`): KOReader's built-in sync. In KOReader choose
   Settings, Progress sync, Custom sync server, enter the server address shown
-  when the Device was added (`http://<host>/kosync`), then Login with the
-  Device's username and password.
+  when the Device was added (`https://mouseion.<tailnet>.ts.net/kosync`), then
+  Login with the Device's username and password.
 - **Reading feed** (`/opds`): in KOReader open the search menu, OPDS catalog,
   and add a catalog with the feed address from the Devices page's **Reading
   feed (OPDS)** card and the same Device username and password (HTTP Basic). The
@@ -414,10 +438,14 @@ Books reach Mouseion from Calibre by push, with a **Calibre library**
 credential, which is separate from a Device credential and never accepted in its
 place ([ADR 0144](adr/0144-push-from-calibre-and-serve-a-reading-feed.md)). On
 **Devices & sync** choose **Add Calibre library**, name the library, and copy the
-address, username and password shown once. The page's **Calibre plugin** card
-gives the steps: download the zip, in Calibre choose Preferences, Plugins, Load
-plugin from file, restart Calibre, open the plugin settings, enter the address
-and the library login, and choose Test connection. **Send to Mouseion** on
+address, username and password shown once. When `MOUSEION_PUBLIC_URL` is
+`https://`, the address is on that origin (`https://mouseion.<tailnet>.ts.net` in
+the Compose deployment); unset or `http://`, it comes from the request (ADR 0201
+§4). The credentials are unchanged. The page's
+**Calibre plugin** card gives the steps: download the zip, in Calibre choose
+Preferences, Plugins, Load plugin from file, restart Calibre, open the plugin
+settings, enter the address and the library login, and choose Test connection.
+**Send to Mouseion** on
 Calibre's toolbar then pushes the selected books. Each EPUB is kept as a Library
 file object in the bucket under `library-files/` (see above), so a Book pushed
 from Calibre is prepared without any download from the internet.
@@ -715,10 +743,55 @@ under the source's dual CC BY-SA 4.0 / GFDL terms. Preserve the generated
 metadata and attribution when shipping or sharing it; derived dictionary data
 remains subject to the share-alike requirements.
 
+## HTTPS cutover
+
+The reference deployment moves from plain HTTP on `:8080` to HTTPS through the
+Tailscale sidecar ([ADR 0201](adr/0201-mouseion-is-served-over-https.md)). Do
+the cutover in one go; there is no transition period.
+
+1. In the tailnet admin console, enable MagicDNS and HTTPS certificates.
+2. Create a non-ephemeral auth key for the sidecar, and disable key expiry on
+   the sidecar machine or tag it so it does not expire while offline.
+3. In `.env`, set `TS_AUTHKEY` and
+   `MOUSEION_PUBLIC_URL=https://mouseion.<tailnet>.ts.net` (use the hostname the
+   sidecar actually receives, e.g. `mouseion-1` if `mouseion` is taken).
+4. Run `docker compose up -d`.
+5. Re-point each KOReader Device's server, kosync and OPDS addresses and each
+   Calibre library's address to the `https://` address, keeping their
+   credentials.
+6. Sign in again.
+7. Check the cutover:
+   - `docker compose ps` shows the stack running, `docker compose logs
+     tailscale` shows the sidecar connected, and `docker compose exec tailscale
+     tailscale serve status` shows HTTPS 443 proxying to `web`.
+   - Loading `https://mouseion.<tailnet>.ts.net` in a browser presents the
+     certificate with no warning.
+   - Responses carry `Strict-Transport-Security` (for example
+     `curl -sI https://mouseion.<tailnet>.ts.net/login`).
+   - Nothing answers on host `:8080`.
+   - The Devices page shows `https://` addresses.
+   - KOReader and Calibre **Test connection** succeed over `https://`.
+
+Tailscale Serve may reject the proxy target `http://web:8080`: official
+Tailscale documentation states only loopback targets are supported. Verify this
+at cutover with `tailscale serve status` and the sidecar logs; if it is
+rejected, follow Tailscale's documented workaround for the cutover and record
+the result, without changing the required design here (TLS terminates in the
+sidecar and the web container publishes no host port).
+
+Run the cutover on a build that also includes the `__Host-` cookie names and
+HSTS, so everyone is signed out only once and HSTS is on from the start. Once a
+browser has seen HSTS for the host, it refuses plain HTTP to that host on any
+port until the browser clears it; there is no going back to a plain HTTP
+address. Queued Device reports keep retrying and are sent once each Device's
+server address is fixed.
+
 ## Upgrading from v2.0.0
 
 The release after v2.0.0 retires `MOUSEION_SECRET`: it is read by nothing, so
-an existing `.env` line is harmless and can be deleted at leisure.
+an existing `.env` line is harmless and can be deleted at leisure. It also
+retires `MOUSEION_COOKIE_SECURE`, replaced by `MOUSEION_PUBLIC_URL`, and serves
+HTTPS through the Tailscale sidecar (see “HTTPS cutover”).
 
 ## Upgrading from v1
 

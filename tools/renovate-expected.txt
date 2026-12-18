@@ -5,6 +5,7 @@
 # See doc/adr/0189-developer-tools-pinned-by-mise-updated-by-renovate.md section 7.
 docker-compose	compose.yaml	dxflrs/garage
 docker-compose	compose.yaml	postgres
+docker-compose	compose.yaml	tailscale/tailscale
 dockerfile	Dockerfile	gcr.io/distroless/static-debian12
 dockerfile	Dockerfile	golang
 dockerfile	nlp/Dockerfile	python

@@ -129,7 +129,7 @@ func seedFixtureStores(store *fixtures.Store, deviceStore *fixtures.DeviceStore)
 func newFixtureWebapp(store *fixtures.Store, deviceStore *fixtures.DeviceStore, storeNow, activityNow time.Time) http.Handler {
 	authStore := fixtures.NewAuthStore()
 	authService := auth.New(authStore, auth.DefaultSessionLifetime, time.Now)
-	authHandler := webauth.New(authService, false, auth.DefaultSessionLifetime)
+	authHandler := webauth.New(authService, webauth.PublicAddress{}, auth.DefaultSessionLifetime)
 	classicalCatalog, err := fixtures.NewClassicalCatalog()
 	if err != nil {
 		log.Fatalf("initialize fixture Classical catalog: %v", err)
@@ -161,11 +161,11 @@ func newFixtureWebapp(store *fixtures.Store, deviceStore *fixtures.DeviceStore, 
 		Study: fixtures.Study{Store: store}, StudyScheduler: studyrules.NewScheduler(), StudyRecaller: studyrules.NewScheduler(), Capabilities: fixtures.Capabilities{},
 		Dictionary:           fixtures.Dictionary{},
 		ClassicalPreparation: fixtures.ClassicalPreparation{}, ReadingIntent: readingIntent,
-		Classical:     classicalCatalog,
-		LemmaReview:   lemmaReview,
-		SecureCookies: false, SessionLifetime: auth.DefaultSessionLifetime,
-		Clock:         time.Now,
-		ActivityClock: func() time.Time { return activityNow.Add(time.Since(storeNow)) },
+		Classical:       classicalCatalog,
+		LemmaReview:     lemmaReview,
+		SessionLifetime: auth.DefaultSessionLifetime,
+		Clock:           time.Now,
+		ActivityClock:   func() time.Time { return activityNow.Add(time.Since(storeNow)) },
 	})
 	if err != nil {
 		log.Fatalf("initialize fixture webapp: %v", err)

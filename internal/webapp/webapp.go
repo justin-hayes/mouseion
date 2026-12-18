@@ -27,6 +27,8 @@ import (
 )
 
 const (
+	// csrfCookie is the base name; the active name comes from
+	// PublicAddress.CookieName, which adds __Host- under https://.
 	csrfCookie     = "mouseion_csrf"
 	maxRequestBody = 4 << 20
 )
@@ -287,8 +289,11 @@ type Services struct {
 	LemmaReview *lemmareview.Service
 	// Classical is the built-in, read-only Classical catalog from the release's
 	// embedded manifest. NewWithError loads the embedded one when nil.
-	Classical       *classical.Catalog
-	SecureCookies   bool
+	Classical *classical.Catalog
+	// PublicAddress is the address Mouseion is reached at, built from
+	// MOUSEION_PUBLIC_URL (ADR 0201 §4). Its zero value falls back to the
+	// request's host and scheme.
+	PublicAddress   webauth.PublicAddress
 	SessionLifetime time.Duration
 	// InteractiveReadTimeout bounds Browse and Concordance reads; zero uses
 	// defaultInteractiveReadTimeout.
@@ -389,7 +394,7 @@ func withDefaults(s Services) (Services, error) {
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBody)
-	r = withTheme(r)
+	r = h.withTheme(r)
 	if next, ok := h.matchLanguagePage(r); ok {
 		next.ServeHTTP(w, r)
 		return
@@ -435,7 +440,7 @@ func render(w http.ResponseWriter, r *http.Request, component interface {
 }
 
 func (h *Handler) csrf(w http.ResponseWriter, r *http.Request) string {
-	if c, err := r.Cookie(csrfCookie); err == nil && len(c.Value) >= 32 {
+	if c, err := r.Cookie(h.services.PublicAddress.CookieName(csrfCookie)); err == nil && len(c.Value) >= 32 {
 		return c.Value
 	}
 	token := h.rotateCSRF(w, r)
@@ -454,14 +459,15 @@ func (h *Handler) rotateCSRF(w http.ResponseWriter, r *http.Request) string {
 		return ""
 	}
 	token := base64.RawURLEncoding.EncodeToString(b)
-	http.SetCookie(w, webauth.NewCookie(csrfCookie, token, h.services.SecureCookies, int(h.services.SessionLifetime.Seconds())))
+	name := h.services.PublicAddress.CookieName(csrfCookie)
+	http.SetCookie(w, webauth.NewCookie(name, token, h.services.PublicAddress, int(h.services.SessionLifetime.Seconds())))
 	return token
 }
 
 // checkCSRF authorizes a mutation. The URL, or the Book a Book-addressed action
 // names, carries the language (ADR 0131); the token is the bare secret.
 func (h *Handler) checkCSRF(w http.ResponseWriter, r *http.Request) bool {
-	c, err := r.Cookie(csrfCookie)
+	c, err := r.Cookie(h.services.PublicAddress.CookieName(csrfCookie))
 	token := r.FormValue("csrf_token")
 	if err != nil || token == "" || subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) != 1 {
 		http.Error(w, "invalid CSRF token", http.StatusForbidden)
@@ -471,11 +477,18 @@ func (h *Handler) checkCSRF(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (h *Handler) setSession(w http.ResponseWriter, token string) {
-	http.SetCookie(w, webauth.NewCookie(webauth.CookieName, token, h.services.SecureCookies, int(h.services.SessionLifetime.Seconds())))
+	name := h.services.PublicAddress.CookieName(webauth.CookieName)
+	http.SetCookie(w, webauth.NewCookie(name, token, h.services.PublicAddress, int(h.services.SessionLifetime.Seconds())))
 }
 
 func (h *Handler) clearSession(w http.ResponseWriter) {
-	http.SetCookie(w, webauth.NewCookie(webauth.CookieName, "", h.services.SecureCookies, -1))
+	name := h.services.PublicAddress.CookieName(webauth.CookieName)
+	http.SetCookie(w, webauth.NewCookie(name, "", h.services.PublicAddress, -1))
+}
+
+func (h *Handler) clearCSRF(w http.ResponseWriter) {
+	name := h.services.PublicAddress.CookieName(csrfCookie)
+	http.SetCookie(w, webauth.NewCookie(name, "", h.services.PublicAddress, -1))
 }
 
 func redirect(w http.ResponseWriter, r *http.Request, path string) {

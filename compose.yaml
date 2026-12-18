@@ -1,11 +1,17 @@
-# Mouseion home-lab stack: PostgreSQL + Garage object store + Python NLP (Stanza) gRPC service + Go web server.
+# Mouseion home-lab stack: PostgreSQL + Garage object store + Python NLP
+# (Stanza) gRPC service + Go web server, behind a Tailscale sidecar serving
+# HTTPS on your tailnet.
 #
 # Bring up the whole app with:
 #   docker compose up -d
-# Then open http://<tailscale-host>:8080 and sign in with an existing account.
+# Then open https://mouseion.<tailnet>.ts.net and sign in with an existing
+# account. Set TS_AUTHKEY and MOUSEION_PUBLIC_URL in .env, and enable MagicDNS
+# and HTTPS certificates in the tailnet.
 #
-# Per ADR 0009 the app is intended to be reachable ONLY over your tailnet
-# (plain HTTP over WireGuard). Do not expose :8080 to the public internet.
+# Per ADR 0009 (as amended by ADR 0201) the app is intended to be reachable ONLY
+# over your tailnet, through the Tailscale sidecar (HTTPS; no Funnel). The web
+# container publishes no host port and speaks plain HTTP only inside the
+# compose network; do not expose it to the public internet.
 name: mouseion
 
 services:
@@ -125,8 +131,9 @@ services:
       MOUSEION_S3_ACCESS_KEY_ID: ${MOUSEION_S3_ACCESS_KEY_ID:?Set MOUSEION_S3_ACCESS_KEY_ID in .env (GK plus 24 lowercase hex characters) before starting the stack}
       MOUSEION_S3_SECRET_ACCESS_KEY: ${MOUSEION_S3_SECRET_ACCESS_KEY:?Set MOUSEION_S3_SECRET_ACCESS_KEY in .env (64 lowercase hex characters) before starting the stack}
       MOUSEION_HTTP_ADDR: ":8080"
-      # Set to "true" only when serving HTTPS (e.g. tailscale cert / TLS reverse proxy); ADR 0009.
-      MOUSEION_COOKIE_SECURE: ${MOUSEION_COOKIE_SECURE:-false}
+      # The address learners and Devices reach Mouseion at, e.g.
+      # https://mouseion.<tailnet>.ts.net; set it in .env.
+      MOUSEION_PUBLIC_URL: ${MOUSEION_PUBLIC_URL:-}
       MOUSEION_DICTIONARY_INDEX: ${MOUSEION_DICTIONARY_INDEX:-/opt/mouseion/dictionary/dictionary-index.sqlite}
       # Empty uses the system temporary directory inside the container.
       MOUSEION_ACQUISITION_TEMP_DIR: ${MOUSEION_ACQUISITION_TEMP_DIR:-}
@@ -148,13 +155,29 @@ services:
     volumes:
       - ${MOUSEION_DICTIONARY_HOST_DIR:-./dictionary}:/opt/mouseion/dictionary:ro
       - library-files:/var/lib/mouseion/library-files:ro
-    ports:
-      - "8080:8080"
     healthcheck:
       test: ["CMD", "/mouseion-server", "healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  tailscale:
+    image: tailscale/tailscale:stable
+    restart: unless-stopped
+    hostname: mouseion
+    depends_on:
+      web:
+        condition: service_started
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?Set TS_AUTHKEY in .env (create an auth key in the tailnet admin console)}
+      TS_HOSTNAME: mouseion
+      TS_STATE_DIR: /var/lib/tailscale
+      # Serves HTTPS 443 on the tailnet and proxies to the web container over
+      # the compose network; no Funnel (ADR 0201 §3).
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - ./tailscale/serve.json:/config/serve.json:ro
 
 volumes:
   db-data:
@@ -163,3 +186,4 @@ volumes:
   huggingface-data:
   stanza-data:
   library-files:
+  tailscale-state:

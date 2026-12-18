@@ -71,7 +71,7 @@ func TestFirstAccountOnboardingAndExistingLogin(t *testing.T) {
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 	authService := auth.New(store, time.Hour, time.Now)
-	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, Capabilities: readyGerman(), SessionLifetime: time.Hour})
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, Capabilities: readyGerman(), SessionLifetime: time.Hour})
 
 	page := perform(t, h, "GET", "/login", nil, nil)
 	assert.Equal(t, http.StatusOK, page.Code)
@@ -113,6 +113,110 @@ func TestFirstAccountOnboardingAndExistingLogin(t *testing.T) {
 	assert.Equal(t, "/", login.Header().Get("Location"))
 }
 
+func TestCookiesFollowPublicAddress(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, databaseURL)
+	require.NoError(t, err)
+	testutil.Cleanup(t, "store", store.Close)
+	authService := auth.New(store, time.Hour, time.Now)
+	for _, tc := range []struct {
+		name        string
+		publicURL   string
+		wantSession string
+		wantCSRF    string
+		wantTheme   string
+		wantSecure  bool
+	}{
+		{name: "unset", publicURL: "", wantSession: "mouseion_session", wantCSRF: "mouseion_csrf", wantTheme: "mouseion_theme", wantSecure: false},
+		{name: "plain HTTP", publicURL: "http://mouseion.example.ts.net", wantSession: "mouseion_session", wantCSRF: "mouseion_csrf", wantTheme: "mouseion_theme", wantSecure: false},
+		{name: "HTTPS", publicURL: "https://mouseion.example.ts.net", wantSession: "__Host-mouseion_session", wantCSRF: "__Host-mouseion_csrf", wantTheme: "__Host-mouseion_theme", wantSecure: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			publicAddress, err := webauth.ParsePublicAddress(tc.publicURL)
+			require.NoError(t, err)
+			username := "cookies-" + strings.ReplaceAll(strings.ToLower(tc.name), " ", "-")
+			createAccount(t, ctx, store, username, "learner-password")
+			h := New(Services{
+				Clock: time.Now, Auth: authService,
+				WebAuth:       webauth.New(authService, publicAddress, time.Hour),
+				Store:         storeDependencies(store),
+				Analysis:      fixtures.Analysis{},
+				Capabilities:  readyGerman(),
+				PublicAddress: publicAddress, SessionLifetime: time.Hour,
+			})
+
+			loginPage := perform(t, h, http.MethodGet, "/login", nil, nil)
+			require.Equal(t, http.StatusOK, loginPage.Code)
+			csrfCookieValue := cookieNamed(t, loginPage.Result().Cookies(), tc.wantCSRF)
+			assertCookieAttributes(t, csrfCookieValue, tc.wantSecure)
+			csrfToken := hiddenToken(t, loginPage.Body.String())
+
+			login := perform(t, h, http.MethodPost, "/login", url.Values{"csrf_token": {csrfToken}, "username": {username}, "password": {"learner-password"}}, []*http.Cookie{csrfCookieValue})
+			require.Equal(t, http.StatusSeeOther, login.Code, "sign-in body=%s", login.Body.String())
+			loginCookies := login.Result().Cookies()
+			sessionCookie := cookieNamed(t, loginCookies, tc.wantSession)
+			rotatedCSRF := cookieNamed(t, loginCookies, tc.wantCSRF)
+			assertCookieAttributes(t, sessionCookie, tc.wantSecure)
+			assertCookieAttributes(t, rotatedCSRF, tc.wantSecure)
+
+			signedIn := perform(t, h, http.MethodGet, "/reading", nil, []*http.Cookie{sessionCookie, rotatedCSRF})
+			require.Equal(t, http.StatusOK, signedIn.Code, "signed-in page body=%s", signedIn.Body.String())
+
+			appearance := perform(t, h, http.MethodPost, "/appearance", url.Values{"csrf_token": {rotatedCSRF.Value}, "theme": {"dark"}}, []*http.Cookie{sessionCookie, rotatedCSRF})
+			require.Equal(t, http.StatusSeeOther, appearance.Code, "CSRF-protected POST body=%s", appearance.Body.String())
+			assert.Equal(t, "/", appearance.Header().Get("Location"))
+			theme := cookieNamed(t, appearance.Result().Cookies(), tc.wantTheme)
+			assert.Equal(t, "dark", theme.Value)
+			assertCookieAttributes(t, theme, tc.wantSecure)
+
+			logout := perform(t, h, http.MethodPost, "/logout", url.Values{"csrf_token": {rotatedCSRF.Value}}, []*http.Cookie{sessionCookie, rotatedCSRF})
+			require.Equal(t, http.StatusSeeOther, logout.Code, "sign-out body=%s", logout.Body.String())
+			cleared := cookieNamed(t, logout.Result().Cookies(), tc.wantSession)
+			assert.Empty(t, cleared.Value)
+			assert.Negative(t, cleared.MaxAge)
+			assertCookieAttributes(t, cleared, tc.wantSecure)
+			clearedCSRF := cookieNamed(t, logout.Result().Cookies(), tc.wantCSRF)
+			assert.Empty(t, clearedCSRF.Value)
+			assert.Negative(t, clearedCSRF.MaxAge)
+			assertCookieAttributes(t, clearedCSRF, tc.wantSecure)
+			_, err = authService.Authenticate(ctx, sessionCookie.Value)
+			require.Error(t, err, "form sign-out invalidated the active session")
+
+			loginPage = perform(t, h, http.MethodGet, "/login", nil, nil)
+			require.Equal(t, http.StatusOK, loginPage.Code)
+			csrfCookieValue = cookieNamed(t, loginPage.Result().Cookies(), tc.wantCSRF)
+			csrfToken = hiddenToken(t, loginPage.Body.String())
+			login = perform(t, h, http.MethodPost, "/login", url.Values{"csrf_token": {csrfToken}, "username": {username}, "password": {"learner-password"}}, []*http.Cookie{csrfCookieValue})
+			require.Equal(t, http.StatusSeeOther, login.Code, "second sign-in body=%s", login.Body.String())
+			sessionCookie = cookieNamed(t, login.Result().Cookies(), tc.wantSession)
+
+			jsonLogout := performWithHeader(t, h, http.MethodPost, "/logout", nil, []*http.Cookie{sessionCookie}, "Content-Type", "application/json")
+			require.Equal(t, http.StatusNoContent, jsonLogout.Code, "JSON sign-out body=%s", jsonLogout.Body.String())
+			jsonCleared := cookieNamed(t, jsonLogout.Result().Cookies(), tc.wantSession)
+			assert.Empty(t, jsonCleared.Value)
+			assert.Negative(t, jsonCleared.MaxAge)
+			assertCookieAttributes(t, jsonCleared, tc.wantSecure)
+			jsonClearedCSRF := cookieNamed(t, jsonLogout.Result().Cookies(), tc.wantCSRF)
+			assert.Empty(t, jsonClearedCSRF.Value)
+			assert.Negative(t, jsonClearedCSRF.MaxAge)
+			assertCookieAttributes(t, jsonClearedCSRF, tc.wantSecure)
+			_, err = authService.Authenticate(ctx, sessionCookie.Value)
+			require.Error(t, err, "JSON sign-out invalidated the active session")
+		})
+	}
+}
+
+func assertCookieAttributes(t *testing.T, cookie *http.Cookie, wantSecure bool) {
+	t.Helper()
+	assert.True(t, cookie.HttpOnly)
+	assert.Equal(t, http.SameSiteLaxMode, cookie.SameSite)
+	assert.Equal(t, "/", cookie.Path)
+	assert.Equal(t, wantSecure, cookie.Secure)
+	assert.Empty(t, cookie.Domain)
+}
+
 func TestAuthenticatedNeedsLanguageBookIsRetiredFromMyBooks(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -124,7 +228,7 @@ func TestAuthenticatedNeedsLanguageBookIsRetiredFromMyBooks(t *testing.T) {
 	_, err = store.CreateBook(ctx, domain.Book{OwnerID: owner.ID, Title: "A tagged Book", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
 	require.NoError(t, err)
 	authService := auth.New(store, time.Hour, time.Now)
-	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, Capabilities: readyGerman(), SessionLifetime: time.Hour})
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, Capabilities: readyGerman(), SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, owner.Username, "owner-password")
 	page := perform(t, h, http.MethodGet, "/reading?needs-language", nil, cookies)
 	assert.Equal(t, http.StatusOK, page.Code, "the needs-language browse state is ignored")
@@ -184,15 +288,4 @@ func hiddenToken(t *testing.T, body string) string {
 	match := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`).FindStringSubmatch(body)
 	require.Len(t, match, 2, "csrf token absent: %s", body)
 	return match[1]
-}
-
-func cookieNamed(t *testing.T, cookies []*http.Cookie, name string) *http.Cookie {
-	t.Helper()
-	for _, c := range cookies {
-		if c.Name == name {
-			return c
-		}
-	}
-	require.Failf(t, "cookie absent", "cookie %s absent", name)
-	return nil
 }

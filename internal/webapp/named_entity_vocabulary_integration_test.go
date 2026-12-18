@@ -34,7 +34,7 @@ func newEntityVocabularySetup(t *testing.T) *lookupsSetup {
 	s.h = New(Services{
 		Clock:           time.Now,
 		Auth:            authService,
-		WebAuth:         webauth.New(authService, false, time.Hour),
+		WebAuth:         webauth.New(authService, webauth.PublicAddress{}, time.Hour),
 		Store:           storeDependencies(store),
 		SessionLifetime: time.Hour,
 	})

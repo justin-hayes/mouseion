@@ -4,7 +4,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"net/url"
 	"time"
 
 	calibreplugin "github.com/justin-hayes/mouseion/calibre-plugin"
@@ -98,7 +97,7 @@ func (h *Handler) addDevice(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	h.renderDevices(w, r, http.StatusOK, DevicesView{Issued: &credential, KosyncAddress: kosyncAddress(r), MouseionAddress: mouseionAddress(r)})
+	h.renderDevices(w, r, http.StatusOK, DevicesView{Issued: &credential, KosyncAddress: h.kosyncAddress(r), MouseionAddress: h.mouseionAddress(r)})
 }
 
 // addCalibreLibrary issues a Calibre library credential and renders it in the
@@ -118,7 +117,7 @@ func (h *Handler) addCalibreLibrary(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	h.renderDevices(w, r, http.StatusOK, DevicesView{IssuedLibrary: &credential, MouseionAddress: mouseionAddress(r)})
+	h.renderDevices(w, r, http.StatusOK, DevicesView{IssuedLibrary: &credential, MouseionAddress: h.mouseionAddress(r)})
 }
 
 // calibrePluginZip serves the Calibre plugin, packed from the files embedded in
@@ -151,25 +150,21 @@ func (h *Handler) koreaderPluginZip(w http.ResponseWriter, _ *http.Request) {
 	}
 }
 
-// requestAddress is this server's address at path, over the scheme the
-// request arrived on.
-func requestAddress(r *http.Request, path string) string {
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	return (&url.URL{Scheme: scheme, Host: r.Host, Path: path}).String()
+// mouseionAddress is this server's address as the Calibre plugin is given it.
+func (h *Handler) mouseionAddress(r *http.Request) string {
+	return h.services.PublicAddress.Address(r, "")
 }
 
-// mouseionAddress is this server's address as the Calibre plugin is given it.
-func mouseionAddress(r *http.Request) string { return requestAddress(r, "") }
-
 // kosyncAddress is the kosync server address a learner enters in KOReader.
-func kosyncAddress(r *http.Request) string { return requestAddress(r, "/kosync") }
+func (h *Handler) kosyncAddress(r *http.Request) string {
+	return h.services.PublicAddress.Address(r, "/kosync")
+}
 
 // opdsAddress is the Reading feed address a learner adds to KOReader's OPDS
 // catalogs.
-func opdsAddress(r *http.Request) string { return requestAddress(r, webauth.OPDSPrefix) }
+func (h *Handler) opdsAddress(r *http.Request) string {
+	return h.services.PublicAddress.Address(r, webauth.OPDSPrefix)
+}
 
 func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status int, view DevicesView) {
 	u := user(r)
@@ -201,7 +196,7 @@ func (h *Handler) renderDevices(w http.ResponseWriter, r *http.Request, status i
 	view.CalibreLibraries = libraries
 	view.PluginVersion = webauth.CalibrePluginVersion
 	view.KoreaderPluginVersion = webauth.KoreaderPluginVersion
-	view.ReadingFeedAddress = opdsAddress(r)
+	view.ReadingFeedAddress = h.opdsAddress(r)
 	if view.Unlinked, err = h.loadUnlinkedDocuments(r, u.ID); err != nil {
 		fail(w, err)
 		return

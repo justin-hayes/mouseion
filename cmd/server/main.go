@@ -98,7 +98,7 @@ func main() {
 type serverConfig struct {
 	databaseURL     string
 	addr            string
-	secureCookies   bool
+	publicAddress   webauth.PublicAddress
 	sessionLifetime time.Duration
 	// acquisitionTempDir holds Catalog files while they are acquired. Empty
 	// uses the system temporary directory.
@@ -200,37 +200,17 @@ func run() (err error) {
 	// The one River stop, for a signal shutdown and for a startup failure
 	// alike, so it is bounded once inside Compose's grace period.
 	defer stopRiverClient(deps.riverClient, &err, cfg.riverSoftStopTimeout, cfg.riverHardStopTimeout)
-	mux := newServerMux()
-	mux.Handle("/static/", webapp.StaticHandler())
-	// Device protocols sit outside the session-authenticated web handler: they
-	// take a Device credential in headers and never the session cookie.
-	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(auth.NewDeviceService(store, time.Now), store, time.Now))
-	// The KOReader plugin's own surface takes the same Device credential.
-	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(auth.NewDeviceService(store, time.Now), store, store, store, store, store, time.Now))
-	// The Calibre push surface sits beside it for the same reason: it takes a
-	// Calibre library credential in headers, never the session cookie or CSRF.
-	// It is mounted below, once the reading-intent preparation it submits exists.
 	handler, preparation, err := buildWebHandler(ctx, cfg, store, dictionaryIndex, hasDictionaryIndex, deps)
 	if err != nil {
 		return err
 	}
-	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store, time.Now), &calibrepush.Service{
-		Store: store, Preparation: preparation, Capabilities: deps.capabilities,
-		Files: libraryFiles,
-	}))
-	// The Reading feed sits beside them: it takes Device Basic credentials and
-	// serves the paths whole, so the bare /opds is registered as well as its
-	// subtree and never redirects.
-	feed := webauth.RequireDeviceBasic(auth.NewDeviceService(store, time.Now), readingfeed.New(store, libraryFiles, time.Now))
-	mux.Handle(webauth.OPDSPrefix, feed)
-	mux.Handle(webauth.OPDSPrefix+"/", feed)
-	mux.Handle("/", handler)
+	mux := newServerHandler(cfg, store, handler, preparation, deps.capabilities, libraryFiles)
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.addr)
 	if err != nil {
 		return err
 	}
 	log.Print("mouseion web server listening")
-	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, reqtiming.Middleware(cfg.requestTiming, nil, mux)), listener, cfg.httpShutdownTimeout)
+	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, mux), listener, cfg.httpShutdownTimeout)
 }
 
 // backfillObjectStore copies files still stored inline into the object store
@@ -336,6 +316,9 @@ func stopWorkers(workers workerStopper, softTimeout, hardTimeout time.Duration) 
 // loadServerConfig validates the environment every start depends on: a
 // database URL and the listen address. It never opens a dependency.
 func loadServerConfig() (serverConfig, error) {
+	if strings.TrimSpace(os.Getenv("MOUSEION_COOKIE_SECURE")) != "" {
+		log.Print("mouseion: MOUSEION_COOKIE_SECURE is no longer read; set MOUSEION_PUBLIC_URL instead")
+	}
 	databaseURL := os.Getenv("MOUSEION_DATABASE_URL")
 	if databaseURL == "" {
 		return serverConfig{}, errors.New("MOUSEION_DATABASE_URL is required")
@@ -360,11 +343,15 @@ func loadServerConfig() (serverConfig, error) {
 	if err != nil {
 		return serverConfig{}, err
 	}
+	publicAddress, err := webauth.ParsePublicAddress(os.Getenv(webauth.PublicURLEnvVar))
+	if err != nil {
+		return serverConfig{}, err
+	}
 	return serverConfig{
 		requestTiming:        requestTiming,
 		databaseURL:          databaseURL,
 		addr:                 addr,
-		secureCookies:        strings.EqualFold(os.Getenv("MOUSEION_COOKIE_SECURE"), "true"),
+		publicAddress:        publicAddress,
 		sessionLifetime:      24 * time.Hour,
 		acquisitionTempDir:   acquisitionTempDir,
 		libraryFileDir:       libraryFileDir,
@@ -584,7 +571,7 @@ func registerClassicalWorkers(workers *river.Workers, store *persistence.Postgre
 // starts the River client, in the order the request handlers and workers expect.
 func startServerDependencies(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, dictionaryIndex *dictionary.Index, llmConfig enrichment.LLMConfig, libraryFiles libraryfile.Store, objects objectstore.Store) (*serverDependencies, error) {
 	authService := auth.New(store, cfg.sessionLifetime, time.Now)
-	authHandler := webauth.New(authService, cfg.secureCookies, cfg.sessionLifetime)
+	authHandler := webauth.New(authService, cfg.publicAddress, cfg.sessionLifetime)
 	epubService := epub.NewService(store, time.Now)
 	translationProvider, err := enrichment.NewConfiguredLLMProvider(llmConfig, nil)
 	if err != nil {
@@ -870,11 +857,39 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if hasDictionaryIndex {
 		studyDictionary = dictionaryIndex
 	}
-	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: studyrules.NewScheduler(), StudyRecaller: studyrules.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
+	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: studyrules.NewScheduler(), StudyRecaller: studyrules.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, PublicAddress: cfg.publicAddress, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
 	if err != nil {
 		return nil, nil, fmt.Errorf("initialize web application: %w", err)
 	}
 	return webHandler, preparation, nil
+}
+
+// newServerHandler assembles the server's top-level handler: the outer mux
+// with the liveness route, static files, the Device protocols, the Reading
+// feed and the web application, wrapped with request timing and with HSTS
+// when the public URL is https:// (ADR 0201 §5).
+func newServerHandler(cfg serverConfig, store *persistence.PostgresStore, webHandler http.Handler, preparation readingintent.Preparation, capabilities analyzer.CapabilityProvider, libraryFiles libraryfile.Store) http.Handler {
+	mux := newServerMux()
+	mux.Handle("/static/", webapp.StaticHandler())
+	// Device protocols sit outside the session-authenticated web handler: they
+	// take a Device credential in headers and never the session cookie.
+	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(auth.NewDeviceService(store, time.Now), store, time.Now))
+	// The KOReader plugin's own surface takes the same Device credential.
+	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(auth.NewDeviceService(store, time.Now), store, store, store, store, store, time.Now))
+	// The Calibre push surface sits beside it for the same reason: it takes a
+	// Calibre library credential in headers, never the session cookie or CSRF.
+	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store, time.Now), &calibrepush.Service{
+		Store: store, Preparation: preparation, Capabilities: capabilities,
+		Files: libraryFiles,
+	}))
+	// The Reading feed sits beside them: it takes Device Basic credentials and
+	// serves the paths whole, so the bare /opds is registered as well as its
+	// subtree and never redirects.
+	feed := webauth.RequireDeviceBasic(auth.NewDeviceService(store, time.Now), readingfeed.New(store, libraryFiles, time.Now))
+	mux.Handle(webauth.OPDSPrefix, feed)
+	mux.Handle(webauth.OPDSPrefix+"/", feed)
+	mux.Handle("/", webHandler)
+	return withStrictTransportSecurity(cfg.publicAddress, reqtiming.Middleware(cfg.requestTiming, nil, mux))
 }
 
 // newServerMux builds the outer mux and the liveness route that answers before

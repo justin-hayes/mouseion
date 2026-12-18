@@ -100,7 +100,17 @@ async function writeRunEnvironment(port) {
   const lines = [
     `MOUSEION_DB_PASSWORD=${randomBytes(24).toString('hex')}`,
     `MOUSEION_SCREENSHOT_PORT=${port}`,
-    'MOUSEION_COOKIE_SECURE=false',
+    // compose.yaml requires the Garage secrets and the S3 access key (formats as
+    // in .env.example). Garage refuses a changed secret for a key it already
+    // stores, so fresh values are safe only because every run starts with
+    // `down --volumes`, which removes the project's garage-meta volume.
+    `GARAGE_RPC_SECRET=${randomBytes(32).toString('hex')}`,
+    `GARAGE_ADMIN_TOKEN=${randomBytes(32).toString('hex')}`,
+    `MOUSEION_S3_ACCESS_KEY_ID=GK${randomBytes(12).toString('hex')}`,
+    `MOUSEION_S3_SECRET_ACCESS_KEY=${randomBytes(32).toString('hex')}`,
+    // compose.yaml requires TS_AUTHKEY while loading; compose.screenshot.yaml
+    // disables the Tailscale sidecar, so this value is never used.
+    'TS_AUTHKEY=screenshot-disabled',
     '',
   ];
   await writeFile(envFile, lines.join('\n'), { mode: 0o600 });

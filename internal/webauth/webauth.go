@@ -14,22 +14,24 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
+// CookieName is the plain base name of the session cookie. The active name
+// comes from PublicAddress.CookieName, which adds __Host- under https://.
 const CookieName = "mouseion_session"
 
 type userKey struct{}
 
 type Handler struct {
 	auth          *auth.Service
-	secureCookies bool
+	publicAddress PublicAddress
 	lifetime      time.Duration
 	mux           *http.ServeMux
 }
 
-func New(service *auth.Service, secureCookies bool, lifetime time.Duration) *Handler {
+func New(service *auth.Service, publicAddress PublicAddress, lifetime time.Duration) *Handler {
 	if lifetime <= 0 {
 		lifetime = auth.DefaultSessionLifetime
 	}
-	h := &Handler{auth: service, secureCookies: secureCookies, lifetime: lifetime}
+	h := &Handler{auth: service, publicAddress: publicAddress, lifetime: lifetime}
 	mux := http.NewServeMux()
 	h.mux = mux
 	mux.HandleFunc("POST /login", h.login)
@@ -47,7 +49,7 @@ func UserFromContext(ctx context.Context) (domain.User, bool) {
 // RequireUser authenticates the session and exposes a stable domain.User in context.
 func (h *Handler) RequireUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie(CookieName)
+		cookie, err := r.Cookie(h.publicAddress.CookieName(CookieName))
 		if err != nil {
 			unauthenticated(w, r)
 			return
@@ -117,11 +119,13 @@ func decode(w http.ResponseWriter, r *http.Request, value any) bool {
 }
 
 func (h *Handler) setCookie(w http.ResponseWriter, token string) {
-	http.SetCookie(w, NewCookie(CookieName, token, h.secureCookies, int(h.lifetime.Seconds())))
+	name := h.publicAddress.CookieName(CookieName)
+	http.SetCookie(w, NewCookie(name, token, h.publicAddress, int(h.lifetime.Seconds())))
 }
 
 func (h *Handler) clearCookie(w http.ResponseWriter) {
-	http.SetCookie(w, NewCookie(CookieName, "", h.secureCookies, -1))
+	name := h.publicAddress.CookieName(CookieName)
+	http.SetCookie(w, NewCookie(name, "", h.publicAddress, -1))
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
@@ -139,7 +143,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie(CookieName)
+	c, err := r.Cookie(h.publicAddress.CookieName(CookieName))
 	if err != nil && !errors.Is(err, http.ErrNoCookie) {
 		http.Error(w, "unable to read session", http.StatusInternalServerError)
 		return

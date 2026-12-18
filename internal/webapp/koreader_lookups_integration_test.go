@@ -69,7 +69,7 @@ func newLookupsSetup(t *testing.T) *lookupsSetup {
 	deps := storeDependencies(store)
 	deps.Devices = devices
 	deps.CalibreLibraries = auth.NewCalibreService(store, time.Now)
-	web := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
+	web := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	mux := http.NewServeMux()
 	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store, time.Now))
 	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(devices, store, store, store, store, store, time.Now))

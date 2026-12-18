@@ -39,7 +39,7 @@ func TestBookDetailShowsCoverageFromBrowseProjection(t *testing.T) {
 	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
 		Clock: time.Now,
-		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Auth:  authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store),
 		Analysis: analysis.NewService(store.Pool(), nil), AnalysisInsights: analysisinsights.NewService(store), SessionLifetime: time.Hour,
 	})
 	cookies, _ := loginCookies(t, h, owner.Username, "learner-password")

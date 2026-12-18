@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -98,7 +101,6 @@ func TestLoadServerConfigUsesProductionShutdownTimeouts(t *testing.T) {
 func TestLoadServerConfigReadsAcquisitionTempDir(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
-	t.Setenv("MOUSEION_COOKIE_SECURE", "true")
 	t.Setenv("MOUSEION_ACQUISITION_TEMP_DIR", "  "+dir+"  ")
 	useLibraryFileDir(t)
 	useObjectStoreEnv(t)
@@ -107,7 +109,41 @@ func TestLoadServerConfigReadsAcquisitionTempDir(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, dir, cfg.acquisitionTempDir)
-	assert.True(t, cfg.secureCookies)
+}
+
+func TestLoadServerConfigWarnsWhenRetiredCookieSecureIsSet(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		value    string
+		wantWarn bool
+	}{
+		{name: "true", value: "true", wantWarn: true},
+		{name: "false still warns", value: "false", wantWarn: true},
+		{name: "empty", value: "", wantWarn: false},
+		{name: "whitespace only", value: "   ", wantWarn: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+			useLibraryFileDir(t)
+			useObjectStoreEnv(t)
+			t.Setenv("MOUSEION_COOKIE_SECURE", tc.value)
+			var output bytes.Buffer
+			previous := log.Writer()
+			log.SetOutput(&output)
+			t.Cleanup(func() { log.SetOutput(previous) })
+
+			_, err := loadServerConfig()
+
+			require.NoError(t, err)
+			if !tc.wantWarn {
+				assert.Empty(t, output.String(), "a retired setting with no value logs nothing")
+				return
+			}
+			assert.Contains(t, output.String(), "MOUSEION_COOKIE_SECURE is no longer read")
+			assert.Contains(t, output.String(), "MOUSEION_PUBLIC_URL")
+			assert.Equal(t, 1, strings.Count(output.String(), "MOUSEION_COOKIE_SECURE is no longer read"), "one startup warning: %s", output.String())
+		})
+	}
 }
 
 func TestLoadServerConfigReadsRequestTiming(t *testing.T) {
@@ -135,6 +171,67 @@ func TestLoadServerConfigReadsRequestTiming(t *testing.T) {
 			require.Equal(t, tc.want, cfg.requestTiming)
 		})
 	}
+}
+
+func TestLoadServerConfigReadsPublicURL(t *testing.T) {
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://request.example/devices", http.NoBody)
+	for _, tc := range []struct {
+		name       string
+		value      string
+		wantHTTPS  bool
+		wantKosync string
+		wantErr    string
+	}{
+		{
+			name: "unset falls back to the request", value: "",
+			wantKosync: "http://request.example/kosync",
+		},
+		{
+			name: "https uses the configured origin", value: "https://mouseion.example.ts.net",
+			wantHTTPS: true, wantKosync: "https://mouseion.example.ts.net/kosync",
+		},
+		{
+			name: "https with trailing slash", value: "https://mouseion.example.ts.net/",
+			wantHTTPS: true, wantKosync: "https://mouseion.example.ts.net/kosync",
+		},
+		{
+			name: "http falls back to the request", value: "http://mouseion.example.ts.net",
+			wantKosync: "http://request.example/kosync",
+		},
+		{name: "relative URL stops startup", value: "mouseion.example.ts.net", wantErr: "MOUSEION_PUBLIC_URL"},
+		{name: "missing host stops startup", value: "https://", wantErr: "MOUSEION_PUBLIC_URL"},
+		{name: "unsupported scheme stops startup", value: "ftp://mouseion.example.ts.net", wantErr: "MOUSEION_PUBLIC_URL"},
+		{name: "path stops startup", value: "https://mouseion.example.ts.net/kosync", wantErr: "MOUSEION_PUBLIC_URL"},
+		{name: "query stops startup", value: "https://mouseion.example.ts.net?x=1", wantErr: "MOUSEION_PUBLIC_URL"},
+		{name: "fragment stops startup", value: "https://mouseion.example.ts.net#top", wantErr: "MOUSEION_PUBLIC_URL"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+			useLibraryFileDir(t)
+			useObjectStoreEnv(t)
+			t.Setenv("MOUSEION_PUBLIC_URL", tc.value)
+
+			cfg, err := loadServerConfig()
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantHTTPS, cfg.publicAddress.HTTPS())
+			assert.Equal(t, tc.wantKosync, cfg.publicAddress.Address(request, "/kosync"))
+		})
+	}
+}
+
+func TestRunRejectsMalformedPublicURL(t *testing.T) {
+	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+	useLibraryFileDir(t)
+	useObjectStoreEnv(t)
+	t.Setenv("MOUSEION_PUBLIC_URL", "https://mouseion.example.ts.net/kosync")
+
+	err := run()
+
+	require.ErrorContains(t, err, "MOUSEION_PUBLIC_URL")
 }
 
 func TestLoadServerConfigDefaultsAcquisitionTempDirToSystemTemp(t *testing.T) {

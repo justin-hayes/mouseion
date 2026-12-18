@@ -42,7 +42,7 @@ func TestRetiredVocabularyRoutesDoNotExposeOrMutateStoredCustomData(t *testing.T
 	require.NoError(t, err)
 
 	authService := auth.New(store, time.Hour, time.Now)
-	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, "retired-vocabulary-owner", "owner-password")
 	otherCookies, _ := loginCookies(t, h, "retired-vocabulary-other", "other-password")
 	paths := []struct{ method, path string }{
@@ -179,7 +179,7 @@ func TestVocabularyBrowseServesOwnerScopedCurrentEvidenceOverHTTP(t *testing.T) 
 	require.NoError(t, err)
 
 	authService := auth.New(store, time.Hour, time.Now)
-	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, "browse-http-alice", "alice-password")
 	aliceDetail := bookDetailURL(aliceBook.ID)
 	defaultBrowse := perform(t, h, http.MethodGet, aliceDetail+"?page=1", nil, cookies)
@@ -445,7 +445,7 @@ func TestVocabularyBrowseServesReadyProjectionOverHTTP(t *testing.T) {
 	require.NoError(t, tx.Commit(ctx))
 
 	authService := auth.New(store, time.Hour, time.Now)
-	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, "browse-projection-http", "projection-password")
 	detail := bookDetailURL(book.ID)
 	noMatch := perform(t, h, http.MethodGet, detail+"?q=zzz", nil, cookies)
@@ -498,7 +498,7 @@ func TestVocabularyConcordanceTimesOutWithRetryInsteadOfReportingNoMatches(t *te
 	seedMigrationAnalyzedBook(t, ctx, store, account.ID, "concordance-timeout", "Timeout Book", []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1}})
 
 	authService := auth.New(store, time.Hour, time.Now)
-	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour, InteractiveReadTimeout: 500 * time.Millisecond})
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour, InteractiveReadTimeout: 500 * time.Millisecond})
 	cookies, _ := loginCookies(t, h, "concordance-timeout", "timeout-password")
 	// The page's Study due chip makes a missing daily plan on first render, and
 	// new-word planning reads the Corpus, which the lock below blocks. Make

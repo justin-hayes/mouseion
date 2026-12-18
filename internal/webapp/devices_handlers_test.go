@@ -61,9 +61,17 @@ func (s failingDeviceReadSpanStore) DevicesWithoutReadSpans(context.Context, str
 
 func devicesFixtureSession(t *testing.T, store auth.DeviceStore) (http.Handler, []*http.Cookie, string) {
 	t.Helper()
+	return devicesFixtureSessionWithPublicURL(t, store, "")
+}
+
+func devicesFixtureSessionWithPublicURL(t *testing.T, store auth.DeviceStore, publicURL string) (http.Handler, []*http.Cookie, string) {
+	t.Helper()
+	publicAddress, err := webauth.ParsePublicAddress(publicURL)
+	require.NoError(t, err)
 	h, cookies, csrf, _ := readingFixtureSessionWith(t, func(s *Services) {
 		s.Store.Devices = auth.NewDeviceService(store, time.Now)
 		s.Store.CalibreLibraries = auth.NewCalibreService(fixtures.NewCalibreLibraryStore(), time.Now)
+		s.PublicAddress = publicAddress
 	})
 	return h, cookies, csrf
 }
@@ -273,4 +281,103 @@ func TestDevicesPageShowsAnHTTPSReadingFeedAddressOverTLS(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, response.Code)
 	assert.Contains(t, response.Body.String(), "https://mouseion.example/opds")
+}
+
+func TestDevicesAddressesUseAnHTTPSPublicURLRegardlessOfRequestHost(t *testing.T) {
+	t.Parallel()
+	for _, publicURL := range []string{"https://mouseion.example.ts.net", "https://mouseion.example.ts.net/"} {
+		t.Run(publicURL, func(t *testing.T) {
+			h, cookies, csrf := devicesFixtureSessionWithPublicURL(t, fixtures.NewDeviceStore(), publicURL)
+
+			add := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://other.example/devices", strings.NewReader(url.Values{"csrf_token": {csrf}, "name": {"Palma"}}.Encode()))
+			add.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			for _, cookie := range cookies {
+				add.AddCookie(cookie)
+			}
+			added := httptest.NewRecorder()
+			h.ServeHTTP(added, add)
+
+			require.Equal(t, http.StatusOK, added.Code)
+			body := added.Body.String()
+			assert.Contains(t, body, `<code id="device-mouseion-address">https://mouseion.example.ts.net</code>`)
+			assert.Contains(t, body, `<code id="device-address">https://mouseion.example.ts.net/kosync</code>`)
+			assert.NotContains(t, body, "other.example")
+			assert.NotContains(t, body, "//kosync")
+
+			page := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://other.example/devices", nil)
+			for _, cookie := range cookies {
+				page.AddCookie(cookie)
+			}
+			listed := httptest.NewRecorder()
+			h.ServeHTTP(listed, page)
+
+			require.Equal(t, http.StatusOK, listed.Code)
+			assert.Contains(t, listed.Body.String(), `value="https://mouseion.example.ts.net/opds"`)
+			assert.NotContains(t, listed.Body.String(), "other.example")
+			assert.NotContains(t, listed.Body.String(), "//opds")
+		})
+	}
+}
+
+func TestDevicesAddressesFallBackToTheRequestWhenPublicURLIsHTTP(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf := devicesFixtureSessionWithPublicURL(t, fixtures.NewDeviceStore(), "http://mouseion.example.ts.net")
+
+	add := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://other.example/devices", strings.NewReader(url.Values{"csrf_token": {csrf}, "name": {"Palma"}}.Encode()))
+	add.TLS = &tls.ConnectionState{}
+	add.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for _, cookie := range cookies {
+		add.AddCookie(cookie)
+	}
+	added := httptest.NewRecorder()
+	h.ServeHTTP(added, add)
+
+	require.Equal(t, http.StatusOK, added.Code)
+	assert.Contains(t, added.Body.String(), `<code id="device-mouseion-address">https://other.example</code>`)
+	assert.Contains(t, added.Body.String(), `<code id="device-address">https://other.example/kosync</code>`)
+	assert.NotContains(t, added.Body.String(), "mouseion.example.ts.net")
+
+	page := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://other.example/devices", nil)
+	for _, cookie := range cookies {
+		page.AddCookie(cookie)
+	}
+	listed := httptest.NewRecorder()
+	h.ServeHTTP(listed, page)
+
+	require.Equal(t, http.StatusOK, listed.Code)
+	assert.Contains(t, listed.Body.String(), `value="http://other.example/opds"`)
+	assert.NotContains(t, listed.Body.String(), "mouseion.example.ts.net")
+}
+
+func TestDevicesAddressesIgnoreForwardedHeaders(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf := devicesFixtureSession(t, fixtures.NewDeviceStore())
+
+	add := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://other.example/devices", strings.NewReader(url.Values{"csrf_token": {csrf}, "name": {"Palma"}}.Encode()))
+	add.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	add.Header.Set("X-Forwarded-Host", "spoofed.example")
+	add.Header.Set("X-Forwarded-Proto", "https")
+	for _, cookie := range cookies {
+		add.AddCookie(cookie)
+	}
+	added := httptest.NewRecorder()
+	h.ServeHTTP(added, add)
+
+	require.Equal(t, http.StatusOK, added.Code)
+	assert.Contains(t, added.Body.String(), `<code id="device-mouseion-address">http://other.example</code>`)
+	assert.Contains(t, added.Body.String(), `<code id="device-address">http://other.example/kosync</code>`)
+	assert.NotContains(t, added.Body.String(), "spoofed.example")
+
+	page := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://other.example/devices", nil)
+	page.Header.Set("X-Forwarded-Host", "spoofed.example")
+	page.Header.Set("X-Forwarded-Proto", "https")
+	for _, cookie := range cookies {
+		page.AddCookie(cookie)
+	}
+	listed := httptest.NewRecorder()
+	h.ServeHTTP(listed, page)
+
+	require.Equal(t, http.StatusOK, listed.Code)
+	assert.Contains(t, listed.Body.String(), `value="http://other.example/opds"`)
+	assert.NotContains(t, listed.Body.String(), "spoofed.example")
 }

@@ -72,27 +72,30 @@ func (h *Handler) onboard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
+	sessionName := h.services.PublicAddress.CookieName(webauth.CookieName)
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-		if c, err := r.Cookie(webauth.CookieName); err == nil {
+		if c, err := r.Cookie(sessionName); err == nil {
 			if err = h.services.Auth.Logout(r.Context(), c.Value); err != nil {
 				http.Error(w, "unable to invalidate session", http.StatusInternalServerError)
 				return
 			}
 		}
 		h.clearSession(w)
+		h.clearCSRF(w)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if !h.checkCSRF(w, r) {
 		return
 	}
-	if c, err := r.Cookie(webauth.CookieName); err == nil {
+	if c, err := r.Cookie(sessionName); err == nil {
 		if err = h.services.Auth.Logout(r.Context(), c.Value); err != nil {
 			fail(w, err)
 			return
 		}
 	}
 	h.clearSession(w)
+	h.clearCSRF(w)
 	redirect(w, r, "/login")
 }
 
@@ -103,6 +106,7 @@ func (h *Handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.clearSession(w)
+		h.clearCSRF(w)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -114,5 +118,6 @@ func (h *Handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.clearSession(w)
+	h.clearCSRF(w)
 	redirect(w, r, "/login")
 }

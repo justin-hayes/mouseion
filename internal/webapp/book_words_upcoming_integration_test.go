@@ -129,7 +129,7 @@ VALUES($1,$2,$3,$4,$5,$6,$7,'exact',now())`,
 func newUpcomingWebapp(t *testing.T, store *persistence.PostgresStore, username string) (*Handler, []*http.Cookie) {
 	t.Helper()
 	authService := auth.New(store, time.Hour, time.Now)
-	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, username, username+"-password")
 	return h, cookies
 }

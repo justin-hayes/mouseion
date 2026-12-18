@@ -125,7 +125,7 @@ func newLatinAdmissionHarness(t *testing.T, interpretation string) latinAdmissio
 	authService := auth.New(store, time.Hour, time.Now)
 	handler := New(Services{
 		Clock: time.Now,
-		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Auth:  authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store),
 		Analysis: service, AnalysisUpdates: service, AnalysisInsights: analysisinsights.NewService(store),
 		Capabilities:         analyzertest.CapabilityProvider{},
 		ClassicalPreparation: service, Classical: catalog,

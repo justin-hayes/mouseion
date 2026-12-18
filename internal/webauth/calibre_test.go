@@ -63,7 +63,7 @@ func TestRequireCalibreExposesIdentityAndIgnoresTheSessionCookie(t *testing.T) {
 		got, _ = CalibreFromContext(r.Context())
 	}))
 	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
-	r.AddCookie(NewCookie(CookieName, "anything", false, 60))
+	r.AddCookie(NewCookie(CookieName, "anything", PublicAddress{}, 60))
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	assert.Equal(t, http.StatusUnauthorized, w.Code, "a session cookie authenticates nothing here")

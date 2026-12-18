@@ -60,7 +60,7 @@ func newAcquisitionHandlerFixture(t *testing.T) acquisitionHandlerFixture {
 	recorder := &recordingAnalysis{}
 	h := New(Services{
 		Clock: time.Now,
-		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Auth:  authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store),
 		Analysis:        recorder,
 		EPUBAcquisition: analysis.NewService(store.Pool(), client),
 		Capabilities:    readyGerman(), SessionLifetime: time.Hour,

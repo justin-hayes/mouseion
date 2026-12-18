@@ -38,7 +38,7 @@ func TestBookCoverEndpointServesOnlyTheOwnersBook(t *testing.T) {
 	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
 		Clock: time.Now,
-		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Auth:  authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store),
 		Capabilities: readyGerman(), SessionLifetime: time.Hour,
 	})
 	aliceCookies, _ := loginCookies(t, h, alice.Username, "alice-password")
@@ -89,7 +89,7 @@ func TestBookCoverEndpointAnswers503WhenTheCoverObjectIsMissing(t *testing.T) {
 	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
 		Clock: time.Now,
-		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Auth:  authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store),
 		Capabilities: readyGerman(), SessionLifetime: time.Hour,
 	})
 	aliceCookies, _ := loginCookies(t, h, alice.Username, "alice-password")
@@ -131,7 +131,7 @@ func TestBookCoverEndpointAnswers500WhenTheCoverLookupFailsInternally(t *testing
 	deps.Shell = failingCoverShell{ShellStore: deps.Shell}
 	h := New(Services{
 		Clock: time.Now,
-		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps,
+		Auth:  authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: deps,
 		Capabilities: readyGerman(), SessionLifetime: time.Hour,
 	})
 	aliceCookies, _ := loginCookies(t, h, alice.Username, "alice-password")

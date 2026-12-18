@@ -46,7 +46,7 @@ func classicalExportBook(t *testing.T, source preparationSource) (body, syntaxSt
 	deps.AnalysisExport = store
 	exporting := New(Services{
 		Clock: time.Now,
-		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps,
+		Auth:  authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: deps,
 		Analysis: service, ClassicalPreparation: service, Classical: catalog,
 		SessionLifetime: time.Hour,
 	})
@@ -230,7 +230,7 @@ func TestLatinImportedExportCarriesTheLatinNoticeOnlyForAnImportedAnalysis(t *te
 	authService := auth.New(store, time.Hour, time.Now)
 	deps := storeDependencies(store)
 	deps.AnalysisExport = store
-	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, Capabilities: readyLatin(), SessionLifetime: time.Hour})
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: deps, Capabilities: readyLatin(), SessionLifetime: time.Hour})
 	cookies, _ := loginCookies(t, h, learner.Username, "learner-password")
 	download := func() testutil.CoNLLUSentence {
 		response := getAs(t, h, "/books/"+book.ID+"/analysis.conllu", cookies)

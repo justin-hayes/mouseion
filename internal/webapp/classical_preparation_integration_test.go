@@ -166,7 +166,7 @@ func preparationHarnessForSource(t *testing.T, source preparationSource, transla
 	h := New(Services{
 		Clock:                time.Now,
 		Auth:                 authService,
-		WebAuth:              webauth.New(authService, false, time.Hour),
+		WebAuth:              webauth.New(authService, webauth.PublicAddress{}, time.Hour),
 		Store:                storeDependencies(store),
 		Analysis:             service,
 		ClassicalPreparation: service,
