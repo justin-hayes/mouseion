@@ -58,7 +58,12 @@ Compose starts:
 - `tailscale` — the official Tailscale image, joining the tailnet as `mouseion`
   with state on the named `tailscale-state` volume, serving HTTPS on 443 with
   `tailscale serve` and proxying to `web:8080` over the compose network (no
-  Funnel; the tailnet stays the only way in)
+  Funnel; the tailnet stays the only way in). `tailscale/serve.json` has no
+  `AllowFunnel` key: Tailscale treats any entry there, even one set to `false`,
+  as intent to use Funnel and publishes public DNS records for the name that
+  point at its Funnel relays. A device off the tailnet then reaches a relay the
+  sidecar rejects, which browsers report as a reset connection
+  (`PR_END_OF_FILE_ERROR`), instead of failing to resolve the name.
 
 Open `https://mouseion.<tailnet>.ts.net`. A fresh installation presents
 first-account onboarding; afterwards, learners sign in with existing accounts.
@@ -769,6 +774,10 @@ the cutover in one go; there is no transition period.
    - Responses carry `Strict-Transport-Security` (for example
      `curl -sI https://mouseion.<tailnet>.ts.net/login`).
    - Nothing answers on host `:8080`.
+   - Public DNS does not resolve the name (for example
+     `dig +short mouseion.<tailnet>.ts.net @1.1.1.1` prints nothing), and
+     `docker compose logs tailscale` shows no `Hostinfo.WireIngress changed to
+     true`.
    - The Devices page shows `https://` addresses.
    - KOReader and Calibre **Test connection** succeed over `https://`.
 

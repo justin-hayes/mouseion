@@ -173,7 +173,9 @@ services:
       TS_HOSTNAME: mouseion
       TS_STATE_DIR: /var/lib/tailscale
       # Serves HTTPS 443 on the tailnet and proxies to the web container over
-      # the compose network; no Funnel (ADR 0201 §3).
+      # the compose network; no Funnel (ADR 0201 §3). serve.json carries no
+      # AllowFunnel key: any entry, even false, makes Tailscale publish public
+      # DNS records for the name pointing at its Funnel relays.
       TS_SERVE_CONFIG: /config/serve.json
     volumes:
       - tailscale-state:/var/lib/tailscale
