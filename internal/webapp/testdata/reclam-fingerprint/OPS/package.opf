@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="book-id">urn:mouseion:reclam-fingerprint-fixture</dc:identifier>
+    <dc:title>Reclam Fingerprint Fixture</dc:title>
+  </metadata>
+  <manifest>
+    <item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine>
+    <itemref idref="doc"/>
+  </spine>
+</package>

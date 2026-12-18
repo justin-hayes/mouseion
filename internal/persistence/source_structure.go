@@ -43,6 +43,24 @@ func snapshotIdentityFromExact(row sqlcgen.GetExtractedUnitSnapshotIdentityRow) 
 	}
 }
 
+// CurrentSnapshotConvention reads the current owner/source-scoped snapshot's
+// schema version and matched Markup convention without loading its units or
+// structure. A source without a current snapshot is
+// domain.ErrExtractedUnitsUnavailable.
+func (s *PostgresStore) CurrentSnapshotConvention(ctx context.Context, owner, sourceID string) (domain.SnapshotConvention, error) {
+	identity, err := s.queries().GetCurrentExtractedUnitSnapshotIdentity(ctx, sqlcgen.GetCurrentExtractedUnitSnapshotIdentityParams{OwnerID: owner, SourceMaterialID: sourceID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.SnapshotConvention{}, domain.ErrExtractedUnitsUnavailable
+	}
+	if err != nil {
+		return domain.SnapshotConvention{}, err
+	}
+	return domain.SnapshotConvention{
+		SchemaVersion:     identity.SchemaVersion,
+		MatchedConvention: domain.MatchedConvention{Identity: identity.MatchedConventionIdentity, Version: identity.MatchedConventionVersion},
+	}, nil
+}
+
 // GetCurrentExtractedSnapshot reads the current owner-scoped snapshot and, for a
 // v2 contract, its recorded structure. A v1 snapshot reads as structure not
 // recorded; its text is never used to infer prose, speakers or source lines.

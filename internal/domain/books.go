@@ -209,6 +209,10 @@ type MyBook struct {
 	// DocumentLinks are the Document digests linked to the Book. Only the Book
 	// detail read carries them.
 	DocumentLinks []BookDocumentLink
+	// SnapshotConvention is the current snapshot's schema version and matched
+	// Markup convention, nil when the Book has no current snapshot. Only the
+	// Book detail read carries it.
+	SnapshotConvention *SnapshotConvention
 }
 
 // WorkflowBucket is the Book's visible bucket: the reading state projection's

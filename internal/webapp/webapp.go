@@ -147,6 +147,13 @@ type JobsStore interface {
 	BooksInPreparation(context.Context, string) ([]string, error)
 }
 
+// BookSnapshotConventionStore reads a Book's current snapshot schema version
+// and matched Markup convention for Book detail. A nil store shows no
+// Markup convention row.
+type BookSnapshotConventionStore interface {
+	CurrentSnapshotConvention(ctx context.Context, owner, sourceID string) (domain.SnapshotConvention, error)
+}
+
 // StoreDependencies groups the persistence capabilities consumed by the web
 // application, one interface per learner surface. Production supplies one
 // persistence store to every field; overlapping method sets are intentional.
@@ -194,6 +201,9 @@ type StoreDependencies struct {
 	// ReadingFeed tells whether the Reading feed serves a Book, for Book
 	// detail's KOReader hint.
 	ReadingFeed BookReadingFeedStore
+	// SnapshotConvention reads a Book's current snapshot schema version and
+	// matched Markup convention, on Book detail.
+	SnapshotConvention BookSnapshotConventionStore
 }
 
 // BookAnalysisExportStore streams a Book's published analysis for its CoNLL-U
