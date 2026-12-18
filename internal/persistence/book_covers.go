@@ -66,11 +66,15 @@ func missingCover(err error) (domain.BookCoverResource, error) {
 // resolveBookCoverResource returns the cover row with its image bytes read
 // from the referenced object. A referenced object that cannot be read is an
 // ordinary error, never ErrNotFound, so no handler mistakes it for a Book
-// without a cover.
+// without a cover; an empty object is ErrNotFound, as an empty cover always
+// was, so it is never served as an empty image.
 func (s *PostgresStore) resolveBookCoverResource(ctx context.Context, ownerID, bookID, mediaType, contentHash string, width, height int, objectKey string) (domain.BookCoverResource, error) {
 	image, err := getObject(ctx, s.objects, objectKey)
 	if err != nil {
 		return domain.BookCoverResource{}, fmt.Errorf("persistence: cover %s/%s: %w", ownerID, bookID, err)
+	}
+	if len(image) == 0 {
+		return domain.BookCoverResource{}, ErrNotFound
 	}
 	return domain.BookCoverResource{
 		OwnerID: ownerID, BookID: bookID, MediaType: mediaType, ContentHash: contentHash,

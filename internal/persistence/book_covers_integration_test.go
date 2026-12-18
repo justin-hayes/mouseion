@@ -132,6 +132,20 @@ func TestBookCoverResourceMissingObjectIsAStorageFailure(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
+// A cover row whose referenced object is empty has no image to serve: callers
+// see ErrNotFound, so the route answers 404 rather than an empty 200.
+func TestBookCoverResourceEmptyObjectIsMissing(t *testing.T) {
+	t.Parallel()
+	f := newCoverStoreFixture(t, "empty-cover-object-owner")
+	bookID := f.bookWithCover("Empty object", "image")
+	require.NoError(t, f.store.objects.Put(f.ctx, coverObjectKey([]byte("image")), []byte{}))
+
+	_, err := f.store.GetBookCoverResource(f.ctx, f.owner, bookID)
+	require.ErrorIs(t, err, ErrNotFound)
+	_, err = f.store.GetActiveBookCoverResource(f.ctx, f.owner, bookID)
+	require.ErrorIs(t, err, ErrNotFound)
+}
+
 // A rolled-back Push leaves no cover reference: the object was written to the
 // bucket before the transaction failed on the row write, so only an orphan
 // object remains for the sweep.
