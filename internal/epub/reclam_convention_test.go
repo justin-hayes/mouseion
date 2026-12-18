@@ -271,6 +271,14 @@ func (unmatchedBlockConvention) Inline(ConventionElement) domain.SourceStructure
 	return ""
 }
 
+func (unmatchedBlockConvention) InlineStyle(ConventionElement) ConventionInlineStyle {
+	return 0
+}
+
+func (unmatchedBlockConvention) ResolveBlock(ConventionBlock) BlockResolution {
+	return BlockResolution{}
+}
+
 func TestExtractXHTMLV2FlushesAnUnmatchedStandaloneBlockEnd(t *testing.T) {
 	document, err := extractXHTMLV2(xhtmlFile(t, `<html xmlns="http://www.w3.org/1999/xhtml"><body><p class="x">Absatz</p><p>Zweiter</p></body></html>`), unmatchedBlockConvention{})
 	require.NoError(t, err)
@@ -303,6 +311,13 @@ func TestReclamConventionClassDecisions(t *testing.T) {
 				decision, ok := convention.Block(element)
 				require.True(t, ok)
 				assert.Equal(t, BoundaryStandaloneGroup, decision.Boundary)
+				assert.Empty(t, decision.Role)
+			case reclamDirectionParagraphClass:
+				require.False(t, convention.Apparatus(element))
+				decision, ok := convention.Block(element)
+				require.True(t, ok)
+				assert.Equal(t, BoundaryStandaloneGroup, decision.Boundary)
+				assert.Equal(t, domain.SourceStructureRoleDirection, decision.Role)
 			default:
 				t.Fatalf("class %q has no declared decision", class)
 			}
@@ -335,6 +350,9 @@ func TestReclamConventionClassDecisions(t *testing.T) {
 			assert.False(t, ok, tag)
 			assert.Empty(t, convention.Inline(ConventionElement{Tag: tag}), tag)
 		}
+		assert.Equal(t, ConventionStyleItalic, convention.InlineStyle(ConventionElement{Tag: "em"}))
+		assert.Equal(t, ConventionStyleSmallCaps, convention.InlineStyle(ConventionElement{Tag: "small"}))
+		assert.Equal(t, ConventionInlineStyle(0), convention.InlineStyle(ConventionElement{Tag: "span"}))
 	})
 
 	t.Run("an unclassed or unknown paragraph is not in the vocabulary", func(t *testing.T) {

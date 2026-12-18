@@ -44,6 +44,14 @@ func (c testMarkupConvention) Inline(element ConventionElement) domain.SourceStr
 	return baseMarkupConvention{}.Inline(element)
 }
 
+func (c testMarkupConvention) InlineStyle(element ConventionElement) ConventionInlineStyle {
+	return baseMarkupConvention{}.InlineStyle(element)
+}
+
+func (c testMarkupConvention) ResolveBlock(block ConventionBlock) BlockResolution {
+	return baseMarkupConvention{}.ResolveBlock(block)
+}
+
 // conventionFixture is a Book with two readable spine documents whose verses
 // are convention-line paragraphs, plus a non-linear document recognition must
 // not read.
