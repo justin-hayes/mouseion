@@ -143,8 +143,8 @@ VALUES ($1, $2, $3, $4, $5)`, stale, otherRun, s.corpusID, s.unitID, domain.Read
 
 // locateReadSpanEndForTest is persistence's Read span placer over the epub
 // locator, which the production placement worker passes too.
-func locateReadSpanEndForTest(data []byte, spineIndex uint64, xpointer string, contract int, unitText string) (int, domain.PositionPrecision, error) {
-	location, err := epub.LocatePosition(data, spineIndex, xpointer, contract, unitText)
+func locateReadSpanEndForTest(data []byte, spineIndex uint64, xpointer string, contract int, matched domain.MatchedConvention, unitText string) (int, domain.PositionPrecision, error) {
+	location, err := epub.LocatePosition(data, spineIndex, xpointer, contract, matched, unitText)
 	return location.Offset, location.Precision, err
 }
 

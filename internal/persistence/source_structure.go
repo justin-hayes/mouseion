@@ -21,6 +21,12 @@ type snapshotIdentity struct {
 	matchedConvention domain.MatchedConvention
 }
 
+// positionAnchorSourceConvention is the matched Markup convention the snapshot
+// behind a Book's position-anchor source recorded.
+func positionAnchorSourceConvention(row sqlcgen.GetBookPositionAnchorSourceRow) domain.MatchedConvention {
+	return domain.MatchedConvention{Identity: row.MatchedConventionIdentity, Version: row.MatchedConventionVersion}
+}
+
 func snapshotIdentityFromCurrent(row sqlcgen.GetCurrentExtractedUnitSnapshotIdentityRow) snapshotIdentity {
 	return snapshotIdentity{
 		snapshotID: row.SnapshotID, contentRevisionID: row.ContentRevisionID, schemaVersion: row.SchemaVersion,

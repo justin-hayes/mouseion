@@ -27,7 +27,12 @@ func probeUnits(t *testing.T) (map[int]ExtractedUnit, []byte) {
 
 func locateProbe(t *testing.T, data []byte, unit ExtractedUnit, xpointer string) PositionLocation {
 	t.Helper()
-	location, err := LocatePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, unit.Text)
+	return locateProbeUnder(t, data, unit, domain.MatchedConvention{}, xpointer)
+}
+
+func locateProbeUnder(t *testing.T, data []byte, unit ExtractedUnit, matched domain.MatchedConvention, xpointer string) PositionLocation {
+	t.Helper()
+	location, err := LocatePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, matched, unit.Text)
 	require.NoError(t, err)
 	return location
 }
@@ -165,7 +170,7 @@ func TestLocatePositionWithoutAnyElementKeepsTheUnit(t *testing.T) {
 		"an unknown step":     "/body/DocFragment[2]/body/p[1]/!!/text().0",
 	} {
 		t.Run(name, func(t *testing.T) {
-			location, err := LocatePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, unit.Text)
+			location, err := LocatePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{}, unit.Text)
 			require.NoError(t, err)
 			assert.Equal(t, domain.PositionPrecisionUnit, location.Precision)
 			assert.Zero(t, location.Offset)
@@ -179,27 +184,27 @@ func TestLocatePositionKeepsTheUnitWhenTheContractOrTextDiffers(t *testing.T) {
 	xpointer := "/body/DocFragment[2]/body/h1/text().0"
 	require.Equal(t, uint64(1), unit.SpineIndex)
 	t.Run("a contract it cannot reproduce", func(t *testing.T) {
-		location, err := LocatePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV1, unit.Text)
+		location, err := LocatePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV1, domain.MatchedConvention{}, unit.Text)
 		require.NoError(t, err)
 		assert.Equal(t, domain.PositionPrecisionUnit, location.Precision)
 	})
 	t.Run("a stored text the re-walk does not reproduce", func(t *testing.T) {
-		location, err := LocatePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, unit.Text+" drift")
+		location, err := LocatePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{}, unit.Text+" drift")
 		require.NoError(t, err)
 		assert.Equal(t, domain.PositionPrecisionUnit, location.Precision)
 	})
 	t.Run("a non-linear spine item has no unit", func(t *testing.T) {
-		location, err := LocatePosition(data, 2, "/body/DocFragment[3]/body/h2/text().0", domain.ExtractedUnitsSchemaVersionV2, "")
+		location, err := LocatePosition(data, 2, "/body/DocFragment[3]/body/h2/text().0", domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{}, "")
 		require.NoError(t, err)
 		assert.Equal(t, domain.PositionPrecisionUnit, location.Precision)
 	})
 	t.Run("a spine position past the end", func(t *testing.T) {
-		location, err := LocatePosition(data, 9, "/body/DocFragment[10]/body/h2/text().0", domain.ExtractedUnitsSchemaVersionV2, "")
+		location, err := LocatePosition(data, 9, "/body/DocFragment[10]/body/h2/text().0", domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{}, "")
 		require.NoError(t, err)
 		assert.Equal(t, domain.PositionPrecisionUnit, location.Precision)
 	})
 	t.Run("bytes that are not an EPUB are an error", func(t *testing.T) {
-		_, err := LocatePosition([]byte("nope"), 1, xpointer, domain.ExtractedUnitsSchemaVersionV2, "")
+		_, err := LocatePosition([]byte("nope"), 1, xpointer, domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{}, "")
 		require.ErrorIs(t, err, ErrInvalidEPUB)
 	})
 }
@@ -429,7 +434,7 @@ func TestPlacePositionUsesTheEmptyElementRule(t *testing.T) {
 		{Ordinal: 0, Start: 0, End: end - 1},
 		{Ordinal: 1, Start: end - 1, End: end},
 	}
-	place, err := PlacePosition(data, unit.SpineIndex, "/body/DocFragment[1]/body/p[5]", domain.ExtractedUnitsSchemaVersionV2, unit.Text, sentences)
+	place, err := PlacePosition(data, unit.SpineIndex, "/body/DocFragment[1]/body/p[5]", domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{}, unit.Text, sentences)
 	require.NoError(t, err)
 	require.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionElement, Offset: end, Ordinal: 1}, place)
 }
@@ -476,12 +481,119 @@ func TestPlacePositionChoosesTheSentenceOfAFallback(t *testing.T) {
 		{Ordinal: 0, Start: 0, End: start},
 		{Ordinal: 1, Start: start, End: int64(len([]rune(unit.Text)))},
 	}
-	place, err := PlacePosition(data, unit.SpineIndex, "/body/DocFragment[2]/body/p[3]/blink/text().0", domain.ExtractedUnitsSchemaVersionV2, unit.Text, sentences)
+	place, err := PlacePosition(data, unit.SpineIndex, "/body/DocFragment[2]/body/p[3]/blink/text().0", domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{}, unit.Text, sentences)
 	require.NoError(t, err)
 	assert.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionElement, Offset: start, Ordinal: 1}, place)
-	place, err = PlacePosition(data, unit.SpineIndex, "/body/DocFragment[2]/svg", domain.ExtractedUnitsSchemaVersionV2, unit.Text, sentences)
+	place, err = PlacePosition(data, unit.SpineIndex, "/body/DocFragment[2]/svg", domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{}, unit.Text, sentences)
 	require.NoError(t, err)
 	assert.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionUnit}, place)
+}
+
+// reclamPositionChapter is a synthetic Reclam-shaped verse passage whose
+// apparatus paragraph holds a printed verse number between verse lines.
+const reclamPositionChapter = `<p class="b1_poemt">Zeile eins der Rede</p>` +
+	`<p class="b1_poem1">Zeile zwei der Rede</p>` +
+	`<div><p class="b1_poemrs"><span>35</span></p><p class="b1_poem1n">Zeile drei der Rede</p></div>` +
+	`<p class="b1_poem1">Zeile vier der Rede</p>`
+
+// withRegisteredMarkupConventions replaces the build's registered producer
+// conventions for one test, restoring them afterwards.
+func withRegisteredMarkupConventions(t *testing.T, conventions ...MarkupConvention) {
+	t.Helper()
+	previous := registeredMarkupConventions
+	registeredMarkupConventions = func() []MarkupConvention { return conventions }
+	t.Cleanup(func() { registeredMarkupConventions = previous })
+}
+
+// reclamPositionUnit extracts one synthetic Reclam-shaped content document
+// through the extraction seam with the Reclam convention injected as the only
+// recognition candidate.
+func reclamPositionUnit(t *testing.T) (ExtractedUnit, []byte) {
+	t.Helper()
+	data := epubFixture(t,
+		validPackage(`<item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>`, `<itemref idref="c"/>`),
+		fixtureFile{"OPS/c.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body>` + reclamPositionChapter + `</body></html>`},
+	)
+	extraction, err := extractContractWithConventions(data, domain.ExtractedUnitsSchemaVersionV2, []MarkupConvention{reclamMarkupConvention{}})
+	require.NoError(t, err)
+	require.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 1}, extraction.MatchedConvention)
+	require.Len(t, extraction.Book.ExtractedUnits.Units, 1)
+	return extraction.Book.ExtractedUnits.Units[0], data
+}
+
+// A position on a Reclam-shaped document re-walks under the recorded Reclam
+// convention, so an xpointer after a dropped verse number resolves to the exact
+// character of the stored text.
+func TestLocatePositionFollowsTheRecordedMarkupConvention(t *testing.T) {
+	withRegisteredMarkupConventions(t, reclamMarkupConvention{})
+	unit, data := reclamPositionUnit(t)
+	recorded := domain.MatchedConvention{Identity: "reclam", Version: 1}
+	afterVerseNumber := runeIndex(unit.Text, "Zeile drei der Rede")
+	require.Positive(t, afterVerseNumber)
+	require.NotContains(t, unit.Text, "35", "the printed verse number contributes no text")
+	cases := []struct {
+		name     string
+		xpointer string
+		want     int
+	}{
+		{"the first character of the line after the dropped verse number", "/body/DocFragment[1]/body/div/p[2]/text().0", afterVerseNumber},
+		{"a character a little after the dropped verse number", "/body/DocFragment[1]/body/div/p[2]/text().6", afterVerseNumber + 6},
+		{"the next verse line after the dropped verse number", "/body/DocFragment[1]/body/p[3]/text().0", runeIndex(unit.Text, "Zeile vier der Rede")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			location := locateProbeUnder(t, data, unit, recorded, tc.xpointer)
+			require.Equal(t, domain.PositionPrecisionExact, location.Precision)
+			require.Equal(t, tc.want, location.Offset)
+		})
+	}
+}
+
+// A recorded convention this build does not implement falls back to unit
+// precision rather than assuming base and resolving to a wrong offset.
+func TestLocatePositionFallsBackToTheUnitForAnUnknownRecordedConvention(t *testing.T) {
+	withRegisteredMarkupConventions(t, reclamMarkupConvention{})
+	unit, data := reclamPositionUnit(t)
+	xpointer := "/body/DocFragment[1]/body/div/p[2]/text().0"
+	cases := []struct {
+		name     string
+		recorded domain.MatchedConvention
+	}{
+		{"an unknown producer", domain.MatchedConvention{Identity: "unknown-producer", Version: 1}},
+		{"an unknown version of a known producer", domain.MatchedConvention{Identity: "reclam", Version: 2}},
+		{"a version with no identity", domain.MatchedConvention{Version: 1}},
+		{"the base convention on a Reclam-shaped document", domain.MatchedConvention{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			location := locateProbeUnder(t, data, unit, tc.recorded, xpointer)
+			require.Equal(t, PositionLocation{Precision: domain.PositionPrecisionUnit}, location)
+		})
+	}
+}
+
+// A Device position on a Reclam Book chooses the sentence at the exact
+// character under the recorded convention and stays unit precision when the
+// recorded convention is unknown.
+func TestPlacePositionFollowsTheRecordedMarkupConvention(t *testing.T) {
+	withRegisteredMarkupConventions(t, reclamMarkupConvention{})
+	unit, data := reclamPositionUnit(t)
+	offset := int64(runeIndex(unit.Text, "Zeile drei der Rede"))
+	sentences := []domain.SentenceSpan{
+		{Ordinal: 0, Start: 0, End: offset},
+		{Ordinal: 1, Start: offset, End: int64(len([]rune(unit.Text)))},
+	}
+	xpointer := "/body/DocFragment[1]/body/div/p[2]/text().0"
+	t.Run("the recorded convention places at the exact character", func(t *testing.T) {
+		place, err := PlacePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{Identity: "reclam", Version: 1}, unit.Text, sentences)
+		require.NoError(t, err)
+		require.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionExact, Offset: offset, Ordinal: 1}, place)
+	})
+	t.Run("an unknown recorded convention keeps unit precision", func(t *testing.T) {
+		place, err := PlacePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{Identity: "unknown-producer", Version: 1}, unit.Text, sentences)
+		require.NoError(t, err)
+		require.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionUnit}, place)
+	})
 }
 
 // endOfMatch is the offset after the matched text read from start in the unit

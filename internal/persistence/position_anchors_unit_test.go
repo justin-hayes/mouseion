@@ -121,7 +121,7 @@ func TestPositionAnchoringUsesAClassicalPlacement(t *testing.T) {
 func TestPositionAnchoringReportsALocatorFailureForANonClassicalReport(t *testing.T) {
 	t.Parallel()
 	anchoring := testPositionAnchoring(PositionAnchoringLocators{
-		Place: func([]byte, uint64, string, int, string, []domain.SentenceSpan) (domain.PositionPlace, error) {
+		Place: func([]byte, uint64, string, int, domain.MatchedConvention, string, []domain.SentenceSpan) (domain.PositionPlace, error) {
 			return domain.PositionPlace{}, errors.New("cannot locate")
 		},
 	})
@@ -132,4 +132,36 @@ func TestPositionAnchoringReportsALocatorFailureForANonClassicalReport(t *testin
 	require.False(t, anchored)
 	require.ErrorContains(t, err, "locate position")
 	require.ErrorContains(t, err, "cannot locate")
+}
+
+func TestPositionAnchoringPassesTheSnapshotsMatchedConvention(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		row  sqlcgen.GetBookPositionAnchorSourceRow
+		want domain.MatchedConvention
+	}{
+		{"a base snapshot", sqlcgen.GetBookPositionAnchorSourceRow{SchemaVersion: 2}, domain.MatchedConvention{}},
+		{"a recorded producer convention", sqlcgen.GetBookPositionAnchorSourceRow{SchemaVersion: 2, MatchedConventionIdentity: "reclam", MatchedConventionVersion: 1}, domain.MatchedConvention{Identity: "reclam", Version: 1}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var got domain.MatchedConvention
+			anchoring := testPositionAnchoring(PositionAnchoringLocators{
+				Place: func(_ []byte, _ uint64, _ string, _ int, matched domain.MatchedConvention, _ string, _ []domain.SentenceSpan) (domain.PositionPlace, error) {
+					got = matched
+					return domain.PositionPlace{}, nil
+				},
+			})
+			anchoring.source = tc.row
+			anchoring.spine = spineMapping{}
+
+			_, anchored, err := anchoring.anchor(context.Background(), classicalAnchorReport("/body/DocFragment[1]/body/p[1]/text().0"))
+
+			require.NoError(t, err)
+			require.True(t, anchored)
+			require.Equal(t, tc.want, got)
+		})
+	}
 }
