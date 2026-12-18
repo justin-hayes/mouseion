@@ -454,15 +454,29 @@ _Avoid_: verse line (asserts a genre), display line.
 
 **Line group**:
 A run of source lines bounded by group breaks: a source block boundary or a
-blank line. It may be a stanza, part of a speech, or a prose paragraph; the
-source markup does not say which.
+blank line, unless the Book's recognised Markup convention declares that block
+boundary a line break or declares where groups start. It may be a stanza, part
+of a speech, or a prose paragraph; the source markup does not say which.
 _Avoid_: stanza (not established by markup), paragraph (as a generic term).
 
 **Structural role**:
 A declared, typed function of source text: a **speaker label** or a **stage
-direction**. It is recognized only from an accepted source markup convention
-and is never inferred from the text itself; unrecognized markup has no role.
+direction**. It is recognized only from an accepted Markup convention and is
+never inferred from the text itself; unrecognized markup has no role.
 _Avoid_: speaker detection, drama mode.
+
+**Markup convention**:
+One producer's habits for marking source structure inside its EPUB markup:
+which elements are structural roles, which block boundaries are line breaks or
+group starts, and which elements are apparatus that contributes no text, such
+as printed line numbers. The base conventions apply to every Book. A
+producer's own convention applies only when its fingerprint in the markup
+matches the whole Book; publisher metadata never selects one, and when more
+than one matches, or one matches only partly, none applies. A Book's
+extraction records which convention it followed. It is distinct from a
+distributor's packaging convention, which identifies Distributor text around
+the work.
+_Avoid_: profile, publisher profile, house style, drama mode.
 
 **Sentence**:
 The analyzer's linguistic segmentation of a readable unit's text. A sentence
