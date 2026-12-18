@@ -218,6 +218,17 @@ def test_a_file_of_exactly_the_limit_is_sent(tmp_path, monkeypatch):
     assert len(seen) == 1
 
 
+def test_a_str_epub_path_as_calibre_gives_it_is_sent(tmp_path):
+    book = _book(tmp_path)
+    book = BookToSend(book.uuid, book.title, book.authors, book.languages, str(book.epub_path), book.cover)
+    urlopen, seen = _answering({"result": "added"})
+
+    outcome = send_book(SETTINGS, book, urlopen=urlopen, sleep=lambda _: None)
+
+    assert outcome.kind == "added"
+    assert len(seen) == 1
+
+
 def test_rejected_credentials_are_an_error_without_retry(tmp_path):
     urlopen, seen = _answering(_http_error(401))
 
