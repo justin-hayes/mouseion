@@ -29,7 +29,7 @@ var unmatchedVerseLayoutBareNumber = regexp.MustCompile(`^(\d+|[IVXLCivxlc]+)[a-
 
 // unmatchedVerseLayoutSentenceEnds are the runes that end a sentence,
 // including the Greek question mark and ano teleia.
-const unmatchedVerseLayoutSentenceEnds = ".!?…;:·"
+const unmatchedVerseLayoutSentenceEnds = ".!?…;:·\u037e\u0387"
 
 // unmatchedVerseLayoutTrailingMarks are stripped from the end of a group in a
 // loop before its last character is judged: quotes and closing brackets.

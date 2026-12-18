@@ -17,14 +17,15 @@ func (h *Handler) loadUnmatchedVerseLayout(ctx context.Context, owner string, de
 		return
 	}
 	convention := detail.SnapshotConvention
-	if convention.SchemaVersion != domain.ExtractedUnitsSchemaVersionV2 ||
+	if convention.SnapshotID == "" ||
+		convention.SchemaVersion != domain.ExtractedUnitsSchemaVersionV2 ||
 		convention.MatchedConvention.Identity != "" ||
 		detail.Acquired.SourceStructureUpdate != nil {
 		return
 	}
-	texts, err := h.services.Store.SnapshotText.CurrentSnapshotSelectedUnitTexts(ctx, owner, detail.Acquired.Source.ID)
+	texts, err := h.services.Store.SnapshotText.SnapshotSelectedUnitTexts(ctx, owner, detail.Acquired.Source.ID, convention.SnapshotID)
 	if err != nil {
-		log.Printf("mouseion: read the current snapshot selected unit texts: %v", err)
+		log.Printf("mouseion: read the snapshot selected unit texts: %v", err)
 		return
 	}
 	units := make([]domain.UnmatchedVerseLayoutUnit, len(texts))

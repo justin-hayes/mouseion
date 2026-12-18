@@ -54,6 +54,15 @@ func importedBookID(t *testing.T, ctx context.Context, store *persistence.Postgr
 	return bookID
 }
 
+// sourceCurrentSnapshotID is the exact snapshot ID a source currently points at.
+func sourceCurrentSnapshotID(t *testing.T, ctx context.Context, store *persistence.PostgresStore, owner, sourceID string) string {
+	t.Helper()
+	var snapshotID string
+	require.NoError(t, store.Pool().QueryRow(ctx,
+		`SELECT current_snapshot_id::text FROM source_materials WHERE owner_id=$1 AND id=$2`, owner, sourceID).Scan(&snapshotID))
+	return snapshotID
+}
+
 func TestBookDetailNamesTheBaseMarkupConventionOfAnImportedEPUB(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -62,7 +71,10 @@ func TestBookDetailNamesTheBaseMarkupConventionOfAnImportedEPUB(t *testing.T) {
 	require.NoError(t, err)
 	convention, err := store.CurrentSnapshotConvention(ctx, owner.ID, imported.Source.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV2}, convention)
+	assert.Equal(t, domain.SnapshotConvention{
+		SnapshotID:    sourceCurrentSnapshotID(t, ctx, store, owner.ID, imported.Source.ID),
+		SchemaVersion: domain.ExtractedUnitsSchemaVersionV2,
+	}, convention)
 
 	page := perform(t, h, http.MethodGet, bookDetailURL(importedBookID(t, ctx, store, owner.ID, imported.Source.ID)), nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)
@@ -80,6 +92,7 @@ func TestBookDetailNamesTheMatchedReclamMarkupConvention(t *testing.T) {
 	convention, err := store.CurrentSnapshotConvention(ctx, owner.ID, imported.Source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.SnapshotConvention{
+		SnapshotID:        sourceCurrentSnapshotID(t, ctx, store, owner.ID, imported.Source.ID),
 		SchemaVersion:     domain.ExtractedUnitsSchemaVersionV2,
 		MatchedConvention: domain.MatchedConvention{Identity: "reclam", Version: 1},
 	}, convention)
@@ -100,7 +113,10 @@ func TestBookDetailOmitsMarkupConventionForAV1Book(t *testing.T) {
 	})
 	convention, err := store.CurrentSnapshotConvention(ctx, owner.ID, source.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1}, convention)
+	assert.Equal(t, domain.SnapshotConvention{
+		SnapshotID:    sourceCurrentSnapshotID(t, ctx, store, owner.ID, source.ID),
+		SchemaVersion: domain.ExtractedUnitsSchemaVersionV1,
+	}, convention)
 
 	page := perform(t, h, http.MethodGet, bookDetailURL(book.ID), nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)

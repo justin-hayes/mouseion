@@ -202,14 +202,37 @@ func TestUnmatchedVerseLayoutGroupOfOnlyClosingMarksIsAnOpenEnding(t *testing.T)
 
 func TestUnmatchedVerseLayoutCountsGreekSentenceEnds(t *testing.T) {
 	t.Parallel()
-	groups := append(
-		repeatUnmatchedVerseGroup(100, "Τι κάνεις;"),
-		repeatUnmatchedVerseGroup(100, "λόγος ·")...,
-	)
-	result := UnmatchedVerseLayout([]UnmatchedVerseLayoutUnit{selectedUnmatchedVerseUnit(groups)})
-	require.True(t, result.Judged)
-	assert.InDelta(t, 0.0, result.S1, 1e-9, "the Greek question mark and ano teleia end sentences")
-	assert.False(t, result.Fired)
+	t.Run("ASCII look-alikes end sentences", func(t *testing.T) {
+		t.Parallel()
+		groups := append(
+			repeatUnmatchedVerseGroup(100, "Τι κάνεις;"),
+			repeatUnmatchedVerseGroup(100, "λόγος ·")...,
+		)
+		result := UnmatchedVerseLayout([]UnmatchedVerseLayoutUnit{selectedUnmatchedVerseUnit(groups)})
+		require.True(t, result.Judged)
+		assert.InDelta(t, 0.0, result.S1, 1e-9, "the ASCII semicolon and middle dot end sentences")
+		assert.False(t, result.Fired)
+	})
+	t.Run("Greek question mark U+037E ends sentences", func(t *testing.T) {
+		t.Parallel()
+		groups := append(
+			repeatUnmatchedVerseGroup(100, "Τι κάνεις\u037e"),
+			repeatUnmatchedVerseGroup(100, "Zeile")...,
+		)
+		result := UnmatchedVerseLayout([]UnmatchedVerseLayoutUnit{selectedUnmatchedVerseUnit(groups)})
+		require.True(t, result.Judged)
+		assert.InDelta(t, 0.5, result.S1, 1e-9, "only the unmarked groups are open endings")
+	})
+	t.Run("Greek ano teleia U+0387 ends sentences", func(t *testing.T) {
+		t.Parallel()
+		groups := append(
+			repeatUnmatchedVerseGroup(100, "λόγος\u0387"),
+			repeatUnmatchedVerseGroup(100, "Zeile")...,
+		)
+		result := UnmatchedVerseLayout([]UnmatchedVerseLayoutUnit{selectedUnmatchedVerseUnit(groups)})
+		require.True(t, result.Judged)
+		assert.InDelta(t, 0.5, result.S1, 1e-9, "only the unmarked groups are open endings")
+	})
 }
 
 func TestUnmatchedVerseLayoutRecognisesBareNumbers(t *testing.T) {

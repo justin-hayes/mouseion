@@ -987,7 +987,6 @@ type Querier interface {
 	// rejects a target inside one (ADR 0148).
 	ListCorpusNamedEntities(ctx context.Context, arg ListCorpusNamedEntitiesParams) ([]ListCorpusNamedEntitiesRow, error)
 	ListCorpusSentences(ctx context.Context, arg ListCorpusSentencesParams) ([]ListCorpusSentencesRow, error)
-	ListCurrentSnapshotSelectedUnitTexts(ctx context.Context, arg ListCurrentSnapshotSelectedUnitTextsParams) ([]string, error)
 	// Every word's current material. An in-flight refresh (refresh_of_id is set)
 	// is not current yet: the earlier material stays in use until completion
 	// clears the reference (ADR 0154), so every reader that assumes one record per
@@ -1184,6 +1183,11 @@ type Querier interface {
 	ListReviewSentencesForBook(ctx context.Context, arg ListReviewSentencesForBookParams) ([]ListReviewSentencesForBookRow, error)
 	ListSelectedSentences(ctx context.Context, arg ListSelectedSentencesParams) ([]ListSelectedSentencesRow, error)
 	ListSharedLemmas(ctx context.Context, contentHash string) ([]ListSharedLemmasRow, error)
+	// The selected (Main text, ADR 0066) unit texts of one exact owner/source-scoped
+	// snapshot in unit order. The caller names the snapshot whose convention it
+	// read, so a concurrent Source structure adoption never pairs one snapshot's
+	// convention with another snapshot's text.
+	ListSnapshotSelectedUnitTexts(ctx context.Context, arg ListSnapshotSelectedUnitTextsParams) ([]string, error)
 	// The text of each unit of the extracted snapshot, in reading order.
 	ListSnapshotUnitTexts(ctx context.Context, arg ListSnapshotUnitTextsParams) ([]ListSnapshotUnitTextsRow, error)
 	// The units of the exact snapshot and content revision the analyzer runs on.

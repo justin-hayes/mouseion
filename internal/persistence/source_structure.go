@@ -44,8 +44,8 @@ func snapshotIdentityFromExact(row sqlcgen.GetExtractedUnitSnapshotIdentityRow) 
 }
 
 // CurrentSnapshotConvention reads the current owner/source-scoped snapshot's
-// schema version and matched Markup convention without loading its units or
-// structure. A source without a current snapshot is
+// identity, schema version and matched Markup convention without loading its
+// units or structure. A source without a current snapshot is
 // domain.ErrExtractedUnitsUnavailable.
 func (s *PostgresStore) CurrentSnapshotConvention(ctx context.Context, owner, sourceID string) (domain.SnapshotConvention, error) {
 	identity, err := s.queries().GetCurrentExtractedUnitSnapshotIdentity(ctx, sqlcgen.GetCurrentExtractedUnitSnapshotIdentityParams{OwnerID: owner, SourceMaterialID: sourceID})
@@ -56,19 +56,21 @@ func (s *PostgresStore) CurrentSnapshotConvention(ctx context.Context, owner, so
 		return domain.SnapshotConvention{}, err
 	}
 	return domain.SnapshotConvention{
+		SnapshotID:        identity.SnapshotID,
 		SchemaVersion:     identity.SchemaVersion,
 		MatchedConvention: domain.MatchedConvention{Identity: identity.MatchedConventionIdentity, Version: identity.MatchedConventionVersion},
 	}, nil
 }
 
-// CurrentSnapshotSelectedUnitTexts reads the selected (Main text, ADR 0066)
-// unit texts of the current owner/source-scoped snapshot in unit order. It
-// resolves through source_materials.current_snapshot_id, so it works before an
-// analysis exists. A source without a current snapshot reads no texts.
-func (s *PostgresStore) CurrentSnapshotSelectedUnitTexts(ctx context.Context, owner, sourceID string) ([]string, error) {
-	rows, err := s.queries().ListCurrentSnapshotSelectedUnitTexts(ctx, sqlcgen.ListCurrentSnapshotSelectedUnitTextsParams{Owner: owner, Source: sourceID})
+// SnapshotSelectedUnitTexts reads the selected (Main text, ADR 0066) unit
+// texts of one exact owner/source-scoped snapshot in unit order. The caller
+// names the snapshot whose convention it read, so a concurrent Source
+// structure adoption never pairs one snapshot's convention with another
+// snapshot's text.
+func (s *PostgresStore) SnapshotSelectedUnitTexts(ctx context.Context, owner, sourceID, snapshotID string) ([]string, error) {
+	rows, err := s.queries().ListSnapshotSelectedUnitTexts(ctx, sqlcgen.ListSnapshotSelectedUnitTextsParams{Owner: owner, Source: sourceID, Snapshot: snapshotID})
 	if err != nil {
-		return nil, fmt.Errorf("list current snapshot selected unit texts: %w", err)
+		return nil, fmt.Errorf("list snapshot selected unit texts: %w", err)
 	}
 	return rows, nil
 }

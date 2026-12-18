@@ -66,7 +66,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	books := []domain.MyBook{detail}
 	h.annotateSourceStructureUpdates(r.Context(), owner.ID, books)
 	detail = books[0]
-	h.loadBookSnapshotConvention(r, owner.ID, &detail)
+	h.loadBookSnapshotConvention(r.Context(), owner.ID, &detail)
 	h.loadUnmatchedVerseLayout(r.Context(), owner.ID, &detail)
 	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, CanExportAnalysis: h.services.Store.AnalysisExport != nil && analysisExportOffered(detail), Now: h.now(), Ready: h.readyLanguages(r.Context())}
 	view.State = domain.ClassifyBookState(detail, view.Now, view.Ready)

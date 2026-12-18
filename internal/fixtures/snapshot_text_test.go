@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCurrentSnapshotSelectedUnitTextsReportsNoFixtureSnapshotTexts(t *testing.T) {
-	texts, err := NewStore().CurrentSnapshotSelectedUnitTexts(t.Context(), OwnerID, SourceID)
+func TestSnapshotSelectedUnitTextsReportsNoFixtureSnapshotTexts(t *testing.T) {
+	texts, err := NewStore().SnapshotSelectedUnitTexts(t.Context(), OwnerID, SourceID, "snapshot")
 	require.NoError(t, err)
 	assert.Empty(t, texts)
 }

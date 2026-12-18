@@ -154,11 +154,11 @@ type BookSnapshotConventionStore interface {
 	CurrentSnapshotConvention(ctx context.Context, owner, sourceID string) (domain.SnapshotConvention, error)
 }
 
-// BookSnapshotTextStore reads the selected (Main text) unit texts of a Book's
-// current snapshot for Book detail's Unmatched verse layout diagnostic. A nil
-// store leaves the Book unjudged.
+// BookSnapshotTextStore reads the selected (Main text) unit texts of one exact
+// snapshot for Book detail's Unmatched verse layout diagnostic. A nil store
+// leaves the Book unjudged.
 type BookSnapshotTextStore interface {
-	CurrentSnapshotSelectedUnitTexts(ctx context.Context, owner, sourceID string) ([]string, error)
+	SnapshotSelectedUnitTexts(ctx context.Context, owner, sourceID, snapshotID string) ([]string, error)
 }
 
 // StoreDependencies groups the persistence capabilities consumed by the web

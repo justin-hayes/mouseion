@@ -13,14 +13,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCurrentSnapshotSelectedUnitTextsReadsOnlySelectedTextsInOrder(t *testing.T) {
+func TestSnapshotSelectedUnitTextsReadsOnlySelectedTextsInOrder(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	url, pool := testutil.Postgres(t, ctx, Migrate)
 	store := openIntegrationStore(t, ctx, url)
-	owner, err := store.CreateUser(ctx, "current-selected-texts")
+	owner, err := store.CreateUser(ctx, "snapshot-selected-texts")
 	require.NoError(t, err)
-	other, err := store.CreateUser(ctx, "current-selected-texts-other")
+	other, err := store.CreateUser(ctx, "snapshot-selected-texts-other")
 	require.NoError(t, err)
 
 	source := putStructureSource(t, ctx, store, owner.ID, "selected-texts")
@@ -30,7 +30,7 @@ func TestCurrentSnapshotSelectedUnitTextsReadsOnlySelectedTextsInOrder(t *testin
 	require.NoError(t, err)
 
 	t.Run("selected units in unit order", func(t *testing.T) {
-		texts, err := store.CurrentSnapshotSelectedUnitTexts(ctx, owner.ID, source.ID)
+		texts, err := store.SnapshotSelectedUnitTexts(ctx, owner.ID, source.ID, snapshotID)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"Erster Satz.", "Zweiter Satz."}, texts)
 	})
@@ -48,24 +48,33 @@ func TestCurrentSnapshotSelectedUnitTextsReadsOnlySelectedTextsInOrder(t *testin
 		require.NoError(t, err)
 		require.NoError(t, tx.Commit(ctx))
 
-		texts, err := store.CurrentSnapshotSelectedUnitTexts(ctx, owner.ID, source.ID)
+		texts, err := store.SnapshotSelectedUnitTexts(ctx, owner.ID, source.ID, snapshotID)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"Zweiter Satz."}, texts)
 	})
 
 	t.Run("another owner reads no texts", func(t *testing.T) {
-		texts, err := store.CurrentSnapshotSelectedUnitTexts(ctx, other.ID, source.ID)
+		texts, err := store.SnapshotSelectedUnitTexts(ctx, other.ID, source.ID, snapshotID)
 		require.NoError(t, err)
 		assert.Empty(t, texts)
 	})
 
-	t.Run("a source without a current snapshot reads no texts", func(t *testing.T) {
-		noSnapshot, err := store.PutSourceMaterial(ctx, domain.SourceMaterial{
-			OwnerID: owner.ID, Language: "de", SourceIdentifier: "selected-texts-no-snapshot",
-			Title: "No Snapshot", MediaType: "application/epub+zip", ContentHash: "selected-texts-no-snapshot", FullText: "Text.",
-		})
+	t.Run("reads the named snapshot rather than the current one", func(t *testing.T) {
+		otherText := "Anderer Satz."
+		otherUnits := []domain.ExtractedUnit{{
+			ID: domain.EPUBUnitID(0, "one"), Order: 0, SpineIndex: 0, ManifestID: "one",
+			Text: otherText, StartOffset: 0, EndOffset: uint64(len([]rune(otherText))),
+		}}
+		otherSnapshotID := insertStructureSnapshot(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, "epub-structure/other", otherUnits)
+		require.NotEqual(t, snapshotID, otherSnapshotID)
+
+		texts, err := store.SnapshotSelectedUnitTexts(ctx, owner.ID, source.ID, otherSnapshotID)
 		require.NoError(t, err)
-		texts, err := store.CurrentSnapshotSelectedUnitTexts(ctx, owner.ID, noSnapshot.ID)
+		assert.Equal(t, []string{otherText}, texts, "the exact snapshot ID selects the unit rows")
+	})
+
+	t.Run("an unknown snapshot reads no texts", func(t *testing.T) {
+		texts, err := store.SnapshotSelectedUnitTexts(ctx, owner.ID, source.ID, "00000000-0000-0000-0000-000000000000")
 		require.NoError(t, err)
 		assert.Empty(t, texts)
 	})
@@ -78,7 +87,7 @@ func TestCurrentSnapshotSelectedUnitTextsReadsOnlySelectedTextsInOrder(t *testin
 		failedSource := putStructureSource(t, ctx, failedStore, failedOwner.ID, "selected-texts-failure")
 		_, err = failedStore.Pool().Exec(ctx, `DROP TABLE source_material_units CASCADE`)
 		require.NoError(t, err)
-		_, err = failedStore.CurrentSnapshotSelectedUnitTexts(ctx, failedOwner.ID, failedSource.ID)
+		_, err = failedStore.SnapshotSelectedUnitTexts(ctx, failedOwner.ID, failedSource.ID, "00000000-0000-0000-0000-000000000000")
 		require.Error(t, err)
 	})
 }

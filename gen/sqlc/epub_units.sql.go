@@ -605,43 +605,6 @@ func (q *Queries) InsertSourceStructureCheck(ctx context.Context, arg InsertSour
 	return err
 }
 
-const listCurrentSnapshotSelectedUnitTexts = `-- name: ListCurrentSnapshotSelectedUnitTexts :many
-SELECT u.text::text AS text
-FROM source_material_units u
-JOIN source_materials s ON s.owner_id = u.owner_id
-                       AND s.id = u.source_material_id
-                       AND s.current_snapshot_id = u.snapshot_id
-WHERE u.owner_id = $1::uuid
-  AND u.source_material_id = $2::uuid
-  AND u.selected
-ORDER BY u.unit_order
-`
-
-type ListCurrentSnapshotSelectedUnitTextsParams struct {
-	Owner  string
-	Source string
-}
-
-func (q *Queries) ListCurrentSnapshotSelectedUnitTexts(ctx context.Context, arg ListCurrentSnapshotSelectedUnitTextsParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, listCurrentSnapshotSelectedUnitTexts, arg.Owner, arg.Source)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var text string
-		if err := rows.Scan(&text); err != nil {
-			return nil, err
-		}
-		items = append(items, text)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listExtractedUnitsForSnapshot = `-- name: ListExtractedUnitsForSnapshot :many
 SELECT u.unit_id, u.unit_order, u.spine_index, u.title, u.title_source, u.text,
        u.start_offset, u.end_offset, u.package_path, u.manifest_id, u.source_href,
@@ -709,6 +672,46 @@ func (q *Queries) ListExtractedUnitsForSnapshot(ctx context.Context, arg ListExt
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSnapshotSelectedUnitTexts = `-- name: ListSnapshotSelectedUnitTexts :many
+SELECT u.text::text AS text
+FROM source_material_units u
+WHERE u.owner_id = $1::uuid
+  AND u.source_material_id = $2::uuid
+  AND u.snapshot_id = $3::uuid
+  AND u.selected
+ORDER BY u.unit_order
+`
+
+type ListSnapshotSelectedUnitTextsParams struct {
+	Owner    string
+	Source   string
+	Snapshot string
+}
+
+// The selected (Main text, ADR 0066) unit texts of one exact owner/source-scoped
+// snapshot in unit order. The caller names the snapshot whose convention it
+// read, so a concurrent Source structure adoption never pairs one snapshot's
+// convention with another snapshot's text.
+func (q *Queries) ListSnapshotSelectedUnitTexts(ctx context.Context, arg ListSnapshotSelectedUnitTextsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listSnapshotSelectedUnitTexts, arg.Owner, arg.Source, arg.Snapshot)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var text string
+		if err := rows.Scan(&text); err != nil {
+			return nil, err
+		}
+		items = append(items, text)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

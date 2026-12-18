@@ -56,7 +56,8 @@ func handWrittenEPUB(t *testing.T, identifier, title, body string) []byte {
   </spine>
 </package>`, identifier, title), false)
 	write("OPS/doc.xhtml", fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml">
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="de" xml:lang="de">
   <head><title>%s</title></head>
   <body>%s</body>
 </html>`, title, body), false)
@@ -109,6 +110,8 @@ func TestBookDetailShowsUnmatchedVerseLayoutNoticeForVersePerBlockBaseEPUB(t *te
 	details := bookDetailTechnicalDetailsHTML(t, body)
 	assert.Contains(t, details, "<dt>Markup convention</dt>")
 	assert.Contains(t, details, "<dd><code>Base</code></dd>")
+	assert.Contains(t, details, "<dt>Unmatched verse layout</dt>")
+	assert.Contains(t, details, "<dd><code>bare line numbers 0%, median group 24 characters, open endings 100%</code></dd>")
 }
 
 func TestBookDetailShowsNoUnmatchedVerseLayoutNoticeForBaseProseEPUB(t *testing.T) {
