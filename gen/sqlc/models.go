@@ -923,13 +923,15 @@ type SourceMaterialUnitRoleSpan struct {
 }
 
 type SourceMaterialUnitSnapshot struct {
-	OwnerID                string
-	SourceMaterialID       string
-	SchemaVersion          int
-	CreatedAt              time.Time
-	SnapshotID             string
-	ContentRevisionID      string
-	StructureConventionSet pgtype.Text
+	OwnerID                   string
+	SourceMaterialID          string
+	SchemaVersion             int
+	CreatedAt                 time.Time
+	SnapshotID                string
+	ContentRevisionID         string
+	StructureConventionSet    pgtype.Text
+	MatchedConventionIdentity pgtype.Text
+	MatchedConventionVersion  pgtype.Int4
 }
 
 type SourceStructureCheck struct {

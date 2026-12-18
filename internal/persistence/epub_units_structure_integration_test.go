@@ -44,16 +44,27 @@ func currentSnapshotID(t *testing.T, ctx context.Context, pool *pgxpool.Pool, ow
 	return snapshotID
 }
 
-// insertStructureSnapshot writes one v2 snapshot directly, because no
-// application writer emits v2 yet. The units must be self-consistent with their
-// own reconstructed text.
+// insertStructureSnapshot writes one v2 snapshot directly. The units must be
+// self-consistent with their own reconstructed text.
 func insertStructureSnapshot(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner, sourceID, revisionID, convention string, units []domain.ExtractedUnit) string {
 	t.Helper()
+	return insertStructureSnapshotWithMatched(t, ctx, pool, owner, sourceID, revisionID, convention, domain.MatchedConvention{}, units)
+}
+
+// insertStructureSnapshotWithMatched writes one v2 snapshot directly with its
+// recorded matched Markup convention.
+func insertStructureSnapshotWithMatched(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner, sourceID, revisionID, convention string, matched domain.MatchedConvention, units []domain.ExtractedUnit) string {
+	t.Helper()
+	var matchedIdentity, matchedVersion any
+	if matched.Identity != "" {
+		matchedIdentity, matchedVersion = matched.Identity, matched.Version
+	}
 	var snapshotID string
 	require.NoError(t, pool.QueryRow(ctx, `
-INSERT INTO source_material_unit_snapshots(owner_id, source_material_id, content_revision_id, schema_version, structure_convention_set)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING snapshot_id::text`, owner, sourceID, revisionID, domain.ExtractedUnitsSchemaVersionV2, convention).Scan(&snapshotID))
+INSERT INTO source_material_unit_snapshots(owner_id, source_material_id, content_revision_id, schema_version, structure_convention_set,
+                                           matched_convention_identity, matched_convention_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING snapshot_id::text`, owner, sourceID, revisionID, domain.ExtractedUnitsSchemaVersionV2, convention, matchedIdentity, matchedVersion).Scan(&snapshotID))
 	for _, unit := range units {
 		_, err := pool.Exec(ctx, `
 INSERT INTO source_material_units(owner_id, source_material_id, snapshot_id, unit_id, unit_order, spine_index, title, title_source, text,
@@ -202,7 +213,7 @@ func TestExtractedSnapshotStructureResolvesThroughTheExactSnapshot(t *testing.T)
 	// Snapshot A records a speaker label with a nested direction and a heading
 	// reset. Snapshot B reuses the same unit ID under another convention set but
 	// records different roles.
-	snapshotA := insertStructureSnapshot(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, domain.StructureConventionSet, units.Units)
+	snapshotA := insertStructureSnapshotWithMatched(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, domain.StructureConventionSet, domain.MatchedConvention{Identity: "test-convention", Version: 2}, units.Units)
 	require.NoError(t, insertRoleSpan(t, ctx, pool, owner.ID, source.ID, snapshotA, firstUnit, "speaker", 0, 12))
 	require.NoError(t, insertRoleSpan(t, ctx, pool, owner.ID, source.ID, snapshotA, firstUnit, "stage_direction", 7, 12))
 	require.NoError(t, insertHeadingReset(t, ctx, pool, owner.ID, source.ID, snapshotA, firstUnit, 7))
@@ -213,6 +224,7 @@ func TestExtractedSnapshotStructureResolvesThroughTheExactSnapshot(t *testing.T)
 	readA, err := store.GetExtractedSnapshotByID(ctx, owner.ID, source.ID, snapshotA)
 	require.NoError(t, err)
 	require.True(t, readA.Structure.Recorded)
+	assert.Equal(t, domain.MatchedConvention{Identity: "test-convention", Version: 2}, readA.Structure.MatchedConvention)
 	assert.Equal(t, []domain.UnitRoleSpan{
 		{UnitID: firstUnit, Role: domain.SourceStructureRoleSpeaker, StartOffset: 0, EndOffset: 12},
 		{UnitID: firstUnit, Role: domain.SourceStructureRoleDirection, StartOffset: 7, EndOffset: 12},
@@ -227,6 +239,7 @@ func TestExtractedSnapshotStructureResolvesThroughTheExactSnapshot(t *testing.T)
 
 	readB, err := store.GetExtractedSnapshotByID(ctx, owner.ID, source.ID, snapshotB)
 	require.NoError(t, err)
+	assert.Equal(t, domain.MatchedConvention{}, readB.Structure.MatchedConvention)
 	assert.Equal(t, []domain.UnitRoleSpan{{UnitID: firstUnit, Role: domain.SourceStructureRoleSpeaker, StartOffset: 0, EndOffset: 6}}, readB.Structure.RoleSpans)
 	assert.Empty(t, readB.Structure.HeadingResets)
 
@@ -245,7 +258,17 @@ func TestExtractedSnapshotStructureResolvesThroughTheExactSnapshot(t *testing.T)
 	require.NoError(t, err)
 	assert.Equal(t, snapshotB, current.SnapshotID)
 	assert.Equal(t, "epub-structure/2", current.Structure.ConventionSet)
+	assert.Equal(t, domain.MatchedConvention{}, current.Structure.MatchedConvention)
 	assert.Equal(t, []domain.UnitRoleSpan{{UnitID: firstUnit, Role: domain.SourceStructureRoleSpeaker, StartOffset: 0, EndOffset: 6}}, current.Structure.RoleSpans)
+
+	_, err = pool.Exec(ctx, `UPDATE source_materials SET current_snapshot_id=$3 WHERE owner_id=$1 AND id=$2`, owner.ID, source.ID, snapshotA)
+	require.NoError(t, err)
+	currentA, err := store.GetCurrentExtractedSnapshot(ctx, owner.ID, source.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MatchedConvention{Identity: "test-convention", Version: 2}, currentA.Structure.MatchedConvention)
+	loadedA, err = store.LoadSnapshotStructure(ctx, owner.ID, source.ID, snapshotA)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MatchedConvention{Identity: "test-convention", Version: 2}, loadedA.MatchedConvention)
 }
 
 // TestSourceStructureMigrationValidatesRolesAndBounds drives the physical
@@ -482,14 +505,19 @@ func TestExtractedSnapshotV2RoundTrip(t *testing.T) {
 	assert.Equal(t, domain.StructureConventionSet, current.Structure.ConventionSet)
 	assert.Equal(t, extraction.Structure.RoleSpans, current.Structure.RoleSpans)
 	assert.Equal(t, extraction.Structure.HeadingResets, current.Structure.HeadingResets)
+	assert.Equal(t, domain.MatchedConvention{}, current.Structure.MatchedConvention, "base extraction records no matched convention")
 	assert.Equal(t, source.ContentRevisionID, current.ContentRevisionID)
 
-	var convention *string
+	var convention, matchedIdentity *string
+	var matchedVersion *int
 	require.NoError(t, pool.QueryRow(ctx, `
-SELECT structure_convention_set FROM source_material_unit_snapshots
-WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`, owner.ID, source.ID, current.SnapshotID).Scan(&convention))
+SELECT structure_convention_set, matched_convention_identity, matched_convention_version
+FROM source_material_unit_snapshots
+WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`, owner.ID, source.ID, current.SnapshotID).Scan(&convention, &matchedIdentity, &matchedVersion))
 	require.NotNil(t, convention)
 	assert.Equal(t, domain.StructureConventionSet, *convention)
+	assert.Nil(t, matchedIdentity)
+	assert.Nil(t, matchedVersion)
 
 	var roleCount, resetCount int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM source_material_unit_role_spans WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`, owner.ID, source.ID, current.SnapshotID).Scan(&roleCount))

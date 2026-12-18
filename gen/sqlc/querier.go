@@ -404,8 +404,8 @@ type Querier interface {
 	// report, so deleting the report deletes it. Reports whose Document digest is
 	// not one the current content revision accepts (its digest set, ADR 0149) are
 	// left out: they name another file, which could not anchor.
-	// The bytes and extraction contract of the content revision the Book's current
-	// analysis was built from.
+	// The bytes, extraction contract and matched Markup convention of the content
+	// revision the Book's current analysis was built from.
 	GetBookPositionAnchorSource(ctx context.Context, arg GetBookPositionAnchorSourceParams) (GetBookPositionAnchorSourceRow, error)
 	GetBookPushProvenance(ctx context.Context, arg GetBookPushProvenanceParams) (GetBookPushProvenanceRow, error)
 	GetBookPushProvenanceLibrary(ctx context.Context, arg GetBookPushProvenanceLibraryParams) (string, error)

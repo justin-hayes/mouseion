@@ -123,6 +123,24 @@ func bookLanguageStateColumn(t *testing.T, ctx context.Context, pool *pgxpool.Po
 	return present
 }
 
+// addMatchedConventionSnapshotColumns adds the matched convention columns
+// migration 165 introduces while a migration test seeds through the current
+// store against an older schema. Callers that later run migration 165 must drop
+// them first so the migration's own additions succeed.
+func addMatchedConventionSnapshotColumns(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	_, err := pool.Exec(ctx, `ALTER TABLE public.source_material_unit_snapshots
+ADD COLUMN matched_convention_identity text, ADD COLUMN matched_convention_version integer`)
+	require.NoError(t, err)
+}
+
+func dropMatchedConventionSnapshotColumns(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	_, err := pool.Exec(ctx, `ALTER TABLE public.source_material_unit_snapshots
+DROP COLUMN matched_convention_identity, DROP COLUMN matched_convention_version`)
+	require.NoError(t, err)
+}
+
 // defaultRetiredBookLanguageState gives books.language_state the default a
 // pre-drop writer had, for a migration test that rewinds to a schema before
 // migration 146 and then seeds a Book through the store. The store's InsertBook
