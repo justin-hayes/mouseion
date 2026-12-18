@@ -280,12 +280,12 @@ func stopWorkers(workers workerStopper, softTimeout, hardTimeout time.Duration) 
 // loadServerConfig validates the environment every start depends on: a
 // database URL and the listen address. It never opens a dependency.
 func loadServerConfig() (serverConfig, error) {
+	if strings.TrimSpace(os.Getenv("MOUSEION_COOKIE_SECURE")) != "" {
+		log.Print("mouseion: MOUSEION_COOKIE_SECURE is no longer read; set MOUSEION_PUBLIC_URL instead")
+	}
 	databaseURL := os.Getenv("MOUSEION_DATABASE_URL")
 	if databaseURL == "" {
 		return serverConfig{}, errors.New("MOUSEION_DATABASE_URL is required")
-	}
-	if strings.TrimSpace(os.Getenv("MOUSEION_COOKIE_SECURE")) != "" {
-		log.Print("mouseion: MOUSEION_COOKIE_SECURE is no longer read; set MOUSEION_PUBLIC_URL instead")
 	}
 	addr := os.Getenv("MOUSEION_HTTP_ADDR")
 	if addr == "" {

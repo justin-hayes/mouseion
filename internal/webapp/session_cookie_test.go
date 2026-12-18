@@ -37,7 +37,7 @@ func TestSetSessionFollowsPublicAddress(t *testing.T) {
 	}
 }
 
-func TestClearSessionExpiresCookieUnderBothSecureSettings(t *testing.T) {
+func TestClearSessionExpiresCookieFollowingPublicAddress(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name       string

@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestNewCookieAppliesSharedAttributesUnderBothSecureSettings(t *testing.T) {
+func TestNewCookieAppliesSharedAttributesFollowingPublicAddress(t *testing.T) {
 	tests := []struct {
 		name       string
 		publicURL  string
@@ -51,7 +51,7 @@ func TestSetCookieFollowsPublicAddress(t *testing.T) {
 	}
 }
 
-func TestClearCookieExpiresSessionUnderBothSecureSettings(t *testing.T) {
+func TestClearCookieExpiresSessionFollowingPublicAddress(t *testing.T) {
 	tests := []struct {
 		name       string
 		publicURL  string
