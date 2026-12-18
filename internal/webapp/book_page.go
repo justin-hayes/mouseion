@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -270,7 +271,19 @@ func bookAnalysisTechnicalDetails(book domain.MyBook) []bookTechnicalDetail {
 	if book.SnapshotConvention != nil && book.SnapshotConvention.SchemaVersion == domain.ExtractedUnitsSchemaVersionV2 {
 		details = append(details, bookTechnicalDetail{"Markup convention", markupConventionDetailValue(book.SnapshotConvention.MatchedConvention)})
 	}
+	if layout := book.UnmatchedVerseLayout; layout != nil && layout.Judged && layout.Fired {
+		details = append(details, bookTechnicalDetail{"Unmatched verse layout", unmatchedVerseLayoutDetailValue(*layout)})
+	}
 	return slices.DeleteFunc(details, func(detail bookTechnicalDetail) bool { return detail.Value == "" })
+}
+
+// unmatchedVerseLayoutDetailValue is the Unmatched verse layout row's value:
+// the diagnostic result's S3, S2 and S1 as whole percentages and characters in
+// that order (spec #4245, Technical details). Shares are rounded half up; for
+// non-negative values math.Round rounds half away from zero.
+func unmatchedVerseLayoutDetailValue(result domain.UnmatchedVerseLayoutResult) string {
+	return fmt.Sprintf("bare line numbers %d%%, median group %d characters, open endings %d%%",
+		int(math.Round(result.S3*100)), result.S2, int(math.Round(result.S1*100)))
 }
 
 // markupConventionDetailValue is the Markup convention row's value: Base for

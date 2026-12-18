@@ -531,6 +531,82 @@ func TestBookAnalysisTechnicalDetailsNameTheMarkupConvention(t *testing.T) {
 	})
 }
 
+func TestBookAnalysisTechnicalDetailsNameTheUnmatchedVerseLayoutValues(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	detailsOf := func(book domain.MyBook) map[string]string {
+		details := map[string]string{}
+		for _, detail := range bookAnalysisTechnicalDetails(book) {
+			details[detail.Term] = detail.Value
+		}
+		return details
+	}
+	book := domain.MyBook{Book: domain.Book{ID: "book", LanguageTag: "de"}}
+	book.SnapshotConvention = &domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV2}
+
+	t.Run("a firing diagnostic shows the rounded values from its result", func(t *testing.T) {
+		t.Parallel()
+		firing := book
+		firing.UnmatchedVerseLayout = &domain.UnmatchedVerseLayoutResult{
+			Judged: true,
+			Fired:  true,
+			S1:     0.551,
+			S2:     33,
+			S3:     0.1514,
+		}
+		assert.Equal(t, "bare line numbers 15%, median group 33 characters, open endings 55%",
+			detailsOf(firing)["Unmatched verse layout"])
+	})
+	t.Run("percentages round half up to whole numbers", func(t *testing.T) {
+		t.Parallel()
+		half := book
+		half.UnmatchedVerseLayout = &domain.UnmatchedVerseLayoutResult{
+			Judged: true,
+			Fired:  true,
+			S1:     0.125,
+			S2:     45,
+			S3:     0.125,
+		}
+		assert.Equal(t, "bare line numbers 13%, median group 45 characters, open endings 13%",
+			detailsOf(half)["Unmatched verse layout"])
+	})
+	t.Run("a judged diagnostic that did not fire has no row", func(t *testing.T) {
+		t.Parallel()
+		quiet := book
+		quiet.UnmatchedVerseLayout = &domain.UnmatchedVerseLayoutResult{Judged: true}
+		_, ok := detailsOf(quiet)["Unmatched verse layout"]
+		assert.False(t, ok)
+	})
+	t.Run("an unjudged Book has no row", func(t *testing.T) {
+		t.Parallel()
+		_, ok := detailsOf(book)["Unmatched verse layout"]
+		assert.False(t, ok)
+	})
+	t.Run("the rendered Analysis card shows the row after Markup convention behind Technical details", func(t *testing.T) {
+		t.Parallel()
+		firing := book
+		firing.UnmatchedVerseLayout = &domain.UnmatchedVerseLayoutResult{
+			Judged: true,
+			Fired:  true,
+			S1:     0.551,
+			S2:     33,
+			S3:     0.1514,
+		}
+		var output bytes.Buffer
+		require.NoError(t, BookDetailActions(firing, domain.ClassifyBookState(firing, now, nil), "csrf", false, now).Render(context.Background(), &output))
+		html := output.String()
+		_, technical, found := strings.Cut(html, "<summary>Technical details</summary>")
+		require.True(t, found)
+		assert.Contains(t, technical,
+			"<dt>Unmatched verse layout</dt><dd><code>bare line numbers 15%, median group 33 characters, open endings 55%</code></dd>")
+		conventionAt := strings.Index(technical, "<dt>Markup convention</dt>")
+		layoutAt := strings.Index(technical, "<dt>Unmatched verse layout</dt>")
+		require.NotEqual(t, -1, conventionAt)
+		require.NotEqual(t, -1, layoutAt)
+		assert.Less(t, conventionAt, layoutAt, "Unmatched verse layout follows Markup convention")
+	})
+}
+
 func TestBookReadingShareRecentKeepsTheNewestUnits(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
