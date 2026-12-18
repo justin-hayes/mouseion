@@ -7,8 +7,6 @@ package sqlc
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const bookCoverObjectKeyReferenced = `-- name: BookCoverObjectKeyReferenced :one
@@ -17,7 +15,7 @@ SELECT EXISTS (
 )
 `
 
-func (q *Queries) BookCoverObjectKeyReferenced(ctx context.Context, objectKey pgtype.Text) (bool, error) {
+func (q *Queries) BookCoverObjectKeyReferenced(ctx context.Context, objectKey string) (bool, error) {
 	row := q.db.QueryRow(ctx, bookCoverObjectKeyReferenced, objectKey)
 	var exists bool
 	err := row.Scan(&exists)
@@ -35,7 +33,7 @@ SELECT EXISTS (
 
 // Object-reference checks for the unreferenced-object sweep (ADR 0199 §5).
 // Each query reports whether any row of any owner names the full bucket key.
-func (q *Queries) SourceObjectKeyReferenced(ctx context.Context, objectKey pgtype.Text) (bool, error) {
+func (q *Queries) SourceObjectKeyReferenced(ctx context.Context, objectKey string) (bool, error) {
 	row := q.db.QueryRow(ctx, sourceObjectKeyReferenced, objectKey)
 	var exists bool
 	err := row.Scan(&exists)

@@ -141,7 +141,7 @@ type readSpanPlacing struct {
 	owner   string
 	current sqlcgen.GetBookCurrentAnalysisForLookupsRow
 	source  sqlcgen.GetBookPositionAnchorSourceRow
-	// content is the revision's bytes, fetched once from the bucket or bytea fallback.
+	// content is the revision's bytes, fetched once from the bucket.
 	content   []byte
 	digests   map[string]bool
 	generated map[string]bool // Document digests of generated classical Library files
@@ -163,7 +163,7 @@ func newReadSpanPlacing(ctx context.Context, q *sqlcgen.Queries, objects objects
 	if err != nil {
 		return nil, fmt.Errorf("read the revision of analysis %s: %w", current.AnalysisRunID, err)
 	}
-	content, err := loadSourceContent(ctx, objects, source.ContentObjectKey, source.Content)
+	content, err := loadSourceContent(ctx, objects, source.ContentObjectKey)
 	if err != nil {
 		return nil, fmt.Errorf("read the revision of analysis %s: %w", current.AnalysisRunID, err)
 	}

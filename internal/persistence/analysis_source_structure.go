@@ -91,7 +91,7 @@ func (s *PostgresStore) SourceStructureAdoptionSource(ctx context.Context, owner
 	if err != nil {
 		return SourceStructureAdoptionSource{}, fmt.Errorf("load source for structure adoption: %w", missing(err))
 	}
-	retainedData, err := s.sourceContent(ctx, row.ContentObjectKey, row.RetainedData)
+	retainedData, err := s.sourceContent(ctx, row.ContentObjectKey)
 	if err != nil {
 		return SourceStructureAdoptionSource{}, fmt.Errorf("load source for structure adoption: %w", err)
 	}

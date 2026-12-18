@@ -136,6 +136,10 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	// The store reads the current schema, so the backfilled rows are checked
 	// through it after the later migrations have run on them.
 	dropMatchedConventionSnapshotColumns(t, ctx, store.Pool())
+	// Give the legacy source rows the references the previous release's
+	// backfill would have set before migration 168 requires them.
+	moveApplicationMigrationsTo(t, databaseURL, retireSourceContentByteaMigration-1)
+	setLegacySourceObjectKeys(t, ctx, store.Pool())
 	migrateApplicationMigrationsToLatest(t, databaseURL)
 	store = openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, store.Pool())

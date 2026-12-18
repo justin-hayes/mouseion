@@ -8,9 +8,9 @@ import (
 )
 
 // generatedFileCache is the current generated Library file's bytes, read at most
-// once per job. A file the volume no longer holds reads as nil, as a file whose
-// text does not reproduce its slice places nothing; any other read failure is
-// returned, so the job retries.
+// once per job. A file the object store no longer holds reads as nil, as a
+// file whose text does not reproduce its slice places nothing; any other read
+// failure is returned, so the job retries.
 type generatedFileCache struct {
 	sha256 string
 	reader LibraryFileReader

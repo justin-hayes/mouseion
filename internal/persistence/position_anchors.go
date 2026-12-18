@@ -120,7 +120,7 @@ type positionAnchoring struct {
 	owner         string
 	current       sqlcgen.GetBookCurrentAnalysisForLookupsRow
 	source        sqlcgen.GetBookPositionAnchorSourceRow
-	sourceContent []byte          // the revision's bytes, fetched once from the bucket or bytea fallback
+	sourceContent []byte          // the revision's bytes, fetched once from the bucket
 	generated     map[string]bool // Document digests of generated classical Library files
 	spine         spineMapping    // the current generated file's spine slices
 	text          domain.ChapterText
@@ -140,7 +140,7 @@ func newPositionAnchoring(ctx context.Context, q *sqlcgen.Queries, objects objec
 	if err != nil {
 		return nil, fmt.Errorf("read the revision of analysis %s: %w", current.AnalysisRunID, err)
 	}
-	content, err := loadSourceContent(ctx, objects, source.ContentObjectKey, source.Content)
+	content, err := loadSourceContent(ctx, objects, source.ContentObjectKey)
 	if err != nil {
 		return nil, fmt.Errorf("read the revision of analysis %s: %w", current.AnalysisRunID, err)
 	}

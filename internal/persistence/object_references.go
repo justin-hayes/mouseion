@@ -17,9 +17,9 @@ func (s *PostgresStore) ObjectReferenced(ctx context.Context, key string) (bool,
 	case strings.HasPrefix(key, objectstore.PrefixLibraryFiles):
 		return s.LibraryFileReferenced(ctx, strings.TrimPrefix(key, objectstore.PrefixLibraryFiles))
 	case strings.HasPrefix(key, objectstore.PrefixSources):
-		return s.queries().SourceObjectKeyReferenced(ctx, textArg(key))
+		return s.queries().SourceObjectKeyReferenced(ctx, key)
 	case strings.HasPrefix(key, objectstore.PrefixCovers):
-		return s.queries().BookCoverObjectKeyReferenced(ctx, textArg(key))
+		return s.queries().BookCoverObjectKeyReferenced(ctx, key)
 	default:
 		return false, nil
 	}

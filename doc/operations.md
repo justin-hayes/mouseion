@@ -53,8 +53,7 @@ Compose starts:
   succeeds and its configured pipelines are warmed
 - `web` — the Go server on plain HTTP `:8080` inside the compose network; it
   publishes no host port and starts only after `garage-init` completes
-  successfully. It mounts the `library-files` volume read-only so the startup
-  backfill can copy any files still on it into the bucket.
+  successfully.
 - `tailscale` — the official Tailscale image, joining the tailnet as `mouseion`
   with state on the named `tailscale-state` volume, serving HTTPS on 443 with
   `tailscale serve` and proxying to `web:8080` over the compose network (no
@@ -123,7 +122,6 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `MOUSEION_PUBLIC_URL` | Absolute `http` or `https` URL naming the address Mouseion is reached at, e.g. `https://mouseion.<tailnet>.ts.net`; optional. Must have a host and no credential, path, query or fragment (a trailing `/` is allowed). With `https://`, session, CSRF and theme cookies are `Secure` and `__Host-` prefixed, every response carries HSTS (`Strict-Transport-Security: max-age=31536000`), and the Devices page shows addresses on this origin. When unset or `http://`, addresses come from the request and no HTTPS hardening is applied (ADR 0201 §4–5). A set value that does not parse stops startup. |
 | `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. The value is matched ignoring case and surrounding whitespace, and a blank value means off. Any other value stops startup. While timing is on, the wrapper that captures the response status hides net/http's unexported hook that `http.MaxBytesReader` uses to close an HTTP/1 connection after an oversized body; the size limit still applies, so use timing as a diagnostic and turn it off afterwards. Compose does not forward it: add it to the `web` service environment to use it there. |
 | `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical catalog download streams its source EPUB before ingest; must already exist. Calibre pushes hold the uploaded EPUB in memory within their 100 MiB cap and need no temporary file. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
-| `MOUSEION_LIBRARY_FILE_DIR` | Read-only directory the startup backfill reads existing Library files from (required). Library files now live in the object store under `library-files/<sha256>`; the directory must exist and be readable (a read-only volume is accepted) or the server refuses to start. Compose sets it to the `library-files` named volume, mounted read-only for the backfill; keep backing the volume up until a later release removes it (see below). |
 | `MOUSEION_S3_ENDPOINT` | S3-compatible store base URL, including scheme (required). Compose defaults to `http://garage:3900`. |
 | `MOUSEION_S3_BUCKET` | Bucket holding every stored file (required). Compose defaults to `mouseion`. |
 | `MOUSEION_S3_REGION` | S3 signing region (required); must match the store's configured region (`garage` for the Compose Garage). Compose defaults to `garage`. |
@@ -190,85 +188,22 @@ HeadBucket and exits with a clear error naming the setting if it is unreachable
 or the key is wrong. The server's readiness endpoint (`/healthz`) does not probe
 the store, so a store outage after startup does not restart-loop the app.
 
-**Back up the bucket with the database.** Until a later release removes the
-`library-files` volume, back up `garage-meta`, `garage-data`, the `db-data`
-volume (or a `pg_dump`) and `library-files` together: the database records only
-references to the objects. Leave the volumes alone otherwise; never edit files
-in them.
+**Back up the bucket with the database.** Back up `garage-meta`,
+`garage-data` and the `db-data` volume (or a `pg_dump`) together: the database
+records only references to the objects. Leave the volumes alone otherwise;
+never edit files in them.
 
 **Book covers** live in the bucket under `covers/<sha256>` (the SHA-256 of the
-image bytes), referenced by `book_covers.bytes_object_key`; the row's old
-`bytes` column keeps its content until a later release drops it. A Calibre
-push that carries a cover writes the object before its transaction commits, so
-a failed push leaves no cover reference. The cover routes serve the object
-bytes; a missing object or a store outage answers 503 rather than an empty or
-broken image, while a Book without a cover or another learner's Book stays
-404.
-
-**Startup backfill.** On every start, after the migrations and bucket check
-and before `web` serves or River starts, the server copies each existing file
-that is still stored inline in PostgreSQL and has no object reference into the
-bucket and records its key. The step is owned by the release operator through
-the normal startup: it only processes rows whose reference is unset, writes
-content-addressed objects, updates each row's reference in its own transaction
-and leaves the old `bytea` content untouched. An interrupted run resumes on
-the next start, and a later run changes nothing. A failure stops startup with
-the cause named, so `web` does not serve until the backfill finishes; fix the
-store and restart. The old columns stay intact, so running the previous release
-against the same database with no data step is safe only before the first new
-write after the upgrade. After that first write a source or cover row may hold
-only an object reference and a new Library file may exist only in the bucket
-while the volume is read-only, so the previous release cannot read it; restore
-the pre-upgrade database backup (and bucket and `library-files` volume) to roll
-back. Objects already copied stay in the bucket (the periodic cleanup job
-removes objects no row references). Back up the bucket together with the
-database.
+image bytes), referenced by the required `book_covers.bytes_object_key`
+column. A Calibre push that carries a cover writes the object before its
+transaction commits, so a failed push leaves no cover reference. The cover
+routes serve the object bytes; a missing object or a store outage answers 503
+rather than an empty or broken image, while a Book without a cover or another
+learner's Book stays 404.
 
 The object-store contract suite in
 `internal/objectstore/contract_test.go` is the check to run against a new
 S3-compatible store.
-
-### Startup object-store backfill
-
-Library files (pushed from Calibre or generated for a classical Book) and the
-other stored file kinds are copied into the object store by a data-only startup
-backfill, separate from schema migrations
-([ADR 0199 §9](adr/0199-files-live-in-s3-compatible-object-storage.md),
-[ADR 0038](adr/0038-schema-change-governance.md)). Its operational contract:
-
-- **Owner.** The operator who deploys the release. The web server runs the
-  backfill automatically, after migrations and the HeadBucket check and before
-  it starts River or serves any request, so no one starts it by hand.
-- **What it copies.** Every file on the `library-files` volume
-  (`MOUSEION_LIBRARY_FILE_DIR`, shard layout `<2hex>/<sha256>.epub`) that has no
-  object yet under `library-files/<sha256>`. It reads the volume but never
-  changes it: files are not deleted, renamed or rewritten, and temporary
-  `.incoming-*` files are skipped. The volume is now read-only for this
-  purpose.
-- **Idempotent and safe to retry.** An object already present is skipped, and
-  writes are content-addressed, so a second start copies nothing. Each file is
-  independent, so an interrupted run (a crash, a signal or a store failure)
-  keeps the objects it already copied and the next start finishes the rest.
-- **Locking and impact.** Startup runs before the server listens or River
-  starts, so no request or job races the copy. At the current size (about
-  11.4 MB of Library files) it takes seconds. It writes only object keys that
-  do not exist yet.
-- **Detecting failure.** Any read or store error stops startup with an error
-  naming the backfill and the file path or store failure; `web` does not serve
-  until the backfill completes. The log line `startup backfill: Library files
-  copied=… skipped=…` records the counts on each successful start.
-- **Recovery.** Fix the cause (the reported file permission, the store
-  endpoint, bucket or credentials), then start `web` again. The next run skips
-  what is already in the bucket and copies what is missing.
-- **Rollback.** A no-data-step rollback to the previous release is safe only
-  before the first new write after the upgrade: the volume and (for other file
-  kinds) the `bytea` columns are left untouched, so it can still read what was
-  there before. After the first new write, a source or cover row may hold only
-  an object reference and new Library files exist only in the bucket while the
-  volume is read-only; restore the pre-upgrade database backup (and bucket and
-  volume) instead. Extra objects already in the bucket are harmless and are
-  ignored. A later release removes the volume and `bytea` columns once the
-  backfill has been verified.
 
 ### Acquisition temporary directory
 
@@ -308,32 +243,29 @@ it deletes an object only when it is both past the grace period and unreferenced
 at the time it checks. A listing, reference-check or delete error fails the job
 run (River retries it) without deleting any referenced object, and it never
 deletes a key outside `library-files/<sha256>`, `sources/<sha256>` or
-`covers/<sha256>`. Old inline `bytea` content and the `library-files` volume
-are untouched by the sweep until a later release drops them.
+`covers/<sha256>`.
 
-### Library file directory
+### Old Library file volume
 
 Library files — the EPUBs Calibre pushes and the classical device files
 Mouseion generates — live in the object store under `library-files/<sha256>`
 ([ADR 0199 §1, §4](adr/0199-files-live-in-s3-compatible-object-storage.md)).
 The database records each file's SHA-256, and the Reading feed and jobs read
-the bytes from the bucket. `MOUSEION_LIBRARY_FILE_DIR` stays only for the
-startup backfill described above: it names the old `library-files` volume
-where each file was named by its SHA-256 and placed in a directory named by
-the first two hex digits of that digest (`<2hex>/<sha256>.epub`).
+the bytes from the bucket.
 
-The variable has no default. The server checks at startup that the directory
-exists and is readable (a read-only volume is accepted) and refuses to start
-otherwise. Under Compose the directory is the `library-files` named volume,
-mounted read-only into `web`; the image creates it owned by the `nonroot`
-user. On a manual install, point it at the directory the old release used.
+After this release the old `library-files` volume is no longer used by
+Mouseion. Delete it only once the previous object-storage release's backfill
+has been verified (every Library file row has an object under
+`library-files/`, see "Upgrading from v2.0.0") and the database and bucket
+backup taken before this upgrade has been confirmed restorable. Then remove it
+with:
 
-**Back up this directory together with the database and bucket** until a later
-release removes it. The database records which file each Book has and the
-bucket holds the current files; a restore without either leaves Books whose
-Library files cannot be served or prepared. The backfill leaves the directory
-untouched, so leave it alone otherwise: never edit, rename or delete files in
-it.
+```sh
+docker volume rm mouseion_library-files
+```
+
+Check the exact name with `docker volume ls` first. Mouseion never removes the
+volume automatically.
 
 ### Classical catalog preparation
 
@@ -802,6 +734,37 @@ an existing `.env` line is harmless and can be deleted at leisure. It also
 retires `MOUSEION_COOKIE_SECURE`, replaced by `MOUSEION_PUBLIC_URL`, and serves
 HTTPS through the Tailscale sidecar (see “HTTPS cutover”).
 
+This release no longer copies files into the object store at startup, so it
+requires that the previous object-storage release already did. Before
+deploying it:
+
+1. Deploy the previous object-storage release first: the release whose
+   startup backfill copies the inline source and cover `bytea` and the old
+   `library-files` volume into the bucket. Start it and let the backfill run
+   to completion.
+2. Verify the backfill: every `source_materials` and
+   `source_content_revisions` row has a `content_object_key`, every
+   `book_covers` row has a `bytes_object_key`, every Library file row has an
+   object under `library-files/` in the bucket, and spot checks in the app
+   (open a Book, read its cover, download a Library file) succeed.
+3. Stop the previous release and **take a database backup** (and back up the
+   bucket with it). Restoring that backup is the only rollback.
+
+Migration `000168_retire_source_content_bytea` drops the inline
+`source_materials.content` and `source_content_revisions.content` columns, and
+migration `000169_retire_book_cover_bytes` drops `book_covers.bytes`. Migration
+168 refuses to run, before it changes anything, while any source material,
+content revision or book cover row has no object reference; its error names
+each table and its count. That failure leaves the schema as the previous
+release expects, so start the previous release again to finish its backfill,
+then retry. Once 168 has committed, the previous release can no longer run
+against the schema; recover from a later failure by setting the missing
+references by hand or by restoring the backup. Their down migrations restore
+nullable columns but not the dropped data, so this release cannot be rolled
+back by a down migration. See “Source content moved to object storage” under
+“Schema migrations”, and “Old Library file volume” for removing the volume the
+previous release read.
+
 ## Upgrading from v1
 
 A v1.0.0 Docker Compose deployment upgrades to v2 in one pass, but not by
@@ -823,11 +786,9 @@ the backup taken first. Read the whole section before starting.
   restored cluster is new, so the value in `.env` becomes its password.
 - **Retired settings.** The seven `MOUSEION_PREPARED_DECK_*` variables and
   `MOUSEION_ANKI_PYTHON` are read by nothing; delete them from `.env`.
-- **New settings.** `MOUSEION_LIBRARY_FILE_DIR` is required, and Compose sets it
-  to the new `library-files` named volume, which Compose creates. Back that
-  volume up with the database from now on (see "Library file directory").
-  `MOUSEION_ACQUISITION_TEMP_DIR`, `MOUSEION_IDIOM_CARD_LANGUAGES` and
-  `MOUSEION_LLM_IDIOM_REASONING_EFFORT` are optional; see "Configuration".
+- **New settings.** `MOUSEION_ACQUISITION_TEMP_DIR`,
+  `MOUSEION_IDIOM_CARD_LANGUAGES` and `MOUSEION_LLM_IDIOM_REASONING_EFFORT` are
+  optional; see "Configuration".
 - **`MOUSEION_SECRET` is retired after v2.0.0.** v2.0.0 still validates it at
   startup although nothing is encrypted with it any more, so keep it for that
   release; see "Upgrading from v2.0.0" for the next one.
@@ -1030,54 +991,30 @@ follow [ADR 0038](adr/0038-schema-change-governance.md).
 
 ### Source content moved to object storage
 
-Migration `000165_source_content_object_keys` adds `content_object_key` to
-`source_materials` and `source_content_revisions`, makes their `content`
-columns nullable, and relaxes the revision digest check so a row can hold
-either the `bytea` bytes or a bucket reference
-([ADR 0199](adr/0199-files-live-in-s3-compatible-object-storage.md)). The
-migration moves no data. Copying existing source bytes into the bucket is a
-separate startup backfill (ADR 0038, ADR 0199 §9):
+Source bytes live only in the bucket under `sources/<lowercase sha256 of the
+bytes>`, referenced by `content_object_key`
+([ADR 0199](adr/0199-files-live-in-s3-compatible-object-storage.md)). Migration
+`000165_source_content_object_keys` added `content_object_key` to
+`source_materials` and `source_content_revisions`, made their `content` columns
+nullable, and relaxed the revision digest check while the previous release
+copied existing rows into the bucket and set the references.
 
-- **Owner.** The release operator, through the normal startup migration pass
-  and server start (`persistence.BackfillObjects` called by `web`). There is no
-  manual command.
-- **When it runs.** At every start, after migrations and the bucket HeadBucket
-  check, and before Classical reconciliation, legacy conversion, River and
-  HTTP serving (`classical catalog` reads source content). It is shared with
-  the Library file and cover backfills.
-- **What it copies.** Every `source_materials` and
-  `source_content_revisions` row whose `content_object_key` is NULL and whose
-  `content` is present is put in the bucket under
-  `sources/<lowercase sha256 of the bytes>`, then a per-row transaction sets
-  `content_object_key` only while it is still NULL. The `bytea` columns stay
-  untouched, so before the first new write after the upgrade the previous
-  release can still read backfilled rows with no data step. New writes store
-  only the reference plus object, so after that first write a rollback needs
-  the pre-migration database backup; a referenced object that is missing is an
-  error, never empty bytes.
-- **Idempotent and safe to retry.** Only rows with no reference are selected;
-  puts are content-addressed, so a repeat rewrites identical bytes or is a
-  no-op, and a second completed run logs zero copied rows and puts nothing.
-  Each row's put and reference update is independent, so an interrupted run
-  leaves its completed rows referenced and resumes the rest on the next start.
-- **Locking and impact.** Each row is updated in its own short transaction,
-  locking only that source material or revision row while it runs; no single
-  transaction spans the backfill. The server does not serve until it finishes.
-  A failed put or update stops startup with the row named and leaves that row
-  unreferenced; an object already put for a failed update remains an unreferenced
-  orphan for the periodic sweep.
-- **Detecting failure.** A failed object put or update stops `web` with a
-  startup error; rows still wait with `content IS NOT NULL AND
-  content_object_key IS NULL` in each table. After success the startup log
-  line `object store backfill: covers_copied=… source_materials_copied=…
-  content_revisions_copied=…` records the counts copied by the inline-content
-  backfill.
-- **Recovery and rollback.** Fix the store error and restart; the next start
-  copies the remaining rows. The migration's down script is a development
-  convenience only and fails on rows that hold only a reference. Running the
-  previous release against the same database with no data step is safe only
-  before the first new write after the upgrade; after that, restore the
-  pre-migration database backup. Objects already in the bucket stay there.
+Migration `000168_retire_source_content_bytea` requires every source material,
+content revision and book cover to reference its object before it runs: it
+raises with each table's count of rows whose `content_object_key` or
+`bytes_object_key` is NULL, then makes both source references `NOT NULL`,
+drops both `content` `bytea` columns, rewrites the revision digest check to
+compare against the object key, and replaces the source trigger functions so
+they keep guarding immutability without the dropped column (they now also
+reject any change to `content_object_key`). A referenced object that is
+missing is an error, never empty bytes; objects already in the bucket stay
+there.
+
+This release cannot be rolled back by a down migration because the dropped
+source bytes are not recovered; take a database backup before upgrading. The
+down migration is a development convenience only: it restores the nullable
+columns, checks and triggers, leaving `content` NULL and preserving the object
+references.
 
 ### Idiom candidate count rebuild
 

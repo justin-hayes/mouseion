@@ -6,10 +6,9 @@
 
 -- name: GetBookPositionAnchorSource :one
 -- The bytes' reference and extraction contract of the content revision the
--- Book's current analysis was built from; content is the legacy bytea fallback
--- for rows the backfill has not reached. The matched Markup convention records
+-- Book's current analysis was built from. The matched Markup convention records
 -- which producer convention the snapshot's extraction matched.
-SELECT rev.content, COALESCE(rev.content_object_key, '')::text AS content_object_key, snap.schema_version,
+SELECT COALESCE(rev.content_object_key, '')::text AS content_object_key, snap.schema_version,
        COALESCE(snap.matched_convention_identity, '')::text AS matched_convention_identity,
        COALESCE(snap.matched_convention_version, 0) AS matched_convention_version
   FROM current_analysis_identity ca

@@ -132,19 +132,18 @@ func TestBookCoverResourceMissingObjectIsAStorageFailure(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
-// Inline cover bytes written before the backfill still resolve, so an old
-// database reads covers before the startup copy runs.
-func TestBookCoverResourceReadsInlineBytesWhenNoReferenceIsSet(t *testing.T) {
+// A cover row whose referenced object is empty has no image to serve: callers
+// see ErrNotFound, so the route answers 404 rather than an empty 200.
+func TestBookCoverResourceEmptyObjectIsMissing(t *testing.T) {
 	t.Parallel()
-	f := newCoverStoreFixture(t, "inline-cover-owner")
-	book, err := f.store.CreateBook(f.ctx, domain.Book{OwnerID: f.owner, Title: "Inline", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
-	require.NoError(t, err)
-	_, err = f.store.Pool().Exec(f.ctx, `
-		INSERT INTO book_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
-		VALUES($1, $2, 'image/png', 4, 6, 'inline-hash', $3)`, f.owner, book.ID, []byte("inline image"))
-	require.NoError(t, err)
+	f := newCoverStoreFixture(t, "empty-cover-object-owner")
+	bookID := f.bookWithCover("Empty object", "image")
+	require.NoError(t, f.store.objects.Put(f.ctx, coverObjectKey([]byte("image")), []byte{}))
 
-	assert.Equal(t, "inline image", f.bytes(book.ID))
+	_, err := f.store.GetBookCoverResource(f.ctx, f.owner, bookID)
+	require.ErrorIs(t, err, ErrNotFound)
+	_, err = f.store.GetActiveBookCoverResource(f.ctx, f.owner, bookID)
+	require.ErrorIs(t, err, ErrNotFound)
 }
 
 // A rolled-back Push leaves no cover reference: the object was written to the

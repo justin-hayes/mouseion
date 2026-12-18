@@ -20,7 +20,8 @@ func testReadSpanPlacing(place ReadSpanPlacer, units ...readSpanUnit) *readSpanP
 			AnalysisRunID: "11111111-1111-1111-1111-111111111111",
 			CorpusID:      "22222222-2222-2222-2222-222222222222",
 		},
-		source:  sqlcgen.GetBookPositionAnchorSourceRow{Content: []byte("content"), SchemaVersion: 1},
+		source:  sqlcgen.GetBookPositionAnchorSourceRow{SchemaVersion: 1},
+		content: []byte("content"),
 		digests: map[string]bool{readSpanUnitTestDigest: true},
 		units:   units,
 		bySpine: make(map[int64]int, len(units)),
@@ -211,9 +212,9 @@ func TestReadSpanPlacingLeavesAnUnalignableClassicalSpanUnplaced(t *testing.T) {
 		placing *readSpanPlacing
 	}{
 		{"an end placed only to its slice", classicalReadSpanPlacing(unitPrecision, keptFile)},
-		{"a generated file the volume no longer holds", classicalReadSpanPlacing(exact, goneFile)},
+		{"a generated file the object store no longer holds", classicalReadSpanPlacing(exact, goneFile)},
 		{"no classical locator", classicalReadSpanPlacing(nil, keptFile)},
-		{"no Library file volume", classicalReadSpanPlacing(exact, nil)},
+		{"no Library file store", classicalReadSpanPlacing(exact, nil)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

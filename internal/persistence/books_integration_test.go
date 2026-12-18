@@ -409,7 +409,8 @@ func TestResolveOrCreateBookForAcquisitionReusesAliasesAndRejectsConflicts(t *te
 func insertLegacySource(t *testing.T, ctx context.Context, pool *pgxpool.Pool, owner, language, identifier, title string, content []byte) string {
 	t.Helper()
 	var id string
-	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_materials(owner_id,language,source_identifier,title,media_type,content_hash,content,full_text) VALUES($1,$2,$3,$4,'application/epub+zip',$5,$6,$7) RETURNING id::text`, owner, language, identifier, title, "legacy:"+identifier, content, string(content)).Scan(&id))
+	contentColumn, contentValue := sourceContentColumn(t, ctx, pool, content)
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_materials(owner_id,language,source_identifier,title,media_type,content_hash,`+contentColumn+`,full_text) VALUES($1,$2,$3,$4,'application/epub+zip',$5,$6,$7) RETURNING id::text`, owner, language, identifier, title, "legacy:"+identifier, contentValue, string(content)).Scan(&id))
 	return id
 }
 

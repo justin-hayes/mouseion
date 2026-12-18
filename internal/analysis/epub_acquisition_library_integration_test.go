@@ -251,7 +251,7 @@ func TestRetryAfterARestoredLibraryFilePreparesTheBookAndPromotesTheFile(t *test
 }
 
 // pushFile pushes content as the next version of the harness's Calibre book,
-// keeping it on the Library file directory as the push handler does.
+// keeping it in the object store as the push handler does.
 func (h *libraryHarness) pushFile(t *testing.T, content []byte) (sha string) {
 	t.Helper()
 	sum := domain.EPUBContentDigest(content)
@@ -270,7 +270,7 @@ func (h *libraryHarness) pushFile(t *testing.T, content []byte) (sha string) {
 }
 
 // pushNewFile pushes the next bytes of the harness's Calibre book, keeping them
-// on the Library file directory as the push handler does.
+// in the object store as the push handler does.
 func (h *libraryHarness) pushNewFile(t *testing.T) (content []byte, sha string) {
 	t.Helper()
 	content = testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-reimport"))

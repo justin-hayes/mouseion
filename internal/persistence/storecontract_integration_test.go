@@ -788,8 +788,8 @@ func (h *postgresHarness) SeedBookDocumentDigest(t *testing.T, owner, bookID, di
 	h.books++
 	_, err := h.store.Pool().Exec(h.ctx, `
 WITH revision AS (
-  INSERT INTO source_content_revisions (owner_id, source_material_id, digest_version, content_digest, content, full_text)
-  SELECT s.owner_id, s.id, 0, 'legacy:contract-' || $4::text, ''::bytea, ''
+  INSERT INTO source_content_revisions (owner_id, source_material_id, digest_version, content_digest, content_object_key, full_text)
+  SELECT s.owner_id, s.id, 0, 'legacy:contract-' || $4::text, s.content_object_key, ''
     FROM source_materials s WHERE s.owner_id = $1 AND s.book_id = $2
   RETURNING owner_id, revision_id)
 INSERT INTO source_content_revision_document_digests (owner_id, revision_id, document_digest, origin)

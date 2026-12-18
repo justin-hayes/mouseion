@@ -93,7 +93,7 @@ func (q *Queries) DeleteStalePositionAnchor(ctx context.Context, arg DeleteStale
 
 const getBookPositionAnchorSource = `-- name: GetBookPositionAnchorSource :one
 
-SELECT rev.content, COALESCE(rev.content_object_key, '')::text AS content_object_key, snap.schema_version,
+SELECT COALESCE(rev.content_object_key, '')::text AS content_object_key, snap.schema_version,
        COALESCE(snap.matched_convention_identity, '')::text AS matched_convention_identity,
        COALESCE(snap.matched_convention_version, 0) AS matched_convention_version
   FROM current_analysis_identity ca
@@ -108,7 +108,6 @@ type GetBookPositionAnchorSourceParams struct {
 }
 
 type GetBookPositionAnchorSourceRow struct {
-	Content                   []byte
 	ContentObjectKey          string
 	SchemaVersion             int
 	MatchedConventionIdentity string
@@ -121,14 +120,12 @@ type GetBookPositionAnchorSourceRow struct {
 // not one the current content revision accepts (its digest set, ADR 0149) are
 // left out: they name another file, which could not anchor.
 // The bytes' reference and extraction contract of the content revision the
-// Book's current analysis was built from; content is the legacy bytea fallback
-// for rows the backfill has not reached. The matched Markup convention records
+// Book's current analysis was built from. The matched Markup convention records
 // which producer convention the snapshot's extraction matched.
 func (q *Queries) GetBookPositionAnchorSource(ctx context.Context, arg GetBookPositionAnchorSourceParams) (GetBookPositionAnchorSourceRow, error) {
 	row := q.db.QueryRow(ctx, getBookPositionAnchorSource, arg.Owner, arg.Book)
 	var i GetBookPositionAnchorSourceRow
 	err := row.Scan(
-		&i.Content,
 		&i.ContentObjectKey,
 		&i.SchemaVersion,
 		&i.MatchedConventionIdentity,

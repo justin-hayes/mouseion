@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -12,7 +13,7 @@ import (
 
 // WithObjectStore attaches the shared object store to the store (ADR 0199).
 // Persistence methods that read or write file content resolve it through the
-// store; a store opened without one still reads rows whose inline bytes remain.
+// store.
 func WithObjectStore(objects objectstore.Store) OpenOption {
 	return OpenOption{configure: func(s *PostgresStore) { s.objects = objects }}
 }
@@ -43,6 +44,11 @@ func objectReadError(err error) error {
 	return fmt.Errorf("%w: %w", domain.ErrObjectRead, err)
 }
 
+// errEmptyObject marks a referenced object that holds no bytes. A read that
+// finds one still fails, as a storage failure, unless the caller maps it:
+// an empty cover is treated as no cover.
+var errEmptyObject = errors.New("object is empty")
+
 // getObject reads an object and wraps the store error; a missing object stays
 // distinguishable with errors.Is(err, objectstore.ErrNotFound) and is never
 // mapped to domain ErrNotFound.
@@ -55,7 +61,7 @@ func getObject(ctx context.Context, objects objectstore.Store, key string) ([]by
 		return nil, objectReadError(fmt.Errorf("persistence: read object %s: %w", key, err))
 	}
 	if len(data) == 0 {
-		return nil, objectReadError(fmt.Errorf("persistence: object %s is empty", key))
+		return nil, objectReadError(fmt.Errorf("persistence: object %s: %w", key, errEmptyObject))
 	}
 	return data, nil
 }
