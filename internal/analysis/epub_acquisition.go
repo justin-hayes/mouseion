@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -105,8 +104,7 @@ type LibraryFiles interface {
 // fixes it by pushing the Book from Calibre.
 var ErrNoLibraryFile = errors.New("analysis: Book has no pushed Library file")
 
-// ErrLibraryFileMissing reports a Library file the server no longer holds on
-// its volume.
+// ErrLibraryFileMissing reports a Library file the server no longer holds.
 var ErrLibraryFileMissing = errors.New("analysis: Library file is missing from the Library file directory")
 
 // LibraryFileImporter prepares a Book from a local EPUB file: the Retained EPUB
@@ -117,8 +115,8 @@ type LibraryFileImporter func(ctx context.Context, owner, language, bookID strin
 // push kept. A Book with no pending Library file has nothing to prepare from.
 type LibraryFileAcquisition struct {
 	Files LibraryFiles
-	// Path returns where the Library file with a SHA-256 is kept.
-	Path   func(sha256 string) (string, error)
+	// Read returns the bytes of the Library file with a SHA-256.
+	Read   func(sha256 string) ([]byte, error)
 	Import LibraryFileImporter
 	// Discard deletes a superseded file's bytes unless a Library file row, of
 	// any owner, still references them.
@@ -278,23 +276,23 @@ func (w *EPUBAcquisitionWorker) prepareLibraryFile(ctx context.Context, owner, b
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
 		return 0, err
 	}
-	path, err := w.Library.Path(file.SHA256)
+	data, err := w.Library.Read(file.SHA256)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			w.recordFailure(ctx, owner, bookID, ErrLibraryFileMissing)
+			return 0, ErrLibraryFileMissing
+		}
 		w.recordFailure(ctx, owner, bookID, err)
 		return 0, err
 	}
-	if _, statErr := os.Stat(path); errors.Is(statErr, fs.ErrNotExist) {
-		w.recordFailure(ctx, owner, bookID, ErrLibraryFileMissing)
-		return 0, ErrLibraryFileMissing
-	}
-	joined, err := w.joinUnchangedLibraryFile(ctx, owner, bookID, book, file, path)
+	joined, err := w.joinUnchangedLibraryFile(ctx, owner, bookID, book, file, data)
 	if err != nil {
 		return 0, err
 	}
 	if joined {
 		return libraryFileJoined, nil
 	}
-	local := epub.LocalFile{Path: path, Size: file.Size, Digest: "sha256:" + file.SHA256, DocumentDigest: file.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile}
+	local := epub.LocalFile{Content: data, Size: file.Size, Digest: "sha256:" + file.SHA256, DocumentDigest: file.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile}
 	if _, err := w.Library.Import(ctx, owner, book.Book.LanguageTag, bookID, local); err != nil {
 		w.recordFailure(ctx, owner, bookID, err)
 		return 0, err
@@ -326,13 +324,8 @@ func (w *EPUBAcquisitionWorker) prepareLibraryFile(ctx context.Context, owner, b
 // with no newer run queued, running, failed or cancelled. A comparison that
 // cannot run leaves the file to be prepared as today, and a join whose
 // transaction finds the Book no longer settled does the same.
-func (w *EPUBAcquisitionWorker) joinUnchangedLibraryFile(ctx context.Context, owner, bookID string, book domain.MyBook, file domain.LibraryFile, path string) (bool, error) {
+func (w *EPUBAcquisitionWorker) joinUnchangedLibraryFile(ctx context.Context, owner, bookID string, book domain.MyBook, file domain.LibraryFile, pending []byte) (bool, error) {
 	if book.Acquired == nil || !book.Acquired.Signals.SettledForUnchangedLibraryFile() {
-		return false, nil
-	}
-	pending, err := os.ReadFile(path) //nolint:gosec // the Library file directory's own path.
-	if err != nil {
-		logAcquisitionStepFailure(owner, bookID, "unchanged Library file read", err)
 		return false, nil
 	}
 	revisionID := book.Acquired.Source.ContentRevisionID

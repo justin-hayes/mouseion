@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -63,9 +62,9 @@ func newLibraryHarnessFrom(t *testing.T, keepFile bool, fixture string) *library
 	sha := sum[len("sha256:"):]
 	dir := libraryfile.NewDir(t.TempDir())
 	if keepFile {
-		source := filepath.Join(t.TempDir(), "pushed.epub")
-		require.NoError(t, os.WriteFile(source, content, 0o600))
-		require.NoError(t, dir.Keep(source, sha))
+		keptSHA, err := dir.Put(content)
+		require.NoError(t, err)
+		require.Equal(t, sha, keptSHA)
 	}
 	pushed, err := store.PushCalibreBook(ctx, domain.CalibrePushBook{
 		OwnerID: owner.ID, CalibreLibraryID: library.ID, CalibreUUID: "11111111-2222-3333-4444-555555555555",
@@ -82,12 +81,12 @@ func (h *libraryHarness) worker() *EPUBAcquisitionWorker {
 	worker := &EPUBAcquisitionWorker{Store: h.store, Analysis: h.analysis}
 	return worker.WithLibraryFiles(LibraryFileAcquisition{
 		Files: h.store,
-		Path:  h.dir.Path,
+		Read:  h.dir.Read,
 		Discard: func(ctx context.Context, sha256 string) error {
 			return h.dir.RemoveUnreferenced(ctx, sha256, h.store.LibraryFileReferenced)
 		},
 		Import: func(ctx context.Context, owner, language, bookID string, file epub.LocalFile) (epub.ImportResult, error) {
-			return epub.ImportLocalFile(ctx, epub.NewService(h.store, time.Now), owner, language, bookID, file)
+			return epub.ImportBytes(ctx, epub.NewService(h.store, time.Now), owner, language, bookID, file)
 		},
 	})
 }
@@ -137,9 +136,7 @@ func TestEPUBAcquisitionWorkerPreparesAPushedBookFromItsLibraryFile(t *testing.T
 
 	_, err = h.store.GetPendingLibraryFile(ctx, h.owner.ID, h.bookID)
 	require.ErrorIs(t, err, domain.ErrNotFound)
-	path, err := h.dir.Path(h.digest)
-	require.NoError(t, err)
-	kept, err := os.ReadFile(path) //nolint:gosec // a test path.
+	kept, err := h.dir.Read(h.digest)
 	require.NoError(t, err)
 	assert.Equal(t, h.epub, kept, "the Library file itself is untouched")
 }
@@ -229,9 +226,8 @@ func TestRetryAfterARestoredLibraryFilePreparesTheBookAndPromotesTheFile(t *test
 	worker := h.worker()
 	require.Error(t, h.work(worker), "the first run finds the file missing")
 
-	source := filepath.Join(t.TempDir(), "restored.epub")
-	require.NoError(t, os.WriteFile(source, h.epub, 0o600))
-	require.NoError(t, h.dir.Keep(source, h.digest))
+	_, err := h.dir.Put(h.epub)
+	require.NoError(t, err)
 	require.NoError(t, h.work(worker), "Retry runs the job again")
 
 	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
@@ -251,9 +247,9 @@ func (h *libraryHarness) pushFile(t *testing.T, content []byte) (sha string) {
 	t.Helper()
 	sum := domain.EPUBContentDigest(content)
 	sha = sum[len("sha256:"):]
-	source := filepath.Join(t.TempDir(), "new.epub")
-	require.NoError(t, os.WriteFile(source, content, 0o600))
-	require.NoError(t, h.dir.Keep(source, sha))
+	keptSHA, err := h.dir.Put(content)
+	require.NoError(t, err)
+	require.Equal(t, sha, keptSHA)
 	result, err := h.store.PushCalibreBook(context.Background(), domain.CalibrePushBook{
 		OwnerID: h.owner.ID, CalibreLibraryID: h.library, CalibreUUID: "11111111-2222-3333-4444-555555555555",
 		Title: "Pushed", Author: "Author", Language: "de",
@@ -386,9 +382,9 @@ func TestAMissingNewFileRecordsLibraryFileMissingAndRetrySucceedsOnceRestored(t 
 	assert.Equal(t, domain.BookPreparationCodeLibraryFileMissing, detail.EPUBAcquisition.Code)
 	assert.Equal(t, map[string]string{"current": h.digest, "pending": newSHA}, h.libraryFileRows(t))
 
-	source := filepath.Join(t.TempDir(), "restored.epub")
-	require.NoError(t, os.WriteFile(source, content, 0o600))
-	require.NoError(t, h.dir.Keep(source, newSHA))
+	restoredSHA, err := h.dir.Put(content)
+	require.NoError(t, err)
+	require.Equal(t, newSHA, restoredSHA)
 	require.NoError(t, h.work(worker))
 	assert.Equal(t, map[string]string{"current": newSHA}, h.libraryFileRows(t))
 }

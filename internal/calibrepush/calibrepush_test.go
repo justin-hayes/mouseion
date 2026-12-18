@@ -90,7 +90,7 @@ func newUnitFixture(t *testing.T) *unitFixture {
 	files := t.TempDir()
 	return &unitFixture{store: store, preparer: preparer, files: files, service: &calibrepush.Service{
 		Store: store, Preparation: preparer, Capabilities: analyzertest.ReadyDepparseCapabilityProvider(),
-		Files: libraryfile.NewDir(files), TempDir: t.TempDir(),
+		Files: libraryfile.NewDir(files),
 	}}
 }
 
@@ -210,13 +210,6 @@ func TestMalformedPushesAreBadRequestsAndCreateNothing(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 
 		assert.Equal(t, http.StatusBadRequest, f.serve(r).Code)
-	})
-
-	t.Run("no temporary directory", func(t *testing.T) {
-		f := newUnitFixture(t)
-		f.service.TempDir = filepath.Join(t.TempDir(), "missing")
-
-		assert.Equal(t, http.StatusBadRequest, f.send(t, metadataPart(t, nil), epub).Code)
 	})
 }
 

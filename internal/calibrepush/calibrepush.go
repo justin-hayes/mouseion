@@ -5,6 +5,7 @@
 package calibrepush
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -14,7 +15,6 @@ import (
 	"log"
 	"mime/multipart"
 	"net/http"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -81,9 +81,6 @@ type Service struct {
 	Preparation  Preparer
 	Capabilities analyzer.CapabilityProvider
 	Files        libraryfile.Dir
-	// TempDir is where the pushed EPUB streams before it is accepted. Empty
-	// uses the system temporary directory.
-	TempDir string
 	// MaxEPUBBytes overrides the EPUB size limit; zero keeps MaxEPUBBytes.
 	MaxEPUBBytes int64
 }
@@ -104,7 +101,7 @@ type metadata struct {
 }
 
 type pushed struct {
-	path           string
+	content        []byte
 	sha256         string
 	documentDigest string
 	size           int64
@@ -127,9 +124,6 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, s.epubLimit()+maxBodyMargin)
 	meta, file, cover, status, refusal := s.receive(r)
-	if file.path != "" {
-		defer removeQuietly(file.path)
-	}
 	switch {
 	case refusal != "":
 		if refusal == reasonFileTooLarge {
@@ -187,7 +181,8 @@ var errKeepFile = errors.New("keep Library file")
 func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdentity, meta metadata, language string, file pushed, cover *domain.PushedCover) (result domain.CalibrePushResult, alreadyKept bool, err error) {
 	defer s.Files.HoldForPush()()
 	alreadyKept = s.Files.Has(file.sha256)
-	if err := s.Files.Keep(file.path, file.sha256); err != nil {
+	sha, err := s.Files.Put(file.content)
+	if err != nil {
 		return result, alreadyKept, errors.Join(errKeepFile, err)
 	}
 	result, err = s.Store.PushCalibreBook(ctx, domain.CalibrePushBook{
@@ -198,7 +193,7 @@ func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdenti
 		Author:           strings.Join(meta.Authors, authorSeparator),
 		Language:         language,
 		Cover:            cover,
-		File:             domain.LibraryFile{SHA256: file.sha256, DocumentDigest: file.documentDigest, Size: file.size},
+		File:             domain.LibraryFile{SHA256: sha, DocumentDigest: file.documentDigest, Size: file.size},
 	})
 	return result, alreadyKept, err
 }
@@ -218,16 +213,16 @@ type received struct {
 	meta     metadata
 	haveMeta bool
 	file     pushed
+	haveFile bool
 	cover    *domain.PushedCover
 	// coverSeen is set by the first cover part; a repeated part is ignored.
 	coverSeen bool
 }
 
 // receive reads the multipart body: the metadata part first, then the EPUB
-// streamed to a temporary file, and the optional cover, which is normalized
-// and dropped when unusable. It returns an HTTP status for a malformed request
-// or a refusal reason; the returned file names a temporary file the caller
-// removes.
+// into memory, and the optional cover, which is normalized and dropped when
+// unusable. It returns an HTTP status for a malformed request or a refusal
+// reason.
 func (s *Service) receive(r *http.Request) (meta metadata, file pushed, cover *domain.PushedCover, status int, refusal string) {
 	reader, err := r.MultipartReader()
 	if err != nil {
@@ -249,10 +244,10 @@ func (s *Service) receive(r *http.Request) (meta metadata, file pushed, cover *d
 			return got.meta, got.file, nil, status, ""
 		}
 	}
-	if !got.haveMeta || got.file.path == "" {
+	if !got.haveMeta || !got.haveFile {
 		return got.meta, got.file, nil, http.StatusBadRequest, ""
 	}
-	return got.meta, got.file, got.cover, 0, checkEPUB(got.file.path)
+	return got.meta, got.file, got.cover, 0, checkEPUB(got.file.content)
 }
 
 // readPart takes one part into got. A non-zero status rejects the request; an
@@ -267,10 +262,13 @@ func (s *Service) readPart(part *multipart.Part, got *received) (status int, err
 		got.meta, status = readMetadata(part)
 		return status, nil
 	case "epub":
-		if !got.haveMeta || got.file.path != "" {
+		if !got.haveMeta || got.haveFile {
 			return http.StatusBadRequest, nil
 		}
-		got.file, err = s.stream(part)
+		got.file, err = s.readEPUB(part)
+		if err == nil {
+			got.haveFile = true
+		}
 		return 0, err
 	case "cover":
 		if got.coverSeen {
@@ -338,43 +336,30 @@ func readMetadata(part *multipart.Part) (metadata, int) {
 	return meta, 0
 }
 
-// stream writes the EPUB part to a temporary file, hashing it as it goes. The
-// returned file names the temporary file even on error, so the caller removes it.
-func (s *Service) stream(part *multipart.Part) (file pushed, err error) {
+// readEPUB reads the EPUB part into memory, bounded by the size limit, and
+// records its size, SHA-256 and Document digest.
+func (s *Service) readEPUB(part *multipart.Part) (file pushed, err error) {
 	limit := s.epubLimit()
-	out, err := os.CreateTemp(s.TempDir, "calibre-push-*.epub")
+	data, err := io.ReadAll(io.LimitReader(part, limit+1))
 	if err != nil {
 		return file, err
 	}
-	file.path = out.Name()
-	sum, partial := sha256.New(), download.NewPartialMD5()
-	written, copyErr := io.Copy(io.MultiWriter(out, sum, partial), io.LimitReader(part, limit+1))
-	if closeErr := out.Close(); copyErr == nil {
-		copyErr = closeErr
-	}
-	if copyErr != nil {
-		return file, copyErr
-	}
-	if written > limit {
+	if int64(len(data)) > limit {
 		return file, errFileTooLarge
 	}
-	file.sha256 = hex.EncodeToString(sum.Sum(nil))
-	file.documentDigest = partial.Sum()
-	file.size = written
+	sum := sha256.Sum256(data)
+	file.content = data
+	file.sha256 = hex.EncodeToString(sum[:])
+	file.documentDigest = download.PartialMD5Of(data)
+	file.size = int64(len(data))
 	return file, nil
 }
 
 // checkEPUB is the cheap check at push: the import's own container check (a
 // ZIP with a mimetype entry holding application/epub+zip, in any position).
 // Anything deeper is the import's job.
-func checkEPUB(path string) (refusal string) {
-	file, err := os.Open(path) //nolint:gosec // the path is the server's own temporary file
-	if err != nil {
-		return reasonNotEPUB
-	}
-	defer func() { _ = file.Close() }() //nolint:errcheck // read-only file
-	info, err := file.Stat()
-	if err != nil || epub.CheckContainer(file, info.Size()) != nil {
+func checkEPUB(data []byte) (refusal string) {
+	if epub.CheckContainer(bytes.NewReader(data), int64(len(data))) != nil {
 		return reasonNotEPUB
 	}
 	return ""
@@ -437,11 +422,5 @@ func respond(w http.ResponseWriter, status int, body answer) {
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(body); err != nil {
 		log.Printf("calibre push: write response: %v", err)
-	}
-}
-
-func removeQuietly(path string) {
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("calibre push: remove temporary file: %v", err)
 	}
 }

@@ -4,9 +4,10 @@ package libraryfile
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -53,18 +54,18 @@ func CheckUsable(root string) error {
 	return nil
 }
 
-// Path returns where the file with the given SHA-256 lives: the directory, the
+// path returns where the file with the given SHA-256 lives: the directory, the
 // first two hex digits, then the full digest.
-func (d Dir) Path(sha256 string) (string, error) {
-	if !sha256Hex.MatchString(sha256) {
-		return "", fmt.Errorf("libraryfile: %q is not a lower-case hex SHA-256", sha256)
+func (d Dir) path(sha string) (string, error) {
+	if !sha256Hex.MatchString(sha) {
+		return "", fmt.Errorf("libraryfile: %q is not a lower-case hex SHA-256", sha)
 	}
-	return filepath.Join(d.root, sha256[:shardLength], sha256+".epub"), nil
+	return filepath.Join(d.root, sha[:shardLength], sha+".epub"), nil
 }
 
 // Has reports whether the file with the given SHA-256 is kept.
-func (d Dir) Has(sha256 string) bool {
-	path, err := d.Path(sha256)
+func (d Dir) Has(sha string) bool {
+	path, err := d.path(sha)
 	if err != nil {
 		return false
 	}
@@ -73,8 +74,8 @@ func (d Dir) Has(sha256 string) bool {
 }
 
 // Read returns the bytes of the kept file with the given SHA-256.
-func (d Dir) Read(sha256 string) ([]byte, error) {
-	path, err := d.Path(sha256)
+func (d Dir) Read(sha string) ([]byte, error) {
+	path, err := d.path(sha)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +94,7 @@ func (d Dir) Read(sha256 string) ([]byte, error) {
 var pushes sync.RWMutex
 
 // HoldForPush marks a push in flight until the returned release is called.
-// Call it before Keep and release it after the push's row is committed or the
+// Call it before Put and release it after the push's row is committed or the
 // push has failed. Deletions wait for every push in flight.
 func (d Dir) HoldForPush() (release func()) {
 	pushes.RLock()
@@ -104,14 +105,14 @@ func (d Dir) HoldForPush() (release func()) {
 // reports a Library file row, of any owner, that names it. A file already gone
 // is not an error. It waits for every push in flight, so a reference that push
 // is about to record is seen.
-func (d Dir) RemoveUnreferenced(ctx context.Context, sha256 string, referenced func(context.Context, string) (bool, error)) error {
-	path, err := d.Path(sha256)
+func (d Dir) RemoveUnreferenced(ctx context.Context, sha string, referenced func(context.Context, string) (bool, error)) error {
+	path, err := d.path(sha)
 	if err != nil {
 		return err
 	}
 	pushes.Lock()
 	defer pushes.Unlock()
-	inUse, err := referenced(ctx, sha256)
+	inUse, err := referenced(ctx, sha)
 	if err != nil {
 		return fmt.Errorf("libraryfile: check references: %w", err)
 	}
@@ -124,29 +125,25 @@ func (d Dir) RemoveUnreferenced(ctx context.Context, sha256 string, referenced f
 	return nil
 }
 
-// Keep copies the file at source to its place under its SHA-256. A file
-// already there is left as it is, because the name is its content.
-func (d Dir) Keep(source, sha256 string) error {
-	return d.place(sha256, func(shard string) (string, error) {
-		return copyToTemp(source, shard)
-	})
-}
-
-// KeepBytes writes data to the file's place under its SHA-256. It is the
-// generator's counterpart to Keep: the bytes are already in memory, so there is
-// no source file to copy. A file already there is left as it is, because the
-// name is its content.
-func (d Dir) KeepBytes(data []byte, sha256 string) error {
-	return d.place(sha256, func(shard string) (string, error) {
+// Put writes data to the file's place under its SHA-256 and returns that
+// SHA-256. A file already there is left as it is, because the name is its
+// content.
+func (d Dir) Put(data []byte) (string, error) {
+	sum := sha256.Sum256(data)
+	sha := hex.EncodeToString(sum[:])
+	if err := d.place(sha, func(shard string) (string, error) {
 		return writeTempBytes(data, shard)
-	})
+	}); err != nil {
+		return "", err
+	}
+	return sha, nil
 }
 
 // place writes one file atomically under its SHA-256. writeTemp writes the new
 // bytes to a temporary name inside the shard; place renames it into position,
 // so a reader never sees a partial file.
-func (d Dir) place(sha256 string, writeTemp func(shard string) (string, error)) error {
-	dest, err := d.Path(sha256)
+func (d Dir) place(sha string, writeTemp func(shard string) (string, error)) error {
+	dest, err := d.path(sha)
 	if err != nil {
 		return err
 	}
@@ -182,40 +179,6 @@ func writeTempBytes(data []byte, dir string) (name string, err error) {
 		}
 	}()
 	if _, err = out.Write(data); err == nil {
-		err = out.Sync()
-	}
-	if closeErr := out.Close(); err == nil {
-		err = closeErr
-	}
-	if err == nil {
-		err = os.Chmod(name, 0o600)
-	}
-	if err != nil {
-		return name, fmt.Errorf("libraryfile: write file: %w", err)
-	}
-	return name, nil
-}
-
-// copyToTemp copies source to a new temporary file in dir and returns its path.
-// A failure removes the partial file.
-func copyToTemp(source, dir string) (name string, err error) {
-	in, err := os.Open(filepath.Clean(source))
-	if err != nil {
-		return "", fmt.Errorf("libraryfile: open pushed file: %w", err)
-	}
-	defer func() { err = errors.Join(err, in.Close()) }()
-	out, err := os.CreateTemp(dir, ".incoming-*")
-	if err != nil {
-		return "", fmt.Errorf("libraryfile: create temporary file: %w", err)
-	}
-	name = out.Name()
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, os.Remove(name))
-			name = ""
-		}
-	}()
-	if _, err = io.Copy(out, in); err == nil {
 		err = out.Sync()
 	}
 	if closeErr := out.Close(); err == nil {
