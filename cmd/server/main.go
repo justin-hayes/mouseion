@@ -85,6 +85,7 @@ type serverConfig struct {
 	databaseURL     string
 	addr            string
 	secureCookies   bool
+	publicAddress   webauth.PublicAddress
 	sessionLifetime time.Duration
 	// acquisitionTempDir holds Catalog files while they are acquired. Empty
 	// uses the system temporary directory.
@@ -300,11 +301,16 @@ func loadServerConfig() (serverConfig, error) {
 	if err != nil {
 		return serverConfig{}, err
 	}
+	publicAddress, err := webauth.ParsePublicAddress(os.Getenv(webauth.PublicURLEnvVar))
+	if err != nil {
+		return serverConfig{}, err
+	}
 	return serverConfig{
 		requestTiming:        requestTiming,
 		databaseURL:          databaseURL,
 		addr:                 addr,
 		secureCookies:        strings.EqualFold(os.Getenv("MOUSEION_COOKIE_SECURE"), "true"),
+		publicAddress:        publicAddress,
 		sessionLifetime:      24 * time.Hour,
 		acquisitionTempDir:   acquisitionTempDir,
 		libraryFileDir:       libraryFileDir,
@@ -699,7 +705,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if hasDictionaryIndex {
 		studyDictionary = dictionaryIndex
 	}
-	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: studyrules.NewScheduler(), StudyRecaller: studyrules.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, SecureCookies: cfg.secureCookies, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
+	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: studyrules.NewScheduler(), StudyRecaller: studyrules.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, SecureCookies: cfg.secureCookies, PublicAddress: cfg.publicAddress, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
 	if err != nil {
 		return nil, nil, fmt.Errorf("initialize web application: %w", err)
 	}

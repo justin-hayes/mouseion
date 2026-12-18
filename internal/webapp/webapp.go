@@ -287,8 +287,12 @@ type Services struct {
 	LemmaReview *lemmareview.Service
 	// Classical is the built-in, read-only Classical catalog from the release's
 	// embedded manifest. NewWithError loads the embedded one when nil.
-	Classical       *classical.Catalog
-	SecureCookies   bool
+	Classical     *classical.Catalog
+	SecureCookies bool
+	// PublicAddress is the address Mouseion is reached at, built from
+	// MOUSEION_PUBLIC_URL (ADR 0201 §4). Its zero value falls back to the
+	// request's host and scheme.
+	PublicAddress   webauth.PublicAddress
 	SessionLifetime time.Duration
 	// InteractiveReadTimeout bounds Browse and Concordance reads; zero uses
 	// defaultInteractiveReadTimeout.
