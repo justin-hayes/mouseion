@@ -83,8 +83,9 @@ func TestRetireSourceContentByteaMigrationRefusesMissingReferences(t *testing.T)
 
 		err := migrateApplicationTo(databaseURL, retireSourceContentByteaMigration)
 		require.Error(t, err)
-		require.ErrorContains(t, err, "source_materials")
-		require.ErrorContains(t, err, "2")
+		require.ErrorContains(t, err, "source_materials.content_object_key 2 row(s)")
+		require.ErrorContains(t, err, "source_content_revisions.content_object_key 0 row(s)")
+		require.ErrorContains(t, err, "book_covers.bytes_object_key 0 row(s)")
 
 		assert.True(t, contentColumnPresent(t, ctx, pool, "source_materials"), "the failed migration changes nothing")
 		assert.True(t, contentColumnPresent(t, ctx, pool, "source_content_revisions"))
@@ -98,11 +99,33 @@ func TestRetireSourceContentByteaMigrationRefusesMissingReferences(t *testing.T)
 
 		err := migrateApplicationTo(databaseURL, retireSourceContentByteaMigration)
 		require.Error(t, err)
-		require.ErrorContains(t, err, "source_content_revisions")
-		require.ErrorContains(t, err, "1")
+		require.ErrorContains(t, err, "source_materials.content_object_key 0 row(s)")
+		require.ErrorContains(t, err, "source_content_revisions.content_object_key 1 row(s)")
 
 		assert.True(t, contentColumnPresent(t, ctx, pool, "source_content_revisions"), "the failed migration changes nothing")
 		assert.Equal(t, "YES", columnNullable(t, ctx, pool, "source_content_revisions", "content_object_key"))
+	})
+
+	t.Run("book_covers", func(t *testing.T) {
+		databaseURL, pool := postgresBefore(t, ctx, retireSourceContentByteaMigration)
+		store := openIntegrationStore(t, ctx, databaseURL)
+		owner, err := store.CreateUser(ctx, "retire-source-cover-guard-owner")
+		require.NoError(t, err)
+		seedSourceContentByteaRow(t, ctx, pool, owner.ID, "referenced-source", sourceContentKey("a"), sourceContentKey("b"))
+		bookID := seedCoverMigrationBook(t, ctx, store, owner.ID, "Cover without a reference")
+		_, err = pool.Exec(ctx, `
+INSERT INTO book_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
+VALUES ($1, $2, 'image/png', 4, 6, 'cover-hash', $3)`, owner.ID, bookID, []byte("image"))
+		require.NoError(t, err)
+
+		err = migrateApplicationTo(databaseURL, retireSourceContentByteaMigration)
+		require.Error(t, err, "a cover row without a reference refuses 168 before any source column is dropped")
+		require.ErrorContains(t, err, "book_covers.bytes_object_key 1 row(s)")
+		require.ErrorContains(t, err, "source_materials.content_object_key 0 row(s)")
+
+		assert.True(t, contentColumnPresent(t, ctx, pool, "source_materials"), "the failed migration changes nothing")
+		assert.True(t, contentColumnPresent(t, ctx, pool, "source_content_revisions"))
+		assert.Equal(t, "YES", columnNullable(t, ctx, pool, "source_materials", "content_object_key"))
 	})
 }
 
@@ -168,6 +191,24 @@ VALUES ($1, $2, 1, $3, $4, 'mismatched version one')`, owner, materialID, "sha25
 		require.ErrorContains(t, err, "immutable")
 		_, err = pool.Exec(ctx, `UPDATE source_content_revisions SET full_text = 'changed' WHERE owner_id = $1 AND revision_id = $2`, owner, revisionID)
 		require.ErrorContains(t, err, "immutable")
+	})
+
+	t.Run("neither object reference can be replaced", func(t *testing.T) {
+		otherKey := sourceContentKey("e")
+		_, err := pool.Exec(ctx, `UPDATE source_materials SET content_object_key = $3 WHERE owner_id = $1 AND id = $2`, owner, materialID, otherKey)
+		require.ErrorContains(t, err, "immutable")
+		_, err = pool.Exec(ctx, `UPDATE source_content_revisions SET content_object_key = $3 WHERE owner_id = $1 AND revision_id = $2`, owner, revisionID, otherKey)
+		require.ErrorContains(t, err, "immutable")
+	})
+
+	t.Run("permitted updates still apply", func(t *testing.T) {
+		_, err := pool.Exec(ctx, `UPDATE source_materials SET title = 'Renamed' WHERE owner_id = $1 AND id = $2`, owner, materialID)
+		require.NoError(t, err, "metadata outside the content stays editable")
+		_, err = pool.Exec(ctx, `UPDATE source_content_revisions SET document_digest = $3 WHERE owner_id = $1 AND revision_id = $2 AND document_digest IS NULL`, owner, revisionID, strings.Repeat("f", 32))
+		require.NoError(t, err, "an empty document_digest can still be filled")
+		var digest string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT document_digest FROM source_content_revisions WHERE owner_id = $1 AND revision_id = $2`, owner, revisionID).Scan(&digest))
+		assert.Equal(t, strings.Repeat("f", 32), digest)
 	})
 
 	t.Run("the down migration restores nullable columns and checks without data", func(t *testing.T) {

@@ -37,6 +37,14 @@
 -- runs again. The statements are plain, not IF EXISTS, relying on
 -- golang-migrate applying the version once.
 --
+-- Guard recovery: migration 168 refuses while any cover lacks a reference, so
+-- this guard fires only if a reference was cleared after 168 committed. Do not
+-- start the previous release then: 168 dropped the source bytea columns its
+-- startup backfill reads. Either set every missing reference by hand (upload
+-- the cover's bytes to covers/<sha256 of the bytes> and set bytes_object_key)
+-- or restore the database backup taken before the upgrade, then retry as
+-- above.
+--
 -- Failure detection: the guard raises naming book_covers and the number of
 -- rows with no bytes_object_key, and rolls the whole migration back; after it,
 -- information_schema still reports bytes nullable, bytes_object_key nullable,
@@ -61,7 +69,7 @@ BEGIN
       FROM public.book_covers
      WHERE bytes_object_key IS NULL;
     IF missing_references <> 0 THEN
-        RAISE EXCEPTION 'migration 169: book_covers has % row(s) with no bytes_object_key; start the previous release once so its startup backfill runs, then upgrade', missing_references;
+        RAISE EXCEPTION 'migration 169: book_covers has % row(s) with no bytes_object_key; migration 168 has already dropped the source bytea columns, so the previous release cannot run against this schema: upload each cover''s bytes to covers/<sha256> and set its bytes_object_key, or restore the database backup taken before the upgrade, then retry', missing_references;
     END IF;
 END
 $$;

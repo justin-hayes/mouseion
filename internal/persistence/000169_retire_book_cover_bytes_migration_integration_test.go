@@ -51,7 +51,7 @@ func TestRetireBookCoverBytesMigrationRefusesACoverWithoutObjectKey(t *testing.T
 	require.Error(t, err, "the migration must refuse a cover row with no object key")
 	require.ErrorContains(t, err, "book_covers")
 	require.ErrorContains(t, err, "book_covers has 1 row(s)")
-	require.ErrorContains(t, err, "previous release")
+	require.ErrorContains(t, err, "database backup")
 
 	t.Run("the guard leaves the schema and rows unchanged", func(t *testing.T) {
 		var bytesPresent, keyPresent bool
