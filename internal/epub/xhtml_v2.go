@@ -356,9 +356,6 @@ func (x *xhtmlV2Extractor) clampBlockStarts(textLength int) {
 			x.blocks[index].start = textLength
 		}
 	}
-	if x.pending != nil && x.pending.start > textLength {
-		x.pending.start = textLength
-	}
 }
 
 // endStandaloneContinuation turns a line-continuation block that is a line
