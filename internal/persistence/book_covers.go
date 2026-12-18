@@ -70,11 +70,11 @@ func missingCover(err error) (domain.BookCoverResource, error) {
 // was, so it is never served as an empty image.
 func (s *PostgresStore) resolveBookCoverResource(ctx context.Context, ownerID, bookID, mediaType, contentHash string, width, height int, objectKey string) (domain.BookCoverResource, error) {
 	image, err := getObject(ctx, s.objects, objectKey)
+	if errors.Is(err, errEmptyObject) {
+		return domain.BookCoverResource{}, ErrNotFound
+	}
 	if err != nil {
 		return domain.BookCoverResource{}, fmt.Errorf("persistence: cover %s/%s: %w", ownerID, bookID, err)
-	}
-	if len(image) == 0 {
-		return domain.BookCoverResource{}, ErrNotFound
 	}
 	return domain.BookCoverResource{
 		OwnerID: ownerID, BookID: bookID, MediaType: mediaType, ContentHash: contentHash,
