@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/jobqueue"
+	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/riverqueue/river"
@@ -85,6 +86,8 @@ func (s *failingStore) Delete(ctx context.Context, key string) error {
 func objectKey(prefix, hex string) string {
 	return prefix + hex
 }
+
+const epubBytes = "same library file bytes"
 
 var (
 	hexA = strings.Repeat("a", 64)
@@ -191,6 +194,33 @@ func TestSweepTreatsARePutObjectAsYoung(t *testing.T) {
 
 	_, err := fake.Head(ctx, key)
 	require.NoError(t, err, "a re-put refreshes LastModified and protects the object")
+	assert.False(t, refs.wasChecked(key))
+}
+
+// A Library file writer re-putting identical content refreshes the object's
+// LastModified through libraryfile.Store.Put, so the sweep keeps the object as
+// young even though an earlier orphan at the same key was old.
+func TestSweepKeepsALibraryFileRePutThroughTheLibraryFileStore(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	t0 := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	now := t0
+	fake := objectstoretest.NewFake(func() time.Time { return now })
+	files := libraryfile.NewStore(fake)
+	sha, err := files.Put(ctx, []byte(epubBytes))
+	require.NoError(t, err)
+	key := objectKey(objectstore.PrefixLibraryFiles, sha)
+	refs := &fakeReferences{refs: map[string]bool{}}
+
+	now = t0.Add(2 * SweepGracePeriod)
+	_, err = files.Put(ctx, []byte(epubBytes))
+	require.NoError(t, err)
+	now = now.Add(SweepGracePeriod / 2)
+
+	require.NoError(t, sweep(ctx, fake, refs, now))
+
+	_, err = fake.Head(ctx, key)
+	require.NoError(t, err, "a Library file re-put refreshes LastModified and protects the object")
 	assert.False(t, refs.wasChecked(key))
 }
 

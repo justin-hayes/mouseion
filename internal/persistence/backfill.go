@@ -48,6 +48,30 @@ func (s *PostgresStore) BackfillObjects(ctx context.Context) (BackfillReport, er
 	return report, nil
 }
 
+// backfillObjectRow stores one row's content object and sets its reference in
+// its own transaction. keyOf computes the content-addressed object key, and
+// setKey updates the row only while its reference is still NULL, returning the
+// updated row count. It reports whether this call set the reference: zero
+// updated rows means another writer set it between the list and the update, so
+// its reference stays and the object just put is identical or an orphan for
+// the sweep.
+func (s *PostgresStore) backfillObjectRow(ctx context.Context, describe string, data []byte, keyOf func([]byte) string, setKey func(context.Context, pgx.Tx, string) (int64, error)) (bool, error) {
+	key := keyOf(data)
+	if err := putObject(ctx, s.objects, key, data); err != nil {
+		return false, fmt.Errorf("copy %s: %w", describe, err)
+	}
+	var updated int64
+	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		var err error
+		updated, err = setKey(ctx, tx, key)
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("set %s object reference: %w", describe, err)
+	}
+	return updated > 0, nil
+}
+
 // backfillBookCovers copies every cover row with inline bytes and no object
 // reference into covers/<sha256>, then sets its reference in its own
 // transaction. The inline bytes are left as they were. A row with neither
@@ -63,25 +87,16 @@ func (s *PostgresStore) backfillBookCovers(ctx context.Context) (int, error) {
 		if len(row.Bytes) == 0 {
 			return copied, fmt.Errorf("persistence: cover %s/%s has neither bytes nor an object reference", row.OwnerID, row.BookID)
 		}
-		key := coverObjectKey(row.Bytes)
-		if err := putObject(ctx, s.objects, key, row.Bytes); err != nil {
-			return copied, fmt.Errorf("copy cover %s/%s: %w", row.OwnerID, row.BookID, err)
-		}
-		var updated int64
-		err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-			var err error
-			updated, err = sqlcgen.New(tx).SetBookCoverObjectKey(ctx, sqlcgen.SetBookCoverObjectKeyParams{
+		describe := fmt.Sprintf("cover %s/%s", row.OwnerID, row.BookID)
+		didCopy, err := s.backfillObjectRow(ctx, describe, row.Bytes, coverObjectKey, func(ctx context.Context, tx pgx.Tx, key string) (int64, error) {
+			return sqlcgen.New(tx).SetBookCoverObjectKey(ctx, sqlcgen.SetBookCoverObjectKeyParams{
 				BytesObjectKey: textArg(key), Owner: row.OwnerID, Book: row.BookID,
 			})
-			return err
 		})
 		if err != nil {
-			return copied, fmt.Errorf("set cover %s/%s object reference: %w", row.OwnerID, row.BookID, err)
+			return copied, err
 		}
-		// Zero updated rows means another writer set a reference between the
-		// list and the update; its reference stays, and the object just put is
-		// either the same content or an orphan for the sweep.
-		if updated > 0 {
+		if didCopy {
 			copied++
 		}
 	}

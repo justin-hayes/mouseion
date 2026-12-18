@@ -25,11 +25,15 @@ func (h *Handler) bookCover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		// The row exists but its image could not be read from the object store
-		// (a missing object or a store outage). Answer 503 so a client does not
-		// cache a broken image or receive an empty 200 (ADR 0199 §8).
-		log.Printf("mouseion: read cover: %v", err)
-		http.Error(w, "cover unavailable", http.StatusServiceUnavailable)
+		if errors.Is(err, domain.ErrObjectRead) {
+			// The row exists but its image could not be read from the object
+			// store (a missing object or a store outage). Answer 503 so a client
+			// does not cache a broken image or receive an empty 200 (ADR 0199 §8).
+			log.Printf("mouseion: read cover: %v", err)
+			http.Error(w, "cover unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		fail(w, err)
 		return
 	}
 	serveCoverImage(w, r, "book-cover", resource.MediaType, resource.ContentHash, resource.Bytes)

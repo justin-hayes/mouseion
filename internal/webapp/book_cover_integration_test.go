@@ -4,6 +4,7 @@ package webapp
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -101,4 +103,40 @@ func TestBookCoverEndpointAnswers503WhenTheCoverObjectIsMissing(t *testing.T) {
 
 	bobResponse := perform(t, h, http.MethodGet, "/books/"+book.ID+"/cover", nil, bobCookies)
 	assert.Equal(t, http.StatusNotFound, bobResponse.Code, "another learner still learns nothing about the cover")
+}
+
+// failingCoverShell fails the cover lookup with an internal database error.
+type failingCoverShell struct {
+	ShellStore
+}
+
+func (failingCoverShell) GetActiveBookCoverResource(context.Context, string, string) (domain.BookCoverResource, error) {
+	return domain.BookCoverResource{}, errors.New("database down")
+}
+
+// A database or internal error reading the cover keeps answering 500; only an
+// object-store read failure answers 503.
+func TestBookCoverEndpointAnswers500WhenTheCoverLookupFailsInternally(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
+	objects := testutil.Garage(t, ctx).Store(t)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(objects))
+	require.NoError(t, err)
+	testutil.Cleanup(t, "store", store.Close)
+
+	alice := createAccount(t, ctx, store, "internal-cover-alice", "alice-password")
+	authService := auth.New(store, time.Hour, time.Now)
+	deps := storeDependencies(store)
+	deps.Shell = failingCoverShell{ShellStore: deps.Shell}
+	h := New(Services{
+		Clock: time.Now,
+		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps,
+		Capabilities: readyGerman(), SessionLifetime: time.Hour,
+	})
+	aliceCookies, _ := loginCookies(t, h, alice.Username, "alice-password")
+
+	response := perform(t, h, http.MethodGet, "/books/"+uuid.NewString()+"/cover", nil, aliceCookies)
+
+	require.Equal(t, http.StatusInternalServerError, response.Code)
 }

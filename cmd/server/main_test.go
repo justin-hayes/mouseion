@@ -15,6 +15,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/dictionary"
 	"github.com/justin-hayes/mouseion/internal/enrichment"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/reqtiming"
 	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -254,12 +255,12 @@ func TestLoadServerConfigReadsObjectStoreSettings(t *testing.T) {
 	cfg, err := loadServerConfig()
 
 	require.NoError(t, err)
-	assert.Equal(t, objectStoreConfig{
-		endpoint:        "http://object-store.internal:9000",
-		bucket:          "mouseion",
-		region:          "us-east-1",
-		accessKeyID:     "AKIAEXAMPLE",
-		secretAccessKey: "secret",
+	assert.Equal(t, objectstore.S3Options{
+		Endpoint:        "http://object-store.internal:9000",
+		Bucket:          "mouseion",
+		Region:          "us-east-1",
+		AccessKeyID:     "AKIAEXAMPLE",
+		SecretAccessKey: "secret",
 	}, cfg.objectStore)
 }
 
@@ -300,12 +301,12 @@ func TestLoadServerConfigRequiresObjectStoreSettings(t *testing.T) {
 
 func TestCheckObjectStoreFailsNamingTheStoreSetting(t *testing.T) {
 	t.Run("unreachable endpoint", func(t *testing.T) {
-		cfg := objectStoreConfig{
-			endpoint:        "http://127.0.0.1:1",
-			bucket:          "mouseion",
-			region:          "garage",
-			accessKeyID:     "GK0123456789abcdef01234567",
-			secretAccessKey: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		cfg := objectstore.S3Options{
+			Endpoint:        "http://127.0.0.1:1",
+			Bucket:          "mouseion",
+			Region:          "garage",
+			AccessKeyID:     "GK0123456789abcdef01234567",
+			SecretAccessKey: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
@@ -322,12 +323,12 @@ func TestCheckObjectStoreFailsNamingTheStoreSetting(t *testing.T) {
 			w.WriteHeader(http.StatusForbidden)
 		}))
 		defer server.Close()
-		cfg := objectStoreConfig{
-			endpoint:        server.URL,
-			bucket:          "mouseion",
-			region:          "garage",
-			accessKeyID:     "wrong-key",
-			secretAccessKey: "wrong-secret",
+		cfg := objectstore.S3Options{
+			Endpoint:        server.URL,
+			Bucket:          "mouseion",
+			Region:          "garage",
+			AccessKeyID:     "wrong-key",
+			SecretAccessKey: "wrong-secret",
 		}
 		objects, storeErr := newObjectStore(cfg)
 		require.NoError(t, storeErr)
@@ -354,12 +355,12 @@ func TestWaitForObjectStoreRetriesUntilReady(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer server.Close()
-	cfg := objectStoreConfig{
-		endpoint:        server.URL,
-		bucket:          "mouseion",
-		region:          "garage",
-		accessKeyID:     "key",
-		secretAccessKey: "secret",
+	cfg := objectstore.S3Options{
+		Endpoint:        server.URL,
+		Bucket:          "mouseion",
+		Region:          "garage",
+		AccessKeyID:     "key",
+		SecretAccessKey: "secret",
 	}
 
 	err := waitForObjectStore(t.Context(), cfg, 5*time.Second, 10*time.Millisecond)
@@ -373,12 +374,12 @@ func TestWaitForObjectStoreTimesOutNamingSettings(t *testing.T) {
 		w.WriteHeader(http.StatusForbidden)
 	}))
 	defer server.Close()
-	cfg := objectStoreConfig{
-		endpoint:        server.URL,
-		bucket:          "mouseion",
-		region:          "garage",
-		accessKeyID:     "key",
-		secretAccessKey: "secret",
+	cfg := objectstore.S3Options{
+		Endpoint:        server.URL,
+		Bucket:          "mouseion",
+		Region:          "garage",
+		AccessKeyID:     "key",
+		SecretAccessKey: "secret",
 	}
 
 	err := waitForObjectStore(t.Context(), cfg, 80*time.Millisecond, 10*time.Millisecond)

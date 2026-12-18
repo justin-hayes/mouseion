@@ -108,7 +108,7 @@ func TestStudyConcordanceReadSkipsLookupCounts(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL := integrationDatabase(t, ctx)
-	store, err := Open(ctx, databaseURL, WithRequestTiming())
+	store, err := Open(ctx, databaseURL, WithRequestTiming(), WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "persistence store", store.Close)
 

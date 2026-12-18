@@ -109,7 +109,7 @@ type serverConfig struct {
 	libraryFileDir string
 	// objectStore configures the S3-compatible bucket every stored file lives in
 	// (ADR 0199). Startup checks the bucket before the server serves.
-	objectStore objectStoreConfig
+	objectStore objectstore.S3Options
 	// requestTiming selects the opt-in per-request timing log
 	// (MOUSEION_REQUEST_TIMING); Off installs nothing.
 	requestTiming reqtiming.Mode
@@ -390,66 +390,55 @@ const (
 	waitS3Interval = 500 * time.Millisecond
 )
 
-// objectStoreConfig is the S3-compatible store configuration read from the
-// environment.
-type objectStoreConfig struct {
-	endpoint        string
-	bucket          string
-	region          string
-	accessKeyID     string
-	secretAccessKey string
+// objectStoreConfigFromEnv reads and validates the five object-store settings
+// with objectstore.ValidateS3Options. Every setting is required, so a missing
+// one stops startup with its own environment variable name.
+func objectStoreConfigFromEnv() (objectstore.S3Options, error) {
+	cfg := objectstore.S3Options{
+		Endpoint:        strings.TrimSpace(os.Getenv(s3EndpointEnv)),
+		Bucket:          strings.TrimSpace(os.Getenv(s3BucketEnv)),
+		Region:          strings.TrimSpace(os.Getenv(s3RegionEnv)),
+		AccessKeyID:     strings.TrimSpace(os.Getenv(s3AccessKeyIDEnv)),
+		SecretAccessKey: strings.TrimSpace(os.Getenv(s3SecretAccessKeyEnv)),
+	}
+	if err := objectstore.ValidateS3Options(cfg); err != nil {
+		return objectstore.S3Options{}, s3EnvValidationError(err)
+	}
+	return cfg, nil
 }
 
-func (c objectStoreConfig) options() objectstore.S3Options {
-	return objectstore.S3Options{
-		Endpoint:        c.endpoint,
-		Bucket:          c.bucket,
-		Region:          c.region,
-		AccessKeyID:     c.accessKeyID,
-		SecretAccessKey: c.secretAccessKey,
+// s3EnvValidationError names the environment variable behind an
+// objectstore.S3OptionsError.
+func s3EnvValidationError(err error) error {
+	var optionErr *objectstore.S3OptionsError
+	if !errors.As(err, &optionErr) {
+		return err
 	}
-}
-
-// objectStoreConfigFromEnv reads and validates the five object-store settings.
-// Every setting is required, so a missing one stops startup with its own name.
-func objectStoreConfigFromEnv() (objectStoreConfig, error) {
-	endpoint := strings.TrimSpace(os.Getenv(s3EndpointEnv))
-	if endpoint == "" {
-		return objectStoreConfig{}, fmt.Errorf("%s is required", s3EndpointEnv)
+	var env string
+	switch optionErr.Field {
+	case "endpoint":
+		env = s3EndpointEnv
+	case "bucket":
+		env = s3BucketEnv
+	case "region":
+		env = s3RegionEnv
+	case "accessKeyID":
+		env = s3AccessKeyIDEnv
+	case "secretAccessKey":
+		env = s3SecretAccessKeyEnv
+	default:
+		return err
 	}
-	parsed, err := url.Parse(endpoint)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return objectStoreConfig{}, fmt.Errorf("invalid %s: must be an http or https URL", s3EndpointEnv)
+	if strings.HasSuffix(optionErr.Reason, "is required") {
+		return fmt.Errorf("%s is required", env)
 	}
-	bucket := strings.TrimSpace(os.Getenv(s3BucketEnv))
-	if bucket == "" {
-		return objectStoreConfig{}, fmt.Errorf("%s is required", s3BucketEnv)
-	}
-	region := strings.TrimSpace(os.Getenv(s3RegionEnv))
-	if region == "" {
-		return objectStoreConfig{}, fmt.Errorf("%s is required", s3RegionEnv)
-	}
-	accessKeyID := strings.TrimSpace(os.Getenv(s3AccessKeyIDEnv))
-	if accessKeyID == "" {
-		return objectStoreConfig{}, fmt.Errorf("%s is required", s3AccessKeyIDEnv)
-	}
-	secretAccessKey := strings.TrimSpace(os.Getenv(s3SecretAccessKeyEnv))
-	if secretAccessKey == "" {
-		return objectStoreConfig{}, fmt.Errorf("%s is required", s3SecretAccessKeyEnv)
-	}
-	return objectStoreConfig{
-		endpoint:        endpoint,
-		bucket:          bucket,
-		region:          region,
-		accessKeyID:     accessKeyID,
-		secretAccessKey: secretAccessKey,
-	}, nil
+	return fmt.Errorf("invalid %s: %s", env, optionErr.Reason)
 }
 
 // newObjectStore builds the S3 client from the configured store settings
 // without contacting the bucket.
-func newObjectStore(cfg objectStoreConfig) (objectstore.Store, error) {
-	store, err := objectstore.NewS3(cfg.options())
+func newObjectStore(cfg objectstore.S3Options) (objectstore.Store, error) {
+	store, err := objectstore.NewS3(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("configure object store (%s, %s): %w", s3EndpointEnv, s3BucketEnv, err)
 	}
@@ -460,10 +449,10 @@ func newObjectStore(cfg objectStoreConfig) (objectstore.Store, error) {
 // shared client. A failure names the store settings without revealing the
 // secret, so a misconfigured endpoint or key stops startup immediately
 // (ADR 0199 §8).
-func checkObjectStoreBucket(ctx context.Context, store objectstore.Store, cfg objectStoreConfig) error {
+func checkObjectStoreBucket(ctx context.Context, store objectstore.Store, cfg objectstore.S3Options) error {
 	if err := store.CheckBucket(ctx); err != nil {
 		return fmt.Errorf("object store check failed for %s=%q, %s=%q (%s/%s): %w",
-			s3EndpointEnv, cfg.endpoint, s3BucketEnv, cfg.bucket, s3AccessKeyIDEnv, s3SecretAccessKeyEnv, err)
+			s3EndpointEnv, cfg.Endpoint, s3BucketEnv, cfg.Bucket, s3AccessKeyIDEnv, s3SecretAccessKeyEnv, err)
 	}
 	return nil
 }
@@ -471,7 +460,7 @@ func checkObjectStoreBucket(ctx context.Context, store objectstore.Store, cfg ob
 // waitForObjectStore polls the bucket until it is reachable or timeout passes.
 // It gates the garage-init Compose service; the retry loop handles a store
 // that is still starting when the service begins.
-func waitForObjectStore(ctx context.Context, cfg objectStoreConfig, timeout, interval time.Duration) error {
+func waitForObjectStore(ctx context.Context, cfg objectstore.S3Options, timeout, interval time.Duration) error {
 	store, err := newObjectStore(cfg)
 	if err != nil {
 		return err
@@ -490,7 +479,7 @@ func waitForObjectStore(ctx context.Context, cfg objectStoreConfig, timeout, int
 		select {
 		case <-waitCtx.Done():
 			return fmt.Errorf("object store did not become reachable within %s (%s=%q, %s=%q): %w",
-				timeout, s3EndpointEnv, cfg.endpoint, s3BucketEnv, cfg.bucket, errors.Join(err, waitCtx.Err()))
+				timeout, s3EndpointEnv, cfg.Endpoint, s3BucketEnv, cfg.Bucket, errors.Join(err, waitCtx.Err()))
 		case <-ticker.C:
 		}
 	}

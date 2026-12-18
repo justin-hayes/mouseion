@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/objectstore"
 )
 
@@ -35,19 +36,26 @@ func errObjectStoreUnavailable(what string) error {
 	return fmt.Errorf("persistence: object store is not configured for %s", what)
 }
 
+// objectReadError marks a failed object read with domain.ErrObjectRead so
+// handlers answer 503 while ordinary database errors stay 500. The original
+// error stays wrapped, so a missing object is still objectstore.ErrNotFound.
+func objectReadError(err error) error {
+	return fmt.Errorf("%w: %w", domain.ErrObjectRead, err)
+}
+
 // getObject reads an object and wraps the store error; a missing object stays
 // distinguishable with errors.Is(err, objectstore.ErrNotFound) and is never
 // mapped to domain ErrNotFound.
 func getObject(ctx context.Context, objects objectstore.Store, key string) ([]byte, error) {
 	if objects == nil {
-		return nil, errObjectStoreUnavailable("object " + key)
+		return nil, objectReadError(errObjectStoreUnavailable("object " + key))
 	}
 	data, err := objects.Get(ctx, key)
 	if err != nil {
-		return nil, fmt.Errorf("persistence: read object %s: %w", key, err)
+		return nil, objectReadError(fmt.Errorf("persistence: read object %s: %w", key, err))
 	}
 	if len(data) == 0 {
-		return nil, fmt.Errorf("persistence: object %s is empty", key)
+		return nil, objectReadError(fmt.Errorf("persistence: object %s is empty", key))
 	}
 	return data, nil
 }

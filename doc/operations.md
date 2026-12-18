@@ -96,7 +96,7 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `MOUSEION_HTTP_ADDR` | Web listen address; defaults to `:8080`. |
 | `MOUSEION_COOKIE_SECURE` | `true` only when serving HTTPS (for example through a TLS reverse proxy); defaults to `false`. |
 | `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. The value is matched ignoring case and surrounding whitespace, and a blank value means off. Any other value stops startup. While timing is on, the wrapper that captures the response status hides net/http's unexported hook that `http.MaxBytesReader` uses to close an HTTP/1 connection after an oversized body; the size limit still applies, so use timing as a diagnostic and turn it off afterwards. Compose does not forward it: add it to the `web` service environment to use it there. |
-| `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical source download or a Calibre push streams its EPUB file before ingest; must already exist. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
+| `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical catalog download streams its source EPUB before ingest; must already exist. Calibre pushes hold the uploaded EPUB in memory within their 100 MiB cap and need no temporary file. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
 | `MOUSEION_LIBRARY_FILE_DIR` | Read-only directory the startup backfill reads existing Library files from (required). Library files now live in the object store under `library-files/<sha256>`; the directory must exist and be readable (a read-only volume is accepted) or the server refuses to start. Compose sets it to the `library-files` named volume, mounted read-only for the backfill; keep backing the volume up until a later release removes it (see below). |
 | `MOUSEION_S3_ENDPOINT` | S3-compatible store base URL, including scheme (required). Compose defaults to `http://garage:3900`. |
 | `MOUSEION_S3_BUCKET` | Bucket holding every stored file (required). Compose defaults to `mouseion`. |
@@ -155,7 +155,9 @@ switch stores, then copy the bucket. The store uses only the portable S3 API
 (PutObject, GetObject, HeadObject, HeadBucket, DeleteObject and ListObjectsV2)
 with path-style addressing; it configures no versioning, object lock,
 lifecycle rules or presigned URLs. When pointing at Compose's Garage,
-`MOUSEION_S3_REGION` must match `s3_region` in `garage.toml`.
+`MOUSEION_S3_REGION` must match `s3_region` in `garage.toml`, which hard-codes
+`garage`: to change the region for Compose, edit `garage.toml` as well as
+`.env`.
 
 At startup, after opening the database, `web` checks the bucket with
 HeadBucket and exits with a clear error naming the setting if it is unreachable
@@ -186,8 +188,13 @@ content-addressed objects, updates each row's reference in its own transaction
 and leaves the old `bytea` content untouched. An interrupted run resumes on
 the next start, and a later run changes nothing. A failure stops startup with
 the cause named, so `web` does not serve until the backfill finishes; fix the
-store and restart. Rolling back needs no data step because the old columns are
-intact; objects already copied stay in the bucket (the periodic cleanup job
+store and restart. The old columns stay intact, so running the previous release
+against the same database with no data step is safe only before the first new
+write after the upgrade. After that first write a source or cover row may hold
+only an object reference and a new Library file may exist only in the bucket
+while the volume is read-only, so the previous release cannot read it; restore
+the pre-upgrade database backup (and bucket and `library-files` volume) to roll
+back. Objects already copied stay in the bucket (the periodic cleanup job
 removes objects no row references). Back up the bucket together with the
 database.
 
@@ -227,19 +234,25 @@ backfill, separate from schema migrations
 - **Recovery.** Fix the cause (the reported file permission, the store
   endpoint, bucket or credentials), then start `web` again. The next run skips
   what is already in the bucket and copies what is missing.
-- **Rollback.** None is needed. The volume and (for other file kinds) the
-  `bytea` columns are left untouched, so an earlier release can run against the
-  same database and volume; extra objects already in the bucket are harmless
-  and are ignored. A later release removes the volume and `bytea` columns once
-  the backfill has been verified.
+- **Rollback.** A no-data-step rollback to the previous release is safe only
+  before the first new write after the upgrade: the volume and (for other file
+  kinds) the `bytea` columns are left untouched, so it can still read what was
+  there before. After the first new write, a source or cover row may hold only
+  an object reference and new Library files exist only in the bucket while the
+  volume is read-only; restore the pre-upgrade database backup (and bucket and
+  volume) instead. Extra objects already in the bucket are harmless and are
+  ignored. A later release removes the volume and `bytea` columns once the
+  backfill has been verified.
 
 ### Acquisition temporary directory
 
-A Classical source download and a Calibre push each stream their file to a
-temporary file before the Retained EPUB is derived
-([ADR 0109](adr/0109-retained-epub-from-catalog-acquisition.md)). Such a file
+A Classical catalog download streams its source to a temporary file before the
+Retained EPUB is derived
+([ADR 0109](adr/0109-retained-epub-from-catalog-acquisition.md)); such a file
 may reach 512 MiB, so allow that much free space in
-`MOUSEION_ACQUISITION_TEMP_DIR` for each one that can run at once.
+`MOUSEION_ACQUISITION_TEMP_DIR` for each one that can run at once. A Calibre
+push instead holds the uploaded EPUB in memory within its 100 MiB cap and
+writes no temporary file.
 
 Point it at a disk-backed directory. The file exists to keep large downloads
 out of memory, and a RAM-backed filesystem such as a `tmpfs` `/tmp` puts them
@@ -955,9 +968,11 @@ separate startup backfill (ADR 0038, ADR 0199 §9):
   `content` is present is put in the bucket under
   `sources/<lowercase sha256 of the bytes>`, then a per-row transaction sets
   `content_object_key` only while it is still NULL. The `bytea` columns stay
-  untouched, so the previous release can still read backfilled rows and no
-  data step is needed for a rollback. New writes store only the reference plus
-  object; a referenced object that is missing is an error, never empty bytes.
+  untouched, so before the first new write after the upgrade the previous
+  release can still read backfilled rows with no data step. New writes store
+  only the reference plus object, so after that first write a rollback needs
+  the pre-migration database backup; a referenced object that is missing is an
+  error, never empty bytes.
 - **Idempotent and safe to retry.** Only rows with no reference are selected;
   puts are content-addressed, so a repeat rewrites identical bytes or is a
   no-op, and a second completed run logs zero copied rows and puts nothing.
@@ -977,9 +992,10 @@ separate startup backfill (ADR 0038, ADR 0199 §9):
   backfill.
 - **Recovery and rollback.** Fix the store error and restart; the next start
   copies the remaining rows. The migration's down script is a development
-  convenience only and fails on rows that hold only a reference; production
-  rollback restores the pre-migration database backup. Objects already in the
-  bucket stay there.
+  convenience only and fails on rows that hold only a reference. Running the
+  previous release against the same database with no data step is safe only
+  before the first new write after the upgrade; after that, restore the
+  pre-migration database backup. Objects already in the bucket stay there.
 
 ### Idiom candidate count rebuild
 

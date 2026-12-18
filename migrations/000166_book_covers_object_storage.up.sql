@@ -16,15 +16,19 @@
 -- (the backfill leaves bytes in place after setting the reference).
 --
 -- Compatibility boundary: the previous application version ignores
--- bytes_object_key and reads bytes. Because old rows keep their bytes and new
--- rows written by this release hold only a reference, stop the old version
--- before this migration and do not run old and new versions against the same
--- database. New writes also clear bytes on a replaced cover.
+-- bytes_object_key and reads bytes. Stop the previous version before this
+-- migration and do not run old and new versions against the same database.
+-- Old rows keep their bytes, so a no-data-step rollback is safe only before
+-- the first new write after the upgrade; after that restore the pre-migration
+-- database backup. New writes clear bytes on a replaced cover, and new Library
+-- files exist only in the bucket while the Library file volume is read-only,
+-- so the previous version cannot read them.
 --
 -- Owner: the release operator, through the normal startup migration pass.
--- Impact: one ALTER TABLE ADD COLUMN, one ALTER COLUMN DROP NOT NULL and a
--- CHECK constraint replacement on public.book_covers. The lock is ACCESS
--- EXCLUSIVE on that table for the short DDL; it rewrites no rows.
+-- Impact: one ALTER TABLE ADD COLUMN, one ALTER COLUMN DROP NOT NULL, one new
+-- key-format CHECK constraint and one CHECK constraint replacement on
+-- public.book_covers. The lock is ACCESS EXCLUSIVE on that table for the short
+-- DDL; it rewrites no rows.
 --
 -- Idempotency and retry: golang-migrate records the version, so the migration
 -- runs once. It runs as one transaction; a failure leaves the schema unchanged
@@ -36,8 +40,9 @@
 -- plain, not IF EXISTS, relying on golang-migrate applying the version once.
 --
 -- Failure detection: a malformed statement aborts the migration. After it,
--- information_schema reports bytes_object_key, bytes nullable and the relaxed
--- book_covers_data_check, and every row still has its bytes.
+-- information_schema reports bytes_object_key, bytes nullable,
+-- book_covers_bytes_object_key_check and the relaxed book_covers_data_check,
+-- and every row still has its bytes.
 --
 -- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
 -- down migration restores the old shape as a development convenience only: it
@@ -52,6 +57,9 @@ ALTER TABLE public.book_covers ADD COLUMN bytes_object_key text;
 ALTER TABLE public.book_covers ALTER COLUMN bytes DROP NOT NULL;
 
 ALTER TABLE public.book_covers DROP CONSTRAINT book_covers_data_check;
+
+ALTER TABLE public.book_covers ADD CONSTRAINT book_covers_bytes_object_key_check
+    CHECK (bytes_object_key IS NULL OR bytes_object_key ~ '^covers/[0-9a-f]{64}$');
 
 ALTER TABLE public.book_covers ADD CONSTRAINT book_covers_data_check CHECK (
     ((bytes IS NOT NULL AND octet_length(bytes) > 0)

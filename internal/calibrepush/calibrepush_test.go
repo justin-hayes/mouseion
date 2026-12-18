@@ -322,7 +322,7 @@ func TestAnAcceptedPushSurvivesFailuresAfterItIsRecorded(t *testing.T) {
 		f.store.result = domain.CalibrePushResult{BookID: "book", Outcome: domain.CalibrePushNewFile, SupersededSHA256: oldSHA}
 
 		assert.Equal(t, http.StatusOK, f.send(t, metadataPart(t, nil), epub).Code)
-		kept, err := f.service.Files.Read(t.Context(), oldSHA)
+		kept, err := libraryfile.NewStore(f.objects).Read(t.Context(), oldSHA)
 		require.NoError(t, err)
 		assert.Equal(t, old, kept, "an inline push never deletes a Library file object")
 	})

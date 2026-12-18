@@ -12,6 +12,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
+	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -202,4 +203,65 @@ func TestSweepStoreErrorFailsTheJobWithoutDeletingReferencedObjects(t *testing.T
 	require.ErrorIs(t, err, listFailure)
 	f.requireObject(t, referencedKey)
 	f.requireObject(t, oldKey)
+}
+
+// TestSweepRemovesALibraryFileSupersededByClassicalRegenerationPastGrace proves
+// the sweep removes a Library file replaced by a classical regeneration (not
+// only by a Calibre Push) once it is older than the grace period, while the
+// current regenerated file stays.
+func TestSweepRemovesALibraryFileSupersededByClassicalRegenerationPastGrace(t *testing.T) {
+	t.Parallel()
+	f := newSweepFixture(t)
+	ctx := f.ctx
+
+	book, err := f.store.CreateBook(ctx, domain.Book{
+		OwnerID: f.ownerID, Title: "Regenerated Classical Book",
+		MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de",
+	})
+	require.NoError(t, err)
+	unit := domain.ExtractedUnit{
+		ID: domain.EPUBUnitID(0, "item"), Order: 0, SpineIndex: 0, ManifestID: "item",
+		Text: "Hallo", EndOffset: 5, MediaType: "application/xhtml+xml", Linear: true,
+	}
+	source, err := f.store.PutSourceMaterialWithExtractedUnits(ctx, domain.SourceMaterial{
+		OwnerID: f.ownerID, Language: "de", SourceIdentifier: "sweep-classical-regeneration",
+		Title: "Regenerated Classical Book", MediaType: "application/epub+zip",
+		Content: []byte("classical source"), FullText: "Hallo",
+	}, domain.ExtractedUnits{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1, Units: []domain.ExtractedUnit{unit}})
+	require.NoError(t, err)
+	require.NoError(t, f.store.LinkSourceToBook(ctx, f.ownerID, book.ID, source.ID))
+
+	files := libraryfile.NewStore(f.objects)
+	firstData := []byte("first generated classical file")
+	firstSHA, err := files.Put(ctx, firstData)
+	require.NoError(t, err)
+	firstKey := objectstore.PrefixLibraryFiles + firstSHA
+	write, err := f.store.StoreGeneratedLibraryFile(ctx, domain.GeneratedLibraryFile{
+		OwnerID: f.ownerID, BookID: book.ID, SHA256: firstSHA,
+		DocumentDigest: download.PartialMD5Of(firstData), Size: int64(len(firstData)),
+		ContentRevisionID: source.ContentRevisionID, GeneratorVersion: "classical-epub/1",
+	})
+	require.NoError(t, err)
+	assert.Empty(t, write.SupersededSHA)
+
+	secondData := []byte("regenerated classical file")
+	secondSHA, err := files.Put(ctx, secondData)
+	require.NoError(t, err)
+	secondKey := objectstore.PrefixLibraryFiles + secondSHA
+	write, err = f.store.StoreGeneratedLibraryFile(ctx, domain.GeneratedLibraryFile{
+		OwnerID: f.ownerID, BookID: book.ID, SHA256: secondSHA,
+		DocumentDigest: download.PartialMD5Of(secondData), Size: int64(len(secondData)),
+		ContentRevisionID: source.ContentRevisionID, GeneratorVersion: "classical-epub/1",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, firstSHA, write.SupersededSHA, "the regeneration superseded the first generated file")
+
+	worker := &SweepWorker{
+		Objects: f.objects, References: f.store,
+		Clock: func() time.Time { return time.Now().Add(SweepGracePeriod + time.Minute) },
+	}
+	require.NoError(t, worker.Work(ctx, &river.Job[SweepArgs]{}))
+
+	f.requireGone(t, firstKey)
+	f.requireObject(t, secondKey)
 }

@@ -88,18 +88,21 @@ func (s Store) Read(ctx context.Context, sha string) ([]byte, error) {
 	return data, nil
 }
 
-// Put stores data under its SHA-256 and returns that SHA-256. An object already
-// there is left as it is, because the name is its content.
+// Put stores data under its SHA-256 and returns that SHA-256. It always writes
+// the object, even when the key exists, so the object store refreshes its
+// LastModified time and the cleanup sweep's grace period protects a file a new
+// transaction references (ADR 0199 §5, §9). The bytes are content-addressed, so
+// a repeated put writes identical bytes.
 func (s Store) Put(ctx context.Context, data []byte) (string, error) {
 	sha := sha256HexOf(data)
-	if _, err := s.putNew(ctx, sha, data); err != nil {
-		return "", err
+	if err := s.objects.Put(ctx, objectstore.PrefixLibraryFiles+sha, data); err != nil {
+		return "", fmt.Errorf("libraryfile: put %s: %w", sha, err)
 	}
 	return sha, nil
 }
 
-// putNew stores data at sha unless the object exists already. It reports
-// whether it wrote the object.
+// putNew stores data at sha unless the object exists already, for the startup
+// volume backfill. It reports whether it wrote the object.
 func (s Store) putNew(ctx context.Context, sha string, data []byte) (bool, error) {
 	exists, err := s.Has(ctx, sha)
 	if err != nil {

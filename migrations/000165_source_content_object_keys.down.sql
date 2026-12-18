@@ -4,8 +4,10 @@
 -- row that already holds only a reference (no bytea content), and it never
 -- restores or deletes bucket objects; their bytes stay in the bucket.
 --
--- Forward-only in production. A production rollback restores the pre-migration
--- database backup instead, never relies on this down migration.
+-- Forward-only in production (ADR 0038, ADR 0070). Running the previous
+-- release against the same database with no data step is safe only before the
+-- first new write after the upgrade; after that restore the pre-migration
+-- database backup instead, never relying on this down migration.
 CREATE OR REPLACE FUNCTION public.reject_source_content_revision_change() RETURNS trigger
     LANGUAGE plpgsql
     AS $$

@@ -30,11 +30,23 @@ type S3Options struct {
 	SecretAccessKey string
 }
 
+// S3OptionsError reports one invalid S3Options field. Field is the option
+// name (endpoint, bucket, region, accessKeyID or secretAccessKey), and Reason
+// says what is wrong with it.
+type S3OptionsError struct {
+	Field  string
+	Reason string
+}
+
+func (e *S3OptionsError) Error() string {
+	return "objectstore: " + e.Reason
+}
+
 // NewS3 returns a Store backed by an S3-compatible bucket through
 // aws-sdk-go-v2. The concrete type stays unexported so callers depend on the
 // Store seam.
 func NewS3(options S3Options) (Store, error) { //nolint:iface // returns the Store seam; the concrete S3 type stays unexported
-	if err := validateS3Options(options); err != nil {
+	if err := ValidateS3Options(options); err != nil {
 		return nil, err
 	}
 	cfg, err := awsconfig.LoadDefaultConfig(context.Background(),
@@ -51,25 +63,28 @@ func NewS3(options S3Options) (Store, error) { //nolint:iface // returns the Sto
 	return &s3Store{client: client, bucket: options.Bucket}, nil
 }
 
-func validateS3Options(options S3Options) error {
+// ValidateS3Options checks that every setting is present and that Endpoint is
+// an http or https URL. NewS3 and the server's environment configuration both
+// use this one validator.
+func ValidateS3Options(options S3Options) error {
 	if strings.TrimSpace(options.Endpoint) == "" {
-		return errors.New("objectstore: endpoint is required")
+		return &S3OptionsError{Field: "endpoint", Reason: "endpoint is required"}
 	}
 	parsed, err := url.Parse(options.Endpoint)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return errors.New("objectstore: endpoint must be an http or https URL")
+		return &S3OptionsError{Field: "endpoint", Reason: "endpoint must be an http or https URL"}
 	}
 	if strings.TrimSpace(options.Bucket) == "" {
-		return errors.New("objectstore: bucket is required")
+		return &S3OptionsError{Field: "bucket", Reason: "bucket is required"}
 	}
 	if strings.TrimSpace(options.Region) == "" {
-		return errors.New("objectstore: region is required")
+		return &S3OptionsError{Field: "region", Reason: "region is required"}
 	}
 	if strings.TrimSpace(options.AccessKeyID) == "" {
-		return errors.New("objectstore: access key id is required")
+		return &S3OptionsError{Field: "accessKeyID", Reason: "access key id is required"}
 	}
 	if strings.TrimSpace(options.SecretAccessKey) == "" {
-		return errors.New("objectstore: secret access key is required")
+		return &S3OptionsError{Field: "secretAccessKey", Reason: "secret access key is required"}
 	}
 	return nil
 }
