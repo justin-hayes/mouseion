@@ -19,6 +19,9 @@ templ ShellLayout(title string, user *domain.User, csrf string, context Navigati
 				<meta name="theme-color" media="(prefers-color-scheme: light)" content={ themeColorLight }/>
 				<meta name="theme-color" media="(prefers-color-scheme: dark)" content={ themeColorDark }/>
 			}
+			<meta name="apple-mobile-web-app-capable" content="yes"/>
+			<meta name="apple-mobile-web-app-title" content="Mouseion"/>
+			<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
 			<title>{ title } · Mouseion</title>
 			<link rel="manifest" href="/static/manifest.webmanifest"/>
 			<link rel="icon" href="/static/icons/favicon.png" type="image/png" sizes="32x32"/>

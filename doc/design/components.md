@@ -927,15 +927,18 @@ inset, the ready notices sit just above it, and the root's
 `scroll-padding-bottom` keeps a control scrolled into view by focus or a click
 above it, so nothing is ever covered; only the page scrolls, never sideways.
 The viewport meta sets `viewport-fit=cover`, so iOS draws the page under the
-home indicator, the notch and the rounded corners and reports their insets.
-The bottom inset pads the tab bar, main, the ready notices and the Study grade
-bar; the side insets reach every horizontal gutter through `--safe-left` and
-`--safe-right` (`env(safe-area-inset-left/right, 0px)`, defined on `:root`).
-Every gutter is `max(<its normal gutter>, var(--safe-*))` (header, main, tab
-bar, ready notices, the Study focus header, session and grade bar, the sign-in
-panels), so devices without insets are unchanged and landscape content stays
-clear of the notch. A new full-width or fixed element must do the same. A test
-emulates an inset by setting the two properties. The tab bar stacks within the header (`z-index` 10),
+status bar, the home indicator, the notch and the rounded corners and reports
+their insets. The four insets reach the layout through `--safe-top`,
+`--safe-bottom`, `--safe-left` and `--safe-right`
+(`env(safe-area-inset-*, 0px)`, defined on `:root`). The top inset pads the
+header and the Study focus header; the bottom inset pads the tab bar, main,
+the ready notices and the Study grade bar; the side insets reach every
+horizontal gutter. Every gutter is `max(<its normal gutter>, var(--safe-*))`
+(header, main, tab bar, ready notices, the Study focus header, session and
+grade bar, the sign-in panels), so devices without insets are unchanged and
+the content stays clear of the status bar, home indicator and notch. A new
+full-width or fixed element must do the same. A test emulates an inset by
+setting these properties. The tab bar stacks within the header (`z-index` 10),
 so the ready notices, the account panel and dialogs sit above it. The Study session's focus layout has no
 site header and therefore no tab bar.
 
