@@ -10,8 +10,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/webauth"
 )
 
-// themeCookie holds the browser's Appearance choice. It belongs to the
-// browser, not the account, so logging out leaves it in place.
+// themeCookie is the base name of the browser's Appearance choice; the active
+// name comes from PublicAddress.CookieName, which adds __Host- under https://.
+// It belongs to the browser, not the account, so logging out leaves it in
+// place.
 const themeCookie = "mouseion_theme"
 
 const themeCookieMaxAge = 365 * 24 * 60 * 60
@@ -38,9 +40,10 @@ func parseTheme(value string) (t theme, ok bool) {
 	return themeSystem, false
 }
 
-// themeFromRequest reads the cookie; a missing, empty or unknown value is system.
-func themeFromRequest(r *http.Request) theme {
-	c, err := r.Cookie(themeCookie)
+// themeFromRequest reads the active cookie; a missing, empty or unknown value
+// is system.
+func (h *Handler) themeFromRequest(r *http.Request) theme {
+	c, err := r.Cookie(h.services.PublicAddress.CookieName(themeCookie))
 	if err != nil {
 		return themeSystem
 	}
@@ -100,8 +103,8 @@ func themeLabel(t theme) string {
 }
 
 // withTheme resolves the theme once per request for the shared layout.
-func withTheme(r *http.Request) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), themeContextKey{}, themeFromRequest(r)))
+func (h *Handler) withTheme(r *http.Request) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), themeContextKey{}, h.themeFromRequest(r)))
 }
 
 // setAppearance stores the choice in the theme cookie and returns to the page
@@ -119,6 +122,6 @@ func (h *Handler) setAppearance(w http.ResponseWriter, r *http.Request) {
 	if choice == themeSystem {
 		value, maxAge = "", -1
 	}
-	http.SetCookie(w, webauth.NewCookie(themeCookie, value, h.services.PublicAddress, maxAge))
+	http.SetCookie(w, webauth.NewCookie(h.services.PublicAddress.CookieName(themeCookie), value, h.services.PublicAddress, maxAge))
 	redirect(w, r, appearanceReturnPath(r))
 }
