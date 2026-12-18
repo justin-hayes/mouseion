@@ -23,7 +23,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/epub"
-	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 )
@@ -71,12 +70,18 @@ type Preparer interface {
 	Prepare(context.Context, string, domain.MyBook) readingintent.Submission
 }
 
+// libraryFileStore is the Library file seam a push writes: it stores the
+// uploaded EPUB and returns its SHA-256.
+type libraryFileStore interface {
+	Put(context.Context, []byte) (string, error)
+}
+
 // Service accepts pushes.
 type Service struct {
 	Store        Store
 	Preparation  Preparer
 	Capabilities analyzer.CapabilityProvider
-	Files        libraryfile.Store
+	Files        libraryFileStore
 	// MaxEPUBBytes overrides the EPUB size limit; zero keeps MaxEPUBBytes.
 	MaxEPUBBytes int64
 }

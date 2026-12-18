@@ -24,8 +24,14 @@
 -- validates the small existing tables (production holds a few source rows and
 -- revisions together under 10 MB), and replacing the trigger function is
 -- immediate without rewriting rows. No data is moved or deleted. The migration
--- runs in one transaction; existing bytea rows stay readable by the previous
--- release while the new version backfills them.
+-- runs in one transaction. Stop the previous release before this migration and
+-- do not run old and new versions against the same database: existing bytea
+-- rows stay readable by the previous release while the new version backfills
+-- them, but after the first new write a row holds only a reference the
+-- previous release cannot read and new Library files exist only in the bucket
+-- while the Library file volume is read-only. A no-data-step rollback is safe
+-- only before that first new write; afterwards restore the pre-migration
+-- database backup.
 --
 -- Idempotency and retry: golang-migrate records the version, so the DDL runs
 -- once. It runs as one transaction; a failure leaves the schema unchanged
@@ -39,13 +45,14 @@
 -- as startup query errors naming the added columns.
 --
 -- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070).
--- The bytea content stays in place, so the previous release can still run
--- against this schema until new writes store only a reference. A production
--- rollback restores the pre-migration database backup. The down migration is
--- a development convenience only: it restores the original NOT NULL columns
--- and digest check and drops the reference columns, which fails on any row
--- that holds a reference without bytea; no data is recovered, because objects
--- remain in the bucket.
+-- The bytea content stays in place, so before the first new write after the
+-- upgrade the previous release can run against this schema with no data step.
+-- After that first write a row holds only a reference (and new Library files
+-- live only in the bucket), so a rollback restores the pre-migration database
+-- backup instead. The down migration is a development convenience only: it
+-- restores the original NOT NULL columns and digest check and drops the
+-- reference columns, which fails on any row that holds a reference without
+-- bytea; no data is recovered, because objects remain in the bucket.
 ALTER TABLE public.source_materials
     ADD COLUMN content_object_key text,
     ALTER COLUMN content DROP NOT NULL,

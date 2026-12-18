@@ -64,21 +64,36 @@ func TestPutReturnsTheSHA256AndStoresTheBytesUnderThePrefix(t *testing.T) {
 	assert.True(t, has)
 }
 
-func TestPutLeavesAnExistingObjectAlone(t *testing.T) {
-	objects := objectstoretest.NewFake(time.Now)
-	require.NoError(t, objects.Put(t.Context(), "library-files/"+epubBytesSHA, []byte("first")))
-	store := NewStore(objects)
-
-	sha, err := store.Put(t.Context(), []byte(epubBytes))
-
-	require.NoError(t, err)
-	assert.Equal(t, epubBytesSHA, sha)
-	kept, err := store.Read(t.Context(), sha)
-	require.NoError(t, err)
-	assert.Equal(t, "first", string(kept))
+// putCountingStore counts Put calls, so a test can prove a re-put reaches the
+// object store instead of stopping at a Head check.
+type putCountingStore struct {
+	objectstore.Store
+	puts int
 }
 
-func TestPutDoesNotRewriteAnExistingObject(t *testing.T) {
+func (s *putCountingStore) Put(ctx context.Context, key string, data []byte) error {
+	s.puts++
+	return s.Store.Put(ctx, key, data)
+}
+
+func TestPutAlwaysWritesAnExistingKey(t *testing.T) {
+	objects := &putCountingStore{Store: objectstoretest.NewFake(time.Now)}
+	store := NewStore(objects)
+
+	first, err := store.Put(t.Context(), []byte(epubBytes))
+	require.NoError(t, err)
+	second, err := store.Put(t.Context(), []byte(epubBytes))
+
+	require.NoError(t, err)
+	assert.Equal(t, epubBytesSHA, first)
+	assert.Equal(t, first, second)
+	assert.Equal(t, 2, objects.puts, "a put of an existing key still goes through the object store")
+	kept, err := store.Read(t.Context(), second)
+	require.NoError(t, err)
+	assert.Equal(t, epubBytes, string(kept))
+}
+
+func TestPutRefreshesAnExistingObjectsLastModified(t *testing.T) {
 	written := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
 	now := written
 	objects := objectstoretest.NewFake(func() time.Time { return now })
@@ -93,7 +108,8 @@ func TestPutDoesNotRewriteAnExistingObject(t *testing.T) {
 	require.NoError(t, err)
 	after, err := objects.Head(t.Context(), "library-files/"+sha)
 	require.NoError(t, err)
-	assert.Equal(t, before.LastModified, after.LastModified)
+	assert.Equal(t, now, after.LastModified)
+	assert.True(t, after.LastModified.After(before.LastModified), "a re-put refreshes LastModified")
 }
 
 func TestReadReturnsTheKeptBytesAndFailsOnAnAbsentObject(t *testing.T) {
@@ -136,8 +152,6 @@ func TestStorePropagatesObjectStoreFailures(t *testing.T) {
 	t.Run("head", func(t *testing.T) {
 		store := NewStore(failingStore{Store: objects, headErr: storeDown})
 		_, err := store.Has(t.Context(), sha)
-		require.ErrorIs(t, err, storeDown)
-		_, err = store.Put(t.Context(), []byte(epubBytes))
 		require.ErrorIs(t, err, storeDown)
 	})
 	t.Run("get", func(t *testing.T) {

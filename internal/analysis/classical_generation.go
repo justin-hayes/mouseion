@@ -15,7 +15,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/jobqueue"
-	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -148,6 +147,12 @@ func (s *Service) insertClassicalGeneration(ctx context.Context, owner, bookID s
 	return domain.ClassicalGenerationHandle{JobID: inserted.Job.ID, Queued: true}, nil
 }
 
+// classicalGenerationFiles writes a generated classical Book's Library file
+// bytes and returns their SHA-256.
+type classicalGenerationFiles interface {
+	Put(ctx context.Context, data []byte) (string, error)
+}
+
 // ClassicalGenerationStore is the persistence the generation job needs: the
 // preparation target and source path, the current analysis, the published
 // sentences, the Library file write and the failure code it records on its own
@@ -253,7 +258,7 @@ type ClassicalGenerationWorker struct {
 	river.WorkerDefaults[ClassicalGenerationArgs]
 
 	Store  ClassicalGenerationStore
-	Files  libraryfile.Store
+	Files  classicalGenerationFiles
 	Config ClassicalPreparationConfig
 
 	source ClassicalPreparationWorker
@@ -261,7 +266,7 @@ type ClassicalGenerationWorker struct {
 
 // AddClassicalGenerationWorker registers the generation worker on the serial
 // classical queue.
-func AddClassicalGenerationWorker(workers *river.Workers, store ClassicalGenerationStore, config ClassicalPreparationConfig, files libraryfile.Store) *ClassicalGenerationWorker {
+func AddClassicalGenerationWorker(workers *river.Workers, store ClassicalGenerationStore, config ClassicalPreparationConfig, files classicalGenerationFiles) *ClassicalGenerationWorker {
 	worker := newClassicalGenerationWorker(store, config, files)
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register classical generation worker: %v", err)
@@ -271,7 +276,7 @@ func AddClassicalGenerationWorker(workers *river.Workers, store ClassicalGenerat
 
 // newClassicalGenerationWorker wires the cut path the preparation worker uses,
 // so generation never parses the pinned source a second way.
-func newClassicalGenerationWorker(store ClassicalGenerationStore, config ClassicalPreparationConfig, files libraryfile.Store) *ClassicalGenerationWorker {
+func newClassicalGenerationWorker(store ClassicalGenerationStore, config ClassicalPreparationConfig, files classicalGenerationFiles) *ClassicalGenerationWorker {
 	worker := &ClassicalGenerationWorker{Store: store, Files: files, Config: config}
 	worker.source = ClassicalPreparationWorker{Store: store, Config: config}
 	return worker
