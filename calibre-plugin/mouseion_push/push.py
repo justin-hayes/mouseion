@@ -47,7 +47,8 @@ class BookToSend:
     title: str
     authors: list
     languages: list
-    epub_path: Path | None
+    # Calibre's format_abspath returns a str, not a Path.
+    epub_path: str | Path | None
     cover: bytes | None = None
 
 
@@ -109,7 +110,7 @@ def _post(request, urlopen):
 
 def send_book(settings, book, urlopen=urllib.request.urlopen, sleep=_sleep) -> Outcome:
     """Send one book, retrying network errors and gateway errors with a growing backoff."""
-    if book.epub_path.stat().st_size > MAX_EPUB_BYTES:
+    if Path(book.epub_path).stat().st_size > MAX_EPUB_BYTES:
         return Outcome(book.title, "file_too_large")
     body, content_type = encode_multipart(build_metadata(book), book.epub_path, book.cover)
     request = urllib.request.Request(  # noqa: S310 - the learner's own Mouseion address
