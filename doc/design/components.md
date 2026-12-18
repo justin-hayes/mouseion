@@ -152,10 +152,10 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   from a Book (D1, ADR 0157), and any source sections. Without JavaScript Show
   answer loads the `?answer=1` answer page instead.
 - **Grades:** equal buttons in one row, `role="group"` named "How did it go?":
-  the two grades **Again** (danger outline) and **Got it** (primary) and, on an
-  introduction, the **Already known** answer (mature outline; an answer, never
-  a grade), each with a short hint. The grade row holds only these answers.
-  Every control is a CSRF form that works without JavaScript.
+  the two grades **Again** (danger outline) and **Got it** (primary), each
+  with a short hint. The grade row holds only these answers; Already known is
+  retired (ADR 0202). Every control is a CSRF form that works without
+  JavaScript.
 - **More menu:** a word card's secondary actions gather in one native
   `<details class="study-more" id="study-more" data-study-more>` disclosure as
   the second row beneath the grades, its `summary.study-more__summary` saying
@@ -181,7 +181,7 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   it, and Undo restores the previous choice or deletes the row.
 - **Keyboard shortcuts** are progressive enhancement (`static/study.js`): Space
   is Show answer, revealing the card in place without a request, 1 and 2 are
-  Again and Got it, 3 is Already known and `m` toggles the More disclosure,
+  Again and Got it, and `m` toggles the More disclosure,
   from each control's `data-study-key` (the **More** summary takes `m`, focuses
   the summary when opening so Tab enters the menu, and ignores the key while
   the answer is hidden or an action is pending). Once the answer is shown Space
@@ -247,7 +247,7 @@ practises production from a sentence Study has shown for it (ADR 0166, ADR
   headword, then its part of speech and forms — with the Meaning beneath it in
   the same face, and no back panel, divider or tinted answer background; focus
   moves to the revealed answer. The grade row holds only **Again** and **Got
-  it**; Already known belongs to the recognition card. Once the answer is
+  it**; Already known is retired (ADR 0202). Once the answer is
   shown the card's More menu gathers its secondary actions in order:
   **Don't practise producing**, **Discard**, then **Report**.
 - **Don't practise producing.** It is a quiet `.study-quiet` button in the
@@ -271,8 +271,8 @@ practises production from a sentence Study has shown for it (ADR 0166, ADR
 
 ## Study pending actions
 
-Once the shortcuts script runs, submitting a Study action (a grade, Already
-known, Send report, the Reported card's Undo and Next, the discard's Undo, the
+Once the shortcuts script runs, submitting a Study action (a grade, Send
+report, the Reported card's Undo and Next, the discard's Undo, the
 Production choice's Undo, the No new words today control or its Undo) marks
 the pressed button `aria-busy="true"`
 with a dashed-border pending style and keeps its label. The other buttons in

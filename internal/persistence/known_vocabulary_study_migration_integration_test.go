@@ -162,7 +162,7 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 		p, ok := byWord[key]
 		require.True(t, ok, key)
 		assert.Equal(t, domain.StudyStateReview, p.Memory.State, key)
-		assert.EqualValues(t, domain.StudyAlreadyKnownDays, p.Memory.ScheduledDays, key)
+		assert.EqualValues(t, domain.MatureDays, p.Memory.ScheduledDays, key)
 		assert.EqualValues(t, 1, p.Memory.Reps, key)
 		assert.Equal(t, wantUPOS[key], string(p.UPOS), key)
 		assert.Equal(t, p.CanonicalLemma, p.LearnedMeaning, key)
@@ -182,13 +182,28 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 		assert.False(t, domain.IsStudyMature(byWord[key]), key)
 	}
 
-	events, err := store.ListStudyAlreadyKnownEvents(ctx, alice.ID, "de")
+	facts, err := store.StudyEvidence(ctx, alice.ID, "de")
 	require.NoError(t, err)
-	require.Len(t, events, 4)
-	for _, event := range events {
-		assert.Equal(t, domain.StudyAlreadyKnownBackfill, event.Source)
-		assert.NotEmpty(t, event.ProgressID)
+	alreadyKnown := 0
+	for _, history := range facts.Histories {
+		alreadyKnown += len(history.AlreadyKnown)
 	}
+	assert.Equal(t, 4, alreadyKnown, "the evidence query reads the four backfilled answers")
+	rows, err := store.Pool().Query(ctx, `
+SELECT source, progress_id::text FROM study_already_known_event
+ WHERE owner_id=$1 AND language='de'`, alice.ID)
+	require.NoError(t, err)
+	defer rows.Close()
+	eventCount := 0
+	for rows.Next() {
+		var source, progressID string
+		require.NoError(t, rows.Scan(&source, &progressID))
+		assert.Equal(t, string(domain.StudyAlreadyKnownBackfill), source)
+		assert.NotEmpty(t, progressID)
+		eventCount++
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, 4, eventCount)
 	var reviewLog int
 	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT count(*) FROM study_review_log`).Scan(&reviewLog))
 	assert.Zero(t, reviewLog, "an Already-known backfill is never a grade")

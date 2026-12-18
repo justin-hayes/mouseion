@@ -145,7 +145,7 @@ Never use coverage as a warning, readiness judgment, or literary evaluation.
 | **Mature** | A word in study whose review interval is at least 21 days. The one claim of knowledge; coverage counts Mature words. | Known, mastered |
 | **In study** | A word Study has introduced and that is not yet Mature. | Learning, enrolled |
 | **Not yet introduced** | A word in a Book that Study has not introduced. | Unknown, new |
-| **Already known** | The answer a learner can give when Study introduces a word: it enters study Mature (ADR 0197 §2). Words answered on the retired Checklist keep their Mature progress and `screening` event (ADR 0197 §3). An answer, not a status. | Known, skip, mark as known |
+| **Already known** (retired) | The answer a learner could give when Study introduced a word, entering it as Mature at once; retired by ADR 0202 because Got it already brings a known word to Mature through reviews. No way to claim knowledge remains; words answered before then keep their Mature progress and events, and the Study evidence view keeps listing past answers (ADR 0197 §3). An answer, not a status. | Known, skip, mark as known |
 | **Corpus** | The analysed Books in Reading in one study language. Study and Concordance draw on all of it. | Library, collection |
 | **Target coverage** | Retired by ADR 0141: the fixed 98% coverage up to which the Current reading's words used to come first among new words. It orders nothing and no screen shows it. | Goal, readiness |
 

@@ -56,8 +56,11 @@ VALUES ($1, 'de', $2, 'NOUN', '', $3, 'wrong_word', '', $4, $5, $6, 0, 0,
 func (s *studyHarness) seedScreenedAnswer(lemma string, answeredAt time.Time) {
 	s.t.Helper()
 	due := domain.NextStudyDayStart(answeredAt)
-	memory := domain.StudyAlreadyKnownMemory(domain.StudyMemory{}, answeredAt)
-	memory.Due = due
+	memory := domain.StudyMemory{
+		State: domain.StudyStateReview, Due: due,
+		Stability: float64(domain.MatureDays), Difficulty: 5,
+		ScheduledDays: domain.MatureDays, Reps: 1, LastReview: answeredAt.UTC(),
+	}
 	var materialID, progressID string
 	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `
 INSERT INTO study_material(owner_id, language, canonical_lemma, upos, state, omission_reason, superseded_at)

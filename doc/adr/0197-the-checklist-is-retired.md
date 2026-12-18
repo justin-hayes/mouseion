@@ -1,6 +1,6 @@
 # ADR 0197: The Checklist is retired
 
-Status: **Accepted; implementation follows [#4169](https://github.com/justin-hayes/mouseion/issues/4169)** · Date: 2026-12-17 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4169](https://github.com/justin-hayes/mouseion/issues/4169); partly superseded by [ADR 0202](0202-already-known-is-retired.md) (§2's Already-known half; Discard stays an answer)** · Date: 2026-12-17 · Author: Justin + OpenCode
 
 Specified in [#4169](https://github.com/justin-hayes/mouseion/issues/4169).
 Supersedes

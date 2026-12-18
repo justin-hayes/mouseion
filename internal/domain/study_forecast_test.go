@@ -40,7 +40,7 @@ func TestStudyForecastCountsAlreadyKnownFirstReviewAsAnOrdinaryReview(t *testing
 	now := berlin(11, 26, 9, 0)
 	next := NextStudyDayStart(now)
 	alreadyKnown := reviewWord("already-known", StudyStateReview, next, now)
-	alreadyKnown.Memory.ScheduledDays = StudyAlreadyKnownDays
+	alreadyKnown.Memory.ScheduledDays = MatureDays
 
 	assert.Equal(t, 1, StudyForecast([]StudyProgress{alreadyKnown}, now), "an Already-known answer's first review is an ordinary review in the forecast")
 }

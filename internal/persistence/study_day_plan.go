@@ -1197,9 +1197,8 @@ func (s *PostgresStore) boundNewWordMaterial(ctx context.Context, owner, materia
 	return material, nil
 }
 
-// studyPlanAnswer is one committed answer on a daily plan entry, shared by
-// grading (Got it completes, Again leaves incomplete with its return gap) and
-// Already known (completes without a grade log).
+// studyPlanAnswer is one graded answer on a daily plan entry: Got it completes
+// the entry, and Again leaves it incomplete with its return gap.
 type studyPlanAnswer struct {
 	PlanID, PlanItemID string
 	Kind               domain.StudyDayPlanItemKind

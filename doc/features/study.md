@@ -63,7 +63,17 @@ Coming-up page and form address redirect to the language's Study page and
 record nothing, while words answered Already known on it keep their Mature
 progress, due dates and `screening` events. A word awaiting its first material
 keeps its placeholder, which is still replaced by real Study material prepared
-from Read text within the existing lead (ADR 0197 §3).
+from Read text within the existing lead (ADR 0197 §3). **Already known** is
+retired ([ADR 0202](../adr/0202-already-known-is-retired.md)): the introduction
+card, for a word or an Idiom, offers only Again and Got it, and a word becomes
+Mature only through graded reviews. `POST /study/already-known` joins the
+retired Study form addresses, checks CSRF and the served language, redirects to
+the language's Study page and records nothing, so a day-plan entry stays
+incomplete and the word is introduced again. Words answered Already known
+before then keep their Mature progress, due dates and events; the Study
+evidence view keeps listing those events, and the `study_already_known_event`
+table stays unchanged with no writer. Discard stays an answer on introduction
+and review.
 
 The work was built in two milestones. Milestone 1 is Today: reviews and planned
 new words. Milestone 2, Fluency, followed during the pilot's first
@@ -373,11 +383,10 @@ serves the progress and material already bound; a stale unshown entry is
 swapped at its turn as above, and one with no ready candidate fails closed for
 that turn with no off-plan substitute and no false Done, while a removed entry
 is not served. A new word's first answer
-is graded as today: Got it completes its entry, Again leaves the entry
-incomplete with a return after five further answers, and Already known completes
-the entry without a grade log. An entry is complete when its card is answered
-Got it (or Already known for a new word); a grade is recorded on the plan day's
-entry and increments the plan's answer count in the same transaction. An answer
+is graded as today: Got it completes its entry, and Again leaves the entry
+incomplete with a return after five further answers. An entry is complete when
+its card is answered Got it; a grade is recorded on the plan day's entry and
+increments the plan's answer count in the same transaction. An answer
 after 05:00 counts on the new day's plan only when a matching active same-kind
 entry is still answerable; an old batch-introduction form carries no plan
 identity and is refused without recording anything. A form whose card's reps,
@@ -563,17 +572,16 @@ as it stands, with unfinished entries kept as history.
   when offered), **Discard** *word* (part of speech) everywhere, then
   **Report** *word* (part of speech), whose nested disclosure offers **Wrong
   word** and **Unsuitable context**. Before the answer is shown the menu is
-  not offered. The grade row holds only **Again** and **Got it**, with
-  **Already known** on an introduction. An Idiom's menu offers Discard and
+  not offered. The grade row holds only **Again** and **Got it**. An Idiom's menu offers Discard and
   Report only, and withholds Report while the language's idiom switch is off.
   The menu is a native disclosure that works without JavaScript, the shortcuts
   script opens and closes it with `m`, and every action's effect and Undo
   offer are unchanged.
 - There are two grades: **Again** and **Got it**. A word marked Again comes
   back after five further answers in the session, before the next entry in plan
-  order, or at once when no other card is left. When Study introduces a word, a
-  third answer, **Already known**, sits beside them (see the cutover below); it
-  is not a grade.
+  order, or at once when no other card is left. When Study introduces a word,
+  its card offers only Again and Got it; **Already known** is retired (ADR
+  0202), so only graded reviews make a word Mature.
 - Intervals come from FSRS, aiming at 90% recall, slightly randomised so that
   words introduced together do not stay bunched. Again maps to FSRS Again and
   Got it to Good. There is no Hard or Easy grade.
@@ -594,7 +602,7 @@ plan order, or at once when none is left, so a session ends only on a Got it.
 It stays finished for the rest of the Study day, even if more material becomes
 ready or another review comes due. New-word entries are part of the plan and
 its finish line: one answered Again stays incomplete until its repeat is
-complete, and one answered Got it or Already known is complete.
+complete, and one answered Got it is complete.
 
 Completing the last incomplete entry redirects the answer directly to the
 Study overview with today's completion message (`/study?finished=today&language=<code>`).
@@ -641,9 +649,9 @@ completion.
 - **Presentation and answers.** Today serves planned new words blended with the
   reviews. The first presentation binds the word's progress and material, and a
   repeat or Show answer reveal keeps that binding. A new word's first appearance
-  is graded as any introduction: Got it makes it due the next Study day, Again
-  repeats it later in the same session, and Already known completes the entry
-  as a Mature word without a grade. A repeat is never offered Already known.
+  is graded as any introduction: Got it makes it due the next Study day and
+  Again repeats it later in the same session. Already known is retired (ADR
+  0202), so the card offers only Again and Got it.
 - **Discard.** Discarding a planned new word removes its entry (`discarded`) and
   the word is never offered again until restored; same-day undo restores the
   entry in its place. A report on the new word holds or re-introduces it by the
@@ -738,8 +746,8 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   with no back panel. Today's card sits in the focus layout and header, counts
   in "N left" and finishing, and an Again returns after five further answers
   or at once when no other card is left; without JavaScript, Show answer
-  reaches the same still-valid sentence. Already known is not offered on a
-  Production card; once its answer is shown its More menu offers Don't practise
+  reaches the same still-valid sentence. The card's grade row holds only Again
+  and Got it (Already known is retired, ADR 0202); once its answer is shown its More menu offers Don't practise
   producing, then Discard, then Report (see below).
 - **Which sentence.** The one used least recently for production, a never-used
   sentence first of all; among equally recent sentences it avoids the sentence
@@ -814,7 +822,7 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   progress, coverage or evidence page, and never removes Production progress
   or its log: a word that stops practising, including one whose recognition
   review lapses its maturity, resumes with its progress when included again.
-- **Not offered.** Already known; it belongs to the word's recognition card.
+- **Not offered.** Already known (retired, ADR 0202); it was never a Production answer.
 - **Production progress.** Each word's production has its own FSRS memory,
   created by its first attempt: the first graded Production card for an
   eligible word with no Production progress. Either grade creates that separate
@@ -1232,11 +1240,14 @@ and introduced Idioms as items with their own Study progress
 - Known vocabulary and the Prepared deck retired, with no Anki export. Each
   Known word became **Already known** Study progress, with first reviews spread
   over several weeks; a word already in study kept its own progress.
-- **Already known** is an answer the learner can give when Study introduces a
-  word, on its own control beside the two grades. It makes the word Mature at
-  once, is recorded as an event and never as a grade, completes the word's place
-  in today's daily plan, and is offered only at introduction. After that
-  the word is ordinary: a lapse ends its maturity.
+- **Already known** was an answer the learner could give when Study introduced
+  a word, on its own control beside the two grades. It made the word Mature at
+  once, was recorded as an event and never as a grade, completed the word's
+  place in today's daily plan, and was offered only at introduction. ADR 0202
+  retired it: the introduction card offers only Again and Got it, and a word
+  becomes Mature only through graded reviews. Words answered before then keep
+  their Mature progress, due dates and events, which the Study evidence view
+  still lists.
 - New words come from the **Corpus**, the analysed Books in Reading. Study
   draws Study material and Review contexts from all of it, Read Books included.
   The reading tiers and then frequency across the Books in Reading decide

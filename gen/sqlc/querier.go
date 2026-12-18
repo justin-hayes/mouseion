@@ -735,10 +735,6 @@ type Querier interface {
 	// Records the Reading day's statistics Position report of the Book, from the
 	// Device that sent the day's last Page visit.
 	InsertStatisticsPositionReport(ctx context.Context, arg InsertStatisticsPositionReportParams) error
-	// An Already-known answer or backfilled word: an event, never a grade. The
-	// item identity is copied from the word's progress, so the event is keyed like
-	// Study progress.
-	InsertStudyAlreadyKnownEvent(ctx context.Context, arg InsertStudyAlreadyKnownEventParams) error
 	InsertStudyDayPlanItem(ctx context.Context, arg InsertStudyDayPlanItemParams) (StudyDayPlanItem, error)
 	// Study discards (ADR 0146, spec #3000): a learner's answer that Study never
 	// offers an item. See migration 000106.
@@ -1212,7 +1208,6 @@ type Querier interface {
 	ListSourceStructureCheckCandidates(ctx context.Context, arg ListSourceStructureCheckCandidatesParams) ([]ListSourceStructureCheckCandidatesRow, error)
 	// The titles of the owner's statistics documents under one digest.
 	ListStatisticsDocumentTitles(ctx context.Context, arg ListStatisticsDocumentTitlesParams) ([]string, error)
-	ListStudyAlreadyKnownEvents(ctx context.Context, arg ListStudyAlreadyKnownEventsParams) ([]StudyAlreadyKnownEvent, error)
 	// How many sentences each asked-for Book's current analysis holds, so the rule
 	// knows when the sentences its spans cover are all of them, and the whole Book
 	// is Read text.

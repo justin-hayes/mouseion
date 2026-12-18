@@ -246,9 +246,10 @@ func TestRetiredStudyFormEndpointsRedirectAndRecordNothing(t *testing.T) {
 	}
 	assert.Equal(t, before, retiredStudyStateSnapshot(t, s))
 
-	events, err := s.store.ListStudyAlreadyKnownEvents(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, events, "the retired endpoints record nothing")
+	var events int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT count(*) FROM study_already_known_event WHERE owner_id=$1 AND language='de'`, s.owner.ID).Scan(&events))
+	assert.Zero(t, events, "the retired endpoints record nothing")
 }
 
 // TestMarkedRetiredComingUpUndoLeavesADiscardIntact holds the shared Discard

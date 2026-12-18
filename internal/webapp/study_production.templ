@@ -14,7 +14,7 @@ import (
 // speech and forms row, and shows the Gloss beneath them in the same face, with
 // no back panel. Once the answer is shown its More menu gathers its secondary
 // actions: Don't practise producing, then Discard (ADR 0166 §3, ADR 0146).
-// Already known is not offered here.
+// Only Again and Got it are offered; Already known is retired (ADR 0202).
 templ StudyProductionCard(csrf string, view studyPageView) {
 	<section class="study-card study-card--production" aria-labelledby="study-production-heading">
 		<div class="study-card__face">

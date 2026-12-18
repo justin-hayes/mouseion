@@ -6705,10 +6705,6 @@
     border-color: var(--danger);
     color: var(--danger);
   }
-  button.study-grade--known {
-    border-color: var(--mature);
-    color: var(--mature);
-  }
   button.study-grade--got-it {
     border-color: var(--ink-blue);
     color: var(--ground);

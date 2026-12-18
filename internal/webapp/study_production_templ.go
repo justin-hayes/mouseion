@@ -23,7 +23,7 @@ import (
 // speech and forms row, and shows the Gloss beneath them in the same face, with
 // no back panel. Once the answer is shown its More menu gathers its secondary
 // actions: Don't practise producing, then Discard (ADR 0166 §3, ADR 0146).
-// Already known is not offered here.
+// Only Again and Got it are offered; Already known is retired (ADR 0202).
 func StudyProductionCard(csrf string, view studyPageView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -185,44 +186,20 @@ func TestStudyPlannedNewWordOverTheFixtureStoreShowsACardAndGradesIt(t *testing.
 	assert.Equal(t, "/study", finished.Header().Get("Location"), "reopening a finished Today is silent")
 }
 
-func TestStudyAlreadyKnownOverTheFixtureStoreIsOfferedOnlyOnTheIntroduction(t *testing.T) {
+func TestStudyIntroductionCardOverTheFixtureStoreOffersOnlyAgainAndGotIt(t *testing.T) {
 	t.Parallel()
-	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	h, cookies, _, store, clock := studyFixtureSession(t)
 	require.Contains(t, getAs(t, h, "/de/study", cookies).Body.String(), "Show answer")
-	entry, card := fixtureActiveNewWord(t, store, clock)
+	_, _ = fixtureActiveNewWord(t, store, clock)
 	question := getAs(t, h, "/de/study", cookies).Body.String()
-	assert.Contains(t, question, "Already known", "the answer side is rendered hidden until Show answer")
 	assert.Contains(t, question, `<div class="study-session__actions" data-study-answer hidden>`)
-	assert.Contains(t, getAs(t, h, "/de/study?answer=1", cookies).Body.String(), "Already known")
-
-	answer := func(reps string) *httptest.ResponseRecorder {
-		values := url.Values{
-			"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID}, "reps": {reps},
-		}
-		for key, value := range fixturePlanFields(entry) {
-			values.Set(key, value[0])
-		}
-		return readingTestRequest(t, h, "/study/already-known", values, cookies)
-	}
-	knownResponse := answer("0")
-	require.Equal(t, http.StatusSeeOther, knownResponse.Code)
-	assert.Equal(t, "/study?finished=today&language=de", knownResponse.Header().Get("Location"), "Already known on the last planned entry lands on the overview with today's completion")
-	known, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.True(t, domain.IsStudyMature(known[0]))
-	assert.True(t, clock.Now().AddDate(0, 0, domain.MatureDays).Equal(known[0].Memory.Due))
-	logs, err := store.ListStudyReviewLog(t.Context(), fixtures.OwnerID, card.ID)
-	require.NoError(t, err)
-	assert.Empty(t, logs, "never a grade")
-	events, err := store.ListStudyAlreadyKnownEvents(t.Context(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Len(t, events, 1)
-
-	require.Equal(t, http.StatusSeeOther, answer("1").Code, "a later review cannot be answered Already known")
-	events, err = store.ListStudyAlreadyKnownEvents(t.Context(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Len(t, events, 1)
-	finished := getAs(t, h, "/de/study", cookies)
-	require.Equal(t, http.StatusSeeOther, finished.Code)
-	assert.Equal(t, "/study", finished.Header().Get("Location"), "reopening a finished Today is silent")
+	assert.NotContains(t, question, "Already known")
+	assert.NotContains(t, question, `action="/study/already-known"`)
+	page := getAs(t, h, "/de/study?answer=1", cookies).Body.String()
+	assert.Contains(t, page, "Again")
+	assert.Contains(t, page, "Got it")
+	assert.Equal(t, 2, strings.Count(page, `<button class="study-grade `), "the revealed card offers exactly Again and Got it")
+	assert.NotContains(t, page, "Already known")
+	assert.NotContains(t, page, `action="/study/already-known"`)
+	assert.NotContains(t, page, `data-study-key="3"`)
 }

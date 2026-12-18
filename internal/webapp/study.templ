@@ -225,9 +225,6 @@ templ StudyCard(csrf string, view studyPageView) {
 			<div class="study-grades" role="group" aria-label="How did it go?">
 				@studyGradeForm(csrf, view, "again", "1", "Again", "Show it again soon", "again")
 				@studyGradeForm(csrf, view, "got-it", "2", "Got it", "Keep practising", "got-it")
-				if view.Card.AlreadyKnown {
-					@studyAlreadyKnownForm(csrf, view)
-				}
 			</div>
 			@studyMoreMenu(csrf, view, view.Card.moreMenu())
 		</div>
@@ -560,20 +557,6 @@ templ studyGradeForm(csrf string, view studyPageView, grade, key, label, hint, v
 		}
 		@studyPlanFields(view)
 		@studyGradeButton(key, label, hint, variant)
-	</form>
-}
-
-// studyAlreadyKnownForm answers an introduction Already known: the word or Idiom enters
-// study Mature. It is an answer, never a grade.
-templ studyAlreadyKnownForm(csrf string, view studyPageView) {
-	<form class="study-card__already-known" method="post" action="/study/already-known">
-		<input type="hidden" name="csrf_token" value={ csrf }/>
-		<input type="hidden" name="language" value={ view.Language }/>
-		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
-		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
-		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
-		@studyPlanFields(view)
-		@studyGradeButton("3", "Already known", "Mark as Mature", "known")
 	</form>
 }
 

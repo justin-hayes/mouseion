@@ -141,8 +141,6 @@ type Store struct {
 	// without an analyzed Book behind them.
 	studyCandidates []seededStudyCandidate
 	studyReviewLog  []domain.StudyReviewLog
-	// studyAlreadyKnown is the Already-known events, never grades.
-	studyAlreadyKnown []domain.StudyAlreadyKnownEvent
 	// studyDayPlans is every learner's daily plans, as history. planSeq and
 	// planItemSeq number their IDs, which are never reused.
 	studyDayPlans []domain.StudyDayPlan

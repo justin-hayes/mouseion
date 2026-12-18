@@ -590,11 +590,11 @@ test('a grade marks its button busy and disables the other answers after the sub
 test('the submitted request is left as it was: same fields, never cancelled', async () => {
   const { buttons, forms, doc } = pendingPage(2);
   const fields = [
-    { name: 'grade', value: '3', disabled: false },
+    { name: 'grade', value: 'got-it', disabled: false },
     { name: 'progress', value: 'p1', disabled: false },
   ];
   forms[0].querySelectorAll = (selector) => (selector === '[name]' ? fields : selector === 'button' ? [buttons[0]] : []);
-  forms[0].getAttribute = (name) => ({ action: '/study/already-known', method: 'post' })[name] ?? null;
+  forms[0].getAttribute = (name) => ({ action: '/study/grades', method: 'post' })[name] ?? null;
   const evt = { ...submit(forms[0]), submitter: buttons[0] };
   doc.listeners.submit(evt);
   await tick();
@@ -602,11 +602,11 @@ test('the submitted request is left as it was: same fields, never cancelled', as
   assert.deepEqual(
     fields.map((f) => [f.name, f.value, f.disabled]),
     [
-      ['grade', '3', false],
+      ['grade', 'got-it', false],
       ['progress', 'p1', false],
     ],
   );
-  assert.equal(forms[0].getAttribute('action'), '/study/already-known');
+  assert.equal(forms[0].getAttribute('action'), '/study/grades');
   assert.equal(forms[0].getAttribute('method'), 'post');
   assert.equal(buttons[0].disabled, false);
 });

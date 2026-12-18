@@ -354,7 +354,7 @@ flowchart TD
     plan -. sentence changed by an Analysis update .-> refresh[Study material refresh<br/>same occurrence, new sentence]
     refresh --> mat
     mat --> card[Study material<br/>context, Gloss, translation]
-    card --> today[Today<br/>Again, Got it, Already known, Report, Discard]
+    card --> today[Today<br/>Again, Got it, Report, Discard]
     today --> fsrs[(Study progress<br/>FSRS state and review log)]
     fsrs --> review[study_prepare_review_context<br/>Review contexts for Mature reviews]
     today -. Wrong word .-> remed[Remediation screen<br/>correct or exclude, plus ticked matches]
@@ -397,10 +397,11 @@ flowchart TD
   replaced
   ([ADR 0154](doc/adr/0154-study-material-follows-its-occurrence-across-analysis-updates.md)).
 - **Progress** is one FSRS state per learner, language and Study item, with an
-  append-only review log of graded answers. **Already known** is answered at
-  introduction: it writes review-state progress with an interval of at least 21
-  days, so the word is Mature at once, and records the answer in its own event
-  table, never as a grade.
+  append-only review log of graded answers. **Already known** is retired (ADR
+  0202): it was answered at an introduction, wrote review-state progress with
+  an interval of at least 21 days so the word was Mature at once, and recorded
+  the answer in its own event table, never as a grade. Recorded answers and
+  events stand and the evidence page still reads them; nothing writes them now.
 - **Coverage** is the share of a Book's analyzable tokens whose effective
   vocabulary identity is Mature, with in-study coverage as a second figure
   ([`internal/analysisinsights`](internal/analysisinsights)). Coverage counts

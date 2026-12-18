@@ -76,8 +76,9 @@ the context where it will be read.
    history for the word, and Sentence study of each occurrence's morphology,
    dependency relations and Constructions.
 7. **Study.** Reviews vocabulary in context on a phone-first page, scheduled
-   with FSRS: Today's graded reviews, optional batches of new words (each can be
-   answered *Already known*), in every study language.
+   with FSRS: Today's graded reviews and new words in the daily plan, in every
+   study language. Each introduction offers Again and Got it; Already known is
+   retired (ADR 0202).
    New words come first from what the learner is reading, then by frequency
    across the Corpus. Study is the only measure of what the learner knows
    ([ADR 0136](doc/adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md)).
