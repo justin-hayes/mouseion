@@ -241,7 +241,7 @@ func TestExtractXHTMLV2BreakAndGroupContract(t *testing.T) {
 	document, err := extractXHTMLV2(xhtmlFile(t, `<html xmlns="http://www.w3.org/1999/xhtml"><body>
 		<h2>Erster Teil</h2><p class="subheader">Untertitel</p><hr/>
 		<p>eins<br/>zwei<br/><br/>drei</p><p>vier</p>
-	</body></html>`))
+	</body></html>`), baseMarkupConvention{})
 	require.NoError(t, err)
 	assert.Equal(t, "Erster Teil\n\nUntertitel\n\neins\nzwei\n\ndrei\n\nvier", documentText(document.groups))
 	require.Len(t, document.groups, 5)
@@ -268,7 +268,7 @@ func TestExtractXHTMLV2RoleConventions(t *testing.T) {
 		<p class="unknown">Nichts.</p>
 		<p>Ein <span class="speaker">Sprecher</span> und <span class="sd">Richtung</span>.</p>
 		<p>Ein <span class="speaker">Val<span>ent</span>in.</span> Ende.</p>
-	</body></html>`))
+	</body></html>`), baseMarkupConvention{})
 	require.NoError(t, err)
 	extractor := spineExtractor{structure: domain.SnapshotStructure{Recorded: true, ConventionSet: domain.StructureConventionSet}}
 	require.NoError(t, extractor.recordUnitStructure("unit", document.groups))
@@ -293,7 +293,7 @@ func TestExtractXHTMLV2UnicodeAndVisibleText(t *testing.T) {
 		<p>Grüße 👋 &amp; <span class="x-ebookmaker-pageno" title="[7]"><a id="Page_7"></a></span>Café — “/”</p>
 		<p class="speaker">Zöe <span class="sd">lacht.</span></p>
 		<p>Der hatt’ ein <ins class="correction" title="newer editions">— — —</ins></p>
-	</body></html>`))
+	</body></html>`), baseMarkupConvention{})
 	require.NoError(t, err)
 	const want = "Grüße 👋 & Café — “/”\n\nZöe lacht.\n\nDer hatt’ ein — — —"
 	assert.Equal(t, want, documentText(document.groups))
@@ -310,18 +310,18 @@ func TestExtractXHTMLV2MatchesV1WithoutBreaks(t *testing.T) {
 	f := xhtmlFile(t, `<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Rock &amp; Roll</h1><p>Caf&eacute;&nbsp;&mdash;&nbsp;&ldquo;hello&rdquo;&hellip; &copy;</p><p>Ein <em>betontes</em> Wort.</p></body></html>`)
 	v1, title, err := extractXHTML(f)
 	require.NoError(t, err)
-	document, err := extractXHTMLV2(f)
+	document, err := extractXHTMLV2(f, baseMarkupConvention{})
 	require.NoError(t, err)
 	assert.Equal(t, v1, documentText(document.groups), "plain blocks without <br/> keep today's text exactly")
 	assert.Equal(t, title, document.title)
 }
 
 func TestExtractXHTMLV2RejectsMalformedDocument(t *testing.T) {
-	_, err := extractXHTMLV2(xhtmlFile(t, `<html><body><p>unclosed</body></html>`))
+	_, err := extractXHTMLV2(xhtmlFile(t, `<html><body><p>unclosed</body></html>`), baseMarkupConvention{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "malformed XHTML")
 
-	_, err = extractXHTMLV2(nil)
+	_, err = extractXHTMLV2(nil, baseMarkupConvention{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "manifest resource is missing")
 }
