@@ -10,7 +10,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
-	"github.com/justin-hayes/mouseion/internal/study"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -88,8 +88,8 @@ func studyFixtureSessionWith(t *testing.T, configure func(*Services)) (http.Hand
 		require.True(t, ok)
 		fixtureStore = store
 		services.Study = fixtures.Study{Store: store}
-		services.StudyScheduler = study.NewScheduler()
-		services.StudyRecaller = study.NewScheduler()
+		services.StudyScheduler = studyrules.NewScheduler()
+		services.StudyRecaller = studyrules.NewScheduler()
 		services.Clock = clock.Func()
 		if configure != nil {
 			configure(services)

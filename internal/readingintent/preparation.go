@@ -6,7 +6,6 @@ import (
 	"log"
 	"strconv"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -101,7 +100,7 @@ func (p classicalPreparation) Prepare(ctx context.Context, owner string, book do
 		switch {
 		case errors.Is(err, classical.ErrLegacyRows):
 			return Submission{Kind: SubmissionRefused, Refusal: RefusalLegacyRows, Route: RouteClassical, Book: book}
-		case errors.Is(err, analysis.ErrWithdrawnClassicalDefinition):
+		case errors.Is(err, domain.ErrWithdrawnClassicalDefinition):
 			return Submission{Kind: SubmissionRefused, Refusal: RefusalWithdrawnDefinition, Route: RouteClassical, Book: book}
 		default:
 			return Submission{Kind: SubmissionCouldNotStart, Route: RouteClassical, Book: book}
@@ -143,7 +142,7 @@ func (p epubPreparation) Prepare(ctx context.Context, owner string, book domain.
 	handle, err := p.analysis.SubmitReadingBookAnalysis(ctx, owner, book.Book.ID, book.Acquired.Source.ID)
 	if err != nil {
 		logAnalysisFailure(owner, book.Book.ID, "analysis submission", err)
-		if errors.Is(err, domain.ErrExtractedUnitsUnavailable) || errors.Is(err, analysis.ErrEPUBRequired) {
+		if errors.Is(err, domain.ErrExtractedUnitsUnavailable) || errors.Is(err, domain.ErrEPUBRequired) {
 			return Submission{Kind: SubmissionRefused, Refusal: RefusalNoUsableEPUBUnits, Route: RouteEPUB, Book: book}
 		}
 		return Submission{Kind: SubmissionCouldNotStart, Route: RouteEPUB, Book: book, Err: err}
@@ -160,7 +159,7 @@ func needsAcquisition(book domain.MyBook) bool {
 // logClassicalFailure writes the stable stage and code only: raw error text can
 // carry source detail, and Greek never belongs in operator logs.
 func logClassicalFailure(owner, bookID string, err error) {
-	stage, code := analysis.ClassicalPreparationFailure(err)
+	stage, code := classical.ClassicalPreparationFailure(err)
 	log.Printf("mouseion: classical preparation submission failed for owner %s book %s stage=%s code=%s",
 		strconv.Quote(owner), strconv.Quote(bookID), strconv.Quote(string(stage)), strconv.Quote(string(code)))
 }

@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -44,7 +44,7 @@ func TestClassicalPreviouslyReadRecordsAReadBookAndPreparesIt(t *testing.T) {
 	assert.Nil(t, detail.Acquired, "the worker, not I've read this, downloads the source")
 
 	assert.Zero(t, countRows(t, pool, `SELECT count(*) FROM analysis_jobs WHERE owner_id = $1`, learner.ID), "I've read this uses no analysis job")
-	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue), "I've read this queues one preparation")
+	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue), "I've read this queues one preparation")
 	assert.Zero(t, countRows(t, pool, `SELECT count(*) FROM source_materials WHERE owner_id = $1`, learner.ID), "I've read this downloads nothing")
 	assert.Zero(t, layerRequests.Load(), "I've read this makes no layer request")
 
@@ -54,7 +54,7 @@ func TestClassicalPreviouslyReadRecordsAReadBookAndPreparesIt(t *testing.T) {
 		"return":     {"index"}, "catalog_language": {"grc"},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, again.Code)
-	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue), "a replay queues nothing")
+	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue), "a replay queues nothing")
 
 	page := perform(t, h, http.MethodGet, read.Header().Get("Location"), nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)

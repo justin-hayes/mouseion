@@ -21,8 +21,8 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 	"github.com/justin-hayes/mouseion/internal/sentencequality"
-	"github.com/justin-hayes/mouseion/internal/study"
 	"github.com/justin-hayes/mouseion/internal/studycard"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 )
 
 // studySessionStore is the Today card's seam (study.go): the learner's progress
@@ -431,7 +431,7 @@ func studyFinishedReceiptOnly(r *http.Request, view studyPageView) bool {
 // what a card would, with no card to read them from.
 func (h *Handler) pageSourceNotices(ctx context.Context, store studyCurrentMaterialStore, owner string, view studyPageView) []string {
 	policy := cardpolicy.For(view.Language)
-	pin := study.DictionaryPin(h.services.Dictionary, policy)
+	pin := studyrules.DictionaryPin(h.services.Dictionary, policy)
 	var passagePins []string
 	if view.Card != nil {
 		if pin == "" {
@@ -477,7 +477,7 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 	language := view.Language
 	// Corrections are applied first, so a word whose sentence no longer
 	// belongs to it is prepared again in the same request.
-	if err := study.ReconcileReports(r.Context(), store, owner, language, h.now()); err != nil {
+	if err := studyrules.ReconcileReports(r.Context(), store, owner, language, h.now()); err != nil {
 		return err
 	}
 	if err := h.reconcileStudyCorrections(r.Context(), owner, language, h.now()); err != nil {

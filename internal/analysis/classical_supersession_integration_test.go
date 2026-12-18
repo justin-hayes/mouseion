@@ -17,6 +17,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
@@ -88,7 +89,7 @@ func newSupersessionHarness(t *testing.T) *supersessionHarness {
 	preparation := AddClassicalPreparationWorker(workers, store, config, time.Now)
 	AddClassicalGenerationWorker(workers, store, config, files)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  map[string]river.QueueConfig{ClassicalPreparationQueue: {MaxWorkers: 1}},
+		Queues:  map[string]river.QueueConfig{jobqueue.ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
 	})
 	require.NoError(t, err)
@@ -470,7 +471,7 @@ func TestClassicalWithdrawnBookKeepsItsDeviceFile(t *testing.T) {
 	err = worker.Work(h.ctx, &river.Job[ClassicalGenerationArgs]{Args: ClassicalGenerationArgs{
 		OwnerID: h.ownerID, BookID: h.first.bookID, RunID: h.preparedRun(t, h.first.bookID),
 	}})
-	require.ErrorIs(t, err, ErrWithdrawnClassicalDefinition)
+	require.ErrorIs(t, err, domain.ErrWithdrawnClassicalDefinition)
 
 	after := h.fileState(t, h.first.bookID)
 	assert.Equal(t, before, after, "the withdrawn Book keeps its file")

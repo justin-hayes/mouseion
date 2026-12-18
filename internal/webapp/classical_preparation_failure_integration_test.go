@@ -29,6 +29,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -143,7 +144,7 @@ func newClassicalFailureHarness(t *testing.T, opts classicalFailureOptions) *cla
 	workers := river.NewWorkers()
 	require.NoError(t, river.AddWorkerSafely(workers, &analysis.ClassicalPreparationWorker{Store: store, Writer: writer, Config: config}))
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  map[string]river.QueueConfig{analysis.ClassicalPreparationQueue: {MaxWorkers: 1}},
+		Queues:  map[string]river.QueueConfig{jobqueue.ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
 	})
 	require.NoError(t, err)
@@ -224,7 +225,7 @@ func (h *classicalFailureHarness) waitForFailure(owner, bookID string) domain.Cl
 		if err := h.pool.QueryRow(context.Background(), `
 			SELECT state::text FROM river_job
 			WHERE kind = $1 AND args->>'book_id' = $2
-			ORDER BY id DESC LIMIT 1`, analysis.ClassicalPreparationQueue, bookID).Scan(&state); err != nil {
+			ORDER BY id DESC LIMIT 1`, jobqueue.ClassicalPreparationQueue, bookID).Scan(&state); err != nil {
 			return false
 		}
 		if state != "discarded" && state != "cancelled" {
@@ -287,7 +288,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 
 		// A worker that has claimed the job presents running, still as incomplete.
 		_, err := h.pool.Exec(h.ctx, `UPDATE river_job SET state='running' WHERE kind=$1 AND args->>'book_id'=$2`,
-			analysis.ClassicalPreparationQueue, bookID)
+			jobqueue.ClassicalPreparationQueue, bookID)
 		require.NoError(t, err)
 		detail = h.detail(learner.ID, bookID)
 		require.NotNil(t, detail.ClassicalPreparation)
@@ -295,7 +296,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 
 		// Return the simulated claim so a real worker can finish it.
 		_, err = h.pool.Exec(h.ctx, `UPDATE river_job SET state='available', attempted_at=NULL, attempt=0 WHERE kind=$1 AND args->>'book_id'=$2`,
-			analysis.ClassicalPreparationQueue, bookID)
+			jobqueue.ClassicalPreparationQueue, bookID)
 		require.NoError(t, err)
 		h.startClient()
 		h.waitForPrepared(learner.ID, bookID)
@@ -386,7 +387,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, handle.Terminal, "a current terminal source failure is not retried")
 		assert.False(t, handle.Queued)
-		assert.Equal(t, 1, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue))
+		assert.Equal(t, 1, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue))
 	})
 
 	t.Run("oversize is terminal with no retry", func(t *testing.T) {
@@ -437,7 +438,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		moved := h.moveToRead(learner.ID, bookID, cookies, csrf)
 		require.Equal(t, http.StatusSeeOther, moved.Code)
 		assert.Contains(t, moved.Header().Get("Location"), url.QueryEscape(classicalWithdrawnLabel))
-		assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue))
+		assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue))
 
 		detail := h.detail(learner.ID, bookID)
 		require.NotNil(t, detail.ClassicalPreparation)
@@ -448,7 +449,7 @@ func TestClassicalPreparationFailureRows(t *testing.T) {
 		assert.NotContains(t, myBookRowHTML(t, page.Body.String(), bookID), `action="/library/books/`+bookID+`/remove"`)
 
 		_, err := h.submit(learner.ID, bookID)
-		require.ErrorIs(t, err, analysis.ErrWithdrawnClassicalDefinition)
+		require.ErrorIs(t, err, domain.ErrWithdrawnClassicalDefinition)
 		jobs := h.jobsPage(cookies).Body.String()
 		assert.Contains(t, jobs, string(domain.BookPreparationCodeClassicalWithdrawn), "a refused withdrawn preparation still appears on the jobs surface")
 		assert.Contains(t, jobs, "<td>Classical preparation</td><td>Failed</td>", "an orphan failure row is presented as failed, not queued")
@@ -545,7 +546,7 @@ func TestClassicalPreparationWithdrawnPreparedBookStaysReadable(t *testing.T) {
 	require.NoError(t, h.store.SetActiveStudyLanguage(h.ctx, learner.ID, classical.Language))
 
 	_, submitErr := h.submit(learner.ID, bookID)
-	require.ErrorIs(t, submitErr, analysis.ErrWithdrawnClassicalDefinition)
+	require.ErrorIs(t, submitErr, domain.ErrWithdrawnClassicalDefinition)
 }
 
 // TestClassicalPreparationRetryRoutesToPreparation proves Reading's retry sends
@@ -562,12 +563,12 @@ func TestClassicalPreparationRetryRoutesToPreparation(t *testing.T) {
 	h.waitForFailure(learner.ID, bookID)
 	h.layer.set(h.data, http.StatusOK)
 
-	before := countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue)
+	before := countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue)
 	retried := perform(t, h.h, http.MethodPost, "/reading/books/"+bookID+"/reanalyze",
 		url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, retried.Code, retried.Body.String())
 	assert.Contains(t, retried.Header().Get("Location"), url.QueryEscape("Preparation job"))
-	assert.Equal(t, before+1, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue))
+	assert.Equal(t, before+1, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue))
 	assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE kind='analyze_corpus'`), "Reading retry never uses the EPUB path")
 	assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM river_job WHERE queue='analysis'`))
 }
@@ -595,7 +596,7 @@ func TestClassicalPreparationJobsSurfaceShowsStableCodesAndNoGreek(t *testing.T)
 	require.NoError(t, h.pool.QueryRow(h.ctx, `
 		SELECT COALESCE(string_agg(error_text::text, ' '), '')
 		FROM river_job job, unnest(job.errors) AS error_text
-		WHERE job.kind = $1`, analysis.ClassicalPreparationQueue).Scan(&jobErrors))
+		WHERE job.kind = $1`, jobqueue.ClassicalPreparationQueue).Scan(&jobErrors))
 	assert.False(t, containsGreek(jobErrors), "job output must not print Greek")
 }
 
@@ -610,7 +611,7 @@ func (h *classicalFailureHarness) insertSettledFailure(ctx context.Context, owne
 		INSERT INTO river_job(kind, args, state, queue, max_attempts, priority, attempt, errors, finalized_at)
 		VALUES ($1, jsonb_build_object('owner_id', $2::text, 'book_id', $3::text, 'reading_unit_key', $4::text, 'definition_revision', $5::integer),
 		        'discarded', $1, 1, 1, 1, ARRAY[jsonb_build_object('error', $6::text, 'attempt', 1)], now())`,
-		analysis.ClassicalPreparationQueue, owner, bookID, failureUnitKey, h.definition.Revision, "ancientgreek: import refused: "+string(code))
+		jobqueue.ClassicalPreparationQueue, owner, bookID, failureUnitKey, h.definition.Revision, "ancientgreek: import refused: "+string(code))
 	return err
 }
 

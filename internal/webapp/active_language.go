@@ -8,7 +8,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/study"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 )
 
 type activeStudyLanguageOption struct {
@@ -39,7 +39,8 @@ type shellView struct {
 	// the chip leaves out Paused languages.
 	status statusRead
 	// available reports whether Study serves a language. A nil value uses
-	// study.Available, the same default as a Handler without a StudyAvailable.
+	// studyrules.Available, the same default as a Handler without a
+	// StudyAvailable.
 	available func(language string) bool
 	// pageDue is the counts pages have already read and reconciled, by language.
 	// They replace the grouped count's figure for that language.
@@ -92,10 +93,10 @@ func (v *shellView) statuses(ctx context.Context) (map[string]domain.StudyStatus
 func (v *shellView) failed() bool { return v.due.err != nil }
 
 // studyAvailable reports whether Study serves a language. A shell without one
-// uses study.Available, like a Handler without a StudyAvailable.
+// uses studyrules.Available, like a Handler without a StudyAvailable.
 func (v *shellView) studyAvailable(language string) bool {
 	if v == nil || v.available == nil {
-		return study.Available(language)
+		return studyrules.Available(language)
 	}
 	return v.available(language)
 }

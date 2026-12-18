@@ -14,6 +14,10 @@ import (
 // Reading like an EPUB analysis does.
 const ImportedSourceMediaType = "application/x-conllu"
 
+// ClassicalUpdateAnalyzerName is the analyzer name of a classical update
+// target; its AnalyzerVersion is the interpretation version.
+const ClassicalUpdateAnalyzerName = "classical-preparation"
+
 // Work is the author and title of a classical text, independent of any edition
 // or learner. The manifest registry stores it as shared reference data.
 type Work struct {

@@ -1,10 +1,13 @@
 # ADR 0184: Enforce the remaining ADR 0091 package boundaries
 
-Status: **Accepted; amends [ADR 0091](0091-go-package-layering.md) in its §3, §4, §5 and §6, and adds rules** · Date: 2026-12-12 · Author: Justin + OpenCode
+Status: **Accepted; amends [ADR 0091](0091-go-package-layering.md) in its §3, §4, §5 and §6, and adds rules; §1 and §4 amended 2026-12-17 by [#3833](https://github.com/justin-hayes/mouseion/issues/3833)** · Date: 2026-12-12 · Author: Justin + OpenCode
+
+Amended 2026-12-17 by [issue #4184](https://github.com/justin-hayes/mouseion/issues/4184) (part of [spec #3833](https://github.com/justin-hayes/mouseion/issues/3833)): §4's closure now covers `cmd/fixtureserver` as well as the fixtures store, and records the leaf packages `internal/studyrules` and `internal/jobqueue`; §1's web app allow list drops `analysis` and `study` and adds `studyrules`.
 
 This ADR is the amendment [ADR 0091](0091-go-package-layering.md)'s status line
 names. It refreshes ADR 0091 §6's web app allow list, restates ADR 0091 §3's
-persistence importers, reserves ADR 0091 §4's fixtures-store closure, pins
+persistence importers, extends ADR 0091 §4 to a dependency closure over the
+fixtures store and the fixture server, pins
 ADR 0091 §5's test-infrastructure guarantee for `cmd/server`, and adds the
 NLP-transport and web-app-consumer rules. Where this ADR and ADR 0091
 disagree, this ADR wins. ADR 0091 remains the base decision, and its body is
@@ -13,8 +16,8 @@ unchanged.
 Decided in [spec #3720](https://github.com/justin-hayes/mouseion/issues/3720)
 and recorded in [issue #3787](https://github.com/justin-hayes/mouseion/issues/3787).
 The follow-up issues named per section enforce the rules. The direct-import
-rules start with zero violations; this ADR's §4 closure scope is narrowed to
-the fixtures store.
+rules start with zero violations. The fixture-server half of §4's closure was
+added by the 2026-12-17 amendment and lands as a ratchet (§4).
 
 ## Context
 
@@ -59,11 +62,24 @@ The web app stays a presentation leaf. Its non-test files may import:
 - the module-root packages `github.com/justin-hayes/mouseion/calibre-plugin`
   and `github.com/justin-hayes/mouseion/koreader`, which embed the plugin
   bundles the Devices page serves and carry no database or transport code;
-- these internal packages: `analysis`, `analyzer`, `auth`, `canonicalization`,
+- these internal packages: `analyzer`, `auth`, `canonicalization`,
   `cardpolicy`, `classical`, `conllu`, `constructions`, `dictionary`, `domain`,
   `enrichment`, `lemmadisplay`, `lemmareview`, `readingintent`,
-  `sentencequality`, `sourceevidence`, `study`, `studycard`, `syntax`,
+  `sentencequality`, `sourceevidence`, `studycard`, `studyrules` (database-free
+  Study functions: scheduling, reports, availability, dictionary pin), `syntax`,
   `syntax/agdt` and `webauth`.
+
+The 2026-12-17 amendment drops `analysis` and `study` from the list. Both
+import pgx and persistence by design, because they own transactions with River
+inserts (§2), so while the web app names anything in them the fixture server
+links database code (§4). It adds `internal/studyrules`, which holds the
+database-free Study behavior the web app and the fixture server use:
+reviewing a word, reconciling Study reports, the scheduler, the availability
+check and the dictionary pin. `studyrules` may import `domain`, `cardpolicy`,
+`enrichment`, `sourceevidence`, go-fsrs and River core, but not
+`internal/persistence`, `gen/sqlc`, pgx or River's pgx driver (`riverpgxv5`).
+`study` imports `studyrules` rather than keeping copies. Web app test files
+may still import `analysis` and `study` under ADR 0091 §6.
 
 The refreshed list drops `cataloguesync`, `opds` and `prepareddeck` (retired
 by ADR 0136 and ADR 0147) and `deploysecret` (retired by #3237). It also drops
@@ -95,7 +111,9 @@ already composes. A new internal dependency still requires amending this ADR.
 **Enforcement.** A strict depguard rule for the web app's non-test files allows
 exactly the list above and cites this section. Its deny entries keep the
 persistence citation. [#3792](https://github.com/justin-hayes/mouseion/issues/3792)
-adds it.
+adds it. [#4188](https://github.com/justin-hayes/mouseion/issues/4188) adds
+`studyrules` to it, and [#4189](https://github.com/justin-hayes/mouseion/issues/4189)
+drops `analysis` and `study`.
 
 **Why.** Handlers render state and route intent. A handler that reaches around
 the list can fork a rule the domain or a service owns, and a dependency added
@@ -142,26 +160,50 @@ Keeping them behind the analyzer means a new caller uses the analyzer's
 interface instead of binding itself to the protobuf surface and the NLP
 service's wire contract.
 
-### 4. Fixtures store closure
+### 4. Fixtures store and fixture server closure
 
 ADR 0033 says the browser-acceptance fixture server binds no PostgreSQL.
 ADR 0091 §4 already forbids `internal/fixtures` and `cmd/fixtureserver` from
 importing `internal/persistence`, `gen/sqlc` or pgx directly, and depguard
 enforces that.
 
-This section reserves the citation for the dependency-closure half over the
-store itself: in non-test code, `internal/fixtures`'s `go list -deps` closure
-contains none of `internal/persistence`, `gen/sqlc` or
-`github.com/jackc/pgx/...`, so ADR 0033's "no database" can be checked at build
-time. [#3796](https://github.com/justin-hayes/mouseion/issues/3796) adds the
-repository-architecture test that keeps it true; the test cites `ADR 0184 §4`
-and runs under `go test ./...`.
+This section covers the dependency-closure half: in non-test code, neither
+`internal/fixtures`'s nor `cmd/fixtureserver`'s `go list -deps` closure
+contains `internal/persistence`, `gen/sqlc` or `github.com/jackc/pgx/...`, so
+ADR 0033's "no database" is checked at build time.
+[#3796](https://github.com/justin-hayes/mouseion/issues/3796) adds the
+repository-architecture test for the fixtures store, and
+[#4185](https://github.com/justin-hayes/mouseion/issues/4185) adds the one for
+`cmd/fixtureserver`. Both cite `ADR 0184 §4`, name the import chain on
+failure, and run under `go test ./...`.
 
-The full `cmd/fixtureserver` closure is not asserted. The web app and the
-fixture server reach persistence, `gen/sqlc` and pgx via `analysis`, `study`
-and `readingintent`, because `analysis` and `study` import them by design.
-[#3833](https://github.com/justin-hayes/mouseion/issues/3833) owns that
-narrowing.
+The fixture-server test lands as a ratchet. When the 2026-12-17 amendment was
+made, four import edges still pulled database code into the fixture server:
+`internal/webapp` → `internal/analysis`, `internal/readingintent` →
+`internal/analysis`, `internal/webapp` → `internal/study` and
+`cmd/fixtureserver` → `internal/study`. #4185's test allowlists exactly those
+edges; it fails on any path that crosses none of them and on any allowlisted
+edge that no longer exists. Each move deletes its own entry, and
+[#4189](https://github.com/justin-hayes/mouseion/issues/4189) deletes the
+allowlist, from which point the assertion holds unconditionally.
+
+Two leaf packages carry what those edges carried without database code:
+
+- `internal/studyrules` holds the database-free Study behavior (§1). Its
+  limits are those §1 states.
+- `internal/jobqueue` holds the River queue and kind names that `analysis` and
+  `readingintent` share. It imports only the standard library, and its string
+  values match the names it replaces, so jobs enqueued before a deploy are
+  still worked after it.
+
+Neither may import `internal/persistence`, `gen/sqlc` or pgx. The
+fixture-server closure test enforces this, because the fixture server links
+both.
+
+The queue and kind names are not in `internal/domain`. They would import
+nothing, but a River queue or kind name is a transport detail, and ADR 0091 §1
+keeps the domain to the decisions every adapter shares, free of any one
+transport's vocabulary.
 
 **Why.** A direct-import ban cannot keep a second adapter from pulling in the
 adapter it replaces. The dependency closure is the seam that can.
@@ -232,10 +274,13 @@ rules in this ADR ship with no suppressions.
 - **Allow persistence only in `cmd/`.** Rejected. Analysis and study enqueue
   River jobs in the same transaction as the durable state they write (ADR 0010,
   ADR 0134), so they own the adapter for that transaction.
-- **Fix the fixture-server closure here.** Deferred. The web app, `readingintent`
-  and `study` reach the database by design, so §4 pins only the fixtures
-  store's closure; [#3833](https://github.com/justin-hayes/mouseion/issues/3833)
-  owns the full `cmd/fixtureserver` closure.
+- **Fix the fixture-server closure here.** Deferred at first: the web app,
+  `readingintent` and `study` reached the database by design, so §4 then pinned
+  only the fixtures store's closure;
+  [#3833](https://github.com/justin-hayes/mouseion/issues/3833) owned the full
+  `cmd/fixtureserver` closure. The 2026-12-17 amendment adopted it once the
+  plan moved the four edges into `domain`, `classical`, `studyrules` and
+  `jobqueue`.
 
 ## Consequences
 
@@ -249,6 +294,12 @@ rules in this ADR ship with no suppressions.
   [#3795](https://github.com/justin-hayes/mouseion/issues/3795) and
   [#3797](https://github.com/justin-hayes/mouseion/issues/3797) move the
   fixture store onto domain types so its closure can be pinned.
+- [#4185](https://github.com/justin-hayes/mouseion/issues/4185) adds the
+  fixture-server closure ratchet;
+  [#4186](https://github.com/justin-hayes/mouseion/issues/4186)–[#4188](https://github.com/justin-hayes/mouseion/issues/4188)
+  move the four edges into `domain`, `classical`, `jobqueue` and `studyrules`;
+  and [#4189](https://github.com/justin-hayes/mouseion/issues/4189) deletes
+  the ratchet's allowlist and narrows the web app's depguard allow list.
 - A forbidden direct import fails `make lint-go`; a forbidden transitive import
   fails `go test ./...`. Both messages cite `ADR 0184` and say how to propose
   an addition, so the fix is a design change or an amendment, not a

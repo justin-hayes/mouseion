@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -115,7 +114,7 @@ func (h *Handler) updateBookSourceStructure(w http.ResponseWriter, r *http.Reque
 	switch {
 	case errors.Is(err, domain.ErrAnalysisJobNotFound):
 		http.NotFound(w, r)
-	case errors.Is(err, analysis.ErrSourceStructureUpdateChanged), errors.Is(err, analysis.ErrEPUBRequired), errors.Is(err, domain.ErrExtractedUnitsUnavailable):
+	case errors.Is(err, domain.ErrSourceStructureUpdateChanged), errors.Is(err, domain.ErrEPUBRequired), errors.Is(err, domain.ErrExtractedUnitsUnavailable):
 		bookActionRedirect(w, r, bookID, "error", sourceStructureUpdateChangedMessage)
 	case err != nil:
 		fail(w, err)

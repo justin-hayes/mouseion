@@ -20,6 +20,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/checked"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/jobstop"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/selection"
@@ -31,21 +32,12 @@ import (
 )
 
 const (
-	Queue = "analysis"
-	// PreparationCatchUpQueue is the one durable switchover job that prepares
-	// every Book in Reading without a current analysis.
-	PreparationCatchUpQueue = "prepare_books_in_reading"
-	// ClassicalGenerationCatchUpKind is the Device-file sweep that runs at
-	// every startup. It shares the serial classical queue with preparation.
-	ClassicalGenerationCatchUpKind = "generate_classical_library_files_in_reading"
-	jobTimeoutEnv                  = "MOUSEION_ANALYSIS_JOB_TIMEOUT"
-	defaultJobTimeout              = 30 * time.Minute
+	Queue             = "analysis"
+	jobTimeoutEnv     = "MOUSEION_ANALYSIS_JOB_TIMEOUT"
+	defaultJobTimeout = 30 * time.Minute
 )
 
-var (
-	ErrEPUBRequired                 = errors.New("analysis requires an EPUB source")
-	ErrDependencyParsingUnavailable = errors.New("NLP service is misconfigured: dependency parsing is unavailable")
-)
+var ErrDependencyParsingUnavailable = errors.New("NLP service is misconfigured: dependency parsing is unavailable")
 
 type JobArgs struct {
 	RunID             string `json:"run_id,omitempty" river:"unique"`
@@ -245,7 +237,7 @@ func (s *Service) loadSubmissionInputs(ctx context.Context, tx pgx.Tx, owner, bo
 		return JobArgs{}, domain.ErrAnalysisJobNotFound
 	}
 	if inputs.MediaType != "application/epub+zip" {
-		return JobArgs{}, ErrEPUBRequired
+		return JobArgs{}, domain.ErrEPUBRequired
 	}
 	if inputs.ContentRevisionID == "" || inputs.SnapshotID == "" {
 		return JobArgs{}, domain.ErrExtractedUnitsUnavailable
@@ -1744,7 +1736,7 @@ func NewClient(pool *pgxpool.Pool, store analysisStore, a analyzer.Analyzer, cap
 	river.AddWorker(workers, NewLookupResolutionWorker(store, clock))
 	river.AddWorker(workers, &HighlightResolutionWorker{Store: store})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, ReadSpanPlacementQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}, PreparationCatchUpQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
+		Queues: map[string]river.QueueConfig{Queue: {MaxWorkers: 1}, "study": {MaxWorkers: 2}, IdiomCountsQueue: {MaxWorkers: 1}, LookupResolutionQueue: {MaxWorkers: 1}, HighlightResolutionQueue: {MaxWorkers: 1}, PositionAnchorQueue: {MaxWorkers: 1}, ReadSpanPlacementQueue: {MaxWorkers: 1}, sourcecheck.Queue: {MaxWorkers: 1}, jobqueue.ClassicalPreparationQueue: {MaxWorkers: 1}, ClassicalTranslationQueue: {MaxWorkers: 1}, EPUBAcquisitionQueue: {MaxWorkers: 1}, jobqueue.PreparationCatchUpQueue: {MaxWorkers: 1}}, Workers: workers, JobTimeout: jobTimeout,
 		// Every job kind on this client, not only analysis, runs again after a
 		// shutdown instead of spending an attempt.
 		Middleware: []rivertype.Middleware{jobstop.Middleware()},

@@ -255,7 +255,7 @@ linters:
         # allow list. Strict mode fails everything else; the deny entries
         # supply the ADR citation and the way to propose an addition. The `$`
         # suffix anchors the internal packages exactly, so the approved
-        # `analysis` does not also admit `analysisinsights`. Test files still
+        # `classical` does not also admit `classicalmanifest`. Test files still
         # import persistence and pgx to build integration fixtures, so `$test`
         # is excluded.
         web-app-allow-list:
@@ -269,7 +269,6 @@ linters:
             - golang.org/x/text
             - github.com/justin-hayes/mouseion/calibre-plugin$
             - github.com/justin-hayes/mouseion/koreader$
-            - github.com/justin-hayes/mouseion/internal/analysis$
             - github.com/justin-hayes/mouseion/internal/analyzer$
             - github.com/justin-hayes/mouseion/internal/auth$
             - github.com/justin-hayes/mouseion/internal/canonicalization$
@@ -285,8 +284,8 @@ linters:
             - github.com/justin-hayes/mouseion/internal/readingintent$
             - github.com/justin-hayes/mouseion/internal/sentencequality$
             - github.com/justin-hayes/mouseion/internal/sourceevidence$
-            - github.com/justin-hayes/mouseion/internal/study$
             - github.com/justin-hayes/mouseion/internal/studycard$
+            - github.com/justin-hayes/mouseion/internal/studyrules$
             - github.com/justin-hayes/mouseion/internal/syntax$
             - github.com/justin-hayes/mouseion/internal/syntax/agdt$
             - github.com/justin-hayes/mouseion/internal/webauth$

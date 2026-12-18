@@ -186,7 +186,7 @@ func TestSubmitClassicalPreparationPreTransactionOutcomes(t *testing.T) {
 		},
 		"withdrawn": {
 			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalStore: &preparationStoreStub{target: withWithdrawn(target)}},
-			owner:   "owner-1", bookID: "book-1", wantErr: ErrWithdrawnClassicalDefinition.Error(),
+			owner:   "owner-1", bookID: "book-1", wantErr: domain.ErrWithdrawnClassicalDefinition.Error(),
 		},
 		"complete check error": {
 			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalStore: &preparationStoreStub{target: target, completeErr: errors.New("check failed")}},
@@ -239,7 +239,7 @@ func TestSubmitClassicalGenerationPreTransactionOutcomes(t *testing.T) {
 		},
 		"withdrawn": {
 			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: withWithdrawn(target)}},
-			owner:   "owner-1", bookID: "book-1", wantErr: ErrWithdrawnClassicalDefinition.Error(),
+			owner:   "owner-1", bookID: "book-1", wantErr: domain.ErrWithdrawnClassicalDefinition.Error(),
 		},
 		"published analysis load error": {
 			service: &Service{pool: &pgxpool.Pool{}, client: fakeRiverClient{}, classicalGenerationStore: &preparationStoreStub{target: target, generationTargetErr: errors.New("check failed")}},
@@ -271,35 +271,6 @@ func TestSubmitClassicalGenerationPreTransactionOutcomes(t *testing.T) {
 			assert.Equal(t, tc.notReady, handle.NotReady)
 			assert.Equal(t, tc.current, handle.Current)
 			assert.False(t, handle.Queued, "a settled submission queues no job")
-		})
-	}
-}
-
-func TestClassicalPreparationFailureClassification(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name  string
-		err   error
-		stage domain.BookPreparationStage
-		code  domain.BookPreparationCode
-	}{
-		{name: "nil", err: nil, stage: domain.BookPreparationStageNone},
-		{name: "withdrawn", err: ErrWithdrawnClassicalDefinition, stage: domain.BookPreparationStageWithdrawn, code: domain.BookPreparationCodeClassicalWithdrawn},
-		{name: "legacy", err: classical.ErrLegacyRows, stage: domain.BookPreparationStageCatalog, code: domain.BookPreparationCodeClassicalCatalogLegacyRows},
-		{name: "download", err: &ancientgreek.ImportError{Code: ancientgreek.CodeSourceDownloadFailed}, stage: domain.BookPreparationStageFetch, code: ancientgreek.CodeSourceDownloadFailed},
-		{name: "pin mismatch", err: &ancientgreek.ImportError{Code: ancientgreek.CodePinMismatch}, stage: domain.BookPreparationStageSource, code: ancientgreek.CodePinMismatch},
-		{name: "oversize", err: &ancientgreek.ImportError{Code: ancientgreek.CodeOversize}, stage: domain.BookPreparationStageSource, code: ancientgreek.CodeOversize},
-		{name: "layer", err: &ancientgreek.ImportError{Code: ancientgreek.CodeSourceLayerUnknown}, stage: domain.BookPreparationStageSource, code: ancientgreek.CodeSourceLayerUnknown},
-		{name: "adapter", err: &ancientgreek.ImportError{Code: ancientgreek.CodeMalformed}, stage: domain.BookPreparationStageSource, code: ancientgreek.CodeAdapterRefused},
-		{name: "unknown import code", err: &ancientgreek.ImportError{Code: ancientgreek.CodeReadFailed}, stage: domain.BookPreparationStageImport, code: domain.BookPreparationCodeClassicalFailed},
-		{name: "generic", err: errors.New("write failed"), stage: domain.BookPreparationStageImport, code: domain.BookPreparationCodeClassicalFailed},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			stage, code := ClassicalPreparationFailure(tt.err)
-			assert.Equal(t, tt.stage, stage)
-			assert.Equal(t, tt.code, code)
 		})
 	}
 }

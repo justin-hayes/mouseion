@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
@@ -156,9 +155,9 @@ func TestAnalysisUpdateConfirmationReportsRefusals(t *testing.T) {
 		status  int
 		message string
 	}{
-		{"offer changed", analysis.ErrAnalysisUpdateChanged, http.StatusSeeOther, analysisUpdateChangedMessage},
+		{"offer changed", domain.ErrAnalysisUpdateChanged, http.StatusSeeOther, analysisUpdateChangedMessage},
 		{"not To Read", domain.ErrAnalysisJobNotFound, http.StatusNotFound, ""},
-		{"no EPUB", analysis.ErrEPUBRequired, http.StatusSeeOther, analysisUpdateChangedMessage},
+		{"no EPUB", domain.ErrEPUBRequired, http.StatusSeeOther, analysisUpdateChangedMessage},
 		{"operational", errors.New("database down"), http.StatusInternalServerError, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -237,7 +236,7 @@ func TestAnalysisUpdateChangeNoteIsOnlyLookedUpForAClassicalTarget(t *testing.T)
 	assert.False(t, ok, "an NLP target never has a change note")
 	assert.Empty(t, note)
 
-	classicalTarget := domain.AnalysisUpdateTarget{AnalyzerName: analysis.ClassicalUpdateAnalyzerName, AnalyzerVersion: "no-such-version"}
+	classicalTarget := domain.AnalysisUpdateTarget{AnalyzerName: domain.ClassicalUpdateAnalyzerName, AnalyzerVersion: "no-such-version"}
 	_, ok = analysisUpdateChangeNote(classicalTarget)
 	assert.False(t, ok, "a Classical version without a note shows no line")
 }

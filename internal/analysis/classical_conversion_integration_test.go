@@ -16,6 +16,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/ancientgreek"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
@@ -664,7 +665,7 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 	workers := river.NewWorkers()
 	preparationWorker := AddClassicalPreparationWorker(workers, store, ClassicalPreparationConfig{}, time.Now)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  map[string]river.QueueConfig{ClassicalPreparationQueue: {MaxWorkers: 1}},
+		Queues:  map[string]river.QueueConfig{jobqueue.ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
 	})
 	require.NoError(t, err)
@@ -676,7 +677,7 @@ func TestConversionEvidenceDiffersLeavesAPublishedAnalysisAndAnUpdateOffer(t *te
 	require.NotZero(t, handle.JobID, "a confirmed classical update queues preparation")
 
 	_, err = updates.SubmitAnalysisUpdate(ctx, seed.ownerID, seed.bookID, seed.sourceID, candidate.PublishedRunID, "stale-target")
-	require.ErrorIs(t, err, ErrAnalysisUpdateChanged)
+	require.ErrorIs(t, err, domain.ErrAnalysisUpdateChanged)
 
 	_, err = updates.SubmitAnalysisUpdate(ctx, seed.ownerID, seed.bookID, seed.sourceID, candidate.PublishedRunID, candidate.Target.Key())
 	require.NoError(t, err, "a replay of the confirmed update is idempotent")

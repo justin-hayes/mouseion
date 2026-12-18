@@ -19,6 +19,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/jobstop"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -141,7 +142,7 @@ type singleAttemptArgs struct{}
 func (singleAttemptArgs) Kind() string { return "shutdown_single_attempt_test" }
 
 func (singleAttemptArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: ClassicalPreparationQueue, MaxAttempts: 1}
+	return river.InsertOpts{Queue: jobqueue.ClassicalPreparationQueue, MaxAttempts: 1}
 }
 
 // interruptedDownloadWorker reports its cancellation as its own error, as a

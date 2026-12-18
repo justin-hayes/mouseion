@@ -594,7 +594,7 @@ func TestAnalysisUpdateErrorPaths(t *testing.T) {
 	t.Run("no published analysis", func(t *testing.T) {
 		book, source := bookAndSource(t, "no-publication")
 		_, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, book.ID, source.ID, "run", targetKey("1"))
-		require.ErrorIs(t, err, ErrAnalysisUpdateChanged)
+		require.ErrorIs(t, err, domain.ErrAnalysisUpdateChanged)
 	})
 
 	t.Run("published analysis read failure", func(t *testing.T) {

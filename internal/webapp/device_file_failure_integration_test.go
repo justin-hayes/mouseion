@@ -22,6 +22,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
@@ -120,7 +121,7 @@ func newDeviceFileFailureHarness(t *testing.T) *deviceFileFailureHarness {
 	}}}}
 	analysis.AddClassicalGenerationWorker(workers, store, config, files)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  map[string]river.QueueConfig{analysis.ClassicalPreparationQueue: {MaxWorkers: 1}},
+		Queues:  map[string]river.QueueConfig{jobqueue.ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
 	})
 	require.NoError(t, err)
@@ -347,6 +348,6 @@ func TestClassicalGenerationRetryOnAWithdrawnDefinitionFailsWithItsCode(t *testi
 	assert.Zero(t, countRows(t, h.pool, `SELECT count(*) FROM book_preparation_failures`))
 
 	_, err := h.service.RetryClassicalGeneration(h.ctx, h.owner.ID, h.bookID)
-	require.ErrorIs(t, err, analysis.ErrWithdrawnClassicalDefinition)
+	require.ErrorIs(t, err, domain.ErrWithdrawnClassicalDefinition)
 	assert.Equal(t, domain.BookPreparationCodeDefinitionWithdrawn, analysis.ClassicalGenerationFailureCode(err))
 }

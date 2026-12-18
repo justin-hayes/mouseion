@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/justin-hayes/mouseion/internal/constructions"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/riverqueue/river"
@@ -109,7 +110,7 @@ func (s *Service) EnqueueMissingConstructionRebuilds(ctx context.Context) (err e
 	}
 	for _, target := range targets {
 		a := ConstructionRebuildArgs{OwnerID: target.OwnerID, RunID: target.RunID, DetectorVersion: constructions.AGDTDetectorVersion}
-		if _, err = s.client.InsertTx(ctx, tx, a, &river.InsertOpts{Queue: ClassicalPreparationQueue, MaxAttempts: 10}); err != nil {
+		if _, err = s.client.InsertTx(ctx, tx, a, &river.InsertOpts{Queue: jobqueue.ClassicalPreparationQueue, MaxAttempts: 10}); err != nil {
 			return fmt.Errorf("enqueue Construction rebuild for run %s: %w", a.RunID, err)
 		}
 	}

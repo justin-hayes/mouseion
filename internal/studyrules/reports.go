@@ -1,4 +1,7 @@
-package study
+// Package studyrules holds database-free Study rules shared by study, the web
+// app and the fixture server. It may not import persistence, gen/sqlc, pgx or
+// riverpgxv5 (ADR 0184 §1, §4).
+package studyrules
 
 import (
 	"context"
@@ -37,8 +40,9 @@ type ReportStore interface {
 // keeps its material, which then names the occurrence in the new run.
 func ReviewWord(ctx context.Context, store CorrectionStore, owner string, word domain.StudyProgress, now time.Time) (bool, error) {
 	if word.IsIdiom() {
-		// An Idiom has no introducing word occurrence to re-check: Service.
-		// ReviewIdiom checks it against its headword and the Corpus counts.
+		// An Idiom has no introducing word occurrence to re-check: study's
+		// Service.ReviewIdiom checks it against its headword and the Corpus
+		// counts.
 		return false, nil
 	}
 	evidence, current, err := gatherEvidence(ctx, store, owner, word)

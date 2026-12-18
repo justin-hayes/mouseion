@@ -17,6 +17,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/classical"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
@@ -56,7 +57,7 @@ func classicalAddHarness(t *testing.T) (context.Context, *persistence.PostgresSt
 		HTTPClient: &http.Client{Transport: countingTransport{count: &layerRequests}},
 	}, time.Now)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  map[string]river.QueueConfig{analysis.ClassicalPreparationQueue: {MaxWorkers: 1}},
+		Queues:  map[string]river.QueueConfig{jobqueue.ClassicalPreparationQueue: {MaxWorkers: 1}},
 		Workers: workers,
 	})
 	require.NoError(t, err)
@@ -150,7 +151,7 @@ func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
 	require.NotNil(t, first.ReadingUnit, "the Book is linked permanently to its Reading unit")
 
 	assert.Zero(t, countRows(t, pool, `SELECT count(*) FROM analysis_jobs WHERE owner_id = $1`, learner.ID), "Add never uses the shared analysis path")
-	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue), "Add queues one preparation per Book")
+	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue), "Add queues one preparation per Book")
 	assert.Zero(t, countRows(t, pool, `SELECT count(*) FROM source_materials WHERE owner_id = $1`, learner.ID), "the worker, not Add, downloads the source")
 	assert.Zero(t, layerRequests.Load(), "Add makes no layer request")
 
@@ -178,7 +179,7 @@ func TestClassicalCatalogAddsWholeWorkAndReopensTheSameBook(t *testing.T) {
 	assert.Contains(t, again.Header().Get("Location"), url.QueryEscape("Opened the existing Book in Ancient Greek. Your study language is unchanged. Downloading and preparing the text."))
 	assert.Contains(t, again.Header().Get("Location"), "added_book="+ids[0])
 	assert.Equal(t, ids, ownerBooks(t, pool, learner.ID))
-	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue), "ensure-once keeps one live job per Book")
+	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue), "ensure-once keeps one live job per Book")
 
 	// An ordinary non-classical Book never reaches the classical landing route.
 	deBook, err := store.CreateBook(ctx, domain.Book{
@@ -336,7 +337,7 @@ func TestClassicalCatalogAddsOneBookAndAWholeWorkUnitFromTheIndex(t *testing.T) 
 	assert.Contains(t, whole.Header().Get("Location"), "/catalogs?language=grc&")
 	assert.Contains(t, whole.Header().Get("Location"), url.QueryEscape("Added 1 Book to Reading. Downloading and preparing the text."))
 	assert.Len(t, ownerBooks(t, pool, learner.ID), 2)
-	assert.Equal(t, 2, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue))
+	assert.Equal(t, 2, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue))
 	assert.Zero(t, layerRequests.Load())
 }
 
@@ -378,7 +379,7 @@ func TestClassicalCatalogOffersAndAddsEachEditionSeparately(t *testing.T) {
 	read := perform(t, h, "POST", "/catalogs/classical/units/"+first.Key+"/previously-read", form, cookies)
 	require.Equal(t, http.StatusSeeOther, read.Code)
 	require.Len(t, ownerBooks(t, pool, learner.ID), 1)
-	require.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue), "I've read this prepares the Book")
+	require.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue), "I've read this prepares the Book")
 
 	page = perform(t, h, "GET", workURL, nil, cookies)
 	require.Contains(t, page.Body.String(), "In Reading")
@@ -391,7 +392,7 @@ func TestClassicalCatalogOffersAndAddsEachEditionSeparately(t *testing.T) {
 	added := perform(t, h, "POST", "/catalogs/classical/units/"+second.Key+"/add", form, cookies)
 	require.Equal(t, http.StatusSeeOther, added.Code)
 	require.Len(t, ownerBooks(t, pool, learner.ID), 2)
-	require.Equal(t, 2, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue), "each Book has its own preparation")
+	require.Equal(t, 2, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue), "each Book has its own preparation")
 	bookID := booksByUnitKey(t, ctx, store, learner.ID, second.Key)
 	feedback := perform(t, h, "GET", added.Header().Get("Location"), nil, cookies)
 	require.Contains(t, feedback.Body.String(), `href="/catalogs/classical/books/`+bookID+`/in-my-books">Open Ancient Greek in Reading</a>`)
@@ -504,7 +505,7 @@ func TestClassicalCatalogWholeWorkAddIgnoresWithdrawnPerBookBooks(t *testing.T) 
 	added := perform(t, h, "POST", "/catalogs/classical/units/plato-republic/add", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusSeeOther, added.Code)
 	assert.Contains(t, added.Header().Get("Location"), url.QueryEscape("Added 1 Book to Reading. Downloading and preparing the text."))
-	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, analysis.ClassicalPreparationQueue), "one Classical preparation covers the whole Work")
+	assert.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM river_job WHERE kind=$1`, jobqueue.ClassicalPreparationQueue), "one Classical preparation covers the whole Work")
 
 	refused := perform(t, h, "POST", "/catalogs/classical/units/plato-republic-2/add", url.Values{"csrf_token": {csrf}}, cookies)
 	require.Equal(t, http.StatusNotFound, refused.Code, "a withdrawn per-book definition is hidden from the Catalog")
