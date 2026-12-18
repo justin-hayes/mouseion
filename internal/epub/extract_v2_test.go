@@ -316,6 +316,19 @@ func TestExtractXHTMLV2MatchesV1WithoutBreaks(t *testing.T) {
 	assert.Equal(t, title, document.title)
 }
 
+func TestExtractV2SurfacesMalformedSpineDocument(t *testing.T) {
+	data := epubFixture(t,
+		validPackage(
+			`<item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/>`,
+			`<itemref idref="doc"/>`,
+		),
+		fixtureFile{"OPS/doc.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><p>unclosed</body></html>`},
+	)
+	_, err := ExtractV2(data)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "malformed XHTML")
+}
+
 func TestExtractXHTMLV2RejectsMalformedDocument(t *testing.T) {
 	_, err := extractXHTMLV2(xhtmlFile(t, `<html><body><p>unclosed</body></html>`), baseMarkupConvention{})
 	require.Error(t, err)
