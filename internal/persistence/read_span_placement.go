@@ -73,7 +73,7 @@ type ReadSpanPlacementLocators struct {
 // spans, so a placed span that changes it must plan again; planning is queued in
 // the same transaction after the placements when enqueue is not nil, and a crash
 // cannot leave them stored with no plan (spec #3349, ADR 0159 §6).
-func ResolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, objects objectstore.Store, owner, bookID string, catchUp, retryTooCoarse bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
+func resolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, objects objectstore.Store, owner, bookID string, catchUp, retryTooCoarse bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		// Publication and unlink lock the Book for update: holding it shared
@@ -763,7 +763,7 @@ func (s *PostgresStore) queuePluginDocumentReadSpans(ctx context.Context, tx pgx
 // pool, so analysis reaches it through the store instead of holding a pool
 // (ADR 0185 §3).
 func (s *PostgresStore) ResolveBookReadSpansWithPlanning(ctx context.Context, owner, bookID string, catchUp, retryTooCoarse bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
-	return ResolveBookReadSpansWithPlanning(ctx, s.pool, s.objects, owner, bookID, catchUp, retryTooCoarse, locators, enqueue)
+	return resolveBookReadSpansWithPlanning(ctx, s.pool, s.objects, owner, bookID, catchUp, retryTooCoarse, locators, enqueue)
 }
 
 // ListBooksWithReadSpansToPlace lists the Books with Read spans to place on the

@@ -68,27 +68,34 @@ func (s *PostgresStore) backfillSourceMaterials(ctx context.Context) (int, error
 	}
 	copied := 0
 	for _, row := range rows {
-		if err := s.backfillSourceMaterialRow(ctx, row.ID, row.OwnerID, row.Content); err != nil {
+		updated, err := s.backfillSourceMaterialRow(ctx, row.ID, row.OwnerID, row.Content)
+		if err != nil {
 			return copied, err
 		}
-		copied++
+		if updated > 0 {
+			copied++
+		}
 	}
 	return copied, nil
 }
 
-func (s *PostgresStore) backfillSourceMaterialRow(ctx context.Context, id, ownerID string, content []byte) error {
+func (s *PostgresStore) backfillSourceMaterialRow(ctx context.Context, id, ownerID string, content []byte) (int64, error) {
 	key, err := s.putSourceContent(ctx, content)
 	if err != nil {
-		return fmt.Errorf("backfill source material %s: %w", id, err)
+		return 0, fmt.Errorf("backfill source material %s: %w", id, err)
 	}
-	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		if _, err := sqlcgen.New(tx).SetSourceMaterialContentObjectKey(ctx, sqlcgen.SetSourceMaterialContentObjectKeyParams{
+	var updated int64
+	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		var err error
+		updated, err = sqlcgen.New(tx).SetSourceMaterialContentObjectKey(ctx, sqlcgen.SetSourceMaterialContentObjectKeyParams{
 			OwnerID: ownerID, ID: id, ContentObjectKey: nullableTextArg(key),
-		}); err != nil {
+		})
+		if err != nil {
 			return fmt.Errorf("set source material %s object key: %w", id, err)
 		}
 		return nil
 	})
+	return updated, err
 }
 
 // backfillSourceContentRevisions copies and references the content revisions
@@ -100,25 +107,32 @@ func (s *PostgresStore) backfillSourceContentRevisions(ctx context.Context) (int
 	}
 	copied := 0
 	for _, row := range rows {
-		if err := s.backfillSourceContentRevisionRow(ctx, row.RevisionID, row.OwnerID, row.Content); err != nil {
+		updated, err := s.backfillSourceContentRevisionRow(ctx, row.RevisionID, row.OwnerID, row.Content)
+		if err != nil {
 			return copied, err
 		}
-		copied++
+		if updated > 0 {
+			copied++
+		}
 	}
 	return copied, nil
 }
 
-func (s *PostgresStore) backfillSourceContentRevisionRow(ctx context.Context, revisionID, ownerID string, content []byte) error {
+func (s *PostgresStore) backfillSourceContentRevisionRow(ctx context.Context, revisionID, ownerID string, content []byte) (int64, error) {
 	key, err := s.putSourceContent(ctx, content)
 	if err != nil {
-		return fmt.Errorf("backfill content revision %s: %w", revisionID, err)
+		return 0, fmt.Errorf("backfill content revision %s: %w", revisionID, err)
 	}
-	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		if _, err := sqlcgen.New(tx).SetSourceContentRevisionObjectKey(ctx, sqlcgen.SetSourceContentRevisionObjectKeyParams{
+	var updated int64
+	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		var err error
+		updated, err = sqlcgen.New(tx).SetSourceContentRevisionObjectKey(ctx, sqlcgen.SetSourceContentRevisionObjectKeyParams{
 			OwnerID: ownerID, RevisionID: revisionID, ContentObjectKey: nullableTextArg(key),
-		}); err != nil {
+		})
+		if err != nil {
 			return fmt.Errorf("set content revision %s object key: %w", revisionID, err)
 		}
 		return nil
 	})
+	return updated, err
 }

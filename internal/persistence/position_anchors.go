@@ -36,7 +36,7 @@ import (
 // after the anchors are stored, it queues Study planning for a Started Book when
 // enqueue is not nil. The plan is therefore always inserted after the position it
 // must read, and a crash cannot leave the position stored with no plan.
-func ResolveBookPositionAnchorsWithPlanning(ctx context.Context, pool *pgxpool.Pool, objects objectstore.Store, owner, bookID string, catchUp bool, now time.Time, locators PositionAnchoringLocators, enqueue StudyPlanningEnqueuer) error {
+func resolveBookPositionAnchorsWithPlanning(ctx context.Context, pool *pgxpool.Pool, objects objectstore.Store, owner, bookID string, catchUp bool, now time.Time, locators PositionAnchoringLocators, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		current, hasAnalysis, err := currentAnalysisForLookups(ctx, q, owner, bookID)
@@ -413,7 +413,7 @@ func (s *PostgresStore) queuePluginDocumentAnchors(ctx context.Context, tx pgx.T
 // the store's pool, so analysis reaches it through the store instead of holding
 // a pool (ADR 0185 §3).
 func (s *PostgresStore) ResolveBookPositionAnchorsWithPlanning(ctx context.Context, owner, bookID string, catchUp bool, now time.Time, locators PositionAnchoringLocators, enqueue StudyPlanningEnqueuer) error {
-	return ResolveBookPositionAnchorsWithPlanning(ctx, s.pool, s.objects, owner, bookID, catchUp, now, locators, enqueue)
+	return resolveBookPositionAnchorsWithPlanning(ctx, s.pool, s.objects, owner, bookID, catchUp, now, locators, enqueue)
 }
 
 // ListBooksWithReportsToAnchor lists the Books with Position reports to anchor
