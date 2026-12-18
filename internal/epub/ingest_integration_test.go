@@ -5,8 +5,6 @@ package epub
 import (
 	"bytes"
 	"context"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -278,9 +276,9 @@ func mustExtractedUnits(t *testing.T, store *persistence.PostgresStore, owner, s
 	return units
 }
 
-// TestImportLocalFileMatchesAcquisitionOfTheSameBytes calls the reusable step
-// directly with a fixture EPUB on disk.
-func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
+// TestImportBytesMatchesAcquisitionOfTheSameBytes calls the reusable step
+// directly with a fixture EPUB in memory.
+func TestImportBytesMatchesAcquisitionOfTheSameBytes(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	url, admin := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -291,10 +289,8 @@ func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
 	require.NoError(t, err)
 
 	data := fixtureDirectory(t, "testfixtures/faust-excerpt")
-	path := filepath.Join(t.TempDir(), "faust.epub")
-	require.NoError(t, os.WriteFile(path, data, 0o600))
 
-	result, err := ImportLocalFile(ctx, NewService(store, time.Now), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data)), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
+	result, err := ImportBytes(ctx, NewService(store, time.Now), owner.ID, "de", "", LocalFile{Content: data, Size: int64(len(data)), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
 	require.NoError(t, err)
 	require.False(t, result.AlreadyPresent)
 
@@ -307,16 +303,16 @@ func TestImportLocalFileMatchesAcquisitionOfTheSameBytes(t *testing.T) {
 	require.NoError(t, admin.QueryRow(ctx, `SELECT r.document_digest FROM source_materials s JOIN source_content_revisions r ON r.owner_id=s.owner_id AND r.revision_id=s.current_content_revision_id WHERE s.owner_id=$1 AND s.id=$2`, owner.ID, result.Source.ID).Scan(&documentDigest))
 	assert.Equal(t, download.PartialMD5Of(data), documentDigest)
 
-	again, err := ImportLocalFile(ctx, NewService(store, time.Now), owner.ID, "de", "", LocalFile{Path: path, Size: int64(len(data)), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
+	again, err := ImportBytes(ctx, NewService(store, time.Now), owner.ID, "de", "", LocalFile{Content: data, Size: int64(len(data)), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile})
 	require.NoError(t, err)
 	assert.True(t, again.AlreadyPresent)
 
 	// A pushed Library file with other Document bytes resolves to the same
 	// revision and adds its digest to the set, once.
 	const libraryDigest = "0123456789abcdef0123456789abcdef"
-	library := LocalFile{Path: path, Size: int64(len(data)), Digest: domain.EPUBContentDigest(data), DocumentDigest: libraryDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile}
+	library := LocalFile{Content: data, Size: int64(len(data)), Digest: domain.EPUBContentDigest(data), DocumentDigest: libraryDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile}
 	for range 2 {
-		joined, err := ImportLocalFile(ctx, NewService(store, time.Now), owner.ID, "de", "", library)
+		joined, err := ImportBytes(ctx, NewService(store, time.Now), owner.ID, "de", "", library)
 		require.NoError(t, err)
 		assert.True(t, joined.AlreadyPresent)
 		assert.Equal(t, result.Source.ContentRevisionID, joined.Source.ContentRevisionID)

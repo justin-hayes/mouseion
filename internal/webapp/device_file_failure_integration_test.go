@@ -273,10 +273,9 @@ func TestClassicalGenerationFailureShowsInActivityAndBookDetailWithRetry(t *test
 			WHERE owner_id = $1 AND book_id = $2 AND state = 'current' AND provenance = 'generated'`,
 			h.owner.ID, h.bookID).Scan(&sha) == nil
 	}, 30*time.Second, 50*time.Millisecond, "a successful retry did not store a device file")
-	path, err := h.files.Path(sha)
-	require.NoError(t, err)
-	_, err = os.Stat(path)
+	retriedFile, err := h.files.Read(sha)
 	require.NoError(t, err, "the retried file is on the model's volume")
+	assert.NotEmpty(t, retriedFile)
 
 	// The file route serves it to the learner's Device.
 	devices := auth.NewDeviceService(h.store, time.Now)

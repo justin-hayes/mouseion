@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -147,9 +146,9 @@ func (f *fixture) seed(owner string, spec bookSpec) (string, []byte) {
 		content := []byte(fmt.Sprintf("epub bytes of %s %s %s", spec.title, state, id))
 		sum := sha256.Sum256(content)
 		sha := hex.EncodeToString(sum[:])
-		source := f.t.TempDir() + "/source.epub"
-		require.NoError(f.t, os.WriteFile(source, content, 0o600))
-		require.NoError(f.t, f.files.Keep(source, sha))
+		keptSHA, err := f.files.Put(content)
+		require.NoError(f.t, err)
+		require.Equal(f.t, sha, keptSHA)
 		revision := "NULL"
 		if state == "current" {
 			revision = "gen_random_uuid()"
@@ -475,9 +474,9 @@ func TestFileRouteAnswers404WhenTheFileIsMissingFromTheVolume(t *testing.T) {
 	f := newFixture(t)
 	id, content := f.seed(f.owner, bookSpec{title: "Gone", language: "de", file: "current"})
 	sum := sha256.Sum256(content)
-	path, err := f.files.Path(hex.EncodeToString(sum[:]))
-	require.NoError(t, err)
-	require.NoError(t, os.Remove(path))
+	require.NoError(t, f.files.RemoveUnreferenced(f.ctx, hex.EncodeToString(sum[:]), func(context.Context, string) (bool, error) {
+		return false, nil
+	}))
 
 	assert.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code)
 	assert.Equal(t, []string{"Gone"}, f.feed("/opds").titles())

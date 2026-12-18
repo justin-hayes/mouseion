@@ -11,7 +11,6 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -44,9 +43,9 @@ type Store interface {
 	GetActiveBookCoverResource(ctx context.Context, owner, bookID string) (domain.BookCoverResource, error)
 }
 
-// Files locates a Library file on the volume by its SHA-256.
+// Files reads a Library file by its SHA-256.
 type Files interface {
-	Path(sha256 string) (string, error)
+	Read(sha256 string) ([]byte, error)
 }
 
 // Handler serves the feed routes.
@@ -243,32 +242,19 @@ func (h *Handler) file(w http.ResponseWriter, r *http.Request) {
 		h.notFoundOrFail(w, r, "get library file", err)
 		return
 	}
-	f, err := h.open(file.SHA256)
+	data, err := h.files.Read(file.SHA256)
 	if err != nil {
 		// The row is current but the volume lacks the file; the feed lists it
 		// without checking, so the route owns the answer.
-		log.Printf("opds: open library file %s: %v", file.SHA256, err)
+		log.Printf("opds: read library file %s: %v", file.SHA256, err)
 		http.NotFound(w, r)
 		return
 	}
-	defer func() {
-		if err := f.Close(); err != nil {
-			log.Printf("opds: close library file: %v", err)
-		}
-	}()
 	w.Header().Set("Content-Type", epubType)
 	w.Header().Set("Content-Disposition", contentDisposition(downloadName(file.Author, file.Title)))
 	w.Header().Set("ETag", `"`+file.SHA256+`"`)
 	w.Header().Set("Cache-Control", "private, no-cache")
-	http.ServeContent(w, r, "", time.Time{}, f)
-}
-
-func (h *Handler) open(sha256 string) (*os.File, error) {
-	path, err := h.files.Path(sha256)
-	if err != nil {
-		return nil, err
-	}
-	return os.Open(path) //nolint:gosec // the path is built from a validated hex SHA-256 under the Library file directory
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
 
 // downloadName is "Author - Title.epub" with every character a filesystem or a

@@ -210,7 +210,7 @@ func run() (err error) {
 	}
 	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store, time.Now), &calibrepush.Service{
 		Store: store, Preparation: preparation, Capabilities: deps.capabilities,
-		Files: libraryfile.NewDir(cfg.libraryFileDir), TempDir: cfg.acquisitionTempDir,
+		Files: libraryfile.NewDir(cfg.libraryFileDir),
 	}))
 	// The Reading feed sits beside them: it takes Device Basic credentials and
 	// serves the paths whole, so the bare /opds is registered as well as its
@@ -591,12 +591,12 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	}
 	acquisitionWorker.WithLibraryFiles(analysis.LibraryFileAcquisition{
 		Files: store,
-		Path:  libraryFiles.Path,
+		Read:  libraryFiles.Read,
 		Discard: func(ctx context.Context, sha256 string) error {
 			return libraryFiles.RemoveUnreferenced(ctx, sha256, store.LibraryFileReferenced)
 		},
 		Import: func(ctx context.Context, owner, language, bookID string, file epub.LocalFile) (epub.ImportResult, error) {
-			return epub.ImportLocalFile(ctx, epubService, owner, language, bookID, file)
+			return epub.ImportBytes(ctx, epubService, owner, language, bookID, file)
 		},
 	})
 	attachEPUBAcquisitionAnalysis(acquisitionWorker, store, riverClient)
