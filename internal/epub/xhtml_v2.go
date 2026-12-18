@@ -310,6 +310,7 @@ type continuationSplit struct {
 
 // splitContinuationBlock removes the top line-continuation block from the block
 // stack and splits the current text, styles and spans at the block boundary.
+// Remaining open blocks keep starts valid for the truncated previous group.
 func (x *xhtmlV2Extractor) splitContinuationBlock() continuationSplit {
 	block := x.blocks[len(x.blocks)-1]
 	x.trimTrailingSpaces()
@@ -341,7 +342,20 @@ func (x *xhtmlV2Extractor) splitContinuationBlock() continuationSplit {
 	split.block.start = 0
 	x.trace.splitGroup(block.start, split.previousEnd > 0)
 	x.blocks = x.blocks[:len(x.blocks)-1]
+	x.clampBlockStarts(len(split.previousText))
 	return split
+}
+
+// clampBlockStarts keeps every open block's start within text of length
+// textLength. A split truncates the text a block's start was recorded against;
+// a block that opened at or after the split boundary begins with no text in the
+// previous group and belongs to the next group at offset zero.
+func (x *xhtmlV2Extractor) clampBlockStarts(textLength int) {
+	for index := range x.blocks {
+		if x.blocks[index].start > textLength {
+			x.blocks[index].start = textLength
+		}
+	}
 }
 
 // endStandaloneContinuation turns a line-continuation block that is a line

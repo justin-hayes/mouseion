@@ -106,6 +106,38 @@ func TestReclamConventionExtractsVerseLinesAndGroups(t *testing.T) {
 	})
 }
 
+func TestReclamConventionLineContinuationInsideTransparentWrapper(t *testing.T) {
+	t.Run("a speaker label starts a new group from inside a verse-number wrapper", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poem1">Zeile eins der Rede</p>
+			<div>
+			  <p class="b1_poemrs"><span>35</span></p>
+			  <p class="b1_poem1"><span><small>FAUST</small>. Zeile zwei der Rede</span></p>
+			</div>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, "Zeile eins der Rede\n\nFAUST. Zeile zwei der Rede", unit.Text)
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "FAUST.")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("a standalone direction starts its own group from inside a verse-number wrapper", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poem1">Zeile eins der Rede</p>
+			<div>
+			  <p class="b1_poemrs"><span>35</span></p>
+			  <p class="b1_poem1"><span><em>(Er geht ab.)</em></span></p>
+			</div>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, "Zeile eins der Rede\n\n(Er geht ab.)", unit.Text)
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Er geht ab.)")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+}
+
 func TestReclamConventionFingerprintAndFallback(t *testing.T) {
 	const validBody = `<p class="b1_poemt">Zeile eins</p><div><p class="b1_poemrs"><span>35</span></p><p class="b1_poem1">Zeile zwei</p></div>`
 
