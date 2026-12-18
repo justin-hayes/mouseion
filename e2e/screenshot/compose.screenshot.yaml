@@ -5,9 +5,16 @@
 #     -f compose.yaml -f e2e/screenshot/compose.screenshot.yaml up -d --wait
 #
 # Provisions only German, disables the LLM provider,
-# and binds the web port to localhost on a per-run port. The Stanza and Hugging
-# Face volumes are external so `down --volumes` keeps the model cache.
+# binds the web port to localhost on a per-run port, and keeps the Tailscale
+# sidecar out of the screenshot stack. The Stanza and Hugging Face volumes are
+# external so `down --volumes` keeps the model cache.
 services:
+  # compose.yaml requires TS_AUTHKEY while loading; run.mjs writes a placeholder
+  # because this profile is never enabled for the screenshot stack.
+  tailscale:
+    profiles:
+      - tailscale
+
   nlp-init:
     environment:
       MOUSEION_NLP_WARM_LANGUAGES: de
