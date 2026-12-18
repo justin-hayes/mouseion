@@ -33,7 +33,9 @@ test('the sign-in page links an installable manifest whose icons load', async ({
   });
   const manifestIcons = manifest.icons as ManifestIcon[];
   expect(manifestIcons.map(icon => icon.sizes).sort()).toEqual(['192x192', '512x512']);
-  expect(manifestIcons.find(icon => icon.sizes === '512x512')?.purpose).toBe('maskable');
+  const purposeOf = (sizes: string) => manifestIcons.find(icon => icon.sizes === sizes)?.purpose?.split(/\s+/) ?? [];
+  expect(purposeOf('512x512')).toEqual(expect.arrayContaining(['any', 'maskable']));
+  expect(purposeOf('192x192')).toEqual(expect.arrayContaining(['any']));
 
   const icons = [
     ...manifestIcons.map(icon => ({ href: icon.src, sizes: icon.sizes })),
