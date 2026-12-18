@@ -363,7 +363,8 @@ _Avoid_: mastery, deck review, vocabulary study.
 
 **Graduation** (retired):
 Retired by ADR 0136 with Known vocabulary. A word becomes Mature through graded
-reviews, or at once through Already known, never because a Book was finished.
+reviews (or, before ADR 0202, at once through Already known), never because a
+Book was finished.
 _Avoid_: completion, mastering, promotion.
 
 **Analysis evidence** (book evidence state):
@@ -1255,13 +1256,17 @@ first among new words. It no longer orders anything and no screen shows it;
 new words now follow the reading tiers (ADR 0156).
 _Avoid_: readiness, goal, threshold (alone).
 
-**Already known**:
-An answer the learner can give when Study introduces a word: the word enters
-study already Mature (ADR 0197 §2), and from then on is an ordinary word: a
-lapse ends its maturity. A word answered Already known on the retired Checklist
-keeps its Mature progress and its Already-known event with source `screening`
-(ADR 0197 §3). It is an answer, not a status, and nothing else marks a word as
-known.
+**Already known** (retired):
+An answer the learner could give when Study introduced a word: the word entered
+study already Mature. Retired by ADR 0202: it let a learner claim knowledge
+without the early reviews that would catch a false claim, and Got it already
+brings a known word to Mature through reviews. No way to claim knowledge
+remains; a word becomes Mature only through graded reviews, and Discard stays
+the answer for a word the learner does not want to study. Words answered
+Already known before then, on introduction or on the retired Checklist, keep
+their Mature progress, due dates and Already-known events, and their Study
+evidence still shows the answer (ADR 0202, ADR 0197 §3). It was an answer, not
+a status.
 _Avoid_: Known (a retired fact), skip, ignore, mark as known.
 
 **Checklist** (retired):
@@ -1322,7 +1327,7 @@ The learner discards an item when Study introduces it or on one of its reviews,
 by its vocabulary identity, so another part of speech of the same lemma stays a
 separate item. Discards made on retired Checklist pages stand (ADR 0197 §3).
 _Avoid_: ignored, suppressed, skipped, suspended, buried, dismissed (a Study
-report's ending), Already known (a claim of knowledge), Occurrence exclusion
+report's ending), Already known (a retired claim of knowledge), Occurrence exclusion
 (one occurrence only).
 
 **Study day**:
@@ -1336,8 +1341,7 @@ plan** of recognition reviews, planned new words and Production cards blended
 together, and is finished once every entry still in the plan is complete,
 Production entries included. Planned new words are part of the plan and its
 finish line; their first presentation binds progress and material, Got it
-completes the entry, Again leaves it incomplete and Already known completes it
-without a grade. The session header carries **No new words today** or its undo
+completes the entry and Again leaves it incomplete. The session header carries **No new words today** or its undo
 and tomorrow's review forecast; changing New words a day, No new words today or
 the Study status re-plans only the unshown entries and re-spreads the rest of
 the day, and a §7 removal or its same-day undo also re-spreads the unshown
@@ -1532,8 +1536,8 @@ _Avoid_: learning, active card, enrolled, learning item.
 A learner's graded review record for one vocabulary identity in one study
 language. It belongs to neither a Book nor a sentence, so a new sentence or a
 change of Current reading does not reset it. It is the only record of what the
-learner knows. Only Today's reviews, and an Already-known answer when a word is
-introduced, change it.
+learner knows. Only Today's reviews change it; Already-known answers recorded
+before ADR 0202 stand.
 _Avoid_: mastery, card state, Known.
 
 **Production progress**:
