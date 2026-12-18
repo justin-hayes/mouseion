@@ -41,7 +41,7 @@ func testReadSpanRow(start, end string) sqlcgen.ListBookReadSpansToPlaceRow {
 
 func exactPlacer(offsets ...int) ReadSpanPlacer {
 	call := 0
-	return func([]byte, uint64, string, int, string) (int, domain.PositionPrecision, error) {
+	return func([]byte, uint64, string, int, domain.MatchedConvention, string) (int, domain.PositionPrecision, error) {
 		offset := offsets[call]
 		call++
 		return offset, domain.PositionPrecisionExact, nil
@@ -54,6 +54,32 @@ func classicalExactPlacer(offsets ...int) ClassicalReadSpanPlacer {
 		offset := offsets[call]
 		call++
 		return offset, domain.PositionPrecisionExact, nil
+	}
+}
+
+func TestReadSpanPlacingPassesTheSnapshotsMatchedConvention(t *testing.T) {
+	unit := readSpanUnit{UnitID: "unit", SpineIndex: 0, Selected: true, Text: "text"}
+	cases := []struct {
+		name string
+		row  sqlcgen.GetBookPositionAnchorSourceRow
+		want domain.MatchedConvention
+	}{
+		{"a base snapshot", sqlcgen.GetBookPositionAnchorSourceRow{SchemaVersion: 2}, domain.MatchedConvention{}},
+		{"a recorded producer convention", sqlcgen.GetBookPositionAnchorSourceRow{SchemaVersion: 2, MatchedConventionIdentity: "reclam", MatchedConventionVersion: 1}, domain.MatchedConvention{Identity: "reclam", Version: 1}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got domain.MatchedConvention
+			placing := testReadSpanPlacing(func(_ []byte, _ uint64, _ string, _ int, matched domain.MatchedConvention, _ string) (int, domain.PositionPrecision, error) {
+				got = matched
+				return 1, domain.PositionPrecisionExact, nil
+			}, unit)
+			placing.source = tc.row
+
+			_, err := placing.placeSpan(testReadSpanRow("/body/DocFragment[1]/body/p[1]/text().0", "/body/DocFragment[1]/body/p[1]/text().1"))
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
 	}
 }
 
@@ -73,7 +99,7 @@ func TestReadSpanPlacingReportsAnUnparseableEnd(t *testing.T) {
 func TestReadSpanPlacingPropagatesALocatorError(t *testing.T) {
 	unit := readSpanUnit{UnitID: "unit", SpineIndex: 0, Selected: true, Text: "text"}
 	failing := func() ReadSpanPlacer {
-		return func([]byte, uint64, string, int, string) (int, domain.PositionPrecision, error) {
+		return func([]byte, uint64, string, int, domain.MatchedConvention, string) (int, domain.PositionPrecision, error) {
 			return 0, "", errors.New("cannot locate")
 		}
 	}
@@ -84,7 +110,7 @@ func TestReadSpanPlacingPropagatesALocatorError(t *testing.T) {
 	})
 	t.Run("at the end of a one-unit span", func(t *testing.T) {
 		call := 0
-		placing := testReadSpanPlacing(func([]byte, uint64, string, int, string) (int, domain.PositionPrecision, error) {
+		placing := testReadSpanPlacing(func([]byte, uint64, string, int, domain.MatchedConvention, string) (int, domain.PositionPrecision, error) {
 			call++
 			if call == 1 {
 				return 0, domain.PositionPrecisionExact, nil

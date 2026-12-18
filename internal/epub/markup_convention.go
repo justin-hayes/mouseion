@@ -138,6 +138,27 @@ var registeredMarkupConventions = func() []MarkupConvention {
 	return nil
 }
 
+// markupConventionForRecorded resolves the Markup convention a snapshot
+// recorded from the conventions this build knows, without re-running
+// recognition (ADR 0200 §5). The zero value is the base convention. A recorded
+// identity or version this build does not know is unknown, so a re-walking
+// consumer falls back to unit precision instead of assuming base.
+func markupConventionForRecorded(recorded domain.MatchedConvention) (MarkupConvention, bool) {
+	if recorded == (domain.MatchedConvention{}) {
+		return baseMarkupConvention{}, true
+	}
+	for _, convention := range registeredMarkupConventions() {
+		if convention == nil {
+			continue
+		}
+		identity := convention.Identity()
+		if identity.Identity == recorded.Identity && identity.Version == recorded.Version {
+			return convention, true
+		}
+	}
+	return nil, false
+}
+
 // baseMarkupConvention is the convention that applies to every Book: the
 // historical v2 allow-list and block rules (ADR 0103, ADR 0200).
 type baseMarkupConvention struct{}

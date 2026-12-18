@@ -82,10 +82,6 @@ type xhtmlV2Extractor struct {
 	pending *v2Block
 }
 
-func newXHTMLV2Extractor() *xhtmlV2Extractor {
-	return newXHTMLV2ExtractorWithConvention(baseMarkupConvention{})
-}
-
 func newXHTMLV2ExtractorWithConvention(convention MarkupConvention) *xhtmlV2Extractor {
 	if convention == nil {
 		convention = baseMarkupConvention{}

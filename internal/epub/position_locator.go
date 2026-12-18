@@ -26,12 +26,13 @@ var unitLocation = PositionLocation{Precision: domain.PositionPrecisionUnit}
 
 // LocatePosition finds the character an xpointer points at in one unit of a
 // content revision. It re-walks the unit's spine document under the extraction
-// contract the snapshot was written with, so the offset is in the very text the
-// analysis read. The path and the text() index are matched in crengine's
-// convention: an element step counts the same-named siblings, a text() step
-// counts the element's text children, and a whitespace-only text node is not
-// counted. unitText is the stored text of the unit; it guards against an
-// extractor that has drifted from the one that wrote the snapshot.
+// contract and the matched Markup convention the snapshot recorded, so the
+// offset is in the very text the analysis read. The path and the text() index
+// are matched in crengine's convention: an element step counts the same-named
+// siblings, a text() step counts the element's text children, and a
+// whitespace-only text node is not counted. unitText is the stored text of the
+// unit; it guards against an extractor that has drifted from the one that wrote
+// the snapshot.
 //
 // A path that does not match exactly falls back in steps: without the
 // wrapper elements crengine adds (unwrapped), then to the start of the text of
@@ -41,11 +42,16 @@ var unitLocation = PositionLocation{Precision: domain.PositionPrecisionUnit}
 // Calibre-converted chapter often ends in empty padding paragraphs, and a
 // Device position on one is at the chapter's end, not nowhere in it. Anything
 // else is unit precision with no error: a contract version it cannot reproduce,
-// a malformed xpointer, a path with no element below body in the document, a
-// spine item with no unit, or a re-walk that does not reproduce unitText. An
-// error is returned only when the revision cannot be read as an EPUB.
-func LocatePosition(data []byte, spineIndex uint64, xpointer string, contract int, unitText string) (PositionLocation, error) {
+// a recorded Markup convention this build does not know, a malformed xpointer,
+// a path with no element below body in the document, a spine item with no
+// unit, or a re-walk that does not reproduce unitText. An error is returned
+// only when the revision cannot be read as an EPUB.
+func LocatePosition(data []byte, spineIndex uint64, xpointer string, contract int, matched domain.MatchedConvention, unitText string) (PositionLocation, error) {
 	if contract != domain.ExtractedUnitsSchemaVersionV2 {
+		return unitLocation, nil
+	}
+	convention, known := markupConventionForRecorded(matched)
+	if !known {
 		return unitLocation, nil
 	}
 	steps, ok := parseXPointer(spineIndex, xpointer)
@@ -56,7 +62,7 @@ func LocatePosition(data []byte, spineIndex uint64, xpointer string, contract in
 	if err != nil || document == nil {
 		return unitLocation, err
 	}
-	walk, err := walkSpineDocument(document)
+	walk, err := walkSpineDocument(document, convention)
 	if err != nil {
 		return unitLocation, err
 	}
@@ -186,10 +192,11 @@ type spineWalk struct {
 }
 
 // walkSpineDocument builds the tree of the document and runs the v2 extractor
-// over the same tokens, tracing where every text character lands.
-func walkSpineDocument(document []byte) (spineWalk, error) {
+// under the given Markup convention over the same tokens, tracing where every
+// text character lands.
+func walkSpineDocument(document []byte, convention MarkupConvention) (spineWalk, error) {
 	decoder := xml.NewDecoder(strings.NewReader(xhtmlEntityReplacer.Replace(string(document))))
-	extractor := newXHTMLV2Extractor()
+	extractor := newXHTMLV2ExtractorWithConvention(convention)
 	extractor.trace = newTextTrace()
 	root := &domNode{}
 	stack := []*domNode{root}
@@ -527,9 +534,9 @@ func (w spineWalk) locateCharacter(node *domNode) PositionLocation {
 // at the located offset. A position placed at unit precision, a unit with no sentences
 // and a revision that cannot be read as an EPUB at all each keep unit precision,
 // so one unreadable file never keeps its reports from anchoring to a chapter.
-func PlacePosition(data []byte, spineIndex uint64, xpointer string, contract int, unitText string, sentences []domain.SentenceSpan) (domain.PositionPlace, error) {
+func PlacePosition(data []byte, spineIndex uint64, xpointer string, contract int, matched domain.MatchedConvention, unitText string, sentences []domain.SentenceSpan) (domain.PositionPlace, error) {
 	unit := domain.PositionPlace{Precision: domain.PositionPrecisionUnit}
-	location, err := LocatePosition(data, spineIndex, xpointer, contract, unitText)
+	location, err := LocatePosition(data, spineIndex, xpointer, contract, matched, unitText)
 	if errors.Is(err, ErrInvalidEPUB) {
 		return unit, nil
 	}

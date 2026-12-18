@@ -190,7 +190,7 @@ func TestBaseConventionReWalkReproducesStoredUnitText(t *testing.T) {
 			document, err := readSpineDocument(data, unit.SpineIndex)
 			require.NoError(t, err)
 			require.NotNil(t, document)
-			walk, err := walkSpineDocument(document)
+			walk, err := walkSpineDocument(document, baseMarkupConvention{})
 			require.NoError(t, err)
 			assert.Equal(t, unit.Text, documentText(walk.groups))
 		})
