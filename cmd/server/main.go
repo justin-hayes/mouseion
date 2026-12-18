@@ -153,9 +153,12 @@ func run() (err error) {
 		return err
 	}
 	defer closeIntoResult("PostgreSQL store", store.Close, &err)
-	if err := checkStartupObjectStore(signalCtx, objects, cfg.objectStore); err != nil {
+	// Verify the bucket before the web server serves or runs River jobs
+	// (ADR 0199 §8).
+	if err := checkObjectStoreBucket(signalCtx, objects, cfg.objectStore); err != nil {
 		return err
 	}
+	log.Print("object store bucket checked")
 	libraryFiles := libraryfile.NewStore(objects)
 	if err := classical.Reconcile(signalCtx, store, classical.ManifestJSONL); err != nil {
 		return fmt.Errorf("reconcile Classical catalog manifest: %w", err)
@@ -207,16 +210,6 @@ func run() (err error) {
 	}
 	log.Print("mouseion web server listening")
 	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, mux), listener, cfg.httpShutdownTimeout)
-}
-
-// checkStartupObjectStore verifies the bucket before the web server serves or
-// runs River jobs (ADR 0199 §8).
-func checkStartupObjectStore(ctx context.Context, objects objectstore.Store, cfg objectstore.S3Options) error {
-	if err := checkObjectStoreBucket(ctx, objects, cfg); err != nil {
-		return err
-	}
-	log.Print("object store bucket checked")
-	return nil
 }
 
 // startupResult turns a startup step cancelled by a shutdown signal into a

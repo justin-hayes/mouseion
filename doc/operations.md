@@ -249,9 +249,18 @@ The database records each file's SHA-256, and the Reading feed and jobs read
 the bytes from the bucket.
 
 After this release the old `library-files` volume is no longer used by
-Mouseion. Once the backup from spec #4199's gate is safe, remove it with
-`docker volume rm mouseion_library-files` (check the exact name in
-`docker volume ls`). Mouseion never removes it automatically.
+Mouseion. Delete it only once the previous object-storage release's backfill
+has been verified (every Library file row has an object under
+`library-files/`, see "Upgrading from v2.0.0") and the database and bucket
+backup taken before this upgrade has been confirmed restorable. Then remove it
+with:
+
+```sh
+docker volume rm mouseion_library-files
+```
+
+Check the exact name with `docker volume ls` first. Mouseion never removes the
+volume automatically.
 
 ### Classical catalog preparation
 
@@ -716,14 +725,36 @@ an existing `.env` line is harmless and can be deleted at leisure. It also
 retires `MOUSEION_COOKIE_SECURE`, replaced by `MOUSEION_PUBLIC_URL`, and serves
 HTTPS through the Tailscale sidecar (see “HTTPS cutover”).
 
+This release no longer copies files into the object store at startup, so it
+requires that the previous object-storage release already did. Before
+deploying it:
+
+1. Deploy the previous object-storage release first: the release whose
+   startup backfill copies the inline source and cover `bytea` and the old
+   `library-files` volume into the bucket. Start it and let the backfill run
+   to completion.
+2. Verify the backfill: every `source_materials` and
+   `source_content_revisions` row has a `content_object_key`, every
+   `book_covers` row has a `bytes_object_key`, every Library file row has an
+   object under `library-files/` in the bucket, and spot checks in the app
+   (open a Book, read its cover, download a Library file) succeed.
+3. Stop the previous release and **take a database backup** (and back up the
+   bucket with it). Restoring that backup is the only rollback.
+
 Migration `000168_retire_source_content_bytea` drops the inline
 `source_materials.content` and `source_content_revisions.content` columns, and
-migration `000169_retire_book_cover_bytes` drops `book_covers.bytes`; both
-require every row to reference its object bytes. Their down migrations restore
+migration `000169_retire_book_cover_bytes` drops `book_covers.bytes`. Migration
+168 refuses to run, before it changes anything, while any source material,
+content revision or book cover row has no object reference; its error names
+each table and its count. That failure leaves the schema as the previous
+release expects, so start the previous release again to finish its backfill,
+then retry. Once 168 has committed, the previous release can no longer run
+against the schema; recover from a later failure by setting the missing
+references by hand or by restoring the backup. Their down migrations restore
 nullable columns but not the dropped data, so this release cannot be rolled
-back by a down migration. **Take a database backup first** (and back up the
-bucket with it); restoring that backup is the only rollback. See “Source
-content moved to object storage” under “Schema migrations”.
+back by a down migration. See “Source content moved to object storage” under
+“Schema migrations”, and “Old Library file volume” for removing the volume the
+previous release read.
 
 ## Upgrading from v1
 
@@ -959,13 +990,16 @@ bytes>`, referenced by `content_object_key`
 nullable, and relaxed the revision digest check while the previous release
 copied existing rows into the bucket and set the references.
 
-Migration `000168_retire_source_content_bytea` requires every source material
-and content revision to reference its object before it runs: it raises with the
-table name and count of rows whose `content_object_key` is NULL, then makes
-both references `NOT NULL`, drops both `content` `bytea` columns, and rewrites
-the revision digest check and the source trigger functions to read the
-reference instead. A referenced object that is missing is an error, never empty
-bytes; objects already in the bucket stay there.
+Migration `000168_retire_source_content_bytea` requires every source material,
+content revision and book cover to reference its object before it runs: it
+raises with each table's count of rows whose `content_object_key` or
+`bytes_object_key` is NULL, then makes both source references `NOT NULL`,
+drops both `content` `bytea` columns, rewrites the revision digest check to
+compare against the object key, and replaces the source trigger functions so
+they keep guarding immutability without the dropped column (they now also
+reject any change to `content_object_key`). A referenced object that is
+missing is an error, never empty bytes; objects already in the bucket stay
+there.
 
 This release cannot be rolled back by a down migration because the dropped
 source bytes are not recovered; take a database backup before upgrading. The

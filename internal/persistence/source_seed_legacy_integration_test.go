@@ -47,6 +47,20 @@ func setLegacySourceObjectKeys(t *testing.T, ctx context.Context, pool *pgxpool.
 	}
 }
 
+// sourceContentColumn names the column a raw-SQL fixture writes a source's
+// bytes to, and the value to write, for the schema the pool is at. Before
+// migration 168 that is the inline bytea content column, as the old release
+// wrote it; from 168 the bytea column is gone and the fixture records the
+// object reference the backfill would have set instead.
+func sourceContentColumn(t *testing.T, ctx context.Context, pool *pgxpool.Pool, content []byte) (column string, value any) {
+	t.Helper()
+	if contentColumnPresent(t, ctx, pool, "source_materials") {
+		return "content", content
+	}
+	sum := sha256.Sum256(content)
+	return "content_object_key", "sources/" + hex.EncodeToString(sum[:])
+}
+
 // seedLegacySourceMaterial writes one source material with its content revision,
 // extracted-unit snapshot and units the way a pre-165 release did: bytes inline
 // in the bytea columns and no object reference. It lets migration-era tests seed
