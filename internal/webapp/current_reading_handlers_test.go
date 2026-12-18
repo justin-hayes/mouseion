@@ -131,14 +131,18 @@ func readingFixtureSessionWith(t *testing.T, configure func(*Services)) (http.Ha
 func fixtureSessionWithStore(t *testing.T, store *fixtures.Store, configure func(*Services)) (http.Handler, []*http.Cookie, string, *fixtures.Store) {
 	t.Helper()
 	authService := auth.New(fixtures.NewAuthStore(), time.Hour, time.Now)
-	services := Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{Store: store}, SessionLifetime: time.Hour}
+	services := Services{Clock: time.Now, Auth: authService, Store: storeDependencies(store), Analysis: fixtures.Analysis{Store: store}, SessionLifetime: time.Hour}
 	if configure != nil {
 		configure(&services)
 	}
+	if services.WebAuth == nil {
+		services.WebAuth = webauth.New(authService, services.PublicAddress, time.Hour)
+	}
 	h := New(services)
+	csrfName := services.PublicAddress.CookieName(csrfCookie)
 	loginPage := httptest.NewRecorder()
 	h.ServeHTTP(loginPage, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/login", nil))
-	initialCSRFCookie := findCSRFCookie(t, loginPage.Result().Cookies())
+	initialCSRFCookie := findCSRFCookie(t, loginPage.Result().Cookies(), csrfName)
 	token := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`).FindStringSubmatch(loginPage.Body.String())[1]
 	loginRequest := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/login", strings.NewReader(url.Values{"csrf_token": {token}, "username": {fixtures.Username}, "password": {fixtures.Password}}.Encode()))
 	loginRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -147,17 +151,17 @@ func fixtureSessionWithStore(t *testing.T, store *fixtures.Store, configure func
 	h.ServeHTTP(loginResponse, loginRequest)
 	require.Equal(t, http.StatusSeeOther, loginResponse.Code)
 	cookies := loginResponse.Result().Cookies()
-	return h, cookies, findCSRFCookie(t, cookies).Value, store
+	return h, cookies, findCSRFCookie(t, cookies, csrfName).Value, store
 }
 
-func findCSRFCookie(t *testing.T, cookies []*http.Cookie) *http.Cookie {
+func findCSRFCookie(t *testing.T, cookies []*http.Cookie, name string) *http.Cookie {
 	t.Helper()
 	for _, cookie := range cookies {
-		if cookie.Name == csrfCookie {
+		if cookie.Name == name {
 			return cookie
 		}
 	}
-	require.FailNowf(t, "cookie not found", "cookie %q not found", csrfCookie)
+	require.FailNowf(t, "cookie not found", "cookie %q not found", name)
 	return nil
 }
 

@@ -25,7 +25,7 @@ func TestSetSessionFollowsPublicAddress(t *testing.T) {
 	}{
 		{"unset", "", "mouseion_session=token-value; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax"},
 		{"plain HTTP", "http://mouseion.example.ts.net", "mouseion_session=token-value; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax"},
-		{"HTTPS", "https://mouseion.example.ts.net", "mouseion_session=token-value; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax"},
+		{"HTTPS", "https://mouseion.example.ts.net", "__Host-mouseion_session=token-value; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -46,7 +46,7 @@ func TestClearSessionExpiresCookieFollowingPublicAddress(t *testing.T) {
 	}{
 		{"unset", "", "mouseion_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"},
 		{"plain HTTP", "http://mouseion.example.ts.net", "mouseion_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"},
-		{"HTTPS", "https://mouseion.example.ts.net", "mouseion_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"},
+		{"HTTPS", "https://mouseion.example.ts.net", "__Host-mouseion_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

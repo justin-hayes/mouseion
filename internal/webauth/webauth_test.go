@@ -56,6 +56,22 @@ func TestRequireUserDoesNotRedirectHTMXRequestTypes(t *testing.T) {
 	}
 }
 
+func TestRequireUserIgnoresPlainSessionCookieUnderHTTPS(t *testing.T) {
+	address, err := ParsePublicAddress("https://mouseion.example.ts.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := (&Handler{publicAddress: address}).RequireUser(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		assert.Fail(t, "protected handler called")
+	}))
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/library", nil)
+	r.Header.Set("Accept", "application/json")
+	r.AddCookie(&http.Cookie{Name: CookieName, Value: "old-session-token"}) //nolint:gosec // a test request cookie, as a browser sends it
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	assert.Equal(t, http.StatusUnauthorized, w.Code, "status=%d body=%q", w.Code, w.Body.String())
+}
+
 func TestSafeReturnPath(t *testing.T) {
 	for raw, want := range map[string]string{
 		"/books/one?tab=jobs":       "/books/one?tab=jobs",
