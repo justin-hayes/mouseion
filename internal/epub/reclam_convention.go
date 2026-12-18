@@ -217,8 +217,23 @@ func (s *reclamScanState) start(element xml.StartElement) {
 		s.scan.seenKnown = true
 	} else {
 		s.scan.unknownClass = true
+		if hasReclamClass(classes) {
+			s.scan.seenKnown = true
+		}
 	}
 	s.open = append(s.open, reclamOpenParagraph{depth: s.depth, apparatus: kind == reclamApparatusClass})
+}
+
+// hasReclamClass reports whether any class belongs to the Reclam paragraph
+// vocabulary, even when the paragraph also carries an unknown or contradictory
+// class.
+func hasReclamClass(classes []string) bool {
+	for _, class := range classes {
+		if _, ok := reclamParagraphClasses[class]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *reclamScanState) text(data xml.CharData) {
@@ -255,29 +270,24 @@ type reclamOpenParagraph struct {
 }
 
 // reclamParagraphKind resolves one paragraph's classes. A paragraph with no
-// class or an unknown class is not in the convention's vocabulary.
+// class, an unknown class or contradictory known classes is not in the
+// convention's vocabulary.
 func reclamParagraphKind(classes []string) (reclamClassKind, bool) {
 	if len(classes) == 0 {
 		return 0, false
 	}
-	known := false
 	var kind reclamClassKind
-	for _, class := range classes {
+	for index, class := range classes {
 		found, ok := reclamParagraphClasses[class]
 		if !ok {
-			continue
-		}
-		if !known {
-			kind = found
-			known = true
-			continue
-		}
-		if found != kind {
-			// Contradictory paragraph classes are not a known paragraph.
 			return 0, false
 		}
+		if index > 0 && found != kind {
+			return 0, false
+		}
+		kind = found
 	}
-	return kind, known
+	return kind, true
 }
 
 func digitsOnly(text string) bool {

@@ -167,6 +167,16 @@ func TestReclamConventionFingerprintAndFallback(t *testing.T) {
 				want:      FingerprintPartialMatch,
 			},
 			{
+				name:      "an unknown class beside a known paragraph class is a partial match",
+				documents: []ConventionDocument{reclamDocument(`<p class="b1_poemt unbekannt">Zeile</p><p class="b1_poemrs">35</p>`)},
+				want:      FingerprintPartialMatch,
+			},
+			{
+				name:      "contradictory known paragraph classes are a partial match",
+				documents: []ConventionDocument{reclamDocument(`<p class="b1_poemt b1_poemrs">Zeile</p>`)},
+				want:      FingerprintPartialMatch,
+			},
+			{
 				name:      "a non-numeric apparatus paragraph is a partial match",
 				documents: []ConventionDocument{reclamDocument(`<p class="b1_poemt">Zeile</p><p class="b1_poemrs">35a</p>`)},
 				want:      FingerprintPartialMatch,
