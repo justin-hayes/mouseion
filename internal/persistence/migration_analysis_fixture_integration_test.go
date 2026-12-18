@@ -17,18 +17,20 @@ import (
 func insertMigrationAnalysisFixture(t *testing.T, ctx context.Context, pool *pgxpool.Pool, store *PostgresStore, owner, language, suffix string) (bookID, sourceID, runID, corpusID string) {
 	t.Helper()
 	book := insertLegacyBook(t, ctx, store, owner, "Migration "+suffix, language)
-	// Seed the source the old way: inline bytea content and no object reference,
-	// so this fixture also works against schemas that predate migration 165.
+	// Before migration 168 seed the source the old way, inline bytea content and
+	// no object reference, so this fixture also works against schemas that
+	// predate migration 165; from 168 record the object reference instead.
+	contentColumn, contentValue := sourceContentColumn(t, ctx, pool, []byte(suffix))
 	require.NoError(t, pool.QueryRow(ctx, `
-		INSERT INTO source_materials(owner_id, language, source_identifier, title, media_type, content_hash, content, full_text)
+		INSERT INTO source_materials(owner_id, language, source_identifier, title, media_type, content_hash, `+contentColumn+`, full_text)
 		VALUES ($1, $2, $3, $4, 'text/plain', $5, $6, $7)
 		RETURNING id::text`,
-		owner, language, "migration-"+suffix, "Migration "+suffix, "legacy:"+suffix, []byte(suffix), suffix).Scan(&sourceID))
+		owner, language, "migration-"+suffix, "Migration "+suffix, "legacy:"+suffix, contentValue, suffix).Scan(&sourceID))
 	err := store.LinkSourceToBook(ctx, owner, book.ID, sourceID)
 	require.NoError(t, err)
 	revisionID := uuid.NewString()
 	snapshotID := uuid.NewString()
-	_, err = pool.Exec(ctx, `INSERT INTO source_content_revisions(revision_id, owner_id, source_material_id, digest_version, content_digest, content, full_text) VALUES ($1,$2,$3,0,$4,$5,$6)`, revisionID, owner, sourceID, "legacy:"+suffix, []byte(suffix), suffix)
+	_, err = pool.Exec(ctx, `INSERT INTO source_content_revisions(revision_id, owner_id, source_material_id, digest_version, content_digest, `+contentColumn+`, full_text) VALUES ($1,$2,$3,0,$4,$5,$6)`, revisionID, owner, sourceID, "legacy:"+suffix, contentValue, suffix)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `INSERT INTO source_material_unit_snapshots(owner_id, source_material_id, schema_version, snapshot_id, content_revision_id) VALUES ($1,$2,1,$3,$4)`, owner, sourceID, snapshotID, revisionID)
 	require.NoError(t, err)
