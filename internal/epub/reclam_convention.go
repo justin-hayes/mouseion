@@ -406,48 +406,198 @@ func (reclamMarkupConvention) ResolveBlock(block ConventionBlock) BlockResolutio
 	}
 }
 
+// reclamLabelToken is the last label-notation token reclamSpeakerLabel read.
+type reclamLabelToken int
+
+const (
+	reclamLabelNone reclamLabelToken = iota
+	reclamLabelName
+	reclamLabelNumber
+	reclamLabelDirection
+	reclamLabelConnector
+	reclamLabelTerminalConnector
+)
+
 // reclamSpeakerLabel matches a speaker label opening a speech paragraph: an
-// optional opening '[' and small-caps name, an optional intervening balanced
-// parenthesised direction, and the closing period. Anything before the opening
-// or small caps elsewhere in the paragraph never form a label.
+// optional opening '[' and small-caps name, then connector words, commas,
+// numerals or parenthesised directions through the closing period. A period
+// inside the closing parenthesis also ends the label at that parenthesis.
+// Small caps elsewhere, text before the opening and a paragraph not closed by a
+// period never form a label.
 func reclamSpeakerLabel(text []rune, styles []ConventionInlineStyle) (ConventionRoleSpan, bool) {
 	nameStart := 0
 	if len(text) > 0 && text[0] == '[' {
 		nameStart = 1
 	}
-	if nameStart >= len(text) || nameStart >= len(styles) ||
-		styles[nameStart]&ConventionStyleSmallCaps == 0 || !unicode.IsLetter(text[nameStart]) {
+	if !reclamSmallCapsLetter(text, styles, nameStart) {
 		return ConventionRoleSpan{}, false
 	}
-	end := nameStart
-	for end < len(text) && end < len(styles) && styles[end]&ConventionStyleSmallCaps != 0 {
-		end++
-	}
-	cursor := reclamSkipSpaces(text, end)
-	if cursor < len(text) && text[cursor] == '(' {
-		closeParen := reclamMatchingParenthesis(text, cursor)
-		if closeParen < 0 {
-			return ConventionRoleSpan{}, false
-		}
-		cursor = reclamSkipSpaces(text, closeParen+1)
-	}
-	if cursor >= len(text) || text[cursor] != '.' {
+	scanner := reclamLabelScanner{text: text, styles: styles, cursor: nameStart}
+	end, ok := scanner.scan()
+	if !ok {
 		return ConventionRoleSpan{}, false
 	}
 	return ConventionRoleSpan{
 		Role:  domain.SourceStructureRoleSpeaker,
 		Start: 0,
-		End:   cursor + 1,
+		End:   end,
 	}, true
 }
 
-// reclamSkipSpaces returns the first index at or after start that is not a
-// source space.
-func reclamSkipSpaces(text []rune, start int) int {
-	for start < len(text) && unicode.IsSpace(text[start]) {
-		start++
+// reclamSmallCapsLetter reports whether the rune at index is a letter in the
+// small-caps style.
+func reclamSmallCapsLetter(text []rune, styles []ConventionInlineStyle, index int) bool {
+	return index < len(text) && index < len(styles) &&
+		styles[index]&ConventionStyleSmallCaps != 0 && unicode.IsLetter(text[index])
+}
+
+// reclamLabelScanner walks a speaker label's tokens from its opening name.
+type reclamLabelScanner struct {
+	text   []rune
+	styles []ConventionInlineStyle
+	cursor int
+	last   reclamLabelToken
+}
+
+// scan consumes tokens until the closing period or closing parenthesis, returning
+// the label's end offset.
+func (s *reclamLabelScanner) scan() (int, bool) {
+	for {
+		if s.hasSmallCaps() {
+			consumed, ok := s.scanSmallCaps()
+			if !ok {
+				return 0, false
+			}
+			if consumed {
+				continue
+			}
+		}
+		end, ok := s.scanSymbol()
+		if end > 0 {
+			return end, true
+		}
+		if !ok {
+			return 0, false
+		}
 	}
-	return start
+}
+
+func (s *reclamLabelScanner) hasSmallCaps() bool {
+	return s.cursor < len(s.text) && s.cursor < len(s.styles) &&
+		s.styles[s.cursor]&ConventionStyleSmallCaps != 0
+}
+
+// scanSmallCaps consumes one small-caps run. It reports consumed=false without
+// failure when the styled rune is a delimiter the symbol scanner handles.
+func (s *reclamLabelScanner) scanSmallCaps() (bool, bool) {
+	start := s.cursor
+	hasLetter := false
+	for s.cursor < len(s.text) && s.cursor < len(s.styles) &&
+		s.styles[s.cursor]&ConventionStyleSmallCaps != 0 {
+		r := s.text[s.cursor]
+		if r == '.' || r == '(' || r == ')' || r == '!' || r == '?' || r == ';' || r == ':' || r == '\n' {
+			break
+		}
+		if unicode.IsLetter(r) {
+			hasLetter = true
+		}
+		s.cursor++
+	}
+	if s.cursor == start {
+		return false, true
+	}
+	if !hasLetter {
+		return false, false
+	}
+	s.last = reclamLabelName
+	return true, true
+}
+
+// scanSymbol consumes one non-small-caps token: whitespace, a comma, a numeral,
+// a connector word, a parenthesised direction, or the closing period. It returns
+// a positive end offset when the label closes.
+func (s *reclamLabelScanner) scanSymbol() (int, bool) {
+	if s.cursor >= len(s.text) {
+		return 0, false
+	}
+	r := s.text[s.cursor]
+	switch {
+	case r == '\n':
+		return 0, false
+	case unicode.IsSpace(r):
+		s.cursor++
+		return 0, true
+	case r == '.':
+		if s.last != reclamLabelName && s.last != reclamLabelNumber &&
+			s.last != reclamLabelDirection && s.last != reclamLabelTerminalConnector {
+			return 0, false
+		}
+		return s.cursor + 1, true
+	case r == ',':
+		s.last = reclamLabelConnector
+		s.cursor++
+		return 0, true
+	case r >= '0' && r <= '9':
+		s.scanNumber()
+		return 0, true
+	case r == '(':
+		return s.scanParenthesis()
+	case unicode.IsLower(r):
+		if !s.scanConnector() {
+			return 0, false
+		}
+		return 0, true
+	default:
+		return 0, false
+	}
+}
+
+func (s *reclamLabelScanner) scanNumber() {
+	for s.cursor < len(s.text) && s.text[s.cursor] >= '0' && s.text[s.cursor] <= '9' {
+		s.cursor++
+	}
+	s.last = reclamLabelNumber
+}
+
+// scanParenthesis consumes a balanced parenthesised direction. A period at the
+// end of the passage ends the label at the closing parenthesis. It returns a
+// positive end offset when that closes the label.
+func (s *reclamLabelScanner) scanParenthesis() (int, bool) {
+	closeParen := reclamMatchingParenthesis(s.text, s.cursor)
+	if closeParen < 0 {
+		return 0, false
+	}
+	innerPeriod := closeParen > s.cursor+1 && s.text[closeParen-1] == '.'
+	s.cursor = closeParen + 1
+	if innerPeriod {
+		next := s.cursor
+		for next < len(s.text) && unicode.IsSpace(s.text[next]) && s.text[next] != '\n' {
+			next++
+		}
+		if next < len(s.text) && s.text[next] == '.' {
+			s.cursor = next + 1
+		}
+		return s.cursor, true
+	}
+	s.last = reclamLabelDirection
+	return 0, true
+}
+
+func (s *reclamLabelScanner) scanConnector() bool {
+	start := s.cursor
+	for s.cursor < len(s.text) && unicode.IsLower(s.text[s.cursor]) {
+		s.cursor++
+	}
+	switch string(s.text[start:s.cursor]) {
+	case "und", "sonst":
+		s.last = reclamLabelConnector
+		return true
+	case "genannt":
+		s.last = reclamLabelTerminalConnector
+		return true
+	default:
+		return false
+	}
 }
 
 // reclamMatchingParenthesis returns the index of the parenthesis closing the

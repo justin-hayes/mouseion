@@ -103,6 +103,93 @@ func TestReclamConventionSpeakerLabels(t *testing.T) {
 		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
 	})
 
+	t.Run("joined small-caps names with connector words and commas form one label", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poem"><span>Erste Zeile</span></p>
+			<p class="b1_poem"><span><small>HELENA</small> und <small>FAUST</small>. Gemeinsam weiter.</span></p>
+			<p class="b1_poem"><span><small>HELENA, FAUST</small> und <small>CHOR</small>. Alle zusammen.</span></p>
+			<p class="b1_poem"><span><small>ERSTE,</small> sonst <small>ZWEITE</small> genannt.</span></p>
+			<p class="b1_poemrs"><span>7</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{
+			"Erste Zeile",
+			"HELENA und FAUST. Gemeinsam weiter.",
+			"HELENA, FAUST und CHOR. Alle zusammen.",
+			"ERSTE, sonst ZWEITE genannt.",
+		}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "HELENA und FAUST.")
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "HELENA, FAUST und CHOR.")
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "ERSTE, sonst ZWEITE genannt.")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 3)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("joined names allow a trailing parenthesised direction", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poem"><span><small>MEPHISTOPHELES</small> und <small>DIE DREIE</small> <em>(unten)</em>. Weiter im Text.</span></p>
+			<p class="b1_poemrs"><span>8</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		speaker := findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "MEPHISTOPHELES und DIE DREIE (unten).")
+		direction := findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(unten)")
+		assert.LessOrEqual(t, speaker.StartOffset, direction.StartOffset)
+		assert.GreaterOrEqual(t, speaker.EndOffset, direction.EndOffset)
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 2)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("numbered chorus leaders include the numeral before the closing period", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poem"><span>Einleitung</span></p>
+			<p class="b1_poem"><span><small>CHORETIDE</small> 1. Erster Ruf.</span></p>
+			<p class="b1_poem"><span><small>CHORETIDE</small> 2. Zweiter Ruf.</span></p>
+			<p class="b1_poemrs"><span>9</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{
+			"Einleitung",
+			"CHORETIDE 1. Erster Ruf.",
+			"CHORETIDE 2. Zweiter Ruf.",
+		}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "CHORETIDE 1.")
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "CHORETIDE 2.")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 2)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("a period inside the closing parenthesis ends the label at that parenthesis", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poem"><span><small>PHORKYAS</small> <em>(zu mir.)</em></span></p>
+			<p class="b1_poem1"><span>Folgender Vers.</span></p>
+			<p class="b1_poemrs"><span>10</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{
+			"PHORKYAS (zu mir.)\nFolgender Vers.",
+		}, strings.Split(unit.Text, "\n\n"))
+		speaker := findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "PHORKYAS (zu mir.)")
+		direction := findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(zu mir.)")
+		assert.LessOrEqual(t, speaker.StartOffset, direction.StartOffset)
+		assert.GreaterOrEqual(t, speaker.EndOffset, direction.EndOffset)
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 2)
+		start := runeOffset(t, unit.Text, "Folgender Vers.")
+		end := start + uint64(len([]rune("Folgender Vers.")))
+		assert.Equal(t, domain.SourceAttribution{Kind: domain.AttributionSpeaker, Speaker: "PHORKYAS"},
+			extraction.Structure.AttributionAt(unit, start, end))
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("a small-caps opening without a closing period or ending in exclamation is not a label", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poem"><span><small>FAUST</small> Komm, schnell, die Nacht ist da.</span></p>
+			<p class="b1_poem"><span><small>ALL-ALLE!</small> Auf, auf, ihr alle!</span></p>
+			<p class="b1_poemrs"><span>11</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Empty(t, speakerRoleSpans(extraction.Structure, unit))
+	})
+
 	t.Run("small caps anywhere other than a paragraph opening are never a label", func(t *testing.T) {
 		extraction := extractReclamBody(t, `
 			<p class="b1_poem"><span>Ein Satz mit <small>Namen</small>. Weiter.</span></p>
