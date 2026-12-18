@@ -4,22 +4,17 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
-	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,7 +26,6 @@ func TestRunStartsServesAndStops(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	t.Setenv("MOUSEION_DATABASE_URL", databaseURL)
-	t.Setenv("MOUSEION_LIBRARY_FILE_DIR", t.TempDir())
 	t.Setenv("MOUSEION_NLP_ADDR", "127.0.0.1:1")
 	useGarageS3Env(t, testutil.Garage(t, ctx))
 	addr := freeAddr(t)
@@ -59,7 +53,6 @@ func TestRunFailsWhenObjectStoreBucketCheckFails(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("MOUSEION_DATABASE_URL", databaseURL)
-			t.Setenv("MOUSEION_LIBRARY_FILE_DIR", t.TempDir())
 			t.Setenv("MOUSEION_NLP_ADDR", "127.0.0.1:1")
 			t.Setenv("MOUSEION_HTTP_ADDR", freeAddr(t))
 			useGarageS3Env(t, garage)
@@ -76,82 +69,6 @@ func TestRunFailsWhenObjectStoreBucketCheckFails(t *testing.T) {
 	}
 }
 
-// TestRunBackfillsLibraryFilesBeforeServing seeds the Library file volume the
-// old way and checks the object exists once the server answers: the startup
-// backfill finishes before web serves, and the volume is left untouched.
-func TestRunBackfillsLibraryFilesBeforeServing(t *testing.T) {
-	ctx := context.Background()
-	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
-	garage := testutil.Garage(t, ctx)
-	dir := t.TempDir()
-	content := []byte("seeded library file")
-	sum := sha256.Sum256(content)
-	sha := hex.EncodeToString(sum[:])
-	path := filepath.Join(dir, sha[:2], sha+".epub")
-	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
-	require.NoError(t, os.WriteFile(path, content, 0o600))
-	t.Setenv("MOUSEION_DATABASE_URL", databaseURL)
-	t.Setenv("MOUSEION_LIBRARY_FILE_DIR", dir)
-	t.Setenv("MOUSEION_NLP_ADDR", "127.0.0.1:1")
-	useGarageS3Env(t, garage)
-	addr := freeAddr(t)
-	t.Setenv("MOUSEION_HTTP_ADDR", addr)
-	objects, err := objectstore.NewS3(garage.S3Options())
-	require.NoError(t, err)
-	testutil.Cleanup(t, "backfilled library object", func() error {
-		return objects.Delete(context.Background(), objectstore.PrefixLibraryFiles+sha)
-	})
-
-	done := make(chan error, 1)
-	go func() { done <- run() }()
-
-	waitForReady(t, done, "http://"+addr+"/healthz")
-	got, err := objects.Get(ctx, objectstore.PrefixLibraryFiles+sha)
-	require.NoError(t, err, "the backfill finishes before the server answers")
-	assert.Equal(t, content, got)
-	_, err = os.Stat(path)
-	require.NoError(t, err, "the backfill leaves the volume untouched")
-	stopWithSigterm(t, done)
-}
-
-// TestRunFailsWhenTheBackfillFails checks a failed backfill stops startup
-// before the server serves.
-func TestRunFailsWhenTheBackfillFails(t *testing.T) {
-	ctx := context.Background()
-	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
-	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodHead && (r.URL.Path == "/mouseion" || r.URL.Path == "/mouseion/"):
-			w.WriteHeader(http.StatusOK)
-		case r.Method == http.MethodHead && strings.HasPrefix(r.URL.Path, "/mouseion/library-files/"):
-			w.WriteHeader(http.StatusNotFound)
-		default:
-			w.WriteHeader(http.StatusForbidden)
-		}
-	}))
-	defer stub.Close()
-	dir := t.TempDir()
-	content := []byte("seeded library file")
-	sum := sha256.Sum256(content)
-	sha := hex.EncodeToString(sum[:])
-	path := filepath.Join(dir, sha[:2], sha+".epub")
-	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
-	require.NoError(t, os.WriteFile(path, content, 0o600))
-	t.Setenv("MOUSEION_DATABASE_URL", databaseURL)
-	t.Setenv("MOUSEION_LIBRARY_FILE_DIR", dir)
-	t.Setenv("MOUSEION_NLP_ADDR", "127.0.0.1:1")
-	t.Setenv("MOUSEION_HTTP_ADDR", freeAddr(t))
-	t.Setenv("MOUSEION_S3_ENDPOINT", stub.URL)
-	t.Setenv("MOUSEION_S3_BUCKET", "mouseion")
-	t.Setenv("MOUSEION_S3_REGION", "garage")
-	t.Setenv("MOUSEION_S3_ACCESS_KEY_ID", "GK0123456789abcdef01234567")
-	t.Setenv("MOUSEION_S3_SECRET_ACCESS_KEY", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
-
-	err := run()
-
-	require.ErrorContains(t, err, "backfill object store")
-}
-
 // TestReadinessDoesNotDependOnObjectStore takes the object store away after
 // startup and checks /healthz still answers: readiness never probes the store,
 // so a store outage does not restart-loop the app.
@@ -162,7 +79,6 @@ func TestReadinessDoesNotDependOnObjectStore(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Setenv("MOUSEION_DATABASE_URL", databaseURL)
-	t.Setenv("MOUSEION_LIBRARY_FILE_DIR", t.TempDir())
 	t.Setenv("MOUSEION_NLP_ADDR", "127.0.0.1:1")
 	t.Setenv("MOUSEION_S3_ENDPOINT", stub.URL)
 	t.Setenv("MOUSEION_S3_BUCKET", "mouseion")

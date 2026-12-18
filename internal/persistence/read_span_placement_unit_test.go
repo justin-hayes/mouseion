@@ -212,9 +212,9 @@ func TestReadSpanPlacingLeavesAnUnalignableClassicalSpanUnplaced(t *testing.T) {
 		placing *readSpanPlacing
 	}{
 		{"an end placed only to its slice", classicalReadSpanPlacing(unitPrecision, keptFile)},
-		{"a generated file the volume no longer holds", classicalReadSpanPlacing(exact, goneFile)},
+		{"a generated file the object store no longer holds", classicalReadSpanPlacing(exact, goneFile)},
 		{"no classical locator", classicalReadSpanPlacing(nil, keptFile)},
-		{"no Library file volume", classicalReadSpanPlacing(exact, nil)},
+		{"no Library file store", classicalReadSpanPlacing(exact, nil)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

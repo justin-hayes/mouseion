@@ -338,7 +338,7 @@ func TestMissingPositionAnchorsAreQueuedAtStartup(t *testing.T) {
 
 // mustAnalysisClient builds the analysis client the startup catch-up tests
 // queue through. Position anchoring and Read span placement need the Library
-// file volume for a generated classical file, so they are registered on the
+// file store for a generated classical file, so they are registered on the
 // worker set rather than by NewClient.
 func mustAnalysisClient(t *testing.T, h *postgresHarness) *river.Client[pgx.Tx] {
 	t.Helper()

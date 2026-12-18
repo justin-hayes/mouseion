@@ -66,7 +66,7 @@ flowchart LR
         end
         nlp[NLP service<br/>Python + Stanza]
         pg[(PostgreSQL<br/>learner data, corpus,<br/>River jobs)]
-        files[(Library file volume<br/>pushed EPUBs)]
+        files[(S3-compatible object store<br/>Library files, sources, covers)]
         dict[(Dictionary index<br/>SQLite, read-only)]
     end
 
@@ -86,7 +86,7 @@ flowchart LR
 | Go server ([`cmd/server`](cmd/server)) | Web interface, Device and Calibre endpoints, authentication, domain logic, and River workers in one binary. Applies database migrations at startup. Embeds the Calibre and KOReader plugins and serves them as downloads. |
 | NLP service ([`nlp/`](nlp/src/mouseion_nlp)) | Long-lived gRPC server that keeps Stanza pipelines warm and returns tokenized, tagged, lemmatized, and parsed sentences with Multiword tokens and Named entities. A one-shot provisioner downloads models into a volume ([ADR 0063](doc/adr/0063-stanza-models-on-volume.md)). |
 | PostgreSQL | All learner state, the analyzed corpus, Device signals, Study progress, and the River job tables. |
-| Library file volume | The EPUBs exactly as Calibre pushed them, kept on a directory rather than in the database ([ADR 0144](doc/adr/0144-push-from-calibre-and-serve-a-reading-feed.md)). |
+| Object store | S3-compatible bucket holding Library files (the EPUBs exactly as Calibre pushed or generated), source materials and Book covers, each keyed by its content hash ([ADR 0199](doc/adr/0199-files-live-in-s3-compatible-object-storage.md)). |
 | Dictionary index | Optional SQLite file derived at build time from Wiktionary and the classical lexica, mounted read-only ([ADR 0064](doc/adr/0064-dictionary-enrichment-provider.md)). |
 | Calibre plugin ([`calibre-plugin/`](calibre-plugin)) | Pushes a Book's metadata, cover and EPUB from a Calibre library with that library's revocable credential. |
 | KOReader plugin ([`koreader/`](koreader)) | Runs on the learner's e-reader and sends Lookups, Highlights, Page visits, Read spans and Book statuses with the Device credential. |
@@ -205,7 +205,7 @@ publishes an ordinary analysis
 sequenceDiagram
     actor L as Learner
     participant W as Calibre endpoint or Web handler
-    participant F as Library file volume
+    participant F as Object store
     participant DB as PostgreSQL
     participant A as Acquisition worker
     participant R as Analysis worker
