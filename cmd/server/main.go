@@ -175,37 +175,17 @@ func run() (err error) {
 	// The one River stop, for a signal shutdown and for a startup failure
 	// alike, so it is bounded once inside Compose's grace period.
 	defer stopRiverClient(deps.riverClient, &err, cfg.riverSoftStopTimeout, cfg.riverHardStopTimeout)
-	mux := newServerMux()
-	mux.Handle("/static/", webapp.StaticHandler())
-	// Device protocols sit outside the session-authenticated web handler: they
-	// take a Device credential in headers and never the session cookie.
-	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(auth.NewDeviceService(store, time.Now), store, time.Now))
-	// The KOReader plugin's own surface takes the same Device credential.
-	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(auth.NewDeviceService(store, time.Now), store, store, store, store, store, time.Now))
-	// The Calibre push surface sits beside it for the same reason: it takes a
-	// Calibre library credential in headers, never the session cookie or CSRF.
-	// It is mounted below, once the reading-intent preparation it submits exists.
 	handler, preparation, err := buildWebHandler(ctx, cfg, store, dictionaryIndex, hasDictionaryIndex, deps)
 	if err != nil {
 		return err
 	}
-	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store, time.Now), &calibrepush.Service{
-		Store: store, Preparation: preparation, Capabilities: deps.capabilities,
-		Files: libraryfile.NewDir(cfg.libraryFileDir), TempDir: cfg.acquisitionTempDir,
-	}))
-	// The Reading feed sits beside them: it takes Device Basic credentials and
-	// serves the paths whole, so the bare /opds is registered as well as its
-	// subtree and never redirects.
-	feed := webauth.RequireDeviceBasic(auth.NewDeviceService(store, time.Now), readingfeed.New(store, libraryfile.NewDir(cfg.libraryFileDir), time.Now))
-	mux.Handle(webauth.OPDSPrefix, feed)
-	mux.Handle(webauth.OPDSPrefix+"/", feed)
-	mux.Handle("/", handler)
+	mux := newServerHandler(cfg, store, handler, preparation, deps.capabilities)
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.addr)
 	if err != nil {
 		return err
 	}
 	log.Print("mouseion web server listening")
-	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, reqtiming.Middleware(cfg.requestTiming, nil, mux)), listener, cfg.httpShutdownTimeout)
+	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, mux), listener, cfg.httpShutdownTimeout)
 }
 
 // startupResult turns a startup step cancelled by a shutdown signal into a
@@ -710,6 +690,34 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 		return nil, nil, fmt.Errorf("initialize web application: %w", err)
 	}
 	return webHandler, preparation, nil
+}
+
+// newServerHandler assembles the server's top-level handler: the outer mux
+// with the liveness route, static files, the Device protocols, the Reading
+// feed and the web application, wrapped with request timing and with HSTS
+// when the public URL is https:// (ADR 0201 §5).
+func newServerHandler(cfg serverConfig, store *persistence.PostgresStore, webHandler http.Handler, preparation readingintent.Preparation, capabilities analyzer.CapabilityProvider) http.Handler {
+	mux := newServerMux()
+	mux.Handle("/static/", webapp.StaticHandler())
+	// Device protocols sit outside the session-authenticated web handler: they
+	// take a Device credential in headers and never the session cookie.
+	mux.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(auth.NewDeviceService(store, time.Now), store, time.Now))
+	// The KOReader plugin's own surface takes the same Device credential.
+	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(auth.NewDeviceService(store, time.Now), store, store, store, store, store, time.Now))
+	// The Calibre push surface sits beside it for the same reason: it takes a
+	// Calibre library credential in headers, never the session cookie or CSRF.
+	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store, time.Now), &calibrepush.Service{
+		Store: store, Preparation: preparation, Capabilities: capabilities,
+		Files: libraryfile.NewDir(cfg.libraryFileDir), TempDir: cfg.acquisitionTempDir,
+	}))
+	// The Reading feed sits beside them: it takes Device Basic credentials and
+	// serves the paths whole, so the bare /opds is registered as well as its
+	// subtree and never redirects.
+	feed := webauth.RequireDeviceBasic(auth.NewDeviceService(store, time.Now), readingfeed.New(store, libraryfile.NewDir(cfg.libraryFileDir), time.Now))
+	mux.Handle(webauth.OPDSPrefix, feed)
+	mux.Handle(webauth.OPDSPrefix+"/", feed)
+	mux.Handle("/", webHandler)
+	return withStrictTransportSecurity(cfg.publicAddress, reqtiming.Middleware(cfg.requestTiming, nil, mux))
 }
 
 // newServerMux builds the outer mux and the liveness route that answers before
