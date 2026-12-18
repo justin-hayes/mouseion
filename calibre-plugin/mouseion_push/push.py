@@ -50,6 +50,11 @@ class BookToSend:
     epub_path: Path | None
     cover: bytes | None = None
 
+    def __post_init__(self):
+        # Calibre's format_abspath returns a str; hold every path as a Path.
+        if self.epub_path is not None and not isinstance(self.epub_path, Path):
+            object.__setattr__(self, "epub_path", Path(self.epub_path))
+
 
 @dataclass(frozen=True)
 class Outcome:
