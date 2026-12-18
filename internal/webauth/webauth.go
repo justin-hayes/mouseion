@@ -20,16 +20,16 @@ type userKey struct{}
 
 type Handler struct {
 	auth          *auth.Service
-	secureCookies bool
+	publicAddress PublicAddress
 	lifetime      time.Duration
 	mux           *http.ServeMux
 }
 
-func New(service *auth.Service, secureCookies bool, lifetime time.Duration) *Handler {
+func New(service *auth.Service, publicAddress PublicAddress, lifetime time.Duration) *Handler {
 	if lifetime <= 0 {
 		lifetime = auth.DefaultSessionLifetime
 	}
-	h := &Handler{auth: service, secureCookies: secureCookies, lifetime: lifetime}
+	h := &Handler{auth: service, publicAddress: publicAddress, lifetime: lifetime}
 	mux := http.NewServeMux()
 	h.mux = mux
 	mux.HandleFunc("POST /login", h.login)
@@ -117,11 +117,11 @@ func decode(w http.ResponseWriter, r *http.Request, value any) bool {
 }
 
 func (h *Handler) setCookie(w http.ResponseWriter, token string) {
-	http.SetCookie(w, NewCookie(CookieName, token, h.secureCookies, int(h.lifetime.Seconds())))
+	http.SetCookie(w, NewCookie(CookieName, token, h.publicAddress, int(h.lifetime.Seconds())))
 }
 
 func (h *Handler) clearCookie(w http.ResponseWriter) {
-	http.SetCookie(w, NewCookie(CookieName, "", h.secureCookies, -1))
+	http.SetCookie(w, NewCookie(CookieName, "", h.publicAddress, -1))
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {

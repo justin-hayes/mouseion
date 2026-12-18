@@ -154,7 +154,7 @@ func newClassicalFailureHarness(t *testing.T, opts classicalFailureOptions) *cla
 	h := New(Services{
 		Clock:                time.Now,
 		Auth:                 authService,
-		WebAuth:              webauth.New(authService, false, time.Hour),
+		WebAuth:              webauth.New(authService, webauth.PublicAddress{}, time.Hour),
 		Store:                storeDependencies(store),
 		Analysis:             service,
 		ClassicalPreparation: service,

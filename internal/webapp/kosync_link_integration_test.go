@@ -40,7 +40,7 @@ func TestAKosyncPushLinksItsDocumentToTheBookAndShowsTheDevicePosition(t *testin
 	deps := storeDependencies(store)
 	deps.Devices = devices
 	deps.CalibreLibraries = auth.NewCalibreService(store, time.Now)
-	web := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, false, time.Hour), Store: deps, SessionLifetime: time.Hour})
+	web := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	h := http.NewServeMux()
 	h.Handle(webauth.KosyncPrefix+"/", webauth.NewKosync(devices, store, time.Now))
 	h.Handle("/", web)

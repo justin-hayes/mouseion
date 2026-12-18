@@ -42,7 +42,7 @@ func themeCookieOf(t *testing.T, recorder *httptest.ResponseRecorder) *http.Cook
 
 func TestSetAppearanceStoresChoiceAndRedirectsLocally(t *testing.T) {
 	t.Parallel()
-	h := &Handler{services: Services{SecureCookies: true}}
+	h := &Handler{services: Services{PublicAddress: mustParsePublicAddress(t, "https://mouseion.test")}}
 	recorder := postAppearance(t, h, url.Values{"csrf_token": {themeTestToken}, "theme": {"dark"}}, "http://mouseion.test/study?x=1")
 	assert.Equal(t, http.StatusSeeOther, recorder.Code)
 	assert.Equal(t, "/study?x=1", recorder.Header().Get("Location"))
@@ -58,11 +58,28 @@ func TestSetAppearanceStoresChoiceAndRedirectsLocally(t *testing.T) {
 
 func TestSetAppearanceSecureOnlyWhenConfigured(t *testing.T) {
 	t.Parallel()
-	recorder := postAppearance(t, &Handler{}, url.Values{"csrf_token": {themeTestToken}, "theme": {"light"}}, "")
-	cookie := themeCookieOf(t, recorder)
-	require.NotNil(t, cookie)
-	assert.False(t, cookie.Secure)
-	assert.Equal(t, "/", recorder.Header().Get("Location"))
+	for _, tc := range []struct {
+		name       string
+		publicURL  string
+		wantSecure bool
+	}{
+		{name: "unset", publicURL: "", wantSecure: false},
+		{name: "plain HTTP", publicURL: "http://mouseion.test", wantSecure: false},
+		{name: "HTTPS", publicURL: "https://mouseion.test", wantSecure: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &Handler{services: Services{PublicAddress: mustParsePublicAddress(t, tc.publicURL)}}
+			recorder := postAppearance(t, h, url.Values{"csrf_token": {themeTestToken}, "theme": {"light"}}, "")
+			cookie := themeCookieOf(t, recorder)
+			require.NotNil(t, cookie)
+			assert.Equal(t, tc.wantSecure, cookie.Secure)
+			assert.Equal(t, "/", cookie.Path)
+			assert.Equal(t, 365*24*60*60, cookie.MaxAge)
+			assert.Equal(t, http.SameSiteLaxMode, cookie.SameSite)
+			assert.True(t, cookie.HttpOnly)
+			assert.Equal(t, "/", recorder.Header().Get("Location"))
+		})
+	}
 }
 
 func TestSetAppearanceSystemDeletesCookie(t *testing.T) {

@@ -48,7 +48,7 @@ func newReadSpanNoticeSetup(t *testing.T) *readSpanNoticeSetup {
 	deps.CalibreLibraries = auth.NewCalibreService(store, time.Now)
 	now := time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
 	h := New(Services{
-		Auth: authService, WebAuth: webauth.New(authService, false, time.Hour),
+		Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour),
 		Store: deps, SessionLifetime: time.Hour, Clock: func() time.Time { return now },
 	})
 	cookies, _ := loginCookies(t, h, "read-span-alice", "alice-password")

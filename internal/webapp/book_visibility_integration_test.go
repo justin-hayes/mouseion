@@ -24,7 +24,7 @@ func retiredVisibilityHandler(store *persistence.PostgresStore) http.Handler {
 	authService := auth.New(store, time.Hour, time.Now)
 	return New(Services{
 		Clock: time.Now,
-		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Auth:  authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store),
 		Analysis: analysis.NewService(store.Pool(), nil), AnalysisInsights: analysisinsights.NewService(store), SessionLifetime: time.Hour,
 	})
 }

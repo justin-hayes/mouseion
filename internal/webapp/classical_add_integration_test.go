@@ -71,7 +71,7 @@ func classicalAddHarness(t *testing.T) (context.Context, *persistence.PostgresSt
 	h := New(Services{
 		Clock:                time.Now,
 		Auth:                 authService,
-		WebAuth:              webauth.New(authService, false, time.Hour),
+		WebAuth:              webauth.New(authService, webauth.PublicAddress{}, time.Hour),
 		Store:                storeDependencies(store),
 		Analysis:             analysis.NewService(store.Pool(), nil),
 		ClassicalPreparation: preparation,

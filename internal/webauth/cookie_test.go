@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -11,16 +12,40 @@ import (
 func TestNewCookieAppliesSharedAttributesUnderBothSecureSettings(t *testing.T) {
 	tests := []struct {
 		name       string
-		secure     bool
+		publicURL  string
 		wantHeader string
 	}{
-		{"plain HTTP", false, "mouseion_session=token-value; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax"},
-		{"HTTPS only", true, "mouseion_session=token-value; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax"},
+		{"unset", "", "mouseion_session=token-value; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax"},
+		{"plain HTTP", "http://mouseion.example.ts.net", "mouseion_session=token-value; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax"},
+		{"HTTPS", "https://mouseion.example.ts.net", "mouseion_session=token-value; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			address, err := ParsePublicAddress(tt.publicURL)
+			require.NoError(t, err)
 			w := httptest.NewRecorder()
-			http.SetCookie(w, NewCookie(CookieName, "token-value", tt.secure, 3600))
+			http.SetCookie(w, NewCookie(CookieName, "token-value", address, 3600))
+			require.Equal(t, tt.wantHeader, w.Header().Get("Set-Cookie"))
+		})
+	}
+}
+
+func TestSetCookieFollowsPublicAddress(t *testing.T) {
+	tests := []struct {
+		name       string
+		publicURL  string
+		wantHeader string
+	}{
+		{"unset", "", "mouseion_session=token-value; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax"},
+		{"plain HTTP", "http://mouseion.example.ts.net", "mouseion_session=token-value; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax"},
+		{"HTTPS", "https://mouseion.example.ts.net", "mouseion_session=token-value; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			address, err := ParsePublicAddress(tt.publicURL)
+			require.NoError(t, err)
+			w := httptest.NewRecorder()
+			(&Handler{publicAddress: address, lifetime: time.Hour}).setCookie(w, "token-value")
 			require.Equal(t, tt.wantHeader, w.Header().Get("Set-Cookie"))
 		})
 	}
@@ -29,16 +54,19 @@ func TestNewCookieAppliesSharedAttributesUnderBothSecureSettings(t *testing.T) {
 func TestClearCookieExpiresSessionUnderBothSecureSettings(t *testing.T) {
 	tests := []struct {
 		name       string
-		secure     bool
+		publicURL  string
 		wantHeader string
 	}{
-		{"plain HTTP", false, "mouseion_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"},
-		{"HTTPS only", true, "mouseion_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"},
+		{"unset", "", "mouseion_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"},
+		{"plain HTTP", "http://mouseion.example.ts.net", "mouseion_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"},
+		{"HTTPS", "https://mouseion.example.ts.net", "mouseion_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			address, err := ParsePublicAddress(tt.publicURL)
+			require.NoError(t, err)
 			w := httptest.NewRecorder()
-			(&Handler{secureCookies: tt.secure}).clearCookie(w)
+			(&Handler{publicAddress: address}).clearCookie(w)
 			require.Equal(t, tt.wantHeader, w.Header().Get("Set-Cookie"))
 		})
 	}

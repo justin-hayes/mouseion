@@ -287,8 +287,7 @@ type Services struct {
 	LemmaReview *lemmareview.Service
 	// Classical is the built-in, read-only Classical catalog from the release's
 	// embedded manifest. NewWithError loads the embedded one when nil.
-	Classical     *classical.Catalog
-	SecureCookies bool
+	Classical *classical.Catalog
 	// PublicAddress is the address Mouseion is reached at, built from
 	// MOUSEION_PUBLIC_URL (ADR 0201 §4). Its zero value falls back to the
 	// request's host and scheme.
@@ -458,7 +457,7 @@ func (h *Handler) rotateCSRF(w http.ResponseWriter, r *http.Request) string {
 		return ""
 	}
 	token := base64.RawURLEncoding.EncodeToString(b)
-	http.SetCookie(w, webauth.NewCookie(csrfCookie, token, h.services.SecureCookies, int(h.services.SessionLifetime.Seconds())))
+	http.SetCookie(w, webauth.NewCookie(csrfCookie, token, h.services.PublicAddress, int(h.services.SessionLifetime.Seconds())))
 	return token
 }
 
@@ -475,11 +474,11 @@ func (h *Handler) checkCSRF(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (h *Handler) setSession(w http.ResponseWriter, token string) {
-	http.SetCookie(w, webauth.NewCookie(webauth.CookieName, token, h.services.SecureCookies, int(h.services.SessionLifetime.Seconds())))
+	http.SetCookie(w, webauth.NewCookie(webauth.CookieName, token, h.services.PublicAddress, int(h.services.SessionLifetime.Seconds())))
 }
 
 func (h *Handler) clearSession(w http.ResponseWriter) {
-	http.SetCookie(w, webauth.NewCookie(webauth.CookieName, "", h.services.SecureCookies, -1))
+	http.SetCookie(w, webauth.NewCookie(webauth.CookieName, "", h.services.PublicAddress, -1))
 }
 
 func redirect(w http.ResponseWriter, r *http.Request, path string) {
