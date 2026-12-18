@@ -11,7 +11,7 @@ only over a private network such as a Tailscale tailnet
   container publishes no host port and speaks plain HTTP only inside the
   Compose network. Mouseion itself holds no TLS key or renewal logic
   ([ADR 0201](doc/adr/0201-mouseion-is-served-over-https.md)). Under an `https://`
-  `MOUSEION_PUBLIC_URL`, session and CSRF cookies are `Secure` with the
+  `MOUSEION_PUBLIC_URL`, session, CSRF and theme cookies are `Secure` with the
   `__Host-` prefix and every response carries HSTS.
 - The first sign-in on a fresh installation creates the first account. There is
   no public registration setting and no administrator role.

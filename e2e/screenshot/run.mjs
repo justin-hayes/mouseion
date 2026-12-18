@@ -100,6 +100,9 @@ async function writeRunEnvironment(port) {
   const lines = [
     `MOUSEION_DB_PASSWORD=${randomBytes(24).toString('hex')}`,
     `MOUSEION_SCREENSHOT_PORT=${port}`,
+    // compose.yaml requires TS_AUTHKEY while loading; compose.screenshot.yaml
+    // disables the Tailscale sidecar, so this value is never used.
+    'TS_AUTHKEY=screenshot-disabled',
     '',
   ];
   await writeFile(envFile, lines.join('\n'), { mode: 0o600 });
