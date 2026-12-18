@@ -79,6 +79,9 @@ ones rather than rewriting them. A short path through the most representative:
   for which languages and features exist.
 - [ADR 0070](adr/0070-migration-and-documentation-reboot.md) — consolidating
   migration history and documentation into a present-state baseline.
+- [ADR 0201](adr/0201-mouseion-is-served-over-https.md) — Mouseion is served
+  over HTTPS by a TLS proxy on the tailnet, a prerequisite for the
+  [Installed app](features/installed-app.md).
 
 ## Guides
 

@@ -1,7 +1,7 @@
 # ADR 0143: Device credentials and the KOReader integration
 
-Status: **Accepted; implemented (#2971, #2976, #2982); amended by ADR 0153 and
-ADR 0156** · Date: 2026-11-28 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#2971, #2976, #2982); amended by ADR 0153,
+ADR 0156 and [ADR 0201](0201-mouseion-is-served-over-https.md) (credentials cross the tailnet over HTTPS)** · Date: 2026-11-28 · Author: Justin + OpenCode
 
 Tracked by [#2868](https://github.com/justin-hayes/mouseion/issues/2868)
 (Devices and device credentials; first ticket
