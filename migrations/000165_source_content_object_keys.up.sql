@@ -8,8 +8,8 @@
 -- hold bytes or a reference (or both after the startup backfill), while
 -- content_digest still means the SHA-256 of the content wherever it lives;
 -- digest_version = 0 keeps its legacy escape. No row is copied or rewritten:
--- the startup backfill (persistence.BackfillSourceContent, run by cmd/server
--- before serving) copies every existing bytea into the bucket and sets
+-- the startup backfill (persistence.BackfillObjects, run by cmd/server before
+-- serving) copies every existing bytea into the bucket and sets
 -- content_object_key, leaving content untouched (ADR 0038 §9, ADR 0199 §9).
 --
 -- The revision immutability trigger from 000084 is replaced so it still checks
