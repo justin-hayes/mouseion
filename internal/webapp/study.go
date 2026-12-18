@@ -29,8 +29,8 @@ import (
 // and daily plan, the next card and grading or answering it, the batch
 // summary's review logs, the sentence marking, the Study status the batch rules
 // read, and the report and correction reads the page runs before choosing a
-// card. It embeds StudyGradeStore, so the card, its Already-known answer and
-// the summary's review logs each cost one entry.
+// card. It embeds StudyGradeStore, so the card and the summary's review logs
+// each cost one entry.
 type studySessionStore interface {
 	StudyGradeStore
 	studyDayPlanStore
