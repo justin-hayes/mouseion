@@ -445,8 +445,8 @@ func (f *anchorFixture) replaceRevision(t *testing.T) {
 	pool, ctx := f.h.store.Pool(), f.h.ctx
 	var source, run, revision string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT source_material_id::text, analysis_run_id::text FROM book_current_analyses WHERE book_id=$1`, f.book).Scan(&source, &run))
-	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_content_revisions(owner_id,source_material_id,digest_version,content_digest,content,content_object_key,full_text,document_digest)
-		SELECT owner_id,source_material_id,0,'legacy:replaced',content,content_object_key,full_text,'fedcba9876543210fedcba9876543210' FROM source_content_revisions
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_content_revisions(owner_id,source_material_id,digest_version,content_digest,content_object_key,full_text,document_digest)
+		SELECT owner_id,source_material_id,0,'legacy:replaced',content_object_key,full_text,'fedcba9876543210fedcba9876543210' FROM source_content_revisions
 		WHERE owner_id=$1 AND revision_id=(SELECT content_revision_id FROM analysis_runs WHERE id=$2) RETURNING revision_id::text`, f.owner, run).Scan(&revision))
 	f.h.exec(t, `UPDATE source_materials SET current_content_revision_id=$3 WHERE owner_id=$1 AND id=$2`, f.owner, source, revision)
 	f.h.exec(t, `UPDATE analysis_runs SET content_revision_id=$3 WHERE owner_id=$1 AND id=$2`, f.owner, run, revision)

@@ -21,7 +21,7 @@ func (s *PostgresStore) PutSourceMaterial(ctx context.Context, v domain.SourceMa
 	}
 	id, err := s.queries().PutSourceMaterial(ctx, sqlcgen.PutSourceMaterialParams{
 		OwnerID: v.OwnerID, Language: v.Language, SourceIdentifier: v.SourceIdentifier, Title: v.Title,
-		MediaType: v.MediaType, ContentHash: v.ContentHash, ContentObjectKey: nullableTextArg(objectKey), FullText: v.FullText,
+		MediaType: v.MediaType, ContentHash: v.ContentHash, ContentObjectKey: objectKey, FullText: v.FullText,
 	})
 	if err != nil {
 		return out, err
@@ -34,7 +34,7 @@ func (s *PostgresStore) GetSourceMaterial(ctx context.Context, owner, id string)
 	if err != nil {
 		return v, missing(err)
 	}
-	content, err := s.sourceContent(ctx, row.ContentObjectKey, row.Content)
+	content, err := s.sourceContent(ctx, row.ContentObjectKey)
 	if err != nil {
 		return v, fmt.Errorf("load source material %s content: %w", id, err)
 	}
@@ -56,7 +56,7 @@ func (s *PostgresStore) FindSourceMaterialForAcquisition(ctx context.Context, ow
 	if err != nil {
 		return domain.SourceMaterial{}, false, err
 	}
-	content, err := s.sourceContent(ctx, row.ContentObjectKey, row.Content)
+	content, err := s.sourceContent(ctx, row.ContentObjectKey)
 	if err != nil {
 		return domain.SourceMaterial{}, false, fmt.Errorf("load source material %s content: %w", row.SID, err)
 	}

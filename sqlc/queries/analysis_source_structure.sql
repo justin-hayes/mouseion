@@ -41,13 +41,12 @@ ORDER BY cai.source_material_id;
 -- name: SourceStructureAdoptionSource :one
 -- The exact source evidence a confirmation reads before it re-extracts the
 -- retained bytes: the current revision and snapshot identity plus the retained
--- content, falling back to the source's own bytes when the revision holds none.
+-- object key, falling back to the source's own key when the revision holds none.
 SELECT s.owner_id, s.id, s.language, s.source_identifier, s.title, s.media_type,
        CASE WHEN s.book_id IS NULL THEN '' ELSE s.book_id::text END AS book_id,
        CASE WHEN s.current_content_revision_id IS NULL THEN '' ELSE s.current_content_revision_id::text END AS content_revision_id,
        CASE WHEN s.current_snapshot_id IS NULL THEN '' ELSE s.current_snapshot_id::text END AS snapshot_id,
-       (CASE WHEN r.revision_id IS NOT NULL THEN COALESCE(r.content_object_key, '') ELSE COALESCE(s.content_object_key, '') END)::text AS content_object_key,
-       CASE WHEN r.revision_id IS NOT NULL THEN r.content ELSE s.content END::bytea AS retained_data
+       (CASE WHEN r.revision_id IS NOT NULL THEN COALESCE(r.content_object_key, '') ELSE COALESCE(s.content_object_key, '') END)::text AS content_object_key
 FROM source_materials s
 LEFT JOIN source_content_revisions r
   ON r.owner_id = s.owner_id AND r.source_material_id = s.id

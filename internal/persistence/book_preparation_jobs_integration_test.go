@@ -555,10 +555,10 @@ func insertFailedAnalysisJob(t *testing.T, ctx context.Context, pool *pgxpool.Po
 
 	var revisionID string
 	require.NoError(t, pool.QueryRow(ctx, `
-		INSERT INTO source_content_revisions(owner_id, source_material_id, digest_version, content_digest, content, full_text)
+		INSERT INTO source_content_revisions(owner_id, source_material_id, digest_version, content_digest, content_object_key, full_text)
 		VALUES ($1, $2, 0, $3, $4, $5)
 		RETURNING revision_id::text`,
-		owner, source.ID, "legacy:preparation-list-"+book.ID, []byte("Haus."), "Haus.").Scan(&revisionID))
+		owner, source.ID, "legacy:preparation-list-"+book.ID, sourceContentObjectKey([]byte("Haus.")), "Haus.").Scan(&revisionID))
 	var runID string
 	require.NoError(t, pool.QueryRow(ctx, `
 		INSERT INTO analysis_runs(owner_id, source_material_id, content_revision_id, snapshot_id,

@@ -108,6 +108,10 @@ func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	_, err = pool.Exec(ctx, `DROP TABLE occurrence_lemma_review_flags`)
 	require.NoError(t, err)
 	moveApplicationMigrationsTo(t, databaseURL, 18)
+	// Give the legacy source rows the references the previous release's
+	// backfill would have set before migration 168 requires them.
+	moveApplicationMigrationsTo(t, databaseURL, retireSourceContentByteaMigration-1)
+	setLegacySourceObjectKeys(t, ctx, pool)
 	migrateApplicationMigrationsToLatest(t, databaseURL)
 
 	var tablePresent bool

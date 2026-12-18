@@ -197,7 +197,7 @@ func (s *PostgresStore) writeConversionRevision(ctx context.Context, tx pgx.Tx, 
 	if errors.Is(err, pgx.ErrNoRows) {
 		revisionID, err = q.InsertSourceContentRevision(ctx, sqlcgen.InsertSourceContentRevisionParams{
 			OwnerID: conversion.OwnerID, SourceMaterialID: conversion.SourceMaterialID,
-			DigestVersion: 1, ContentDigest: digest, ContentObjectKey: nullableTextArg(objectKey), FullText: conversion.UnitText,
+			DigestVersion: 1, ContentDigest: digest, ContentObjectKey: objectKey, FullText: conversion.UnitText,
 		})
 	}
 	if err != nil {
