@@ -27,3 +27,13 @@ github.com/justin-hayes/mouseion/internal/epub.reclamDirectionSpans Reclam conve
 github.com/justin-hayes/mouseion/internal/epub.reclamClosedDirection Reclam convention stays unregistered until #4208 registers it
 github.com/justin-hayes/mouseion/internal/epub.reclamItalicParenthesis Reclam convention stays unregistered until #4208 registers it
 github.com/justin-hayes/mouseion/internal/epub.reclamOnlyDirections Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamSpeakerLabel Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamSmallCapsLetter Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamLabelScanner.scan Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamLabelScanner.hasSmallCaps Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamLabelScanner.scanSmallCaps Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamLabelScanner.scanSymbol Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamLabelScanner.scanNumber Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamLabelScanner.scanParenthesis Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamLabelScanner.scanConnector Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamMatchingParenthesis Reclam convention stays unregistered until #4208 registers it

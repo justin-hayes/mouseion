@@ -99,9 +99,12 @@ type ConventionRoleSpan struct {
 }
 
 // BlockResolution is a convention's content-dependent result for one completed
-// block: inline role spans and whether the block is a line group of its own.
+// block: inline role spans, whether the block starts a line group even when its
+// element boundary continues the previous line, and whether the block is a line
+// group of its own.
 type BlockResolution struct {
 	RoleSpans  []ConventionRoleSpan
+	GroupStart bool
 	Standalone bool
 }
 
