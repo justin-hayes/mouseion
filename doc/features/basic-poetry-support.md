@@ -253,4 +253,9 @@ missing-byte legacy records; joining shared metrical lines; canonical verse
 citations; exact indentation/fonts/pages; metre/rhyme/scansion/commentary; PDF,
 OCR, TEI or a full-work reader; general validation of other editions/languages.
 
+The paragraph-per-line verse exclusion is lifted for Books under a recognised
+[Markup convention](../adr/0200-markup-conventions-declare-source-structure-per-producer.md)
+(ADR 0200 §2), for that convention only. Every other exclusion above still
+applies.
+
 The rollout followed ADR 0103's additive, single-version cutover.
