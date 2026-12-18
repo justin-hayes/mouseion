@@ -143,7 +143,7 @@ func TestReclamConventionFingerprintAndFallback(t *testing.T) {
 
 	t.Run("a matching Book reports the Reclam identity and version", func(t *testing.T) {
 		extraction := extractReclamBody(t, validBody)
-		assert.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 1}, extraction.MatchedConvention)
+		assert.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 2}, extraction.MatchedConvention)
 	})
 
 	t.Run("an unknown paragraph class makes the fingerprint partial and extracts under base", func(t *testing.T) {
@@ -272,6 +272,189 @@ func TestReclamConventionFingerprintAndFallback(t *testing.T) {
 	})
 }
 
+// reclamAncillaryDocument is one readable spine document of a hand-written
+// Reclam-style test Book.
+type reclamAncillaryDocument struct {
+	id   string
+	body string
+}
+
+// reclamAncillaryDocuments is a short hand-written Reclam-style Book: its
+// title, contents, copyright and edition-note units sit around and between
+// play units.
+func reclamAncillaryDocuments() []reclamAncillaryDocument {
+	return []reclamAncillaryDocument{
+		{"title", `<h1 class="b2_h3y">Faust</h1><p class="b2_Autor">Johann Wolfgang von Goethe</p><p class="b2_Titel">Faust</p><p class="b2_Untertitel">Eine Tragödie</p><p class="b2_Verlagszeile">Reclam</p>`},
+		{"play1", `<p class="b1_poemt">Zeile eins der Rede</p><div><p class="b1_poemrs"><span>35</span></p><p class="b1_poem1"><span><small>FAUST</small>. Zeile zwei der Rede</span></p></div>`},
+		{"contents", `<h2 class="b2_h3y">Inhalt</h2><p class="b2_toc">Erster Teil</p><p class="b2_toc1">Vorspiel</p><p class="b2_tocx">Nacht</p><p class="b2_tocxh">Szene</p>`},
+		{"copyright", `<p class="copyright">Rechte beim Verlag.</p><p class="copyright1">Alle Rechte vorbehalten.</p>`},
+		{"note1", `<p class="b1_noindent1">Hinweis zur Ausgabe.</p><p class="b1_noindent2">Hinweis zwei.</p>`},
+		{"play2", `<p class="b2_poemt">Zweite Szene</p><p class="b2_poem1">Zeile drei der Rede</p>`},
+		{"note2", `<p class="b2_noindent1">Hinweis drei.</p><p class="b2_noindent2">Hinweis vier.</p>`},
+	}
+}
+
+// reclamAncillaryEPUB packages the hand-written Reclam-style documents as an
+// EPUB with one readable spine document per unit.
+func reclamAncillaryEPUB(t *testing.T, documents []reclamAncillaryDocument) []byte {
+	t.Helper()
+	var manifest, spine strings.Builder
+	files := make([]fixtureFile, 0, len(documents))
+	for _, document := range documents {
+		fmt.Fprintf(&manifest, `<item id="%s" href="%s.xhtml" media-type="application/xhtml+xml"/>`, document.id, document.id)
+		fmt.Fprintf(&spine, `<itemref idref="%s"/>`, document.id)
+		files = append(files, fixtureFile{
+			"OPS/" + document.id + ".xhtml",
+			`<html xmlns="http://www.w3.org/1999/xhtml"><head><title>` + document.id + `</title></head><body>` + document.body + `</body></html>`,
+		})
+	}
+	return epubFixture(t, validPackage(manifest.String(), spine.String()), files...)
+}
+
+// reclamAncillaryTestConvention matches every Book while keeping the Reclam
+// convention's block, inline and ancillary rules. Unit-rule tests use it for
+// markup the Reclam fingerprint itself rejects, such as an unclassed paragraph.
+type reclamAncillaryTestConvention struct{ reclamMarkupConvention }
+
+func (reclamAncillaryTestConvention) Fingerprint([]ConventionDocument) FingerprintResult {
+	return FingerprintMatch
+}
+
+func TestReclamConventionMarksAncillaryUnits(t *testing.T) {
+	extraction, err := ExtractV2(reclamAncillaryEPUB(t, reclamAncillaryDocuments()))
+	require.NoError(t, err)
+	require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+
+	wantMarked := map[string]bool{
+		"title": true, "play1": false, "contents": true, "copyright": true,
+		"note1": true, "play2": false, "note2": true,
+	}
+	units := extraction.Book.ExtractedUnits.Units
+	require.Len(t, units, len(wantMarked))
+	for _, unit := range units {
+		assert.Equal(t, wantMarked[unit.ManifestID], unit.ConventionAncillary, unit.ManifestID)
+	}
+}
+
+func TestReclamConventionAncillaryKeepsV1TextRolesAndHeadingResets(t *testing.T) {
+	extraction, err := ExtractV2(reclamAncillaryEPUB(t, reclamAncillaryDocuments()))
+	require.NoError(t, err)
+	units := extraction.Book.ExtractedUnits.Units
+	require.Len(t, units, 7)
+
+	titles := []string{"title", "play1", "contents", "copyright", "note1", "play2", "note2"}
+	wantText := []string{
+		"Faust\n\nJohann Wolfgang von Goethe\n\nFaust\n\nEine Tragödie\n\nReclam",
+		"Zeile eins der Rede\n\nFAUST. Zeile zwei der Rede",
+		"Inhalt\n\nErster Teil\n\nVorspiel\n\nNacht\n\nSzene",
+		"Rechte beim Verlag.\n\nAlle Rechte vorbehalten.",
+		"Hinweis zur Ausgabe.\n\nHinweis zwei.",
+		"Zweite Szene\nZeile drei der Rede",
+		"Hinweis drei.\n\nHinweis vier.",
+	}
+	for index, unit := range units {
+		assert.Equal(t, titles[index], unit.ManifestID)
+		assert.Equal(t, wantText[index], unit.Text, unit.ManifestID)
+	}
+	assert.Equal(t, []domain.UnitHeadingReset{
+		{UnitID: units[0].ID, Offset: 0},
+		{UnitID: units[2].ID, Offset: 0},
+	}, extraction.Structure.HeadingResets)
+	assert.Equal(t, []domain.UnitRoleSpan{
+		{UnitID: units[1].ID, Role: domain.SourceStructureRoleSpeaker, StartOffset: 21, EndOffset: 27},
+	}, extraction.Structure.RoleSpans)
+	require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, units))
+}
+
+func extractReclamUnitBody(t *testing.T, body string) ExtractedUnit {
+	t.Helper()
+	data := epubFixture(t,
+		validPackage(
+			`<item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/>`,
+			`<itemref idref="doc"/>`,
+		),
+		fixtureFile{"OPS/doc.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body>` + body + `</body></html>`},
+	)
+	extraction, err := extractContractWithConventions(data, domain.ExtractedUnitsSchemaVersionV2, []MarkupConvention{reclamAncillaryTestConvention{}})
+	require.NoError(t, err)
+	require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+	return unitByManifest(t, extraction.Book, "doc")
+}
+
+func TestConventionAncillaryUnitRule(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want bool
+	}{
+		{"only ancillary-class paragraphs", `<p class="b2_Titel">Titel</p><p class="copyright">Recht</p>`, true},
+		{"ancillary paragraph with multiple ancillary classes", `<p class="b2_Titel copyright">Titel</p>`, true},
+		{"mixed ancillary and unclassed paragraph", `<p class="b2_Titel">Titel</p><p>Unklassiert</p>`, false},
+		{"mixed ancillary and play-class paragraph", `<p class="b2_Titel">Titel</p><p class="b1_poem1">Vers</p>`, false},
+		{"ancillary paragraph with a non-ancillary second class", `<p class="b2_Titel b1_poem1">Titel</p>`, false},
+		{"heading only", `<h2 class="b2_Titel">Nur Ueberschrift</h2>`, false},
+		{"heading text beside an ancillary paragraph", `<h2>Ueberschrift</h2><p class="b2_Titel">Titel</p>`, true},
+		{"span inside an ancillary paragraph is paragraph text", `<p class="b2_Titel"><span>Titel</span></p>`, true},
+		{"bare span outside a paragraph does not count", `<span>Nur Spanne</span>`, false},
+		{"whitespace-only ancillary paragraph beside a text paragraph", `<p class="b2_Titel"> </p><p class="copyright">Recht</p>`, true},
+		{"only a whitespace-only ancillary paragraph beside a heading", `<h2>Ueberschrift</h2><p class="b2_Titel"> </p>`, false},
+		{"empty ancillary paragraph beside a text paragraph", `<p class="b2_Titel"></p><p class="copyright">Recht</p>`, true},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			unit := extractReclamUnitBody(t, tt.body)
+			assert.Equal(t, tt.want, unit.ConventionAncillary)
+		})
+	}
+}
+
+func TestConventionAncillaryRequiresAMatchedProducerConvention(t *testing.T) {
+	const body = `<p class="b2_Titel">Titel</p><div><p class="b1_poemrs"><span>35</span></p><p class="b1_poem1">Vers</p></div>`
+	singleDocument := func(t *testing.T) []byte {
+		t.Helper()
+		return epubFixture(t,
+			validPackage(
+				`<item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/>`,
+				`<itemref idref="doc"/>`,
+			),
+			fixtureFile{"OPS/doc.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body>` + body + `</body></html>`},
+		)
+	}
+
+	t.Run("a partial Reclam fingerprint extracts under base and marks nothing", func(t *testing.T) {
+		extraction := extractReclamBody(t, `<p class="b2_Titel">Titel</p><p class="unbekannt">Fremd</p><div><p class="b1_poemrs"><span>35</span></p><p class="b1_poem1">Vers</p></div>`)
+		assert.Equal(t, MarkupConventionIdentity{}, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.False(t, unit.ConventionAncillary)
+	})
+
+	t.Run("a base Book using Reclam class names marks nothing", func(t *testing.T) {
+		extraction, err := extractContractWithConventions(singleDocument(t), domain.ExtractedUnitsSchemaVersionV2, []MarkupConvention{baseMarkupConvention{}})
+		require.NoError(t, err)
+		assert.Equal(t, MarkupConventionIdentity{}, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.False(t, unit.ConventionAncillary)
+		assert.Contains(t, unit.Text, "35", "base extraction applies")
+	})
+
+	t.Run("multiple matching conventions select base and mark nothing", func(t *testing.T) {
+		extraction, err := extractContractWithConventions(singleDocument(t), domain.ExtractedUnitsSchemaVersionV2, []MarkupConvention{reclamAncillaryTestConvention{}, reclamAncillaryTestConvention{}})
+		require.NoError(t, err)
+		assert.Equal(t, MarkupConventionIdentity{}, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.False(t, unit.ConventionAncillary)
+	})
+
+	t.Run("a v1 snapshot marks nothing", func(t *testing.T) {
+		extraction, err := ExtractV1(reclamAncillaryEPUB(t, reclamAncillaryDocuments()))
+		require.NoError(t, err)
+		assert.Equal(t, domain.ExtractedUnitsSchemaVersionV1, extraction.Book.ExtractedUnits.SchemaVersion)
+		for _, unit := range extraction.Book.ExtractedUnits.Units {
+			assert.False(t, unit.ConventionAncillary, unit.ManifestID)
+		}
+	})
+}
+
 // unmatchedBlockConvention treats an unclassed paragraph as a block and a
 // classed paragraph as no block, so its closing tag exercises the extractor's
 // unmatched block-end fallback.
@@ -311,10 +494,50 @@ func (unmatchedBlockConvention) ResolveBlock(ConventionBlock) BlockResolution {
 	return BlockResolution{}
 }
 
+func (unmatchedBlockConvention) AncillaryClass(class string) bool {
+	return baseMarkupConvention{}.AncillaryClass(class)
+}
+
 func TestExtractXHTMLV2FlushesAnUnmatchedStandaloneBlockEnd(t *testing.T) {
 	document, err := extractXHTMLV2(xhtmlFile(t, `<html xmlns="http://www.w3.org/1999/xhtml"><body><p class="x">Absatz</p><p>Zweiter</p></body></html>`), unmatchedBlockConvention{})
 	require.NoError(t, err)
 	assert.Equal(t, "Absatz\n\nZweiter", documentText(document.groups))
+}
+
+func TestMarkupConventionAncillaryClasses(t *testing.T) {
+	ancillary := []string{
+		"b2_Autor", "b2_Titel", "b2_Untertitel", "b2_Verlagszeile",
+		"copyright", "copyright1",
+		"b2_toc", "b2_toc1", "b2_tocx", "b2_tocxh",
+		"b1_noindent1", "b1_noindent2", "b2_noindent1", "b2_noindent2",
+	}
+	want := make(map[string]bool, len(ancillary))
+	for _, class := range ancillary {
+		want[class] = true
+	}
+
+	t.Run("the Reclam convention marks exactly the fourteen ancillary classes", func(t *testing.T) {
+		convention := reclamMarkupConvention{}
+		for class := range reclamParagraphClasses {
+			assert.Equal(t, want[class], convention.AncillaryClass(class), class)
+		}
+		for _, class := range ancillary {
+			assert.True(t, convention.AncillaryClass(class), class)
+		}
+		for _, class := range []string{"", "unbekannt", "b1_noindenthanging", "b1_noindenthangingt", "b2_h3y", "b2_poemright", "b2_poemrightp", "b1_poem", "b1_poemrs", "b1_Teil1"} {
+			assert.False(t, convention.AncillaryClass(class), class)
+		}
+	})
+
+	t.Run("the base convention marks no class ancillary", func(t *testing.T) {
+		convention := baseMarkupConvention{}
+		for class := range reclamParagraphClasses {
+			assert.False(t, convention.AncillaryClass(class), class)
+		}
+		for _, class := range append(append([]string{}, ancillary...), "", "unbekannt") {
+			assert.False(t, convention.AncillaryClass(class), class)
+		}
+	})
 }
 
 func TestReclamConventionClassDecisions(t *testing.T) {

@@ -218,7 +218,7 @@ func TestExtractedSnapshotStructureResolvesThroughTheExactSnapshot(t *testing.T)
 	require.NoError(t, insertRoleSpan(t, ctx, pool, owner.ID, source.ID, snapshotA, firstUnit, "stage_direction", 7, 12))
 	require.NoError(t, insertHeadingReset(t, ctx, pool, owner.ID, source.ID, snapshotA, firstUnit, 7))
 
-	snapshotB := insertStructureSnapshot(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, "epub-structure/3", units.Units)
+	snapshotB := insertStructureSnapshot(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, "epub-structure/4", units.Units)
 	require.NoError(t, insertRoleSpan(t, ctx, pool, owner.ID, source.ID, snapshotB, firstUnit, "speaker", 0, 6))
 
 	readA, err := store.GetExtractedSnapshotByID(ctx, owner.ID, source.ID, snapshotA)
@@ -257,7 +257,7 @@ func TestExtractedSnapshotStructureResolvesThroughTheExactSnapshot(t *testing.T)
 	current, err := store.GetCurrentExtractedSnapshot(ctx, owner.ID, source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, snapshotB, current.SnapshotID)
-	assert.Equal(t, "epub-structure/3", current.Structure.ConventionSet)
+	assert.Equal(t, "epub-structure/4", current.Structure.ConventionSet)
 	assert.Equal(t, domain.MatchedConvention{}, current.Structure.MatchedConvention)
 	assert.Equal(t, []domain.UnitRoleSpan{{UnitID: firstUnit, Role: domain.SourceStructureRoleSpeaker, StartOffset: 0, EndOffset: 6}}, current.Structure.RoleSpans)
 
@@ -352,7 +352,7 @@ VALUES ($1, $2, $3, 2, $4)`, owner.ID, source.ID, source.ContentRevisionID, doma
 	require.ErrorContains(t, err, "source_material_unit_snapshots_v2_extraction_identity", "duplicate v2 extraction must be rejected")
 
 	// A different convention set is a different extraction.
-	insertStructureSnapshot(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, "epub-structure/3", units.Units)
+	insertStructureSnapshot(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, "epub-structure/4", units.Units)
 
 	// Historical v1 snapshots may be duplicate-shaped; they are never
 	// deduplicated or rewritten by the new constraint.

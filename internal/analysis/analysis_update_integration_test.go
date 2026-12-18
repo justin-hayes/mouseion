@@ -757,6 +757,78 @@ func TestAnalysisUpdateCandidatesDeriveConventionAncillarySelection(t *testing.T
 	assert.Empty(t, provenance["markup_convention"], "the base snapshot records no matched convention")
 }
 
+func TestAnalysisUpdateAfterReclamStructureAdoptionExcludesAncillaryUnits(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	t.Cleanup(cancel)
+	update := newAnalysisUpdateHarness(t, ctx, "analysis-update-reclam-ancillary")
+	h := structureAdoptionHarness{store: update.store, pool: update.store.Pool(), service: update.service, owner: domain.User{ID: update.owner}}
+
+	data := reclamAncillaryStructureEPUB(t)
+	source, book := h.putV2OldSetBookSource(t, ctx, "reclam-ancillary-analysis", data, "epub-structure/2")
+	h.check(t, ctx, source)
+	candidate := h.candidate(t, ctx, source)
+	adopted, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+	require.NoError(t, err)
+	status, err := h.service.Wait(ctx, h.owner.ID, adopted.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.AnalysisJobStateCompleted, status.State, status.Error)
+	require.Eventually(t, func() bool { return update.publishedRun(t, ctx, book.ID) == adopted.RunID }, 10*time.Second, 25*time.Millisecond)
+	assert.Equal(t, conventionConfigIdentity, update.runConfigIdentity(t, ctx, adopted.RunID))
+
+	// Simulate a published analysis predating convention-declared Ancillary
+	// selection on the adopted snapshot.
+	_, err = update.store.Pool().Exec(ctx, `UPDATE analysis_runs SET config_identity=$3 WHERE owner_id=$1 AND id=$2`, h.owner.ID, adopted.RunID, snapshotConfigIdentity)
+	require.NoError(t, err)
+
+	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner.ID, []string{source.ID})
+	require.NoError(t, err)
+	offer, found := offers[source.ID]
+	require.True(t, found, "the adopted snapshot now selects under the convention identity")
+	assert.Equal(t, adopted.RunID, offer.PublishedRunID)
+
+	updated, err := h.service.SubmitAnalysisUpdate(ctx, h.owner.ID, book.ID, source.ID, offer.PublishedRunID, offer.Target.Key())
+	require.NoError(t, err)
+	require.NotEqual(t, adopted.RunID, updated.RunID)
+	updatedStatus, err := h.service.Wait(ctx, h.owner.ID, updated.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.AnalysisJobStateCompleted, updatedStatus.State, updatedStatus.Error)
+	assert.Equal(t, conventionConfigIdentity, update.runConfigIdentity(t, ctx, updated.RunID))
+
+	markedIDs := []any{
+		domain.EPUBUnitID(0, "title"),
+		domain.EPUBUnitID(2, "contents"),
+		domain.EPUBUnitID(4, "note"),
+	}
+	var details []byte
+	require.NoError(t, update.store.Pool().QueryRow(ctx, `
+		SELECT details FROM processing_history
+		WHERE owner_id=$1 AND operation='analysis' AND status='complete'
+		  AND corpus_id=(SELECT corpus_id FROM analysis_runs WHERE owner_id=$1 AND id=$2)`,
+		h.owner.ID, updated.RunID).Scan(&details))
+	var provenance map[string]any
+	require.NoError(t, json.Unmarshal(details, &provenance))
+	assert.Equal(t, markedIDs, provenance["convention_excluded_unit_ids"])
+	assert.Equal(t, "reclam/2", provenance["markup_convention"])
+
+	rows, err := update.store.Pool().Query(ctx, `
+		SELECT DISTINCT unit_id FROM corpus_sentences
+		WHERE owner_id=$1 AND analysis_run_id=$2 ORDER BY unit_id`, h.owner.ID, updated.RunID)
+	require.NoError(t, err)
+	defer rows.Close()
+	var analyzed []string
+	for rows.Next() {
+		var unitID string
+		require.NoError(t, rows.Scan(&unitID))
+		analyzed = append(analyzed, unitID)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []string{
+		domain.EPUBUnitID(1, "play1"),
+		domain.EPUBUnitID(3, "play2"),
+	}, analyzed, "marked units are excluded and play units remain")
+}
+
 func TestAnalysisUpdateIsOfferedToEveryBookInReading(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)

@@ -132,6 +132,9 @@ type MarkupConvention interface {
 	// completed block. It returns the zero resolution when the convention has
 	// no content-dependent rules for the block.
 	ResolveBlock(block ConventionBlock) BlockResolution
+	// AncillaryClass reports whether a paragraph class is one the convention
+	// marks Ancillary text (ADR 0203 §2).
+	AncillaryClass(class string) bool
 }
 
 // registeredMarkupConventions returns the producer conventions recognition
@@ -202,6 +205,10 @@ func (baseMarkupConvention) InlineStyle(ConventionElement) ConventionInlineStyle
 
 func (baseMarkupConvention) ResolveBlock(ConventionBlock) BlockResolution {
 	return BlockResolution{}
+}
+
+func (baseMarkupConvention) AncillaryClass(string) bool {
+	return false
 }
 
 // blockRoleFor resolves the base block role from the accepted allow-list.

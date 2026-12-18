@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,6 +88,75 @@ func (h structureAdoptionHarness) putV2OldSetBookSource(t *testing.T, ctx contex
 	domainBook, err := h.store.GetBook(ctx, h.owner.ID, bookID)
 	require.NoError(t, err)
 	return source, domainBook
+}
+
+// putV2OldReclamSource stores a v2 snapshot under an older convention set with
+// an explicit matched convention and units without ConventionAncillary, as an
+// extraction before the Reclam convention declared Ancillary text produced.
+func (h structureAdoptionHarness) putV2OldReclamSource(t *testing.T, ctx context.Context, identifier string, data []byte, conventionSet string, matched domain.MatchedConvention) (domain.SourceMaterial, domain.Book) {
+	t.Helper()
+	extracted, err := epub.ExtractV2(data)
+	require.NoError(t, err)
+	units := extracted.Book.ExtractedUnits
+	for index := range units.Units {
+		units.Units[index].ConventionAncillary = false
+	}
+	structure := extracted.Structure
+	structure.ConventionSet = conventionSet
+	structure.MatchedConvention = matched
+	source, err := h.store.PutSourceMaterialWithExtractedSnapshot(ctx, domain.SourceMaterial{
+		OwnerID: h.owner.ID, Language: "de", SourceIdentifier: identifier, Title: extracted.Book.Title,
+		MediaType: epub.MediaType(), Content: data, FullText: extracted.Book.FullText,
+	}, units, structure)
+	require.NoError(t, err)
+	bookID, err := h.store.ResolveOrCreateBookForAcquisition(ctx, h.owner.ID, identifier, "de", extracted.Book.Title)
+	require.NoError(t, err)
+	require.NoError(t, h.store.LinkSourceToBook(ctx, h.owner.ID, bookID, source.ID))
+	domainBook, err := h.store.GetBook(ctx, h.owner.ID, bookID)
+	require.NoError(t, err)
+	return source, domainBook
+}
+
+// reclamAncillaryStructureEPUB builds a hand-written multi-document
+// Reclam-style EPUB whose title, contents and edition-note units declare
+// Ancillary text around two play units, with one unit placed mid-spine.
+func reclamAncillaryStructureEPUB(t *testing.T) []byte {
+	t.Helper()
+	const container = `<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="OPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`
+	documents := []struct{ id, body string }{
+		{"title", `<p class="b2_Autor">Johann Wolfgang von Goethe</p><p class="b2_Titel">Titel</p>`},
+		{"play1", `<p class="b1_poemt">Zeile eins der Rede</p><div><p class="b1_poemrs"><span>35</span></p><p class="b1_poem1">Zeile zwei der Rede</p></div>`},
+		{"contents", `<p class="b2_toc">Erster Teil</p><p class="b2_toc1">Vorspiel</p>`},
+		{"play2", `<p class="b2_poemt">Zweite Szene</p><p class="b2_poem1">Zeile drei der Rede</p>`},
+		{"note", `<p class="b1_noindent1">Hinweis zur Ausgabe.</p>`},
+	}
+	var manifest, spine strings.Builder
+	files := []struct{ name, content string }{
+		{"mimetype", epub.MediaType()},
+		{"META-INF/container.xml", container},
+	}
+	for _, document := range documents {
+		fmt.Fprintf(&manifest, `<item id="%s" href="%s.xhtml" media-type="application/xhtml+xml"/>`, document.id, document.id)
+		fmt.Fprintf(&spine, `<itemref idref="%s"/>`, document.id)
+		files = append(files, struct{ name, content string }{
+			"OPS/" + document.id + ".xhtml",
+			`<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>` + document.id + `</title></head><body>` + document.body + `</body></html>`,
+		})
+	}
+	files = append(files, struct{ name, content string }{
+		"OPS/content.opf",
+		`<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier>reclam-ancillary-fixture</dc:identifier><dc:title>Reclam ancillary fixture</dc:title></metadata><manifest>` + manifest.String() + `</manifest><spine>` + spine.String() + `</spine></package>`,
+	})
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, file := range files {
+		writer, err := zw.Create(file.name)
+		require.NoError(t, err)
+		_, err = writer.Write([]byte(file.content))
+		require.NoError(t, err)
+	}
+	require.NoError(t, zw.Close())
+	return buf.Bytes()
 }
 
 func (h structureAdoptionHarness) check(t *testing.T, ctx context.Context, source domain.SourceMaterial) sourcecheck.CheckArgs {
@@ -214,8 +285,8 @@ func TestSourceStructureUpdateAdoptionRecordsReclamConventionAndConverges(t *tes
 	require.NotEqual(t, check.SnapshotID, adopted)
 	snapshot, err := h.store.GetExtractedSnapshotByID(ctx, h.owner.ID, source.ID, adopted)
 	require.NoError(t, err)
-	assert.Equal(t, "epub-structure/2", snapshot.Structure.ConventionSet)
-	assert.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 1}, snapshot.Structure.MatchedConvention)
+	assert.Equal(t, "epub-structure/3", snapshot.Structure.ConventionSet)
+	assert.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 2}, snapshot.Structure.MatchedConvention)
 	assert.Equal(t, "Zeile eins der Rede\nZeile zwei der Rede", snapshot.Units.ReconstructText())
 	assert.Equal(t, 2, structureSnapshotCount(t, ctx, h.pool, h.owner.ID, source.ID))
 	assert.Equal(t, 1, structureRunCount(t, ctx, h.pool, h.owner.ID, source.ID))
@@ -234,6 +305,71 @@ func TestSourceStructureUpdateAdoptionRecordsReclamConventionAndConverges(t *tes
 	assert.Equal(t, result.RunID, again.RunID)
 	assert.Equal(t, 2, structureSnapshotCount(t, ctx, h.pool, h.owner.ID, source.ID))
 	assert.Equal(t, 1, structureRunCount(t, ctx, h.pool, h.owner.ID, source.ID))
+}
+
+func TestSourceStructureUpdateOffersReclamAncillaryAndKeepsNonReclamUnchanged(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	t.Cleanup(cancel)
+	h := newStructureAdoptionHarness(t, ctx, "structure-reclam-ancillary")
+	data := reclamAncillaryStructureEPUB(t)
+	wantMarked := map[string]bool{
+		"title": true, "play1": false, "contents": true, "play2": false, "note": true,
+	}
+	assertAdopted := func(t *testing.T, snapshot domain.ExtractedSnapshot) {
+		t.Helper()
+		assert.Equal(t, "epub-structure/3", snapshot.Structure.ConventionSet)
+		assert.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 2}, snapshot.Structure.MatchedConvention)
+		got := make(map[string]bool, len(snapshot.Units.Units))
+		for _, unit := range snapshot.Units.Units {
+			got[unit.ManifestID] = unit.ConventionAncillary
+		}
+		assert.Equal(t, wantMarked, got)
+	}
+	checkOutcome := func(t *testing.T, ctx context.Context, source domain.SourceMaterial) domain.SourceStructureOutcome {
+		t.Helper()
+		args := h.check(t, ctx, source)
+		check, found, err := h.store.GetSourceStructureCheck(ctx, args.Key())
+		require.NoError(t, err)
+		require.True(t, found)
+		return check.Outcome
+	}
+
+	t.Run("a base snapshot under the old set is offered and adopts marked ancillary units", func(t *testing.T) {
+		source, book := h.putV2OldSetBookSource(t, ctx, "reclam-ancillary-base", data, "epub-structure/2")
+		assert.Equal(t, domain.SourceStructureUpdateAvailable, checkOutcome(t, ctx, source))
+		candidate := h.candidate(t, ctx, source)
+		assert.Equal(t, domain.StructureConventionSet, candidate.ConventionSet)
+		result, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+		require.NoError(t, err)
+		require.NotEmpty(t, result.RunID)
+		adoptedID := currentSnapshot(t, ctx, h.pool, h.owner.ID, source.ID)
+		snapshot, err := h.store.GetExtractedSnapshotByID(ctx, h.owner.ID, source.ID, adoptedID)
+		require.NoError(t, err)
+		assertAdopted(t, snapshot)
+	})
+
+	t.Run("a reclam/1 snapshot under the old set is offered and adopts marked ancillary units", func(t *testing.T) {
+		source, book := h.putV2OldReclamSource(t, ctx, "reclam-ancillary-v1", data, "epub-structure/2", domain.MatchedConvention{Identity: "reclam", Version: 1})
+		assert.Equal(t, domain.SourceStructureUpdateAvailable, checkOutcome(t, ctx, source))
+		candidate := h.candidate(t, ctx, source)
+		result, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+		require.NoError(t, err)
+		require.NotEmpty(t, result.RunID)
+		adoptedID := currentSnapshot(t, ctx, h.pool, h.owner.ID, source.ID)
+		snapshot, err := h.store.GetExtractedSnapshotByID(ctx, h.owner.ID, source.ID, adoptedID)
+		require.NoError(t, err)
+		assertAdopted(t, snapshot)
+	})
+
+	t.Run("a non-Reclam v2 snapshot is unchanged and offered nothing", func(t *testing.T) {
+		prose := structureRoleOnlyEPUB(t, `<p>Ein ruhiger Prosasatz.</p>`)
+		source, _ := h.putV2OldSetBookSource(t, ctx, "reclam-ancillary-prose", prose, "epub-structure/2")
+		assert.Equal(t, domain.SourceStructureUnchanged, checkOutcome(t, ctx, source))
+		candidates, err := h.service.SourceStructureUpdateCandidates(ctx, h.owner.ID, []string{source.ID})
+		require.NoError(t, err)
+		assert.NotContains(t, candidates, source.ID)
+	})
 }
 
 // TestSourceStructureUpdateAdoptionRecordsMatchedTestConvention proves the
