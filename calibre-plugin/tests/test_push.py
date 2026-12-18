@@ -90,6 +90,18 @@ def test_the_answer_of_a_contract_case_is_interpreted_as_its_result_or_refusal(p
     assert outcome.title == "Faust"
 
 
+def test_a_book_given_the_str_path_calibre_returns_is_sent(tmp_path):
+    path = tmp_path / "book.epub"
+    path.write_bytes(b"PK-epub-bytes")
+    book = BookToSend("u-1", "Faust", ["Goethe"], ["deu"], str(path))
+    urlopen, _ = _answering({"result": "added", "book_id": "b1"})
+
+    outcome = send_book(SETTINGS, book, urlopen=urlopen, sleep=lambda _: None)
+
+    assert book.epub_path == path
+    assert outcome.kind == "added"
+
+
 def test_the_multipart_body_has_metadata_then_the_unchanged_epub_then_the_cover(tmp_path):
     book = _book(tmp_path, cover=b"jpeg-bytes")
 
