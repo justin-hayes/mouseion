@@ -45,6 +45,10 @@ func TestDropBookLanguageStateMigration(t *testing.T) {
 	// Remove the stand-in matched convention columns so migration 167 adds them.
 	dropMatchedConventionSnapshotColumns(t, ctx, pool)
 
+	// Give the legacy source rows the references the previous release's
+	// backfill would have set before migration 168 requires them.
+	moveApplicationMigrationsTo(t, databaseURL, retireSourceContentByteaMigration-1)
+	setLegacySourceObjectKeys(t, ctx, pool)
 	migrateApplicationMigrationsToLatest(t, databaseURL)
 
 	t.Run("the language_state column is dropped", func(t *testing.T) {

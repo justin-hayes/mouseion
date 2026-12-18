@@ -30,6 +30,23 @@ func sourceObjectKeyColumnPresent(t *testing.T, ctx context.Context, pool *pgxpo
 	return present
 }
 
+// setLegacySourceObjectKeys records the bucket references the previous
+// release's startup backfill would have set for source rows seeded as legacy
+// inline bytes before migration 165. Migration 168 refuses to drop the bytea
+// columns while any row still has no reference, so migration-era tests that
+// seed legacy rows and migrate to the latest schema call this once the schema
+// is through migration 167 and before they migrate to latest.
+func setLegacySourceObjectKeys(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	for _, table := range []string{"source_materials", "source_content_revisions"} {
+		_, err := pool.Exec(ctx, `
+			UPDATE `+table+`
+			   SET content_object_key = 'sources/' || encode(public.digest(content, 'sha256'), 'hex')
+			 WHERE content_object_key IS NULL AND content IS NOT NULL`)
+		require.NoError(t, err)
+	}
+}
+
 // seedLegacySourceMaterial writes one source material with its content revision,
 // extracted-unit snapshot and units the way a pre-165 release did: bytes inline
 // in the bytea columns and no object reference. It lets migration-era tests seed

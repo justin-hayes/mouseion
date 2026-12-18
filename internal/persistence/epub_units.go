@@ -207,12 +207,12 @@ func (s *PostgresStore) putSourceMaterialWithExtractedUnits(ctx context.Context,
 	}
 	row, err := q.UpsertSourceMaterialForExtractedUnits(ctx, sqlcgen.UpsertSourceMaterialForExtractedUnitsParams{
 		OwnerID: v.OwnerID, Language: v.Language, SourceIdentifier: v.SourceIdentifier,
-		Title: v.Title, MediaType: v.MediaType, ContentHash: revision.digest, ContentObjectKey: nullableTextArg(objectKey), FullText: v.FullText,
+		Title: v.Title, MediaType: v.MediaType, ContentHash: revision.digest, ContentObjectKey: objectKey, FullText: v.FullText,
 	})
 	if err != nil {
 		return out, err
 	}
-	out = sourceMaterialFromFields(row.ID, row.OwnerID, row.Language, row.SourceIdentifier, row.Title, row.MediaType, row.ContentHash, "", "", row.Content, row.FullText, 0, row.CreatedAt)
+	out = sourceMaterialFromFields(row.ID, row.OwnerID, row.Language, row.SourceIdentifier, row.Title, row.MediaType, row.ContentHash, "", "", nil, row.FullText, 0, row.CreatedAt)
 	revisionID, changed, err := putSourceMaterialRevision(ctx, q, out, revision, objectKey)
 	if err != nil {
 		return out, err
@@ -233,7 +233,7 @@ func (s *PostgresStore) refreshStoredSourceMaterialContent(ctx context.Context, 
 	if err != nil {
 		return out, err
 	}
-	content, err := s.sourceContent(ctx, current.ContentObjectKey, current.Content)
+	content, err := s.sourceContent(ctx, current.ContentObjectKey)
 	if err != nil {
 		return out, fmt.Errorf("load source material %s content: %w", out.ID, err)
 	}
@@ -258,7 +258,7 @@ func putSourceMaterialRevision(ctx context.Context, q *sqlcgen.Queries, source d
 	}
 	revisionID, err = q.GetSourceContentRevisionByDigest(ctx, sqlcgen.GetSourceContentRevisionByDigestParams{OwnerID: source.OwnerID, SourceMaterialID: source.ID, ContentDigest: revision.digest})
 	if errors.Is(err, pgx.ErrNoRows) {
-		revisionID, err = q.InsertSourceContentRevision(ctx, sqlcgen.InsertSourceContentRevisionParams{OwnerID: source.OwnerID, SourceMaterialID: source.ID, DigestVersion: revision.digestVersion, ContentDigest: revision.digest, ContentObjectKey: nullableTextArg(contentObjectKey), FullText: revision.fullText, DocumentDigest: nullableTextArg(revision.documentDigest)})
+		revisionID, err = q.InsertSourceContentRevision(ctx, sqlcgen.InsertSourceContentRevisionParams{OwnerID: source.OwnerID, SourceMaterialID: source.ID, DigestVersion: revision.digestVersion, ContentDigest: revision.digest, ContentObjectKey: contentObjectKey, FullText: revision.fullText, DocumentDigest: nullableTextArg(revision.documentDigest)})
 	} else if err == nil && revision.documentDigest != "" {
 		err = q.FillSourceContentRevisionDocumentDigest(ctx, sqlcgen.FillSourceContentRevisionDocumentDigestParams{OwnerID: source.OwnerID, RevisionID: revisionID, DocumentDigest: revision.documentDigest})
 	}
@@ -282,11 +282,11 @@ func putSourceMaterialRevision(ctx context.Context, q *sqlcgen.Queries, source d
 // source's current one, so a caller comparing a file with a revision says which
 // revision it means.
 func (s *PostgresStore) GetSourceContentRevisionContent(ctx context.Context, owner, revisionID string) ([]byte, error) {
-	row, err := s.queries().GetSourceContentRevisionContent(ctx, sqlcgen.GetSourceContentRevisionContentParams{OwnerID: owner, RevisionID: revisionID})
+	objectKey, err := s.queries().GetSourceContentRevisionContent(ctx, sqlcgen.GetSourceContentRevisionContentParams{OwnerID: owner, RevisionID: revisionID})
 	if err != nil {
 		return nil, missing(err)
 	}
-	content, err := s.sourceContent(ctx, row.ContentObjectKey, row.Content)
+	content, err := s.sourceContent(ctx, objectKey)
 	if err != nil {
 		return nil, fmt.Errorf("load content revision %s content: %w", revisionID, err)
 	}

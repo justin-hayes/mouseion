@@ -408,8 +408,7 @@ type Querier interface {
 	// not one the current content revision accepts (its digest set, ADR 0149) are
 	// left out: they name another file, which could not anchor.
 	// The bytes' reference and extraction contract of the content revision the
-	// Book's current analysis was built from; content is the legacy bytea fallback
-	// for rows the backfill has not reached. The matched Markup convention records
+	// Book's current analysis was built from. The matched Markup convention records
 	// which producer convention the snapshot's extraction matched.
 	GetBookPositionAnchorSource(ctx context.Context, arg GetBookPositionAnchorSourceParams) (GetBookPositionAnchorSourceRow, error)
 	GetBookPushProvenance(ctx context.Context, arg GetBookPushProvenanceParams) (GetBookPushProvenanceRow, error)
@@ -561,13 +560,11 @@ type Querier interface {
 	// The text of one unit of an extracted snapshot.
 	GetSnapshotUnitText(ctx context.Context, arg GetSnapshotUnitTextParams) (string, error)
 	GetSourceContentRevisionByDigest(ctx context.Context, arg GetSourceContentRevisionByDigestParams) (string, error)
-	// One content revision's stored Retained EPUB bytes, named by the caller. It
-	// never implies that the revision is the source's current one. The query
-	// returns the object reference and the bytea fallback for unbackfilled rows.
-	GetSourceContentRevisionContent(ctx context.Context, arg GetSourceContentRevisionContentParams) (GetSourceContentRevisionContentRow, error)
-	// The choice between a revision's content and the material's own content is a
-	// choice between the revision's reference/bytes and the material's, not a
-	// per-column COALESCE (a revision may hold only its reference).
+	// The confirmed content revision's object reference, named by the caller. It
+	// never implies that the revision is the source's current one.
+	GetSourceContentRevisionContent(ctx context.Context, arg GetSourceContentRevisionContentParams) (string, error)
+	// The object key comes from the current revision when there is one, otherwise
+	// from the material itself, not from a per-column COALESCE.
 	GetSourceMaterial(ctx context.Context, arg GetSourceMaterialParams) (GetSourceMaterialRow, error)
 	GetSourceMaterialBookByIdentifierForUpdate(ctx context.Context, arg GetSourceMaterialBookByIdentifierForUpdateParams) (string, error)
 	GetSourceMaterialBookForUpdate(ctx context.Context, arg GetSourceMaterialBookForUpdateParams) (string, error)
@@ -1205,7 +1202,6 @@ type Querier interface {
 	// The same units without their text: the selection rules only need text from a
 	// snapshot that carries a Project Gutenberg header (ADR 0108).
 	ListSnapshotUnitsWithoutText(ctx context.Context, arg ListSnapshotUnitsWithoutTextParams) ([]ListSnapshotUnitsWithoutTextRow, error)
-	ListSourceContentRevisionsMissingContentObjectKey(ctx context.Context) ([]ListSourceContentRevisionsMissingContentObjectKeyRow, error)
 	ListSourceMaterialUnitHeadingResets(ctx context.Context, arg ListSourceMaterialUnitHeadingResetsParams) ([]ListSourceMaterialUnitHeadingResetsRow, error)
 	ListSourceMaterialUnitRoleSpans(ctx context.Context, arg ListSourceMaterialUnitRoleSpansParams) ([]ListSourceMaterialUnitRoleSpansRow, error)
 	// Source-material library queries. The current-analysis identity and the
@@ -1213,11 +1209,6 @@ type Querier interface {
 	// view (migration 000067); this query only selects from it, so the status
 	// logic is not duplicated here.
 	ListSourceMaterials(ctx context.Context, owner string) ([]ListSourceMaterialsRow, error)
-	// Startup backfill of source bytes into object storage (ADR 0199 §9). Each
-	// row without a reference is listed with the bytea content it still holds; the
-	// persistence backfill puts the object and sets the key in a per-row
-	// transaction, leaving content untouched.
-	ListSourceMaterialsMissingContentObjectKey(ctx context.Context) ([]ListSourceMaterialsMissingContentObjectKeyRow, error)
 	// The bounded startup scan walks current EPUB Book snapshots whose exact
 	// (revision, snapshot, target contract, convention set) key has no successful
 	// check yet. Imported classical sources and unlinked sources are excluded.
@@ -1818,9 +1809,7 @@ type Querier interface {
 	SetBookCoverObjectKey(ctx context.Context, arg SetBookCoverObjectKeyParams) (int64, error)
 	SetCurrentContentRevision(ctx context.Context, arg SetCurrentContentRevisionParams) error
 	SetCurrentSnapshot(ctx context.Context, arg SetCurrentSnapshotParams) error
-	SetSourceContentRevisionObjectKey(ctx context.Context, arg SetSourceContentRevisionObjectKeyParams) (int64, error)
 	SetSourceMaterialBook(ctx context.Context, arg SetSourceMaterialBookParams) error
-	SetSourceMaterialContentObjectKey(ctx context.Context, arg SetSourceMaterialContentObjectKeyParams) (int64, error)
 	// Records the learner's No new words today choice on the plan for a Study day.
 	SetStudyDayPlanNoNewWordsToday(ctx context.Context, arg SetStudyDayPlanNoNewWordsTodayParams) error
 	// Records the occurrences a preparation attempt saw, before it finds the
@@ -1844,10 +1833,10 @@ type Querier interface {
 	SnapshotHasGutenbergHeader(ctx context.Context, arg SnapshotHasGutenbergHeaderParams) (bool, error)
 	// Object-reference checks for the unreferenced-object sweep (ADR 0199 §5).
 	// Each query reports whether any row of any owner names the full bucket key.
-	SourceObjectKeyReferenced(ctx context.Context, objectKey pgtype.Text) (bool, error)
+	SourceObjectKeyReferenced(ctx context.Context, objectKey string) (bool, error)
 	// The exact source evidence a confirmation reads before it re-extracts the
 	// retained bytes: the current revision and snapshot identity plus the retained
-	// content, falling back to the source's own bytes when the revision holds none.
+	// object key, falling back to the source's own key when the revision holds none.
 	SourceStructureAdoptionSource(ctx context.Context, arg SourceStructureAdoptionSourceParams) (SourceStructureAdoptionSourceRow, error)
 	// The confirmed decisions on each Book's published analysis: the corrections
 	// and the exclusions that do not carry over to a changed structure.

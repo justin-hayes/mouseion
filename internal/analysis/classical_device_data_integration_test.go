@@ -137,8 +137,8 @@ func (f *classicalDeviceFixture) addOlderRevisionDigest(t *testing.T) string {
 	t.Helper()
 	var olderRevision string
 	require.NoError(t, f.pool.QueryRow(f.ctx, `INSERT INTO source_content_revisions(
-			owner_id, source_material_id, digest_version, content_digest, content, content_object_key, full_text)
-		SELECT owner_id, source_material_id, 0, 'legacy:older-revision', content, content_object_key, full_text
+			owner_id, source_material_id, digest_version, content_digest, content_object_key, full_text)
+		SELECT owner_id, source_material_id, 0, 'legacy:older-revision', content_object_key, full_text
 		  FROM source_content_revisions
 		 WHERE owner_id = $1 AND revision_id = (
 		       SELECT current_content_revision_id FROM source_materials

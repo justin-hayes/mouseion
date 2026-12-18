@@ -220,14 +220,14 @@ func backfillObjectStore(ctx context.Context, store *persistence.PostgresStore) 
 	if err != nil {
 		return fmt.Errorf("backfill object store: %w", err)
 	}
-	log.Printf("object store backfill: covers_copied=%d source_materials_copied=%d content_revisions_copied=%d",
-		backfill.CoversCopied, backfill.SourceMaterialsCopied, backfill.ContentRevisionsCopied)
+	log.Printf("object store backfill: covers_copied=%d",
+		backfill.CoversCopied)
 	return nil
 }
 
 // checkAndBackfillObjectStore verifies the bucket and runs the startup
-// backfills before the web server serves: book covers and source bytes from
-// the database, and Library files from the volume (ADR 0199 §9).
+// backfills before the web server serves: book covers from the database, and
+// Library files from the volume (ADR 0199 §9).
 func checkAndBackfillObjectStore(ctx context.Context, objects objectstore.Store, store *persistence.PostgresStore, cfg serverConfig) error {
 	if err := checkObjectStoreBucket(ctx, objects, cfg.objectStore); err != nil {
 		return err

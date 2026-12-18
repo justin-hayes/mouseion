@@ -118,8 +118,7 @@ func (q *Queries) GetCurrentSourceEvidenceForUpdate(ctx context.Context, arg Get
 }
 
 const getCurrentSourceMaterialContent = `-- name: GetCurrentSourceMaterialContent :one
-SELECT (CASE WHEN r.revision_id IS NOT NULL THEN r.content ELSE s.content END)::bytea AS content,
-       (CASE WHEN r.revision_id IS NOT NULL THEN COALESCE(r.content_object_key, '') ELSE COALESCE(s.content_object_key, '') END)::text AS content_object_key,
+SELECT (CASE WHEN r.revision_id IS NOT NULL THEN COALESCE(r.content_object_key, '') ELSE COALESCE(s.content_object_key, '') END)::text AS content_object_key,
        COALESCE(r.full_text, s.full_text) AS full_text,
        (CASE WHEN r.digest_version = 1 THEN r.content_digest ELSE s.content_hash END)::text AS content_hash,
        COALESCE(r.content_digest, '') AS content_digest,
@@ -137,7 +136,6 @@ type GetCurrentSourceMaterialContentParams struct {
 }
 
 type GetCurrentSourceMaterialContentRow struct {
-	Content           []byte
 	ContentObjectKey  string
 	FullText          string
 	ContentHash       string
@@ -150,7 +148,6 @@ func (q *Queries) GetCurrentSourceMaterialContent(ctx context.Context, arg GetCu
 	row := q.db.QueryRow(ctx, getCurrentSourceMaterialContent, arg.OwnerID, arg.ID)
 	var i GetCurrentSourceMaterialContentRow
 	err := row.Scan(
-		&i.Content,
 		&i.ContentObjectKey,
 		&i.FullText,
 		&i.ContentHash,
@@ -268,8 +265,7 @@ func (q *Queries) GetSourceContentRevisionByDigest(ctx context.Context, arg GetS
 }
 
 const getSourceContentRevisionContent = `-- name: GetSourceContentRevisionContent :one
-SELECT content,
-       COALESCE(content_object_key, '')::text AS content_object_key
+SELECT content_object_key
 FROM source_content_revisions
 WHERE owner_id = $1 AND revision_id = $2
 `
@@ -279,19 +275,13 @@ type GetSourceContentRevisionContentParams struct {
 	RevisionID string
 }
 
-type GetSourceContentRevisionContentRow struct {
-	Content          []byte
-	ContentObjectKey string
-}
-
-// One content revision's stored Retained EPUB bytes, named by the caller. It
-// never implies that the revision is the source's current one. The query
-// returns the object reference and the bytea fallback for unbackfilled rows.
-func (q *Queries) GetSourceContentRevisionContent(ctx context.Context, arg GetSourceContentRevisionContentParams) (GetSourceContentRevisionContentRow, error) {
+// The confirmed content revision's object reference, named by the caller. It
+// never implies that the revision is the source's current one.
+func (q *Queries) GetSourceContentRevisionContent(ctx context.Context, arg GetSourceContentRevisionContentParams) (string, error) {
 	row := q.db.QueryRow(ctx, getSourceContentRevisionContent, arg.OwnerID, arg.RevisionID)
-	var i GetSourceContentRevisionContentRow
-	err := row.Scan(&i.Content, &i.ContentObjectKey)
-	return i, err
+	var content_object_key string
+	err := row.Scan(&content_object_key)
+	return content_object_key, err
 }
 
 const getSourceMaterialUnitSnapshotByExtractionIdentity = `-- name: GetSourceMaterialUnitSnapshotByExtractionIdentity :one
@@ -416,7 +406,7 @@ type InsertSourceContentRevisionParams struct {
 	SourceMaterialID string
 	DigestVersion    int
 	ContentDigest    string
-	ContentObjectKey pgtype.Text
+	ContentObjectKey string
 	FullText         string
 	DocumentDigest   pgtype.Text
 }
@@ -887,7 +877,7 @@ ON CONFLICT(owner_id, source_identifier) DO UPDATE SET
   title = excluded.title,
   media_type = excluded.media_type
 RETURNING id::text, owner_id::text, language, source_identifier, title, media_type,
-          content_hash, content, content_object_key, full_text, created_at
+          content_hash, content_object_key, full_text, created_at
 `
 
 type UpsertSourceMaterialForExtractedUnitsParams struct {
@@ -897,7 +887,7 @@ type UpsertSourceMaterialForExtractedUnitsParams struct {
 	Title            string
 	MediaType        string
 	ContentHash      string
-	ContentObjectKey pgtype.Text
+	ContentObjectKey string
 	FullText         string
 }
 
@@ -909,8 +899,7 @@ type UpsertSourceMaterialForExtractedUnitsRow struct {
 	Title            string
 	MediaType        string
 	ContentHash      string
-	Content          []byte
-	ContentObjectKey pgtype.Text
+	ContentObjectKey string
 	FullText         string
 	CreatedAt        time.Time
 }
@@ -936,7 +925,6 @@ func (q *Queries) UpsertSourceMaterialForExtractedUnits(ctx context.Context, arg
 		&i.Title,
 		&i.MediaType,
 		&i.ContentHash,
-		&i.Content,
 		&i.ContentObjectKey,
 		&i.FullText,
 		&i.CreatedAt,

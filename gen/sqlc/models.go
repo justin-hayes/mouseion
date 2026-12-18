@@ -825,11 +825,10 @@ type SourceContentRevision struct {
 	SourceMaterialID string
 	DigestVersion    int
 	ContentDigest    string
-	Content          []byte
 	FullText         string
 	CreatedAt        time.Time
 	DocumentDigest   pgtype.Text
-	ContentObjectKey pgtype.Text
+	ContentObjectKey string
 }
 
 type SourceContentRevisionDocumentDigest struct {
@@ -848,13 +847,12 @@ type SourceMaterial struct {
 	Title                    string
 	MediaType                string
 	ContentHash              string
-	Content                  []byte
 	FullText                 string
 	CreatedAt                time.Time
 	CurrentContentRevisionID pgtype.UUID
 	CurrentSnapshotID        pgtype.UUID
 	BookID                   pgtype.UUID
-	ContentObjectKey         pgtype.Text
+	ContentObjectKey         string
 }
 
 type SourceMaterialEvidence struct {

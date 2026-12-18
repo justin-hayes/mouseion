@@ -793,6 +793,13 @@ an existing `.env` line is harmless and can be deleted at leisure. It also
 retires `MOUSEION_COOKIE_SECURE`, replaced by `MOUSEION_PUBLIC_URL`, and serves
 HTTPS through the Tailscale sidecar (see “HTTPS cutover”).
 
+Migration `000168_retire_source_content_bytea` drops the inline
+`source_materials.content` and `source_content_revisions.content` columns and
+requires every source row to reference its object bytes. This release cannot
+be rolled back by a down migration, so take a database backup (and the bucket
+backup) first; see “Source content moved to object storage” under “Schema
+migrations”.
+
 ## Upgrading from v1
 
 A v1.0.0 Docker Compose deployment upgrades to v2 in one pass, but not by
@@ -1021,54 +1028,27 @@ follow [ADR 0038](adr/0038-schema-change-governance.md).
 
 ### Source content moved to object storage
 
-Migration `000165_source_content_object_keys` adds `content_object_key` to
-`source_materials` and `source_content_revisions`, makes their `content`
-columns nullable, and relaxes the revision digest check so a row can hold
-either the `bytea` bytes or a bucket reference
-([ADR 0199](adr/0199-files-live-in-s3-compatible-object-storage.md)). The
-migration moves no data. Copying existing source bytes into the bucket is a
-separate startup backfill (ADR 0038, ADR 0199 §9):
+Source bytes live only in the bucket under `sources/<lowercase sha256 of the
+bytes>`, referenced by `content_object_key`
+([ADR 0199](adr/0199-files-live-in-s3-compatible-object-storage.md)). Migration
+`000165_source_content_object_keys` added `content_object_key` to
+`source_materials` and `source_content_revisions`, made their `content` columns
+nullable, and relaxed the revision digest check while the previous release
+copied existing rows into the bucket and set the references.
 
-- **Owner.** The release operator, through the normal startup migration pass
-  and server start (`persistence.BackfillObjects` called by `web`). There is no
-  manual command.
-- **When it runs.** At every start, after migrations and the bucket HeadBucket
-  check, and before Classical reconciliation, legacy conversion, River and
-  HTTP serving (`classical catalog` reads source content). It is shared with
-  the Library file and cover backfills.
-- **What it copies.** Every `source_materials` and
-  `source_content_revisions` row whose `content_object_key` is NULL and whose
-  `content` is present is put in the bucket under
-  `sources/<lowercase sha256 of the bytes>`, then a per-row transaction sets
-  `content_object_key` only while it is still NULL. The `bytea` columns stay
-  untouched, so before the first new write after the upgrade the previous
-  release can still read backfilled rows with no data step. New writes store
-  only the reference plus object, so after that first write a rollback needs
-  the pre-migration database backup; a referenced object that is missing is an
-  error, never empty bytes.
-- **Idempotent and safe to retry.** Only rows with no reference are selected;
-  puts are content-addressed, so a repeat rewrites identical bytes or is a
-  no-op, and a second completed run logs zero copied rows and puts nothing.
-  Each row's put and reference update is independent, so an interrupted run
-  leaves its completed rows referenced and resumes the rest on the next start.
-- **Locking and impact.** Each row is updated in its own short transaction,
-  locking only that source material or revision row while it runs; no single
-  transaction spans the backfill. The server does not serve until it finishes.
-  A failed put or update stops startup with the row named and leaves that row
-  unreferenced; an object already put for a failed update remains an unreferenced
-  orphan for the periodic sweep.
-- **Detecting failure.** A failed object put or update stops `web` with a
-  startup error; rows still wait with `content IS NOT NULL AND
-  content_object_key IS NULL` in each table. After success the startup log
-  line `object store backfill: covers_copied=… source_materials_copied=…
-  content_revisions_copied=…` records the counts copied by the inline-content
-  backfill.
-- **Recovery and rollback.** Fix the store error and restart; the next start
-  copies the remaining rows. The migration's down script is a development
-  convenience only and fails on rows that hold only a reference. Running the
-  previous release against the same database with no data step is safe only
-  before the first new write after the upgrade; after that, restore the
-  pre-migration database backup. Objects already in the bucket stay there.
+Migration `000168_retire_source_content_bytea` requires every source material
+and content revision to reference its object before it runs: it raises with the
+table name and count of rows whose `content_object_key` is NULL, then makes
+both references `NOT NULL`, drops both `content` `bytea` columns, and rewrites
+the revision digest check and the source trigger functions to read the
+reference instead. A referenced object that is missing is an error, never empty
+bytes; objects already in the bucket stay there.
+
+This release cannot be rolled back by a down migration because the dropped
+source bytes are not recovered; take a database backup before upgrading. The
+down migration is a development convenience only: it restores the nullable
+columns, checks and triggers, leaving `content` NULL and preserving the object
+references.
 
 ### Idiom candidate count rebuild
 

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jackc/pgx/v5"
-	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/objectstore"
 )
 
@@ -31,80 +29,26 @@ func (s *PostgresStore) putSourceContent(ctx context.Context, content []byte) (s
 	return key, nil
 }
 
-// sourceContent resolves a source row's content from its object reference, or
-// from the bytea column for rows the startup backfill has not reached yet
-// (legacy rows and tests that seed the old way). A reference whose object is
-// missing is an error, never empty bytes. A row with neither is an error too.
-func (s *PostgresStore) sourceContent(ctx context.Context, key string, stored []byte) ([]byte, error) {
-	return loadSourceContent(ctx, s.objects, key, stored)
+// sourceContent resolves a source row's content from its object reference. A
+// reference whose object is missing is an error, never empty bytes. A row with
+// no reference is an error too.
+func (s *PostgresStore) sourceContent(ctx context.Context, key string) ([]byte, error) {
+	return loadSourceContent(ctx, s.objects, key)
 }
 
 // loadSourceContent is sourceContent over an explicit store, for the anchoring
 // path that does not hold a PostgresStore. Unlike a cover, an existing empty
 // object is valid legacy source content; only a missing object is an error.
-func loadSourceContent(ctx context.Context, objects objectstore.Store, key string, stored []byte) ([]byte, error) {
-	if key != "" {
-		if objects == nil {
-			return nil, objectReadError(errObjectStoreUnavailable("object " + key))
-		}
-		content, err := objects.Get(ctx, key)
-		if err != nil {
-			return nil, objectReadError(fmt.Errorf("persistence: read object %s: %w", key, err))
-		}
-		return content, nil
-	}
-	if stored == nil {
+func loadSourceContent(ctx context.Context, objects objectstore.Store, key string) ([]byte, error) {
+	if key == "" {
 		return nil, errors.New("persistence: source content is missing")
 	}
-	return stored, nil
-}
-
-// backfillSourceMaterials copies and references the source materials that
-// still have no object key, counting completed rows before a failure.
-func (s *PostgresStore) backfillSourceMaterials(ctx context.Context) (int, error) {
-	rows, err := s.queries().ListSourceMaterialsMissingContentObjectKey(ctx)
+	if objects == nil {
+		return nil, objectReadError(errObjectStoreUnavailable("object " + key))
+	}
+	content, err := objects.Get(ctx, key)
 	if err != nil {
-		return 0, fmt.Errorf("list source materials to backfill: %w", err)
+		return nil, objectReadError(fmt.Errorf("persistence: read object %s: %w", key, err))
 	}
-	copied := 0
-	for _, row := range rows {
-		describe := "source material " + row.ID
-		didCopy, err := s.backfillObjectRow(ctx, describe, row.Content, sourceContentObjectKey, func(ctx context.Context, tx pgx.Tx, key string) (int64, error) {
-			return sqlcgen.New(tx).SetSourceMaterialContentObjectKey(ctx, sqlcgen.SetSourceMaterialContentObjectKeyParams{
-				OwnerID: row.OwnerID, ID: row.ID, ContentObjectKey: nullableTextArg(key),
-			})
-		})
-		if err != nil {
-			return copied, err
-		}
-		if didCopy {
-			copied++
-		}
-	}
-	return copied, nil
-}
-
-// backfillSourceContentRevisions copies and references the content revisions
-// that still have no object key, counting completed rows before a failure.
-func (s *PostgresStore) backfillSourceContentRevisions(ctx context.Context) (int, error) {
-	rows, err := s.queries().ListSourceContentRevisionsMissingContentObjectKey(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("list content revisions to backfill: %w", err)
-	}
-	copied := 0
-	for _, row := range rows {
-		describe := "content revision " + row.RevisionID
-		didCopy, err := s.backfillObjectRow(ctx, describe, row.Content, sourceContentObjectKey, func(ctx context.Context, tx pgx.Tx, key string) (int64, error) {
-			return sqlcgen.New(tx).SetSourceContentRevisionObjectKey(ctx, sqlcgen.SetSourceContentRevisionObjectKeyParams{
-				OwnerID: row.OwnerID, RevisionID: row.RevisionID, ContentObjectKey: nullableTextArg(key),
-			})
-		})
-		if err != nil {
-			return copied, err
-		}
-		if didCopy {
-			copied++
-		}
-	}
-	return copied, nil
+	return content, nil
 }

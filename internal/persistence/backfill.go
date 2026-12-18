@@ -14,12 +14,6 @@ type BackfillReport struct {
 	// CoversCopied is the number of cover rows whose image was copied into
 	// the bucket and whose reference was set this run.
 	CoversCopied int
-	// SourceMaterialsCopied is the number of source material rows whose
-	// content was copied into the bucket and whose reference was set this run.
-	SourceMaterialsCopied int
-	// ContentRevisionsCopied is the number of content revision rows whose
-	// content was copied into the bucket and whose reference was set this run.
-	ContentRevisionsCopied int
 }
 
 // BackfillObjects copies files still stored inline in PostgreSQL into the
@@ -32,16 +26,6 @@ func (s *PostgresStore) BackfillObjects(ctx context.Context) (BackfillReport, er
 	var report BackfillReport
 	copied, err := s.backfillBookCovers(ctx)
 	report.CoversCopied = copied
-	if err != nil {
-		return report, err
-	}
-	copied, err = s.backfillSourceMaterials(ctx)
-	report.SourceMaterialsCopied = copied
-	if err != nil {
-		return report, err
-	}
-	copied, err = s.backfillSourceContentRevisions(ctx)
-	report.ContentRevisionsCopied = copied
 	if err != nil {
 		return report, err
 	}
