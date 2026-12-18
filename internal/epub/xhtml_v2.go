@@ -74,6 +74,9 @@ type xhtmlV2Extractor struct {
 	// trace, when set, records where each source character lands in its group.
 	// The position locator sets it; extraction leaves it nil.
 	trace *textTrace
+	// pending carries the block context of an open group-start block that has
+	// ended while its group remains open for following line continuations.
+	pending *v2Block
 }
 
 func newXHTMLV2Extractor() *xhtmlV2Extractor {
@@ -198,7 +201,7 @@ func (x *xhtmlV2Extractor) beginBlock(element ConventionElement, decision BlockD
 	case BoundaryLineContinuation:
 		x.closeOpenSpans()
 		x.continueLine()
-	case BoundaryGroupStart:
+	case BoundaryGroupStart, BoundaryStandaloneGroup:
 		x.flush()
 	}
 	x.blocks = append(x.blocks, v2Block{
@@ -226,38 +229,55 @@ func (x *xhtmlV2Extractor) continueLine() {
 	x.text = append(x.text, '\n')
 }
 
-// endBlock returns to the enclosing block context. A group-start block flushes
-// its group while it is still the current context; a line-continuation or
-// transparent block records only its own role span and leaves the group open.
+// endBlock returns to the enclosing block context. A standalone-group block
+// flushes its group while it is still the current context; a group-start,
+// line-continuation or transparent block records only its own role span (and
+// closes its inline spans) and leaves the group open, with a group-start block
+// remembered until its group is flushed.
 func (x *xhtmlV2Extractor) endBlock(name string) {
-	matched := -1
-	for index := len(x.blocks) - 1; index >= 1; index-- {
-		if x.blocks[index].tag == name {
-			matched = index
-			break
-		}
-	}
+	matched := x.matchBlock(name)
 	if matched < 0 {
 		decision, ok := x.convention.Block(ConventionElement{Tag: name})
-		if ok && decision.Boundary == BoundaryGroupStart {
+		if ok && decision.Boundary == BoundaryStandaloneGroup {
 			x.flush()
 		}
 		return
 	}
-	top := x.blocks[len(x.blocks)-1]
-	if top.boundary == BoundaryGroupStart {
+	if x.blocks[len(x.blocks)-1].boundary == BoundaryStandaloneGroup {
 		x.flush()
 		x.blocks = x.blocks[:matched]
 		return
 	}
+	x.closeOpenBlocks(matched)
+}
+
+// matchBlock finds the innermost open block context with the element's tag.
+func (x *xhtmlV2Extractor) matchBlock(name string) int {
+	for index := len(x.blocks) - 1; index >= 1; index-- {
+		if x.blocks[index].tag == name {
+			return index
+		}
+	}
+	return -1
+}
+
+// closeOpenBlocks ends blocks down to the matched context without flushing
+// their open group: line-continuation and group-start blocks close their role
+// spans, and a group-start block is remembered until the group is flushed.
+func (x *xhtmlV2Extractor) closeOpenBlocks(matched int) {
 	for index := len(x.blocks) - 1; index >= matched; index-- {
 		block := x.blocks[index]
-		if block.boundary == BoundaryLineContinuation {
+		if block.boundary == BoundaryLineContinuation || block.boundary == BoundaryGroupStart {
 			x.trimTrailingSpaces()
 			x.closeOpenSpans()
 		}
 		if block.role != "" {
 			x.spans = append(x.spans, relativeRoleSpan{role: block.role, start: block.start, end: len(x.text)})
+		}
+		if block.boundary == BoundaryGroupStart && x.pending == nil {
+			remembered := block
+			remembered.role = ""
+			x.pending = &remembered
 		}
 	}
 	x.blocks = x.blocks[:matched]
@@ -338,12 +358,13 @@ func (x *xhtmlV2Extractor) trimTrailingSpaces() {
 // valid phrasing markup cannot cross a block.
 func (x *xhtmlV2Extractor) flush() {
 	x.closeOpenSpans()
-	block := x.block()
+	block := x.groupBlock()
 	trimmed, leading := trimGroupText(x.text)
 	x.trace.endGroup(leading, len(trimmed))
 	if len(trimmed) == 0 {
 		x.text = nil
 		x.spans = nil
+		x.pending = nil
 		x.resetBlockStarts()
 		return
 	}
@@ -357,7 +378,18 @@ func (x *xhtmlV2Extractor) flush() {
 	}
 	x.text = nil
 	x.spans = nil
+	x.pending = nil
 	x.resetBlockStarts()
+}
+
+// groupBlock returns the block context that owns the open group: the
+// remembered group-start block when it has already ended, otherwise the
+// current block context.
+func (x *xhtmlV2Extractor) groupBlock() v2Block {
+	if x.pending != nil {
+		return *x.pending
+	}
+	return x.block()
 }
 
 // resetBlockStarts rebases open block contexts after a group is flushed, since

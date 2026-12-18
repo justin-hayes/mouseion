@@ -7,3 +7,17 @@ github.com/justin-hayes/mouseion/internal/epub.ExtractV1 builds v1 (text-only co
 github.com/justin-hayes/mouseion/internal/fixtures.NewStore wall-clock store for tests; the fixture server pins NewStoreAt to a fixed Activity reference
 github.com/justin-hayes/mouseion/cmd/glossreview.idiomCheckStatus reads one named automatic check so the idiom review tests can assert the rendered report's pass or fail state
 github.com/justin-hayes/mouseion/internal/webapp.ActionGroup generic action-group partial kept as a design-system pattern; its only adopter, the Study run handoff, was retired (#3531)
+github.com/justin-hayes/mouseion/internal/epub.reclamMarkupConvention.Identity Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamMarkupConvention.Fingerprint Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.scanReclamDocument Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamScanState.visit Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamScanState.start Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.hasReclamClass Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamScanState.text Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamScanState.end Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamScanState.closeParagraph Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamParagraphKind Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamApparatusNumber Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamMarkupConvention.Apparatus Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamMarkupConvention.Block Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamMarkupConvention.Inline Reclam convention stays unregistered until #4208 registers it

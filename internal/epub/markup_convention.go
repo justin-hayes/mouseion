@@ -54,8 +54,11 @@ const (
 	// line break (\n).
 	BoundaryLineContinuation
 	// BoundaryGroupStart makes the boundary before the block a group start
-	// (\n\n).
+	// (\n\n) and leaves the group open for following line-continuation blocks.
 	BoundaryGroupStart
+	// BoundaryStandaloneGroup makes the block a line group of its own: a group
+	// boundary before and after the block.
+	BoundaryStandaloneGroup
 )
 
 // BlockDecision is a convention's per-block decision for one element: the
@@ -113,7 +116,7 @@ func (baseMarkupConvention) Block(element ConventionElement) (BlockDecision, boo
 		return BlockDecision{}, false
 	}
 	return BlockDecision{
-		Boundary: BoundaryGroupStart,
+		Boundary: BoundaryStandaloneGroup,
 		Role:     blockRoleFor(element.Tag, element.Classes),
 	}, true
 }
