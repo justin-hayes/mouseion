@@ -32,6 +32,15 @@ type webManifest struct {
 		Type    string `json:"type"`
 		Purpose string `json:"purpose"`
 	} `json:"icons"`
+	Shortcuts []struct {
+		Name  string `json:"name"`
+		URL   string `json:"url"`
+		Icons []struct {
+			Src   string `json:"src"`
+			Sizes string `json:"sizes"`
+			Type  string `json:"type"`
+		} `json:"icons"`
+	} `json:"shortcuts"`
 }
 
 func fetchStatic(t *testing.T, path string) *httptest.ResponseRecorder {
@@ -76,6 +85,29 @@ func TestManifestIsServedWithoutSessionAsInstallableWebApp(t *testing.T) {
 		}
 	}
 	assert.ElementsMatch(t, []string{"192x192", "512x512"}, sizes)
+}
+
+func TestManifestOffersStudyShortcutWithinScope(t *testing.T) {
+	t.Parallel()
+	manifest := fetchManifest(t)
+
+	require.Len(t, manifest.Shortcuts, 1)
+	shortcut := manifest.Shortcuts[0]
+	assert.Equal(t, "Study", shortcut.Name)
+	assert.Equal(t, "/study", shortcut.URL)
+	assert.True(t, strings.HasPrefix(shortcut.URL, manifest.Scope), "shortcut url %q is inside scope %q", shortcut.URL, manifest.Scope)
+
+	manifestIcons := make(map[string]bool, len(manifest.Icons))
+	for _, icon := range manifest.Icons {
+		manifestIcons[icon.Src] = true
+	}
+	require.NotEmpty(t, shortcut.Icons)
+	for _, icon := range shortcut.Icons {
+		assert.True(t, manifestIcons[icon.Src], "shortcut icon %q is one of the manifest icons", icon.Src)
+		response := fetchStatic(t, icon.Src)
+		require.Equal(t, http.StatusOK, response.Code)
+		assert.Equal(t, "image/png", response.Header().Get("Content-Type"))
+	}
 }
 
 var (
