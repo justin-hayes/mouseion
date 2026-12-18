@@ -17,6 +17,8 @@ func TestQueueAndKindStringsAreStable(t *testing.T) {
 		{name: "classical preparation queue", got: ClassicalPreparationQueue, want: "classical_preparation"},
 		{name: "classical generation queue", got: ClassicalGenerationQueue, want: "classical_preparation"},
 		{name: "classical generation catch-up kind", got: ClassicalGenerationCatchUpKind, want: "generate_classical_library_files_in_reading"},
+		{name: "object cleanup queue", got: ObjectCleanupQueue, want: "object_cleanup"},
+		{name: "object cleanup sweep kind", got: ObjectCleanupSweepKind, want: "sweep_unreferenced_objects"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

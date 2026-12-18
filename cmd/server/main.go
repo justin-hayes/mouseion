@@ -30,6 +30,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/lemmareview"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectcleanup"
 	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
@@ -192,7 +193,7 @@ func run() (err error) {
 	if err := signalCtx.Err(); err != nil {
 		return err
 	}
-	deps, err := startServerDependencies(ctx, cfg, store, nlp, dictionaryIndex, llmConfig, libraryFiles)
+	deps, err := startServerDependencies(ctx, cfg, store, nlp, dictionaryIndex, llmConfig, libraryFiles, objects)
 	if err != nil {
 		return err
 	}
@@ -592,7 +593,7 @@ func registerClassicalWorkers(workers *river.Workers, store *persistence.Postgre
 
 // startServerDependencies builds every long-lived client and provider and
 // starts the River client, in the order the request handlers and workers expect.
-func startServerDependencies(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, dictionaryIndex *dictionary.Index, llmConfig enrichment.LLMConfig, libraryFiles libraryfile.Store) (*serverDependencies, error) {
+func startServerDependencies(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, dictionaryIndex *dictionary.Index, llmConfig enrichment.LLMConfig, libraryFiles libraryfile.Store, objects objectstore.Store) (*serverDependencies, error) {
 	authService := auth.New(store, cfg.sessionLifetime, time.Now)
 	authHandler := webauth.New(authService, cfg.secureCookies, cfg.sessionLifetime)
 	epubService := epub.NewService(store, time.Now)
@@ -616,6 +617,7 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	catchUpWorker := readingintent.AddCatchUpWorker(workers)
 	generationCatchUpWorker := readingintent.AddGenerationCatchUpWorker(workers)
 	sourcecheck.AddWorker(workers, store)
+	objectcleanup.AddWorker(workers, objects, store, time.Now)
 	classicalWorker, err := registerClassicalWorkers(workers, store, cfg.acquisitionTempDir, libraryFiles)
 	if err != nil {
 		return nil, err
@@ -650,6 +652,9 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	// The day rollover is the one trigger no request can supply: it queues the
 	// day's Review-context preparation even when Today is never opened.
 	riverClient.PeriodicJobs().Add(study.StudyDayRolloverPeriodicJob())
+	// The sweep deletes objects no row references once they are past the grace
+	// period, replacing every inline Library file deletion (ADR 0199 §5).
+	riverClient.PeriodicJobs().Add(objectcleanup.ObjectCleanupPeriodicJob())
 	if err := sourceStructureChecks.EnqueueStartupChecks(ctx); err != nil {
 		return nil, fmt.Errorf("schedule source structure checks: %w", err)
 	}

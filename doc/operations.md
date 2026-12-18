@@ -249,6 +249,28 @@ install, check `findmnt /tmp`; if it reports `tmpfs`, create a directory on
 disk and set the variable to it. A configured directory that is missing or not
 a directory stops startup.
 
+### Object cleanup sweep
+
+A periodic River job deletes objects that no database row references, after a
+24-hour grace period measured from the object's `LastModified` time
+([ADR 0199 §5](adr/0199-files-live-in-s3-compatible-object-storage.md)). It
+runs every six hours and once when the server becomes leader, and lists
+`library-files/`, `sources/` and `covers/` in the bucket. A superseded Library
+file (after a Push replaces a pending file, or after a regeneration) and a
+replaced cover are left in the bucket by their writers and removed by this
+sweep once they are older than the grace period.
+
+The grace period is longer than any transaction that writes a reference, and
+every PUT refreshes the object's `LastModified`, so an object written for an
+in-flight transaction is never old enough to delete before that transaction
+commits. The sweep is safe to run alongside Pushes, generation and acquisition:
+it deletes an object only when it is both past the grace period and unreferenced
+at the time it checks. A listing, reference-check or delete error fails the job
+run (River retries it) without deleting any referenced object, and it never
+deletes a key outside `library-files/<sha256>`, `sources/<sha256>` or
+`covers/<sha256>`. Old inline `bytea` content and the `library-files` volume
+are untouched by the sweep until a later release drops them.
+
 ### Library file directory
 
 Library files — the EPUBs Calibre pushes and the classical device files
