@@ -6,8 +6,13 @@ Mouseion is designed for a small, trusted, self-hosted deployment reachable
 only over a private network such as a Tailscale tailnet
 ([ADR 0009](doc/adr/0009-home-lab-auth-corpus-isolation.md)). In that model:
 
-- The web server speaks plain HTTP; transport encryption is provided by the
-  private network.
+- Mouseion is reached only through a Tailscale `tailscale serve` sidecar, which
+  obtains and renews a `ts.net` certificate and terminates HTTPS; the web
+  container publishes no host port and speaks plain HTTP only inside the
+  Compose network. Mouseion itself holds no TLS key or renewal logic
+  ([ADR 0201](doc/adr/0201-mouseion-is-served-over-https.md)). Under an `https://`
+  `MOUSEION_PUBLIC_URL`, session and CSRF cookies are `Secure` with the
+  `__Host-` prefix and every response carries HSTS.
 - The first sign-in on a fresh installation creates the first account. There is
   no public registration setting and no administrator role.
 - Passwords are hashed with Argon2id. Sessions use `HttpOnly`, `SameSite=Lax`

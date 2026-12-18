@@ -175,7 +175,8 @@ evaluation and known limitations:
 
 ```mermaid
 flowchart LR
-    browser[Browser] -->|HTML over HTTP| web
+    browser[Browser] -->|HTML over HTTPS| proxy[Tailscale sidecar]
+    proxy -->|HTTP| web
     subgraph go[Go web server]
         web[templ + htmx views] --> core[Domain core]
         river[River workers] --> core
@@ -262,17 +263,21 @@ and their revision history show how the design evolved and why.
 ## Getting started
 
 Mouseion runs as three processes: PostgreSQL, the NLP service, and the web
-server. The quickest path is Docker Compose:
+server. The quickest path is Docker Compose, which puts a Tailscale sidecar in
+front of the web server so it is served over HTTPS on your tailnet:
 
 ```sh
-cp .env.example .env   # set a strong MOUSEION_DB_PASSWORD
+cp .env.example .env   # set a strong MOUSEION_DB_PASSWORD, TS_AUTHKEY, and MOUSEION_PUBLIC_URL
 docker compose up -d --build
 ```
 
-Then open `http://localhost:8080`. A fresh installation creates the first
-account at sign-in. The first start downloads the Stanza models for German,
-Italian, Modern Greek, and French, and the Greek BERT model the Modern Greek
-parser uses, into Docker volumes.
+The sidecar joins your tailnet as `mouseion` (enable MagicDNS and HTTPS
+certificates in the tailnet first), obtains a `ts.net` certificate, and serves
+`https://mouseion.<tailnet>.ts.net`; the web container publishes no host port.
+Then open `https://mouseion.<tailnet>.ts.net`. A fresh installation creates the
+first account at sign-in. The first start downloads the Stanza models for
+German, Italian, Modern Greek, and French, and the Greek BERT model the Modern
+Greek parser uses, into Docker volumes.
 
 - [Operations guide](doc/operations.md): configuration, language models, the
   dictionary index, and maintenance.
@@ -284,7 +289,8 @@ parser uses, into Docker volumes.
 
 Mouseion is a personal project in active use. It is built for a small,
 trusted, self-hosted deployment reachable only over a private network such as
-a Tailscale tailnet ([ADR 0009](doc/adr/0009-home-lab-auth-corpus-isolation.md)).
+a Tailscale tailnet, over HTTPS ([ADR 0009](doc/adr/0009-home-lab-auth-corpus-isolation.md),
+[ADR 0201](doc/adr/0201-mouseion-is-served-over-https.md)).
 It is not hardened for public internet exposure; see [SECURITY.md](SECURITY.md).
 German, Italian, French, and Modern Greek are the supported analysis languages;
 Ancient Greek and Latin are read from the Classical catalog.

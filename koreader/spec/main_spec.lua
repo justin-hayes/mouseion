@@ -66,13 +66,19 @@ describe("the Mouseion menu entry", function()
     end)
 
     it("saves what the settings dialog holds", function()
-        stubs.dialog_fields = { "http://mouseion:8080", "palma-a1b2", "password" }
+        stubs.dialog_fields = { "https://mouseion.example.ts.net", "palma-a1b2", "password" }
         item("Settings").callback()
         local dialog = stubs.shown[1]
         dialog.buttons[1][2].callback()
-        assert.equals("http://mouseion:8080", plugin.settings:serverUrl())
+        assert.equals("https://mouseion.example.ts.net", plugin.settings:serverUrl())
         assert.equals("palma-a1b2", plugin.settings:username())
         assert.is_true(plugin.settings:isConfigured())
+    end)
+
+    it("hints the server address with an https:// example", function()
+        item("Settings").callback()
+        local dialog = stubs.shown[1]
+        assert.matches("https://", dialog.fields[1].hint)
     end)
 
     describe("the update notice", function()
