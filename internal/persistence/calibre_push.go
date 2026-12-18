@@ -10,6 +10,7 @@ import (
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
 
@@ -44,7 +45,7 @@ func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.Calibre
 	knownBook, err := q.GetCalibreBookAliasForUpdate(ctx, sqlcgen.GetCalibreBookAliasForUpdateParams{Owner: owner, Uuid: uuid})
 	switch {
 	case err == nil:
-		result, err = repushCalibreBook(ctx, q, owner, knownBook, push)
+		result, err = repushCalibreBook(ctx, s.objects, q, owner, knownBook, push)
 		if err != nil {
 			return domain.CalibrePushResult{}, err
 		}
@@ -52,7 +53,7 @@ func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.Calibre
 	case !errors.Is(err, pgx.ErrNoRows):
 		return domain.CalibrePushResult{}, err
 	}
-	result, err = createCalibreBook(ctx, q, owner, uuid, push)
+	result, err = createCalibreBook(ctx, s.objects, q, owner, uuid, push)
 	if err != nil {
 		return domain.CalibrePushResult{}, err
 	}
@@ -60,7 +61,7 @@ func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.Calibre
 }
 
 // createCalibreBook writes the To Read Book (Read, sent as read) a push of a new Calibre book makes.
-func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
+func createCalibreBook(ctx context.Context, objects objectstore.Store, q *sqlcgen.Queries, owner, uuid string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
 	if err := q.PutSupportedLanguageOrIgnore(ctx, push.Language); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
@@ -88,7 +89,7 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 	if err := q.TouchCalibreLibraryPush(ctx, sqlcgen.TouchCalibreLibraryPushParams{Owner: owner, ID: push.CalibreLibraryID}); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
-	if err := savePushedCover(ctx, q, owner, book.ID, push.Cover); err != nil {
+	if err := savePushedCover(ctx, objects, q, owner, book.ID, push.Cover); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
 	return domain.CalibrePushResult{BookID: book.ID, Outcome: domain.CalibrePushAdded}, nil
@@ -96,7 +97,7 @@ func createCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, uuid stri
 
 // repushCalibreBook applies a push of the Book's own file to the Book it
 // already names. The Book keeps its Reading state.
-func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
+func repushCalibreBook(ctx context.Context, objects objectstore.Store, q *sqlcgen.Queries, owner, bookID string, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
 	files, err := applyPushedLibraryFile(ctx, q, owner, bookID, push)
 	if err != nil {
 		return domain.CalibrePushResult{}, err
@@ -118,7 +119,7 @@ func repushCalibreBook(ctx context.Context, q *sqlcgen.Queries, owner, bookID st
 		return domain.CalibrePushResult{}, err
 	}
 	changed = changed || moved || cancelled
-	if err := savePushedCover(ctx, q, owner, bookID, push.Cover); err != nil {
+	if err := savePushedCover(ctx, objects, q, owner, bookID, push.Cover); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
 	// A file the Book already holds is not new: that is an update, and

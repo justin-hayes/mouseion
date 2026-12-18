@@ -21,6 +21,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -74,6 +75,7 @@ type fixture struct {
 	t       *testing.T
 	ctx     context.Context
 	store   *persistence.PostgresStore
+	objects objectstore.Store
 	files   libraryfile.Dir
 	handler http.Handler
 	devices *auth.DeviceService
@@ -88,7 +90,8 @@ func newFixture(t *testing.T) *fixture {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	objects := testutil.Garage(t, ctx).Store(t)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(objects))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 	owner, err := store.CreateUser(ctx, "feed-alice")
@@ -102,7 +105,7 @@ func newFixture(t *testing.T) *fixture {
 	require.NoError(t, err)
 	files := libraryfile.NewDir(t.TempDir())
 	return &fixture{
-		t: t, ctx: ctx, store: store, files: files, devices: devices, library: library, owner: owner.ID, device: device,
+		t: t, ctx: ctx, store: store, objects: objects, files: files, devices: devices, library: library, owner: owner.ID, device: device,
 		handler: webauth.RequireDeviceBasic(devices, readingfeed.New(store, files, time.Now)),
 		libs:    map[string]string{owner.ID: library.Library.ID},
 	}

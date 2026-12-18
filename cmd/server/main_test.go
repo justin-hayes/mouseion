@@ -300,8 +300,10 @@ func TestCheckObjectStoreFailsNamingTheStoreSetting(t *testing.T) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
+		objects, storeErr := newObjectStore(cfg)
+		require.NoError(t, storeErr)
 
-		err := checkObjectStore(ctx, cfg)
+		err := checkObjectStoreBucket(ctx, objects, cfg)
 
 		require.ErrorContains(t, err, "MOUSEION_S3_ENDPOINT")
 		require.ErrorContains(t, err, "MOUSEION_S3_BUCKET")
@@ -318,8 +320,10 @@ func TestCheckObjectStoreFailsNamingTheStoreSetting(t *testing.T) {
 			accessKeyID:     "wrong-key",
 			secretAccessKey: "wrong-secret",
 		}
+		objects, storeErr := newObjectStore(cfg)
+		require.NoError(t, storeErr)
 
-		err := checkObjectStore(t.Context(), cfg)
+		err := checkObjectStoreBucket(t.Context(), objects, cfg)
 
 		require.ErrorContains(t, err, "MOUSEION_S3_ENDPOINT")
 		require.ErrorContains(t, err, "MOUSEION_S3_ACCESS_KEY_ID")
