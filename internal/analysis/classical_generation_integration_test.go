@@ -227,9 +227,7 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	assert.Equal(t, ranges[0].EndOffset, int64(firstGenerationTokenOffset(t, seed.unit, "2")), //nolint:gosec // a fixture's rune offsets fit int64.
 		"the split is the next book's first token")
 
-	path, err := files.Path(sha)
-	require.NoError(t, err)
-	generated, err := os.ReadFile(path) //nolint:gosec // a test reads the file it just wrote
+	generated, err := files.Read(sha)
 	require.NoError(t, err)
 	sum := sha256.Sum256(generated)
 	assert.Equal(t, sha, hex.EncodeToString(sum[:]))

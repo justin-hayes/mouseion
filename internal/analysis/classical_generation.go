@@ -2,8 +2,6 @@ package analysis
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -330,9 +328,8 @@ func (w *ClassicalGenerationWorker) Work(ctx context.Context, job *river.Job[Cla
 // nothing; a replacement removes the old bytes only when no Library file row
 // references them.
 func (w *ClassicalGenerationWorker) store(ctx context.Context, target domain.ClassicalPreparationTarget, current domain.ClassicalGenerationTarget, data []byte, textRanges []classicalepub.TextRange) error {
-	sum := sha256.Sum256(data)
-	sha := hex.EncodeToString(sum[:])
-	if err := w.Files.KeepBytes(data, sha); err != nil {
+	sha, err := w.Files.Put(data)
+	if err != nil {
 		return err
 	}
 	write, err := w.Store.StoreGeneratedLibraryFile(ctx, domain.GeneratedLibraryFile{

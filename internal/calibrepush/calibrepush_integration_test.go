@@ -69,7 +69,6 @@ type pushFixture struct {
 	handler     http.Handler
 	jobs        *recordedPreparation
 	libraryDir  string
-	tempDir     string
 	service     *calibrepush.Service
 	epub        []byte
 	alice, bob  domain.User
@@ -97,13 +96,13 @@ func newPushFixture(t *testing.T, capabilities analyzer.CapabilityProvider) *pus
 	jobs := &recordedPreparation{}
 	preparation, err := readingintent.NewPreparation(readingintent.PreparationConfig{Classical: unusedPreparation{}, Analysis: unusedPreparation{}, EPUBAcquisition: jobs})
 	require.NoError(t, err)
-	libraryDir, tempDir := t.TempDir(), t.TempDir()
+	libraryDir := t.TempDir()
 	push := &calibrepush.Service{
 		Store: store, Preparation: preparation, Capabilities: capabilities,
-		Files: libraryfile.NewDir(libraryDir), TempDir: tempDir,
+		Files: libraryfile.NewDir(libraryDir),
 	}
 	return &pushFixture{
-		store: store, handler: webauth.NewCalibre(libraries, push), jobs: jobs, libraryDir: libraryDir, tempDir: tempDir, service: push,
+		store: store, handler: webauth.NewCalibre(libraries, push), jobs: jobs, libraryDir: libraryDir, service: push,
 		epub:  testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt")),
 		alice: alice, bob: bob, aliceShelf: aliceShelf, bobShelf: bobShelf, libraryAuth: libraries,
 	}
@@ -208,12 +207,9 @@ func TestPushCreatesAToReadBookKeepsTheFileAndPreparesOnce(t *testing.T) {
 	t.Run("keeps the Library file byte for byte under its SHA-256", func(t *testing.T) {
 		pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, answer.BookID)
 		require.NoError(t, err)
-		path, err := libraryfile.NewDir(f.libraryDir).Path(pending.SHA256)
-		require.NoError(t, err)
-		kept, err := os.ReadFile(path) //nolint:gosec // a test path.
+		kept, err := libraryfile.NewDir(f.libraryDir).Read(pending.SHA256)
 		require.NoError(t, err)
 		assert.Equal(t, f.epub, kept)
-		assert.Equal(t, filepath.Join(f.libraryDir, pending.SHA256[:2], pending.SHA256+".epub"), path)
 		assert.Equal(t, download.PartialMD5Of(f.epub), pending.DocumentDigest)
 		assert.Equal(t, int64(len(f.epub)), pending.Size)
 		assert.Equal(t, f.aliceShelf.Library.ID, pending.CalibreLibraryID)
@@ -365,7 +361,6 @@ func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 		require.NoError(t, f.store.Pool().QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&rows), table)
 		assert.Zero(t, rows, table)
 	}
-	assert.Empty(t, f.tempFiles(t), "a refused push leaves no temporary file")
 }
 
 func zipOf(t *testing.T, entries [][2]string) []byte {
@@ -382,13 +377,6 @@ func zipOf(t *testing.T, entries [][2]string) []byte {
 	return out.Bytes()
 }
 
-func (f *pushFixture) tempFiles(t *testing.T) []os.DirEntry {
-	t.Helper()
-	entries, err := os.ReadDir(f.tempDir)
-	require.NoError(t, err)
-	return entries
-}
-
 func TestAnEPUBOverTheSizeLimitIsRefusedWhileStreamingAndCreatesNothing(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
@@ -401,7 +389,6 @@ func TestAnEPUBOverTheSizeLimitIsRefusedWhileStreamingAndCreatesNothing(t *testi
 	books, err := f.store.ListMyBooks(context.Background(), f.alice.ID)
 	require.NoError(t, err)
 	assert.Empty(t, books)
-	assert.Empty(t, f.tempFiles(t))
 	assert.Empty(t, libraryFilesOnDisk(t, f.libraryDir))
 }
 
@@ -466,8 +453,6 @@ func TestRevokingACalibreLibraryStopsItsPushesButKeepsItsBooksAndFiles(t *testin
 	bookID := decode(t, pushed).BookID
 	pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
-	path, err := libraryfile.NewDir(f.libraryDir).Path(pending.SHA256)
-	require.NoError(t, err)
 
 	require.NoError(t, f.libraryAuth.RevokeCalibreLibrary(ctx, f.alice.ID, f.aliceShelf.Library.ID))
 
@@ -481,7 +466,7 @@ func TestRevokingACalibreLibraryStopsItsPushesButKeepsItsBooksAndFiles(t *testin
 	require.NoError(t, err, "revoking keeps the Library file's record")
 	assert.Equal(t, pending.ID, kept.ID)
 	assert.Equal(t, f.aliceShelf.Library.ID, kept.CalibreLibraryID)
-	onDisk, err := os.ReadFile(path) //nolint:gosec // a test path.
+	onDisk, err := libraryfile.NewDir(f.libraryDir).Read(pending.SHA256)
 	require.NoError(t, err, "revoking keeps the Library file on disk")
 	assert.Equal(t, f.epub, onDisk)
 	assert.Len(t, f.jobs.submitted, 1)
@@ -526,10 +511,10 @@ func (f *pushFixture) prepare(t *testing.T, bookID string) {
 	ctx := context.Background()
 	pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
-	path, err := libraryfile.NewDir(f.libraryDir).Path(pending.SHA256)
+	content, err := libraryfile.NewDir(f.libraryDir).Read(pending.SHA256)
 	require.NoError(t, err)
-	imported, err := epub.ImportLocalFile(ctx, epub.NewService(f.store, time.Now), f.alice.ID, "de", bookID, epub.LocalFile{
-		Path: path, Size: pending.Size, Digest: "sha256:" + pending.SHA256, DocumentDigest: pending.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile,
+	imported, err := epub.ImportBytes(ctx, epub.NewService(f.store, time.Now), f.alice.ID, "de", bookID, epub.LocalFile{
+		Content: content, Size: pending.Size, Digest: "sha256:" + pending.SHA256, DocumentDigest: pending.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile,
 	})
 	require.NoError(t, err)
 	_, err = f.store.CompleteLibraryFile(ctx, f.alice.ID, bookID, pending, imported.Source.ContentRevisionID)
