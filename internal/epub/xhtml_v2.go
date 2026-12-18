@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -44,39 +43,59 @@ type xhtmlV2Document struct {
 // context has no tag and no role.
 type v2Block struct {
 	tag          string
+	boundary     BlockBoundary
 	heading      bool
 	titleHeading bool
 	role         domain.SourceStructureRole
+	// start is the rune offset in the current group where the block began.
+	start int
 }
 
-// openSpan is one open span relative to the current group. A non-role span
-// carries an empty role so its end tag never closes an enclosing role span.
+// openSpan is one open inline element relative to the current group. A
+// non-role span carries an empty role so its end tag never closes an enclosing
+// role span.
 type openSpan struct {
+	tag   string
 	role  domain.SourceStructureRole
 	start int
 }
 
-// xhtmlV2Extractor applies the versioned break and role conventions to one
-// XHTML document. Text, breaks and role offsets share one code-point basis.
+// xhtmlV2Extractor applies one Markup convention to one XHTML document. Text,
+// breaks and role offsets share one code-point basis.
 type xhtmlV2Extractor struct {
-	blocks    []v2Block
-	text      []rune
-	spans     []relativeRoleSpan
-	openSpans []openSpan
-	skip      int
-	groups    []v2Group
-	title     string
+	convention MarkupConvention
+	blocks     []v2Block
+	text       []rune
+	spans      []relativeRoleSpan
+	openSpans  []openSpan
+	skip       int
+	groups     []v2Group
+	title      string
 	// trace, when set, records where each source character lands in its group.
 	// The position locator sets it; extraction leaves it nil.
 	trace *textTrace
 }
 
 func newXHTMLV2Extractor() *xhtmlV2Extractor {
-	return &xhtmlV2Extractor{blocks: []v2Block{{}}}
+	return newXHTMLV2ExtractorWithConvention(baseMarkupConvention{})
 }
 
-// extractXHTMLV2 extracts one XHTML document under the v2 contract.
+func newXHTMLV2ExtractorWithConvention(convention MarkupConvention) *xhtmlV2Extractor {
+	if convention == nil {
+		convention = baseMarkupConvention{}
+	}
+	return &xhtmlV2Extractor{convention: convention, blocks: []v2Block{{}}}
+}
+
+// extractXHTMLV2 extracts one XHTML document under the v2 contract and the base
+// convention.
 func extractXHTMLV2(f *zip.File) (document xhtmlV2Document, err error) {
+	return extractXHTMLV2WithConvention(f, baseMarkupConvention{})
+}
+
+// extractXHTMLV2WithConvention extracts one XHTML document under the v2
+// contract and the given Markup convention.
+func extractXHTMLV2WithConvention(f *zip.File, convention MarkupConvention) (document xhtmlV2Document, err error) {
 	if f == nil {
 		return xhtmlV2Document{}, errors.New("manifest resource is missing")
 	}
@@ -90,7 +109,7 @@ func extractXHTMLV2(f *zip.File) (document xhtmlV2Document, err error) {
 		return xhtmlV2Document{}, err
 	}
 	d := xml.NewDecoder(strings.NewReader(xhtmlEntityReplacer.Replace(string(data))))
-	extractor := newXHTMLV2Extractor()
+	extractor := newXHTMLV2ExtractorWithConvention(convention)
 	for {
 		tok, tokenErr := d.Token()
 		if errors.Is(tokenErr, io.EOF) {
@@ -124,11 +143,11 @@ func (x *xhtmlV2Extractor) start(element xml.StartElement) {
 		x.skip++
 		return
 	}
-	if isSkippedElement(name) {
+	described := ConventionElement{Tag: name, Classes: classNames(element.Attr)}
+	if x.convention.Apparatus(described) {
 		x.skip = 1
 		return
 	}
-	classes := classNames(element.Attr)
 	switch name {
 	case "br":
 		x.lineBreak()
@@ -137,12 +156,12 @@ func (x *xhtmlV2Extractor) start(element xml.StartElement) {
 		x.flush()
 		return
 	}
-	if isBlock(name) {
-		x.beginBlock(name, classes)
+	if decision, ok := x.convention.Block(described); ok {
+		x.beginBlock(described, decision)
 		return
 	}
-	if name == "span" {
-		x.openSpans = append(x.openSpans, openSpan{role: inlineRoleFor(classes), start: len(x.text)})
+	if role := x.convention.Inline(described); role != "" || name == "span" {
+		x.openSpans = append(x.openSpans, openSpan{tag: name, role: role, start: len(x.text)})
 	}
 }
 
@@ -154,47 +173,125 @@ func (x *xhtmlV2Extractor) end(name string) {
 	if name == "br" || name == "hr" {
 		return
 	}
-	if isBlock(name) {
+	if x.hasOpenBlock(name) {
 		x.endBlock(name)
 		return
 	}
-	if name == "span" {
-		x.closeSpan()
+	if _, ok := x.convention.Block(ConventionElement{Tag: name}); ok {
+		x.endBlock(name)
+		return
 	}
+	x.closeSpan(name)
 }
 
-// beginBlock starts a new group. The previous group is flushed first so a
-// nested block never shares text with its parent.
-func (x *xhtmlV2Extractor) beginBlock(name string, classes []string) {
-	x.flush()
+// hasOpenBlock reports whether an open block context has the element's tag.
+func (x *xhtmlV2Extractor) hasOpenBlock(name string) bool {
+	for index := len(x.blocks) - 1; index >= 1; index-- {
+		if x.blocks[index].tag == name {
+			return true
+		}
+	}
+	return false
+}
+
+// beginBlock applies the convention's boundary before the block and pushes its
+// block context. A group start flushes the previous group first so a nested
+// block never shares text with its parent; a transparent wrapper creates no
+// boundary.
+func (x *xhtmlV2Extractor) beginBlock(element ConventionElement, decision BlockDecision) {
+	switch decision.Boundary {
+	case BoundaryTransparent:
+	case BoundaryLineContinuation:
+		x.closeOpenSpans()
+		x.continueLine()
+	case BoundaryGroupStart:
+		x.flush()
+	}
 	x.blocks = append(x.blocks, v2Block{
-		tag:          name,
-		heading:      isHeadingElement(name),
-		titleHeading: isHeading(name),
-		role:         blockRoleFor(name, classes),
+		tag:          element.Tag,
+		boundary:     decision.Boundary,
+		heading:      decision.Heading,
+		titleHeading: decision.TitleHeading,
+		role:         decision.Role,
+		start:        len(x.text),
 	})
 }
 
-// endBlock flushes the group and returns to the enclosing block context.
-func (x *xhtmlV2Extractor) endBlock(name string) {
-	x.flush()
-	for index := len(x.blocks) - 1; index >= 1; index-- {
-		if x.blocks[index].tag == name {
-			x.blocks = x.blocks[:index]
-			return
-		}
+// continueLine appends the single line separator a line-continuation block
+// boundary contributes. A boundary after an existing line break is a blank line
+// and ends the group, as a second adjacent <br/> does.
+func (x *xhtmlV2Extractor) continueLine() {
+	x.trimTrailingSpaces()
+	if len(x.text) == 0 {
+		return
 	}
+	if x.text[len(x.text)-1] == '\n' {
+		x.flush()
+		return
+	}
+	x.text = append(x.text, '\n')
 }
 
-// closeSpan closes the innermost open span. Only a role-bearing span records a
-// role span.
-func (x *xhtmlV2Extractor) closeSpan() {
+// endBlock returns to the enclosing block context. A group-start block flushes
+// its group while it is still the current context; a line-continuation or
+// transparent block records only its own role span and leaves the group open.
+func (x *xhtmlV2Extractor) endBlock(name string) {
+	matched := -1
+	for index := len(x.blocks) - 1; index >= 1; index-- {
+		if x.blocks[index].tag == name {
+			matched = index
+			break
+		}
+	}
+	if matched < 0 {
+		decision, ok := x.convention.Block(ConventionElement{Tag: name})
+		if ok && decision.Boundary == BoundaryGroupStart {
+			x.flush()
+		}
+		return
+	}
+	top := x.blocks[len(x.blocks)-1]
+	if top.boundary == BoundaryGroupStart {
+		x.flush()
+		x.blocks = x.blocks[:matched]
+		return
+	}
+	for index := len(x.blocks) - 1; index >= matched; index-- {
+		block := x.blocks[index]
+		if block.boundary == BoundaryLineContinuation {
+			x.trimTrailingSpaces()
+			x.closeOpenSpans()
+		}
+		if block.role != "" {
+			x.spans = append(x.spans, relativeRoleSpan{role: block.role, start: block.start, end: len(x.text)})
+		}
+	}
+	x.blocks = x.blocks[:matched]
+}
+
+// closeSpan closes the innermost open inline element when it matches the end
+// tag. Only a role-bearing span records a role span.
+func (x *xhtmlV2Extractor) closeSpan(tag string) {
 	if len(x.openSpans) == 0 {
 		return
 	}
 	open := x.openSpans[len(x.openSpans)-1]
+	if open.tag != tag {
+		return
+	}
 	x.openSpans = x.openSpans[:len(x.openSpans)-1]
 	x.recordSpan(open)
+}
+
+// closeOpenSpans records and closes every open inline element at a boundary.
+func (x *xhtmlV2Extractor) closeOpenSpans() {
+	if len(x.openSpans) == 0 {
+		return
+	}
+	for _, open := range x.openSpans {
+		x.recordSpan(open)
+	}
+	x.openSpans = nil
 }
 
 // recordSpan records one open span that ends at the current text length.
@@ -246,29 +343,35 @@ func (x *xhtmlV2Extractor) trimTrailingSpaces() {
 // An inline role span that crosses a group boundary is truncated there, because
 // valid phrasing markup cannot cross a block.
 func (x *xhtmlV2Extractor) flush() {
-	if len(x.openSpans) > 0 {
-		for _, open := range x.openSpans {
-			x.recordSpan(open)
-		}
-		x.openSpans = nil
-	}
+	x.closeOpenSpans()
+	block := x.block()
 	trimmed, leading := trimGroupText(x.text)
 	x.trace.endGroup(leading, len(trimmed))
 	if len(trimmed) == 0 {
 		x.text = nil
 		x.spans = nil
+		x.resetBlockStarts()
 		return
 	}
-	spans := trimSpanOffsets(x.spans, leading, len(trimmed))
-	if block := x.block(); block.role != "" {
-		spans = append(spans, relativeRoleSpan{role: block.role, start: 0, end: len(trimmed)})
+	if block.role != "" {
+		x.spans = append(x.spans, relativeRoleSpan{role: block.role, start: block.start, end: len(x.text)})
 	}
-	x.groups = append(x.groups, v2Group{text: string(trimmed), spans: normalizeSpans(spans), heading: x.block().heading})
-	if x.title == "" && x.block().titleHeading {
+	spans := trimSpanOffsets(x.spans, leading, len(trimmed))
+	x.groups = append(x.groups, v2Group{text: string(trimmed), spans: normalizeSpans(spans), heading: block.heading})
+	if x.title == "" && block.titleHeading {
 		x.title = cleanSpace(string(trimmed))
 	}
 	x.text = nil
 	x.spans = nil
+	x.resetBlockStarts()
+}
+
+// resetBlockStarts rebases open block contexts after a group is flushed, since
+// block start offsets are relative to the current group.
+func (x *xhtmlV2Extractor) resetBlockStarts() {
+	for index := range x.blocks {
+		x.blocks[index].start = 0
+	}
 }
 
 func (x *xhtmlV2Extractor) block() v2Block {
@@ -368,45 +471,6 @@ func contradictsSpeaker(direction relativeRoleSpan, speakers []relativeRoleSpan)
 		}
 	}
 	return false
-}
-
-// blockRoleFor resolves the block role from the versioned convention set.
-func blockRoleFor(tag string, classes []string) domain.SourceStructureRole {
-	if tag != "p" {
-		return ""
-	}
-	return exclusiveRole(hasClass(classes, "speaker"), hasDirectionClass(classes))
-}
-
-// inlineRoleFor resolves an inline role from the versioned convention set.
-func inlineRoleFor(classes []string) domain.SourceStructureRole {
-	return exclusiveRole(hasClass(classes, "speaker"), hasClass(classes, "sd"))
-}
-
-// exclusiveRole resolves exactly one of two contradictory role signals. Both or
-// neither establish no role.
-func exclusiveRole(speaker, direction bool) domain.SourceStructureRole {
-	if speaker == direction {
-		return ""
-	}
-	if speaker {
-		return domain.SourceStructureRoleSpeaker
-	}
-	return domain.SourceStructureRoleDirection
-}
-
-func hasDirectionClass(classes []string) bool {
-	for _, class := range classes {
-		switch class {
-		case "entrance", "sdcenter", "sdsetting", "dirlong", "dirlongind":
-			return true
-		}
-	}
-	return false
-}
-
-func hasClass(classes []string, want string) bool {
-	return slices.Contains(classes, want)
 }
 
 func classNames(attrs []xml.Attr) []string {
