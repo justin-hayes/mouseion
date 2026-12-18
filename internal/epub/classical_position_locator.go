@@ -81,7 +81,7 @@ func LocateClassicalPosition(data []byte, spineIndex uint64, xpointer, sliceText
 	if err != nil || document == nil {
 		return unitLocation, err
 	}
-	walk, err := walkSpineDocument(document)
+	walk, err := walkSpineDocument(document, baseMarkupConvention{})
 	if err != nil {
 		return unitLocation, err
 	}

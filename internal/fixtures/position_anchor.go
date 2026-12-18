@@ -18,15 +18,15 @@ type fixturePositionAnchor struct {
 	sentence *domain.PositionSentence
 }
 
-// SeedBookContent gives the Book's seeded text the bytes of its content revision
-// and the extraction contract of its snapshot, so a Device position can be
-// located in it. The text is seeded first.
-func (s *Store) SeedBookContent(owner, bookID string, content []byte, contract int) {
+// SeedBookContent gives the Book's seeded text the bytes of its content revision,
+// the extraction contract and the matched Markup convention of its snapshot, so
+// a Device position can be located in it. The text is seeded first.
+func (s *Store) SeedBookContent(owner, bookID string, content []byte, contract int, matched domain.MatchedConvention) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, text := range s.bookTexts {
 		if text.owner == owner && text.bookID == bookID {
-			s.bookTexts[i].content, s.bookTexts[i].contract = content, contract
+			s.bookTexts[i].content, s.bookTexts[i].contract, s.bookTexts[i].matched = content, contract, matched
 		}
 	}
 }
@@ -94,7 +94,7 @@ func anchorFixtureReport(seeded fixtureBookText, text domain.ChapterText, report
 			return anchor, nil //nolint:nilerr // AnchorChapter parsed it already
 		}
 		sentences := []domain.SentenceSpan{{Ordinal: int64(unit.Order), Text: unit.Text, End: int64(utf8.RuneCountInString(unit.Text))}} //nolint:gosec // a seed's small unit order
-		place, err := epub.PlacePosition(seeded.content, spine, report.progress, seeded.contract, unit.Text, sentences)
+		place, err := epub.PlacePosition(seeded.content, spine, report.progress, seeded.contract, seeded.matched, unit.Text, sentences)
 		if err != nil {
 			return nil, err
 		}
