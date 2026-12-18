@@ -389,7 +389,7 @@ func (x *spineExtractor) extractDocument(name string) (string, string, []v2Group
 		text, title, err := extractXHTML(x.files[name])
 		return text, title, nil, err
 	}
-	document, err := extractXHTMLV2WithConvention(x.files[name], x.convention)
+	document, err := extractXHTMLV2(x.files[name], x.convention)
 	if err != nil {
 		return "", "", nil, err
 	}

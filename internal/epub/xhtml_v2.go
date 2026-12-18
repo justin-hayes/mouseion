@@ -87,15 +87,9 @@ func newXHTMLV2ExtractorWithConvention(convention MarkupConvention) *xhtmlV2Extr
 	return &xhtmlV2Extractor{convention: convention, blocks: []v2Block{{}}}
 }
 
-// extractXHTMLV2 extracts one XHTML document under the v2 contract and the base
-// convention.
-func extractXHTMLV2(f *zip.File) (document xhtmlV2Document, err error) {
-	return extractXHTMLV2WithConvention(f, baseMarkupConvention{})
-}
-
-// extractXHTMLV2WithConvention extracts one XHTML document under the v2
-// contract and the given Markup convention.
-func extractXHTMLV2WithConvention(f *zip.File, convention MarkupConvention) (document xhtmlV2Document, err error) {
+// extractXHTMLV2 extracts one XHTML document under the v2 contract and the
+// given Markup convention.
+func extractXHTMLV2(f *zip.File, convention MarkupConvention) (document xhtmlV2Document, err error) {
 	if f == nil {
 		return xhtmlV2Document{}, errors.New("manifest resource is missing")
 	}
