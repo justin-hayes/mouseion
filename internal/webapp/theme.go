@@ -18,6 +18,13 @@ const themeCookie = "mouseion_theme"
 
 const themeCookieMaxAge = 365 * 24 * 60 * 60
 
+// themeColorLight and themeColorDark are the browser status bar colours for
+// each theme; they must match --ground in styles/tokens.css.
+const (
+	themeColorLight = "#F5F6F3"
+	themeColorDark  = "#12181E"
+)
+
 // theme is the Appearance choice: system follows the operating system, light
 // and dark override it through data-theme on <html>.
 type theme string
