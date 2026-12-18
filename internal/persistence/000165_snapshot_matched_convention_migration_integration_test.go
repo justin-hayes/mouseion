@@ -97,18 +97,20 @@ WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`, owner, sourceID
 		assert.Equal(t, domain.MatchedConvention{}, structure.MatchedConvention)
 	})
 
-	t.Run("the check accepts empty or non-blank identities and rejects blank ones", func(t *testing.T) {
+	t.Run("the check accepts empty or non-whitespace identities and rejects whitespace-only ones", func(t *testing.T) {
 		_, err := pool.Exec(ctx, `
 INSERT INTO source_material_unit_snapshots(owner_id, source_material_id, content_revision_id, schema_version, structure_convention_set,
                                            matched_convention_identity, matched_convention_version)
 VALUES ($1, $2, $3, 2, 'epub-structure/empty-identity', '', 0)`, owner, sourceID, revisionID)
 		require.NoError(t, err, "an empty identity is the base convention")
 
-		_, err = pool.Exec(ctx, `
+		for _, blank := range []string{"   ", "\t", "\n"} {
+			_, err = pool.Exec(ctx, `
 INSERT INTO source_material_unit_snapshots(owner_id, source_material_id, content_revision_id, schema_version, structure_convention_set,
                                            matched_convention_identity, matched_convention_version)
-VALUES ($1, $2, $3, 2, 'epub-structure/blank-identity', '   ', 1)`, owner, sourceID, revisionID)
-		require.ErrorContains(t, err, "source_material_unit_snapshots_matched_convention_check")
+VALUES ($1, $2, $3, 2, 'epub-structure/blank-identity', $4, 1)`, owner, sourceID, revisionID, blank)
+			require.ErrorContains(t, err, "source_material_unit_snapshots_matched_convention_check", "%q", blank)
+		}
 	})
 
 	t.Run("the matched convention columns are immutable", func(t *testing.T) {

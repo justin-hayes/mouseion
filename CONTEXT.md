@@ -382,8 +382,9 @@ not the classification itself), evidence status.
 
 **Source structure update**:
 The learner-confirmed re-extraction of a Book's unchanged acquired content
-under a newer extraction contract, offered only when that contract would
-record different text, structural roles or a different structure convention. It adds a new extraction of the
+under a newer extraction contract, offered only when the extracted result
+differs (text, role spans or heading resets); a changed convention set on its
+own leaves the check unchanged. It adds a new extraction of the
 same content and makes the Book's analysis evidence stale until reanalysis; it
 never rewrites earlier extractions, analyses or Lemma corrections, which keep the
 evidence they froze.

@@ -14,5 +14,5 @@ ALTER TABLE public.source_material_unit_snapshots
     CHECK (
         matched_convention_identity IS NULL
         OR matched_convention_identity = ''
-        OR btrim(matched_convention_identity) <> ''
+        OR matched_convention_identity ~ '[^[:space:]]'
     );

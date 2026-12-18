@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -192,7 +191,7 @@ func TestBaseConventionReWalkReproducesStoredUnitText(t *testing.T) {
 			require.NotNil(t, document)
 			walk, err := walkSpineDocument(document, baseMarkupConvention{})
 			require.NoError(t, err)
-			assert.Equal(t, unit.Text, documentText(walk.groups))
+			require.Equal(t, unit.Text, documentText(walk.groups))
 		})
 	}
 }
