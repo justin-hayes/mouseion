@@ -1,0 +1,335 @@
+package epub
+
+import (
+	"encoding/xml"
+	"errors"
+	"io"
+	"strings"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// reclamConventionIdentity names the Reclam producer Markup convention. Version
+// 1 is the class vocabulary derived once from the Reclam Faust I and II
+// edition's stylesheet and content documents; the tables below are fixed in
+// code and CSS is never read at runtime (ADR 0200 §6).
+var reclamConventionIdentity = MarkupConventionIdentity{Identity: "reclam", Version: 1}
+
+// reclamClassKind is what one paragraph class declares inside the Reclam
+// convention.
+type reclamClassKind int
+
+const (
+	// reclamApparatusClass marks a printed verse number: no text, digits only.
+	reclamApparatusClass reclamClassKind = iota + 1
+	// reclamVerseLineClass joins the previous verse line by one line break.
+	reclamVerseLineClass
+	// reclamGroupStartVerseClass starts a line group and joins following lines.
+	reclamGroupStartVerseClass
+	// reclamSeparateGroupClass is a line group of its own: prose, scripture
+	// references, scene-setting paragraphs, headings and front/back matter.
+	reclamSeparateGroupClass
+)
+
+// reclamParagraphClasses is the Reclam edition's paragraph class vocabulary,
+// with the decision each class declares. The fingerprint rejects any paragraph
+// class outside this table (ADR 0200 §3).
+var reclamParagraphClasses = map[string]reclamClassKind{
+	// Apparatus: printed verse numbers, contributing no text.
+	"b1_poemrs":  reclamApparatusClass,
+	"b1_poemrst": reclamApparatusClass,
+	"b2_poemrs":  reclamApparatusClass,
+	"b2_poemrst": reclamApparatusClass,
+
+	// Verse lines joined to the previous verse line by \n.
+	"b1_poem":         reclamVerseLineClass,
+	"b1_poem1":        reclamVerseLineClass,
+	"b1_poem1n":       reclamVerseLineClass,
+	"b1_poemx":        reclamVerseLineClass,
+	"b1_poemx1":       reclamVerseLineClass,
+	"b1_poemx10":      reclamVerseLineClass,
+	"b1_poemx11":      reclamVerseLineClass,
+	"b1_poemx12":      reclamVerseLineClass,
+	"b1_poemx13":      reclamVerseLineClass,
+	"b1_poemx14":      reclamVerseLineClass,
+	"b1_poemx2":       reclamVerseLineClass,
+	"b1_poemx2indent": reclamVerseLineClass,
+	"b1_poemx3":       reclamVerseLineClass,
+	"b1_poemx4":       reclamVerseLineClass,
+	"b1_poemx5":       reclamVerseLineClass,
+	"b1_poemx6":       reclamVerseLineClass,
+	"b1_poemx7":       reclamVerseLineClass,
+	"b1_poemx8":       reclamVerseLineClass,
+	"b1_poemx9":       reclamVerseLineClass,
+	"b1_poemz":        reclamVerseLineClass,
+	"b2_poem":         reclamVerseLineClass,
+	"b2_poem1":        reclamVerseLineClass,
+	"b2_poem4":        reclamVerseLineClass,
+	"b2_poem5":        reclamVerseLineClass,
+	"b2_poemv":        reclamVerseLineClass,
+	"b2_poemv5":       reclamVerseLineClass,
+
+	// Verse lines whose stylesheet top margin starts a line group.
+	"b1_poem1t":   reclamGroupStartVerseClass,
+	"b1_poem1t1":  reclamGroupStartVerseClass,
+	"b1_poema":    reclamGroupStartVerseClass,
+	"b1_poemt":    reclamGroupStartVerseClass,
+	"b1_poemt1":   reclamGroupStartVerseClass,
+	"b1_poemx11t": reclamGroupStartVerseClass,
+	"b1_poemx2t":  reclamGroupStartVerseClass,
+	"b1_poemx3t":  reclamGroupStartVerseClass,
+	"b1_poemx4t":  reclamGroupStartVerseClass,
+	"b1_poemx6t":  reclamGroupStartVerseClass,
+	"b1_poemx9t":  reclamGroupStartVerseClass,
+	"b1_poemzt":   reclamGroupStartVerseClass,
+	"b2_poem4t":   reclamGroupStartVerseClass,
+	"b2_poem5t":   reclamGroupStartVerseClass,
+	"b2_poemt":    reclamGroupStartVerseClass,
+	"b2_poemt1":   reclamGroupStartVerseClass,
+	"b2_poemv5t":  reclamGroupStartVerseClass,
+	"b2_poemvt":   reclamGroupStartVerseClass,
+
+	// Separate groups: prose, scripture references, scene-setting paragraphs,
+	// headings, and title, contents, copyright and edition-note classes.
+	"b1_Teil1":            reclamSeparateGroupClass,
+	"b1_Teil2":            reclamSeparateGroupClass,
+	"b1_noindent1":        reclamSeparateGroupClass,
+	"b1_noindent2":        reclamSeparateGroupClass,
+	"b1_noindenthanging":  reclamSeparateGroupClass,
+	"b1_noindenthangingt": reclamSeparateGroupClass,
+	"b2_Autor":            reclamSeparateGroupClass, //nolint:misspell // Reclam stylesheet class name
+	"b2_Teil1":            reclamSeparateGroupClass,
+	"b2_Teil2":            reclamSeparateGroupClass,
+	"b2_Titel":            reclamSeparateGroupClass,
+	"b2_Untertitel":       reclamSeparateGroupClass,
+	"b2_Verlagszeile":     reclamSeparateGroupClass,
+	"b2_h3y":              reclamSeparateGroupClass,
+	"b2_noindent1":        reclamSeparateGroupClass,
+	"b2_noindent2":        reclamSeparateGroupClass,
+	"b2_poemright":        reclamSeparateGroupClass,
+	"b2_poemrightp":       reclamSeparateGroupClass,
+	"b2_toc":              reclamSeparateGroupClass,
+	"b2_toc1":             reclamSeparateGroupClass,
+	"b2_tocx":             reclamSeparateGroupClass,
+	"b2_tocxh":            reclamSeparateGroupClass,
+	"copyright":           reclamSeparateGroupClass,
+	"copyright1":          reclamSeparateGroupClass,
+}
+
+// reclamMarkupConvention is the producer convention for the Reclam Faust I and
+// II markup. It is not registered for production recognition yet.
+type reclamMarkupConvention struct{}
+
+func (reclamMarkupConvention) Identity() MarkupConventionIdentity {
+	return reclamConventionIdentity
+}
+
+// Fingerprint matches the whole Book only when every paragraph class is in
+// the Reclam vocabulary, every apparatus paragraph holds digits only, and at
+// least one apparatus paragraph exists (ADR 0200 §3).
+func (reclamMarkupConvention) Fingerprint(documents []ConventionDocument) FingerprintResult {
+	seenKnown := false
+	unknownClass := false
+	badApparatus := false
+	apparatusCount := 0
+	parseFailed := false
+	for _, document := range documents {
+		scan := scanReclamDocument(document.Content)
+		if scan.seenKnown {
+			seenKnown = true
+		}
+		if scan.unknownClass {
+			unknownClass = true
+		}
+		if scan.badApparatus {
+			badApparatus = true
+		}
+		if scan.parseFailed {
+			parseFailed = true
+		}
+		apparatusCount += scan.apparatusCount
+	}
+	if !seenKnown {
+		return FingerprintNoMatch
+	}
+	if parseFailed || unknownClass || badApparatus || apparatusCount == 0 {
+		return FingerprintPartialMatch
+	}
+	return FingerprintMatch
+}
+
+// reclamDocumentScan is what the fingerprint observes in one content document.
+type reclamDocumentScan struct {
+	seenKnown      bool
+	unknownClass   bool
+	badApparatus   bool
+	apparatusCount int
+	parseFailed    bool
+}
+
+// scanReclamDocument reads one content document's paragraphs without
+// extracting text. Every paragraph class must be known, and each apparatus
+// paragraph must contain digits only.
+func scanReclamDocument(content []byte) reclamDocumentScan {
+	var scan reclamDocumentScan
+	decoder := xml.NewDecoder(strings.NewReader(xhtmlEntityReplacer.Replace(string(content))))
+	state := reclamScanState{scan: &scan}
+	for {
+		tok, err := decoder.Token()
+		if errors.Is(err, io.EOF) {
+			return scan
+		}
+		if err != nil {
+			scan.parseFailed = true
+			return scan
+		}
+		state.visit(tok)
+	}
+}
+
+// reclamScanState walks one document's XML tokens while tracking open
+// paragraphs.
+type reclamScanState struct {
+	scan  *reclamDocumentScan
+	open  []reclamOpenParagraph
+	depth int
+}
+
+func (s *reclamScanState) visit(tok xml.Token) {
+	switch value := tok.(type) {
+	case xml.StartElement:
+		s.start(value)
+	case xml.CharData:
+		s.text(value)
+	case xml.EndElement:
+		s.end()
+	}
+}
+
+func (s *reclamScanState) start(element xml.StartElement) {
+	s.depth++
+	if strings.ToLower(element.Name.Local) != "p" {
+		return
+	}
+	classes := classNames(element.Attr)
+	kind, known := reclamParagraphKind(classes)
+	if known {
+		s.scan.seenKnown = true
+	} else {
+		s.scan.unknownClass = true
+	}
+	s.open = append(s.open, reclamOpenParagraph{depth: s.depth, apparatus: kind == reclamApparatusClass})
+}
+
+func (s *reclamScanState) text(data xml.CharData) {
+	if len(s.open) == 0 || !s.open[len(s.open)-1].apparatus {
+		return
+	}
+	s.open[len(s.open)-1].text.WriteString(string(data))
+}
+
+func (s *reclamScanState) end() {
+	if len(s.open) > 0 && s.open[len(s.open)-1].depth == s.depth {
+		s.closeParagraph()
+	}
+	s.depth--
+}
+
+func (s *reclamScanState) closeParagraph() {
+	paragraph := s.open[len(s.open)-1]
+	s.open = s.open[:len(s.open)-1]
+	if !paragraph.apparatus {
+		return
+	}
+	s.scan.apparatusCount++
+	if !digitsOnly(paragraph.text.String()) {
+		s.scan.badApparatus = true
+	}
+}
+
+// reclamOpenParagraph collects one open paragraph's depth and apparatus text.
+type reclamOpenParagraph struct {
+	depth     int
+	apparatus bool
+	text      strings.Builder
+}
+
+// reclamParagraphKind resolves one paragraph's classes. A paragraph with no
+// class or an unknown class is not in the convention's vocabulary.
+func reclamParagraphKind(classes []string) (reclamClassKind, bool) {
+	if len(classes) == 0 {
+		return 0, false
+	}
+	known := false
+	var kind reclamClassKind
+	for _, class := range classes {
+		found, ok := reclamParagraphClasses[class]
+		if !ok {
+			continue
+		}
+		if !known {
+			kind = found
+			known = true
+			continue
+		}
+		if found != kind {
+			// Contradictory paragraph classes are not a known paragraph.
+			return 0, false
+		}
+	}
+	return kind, known
+}
+
+func digitsOnly(text string) bool {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return false
+	}
+	for _, r := range text {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// Apparatus marks the base skipped elements and Reclam's printed verse
+// numbers; neither contributes text.
+func (reclamMarkupConvention) Apparatus(element ConventionElement) bool {
+	if isSkippedElement(element.Tag) {
+		return true
+	}
+	kind, _ := reclamParagraphKind(element.Classes)
+	return kind == reclamApparatusClass
+}
+
+// Block resolves one Reclam block element: the unclassed verse-number wrapper
+// is transparent, verse lines continue with a line break unless their class
+// starts a line group, and every other block is a separate group.
+func (reclamMarkupConvention) Block(element ConventionElement) (BlockDecision, bool) {
+	switch element.Tag {
+	case "div":
+		return BlockDecision{Boundary: BoundaryTransparent}, true
+	case "p":
+		kind, _ := reclamParagraphKind(element.Classes)
+		switch kind {
+		case reclamGroupStartVerseClass:
+			return BlockDecision{Boundary: BoundaryGroupStart}, true
+		case reclamVerseLineClass:
+			return BlockDecision{Boundary: BoundaryLineContinuation}, true
+		case reclamApparatusClass, reclamSeparateGroupClass:
+			return BlockDecision{Boundary: BoundaryStandaloneGroup}, true
+		}
+		return BlockDecision{Boundary: BoundaryStandaloneGroup}, true
+	}
+	if isBlock(element.Tag) {
+		return BlockDecision{Boundary: BoundaryStandaloneGroup}, true
+	}
+	return BlockDecision{}, false
+}
+
+// Inline establishes no role in this ticket; speaker labels and stage
+// directions follow in later Reclam convention versions.
+func (reclamMarkupConvention) Inline(ConventionElement) domain.SourceStructureRole {
+	return ""
+}
