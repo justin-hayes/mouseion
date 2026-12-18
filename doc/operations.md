@@ -209,15 +209,18 @@ content-addressed objects, updates each row's reference in its own transaction
 and leaves the old `bytea` content untouched. An interrupted run resumes on
 the next start, and a later run changes nothing. A failure stops startup with
 the cause named, so `web` does not serve until the backfill finishes; fix the
-store and restart. The old columns stay intact, so running the previous release
-against the same database with no data step is safe only before the first new
-write after the upgrade. After that first write a source or cover row may hold
-only an object reference and a new Library file may exist only in the bucket
-while the volume is read-only, so the previous release cannot read it; restore
-the pre-upgrade database backup (and bucket and `library-files` volume) to roll
-back. Objects already copied stay in the bucket (the periodic cleanup job
-removes objects no row references). Back up the bucket together with the
-database.
+store and restart. Migration `000168_retire_source_content_bytea` drops the
+inline source `bytea` columns, so the previous release cannot run against this
+schema even with no data step; restore the pre-upgrade database backup (and
+bucket) to roll back. Before that migration, the old columns stay intact, so
+running the previous release against the same database with no data step is
+safe only before the first new write after the upgrade. After that first write
+a source or cover row may hold only an object reference and a new Library file
+may exist only in the bucket while the volume is read-only, so the previous
+release cannot read it; restore the pre-upgrade database backup (and bucket and
+`library-files` volume) to roll back. Objects already copied stay in the bucket
+(the periodic cleanup job removes objects no row references). Back up the
+bucket together with the database.
 
 The object-store contract suite in
 `internal/objectstore/contract_test.go` is the check to run against a new

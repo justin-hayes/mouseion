@@ -37,9 +37,10 @@
 --
 -- Owner: the release operator, through the normal startup migration pass.
 -- Impact: one catalog-only ALTER TABLE on each of source_materials and
--- source_content_revisions. Each rewrites the small existing tables (production
--- holds a few source rows and revisions together under 10 MB) to drop a column
--- and set NOT NULL, and holds ACCESS EXCLUSIVE on that table for the statement.
+-- source_content_revisions. Each scans the small existing tables (production
+-- holds a few source rows and revisions together under 10 MB) to validate SET
+-- NOT NULL and drops a column, and holds ACCESS EXCLUSIVE on that table for the
+-- statement.
 -- The new digest check validates existing rows; replacing the two trigger
 -- functions is immediate without rewriting rows. No data is moved or deleted
 -- beyond the dropped bytea columns. The migration runs in one transaction.
