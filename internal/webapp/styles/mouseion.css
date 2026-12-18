@@ -64,6 +64,10 @@
   --safe-right: env(safe-area-inset-right, 0px);
 }
 
+html {
+  scroll-padding-bottom: var(--safe-bottom);
+}
+
 body {
   min-height: 100vh;
   color: var(--ink);
@@ -1135,7 +1139,7 @@ textarea {
   max-width: var(--mouseion-width-page);
   min-width: 0;
   margin-inline: auto;
-  padding: var(--mouseion-space-6) max(var(--mouseion-page-gutter), var(--safe-right)) var(--mouseion-space-8) max(var(--mouseion-page-gutter), var(--safe-left));
+  padding: var(--mouseion-space-6) max(var(--mouseion-page-gutter), var(--safe-right)) max(var(--mouseion-space-8), var(--safe-bottom)) max(var(--mouseion-page-gutter), var(--safe-left));
 }
 
 #main-content:focus-visible {
@@ -2123,7 +2127,7 @@ body.reading-list-shell .library-filters a[aria-current="page"] {
   }
 
   #main-content {
-    padding: var(--mouseion-space-5) max(var(--mouseion-space-4), var(--safe-right)) var(--mouseion-space-7) max(var(--mouseion-space-4), var(--safe-left));
+    padding: var(--mouseion-space-5) max(var(--mouseion-space-4), var(--safe-right)) max(var(--mouseion-space-7), var(--safe-bottom)) max(var(--mouseion-space-4), var(--safe-left));
   }
 
   .library-masthead {

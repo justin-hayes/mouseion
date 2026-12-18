@@ -100,7 +100,7 @@ body.focus-shell {
   flex-direction: column;
   gap: var(--space-6);
   margin: 0 auto;
-  padding: var(--space-12) max(var(--space-8), var(--safe-right)) 4rem max(var(--space-8), var(--safe-left));
+  padding: var(--space-12) max(var(--space-8), var(--safe-right)) max(4rem, var(--safe-bottom)) max(var(--space-8), var(--safe-left));
 }
 
 #main-content.study-session > section {

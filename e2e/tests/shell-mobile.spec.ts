@@ -233,7 +233,7 @@ test('no main page scrolls sideways at 360 and 390 px, nor at 200% text', async 
   }
 });
 
-test('side safe-area insets shift the header, main and tab bar inward and never overflow', async ({ page }) => {
+test('safe-area insets shift the header, main and tab bar inward and pad the vertical edges', async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto('/de/corpus');
@@ -243,22 +243,31 @@ test('side safe-area insets shift the header, main and tab bar inward and never 
       const left = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().left;
       const first = (selector: string) =>
         document.querySelector(selector)!.querySelector('a')!.getBoundingClientRect().left;
+      const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
       return {
-        main: parseFloat(getComputedStyle(document.querySelector('#main-content')!).paddingLeft),
-        header: parseFloat(getComputedStyle(document.querySelector('.site-header')!).paddingLeft),
+        main: parseFloat(style('#main-content').paddingLeft),
+        mainBottom: parseFloat(style('#main-content').paddingBottom),
+        header: parseFloat(style('.site-header').paddingLeft),
+        headerTop: parseFloat(style('.site-header').paddingTop),
         tab: first('.site-header__navigation'),
         tabBar: left('.site-header__navigation'),
+        tabBarBottom: parseFloat(style('.site-header__navigation').paddingBottom),
       };
     });
   const before = await edges();
   // Playwright cannot emulate env(safe-area-inset-*); the stylesheet reads it
-  // through --safe-left/--safe-right, which a test can set.
-  await page.addStyleTag({ content: ':root { --safe-left: 47px; --safe-right: 47px; }' });
+  // through --safe-top/--safe-bottom/--safe-left/--safe-right, which a test can set.
+  await page.addStyleTag({
+    content: ':root { --safe-top: 47px; --safe-bottom: 34px; --safe-left: 47px; --safe-right: 47px; }',
+  });
   const after = await edges();
   expect(after.main).toBe(Math.max(before.main, 47));
+  expect(after.mainBottom).toBeGreaterThanOrEqual(Math.max(before.mainBottom, 34));
   expect(after.header).toBe(Math.max(before.header, 47));
+  expect(after.headerTop).toBe(Math.max(before.headerTop, 47));
   expect(after.tab).toBeGreaterThanOrEqual(47);
   expect(after.tab).toBeGreaterThan(before.tab);
+  expect(after.tabBarBottom).toBe(34);
   await expectNoPageOverflow(page, 'inset 47px');
 });
 

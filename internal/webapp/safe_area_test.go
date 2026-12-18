@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"net/http"
 	"os"
 	"testing"
 
@@ -31,6 +32,9 @@ func TestStandaloneChromePadsForTopAndBottomSafeAreaInsets(t *testing.T) {
 	assert.Contains(t, mouseion, "padding: max(var(--mouseion-space-2), var(--safe-top)) max(var(--mouseion-page-gutter), var(--safe-right)) var(--mouseion-space-2) max(var(--mouseion-page-gutter), var(--safe-left));", "the wide site header clears the status bar")
 	assert.Contains(t, mouseion, "top: max(var(--mouseion-space-2), var(--safe-top));", "the skip link clears the status bar")
 	assert.Contains(t, mouseion, "left: max(var(--mouseion-space-2), var(--safe-left));", "the skip link clears the notch")
+	assert.Contains(t, mouseion, "max(var(--mouseion-space-8), var(--safe-bottom))", "wide main clears the home indicator")
+	assert.Contains(t, mouseion, "max(var(--mouseion-space-7), var(--safe-bottom))", "compact main clears the home indicator")
+	assert.Contains(t, mouseion, "scroll-padding-bottom: var(--safe-bottom);", "the root keeps focused controls clear of the home indicator")
 
 	shell := file(os.ReadFile("styles/shell.css"))
 	assert.Contains(t, shell, "padding: max(var(--space-1), var(--safe-top)) max(var(--space-3), var(--safe-right)) var(--space-1) max(var(--space-3), var(--safe-left));", "the compact site header clears the status bar")
@@ -52,7 +56,22 @@ func TestStandaloneChromePadsForTopAndBottomSafeAreaInsets(t *testing.T) {
 	assert.Contains(t, activity, "bottom: max(var(--space-8), var(--safe-bottom));", "the wide ready notice clears the home indicator")
 	assert.Contains(t, activity, "bottom: max(var(--space-4), var(--safe-bottom));", "the compact ready notice clears the home indicator")
 
-	for name, css := range map[string]string{"shell.css": shell, "study.css": study, "activity.css": activity} {
+	devices := file(os.ReadFile("styles/devices.css"))
+	assert.Contains(t, devices, "max-height: calc(100dvh - 2 * var(--space-6) - var(--safe-top) - var(--safe-bottom));", "the modal credential dialog stays between the status bar and home indicator")
+
+	for name, css := range map[string]string{"shell.css": shell, "study.css": study, "activity.css": activity, "devices.css": devices} {
 		assert.NotContains(t, css, "env(safe-area-inset-bottom", "%s reads the bottom inset through --safe-bottom", name)
+	}
+
+	bundle := fetchStatic(t, "/static/app.css")
+	require.Equal(t, http.StatusOK, bundle.Code)
+	served := bundle.Body.String()
+	for _, want := range []string{
+		"--safe-top: env(safe-area-inset-top, 0px);",
+		"--safe-bottom: env(safe-area-inset-bottom, 0px);",
+		"padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);",
+		"bottom: max(var(--space-4), var(--safe-bottom));",
+	} {
+		assert.Contains(t, served, want, "the served stylesheet keeps %q", want)
 	}
 }

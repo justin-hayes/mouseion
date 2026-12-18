@@ -735,7 +735,7 @@
 .credential-dialog:modal {
   position: fixed;
   max-width: calc(100% - 2 * var(--space-4));
-  max-height: calc(100dvh - 2 * var(--space-6));
+  max-height: calc(100dvh - 2 * var(--space-6) - var(--safe-top) - var(--safe-bottom));
   margin: auto;
   overflow-y: auto;
 }
