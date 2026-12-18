@@ -1,6 +1,6 @@
 # ADR 0009: Home-lab authentication and corpus-artifact isolation
 
-Status: **Accepted** · Date: 2026-08-21 · Author: Justin + Hermes
+Status: **Accepted; §4's TLS clause and the first open question were superseded by [ADR 0201](0201-mouseion-is-served-over-https.md) (HTTPS required)** · Date: 2026-08-21 · Author: Justin + Hermes
 
 ## Context
 

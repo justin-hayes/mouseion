@@ -1149,6 +1149,12 @@ e-reader, with its own revocable credential. Every device protocol accepts the
 device credential and never the learner's password.
 _Avoid_: client, token, app password.
 
+**Installed app**:
+Mouseion added to a phone's home screen, opening in its own window. It is the
+web app, signed in like any browser, and is not a Device: it has no device
+credential and does not appear among the learner's Devices.
+_Avoid_: mobile app, native app, PWA (in product language), phone Device.
+
 **Reading feed**:
 The OPDS catalog Mouseion offers the learner's Devices: one list of every Book
 in Reading that has a Library file, whatever its bucket, which a Device
