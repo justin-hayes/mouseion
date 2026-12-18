@@ -275,10 +275,11 @@ func (x *xhtmlV2Extractor) endBlock(name string) {
 // resolveBlock evaluates the convention's content-dependent rules for one open
 // block over its text and inline styles.
 func (x *xhtmlV2Extractor) resolveBlock(block v2Block) BlockResolution {
+	start := min(block.start, len(x.text))
 	return x.convention.ResolveBlock(ConventionBlock{
 		Element: block.element,
-		Text:    x.text[block.start:],
-		Styles:  x.styles[block.start:],
+		Text:    x.text[start:],
+		Styles:  x.styles[start:],
 	})
 }
 
@@ -341,7 +342,23 @@ func (x *xhtmlV2Extractor) splitContinuationBlock() continuationSplit {
 	split.block.start = 0
 	x.trace.splitGroup(block.start, split.previousEnd > 0)
 	x.blocks = x.blocks[:len(x.blocks)-1]
+	x.clampBlockStarts(len(split.previousText))
 	return split
+}
+
+// clampBlockStarts keeps every open block's start within text of length limit.
+// A split truncates the text a block's start was recorded against; a block that
+// opened at or after the split boundary begins with no text in the previous
+// group and belongs to the next group at offset zero.
+func (x *xhtmlV2Extractor) clampBlockStarts(limit int) {
+	for index := range x.blocks {
+		if x.blocks[index].start > limit {
+			x.blocks[index].start = limit
+		}
+	}
+	if x.pending != nil && x.pending.start > limit {
+		x.pending.start = limit
+	}
 }
 
 // endStandaloneContinuation turns a line-continuation block that is a line
