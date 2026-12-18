@@ -181,8 +181,9 @@ unit counts. For recognised Distributor text it also records the convention,
 the trimmed offset ranges in the header and END units, and the whole-unit
 exclusions. For convention-declared Ancillary text it records the excluded unit
 IDs (`convention_excluded_unit_ids`) and the snapshot's matched convention as
-`identity/version` (`markup_convention`, empty for the base convention). No new
-table or column is introduced.
+`identity/version` (`markup_convention`, empty for the base convention). The
+selection record itself adds no table or column; the unit's
+`convention_ancillary` declaration is part of the snapshot unit row.
 
 ## Coverage and presentation
 
