@@ -373,11 +373,15 @@ func (reclamMarkupConvention) InlineStyle(element ConventionElement) ConventionI
 	return 0
 }
 
-// ResolveBlock finds Reclam's stage directions inside one paragraph: a
-// parenthesised passage set in italics, wherever it sits in the line. Italics
-// without parentheses carry no role, and small-caps names inside a direction
-// are part of it. A paragraph that is only a stage direction is a line group
-// of its own.
+// ResolveBlock finds Reclam's stage directions and speaker labels inside one
+// paragraph. A parenthesised passage set in italics is a stage direction,
+// wherever it sits in the line; italics without parentheses carry no role, and
+// small-caps names inside a direction are part of it. A speaker label is the
+// small-caps name opening a speech paragraph, from an optional opening '[' to
+// the closing period, including an intervening parenthesised italic direction;
+// a paragraph that opens with a label starts a line group, and the whitespace
+// after the label is left as it is. A paragraph that is only a stage direction
+// is a line group of its own.
 func (reclamMarkupConvention) ResolveBlock(block ConventionBlock) BlockResolution {
 	if block.Element.Tag != "p" {
 		return BlockResolution{}
@@ -386,14 +390,84 @@ func (reclamMarkupConvention) ResolveBlock(block ConventionBlock) BlockResolutio
 	if kind == reclamDirectionParagraphClass {
 		return BlockResolution{}
 	}
-	spans := reclamDirectionSpans(block.Text, block.Styles)
-	if len(spans) == 0 {
+	directions := reclamDirectionSpans(block.Text, block.Styles)
+	label, hasLabel := reclamSpeakerLabel(block.Text, block.Styles)
+	if !hasLabel && len(directions) == 0 {
 		return BlockResolution{}
+	}
+	spans := directions
+	if hasLabel {
+		spans = append([]ConventionRoleSpan{label}, directions...)
 	}
 	return BlockResolution{
 		RoleSpans:  spans,
-		Standalone: reclamOnlyDirections(block.Text, spans),
+		GroupStart: hasLabel,
+		Standalone: len(directions) > 0 && reclamOnlyDirections(block.Text, directions),
 	}
+}
+
+// reclamSpeakerLabel matches a speaker label opening a speech paragraph: an
+// optional opening '[' and small-caps name, an optional intervening balanced
+// parenthesised direction, and the closing period. Anything before the opening
+// or small caps elsewhere in the paragraph never form a label.
+func reclamSpeakerLabel(text []rune, styles []ConventionInlineStyle) (ConventionRoleSpan, bool) {
+	nameStart := 0
+	if len(text) > 0 && text[0] == '[' {
+		nameStart = 1
+	}
+	if nameStart >= len(text) || nameStart >= len(styles) ||
+		styles[nameStart]&ConventionStyleSmallCaps == 0 || !unicode.IsLetter(text[nameStart]) {
+		return ConventionRoleSpan{}, false
+	}
+	end := nameStart
+	for end < len(text) && end < len(styles) && styles[end]&ConventionStyleSmallCaps != 0 {
+		end++
+	}
+	cursor := reclamSkipSpaces(text, end)
+	if cursor < len(text) && text[cursor] == '(' {
+		closeParen := reclamMatchingParenthesis(text, cursor)
+		if closeParen < 0 {
+			return ConventionRoleSpan{}, false
+		}
+		cursor = reclamSkipSpaces(text, closeParen+1)
+	}
+	if cursor >= len(text) || text[cursor] != '.' {
+		return ConventionRoleSpan{}, false
+	}
+	return ConventionRoleSpan{
+		Role:  domain.SourceStructureRoleSpeaker,
+		Start: 0,
+		End:   cursor + 1,
+	}, true
+}
+
+// reclamSkipSpaces returns the first index at or after start that is not a
+// source space.
+func reclamSkipSpaces(text []rune, start int) int {
+	for start < len(text) && unicode.IsSpace(text[start]) {
+		start++
+	}
+	return start
+}
+
+// reclamMatchingParenthesis returns the index of the parenthesis closing the
+// one at open, or -1 when the passage is unclosed or crosses a line break.
+func reclamMatchingParenthesis(text []rune, open int) int {
+	depth := 0
+	for index := open; index < len(text); index++ {
+		switch text[index] {
+		case '\n':
+			return -1
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return index
+			}
+		}
+	}
+	return -1
 }
 
 // reclamDirectionSpans returns each balanced parenthesised passage whose

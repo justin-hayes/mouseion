@@ -259,9 +259,13 @@ func (x *xhtmlV2Extractor) endBlock(name string) {
 			return
 		}
 	case BoundaryLineContinuation:
-		if resolution := x.resolveBlock(top); resolution.Standalone {
+		resolution := x.resolveBlock(top)
+		if resolution.Standalone {
 			x.endStandaloneContinuation(matched)
 			return
+		}
+		if resolution.GroupStart {
+			x.startContinuationGroup()
 		}
 	case BoundaryTransparent:
 	}
@@ -290,10 +294,23 @@ func (x *xhtmlV2Extractor) addResolutionSpans(block v2Block, resolution BlockRes
 	}
 }
 
-// endStandaloneContinuation turns a line-continuation block that is a line
-// group of its own into its own group, splitting any preceding line group at
-// the block and ending the group after it.
-func (x *xhtmlV2Extractor) endStandaloneContinuation(matched int) {
+// continuationSplit is the state of a line-continuation block split from the
+// text before it: the block, the preceding line group's text, styles and spans,
+// and the block's own group-relative text, styles and spans.
+type continuationSplit struct {
+	block          v2Block
+	previousEnd    int
+	previousText   []rune
+	previousStyles []ConventionInlineStyle
+	previousSpans  []relativeRoleSpan
+	currentText    []rune
+	currentStyles  []ConventionInlineStyle
+	currentSpans   []relativeRoleSpan
+}
+
+// splitContinuationBlock removes the top line-continuation block from the block
+// stack and splits the current text, styles and spans at the block boundary.
+func (x *xhtmlV2Extractor) splitContinuationBlock() continuationSplit {
 	block := x.blocks[len(x.blocks)-1]
 	x.trimTrailingSpaces()
 	x.closeOpenSpans()
@@ -301,37 +318,65 @@ func (x *xhtmlV2Extractor) endStandaloneContinuation(matched int) {
 	if block.start > 0 {
 		previousEnd = block.start - 1
 	}
-	previousText := x.text[:previousEnd]
-	previousStyles := x.styles[:previousEnd]
-	currentText := x.text[block.start:]
-	currentStyles := x.styles[block.start:]
-	var previousSpans, currentSpans []relativeRoleSpan
+	split := continuationSplit{
+		block:          block,
+		previousEnd:    previousEnd,
+		previousText:   x.text[:previousEnd],
+		previousStyles: x.styles[:previousEnd],
+		currentText:    x.text[block.start:],
+		currentStyles:  x.styles[block.start:],
+	}
 	for _, span := range x.spans {
 		switch {
 		case span.end <= previousEnd:
-			previousSpans = append(previousSpans, span)
+			split.previousSpans = append(split.previousSpans, span)
 		case span.start >= block.start:
-			currentSpans = append(currentSpans, relativeRoleSpan{
+			split.currentSpans = append(split.currentSpans, relativeRoleSpan{
 				role:  span.role,
 				start: span.start - block.start,
 				end:   span.end - block.start,
 			})
 		}
 	}
+	split.block.start = 0
 	x.blocks = x.blocks[:len(x.blocks)-1]
-	if previousEnd > 0 {
-		x.text = previousText
-		x.styles = previousStyles
-		x.spans = previousSpans
+	return split
+}
+
+// endStandaloneContinuation turns a line-continuation block that is a line
+// group of its own into its own group, splitting any preceding line group at
+// the block and ending the group after it.
+func (x *xhtmlV2Extractor) endStandaloneContinuation(matched int) {
+	split := x.splitContinuationBlock()
+	if split.previousEnd > 0 {
+		x.text = split.previousText
+		x.styles = split.previousStyles
+		x.spans = split.previousSpans
 		x.flush()
 	}
-	block.start = 0
-	x.blocks = append(x.blocks, block)
-	x.text = currentText
-	x.styles = currentStyles
-	x.spans = currentSpans
+	x.blocks = append(x.blocks, split.block)
+	x.text = split.currentText
+	x.styles = split.currentStyles
+	x.spans = split.currentSpans
 	x.flush()
 	x.blocks = x.blocks[:matched]
+}
+
+// startContinuationGroup turns a line-continuation block that opens a line
+// group into the first line of a new group, flushing any preceding line group
+// up to the block boundary and leaving the new group open for following lines.
+func (x *xhtmlV2Extractor) startContinuationGroup() {
+	split := x.splitContinuationBlock()
+	if split.previousEnd > 0 {
+		x.text = split.previousText
+		x.styles = split.previousStyles
+		x.spans = split.previousSpans
+		x.flush()
+	}
+	x.blocks = append(x.blocks, split.block)
+	x.text = split.currentText
+	x.styles = split.currentStyles
+	x.spans = split.currentSpans
 }
 
 // matchBlock finds the innermost open block context with the element's tag.

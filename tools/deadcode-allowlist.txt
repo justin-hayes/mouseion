@@ -27,3 +27,6 @@ github.com/justin-hayes/mouseion/internal/epub.reclamDirectionSpans Reclam conve
 github.com/justin-hayes/mouseion/internal/epub.reclamClosedDirection Reclam convention stays unregistered until #4208 registers it
 github.com/justin-hayes/mouseion/internal/epub.reclamItalicParenthesis Reclam convention stays unregistered until #4208 registers it
 github.com/justin-hayes/mouseion/internal/epub.reclamOnlyDirections Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamSpeakerLabel Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamSkipSpaces Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamMatchingParenthesis Reclam convention stays unregistered until #4208 registers it
