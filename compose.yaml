@@ -1,4 +1,4 @@
-# Mouseion home-lab stack: PostgreSQL + Python NLP (Stanza) gRPC service + Go web server.
+# Mouseion home-lab stack: PostgreSQL + Garage object store + Python NLP (Stanza) gRPC service + Go web server.
 #
 # Bring up the whole app with:
 #   docker compose up -d
@@ -26,6 +26,42 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  garage:
+    image: dxflrs/garage:v2.6.0
+    restart: unless-stopped
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?Set GARAGE_RPC_SECRET in .env (openssl rand -hex 32) before starting the stack}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?Set GARAGE_ADMIN_TOKEN in .env (openssl rand -hex 32) before starting the stack}
+      # Garage's single-node default-key and default-bucket setup is idempotent,
+      # covering layout, key import, the mouseion bucket and its read/write grant.
+      GARAGE_DEFAULT_ACCESS_KEY: ${MOUSEION_S3_ACCESS_KEY_ID:?Set MOUSEION_S3_ACCESS_KEY_ID in .env (GK plus 24 lowercase hex characters) before starting the stack}
+      GARAGE_DEFAULT_SECRET_KEY: ${MOUSEION_S3_SECRET_ACCESS_KEY:?Set MOUSEION_S3_SECRET_ACCESS_KEY in .env (64 lowercase hex characters) before starting the stack}
+      GARAGE_DEFAULT_BUCKET: ${MOUSEION_S3_BUCKET:-mouseion}
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  garage-init:
+    build: .
+    command: ["wait-s3"]
+    restart: "no"
+    depends_on:
+      garage:
+        condition: service_healthy
+    environment:
+      MOUSEION_S3_ENDPOINT: ${MOUSEION_S3_ENDPOINT:-http://garage:3900}
+      MOUSEION_S3_BUCKET: ${MOUSEION_S3_BUCKET:-mouseion}
+      MOUSEION_S3_REGION: ${MOUSEION_S3_REGION:-garage}
+      MOUSEION_S3_ACCESS_KEY_ID: ${MOUSEION_S3_ACCESS_KEY_ID:?Set MOUSEION_S3_ACCESS_KEY_ID in .env (GK plus 24 lowercase hex characters) before starting the stack}
+      MOUSEION_S3_SECRET_ACCESS_KEY: ${MOUSEION_S3_SECRET_ACCESS_KEY:?Set MOUSEION_S3_SECRET_ACCESS_KEY in .env (64 lowercase hex characters) before starting the stack}
 
   nlp-init:
     build:
@@ -78,9 +114,16 @@ services:
         condition: service_healthy
       nlp:
         condition: service_started
+      garage-init:
+        condition: service_completed_successfully
     environment:
       MOUSEION_DATABASE_URL: postgres://mouseion:${MOUSEION_DB_PASSWORD:?Set MOUSEION_DB_PASSWORD in .env (copy .env.example) before starting the stack}@db:5432/mouseion?sslmode=disable
       MOUSEION_NLP_ADDR: nlp:50051
+      MOUSEION_S3_ENDPOINT: ${MOUSEION_S3_ENDPOINT:-http://garage:3900}
+      MOUSEION_S3_BUCKET: ${MOUSEION_S3_BUCKET:-mouseion}
+      MOUSEION_S3_REGION: ${MOUSEION_S3_REGION:-garage}
+      MOUSEION_S3_ACCESS_KEY_ID: ${MOUSEION_S3_ACCESS_KEY_ID:?Set MOUSEION_S3_ACCESS_KEY_ID in .env (GK plus 24 lowercase hex characters) before starting the stack}
+      MOUSEION_S3_SECRET_ACCESS_KEY: ${MOUSEION_S3_SECRET_ACCESS_KEY:?Set MOUSEION_S3_SECRET_ACCESS_KEY in .env (64 lowercase hex characters) before starting the stack}
       MOUSEION_HTTP_ADDR: ":8080"
       # Set to "true" only when serving HTTPS (e.g. tailscale cert / TLS reverse proxy); ADR 0009.
       MOUSEION_COOKIE_SECURE: ${MOUSEION_COOKIE_SECURE:-false}
@@ -115,6 +158,8 @@ services:
 
 volumes:
   db-data:
+  garage-data:
+  garage-meta:
   huggingface-data:
   stanza-data:
   library-files:

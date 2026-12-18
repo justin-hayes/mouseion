@@ -161,6 +161,7 @@ func TestStopRiverClientStopsInStages(t *testing.T) {
 func TestShutdownDeadlinesFitComposeGracePeriod(t *testing.T) {
 	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
 	useLibraryFileDir(t)
+	useObjectStoreEnv(t)
 	cfg, err := loadServerConfig()
 	require.NoError(t, err)
 	total := cfg.httpShutdownTimeout + cfg.riverSoftStopTimeout + cfg.riverHardStopTimeout

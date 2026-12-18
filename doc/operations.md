@@ -3,33 +3,44 @@
 How to run, configure, and maintain a Mouseion installation. For building and
 testing the code, see the [development guide](development.md).
 
-Mouseion is **three processes**: PostgreSQL, the Python NLP gRPC service
-(Stanza), and the Go web server, which also runs the River background workers.
-The application is intended to be reachable only over a private network such as
-a Tailscale tailnet (plain HTTP over WireGuard,
-[ADR 0009](adr/0009-home-lab-auth-corpus-isolation.md)); do not expose it to the
-public internet.
+Mouseion is **four processes**: PostgreSQL, a single-node Garage S3-compatible
+object store, the Python NLP gRPC service (Stanza), and the Go web server, which
+also runs the River background workers. The application is intended to be
+reachable only over a private network such as a Tailscale tailnet (plain HTTP
+over WireGuard, [ADR 0009](adr/0009-home-lab-auth-corpus-isolation.md)); do not
+expose it to the public internet.
 
 ## Option A — Docker Compose
 
 ```sh
-cp .env.example .env   # set a strong MOUSEION_DB_PASSWORD
+cp .env.example .env   # set MOUSEION_DB_PASSWORD, the S3 key pair and Garage secrets
 docker compose up -d --build
 ```
 
-`MOUSEION_DB_PASSWORD` has no default: Compose stops with a message naming the
-variable if it is unset or empty, and nothing in the repository supplies one.
-Use letters and digits only, or URL-encode the value, because it is embedded in
-the web service's database URL.
+`MOUSEION_DB_PASSWORD`, `MOUSEION_S3_ACCESS_KEY_ID`,
+`MOUSEION_S3_SECRET_ACCESS_KEY`, `GARAGE_RPC_SECRET` and `GARAGE_ADMIN_TOKEN`
+have no defaults: Compose stops with a message naming the variable if one is
+unset or empty, and nothing in the repository supplies them. Use letters and
+digits only for the database password, or URL-encode the value, because it is
+embedded in the web service's database URL.
 
 Compose starts:
 
 - `db` — PostgreSQL 19 with a named volume
+- `garage` — a single-node Garage S3-compatible object store with
+  `replication_factor = 1`, no published ports, and named `garage-meta` and
+  `garage-data` volumes. Its access key from `.env` and the `mouseion` bucket
+  come from Garage's idempotent single-node default setup, so restarts and
+  re-creates need no manual step.
+- `garage-init` — a one-shot service that waits for Garage's S3 API and the
+  `mouseion` bucket to accept the configured key, following the `nlp-init`
+  pattern
 - `nlp-init` — a one-shot provisioner that downloads the configured Stanza
   models into the named `stanza-data` volume
 - `nlp` — the Stanza gRPC service on `:50051`, started only after provisioning
   succeeds and its configured pipelines are warmed
-- `web` — the Go server on `http://localhost:8080`
+- `web` — the Go server on `http://localhost:8080`, started only after
+  `garage-init` completes successfully
 
 Open `http://<host>:8080`. A fresh installation presents first-account
 onboarding; afterwards, learners sign in with existing accounts. There is no
@@ -43,7 +54,15 @@ administrator role and no public-registration setting
 createdb mouseion
 export MOUSEION_DATABASE_URL="postgres://postgres@localhost:5432/mouseion?sslmode=disable"
 
-# 2. Python NLP gRPC service (separate terminal)
+# 2. S3-compatible object store (for example Garage). Create the mouseion
+# bucket and grant the configured key read and write, then export:
+export MOUSEION_S3_ENDPOINT=http://localhost:3900
+export MOUSEION_S3_BUCKET=mouseion
+export MOUSEION_S3_REGION=garage
+export MOUSEION_S3_ACCESS_KEY_ID=GK0123456789abcdef01234567
+export MOUSEION_S3_SECRET_ACCESS_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+
+# 3. Python NLP gRPC service (separate terminal)
 export PYTHONPATH=nlp/src:gen/python
 # Provision the configured languages and full processor set into a persistent
 # local directory. The marker makes reruns idempotent and refreshes on upgrades.
@@ -54,7 +73,7 @@ export MOUSEION_NLP_WARM_LANGUAGES=de,it,el,fr
 # Start only after provisioning succeeds.
 .venv/bin/python -m mouseion_nlp.server
 
-# 3. Go web server (separate terminal) — runs migrations, starts River
+# 4. Go web server (separate terminal) — runs migrations, checks the bucket, starts River
 GO_BIN_DIR="$(go env GOBIN 2>/dev/null)"
 [ -n "$GO_BIN_DIR" ] || GO_BIN_DIR="$(go env GOPATH)/bin"
 export PATH="$PATH:$GO_BIN_DIR:/usr/local/go/bin"
@@ -77,6 +96,13 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. The value is matched ignoring case and surrounding whitespace, and a blank value means off. Any other value stops startup. While timing is on, the wrapper that captures the response status hides net/http's unexported hook that `http.MaxBytesReader` uses to close an HTTP/1 connection after an oversized body; the size limit still applies, so use timing as a diagnostic and turn it off afterwards. Compose does not forward it: add it to the `web` service environment to use it there. |
 | `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical source download or a Calibre push streams its EPUB file before ingest; must already exist. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
 | `MOUSEION_LIBRARY_FILE_DIR` | Directory where Library files, the EPUBs Calibre pushes, are kept (required). It must exist and be writable, or the server refuses to start. Compose sets it to the `library-files` named volume; back that volume up (see below). |
+| `MOUSEION_S3_ENDPOINT` | S3-compatible store base URL, including scheme (required). Compose defaults to `http://garage:3900`. |
+| `MOUSEION_S3_BUCKET` | Bucket holding every stored file (required). Compose defaults to `mouseion`. |
+| `MOUSEION_S3_REGION` | S3 signing region (required); must match the store's configured region (`garage` for the Compose Garage). Compose defaults to `garage`. |
+| `MOUSEION_S3_ACCESS_KEY_ID` | S3 access key ID (required). For Garage, use `GK` followed by 24 lowercase hex characters (`openssl rand -hex 12`). Compose passes it to Garage as `GARAGE_DEFAULT_ACCESS_KEY`. |
+| `MOUSEION_S3_SECRET_ACCESS_KEY` | S3 secret access key (required); for Garage, 64 lowercase hex characters (`openssl rand -hex 32`). Compose passes it to Garage as `GARAGE_DEFAULT_SECRET_KEY`. |
+| `GARAGE_RPC_SECRET` | Compose only, required: Garage's 32-byte hex RPC secret (`openssl rand -hex 32`). Keep it stable in `.env` across re-creates. |
+| `GARAGE_ADMIN_TOKEN` | Compose only, required: Garage's 32-byte hex admin API token (`openssl rand -hex 32`), used by Garage's health check. Keep it stable in `.env` across re-creates. |
 | `MOUSEION_NLP_ADDR` | Address of the NLP gRPC service; defaults to `localhost:50051`. |
 | `MOUSEION_NLP_WARM_LANGUAGES` | Comma-separated languages to provision, preload, and advertise (see below). The singular `MOUSEION_NLP_WARM_LANGUAGE` remains supported. |
 | `MOUSEION_ANALYSIS_JOB_TIMEOUT` | Maximum duration of one analysis job. |
@@ -95,6 +121,54 @@ the configured provider: each word receives a contextual English gloss grounded
 in dictionary evidence and the source sentence
 ([ADR 0079](adr/0079-contextual-glosses-require-llm.md)). Without a provider,
 Study material is unavailable rather than silently degraded.
+
+### Object storage
+
+Every file Mouseion keeps lives in one S3-compatible bucket, one prefix per
+kind (`library-files/`, `sources/`, `covers/`), with each object's key below
+its prefix the SHA-256 of its bytes
+([ADR 0199](adr/0199-files-live-in-s3-compatible-object-storage.md)). Compose
+runs a single-node Garage (`dxflrs/garage:v2.6.0`, `replication_factor = 1`)
+with no published ports, so only Mouseion can reach it. Its configuration is
+the repository's `garage.toml`; its metadata and data live in the
+`garage-meta` and `garage-data` named volumes.
+
+Garage's single-node mode creates the layout, imports the access key from
+`.env`, creates the `mouseion` bucket and grants the key read and write
+permission from `GARAGE_DEFAULT_ACCESS_KEY`, `GARAGE_DEFAULT_SECRET_KEY` and
+`GARAGE_DEFAULT_BUCKET`. That setup is safe to repeat, so `docker compose up`,
+a second `up` and a re-create (`docker compose up --force-recreate`) all
+succeed without a manual step. `garage-init` runs `wait-s3`, which waits for
+the bucket to accept the configured key; `web` starts only after it exits 0.
+
+Keep the key pair and Garage's internal secrets in `.env` stable across
+restarts and re-creates. Garage stores the default key in `garage-meta` and
+refuses to start if `GARAGE_DEFAULT_SECRET_KEY` changes for a key ID that
+already exists there; to rotate the access key, create a new key instead, or
+start with fresh `garage-meta` and `garage-data` volumes.
+
+The five `MOUSEION_S3_*` settings are plain configuration: point them at your
+own S3-compatible store (for example, RustFS or an infrastructure store) to
+switch stores, then copy the bucket. The store uses only the portable S3 API
+(PutObject, GetObject, HeadObject, HeadBucket, DeleteObject and ListObjectsV2)
+with path-style addressing; it configures no versioning, object lock,
+lifecycle rules or presigned URLs. When pointing at Compose's Garage,
+`MOUSEION_S3_REGION` must match `s3_region` in `garage.toml`.
+
+At startup, after opening the database, `web` checks the bucket with
+HeadBucket and exits with a clear error naming the setting if it is unreachable
+or the key is wrong. The server's readiness endpoint (`/healthz`) does not probe
+the store, so a store outage after startup does not restart-loop the app.
+
+**Back up the bucket with the database.** Until a later release removes the
+`library-files` volume, back up `garage-meta`, `garage-data`, the `db-data`
+volume (or a `pg_dump`) and `library-files` together: the database records only
+references to the objects. Leave the volumes alone otherwise; never edit files
+in them.
+
+The object-store contract suite in
+`internal/objectstore/contract_test.go` is the check to run against a new
+S3-compatible store.
 
 ### Acquisition temporary directory
 

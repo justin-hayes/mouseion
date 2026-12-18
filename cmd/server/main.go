@@ -30,6 +30,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/lemmareview"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
@@ -67,11 +68,23 @@ const (
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		if err := runHealthcheck(context.Background()); err != nil {
-			log.Fatalf("healthcheck failed: %v", err)
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "healthcheck":
+			if err := runHealthcheck(context.Background()); err != nil {
+				log.Fatalf("healthcheck failed: %v", err)
+			}
+			return
+		case "wait-s3":
+			cfg, err := objectStoreConfigFromEnv()
+			if err != nil {
+				log.Fatal(err)
+			}
+			if err := waitForObjectStore(context.Background(), cfg, waitS3Timeout, waitS3Interval); err != nil {
+				log.Fatal(err)
+			}
+			return
 		}
-		return
 	}
 	if err := run(); err != nil {
 		log.Fatal(err)
@@ -92,6 +105,9 @@ type serverConfig struct {
 	// libraryFileDir keeps the Library files Calibre pushes (ADR 0144). It is
 	// required and must be writable.
 	libraryFileDir string
+	// objectStore configures the S3-compatible bucket every stored file lives in
+	// (ADR 0199). Startup checks the bucket before the server serves.
+	objectStore objectStoreConfig
 	// requestTiming selects the opt-in per-request timing log
 	// (MOUSEION_REQUEST_TIMING); Off installs nothing.
 	requestTiming reqtiming.Mode
@@ -135,6 +151,10 @@ func run() (err error) {
 		return err
 	}
 	defer closeIntoResult("PostgreSQL store", store.Close, &err)
+	if err := checkObjectStore(signalCtx, cfg.objectStore); err != nil {
+		return err
+	}
+	log.Print("object store bucket checked")
 	if err := classical.Reconcile(signalCtx, store, classical.ManifestJSONL); err != nil {
 		return fmt.Errorf("reconcile Classical catalog manifest: %w", err)
 	}
@@ -296,6 +316,10 @@ func loadServerConfig() (serverConfig, error) {
 	if err != nil {
 		return serverConfig{}, err
 	}
+	objectStore, err := objectStoreConfigFromEnv()
+	if err != nil {
+		return serverConfig{}, err
+	}
 	requestTiming, err := reqtiming.ParseMode(os.Getenv(reqtiming.EnvVar))
 	if err != nil {
 		return serverConfig{}, err
@@ -308,10 +332,125 @@ func loadServerConfig() (serverConfig, error) {
 		sessionLifetime:      24 * time.Hour,
 		acquisitionTempDir:   acquisitionTempDir,
 		libraryFileDir:       libraryFileDir,
+		objectStore:          objectStore,
 		httpShutdownTimeout:  defaultHTTPShutdownTimeout,
 		riverSoftStopTimeout: defaultRiverSoftStopTimeout,
 		riverHardStopTimeout: defaultRiverHardStopTimeout,
 	}, nil
+}
+
+// Environment variables of the S3-compatible object store (ADR 0199 §8).
+const (
+	s3EndpointEnv        = "MOUSEION_S3_ENDPOINT"
+	s3BucketEnv          = "MOUSEION_S3_BUCKET"
+	s3AccessKeyIDEnv     = "MOUSEION_S3_ACCESS_KEY_ID"
+	s3SecretAccessKeyEnv = "MOUSEION_S3_SECRET_ACCESS_KEY" //nolint:gosec // environment variable name, not a credential
+	s3RegionEnv          = "MOUSEION_S3_REGION"
+)
+
+// wait-s3 readiness polling for the garage-init one-shot Compose service.
+const (
+	waitS3Timeout  = 60 * time.Second
+	waitS3Interval = 500 * time.Millisecond
+)
+
+// objectStoreConfig is the S3-compatible store configuration read from the
+// environment.
+type objectStoreConfig struct {
+	endpoint        string
+	bucket          string
+	region          string
+	accessKeyID     string
+	secretAccessKey string
+}
+
+func (c objectStoreConfig) options() objectstore.S3Options {
+	return objectstore.S3Options{
+		Endpoint:        c.endpoint,
+		Bucket:          c.bucket,
+		Region:          c.region,
+		AccessKeyID:     c.accessKeyID,
+		SecretAccessKey: c.secretAccessKey,
+	}
+}
+
+// objectStoreConfigFromEnv reads and validates the five object-store settings.
+// Every setting is required, so a missing one stops startup with its own name.
+func objectStoreConfigFromEnv() (objectStoreConfig, error) {
+	endpoint := strings.TrimSpace(os.Getenv(s3EndpointEnv))
+	if endpoint == "" {
+		return objectStoreConfig{}, fmt.Errorf("%s is required", s3EndpointEnv)
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return objectStoreConfig{}, fmt.Errorf("invalid %s: must be an http or https URL", s3EndpointEnv)
+	}
+	bucket := strings.TrimSpace(os.Getenv(s3BucketEnv))
+	if bucket == "" {
+		return objectStoreConfig{}, fmt.Errorf("%s is required", s3BucketEnv)
+	}
+	region := strings.TrimSpace(os.Getenv(s3RegionEnv))
+	if region == "" {
+		return objectStoreConfig{}, fmt.Errorf("%s is required", s3RegionEnv)
+	}
+	accessKeyID := strings.TrimSpace(os.Getenv(s3AccessKeyIDEnv))
+	if accessKeyID == "" {
+		return objectStoreConfig{}, fmt.Errorf("%s is required", s3AccessKeyIDEnv)
+	}
+	secretAccessKey := strings.TrimSpace(os.Getenv(s3SecretAccessKeyEnv))
+	if secretAccessKey == "" {
+		return objectStoreConfig{}, fmt.Errorf("%s is required", s3SecretAccessKeyEnv)
+	}
+	return objectStoreConfig{
+		endpoint:        endpoint,
+		bucket:          bucket,
+		region:          region,
+		accessKeyID:     accessKeyID,
+		secretAccessKey: secretAccessKey,
+	}, nil
+}
+
+// checkObjectStore verifies the configured bucket with HeadBucket. A failure
+// names the store settings without revealing the secret, so a misconfigured
+// endpoint or key stops startup immediately (ADR 0199 §8).
+func checkObjectStore(ctx context.Context, cfg objectStoreConfig) error {
+	store, err := objectstore.NewS3(cfg.options())
+	if err != nil {
+		return fmt.Errorf("configure object store (%s, %s): %w", s3EndpointEnv, s3BucketEnv, err)
+	}
+	if err := store.CheckBucket(ctx); err != nil {
+		return fmt.Errorf("object store check failed for %s=%q, %s=%q (%s/%s): %w",
+			s3EndpointEnv, cfg.endpoint, s3BucketEnv, cfg.bucket, s3AccessKeyIDEnv, s3SecretAccessKeyEnv, err)
+	}
+	return nil
+}
+
+// waitForObjectStore polls the bucket until it is reachable or timeout passes.
+// It gates the garage-init Compose service; the retry loop handles a store
+// that is still starting when the service begins.
+func waitForObjectStore(ctx context.Context, cfg objectStoreConfig, timeout, interval time.Duration) error {
+	store, err := objectstore.NewS3(cfg.options())
+	if err != nil {
+		return fmt.Errorf("configure object store (%s, %s): %w", s3EndpointEnv, s3BucketEnv, err)
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		attemptCtx, cancelAttempt := context.WithTimeout(waitCtx, 10*time.Second)
+		err := store.CheckBucket(attemptCtx)
+		cancelAttempt()
+		if err == nil {
+			return nil
+		}
+		select {
+		case <-waitCtx.Done():
+			return fmt.Errorf("object store did not become reachable within %s (%s=%q, %s=%q): %w",
+				timeout, s3EndpointEnv, cfg.endpoint, s3BucketEnv, cfg.bucket, errors.Join(err, waitCtx.Err()))
+		case <-ticker.C:
+		}
+	}
 }
 
 // libraryFileDirFromEnv resolves where Library files are kept. Unlike the
