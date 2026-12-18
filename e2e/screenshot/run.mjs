@@ -100,7 +100,6 @@ async function writeRunEnvironment(port) {
   const lines = [
     `MOUSEION_DB_PASSWORD=${randomBytes(24).toString('hex')}`,
     `MOUSEION_SCREENSHOT_PORT=${port}`,
-    'MOUSEION_COOKIE_SECURE=false',
     '',
   ];
   await writeFile(envFile, lines.join('\n'), { mode: 0o600 });

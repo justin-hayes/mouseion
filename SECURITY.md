@@ -7,8 +7,7 @@ only over a private network such as a Tailscale tailnet
 ([ADR 0009](doc/adr/0009-home-lab-auth-corpus-isolation.md)). In that model:
 
 - The web server speaks plain HTTP; transport encryption is provided by the
-  private network. Set `MOUSEION_COOKIE_SECURE=true` when serving HTTPS through
-  a reverse proxy.
+  private network.
 - The first sign-in on a fresh installation creates the first account. There is
   no public registration setting and no administrator role.
 - Passwords are hashed with Argon2id. Sessions use `HttpOnly`, `SameSite=Lax`

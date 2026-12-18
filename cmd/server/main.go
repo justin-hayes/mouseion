@@ -84,7 +84,6 @@ func main() {
 type serverConfig struct {
 	databaseURL     string
 	addr            string
-	secureCookies   bool
 	publicAddress   webauth.PublicAddress
 	sessionLifetime time.Duration
 	// acquisitionTempDir holds Catalog files while they are acquired. Empty
@@ -261,6 +260,9 @@ func stopWorkers(workers workerStopper, softTimeout, hardTimeout time.Duration) 
 // loadServerConfig validates the environment every start depends on: a
 // database URL and the listen address. It never opens a dependency.
 func loadServerConfig() (serverConfig, error) {
+	if strings.TrimSpace(os.Getenv("MOUSEION_COOKIE_SECURE")) != "" {
+		log.Print("mouseion: MOUSEION_COOKIE_SECURE is no longer read; set MOUSEION_PUBLIC_URL instead")
+	}
 	databaseURL := os.Getenv("MOUSEION_DATABASE_URL")
 	if databaseURL == "" {
 		return serverConfig{}, errors.New("MOUSEION_DATABASE_URL is required")
@@ -289,7 +291,6 @@ func loadServerConfig() (serverConfig, error) {
 		requestTiming:        requestTiming,
 		databaseURL:          databaseURL,
 		addr:                 addr,
-		secureCookies:        strings.EqualFold(os.Getenv("MOUSEION_COOKIE_SECURE"), "true"),
 		publicAddress:        publicAddress,
 		sessionLifetime:      24 * time.Hour,
 		acquisitionTempDir:   acquisitionTempDir,
@@ -399,7 +400,7 @@ func registerClassicalWorkers(workers *river.Workers, store *persistence.Postgre
 // starts the River client, in the order the request handlers and workers expect.
 func startServerDependencies(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, dictionaryIndex *dictionary.Index, llmConfig enrichment.LLMConfig) (*serverDependencies, error) {
 	authService := auth.New(store, cfg.sessionLifetime, time.Now)
-	authHandler := webauth.New(authService, cfg.secureCookies, cfg.sessionLifetime)
+	authHandler := webauth.New(authService, cfg.publicAddress, cfg.sessionLifetime)
 	epubService := epub.NewService(store, time.Now)
 	translationProvider, err := enrichment.NewConfiguredLLMProvider(llmConfig, nil)
 	if err != nil {
@@ -685,7 +686,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 	if hasDictionaryIndex {
 		studyDictionary = dictionaryIndex
 	}
-	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: studyrules.NewScheduler(), StudyRecaller: studyrules.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, SecureCookies: cfg.secureCookies, PublicAddress: cfg.publicAddress, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
+	webHandler, err := webapp.NewWithError(webapp.Services{Dictionary: studyDictionary, Auth: deps.authService, WebAuth: deps.authHandler, Store: storeDeps, Analysis: analysisService, AnalysisUpdates: analysisService, SourceStructures: analysisService, ClassicalPreparation: analysisService, EPUBAcquisition: analysisService, ReadingIntent: readingIntent, AnalysisInsights: analysisinsights.NewService(store), Study: deps.studyService, StudyScheduler: studyrules.NewScheduler(), StudyRecaller: studyrules.NewScheduler(), Capabilities: deps.capabilities, LemmaReview: lemmaReview, PublicAddress: cfg.publicAddress, SessionLifetime: cfg.sessionLifetime, Clock: time.Now})
 	if err != nil {
 		return nil, nil, fmt.Errorf("initialize web application: %w", err)
 	}

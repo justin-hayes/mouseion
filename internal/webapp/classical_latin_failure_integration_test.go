@@ -93,7 +93,7 @@ func newLatinFailureHarness(t *testing.T, behaviour *atomic.Pointer[latinServerB
 	authService := auth.New(store, time.Hour, time.Now)
 	h := New(Services{
 		Clock: time.Now,
-		Auth:  authService, WebAuth: webauth.New(authService, false, time.Hour), Store: storeDependencies(store),
+		Auth:  authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store),
 		Analysis: service, ClassicalPreparation: service, Classical: catalog,
 		SessionLifetime: time.Hour,
 	})

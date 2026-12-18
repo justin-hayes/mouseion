@@ -108,7 +108,7 @@ See ADR 0038 and ADR 0070. Rules an agent will otherwise get wrong:
 - Never commit directly to `main`; work on a feature branch and open a PR referencing the issue.
 - Local learner accounts: first sign-in on a fresh install creates the account; there is no admin role and no public-registration setting (ADR 0017/0024).
 - NLP language availability is discovered from the running service (capabilities), not a web-app allowlist. Deployment-supported languages are `de`, `it`, `el`, and `fr`; `make dev` default is `de` only.
-- App is meant to be reachable only over the tailnet (plain HTTP, ADR 0009); `MOUSEION_COOKIE_SECURE` only if serving HTTPS.
+- App is meant to be reachable only over the tailnet (ADR 0009); `MOUSEION_PUBLIC_URL` names the address Mouseion is reached at (ADR 0201).
 - Study is the only vocabulary workflow: knowing a word means it is Mature in Study. Known vocabulary, the Prepared deck and Lemma review are retired; do not reintroduce them (ADR 0136). Their tables were dropped in #2746, and no production code may read or write them.
 
 ## Agent skills

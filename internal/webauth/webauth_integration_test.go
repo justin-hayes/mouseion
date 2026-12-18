@@ -42,7 +42,7 @@ func setup(t *testing.T) (*persistence.PostgresStore, *auth.Service, http.Handle
 	require.NoError(t, err)
 	testutil.Cleanup(t, "auth store", store.Close)
 	s := auth.New(store, time.Hour, time.Now)
-	return store, s, New(s, false, time.Hour)
+	return store, s, New(s, PublicAddress{}, time.Hour)
 }
 
 func request(t *testing.T, h http.Handler, method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {

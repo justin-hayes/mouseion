@@ -119,6 +119,6 @@ func (h *Handler) setAppearance(w http.ResponseWriter, r *http.Request) {
 	if choice == themeSystem {
 		value, maxAge = "", -1
 	}
-	http.SetCookie(w, webauth.NewCookie(themeCookie, value, h.services.SecureCookies, maxAge))
+	http.SetCookie(w, webauth.NewCookie(themeCookie, value, h.services.PublicAddress, maxAge))
 	redirect(w, r, appearanceReturnPath(r))
 }

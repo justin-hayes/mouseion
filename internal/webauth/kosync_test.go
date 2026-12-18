@@ -56,7 +56,7 @@ func TestRequireDeviceExposesIdentityAndIgnoresTheSessionCookie(t *testing.T) {
 		got, _ = DeviceFromContext(r.Context())
 	}))
 	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
-	r.AddCookie(NewCookie(CookieName, "anything", false, 60))
+	r.AddCookie(NewCookie(CookieName, "anything", PublicAddress{}, 60))
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusUnauthorized || got.OwnerID != "" {

@@ -41,7 +41,7 @@ func TestHSTSFollowsThePublicURLScheme(t *testing.T) {
 	authService := auth.New(store, cfg.sessionLifetime, time.Now)
 	deps := &serverDependencies{
 		authService:             authService,
-		authHandler:             webauth.New(authService, cfg.secureCookies, cfg.sessionLifetime),
+		authHandler:             webauth.New(authService, cfg.publicAddress, cfg.sessionLifetime),
 		riverClient:             client,
 		studyService:            study.NewService(store, client, time.Now),
 		catchUpWorker:           &readingintent.CatchUpWorker{},

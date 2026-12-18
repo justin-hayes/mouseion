@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,7 +96,6 @@ func TestLoadServerConfigUsesProductionShutdownTimeouts(t *testing.T) {
 func TestLoadServerConfigReadsAcquisitionTempDir(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
-	t.Setenv("MOUSEION_COOKIE_SECURE", "true")
 	t.Setenv("MOUSEION_ACQUISITION_TEMP_DIR", "  "+dir+"  ")
 	useLibraryFileDir(t)
 
@@ -101,7 +103,40 @@ func TestLoadServerConfigReadsAcquisitionTempDir(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, dir, cfg.acquisitionTempDir)
-	assert.True(t, cfg.secureCookies)
+}
+
+func TestLoadServerConfigWarnsWhenRetiredCookieSecureIsSet(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		value    string
+		wantWarn bool
+	}{
+		{name: "true", value: "true", wantWarn: true},
+		{name: "false still warns", value: "false", wantWarn: true},
+		{name: "empty", value: "", wantWarn: false},
+		{name: "whitespace only", value: "   ", wantWarn: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+			useLibraryFileDir(t)
+			t.Setenv("MOUSEION_COOKIE_SECURE", tc.value)
+			var output bytes.Buffer
+			previous := log.Writer()
+			log.SetOutput(&output)
+			t.Cleanup(func() { log.SetOutput(previous) })
+
+			_, err := loadServerConfig()
+
+			require.NoError(t, err)
+			if !tc.wantWarn {
+				assert.Empty(t, output.String(), "a retired setting with no value logs nothing")
+				return
+			}
+			assert.Contains(t, output.String(), "MOUSEION_COOKIE_SECURE is no longer read")
+			assert.Contains(t, output.String(), "MOUSEION_PUBLIC_URL")
+			assert.Equal(t, 1, strings.Count(output.String(), "MOUSEION_COOKIE_SECURE is no longer read"), "one startup warning: %s", output.String())
+		})
+	}
 }
 
 func TestLoadServerConfigReadsRequestTiming(t *testing.T) {
