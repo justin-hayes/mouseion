@@ -49,6 +49,8 @@ type failingStore struct {
 	objectstore.Store
 	listErrPrefix string
 	listErr       error
+	headErrKey    string
+	headErr       error
 	deleteErrKey  string
 	deleteErr     error
 	deleteMissing bool
@@ -60,6 +62,13 @@ func (s *failingStore) List(ctx context.Context, request objectstore.ListRequest
 		return objectstore.ListPage{}, s.listErr
 	}
 	return s.Store.List(ctx, request)
+}
+
+func (s *failingStore) Head(ctx context.Context, key string) (objectstore.Object, error) {
+	if s.headErr != nil && key == s.headErrKey {
+		return objectstore.Object{}, s.headErr
+	}
+	return s.Store.Head(ctx, key)
 }
 
 func (s *failingStore) Delete(ctx context.Context, key string) error {
@@ -183,6 +192,69 @@ func TestSweepTreatsARePutObjectAsYoung(t *testing.T) {
 	_, err := fake.Head(ctx, key)
 	require.NoError(t, err, "a re-put refreshes LastModified and protects the object")
 	assert.False(t, refs.wasChecked(key))
+}
+
+// rePutOnListStore simulates a writer re-putting the same content-addressed
+// key after the sweep listed it: the listing still carries the old
+// last-modified time, while a fresh head sees the refreshed one.
+type rePutOnListStore struct {
+	objectstore.Store
+	key           string
+	triggerPrefix string
+	onList        func()
+}
+
+func (s *rePutOnListStore) List(ctx context.Context, request objectstore.ListRequest) (objectstore.ListPage, error) {
+	page, err := s.Store.List(ctx, request)
+	if err != nil {
+		return objectstore.ListPage{}, err
+	}
+	if s.onList != nil && request.Prefix == s.triggerPrefix {
+		s.onList()
+		s.onList = nil
+	}
+	return page, nil
+}
+
+func TestSweepReChecksLastModifiedAfterTheListing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	t0 := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	now := t0
+	fake := objectstoretest.NewFake(func() time.Time { return now })
+	key := objectKey(objectstore.PrefixCovers, hexA)
+	require.NoError(t, fake.Put(ctx, key, []byte("same bytes")))
+	refs := &fakeReferences{refs: map[string]bool{}}
+	now = t0.Add(SweepGracePeriod + time.Minute)
+	store := &rePutOnListStore{
+		Store: fake, key: key, triggerPrefix: objectstore.PrefixCovers,
+		onList: func() { require.NoError(t, fake.Put(ctx, key, []byte("same bytes"))) },
+	}
+
+	require.NoError(t, sweep(ctx, store, refs, now))
+
+	_, err := fake.Head(ctx, key)
+	require.NoError(t, err, "a re-put after the listing keeps the object")
+	assert.True(t, refs.wasChecked(key))
+}
+
+func TestSweepHeadErrorStopsWithoutDeleting(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	t0 := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	fake := objectstoretest.NewFake(func() time.Time { return t0 })
+	key := objectKey(objectstore.PrefixCovers, hexA)
+	require.NoError(t, fake.Put(ctx, key, []byte("old")))
+	headFailure := errors.New("store head failed")
+	store := &failingStore{Store: fake, headErrKey: key, headErr: headFailure}
+	refs := &fakeReferences{refs: map[string]bool{}}
+
+	err := sweep(ctx, store, refs, t0.Add(SweepGracePeriod+time.Minute))
+
+	require.ErrorIs(t, err, headFailure)
+	assert.Zero(t, store.deletes)
+	_, headErr := fake.Head(ctx, key)
+	require.NoError(t, headErr)
 }
 
 func TestSweepListErrorDeletesNothing(t *testing.T) {

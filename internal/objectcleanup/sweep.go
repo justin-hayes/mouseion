@@ -117,31 +117,64 @@ func (sweepSchedule) Next(current time.Time) time.Time {
 // listing failure leaves the whole run untouched. An object is considered only
 // when it is older than SweepGracePeriod (now.Sub(LastModified) > the grace
 // period); a malformed key is skipped rather than deleted. An older object is
-// checked against the database and deleted only when no row references it. A
-// reference-check error stops the run before that object is touched.
+// checked against the database, re-checked for a refreshed last-modified time,
+// and deleted only when no row references it and it is still older than the
+// grace period. A reference-check, re-check or delete error stops the run
+// before that object is touched.
 func sweep(ctx context.Context, objects objectstore.Store, references ReferenceChecker, now time.Time) error {
+	listed, err := listAll(ctx, objects)
+	if err != nil {
+		return err
+	}
+	for _, object := range listed {
+		if err := sweepObject(ctx, objects, references, object, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// listAll reads every page under every prefix.
+func listAll(ctx context.Context, objects objectstore.Store) ([]objectstore.Object, error) {
 	listed := make([]objectstore.Object, 0)
 	for _, prefix := range sweepPrefixes {
 		prefixObjects, err := listPrefix(ctx, objects, prefix)
 		if err != nil {
-			return fmt.Errorf("object cleanup: list %s: %w", prefix, err)
+			return nil, fmt.Errorf("object cleanup: list %s: %w", prefix, err)
 		}
 		listed = append(listed, prefixObjects...)
 	}
-	for _, object := range listed {
-		if !validObjectKey(object.Key) || now.Sub(object.LastModified) <= SweepGracePeriod {
-			continue
-		}
-		referenced, err := references.ObjectReferenced(ctx, object.Key)
-		if err != nil {
-			return fmt.Errorf("object cleanup: check reference for %s: %w", object.Key, err)
-		}
-		if referenced {
-			continue
-		}
-		if err := objects.Delete(ctx, object.Key); err != nil && !errors.Is(err, objectstore.ErrNotFound) {
-			return fmt.Errorf("object cleanup: delete %s: %w", object.Key, err)
-		}
+	return listed, nil
+}
+
+// sweepObject deletes one listed object when it is a valid key older than the
+// grace period that no row references and that is still old on a fresh head.
+func sweepObject(ctx context.Context, objects objectstore.Store, references ReferenceChecker, object objectstore.Object, now time.Time) error {
+	if !validObjectKey(object.Key) || now.Sub(object.LastModified) <= SweepGracePeriod {
+		return nil
+	}
+	referenced, err := references.ObjectReferenced(ctx, object.Key)
+	if err != nil {
+		return fmt.Errorf("object cleanup: check reference for %s: %w", object.Key, err)
+	}
+	if referenced {
+		return nil
+	}
+	// The listing may be minutes old by the time every reference check has run.
+	// Re-read the object's last-modified time before deleting it, so an object a
+	// writer re-put (and will reference) after the listing is seen as young and
+	// kept.
+	fresh, err := objects.Head(ctx, object.Key)
+	switch {
+	case errors.Is(err, objectstore.ErrNotFound):
+		return nil
+	case err != nil:
+		return fmt.Errorf("object cleanup: re-check %s: %w", object.Key, err)
+	case now.Sub(fresh.LastModified) <= SweepGracePeriod:
+		return nil
+	}
+	if err := objects.Delete(ctx, object.Key); err != nil && !errors.Is(err, objectstore.ErrNotFound) {
+		return fmt.Errorf("object cleanup: delete %s: %w", object.Key, err)
 	}
 	return nil
 }

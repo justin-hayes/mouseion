@@ -263,7 +263,8 @@ sweep once they are older than the grace period.
 The grace period is longer than any transaction that writes a reference, and
 every PUT refreshes the object's `LastModified`, so an object written for an
 in-flight transaction is never old enough to delete before that transaction
-commits. The sweep is safe to run alongside Pushes, generation and acquisition:
+commits. The 24-hour period exceeds the shipped request and job timeouts; keep
+`MOUSEION_ANALYSIS_JOB_TIMEOUT` below 24 hours to keep that guarantee. The sweep is safe to run alongside Pushes, generation and acquisition:
 it deletes an object only when it is both past the grace period and unreferenced
 at the time it checks. A listing, reference-check or delete error fails the job
 run (River retries it) without deleting any referenced object, and it never

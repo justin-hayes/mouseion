@@ -51,6 +51,21 @@ func runContract(t *testing.T, newStore func(t *testing.T) objectstore.Store) {
 		assert.ErrorIs(t, err, objectstore.ErrNotFound)
 	})
 
+	t.Run("put of an existing key refreshes last-modified", func(t *testing.T) {
+		t.Parallel()
+		store := newStore(t)
+		key := "covers/re-put"
+		data := []byte("same bytes")
+		require.NoError(t, store.Put(t.Context(), key, data))
+		first, err := store.Head(t.Context(), key)
+		require.NoError(t, err)
+		time.Sleep(1100 * time.Millisecond)
+		require.NoError(t, store.Put(t.Context(), key, data))
+		second, err := store.Head(t.Context(), key)
+		require.NoError(t, err)
+		assert.True(t, second.LastModified.After(first.LastModified), "a later put of the same key refreshes last-modified")
+	})
+
 	t.Run("get of a missing key is a distinguishable not-found", func(t *testing.T) {
 		t.Parallel()
 		store := newStore(t)
