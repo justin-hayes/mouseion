@@ -331,6 +331,21 @@ func TestReclamConventionClassDecisions(t *testing.T) {
 		assert.Equal(t, BoundaryTransparent, decision.Boundary)
 	})
 
+	t.Run("classed div is a separate group boundary", func(t *testing.T) {
+		decision, ok := reclamMarkupConvention{}.Block(ConventionElement{Tag: "div", Classes: []string{"b1_poemt"}})
+		require.True(t, ok)
+		assert.Equal(t, BoundaryStandaloneGroup, decision.Boundary)
+	})
+
+	t.Run("an apparatus class on a non-paragraph element is not dropped", func(t *testing.T) {
+		convention := reclamMarkupConvention{}
+		element := ConventionElement{Tag: "div", Classes: []string{"b1_poemrs"}}
+		require.False(t, convention.Apparatus(element))
+		decision, ok := convention.Block(element)
+		require.True(t, ok)
+		assert.Equal(t, BoundaryStandaloneGroup, decision.Boundary)
+	})
+
 	t.Run("other block elements and headings are separate groups", func(t *testing.T) {
 		for _, tag := range []string{"h1", "h2", "h3", "blockquote", "li"} {
 			decision, ok := reclamMarkupConvention{}.Block(ConventionElement{Tag: tag})

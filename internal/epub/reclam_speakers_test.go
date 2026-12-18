@@ -210,6 +210,18 @@ func TestReclamConventionSpeakerLabels(t *testing.T) {
 		assert.Empty(t, unitRoleSpans(extraction.Structure, unit))
 	})
 
+	t.Run("a non-italic parenthesised passage is not a nested direction or part of a label", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poem"><span><small>DIREKTOR</small> (kein Hinweis). Ihr beiden.</span></p>
+			<p class="b1_poem1"><span>Folgender Vers.</span></p>
+			<p class="b1_poemrs"><span>12</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		require.Equal(t, "DIREKTOR (kein Hinweis). Ihr beiden.\nFolgender Vers.", unit.Text)
+		assert.Empty(t, unitRoleSpans(extraction.Structure, unit))
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
 	t.Run("an unclosed, non-closing or broken parenthesised passage after the name is not a label", func(t *testing.T) {
 		extraction := extractReclamBody(t, `
 			<p class="b1_poem"><span><small>OFFEN</small> <em>(ohne Schluss</em> Weiter</span></p>

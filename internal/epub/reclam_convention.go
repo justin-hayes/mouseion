@@ -318,11 +318,14 @@ func reclamApparatusNumber(text string) bool {
 	return true
 }
 
-// Apparatus marks the base skipped elements and Reclam's printed verse
-// numbers; neither contributes text.
+// Apparatus marks the base skipped elements and Reclam's printed verse numbers
+// in paragraphs; neither contributes text.
 func (reclamMarkupConvention) Apparatus(element ConventionElement) bool {
 	if isSkippedElement(element.Tag) {
 		return true
+	}
+	if element.Tag != "p" {
+		return false
 	}
 	kind, _ := reclamParagraphKind(element.Classes)
 	return kind == reclamApparatusClass
@@ -334,7 +337,10 @@ func (reclamMarkupConvention) Apparatus(element ConventionElement) bool {
 func (reclamMarkupConvention) Block(element ConventionElement) (BlockDecision, bool) {
 	switch element.Tag {
 	case "div":
-		return BlockDecision{Boundary: BoundaryTransparent}, true
+		if len(element.Classes) == 0 {
+			return BlockDecision{Boundary: BoundaryTransparent}, true
+		}
+		return BlockDecision{Boundary: BoundaryStandaloneGroup}, true
 	case "p":
 		kind, _ := reclamParagraphKind(element.Classes)
 		switch kind {
@@ -355,8 +361,8 @@ func (reclamMarkupConvention) Block(element ConventionElement) (BlockDecision, b
 	return BlockDecision{}, false
 }
 
-// Inline establishes no role; speaker labels follow in the next Reclam
-// convention ticket.
+// Inline establishes no role; stage directions and speaker labels are
+// content-dependent and resolved in ResolveBlock.
 func (reclamMarkupConvention) Inline(ConventionElement) domain.SourceStructureRole {
 	return ""
 }
@@ -559,12 +565,15 @@ func (s *reclamLabelScanner) scanNumber() {
 	s.last = reclamLabelNumber
 }
 
-// scanParenthesis consumes a balanced parenthesised direction. A period at the
-// end of the passage ends the label at the closing parenthesis. It returns a
-// positive end offset when that closes the label.
+// scanParenthesis consumes a balanced parenthesised italic direction. A period
+// at the end of the passage ends the label at the closing parenthesis. It
+// returns a positive end offset when that closes the label.
 func (s *reclamLabelScanner) scanParenthesis() (int, bool) {
 	closeParen := reclamMatchingParenthesis(s.text, s.cursor)
-	if closeParen < 0 {
+	if closeParen < 0 || closeParen >= len(s.styles) {
+		return 0, false
+	}
+	if !reclamItalicParenthesis(s.text[s.cursor:closeParen+1], s.styles[s.cursor:closeParen+1]) {
 		return 0, false
 	}
 	innerPeriod := closeParen > s.cursor+1 && s.text[closeParen-1] == '.'
