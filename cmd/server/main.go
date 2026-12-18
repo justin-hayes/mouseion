@@ -153,7 +153,7 @@ func run() (err error) {
 		return err
 	}
 	defer closeIntoResult("PostgreSQL store", store.Close, &err)
-	if err := checkAndBackfillObjectStore(signalCtx, objects, store, cfg); err != nil {
+	if err := checkStartupObjectStore(signalCtx, objects, cfg.objectStore); err != nil {
 		return err
 	}
 	libraryFiles := libraryfile.NewStore(objects)
@@ -209,26 +209,13 @@ func run() (err error) {
 	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, mux), listener, cfg.httpShutdownTimeout)
 }
 
-// backfillObjectStore copies files still stored inline into the object store
-// before the server serves or runs River jobs.
-func backfillObjectStore(ctx context.Context, store *persistence.PostgresStore) error {
-	if _, err := store.BackfillObjects(ctx); err != nil {
-		return fmt.Errorf("backfill object store: %w", err)
-	}
-	return nil
-}
-
-// checkAndBackfillObjectStore verifies the bucket and runs the startup
-// backfill before the web server serves (ADR 0199 §9).
-func checkAndBackfillObjectStore(ctx context.Context, objects objectstore.Store, store *persistence.PostgresStore, cfg serverConfig) error {
-	if err := checkObjectStoreBucket(ctx, objects, cfg.objectStore); err != nil {
+// checkStartupObjectStore verifies the bucket before the web server serves or
+// runs River jobs (ADR 0199 §8).
+func checkStartupObjectStore(ctx context.Context, objects objectstore.Store, cfg objectstore.S3Options) error {
+	if err := checkObjectStoreBucket(ctx, objects, cfg); err != nil {
 		return err
 	}
 	log.Print("object store bucket checked")
-	if err := backfillObjectStore(ctx, store); err != nil {
-		return err
-	}
-	log.Print("object store backfill complete")
 	return nil
 }
 

@@ -97,7 +97,7 @@ func (w *SweepWorker) Work(ctx context.Context, job *river.Job[SweepArgs]) error
 // ObjectCleanupPeriodicJob is the River periodic job that sweeps unreferenced
 // objects every six hours. RunOnStart runs one when a server becomes leader
 // too, so objects orphaned while it was stopped or by a failed startup are
-// cleaned promptly; startup backfills finish before River starts.
+// cleaned promptly.
 func ObjectCleanupPeriodicJob() *river.PeriodicJob {
 	return river.NewPeriodicJob(sweepSchedule{}, func() (river.JobArgs, *river.InsertOpts) {
 		return SweepArgs{}, &river.InsertOpts{
