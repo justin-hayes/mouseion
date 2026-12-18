@@ -733,7 +733,7 @@ latest failed attempt to fetch and import its EPUB, classified by the stage that
 failed: the entry, fetch, a refused source, or import. It is recorded per Book and cleared when an
 acquisition succeeds. A Book pushed from Calibre is prepared from its Library
 file rather than a Catalog entry, so its fetch stage can fail with
-`library_file_missing`, a file the server no longer holds on its volume;
+`library_file_missing`, a file the server no longer holds;
 Retry succeeds once the file is restored.
 _Avoid_: download error, acquisition flash.
 
