@@ -189,6 +189,17 @@ func TestUnmatchedVerseLayoutStripsClosingQuotesAndBrackets(t *testing.T) {
 	assert.False(t, result.Fired)
 }
 
+func TestUnmatchedVerseLayoutGroupOfOnlyClosingMarksIsAnOpenEnding(t *testing.T) {
+	t.Parallel()
+	result := UnmatchedVerseLayout([]UnmatchedVerseLayoutUnit{
+		selectedUnmatchedVerseUnit(repeatUnmatchedVerseGroup(200, "»")),
+	})
+	require.True(t, result.Judged)
+	assert.InDelta(t, 1.0, result.S1, 1e-9, "an empty remainder after stripping closing marks ends no sentence")
+	assert.Equal(t, 1, result.S2)
+	assert.True(t, result.Fired)
+}
+
 func TestUnmatchedVerseLayoutCountsGreekSentenceEnds(t *testing.T) {
 	t.Parallel()
 	groups := append(
