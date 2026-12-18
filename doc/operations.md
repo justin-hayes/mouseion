@@ -141,6 +141,12 @@ a second `up` and a re-create (`docker compose up --force-recreate`) all
 succeed without a manual step. `garage-init` runs `wait-s3`, which waits for
 the bucket to accept the configured key; `web` starts only after it exits 0.
 
+Keep the key pair and Garage's internal secrets in `.env` stable across
+restarts and re-creates. Garage stores the default key in `garage-meta` and
+refuses to start if `GARAGE_DEFAULT_SECRET_KEY` changes for a key ID that
+already exists there; to rotate the access key, create a new key instead, or
+start with fresh `garage-meta` and `garage-data` volumes.
+
 The five `MOUSEION_S3_*` settings are plain configuration: point them at your
 own S3-compatible store (for example, RustFS or an infrastructure store) to
 switch stores, then copy the bucket. The store uses only the portable S3 API

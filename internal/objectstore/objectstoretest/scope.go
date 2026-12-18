@@ -56,6 +56,9 @@ func (s *scopedStore) List(ctx context.Context, request objectstore.ListRequest)
 		object.Key = strings.TrimPrefix(object.Key, s.prefix)
 		objects = append(objects, object)
 	}
+	// NextCursor is opaque: it is the underlying store's cursor (an S3
+	// continuation token, or the last full key for the fake) and a caller
+	// passes it back to a scoped List unchanged.
 	return objectstore.ListPage{Objects: objects, NextCursor: page.NextCursor}, nil
 }
 
