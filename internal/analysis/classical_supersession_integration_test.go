@@ -19,6 +19,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -35,7 +36,7 @@ type supersessionHarness struct {
 	ctx     context.Context
 	pool    *pgxpool.Pool
 	store   *persistence.PostgresStore
-	files   libraryfile.Dir
+	files   libraryfile.Store
 	client  *river.Client[pgx.Tx]
 	service *Service
 	ownerID string
@@ -83,7 +84,7 @@ func newSupersessionHarness(t *testing.T) *supersessionHarness {
 	second.unit, err = parsed.CutUnit(second.definition)
 	require.NoError(t, err)
 
-	files := libraryfile.NewDir(t.TempDir())
+	files := libraryfile.NewStore(objectstoretest.NewFake(time.Now))
 	config := generationConfig()
 	workers := river.NewWorkers()
 	preparation := AddClassicalPreparationWorker(workers, store, config, time.Now)
@@ -121,6 +122,14 @@ func newSupersessionHarness(t *testing.T) *supersessionHarness {
 	require.NoError(t, err)
 	h.device = &device
 	return h
+}
+
+// has reports whether the object store holds the file with sha.
+func (h *supersessionHarness) has(t *testing.T, sha string) bool {
+	t.Helper()
+	has, err := h.files.Has(t.Context(), sha)
+	require.NoError(t, err)
+	return has
 }
 
 // fileState reads the Book's current generated file and the number of Library
@@ -301,7 +310,7 @@ func (h *supersessionHarness) storeDeviceFileReplaced(t *testing.T, bookID strin
 // TestClassicalDifferentUpdateSupersedesTheDeviceFile proves a confirmed update
 // whose source pin changes publishes a new file into the new content revision,
 // keeps the old digest and Document link, moves the Book to the top of the feed
-// under the same name, and removes the old bytes.
+// under the same name, and leaves the old object for the sweep.
 func TestClassicalDifferentUpdateSupersedesTheDeviceFile(t *testing.T) {
 	t.Parallel()
 	h := newSupersessionHarness(t)
@@ -350,8 +359,8 @@ func TestClassicalDifferentUpdateSupersedesTheDeviceFile(t *testing.T) {
 		WHERE owner_id = $1 AND book_id = $2 AND document_digest = $3`, h.ownerID, h.first.bookID, before.DocumentDigest).Scan(&links))
 	assert.Equal(t, 1, links, "the old Document link stays with the Book")
 
-	assert.False(t, h.files.Has(before.SHA256), "the superseded bytes leave the volume")
-	assert.True(t, h.files.Has(after.SHA256), "the new bytes are kept")
+	assert.True(t, h.has(t, before.SHA256), "the superseded object stays until the sweep")
+	assert.True(t, h.has(t, after.SHA256), "the new bytes are kept")
 	assert.True(t, h.storeDeviceFileReplaced(t, h.first.bookID))
 }
 
@@ -483,23 +492,14 @@ func TestClassicalWithdrawnBookKeepsItsDeviceFile(t *testing.T) {
 	assert.Equal(t, 1, links, "the Document link stays with the Book")
 }
 
-// TestClassicalSupersededBytesStayWhileAnotherRowReferencesThem proves the old
-// volume bytes are removed only when no Library file row names them.
-func TestClassicalSupersededBytesStayWhileAnotherRowReferencesThem(t *testing.T) {
+// TestClassicalSupersededBytesStayForTheSweep proves superseding a generated
+// file leaves the old object in the bucket until the sweep removes it, even
+// when no Library file row names it.
+func TestClassicalSupersededBytesStayForTheSweep(t *testing.T) {
 	t.Parallel()
 	h := newSupersessionHarness(t)
 	before := h.fileState(t, h.first.bookID)
 	oldRun := h.preparedRun(t, h.first.bookID)
-
-	// A pending file of another Book names the old SHA-256. Volume files are
-	// shared by content, so the old bytes must stay until that row goes.
-	library, err := h.store.CreateCalibreLibrary(h.ctx, h.ownerID, "Supersession Calibre", "supersession-calibre", "key-hash")
-	require.NoError(t, err)
-	_, err = h.pool.Exec(h.ctx, `INSERT INTO library_files(
-		owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id)
-		VALUES ($1, $2, 'pending', $3, $4, 1, $5)`,
-		h.ownerID, h.second.bookID, before.SHA256, before.DocumentDigest, library.ID)
-	require.NoError(t, err)
 
 	changed := []byte(strings.Replace(string(h.first.data), "\tλέγει\t", "\tλέγειν\t", 1))
 	sum := sha256.Sum256(changed)
@@ -507,7 +507,7 @@ func TestClassicalSupersededBytesStayWhileAnotherRowReferencesThem(t *testing.T)
 	require.NoError(t, h.store.PutClassicalSource(h.ctx, domain.ClassicalSource{
 		SHA256: changedSHA, Layer: "oga", FileName: "tlg0032.tlg006.perseus-grc2_oga021_src.conllu", Size: int64(len(changed)), Content: changed,
 	}))
-	_, err = h.pool.Exec(h.ctx, `UPDATE reading_units
+	_, err := h.pool.Exec(h.ctx, `UPDATE reading_units
 		SET source_file_name = 'tlg0032.tlg006.perseus-grc2_oga021_src.conllu', source_file_size = $2, source_file_sha256 = $3,
 		    revision = revision + 1
 		WHERE definition_key = $1`, h.first.definition.Key, len(changed), changedSHA)
@@ -517,12 +517,6 @@ func TestClassicalSupersededBytesStayWhileAnotherRowReferencesThem(t *testing.T)
 
 	after := h.fileState(t, h.first.bookID)
 	assert.NotEqual(t, before.SHA256, after.SHA256)
-	assert.True(t, h.files.Has(before.SHA256), "a row still names the old SHA-256")
-
-	// The referencing row goes, and the same cleanup then removes the bytes.
-	_, err = h.pool.Exec(h.ctx, `DELETE FROM library_files WHERE owner_id = $1 AND book_id = $2 AND state = 'pending'`,
-		h.ownerID, h.second.bookID)
-	require.NoError(t, err)
-	require.NoError(t, h.files.RemoveUnreferenced(h.ctx, before.SHA256, h.store.LibraryFileReferenced))
-	assert.False(t, h.files.Has(before.SHA256))
+	assert.True(t, h.has(t, before.SHA256), "the superseded object stays for the sweep")
+	assert.True(t, h.has(t, after.SHA256), "the new object is kept")
 }

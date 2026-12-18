@@ -18,8 +18,8 @@ type CalibreLibrary struct {
 // LibraryFile is the EPUB exactly as a Calibre library pushed it (ADR 0144).
 type LibraryFile struct {
 	ID string
-	// SHA256 is the lower-case hex SHA-256 of the file; it names the file on
-	// the Library file directory.
+	// SHA256 is the lower-case hex SHA-256 of the file; it names the object in
+	// the bucket under library-files/.
 	SHA256 string
 	// DocumentDigest is KOReader's partial MD5 of the file (ADR 0142).
 	DocumentDigest   string

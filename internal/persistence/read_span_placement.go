@@ -31,9 +31,9 @@ type ClassicalReadSpanPlacer func(data []byte, spineIndex uint64, xpointer, slic
 
 // ReadSpanPlacementLocators are how placement reads a span's file: the EPUB
 // locator for a pushed or EPUB-prepared Book, the classical locator for a
-// generated one, and the Library file volume a generated file's bytes come
+// generated one, and the Library file store a generated file's bytes come
 // from. A locator or reader left nil places nothing, so a caller without a
-// Library file volume leaves a classical Book's spans unplaced.
+// Library file store leaves a classical Book's spans unplaced.
 type ReadSpanPlacementLocators struct {
 	Place           ReadSpanPlacer
 	PlaceClassical  ClassicalReadSpanPlacer
@@ -110,7 +110,7 @@ func readSpanPlacementResults(ctx context.Context, q *sqlcgen.Queries, objects o
 	if err != nil {
 		return nil, err
 	}
-	return placing.placeAll(spans)
+	return placing.placeAll(ctx, spans)
 }
 
 // readSpanPlacement is the rows to store for one Read span: one per placed piece,
@@ -204,10 +204,10 @@ func newReadSpanPlacing(ctx context.Context, q *sqlcgen.Queries, objects objects
 }
 
 // placeAll is the rows of every span that could be tried.
-func (p *readSpanPlacing) placeAll(spans []sqlcgen.ListBookReadSpansToPlaceRow) ([]readSpanPlacement, error) {
+func (p *readSpanPlacing) placeAll(ctx context.Context, spans []sqlcgen.ListBookReadSpansToPlaceRow) ([]readSpanPlacement, error) {
 	results := make([]readSpanPlacement, 0, len(spans))
 	for _, span := range spans {
-		result, err := p.placeSpan(span)
+		result, err := p.placeSpan(ctx, span)
 		if err != nil {
 			return nil, err
 		}
@@ -217,12 +217,12 @@ func (p *readSpanPlacing) placeAll(spans []sqlcgen.ListBookReadSpansToPlaceRow) 
 }
 
 // placeSpan is the rows of one span.
-func (p *readSpanPlacing) placeSpan(span sqlcgen.ListBookReadSpansToPlaceRow) (readSpanPlacement, error) {
+func (p *readSpanPlacing) placeSpan(ctx context.Context, span sqlcgen.ListBookReadSpansToPlaceRow) (readSpanPlacement, error) {
 	// A classical Book's generated Library file spreads one Reading unit over
 	// many spine files, so its xpointers are placed inside each spine file's
 	// slice of the unit. A superseded file's digest maps nothing and is kept.
 	if p.spine.current(span.DocumentDigest) {
-		return p.placeClassicalSpan(span)
+		return p.placeClassicalSpan(ctx, span)
 	}
 	if p.generated[span.DocumentDigest] {
 		return readSpanPlacement{spanID: span.ID, puts: []sqlcgen.PutReadSpanPlacementParams{p.unplacedParams(span.ID, "", domain.ReadSpanClassicalFile)}}, nil
@@ -275,7 +275,7 @@ func (p *readSpanPlacing) placeSpan(span sqlcgen.ListBookReadSpansToPlaceRow) (r
 // that holds no unit text, a stored range outside the unit text, a missing
 // locator or file and an end the locator cannot align all leave the span
 // unplaced as a classical file, as a superseded file's span is.
-func (p *readSpanPlacing) placeClassicalSpan(span sqlcgen.ListBookReadSpansToPlaceRow) (readSpanPlacement, error) {
+func (p *readSpanPlacing) placeClassicalSpan(ctx context.Context, span sqlcgen.ListBookReadSpansToPlaceRow) (readSpanPlacement, error) {
 	unplaced := readSpanPlacement{spanID: span.ID, puts: []sqlcgen.PutReadSpanPlacementParams{p.unplacedParams(span.ID, "", domain.ReadSpanClassicalFile)}}
 	if len(p.units) != 1 || !p.units[0].Selected {
 		return unplaced, nil
@@ -300,7 +300,7 @@ func (p *readSpanPlacing) placeClassicalSpan(span sqlcgen.ListBookReadSpansToPla
 	if p.locators.PlaceClassical == nil || p.locators.ReadLibraryFile == nil {
 		return unplaced, nil
 	}
-	data, err := p.generatedFile.bytes()
+	data, err := p.generatedFile.bytes(ctx)
 	if err != nil {
 		return readSpanPlacement{}, err
 	}
@@ -763,7 +763,7 @@ func (s *PostgresStore) queuePluginDocumentReadSpans(ctx context.Context, tx pgx
 // pool, so analysis reaches it through the store instead of holding a pool
 // (ADR 0185 §3).
 func (s *PostgresStore) ResolveBookReadSpansWithPlanning(ctx context.Context, owner, bookID string, catchUp, retryTooCoarse bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
-	return ResolveBookReadSpansWithPlanning(ctx, s.pool, s.objectStore, owner, bookID, catchUp, retryTooCoarse, locators, enqueue)
+	return ResolveBookReadSpansWithPlanning(ctx, s.pool, s.objects, owner, bookID, catchUp, retryTooCoarse, locators, enqueue)
 }
 
 // ListBooksWithReadSpansToPlace lists the Books with Read spans to place on the

@@ -13,12 +13,10 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -32,6 +30,8 @@ import (
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -68,7 +68,8 @@ type pushFixture struct {
 	store       *persistence.PostgresStore
 	handler     http.Handler
 	jobs        *recordedPreparation
-	libraryDir  string
+	files       libraryfile.Store
+	objects     *objectstoretest.Fake
 	service     *calibrepush.Service
 	epub        []byte
 	alice, bob  domain.User
@@ -96,13 +97,14 @@ func newPushFixture(t *testing.T, capabilities analyzer.CapabilityProvider) *pus
 	jobs := &recordedPreparation{}
 	preparation, err := readingintent.NewPreparation(readingintent.PreparationConfig{Classical: unusedPreparation{}, Analysis: unusedPreparation{}, EPUBAcquisition: jobs})
 	require.NoError(t, err)
-	libraryDir := t.TempDir()
+	objects := objectstoretest.NewFake(time.Now)
+	files := libraryfile.NewStore(objects)
 	push := &calibrepush.Service{
 		Store: store, Preparation: preparation, Capabilities: capabilities,
-		Files: libraryfile.NewDir(libraryDir),
+		Files: files,
 	}
 	return &pushFixture{
-		store: store, handler: webauth.NewCalibre(libraries, push), jobs: jobs, libraryDir: libraryDir, service: push,
+		store: store, handler: webauth.NewCalibre(libraries, push), jobs: jobs, files: files, objects: objects, service: push,
 		epub:  testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt")),
 		alice: alice, bob: bob, aliceShelf: aliceShelf, bobShelf: bobShelf, libraryAuth: libraries,
 	}
@@ -207,7 +209,7 @@ func TestPushCreatesAToReadBookKeepsTheFileAndPreparesOnce(t *testing.T) {
 	t.Run("keeps the Library file byte for byte under its SHA-256", func(t *testing.T) {
 		pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, answer.BookID)
 		require.NoError(t, err)
-		kept, err := libraryfile.NewDir(f.libraryDir).Read(pending.SHA256)
+		kept, err := f.files.Read(ctx, pending.SHA256)
 		require.NoError(t, err)
 		assert.Equal(t, f.epub, kept)
 		assert.Equal(t, download.PartialMD5Of(f.epub), pending.DocumentDigest)
@@ -350,9 +352,7 @@ func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 	var files int
 	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT count(*) FROM library_files`).Scan(&files))
 	assert.Zero(t, files)
-	entries, err := os.ReadDir(f.libraryDir)
-	require.NoError(t, err)
-	assert.Empty(t, entries, "a refused push keeps no file")
+	assert.Empty(t, f.storedFiles(t), "a refused push keeps no file")
 	libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
 	require.NoError(t, err)
 	assert.Nil(t, libraries[0].LastPushAt)
@@ -389,7 +389,7 @@ func TestAnEPUBOverTheSizeLimitIsRefusedAndCreatesNothing(t *testing.T) {
 	books, err := f.store.ListMyBooks(context.Background(), f.alice.ID)
 	require.NoError(t, err)
 	assert.Empty(t, books)
-	assert.Empty(t, libraryFilesOnDisk(t, f.libraryDir))
+	assert.Empty(t, f.storedFiles(t))
 }
 
 func TestAnEPUBWhoseMimetypeEntryIsNotFirstIsAccepted(t *testing.T) {
@@ -400,7 +400,7 @@ func TestAnEPUBWhoseMimetypeEntryIsNotFirstIsAccepted(t *testing.T) {
 	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: late})
 
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
-	assert.Len(t, libraryFilesOnDisk(t, f.libraryDir), 1, "the file is kept as pushed")
+	assert.Len(t, f.storedFiles(t), 1, "the file is kept as pushed")
 }
 
 func TestThePushLimitIsTheRetainedEPUBLimit(t *testing.T) {
@@ -429,7 +429,7 @@ func TestAnUnavailableCapabilityProviderFailsThePushWithoutCreatingAnything(t *t
 	books, err := f.store.ListMyBooks(context.Background(), f.alice.ID)
 	require.NoError(t, err)
 	assert.Empty(t, books)
-	assert.Empty(t, libraryFilesOnDisk(t, f.libraryDir))
+	assert.Empty(t, f.storedFiles(t))
 }
 
 func TestALanguageTheNLPServiceListsAsNotReadyIsRefused(t *testing.T) {
@@ -466,9 +466,9 @@ func TestRevokingACalibreLibraryStopsItsPushesButKeepsItsBooksAndFiles(t *testin
 	require.NoError(t, err, "revoking keeps the Library file's record")
 	assert.Equal(t, pending.ID, kept.ID)
 	assert.Equal(t, f.aliceShelf.Library.ID, kept.CalibreLibraryID)
-	onDisk, err := libraryfile.NewDir(f.libraryDir).Read(pending.SHA256)
-	require.NoError(t, err, "revoking keeps the Library file on disk")
-	assert.Equal(t, f.epub, onDisk)
+	keptBytes, err := f.files.Read(ctx, pending.SHA256)
+	require.NoError(t, err, "revoking keeps the Library file in the object store")
+	assert.Equal(t, f.epub, keptBytes)
 	assert.Len(t, f.jobs.submitted, 1)
 }
 
@@ -499,9 +499,23 @@ func sha256Hex(content []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (f *pushFixture) onDisk(t *testing.T, content []byte) bool {
+func (f *pushFixture) hasObject(t *testing.T, content []byte) bool {
 	t.Helper()
-	return libraryfile.NewDir(f.libraryDir).Has(sha256Hex(content))
+	has, err := f.files.Has(t.Context(), sha256Hex(content))
+	require.NoError(t, err)
+	return has
+}
+
+// storedFiles lists the Library file object keys in the fake store.
+func (f *pushFixture) storedFiles(t *testing.T) []string {
+	t.Helper()
+	page, err := f.objects.List(t.Context(), objectstore.ListRequest{Prefix: objectstore.PrefixLibraryFiles})
+	require.NoError(t, err)
+	keys := make([]string, len(page.Objects))
+	for i, object := range page.Objects {
+		keys[i] = object.Key
+	}
+	return keys
 }
 
 // prepare imports the Book's pending Library file, as the acquisition worker
@@ -511,7 +525,7 @@ func (f *pushFixture) prepare(t *testing.T, bookID string) {
 	ctx := context.Background()
 	pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, bookID)
 	require.NoError(t, err)
-	content, err := libraryfile.NewDir(f.libraryDir).Read(pending.SHA256)
+	content, err := f.files.Read(ctx, pending.SHA256)
 	require.NoError(t, err)
 	imported, err := epub.ImportBytes(ctx, epub.NewService(f.store, time.Now), f.alice.ID, "de", bookID, epub.LocalFile{
 		Content: content, Size: pending.Size, Digest: "sha256:" + pending.SHA256, DocumentDigest: pending.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile,
@@ -536,12 +550,12 @@ func TestAPushOfNewBytesForAKnownBookIsItsPendingFileAndPreparesIt(t *testing.T)
 	assert.Equal(t, first.BookID, answer.BookID)
 	assert.Equal(t, map[string]string{"current": sha256Hex(f.epub), "pending": sha256Hex(other)}, f.libraryFiles(t, first.BookID),
 		"the current file keeps serving until the import succeeds")
-	assert.True(t, f.onDisk(t, f.epub))
-	assert.True(t, f.onDisk(t, other))
+	assert.True(t, f.hasObject(t, f.epub))
+	assert.True(t, f.hasObject(t, other))
 	assert.Len(t, f.jobs.submitted, 2, "the new file's preparation is submitted for a Book already in Reading")
 }
 
-func TestASecondNewFileReplacesThePendingOneAndDeletesItsBytes(t *testing.T) {
+func TestASecondNewFileReplacesThePendingOneAndLeavesItsObjectForTheSweep(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -555,12 +569,12 @@ func TestASecondNewFileReplacesThePendingOneAndDeletesItsBytes(t *testing.T) {
 	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
 	assert.Equal(t, "new_file", decode(t, again).Result)
 	assert.Equal(t, map[string]string{"current": sha256Hex(f.epub), "pending": sha256Hex(third)}, f.libraryFiles(t, first.BookID))
-	assert.False(t, f.onDisk(t, second), "the replaced pending file is deleted")
-	assert.True(t, f.onDisk(t, third))
-	assert.True(t, f.onDisk(t, f.epub))
+	assert.True(t, f.hasObject(t, second), "the replaced pending file's object stays until the sweep")
+	assert.True(t, f.hasObject(t, third))
+	assert.True(t, f.hasObject(t, f.epub))
 }
 
-func TestAReplacedPendingFileAnotherLearnerReferencesStaysOnTheVolume(t *testing.T) {
+func TestAReplacedPendingFileAnotherLearnerReferencesStaysInTheBucket(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -572,10 +586,10 @@ func TestAReplacedPendingFileAnotherLearnerReferencesStaysOnTheVolume(t *testing
 
 	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
 	assert.Equal(t, "new_file", decode(t, again).Result)
-	assert.True(t, f.onDisk(t, shared), "Bob's Book still names the file")
+	assert.True(t, f.hasObject(t, shared), "Bob's Book still names the file")
 }
 
-func TestPushingBackTheCurrentFileCancelsThePendingOneAndDeletesItsBytes(t *testing.T) {
+func TestPushingBackTheCurrentFileCancelsThePendingOneAndLeavesItsObjectForTheSweep(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -589,12 +603,12 @@ func TestPushingBackTheCurrentFileCancelsThePendingOneAndDeletesItsBytes(t *test
 	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
 	assert.Equal(t, "updated", decode(t, again).Result)
 	assert.Equal(t, map[string]string{"current": sha256Hex(f.epub)}, f.libraryFiles(t, first.BookID), "the pending file is cancelled")
-	assert.False(t, f.onDisk(t, other), "the cancelled file's bytes are deleted")
-	assert.True(t, f.onDisk(t, f.epub))
+	assert.True(t, f.hasObject(t, other), "the cancelled file's object stays until the sweep")
+	assert.True(t, f.hasObject(t, f.epub))
 	assert.Len(t, f.jobs.submitted, jobs, "the current file needs no preparation")
 }
 
-func TestACancelledPendingFileAnotherLearnerReferencesStaysOnTheVolume(t *testing.T) {
+func TestACancelledPendingFileAnotherLearnerReferencesStaysInTheBucket(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
@@ -607,14 +621,14 @@ func TestACancelledPendingFileAnotherLearnerReferencesStaysOnTheVolume(t *testin
 
 	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
 	assert.Equal(t, "updated", decode(t, again).Result)
-	assert.True(t, f.onDisk(t, shared), "Bob's Book still names the file")
+	assert.True(t, f.hasObject(t, shared), "Bob's Book still names the file")
 }
 
-func TestARefusedPushWithNewBytesLeavesTheLibraryFileDirectoryUnchanged(t *testing.T) {
+func TestARefusedPushWithNewBytesLeavesStoredObjectsUnchanged(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub}).Code)
-	before := libraryFilesOnDisk(t, f.libraryDir)
+	before := f.storedFiles(t)
 	require.Len(t, before, 1)
 
 	german := goodMetadata(uuidOne)
@@ -622,31 +636,19 @@ func TestARefusedPushWithNewBytesLeavesTheLibraryFileDirectoryUnchanged(t *testi
 	again := f.push(t, f.aliceShelf, pushRequest{metadata: german, epub: f.otherEPUB(t, "epub3-main-text")})
 
 	require.Equal(t, http.StatusUnprocessableEntity, again.Code)
-	assert.Equal(t, before, libraryFilesOnDisk(t, f.libraryDir), "a refused push keeps no file")
+	assert.Equal(t, before, f.storedFiles(t), "a refused push keeps no file")
 }
 
-func TestARepeatPushOfTheSameFileKeepsTheLibraryFileDirectoryUnchanged(t *testing.T) {
+func TestARepeatPushOfTheSameFileLeavesStoredObjectsUnchanged(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub}).Code)
-	before := libraryFilesOnDisk(t, f.libraryDir)
+	before := f.storedFiles(t)
 
 	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
 
 	require.Equal(t, http.StatusOK, again.Code)
-	assert.Equal(t, before, libraryFilesOnDisk(t, f.libraryDir), "the file stays for the Book that references it")
-}
-
-func libraryFilesOnDisk(t *testing.T, root string) []string {
-	t.Helper()
-	var files []string
-	require.NoError(t, filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err == nil && !entry.IsDir() {
-			files = append(files, path)
-		}
-		return err
-	}))
-	return files
+	assert.Equal(t, before, f.storedFiles(t), "the file stays for the Book that references it")
 }
 
 func pushCoverImage(t *testing.T, width, height int) []byte {

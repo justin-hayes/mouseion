@@ -26,6 +26,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -162,7 +163,7 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	testutil.Cleanup(t, "store", store.Close)
 	seed := seedGenerationBook(t, ctx, store, pool)
 
-	files := libraryfile.NewDir(t.TempDir())
+	files := libraryfile.NewStore(objectstoretest.NewFake(time.Now))
 	workers := river.NewWorkers()
 	config := generationConfig()
 	preparation := AddClassicalPreparationWorker(workers, store, config, time.Now)
@@ -227,7 +228,7 @@ func TestClassicalGenerationStoresAServedDeviceFile(t *testing.T) {
 	assert.Equal(t, ranges[0].EndOffset, int64(firstGenerationTokenOffset(t, seed.unit, "2")), //nolint:gosec // a fixture's rune offsets fit int64.
 		"the split is the next book's first token")
 
-	generated, err := files.Read(sha)
+	generated, err := files.Read(ctx, sha)
 	require.NoError(t, err)
 	sum := sha256.Sum256(generated)
 	assert.Equal(t, sha, hex.EncodeToString(sum[:]))
@@ -305,7 +306,7 @@ func TestClassicalGenerationRefusesACutThatDiffersFromThePublishedAnalysis(t *te
 		WHERE owner_id = $1 AND book_id = $2`, seed.ownerID, seed.bookID, hex.EncodeToString(otherSum[:]))
 	require.NoError(t, err)
 
-	worker := newClassicalGenerationWorker(store, ClassicalPreparationConfig{}, libraryfile.NewDir(t.TempDir()))
+	worker := newClassicalGenerationWorker(store, ClassicalPreparationConfig{}, libraryfile.NewStore(objectstoretest.NewFake(time.Now)))
 	err = worker.Work(ctx, &river.Job[ClassicalGenerationArgs]{Args: ClassicalGenerationArgs{
 		OwnerID: seed.ownerID, BookID: seed.bookID, RunID: seed.unit.UnitID,
 	}})

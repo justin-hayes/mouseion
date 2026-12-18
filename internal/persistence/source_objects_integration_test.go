@@ -233,7 +233,7 @@ func TestBackfillSourceContent(t *testing.T) {
 
 	// The first run stops on the second material after the first material was
 	// copied and referenced.
-	report, err := store.BackfillSourceContent(ctx)
+	report, err := store.BackfillObjects(ctx)
 	require.ErrorContains(t, err, "injected object store failure")
 	assert.Equal(t, 1, report.SourceMaterialsCopied)
 	assert.Zero(t, report.ContentRevisionsCopied)
@@ -245,7 +245,7 @@ func TestBackfillSourceContent(t *testing.T) {
 
 	// A second run resumes the remaining rows and completes.
 	wrapped.failAfter = 0
-	report, err = store.BackfillSourceContent(ctx)
+	report, err = store.BackfillObjects(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 1, report.SourceMaterialsCopied)
 	assert.Equal(t, 2, report.ContentRevisionsCopied)
@@ -281,7 +281,7 @@ func TestBackfillSourceContent(t *testing.T) {
 	assert.Equal(t, revisionContent["legacy"], gotLegacy)
 
 	// A completed run changes nothing and puts no object again.
-	report, err = store.BackfillSourceContent(ctx)
+	report, err = store.BackfillObjects(ctx)
 	require.NoError(t, err)
 	assert.Zero(t, report.SourceMaterialsCopied)
 	assert.Zero(t, report.ContentRevisionsCopied)

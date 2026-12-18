@@ -139,16 +139,25 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 	for name, book := range map[string]string{"a pushed cover": pushed, "a copied cover": copied} {
 		t.Run(name+" keeps its state, size and bytes", func(t *testing.T) {
 			want := before[book]
+			var mediaType, hash string
+			var rowWidth, rowHeight int
+			var rowBytes []byte
 			cover, err := store.GetBookCover(ctx, owner.ID, book)
 			require.NoError(t, err)
 			require.Equal(t, want.state, string(cover.State))
 			require.Equal(t, want.width, cover.Width)
 			require.Equal(t, want.height, cover.Height)
-			resource, err := store.GetBookCoverResource(ctx, owner.ID, book)
-			require.NoError(t, err)
-			require.Equal(t, want.mediaType, resource.MediaType)
-			require.Equal(t, want.hash, resource.ContentHash)
-			require.Equal(t, want.bytes, resource.Bytes)
+			// This test builds at schema 127, before migration 166 added
+			// bytes_object_key; the store's resource query names the new
+			// column, so read the era's book_covers row directly.
+			require.NoError(t, pool.QueryRow(ctx, `
+				SELECT media_type, content_hash, width, height, bytes FROM book_covers
+				WHERE owner_id = $1 AND book_id = $2`, owner.ID, book).Scan(&mediaType, &hash, &rowWidth, &rowHeight, &rowBytes))
+			require.Equal(t, want.mediaType, mediaType)
+			require.Equal(t, want.hash, hash)
+			require.Equal(t, want.width, rowWidth)
+			require.Equal(t, want.height, rowHeight)
+			require.Equal(t, want.bytes, rowBytes)
 			var state string
 			var width, height int
 			require.NoError(t, pool.QueryRow(ctx, `
@@ -172,8 +181,10 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 			cover, err := store.GetBookCover(ctx, owner.ID, book)
 			require.NoError(t, err)
 			require.Equal(t, domain.BookCover{State: domain.BookCoverNone}, cover)
-			_, err = store.GetBookCoverResource(ctx, owner.ID, book)
-			require.ErrorIs(t, err, ErrNotFound)
+			var rows int
+			require.NoError(t, pool.QueryRow(ctx, `
+				SELECT count(*) FROM book_covers WHERE owner_id = $1 AND book_id = $2`, owner.ID, book).Scan(&rows))
+			require.Zero(t, rows)
 		})
 	}
 	t.Run("the retired tables are gone", func(t *testing.T) {
@@ -207,11 +218,14 @@ func TestCatalogEntryCoverSelectionRetirementKeepsBookCovers(t *testing.T) {
 			WHERE conname IN ('book_covers_pkey', 'book_covers_book_fkey', 'book_covers_data_check')`).Scan(&constraints))
 		require.Equal(t, 3, constraints)
 	})
-	t.Run("a write through the store lands in book_covers and the view reports it", func(t *testing.T) {
+	t.Run("a cover row written at this schema is reported by the view", func(t *testing.T) {
 		book := newBook("Written after the drop")
-		require.NoError(t, savePushedCover(ctx, store.queries(), owner.ID, book, &domain.PushedCover{
-			MediaType: "image/jpeg", ContentHash: "after-drop", Bytes: []byte("after drop"), Width: 10, Height: 15,
-		}))
+		// At schema 127 the store's upsert names migration 166's object
+		// reference column, so write the era's bytea row directly.
+		_, err := pool.Exec(ctx, `
+			INSERT INTO book_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
+			VALUES($1, $2, 'image/jpeg', 10, 15, 'after-drop', $3)`, owner.ID, book, []byte("after drop"))
+		require.NoError(t, err)
 		var mediaType, hash string
 		require.NoError(t, pool.QueryRow(ctx, `
 			SELECT media_type, content_hash FROM book_covers

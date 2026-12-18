@@ -40,7 +40,9 @@ Compose starts:
 - `nlp` — the Stanza gRPC service on `:50051`, started only after provisioning
   succeeds and its configured pipelines are warmed
 - `web` — the Go server on `http://localhost:8080`, started only after
-  `garage-init` completes successfully
+  `garage-init` completes successfully. It mounts the `library-files` volume
+  read-only so the startup backfill can copy any files still on it into the
+  bucket.
 
 Open `http://<host>:8080`. A fresh installation presents first-account
 onboarding; afterwards, learners sign in with existing accounts. There is no
@@ -95,7 +97,7 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `MOUSEION_COOKIE_SECURE` | `true` only when serving HTTPS (for example through a TLS reverse proxy); defaults to `false`. |
 | `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. The value is matched ignoring case and surrounding whitespace, and a blank value means off. Any other value stops startup. While timing is on, the wrapper that captures the response status hides net/http's unexported hook that `http.MaxBytesReader` uses to close an HTTP/1 connection after an oversized body; the size limit still applies, so use timing as a diagnostic and turn it off afterwards. Compose does not forward it: add it to the `web` service environment to use it there. |
 | `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical source download or a Calibre push streams its EPUB file before ingest; must already exist. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
-| `MOUSEION_LIBRARY_FILE_DIR` | Directory where Library files, the EPUBs Calibre pushes, are kept (required). It must exist and be writable, or the server refuses to start. Compose sets it to the `library-files` named volume; back that volume up (see below). |
+| `MOUSEION_LIBRARY_FILE_DIR` | Read-only directory the startup backfill reads existing Library files from (required). Library files now live in the object store under `library-files/<sha256>`; the directory must exist and be readable (a read-only volume is accepted) or the server refuses to start. Compose sets it to the `library-files` named volume, mounted read-only for the backfill; keep backing the volume up until a later release removes it (see below). |
 | `MOUSEION_S3_ENDPOINT` | S3-compatible store base URL, including scheme (required). Compose defaults to `http://garage:3900`. |
 | `MOUSEION_S3_BUCKET` | Bucket holding every stored file (required). Compose defaults to `mouseion`. |
 | `MOUSEION_S3_REGION` | S3 signing region (required); must match the store's configured region (`garage` for the Compose Garage). Compose defaults to `garage`. |
@@ -166,9 +168,70 @@ volume (or a `pg_dump`) and `library-files` together: the database records only
 references to the objects. Leave the volumes alone otherwise; never edit files
 in them.
 
+**Book covers** live in the bucket under `covers/<sha256>` (the SHA-256 of the
+image bytes), referenced by `book_covers.bytes_object_key`; the row's old
+`bytes` column keeps its content until a later release drops it. A Calibre
+push that carries a cover writes the object before its transaction commits, so
+a failed push leaves no cover reference. The cover routes serve the object
+bytes; a missing object or a store outage answers 503 rather than an empty or
+broken image, while a Book without a cover or another learner's Book stays
+404.
+
+**Startup backfill.** On every start, after the migrations and bucket check
+and before `web` serves or River starts, the server copies each existing file
+that is still stored inline in PostgreSQL and has no object reference into the
+bucket and records its key. The step is owned by the release operator through
+the normal startup: it only processes rows whose reference is unset, writes
+content-addressed objects, updates each row's reference in its own transaction
+and leaves the old `bytea` content untouched. An interrupted run resumes on
+the next start, and a later run changes nothing. A failure stops startup with
+the cause named, so `web` does not serve until the backfill finishes; fix the
+store and restart. Rolling back needs no data step because the old columns are
+intact; objects already copied stay in the bucket (the periodic cleanup job
+removes objects no row references). Back up the bucket together with the
+database.
+
 The object-store contract suite in
 `internal/objectstore/contract_test.go` is the check to run against a new
 S3-compatible store.
+
+### Startup object-store backfill
+
+Library files (pushed from Calibre or generated for a classical Book) and the
+other stored file kinds are copied into the object store by a data-only startup
+backfill, separate from schema migrations
+([ADR 0199 §9](adr/0199-files-live-in-s3-compatible-object-storage.md),
+[ADR 0038](adr/0038-schema-change-governance.md)). Its operational contract:
+
+- **Owner.** The operator who deploys the release. The web server runs the
+  backfill automatically, after migrations and the HeadBucket check and before
+  it starts River or serves any request, so no one starts it by hand.
+- **What it copies.** Every file on the `library-files` volume
+  (`MOUSEION_LIBRARY_FILE_DIR`, shard layout `<2hex>/<sha256>.epub`) that has no
+  object yet under `library-files/<sha256>`. It reads the volume but never
+  changes it: files are not deleted, renamed or rewritten, and temporary
+  `.incoming-*` files are skipped. The volume is now read-only for this
+  purpose.
+- **Idempotent and safe to retry.** An object already present is skipped, and
+  writes are content-addressed, so a second start copies nothing. Each file is
+  independent, so an interrupted run (a crash, a signal or a store failure)
+  keeps the objects it already copied and the next start finishes the rest.
+- **Locking and impact.** Startup runs before the server listens or River
+  starts, so no request or job races the copy. At the current size (about
+  11.4 MB of Library files) it takes seconds. It writes only object keys that
+  do not exist yet.
+- **Detecting failure.** Any read or store error stops startup with an error
+  naming the backfill and the file path or store failure; `web` does not serve
+  until the backfill completes. The log line `startup backfill: Library files
+  copied=… skipped=…` records the counts on each successful start.
+- **Recovery.** Fix the cause (the reported file permission, the store
+  endpoint, bucket or credentials), then start `web` again. The next run skips
+  what is already in the bucket and copies what is missing.
+- **Rollback.** None is needed. The volume and (for other file kinds) the
+  `bytea` columns are left untouched, so an earlier release can run against the
+  same database and volume; extra objects already in the bucket are harmless
+  and are ignored. A later release removes the volume and `bytea` columns once
+  the backfill has been verified.
 
 ### Acquisition temporary directory
 
@@ -188,25 +251,27 @@ a directory stops startup.
 
 ### Library file directory
 
-A push from Calibre keeps the EPUB exactly as sent, a Library file, on
-`MOUSEION_LIBRARY_FILE_DIR` rather than in the database
-([ADR 0144](adr/0144-push-from-calibre-and-serve-a-reading-feed.md)), so the
-database and its dumps do not grow with whole EPUBs. Each file is named by its
-SHA-256 and placed in a directory named by the first two hex digits of that
-digest. It is written to a temporary name and renamed into place, so a reader
-never sees a partial file.
+Library files — the EPUBs Calibre pushes and the classical device files
+Mouseion generates — live in the object store under `library-files/<sha256>`
+([ADR 0199 §1, §4](adr/0199-files-live-in-s3-compatible-object-storage.md)).
+The database records each file's SHA-256, and the Reading feed and jobs read
+the bytes from the bucket. `MOUSEION_LIBRARY_FILE_DIR` stays only for the
+startup backfill described above: it names the old `library-files` volume
+where each file was named by its SHA-256 and placed in a directory named by
+the first two hex digits of that digest (`<2hex>/<sha256>.epub`).
 
 The variable has no default. The server checks at startup that the directory
-exists and is writable, and refuses to start otherwise, so a push never fails
-later for a configuration mistake. Under Compose the directory is the
-`library-files` named volume, and the image creates it owned by the `nonroot`
-user. On a manual install, create a directory the server's user can write.
+exists and is readable (a read-only volume is accepted) and refuses to start
+otherwise. Under Compose the directory is the `library-files` named volume,
+mounted read-only into `web`; the image creates it owned by the `nonroot`
+user. On a manual install, point it at the directory the old release used.
 
-**Back up this directory together with the database.** The database records
-which file each Book has; a restore without the files leaves Books whose
-Library files are gone, and a Book pushed from Calibre cannot be prepared again
-until it is pushed again. Leave the directory alone otherwise: never edit or
-rename files in it.
+**Back up this directory together with the database and bucket** until a later
+release removes it. The database records which file each Book has and the
+bucket holds the current files; a restore without either leaves Books whose
+Library files cannot be served or prepared. The backfill leaves the directory
+untouched, so leave it alone otherwise: never edit, rename or delete files in
+it.
 
 ### Classical catalog preparation
 
@@ -303,8 +368,9 @@ page's **Set up** section carries the steps below.
   with `401`.
 
 A download streams the stored Library file unchanged and records nothing. If a
-file is listed but missing from the Library file directory, the download answers
-`404` and the server logs the missing file.
+file is listed but its object cannot be read (missing or the store is
+unavailable), the download answers `503` and the server logs the failed read;
+a Book with no current Library file row still answers `404`.
 
 ## Calibre
 
@@ -317,8 +383,8 @@ gives the steps: download the zip, in Calibre choose Preferences, Plugins, Load
 plugin from file, restart Calibre, open the plugin settings, enter the address
 and the library login, and choose Test connection. **Send to Mouseion** on
 Calibre's toolbar then pushes the selected books. Each EPUB is kept as a Library
-file under `MOUSEION_LIBRARY_FILE_DIR` (see above), so a Book pushed from
-Calibre is prepared without any download from the internet.
+file object in the bucket under `library-files/` (see above), so a Book pushed
+from Calibre is prepared without any download from the internet.
 
 Revoking a Calibre library on the same page stops its pushes. Documents that a
 Device reports for no known Book appear under **Documents from your e-reader**
@@ -855,8 +921,8 @@ migration moves no data. Copying existing source bytes into the bucket is a
 separate startup backfill (ADR 0038, ADR 0199 §9):
 
 - **Owner.** The release operator, through the normal startup migration pass
-  and server start (`persistence.BackfillSourceContent` called by `web`). There
-  is no manual command.
+  and server start (`persistence.BackfillObjects` called by `web`). There is no
+  manual command.
 - **When it runs.** At every start, after migrations and the bucket HeadBucket
   check, and before Classical reconciliation, legacy conversion, River and
   HTTP serving (`classical catalog` reads source content). It is shared with
@@ -883,7 +949,9 @@ separate startup backfill (ADR 0038, ADR 0199 §9):
 - **Detecting failure.** A failed object put or update stops `web` with a
   startup error; rows still wait with `content IS NOT NULL AND
   content_object_key IS NULL` in each table. After success the startup log
-  reports the counts copied for source materials and content revisions.
+  line `object store backfill: covers_copied=… source_materials_copied=…
+  content_revisions_copied=…` records the counts copied by the inline-content
+  backfill.
 - **Recovery and rollback.** Fix the store error and restart; the next start
   copies the remaining rows. The migration's down script is a development
   convenience only and fails on rows that hold only a reference; production

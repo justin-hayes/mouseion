@@ -34,9 +34,11 @@ type structureAdoptionHarness struct {
 
 func newStructureAdoptionHarness(t *testing.T, ctx context.Context, name string) structureAdoptionHarness {
 	t.Helper()
-	_, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store := persistence.NewStore(pool)
-	store.SetObjectStore(testutil.Garage(t, ctx).Store(t))
+	url, _ := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, url, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
+	require.NoError(t, err)
+	testutil.Cleanup(t, "structure adoption store", store.Close)
+	pool := store.Pool()
 	owner, err := store.CreateUser(ctx, name)
 	require.NoError(t, err)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})

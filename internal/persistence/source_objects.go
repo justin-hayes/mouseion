@@ -2,8 +2,6 @@ package persistence
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 
@@ -17,8 +15,7 @@ import (
 // with different bytes; putting the same key again writes identical bytes or
 // is a no-op.
 func sourceContentObjectKey(content []byte) string {
-	sum := sha256.Sum256(content)
-	return objectstore.PrefixSources + hex.EncodeToString(sum[:])
+	return contentObjectKey(objectstore.PrefixSources, content)
 }
 
 // putSourceContent writes source bytes to the bucket before the transaction
@@ -27,12 +24,9 @@ func sourceContentObjectKey(content []byte) string {
 // missing object; a rolled-back transaction can leave only an orphan object,
 // which the sweep removes.
 func (s *PostgresStore) putSourceContent(ctx context.Context, content []byte) (string, error) {
-	if s.objectStore == nil {
-		return "", errors.New("persistence: object store is not configured")
-	}
 	key := sourceContentObjectKey(content)
-	if err := s.objectStore.Put(ctx, key, content); err != nil {
-		return "", fmt.Errorf("store source content %s: %w", key, err)
+	if err := putObject(ctx, s.objects, key, content); err != nil {
+		return "", fmt.Errorf("store source content: %w", err)
 	}
 	return key, nil
 }
@@ -42,19 +36,20 @@ func (s *PostgresStore) putSourceContent(ctx context.Context, content []byte) (s
 // (legacy rows and tests that seed the old way). A reference whose object is
 // missing is an error, never empty bytes. A row with neither is an error too.
 func (s *PostgresStore) sourceContent(ctx context.Context, key string, stored []byte) ([]byte, error) {
-	return loadSourceContent(ctx, s.objectStore, key, stored)
+	return loadSourceContent(ctx, s.objects, key, stored)
 }
 
 // loadSourceContent is sourceContent over an explicit store, for the anchoring
-// path that does not hold a PostgresStore.
+// path that does not hold a PostgresStore. Unlike a cover, an existing empty
+// object is valid legacy source content; only a missing object is an error.
 func loadSourceContent(ctx context.Context, objects objectstore.Store, key string, stored []byte) ([]byte, error) {
 	if key != "" {
 		if objects == nil {
-			return nil, errors.New("persistence: object store is not configured")
+			return nil, errObjectStoreUnavailable("object " + key)
 		}
 		content, err := objects.Get(ctx, key)
 		if err != nil {
-			return nil, fmt.Errorf("read source content %s: %w", key, err)
+			return nil, fmt.Errorf("persistence: read object %s: %w", key, err)
 		}
 		return content, nil
 	}
@@ -62,37 +57,6 @@ func loadSourceContent(ctx context.Context, objects objectstore.Store, key strin
 		return nil, errors.New("persistence: source content is missing")
 	}
 	return stored, nil
-}
-
-// SourceBackfillReport is how many source rows a startup backfill copied from
-// bytea into the object store and referenced.
-type SourceBackfillReport struct {
-	SourceMaterialsCopied  int
-	ContentRevisionsCopied int
-}
-
-// BackfillSourceContent copies every source material and content revision
-// whose object reference is still unset from its bytea content into the bucket
-// and sets the reference, leaving the bytea content untouched so the previous
-// release can still run against the same database (ADR 0199 §9).
-//
-// Each row is independent: the object is put first (content-addressed, so a
-// repeat or retry writes identical bytes), then a transaction sets the row's
-// key only while it is still unset. An interrupted run therefore finishes on
-// the next start, and a second run over completed rows changes nothing.
-func (s *PostgresStore) BackfillSourceContent(ctx context.Context) (SourceBackfillReport, error) {
-	var report SourceBackfillReport
-	copied, err := s.backfillSourceMaterials(ctx)
-	report.SourceMaterialsCopied = copied
-	if err != nil {
-		return report, err
-	}
-	copied, err = s.backfillSourceContentRevisions(ctx)
-	report.ContentRevisionsCopied = copied
-	if err != nil {
-		return report, err
-	}
-	return report, nil
 }
 
 // backfillSourceMaterials copies and references the source materials that

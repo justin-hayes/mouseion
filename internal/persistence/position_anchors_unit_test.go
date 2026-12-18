@@ -45,7 +45,7 @@ func TestPositionAnchoringKeepsAClassicalReportAtUnitPrecisionWhenItCannotSlice(
 		PlaceClassical: func([]byte, uint64, string, string, int64, []domain.SentenceSpan) (domain.PositionPlace, error) {
 			return domain.PositionPlace{}, nil
 		},
-		ReadLibraryFile: func(string) ([]byte, error) { return []byte("epub"), nil },
+		ReadLibraryFile: func(context.Context, string) ([]byte, error) { return []byte("epub"), nil },
 	}
 	cases := []struct {
 		name         string
@@ -87,7 +87,7 @@ func TestPositionAnchoringReportsAClassicalFileReadFailure(t *testing.T) {
 		PlaceClassical: func([]byte, uint64, string, string, int64, []domain.SentenceSpan) (domain.PositionPlace, error) {
 			return domain.PositionPlace{}, nil
 		},
-		ReadLibraryFile: func(string) ([]byte, error) { return nil, errors.New("disk on fire") },
+		ReadLibraryFile: func(context.Context, string) ([]byte, error) { return nil, errors.New("disk on fire") },
 	})
 
 	_, anchored, err := anchoring.anchorClassical(t.Context(), classicalAnchorReport("/body/DocFragment[1]/body/p[1]/text().0"))
@@ -106,7 +106,7 @@ func TestPositionAnchoringUsesAClassicalPlacement(t *testing.T) {
 			require.Zero(t, sliceStart)
 			return domain.PositionPlace{Precision: domain.PositionPrecisionExact, Offset: 2, Ordinal: 4}, nil
 		},
-		ReadLibraryFile: func(string) ([]byte, error) { return []byte("epub"), nil },
+		ReadLibraryFile: func(context.Context, string) ([]byte, error) { return []byte("epub"), nil },
 	})
 
 	anchor, anchored, err := anchoring.anchorClassical(t.Context(), classicalAnchorReport("/body/DocFragment[1]/body/p[1]/text().2"))

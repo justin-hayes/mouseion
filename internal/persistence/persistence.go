@@ -108,9 +108,9 @@ type PostgresStore struct {
 	// planned regardless.
 	studyIdiomsActive      func(language string) bool
 	studyIdiomIndexVersion string
-	// objectStore holds every file's bytes, with source bytes under the
-	// sources/ prefix (ADR 0199). Source content reads resolve this reference.
-	objectStore objectstore.Store
+	// objects holds every stored file (ADR 0199). Nil reads inline bytea rows
+	// only and fails reads that resolve an object reference.
+	objects objectstore.Store
 }
 
 // Pool exposes the shared pgx pool to infrastructure packages that need to
@@ -122,23 +122,12 @@ func (s *PostgresStore) Pool() *pgxpool.Pool { return s.pool }
 // keeps ownership of the pool.
 func NewStore(pool *pgxpool.Pool) *PostgresStore { return &PostgresStore{pool: pool} }
 
-// OpenOption adjusts the pool Open creates. Callers can only use the options
-// this package defines, such as WithRequestTiming.
+// OpenOption adjusts the pool Open creates or binds a dependency to the store.
+// Callers can only use the options this package defines, such as
+// WithRequestTiming and WithObjectStore.
 type OpenOption struct {
-	apply func(*pgxpool.Config)
-	store func(*PostgresStore)
-}
-
-// WithObjectStore attaches the S3-compatible bucket every stored file lives in
-// (ADR 0199). Persistence reads and writes source bytes through it.
-func WithObjectStore(store objectstore.Store) OpenOption {
-	return OpenOption{store: func(s *PostgresStore) { s.objectStore = store }}
-}
-
-// SetObjectStore attaches the bucket to an already open store, for a
-// composition root that opens the store after the database.
-func (s *PostgresStore) SetObjectStore(store objectstore.Store) {
-	s.objectStore = store
+	apply     func(*pgxpool.Config)
+	configure func(*PostgresStore)
 }
 
 func Open(ctx context.Context, databaseURL string, opts ...OpenOption) (*PostgresStore, error) {
@@ -146,9 +135,13 @@ func Open(ctx context.Context, databaseURL string, opts ...OpenOption) (*Postgre
 	if err != nil {
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
+	patch := make([]func(*PostgresStore), 0, len(opts))
 	for _, opt := range opts {
 		if opt.apply != nil {
 			opt.apply(cfg)
+		}
+		if opt.configure != nil {
+			patch = append(patch, opt.configure)
 		}
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -156,10 +149,8 @@ func Open(ctx context.Context, databaseURL string, opts ...OpenOption) (*Postgre
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
 	s := &PostgresStore{pool: pool}
-	for _, opt := range opts {
-		if opt.store != nil {
-			opt.store(s)
-		}
+	for _, apply := range patch {
+		apply(s)
 	}
 	if err := s.Ping(ctx); err != nil {
 		pool.Close()

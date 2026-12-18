@@ -30,7 +30,7 @@ SELECT r.content_object_key
 		require.NotEmpty(t, key)
 		require.NoError(t, f.h.objects.Delete(f.h.ctx, key))
 
-		worker := analysis.NewPositionAnchorWorker(f.h.store, libraryfile.Dir{}, f.clock.Func())
+		worker := analysis.NewPositionAnchorWorker(f.h.store, libraryfile.NewStore(f.h.objects), f.clock.Func())
 		err := worker.Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{Args: analysis.PositionAnchorArgs{OwnerID: f.owner, BookID: f.book}})
 		require.Error(t, err)
 		require.ErrorIs(t, err, objectstore.ErrNotFound)
@@ -48,7 +48,7 @@ SELECT r.content_object_key
 		require.NotEmpty(t, key)
 		require.NoError(t, f.h.objects.Delete(f.h.ctx, key))
 
-		worker := analysis.NewReadSpanPlacementWorker(f.h.store, libraryfile.Dir{}, placementTriggerClock)
+		worker := analysis.NewReadSpanPlacementWorker(f.h.store, libraryfile.NewStore(f.h.objects), placementTriggerClock)
 		err := worker.Work(f.h.ctx, &river.Job[analysis.ReadSpanPlacementArgs]{Args: analysis.ReadSpanPlacementArgs{OwnerID: f.owner, BookID: f.book}})
 		require.Error(t, err)
 		require.ErrorIs(t, err, objectstore.ErrNotFound)

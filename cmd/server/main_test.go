@@ -182,21 +182,14 @@ func TestLoadServerConfigReadsLibraryFileDir(t *testing.T) {
 func TestLoadServerConfigRefusesAnUnusableLibraryFileDir(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "not-a-directory")
 	require.NoError(t, os.WriteFile(file, []byte("x"), 0o600))
-	readOnly := t.TempDir()
-	require.NoError(t, os.Chmod(readOnly, 0o500))                       //nolint:gosec // a test directory.
-	t.Cleanup(func() { require.NoError(t, os.Chmod(readOnly, 0o700)) }) //nolint:gosec // restore for cleanup.
 	cases := map[string]struct{ value, want string }{
-		"unset":     {"", "MOUSEION_LIBRARY_FILE_DIR is required"},
-		"blank":     {"   ", "MOUSEION_LIBRARY_FILE_DIR is required"},
-		"missing":   {filepath.Join(t.TempDir(), "absent"), "invalid MOUSEION_LIBRARY_FILE_DIR"},
-		"a file":    {file, "not a directory"},
-		"read-only": {readOnly, "not writable"},
+		"unset":   {"", "MOUSEION_LIBRARY_FILE_DIR is required"},
+		"blank":   {"   ", "MOUSEION_LIBRARY_FILE_DIR is required"},
+		"missing": {filepath.Join(t.TempDir(), "absent"), "invalid MOUSEION_LIBRARY_FILE_DIR"},
+		"a file":  {file, "not a directory"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			if name == "read-only" && os.Geteuid() == 0 {
-				t.Skip("root writes to read-only directories")
-			}
 			t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
 			useObjectStoreEnv(t)
 			t.Setenv("MOUSEION_LIBRARY_FILE_DIR", tc.value)
@@ -207,6 +200,22 @@ func TestLoadServerConfigRefusesAnUnusableLibraryFileDir(t *testing.T) {
 			assert.ErrorContains(t, run(), tc.want)
 		})
 	}
+}
+
+// The Library file directory is read-only for the startup backfill now that
+// Library files live in the object store (ADR 0199 §9).
+func TestLoadServerConfigAcceptsAReadOnlyLibraryFileDir(t *testing.T) {
+	readOnly := t.TempDir()
+	require.NoError(t, os.Chmod(readOnly, 0o500))                       //nolint:gosec // a test directory.
+	t.Cleanup(func() { require.NoError(t, os.Chmod(readOnly, 0o700)) }) //nolint:gosec // restore for cleanup.
+	t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+	useObjectStoreEnv(t)
+	t.Setenv("MOUSEION_LIBRARY_FILE_DIR", readOnly)
+
+	cfg, err := loadServerConfig()
+
+	require.NoError(t, err)
+	assert.Equal(t, readOnly, cfg.libraryFileDir)
 }
 
 func TestRunRejectsMissingAcquisitionTempDir(t *testing.T) {
@@ -300,10 +309,10 @@ func TestCheckObjectStoreFailsNamingTheStoreSetting(t *testing.T) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
+		objects, storeErr := newObjectStore(cfg)
+		require.NoError(t, storeErr)
 
-		store, err := openObjectStore(cfg)
-		require.NoError(t, err)
-		err = checkObjectStore(ctx, store, cfg)
+		err := checkObjectStoreBucket(ctx, objects, cfg)
 
 		require.ErrorContains(t, err, "MOUSEION_S3_ENDPOINT")
 		require.ErrorContains(t, err, "MOUSEION_S3_BUCKET")
@@ -320,10 +329,10 @@ func TestCheckObjectStoreFailsNamingTheStoreSetting(t *testing.T) {
 			accessKeyID:     "wrong-key",
 			secretAccessKey: "wrong-secret",
 		}
+		objects, storeErr := newObjectStore(cfg)
+		require.NoError(t, storeErr)
 
-		store, err := openObjectStore(cfg)
-		require.NoError(t, err)
-		err = checkObjectStore(t.Context(), store, cfg)
+		err := checkObjectStoreBucket(t.Context(), objects, cfg)
 
 		require.ErrorContains(t, err, "MOUSEION_S3_ENDPOINT")
 		require.ErrorContains(t, err, "MOUSEION_S3_ACCESS_KEY_ID")

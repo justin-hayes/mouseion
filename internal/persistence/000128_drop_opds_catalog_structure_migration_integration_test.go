@@ -43,9 +43,12 @@ func TestDropOPDSCatalogStructureKeepsLearnerData(t *testing.T) {
 		OwnerID: owner.ID, BookID: book.ID,
 		Stage: domain.BookPreparationStageEntry, Code: domain.BookPreparationCodeCatalogEntryMissing,
 	}))
-	require.NoError(t, savePushedCover(ctx, store.queries(), owner.ID, book.ID, &domain.PushedCover{
-		MediaType: "image/png", ContentHash: "kept-cover", Bytes: []byte("cover"), Width: 2, Height: 3,
-	}))
+	// The store's upsert names migration 166's object reference column, absent
+	// at this schema; seed the era's bytea cover row directly.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO book_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
+		VALUES ($1, $2, 'image/png', 2, 3, 'kept-cover', $3)`, owner.ID, book.ID, []byte("cover"))
+	require.NoError(t, err)
 
 	count := func(query string, args ...any) int {
 		t.Helper()

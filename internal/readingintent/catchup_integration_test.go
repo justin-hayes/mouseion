@@ -19,6 +19,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/jobqueue"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -221,7 +222,7 @@ func TestCatchUpBackfillJoinsTheReadingFeedAtTheTop(t *testing.T) {
 	backfill := seedCatchUpClassicalBook(t, ctx, store, pool, owner.ID, "catch-up-feed-backfill")
 	clearCatchUpGenerationJobs(t, pool, owner.ID, backfill.bookID)
 
-	files := libraryfile.NewDir(t.TempDir())
+	files := libraryfile.NewStore(objectstoretest.NewFake(time.Now))
 	workers := river.NewWorkers()
 	analysis.AddClassicalGenerationWorker(workers, store, catchUpGenerationConfig(), files)
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
