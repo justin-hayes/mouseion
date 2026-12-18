@@ -67,7 +67,7 @@ type Querier interface {
 	// agrees with its Learned meaning and is unused: marking it used is the same
 	// append. No row means the context was already used or was not the word's.
 	AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) (int64, error)
-	BookCoverObjectKeyReferenced(ctx context.Context, objectKey pgtype.Text) (bool, error)
+	BookCoverObjectKeyReferenced(ctx context.Context, objectKey string) (bool, error)
 	// Book identity and My Books evidence queries. The read models select from
 	// the my_books_evidence view (last defined in 000146, which dropped the
 	// retired language state; 000141 removed the membership filter, over the
@@ -369,10 +369,10 @@ type Querier interface {
 	GetBookByAliasForUpdate(ctx context.Context, arg GetBookByAliasForUpdateParams) (GetBookByAliasForUpdateRow, error)
 	// A Book's cover lives on the Book in book_covers: the image a push gave it,
 	// or the image migration 124 copied from the Catalog entry it selected before
-	// OPDS catalog connections were retired (ADR 0147). Cover bytes live in the
-	// object store under the row's bytes_object_key (ADR 0199), or still in bytes
-	// until the startup backfill copies them. Only the authenticated cover
-	// endpoint reads them; every other projection is byte-free.
+	// OPDS catalog connections were retired (ADR 0147). Cover bytes live only in
+	// the object store under the row's bytes_object_key (ADR 0199). Only the
+	// authenticated cover endpoint reads them; every other projection is
+	// byte-free.
 	GetBookCover(ctx context.Context, arg GetBookCoverParams) (GetBookCoverRow, error)
 	// The Book's own cover row: a pushed image, or the image copied from the
 	// Catalog entry it selected (ADR 0147). No Catalog-entry lookup remains.
@@ -790,9 +790,6 @@ type Querier interface {
 	// one row per carrying Book, newest push first.
 	ListAmbiguousDocumentCandidates(ctx context.Context, owner string) ([]ListAmbiguousDocumentCandidatesRow, error)
 	ListAnalysisJobs(ctx context.Context, ownerID string) ([]ListAnalysisJobsRow, error)
-	// The startup backfill's work list: every cover row whose bytes have not been
-	// copied into the bucket yet.
-	ListBookCoversMissingObjectKey(ctx context.Context) ([]ListBookCoversMissingObjectKeyRow, error)
 	// The Book's Document links with the Device of the digest's last push and when
 	// it was pushed, oldest link first.
 	ListBookDocumentLinks(ctx context.Context, arg ListBookDocumentLinksParams) ([]ListBookDocumentLinksRow, error)
@@ -1813,9 +1810,6 @@ type Querier interface {
 	RevokeDevice(ctx context.Context, arg RevokeDeviceParams) (int64, error)
 	SetActiveStudyLanguage(ctx context.Context, arg SetActiveStudyLanguageParams) (int64, error)
 	SetAnalysisJobProgress(ctx context.Context, arg SetAnalysisJobProgressParams) error
-	// The backfill's per-row reference update. The guard keeps a rerun, or a
-	// concurrent writer, from overwriting an existing reference.
-	SetBookCoverObjectKey(ctx context.Context, arg SetBookCoverObjectKeyParams) (int64, error)
 	SetCurrentContentRevision(ctx context.Context, arg SetCurrentContentRevisionParams) error
 	SetCurrentSnapshot(ctx context.Context, arg SetCurrentSnapshotParams) error
 	SetSourceContentRevisionObjectKey(ctx context.Context, arg SetSourceContentRevisionObjectKeyParams) (int64, error)
@@ -1912,8 +1906,7 @@ type Querier interface {
 	UpsertAnalysisSharedLemmas(ctx context.Context, arg UpsertAnalysisSharedLemmasParams) error
 	UpsertBookPushProvenance(ctx context.Context, arg UpsertBookPushProvenanceParams) error
 	// A pushed cover replaces the Book's earlier one. The object is written before
-	// this upsert commits; the row references it and clears any earlier inline
-	// bytes.
+	// this upsert commits; the row references it.
 	UpsertBookPushedCover(ctx context.Context, arg UpsertBookPushedCoverParams) error
 	UpsertConstructionRunMarker(ctx context.Context, arg UpsertConstructionRunMarkerParams) error
 	UpsertCuratedSentence(ctx context.Context, arg UpsertCuratedSentenceParams) (UpsertCuratedSentenceRow, error)

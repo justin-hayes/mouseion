@@ -28,7 +28,7 @@ func (f *fixture) pushCover(bookID, mediaType, hash string, bytes []byte) {
 	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO book_covers (owner_id, book_id, media_type, width, height, content_hash, bytes_object_key)
 		VALUES ($1, $2, $3, 40, 60, $4, $5)
 		ON CONFLICT (owner_id, book_id) DO UPDATE SET media_type = EXCLUDED.media_type, content_hash = EXCLUDED.content_hash,
-			bytes_object_key = EXCLUDED.bytes_object_key, bytes = NULL`,
+			bytes_object_key = EXCLUDED.bytes_object_key`,
 		f.ownerOf(bookID), bookID, mediaType, hash, key)
 	require.NoError(f.t, err)
 }

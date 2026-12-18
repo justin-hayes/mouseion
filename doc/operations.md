@@ -192,13 +192,12 @@ references to the objects. Leave the volumes alone otherwise; never edit files
 in them.
 
 **Book covers** live in the bucket under `covers/<sha256>` (the SHA-256 of the
-image bytes), referenced by `book_covers.bytes_object_key`; the row's old
-`bytes` column keeps its content until a later release drops it. A Calibre
-push that carries a cover writes the object before its transaction commits, so
-a failed push leaves no cover reference. The cover routes serve the object
-bytes; a missing object or a store outage answers 503 rather than an empty or
-broken image, while a Book without a cover or another learner's Book stays
-404.
+image bytes), referenced by the required `book_covers.bytes_object_key`
+column. A Calibre push that carries a cover writes the object before its
+transaction commits, so a failed push leaves no cover reference. The cover
+routes serve the object bytes; a missing object or a store outage answers 503
+rather than an empty or broken image, while a Book without a cover or another
+learner's Book stays 404.
 
 **Startup backfill.** On every start, after the migrations and bucket check
 and before `web` serves or River starts, the server copies each existing file
@@ -211,10 +210,10 @@ the next start, and a later run changes nothing. A failure stops startup with
 the cause named, so `web` does not serve until the backfill finishes; fix the
 store and restart. The old columns stay intact, so running the previous release
 against the same database with no data step is safe only before the first new
-write after the upgrade. After that first write a source or cover row may hold
-only an object reference and a new Library file may exist only in the bucket
-while the volume is read-only, so the previous release cannot read it; restore
-the pre-upgrade database backup (and bucket and `library-files` volume) to roll
+write after the upgrade. After that first write a source row may hold only an
+object reference and a new Library file may exist only in the bucket while the
+volume is read-only, so the previous release cannot read it; restore the
+pre-upgrade database backup (and bucket and `library-files` volume) to roll
 back. Objects already copied stay in the bucket (the periodic cleanup job
 removes objects no row references). Back up the bucket together with the
 database.
@@ -258,8 +257,8 @@ backfill, separate from schema migrations
 - **Rollback.** A no-data-step rollback to the previous release is safe only
   before the first new write after the upgrade: the volume and (for other file
   kinds) the `bytea` columns are left untouched, so it can still read what was
-  there before. After the first new write, a source or cover row may hold only
-  an object reference and new Library files exist only in the bucket while the
+  there before. After the first new write, a source row may hold only an
+  object reference and new Library files exist only in the bucket while the
   volume is read-only; restore the pre-upgrade database backup (and bucket and
   volume) instead. Extra objects already in the bucket are harmless and are
   ignored. A later release removes the volume and `bytea` columns once the
@@ -303,8 +302,8 @@ it deletes an object only when it is both past the grace period and unreferenced
 at the time it checks. A listing, reference-check or delete error fails the job
 run (River retries it) without deleting any referenced object, and it never
 deletes a key outside `library-files/<sha256>`, `sources/<sha256>` or
-`covers/<sha256>`. Old inline `bytea` content and the `library-files` volume
-are untouched by the sweep until a later release drops them.
+`covers/<sha256>`. Old inline source `bytea` content and the `library-files`
+volume are untouched by the sweep until a later release drops them.
 
 ### Library file directory
 
@@ -793,6 +792,12 @@ an existing `.env` line is harmless and can be deleted at leisure. It also
 retires `MOUSEION_COOKIE_SECURE`, replaced by `MOUSEION_PUBLIC_URL`, and serves
 HTTPS through the Tailscale sidecar (see “HTTPS cutover”).
 
+The release also retires the inline `bytea` storage of Book covers: migration
+`000169_retire_book_cover_bytes` drops `book_covers.bytes`. Its down migration
+restores nullable columns but not the dropped data, so this release cannot be
+rolled back by a down migration. **Take a database backup first** (and back up
+the bucket with it); restoring that backup is the only rollback.
+
 ## Upgrading from v1
 
 A v1.0.0 Docker Compose deployment upgrades to v2 in one pass, but not by
@@ -1035,7 +1040,7 @@ separate startup backfill (ADR 0038, ADR 0199 §9):
 - **When it runs.** At every start, after migrations and the bucket HeadBucket
   check, and before Classical reconciliation, legacy conversion, River and
   HTTP serving (`classical catalog` reads source content). It is shared with
-  the Library file and cover backfills.
+  the Library file backfill.
 - **What it copies.** Every `source_materials` and
   `source_content_revisions` row whose `content_object_key` is NULL and whose
   `content` is present is put in the bucket under
@@ -1060,9 +1065,8 @@ separate startup backfill (ADR 0038, ADR 0199 §9):
 - **Detecting failure.** A failed object put or update stops `web` with a
   startup error; rows still wait with `content IS NOT NULL AND
   content_object_key IS NULL` in each table. After success the startup log
-  line `object store backfill: covers_copied=… source_materials_copied=…
-  content_revisions_copied=…` records the counts copied by the inline-content
-  backfill.
+  line `object store backfill: source_materials_copied=… content_revisions_copied=…`
+  records the counts copied by the inline-content backfill.
 - **Recovery and rollback.** Fix the store error and restart; the next start
   copies the remaining rows. The migration's down script is a development
   convenience only and fails on rows that hold only a reference. Running the

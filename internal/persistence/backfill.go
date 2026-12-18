@@ -5,15 +5,11 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 )
 
 // BackfillReport summarizes the work the startup backfill copied into the
 // object store.
 type BackfillReport struct {
-	// CoversCopied is the number of cover rows whose image was copied into
-	// the bucket and whose reference was set this run.
-	CoversCopied int
 	// SourceMaterialsCopied is the number of source material rows whose
 	// content was copied into the bucket and whose reference was set this run.
 	SourceMaterialsCopied int
@@ -30,12 +26,7 @@ type BackfillReport struct {
 // run is a no-op.
 func (s *PostgresStore) BackfillObjects(ctx context.Context) (BackfillReport, error) {
 	var report BackfillReport
-	copied, err := s.backfillBookCovers(ctx)
-	report.CoversCopied = copied
-	if err != nil {
-		return report, err
-	}
-	copied, err = s.backfillSourceMaterials(ctx)
+	copied, err := s.backfillSourceMaterials(ctx)
 	report.SourceMaterialsCopied = copied
 	if err != nil {
 		return report, err
@@ -70,35 +61,4 @@ func (s *PostgresStore) backfillObjectRow(ctx context.Context, describe string, 
 		return false, fmt.Errorf("set %s object reference: %w", describe, err)
 	}
 	return updated > 0, nil
-}
-
-// backfillBookCovers copies every cover row with inline bytes and no object
-// reference into covers/<sha256>, then sets its reference in its own
-// transaction. The inline bytes are left as they were. A row with neither
-// bytes nor a reference cannot be satisfied by the data check; if one is met
-// anyway the backfill stops with its identity rather than skipping it.
-func (s *PostgresStore) backfillBookCovers(ctx context.Context) (int, error) {
-	rows, err := s.queries().ListBookCoversMissingObjectKey(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("list covers missing an object reference: %w", err)
-	}
-	copied := 0
-	for _, row := range rows {
-		if len(row.Bytes) == 0 {
-			return copied, fmt.Errorf("persistence: cover %s/%s has neither bytes nor an object reference", row.OwnerID, row.BookID)
-		}
-		describe := fmt.Sprintf("cover %s/%s", row.OwnerID, row.BookID)
-		didCopy, err := s.backfillObjectRow(ctx, describe, row.Bytes, coverObjectKey, func(ctx context.Context, tx pgx.Tx, key string) (int64, error) {
-			return sqlcgen.New(tx).SetBookCoverObjectKey(ctx, sqlcgen.SetBookCoverObjectKeyParams{
-				BytesObjectKey: textArg(key), Owner: row.OwnerID, Book: row.BookID,
-			})
-		})
-		if err != nil {
-			return copied, err
-		}
-		if didCopy {
-			copied++
-		}
-	}
-	return copied, nil
 }

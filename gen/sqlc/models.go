@@ -99,9 +99,8 @@ type BookCover struct {
 	Width          int
 	Height         int
 	ContentHash    string
-	Bytes          []byte
 	UpdatedAt      time.Time
-	BytesObjectKey pgtype.Text
+	BytesObjectKey string
 }
 
 type BookCoverState struct {
