@@ -127,9 +127,12 @@ func TestClassifyCheck(t *testing.T) {
 	v2Roles := snapshotFixture(domain.ExtractedUnitsSchemaVersionV2, "Sprecher. Text", domain.StructureConventionSet,
 		[]domain.UnitRoleSpan{{UnitID: "unit-1", Role: domain.SourceStructureRoleSpeaker, StartOffset: 0, EndOffset: 8}}, nil)
 	v2Changed := snapshotFixture(domain.ExtractedUnitsSchemaVersionV2, "Sprecher. Anderer Text", domain.StructureConventionSet, nil, nil)
+	v2Ancillary := snapshotFixture(domain.ExtractedUnitsSchemaVersionV2, "Sprecher. Text", domain.StructureConventionSet, nil, nil)
+	v2Ancillary.Units.Units[0].ConventionAncillary = true
 
 	assert.Equal(t, domain.SourceStructureUnchanged, classifyCheck(v1, v2NoRoles), "identical v1 prose with no target roles is a no-op")
 	assert.Equal(t, domain.SourceStructureUnchanged, classifyCheck(v1, v1))
+	assert.Equal(t, domain.SourceStructureUpdateAvailable, classifyCheck(v1, v2Ancillary), "an ancillary-only change from v1 is an update")
 	assert.Equal(t, domain.SourceStructureUpdateAvailable, classifyCheck(v1, v2Roles), "a role-only change is an update")
 	assert.Equal(t, domain.SourceStructureUpdateAvailable, classifyCheck(v1, v2Changed), "changed text is an update")
 	assert.Equal(t, domain.SourceStructureUnchanged, classifyCheck(v2NoRoles, v2NoRoles))
