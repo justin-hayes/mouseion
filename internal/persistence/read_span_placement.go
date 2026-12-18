@@ -14,12 +14,13 @@ import (
 	"github.com/justin-hayes/mouseion/internal/objectstore"
 )
 
-// ReadSpanPlacer locates one end of a Read span in a unit's text: the code-point
+// ReadSpanPlacer locates one end of a Read span in a unit's text under the
+// snapshot's extraction contract and matched Markup convention: the code-point
 // offset and the precision it was matched at, or unit precision when nothing of
 // the xpointer is in the document. The production one wraps
 // epub.LocatePosition; the persistence package cannot import epub, whose tests
 // import it.
-type ReadSpanPlacer func(data []byte, spineIndex uint64, xpointer string, contract int, unitText string) (offset int, precision domain.PositionPrecision, err error)
+type ReadSpanPlacer func(data []byte, spineIndex uint64, xpointer string, contract int, matched domain.MatchedConvention, unitText string) (offset int, precision domain.PositionPrecision, err error)
 
 // ClassicalReadSpanPlacer locates one end of a Read span in the slice of the
 // unit text one generated classical Library file's spine file holds: the file's
@@ -577,7 +578,7 @@ func (p *readSpanPlacing) placeEnd(spanID, end string, unit readSpanUnit, xpoint
 		return readSpanEnd{refused: &readSpanRefusal{Unit: unit.UnitID, Reason: domain.ReadSpanOutsideAnalysedText}}, nil
 	}
 	spine := uint64(unit.SpineIndex) //nolint:gosec // a spine index is checked non-negative and has at most nine digits
-	offset, precision, err := p.locators.Place(p.content, spine, xpointer, p.source.SchemaVersion, unit.Text)
+	offset, precision, err := p.locators.Place(p.content, spine, xpointer, p.source.SchemaVersion, positionAnchorSourceConvention(p.source), unit.Text)
 	if err != nil {
 		return readSpanEnd{}, fmt.Errorf("locate the %s of Read span %s: %w", end, spanID, err)
 	}

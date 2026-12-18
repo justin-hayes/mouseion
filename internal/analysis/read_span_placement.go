@@ -104,8 +104,8 @@ func (w *ReadSpanPlacementWorker) locators() persistence.ReadSpanPlacementLocato
 }
 
 // locateReadSpanEnd is persistence's Read span placer over the epub locator.
-func locateReadSpanEnd(data []byte, spineIndex uint64, xpointer string, contract int, unitText string) (int, domain.PositionPrecision, error) {
-	location, err := epub.LocatePosition(data, spineIndex, xpointer, contract, unitText)
+func locateReadSpanEnd(data []byte, spineIndex uint64, xpointer string, contract int, matched domain.MatchedConvention, unitText string) (int, domain.PositionPrecision, error) {
+	location, err := epub.LocatePosition(data, spineIndex, xpointer, contract, matched, unitText)
 	return location.Offset, location.Precision, err
 }
 

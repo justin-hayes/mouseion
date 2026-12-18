@@ -68,6 +68,26 @@ func (h structureAdoptionHarness) putV1BookSource(t *testing.T, ctx context.Cont
 	return source, domainBook
 }
 
+func (h structureAdoptionHarness) putV2OldSetBookSource(t *testing.T, ctx context.Context, identifier string, data []byte, conventionSet string) (domain.SourceMaterial, domain.Book) {
+	t.Helper()
+	extracted, err := epub.ExtractV1(data)
+	require.NoError(t, err)
+	book := extracted.Book
+	units := book.ExtractedUnits
+	units.SchemaVersion = domain.ExtractedUnitsSchemaVersionV2
+	source, err := h.store.PutSourceMaterialWithExtractedSnapshot(ctx, domain.SourceMaterial{
+		OwnerID: h.owner.ID, Language: "de", SourceIdentifier: identifier, Title: book.Title,
+		MediaType: epub.MediaType(), Content: data, FullText: book.FullText,
+	}, units, domain.SnapshotStructure{Recorded: true, ConventionSet: conventionSet})
+	require.NoError(t, err)
+	bookID, err := h.store.ResolveOrCreateBookForAcquisition(ctx, h.owner.ID, identifier, "de", book.Title)
+	require.NoError(t, err)
+	require.NoError(t, h.store.LinkSourceToBook(ctx, h.owner.ID, bookID, source.ID))
+	domainBook, err := h.store.GetBook(ctx, h.owner.ID, bookID)
+	require.NoError(t, err)
+	return source, domainBook
+}
+
 func (h structureAdoptionHarness) check(t *testing.T, ctx context.Context, source domain.SourceMaterial) sourcecheck.CheckArgs {
 	t.Helper()
 	snapshot, err := h.store.GetCurrentExtractedSnapshot(ctx, h.owner.ID, source.ID)
@@ -153,6 +173,7 @@ func TestSourceStructureUpdateAdoptionSwitchesSnapshotAndConvergesOnOneRun(t *te
 	require.NoError(t, err)
 	assert.Equal(t, domain.ExtractedUnitsSchemaVersionV2, snapshot.Units.SchemaVersion)
 	assert.Equal(t, domain.StructureConventionSet, snapshot.Structure.ConventionSet)
+	assert.Equal(t, domain.MatchedConvention{}, snapshot.Structure.MatchedConvention, "base extraction adopts an empty matched convention")
 	assert.True(t, snapshot.Structure.Recorded)
 	assert.Equal(t, source.ContentRevisionID, snapshot.ContentRevisionID, "adoption keeps the same content revision")
 
@@ -171,6 +192,93 @@ func TestSourceStructureUpdateAdoptionSwitchesSnapshotAndConvergesOnOneRun(t *te
 	assert.Equal(t, result.RunID, again.RunID)
 	assert.Equal(t, 2, structureSnapshotCount(t, ctx, h.pool, h.owner.ID, source.ID))
 	assert.Equal(t, 1, structureRunCount(t, ctx, h.pool, h.owner.ID, source.ID))
+}
+
+func TestSourceStructureUpdateAdoptionRecordsReclamConventionAndConverges(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	h := newStructureAdoptionHarness(t, ctx, "structure-adopt-reclam")
+	data := structureRoleOnlyEPUB(t, `<p class="b1_poemt">Zeile eins der Rede</p><div><p class="b1_poemrs"><span>35</span></p><p class="b1_poem1">Zeile zwei der Rede</p></div>`)
+	source, book := h.putV2OldSetBookSource(t, ctx, "adopt-reclam", data, "epub-structure/1")
+	check := h.check(t, ctx, source)
+	candidate := h.candidate(t, ctx, source)
+	require.Equal(t, domain.StructureConventionSet, candidate.ConventionSet)
+	require.Equal(t, 1, structureSnapshotCount(t, ctx, h.pool, h.owner.ID, source.ID))
+
+	result, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+	require.NoError(t, err)
+	require.NotEmpty(t, result.RunID)
+
+	adopted := currentSnapshot(t, ctx, h.pool, h.owner.ID, source.ID)
+	require.NotEqual(t, check.SnapshotID, adopted)
+	snapshot, err := h.store.GetExtractedSnapshotByID(ctx, h.owner.ID, source.ID, adopted)
+	require.NoError(t, err)
+	assert.Equal(t, "epub-structure/2", snapshot.Structure.ConventionSet)
+	assert.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 1}, snapshot.Structure.MatchedConvention)
+	assert.Equal(t, "Zeile eins der Rede\nZeile zwei der Rede", snapshot.Units.ReconstructText())
+	assert.Equal(t, 2, structureSnapshotCount(t, ctx, h.pool, h.owner.ID, source.ID))
+	assert.Equal(t, 1, structureRunCount(t, ctx, h.pool, h.owner.ID, source.ID))
+
+	var runSnapshot, state string
+	require.NoError(t, h.pool.QueryRow(ctx, `SELECT snapshot_id::text,state FROM analysis_runs WHERE owner_id=$1 AND id=$2`, h.owner.ID, result.RunID).Scan(&runSnapshot, &state))
+	assert.Equal(t, adopted, runSnapshot, "the queued run is bound to the adopted snapshot")
+	assert.Equal(t, "queued", state)
+
+	candidates, err := h.service.SourceStructureUpdateCandidates(ctx, h.owner.ID, []string{source.ID})
+	require.NoError(t, err)
+	assert.Empty(t, candidates, "the old offer no longer names the current snapshot")
+
+	again, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+	require.NoError(t, err, "a retry converges on the same checked extraction")
+	assert.Equal(t, result.RunID, again.RunID)
+	assert.Equal(t, 2, structureSnapshotCount(t, ctx, h.pool, h.owner.ID, source.ID))
+	assert.Equal(t, 1, structureRunCount(t, ctx, h.pool, h.owner.ID, source.ID))
+}
+
+// TestSourceStructureUpdateAdoptionRecordsMatchedTestConvention proves the
+// analysis adoption path writes the re-extraction's matched producer convention
+// identity and version on the adopted snapshot. It stays sequential because it
+// replaces the package's adoption extractor for its duration.
+//
+//nolint:paralleltest // replaces the package adoption extractor for the test
+func TestSourceStructureUpdateAdoptionRecordsMatchedTestConvention(t *testing.T) {
+	previous := extractV2ForStructureAdoption
+	extractV2ForStructureAdoption = func(data []byte) (epub.Extraction, error) {
+		extraction, err := epub.ExtractV2(data)
+		if err != nil {
+			return epub.Extraction{}, err
+		}
+		extraction.Structure.MatchedConvention = domain.MatchedConvention{Identity: "test-convention", Version: 3}
+		return extraction, nil
+	}
+	t.Cleanup(func() { extractV2ForStructureAdoption = previous })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	h := newStructureAdoptionHarness(t, ctx, "structure-adopt-matched")
+	data := testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt"))
+	source, book := h.putV1BookSource(t, ctx, "adopt-faust-matched", data, data)
+	h.check(t, ctx, source)
+	candidate := h.candidate(t, ctx, source)
+
+	_, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+	require.NoError(t, err)
+
+	adopted := currentSnapshot(t, ctx, h.pool, h.owner.ID, source.ID)
+	snapshot, err := h.store.GetExtractedSnapshotByID(ctx, h.owner.ID, source.ID, adopted)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MatchedConvention{Identity: "test-convention", Version: 3}, snapshot.Structure.MatchedConvention)
+
+	var storedIdentity string
+	var storedVersion int
+	require.NoError(t, h.pool.QueryRow(ctx, `
+SELECT matched_convention_identity, matched_convention_version
+FROM source_material_unit_snapshots
+WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`,
+		h.owner.ID, source.ID, adopted).Scan(&storedIdentity, &storedVersion))
+	assert.Equal(t, "test-convention", storedIdentity)
+	assert.Equal(t, 3, storedVersion)
 }
 
 func TestSourceStructureUpdateAdoptionRejectsConcurrentSourceChange(t *testing.T) {

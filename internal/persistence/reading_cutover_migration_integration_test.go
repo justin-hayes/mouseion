@@ -54,11 +54,12 @@ func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `ALTER TABLE known_vocabulary ADD COLUMN lexical_discriminator text NOT NULL DEFAULT '', ADD COLUMN headword text NOT NULL DEFAULT ''`)
 	require.NoError(t, err)
-	// Current writers name the successor snapshot convention column. Add an
-	// empty stand-in while seeding against this old schema, then drop it so
-	// migration 45 still runs below.
+	// Current writers name the successor snapshot convention columns. Add empty
+	// stand-ins while seeding against this old schema, then drop them so
+	// migrations 45 and 167 still run below.
 	_, err = pool.Exec(ctx, `ALTER TABLE source_material_unit_snapshots ADD COLUMN structure_convention_set text`)
 	require.NoError(t, err)
+	addMatchedConventionSnapshotColumns(t, ctx, pool)
 	// Likewise the content revision's Document digest (migration 84).
 	_, err = pool.Exec(ctx, `ALTER TABLE source_content_revisions ADD COLUMN document_digest text`)
 	require.NoError(t, err)
@@ -99,6 +100,7 @@ func TestReadingCutoverMigrationPreservesIndependentReadingState(t *testing.T) {
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `ALTER TABLE source_material_unit_snapshots DROP COLUMN structure_convention_set`)
 	require.NoError(t, err)
+	dropMatchedConventionSnapshotColumns(t, ctx, pool)
 	_, err = pool.Exec(ctx, `ALTER TABLE source_content_revisions DROP COLUMN document_digest`)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `DROP TABLE occurrence_lemma_corrections`)

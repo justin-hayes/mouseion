@@ -69,6 +69,9 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 	databaseURL, _ := postgresAt(t, ctx, 121)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, store.Pool())
+	// The current snapshot writer names the matched convention columns that
+	// migration 167 introduces; they are dropped again before migrating up.
+	addMatchedConventionSnapshotColumns(t, ctx, store.Pool())
 	alice, err := store.CreateUser(ctx, "backfill-alice")
 	require.NoError(t, err)
 	bob, err := store.CreateUser(ctx, "backfill-bob")
@@ -132,6 +135,7 @@ func TestKnownVocabularyBackfillBecomesAlreadyKnownStudyProgress(t *testing.T) {
 
 	// The store reads the current schema, so the backfilled rows are checked
 	// through it after the later migrations have run on them.
+	dropMatchedConventionSnapshotColumns(t, ctx, store.Pool())
 	migrateApplicationMigrationsToLatest(t, databaseURL)
 	store = openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, store.Pool())

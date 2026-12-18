@@ -217,13 +217,17 @@ func TestImportForAcquisitionWritesV2SnapshotAndRetainsBytes(t *testing.T) {
 
 		var schemaVersion int
 		var conventionSet string
+		var matchedIdentity *string
+		var matchedVersion *int
 		require.NoError(t, admin.QueryRow(ctx, `
-SELECT schema_version, structure_convention_set
+SELECT schema_version, structure_convention_set, matched_convention_identity, matched_convention_version
 FROM source_material_unit_snapshots
 WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`,
-			owner.ID, result.Source.ID, snapshotID).Scan(&schemaVersion, &conventionSet))
+			owner.ID, result.Source.ID, snapshotID).Scan(&schemaVersion, &conventionSet, &matchedIdentity, &matchedVersion))
 		assert.Equal(t, int(domain.ExtractedUnitsSchemaVersionV2), schemaVersion)
 		assert.Equal(t, domain.StructureConventionSet, conventionSet)
+		assert.Nil(t, matchedIdentity, "base extraction records an empty matched convention")
+		assert.Nil(t, matchedVersion)
 
 		tx, err := store.Pool().Begin(ctx)
 		require.NoError(t, err)
@@ -231,6 +235,7 @@ WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`,
 		structure, err := persistence.LoadSnapshotStructure(ctx, tx, owner.ID, result.Source.ID, snapshotID)
 		require.NoError(t, err)
 		assert.True(t, structure.Recorded)
+		assert.Equal(t, domain.MatchedConvention{}, structure.MatchedConvention)
 		assert.Equal(t, extracted.Structure.RoleSpans, structure.RoleSpans)
 		assert.Equal(t, extracted.Structure.HeadingResets, structure.HeadingResets)
 		require.NotEmpty(t, structure.RoleSpans, "the Director excerpts declare speaker and direction roles")
@@ -267,6 +272,111 @@ WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`,
 		require.NoError(t, err)
 		assert.True(t, bytes.Equal(data, source.Content))
 	})
+}
+
+// TestImportForAcquisitionRecordsReclamConvention proves a new acquisition of
+// a Reclam-shaped Book records the advanced convention set and the matched
+// Reclam convention identity and version on its immutable v2 snapshot.
+func TestImportForAcquisitionRecordsReclamConvention(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	url, admin := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, url, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
+	require.NoError(t, err)
+	testutil.Cleanup(t, "epub store", store.Close)
+	owner, err := store.CreateUser(ctx, "reclam-acquisition")
+	require.NoError(t, err)
+
+	data := epubFixture(t,
+		validPackage(`<item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/>`, `<itemref idref="doc"/>`),
+		fixtureFile{"OPS/doc.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Szene</title></head><body>` +
+			`<p class="b1_poemt">Zeile eins der Rede</p>` +
+			`<p class="b1_poem"><span><small>DIREKTOR</small>. Ihr beiden, die ihr mir so oft,</span></p>` +
+			`<p class="b1_poem1"><span>In Not und Trübsal beigestanden,</span></p>` +
+			`<div><p class="b1_poemrs"><span>35</span></p></div>` +
+			`</body></html>`},
+	)
+	extracted, err := ExtractV2(data)
+	require.NoError(t, err)
+	require.Equal(t, reclamConventionIdentity, extracted.MatchedConvention)
+	require.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 1}, extracted.Structure.MatchedConvention)
+
+	result, err := NewService(store, time.Now).ImportForAcquisition(ctx, owner.ID, "de", AcquisitionContent{Content: data})
+	require.NoError(t, err)
+	require.False(t, result.AlreadyPresent)
+
+	snapshotID, _, err := store.GetExtractedUnitSnapshot(ctx, owner.ID, result.Source.ID)
+	require.NoError(t, err)
+	current, err := store.GetCurrentExtractedSnapshot(ctx, owner.ID, result.Source.ID)
+	require.NoError(t, err)
+	assert.Equal(t, snapshotID, current.SnapshotID)
+	assert.Equal(t, "epub-structure/2", current.Structure.ConventionSet)
+	assert.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 1}, current.Structure.MatchedConvention)
+	assert.Equal(t, "Zeile eins der Rede\n\nDIREKTOR. Ihr beiden, die ihr mir so oft,\nIn Not und Trübsal beigestanden,", current.Units.ReconstructText())
+	require.NotEmpty(t, current.Structure.RoleSpans)
+
+	var conventionSet, matchedIdentity string
+	var matchedVersion int
+	require.NoError(t, admin.QueryRow(ctx, `
+SELECT structure_convention_set, matched_convention_identity, matched_convention_version
+FROM source_material_unit_snapshots
+WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`,
+		owner.ID, result.Source.ID, snapshotID).Scan(&conventionSet, &matchedIdentity, &matchedVersion))
+	assert.Equal(t, "epub-structure/2", conventionSet)
+	assert.Equal(t, "reclam", matchedIdentity)
+	assert.Equal(t, 1, matchedVersion)
+}
+
+// TestImportForAcquisitionRecordsMatchedTestConvention proves acquisition
+// records the matched producer convention identity and version on the snapshot
+// when extraction matches a test-only convention. It stays sequential because
+// it replaces the package's recognition conventions for its duration.
+//
+//nolint:paralleltest // replaces the package recognition seam for the test
+func TestImportForAcquisitionRecordsMatchedTestConvention(t *testing.T) {
+	previous := registeredMarkupConventions
+	registeredMarkupConventions = func() []MarkupConvention {
+		return []MarkupConvention{testMarkupConvention{
+			identity:    MarkupConventionIdentity{Identity: "test-convention", Version: 3},
+			fingerprint: FingerprintMatch,
+		}}
+	}
+	t.Cleanup(func() { registeredMarkupConventions = previous })
+
+	ctx := context.Background()
+	url, admin := testutil.Postgres(t, ctx, persistence.Migrate)
+	store, err := persistence.Open(ctx, url, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
+	require.NoError(t, err)
+	testutil.Cleanup(t, "epub store", store.Close)
+	owner, err := store.CreateUser(ctx, "matched-convention-acquisition")
+	require.NoError(t, err)
+
+	data := fixtureDirectory(t, "testfixtures/faust-excerpt")
+	extracted, err := ExtractV2(data)
+	require.NoError(t, err)
+	require.Equal(t, MarkupConventionIdentity{Identity: "test-convention", Version: 3}, extracted.MatchedConvention)
+	require.Equal(t, domain.MatchedConvention{Identity: "test-convention", Version: 3}, extracted.Structure.MatchedConvention)
+
+	result, err := NewService(store, time.Now).ImportForAcquisition(ctx, owner.ID, "de", AcquisitionContent{Content: data})
+	require.NoError(t, err)
+	require.False(t, result.AlreadyPresent)
+
+	snapshotID, _, err := store.GetExtractedUnitSnapshot(ctx, owner.ID, result.Source.ID)
+	require.NoError(t, err)
+	current, err := store.GetCurrentExtractedSnapshot(ctx, owner.ID, result.Source.ID)
+	require.NoError(t, err)
+	assert.Equal(t, snapshotID, current.SnapshotID)
+	assert.Equal(t, domain.MatchedConvention{Identity: "test-convention", Version: 3}, current.Structure.MatchedConvention)
+
+	var storedIdentity string
+	var storedVersion int
+	require.NoError(t, admin.QueryRow(ctx, `
+SELECT matched_convention_identity, matched_convention_version
+FROM source_material_unit_snapshots
+WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`,
+		owner.ID, result.Source.ID, snapshotID).Scan(&storedIdentity, &storedVersion))
+	assert.Equal(t, "test-convention", storedIdentity)
+	assert.Equal(t, 3, storedVersion)
 }
 
 func mustExtractedUnits(t *testing.T, store *persistence.PostgresStore, owner, source string) ExtractedUnits {

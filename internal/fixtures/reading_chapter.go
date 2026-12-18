@@ -19,11 +19,12 @@ type fixtureBookText struct {
 	// unselected holds the spine indexes of units Study leaves out, such as
 	// front matter. Only contract scenarios set it.
 	unselected map[uint64]bool
-	// content and contract are the revision's bytes and the extraction
-	// contract of its snapshot, when seeded with them; positions are located in
-	// the bytes.
+	// content, contract and matched are the revision's bytes, the extraction
+	// contract and the matched Markup convention of its snapshot, when seeded
+	// with them; positions are located in the bytes.
 	content  []byte
 	contract int
+	matched  domain.MatchedConvention
 }
 
 // digests is every Document digest the Book's revision accepts.

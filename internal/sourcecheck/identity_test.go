@@ -62,8 +62,8 @@ func TestResultIdentityIsDeterministicAndCoversStructure(t *testing.T) {
 	assert.NotEqual(t, identity, ResultIdentity(changedMetadata), "provenance metadata belongs to result identity")
 
 	changedConvention := base
-	changedConvention.Structure.ConventionSet = "epub-structure/2"
-	assert.NotEqual(t, identity, ResultIdentity(changedConvention))
+	changedConvention.Structure.ConventionSet = "epub-structure/0"
+	assert.Equal(t, identity, ResultIdentity(changedConvention), "the convention set identity is not part of the extracted result")
 }
 
 func TestResultIdentityOrdersTiesDeterministically(t *testing.T) {
@@ -114,7 +114,12 @@ func TestClassifyCheck(t *testing.T) {
 	assert.Equal(t, domain.SourceStructureUnchanged, classifyCheck(v2NoRoles, v2NoRoles))
 	assert.Equal(t, domain.SourceStructureUpdateAvailable, classifyCheck(v2NoRoles, v2Roles))
 	oldConvention := snapshotFixture(domain.ExtractedUnitsSchemaVersionV2, "Sprecher. Text", "epub-structure/0", nil, nil)
-	assert.Equal(t, domain.SourceStructureUpdateAvailable, classifyCheck(oldConvention, v2NoRoles), "a convention-only change is an update")
+	assert.Equal(t, domain.SourceStructureUnchanged, classifyCheck(oldConvention, v2NoRoles), "a set-identity-only difference is unchanged")
+	assert.Equal(t, domain.SourceStructureUpdateAvailable, classifyCheck(oldConvention, v2Roles), "a role-only difference is an update across convention sets")
+	assert.Equal(t, domain.SourceStructureUpdateAvailable, classifyCheck(oldConvention, v2Changed), "a text difference is an update across convention sets")
+	v2Reset := snapshotFixture(domain.ExtractedUnitsSchemaVersionV2, "Sprecher. Text", domain.StructureConventionSet, nil,
+		[]domain.UnitHeadingReset{{UnitID: "unit-1", Offset: 0}})
+	assert.Equal(t, domain.SourceStructureUpdateAvailable, classifyCheck(oldConvention, v2Reset), "a heading-reset-only difference is an update")
 }
 
 func TestTargetValidationAndNeedsCheck(t *testing.T) {

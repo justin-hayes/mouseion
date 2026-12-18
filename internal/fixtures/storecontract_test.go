@@ -79,7 +79,7 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 	}
 	h.store.lemmaOccurrences[lemmaOccurrenceKey(owner, bookID)] = contractReviewOccurrences(owner, bookID, seed.Occurrences)
 	if seed.Text != nil {
-		_, extracted, _, err := seed.Text.Snapshot()
+		_, extracted, structure, err := seed.Text.Snapshot()
 		if err != nil {
 			t.Fatalf("seed the Book's text: %v", err)
 		}
@@ -102,7 +102,9 @@ func (h *contractHarness) SeedBook(t *testing.T, owner string, seed storecontrac
 			}
 		}
 		if seed.Text.EPUB != nil {
-			h.store.bookTexts[len(h.store.bookTexts)-1].content, h.store.bookTexts[len(h.store.bookTexts)-1].contract = seed.Text.EPUB, extracted.SchemaVersion
+			h.store.bookTexts[len(h.store.bookTexts)-1].content = seed.Text.EPUB
+			h.store.bookTexts[len(h.store.bookTexts)-1].contract = extracted.SchemaVersion
+			h.store.bookTexts[len(h.store.bookTexts)-1].matched = structure.MatchedConvention
 		}
 	}
 	return bookID

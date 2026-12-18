@@ -409,7 +409,8 @@ type Querier interface {
 	// left out: they name another file, which could not anchor.
 	// The bytes' reference and extraction contract of the content revision the
 	// Book's current analysis was built from; content is the legacy bytea fallback
-	// for rows the backfill has not reached.
+	// for rows the backfill has not reached. The matched Markup convention records
+	// which producer convention the snapshot's extraction matched.
 	GetBookPositionAnchorSource(ctx context.Context, arg GetBookPositionAnchorSourceParams) (GetBookPositionAnchorSourceRow, error)
 	GetBookPushProvenance(ctx context.Context, arg GetBookPushProvenanceParams) (GetBookPushProvenanceRow, error)
 	GetBookPushProvenanceLibrary(ctx context.Context, arg GetBookPushProvenanceLibraryParams) (string, error)

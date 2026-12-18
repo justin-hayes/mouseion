@@ -332,9 +332,14 @@ func writeExtractedUnits(ctx context.Context, q *sqlcgen.Queries, source domain.
 			return "", err
 		}
 	}
+	matchedIdentity, matchedVersion, err := matchedConventionParams(structure)
+	if err != nil {
+		return "", err
+	}
 	snapshotID, err := q.InsertSourceMaterialUnitSnapshot(ctx, sqlcgen.InsertSourceMaterialUnitSnapshotParams{
 		OwnerID: source.OwnerID, SourceMaterialID: source.ID, ContentRevisionID: revisionID,
 		SchemaVersion: units.SchemaVersion, StructureConventionSet: convention,
+		MatchedConventionIdentity: matchedIdentity, MatchedConventionVersion: matchedVersion,
 	})
 	if err != nil {
 		return "", err
@@ -351,6 +356,21 @@ func writeExtractedUnits(ctx context.Context, q *sqlcgen.Queries, source domain.
 		return "", err
 	}
 	return snapshotID, nil
+}
+
+// matchedConventionParams maps a snapshot's recorded matched convention to the
+// nullable snapshot columns. An empty identity is the base convention and stores
+// NULL, so existing rows and base extractions read back as empty.
+func matchedConventionParams(structure domain.SnapshotStructure) (pgtype.Text, pgtype.Int4, error) {
+	if structure.MatchedConvention.Identity == "" {
+		return pgtype.Text{}, pgtype.Int4{}, nil
+	}
+	version, err := checked.Int32FromInt(structure.MatchedConvention.Version)
+	if err != nil {
+		return pgtype.Text{}, pgtype.Int4{}, fmt.Errorf("matched convention version: %w", err)
+	}
+	return pgtype.Text{String: structure.MatchedConvention.Identity, Valid: true},
+		pgtype.Int4{Int32: version, Valid: true}, nil
 }
 
 // insertSourceStructure writes one v2 snapshot's role spans and heading resets.

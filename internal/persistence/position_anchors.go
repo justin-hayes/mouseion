@@ -83,10 +83,11 @@ func storeAnchorsIfCurrent(ctx context.Context, q *sqlcgen.Queries, owner, bookI
 	return nil
 }
 
-// PositionPlacer places an xpointer in a unit's text: the offset and sentence for
+// PositionPlacer places an xpointer in a unit's text under the snapshot's
+// extraction contract and matched Markup convention: the offset and sentence for
 // a matched one, or the unit alone. epub.PlacePosition is the production one; the
 // persistence package cannot import epub, whose tests import it.
-type PositionPlacer func(data []byte, spineIndex uint64, xpointer string, contract int, unitText string, sentences []domain.SentenceSpan) (domain.PositionPlace, error)
+type PositionPlacer func(data []byte, spineIndex uint64, xpointer string, contract int, matched domain.MatchedConvention, unitText string, sentences []domain.SentenceSpan) (domain.PositionPlace, error)
 
 // ClassicalPositionPlacer places an xpointer in the slice of the unit text one
 // generated classical Library file's spine file holds: the file's bytes, the
@@ -222,7 +223,7 @@ func (a *positionAnchoring) anchor(ctx context.Context, report sqlcgen.ListBookR
 	if err != nil {
 		return anchor, true, nil //nolint:nilerr // AnchorChapter parsed it already; a unit anchor is all there is
 	}
-	place, err := a.locators.Place(a.sourceContent, spine, report.Progress, a.source.SchemaVersion, unit.text, unit.sentences)
+	place, err := a.locators.Place(a.sourceContent, spine, report.Progress, a.source.SchemaVersion, positionAnchorSourceConvention(a.source), unit.text, unit.sentences)
 	if err != nil {
 		return sqlcgen.PutPositionAnchorParams{}, false, fmt.Errorf("locate position %q: %w", report.Progress, err)
 	}

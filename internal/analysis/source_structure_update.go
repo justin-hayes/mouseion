@@ -174,7 +174,7 @@ func (s *Service) checkedStructureExtraction(ctx context.Context, owner, bookID,
 	if !found || check.Outcome != domain.SourceStructureUpdateAvailable || check.ResultIdentity != expected.ResultIdentity {
 		return domain.ExtractedSnapshot{}, domain.ErrSourceStructureUpdateChanged
 	}
-	extraction, err := epub.ExtractV2(source.RetainedData)
+	extraction, err := extractV2ForStructureAdoption(source.RetainedData)
 	if err != nil {
 		return domain.ExtractedSnapshot{}, fmt.Errorf("re-extract retained source for structure adoption: %w", err)
 	}
@@ -191,6 +191,11 @@ func (s *Service) checkedStructureExtraction(ctx context.Context, owner, bookID,
 	}
 	return extracted, nil
 }
+
+// extractV2ForStructureAdoption re-extracts a Book's retained bytes when a
+// confirmed structure update is adopted. Tests replace it to supply a test-only
+// Markup convention.
+var extractV2ForStructureAdoption = epub.ExtractV2
 
 // loadCheckedStructureSource resolves the Book's current EPUB source and
 // verifies that it still matches the confirmed revision and target. It never

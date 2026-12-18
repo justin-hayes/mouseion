@@ -12,20 +12,35 @@ import (
 )
 
 // snapshotIdentity is the exact snapshot a read resolves through, together with
-// the contract and convention set it recorded.
+// the contract, convention set and matched Markup convention it recorded.
 type snapshotIdentity struct {
 	snapshotID        string
 	contentRevisionID string
 	schemaVersion     int
 	conventionSet     string
+	matchedConvention domain.MatchedConvention
+}
+
+// positionAnchorSourceConvention is the matched Markup convention the snapshot
+// behind a Book's position-anchor source recorded.
+func positionAnchorSourceConvention(row sqlcgen.GetBookPositionAnchorSourceRow) domain.MatchedConvention {
+	return domain.MatchedConvention{Identity: row.MatchedConventionIdentity, Version: row.MatchedConventionVersion}
 }
 
 func snapshotIdentityFromCurrent(row sqlcgen.GetCurrentExtractedUnitSnapshotIdentityRow) snapshotIdentity {
-	return snapshotIdentity{snapshotID: row.SnapshotID, contentRevisionID: row.ContentRevisionID, schemaVersion: row.SchemaVersion, conventionSet: row.StructureConventionSet}
+	return snapshotIdentity{
+		snapshotID: row.SnapshotID, contentRevisionID: row.ContentRevisionID, schemaVersion: row.SchemaVersion,
+		conventionSet:     row.StructureConventionSet,
+		matchedConvention: domain.MatchedConvention{Identity: row.MatchedConventionIdentity, Version: row.MatchedConventionVersion},
+	}
 }
 
 func snapshotIdentityFromExact(row sqlcgen.GetExtractedUnitSnapshotIdentityRow) snapshotIdentity {
-	return snapshotIdentity{snapshotID: row.SnapshotID, contentRevisionID: row.ContentRevisionID, schemaVersion: row.SchemaVersion, conventionSet: row.StructureConventionSet}
+	return snapshotIdentity{
+		snapshotID: row.SnapshotID, contentRevisionID: row.ContentRevisionID, schemaVersion: row.SchemaVersion,
+		conventionSet:     row.StructureConventionSet,
+		matchedConvention: domain.MatchedConvention{Identity: row.MatchedConventionIdentity, Version: row.MatchedConventionVersion},
+	}
 }
 
 // GetCurrentExtractedSnapshot reads the current owner-scoped snapshot and, for a
@@ -115,7 +130,7 @@ func loadSnapshotStructureRows(ctx context.Context, q *sqlcgen.Queries, owner, s
 	if identity.schemaVersion < domain.ExtractedUnitsSchemaVersionV2 {
 		return domain.SnapshotStructure{}, nil
 	}
-	out := domain.SnapshotStructure{Recorded: true, ConventionSet: identity.conventionSet}
+	out := domain.SnapshotStructure{Recorded: true, ConventionSet: identity.conventionSet, MatchedConvention: identity.matchedConvention}
 	spanRows, err := q.ListSourceMaterialUnitRoleSpans(ctx, sqlcgen.ListSourceMaterialUnitRoleSpansParams{OwnerID: owner, SourceMaterialID: sourceID, SnapshotID: identity.snapshotID})
 	if err != nil {
 		return domain.SnapshotStructure{}, err

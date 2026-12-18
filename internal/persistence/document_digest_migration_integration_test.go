@@ -44,6 +44,9 @@ func TestDocumentDigestBackfillFillsOnlyCertainCatalogRevisions(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, pool := postgresAt(t, ctx, documentDigestStructuralMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
+	// The current snapshot writer names the matched convention columns that
+	// migration 167 introduces, which this earlier schema does not have yet.
+	addMatchedConventionSnapshotColumns(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "document-digest-backfill")
 	require.NoError(t, err)
 

@@ -46,6 +46,30 @@ func (t *textTrace) endGroup(leading, length int) {
 	t.groups = append(t.groups, groupSpan{leading: leading, length: length})
 }
 
+// splitGroup rebases marks of the current group at splitOffset into the group
+// that follows the split. Callers split one collected group into previous text
+// and current text; marks of the previous text stay in the current group, while
+// marks of the current text move to the next group index when the previous text
+// is flushed first and always lose the split offset.
+func (t *textTrace) splitGroup(splitOffset int, previousFlushed bool) {
+	if t == nil {
+		return
+	}
+	previous := len(t.groups)
+	next := previous
+	if previousFlushed {
+		next++
+	}
+	for _, marks := range t.marks {
+		for index, mark := range marks {
+			if mark.group != previous || mark.offset < splitOffset {
+				continue
+			}
+			marks[index] = textMark{group: next, offset: mark.offset - splitOffset}
+		}
+	}
+}
+
 // unitOffset is the rune offset in the unit text of a mark. A character in a
 // dropped group lands where the next kept group starts. It is false when the
 // mark names a group that never finalized.

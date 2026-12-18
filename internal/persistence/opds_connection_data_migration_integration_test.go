@@ -34,6 +34,7 @@ func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 	databaseURL, pool := postgresBefore(t, ctx, opdsDataMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
+	addMatchedConventionSnapshotColumns(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "opds-data-owner")
 	require.NoError(t, err)
 	other, err := store.CreateUser(ctx, "opds-data-other")

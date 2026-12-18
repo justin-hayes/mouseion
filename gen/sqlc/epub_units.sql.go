@@ -51,7 +51,9 @@ func (q *Queries) GetCurrentContentRevisionForUpdate(ctx context.Context, arg Ge
 const getCurrentExtractedUnitSnapshotIdentity = `-- name: GetCurrentExtractedUnitSnapshotIdentity :one
 SELECT snap.snapshot_id::text AS snapshot_id, snap.schema_version,
        snap.content_revision_id::text AS content_revision_id,
-       COALESCE(snap.structure_convention_set, '')::text AS structure_convention_set
+       COALESCE(snap.structure_convention_set, '')::text AS structure_convention_set,
+       COALESCE(snap.matched_convention_identity, '')::text AS matched_convention_identity,
+       COALESCE(snap.matched_convention_version, 0) AS matched_convention_version
 FROM source_material_unit_snapshots snap
 JOIN source_materials s ON s.owner_id = snap.owner_id
                        AND s.id = snap.source_material_id
@@ -65,10 +67,12 @@ type GetCurrentExtractedUnitSnapshotIdentityParams struct {
 }
 
 type GetCurrentExtractedUnitSnapshotIdentityRow struct {
-	SnapshotID             string
-	SchemaVersion          int
-	ContentRevisionID      string
-	StructureConventionSet string
+	SnapshotID                string
+	SchemaVersion             int
+	ContentRevisionID         string
+	StructureConventionSet    string
+	MatchedConventionIdentity string
+	MatchedConventionVersion  int
 }
 
 // The snapshot identity resolves through the source, but structure and units
@@ -82,6 +86,8 @@ func (q *Queries) GetCurrentExtractedUnitSnapshotIdentity(ctx context.Context, a
 		&i.SchemaVersion,
 		&i.ContentRevisionID,
 		&i.StructureConventionSet,
+		&i.MatchedConventionIdentity,
+		&i.MatchedConventionVersion,
 	)
 	return i, err
 }
@@ -157,7 +163,9 @@ func (q *Queries) GetCurrentSourceMaterialContent(ctx context.Context, arg GetCu
 
 const getExtractedUnitSnapshotIdentity = `-- name: GetExtractedUnitSnapshotIdentity :one
 SELECT snapshot_id::text, schema_version, content_revision_id::text,
-       COALESCE(structure_convention_set, '')::text AS structure_convention_set
+       COALESCE(structure_convention_set, '')::text AS structure_convention_set,
+       COALESCE(matched_convention_identity, '')::text AS matched_convention_identity,
+       COALESCE(matched_convention_version, 0) AS matched_convention_version
 FROM source_material_unit_snapshots
 WHERE owner_id = $1 AND source_material_id = $2 AND snapshot_id = $3
 `
@@ -169,10 +177,12 @@ type GetExtractedUnitSnapshotIdentityParams struct {
 }
 
 type GetExtractedUnitSnapshotIdentityRow struct {
-	SnapshotID             string
-	SchemaVersion          int
-	ContentRevisionID      string
-	StructureConventionSet string
+	SnapshotID                string
+	SchemaVersion             int
+	ContentRevisionID         string
+	StructureConventionSet    string
+	MatchedConventionIdentity string
+	MatchedConventionVersion  int
 }
 
 func (q *Queries) GetExtractedUnitSnapshotIdentity(ctx context.Context, arg GetExtractedUnitSnapshotIdentityParams) (GetExtractedUnitSnapshotIdentityRow, error) {
@@ -183,6 +193,8 @@ func (q *Queries) GetExtractedUnitSnapshotIdentity(ctx context.Context, arg GetE
 		&i.SchemaVersion,
 		&i.ContentRevisionID,
 		&i.StructureConventionSet,
+		&i.MatchedConventionIdentity,
+		&i.MatchedConventionVersion,
 	)
 	return i, err
 }
@@ -536,17 +548,19 @@ func (q *Queries) InsertSourceMaterialUnitRoleSpan(ctx context.Context, arg Inse
 }
 
 const insertSourceMaterialUnitSnapshot = `-- name: InsertSourceMaterialUnitSnapshot :one
-INSERT INTO source_material_unit_snapshots(owner_id, source_material_id, content_revision_id, schema_version, structure_convention_set)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO source_material_unit_snapshots(owner_id, source_material_id, content_revision_id, schema_version, structure_convention_set, matched_convention_identity, matched_convention_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING snapshot_id::text
 `
 
 type InsertSourceMaterialUnitSnapshotParams struct {
-	OwnerID                string
-	SourceMaterialID       string
-	ContentRevisionID      string
-	SchemaVersion          int
-	StructureConventionSet pgtype.Text
+	OwnerID                   string
+	SourceMaterialID          string
+	ContentRevisionID         string
+	SchemaVersion             int
+	StructureConventionSet    pgtype.Text
+	MatchedConventionIdentity pgtype.Text
+	MatchedConventionVersion  pgtype.Int4
 }
 
 func (q *Queries) InsertSourceMaterialUnitSnapshot(ctx context.Context, arg InsertSourceMaterialUnitSnapshotParams) (string, error) {
@@ -556,6 +570,8 @@ func (q *Queries) InsertSourceMaterialUnitSnapshot(ctx context.Context, arg Inse
 		arg.ContentRevisionID,
 		arg.SchemaVersion,
 		arg.StructureConventionSet,
+		arg.MatchedConventionIdentity,
+		arg.MatchedConventionVersion,
 	)
 	var snapshot_id string
 	err := row.Scan(&snapshot_id)

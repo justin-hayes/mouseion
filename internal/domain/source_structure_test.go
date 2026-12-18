@@ -66,6 +66,37 @@ func TestSnapshotStructureValidate(t *testing.T) {
 			want:      "must name its structure convention set",
 		},
 		{
+			name:      "v1 with a matched convention rejects structure",
+			version:   ExtractedUnitsSchemaVersionV1,
+			structure: SnapshotStructure{MatchedConvention: MatchedConvention{Identity: "test-convention", Version: 1}},
+			want:      "v1 snapshot must not record source structure",
+		},
+		{
+			name:    "v2 with empty matched convention is base",
+			version: ExtractedUnitsSchemaVersionV2,
+			structure: SnapshotStructure{
+				Recorded: true, ConventionSet: StructureConventionSet,
+				MatchedConvention: MatchedConvention{},
+			},
+		},
+		{
+			name:    "v2 with non-blank matched convention is accepted",
+			version: ExtractedUnitsSchemaVersionV2,
+			structure: SnapshotStructure{
+				Recorded: true, ConventionSet: StructureConventionSet,
+				MatchedConvention: MatchedConvention{Identity: "test-convention", Version: 3},
+			},
+		},
+		{
+			name:    "v2 with whitespace-only matched convention identity is rejected",
+			version: ExtractedUnitsSchemaVersionV2,
+			structure: SnapshotStructure{
+				Recorded: true, ConventionSet: StructureConventionSet,
+				MatchedConvention: MatchedConvention{Identity: "  \t ", Version: 1},
+			},
+			want: "matched convention identity must not be blank",
+		},
+		{
 			name:    "direction nested in a speaker label is proper nesting",
 			version: ExtractedUnitsSchemaVersionV2,
 			structure: SnapshotStructure{

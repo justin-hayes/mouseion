@@ -75,10 +75,14 @@ type ExtractedBook struct {
 }
 
 // Extraction is one EPUB extracted under a specific snapshot contract. The
-// default writer remains v1; v2 additionally records source structure.
+// default writer remains v1; v2 additionally records source structure and the
+// Markup convention that drove extraction.
 type Extraction struct {
 	Book      ExtractedBook
 	Structure domain.SnapshotStructure
+	// MatchedConvention is the producer Markup convention the Book matched.
+	// The zero value means extraction followed the base convention.
+	MatchedConvention MarkupConventionIdentity
 }
 
 type container struct {
@@ -125,6 +129,12 @@ func ExtractV2(data []byte) (Extraction, error) {
 // extractContract validates an EPUB byte stream and extracts it under one
 // snapshot contract.
 func extractContract(data []byte, schemaVersion int) (Extraction, error) {
+	return extractContractWithConventions(data, schemaVersion, registeredMarkupConventions())
+}
+
+// extractContractWithConventions is the extraction seam tests use to pass the
+// producer Markup conventions recognition considers.
+func extractContractWithConventions(data []byte, schemaVersion int, conventions []MarkupConvention) (Extraction, error) {
 	files, err := openEPUB(data)
 	if err != nil {
 		return Extraction{}, err
@@ -141,7 +151,7 @@ func extractContract(data []byte, schemaVersion int) (Extraction, error) {
 	if err != nil {
 		return Extraction{}, err
 	}
-	structure, err := extractSpine(&book, files, opfPath, items, pkg, schemaVersion)
+	structure, convention, err := extractSpine(&book, files, opfPath, items, pkg, schemaVersion, conventions)
 	if err != nil {
 		return Extraction{}, err
 	}
@@ -154,7 +164,7 @@ func extractContract(data []byte, schemaVersion int) (Extraction, error) {
 	if err := structure.Validate(schemaVersion, book.ExtractedUnits.Units); err != nil {
 		return Extraction{}, invalid("validate source structure", err)
 	}
-	return Extraction{Book: book, Structure: structure}, nil
+	return Extraction{Book: book, Structure: structure, MatchedConvention: convention}, nil
 }
 
 // openEPUB reads the ZIP container and checks its required mimetype entry,
@@ -246,9 +256,10 @@ func indexManifest(manifest []manifestItem) (map[string]manifestItem, error) {
 }
 
 // extractSpine walks the package spine in order, appending one unit per
-// readable XHTML document to book and setting book.FullText. Under v2 it also
-// records each unit's role spans and heading resets.
-func extractSpine(book *ExtractedBook, files map[string]*zip.File, opfPath string, items map[string]manifestItem, pkg packageDoc, schemaVersion int) (domain.SnapshotStructure, error) {
+// readable XHTML document to book and setting book.FullText. Under v2 it first
+// recognises the Book's Markup convention over all readable spine documents,
+// then records each unit's role spans and heading resets under that convention.
+func extractSpine(book *ExtractedBook, files map[string]*zip.File, opfPath string, items map[string]manifestItem, pkg packageDoc, schemaVersion int, conventions []MarkupConvention) (domain.SnapshotStructure, MarkupConventionIdentity, error) {
 	base := path.Dir(opfPath)
 	navigationLabels, landmarkTypes := navigationMetadata(files, base, pkg.Manifest)
 	extractor := spineExtractor{
@@ -259,14 +270,28 @@ func extractSpine(book *ExtractedBook, files map[string]*zip.File, opfPath strin
 		navigationLabels: navigationLabels,
 		landmarkTypes:    landmarkTypes,
 		schemaVersion:    schemaVersion,
+		convention:       baseMarkupConvention{},
 	}
 	if schemaVersion >= domain.ExtractedUnitsSchemaVersionV2 {
-		extractor.structure = domain.SnapshotStructure{Recorded: true, ConventionSet: domain.StructureConventionSet}
+		documents, err := conventionDocuments(files, base, items, pkg.Spine)
+		if err != nil {
+			return domain.SnapshotStructure{}, MarkupConventionIdentity{}, err
+		}
+		extractor.convention = selectMarkupConvention(documents, conventions)
+		extractor.matchedConvention = extractor.convention.Identity()
+		extractor.structure = domain.SnapshotStructure{
+			Recorded:      true,
+			ConventionSet: domain.StructureConventionSet,
+			MatchedConvention: domain.MatchedConvention{
+				Identity: extractor.matchedConvention.Identity,
+				Version:  extractor.matchedConvention.Version,
+			},
+		}
 	}
 	for spineIndex, ref := range pkg.Spine {
 		unit, include, err := extractor.readDocument(uint64(spineIndex), ref)
 		if err != nil {
-			return domain.SnapshotStructure{}, err
+			return domain.SnapshotStructure{}, MarkupConventionIdentity{}, err
 		}
 		if !include {
 			continue
@@ -274,22 +299,24 @@ func extractSpine(book *ExtractedBook, files map[string]*zip.File, opfPath strin
 		extractor.appendUnit(book, unit)
 	}
 	book.FullText = extractor.out.String()
-	return extractor.structure, nil
+	return extractor.structure, extractor.matchedConvention, nil
 }
 
 // spineExtractor turns spine references into ordered units, keeping the running
 // FullText offset so separators and unit spans stay consistent.
 type spineExtractor struct {
-	files            map[string]*zip.File
-	base             string
-	opfPath          string
-	items            map[string]manifestItem
-	navigationLabels map[string][]string
-	landmarkTypes    map[string][]string
-	schemaVersion    int
-	structure        domain.SnapshotStructure
-	out              strings.Builder
-	offset           uint64
+	files             map[string]*zip.File
+	base              string
+	opfPath           string
+	items             map[string]manifestItem
+	navigationLabels  map[string][]string
+	landmarkTypes     map[string][]string
+	schemaVersion     int
+	convention        MarkupConvention
+	matchedConvention MarkupConventionIdentity
+	structure         domain.SnapshotStructure
+	out               strings.Builder
+	offset            uint64
 }
 
 // readDocument extracts a single spine reference. It reports include=false for
@@ -369,7 +396,7 @@ func (x *spineExtractor) extractDocument(name string) (string, string, []v2Group
 		text, title, err := extractXHTML(x.files[name])
 		return text, title, nil, err
 	}
-	document, err := extractXHTMLV2(x.files[name])
+	document, err := extractXHTMLV2(x.files[name], x.convention)
 	if err != nil {
 		return "", "", nil, err
 	}
