@@ -14,7 +14,7 @@ import (
 
 func openIntegrationStore(t *testing.T, ctx context.Context, databaseURL string) *PostgresStore {
 	t.Helper()
-	store, err := Open(ctx, databaseURL)
+	store, err := Open(ctx, databaseURL, WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "persistence store", store.Close)
 	return store

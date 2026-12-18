@@ -93,14 +93,15 @@ type BookAlias struct {
 }
 
 type BookCover struct {
-	OwnerID     string
-	BookID      string
-	MediaType   string
-	Width       int
-	Height      int
-	ContentHash string
-	Bytes       []byte
-	UpdatedAt   time.Time
+	OwnerID        string
+	BookID         string
+	MediaType      string
+	Width          int
+	Height         int
+	ContentHash    string
+	Bytes          []byte
+	UpdatedAt      time.Time
+	BytesObjectKey pgtype.Text
 }
 
 type BookCoverState struct {

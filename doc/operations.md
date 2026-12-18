@@ -166,6 +166,29 @@ volume (or a `pg_dump`) and `library-files` together: the database records only
 references to the objects. Leave the volumes alone otherwise; never edit files
 in them.
 
+**Book covers** live in the bucket under `covers/<sha256>` (the SHA-256 of the
+image bytes), referenced by `book_covers.bytes_object_key`; the row's old
+`bytes` column keeps its content until a later release drops it. A Calibre
+push that carries a cover writes the object before its transaction commits, so
+a failed push leaves no cover reference. The cover routes serve the object
+bytes; a missing object or a store outage answers 503 rather than an empty or
+broken image, while a Book without a cover or another learner's Book stays
+404.
+
+**Startup backfill.** On every start, after the migrations and bucket check
+and before `web` serves or River starts, the server copies each existing file
+that is still stored inline in PostgreSQL and has no object reference into the
+bucket and records its key. The step is owned by the release operator through
+the normal startup: it only processes rows whose reference is unset, writes
+content-addressed objects, updates each row's reference in its own transaction
+and leaves the old `bytea` content untouched. An interrupted run resumes on
+the next start, and a later run changes nothing. A failure stops startup with
+the cause named, so `web` does not serve until the backfill finishes; fix the
+store and restart. Rolling back needs no data step because the old columns are
+intact; objects already copied stay in the bucket (the periodic cleanup job
+removes objects no row references). Back up the bucket together with the
+database.
+
 The object-store contract suite in
 `internal/objectstore/contract_test.go` is the check to run against a new
 S3-compatible store.

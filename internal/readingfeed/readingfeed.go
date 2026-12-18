@@ -229,7 +229,7 @@ func (h *Handler) notFoundOrFail(w http.ResponseWriter, r *http.Request, what st
 		return
 	}
 	log.Printf("opds: %s: %v", what, err)
-	http.Error(w, "internal server error", http.StatusInternalServerError)
+	http.Error(w, "service unavailable", http.StatusServiceUnavailable)
 }
 
 func (h *Handler) file(w http.ResponseWriter, r *http.Request) {
