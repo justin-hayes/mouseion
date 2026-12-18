@@ -339,6 +339,7 @@ func (x *xhtmlV2Extractor) splitContinuationBlock() continuationSplit {
 		}
 	}
 	split.block.start = 0
+	x.trace.splitGroup(block.start, split.previousEnd > 0)
 	x.blocks = x.blocks[:len(x.blocks)-1]
 	return split
 }
