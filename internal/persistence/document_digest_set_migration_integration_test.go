@@ -30,6 +30,9 @@ func TestDocumentDigestSetBackfillFillsTheSetFromRevisionsAndLibraryFiles(t *tes
 	ctx := context.Background()
 	databaseURL, pool := postgresAt(t, ctx, documentDigestSetStructuralMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
+	// The current snapshot writer names the matched convention columns that
+	// migration 165 introduces, which this earlier schema does not have yet.
+	addMatchedConventionSnapshotColumns(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "document-digest-set-backfill")
 	require.NoError(t, err)
 

@@ -32,6 +32,7 @@ func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 	databaseURL, pool := postgresBefore(t, ctx, opdsDataMigration)
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
+	addMatchedConventionSnapshotColumns(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "opds-data-owner")
 	require.NoError(t, err)
 	other, err := store.CreateUser(ctx, "opds-data-other")
@@ -84,6 +85,7 @@ func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 		DocumentDigest: strings.Repeat("c", 32), DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile,
 	}, extraction.Book.ExtractedUnits, extraction.Structure)
 	require.NoError(t, err)
+	dropMatchedConventionSnapshotColumns(t, ctx, pool)
 	exec(`UPDATE source_materials SET book_id = $3 WHERE owner_id = $1 AND id = $2`, owner.ID, source.ID, converted)
 	// Another Book with an import failure and an unselected cover.
 	importing := newBook(owner.ID, "Importing")

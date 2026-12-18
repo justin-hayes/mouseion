@@ -279,7 +279,14 @@ func extractSpine(book *ExtractedBook, files map[string]*zip.File, opfPath strin
 		}
 		extractor.convention = selectMarkupConvention(documents, conventions)
 		extractor.matchedConvention = extractor.convention.Identity()
-		extractor.structure = domain.SnapshotStructure{Recorded: true, ConventionSet: domain.StructureConventionSet}
+		extractor.structure = domain.SnapshotStructure{
+			Recorded:      true,
+			ConventionSet: domain.StructureConventionSet,
+			MatchedConvention: domain.MatchedConvention{
+				Identity: extractor.matchedConvention.Identity,
+				Version:  extractor.matchedConvention.Version,
+			},
+		}
 	}
 	for spineIndex, ref := range pkg.Spine {
 		unit, include, err := extractor.readDocument(uint64(spineIndex), ref)

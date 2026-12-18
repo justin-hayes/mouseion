@@ -5,9 +5,11 @@
 -- left out: they name another file, which could not anchor.
 
 -- name: GetBookPositionAnchorSource :one
--- The bytes and extraction contract of the content revision the Book's current
--- analysis was built from.
-SELECT rev.content, snap.schema_version
+-- The bytes, extraction contract and matched Markup convention of the content
+-- revision the Book's current analysis was built from.
+SELECT rev.content, snap.schema_version,
+       COALESCE(snap.matched_convention_identity, '')::text AS matched_convention_identity,
+       COALESCE(snap.matched_convention_version, 0) AS matched_convention_version
   FROM current_analysis_identity ca
   JOIN source_content_revisions rev ON rev.owner_id = ca.owner_id AND rev.revision_id = ca.content_revision_id
   JOIN source_material_unit_snapshots snap ON snap.owner_id = ca.owner_id AND snap.source_material_id = ca.source_material_id AND snap.snapshot_id = ca.snapshot_id
