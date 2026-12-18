@@ -36,7 +36,7 @@ func TestBrowseCountsRebuildDiscardsCandidateWhenDecisionChangesDuringScan(t *te
 	require.True(t, ok)
 
 	url, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, url)
+	store, err := persistence.Open(ctx, url, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "analysis store", store.Close)
 

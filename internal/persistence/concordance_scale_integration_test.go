@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,7 +66,9 @@ func seedScaleLibraryTemplate(t *testing.T, ctx context.Context, databaseURL str
 	if err := Migrate(databaseURL); err != nil {
 		return err
 	}
-	store, err := Open(ctx, databaseURL)
+	// Seeding writes source bytes through the object store; clones later read
+	// only the analysed corpus, never the source content.
+	store, err := Open(ctx, databaseURL, WithObjectStore(objectstoretest.NewFake(time.Now)))
 	if err != nil {
 		return err
 	}

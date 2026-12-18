@@ -338,7 +338,7 @@ func TestEPUBAcquisitionWorkerStoppedForShutdownRecordsNoFailure(t *testing.T) {
 			Store: store,
 			Library: &LibraryFileAcquisition{
 				Files: &acquisitionFilesStub{file: domain.LibraryFile{SHA256: "abc"}},
-				Path:  func(string) (string, error) { return "", errors.New("import interrupted") },
+				Read:  func(context.Context, string) ([]byte, error) { return nil, errors.New("library file read interrupted") },
 			},
 			Analysis: &acquisitionAnalysisStub{},
 		}

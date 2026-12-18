@@ -3,6 +3,7 @@
 # review; the check compares sets.
 # The custom-manager name is "regex", not "custom.regex".
 # See doc/adr/0189-developer-tools-pinned-by-mise-updated-by-renovate.md section 7.
+docker-compose	compose.yaml	dxflrs/garage
 docker-compose	compose.yaml	postgres
 docker-compose	compose.yaml	tailscale/tailscale
 dockerfile	Dockerfile	gcr.io/distroless/static-debian12
@@ -36,6 +37,24 @@ gomod	go.mod	github.com/Microsoft/go-winio
 gomod	go.mod	github.com/a-h/parse
 gomod	go.mod	github.com/a-h/templ
 gomod	go.mod	github.com/andybalholm/brotli
+gomod	go.mod	github.com/aws/aws-sdk-go-v2
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/config
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/credentials
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/feature/ec2/imds
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/internal/configsources
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/internal/v4a
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/service/internal/checksum
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/service/internal/s3shared
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/service/s3
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/service/signin
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/service/sso
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/service/ssooidc
+gomod	go.mod	github.com/aws/aws-sdk-go-v2/service/sts
+gomod	go.mod	github.com/aws/smithy-go
 gomod	go.mod	github.com/bmatcuk/doublestar/v4
 gomod	go.mod	github.com/boumenot/gocover-cobertura
 gomod	go.mod	github.com/cenkalti/backoff/v4

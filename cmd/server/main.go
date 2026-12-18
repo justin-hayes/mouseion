@@ -30,6 +30,8 @@ import (
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/lemmareview"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectcleanup"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
@@ -67,11 +69,23 @@ const (
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		if err := runHealthcheck(context.Background()); err != nil {
-			log.Fatalf("healthcheck failed: %v", err)
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "healthcheck":
+			if err := runHealthcheck(context.Background()); err != nil {
+				log.Fatalf("healthcheck failed: %v", err)
+			}
+			return
+		case "wait-s3":
+			cfg, err := objectStoreConfigFromEnv()
+			if err != nil {
+				log.Fatal(err)
+			}
+			if err := waitForObjectStore(context.Background(), cfg, waitS3Timeout, waitS3Interval); err != nil {
+				log.Fatal(err)
+			}
+			return
 		}
-		return
 	}
 	if err := run(); err != nil {
 		log.Fatal(err)
@@ -89,9 +103,13 @@ type serverConfig struct {
 	// acquisitionTempDir holds Catalog files while they are acquired. Empty
 	// uses the system temporary directory.
 	acquisitionTempDir string
-	// libraryFileDir keeps the Library files Calibre pushes (ADR 0144). It is
-	// required and must be writable.
+	// libraryFileDir is the old Library file volume, read only by the startup
+	// backfill (ADR 0199 §9). It is required and must be readable; a read-only
+	// volume is accepted.
 	libraryFileDir string
+	// objectStore configures the S3-compatible bucket every stored file lives in
+	// (ADR 0199). Startup checks the bucket before the server serves.
+	objectStore objectstore.S3Options
 	// requestTiming selects the opt-in per-request timing log
 	// (MOUSEION_REQUEST_TIMING); Off installs nothing.
 	requestTiming reqtiming.Mode
@@ -130,11 +148,19 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	store, err := migrateAndOpenStore(signalCtx, cfg.databaseURL, cfg.requestTiming)
+	objects, err := newObjectStore(cfg.objectStore)
+	if err != nil {
+		return err
+	}
+	store, err := migrateAndOpenStore(signalCtx, cfg.databaseURL, cfg.requestTiming, persistence.WithObjectStore(objects))
 	if err != nil {
 		return err
 	}
 	defer closeIntoResult("PostgreSQL store", store.Close, &err)
+	if err := checkAndBackfillObjectStore(signalCtx, objects, store, cfg); err != nil {
+		return err
+	}
+	libraryFiles := libraryfile.NewStore(objects)
 	if err := classical.Reconcile(signalCtx, store, classical.ManifestJSONL); err != nil {
 		return fmt.Errorf("reconcile Classical catalog manifest: %w", err)
 	}
@@ -167,7 +193,7 @@ func run() (err error) {
 	if err := signalCtx.Err(); err != nil {
 		return err
 	}
-	deps, err := startServerDependencies(ctx, cfg, store, nlp, dictionaryIndex, llmConfig)
+	deps, err := startServerDependencies(ctx, cfg, store, nlp, dictionaryIndex, llmConfig, libraryFiles, objects)
 	if err != nil {
 		return err
 	}
@@ -178,13 +204,43 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	mux := newServerHandler(cfg, store, handler, preparation, deps.capabilities)
+	mux := newServerHandler(cfg, store, handler, preparation, deps.capabilities, libraryFiles)
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.addr)
 	if err != nil {
 		return err
 	}
 	log.Print("mouseion web server listening")
 	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, mux), listener, cfg.httpShutdownTimeout)
+}
+
+// backfillObjectStore copies files still stored inline into the object store
+// before the server serves or runs River jobs.
+func backfillObjectStore(ctx context.Context, store *persistence.PostgresStore) error {
+	backfill, err := store.BackfillObjects(ctx)
+	if err != nil {
+		return fmt.Errorf("backfill object store: %w", err)
+	}
+	log.Printf("object store backfill: covers_copied=%d source_materials_copied=%d content_revisions_copied=%d",
+		backfill.CoversCopied, backfill.SourceMaterialsCopied, backfill.ContentRevisionsCopied)
+	return nil
+}
+
+// checkAndBackfillObjectStore verifies the bucket and runs the startup
+// backfills before the web server serves: book covers and source bytes from
+// the database, and Library files from the volume (ADR 0199 §9).
+func checkAndBackfillObjectStore(ctx context.Context, objects objectstore.Store, store *persistence.PostgresStore, cfg serverConfig) error {
+	if err := checkObjectStoreBucket(ctx, objects, cfg.objectStore); err != nil {
+		return err
+	}
+	log.Print("object store bucket checked")
+	if err := backfillObjectStore(ctx, store); err != nil {
+		return err
+	}
+	if err := persistence.BackfillObjects(ctx, objects, cfg.libraryFileDir); err != nil {
+		return fmt.Errorf("backfill object store: %w", err)
+	}
+	log.Print("object store backfill complete")
+	return nil
 }
 
 // startupResult turns a startup step cancelled by a shutdown signal into a
@@ -279,6 +335,10 @@ func loadServerConfig() (serverConfig, error) {
 	if err != nil {
 		return serverConfig{}, err
 	}
+	objectStore, err := objectStoreConfigFromEnv()
+	if err != nil {
+		return serverConfig{}, err
+	}
 	requestTiming, err := reqtiming.ParseMode(os.Getenv(reqtiming.EnvVar))
 	if err != nil {
 		return serverConfig{}, err
@@ -295,16 +355,126 @@ func loadServerConfig() (serverConfig, error) {
 		sessionLifetime:      24 * time.Hour,
 		acquisitionTempDir:   acquisitionTempDir,
 		libraryFileDir:       libraryFileDir,
+		objectStore:          objectStore,
 		httpShutdownTimeout:  defaultHTTPShutdownTimeout,
 		riverSoftStopTimeout: defaultRiverSoftStopTimeout,
 		riverHardStopTimeout: defaultRiverHardStopTimeout,
 	}, nil
 }
 
-// libraryFileDirFromEnv resolves where Library files are kept. Unlike the
-// acquisition temporary directory it has no default: pushed files must not
-// land by accident somewhere a backup does not cover, so the directory must be
-// configured, exist and be writable, or the server does not start.
+// Environment variables of the S3-compatible object store (ADR 0199 §8).
+const (
+	s3EndpointEnv        = "MOUSEION_S3_ENDPOINT"
+	s3BucketEnv          = "MOUSEION_S3_BUCKET"
+	s3AccessKeyIDEnv     = "MOUSEION_S3_ACCESS_KEY_ID"
+	s3SecretAccessKeyEnv = "MOUSEION_S3_SECRET_ACCESS_KEY" //nolint:gosec // environment variable name, not a credential
+	s3RegionEnv          = "MOUSEION_S3_REGION"
+)
+
+// wait-s3 readiness polling for the garage-init one-shot Compose service.
+const (
+	waitS3Timeout  = 60 * time.Second
+	waitS3Interval = 500 * time.Millisecond
+)
+
+// objectStoreConfigFromEnv reads and validates the five object-store settings
+// with objectstore.ValidateS3Options. Every setting is required, so a missing
+// one stops startup with its own environment variable name.
+func objectStoreConfigFromEnv() (objectstore.S3Options, error) {
+	cfg := objectstore.S3Options{
+		Endpoint:        strings.TrimSpace(os.Getenv(s3EndpointEnv)),
+		Bucket:          strings.TrimSpace(os.Getenv(s3BucketEnv)),
+		Region:          strings.TrimSpace(os.Getenv(s3RegionEnv)),
+		AccessKeyID:     strings.TrimSpace(os.Getenv(s3AccessKeyIDEnv)),
+		SecretAccessKey: strings.TrimSpace(os.Getenv(s3SecretAccessKeyEnv)),
+	}
+	if err := objectstore.ValidateS3Options(cfg); err != nil {
+		return objectstore.S3Options{}, s3EnvValidationError(err)
+	}
+	return cfg, nil
+}
+
+// s3EnvValidationError names the environment variable behind an
+// objectstore.S3OptionsError.
+func s3EnvValidationError(err error) error {
+	var optionErr *objectstore.S3OptionsError
+	if !errors.As(err, &optionErr) {
+		return err
+	}
+	var env string
+	switch optionErr.Field {
+	case "endpoint":
+		env = s3EndpointEnv
+	case "bucket":
+		env = s3BucketEnv
+	case "region":
+		env = s3RegionEnv
+	case "accessKeyID":
+		env = s3AccessKeyIDEnv
+	case "secretAccessKey":
+		env = s3SecretAccessKeyEnv
+	default:
+		return err
+	}
+	if strings.HasSuffix(optionErr.Reason, "is required") {
+		return fmt.Errorf("%s is required", env)
+	}
+	return fmt.Errorf("invalid %s: %s", env, optionErr.Reason)
+}
+
+// newObjectStore builds the S3 client from the configured store settings
+// without contacting the bucket.
+func newObjectStore(cfg objectstore.S3Options) (objectstore.Store, error) {
+	store, err := objectstore.NewS3(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("configure object store (%s, %s): %w", s3EndpointEnv, s3BucketEnv, err)
+	}
+	return store, nil
+}
+
+// checkObjectStoreBucket verifies the configured bucket with HeadBucket on the
+// shared client. A failure names the store settings without revealing the
+// secret, so a misconfigured endpoint or key stops startup immediately
+// (ADR 0199 §8).
+func checkObjectStoreBucket(ctx context.Context, store objectstore.Store, cfg objectstore.S3Options) error {
+	if err := store.CheckBucket(ctx); err != nil {
+		return fmt.Errorf("object store check failed for %s=%q, %s=%q (%s/%s): %w",
+			s3EndpointEnv, cfg.Endpoint, s3BucketEnv, cfg.Bucket, s3AccessKeyIDEnv, s3SecretAccessKeyEnv, err)
+	}
+	return nil
+}
+
+// waitForObjectStore polls the bucket until it is reachable or timeout passes.
+// It gates the garage-init Compose service; the retry loop handles a store
+// that is still starting when the service begins.
+func waitForObjectStore(ctx context.Context, cfg objectstore.S3Options, timeout, interval time.Duration) error {
+	store, err := newObjectStore(cfg)
+	if err != nil {
+		return err
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		attemptCtx, cancelAttempt := context.WithTimeout(waitCtx, 10*time.Second)
+		err := store.CheckBucket(attemptCtx)
+		cancelAttempt()
+		if err == nil {
+			return nil
+		}
+		select {
+		case <-waitCtx.Done():
+			return fmt.Errorf("object store did not become reachable within %s (%s=%q, %s=%q): %w",
+				timeout, s3EndpointEnv, cfg.Endpoint, s3BucketEnv, cfg.Bucket, errors.Join(err, waitCtx.Err()))
+		case <-ticker.C:
+		}
+	}
+}
+
+// libraryFileDirFromEnv resolves the old Library file directory the startup
+// backfill reads. Library files now live in the object store, so the directory
+// only has to exist and be readable; a read-only volume is accepted.
 func libraryFileDirFromEnv() (string, error) {
 	dir := strings.TrimSpace(os.Getenv("MOUSEION_LIBRARY_FILE_DIR"))
 	if dir == "" {
@@ -336,7 +506,7 @@ func acquisitionTempDirFromEnv() (string, error) {
 
 // migrateAndOpenStore migrates before opening, so the shared store only ever
 // talks to the current schema.
-func migrateAndOpenStore(ctx context.Context, databaseURL string, timing reqtiming.Mode) (*persistence.PostgresStore, error) {
+func migrateAndOpenStore(ctx context.Context, databaseURL string, timing reqtiming.Mode, extra ...persistence.OpenOption) (*persistence.PostgresStore, error) {
 	if err := persistence.Migrate(databaseURL); err != nil {
 		return nil, err
 	}
@@ -344,6 +514,7 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string, timing reqtimi
 	if timing != reqtiming.Off {
 		opts = append(opts, persistence.WithRequestTiming())
 	}
+	opts = append(opts, extra...)
 	store, err := persistence.Open(ctx, databaseURL, opts...)
 	if err != nil {
 		return nil, err
@@ -370,7 +541,7 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string, timing reqtimi
 // registerClassicalWorkers registers the Classical preparation, generation and
 // translation workers over the embedded catalog layers and manifest, and
 // returns the preparation worker so its River client can be attached later.
-func registerClassicalWorkers(workers *river.Workers, store *persistence.PostgresStore, tempDir string, libraryFiles libraryfile.Dir) (*analysis.ClassicalPreparationWorker, error) {
+func registerClassicalWorkers(workers *river.Workers, store *persistence.PostgresStore, tempDir string, libraryFiles libraryfile.Store) (*analysis.ClassicalPreparationWorker, error) {
 	layers, err := classical.ParseLayers(classical.LayersJSON)
 	if err != nil {
 		return nil, fmt.Errorf("parse Classical catalog layers: %w", err)
@@ -398,7 +569,7 @@ func registerClassicalWorkers(workers *river.Workers, store *persistence.Postgre
 
 // startServerDependencies builds every long-lived client and provider and
 // starts the River client, in the order the request handlers and workers expect.
-func startServerDependencies(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, dictionaryIndex *dictionary.Index, llmConfig enrichment.LLMConfig) (*serverDependencies, error) {
+func startServerDependencies(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, dictionaryIndex *dictionary.Index, llmConfig enrichment.LLMConfig, libraryFiles libraryfile.Store, objects objectstore.Store) (*serverDependencies, error) {
 	authService := auth.New(store, cfg.sessionLifetime, time.Now)
 	authHandler := webauth.New(authService, cfg.publicAddress, cfg.sessionLifetime)
 	epubService := epub.NewService(store, time.Now)
@@ -419,10 +590,10 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 		}
 	}
 	workers := river.NewWorkers()
-	libraryFiles := libraryfile.NewDir(cfg.libraryFileDir)
 	catchUpWorker := readingintent.AddCatchUpWorker(workers)
 	generationCatchUpWorker := readingintent.AddGenerationCatchUpWorker(workers)
 	sourcecheck.AddWorker(workers, store)
+	objectcleanup.AddWorker(workers, objects, store, time.Now)
 	classicalWorker, err := registerClassicalWorkers(workers, store, cfg.acquisitionTempDir, libraryFiles)
 	if err != nil {
 		return nil, err
@@ -439,12 +610,9 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	}
 	acquisitionWorker.WithLibraryFiles(analysis.LibraryFileAcquisition{
 		Files: store,
-		Path:  libraryFiles.Path,
-		Discard: func(ctx context.Context, sha256 string) error {
-			return libraryFiles.RemoveUnreferenced(ctx, sha256, store.LibraryFileReferenced)
-		},
+		Read:  libraryFiles.Read,
 		Import: func(ctx context.Context, owner, language, bookID string, file epub.LocalFile) (epub.ImportResult, error) {
-			return epub.ImportLocalFile(ctx, epubService, owner, language, bookID, file)
+			return epub.ImportBytes(ctx, epubService, owner, language, bookID, file)
 		},
 	})
 	attachEPUBAcquisitionAnalysis(acquisitionWorker, store, riverClient)
@@ -460,6 +628,9 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	// The day rollover is the one trigger no request can supply: it queues the
 	// day's Review-context preparation even when Today is never opened.
 	riverClient.PeriodicJobs().Add(study.StudyDayRolloverPeriodicJob())
+	// The sweep deletes objects no row references once they are past the grace
+	// period, replacing every inline Library file deletion (ADR 0199 §5).
+	riverClient.PeriodicJobs().Add(objectcleanup.ObjectCleanupPeriodicJob())
 	if err := sourceStructureChecks.EnqueueStartupChecks(ctx); err != nil {
 		return nil, fmt.Errorf("schedule source structure checks: %w", err)
 	}
@@ -496,9 +667,9 @@ func idiomIndexVersion(ctx context.Context, dictionaryIndex *dictionary.Index) (
 // newRiverClient registers the Idiom candidate count rebuild, which derives
 // counts against the loaded dictionary index and stamps them with its idiom
 // version, and builds the River client over the complete worker set. Position
-// anchoring and Read span placement read the Library file volume, so a generated
+// anchoring and Read span placement read the Library file store, so a generated
 // classical file's Device data is placed inside its spine file.
-func newRiverClient(ctx context.Context, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, capabilities analyzer.CapabilityProvider, workers *river.Workers, dictionaryIndex *dictionary.Index, files libraryfile.Dir) (*river.Client[pgx.Tx], error) {
+func newRiverClient(ctx context.Context, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, capabilities analyzer.CapabilityProvider, workers *river.Workers, dictionaryIndex *dictionary.Index, files libraryfile.Store) (*river.Client[pgx.Tx], error) {
 	version, err := idiomIndexVersion(ctx, dictionaryIndex)
 	if err != nil {
 		return nil, err
@@ -697,7 +868,7 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 // with the liveness route, static files, the Device protocols, the Reading
 // feed and the web application, wrapped with request timing and with HSTS
 // when the public URL is https:// (ADR 0201 §5).
-func newServerHandler(cfg serverConfig, store *persistence.PostgresStore, webHandler http.Handler, preparation readingintent.Preparation, capabilities analyzer.CapabilityProvider) http.Handler {
+func newServerHandler(cfg serverConfig, store *persistence.PostgresStore, webHandler http.Handler, preparation readingintent.Preparation, capabilities analyzer.CapabilityProvider, libraryFiles libraryfile.Store) http.Handler {
 	mux := newServerMux()
 	mux.Handle("/static/", webapp.StaticHandler())
 	// Device protocols sit outside the session-authenticated web handler: they
@@ -709,12 +880,12 @@ func newServerHandler(cfg serverConfig, store *persistence.PostgresStore, webHan
 	// Calibre library credential in headers, never the session cookie or CSRF.
 	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store, time.Now), &calibrepush.Service{
 		Store: store, Preparation: preparation, Capabilities: capabilities,
-		Files: libraryfile.NewDir(cfg.libraryFileDir), TempDir: cfg.acquisitionTempDir,
+		Files: libraryFiles,
 	}))
 	// The Reading feed sits beside them: it takes Device Basic credentials and
 	// serves the paths whole, so the bare /opds is registered as well as its
 	// subtree and never redirects.
-	feed := webauth.RequireDeviceBasic(auth.NewDeviceService(store, time.Now), readingfeed.New(store, libraryfile.NewDir(cfg.libraryFileDir), time.Now))
+	feed := webauth.RequireDeviceBasic(auth.NewDeviceService(store, time.Now), readingfeed.New(store, libraryFiles, time.Now))
 	mux.Handle(webauth.OPDSPrefix, feed)
 	mux.Handle(webauth.OPDSPrefix+"/", feed)
 	mux.Handle("/", webHandler)

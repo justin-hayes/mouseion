@@ -3,6 +3,8 @@
 package readingfeed_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,15 +12,24 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 )
 
+func coverObjectKey(data []byte) string {
+	sum := sha256.Sum256(data)
+	return objectstore.PrefixCovers + hex.EncodeToString(sum[:])
+}
+
 func (f *fixture) pushCover(bookID, mediaType, hash string, bytes []byte) {
 	f.t.Helper()
-	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO book_covers (owner_id, book_id, media_type, width, height, content_hash, bytes)
+	key := coverObjectKey(bytes)
+	require.NoError(f.t, f.objects.Put(f.ctx, key, bytes))
+	_, err := f.store.Pool().Exec(f.ctx, `INSERT INTO book_covers (owner_id, book_id, media_type, width, height, content_hash, bytes_object_key)
 		VALUES ($1, $2, $3, 40, 60, $4, $5)
-		ON CONFLICT (owner_id, book_id) DO UPDATE SET media_type = EXCLUDED.media_type, content_hash = EXCLUDED.content_hash, bytes = EXCLUDED.bytes`,
-		f.ownerOf(bookID), bookID, mediaType, hash, bytes)
+		ON CONFLICT (owner_id, book_id) DO UPDATE SET media_type = EXCLUDED.media_type, content_hash = EXCLUDED.content_hash,
+			bytes_object_key = EXCLUDED.bytes_object_key, bytes = NULL`,
+		f.ownerOf(bookID), bookID, mediaType, hash, key)
 	require.NoError(f.t, err)
 }
 
@@ -87,6 +98,21 @@ func TestCoverRouteServesTheBookCover(t *testing.T) {
 	revalidated := httptest.NewRecorder()
 	f.handler.ServeHTTP(revalidated, r)
 	assert.Equal(t, http.StatusNotModified, revalidated.Code)
+}
+
+func TestCoverRouteAnswers503WhenTheCoverObjectIsMissing(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	id, _ := f.seed(f.owner, bookSpec{title: "Missing object", language: "de", file: "current"})
+	body := []byte("cover whose object goes missing")
+	f.pushCover(id, "image/png", "missing", body)
+	require.NoError(t, f.objects.Delete(f.ctx, coverObjectKey(body)))
+
+	w := f.as("/opds/books/" + id + "/cover")
+
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
+	require.NotEmpty(t, w.Body.Bytes())
+	assert.Contains(t, w.Body.String(), "service unavailable")
 }
 
 func TestCoverRouteAnswers404OutsideTheFeedAndForABookWithoutACover(t *testing.T) {

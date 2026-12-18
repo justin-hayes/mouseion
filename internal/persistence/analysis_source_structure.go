@@ -91,12 +91,16 @@ func (s *PostgresStore) SourceStructureAdoptionSource(ctx context.Context, owner
 	if err != nil {
 		return SourceStructureAdoptionSource{}, fmt.Errorf("load source for structure adoption: %w", missing(err))
 	}
+	retainedData, err := s.sourceContent(ctx, row.ContentObjectKey, row.RetainedData)
+	if err != nil {
+		return SourceStructureAdoptionSource{}, fmt.Errorf("load source for structure adoption: %w", err)
+	}
 	return SourceStructureAdoptionSource{
 		Source: domain.SourceMaterial{
 			ID: row.ID, OwnerID: row.OwnerID, Language: row.Language,
 			SourceIdentifier: row.SourceIdentifier, Title: row.Title, MediaType: row.MediaType,
 		},
 		BookID: row.BookID, ContentRevisionID: row.ContentRevisionID, SnapshotID: row.SnapshotID,
-		RetainedData: row.RetainedData,
+		RetainedData: retainedData,
 	}, nil
 }

@@ -319,7 +319,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	t.Helper()
 	// The tracer records only a request served under a reqtiming context, so a
 	// test can name the queries one page render runs (tracedPage).
-	store, err := persistence.Open(ctx, databaseURL, persistence.WithRequestTiming())
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithRequestTiming(), persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 

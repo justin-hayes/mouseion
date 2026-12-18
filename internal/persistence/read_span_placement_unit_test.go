@@ -1,6 +1,7 @@
 package persistence
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"testing"
@@ -61,11 +62,11 @@ func TestReadSpanPlacingReportsAnUnparseableEnd(t *testing.T) {
 	placing := testReadSpanPlacing(exactPlacer(0, 1), readSpanUnit{UnitID: "unit", SpineIndex: 0, Selected: true, Text: "text"})
 
 	t.Run("start", func(t *testing.T) {
-		_, err := placing.placeSpan(testReadSpanRow("bad", "/body/DocFragment[1]/body/p[1]/text().1"))
+		_, err := placing.placeSpan(t.Context(), testReadSpanRow("bad", "/body/DocFragment[1]/body/p[1]/text().1"))
 		require.Error(t, err)
 	})
 	t.Run("end", func(t *testing.T) {
-		_, err := placing.placeSpan(testReadSpanRow("/body/DocFragment[1]/body/p[1]/text().0", "bad"))
+		_, err := placing.placeSpan(t.Context(), testReadSpanRow("/body/DocFragment[1]/body/p[1]/text().0", "bad"))
 		require.Error(t, err)
 	})
 }
@@ -114,7 +115,7 @@ func TestReadSpanPlacingRecordsASpanWithNoCharactersAsOutside(t *testing.T) {
 		readSpanUnit{UnitID: "second", SpineIndex: 1, Selected: true, Text: "def"},
 	)
 
-	result, err := placing.placeSpan(testReadSpanRow("/body/DocFragment[1]/body/p[1]/text().3", "/body/DocFragment[2]/body/p[1]/text().0"))
+	result, err := placing.placeSpan(t.Context(), testReadSpanRow("/body/DocFragment[1]/body/p[1]/text().3", "/body/DocFragment[2]/body/p[1]/text().0"))
 	require.NoError(t, err)
 
 	require.Len(t, result.puts, 1, "a span that covers no characters is not left pending")
@@ -155,9 +156,9 @@ func readClassicalSpanRow() sqlcgen.ListBookReadSpansToPlaceRow {
 }
 
 func TestReadSpanPlacingPlacesAClassicalSpanAcrossTwoSlices(t *testing.T) {
-	placing := classicalReadSpanPlacing(classicalExactPlacer(2, 1, 2, 1), func(string) ([]byte, error) { return []byte("epub"), nil })
+	placing := classicalReadSpanPlacing(classicalExactPlacer(2, 1, 2, 1), func(context.Context, string) ([]byte, error) { return []byte("epub"), nil })
 
-	result, err := placing.placeSpan(readClassicalSpanRow())
+	result, err := placing.placeSpan(t.Context(), readClassicalSpanRow())
 	require.NoError(t, err)
 	require.Len(t, result.puts, 1, "both ends are pieces of the one unit")
 	put := result.puts[0]
@@ -176,8 +177,8 @@ func TestReadSpanPlacingLeavesAnUnalignableClassicalSpanUnplaced(t *testing.T) {
 	unitPrecision := func([]byte, uint64, string, string) (int, domain.PositionPrecision, error) {
 		return 0, domain.PositionPrecisionUnit, nil
 	}
-	keptFile := func(string) ([]byte, error) { return []byte("epub"), nil }
-	goneFile := func(string) ([]byte, error) { return nil, fs.ErrNotExist }
+	keptFile := func(context.Context, string) ([]byte, error) { return []byte("epub"), nil }
+	goneFile := func(context.Context, string) ([]byte, error) { return nil, fs.ErrNotExist }
 
 	cases := []struct {
 		name    string
@@ -190,7 +191,7 @@ func TestReadSpanPlacingLeavesAnUnalignableClassicalSpanUnplaced(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := tc.placing.placeSpan(readClassicalSpanRow())
+			result, err := tc.placing.placeSpan(t.Context(), readClassicalSpanRow())
 			require.NoError(t, err)
 			require.Len(t, result.puts, 1)
 			require.Equal(t, string(domain.ReadSpanClassicalFile), result.puts[0].Reason.String)
@@ -202,7 +203,7 @@ func TestReadSpanPlacingLeavesAnUnalignableClassicalSpanUnplaced(t *testing.T) {
 func TestReadSpanPlacingLeavesAClassicalSpanUnplacedWhenItCannotSlice(t *testing.T) {
 	t.Parallel()
 	placer := classicalExactPlacer(5, 0)
-	kept := func(string) ([]byte, error) { return []byte("epub"), nil }
+	kept := func(context.Context, string) ([]byte, error) { return []byte("epub"), nil }
 	cases := []struct {
 		name   string
 		mutate func(*readSpanPlacing)
@@ -233,7 +234,7 @@ func TestReadSpanPlacingLeavesAClassicalSpanUnplacedWhenItCannotSlice(t *testing
 			placing := classicalReadSpanPlacing(placer, kept)
 			tc.mutate(placing)
 
-			result, err := placing.placeSpan(tc.row)
+			result, err := placing.placeSpan(t.Context(), tc.row)
 
 			require.NoError(t, err)
 			require.Len(t, result.puts, 1)
@@ -247,9 +248,9 @@ func TestReadSpanPlacingReportsAClassicalFileReadFailure(t *testing.T) {
 	exact := func([]byte, uint64, string, string) (int, domain.PositionPrecision, error) {
 		return 0, domain.PositionPrecisionExact, nil
 	}
-	placing := classicalReadSpanPlacing(exact, func(string) ([]byte, error) { return nil, errors.New("disk on fire") })
+	placing := classicalReadSpanPlacing(exact, func(context.Context, string) ([]byte, error) { return nil, errors.New("disk on fire") })
 
-	_, err := placing.placeSpan(readClassicalSpanRow())
+	_, err := placing.placeSpan(t.Context(), readClassicalSpanRow())
 
 	require.ErrorContains(t, err, "read generated Library file sha")
 	require.ErrorContains(t, err, "disk on fire")
@@ -257,14 +258,14 @@ func TestReadSpanPlacingReportsAClassicalFileReadFailure(t *testing.T) {
 
 func TestReadSpanPlacingReportsAClassicalLocatorFailure(t *testing.T) {
 	t.Parallel()
-	kept := func(string) ([]byte, error) { return []byte("epub"), nil }
+	kept := func(context.Context, string) ([]byte, error) { return []byte("epub"), nil }
 	t.Run("at the start", func(t *testing.T) {
 		t.Parallel()
 		placing := classicalReadSpanPlacing(func([]byte, uint64, string, string) (int, domain.PositionPrecision, error) {
 			return 0, "", errors.New("cannot locate")
 		}, kept)
 
-		_, err := placing.placeSpan(readClassicalSpanRow())
+		_, err := placing.placeSpan(t.Context(), readClassicalSpanRow())
 
 		require.ErrorContains(t, err, "locate the start of Read span span")
 	})
@@ -279,7 +280,7 @@ func TestReadSpanPlacingReportsAClassicalLocatorFailure(t *testing.T) {
 			return 0, "", errors.New("cannot locate")
 		}, kept)
 
-		_, err := placing.placeSpan(readClassicalSpanRow())
+		_, err := placing.placeSpan(t.Context(), readClassicalSpanRow())
 
 		require.ErrorContains(t, err, "locate the end of Read span span")
 	})
@@ -287,13 +288,13 @@ func TestReadSpanPlacingReportsAClassicalLocatorFailure(t *testing.T) {
 
 func TestReadSpanPlacingReadsAUnitsTextOnceForManySpans(t *testing.T) {
 	t.Parallel()
-	placing := classicalReadSpanPlacing(classicalExactPlacer(2, 1, 2, 1), func(string) ([]byte, error) { return []byte("epub"), nil })
+	placing := classicalReadSpanPlacing(classicalExactPlacer(2, 1, 2, 1), func(context.Context, string) ([]byte, error) { return []byte("epub"), nil })
 
-	first, err := placing.placeSpan(readClassicalSpanRow())
+	first, err := placing.placeSpan(t.Context(), readClassicalSpanRow())
 	require.NoError(t, err)
 	secondRow := readClassicalSpanRow()
 	secondRow.ID = "span-2"
-	second, err := placing.placeSpan(secondRow)
+	second, err := placing.placeSpan(t.Context(), secondRow)
 	require.NoError(t, err)
 
 	require.Len(t, first.puts, 1)

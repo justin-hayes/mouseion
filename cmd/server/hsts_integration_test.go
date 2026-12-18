@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 	"github.com/justin-hayes/mouseion/internal/reqtiming"
@@ -38,6 +40,7 @@ func TestHSTSFollowsThePublicURLScheme(t *testing.T) {
 		sessionLifetime: auth.DefaultSessionLifetime,
 		libraryFileDir:  t.TempDir(),
 	}
+	libraryFiles := libraryfile.NewStore(objectstoretest.NewFake(time.Now))
 	authService := auth.New(store, cfg.sessionLifetime, time.Now)
 	deps := &serverDependencies{
 		authService:             authService,
@@ -86,7 +89,7 @@ func TestHSTSFollowsThePublicURLScheme(t *testing.T) {
 		t.Run(mode.name, func(t *testing.T) {
 			modeCfg := cfg
 			modeCfg.publicAddress = mode.publicAddress
-			handler := newServerHandler(modeCfg, store, webHandler, preparation, deps.capabilities)
+			handler := newServerHandler(modeCfg, store, webHandler, preparation, deps.capabilities, libraryFiles)
 			for _, route := range routes {
 				t.Run(route.name, func(t *testing.T) {
 					recorder := httptest.NewRecorder()

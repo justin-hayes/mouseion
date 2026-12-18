@@ -44,7 +44,7 @@ make lint             # lint-go + ruff check/format and mypy over the NLP source
 make koreader-plugin-check # pinned luacheck + busted over koreader/; builds its own LuaJIT toolchain on first use (uv from mise; needs a C compiler)
 make deadcode         # fail on functions no main package reaches (tests don't count), minus tools/deadcode-allowlist.txt
 make browser-smoke    # Playwright against cmd/fixtureserver
-make dev              # go run ./cmd/server (needs Postgres + NLP running)
+make dev              # go run ./cmd/server (needs Postgres + object store + NLP running)
 ```
 
 Non-obvious setup:
@@ -54,7 +54,7 @@ Non-obvious setup:
 - Format first-party JavaScript with `bin/mise exec -- biome format --write`; `make lint` checks lint and format with the Biome binary mise installs.
 - Integration tests use Testcontainers (needs a working Docker daemon) or fall back to `MOUSEION_TEST_DATABASE_URL` (default `postgres://postgres@localhost:5432/mouseion_test`). Every supported integration command uses Go's `-count=1` flag, so repeated runs execute the packages again and never report `(cached)`; ordinary unit-test commands retain Go's normal result caching.
 - Integration tests use one named, reusable Testcontainers PostgreSQL instance. `testutil.Postgres` migrates a template database once per migration set and gives every test its own clone, so tests are isolated and run in parallel, within and across packages; a full `make test-integration` takes about two minutes on a 16-core machine once compiled. An external `MOUSEION_TEST_DATABASE_URL` role therefore needs `CREATEDB`. A test that changes process-wide state stays sequential, opted out with a `//nolint:paralleltest // <reason>` comment (`doc/development.md`, Tests). Remove the reusable container with `docker rm -fv <container-name>` when it is no longer needed, using the name in `internal/testutil/postgres_integration.go` (it carries the PostgreSQL major version matching `compose.yaml`); also remove an old `mouseion-test-postgres` container (this also discards stale template databases; `-v` removes its data volume, which `-f` alone leaves behind).
-- `make dev` requires a running Postgres (`MOUSEION_DATABASE_URL`) and NLP gRPC (`MOUSEION_NLP_ADDR`, default `localhost:50051`).
+- `make dev` requires a running Postgres (`MOUSEION_DATABASE_URL`), the S3-compatible object store (`MOUSEION_S3_*`, Garage under Compose) and NLP gRPC (`MOUSEION_NLP_ADDR`, default `localhost:50051`).
 
 `make deadcode` runs the pinned `deadcode` (a `go.mod` tool) with `-generated -test=false` over every `main` package; `gen/` reports are ignored. To keep a function nothing reaches, add `<package path>.<Func or Type.Method> <one-line reason>` to `tools/deadcode-allowlist.txt`; an entry that no longer matches a report also fails, so delete it when the function goes. Otherwise delete the dead code. CI runs it on Go changes.
 

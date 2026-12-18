@@ -3,8 +3,6 @@ package epub
 import (
 	"context"
 	"math"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,28 +30,27 @@ func (r *bookImporter) ImportForAcquisitionForBook(_ context.Context, _, _, book
 	return ImportResult{}, nil
 }
 
-func TestImportLocalFileReportsMissingAndInvalidFiles(t *testing.T) {
+func TestImportBytesReportsInvalidAndOversizeFiles(t *testing.T) {
 	ctx := context.Background()
-	t.Run("missing file", func(t *testing.T) {
-		_, err := ImportLocalFile(ctx, &recordingImporter{}, "o", "de", "", LocalFile{Path: filepath.Join(t.TempDir(), "missing")})
-		require.ErrorContains(t, err, "retain local EPUB")
-	})
 	t.Run("invalid EPUB", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "invalid.epub")
-		require.NoError(t, os.WriteFile(path, []byte("not an EPUB"), 0o600))
 		importer := &recordingImporter{}
-		_, err := ImportLocalFile(ctx, importer, "o", "de", "", LocalFile{Path: path, Size: int64(len("not an EPUB")), RetainedLimit: math.MaxInt64})
+		_, err := ImportBytes(ctx, importer, "o", "de", "", LocalFile{Content: []byte("not an EPUB"), Size: int64(len("not an EPUB")), RetainedLimit: math.MaxInt64})
 		require.ErrorIs(t, err, ErrInvalidEPUB)
+		assert.False(t, importer.called)
+	})
+	t.Run("over the retained limit", func(t *testing.T) {
+		data := fixtureDirectory(t, "testfixtures/faust-excerpt")
+		importer := &recordingImporter{}
+		_, err := ImportBytes(ctx, importer, "o", "de", "", LocalFile{Content: data, Size: int64(len(data)), RetainedLimit: 1})
+		require.ErrorIs(t, err, ErrRetainedSizeLimit)
 		assert.False(t, importer.called)
 	})
 }
 
-func TestImportLocalFileComputesDigestsWhenAbsent(t *testing.T) {
+func TestImportBytesComputesDigestsWhenAbsent(t *testing.T) {
 	data := fixtureDirectory(t, "testfixtures/faust-excerpt")
-	path := filepath.Join(t.TempDir(), "book.epub")
-	require.NoError(t, os.WriteFile(path, data, 0o600))
 	importer := &bookImporter{}
-	_, err := ImportLocalFile(context.Background(), importer, "o", "de", "book-1", LocalFile{Path: path, Size: int64(len(data))})
+	_, err := ImportBytes(context.Background(), importer, "o", "de", "book-1", LocalFile{Content: data, Size: int64(len(data))})
 	require.NoError(t, err)
 	assert.Equal(t, "book-1", importer.bookID)
 	assert.Equal(t, domain.EPUBContentDigest(data), importer.got.CatalogDigest)
@@ -61,10 +58,8 @@ func TestImportLocalFileComputesDigestsWhenAbsent(t *testing.T) {
 	assert.Equal(t, int64(len(data)), importer.got.CatalogSize)
 }
 
-func TestImportLocalFileRejectsABookForAnImporterThatCannotPromote(t *testing.T) {
+func TestImportBytesRejectsABookForAnImporterThatCannotPromote(t *testing.T) {
 	data := fixtureDirectory(t, "testfixtures/faust-excerpt")
-	path := filepath.Join(t.TempDir(), "book.epub")
-	require.NoError(t, os.WriteFile(path, data, 0o600))
-	_, err := ImportLocalFile(context.Background(), &recordingImporter{}, "o", "de", "book-1", LocalFile{Path: path, Size: int64(len(data))})
+	_, err := ImportBytes(context.Background(), &recordingImporter{}, "o", "de", "book-1", LocalFile{Content: data, Size: int64(len(data))})
 	require.ErrorIs(t, err, ErrBookPromotionUnsupported)
 }

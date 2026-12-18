@@ -34,7 +34,7 @@ func (s *PostgresStore) PutImportedSourceMaterial(ctx context.Context, v domain.
 	}
 	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
-		written, err := putSourceMaterialWithExtractedUnits(ctx, q, v, units, structure, revision)
+		written, err := s.putSourceMaterialWithExtractedUnits(ctx, q, v, units, structure, revision)
 		if err != nil {
 			return err
 		}

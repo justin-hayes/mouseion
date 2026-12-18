@@ -1,5 +1,6 @@
-# Mouseion home-lab stack: PostgreSQL + Python NLP (Stanza) gRPC service + Go
-# web server, behind a Tailscale sidecar serving HTTPS on your tailnet.
+# Mouseion home-lab stack: PostgreSQL + Garage object store + Python NLP
+# (Stanza) gRPC service + Go web server, behind a Tailscale sidecar serving
+# HTTPS on your tailnet.
 #
 # Bring up the whole app with:
 #   docker compose up -d
@@ -31,6 +32,42 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  garage:
+    image: dxflrs/garage:v2.6.0
+    restart: unless-stopped
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?Set GARAGE_RPC_SECRET in .env (openssl rand -hex 32) before starting the stack}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?Set GARAGE_ADMIN_TOKEN in .env (openssl rand -hex 32) before starting the stack}
+      # Garage's single-node default-key and default-bucket setup is idempotent,
+      # covering layout, key import, the mouseion bucket and its read/write grant.
+      GARAGE_DEFAULT_ACCESS_KEY: ${MOUSEION_S3_ACCESS_KEY_ID:?Set MOUSEION_S3_ACCESS_KEY_ID in .env (GK plus 24 lowercase hex characters) before starting the stack}
+      GARAGE_DEFAULT_SECRET_KEY: ${MOUSEION_S3_SECRET_ACCESS_KEY:?Set MOUSEION_S3_SECRET_ACCESS_KEY in .env (64 lowercase hex characters) before starting the stack}
+      GARAGE_DEFAULT_BUCKET: ${MOUSEION_S3_BUCKET:-mouseion}
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  garage-init:
+    build: .
+    command: ["wait-s3"]
+    restart: "no"
+    depends_on:
+      garage:
+        condition: service_healthy
+    environment:
+      MOUSEION_S3_ENDPOINT: ${MOUSEION_S3_ENDPOINT:-http://garage:3900}
+      MOUSEION_S3_BUCKET: ${MOUSEION_S3_BUCKET:-mouseion}
+      MOUSEION_S3_REGION: ${MOUSEION_S3_REGION:-garage}
+      MOUSEION_S3_ACCESS_KEY_ID: ${MOUSEION_S3_ACCESS_KEY_ID:?Set MOUSEION_S3_ACCESS_KEY_ID in .env (GK plus 24 lowercase hex characters) before starting the stack}
+      MOUSEION_S3_SECRET_ACCESS_KEY: ${MOUSEION_S3_SECRET_ACCESS_KEY:?Set MOUSEION_S3_SECRET_ACCESS_KEY in .env (64 lowercase hex characters) before starting the stack}
 
   nlp-init:
     build:
@@ -83,9 +120,16 @@ services:
         condition: service_healthy
       nlp:
         condition: service_started
+      garage-init:
+        condition: service_completed_successfully
     environment:
       MOUSEION_DATABASE_URL: postgres://mouseion:${MOUSEION_DB_PASSWORD:?Set MOUSEION_DB_PASSWORD in .env (copy .env.example) before starting the stack}@db:5432/mouseion?sslmode=disable
       MOUSEION_NLP_ADDR: nlp:50051
+      MOUSEION_S3_ENDPOINT: ${MOUSEION_S3_ENDPOINT:-http://garage:3900}
+      MOUSEION_S3_BUCKET: ${MOUSEION_S3_BUCKET:-mouseion}
+      MOUSEION_S3_REGION: ${MOUSEION_S3_REGION:-garage}
+      MOUSEION_S3_ACCESS_KEY_ID: ${MOUSEION_S3_ACCESS_KEY_ID:?Set MOUSEION_S3_ACCESS_KEY_ID in .env (GK plus 24 lowercase hex characters) before starting the stack}
+      MOUSEION_S3_SECRET_ACCESS_KEY: ${MOUSEION_S3_SECRET_ACCESS_KEY:?Set MOUSEION_S3_SECRET_ACCESS_KEY in .env (64 lowercase hex characters) before starting the stack}
       MOUSEION_HTTP_ADDR: ":8080"
       # The address learners and Devices reach Mouseion at, e.g.
       # https://mouseion.<tailnet>.ts.net; set it in .env.
@@ -93,8 +137,8 @@ services:
       MOUSEION_DICTIONARY_INDEX: ${MOUSEION_DICTIONARY_INDEX:-/opt/mouseion/dictionary/dictionary-index.sqlite}
       # Empty uses the system temporary directory inside the container.
       MOUSEION_ACQUISITION_TEMP_DIR: ${MOUSEION_ACQUISITION_TEMP_DIR:-}
-      # Where Calibre pushes keep their EPUBs; required, and on the named
-      # library-files volume below, which backups must cover.
+      # Old Library file volume, read only by the startup backfill; required,
+      # mounted read-only below, and backups must cover it until it is removed.
       MOUSEION_LIBRARY_FILE_DIR: /var/lib/mouseion/library-files
       MOUSEION_LLM_ENABLED: ${MOUSEION_LLM_ENABLED:-false}
       MOUSEION_LLM_API_KEY: ${MOUSEION_LLM_API_KEY:-}
@@ -110,7 +154,7 @@ services:
       MOUSEION_IDIOM_CARD_LANGUAGES: ${MOUSEION_IDIOM_CARD_LANGUAGES:-}
     volumes:
       - ${MOUSEION_DICTIONARY_HOST_DIR:-./dictionary}:/opt/mouseion/dictionary:ro
-      - library-files:/var/lib/mouseion/library-files
+      - library-files:/var/lib/mouseion/library-files:ro
     healthcheck:
       test: ["CMD", "/mouseion-server", "healthcheck"]
       interval: 10s
@@ -137,6 +181,8 @@ services:
 
 volumes:
   db-data:
+  garage-data:
+  garage-meta:
   huggingface-data:
   stanza-data:
   library-files:

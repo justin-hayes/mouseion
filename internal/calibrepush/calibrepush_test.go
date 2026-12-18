@@ -13,16 +13,17 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/calibrepush"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 	"github.com/stretchr/testify/assert"
@@ -43,12 +44,11 @@ func (oneLibrary) AuthenticateCalibreLibrary(_ context.Context, username, key st
 
 // fakeStore records pushes and fails where told.
 type fakeStore struct {
-	result                         domain.CalibrePushResult
-	pushErr, detailErr             error
-	referencedErr                  error
-	pushes                         []domain.CalibrePushBook
-	detail                         domain.MyBook
-	referencedCalls, detailedCalls int
+	result             domain.CalibrePushResult
+	pushErr, detailErr error
+	pushes             []domain.CalibrePushBook
+	detail             domain.MyBook
+	detailedCalls      int
 }
 
 func (s *fakeStore) PushCalibreBook(_ context.Context, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
@@ -61,9 +61,17 @@ func (s *fakeStore) GetBookDetail(context.Context, string, string) (domain.MyBoo
 	return s.detail, s.detailErr
 }
 
-func (s *fakeStore) LibraryFileReferenced(context.Context, string) (bool, error) {
-	s.referencedCalls++
-	return false, s.referencedErr
+// failingObjects fails every Put and delegates the rest.
+type failingObjects struct {
+	objectstore.Store
+	putErr error
+}
+
+func (f failingObjects) Put(ctx context.Context, key string, data []byte) error {
+	if f.putErr != nil {
+		return f.putErr
+	}
+	return f.Store.Put(ctx, key, data)
 }
 
 type fakePreparer struct {
@@ -80,17 +88,17 @@ type unitFixture struct {
 	store    *fakeStore
 	preparer *fakePreparer
 	service  *calibrepush.Service
-	files    string
+	objects  *objectstoretest.Fake
 }
 
 func newUnitFixture(t *testing.T) *unitFixture {
 	t.Helper()
 	store := &fakeStore{result: domain.CalibrePushResult{BookID: "book", Outcome: domain.CalibrePushAdded}}
 	preparer := &fakePreparer{kind: readingintent.SubmissionQueued}
-	files := t.TempDir()
-	return &unitFixture{store: store, preparer: preparer, files: files, service: &calibrepush.Service{
+	objects := objectstoretest.NewFake(time.Now)
+	return &unitFixture{store: store, preparer: preparer, objects: objects, service: &calibrepush.Service{
 		Store: store, Preparation: preparer, Capabilities: analyzertest.ReadyDepparseCapabilityProvider(),
-		Files: libraryfile.NewDir(files), TempDir: t.TempDir(),
+		Files: libraryfile.NewStore(objects),
 	}}
 }
 
@@ -211,13 +219,6 @@ func TestMalformedPushesAreBadRequestsAndCreateNothing(t *testing.T) {
 
 		assert.Equal(t, http.StatusBadRequest, f.serve(r).Code)
 	})
-
-	t.Run("no temporary directory", func(t *testing.T) {
-		f := newUnitFixture(t)
-		f.service.TempDir = filepath.Join(t.TempDir(), "missing")
-
-		assert.Equal(t, http.StatusBadRequest, f.send(t, metadataPart(t, nil), epub).Code)
-	})
 }
 
 func TestAPushThatIsNotAnEPUBIsRefused(t *testing.T) {
@@ -257,7 +258,7 @@ func TestAPushWhoseMimetypeEntryIsNotFirstIsAccepted(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 }
 
-func TestAPushAnswersServerErrorsWithoutLeavingItsFile(t *testing.T) {
+func TestAPushAnswersServerErrorsAndRecordsNoBook(t *testing.T) {
 	epub := part{"epub", unitEPUB(t, "mimetype")}
 
 	t.Run("language readiness", func(t *testing.T) {
@@ -270,9 +271,7 @@ func TestAPushAnswersServerErrorsWithoutLeavingItsFile(t *testing.T) {
 
 	t.Run("keeping the file", func(t *testing.T) {
 		f := newUnitFixture(t)
-		blocked := filepath.Join(t.TempDir(), "a-file")
-		require.NoError(t, os.WriteFile(blocked, nil, 0o600))
-		f.service.Files = libraryfile.NewDir(blocked)
+		f.service.Files = libraryfile.NewStore(failingObjects{Store: f.objects, putErr: errors.New("store down")})
 
 		assert.Equal(t, http.StatusInternalServerError, f.send(t, metadataPart(t, nil), epub).Code)
 		assert.Empty(t, f.store.pushes)
@@ -283,21 +282,10 @@ func TestAPushAnswersServerErrorsWithoutLeavingItsFile(t *testing.T) {
 		f.store.pushErr = errors.New("db down")
 
 		assert.Equal(t, http.StatusInternalServerError, f.send(t, metadataPart(t, nil), epub).Code)
-		assert.Equal(t, 1, f.store.referencedCalls, "the unreferenced file is discarded")
-		assert.Empty(t, keptFiles(t, f.files))
+		listed, err := f.objects.List(t.Context(), objectstore.ListRequest{Prefix: objectstore.PrefixLibraryFiles})
+		require.NoError(t, err)
+		assert.Len(t, listed.Objects, 1, "the uploaded object stays until the sweep removes the orphan")
 	})
-}
-
-func keptFiles(t *testing.T, root string) []string {
-	t.Helper()
-	var kept []string
-	require.NoError(t, filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-		if err == nil && !entry.IsDir() {
-			kept = append(kept, path)
-		}
-		return err
-	}))
-	return kept
 }
 
 func TestAnAcceptedPushSurvivesFailuresAfterItIsRecorded(t *testing.T) {
@@ -326,13 +314,17 @@ func TestAnAcceptedPushSurvivesFailuresAfterItIsRecorded(t *testing.T) {
 		assert.Equal(t, 1, f.preparer.prepared)
 	})
 
-	t.Run("discarding a superseded file", func(t *testing.T) {
+	t.Run("a superseded file's object is left for the sweep", func(t *testing.T) {
 		f := newUnitFixture(t)
-		f.store.result = domain.CalibrePushResult{BookID: "book", Outcome: domain.CalibrePushNewFile, SupersededSHA256: strings.Repeat("a", 64)}
-		f.store.referencedErr = errors.New("db down")
+		old := []byte("old epub bytes")
+		oldSHA, err := f.service.Files.Put(t.Context(), old)
+		require.NoError(t, err)
+		f.store.result = domain.CalibrePushResult{BookID: "book", Outcome: domain.CalibrePushNewFile, SupersededSHA256: oldSHA}
 
 		assert.Equal(t, http.StatusOK, f.send(t, metadataPart(t, nil), epub).Code)
-		assert.Equal(t, 1, f.store.referencedCalls)
+		kept, err := libraryfile.NewStore(f.objects).Read(t.Context(), oldSHA)
+		require.NoError(t, err)
+		assert.Equal(t, old, kept, "an inline push never deletes a Library file object")
 	})
 
 	t.Run("an unusable cover is dropped", func(t *testing.T) {

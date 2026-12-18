@@ -14,6 +14,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
@@ -66,7 +67,7 @@ func (f *anchorFixture) jobs(t *testing.T) int {
 func (f *anchorFixture) work(t *testing.T, owner, book string) {
 	t.Helper()
 	job := &river.Job[analysis.PositionAnchorArgs]{Args: analysis.PositionAnchorArgs{OwnerID: owner, BookID: book}}
-	require.NoError(t, analysis.NewPositionAnchorWorker(f.h.store, libraryfile.Dir{}, f.clock.Func()).Work(f.h.ctx, job))
+	require.NoError(t, analysis.NewPositionAnchorWorker(f.h.store, libraryfile.NewStore(objectstoretest.NewFake(time.Now)), f.clock.Func()).Work(f.h.ctx, job))
 }
 
 func (f *anchorFixture) anchors(t *testing.T, owner, book string) int {
@@ -342,7 +343,7 @@ func TestMissingPositionAnchorsAreQueuedAtStartup(t *testing.T) {
 func mustAnalysisClient(t *testing.T, h *postgresHarness) *river.Client[pgx.Tx] {
 	t.Helper()
 	workers := river.NewWorkers()
-	files := libraryfile.NewDir(t.TempDir())
+	files := libraryfile.NewStore(objectstoretest.NewFake(time.Now))
 	analysis.AddPositionAnchorWorker(workers, h.store, files, time.Now)
 	analysis.AddReadSpanPlacementWorker(workers, h.store, files, time.Now)
 	client, err := analysis.NewClient(h.store.Pool(), h.store, &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), time.Now, workers)
@@ -444,8 +445,8 @@ func (f *anchorFixture) replaceRevision(t *testing.T) {
 	pool, ctx := f.h.store.Pool(), f.h.ctx
 	var source, run, revision string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT source_material_id::text, analysis_run_id::text FROM book_current_analyses WHERE book_id=$1`, f.book).Scan(&source, &run))
-	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_content_revisions(owner_id,source_material_id,digest_version,content_digest,content,full_text,document_digest)
-		SELECT owner_id,source_material_id,0,'legacy:replaced',content,full_text,'fedcba9876543210fedcba9876543210' FROM source_content_revisions
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO source_content_revisions(owner_id,source_material_id,digest_version,content_digest,content,content_object_key,full_text,document_digest)
+		SELECT owner_id,source_material_id,0,'legacy:replaced',content,content_object_key,full_text,'fedcba9876543210fedcba9876543210' FROM source_content_revisions
 		WHERE owner_id=$1 AND revision_id=(SELECT content_revision_id FROM analysis_runs WHERE id=$2) RETURNING revision_id::text`, f.owner, run).Scan(&revision))
 	f.h.exec(t, `UPDATE source_materials SET current_content_revision_id=$3 WHERE owner_id=$1 AND id=$2`, f.owner, source, revision)
 	f.h.exec(t, `UPDATE analysis_runs SET content_revision_id=$3 WHERE owner_id=$1 AND id=$2`, f.owner, run, revision)
