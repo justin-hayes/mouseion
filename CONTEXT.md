@@ -429,23 +429,28 @@ denominator. It means neither zero coverage nor failed evidence.
 _Avoid_: 0% coverage, Needs attention.
 
 **Main text**:
-The contiguous run of a Book's readable units that the EPUB structure declares to
-be the body of the work: from a declared body-matter start to a declared
+The text of a Book that is the body of the work. The EPUB structure may declare
+it as a run of readable units: from a declared body-matter start to a declared
 back-matter start, or to the end when none is declared. Absent a declared
-body-matter start, the Book has no identified main text and its whole snapshot is
-treated as main text. Recognised Distributor text is never part of it.
+body-matter start, the whole snapshot is the starting point. Either way,
+recognised Distributor text, and units the Book's recognised Markup convention
+declares Ancillary text wherever they fall, are removed from it, so main text
+need not be contiguous. When nothing would remain, the whole snapshot is main
+text.
 _Avoid_: body text, main matter (the retired classifier category).
 
 **Distributor text**:
 Text a distributor wraps around the work, such as a header, a licence, and
 pages after the licence, recognised only from that distributor's published
 packaging convention and never inferred from what the text says.
-_Avoid_: boilerplate, front matter, ancillary text (which the EPUB declares).
+_Avoid_: boilerplate, front matter, ancillary text (which the EPUB or the Markup
+convention declares).
 
 **Ancillary text**:
-The readable units of a Book that the EPUB structure declares to lie outside the
-main text — front matter, and back matter such as a bibliography, index, or
-glossary.
+The readable units of a Book that the EPUB structure, or the Book's recognised
+Markup convention, declares to lie outside the main text — front matter such as
+a title page, copyright page or table of contents, and back matter such as a
+bibliography, index, glossary, or an edition note.
 _Avoid_: boilerplate, main_matter.
 
 **Source line**:
@@ -470,8 +475,8 @@ _Avoid_: speaker detection, drama mode.
 **Markup convention**:
 One producer's habits for marking source structure inside its EPUB markup:
 which elements are structural roles, which block boundaries are line breaks or
-group starts, and which elements are apparatus that contributes no text, such
-as printed line numbers. The base conventions apply to every Book. A
+group starts, which elements are apparatus that contributes no text, such as
+printed line numbers, and which readable units are Ancillary text. The base conventions apply to every Book. A
 producer's own convention applies only when its fingerprint in the markup
 matches the whole Book; publisher metadata never selects one, and when more
 than one matches, or one matches only partly, none applies. A Book's
