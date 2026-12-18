@@ -129,7 +129,7 @@ func TestReclamConventionFingerprintAndFallback(t *testing.T) {
 		assert.Contains(t, unit.Text, "12a3")
 	})
 
-	t.Run("production extraction leaves the unregistered Reclam convention unused", func(t *testing.T) {
+	t.Run("production extraction recognises the Reclam convention", func(t *testing.T) {
 		data := epubFixture(t,
 			validPackage(
 				`<item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/>`,
@@ -139,9 +139,9 @@ func TestReclamConventionFingerprintAndFallback(t *testing.T) {
 		)
 		extraction, err := ExtractV2(data)
 		require.NoError(t, err)
-		assert.Equal(t, MarkupConventionIdentity{}, extraction.MatchedConvention)
+		assert.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
 		unit := unitByManifest(t, extraction.Book, "doc")
-		assert.Contains(t, unit.Text, "35", "base extraction is unchanged while Reclam is unregistered")
+		assert.Equal(t, "Zeile eins\nZeile zwei", unit.Text, "the registered convention drops the printed verse number")
 	})
 
 	t.Run("fingerprint results distinguish match, partial match and no match", func(t *testing.T) {

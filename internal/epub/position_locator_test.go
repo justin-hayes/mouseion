@@ -596,6 +596,83 @@ func TestPlacePositionFollowsTheRecordedMarkupConvention(t *testing.T) {
 	})
 }
 
+// reclamPositionBodyUnit extracts one synthetic Reclam-shaped document with
+// the given body through the Reclam convention seam.
+func reclamPositionBodyUnit(t *testing.T, body string) (ExtractedUnit, []byte) {
+	t.Helper()
+	data := epubFixture(t,
+		validPackage(`<item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>`, `<itemref idref="c"/>`),
+		fixtureFile{"OPS/c.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body>` + body + `</body></html>`},
+	)
+	extraction, err := extractContractWithConventions(data, domain.ExtractedUnitsSchemaVersionV2, []MarkupConvention{reclamMarkupConvention{}})
+	require.NoError(t, err)
+	require.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 1}, extraction.MatchedConvention)
+	require.Len(t, extraction.Book.ExtractedUnits.Units, 1)
+	return extraction.Book.ExtractedUnits.Units[0], data
+}
+
+// A line-continuation block that is a standalone direction or opens a labeled
+// group splits the text the extractor has collected. The position locator's
+// trace must follow the split, so characters in the new group resolve at their
+// exact offsets under the recorded Reclam convention.
+func TestLocatePositionReclamContinuationSplitsKeepExactOffsets(t *testing.T) {
+	withRegisteredMarkupConventions(t, reclamMarkupConvention{})
+	recorded := domain.MatchedConvention{Identity: "reclam", Version: 1}
+
+	t.Run("a standalone direction splits its own group", func(t *testing.T) {
+		unit, data := reclamPositionBodyUnit(t, `
+			<p class="b1_poemt">Erster Vers</p>
+			<p class="b1_poem1"><em>(Ein Zeichen erscheint.)</em></p>
+			<p class="b1_poem1">Zweiter Vers</p>
+			<p class="b1_poemrs">1</p>`)
+		require.Equal(t, []string{"Erster Vers", "(Ein Zeichen erscheint.)", "Zweiter Vers"}, strings.Split(unit.Text, "\n\n"))
+		cases := []struct {
+			name     string
+			xpointer string
+			want     int
+		}{
+			{"the standalone direction", "/body/DocFragment[1]/body/p[2]/em/text().0", runeIndex(unit.Text, "(Ein Zeichen erscheint.)")},
+			{"a character inside the standalone direction", "/body/DocFragment[1]/body/p[2]/em/text().6", runeIndex(unit.Text, "(Ein Zeichen erscheint.)") + 6},
+			{"the verse after the standalone direction", "/body/DocFragment[1]/body/p[3]/text().0", runeIndex(unit.Text, "Zweiter Vers")},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				location := locateProbeUnder(t, data, unit, recorded, tc.xpointer)
+				require.Equal(t, domain.PositionPrecisionExact, location.Precision)
+				require.Equal(t, tc.want, location.Offset)
+			})
+		}
+	})
+
+	t.Run("a speaker label opens its line group", func(t *testing.T) {
+		unit, data := reclamPositionBodyUnit(t, `
+			<p class="b1_poemt">Vorige Rede</p>
+			<p class="b1_poem"><span><small>DIREKTOR</small>. Ihr beiden, die ihr mir so oft,</span></p>
+			<p class="b1_poem1"><span>In Not und Trübsal beigestanden,</span></p>
+			<p class="b1_poemrs">35</p>`)
+		require.Equal(t, []string{
+			"Vorige Rede",
+			"DIREKTOR. Ihr beiden, die ihr mir so oft,\nIn Not und Trübsal beigestanden,",
+		}, strings.Split(unit.Text, "\n\n"))
+		cases := []struct {
+			name     string
+			xpointer string
+			want     int
+		}{
+			{"the label's small-caps name", "/body/DocFragment[1]/body/p[2]/span/small/text().0", runeIndex(unit.Text, "DIREKTOR")},
+			{"a character after the small-caps name", "/body/DocFragment[1]/body/p[2]/span/text().3", runeIndex(unit.Text, ". Ihr") + 3},
+			{"the verse line in the label's group", "/body/DocFragment[1]/body/p[3]/span/text().0", runeIndex(unit.Text, "In Not")},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				location := locateProbeUnder(t, data, unit, recorded, tc.xpointer)
+				require.Equal(t, domain.PositionPrecisionExact, location.Precision)
+				require.Equal(t, tc.want, location.Offset)
+			})
+		}
+	})
+}
+
 // endOfMatch is the offset after the matched text read from start in the unit
 // text, which keeps the soft hyphens the device's match skips.
 func endOfMatch(unitText string, start int, matched string) int {

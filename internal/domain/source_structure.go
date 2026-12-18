@@ -7,11 +7,11 @@ import (
 	"time"
 )
 
-// StructureConventionSet identifies the initial versioned markup convention set
-// whose roles a v2 snapshot records (ADR 0103). The identity is stored with the
-// snapshot so a later convention set is a different extraction, never an
+// StructureConventionSet identifies the versioned markup convention set whose
+// roles a v2 snapshot records (ADR 0103, ADR 0200). The identity is stored with
+// the snapshot so a later convention set is a different extraction, never an
 // in-place reinterpretation of old spans.
-const StructureConventionSet = "epub-structure/1"
+const StructureConventionSet = "epub-structure/2"
 
 // SourceStructureRole is the structural role a convention set resolves from
 // markup. A role is never a guessed speaker identity, and a heading is not a
