@@ -1,0 +1,16 @@
+package webapp
+
+import "github.com/justin-hayes/mouseion/internal/domain"
+
+const unmatchedVerseLayoutTitle = "This Book may be verse or drama that Mouseion can't read as such."
+const unmatchedVerseLayoutBody = "Its lines look like one verse line per paragraph, or contain printed line numbers, and no Markup convention covers how this edition marks them. Sentences, Concordance and Study material may treat line numbers and speaker names as text and split verse at every line."
+
+// UnmatchedVerseLayoutNotice reports Unmatched verse layout on Book detail.
+// It is a neutral confirmation with no action.
+templ UnmatchedVerseLayoutNotice(book domain.MyBook) {
+	if result := book.UnmatchedVerseLayout; result != nil && result.Fired {
+		<div class="unmatched-verse-layout">
+			@Confirmation(unmatchedVerseLayoutTitle, unmatchedVerseLayoutBody, StatusNeutral)
+		</div>
+	}
+}
