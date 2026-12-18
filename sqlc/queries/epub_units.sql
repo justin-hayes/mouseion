@@ -141,6 +141,17 @@ FROM source_material_units u
 WHERE u.owner_id = $1 AND u.source_material_id = $2 AND u.snapshot_id = $3
 ORDER BY u.unit_order;
 
+-- name: ListCurrentSnapshotSelectedUnitTexts :many
+SELECT u.text::text AS text
+FROM source_material_units u
+JOIN source_materials s ON s.owner_id = u.owner_id
+                       AND s.id = u.source_material_id
+                       AND s.current_snapshot_id = u.snapshot_id
+WHERE u.owner_id = sqlc.arg('owner')::uuid
+  AND u.source_material_id = sqlc.arg('source')::uuid
+  AND u.selected
+ORDER BY u.unit_order;
+
 -- name: ListSourceMaterialUnitRoleSpans :many
 SELECT unit_id, role, start_offset, end_offset
 FROM source_material_unit_role_spans

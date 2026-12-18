@@ -987,6 +987,7 @@ type Querier interface {
 	// rejects a target inside one (ADR 0148).
 	ListCorpusNamedEntities(ctx context.Context, arg ListCorpusNamedEntitiesParams) ([]ListCorpusNamedEntitiesRow, error)
 	ListCorpusSentences(ctx context.Context, arg ListCorpusSentencesParams) ([]ListCorpusSentencesRow, error)
+	ListCurrentSnapshotSelectedUnitTexts(ctx context.Context, arg ListCurrentSnapshotSelectedUnitTextsParams) ([]string, error)
 	// Every word's current material. An in-flight refresh (refresh_of_id is set)
 	// is not current yet: the earlier material stays in use until completion
 	// clears the reference (ADR 0154), so every reader that assumes one record per

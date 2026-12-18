@@ -61,6 +61,18 @@ func (s *PostgresStore) CurrentSnapshotConvention(ctx context.Context, owner, so
 	}, nil
 }
 
+// CurrentSnapshotSelectedUnitTexts reads the selected (Main text, ADR 0066)
+// unit texts of the current owner/source-scoped snapshot in unit order. It
+// resolves through source_materials.current_snapshot_id, so it works before an
+// analysis exists. A source without a current snapshot reads no texts.
+func (s *PostgresStore) CurrentSnapshotSelectedUnitTexts(ctx context.Context, owner, sourceID string) ([]string, error) {
+	rows, err := s.queries().ListCurrentSnapshotSelectedUnitTexts(ctx, sqlcgen.ListCurrentSnapshotSelectedUnitTextsParams{Owner: owner, Source: sourceID})
+	if err != nil {
+		return nil, fmt.Errorf("list current snapshot selected unit texts: %w", err)
+	}
+	return rows, nil
+}
+
 // GetCurrentExtractedSnapshot reads the current owner-scoped snapshot and, for a
 // v2 contract, its recorded structure. A v1 snapshot reads as structure not
 // recorded; its text is never used to infer prose, speakers or source lines.

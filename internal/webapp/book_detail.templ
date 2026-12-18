@@ -291,6 +291,7 @@ templ BookDetailActions(book domain.MyBook, state domain.BookState, csrf string,
 			@AnalysisUpdateNotice(book, csrf, bookDetailURL(book.Book.ID), "button--outline")
 			@DeviceFileReplacementNotice(book)
 			@SourceStructureUpdateNotice(book, csrf, bookDetailURL(book.Book.ID), "button--outline")
+			@UnmatchedVerseLayoutNotice(book)
 			@ClassicalGenerationNotice(book, csrf, bookDetailURL(book.Book.ID))
 		</div>
 		if canExport {

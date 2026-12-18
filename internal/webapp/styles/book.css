@@ -916,7 +916,7 @@ button.book-words__apply {
   gap: var(--space-2);
 }
 
-.book-analysis__actions :is(form, p, .analysis-update, .source-structure-update) {
+.book-analysis__actions :is(form, p, .analysis-update, .source-structure-update, .unmatched-verse-layout) {
   margin: 0;
 }
 

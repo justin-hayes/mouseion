@@ -213,6 +213,10 @@ type MyBook struct {
 	// Markup convention, nil when the Book has no current snapshot. Only the
 	// Book detail read carries it.
 	SnapshotConvention *SnapshotConvention
+	// UnmatchedVerseLayout is the Unmatched verse layout diagnostic for the
+	// Book's current text, nil when the Book was not judged. Only the Book detail
+	// read carries it; it is computed on every render and never stored.
+	UnmatchedVerseLayout *UnmatchedVerseLayoutResult
 }
 
 // WorkflowBucket is the Book's visible bucket: the reading state projection's
