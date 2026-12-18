@@ -70,6 +70,9 @@ func TestAdoptExtractedSnapshotCreatesReusesAndGuards(t *testing.T) {
 		invalid = adoption
 		invalid.Structure = domain.SnapshotStructure{}
 		require.ErrorContains(t, adoptRejected(t, ctx, pool, invalid), "validate structure")
+		invalid = adoption
+		invalid.Structure.MatchedConvention = domain.MatchedConvention{Identity: "  ", Version: 1}
+		require.ErrorContains(t, adoptRejected(t, ctx, pool, invalid), "matched convention identity must not be blank")
 	})
 
 	t.Run("missing source", func(t *testing.T) {
@@ -109,6 +112,53 @@ func TestAdoptExtractedSnapshotCreatesReusesAndGuards(t *testing.T) {
 		assert.Equal(t, before, adopted)
 		assert.Equal(t, before, currentSnapshotID(t, ctx, pool, owner.ID, source.ID))
 	})
+}
+
+// TestAdoptExtractedSnapshotRecordsMatchedConvention proves adoption stores the
+// extraction's matched producer convention identity and version on the adopted
+// snapshot, and reuses it unchanged on a repeat adoption.
+func TestAdoptExtractedSnapshotRecordsMatchedConvention(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	url, pool := testutil.Postgres(t, ctx, Migrate)
+	store := openIntegrationStore(t, ctx, url)
+	owner, err := store.CreateUser(ctx, "adopt-matched-convention")
+	require.NoError(t, err)
+	source := putStructureSource(t, ctx, store, owner.ID, "adopt-matched-convention")
+	original := currentSnapshotID(t, ctx, pool, owner.ID, source.ID)
+	units, structure := adoptionFixture()
+	structure.MatchedConvention = domain.MatchedConvention{Identity: "test-convention", Version: 3}
+	adoption := ExtractedSnapshotAdoption{
+		OwnerID: owner.ID, SourceMaterialID: source.ID,
+		ContentRevisionID: source.ContentRevisionID, ExpectedSnapshotID: original,
+		Units: units, Structure: structure,
+	}
+
+	tx := startTx(t, ctx, pool)
+	adopted, err := AdoptExtractedSnapshot(ctx, tx, adoption)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(ctx))
+	read, err := store.GetExtractedSnapshotByID(ctx, owner.ID, source.ID, adopted)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MatchedConvention{Identity: "test-convention", Version: 3}, read.Structure.MatchedConvention)
+
+	var storedIdentity string
+	var storedVersion int
+	require.NoError(t, pool.QueryRow(ctx, `
+SELECT matched_convention_identity, matched_convention_version
+FROM source_material_unit_snapshots
+WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`, owner.ID, source.ID, adopted).Scan(&storedIdentity, &storedVersion))
+	assert.Equal(t, "test-convention", storedIdentity)
+	assert.Equal(t, 3, storedVersion)
+
+	tx = startTx(t, ctx, pool)
+	reused, err := AdoptExtractedSnapshot(ctx, tx, adoption)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(ctx))
+	assert.Equal(t, adopted, reused)
+	read, err = store.GetExtractedSnapshotByID(ctx, owner.ID, source.ID, reused)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MatchedConvention{Identity: "test-convention", Version: 3}, read.Structure.MatchedConvention)
 }
 
 func TestAdoptExtractedSnapshotPropagatesDatabaseFailures(t *testing.T) {

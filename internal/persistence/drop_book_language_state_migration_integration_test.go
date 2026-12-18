@@ -24,6 +24,7 @@ func TestDropBookLanguageStateMigration(t *testing.T) {
 	// The current InsertBook no longer names language_state, so the pre-drop
 	// schema needs the old writer's default while this test seeds a Book.
 	defaultRetiredBookLanguageState(t, ctx, pool)
+	addMatchedConventionSnapshotColumns(t, ctx, pool)
 
 	owner, err := store.CreateUser(ctx, "language-state-drop")
 	require.NoError(t, err)
@@ -41,6 +42,8 @@ func TestDropBookLanguageStateMigration(t *testing.T) {
 	occurrencesBefore := concordanceOccurrenceRows(t, ctx, pool, owner.ID, book.ID)
 	require.NotEmpty(t, evidenceBefore, "the seeded Book is in my_books_evidence")
 	require.NotEmpty(t, occurrencesBefore, "the seeded Book has concordance occurrences")
+	// Remove the stand-in matched convention columns so migration 165 adds them.
+	dropMatchedConventionSnapshotColumns(t, ctx, pool)
 
 	migrateApplicationMigrationsToLatest(t, databaseURL)
 

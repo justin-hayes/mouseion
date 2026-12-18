@@ -44,14 +44,22 @@ type UnitHeadingReset struct {
 	Offset uint64
 }
 
+// MatchedConvention is the producer Markup convention an extraction matched.
+// The zero value means the base convention (ADR 0200 §4).
+type MatchedConvention struct {
+	Identity string
+	Version  int
+}
+
 // SnapshotStructure is the structure a snapshot records, kept separate from its
 // units so a v1 reader can say "structure not recorded" instead of inferring
 // prose, speakers or source lines from text.
 type SnapshotStructure struct {
-	Recorded      bool
-	ConventionSet string
-	RoleSpans     []UnitRoleSpan
-	HeadingResets []UnitHeadingReset
+	Recorded          bool
+	ConventionSet     string
+	MatchedConvention MatchedConvention
+	RoleSpans         []UnitRoleSpan
+	HeadingResets     []UnitHeadingReset
 }
 
 // ExtractedSnapshot pairs one immutable snapshot identity and content revision
@@ -168,7 +176,7 @@ func (s SnapshotStructure) Validate(schemaVersion int, units []ExtractedUnit) er
 
 // validateNotRecorded requires a v1 snapshot to carry no structure at all.
 func (s SnapshotStructure) validateNotRecorded() error {
-	if s.Recorded || s.ConventionSet != "" || len(s.RoleSpans) > 0 || len(s.HeadingResets) > 0 {
+	if s.Recorded || s.ConventionSet != "" || s.MatchedConvention != (MatchedConvention{}) || len(s.RoleSpans) > 0 || len(s.HeadingResets) > 0 {
 		return errors.New("epub: v1 snapshot must not record source structure")
 	}
 	return nil
@@ -183,6 +191,9 @@ func (s SnapshotStructure) validateRecorded(units []ExtractedUnit) error {
 	if strings.TrimSpace(s.ConventionSet) == "" {
 		return errors.New("epub: v2 snapshot must name its structure convention set")
 	}
+	if err := validateMatchedConvention(s.MatchedConvention); err != nil {
+		return err
+	}
 	unitText := make(map[string][]rune, len(units))
 	for _, unit := range units {
 		unitText[unit.ID] = []rune(unit.Text)
@@ -196,6 +207,15 @@ func (s SnapshotStructure) validateRecorded(units []ExtractedUnit) error {
 		if err := validateUnitHeadingReset(reset, unitText); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// validateMatchedConvention accepts empty (the base convention) or a non-blank
+// matched convention identity; a whitespace-only identity names no convention.
+func validateMatchedConvention(matched MatchedConvention) error {
+	if matched.Identity != "" && strings.TrimSpace(matched.Identity) == "" {
+		return errors.New("epub: matched convention identity must not be blank")
 	}
 	return nil
 }

@@ -152,6 +152,7 @@ func TestSourceStructureUpdateAdoptionSwitchesSnapshotAndConvergesOnOneRun(t *te
 	require.NoError(t, err)
 	assert.Equal(t, domain.ExtractedUnitsSchemaVersionV2, snapshot.Units.SchemaVersion)
 	assert.Equal(t, domain.StructureConventionSet, snapshot.Structure.ConventionSet)
+	assert.Equal(t, domain.MatchedConvention{}, snapshot.Structure.MatchedConvention, "base extraction adopts an empty matched convention")
 	assert.True(t, snapshot.Structure.Recorded)
 	assert.Equal(t, source.ContentRevisionID, snapshot.ContentRevisionID, "adoption keeps the same content revision")
 
@@ -170,6 +171,51 @@ func TestSourceStructureUpdateAdoptionSwitchesSnapshotAndConvergesOnOneRun(t *te
 	assert.Equal(t, result.RunID, again.RunID)
 	assert.Equal(t, 2, structureSnapshotCount(t, ctx, h.pool, h.owner.ID, source.ID))
 	assert.Equal(t, 1, structureRunCount(t, ctx, h.pool, h.owner.ID, source.ID))
+}
+
+// TestSourceStructureUpdateAdoptionRecordsMatchedTestConvention proves the
+// analysis adoption path writes the re-extraction's matched producer convention
+// identity and version on the adopted snapshot. It stays sequential because it
+// replaces the package's adoption extractor for its duration.
+//
+//nolint:paralleltest // replaces the package adoption extractor for the test
+func TestSourceStructureUpdateAdoptionRecordsMatchedTestConvention(t *testing.T) {
+	previous := extractV2ForStructureAdoption
+	extractV2ForStructureAdoption = func(data []byte) (epub.Extraction, error) {
+		extraction, err := epub.ExtractV2(data)
+		if err != nil {
+			return epub.Extraction{}, err
+		}
+		extraction.Structure.MatchedConvention = domain.MatchedConvention{Identity: "test-convention", Version: 3}
+		return extraction, nil
+	}
+	t.Cleanup(func() { extractV2ForStructureAdoption = previous })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	h := newStructureAdoptionHarness(t, ctx, "structure-adopt-matched")
+	data := testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt"))
+	source, book := h.putV1BookSource(t, ctx, "adopt-faust-matched", data, data)
+	h.check(t, ctx, source)
+	candidate := h.candidate(t, ctx, source)
+
+	_, err := h.service.SubmitSourceStructureUpdate(ctx, h.owner.ID, book.ID, source.ID, candidate.Expectation())
+	require.NoError(t, err)
+
+	adopted := currentSnapshot(t, ctx, h.pool, h.owner.ID, source.ID)
+	snapshot, err := h.store.GetExtractedSnapshotByID(ctx, h.owner.ID, source.ID, adopted)
+	require.NoError(t, err)
+	assert.Equal(t, domain.MatchedConvention{Identity: "test-convention", Version: 3}, snapshot.Structure.MatchedConvention)
+
+	var storedIdentity string
+	var storedVersion int
+	require.NoError(t, h.pool.QueryRow(ctx, `
+SELECT matched_convention_identity, matched_convention_version
+FROM source_material_unit_snapshots
+WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`,
+		h.owner.ID, source.ID, adopted).Scan(&storedIdentity, &storedVersion))
+	assert.Equal(t, "test-convention", storedIdentity)
+	assert.Equal(t, 3, storedVersion)
 }
 
 func TestSourceStructureUpdateAdoptionRejectsConcurrentSourceChange(t *testing.T) {
