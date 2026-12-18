@@ -377,7 +377,7 @@ func zipOf(t *testing.T, entries [][2]string) []byte {
 	return out.Bytes()
 }
 
-func TestAnEPUBOverTheSizeLimitIsRefusedWhileStreamingAndCreatesNothing(t *testing.T) {
+func TestAnEPUBOverTheSizeLimitIsRefusedAndCreatesNothing(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
 	f.service.MaxEPUBBytes = int64(len(f.epub)) - 1
