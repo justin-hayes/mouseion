@@ -466,7 +466,7 @@
 /* The ready notice: bottom left, inverted against the page in either theme. */
 .ready-notices {
   position: fixed;
-  bottom: var(--space-8);
+  bottom: max(var(--space-8), var(--safe-bottom));
   left: max(var(--space-8), var(--safe-left));
   z-index: 40;
   display: flex;
@@ -654,7 +654,7 @@
 
   .ready-notices {
     right: max(var(--space-4), var(--safe-right));
-    bottom: max(var(--space-4), env(safe-area-inset-bottom, 0px));
+    bottom: max(var(--space-4), var(--safe-bottom));
     left: max(var(--space-4), var(--safe-left));
     width: auto;
   }
