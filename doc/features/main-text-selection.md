@@ -201,10 +201,12 @@ Ancillary selection when it is next analyzed; a Book whose snapshot now derives
 a different selection identity is offered a learner-confirmed Analysis update
 ([ADR 0107](../adr/0107-analysis-pipeline-identity-and-analysis-updates.md)).
 Adopting a changed extraction that records convention-declared Ancillary units
-follows the Source structure update path first, then this Analysis update path.
-Until it publishes, the Book keeps its earlier result. Coverage bases can
-therefore differ between books that selection helped and books it did not. This
-is an accepted, documented consequence, not normalized away.
+queues the analysis under the derived selection identity; an already-published
+run whose snapshot's derived identity differs from its recorded identity is
+offered an Analysis update. Until it publishes, the Book keeps its earlier
+result. Coverage bases can therefore differ between books that selection
+helped and books it did not. This is an accepted, documented consequence, not
+normalized away.
 
 ## Verification
 

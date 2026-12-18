@@ -142,11 +142,12 @@ func UnavailableIdentity(key domain.SourceStructureCheckKey, contentDigest strin
 }
 
 // classifyCheck compares the current snapshot with the target extraction. A v2
-// result whose text, roles and heading resets match the current snapshot is a
-// no-op whatever the convention set identity: the current snapshot and its
-// analysis remain exactly as they are. A v1 snapshot whose text is identical
-// and whose target records no roles is a no-op too. Every other difference
-// offers an update.
+// result whose text, roles, heading resets and ancillary units match the
+// current snapshot is a no-op whatever the convention set identity: the
+// current snapshot and its analysis remain exactly as they are. A v1 snapshot
+// whose text is identical and whose target records no roles or
+// convention-ancillary units is a no-op too. Every other difference offers an
+// update.
 func classifyCheck(current, target domain.ExtractedSnapshot) domain.SourceStructureOutcome {
 	if current.Units.SchemaVersion == target.Units.SchemaVersion &&
 		ResultIdentity(current) == ResultIdentity(target) {
@@ -155,10 +156,20 @@ func classifyCheck(current, target domain.ExtractedSnapshot) domain.SourceStruct
 	if current.Units.SchemaVersion < domain.ExtractedUnitsSchemaVersionV2 &&
 		current.Structure.ConventionSet == "" &&
 		current.Units.ReconstructText() == target.Units.ReconstructText() &&
-		len(target.Structure.RoleSpans) == 0 {
+		len(target.Structure.RoleSpans) == 0 &&
+		!hasConventionAncillary(target.Units.Units) {
 		return domain.SourceStructureUnchanged
 	}
 	return domain.SourceStructureUpdateAvailable
+}
+
+func hasConventionAncillary(units []domain.ExtractedUnit) bool {
+	for _, unit := range units {
+		if unit.ConventionAncillary {
+			return true
+		}
+	}
+	return false
 }
 
 func hashBytes(value []byte) string {

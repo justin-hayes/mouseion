@@ -357,6 +357,22 @@ func TestIdentifyMainTextFailsSafeWhenEveryUnitIsConventionAncillary(t *testing.
 		"a snapshot with nothing left selects the whole snapshot and reports no convention exclusion")
 }
 
+func TestIdentifyMainTextFailsSafeWhenDistributorExclusionsEmptyTheLandmarkRun(t *testing.T) {
+	units := mainTextTextUnits(
+		mainTextSpec{manifestID: "pg-header", text: "Preamble.\n\n*** START OF THE PROJECT GUTENBERG EBOOK X ***\n\nBook."},
+		mainTextSpec{manifestID: "chapter", text: "Second chapter."},
+		mainTextSpec{manifestID: "pg-footer", text: "*** END OF THE PROJECT GUTENBERG EBOOK X ***\n\nLicence."},
+		mainTextSpec{manifestID: "body", text: "Bodymatter after the end.", landmarks: []string{"bodymatter"}},
+	)
+	want := wholeSnapshotSelection(units)
+	got := IdentifyMainText(units)
+	assert.Equal(t, want, got, "an unmarked snapshot whose landmark run is emptied by Distributor exclusions selects the whole snapshot")
+	assert.False(t, got.Identified)
+	assert.False(t, got.Applies)
+	assert.False(t, got.Distributor.Recognised)
+	assert.Equal(t, ConventionSelection{}, got.Convention)
+}
+
 func TestIdentifyMainTextLeavesUnmarkedSnapshotsUnchanged(t *testing.T) {
 	units := mainTextTextUnits(
 		mainTextSpec{manifestID: "title", text: "Titel.", landmarks: []string{"titlepage"}},

@@ -88,10 +88,10 @@ would remain, the whole snapshot is analysed.
 - **Result comparison.** ADR 0200 §4's result comparison includes ancillary
   units: a check offers a Source structure update when text, role spans,
   heading resets or ancillary units differ.
-- **Existing Books.** Existing Books follow ADR 0107/0108's Analysis update
-  path: once a Book adopts the updated extraction, the Analysis update check
-  derives the new selection identity and offers an Analysis update. There is no
-  backfill.
+- **Existing Books.** Adopting the updated extraction queues analysis under the
+  derived selection identity. A published analysis of a snapshot whose derived
+  selection identity differs from its recorded identity is offered an Analysis
+  update through ADR 0107/0108's path. There is no backfill.
 
 ## Alternatives considered
 
@@ -126,6 +126,9 @@ would remain, the whole snapshot is analysed.
 - "What you've read" is unaffected, because the reading share ignores every
   main-text selection rule today (landmarks and Distributor text included).
   Making it follow Main text is a separate decision.
+- Snapshots recording an older convention version, such as `reclam/1`, resolve
+  as unknown to the re-walking position locator, which falls back to unit
+  precision until the Source structure update is adopted (ADR 0200 §5).
 - Excluding blocks or sentences inside a unit by convention, EPUB 2 `<guide>`
   support, and per-unit `epub:type` ancillary exclusion without a `bodymatter`
   boundary stay out of scope.
