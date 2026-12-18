@@ -132,21 +132,6 @@ func TestBookCoverResourceMissingObjectIsAStorageFailure(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
-// Inline cover bytes written before the backfill still resolve, so an old
-// database reads covers before the startup copy runs.
-func TestBookCoverResourceReadsInlineBytesWhenNoReferenceIsSet(t *testing.T) {
-	t.Parallel()
-	f := newCoverStoreFixture(t, "inline-cover-owner")
-	book, err := f.store.CreateBook(f.ctx, domain.Book{OwnerID: f.owner, Title: "Inline", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
-	require.NoError(t, err)
-	_, err = f.store.Pool().Exec(f.ctx, `
-		INSERT INTO book_covers(owner_id, book_id, media_type, width, height, content_hash, bytes)
-		VALUES($1, $2, 'image/png', 4, 6, 'inline-hash', $3)`, f.owner, book.ID, []byte("inline image"))
-	require.NoError(t, err)
-
-	assert.Equal(t, "inline image", f.bytes(book.ID))
-}
-
 // A rolled-back Push leaves no cover reference: the object was written to the
 // bucket before the transaction failed on the row write, so only an orphan
 // object remains for the sweep.

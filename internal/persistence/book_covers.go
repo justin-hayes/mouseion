@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/objectstore"
@@ -15,9 +14,9 @@ import (
 // A Book's cover lives on the Book in book_covers (ADR 0144): the image a push
 // gave it, or the image migration 124 copied from the Catalog entry it selected
 // before OPDS catalog connections were retired (ADR 0130, ADR 0147). The image
-// bytes live in the shared object store under covers/<sha256> (ADR 0199), or
-// still inline in bytes until the startup backfill has copied them. A push
-// without a cover leaves the row in place.
+// bytes live only in the shared object store under covers/<sha256>, referenced
+// by bytes_object_key (ADR 0199). A push without a cover leaves the row in
+// place.
 
 // GetBookCover returns only byte-free metadata for a collection projection.
 func (s *PostgresStore) GetBookCover(ctx context.Context, owner, bookID string) (domain.BookCover, error) {
@@ -41,7 +40,7 @@ func (s *PostgresStore) GetBookCoverResource(ctx context.Context, owner, bookID 
 	if err != nil {
 		return missingCover(err)
 	}
-	return s.resolveBookCoverResource(ctx, row.OwnerID, row.BookID, row.MediaType, row.ContentHash, row.Width, row.Height, row.Bytes, row.BytesObjectKey)
+	return s.resolveBookCoverResource(ctx, row.OwnerID, row.BookID, row.MediaType, row.ContentHash, row.Width, row.Height, row.BytesObjectKey)
 }
 
 // GetActiveBookCoverResource is the authenticated image endpoint read. The
@@ -52,7 +51,7 @@ func (s *PostgresStore) GetActiveBookCoverResource(ctx context.Context, owner, b
 	if err != nil {
 		return missingCover(err)
 	}
-	return s.resolveBookCoverResource(ctx, row.OwnerID, row.BookID, row.MediaType, row.ContentHash, row.Width, row.Height, row.Bytes, row.BytesObjectKey)
+	return s.resolveBookCoverResource(ctx, row.OwnerID, row.BookID, row.MediaType, row.ContentHash, row.Width, row.Height, row.BytesObjectKey)
 }
 
 // missingCover maps only a missing row to ErrNotFound. Storage failures and
@@ -64,22 +63,14 @@ func missingCover(err error) (domain.BookCoverResource, error) {
 	return domain.BookCoverResource{}, err
 }
 
-// resolveBookCoverResource returns the cover row with its image bytes: from
-// the referenced object when the row has a reference, otherwise the inline
-// bytes the row still holds. A referenced object that cannot be read is an
+// resolveBookCoverResource returns the cover row with its image bytes read
+// from the referenced object. A referenced object that cannot be read is an
 // ordinary error, never ErrNotFound, so no handler mistakes it for a Book
 // without a cover.
-func (s *PostgresStore) resolveBookCoverResource(ctx context.Context, ownerID, bookID, mediaType, contentHash string, width, height int, inlineBytes []byte, objectKey pgtype.Text) (domain.BookCoverResource, error) {
-	image := inlineBytes
-	if objectKey.Valid && objectKey.String != "" {
-		fetched, err := getObject(ctx, s.objects, objectKey.String)
-		if err != nil {
-			return domain.BookCoverResource{}, fmt.Errorf("persistence: cover %s/%s: %w", ownerID, bookID, err)
-		}
-		image = fetched
-	}
-	if len(image) == 0 {
-		return domain.BookCoverResource{}, ErrNotFound
+func (s *PostgresStore) resolveBookCoverResource(ctx context.Context, ownerID, bookID, mediaType, contentHash string, width, height int, objectKey string) (domain.BookCoverResource, error) {
+	image, err := getObject(ctx, s.objects, objectKey)
+	if err != nil {
+		return domain.BookCoverResource{}, fmt.Errorf("persistence: cover %s/%s: %w", ownerID, bookID, err)
 	}
 	return domain.BookCoverResource{
 		OwnerID: ownerID, BookID: bookID, MediaType: mediaType, ContentHash: contentHash,
@@ -105,6 +96,6 @@ func savePushedCover(ctx context.Context, objects objectstore.Store, q *sqlcgen.
 	}
 	return q.UpsertBookPushedCover(ctx, sqlcgen.UpsertBookPushedCoverParams{
 		Owner: owner, Book: bookID, MediaType: cover.MediaType, Width: cover.Width,
-		Height: cover.Height, ContentHash: cover.ContentHash, BytesObjectKey: textArg(key),
+		Height: cover.Height, ContentHash: cover.ContentHash, BytesObjectKey: key,
 	})
 }

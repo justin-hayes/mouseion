@@ -189,33 +189,29 @@ records only references to the objects. Leave the volumes alone otherwise;
 never edit files in them.
 
 **Book covers** live in the bucket under `covers/<sha256>` (the SHA-256 of the
-image bytes), referenced by `book_covers.bytes_object_key`; the row's old
-`bytes` column keeps its content until a later release drops it. A Calibre
-push that carries a cover writes the object before its transaction commits, so
-a failed push leaves no cover reference. The cover routes serve the object
-bytes; a missing object or a store outage answers 503 rather than an empty or
-broken image, while a Book without a cover or another learner's Book stays
-404.
+image bytes), referenced by the required `book_covers.bytes_object_key`
+column. A Calibre push that carries a cover writes the object before its
+transaction commits, so a failed push leaves no cover reference. The cover
+routes serve the object bytes; a missing object or a store outage answers 503
+rather than an empty or broken image, while a Book without a cover or another
+learner's Book stays 404.
 
 **Startup backfill.** On every start, after the migrations and bucket check
-and before `web` serves or River starts, the server copies existing cover
-images still stored inline in PostgreSQL and with no object reference into the
-bucket and records their key. The step is owned by the release operator through
-the normal startup: it only processes rows whose reference is unset, writes
-content-addressed objects, updates each row's reference in its own transaction
-and leaves the old `bytea` content untouched. An interrupted run resumes on the
-next start, and a later run changes nothing. A failure stops startup with the
-cause named, so `web` does not serve until the backfill finishes; fix the store
-and restart. Migration `000168_retire_source_content_bytea` drops the inline
-source `bytea` columns, so the previous release cannot run against this schema
-even with no data step; restore the pre-upgrade database backup (and bucket) to
-roll back. Before that migration, the old columns stay intact, so running the
-previous release against the same database with no data step is safe only
-before the first new write after the upgrade. After that first write a cover
-row may hold only an object reference, so the previous release cannot read it;
-restore the pre-upgrade database backup (and bucket) to roll back. Objects
-already copied stay in the bucket (the periodic cleanup job removes objects no
-row references). Back up the bucket together with the database.
+and before `web` serves or River starts, the server runs the object-store
+backfill step, copying any files still stored inline in PostgreSQL and with no
+object reference into the bucket and recording their key. The step is owned by
+the release operator through the normal startup: it only processes rows whose
+reference is unset, writes content-addressed objects, updates each row's
+reference in its own transaction and leaves the old `bytea` content untouched.
+An interrupted run resumes on the next start, and a later run changes nothing.
+A failure stops startup with the cause named, so `web` does not serve until the
+backfill finishes; fix the store and restart. Migrations
+`000168_retire_source_content_bytea` and `000169_retire_book_cover_bytes` drop
+the inline source and cover `bytea` columns, so the previous release cannot run
+against this schema even with no data step; restore the pre-upgrade database
+backup (and bucket) to roll back. Objects already copied stay in the bucket
+(the periodic cleanup job removes objects no row references). Back up the
+bucket together with the database.
 
 The object-store contract suite in
 `internal/objectstore/contract_test.go` is the check to run against a new
@@ -231,9 +227,11 @@ a data-only startup backfill, separate from schema migrations
 - **Owner.** The operator who deploys the release. The web server runs the
   backfill automatically, after migrations and the HeadBucket check and before
   it starts River or serves any request, so no one starts it by hand.
-- **What it copies.** Every `book_covers` row with inline `bytes` and no
-  object reference yet, under its content-addressed key `covers/<sha256>`. It
-  leaves the old `bytes` column untouched.
+- **What it copies.** Any inline `bytea` row that still has no object
+  reference, under its content-addressed key (`sources/<sha256>` or
+  `covers/<sha256>`). Both inline-column families are now dropped by migrations
+  `000168_retire_source_content_bytea` and `000169_retire_book_cover_bytes`, so
+  a current schema has nothing left for this step to copy.
 - **Idempotent and safe to retry.** An object already present is skipped, and
   writes are content-addressed, so a second start copies nothing. Each row is
   independent, so an interrupted run (a crash, a signal or a store failure)
@@ -243,17 +241,17 @@ a data-only startup backfill, separate from schema migrations
   do not exist yet.
 - **Detecting failure.** Any store error stops startup with an error naming
   the backfill and the store failure; `web` does not serve until the backfill
-  completes. The log line `object store backfill: covers_copied=…` records the
-  count on each successful start.
+  completes.
 - **Recovery.** Fix the cause (the store endpoint, bucket or credentials), then
   start `web` again. The next run skips what is already in the bucket and
   copies what is missing.
-- **Rollback.** Migration `000168_retire_source_content_bytea` drops the source
-  `bytea` columns, so the previous release cannot run against this schema even
-  with no data step; restore the pre-upgrade database backup (and bucket)
-  instead. Extra objects already in the bucket are harmless and are ignored.
-  A later release removes the remaining `bytea` column once the backfill has
-  been verified.
+- **Rollback.** Migrations `000168_retire_source_content_bytea` and
+  `000169_retire_book_cover_bytes` drop the inline source and cover `bytea`
+  columns, so the previous release cannot run against this schema even with no
+  data step; restore the pre-upgrade database backup (and bucket) instead.
+  Extra objects already in the bucket are harmless and are ignored. A later
+  release removes the remaining backfill step once the migrations have been
+  verified.
 
 ### Acquisition temporary directory
 
@@ -293,8 +291,8 @@ it deletes an object only when it is both past the grace period and unreferenced
 at the time it checks. A listing, reference-check or delete error fails the job
 run (River retries it) without deleting any referenced object, and it never
 deletes a key outside `library-files/<sha256>`, `sources/<sha256>` or
-`covers/<sha256>`. Old inline `bytea` content is untouched by the sweep until
-a later release drops it.
+`covers/<sha256>`. Old inline source `bytea` content is untouched by the sweep
+until a later release drops it.
 
 ### Old Library file volume
 
@@ -773,11 +771,13 @@ retires `MOUSEION_COOKIE_SECURE`, replaced by `MOUSEION_PUBLIC_URL`, and serves
 HTTPS through the Tailscale sidecar (see “HTTPS cutover”).
 
 Migration `000168_retire_source_content_bytea` drops the inline
-`source_materials.content` and `source_content_revisions.content` columns and
-requires every source row to reference its object bytes. This release cannot
-be rolled back by a down migration, so take a database backup (and the bucket
-backup) first; see “Source content moved to object storage” under “Schema
-migrations”.
+`source_materials.content` and `source_content_revisions.content` columns, and
+migration `000169_retire_book_cover_bytes` drops `book_covers.bytes`; both
+require every row to reference its object bytes. Their down migrations restore
+nullable columns but not the dropped data, so this release cannot be rolled
+back by a down migration. **Take a database backup first** (and back up the
+bucket with it); restoring that backup is the only rollback. See “Source
+content moved to object storage” under “Schema migrations”.
 
 ## Upgrading from v1
 

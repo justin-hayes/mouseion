@@ -62,8 +62,9 @@ A Book's cover image is stored once per Book, in `book_covers`, keyed
 `(owner_id, book_id)`. This section records the shape settled under ADR 0038
 before any SQL.
 
-- **One row per Book.** `book_covers` holds the Book's display raster:
-  `media_type`, `width`, `height`, `content_hash` and `bytes`. The
+- **One row per Book.** `book_covers` holds the Book's display raster metadata:
+  `media_type`, `width`, `height`, `content_hash` and the required
+  `bytes_object_key` naming the image in the shared object store. The
   `book_cover_states` view, which `my_books_evidence` joins, reports the Book's
   cover state and dimensions from this one row, or `none`.
 - **Catalog-entry store (retired).** `catalog_entry_covers` and the
@@ -86,11 +87,13 @@ before any SQL.
 - Mouseion preserves aspect ratio, does not upscale, and normalizes the selected
   cover to a JPEG or PNG no larger than 600 by 900 pixels. It retains that one
   display raster, not an unlimited original or append-only image history.
-- Cover bytes live in PostgreSQL and are excluded from ordinary Book list and
-  evidence projections. A dedicated authenticated, owner-scoped endpoint loads
-  and serves bytes only for an active Reading member. Missing, unavailable,
-  removed-from-view, and cross-owner references all return the same not-found
-  response; conditional requests are evaluated only after authorization.
+- Cover bytes live in the shared object store under `covers/<sha256>`
+  ([ADR 0199](../adr/0199-files-live-in-s3-compatible-object-storage.md)) and
+  are excluded from ordinary Book list and evidence projections. A dedicated
+  authenticated, owner-scoped endpoint loads and serves bytes only for an active
+  Reading member. Missing, unavailable, removed-from-view, and cross-owner
+  references all return the same not-found response; conditional requests are
+  evaluated only after authorization.
 - The image response supplies intrinsic dimensions, a content-derived validator,
   and private browser caching. Cross-owner and missing references reveal no Book
   or Catalog metadata.
