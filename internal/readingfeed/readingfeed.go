@@ -45,7 +45,7 @@ type Store interface {
 
 // Files reads a Library file by its SHA-256.
 type Files interface {
-	Read(sha256 string) ([]byte, error)
+	Read(ctx context.Context, sha256 string) ([]byte, error)
 }
 
 // Handler serves the feed routes.
@@ -229,7 +229,7 @@ func (h *Handler) notFoundOrFail(w http.ResponseWriter, r *http.Request, what st
 		return
 	}
 	log.Printf("opds: %s: %v", what, err)
-	http.Error(w, "internal server error", http.StatusInternalServerError)
+	http.Error(w, "service unavailable", http.StatusServiceUnavailable)
 }
 
 func (h *Handler) file(w http.ResponseWriter, r *http.Request) {
@@ -242,12 +242,12 @@ func (h *Handler) file(w http.ResponseWriter, r *http.Request) {
 		h.notFoundOrFail(w, r, "get library file", err)
 		return
 	}
-	data, err := h.files.Read(file.SHA256)
+	data, err := h.files.Read(r.Context(), file.SHA256)
 	if err != nil {
-		// The row is current but the volume lacks the file; the feed lists it
-		// without checking, so the route owns the answer.
+		// A failed object read fails this request only with 503 (ADR 0199 §8);
+		// a missing current file row was already handled as 404 above.
 		log.Printf("opds: read library file %s: %v", file.SHA256, err)
-		http.NotFound(w, r)
+		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	w.Header().Set("Content-Type", epubType)

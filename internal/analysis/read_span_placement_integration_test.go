@@ -12,6 +12,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
@@ -116,7 +117,7 @@ func (f *readSpanFixture) placementJobs(t *testing.T) int {
 func (f *readSpanFixture) work(t *testing.T) {
 	t.Helper()
 	job := &river.Job[ReadSpanPlacementArgs]{Args: ReadSpanPlacementArgs{OwnerID: f.owner, BookID: f.book}}
-	require.NoError(t, NewReadSpanPlacementWorker(f.store, libraryfile.Dir{}, fixedTriggerClock).Work(f.ctx, job))
+	require.NoError(t, NewReadSpanPlacementWorker(f.store, libraryfile.NewStore(objectstoretest.NewFake(time.Now)), fixedTriggerClock).Work(f.ctx, job))
 }
 
 // forgetJobs drops the Book's queued placements, as a worker finishing them

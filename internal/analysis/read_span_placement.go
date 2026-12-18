@@ -61,7 +61,7 @@ func (ReadSpanPlacementArgs) InsertOpts() river.InsertOpts {
 type ReadSpanPlacementWorker struct {
 	river.WorkerDefaults[ReadSpanPlacementArgs]
 	Store readSpanPlacementStore
-	Files libraryfile.Dir
+	Files libraryfile.Store
 	// clock stamps the Study planner trigger the placement queues. The server
 	// sets it to the wall clock; a test may fix it. It is required, so only
 	// NewReadSpanPlacementWorker sets it.
@@ -69,9 +69,9 @@ type ReadSpanPlacementWorker struct {
 }
 
 // NewReadSpanPlacementWorker returns the Read span placement worker over the
-// store, the Library file volume a generated classical file's bytes are read
+// store, the Library file store a generated classical file's bytes are read
 // from, and the clock its planner trigger reads.
-func NewReadSpanPlacementWorker(store readSpanPlacementStore, files libraryfile.Dir, clock func() time.Time) *ReadSpanPlacementWorker {
+func NewReadSpanPlacementWorker(store readSpanPlacementStore, files libraryfile.Store, clock func() time.Time) *ReadSpanPlacementWorker {
 	return &ReadSpanPlacementWorker{Store: store, Files: files, clock: clock}
 }
 
@@ -94,8 +94,8 @@ func (w *ReadSpanPlacementWorker) Work(ctx context.Context, job *river.Job[ReadS
 }
 
 // locators are how the job reads a span's file: the EPUB locator, the classical
-// locator over a generated file's bytes, and the Library file volume those bytes
-// come from. A worker with no volume leaves a classical Book's spans unplaced.
+// locator over a generated file's bytes, and the Library file store those bytes
+// come from. A worker with no store leaves a classical Book's spans unplaced.
 func (w *ReadSpanPlacementWorker) locators() persistence.ReadSpanPlacementLocators {
 	return persistence.ReadSpanPlacementLocators{
 		Place:           locateReadSpanEnd,
@@ -118,9 +118,9 @@ func locateClassicalReadSpanEnd(data []byte, spineIndex uint64, xpointer, sliceT
 }
 
 // AddReadSpanPlacementWorker registers the Read span placement worker with the
-// Library file volume a generated classical file's bytes are read from and the
+// Library file store a generated classical file's bytes are read from and the
 // clock its planner trigger reads, and returns it.
-func AddReadSpanPlacementWorker(workers *river.Workers, store analysisStore, files libraryfile.Dir, clock func() time.Time) *ReadSpanPlacementWorker {
+func AddReadSpanPlacementWorker(workers *river.Workers, store analysisStore, files libraryfile.Store, clock func() time.Time) *ReadSpanPlacementWorker {
 	worker := NewReadSpanPlacementWorker(store, files, clock)
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register Read span placement worker: %v", err)

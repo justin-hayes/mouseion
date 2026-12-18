@@ -20,7 +20,7 @@ import (
 // either: its spine item is its unit.
 type spineMapping struct {
 	digest string
-	// sha256 names the current file's bytes on the Library file volume.
+	// sha256 names the current file's bytes in the Library file store.
 	sha256 string
 	slices map[int]domain.LibraryFileTextRange
 }

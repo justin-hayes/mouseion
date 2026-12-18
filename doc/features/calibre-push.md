@@ -137,8 +137,9 @@ A push is accepted once the file is kept and the Book exists. EPUB preparation
 then runs in the background from the Library file and prepares the Book whatever
 its bucket, so a Read or Previously read Book gains its text too.
 Its failures are Book preparation failures in Reading, and **Retry** works from
-the kept file. A missing file on the volume is recorded as
-`library_file_missing`.
+the kept file. A missing object in the store is recorded as
+`library_file_missing`; any other object-store failure is an ordinary job
+error.
 
 ## In Mouseion
 

@@ -21,6 +21,8 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/readingfeed"
 	"github.com/justin-hayes/mouseion/internal/testutil"
@@ -74,7 +76,8 @@ type fixture struct {
 	t       *testing.T
 	ctx     context.Context
 	store   *persistence.PostgresStore
-	files   libraryfile.Dir
+	files   libraryfile.Store
+	objects *objectstoretest.Fake
 	handler http.Handler
 	devices *auth.DeviceService
 	library auth.CalibreCredential
@@ -100,9 +103,10 @@ func newFixture(t *testing.T) *fixture {
 	require.NoError(t, err)
 	_, err = store.Pool().Exec(ctx, `ALTER TABLE library_files DROP CONSTRAINT library_files_revision_fkey`)
 	require.NoError(t, err)
-	files := libraryfile.NewDir(t.TempDir())
+	objects := objectstoretest.NewFake(time.Now)
+	files := libraryfile.NewStore(objects)
 	return &fixture{
-		t: t, ctx: ctx, store: store, files: files, devices: devices, library: library, owner: owner.ID, device: device,
+		t: t, ctx: ctx, store: store, files: files, objects: objects, devices: devices, library: library, owner: owner.ID, device: device,
 		handler: webauth.RequireDeviceBasic(devices, readingfeed.New(store, files, time.Now)),
 		libs:    map[string]string{owner.ID: library.Library.ID},
 	}
@@ -146,7 +150,7 @@ func (f *fixture) seed(owner string, spec bookSpec) (string, []byte) {
 		content := []byte(fmt.Sprintf("epub bytes of %s %s %s", spec.title, state, id))
 		sum := sha256.Sum256(content)
 		sha := hex.EncodeToString(sum[:])
-		keptSHA, err := f.files.Put(content)
+		keptSHA, err := f.files.Put(f.ctx, content)
 		require.NoError(f.t, err)
 		require.Equal(f.t, sha, keptSHA)
 		revision := "NULL"
@@ -469,16 +473,14 @@ func TestFileDownloadStreamsTheCurrentFileUnchanged(t *testing.T) {
 	assert.Equal(t, `attachment; filename="Johann Wolfgang von Goethe - Faust Part 1 Der Trag_die.epub"; filename*=UTF-8''Johann%20Wolfgang%20von%20Goethe%20-%20Faust%20Part%201%20Der%20Trag%C3%B6die.epub`, disposition)
 }
 
-func TestFileRouteAnswers404WhenTheFileIsMissingFromTheVolume(t *testing.T) {
+func TestFileRouteAnswers503WhenTheObjectIsMissing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	id, content := f.seed(f.owner, bookSpec{title: "Gone", language: "de", file: "current"})
 	sum := sha256.Sum256(content)
-	require.NoError(t, f.files.RemoveUnreferenced(f.ctx, hex.EncodeToString(sum[:]), func(context.Context, string) (bool, error) {
-		return false, nil
-	}))
+	require.NoError(t, f.objects.Delete(f.ctx, objectstore.PrefixLibraryFiles+hex.EncodeToString(sum[:])))
 
-	assert.Equal(t, http.StatusNotFound, f.as("/opds/books/"+id+"/file").Code)
+	assert.Equal(t, http.StatusServiceUnavailable, f.as("/opds/books/"+id+"/file").Code)
 	assert.Equal(t, []string{"Gone"}, f.feed("/opds").titles())
 }
 

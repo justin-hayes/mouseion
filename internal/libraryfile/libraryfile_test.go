@@ -3,80 +3,153 @@ package libraryfile
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/objectstore"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 const (
-	digest       = "ab12000000000000000000000000000000000000000000000000000000000000"
+	epubBytes    = "epub bytes"
 	epubBytesSHA = "227dae38658f29c3a8494e65302e70b406162c2f581845339dfa19cbfad839d4"
 )
 
-func TestPutReturnsTheSHA256(t *testing.T) {
-	dir := NewDir(t.TempDir())
+// failingStore fails the selected object-store operation and delegates the rest.
+type failingStore struct {
+	objectstore.Store
+	headErr, getErr, putErr error
+}
 
-	sha, err := dir.Put([]byte("epub bytes"))
+func (f failingStore) Head(ctx context.Context, key string) (objectstore.Object, error) {
+	if f.headErr != nil {
+		return objectstore.Object{}, f.headErr
+	}
+	return f.Store.Head(ctx, key)
+}
+
+func (f failingStore) Get(ctx context.Context, key string) ([]byte, error) {
+	if f.getErr != nil {
+		return nil, f.getErr
+	}
+	return f.Store.Get(ctx, key)
+}
+
+func (f failingStore) Put(ctx context.Context, key string, data []byte) error {
+	if f.putErr != nil {
+		return f.putErr
+	}
+	return f.Store.Put(ctx, key, data)
+}
+
+func TestPutReturnsTheSHA256AndStoresTheBytesUnderThePrefix(t *testing.T) {
+	objects := objectstoretest.NewFake(time.Now)
+	store := NewStore(objects)
+
+	sha, err := store.Put(t.Context(), []byte(epubBytes))
 
 	require.NoError(t, err)
 	assert.Equal(t, epubBytesSHA, sha)
+	got, err := objects.Get(t.Context(), "library-files/"+epubBytesSHA)
+	require.NoError(t, err)
+	assert.Equal(t, epubBytes, string(got))
+	has, err := store.Has(t.Context(), sha)
+	require.NoError(t, err)
+	assert.True(t, has)
 }
 
-func TestPutWritesTheBytesUnderTheirNameAndLeavesNoTemporaryFile(t *testing.T) {
-	root := t.TempDir()
-	dir := NewDir(root)
+func TestPutLeavesAnExistingObjectAlone(t *testing.T) {
+	objects := objectstoretest.NewFake(time.Now)
+	require.NoError(t, objects.Put(t.Context(), "library-files/"+epubBytesSHA, []byte("first")))
+	store := NewStore(objects)
 
-	sha, err := dir.Put([]byte("epub bytes"))
-	require.NoError(t, err)
-
-	path := filepath.Join(root, sha[:shardLength], sha+".epub")
-	got, err := os.ReadFile(path) //nolint:gosec // a test path.
-	require.NoError(t, err)
-	assert.Equal(t, "epub bytes", string(got))
-	entries, err := os.ReadDir(filepath.Dir(path))
-	require.NoError(t, err)
-	assert.Len(t, entries, 1)
-	assert.True(t, dir.Has(sha))
-}
-
-func TestPutLeavesAnExistingFileAlone(t *testing.T) {
-	root := t.TempDir()
-	dir := NewDir(root)
-	path := filepath.Join(root, epubBytesSHA[:shardLength], epubBytesSHA+".epub")
-	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
-	require.NoError(t, os.WriteFile(path, []byte("first"), 0o600))
-
-	sha, err := dir.Put([]byte("epub bytes"))
+	sha, err := store.Put(t.Context(), []byte(epubBytes))
 
 	require.NoError(t, err)
 	assert.Equal(t, epubBytesSHA, sha)
-	kept, err := dir.Read(sha)
+	kept, err := store.Read(t.Context(), sha)
 	require.NoError(t, err)
 	assert.Equal(t, "first", string(kept))
 }
 
-func TestReadReturnsTheKeptBytesAndFailsOnAnAbsentFile(t *testing.T) {
-	dir := NewDir(t.TempDir())
-	sha, err := dir.Put([]byte("epub bytes"))
+func TestPutDoesNotRewriteAnExistingObject(t *testing.T) {
+	written := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	now := written
+	objects := objectstoretest.NewFake(func() time.Time { return now })
+	store := NewStore(objects)
+	sha, err := store.Put(t.Context(), []byte(epubBytes))
+	require.NoError(t, err)
+	before, err := objects.Head(t.Context(), "library-files/"+sha)
+	require.NoError(t, err)
+
+	now = written.Add(time.Hour)
+	_, err = store.Put(t.Context(), []byte(epubBytes))
+	require.NoError(t, err)
+	after, err := objects.Head(t.Context(), "library-files/"+sha)
+	require.NoError(t, err)
+	assert.Equal(t, before.LastModified, after.LastModified)
+}
+
+func TestReadReturnsTheKeptBytesAndFailsOnAnAbsentObject(t *testing.T) {
+	store := NewStore(objectstoretest.NewFake(time.Now))
+	sha, err := store.Put(t.Context(), []byte(epubBytes))
 	require.NoError(t, err)
 
 	t.Run("the kept bytes", func(t *testing.T) {
-		got, err := dir.Read(sha)
+		got, err := store.Read(t.Context(), sha)
 		require.NoError(t, err)
-		require.Equal(t, "epub bytes", string(got))
+		assert.Equal(t, epubBytes, string(got))
 	})
-	t.Run("an absent file", func(t *testing.T) {
-		_, err := dir.Read(strings.Repeat("c", 64))
-		require.ErrorIs(t, err, os.ErrNotExist)
+	t.Run("an absent object is not found", func(t *testing.T) {
+		_, err := store.Read(t.Context(), strings.Repeat("c", 64))
+		require.ErrorIs(t, err, objectstore.ErrNotFound)
+		require.ErrorIs(t, err, fs.ErrNotExist)
 	})
 	t.Run("a name that is not a SHA-256", func(t *testing.T) {
-		_, err := dir.Read("not-hex")
+		_, err := store.Read(t.Context(), "not-hex")
 		require.ErrorContains(t, err, "not a lower-case hex SHA-256")
+	})
+}
+
+func TestHasReportsAbsenceAndRefusesAMalformedSHA256(t *testing.T) {
+	store := NewStore(objectstoretest.NewFake(time.Now))
+
+	has, err := store.Has(t.Context(), strings.Repeat("c", 64))
+	require.NoError(t, err)
+	assert.False(t, has)
+	_, err = store.Has(t.Context(), "not-hex")
+	require.ErrorContains(t, err, "not a lower-case hex SHA-256")
+}
+
+func TestStorePropagatesObjectStoreFailures(t *testing.T) {
+	storeDown := errors.New("store unreachable")
+	objects := objectstoretest.NewFake(time.Now)
+	sha, err := NewStore(objects).Put(t.Context(), []byte(epubBytes))
+	require.NoError(t, err)
+
+	t.Run("head", func(t *testing.T) {
+		store := NewStore(failingStore{Store: objects, headErr: storeDown})
+		_, err := store.Has(t.Context(), sha)
+		require.ErrorIs(t, err, storeDown)
+		_, err = store.Put(t.Context(), []byte(epubBytes))
+		require.ErrorIs(t, err, storeDown)
+	})
+	t.Run("get", func(t *testing.T) {
+		store := NewStore(failingStore{Store: objects, getErr: storeDown})
+		_, err := store.Read(t.Context(), sha)
+		require.ErrorIs(t, err, storeDown)
+		require.NotErrorIs(t, err, fs.ErrNotExist)
+	})
+	t.Run("put", func(t *testing.T) {
+		store := NewStore(failingStore{Store: objects, putErr: storeDown})
+		_, err := store.Put(t.Context(), []byte("new bytes"))
+		require.ErrorIs(t, err, storeDown)
 	})
 }
 
@@ -88,114 +161,133 @@ func TestCheckUsable(t *testing.T) {
 	assert.ErrorContains(t, CheckUsable(file), "not a directory")
 }
 
-func TestCheckUsableRefusesAReadOnlyDirectory(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root writes to read-only directories")
-	}
+func TestCheckUsableAcceptsAReadOnlyDirectory(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.Chmod(dir, 0o500))                       //nolint:gosec // a test directory.
 	t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0o700)) }) //nolint:gosec // restore for cleanup.
 
-	assert.ErrorContains(t, CheckUsable(dir), "not writable")
+	assert.NoError(t, CheckUsable(dir), "the startup backfill only reads the volume")
 }
 
-func keptFile(t *testing.T) (Dir, string) {
-	t.Helper()
-	dir := NewDir(t.TempDir())
-	sha, err := dir.Put([]byte("epub"))
-	require.NoError(t, err)
-	assert.True(t, dir.Has(sha))
-	return dir, sha
-}
-
-func referenced(answer bool) func(context.Context, string) (bool, error) {
-	return func(context.Context, string) (bool, error) { return answer, nil }
-}
-
-func TestRemoveUnreferencedRemovesAnUnreferencedFileAndToleratesAGoneOne(t *testing.T) {
-	dir, sha := keptFile(t)
-
-	require.NoError(t, dir.RemoveUnreferenced(t.Context(), sha, referenced(false)))
-	assert.False(t, dir.Has(sha))
-	require.NoError(t, dir.RemoveUnreferenced(t.Context(), sha, referenced(false)), "removing a file already gone is not an error")
-}
-
-func TestRemoveUnreferencedKeepsAReferencedFile(t *testing.T) {
-	dir, sha := keptFile(t)
-
-	require.NoError(t, dir.RemoveUnreferenced(t.Context(), sha, referenced(true)))
-	assert.True(t, dir.Has(sha), "another Library file row, of any owner, still names it")
-}
-
-func TestRemoveUnreferencedKeepsTheFileWhenReferencesCannotBeChecked(t *testing.T) {
-	dir, sha := keptFile(t)
-
-	err := dir.RemoveUnreferenced(t.Context(), sha, func(context.Context, string) (bool, error) { return false, errors.New("database down") })
-	require.Error(t, err)
-	assert.True(t, dir.Has(sha))
-}
-
-func TestRemoveUnreferencedWaitsForAPushInFlight(t *testing.T) {
-	dir, sha := keptFile(t)
-	release := dir.HoldForPush()
-	checked := make(chan struct{})
-	done := make(chan error, 1)
-	go func() {
-		done <- dir.RemoveUnreferenced(t.Context(), sha, func(context.Context, string) (bool, error) {
-			close(checked)
-			return true, nil
-		})
-	}()
-	select {
-	case <-checked:
-		t.Fatal("the references were checked while a push was in flight")
-	case <-time.After(50 * time.Millisecond):
+func TestCheckUsableRefusesADirectoryItCannotRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads unreadable directories")
 	}
+	dir := t.TempDir()
+	require.NoError(t, os.Chmod(dir, 0o000))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0o700)) }) //nolint:gosec // restore for cleanup.
 
-	release()
-
-	require.NoError(t, <-done)
-	assert.True(t, dir.Has(sha))
+	assert.ErrorContains(t, CheckUsable(dir), "not readable")
 }
 
-func TestAMalformedSHA256NamesNoFile(t *testing.T) {
-	dir := NewDir(t.TempDir())
-
-	assert.False(t, dir.Has("not-hex"))
-	_, err := dir.Read("not-hex")
-	require.Error(t, err)
-	require.Error(t, dir.RemoveUnreferenced(t.Context(), "not-hex", referenced(false)))
+// seedVolume writes content as the old volume layout left it.
+func seedVolume(t *testing.T, root string, content []byte) string {
+	t.Helper()
+	sha := sha256HexOf(content)
+	path := filepath.Join(root, sha[:2], sha+".epub")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
+	require.NoError(t, os.WriteFile(path, content, 0o600))
+	return path
 }
 
-func TestPutReportsFilesystemFailures(t *testing.T) {
-	t.Run("the shard cannot be created", func(t *testing.T) {
-		blocked := filepath.Join(t.TempDir(), "a-file")
-		require.NoError(t, os.WriteFile(blocked, nil, 0o600))
-
-		_, err := NewDir(blocked).Put([]byte("epub bytes"))
-		require.ErrorContains(t, err, "create shard")
-	})
-
-	t.Run("the shard is not writable", func(t *testing.T) {
-		root := t.TempDir()
-		shard := filepath.Join(root, epubBytesSHA[:shardLength])
-		require.NoError(t, os.MkdirAll(shard, 0o500))
-		t.Cleanup(func() { assert.NoError(t, os.Chmod(shard, 0o700)) }) //nolint:gosec // restores a test directory for cleanup.
-		if probe, err := os.CreateTemp(shard, "probe-*"); err == nil {
-			require.NoError(t, probe.Close())
-			t.Skip("the test runs with permission to write a read-only directory")
-		}
-
-		_, err := NewDir(root).Put([]byte("epub bytes"))
-		require.ErrorContains(t, err, "create temporary file")
-	})
-}
-
-func TestRemoveUnreferencedReportsAFileItCannotRemove(t *testing.T) {
+func TestBackfillVolumeCopiesEveryFileWithNoObjectAndIsIdempotent(t *testing.T) {
 	root := t.TempDir()
-	dir := NewDir(root)
-	path := filepath.Join(root, digest[:shardLength], digest+".epub")
-	require.NoError(t, os.MkdirAll(filepath.Join(path, "occupied"), 0o750))
+	first := seedVolume(t, root, []byte("first epub"))
+	second := seedVolume(t, root, []byte("second epub"))
+	partialDir := filepath.Join(root, "ab")
+	require.NoError(t, os.MkdirAll(partialDir, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(partialDir, ".incoming-partial"), []byte("partial"), 0o600))
+	objects := objectstoretest.NewFake(time.Now)
+	store := NewStore(objects)
 
-	require.ErrorContains(t, dir.RemoveUnreferenced(t.Context(), digest, referenced(false)), "remove file")
+	result, err := BackfillVolume(t.Context(), store, root)
+
+	require.NoError(t, err)
+	assert.Equal(t, BackfillResult{Copied: 2}, result)
+	for _, path := range []string{first, second} {
+		data, err := os.ReadFile(path) //nolint:gosec // a test path.
+		require.NoError(t, err)
+		sha := sha256HexOf(data)
+		got, err := objects.Get(t.Context(), "library-files/"+sha)
+		require.NoError(t, err)
+		assert.Equal(t, data, got)
+		assert.FileExists(t, path, "the volume is left untouched")
+	}
+	listed, err := objects.List(t.Context(), objectstore.ListRequest{Prefix: objectstore.PrefixLibraryFiles})
+	require.NoError(t, err)
+	assert.Len(t, listed.Objects, 2, "the temporary file is skipped")
+}
+
+func TestBackfillVolumeCopiesNothingOnASecondRun(t *testing.T) {
+	root := t.TempDir()
+	seedVolume(t, root, []byte("first epub"))
+	objects := objectstoretest.NewFake(time.Now)
+	store := NewStore(objects)
+	first, err := BackfillVolume(t.Context(), store, root)
+	require.NoError(t, err)
+	require.Equal(t, BackfillResult{Copied: 1}, first)
+	before, err := objects.List(t.Context(), objectstore.ListRequest{Prefix: objectstore.PrefixLibraryFiles})
+	require.NoError(t, err)
+
+	second, err := BackfillVolume(t.Context(), store, root)
+
+	require.NoError(t, err)
+	assert.Equal(t, BackfillResult{Skipped: 1}, second)
+	after, err := objects.List(t.Context(), objectstore.ListRequest{Prefix: objectstore.PrefixLibraryFiles})
+	require.NoError(t, err)
+	assert.Equal(t, before, after, "a second run changes nothing")
+}
+
+// failAfterPuts fails every Put after the first allowed writes.
+type failAfterPuts struct {
+	objectstore.Store
+	allowed int
+	puts    int
+	err     error
+}
+
+func (f *failAfterPuts) Put(ctx context.Context, key string, data []byte) error {
+	f.puts++
+	if f.puts > f.allowed {
+		return f.err
+	}
+	return f.Store.Put(ctx, key, data)
+}
+
+func TestBackfillVolumeResumesAfterAnInterruptedRun(t *testing.T) {
+	root := t.TempDir()
+	seedVolume(t, root, []byte("first epub"))
+	seedVolume(t, root, []byte("second epub"))
+	objects := objectstoretest.NewFake(time.Now)
+	storeDown := errors.New("store unreachable")
+	interrupted := &failAfterPuts{Store: objects, allowed: 1, err: storeDown}
+
+	_, err := BackfillVolume(t.Context(), NewStore(interrupted), root)
+	require.ErrorIs(t, err, storeDown)
+
+	copied, err := objects.List(t.Context(), objectstore.ListRequest{Prefix: objectstore.PrefixLibraryFiles})
+	require.NoError(t, err)
+	require.Len(t, copied.Objects, 1, "the file copied before the failure stays")
+	result, err := BackfillVolume(t.Context(), NewStore(objects), root)
+	require.NoError(t, err)
+	assert.Equal(t, BackfillResult{Copied: 1, Skipped: 1}, result, "the next run finishes the remaining file")
+	after, err := objects.List(t.Context(), objectstore.ListRequest{Prefix: objectstore.PrefixLibraryFiles})
+	require.NoError(t, err)
+	assert.Len(t, after.Objects, 2)
+}
+
+func TestBackfillVolumeStopsWhenCancelledAndReportsWalkErrors(t *testing.T) {
+	root := t.TempDir()
+	seedVolume(t, root, []byte("first epub"))
+	objects := objectstoretest.NewFake(time.Now)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	result, err := BackfillVolume(ctx, NewStore(objects), root)
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, BackfillResult{}, result)
+
+	_, err = BackfillVolume(t.Context(), NewStore(objects), filepath.Join(t.TempDir(), "absent"))
+	require.Error(t, err)
 }

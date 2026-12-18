@@ -102,8 +102,9 @@ type serverConfig struct {
 	// acquisitionTempDir holds Catalog files while they are acquired. Empty
 	// uses the system temporary directory.
 	acquisitionTempDir string
-	// libraryFileDir keeps the Library files Calibre pushes (ADR 0144). It is
-	// required and must be writable.
+	// libraryFileDir is the old Library file volume, read only by the startup
+	// backfill (ADR 0199 §9). It is required and must be readable; a read-only
+	// volume is accepted.
 	libraryFileDir string
 	// objectStore configures the S3-compatible bucket every stored file lives in
 	// (ADR 0199). Startup checks the bucket before the server serves.
@@ -151,10 +152,16 @@ func run() (err error) {
 		return err
 	}
 	defer closeIntoResult("PostgreSQL store", store.Close, &err)
-	if err := checkObjectStore(signalCtx, cfg.objectStore); err != nil {
+	objects, err := checkObjectStore(signalCtx, cfg.objectStore)
+	if err != nil {
 		return err
 	}
 	log.Print("object store bucket checked")
+	if err := persistence.BackfillObjects(signalCtx, objects, cfg.libraryFileDir); err != nil {
+		return fmt.Errorf("backfill object store: %w", err)
+	}
+	log.Print("object store backfill complete")
+	libraryFiles := libraryfile.NewStore(objects)
 	if err := classical.Reconcile(signalCtx, store, classical.ManifestJSONL); err != nil {
 		return fmt.Errorf("reconcile Classical catalog manifest: %w", err)
 	}
@@ -187,7 +194,7 @@ func run() (err error) {
 	if err := signalCtx.Err(); err != nil {
 		return err
 	}
-	deps, err := startServerDependencies(ctx, cfg, store, nlp, dictionaryIndex, llmConfig)
+	deps, err := startServerDependencies(ctx, cfg, store, nlp, dictionaryIndex, llmConfig, libraryFiles)
 	if err != nil {
 		return err
 	}
@@ -210,12 +217,12 @@ func run() (err error) {
 	}
 	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store, time.Now), &calibrepush.Service{
 		Store: store, Preparation: preparation, Capabilities: deps.capabilities,
-		Files: libraryfile.NewDir(cfg.libraryFileDir),
+		Files: libraryFiles,
 	}))
 	// The Reading feed sits beside them: it takes Device Basic credentials and
 	// serves the paths whole, so the bare /opds is registered as well as its
 	// subtree and never redirects.
-	feed := webauth.RequireDeviceBasic(auth.NewDeviceService(store, time.Now), readingfeed.New(store, libraryfile.NewDir(cfg.libraryFileDir), time.Now))
+	feed := webauth.RequireDeviceBasic(auth.NewDeviceService(store, time.Now), readingfeed.New(store, libraryFiles, time.Now))
 	mux.Handle(webauth.OPDSPrefix, feed)
 	mux.Handle(webauth.OPDSPrefix+"/", feed)
 	mux.Handle("/", handler)
@@ -410,19 +417,20 @@ func objectStoreConfigFromEnv() (objectStoreConfig, error) {
 	}, nil
 }
 
-// checkObjectStore verifies the configured bucket with HeadBucket. A failure
-// names the store settings without revealing the secret, so a misconfigured
-// endpoint or key stops startup immediately (ADR 0199 §8).
-func checkObjectStore(ctx context.Context, cfg objectStoreConfig) error {
+// checkObjectStore builds the object store and verifies the configured bucket
+// with HeadBucket. A failure names the store settings without revealing the
+// secret, so a misconfigured endpoint or key stops startup immediately (ADR
+// 0199 §8).
+func checkObjectStore(ctx context.Context, cfg objectStoreConfig) (objectstore.Store, error) {
 	store, err := objectstore.NewS3(cfg.options())
 	if err != nil {
-		return fmt.Errorf("configure object store (%s, %s): %w", s3EndpointEnv, s3BucketEnv, err)
+		return nil, fmt.Errorf("configure object store (%s, %s): %w", s3EndpointEnv, s3BucketEnv, err)
 	}
 	if err := store.CheckBucket(ctx); err != nil {
-		return fmt.Errorf("object store check failed for %s=%q, %s=%q (%s/%s): %w",
+		return nil, fmt.Errorf("object store check failed for %s=%q, %s=%q (%s/%s): %w",
 			s3EndpointEnv, cfg.endpoint, s3BucketEnv, cfg.bucket, s3AccessKeyIDEnv, s3SecretAccessKeyEnv, err)
 	}
-	return nil
+	return store, nil
 }
 
 // waitForObjectStore polls the bucket until it is reachable or timeout passes.
@@ -453,10 +461,9 @@ func waitForObjectStore(ctx context.Context, cfg objectStoreConfig, timeout, int
 	}
 }
 
-// libraryFileDirFromEnv resolves where Library files are kept. Unlike the
-// acquisition temporary directory it has no default: pushed files must not
-// land by accident somewhere a backup does not cover, so the directory must be
-// configured, exist and be writable, or the server does not start.
+// libraryFileDirFromEnv resolves the old Library file directory the startup
+// backfill reads. Library files now live in the object store, so the directory
+// only has to exist and be readable; a read-only volume is accepted.
 func libraryFileDirFromEnv() (string, error) {
 	dir := strings.TrimSpace(os.Getenv("MOUSEION_LIBRARY_FILE_DIR"))
 	if dir == "" {
@@ -522,7 +529,7 @@ func migrateAndOpenStore(ctx context.Context, databaseURL string, timing reqtimi
 // registerClassicalWorkers registers the Classical preparation, generation and
 // translation workers over the embedded catalog layers and manifest, and
 // returns the preparation worker so its River client can be attached later.
-func registerClassicalWorkers(workers *river.Workers, store *persistence.PostgresStore, tempDir string, libraryFiles libraryfile.Dir) (*analysis.ClassicalPreparationWorker, error) {
+func registerClassicalWorkers(workers *river.Workers, store *persistence.PostgresStore, tempDir string, libraryFiles libraryfile.Store) (*analysis.ClassicalPreparationWorker, error) {
 	layers, err := classical.ParseLayers(classical.LayersJSON)
 	if err != nil {
 		return nil, fmt.Errorf("parse Classical catalog layers: %w", err)
@@ -550,7 +557,7 @@ func registerClassicalWorkers(workers *river.Workers, store *persistence.Postgre
 
 // startServerDependencies builds every long-lived client and provider and
 // starts the River client, in the order the request handlers and workers expect.
-func startServerDependencies(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, dictionaryIndex *dictionary.Index, llmConfig enrichment.LLMConfig) (*serverDependencies, error) {
+func startServerDependencies(ctx context.Context, cfg serverConfig, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, dictionaryIndex *dictionary.Index, llmConfig enrichment.LLMConfig, libraryFiles libraryfile.Store) (*serverDependencies, error) {
 	authService := auth.New(store, cfg.sessionLifetime, time.Now)
 	authHandler := webauth.New(authService, cfg.secureCookies, cfg.sessionLifetime)
 	epubService := epub.NewService(store, time.Now)
@@ -571,7 +578,6 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 		}
 	}
 	workers := river.NewWorkers()
-	libraryFiles := libraryfile.NewDir(cfg.libraryFileDir)
 	catchUpWorker := readingintent.AddCatchUpWorker(workers)
 	generationCatchUpWorker := readingintent.AddGenerationCatchUpWorker(workers)
 	sourcecheck.AddWorker(workers, store)
@@ -592,9 +598,6 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	acquisitionWorker.WithLibraryFiles(analysis.LibraryFileAcquisition{
 		Files: store,
 		Read:  libraryFiles.Read,
-		Discard: func(ctx context.Context, sha256 string) error {
-			return libraryFiles.RemoveUnreferenced(ctx, sha256, store.LibraryFileReferenced)
-		},
 		Import: func(ctx context.Context, owner, language, bookID string, file epub.LocalFile) (epub.ImportResult, error) {
 			return epub.ImportBytes(ctx, epubService, owner, language, bookID, file)
 		},
@@ -648,9 +651,9 @@ func idiomIndexVersion(ctx context.Context, dictionaryIndex *dictionary.Index) (
 // newRiverClient registers the Idiom candidate count rebuild, which derives
 // counts against the loaded dictionary index and stamps them with its idiom
 // version, and builds the River client over the complete worker set. Position
-// anchoring and Read span placement read the Library file volume, so a generated
+// anchoring and Read span placement read the Library file store, so a generated
 // classical file's Device data is placed inside its spine file.
-func newRiverClient(ctx context.Context, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, capabilities analyzer.CapabilityProvider, workers *river.Workers, dictionaryIndex *dictionary.Index, files libraryfile.Dir) (*river.Client[pgx.Tx], error) {
+func newRiverClient(ctx context.Context, store *persistence.PostgresStore, nlp *analyzer.GRPCAnalyzer, capabilities analyzer.CapabilityProvider, workers *river.Workers, dictionaryIndex *dictionary.Index, files libraryfile.Store) (*river.Client[pgx.Tx], error) {
 	version, err := idiomIndexVersion(ctx, dictionaryIndex)
 	if err != nil {
 		return nil, err

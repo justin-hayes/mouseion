@@ -57,7 +57,7 @@ func (PositionAnchorArgs) InsertOpts() river.InsertOpts {
 type PositionAnchorWorker struct {
 	river.WorkerDefaults[PositionAnchorArgs]
 	Store positionAnchorStore
-	Files libraryfile.Dir
+	Files libraryfile.Store
 	// clock reports the time the anchoring stamps each stored anchor's
 	// resolved_at with and the Study planner trigger it queues. The server sets
 	// it to the wall clock; a test sets a fixed clock so it can assert the
@@ -67,9 +67,9 @@ type PositionAnchorWorker struct {
 }
 
 // NewPositionAnchorWorker returns the Position anchoring worker over the store,
-// the Library file volume a generated classical file's bytes are read from,
+// the Library file store a generated classical file's bytes are read from,
 // and the clock it stamps anchors and planner triggers with.
-func NewPositionAnchorWorker(store positionAnchorStore, files libraryfile.Dir, clock func() time.Time) *PositionAnchorWorker {
+func NewPositionAnchorWorker(store positionAnchorStore, files libraryfile.Store, clock func() time.Time) *PositionAnchorWorker {
 	return &PositionAnchorWorker{Store: store, Files: files, clock: clock}
 }
 
@@ -96,8 +96,8 @@ func (w *PositionAnchorWorker) Work(ctx context.Context, job *river.Job[Position
 }
 
 // locators are how the job reads a report's file: the EPUB locator, the
-// classical locator over a generated file's bytes, and the Library file volume
-// those bytes come from. A worker with no volume leaves a classical Book's
+// classical locator over a generated file's bytes, and the Library file store
+// those bytes come from. A worker with no store leaves a classical Book's
 // reports at unit precision.
 func (w *PositionAnchorWorker) locators() persistence.PositionAnchoringLocators {
 	return persistence.PositionAnchoringLocators{
@@ -108,10 +108,10 @@ func (w *PositionAnchorWorker) locators() persistence.PositionAnchoringLocators 
 }
 
 // AddPositionAnchorWorker registers the Position anchoring worker with the
-// Library file volume a generated classical file's bytes are read from and the
+// Library file store a generated classical file's bytes are read from and the
 // clock its anchors are stamped with and its planner trigger reads, and
 // returns it. The server passes the wall clock; a test passes a fixed one.
-func AddPositionAnchorWorker(workers *river.Workers, store analysisStore, files libraryfile.Dir, clock func() time.Time) *PositionAnchorWorker {
+func AddPositionAnchorWorker(workers *river.Workers, store analysisStore, files libraryfile.Store, clock func() time.Time) *PositionAnchorWorker {
 	worker := NewPositionAnchorWorker(store, files, clock)
 	if err := river.AddWorkerSafely(workers, worker); err != nil {
 		log.Printf("mouseion: register position anchor worker: %v", err)

@@ -17,6 +17,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
@@ -34,7 +35,7 @@ type classicalDeviceFixture struct {
 	ctx              context.Context
 	pool             *pgxpool.Pool
 	store            *persistence.PostgresStore
-	files            libraryfile.Dir
+	files            libraryfile.Store
 	seed             generationSeed
 	device           string
 	currentDigest    string
@@ -61,7 +62,7 @@ func newClassicalDeviceFixtureFrom(t *testing.T, book generationBook) *classical
 	seed := seedGenerationBookFrom(t, ctx, store, pool, book)
 	publishSeed(t, ctx, store, seed)
 
-	f := &classicalDeviceFixture{ctx: ctx, pool: pool, store: store, seed: seed, files: libraryfile.NewDir(t.TempDir())}
+	f := &classicalDeviceFixture{ctx: ctx, pool: pool, store: store, seed: seed, files: libraryfile.NewStore(objectstoretest.NewFake(time.Now))}
 	worker := newClassicalGenerationWorker(store, generationConfig(), f.files)
 	require.NoError(t, worker.Work(ctx, &river.Job[ClassicalGenerationArgs]{Args: ClassicalGenerationArgs{
 		OwnerID: seed.ownerID, BookID: seed.bookID, RunID: seed.unit.UnitID,
@@ -839,7 +840,7 @@ func TestTheStartupCatchUpReanchorsAClassicalReportWhoseFileWasMissing(t *testin
 	// unit alone.
 	missing := persistence.PositionAnchoringLocators{
 		Place: epub.PlacePosition, PlaceClassical: epub.PlaceClassicalPosition,
-		ReadLibraryFile: func(string) ([]byte, error) { return nil, fs.ErrNotExist },
+		ReadLibraryFile: func(context.Context, string) ([]byte, error) { return nil, fs.ErrNotExist },
 	}
 	require.NoError(t, persistence.ResolveBookPositionAnchorsWithPlanning(
 		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, false, time.Now(), missing, nil))

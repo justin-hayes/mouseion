@@ -247,8 +247,8 @@ func (s *PostgresStore) GetPendingLibraryFile(ctx context.Context, owner, bookID
 // the Book's previous current file. A newer push may have replaced the file's
 // pending row during the import; the imported file still becomes current, and
 // the newer pending file stays for the worker to import next. It returns the
-// replaced current file's SHA-256, or "" when there was none; the caller
-// deletes those bytes once no Library file row references them. The
+// replaced current file's SHA-256, or "" when there was none; its object stays
+// in the bucket until the sweep removes unreferenced files (ADR 0199 §5). The
 // superseded content revision is not touched, so it keeps its Document digest.
 func (s *PostgresStore) CompleteLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile, revisionID string) (superseded string, err error) {
 	tx, err := s.pool.Begin(ctx)
@@ -272,8 +272,8 @@ func (s *PostgresStore) CompleteLibraryFile(ctx context.Context, owner, bookID s
 // accepts the file's Document digest with its set, in the same transaction: the
 // revision's retained bytes came from another file. The revision's own bytes and
 // Document digest column are not touched. It returns the replaced current file's
-// SHA-256, or "" when there was none; the caller deletes those bytes once no
-// Library file row references them.
+// SHA-256, or "" when there was none; its object stays in the bucket until the
+// sweep removes unreferenced files (ADR 0199 §5).
 func (s *PostgresStore) JoinUnchangedLibraryFile(ctx context.Context, owner, bookID, sourceID, revisionID string, file domain.LibraryFile) (joined bool, superseded string, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

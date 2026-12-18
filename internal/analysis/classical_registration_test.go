@@ -7,6 +7,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/assert"
@@ -52,7 +53,7 @@ func TestAddClassicalGenerationWorkerRunsAJobOverAFakeStore(t *testing.T) {
 	target, _ := preparationFixture(t)
 	target.Withdrawn = true
 
-	worker := AddClassicalGenerationWorker(river.NewWorkers(), withdrawnGenerationStore{target: target}, ClassicalPreparationConfig{}, libraryfile.NewDir(t.TempDir()))
+	worker := AddClassicalGenerationWorker(river.NewWorkers(), withdrawnGenerationStore{target: target}, ClassicalPreparationConfig{}, libraryfile.NewStore(objectstoretest.NewFake(time.Now)))
 
 	err := worker.Work(context.Background(), &river.Job[ClassicalGenerationArgs]{
 		Args: ClassicalGenerationArgs{OwnerID: target.OwnerID, BookID: target.BookID},

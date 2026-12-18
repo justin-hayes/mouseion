@@ -106,6 +106,49 @@ func (emptyFeedStore) GetActiveBookCoverResource(context.Context, string, string
 	return domain.BookCoverResource{}, errors.New("unused")
 }
 
+// fileRouteStore serves one Book's current file and fails where told.
+type fileRouteStore struct {
+	coverErr error
+}
+
+func (fileRouteStore) ListReadingFeedBooks(context.Context, string, int, int) ([]domain.ReadingFeedBook, error) {
+	return nil, nil
+}
+
+func (fileRouteStore) ReadingProjection(context.Context, string) (domain.ReadingProjection, error) {
+	return domain.ReadingProjection{}, nil
+}
+
+func (fileRouteStore) GetCurrentLibraryFile(context.Context, string, string) (domain.ReadingFeedFile, error) {
+	return domain.ReadingFeedFile{SHA256: "sha", Title: "Book", Author: "Author"}, nil
+}
+
+func (s fileRouteStore) GetActiveBookCoverResource(context.Context, string, string) (domain.BookCoverResource, error) {
+	return domain.BookCoverResource{}, s.coverErr
+}
+
+type failingFiles struct{ err error }
+
+func (f failingFiles) Read(context.Context, string) ([]byte, error) { return nil, f.err }
+
+func TestFailedObjectReadsReturn503(t *testing.T) {
+	fixed := time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)
+	handler := webauth.RequireDevice(allowingDevices{}, New(fileRouteStore{coverErr: errors.New("cover store down")}, failingFiles{err: errors.New("object store down")}, testutil.NewManualClock(fixed).Func()))
+
+	for _, path := range []string{"/opds/books/book/file", "/opds/books/book/cover"} {
+		t.Run(path, func(t *testing.T) {
+			request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, nil)
+			request.Header.Set("X-Auth-User", "device")
+			request.Header.Set("X-Auth-Key", "key")
+			response := httptest.NewRecorder()
+
+			handler.ServeHTTP(response, request)
+
+			require.Equal(t, http.StatusServiceUnavailable, response.Code)
+		})
+	}
+}
+
 // TestRootStampsAnEmptyFeedWithTheInjectedClock checks that the feed's updated
 // timestamp for a page with no Books is the constructor's clock, not the wall
 // clock.
