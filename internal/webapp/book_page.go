@@ -279,11 +279,17 @@ func bookAnalysisTechnicalDetails(book domain.MyBook) []bookTechnicalDetail {
 
 // unmatchedVerseLayoutDetailValue is the Unmatched verse layout row's value:
 // the diagnostic result's S3, S2 and S1 as whole percentages and characters in
-// that order (spec #4245, Technical details). Shares are rounded half up; for
-// non-negative values math.Round rounds half away from zero.
+// that order (spec #4245, Technical details). Shares are rounded half up.
 func unmatchedVerseLayoutDetailValue(result domain.UnmatchedVerseLayoutResult) string {
 	return fmt.Sprintf("bare line numbers %d%%, median group %d characters, open endings %d%%",
-		int(math.Round(result.S3*100)), result.S2, int(math.Round(result.S1*100)))
+		wholePercent(result.S3), result.S2, wholePercent(result.S1))
+}
+
+// wholePercent rounds a non-negative share to a whole percentage, half up. The
+// epsilon covers binary floating-point error on exact halves such as
+// 29.0/200.0*100 = 14.499999999999998, which would otherwise round down.
+func wholePercent(share float64) int {
+	return int(math.Round(share*100 + 1e-9))
 }
 
 // markupConventionDetailValue is the Markup convention row's value: Base for

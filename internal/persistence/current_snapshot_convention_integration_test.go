@@ -38,11 +38,12 @@ func TestCurrentSnapshotConventionReadsSchemaVersionAndMatchedConvention(t *test
 		require.ErrorIs(t, err, domain.ErrExtractedUnitsUnavailable)
 	})
 
-	t.Run("a v1 snapshot reads its schema version and the base convention", func(t *testing.T) {
+	t.Run("a v1 snapshot reads its identity, schema version and the base convention", func(t *testing.T) {
 		source := putStructureSource(t, ctx, store, owner.ID, "v1-convention")
+		snapshotID := currentSnapshotID(t, ctx, pool, owner.ID, source.ID)
 		convention, err := store.CurrentSnapshotConvention(ctx, owner.ID, source.ID)
 		require.NoError(t, err)
-		assert.Equal(t, domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1}, convention)
+		assert.Equal(t, domain.SnapshotConvention{SnapshotID: snapshotID, SchemaVersion: domain.ExtractedUnitsSchemaVersionV1}, convention)
 	})
 
 	t.Run("a v2 snapshot reads base when no convention matched", func(t *testing.T) {
@@ -54,7 +55,7 @@ func TestCurrentSnapshotConventionReadsSchemaVersionAndMatchedConvention(t *test
 
 		convention, err := store.CurrentSnapshotConvention(ctx, owner.ID, source.ID)
 		require.NoError(t, err)
-		assert.Equal(t, domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV2}, convention)
+		assert.Equal(t, domain.SnapshotConvention{SnapshotID: snapshotID, SchemaVersion: domain.ExtractedUnitsSchemaVersionV2}, convention)
 	})
 
 	t.Run("a v2 snapshot reads its matched convention", func(t *testing.T) {
@@ -67,7 +68,7 @@ func TestCurrentSnapshotConventionReadsSchemaVersionAndMatchedConvention(t *test
 
 		convention, err := store.CurrentSnapshotConvention(ctx, owner.ID, source.ID)
 		require.NoError(t, err)
-		assert.Equal(t, domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV2, MatchedConvention: matched}, convention)
+		assert.Equal(t, domain.SnapshotConvention{SnapshotID: snapshotID, SchemaVersion: domain.ExtractedUnitsSchemaVersionV2, MatchedConvention: matched}, convention)
 	})
 
 	t.Run("a database failure is returned", func(t *testing.T) {

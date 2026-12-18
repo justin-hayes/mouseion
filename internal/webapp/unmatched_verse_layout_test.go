@@ -14,16 +14,17 @@ import (
 )
 
 type bookSnapshotTextStub struct {
-	texts    []string
-	err      error
-	calls    int
-	owner    string
-	sourceID string
+	texts      []string
+	err        error
+	calls      int
+	owner      string
+	sourceID   string
+	snapshotID string
 }
 
-func (s *bookSnapshotTextStub) CurrentSnapshotSelectedUnitTexts(_ context.Context, owner, sourceID string) ([]string, error) {
+func (s *bookSnapshotTextStub) SnapshotSelectedUnitTexts(_ context.Context, owner, sourceID, snapshotID string) ([]string, error) {
 	s.calls++
-	s.owner, s.sourceID = owner, sourceID
+	s.owner, s.sourceID, s.snapshotID = owner, sourceID, snapshotID
 	return s.texts, s.err
 }
 
@@ -40,7 +41,7 @@ func unmatchedVerseLines(count int, group string) string {
 }
 
 func baseV2SnapshotConvention() *domain.SnapshotConvention {
-	return &domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV2}
+	return &domain.SnapshotConvention{SnapshotID: "snapshot", SchemaVersion: domain.ExtractedUnitsSchemaVersionV2}
 }
 
 func unmatchedVerseDetail(convention *domain.SnapshotConvention) *domain.MyBook {
@@ -76,10 +77,17 @@ func TestLoadUnmatchedVerseLayoutSkipsBooksOutsideTheGates(t *testing.T) {
 			detail: func() *domain.MyBook { return unmatchedVerseDetail(nil) },
 		},
 		{
+			name:  "no snapshot identity",
+			store: &bookSnapshotTextStub{texts: verseTexts},
+			detail: func() *domain.MyBook {
+				return unmatchedVerseDetail(&domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV2})
+			},
+		},
+		{
 			name:  "v1 snapshot",
 			store: &bookSnapshotTextStub{texts: verseTexts},
 			detail: func() *domain.MyBook {
-				return unmatchedVerseDetail(&domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1})
+				return unmatchedVerseDetail(&domain.SnapshotConvention{SnapshotID: "snapshot", SchemaVersion: domain.ExtractedUnitsSchemaVersionV1})
 			},
 		},
 		{
@@ -87,6 +95,7 @@ func TestLoadUnmatchedVerseLayoutSkipsBooksOutsideTheGates(t *testing.T) {
 			store: &bookSnapshotTextStub{texts: verseTexts},
 			detail: func() *domain.MyBook {
 				return unmatchedVerseDetail(&domain.SnapshotConvention{
+					SnapshotID:        "snapshot",
 					SchemaVersion:     domain.ExtractedUnitsSchemaVersionV2,
 					MatchedConvention: domain.MatchedConvention{Identity: "reclam", Version: 1},
 				})
@@ -135,6 +144,7 @@ func TestLoadUnmatchedVerseLayoutJudgesAFiringBaseV2Book(t *testing.T) {
 	assert.Equal(t, 1, stub.calls)
 	assert.Equal(t, "owner", stub.owner)
 	assert.Equal(t, "source", stub.sourceID)
+	assert.Equal(t, "snapshot", stub.snapshotID)
 }
 
 func TestLoadUnmatchedVerseLayoutDistinguishesJudgedFromNotJudged(t *testing.T) {

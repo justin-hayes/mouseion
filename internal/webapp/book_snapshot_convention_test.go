@@ -3,8 +3,6 @@ package webapp
 import (
 	"context"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -37,7 +35,7 @@ func TestLoadBookSnapshotConventionLeavesTheBookWithoutAStoreOrSource(t *testing
 		t.Parallel()
 		h := &Handler{}
 		detail := snapshotConventionDetail()
-		h.loadBookSnapshotConvention(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), "owner", detail)
+		h.loadBookSnapshotConvention(t.Context(), "owner", detail)
 		assert.Nil(t, detail.SnapshotConvention)
 	})
 	t.Run("no acquired source", func(t *testing.T) {
@@ -45,7 +43,7 @@ func TestLoadBookSnapshotConventionLeavesTheBookWithoutAStoreOrSource(t *testing
 		stub := &bookSnapshotConventionStub{convention: domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV2}}
 		h := &Handler{services: Services{Store: StoreDependencies{SnapshotConvention: stub}}}
 		detail := &domain.MyBook{Book: domain.Book{ID: "book"}}
-		h.loadBookSnapshotConvention(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), "owner", detail)
+		h.loadBookSnapshotConvention(t.Context(), "owner", detail)
 		assert.Nil(t, detail.SnapshotConvention)
 		assert.Empty(t, stub.owner, "no store read for a metadata-only Book")
 	})
@@ -57,7 +55,7 @@ func TestLoadBookSnapshotConventionTreatsANoSnapshotReadAsNoRow(t *testing.T) {
 	h := &Handler{services: Services{Store: StoreDependencies{SnapshotConvention: stub}}}
 	detail := snapshotConventionDetail()
 
-	h.loadBookSnapshotConvention(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), "owner", detail)
+	h.loadBookSnapshotConvention(t.Context(), "owner", detail)
 
 	assert.Nil(t, detail.SnapshotConvention)
 }
@@ -68,7 +66,7 @@ func TestLoadBookSnapshotConventionLogsAndOmitsAFailedRead(t *testing.T) {
 	h := &Handler{services: Services{Store: StoreDependencies{SnapshotConvention: stub}}}
 	detail := snapshotConventionDetail()
 
-	h.loadBookSnapshotConvention(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), "owner", detail)
+	h.loadBookSnapshotConvention(t.Context(), "owner", detail)
 
 	assert.Nil(t, detail.SnapshotConvention)
 }
@@ -76,6 +74,7 @@ func TestLoadBookSnapshotConventionLogsAndOmitsAFailedRead(t *testing.T) {
 func TestLoadBookSnapshotConventionKeepsTheSchemaVersionAndMatchedConvention(t *testing.T) {
 	t.Parallel()
 	want := domain.SnapshotConvention{
+		SnapshotID:        "snapshot-1",
 		SchemaVersion:     domain.ExtractedUnitsSchemaVersionV2,
 		MatchedConvention: domain.MatchedConvention{Identity: "reclam", Version: 1},
 	}
@@ -83,7 +82,7 @@ func TestLoadBookSnapshotConventionKeepsTheSchemaVersionAndMatchedConvention(t *
 	h := &Handler{services: Services{Store: StoreDependencies{SnapshotConvention: stub}}}
 	detail := snapshotConventionDetail()
 
-	h.loadBookSnapshotConvention(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), "owner", detail)
+	h.loadBookSnapshotConvention(t.Context(), "owner", detail)
 
 	require.NotNil(t, detail.SnapshotConvention)
 	assert.Equal(t, want, *detail.SnapshotConvention)

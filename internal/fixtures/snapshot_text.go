@@ -5,8 +5,8 @@ package fixtures
 
 import "context"
 
-// CurrentSnapshotSelectedUnitTexts reports no selected unit texts: the fixture
-// store has no extracted snapshot.
-func (s *Store) CurrentSnapshotSelectedUnitTexts(context.Context, string, string) ([]string, error) {
+// SnapshotSelectedUnitTexts reports no selected unit texts: the fixture store
+// has no extracted snapshot.
+func (s *Store) SnapshotSelectedUnitTexts(context.Context, string, string, string) ([]string, error) {
 	return []string{}, nil
 }

@@ -141,14 +141,16 @@ FROM source_material_units u
 WHERE u.owner_id = $1 AND u.source_material_id = $2 AND u.snapshot_id = $3
 ORDER BY u.unit_order;
 
--- name: ListCurrentSnapshotSelectedUnitTexts :many
+-- name: ListSnapshotSelectedUnitTexts :many
+-- The selected (Main text, ADR 0066) unit texts of one exact owner/source-scoped
+-- snapshot in unit order. The caller names the snapshot whose convention it
+-- read, so a concurrent Source structure adoption never pairs one snapshot's
+-- convention with another snapshot's text.
 SELECT u.text::text AS text
 FROM source_material_units u
-JOIN source_materials s ON s.owner_id = u.owner_id
-                       AND s.id = u.source_material_id
-                       AND s.current_snapshot_id = u.snapshot_id
 WHERE u.owner_id = sqlc.arg('owner')::uuid
   AND u.source_material_id = sqlc.arg('source')::uuid
+  AND u.snapshot_id = sqlc.arg('snapshot')::uuid
   AND u.selected
 ORDER BY u.unit_order;
 

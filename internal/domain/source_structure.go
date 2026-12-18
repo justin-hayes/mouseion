@@ -51,9 +51,11 @@ type MatchedConvention struct {
 	Version  int
 }
 
-// SnapshotConvention is the current snapshot's schema version and matched
-// Markup convention, without its units or structure spans (ADR 0200 §4).
+// SnapshotConvention is the current snapshot's identity, schema version and
+// matched Markup convention, without its units or structure spans (ADR 0200 §4).
 type SnapshotConvention struct {
+	// SnapshotID is the exact snapshot the convention was read from.
+	SnapshotID        string
 	SchemaVersion     int
 	MatchedConvention MatchedConvention
 }
