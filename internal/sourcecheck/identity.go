@@ -9,7 +9,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-const resultIdentityVersion = "source-structure-result/1"
+const resultIdentityVersion = "source-structure-result/2"
 
 // identityUnit is the deterministic structural/provenance view of one unit.
 // Presentation choices are deliberately absent: a later renderer may change
@@ -49,22 +49,21 @@ type identityHeadingReset struct {
 type identityPayload struct {
 	Version       string                 `json:"version"`
 	SchemaVersion int                    `json:"schema_version"`
-	ConventionSet string                 `json:"structure_convention_set"`
 	Units         []identityUnit         `json:"units"`
 	RoleSpans     []identityRoleSpan     `json:"role_spans"`
 	HeadingResets []identityHeadingReset `json:"heading_resets"`
 }
 
 // ResultIdentity deterministically identifies an extraction's text, roles and
-// structural/provenance metadata. The same bytes extracted under the same
-// contract and convention set produce the same identity, so a later
-// confirmation can verify the offered result instead of adopting different
-// evidence.
+// structural/provenance metadata. The convention set identity is not part of
+// it: a convention change enters the result identity only through its effects
+// on text and roles. The same result under the same contract produces the same
+// identity, so a later confirmation can verify the offered result instead of
+// adopting different evidence.
 func ResultIdentity(snapshot domain.ExtractedSnapshot) string {
 	payload := identityPayload{
 		Version:       resultIdentityVersion,
 		SchemaVersion: snapshot.Units.SchemaVersion,
-		ConventionSet: snapshot.Structure.ConventionSet,
 		Units:         make([]identityUnit, 0, len(snapshot.Units.Units)),
 		RoleSpans:     make([]identityRoleSpan, 0, len(snapshot.Structure.RoleSpans)),
 		HeadingResets: make([]identityHeadingReset, 0, len(snapshot.Structure.HeadingResets)),
@@ -141,13 +140,14 @@ func UnavailableIdentity(key domain.SourceStructureCheckKey, contentDigest strin
 	return hashBytes(encoded)
 }
 
-// classifyCheck compares the current snapshot with the target extraction. A v1
-// snapshot whose text is identical and whose target records no roles is a
-// no-op: the current snapshot and its analysis remain exactly as they are.
-// Every other difference offers an update.
+// classifyCheck compares the current snapshot with the target extraction. A v2
+// result whose text, roles and heading resets match the current snapshot is a
+// no-op whatever the convention set identity: the current snapshot and its
+// analysis remain exactly as they are. A v1 snapshot whose text is identical
+// and whose target records no roles is a no-op too. Every other difference
+// offers an update.
 func classifyCheck(current, target domain.ExtractedSnapshot) domain.SourceStructureOutcome {
 	if current.Units.SchemaVersion == target.Units.SchemaVersion &&
-		current.Structure.ConventionSet == target.Structure.ConventionSet &&
 		ResultIdentity(current) == ResultIdentity(target) {
 		return domain.SourceStructureUnchanged
 	}
