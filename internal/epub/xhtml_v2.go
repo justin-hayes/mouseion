@@ -204,8 +204,8 @@ func (x *xhtmlV2Extractor) beginBlock(element ConventionElement, decision BlockD
 	x.blocks = append(x.blocks, v2Block{
 		tag:          element.Tag,
 		boundary:     decision.Boundary,
-		heading:      decision.Heading,
-		titleHeading: decision.TitleHeading,
+		heading:      isHeadingElement(element.Tag),
+		titleHeading: isHeading(element.Tag),
 		role:         decision.Role,
 		start:        len(x.text),
 	})

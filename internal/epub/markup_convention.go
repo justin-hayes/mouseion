@@ -58,14 +58,12 @@ const (
 	BoundaryGroupStart
 )
 
-// BlockDecision is a convention's per-block decision for one element. Heading
-// and TitleHeading keep the historical heading semantics next to the block's
-// role and boundary.
+// BlockDecision is a convention's per-block decision for one element: the
+// boundary before the block and its structural role. Heading elements are not a
+// convention decision; the extractor always derives heading resets from them.
 type BlockDecision struct {
-	Boundary     BlockBoundary
-	Role         domain.SourceStructureRole
-	Heading      bool
-	TitleHeading bool
+	Boundary BlockBoundary
+	Role     domain.SourceStructureRole
 }
 
 // MarkupConvention is one producer's habits for marking source structure
@@ -115,10 +113,8 @@ func (baseMarkupConvention) Block(element ConventionElement) (BlockDecision, boo
 		return BlockDecision{}, false
 	}
 	return BlockDecision{
-		Boundary:     BoundaryGroupStart,
-		Role:         blockRoleFor(element.Tag, element.Classes),
-		Heading:      isHeadingElement(element.Tag),
-		TitleHeading: isHeading(element.Tag),
+		Boundary: BoundaryGroupStart,
+		Role:     blockRoleFor(element.Tag, element.Classes),
 	}, true
 }
 
