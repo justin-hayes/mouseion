@@ -81,7 +81,11 @@ func TestManifestIsServedWithoutSessionAsInstallableWebApp(t *testing.T) {
 		assert.Equal(t, "image/png", icon.Type, icon.Src)
 		assert.True(t, strings.HasPrefix(icon.Src, "/static/"), icon.Src)
 		if icon.Sizes == "512x512" {
+			assert.Contains(t, strings.Fields(icon.Purpose), "any", "the 512px icon also serves as a regular icon")
 			assert.Contains(t, strings.Fields(icon.Purpose), "maskable", "the 512px icon is the maskable one")
+		}
+		if icon.Sizes == "192x192" {
+			assert.Contains(t, strings.Fields(icon.Purpose), "any", "the 192px icon serves as a regular icon")
 		}
 	}
 	assert.ElementsMatch(t, []string{"192x192", "512x512"}, sizes)
