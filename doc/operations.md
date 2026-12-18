@@ -295,7 +295,7 @@ deletes a key outside `library-files/<sha256>`, `sources/<sha256>` or
 `covers/<sha256>`. Old inline `bytea` content is untouched by the sweep until
 a later release drops it.
 
-### Library file directory
+### Old Library file volume
 
 Library files — the EPUBs Calibre pushes and the classical device files
 Mouseion generates — live in the object store under `library-files/<sha256>`
