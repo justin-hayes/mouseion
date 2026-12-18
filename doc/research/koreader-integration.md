@@ -48,9 +48,13 @@ The scripts and outputs were scratch work and are not kept.
   requests from the app process (LuaSocket and Turbo), so with the Tailscale
   Android app active it reaches tailnet IPs and MagicDNS names like any other
   app. Its manifest sets `usesCleartextTraffic="true"`, and kosync, OPDS and
-  WebDAV all accept a user-entered `http://` URL. The caveats are operational:
-  the Tailscale tunnel being dropped on Android, and Android Private DNS
-  conflicting with MagicDNS.
+  WebDAV all accept a user-entered URL. Mouseion is served at
+  `https://mouseion.<tailnet>.ts.net` through a `tailscale serve` sidecar
+  ([ADR 0201](../adr/0201-mouseion-is-served-over-https.md)), and KOReader
+  reaches it over HTTPS: `socket.http` dispatches an `https://` URL to its
+  bundled LuaSec with peer verification (ADR 0201 §6). The caveats are
+  operational: the Tailscale tunnel being dropped on Android, and Android
+  Private DNS conflicting with MagicDNS.
 - **kosync is small enough for Mouseion to implement the server side.** It has
   four routes: register, auth, `PUT /syncs/progress` and
   `GET /syncs/progress/:document`. Every request authenticates with two
@@ -540,8 +544,10 @@ non-browser credential.
 | WebDAV (Vocabulary Builder or statistics upload) | HTTP Basic on `PROPFIND`/`GET`/`PUT` | As for OPDS. Request bodies are whole SQLite files and need size limits and read-only, untrusted parsing. |
 | File import (Syncthing, manual upload) | The existing web session, through an upload form | No new credential. |
 
-All traffic stays inside the tailnet, so it is encrypted by WireGuard even
-over plain HTTP (ADR 0009). Any new credential type or auth middleware
+Mouseion is served at `https://mouseion.<tailnet>.ts.net` through the
+`tailscale serve` sidecar, so traffic stays inside the tailnet and is encrypted
+by TLS as well as WireGuard ([ADR 0201](../adr/0201-mouseion-is-served-over-https.md),
+amending ADR 0143 and ADR 0144). Any new credential type or auth middleware
 touches `internal/auth/` or `internal/webauth/`, which `.github/CODEOWNERS`
 puts under human review. A new ADR (`doc/adr/`, `doc/product.md`) would need
 the same review.

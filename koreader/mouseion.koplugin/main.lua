@@ -107,7 +107,7 @@ function Mouseion:showSettings()
     dialog = MultiInputDialog:new{
         title = _("Mouseion"),
         fields = {
-            { text = self.settings:serverUrl(), hint = _("Server address, such as http://mouseion:8080") },
+            { text = self.settings:serverUrl(), hint = _("Server address, such as https://mouseion.example.ts.net") },
             { text = self.settings:username(), hint = _("Username") },
             { text = self.settings:password(), hint = _("Password"), text_type = "password" },
         },
