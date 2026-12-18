@@ -21,3 +21,9 @@ github.com/justin-hayes/mouseion/internal/epub.reclamApparatusNumber Reclam conv
 github.com/justin-hayes/mouseion/internal/epub.reclamMarkupConvention.Apparatus Reclam convention stays unregistered until #4208 registers it
 github.com/justin-hayes/mouseion/internal/epub.reclamMarkupConvention.Block Reclam convention stays unregistered until #4208 registers it
 github.com/justin-hayes/mouseion/internal/epub.reclamMarkupConvention.Inline Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamMarkupConvention.InlineStyle Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamMarkupConvention.ResolveBlock Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamDirectionSpans Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamClosedDirection Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamItalicParenthesis Reclam convention stays unregistered until #4208 registers it
+github.com/justin-hayes/mouseion/internal/epub.reclamOnlyDirections Reclam convention stays unregistered until #4208 registers it

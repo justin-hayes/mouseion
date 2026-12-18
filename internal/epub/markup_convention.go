@@ -69,6 +69,42 @@ type BlockDecision struct {
 	Role     domain.SourceStructureRole
 }
 
+// ConventionInlineStyle is a typographic style an inline element declares for a
+// convention's content rules. Extraction never turns a style into a role by
+// itself (ADR 0200 §1).
+type ConventionInlineStyle uint8
+
+const (
+	// ConventionStyleItalic marks italic inline text.
+	ConventionStyleItalic ConventionInlineStyle = 1 << iota
+	// ConventionStyleSmallCaps marks small-caps inline text.
+	ConventionStyleSmallCaps
+)
+
+// ConventionBlock is one completed block's content as a convention sees it,
+// relative to the block's own text. Styles is parallel to Text and reports the
+// inline style of each rune.
+type ConventionBlock struct {
+	Element ConventionElement
+	Text    []rune
+	Styles  []ConventionInlineStyle
+}
+
+// ConventionRoleSpan is one structural role span relative to a convention
+// block's text.
+type ConventionRoleSpan struct {
+	Role  domain.SourceStructureRole
+	Start int
+	End   int
+}
+
+// BlockResolution is a convention's content-dependent result for one completed
+// block: inline role spans and whether the block is a line group of its own.
+type BlockResolution struct {
+	RoleSpans  []ConventionRoleSpan
+	Standalone bool
+}
+
 // MarkupConvention is one producer's habits for marking source structure
 // inside its EPUB markup, expressed as Go code behind one interface (ADR 0200
 // §6). The base convention applies to every Book; a producer convention applies
@@ -86,6 +122,13 @@ type MarkupConvention interface {
 	// Inline returns the structural role of an inline element, or empty when
 	// the element carries no role.
 	Inline(element ConventionElement) domain.SourceStructureRole
+	// InlineStyle returns the typographic style an inline element declares for
+	// the convention's content rules, or zero when it declares none.
+	InlineStyle(element ConventionElement) ConventionInlineStyle
+	// ResolveBlock resolves content-dependent roles and group treatment for one
+	// completed block. It returns the zero resolution when the convention has
+	// no content-dependent rules for the block.
+	ResolveBlock(block ConventionBlock) BlockResolution
 }
 
 // registeredMarkupConventions returns the producer conventions recognition
@@ -147,6 +190,14 @@ func (baseMarkupConvention) Inline(element ConventionElement) domain.SourceStruc
 		return ""
 	}
 	return inlineRoleFor(element.Classes)
+}
+
+func (baseMarkupConvention) InlineStyle(ConventionElement) ConventionInlineStyle {
+	return 0
+}
+
+func (baseMarkupConvention) ResolveBlock(ConventionBlock) BlockResolution {
+	return BlockResolution{}
 }
 
 // blockRoleFor resolves the base block role from the accepted allow-list.

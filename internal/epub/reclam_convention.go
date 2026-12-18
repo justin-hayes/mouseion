@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -28,8 +29,11 @@ const (
 	// reclamGroupStartVerseClass starts a line group and joins following lines.
 	reclamGroupStartVerseClass
 	// reclamSeparateGroupClass is a line group of its own: prose, scripture
-	// references, scene-setting paragraphs, headings and front/back matter.
+	// references, headings and front/back matter.
 	reclamSeparateGroupClass
+	// reclamDirectionParagraphClass is a whole-paragraph stage direction:
+	// scene settings and entrance lists.
+	reclamDirectionParagraphClass
 )
 
 // reclamParagraphClasses is the Reclam edition's paragraph class vocabulary,
@@ -90,17 +94,19 @@ var reclamParagraphClasses = map[string]reclamClassKind{
 	"b2_poemv5t":  reclamGroupStartVerseClass,
 	"b2_poemvt":   reclamGroupStartVerseClass,
 
-	// Separate groups: prose, scripture references, scene-setting paragraphs,
-	// headings, and title, contents, copyright and edition-note classes.
-	"b1_Teil1":            reclamSeparateGroupClass,
-	"b1_Teil2":            reclamSeparateGroupClass,
+	// Whole-paragraph stage directions: scene settings and entrance lists.
+	"b1_Teil1": reclamDirectionParagraphClass,
+	"b1_Teil2": reclamDirectionParagraphClass,
+	"b2_Teil1": reclamDirectionParagraphClass,
+	"b2_Teil2": reclamDirectionParagraphClass,
+
+	// Separate groups: prose, scripture references, headings, and title,
+	// contents, copyright and edition-note classes.
 	"b1_noindent1":        reclamSeparateGroupClass,
 	"b1_noindent2":        reclamSeparateGroupClass,
 	"b1_noindenthanging":  reclamSeparateGroupClass,
 	"b1_noindenthangingt": reclamSeparateGroupClass,
 	"b2_Autor":            reclamSeparateGroupClass, //nolint:misspell // Reclam stylesheet class name
-	"b2_Teil1":            reclamSeparateGroupClass,
-	"b2_Teil2":            reclamSeparateGroupClass,
 	"b2_Titel":            reclamSeparateGroupClass,
 	"b2_Untertitel":       reclamSeparateGroupClass,
 	"b2_Verlagszeile":     reclamSeparateGroupClass,
@@ -336,6 +342,8 @@ func (reclamMarkupConvention) Block(element ConventionElement) (BlockDecision, b
 			return BlockDecision{Boundary: BoundaryGroupStart}, true
 		case reclamVerseLineClass:
 			return BlockDecision{Boundary: BoundaryLineContinuation}, true
+		case reclamDirectionParagraphClass:
+			return BlockDecision{Boundary: BoundaryStandaloneGroup, Role: domain.SourceStructureRoleDirection}, true
 		case reclamApparatusClass, reclamSeparateGroupClass:
 			return BlockDecision{Boundary: BoundaryStandaloneGroup}, true
 		}
@@ -347,8 +355,132 @@ func (reclamMarkupConvention) Block(element ConventionElement) (BlockDecision, b
 	return BlockDecision{}, false
 }
 
-// Inline establishes no role in this ticket; speaker labels and stage
-// directions follow in later Reclam convention versions.
+// Inline establishes no role; speaker labels follow in the next Reclam
+// convention ticket.
 func (reclamMarkupConvention) Inline(ConventionElement) domain.SourceStructureRole {
 	return ""
+}
+
+// InlineStyle reads Reclam's two typographic inline markers: italics (em) and
+// small caps (small).
+func (reclamMarkupConvention) InlineStyle(element ConventionElement) ConventionInlineStyle {
+	switch element.Tag {
+	case "em":
+		return ConventionStyleItalic
+	case "small":
+		return ConventionStyleSmallCaps
+	}
+	return 0
+}
+
+// ResolveBlock finds Reclam's stage directions inside one paragraph: a
+// parenthesised passage set in italics, wherever it sits in the line. Italics
+// without parentheses carry no role, and small-caps names inside a direction
+// are part of it. A paragraph that is only a stage direction is a line group
+// of its own.
+func (reclamMarkupConvention) ResolveBlock(block ConventionBlock) BlockResolution {
+	if block.Element.Tag != "p" {
+		return BlockResolution{}
+	}
+	kind, _ := reclamParagraphKind(block.Element.Classes)
+	if kind == reclamDirectionParagraphClass {
+		return BlockResolution{}
+	}
+	spans := reclamDirectionSpans(block.Text, block.Styles)
+	if len(spans) == 0 {
+		return BlockResolution{}
+	}
+	return BlockResolution{
+		RoleSpans:  spans,
+		Standalone: reclamOnlyDirections(block.Text, spans),
+	}
+}
+
+// reclamDirectionSpans returns each balanced parenthesised passage whose
+// letters are italic or small-caps and include at least one italic rune.
+// Parentheses may open outside the italic element and a passage never crosses a
+// line break.
+func reclamDirectionSpans(text []rune, styles []ConventionInlineStyle) []ConventionRoleSpan {
+	var spans []ConventionRoleSpan
+	open := -1
+	depth := 0
+	for index, r := range text {
+		if r == '\n' {
+			open, depth = -1, 0
+			continue
+		}
+		if r == '(' {
+			if depth == 0 {
+				open = index
+			}
+			depth++
+			continue
+		}
+		if r == ')' && depth > 0 {
+			depth--
+			spans = reclamClosedDirection(spans, text, styles, open, depth, index)
+			if depth == 0 {
+				open = -1
+			}
+		}
+	}
+	return spans
+}
+
+// reclamClosedDirection appends a direction span when a closing parenthesis
+// ends an outermost parenthesised passage set in italics.
+func reclamClosedDirection(spans []ConventionRoleSpan, text []rune, styles []ConventionInlineStyle, open, depth, index int) []ConventionRoleSpan {
+	if depth != 0 || open < 0 {
+		return spans
+	}
+	if !reclamItalicParenthesis(text[open:index+1], styles[open:index+1]) {
+		return spans
+	}
+	return append(spans, ConventionRoleSpan{
+		Role:  domain.SourceStructureRoleDirection,
+		Start: open,
+		End:   index + 1,
+	})
+}
+
+// reclamItalicParenthesis reports whether a parenthesised passage is set in
+// italics: every letter or digit in it is italic or small-caps, and at least
+// one is italic.
+func reclamItalicParenthesis(passage []rune, styles []ConventionInlineStyle) bool {
+	italic := false
+	for index, r := range passage {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			continue
+		}
+		if styles[index]&ConventionStyleItalic != 0 {
+			italic = true
+			continue
+		}
+		if styles[index]&ConventionStyleSmallCaps != 0 {
+			continue
+		}
+		return false
+	}
+	return italic
+}
+
+// reclamOnlyDirections reports whether every letter or digit in a paragraph
+// lies inside a direction span, so the paragraph is only a stage direction.
+func reclamOnlyDirections(text []rune, spans []ConventionRoleSpan) bool {
+	for index, r := range text {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			continue
+		}
+		covered := false
+		for _, span := range spans {
+			if index >= span.Start && index < span.End {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			return false
+		}
+	}
+	return true
 }
