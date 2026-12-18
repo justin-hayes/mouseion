@@ -476,13 +476,13 @@ _Avoid_: speaker detection, drama mode.
 One producer's habits for marking source structure inside its EPUB markup:
 which elements are structural roles, which block boundaries are line breaks or
 group starts, which elements are apparatus that contributes no text, such as
-printed line numbers, and which readable units are Ancillary text. The base conventions apply to every Book. A
-producer's own convention applies only when its fingerprint in the markup
-matches the whole Book; publisher metadata never selects one, and when more
-than one matches, or one matches only partly, none applies. A Book's
-extraction records which convention it followed. It is distinct from a
-distributor's packaging convention, which identifies Distributor text around
-the work.
+printed line numbers, and which readable units are Ancillary text. The base
+conventions apply to every Book. A producer's own convention applies only when
+its fingerprint in the markup matches the whole Book; publisher metadata never
+selects one, and when more than one matches, or one matches only partly, none
+applies. A Book's extraction records which convention it followed. It is
+distinct from a distributor's packaging convention, which identifies
+Distributor text around the work.
 _Avoid_: profile, publisher profile, house style, drama mode.
 
 **Sentence**:
