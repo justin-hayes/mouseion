@@ -275,11 +275,10 @@ func (x *xhtmlV2Extractor) endBlock(name string) {
 // resolveBlock evaluates the convention's content-dependent rules for one open
 // block over its text and inline styles.
 func (x *xhtmlV2Extractor) resolveBlock(block v2Block) BlockResolution {
-	start := min(block.start, len(x.text))
 	return x.convention.ResolveBlock(ConventionBlock{
 		Element: block.element,
-		Text:    x.text[start:],
-		Styles:  x.styles[start:],
+		Text:    x.text[block.start:],
+		Styles:  x.styles[block.start:],
 	})
 }
 
@@ -311,6 +310,7 @@ type continuationSplit struct {
 
 // splitContinuationBlock removes the top line-continuation block from the block
 // stack and splits the current text, styles and spans at the block boundary.
+// Remaining open blocks keep starts valid for the truncated previous group.
 func (x *xhtmlV2Extractor) splitContinuationBlock() continuationSplit {
 	block := x.blocks[len(x.blocks)-1]
 	x.trimTrailingSpaces()
@@ -346,18 +346,18 @@ func (x *xhtmlV2Extractor) splitContinuationBlock() continuationSplit {
 	return split
 }
 
-// clampBlockStarts keeps every open block's start within text of length limit.
-// A split truncates the text a block's start was recorded against; a block that
-// opened at or after the split boundary begins with no text in the previous
-// group and belongs to the next group at offset zero.
-func (x *xhtmlV2Extractor) clampBlockStarts(limit int) {
+// clampBlockStarts keeps every open block's start within text of length
+// textLength. A split truncates the text a block's start was recorded against;
+// a block that opened at or after the split boundary begins with no text in the
+// previous group and belongs to the next group at offset zero.
+func (x *xhtmlV2Extractor) clampBlockStarts(textLength int) {
 	for index := range x.blocks {
-		if x.blocks[index].start > limit {
-			x.blocks[index].start = limit
+		if x.blocks[index].start > textLength {
+			x.blocks[index].start = textLength
 		}
 	}
-	if x.pending != nil && x.pending.start > limit {
-		x.pending.start = limit
+	if x.pending != nil && x.pending.start > textLength {
+		x.pending.start = textLength
 	}
 }
 
