@@ -284,7 +284,7 @@ type reclamAncillaryDocument struct {
 // play units.
 func reclamAncillaryDocuments() []reclamAncillaryDocument {
 	return []reclamAncillaryDocument{
-		{"title", `<h1 class="b2_h3y">Faust</h1><p class="b2_Autor">Johann Wolfgang von Goethe</p><p class="b2_Titel">Faust</p><p class="b2_Untertitel">Eine Tragödie</p><p class="b2_Verlagszeile">Reclam</p>`},
+		{"title", `<h1 class="b2_h3y">Faust</h1><p class="b2_Autor">Johann Wolfgang von Goethe</p><p class="b2_Titel">Faust</p><p class="b2_Untertitel">Eine Tragödie</p><p class="b2_Verlagszeile">Reclam</p>`}, //nolint:misspell // Reclam stylesheet class name
 		{"play1", `<p class="b1_poemt">Zeile eins der Rede</p><div><p class="b1_poemrs"><span>35</span></p><p class="b1_poem1"><span><small>FAUST</small>. Zeile zwei der Rede</span></p></div>`},
 		{"contents", `<h2 class="b2_h3y">Inhalt</h2><p class="b2_toc">Erster Teil</p><p class="b2_toc1">Vorspiel</p><p class="b2_tocx">Nacht</p><p class="b2_tocxh">Szene</p>`},
 		{"copyright", `<p class="copyright">Rechte beim Verlag.</p><p class="copyright1">Alle Rechte vorbehalten.</p>`},
@@ -506,7 +506,7 @@ func TestExtractXHTMLV2FlushesAnUnmatchedStandaloneBlockEnd(t *testing.T) {
 
 func TestMarkupConventionAncillaryClasses(t *testing.T) {
 	ancillary := []string{
-		"b2_Autor", "b2_Titel", "b2_Untertitel", "b2_Verlagszeile",
+		"b2_Autor", "b2_Titel", "b2_Untertitel", "b2_Verlagszeile", //nolint:misspell // Reclam stylesheet class names
 		"copyright", "copyright1",
 		"b2_toc", "b2_toc1", "b2_tocx", "b2_tocxh",
 		"b1_noindent1", "b1_noindent2", "b2_noindent1", "b2_noindent2",

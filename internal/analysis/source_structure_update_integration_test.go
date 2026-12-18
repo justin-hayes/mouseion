@@ -124,7 +124,7 @@ func reclamAncillaryStructureEPUB(t *testing.T) []byte {
 	t.Helper()
 	const container = `<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="OPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`
 	documents := []struct{ id, body string }{
-		{"title", `<p class="b2_Autor">Johann Wolfgang von Goethe</p><p class="b2_Titel">Titel</p>`},
+		{"title", `<p class="b2_Autor">Johann Wolfgang von Goethe</p><p class="b2_Titel">Titel</p>`}, //nolint:misspell // Reclam stylesheet class name
 		{"play1", `<p class="b1_poemt">Zeile eins der Rede</p><div><p class="b1_poemrs"><span>35</span></p><p class="b1_poem1">Zeile zwei der Rede</p></div>`},
 		{"contents", `<p class="b2_toc">Erster Teil</p><p class="b2_toc1">Vorspiel</p>`},
 		{"play2", `<p class="b2_poemt">Zweite Szene</p><p class="b2_poem1">Zeile drei der Rede</p>`},
