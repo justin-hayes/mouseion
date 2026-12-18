@@ -67,6 +67,7 @@ type Querier interface {
 	// agrees with its Learned meaning and is unused: marking it used is the same
 	// append. No row means the context was already used or was not the word's.
 	AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) (int64, error)
+	BookCoverObjectKeyReferenced(ctx context.Context, objectKey pgtype.Text) (bool, error)
 	// Book identity and My Books evidence queries. The read models select from
 	// the my_books_evidence view (last defined in 000146, which dropped the
 	// retired language state; 000141 removed the membership filter, over the
@@ -1840,6 +1841,9 @@ type Querier interface {
 	SkipOnboardingEreaderStep(ctx context.Context, arg SkipOnboardingEreaderStepParams) (int64, error)
 	// Only a Project Gutenberg snapshot can recognise Distributor text (ADR 0108).
 	SnapshotHasGutenbergHeader(ctx context.Context, arg SnapshotHasGutenbergHeaderParams) (bool, error)
+	// Object-reference checks for the unreferenced-object sweep (ADR 0199 §5).
+	// Each query reports whether any row of any owner names the full bucket key.
+	SourceObjectKeyReferenced(ctx context.Context, objectKey pgtype.Text) (bool, error)
 	// The exact source evidence a confirmation reads before it re-extracts the
 	// retained bytes: the current revision and snapshot identity plus the retained
 	// content, falling back to the source's own bytes when the revision holds none.
