@@ -76,6 +76,11 @@ type ExtractedUnit struct {
 	Linear           bool     `json:"linear"`
 	NavigationLabels []string `json:"navigation_labels"`
 	LandmarkTypes    []string `json:"landmark_types"`
+	// ConventionAncillary records that the Book's recognised Markup
+	// convention declared this unit Ancillary text (ADR 0203 §3). It is
+	// separate from the EPUB's landmark declarations and is false for base
+	// extraction, v1 snapshots and existing rows.
+	ConventionAncillary bool `json:"convention_ancillary,omitempty"`
 }
 
 func EPUBUnitID(spineIndex uint64, manifestID string) string {

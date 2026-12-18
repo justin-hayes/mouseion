@@ -430,31 +430,32 @@ const insertSourceMaterialUnit = `-- name: InsertSourceMaterialUnit :exec
 INSERT INTO source_material_units(owner_id, source_material_id, snapshot_id, unit_id, unit_order, spine_index,
                                   title, title_source, text, start_offset, end_offset, package_path, manifest_id,
                                   source_href, resolved_href, media_type, properties, linear, navigation_labels,
-                                  landmark_types, selected)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, true)
+                                  landmark_types, convention_ancillary, selected)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, true)
 `
 
 type InsertSourceMaterialUnitParams struct {
-	OwnerID          string
-	SourceMaterialID string
-	SnapshotID       string
-	UnitID           string
-	UnitOrder        int64
-	SpineIndex       int64
-	Title            string
-	TitleSource      string
-	Text             string
-	StartOffset      int64
-	EndOffset        int64
-	PackagePath      string
-	ManifestID       string
-	SourceHref       string
-	ResolvedHref     string
-	MediaType        string
-	Properties       []byte
-	Linear           bool
-	NavigationLabels []byte
-	LandmarkTypes    []byte
+	OwnerID             string
+	SourceMaterialID    string
+	SnapshotID          string
+	UnitID              string
+	UnitOrder           int64
+	SpineIndex          int64
+	Title               string
+	TitleSource         string
+	Text                string
+	StartOffset         int64
+	EndOffset           int64
+	PackagePath         string
+	ManifestID          string
+	SourceHref          string
+	ResolvedHref        string
+	MediaType           string
+	Properties          []byte
+	Linear              bool
+	NavigationLabels    []byte
+	LandmarkTypes       []byte
+	ConventionAncillary bool
 }
 
 func (q *Queries) InsertSourceMaterialUnit(ctx context.Context, arg InsertSourceMaterialUnitParams) error {
@@ -479,6 +480,7 @@ func (q *Queries) InsertSourceMaterialUnit(ctx context.Context, arg InsertSource
 		arg.Linear,
 		arg.NavigationLabels,
 		arg.LandmarkTypes,
+		arg.ConventionAncillary,
 	)
 	return err
 }
@@ -609,7 +611,7 @@ const listExtractedUnitsForSnapshot = `-- name: ListExtractedUnitsForSnapshot :m
 SELECT u.unit_id, u.unit_order, u.spine_index, u.title, u.title_source, u.text,
        u.start_offset, u.end_offset, u.package_path, u.manifest_id, u.source_href,
        u.resolved_href, u.media_type, u.properties, u.linear, u.navigation_labels,
-       u.landmark_types
+       u.landmark_types, u.convention_ancillary
 FROM source_material_units u
 WHERE u.owner_id = $1 AND u.source_material_id = $2 AND u.snapshot_id = $3
 ORDER BY u.unit_order
@@ -622,23 +624,24 @@ type ListExtractedUnitsForSnapshotParams struct {
 }
 
 type ListExtractedUnitsForSnapshotRow struct {
-	UnitID           string
-	UnitOrder        int64
-	SpineIndex       int64
-	Title            string
-	TitleSource      string
-	Text             string
-	StartOffset      int64
-	EndOffset        int64
-	PackagePath      string
-	ManifestID       string
-	SourceHref       string
-	ResolvedHref     string
-	MediaType        string
-	Properties       []byte
-	Linear           bool
-	NavigationLabels []byte
-	LandmarkTypes    []byte
+	UnitID              string
+	UnitOrder           int64
+	SpineIndex          int64
+	Title               string
+	TitleSource         string
+	Text                string
+	StartOffset         int64
+	EndOffset           int64
+	PackagePath         string
+	ManifestID          string
+	SourceHref          string
+	ResolvedHref        string
+	MediaType           string
+	Properties          []byte
+	Linear              bool
+	NavigationLabels    []byte
+	LandmarkTypes       []byte
+	ConventionAncillary bool
 }
 
 func (q *Queries) ListExtractedUnitsForSnapshot(ctx context.Context, arg ListExtractedUnitsForSnapshotParams) ([]ListExtractedUnitsForSnapshotRow, error) {
@@ -668,6 +671,7 @@ func (q *Queries) ListExtractedUnitsForSnapshot(ctx context.Context, arg ListExt
 			&i.Linear,
 			&i.NavigationLabels,
 			&i.LandmarkTypes,
+			&i.ConventionAncillary,
 		); err != nil {
 			return nil, err
 		}

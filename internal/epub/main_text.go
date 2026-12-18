@@ -15,10 +15,10 @@ const gutenbergHeaderManifestID = "pg-header"
 // MainTextSelection is the pure, structure-derived analysis scope decision.
 // BodyMatterStart and BackMatterStart are zero-based positions in units.
 // Identified distinguishes a valid no-op landmark decision from the fail-safe
-// fallback; LandmarkApplies and Distributor record the two exclusion rules
-// independently so a run's configuration identity can reproduce its scope.
-// Applies is true only when the combined decision excludes at least one unit or
-// trims Distributor text.
+// fallback; LandmarkApplies, Distributor and Convention record the three
+// exclusion rules independently so a run's configuration identity can reproduce
+// its scope. Applies is true only when the combined decision excludes at least
+// one unit or trims Distributor text.
 type MainTextSelection struct {
 	Identified      bool
 	Applies         bool
@@ -29,6 +29,7 @@ type MainTextSelection struct {
 
 	LandmarkApplies bool
 	Distributor     DistributorSelection
+	Convention      ConventionSelection
 }
 
 // DistributorSelection is the recognised Distributor text of a snapshot.
@@ -45,6 +46,19 @@ type DistributorSelection struct {
 // the analysed text.
 func (d DistributorSelection) Excludes() bool {
 	return len(d.ExcludedUnitIDs) > 0 || len(d.TrimmedRanges) > 0
+}
+
+// ConventionSelection is the units a recognised Markup convention declared
+// Ancillary text and main-text selection removed (ADR 0203 §4). ExcludedUnitIDs
+// are the units removed because the convention marked them.
+type ConventionSelection struct {
+	ExcludedUnitIDs []string
+}
+
+// Excludes reports whether a recognised convention declared a removed unit
+// Ancillary text.
+func (c ConventionSelection) Excludes() bool {
+	return len(c.ExcludedUnitIDs) > 0
 }
 
 // UnitTextRange is a half-open span in Unicode code points inside one unit.
@@ -244,7 +258,10 @@ func isProjectGutenbergEbook(rest string) bool {
 	return rest == "PROJECT GUTENBERG EBOOK" || strings.HasPrefix(rest, "PROJECT GUTENBERG EBOOK ")
 }
 
-// combineMainText applies both exclusion rules over the ordered units.
+// combineMainText applies all three exclusion rules over the ordered units.
+// Convention-declared Ancillary units are removed wherever they fall after the
+// landmark run and Distributor exclusions. If nothing remains selected, the
+// fail-safe selects the whole snapshot with no exclusions reported.
 func combineMainText(units []ExtractedUnit, landmark landmarkMainText, distributor gutenbergMainText) MainTextSelection {
 	selected := make([]bool, len(units))
 	for i := range selected {
@@ -255,7 +272,10 @@ func combineMainText(units []ExtractedUnit, landmark landmarkMainText, distribut
 			selected[i] = false
 		}
 	}
-
+	conventionExcluded, anySelected := excludeConventionAncillary(units, selected)
+	if !anySelected {
+		return wholeSnapshotSelection(units)
+	}
 	selection := MainTextSelection{
 		Identified:      landmark.identified,
 		BodyMatterStart: landmark.bodyStart,
@@ -263,6 +283,9 @@ func combineMainText(units []ExtractedUnit, landmark landmarkMainText, distribut
 		SelectedUnitIDs: make([]string, 0, len(units)),
 		ExcludedUnitIDs: make([]string, 0, len(units)),
 		LandmarkApplies: landmark.identified && landmark.applies,
+	}
+	if len(conventionExcluded) > 0 {
+		selection.Convention = ConventionSelection{ExcludedUnitIDs: conventionExcluded}
 	}
 	for i, unit := range units {
 		if selected[i] {
@@ -272,20 +295,55 @@ func combineMainText(units []ExtractedUnit, landmark landmarkMainText, distribut
 		}
 	}
 	if distributor.recognised {
-		selection.Distributor = DistributorSelection{
-			Recognised:      true,
-			Convention:      DistributorConventionGutenberg,
-			ExcludedUnitIDs: make([]string, 0, len(units)),
-			TrimmedRanges: []UnitTextRange{
-				{UnitID: units[distributor.headerUnit].ID, StartOffset: 0, EndOffset: distributor.headerTrimEnd},
-				{UnitID: units[distributor.endUnit].ID, StartOffset: distributor.endLineStart, EndOffset: distributor.endUnitTextSize},
-			},
-		}
-		for i := distributor.endUnit + 1; i < len(units); i++ {
-			selection.Distributor.ExcludedUnitIDs = append(selection.Distributor.ExcludedUnitIDs, units[i].ID)
-		}
+		selection.Distributor = gutenbergSelection(units, distributor)
 	}
 	selection.Applies = len(selection.ExcludedUnitIDs) > 0 || selection.Distributor.Excludes()
+	return selection
+}
+
+// excludeConventionAncillary removes every selected unit the snapshot records
+// as convention-declared Ancillary text, reporting each removed unit and
+// whether anything remains selected.
+func excludeConventionAncillary(units []ExtractedUnit, selected []bool) ([]string, bool) {
+	excluded := make([]string, 0, len(units))
+	anySelected := false
+	for i, unit := range units {
+		if selected[i] && unit.ConventionAncillary {
+			selected[i] = false
+			excluded = append(excluded, unit.ID)
+		}
+		if selected[i] {
+			anySelected = true
+		}
+	}
+	return excluded, anySelected
+}
+
+// wholeSnapshotSelection is the fail-safe decision: every unit selected with no
+// exclusion rule recorded.
+func wholeSnapshotSelection(units []ExtractedUnit) MainTextSelection {
+	selectedIDs := make([]string, 0, len(units))
+	for _, unit := range units {
+		selectedIDs = append(selectedIDs, unit.ID)
+	}
+	return MainTextSelection{SelectedUnitIDs: selectedIDs, ExcludedUnitIDs: []string{}}
+}
+
+// gutenbergSelection records the recognised Distributor text exclusions and
+// trimmed ranges for a snapshot.
+func gutenbergSelection(units []ExtractedUnit, distributor gutenbergMainText) DistributorSelection {
+	selection := DistributorSelection{
+		Recognised:      true,
+		Convention:      DistributorConventionGutenberg,
+		ExcludedUnitIDs: make([]string, 0, len(units)),
+		TrimmedRanges: []UnitTextRange{
+			{UnitID: units[distributor.headerUnit].ID, StartOffset: 0, EndOffset: distributor.headerTrimEnd},
+			{UnitID: units[distributor.endUnit].ID, StartOffset: distributor.endLineStart, EndOffset: distributor.endUnitTextSize},
+		},
+	}
+	for i := distributor.endUnit + 1; i < len(units); i++ {
+		selection.ExcludedUnitIDs = append(selection.ExcludedUnitIDs, units[i].ID)
+	}
 	return selection
 }
 

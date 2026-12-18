@@ -81,6 +81,7 @@ WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`, owner, sourceID
 		assert.Nil(t, identity)
 		assert.Nil(t, version)
 
+		addConventionAncillaryUnitColumn(t, ctx, pool)
 		store := openIntegrationStore(t, ctx, databaseURL)
 		current, err := store.GetCurrentExtractedSnapshot(ctx, owner, sourceID)
 		require.NoError(t, err)

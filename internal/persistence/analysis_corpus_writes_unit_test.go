@@ -33,7 +33,7 @@ func TestSnapshotUnitFromRowRejectsOutOfRangeValues(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := snapshotUnitFromRow("snapshot", "unit", tc.unitOrder, "manifest", "title", "source", "", "text", tc.start, tc.end, tc.landmarks)
+			_, err := snapshotUnitFromRow("snapshot", "unit", tc.unitOrder, "manifest", "title", "source", "", "text", tc.start, tc.end, tc.landmarks, false)
 			require.Error(t, err)
 		})
 	}

@@ -72,6 +72,19 @@ const (
 	// mainTextDistributorConfigIdentity identifies a run where landmark and
 	// Distributor rules both exclude something.
 	mainTextDistributorConfigIdentity = "selection-maintext-landmarks-distributor-gutenberg-v1"
+	// conventionConfigIdentity identifies a run where a recognised Markup
+	// convention's Ancillary text declaration excludes something (ADR 0203 §5).
+	conventionConfigIdentity = "selection-convention-v1"
+	// mainTextConventionConfigIdentity identifies a run where landmark and
+	// convention Ancillary rules both exclude something.
+	mainTextConventionConfigIdentity = "selection-maintext-landmarks-convention-v1"
+	// conventionDistributorConfigIdentity identifies a run where convention
+	// Ancillary and Distributor rules both exclude something.
+	conventionDistributorConfigIdentity = "selection-convention-distributor-gutenberg-v1"
+	// mainTextConventionDistributorConfigIdentity identifies a run where
+	// landmark, convention Ancillary and Distributor rules all exclude
+	// something.
+	mainTextConventionDistributorConfigIdentity = "selection-maintext-landmarks-convention-distributor-gutenberg-v1"
 )
 
 type Service struct {
@@ -1134,16 +1147,26 @@ func identifyMainText(units []snapshotUnit) epub.MainTextSelection {
 		if err != nil {
 			return epub.MainTextSelection{}
 		}
-		provenance[i] = epub.ExtractedUnit{ID: unit.UnitID, Order: order, ManifestID: unit.ManifestID, Text: unit.Text, LandmarkTypes: unit.LandmarkTypes}
+		provenance[i] = epub.ExtractedUnit{ID: unit.UnitID, Order: order, ManifestID: unit.ManifestID, Text: unit.Text, LandmarkTypes: unit.LandmarkTypes, ConventionAncillary: unit.ConventionAncillary}
 	}
 	return epub.IdentifyMainText(provenance)
 }
 
 func snapshotConfigIdentityFor(decision epub.MainTextSelection) string {
+	distributor := decision.Distributor.Excludes()
+	convention := decision.Convention.Excludes()
 	switch {
-	case decision.Distributor.Excludes() && decision.LandmarkApplies:
+	case convention && distributor && decision.LandmarkApplies:
+		return mainTextConventionDistributorConfigIdentity
+	case convention && distributor:
+		return conventionDistributorConfigIdentity
+	case convention && decision.LandmarkApplies:
+		return mainTextConventionConfigIdentity
+	case convention:
+		return conventionConfigIdentity
+	case distributor && decision.LandmarkApplies:
 		return mainTextDistributorConfigIdentity
-	case decision.Distributor.Excludes():
+	case distributor:
 		return distributorConfigIdentity
 	case decision.LandmarkApplies:
 		return mainTextConfigIdentity
@@ -1165,6 +1188,10 @@ func scopeSnapshotUnits(units []snapshotUnit, decision epub.MainTextSelection, c
 	case distributorConfigIdentity:
 		return selectedSnapshotUnits(units, unitsOutsideDistributor(units, decision)), decision.Distributor.TrimmedRanges
 	case mainTextDistributorConfigIdentity:
+		return selectedSnapshotUnits(units, decision.SelectedUnitIDs), decision.Distributor.TrimmedRanges
+	case conventionConfigIdentity, mainTextConventionConfigIdentity:
+		return selectedSnapshotUnits(units, decision.SelectedUnitIDs), nil
+	case conventionDistributorConfigIdentity, mainTextConventionDistributorConfigIdentity:
 		return selectedSnapshotUnits(units, decision.SelectedUnitIDs), decision.Distributor.TrimmedRanges
 	default:
 		return units, nil
@@ -1202,7 +1229,11 @@ func selectedSnapshotUnits(units []snapshotUnit, selectedIDs []string) []snapsho
 	return out
 }
 
-func analysisHistoryDetails(args JobArgs, decision epub.MainTextSelection, total, selected int) ([]byte, error) {
+func analysisHistoryDetails(args JobArgs, decision epub.MainTextSelection, matchedConvention domain.MatchedConvention, total, selected int) ([]byte, error) {
+	markupConvention := ""
+	if matchedConvention.Identity != "" {
+		markupConvention = fmt.Sprintf("%s/%d", matchedConvention.Identity, matchedConvention.Version)
+	}
 	details, err := json.Marshal(map[string]any{
 		"run_id":               args.RunID,
 		"attempt":              args.Attempt,
@@ -1219,6 +1250,9 @@ func analysisHistoryDetails(args JobArgs, decision epub.MainTextSelection, total
 		"distributor_convention":        decision.Distributor.Convention,
 		"distributor_trimmed_ranges":    decision.Distributor.TrimmedRanges,
 		"distributor_excluded_unit_ids": decision.Distributor.ExcludedUnitIDs,
+
+		"convention_excluded_unit_ids": decision.Convention.ExcludedUnitIDs,
+		"markup_convention":            markupConvention,
 	})
 	return details, err
 }
@@ -1514,7 +1548,7 @@ func completeSnapshotRun(ctx context.Context, store snapshotWorkerStore, tx pgx.
 	labels := append([]string{}, namedEntityLabels...)
 	slices.Sort(labels)
 	labels = slices.Compact(labels)
-	details, err := analysisHistoryDetails(a, plan.decision, plan.totalUnits, plan.selectedUnits)
+	details, err := analysisHistoryDetails(a, plan.decision, plan.structure.MatchedConvention, plan.totalUnits, plan.selectedUnits)
 	if err != nil {
 		return err
 	}
