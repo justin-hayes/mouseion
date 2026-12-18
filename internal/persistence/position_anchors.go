@@ -93,15 +93,15 @@ type PositionPlacer func(data []byte, spineIndex uint64, xpointer string, contra
 // and the unit's sentences. epub.PlaceClassicalPosition is the production one.
 type ClassicalPositionPlacer func(data []byte, spineIndex uint64, xpointer, sliceText string, sliceStart int64, sentences []domain.SentenceSpan) (domain.PositionPlace, error)
 
-// LibraryFileReader reads one Library file's bytes by its SHA-256.
-// libraryfile.Dir.Read is the production one.
-type LibraryFileReader func(sha256 string) ([]byte, error)
+// LibraryFileReader reads one Library file's bytes by its SHA-256 from the
+// object store. libraryfile.Store.Read is the production one.
+type LibraryFileReader func(ctx context.Context, sha256 string) ([]byte, error)
 
 // PositionAnchoringLocators are how anchoring reads a report's text: the EPUB
 // locator for a pushed or EPUB-prepared Book's file, the classical locator for a
-// generated one, and the Library file volume a generated file's bytes come from.
+// generated one, and the Library file store a generated file's bytes come from.
 // A locator or reader left nil places nothing, so a caller without a Library
-// file volume leaves a classical Book's reports at unit precision.
+// file store leaves a classical Book's reports at unit precision.
 type PositionAnchoringLocators struct {
 	Place           PositionPlacer
 	PlaceClassical  ClassicalPositionPlacer
@@ -264,7 +264,7 @@ func (a *positionAnchoring) anchorClassical(ctx context.Context, report sqlcgen.
 	if a.locators.PlaceClassical == nil {
 		return anchor, true, nil
 	}
-	data, err := a.generatedFile.bytes()
+	data, err := a.generatedFile.bytes(ctx)
 	if err != nil {
 		return sqlcgen.PutPositionAnchorParams{}, false, err
 	}

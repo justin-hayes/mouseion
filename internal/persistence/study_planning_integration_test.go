@@ -13,6 +13,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 	"github.com/justin-hayes/mouseion/internal/study"
@@ -258,7 +259,7 @@ func TestAnAnchorJobPlansStudyOnlyWhenItMoved(t *testing.T) {
 	require.Equal(t, 1, receipt.Accepted)
 
 	f.push(t, anchorStop, f.at)
-	require.NoError(t, analysis.NewPositionAnchorWorker(f.h.store, libraryfile.Dir{}, f.clock.Func()).Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{
+	require.NoError(t, analysis.NewPositionAnchorWorker(f.h.store, libraryfile.NewStore(objectstoretest.NewFake(time.Now)), f.clock.Func()).Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{
 		Args: analysis.PositionAnchorArgs{OwnerID: f.owner, BookID: f.book, PlanStudy: true},
 	}))
 	assert.Equal(t, 1, f.anchors(t, f.owner, f.book))
@@ -277,7 +278,7 @@ func TestAnAnchorJobPlansStudyOnlyWhenItMoved(t *testing.T) {
 	// A push at the stored position asks the anchoring for no plan, and its job
 	// leaves the plan count alone.
 	f.push(t, anchorStop, f.at.Add(time.Minute))
-	require.NoError(t, analysis.NewPositionAnchorWorker(f.h.store, libraryfile.Dir{}, f.clock.Func()).Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{
+	require.NoError(t, analysis.NewPositionAnchorWorker(f.h.store, libraryfile.NewStore(objectstoretest.NewFake(time.Now)), f.clock.Func()).Work(f.h.ctx, &river.Job[analysis.PositionAnchorArgs]{
 		Args: analysis.PositionAnchorArgs{OwnerID: f.owner, BookID: f.book},
 	}))
 	assert.Equal(t, 1, planJobsFor(t, f.h, "de"), "an unmoved position plans nothing more")

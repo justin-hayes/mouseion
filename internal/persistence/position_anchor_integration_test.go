@@ -14,6 +14,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/libraryfile"
+	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/riverqueue/river"
@@ -66,7 +67,7 @@ func (f *anchorFixture) jobs(t *testing.T) int {
 func (f *anchorFixture) work(t *testing.T, owner, book string) {
 	t.Helper()
 	job := &river.Job[analysis.PositionAnchorArgs]{Args: analysis.PositionAnchorArgs{OwnerID: owner, BookID: book}}
-	require.NoError(t, analysis.NewPositionAnchorWorker(f.h.store, libraryfile.Dir{}, f.clock.Func()).Work(f.h.ctx, job))
+	require.NoError(t, analysis.NewPositionAnchorWorker(f.h.store, libraryfile.NewStore(objectstoretest.NewFake(time.Now)), f.clock.Func()).Work(f.h.ctx, job))
 }
 
 func (f *anchorFixture) anchors(t *testing.T, owner, book string) int {
@@ -342,7 +343,7 @@ func TestMissingPositionAnchorsAreQueuedAtStartup(t *testing.T) {
 func mustAnalysisClient(t *testing.T, h *postgresHarness) *river.Client[pgx.Tx] {
 	t.Helper()
 	workers := river.NewWorkers()
-	files := libraryfile.NewDir(t.TempDir())
+	files := libraryfile.NewStore(objectstoretest.NewFake(time.Now))
 	analysis.AddPositionAnchorWorker(workers, h.store, files, time.Now)
 	analysis.AddReadSpanPlacementWorker(workers, h.store, files, time.Now)
 	client, err := analysis.NewClient(h.store.Pool(), h.store, &analyzertest.Fake{}, analyzertest.ReadyDepparseCapabilityProvider(), time.Now, workers)

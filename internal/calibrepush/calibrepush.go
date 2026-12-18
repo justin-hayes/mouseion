@@ -7,8 +7,6 @@ package calibrepush
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -66,8 +64,6 @@ var calibreUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 type Store interface {
 	PushCalibreBook(context.Context, domain.CalibrePushBook) (domain.CalibrePushResult, error)
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
-	// LibraryFileReferenced reports whether any Library file row names the SHA-256.
-	LibraryFileReferenced(context.Context, string) (bool, error)
 }
 
 // Preparer submits a Book's preparation: the reading-intent seam.
@@ -80,7 +76,7 @@ type Service struct {
 	Store        Store
 	Preparation  Preparer
 	Capabilities analyzer.CapabilityProvider
-	Files        libraryfile.Dir
+	Files        libraryfile.Store
 	// MaxEPUBBytes overrides the EPUB size limit; zero keeps MaxEPUBBytes.
 	MaxEPUBBytes int64
 }
@@ -102,7 +98,6 @@ type metadata struct {
 
 type pushed struct {
 	content        []byte
-	sha256         string
 	documentDigest string
 	size           int64
 }
@@ -147,14 +142,11 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
 		return
 	}
-	result, alreadyKept, err := s.keepAndRecord(r.Context(), identity, meta, language, file, cover)
-	switch {
-	case errors.Is(err, errKeepFile):
+	result, err := s.keepAndRecord(r.Context(), identity, meta, language, file, cover)
+	if errors.Is(err, errKeepFile) {
 		log.Printf("calibre push: keep Library file: %v", err)
 		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
 		return
-	case err != nil && !alreadyKept:
-		s.discardUnreferenced(context.WithoutCancel(r.Context()), file.sha256)
 	}
 	if err != nil {
 		log.Printf("calibre push: create Book: %v", err)
@@ -162,9 +154,6 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	detached := context.WithoutCancel(r.Context())
-	if result.SupersededSHA256 != "" {
-		s.discardUnreferenced(detached, result.SupersededSHA256)
-	}
 	// A new Book needs preparation, and a Book with a new file does too. Any
 	// other repeat push of its own file creates no content revision and no job.
 	if result.Outcome == domain.CalibrePushAdded || result.Outcome == domain.CalibrePushNewFile {
@@ -175,17 +164,16 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 var errKeepFile = errors.New("keep Library file")
 
-// keepAndRecord keeps the pushed file and records the push that references it.
-// Deletions of Library files wait until the row is committed, so a file another
-// push found already kept is never removed before this push references it.
-func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdentity, meta metadata, language string, file pushed, cover *domain.PushedCover) (result domain.CalibrePushResult, alreadyKept bool, err error) {
-	defer s.Files.HoldForPush()()
-	alreadyKept = s.Files.Has(file.sha256)
-	sha, err := s.Files.Put(file.content)
+// keepAndRecord keeps the pushed file as an object and records the push that
+// references it. An object is written before the row committing the reference
+// (ADR 0199 §5); a failed push leaves at most an orphan for the sweep, never a
+// dangling reference.
+func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdentity, meta metadata, language string, file pushed, cover *domain.PushedCover) (domain.CalibrePushResult, error) {
+	sha, err := s.Files.Put(ctx, file.content)
 	if err != nil {
-		return result, alreadyKept, errors.Join(errKeepFile, err)
+		return domain.CalibrePushResult{}, errors.Join(errKeepFile, err)
 	}
-	result, err = s.Store.PushCalibreBook(ctx, domain.CalibrePushBook{
+	return s.Store.PushCalibreBook(ctx, domain.CalibrePushBook{
 		OwnerID:          identity.OwnerID,
 		CalibreLibraryID: identity.Library.ID,
 		CalibreUUID:      strings.ToLower(meta.UUID),
@@ -195,17 +183,6 @@ func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdenti
 		Cover:            cover,
 		File:             domain.LibraryFile{SHA256: sha, DocumentDigest: file.documentDigest, Size: file.size},
 	})
-	return result, alreadyKept, err
-}
-
-// discardUnreferenced removes a Library file this push placed or replaced
-// unless a Library file row (another Book, or another learner's, since files
-// are shared by SHA-256) references it. The check and the removal wait for any
-// push in flight, so they cannot race an identical concurrent push.
-func (s *Service) discardUnreferenced(ctx context.Context, digest string) {
-	if err := s.Files.RemoveUnreferenced(ctx, digest, s.Store.LibraryFileReferenced); err != nil {
-		log.Printf("calibre push: discard Library file: %v", err)
-	}
 }
 
 // received is what the multipart body held.
@@ -337,7 +314,7 @@ func readMetadata(part *multipart.Part) (metadata, int) {
 }
 
 // readEPUB reads the EPUB part into memory, bounded by the size limit, and
-// records its size, SHA-256 and Document digest.
+// records its size and Document digest.
 func (s *Service) readEPUB(part *multipart.Part) (file pushed, err error) {
 	limit := s.epubLimit()
 	data, err := io.ReadAll(io.LimitReader(part, limit+1))
@@ -347,9 +324,7 @@ func (s *Service) readEPUB(part *multipart.Part) (file pushed, err error) {
 	if int64(len(data)) > limit {
 		return file, errFileTooLarge
 	}
-	sum := sha256.Sum256(data)
 	file.content = data
-	file.sha256 = hex.EncodeToString(sum[:])
 	file.documentDigest = download.PartialMD5Of(data)
 	file.size = int64(len(data))
 	return file, nil
