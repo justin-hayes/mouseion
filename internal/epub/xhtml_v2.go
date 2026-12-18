@@ -253,20 +253,18 @@ func (x *xhtmlV2Extractor) endBlock(name string) {
 	top := x.blocks[len(x.blocks)-1]
 	switch top.boundary {
 	case BoundaryStandaloneGroup:
-		x.addResolutionSpans(top, x.resolveBlock(top))
 		x.flush()
 		x.blocks = x.blocks[:matched]
 		return
 	case BoundaryGroupStart:
 		if resolution := x.resolveBlock(top); resolution.Standalone {
-			x.addResolutionSpans(top, resolution)
 			x.flush()
 			x.blocks = x.blocks[:matched]
 			return
 		}
 	case BoundaryLineContinuation:
 		if resolution := x.resolveBlock(top); resolution.Standalone {
-			x.endStandaloneContinuation(matched, top, resolution)
+			x.endStandaloneContinuation(matched)
 			return
 		}
 	case BoundaryTransparent:
@@ -299,10 +297,10 @@ func (x *xhtmlV2Extractor) addResolutionSpans(block v2Block, resolution BlockRes
 // endStandaloneContinuation turns a line-continuation block that is a line
 // group of its own into its own group, splitting any preceding line group at
 // the block and ending the group after it.
-func (x *xhtmlV2Extractor) endStandaloneContinuation(matched int, block v2Block, resolution BlockResolution) {
+func (x *xhtmlV2Extractor) endStandaloneContinuation(matched int) {
+	block := x.blocks[len(x.blocks)-1]
 	x.trimTrailingSpaces()
 	x.closeOpenSpans()
-	x.addResolutionSpans(block, resolution)
 	previousEnd := block.start
 	if block.start > 0 {
 		previousEnd = block.start - 1
@@ -475,6 +473,9 @@ func (x *xhtmlV2Extractor) flush() {
 	}
 	if block.role != "" {
 		x.spans = append(x.spans, relativeRoleSpan{role: block.role, start: block.start, end: len(x.text)})
+	}
+	if x.pending == nil {
+		x.addResolutionSpans(block, x.resolveBlock(block))
 	}
 	spans := trimSpanOffsets(x.spans, leading, len(trimmed))
 	x.groups = append(x.groups, v2Group{text: string(trimmed), spans: normalizeSpans(spans), heading: block.heading})

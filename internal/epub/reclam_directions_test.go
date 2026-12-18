@@ -53,20 +53,31 @@ func TestReclamConventionDirections(t *testing.T) {
 		assert.Empty(t, unitRoleSpans(extraction.Structure, unit))
 	})
 
+	t.Run("a direction in a block flushed by a blank line keeps its span", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poem1"><em>(Ein Zeichen erscheint.)</em><br/><br/>Rest</p>
+			<p class="b1_poemrs">1</p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{"(Ein Zeichen erscheint.)", "Rest"}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Ein Zeichen erscheint.)")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+	})
+
 	t.Run("a standalone direction is its own line group and one direction span", func(t *testing.T) {
 		extraction := extractReclamBody(t, `
 			<p class="b1_poemt">Erster Vers</p>
-			<p class="b1_poem1"><span><em>(Er schlägt das Buch auf und erblickt das Zeichen.)</em></span></p>
+			<p class="b1_poem1"><span><em>(Ein Zeichen erscheint.)</em></span></p>
 			<p class="b1_poem1">Zweiter Vers</p>
 			<p class="b1_poemrs">1</p>`)
 		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
 		unit := unitByManifest(t, extraction.Book, "doc")
 		assert.Equal(t, []string{
 			"Erster Vers",
-			"(Er schlägt das Buch auf und erblickt das Zeichen.)",
+			"(Ein Zeichen erscheint.)",
 			"Zweiter Vers",
 		}, strings.Split(unit.Text, "\n\n"))
-		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Er schlägt das Buch auf und erblickt das Zeichen.)")
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Ein Zeichen erscheint.)")
 		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
 		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
 	})
@@ -124,12 +135,12 @@ func TestReclamConventionDirections(t *testing.T) {
 
 	t.Run("a parenthesis opening outside italics with small-caps names is one direction and no speaker", func(t *testing.T) {
 		extraction := extractReclamBody(t, `
-			<p class="b1_poemt">(<small>HELENA</small> <em>und</em> <small>CHOR</small> <em>stehen am Tor</em>).</p>
+			<p class="b1_poemt">(<small>HELENA</small> <em>und</em> <small>CHOR</small> <em>treten ein</em>).</p>
 			<p class="b1_poemrs">1</p>`)
 		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
 		unit := unitByManifest(t, extraction.Book, "doc")
-		require.Equal(t, "(HELENA und CHOR stehen am Tor).", unit.Text)
-		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(HELENA und CHOR stehen am Tor)")
+		require.Equal(t, "(HELENA und CHOR treten ein).", unit.Text)
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(HELENA und CHOR treten ein)")
 		spans := unitRoleSpans(extraction.Structure, unit)
 		require.Len(t, spans, 1)
 		assert.Equal(t, domain.SourceStructureRoleDirection, spans[0].Role)
