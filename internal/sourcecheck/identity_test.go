@@ -62,7 +62,7 @@ func TestResultIdentityIsDeterministicAndCoversStructure(t *testing.T) {
 	assert.NotEqual(t, identity, ResultIdentity(changedMetadata), "provenance metadata belongs to result identity")
 
 	changedConvention := base
-	changedConvention.Structure.ConventionSet = "epub-structure/2"
+	changedConvention.Structure.ConventionSet = "epub-structure/0"
 	assert.Equal(t, identity, ResultIdentity(changedConvention), "the convention set identity is not part of the extracted result")
 }
 

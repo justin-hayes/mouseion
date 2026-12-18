@@ -123,8 +123,8 @@ var reclamParagraphClasses = map[string]reclamClassKind{
 	"copyright1":          reclamSeparateGroupClass,
 }
 
-// reclamMarkupConvention is the producer convention for the Reclam Faust I and
-// II markup. It is not registered for production recognition yet.
+// reclamMarkupConvention is the registered producer convention for the Reclam
+// Faust I and II markup.
 type reclamMarkupConvention struct{}
 
 func (reclamMarkupConvention) Identity() MarkupConventionIdentity {

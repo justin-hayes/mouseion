@@ -83,13 +83,13 @@ func TestExtractV2BaseConventionReportsNoMatchedConvention(t *testing.T) {
 		t.Run(directory, func(t *testing.T) {
 			extraction, err := ExtractV2(fixtureDirectory(t, directory))
 			require.NoError(t, err)
-			require.Equal(t, MarkupConventionIdentity{}, extraction.MatchedConvention, "no producer convention is registered, so base applies")
+			require.Equal(t, MarkupConventionIdentity{}, extraction.MatchedConvention, "no producer convention matches these fixtures, so base applies")
 			require.True(t, extraction.Structure.Recorded)
 		})
 	}
 }
 
-func TestExtractV2AppliesTheBaseConventionWhenNothingIsRegistered(t *testing.T) {
+func TestExtractV2AppliesTheBaseConventionWhenNoConventionMatches(t *testing.T) {
 	extraction, err := ExtractV2(conventionFixture(t))
 	require.NoError(t, err)
 	require.Equal(t, MarkupConventionIdentity{}, extraction.MatchedConvention)

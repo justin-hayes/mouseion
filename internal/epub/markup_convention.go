@@ -135,10 +135,11 @@ type MarkupConvention interface {
 }
 
 // registeredMarkupConventions returns the producer conventions recognition
-// considers. No producer convention is registered yet; recognition tests inject
-// test-only conventions through extractContractWithConventions or this seam.
+// considers. The Reclam convention is the registered producer convention;
+// recognition tests can inject test-only conventions through
+// extractContractWithConventions or this seam.
 var registeredMarkupConventions = func() []MarkupConvention {
-	return nil
+	return []MarkupConvention{reclamMarkupConvention{}}
 }
 
 // markupConventionForRecorded resolves the Markup convention a snapshot

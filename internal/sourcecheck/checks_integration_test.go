@@ -86,6 +86,26 @@ func putV2SourceUnderConvention(t *testing.T, ctx context.Context, store *persis
 	return source, snapshot
 }
 
+func putV2SourceUnderBaseConvention(t *testing.T, ctx context.Context, store *persistence.PostgresStore, ownerID, identifier string, data []byte, conventionSet string) (domain.SourceMaterial, domain.ExtractedSnapshot) {
+	t.Helper()
+	extraction, err := epub.ExtractV1(data)
+	require.NoError(t, err)
+	book := extraction.Book
+	units := book.ExtractedUnits
+	units.SchemaVersion = domain.ExtractedUnitsSchemaVersionV2
+	source, err := store.PutSourceMaterialWithExtractedSnapshot(ctx, domain.SourceMaterial{
+		OwnerID: ownerID, Language: "de", SourceIdentifier: identifier, Title: book.Title,
+		MediaType: epub.MediaType(), Content: data, FullText: book.FullText,
+	}, units, domain.SnapshotStructure{Recorded: true, ConventionSet: conventionSet})
+	require.NoError(t, err)
+	bookID, err := store.ResolveOrCreateBookForAcquisition(ctx, ownerID, book.SourceIdentifier, "de", book.Title)
+	require.NoError(t, err)
+	require.NoError(t, store.LinkSourceToBook(ctx, ownerID, bookID, source.ID))
+	snapshot, err := store.GetCurrentExtractedSnapshot(ctx, ownerID, source.ID)
+	require.NoError(t, err)
+	return source, snapshot
+}
+
 func argsFor(source domain.SourceMaterial, snapshot domain.ExtractedSnapshot) CheckArgs {
 	return CheckArgs{
 		OwnerID: source.OwnerID, SourceMaterialID: source.ID,
@@ -405,6 +425,97 @@ func TestSourceStructureCheckSetIdentityOnlyChangeIsUnchangedAndCheckedOnce(t *t
 	assert.Equal(t, 1, countJobs(t, ctx, pool, false), "the recorded check is reused and the Book is not checked again")
 	require.NoError(t, runCheck(t, ctx, worker, args))
 	assert.Equal(t, 1, extractions, "a reused exact-key check does not extract again")
+}
+
+func TestSourceStructureCheckNewSetOffersOnlyReclamAndChecksEachBookOnce(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	store, pool := openStore(t, ctx)
+	owner := newOwner(t, ctx, store, "structure-new-set")
+	reclam := minimalEPUB(t, `<p class="b1_poemt">Zeile eins der Rede</p><div><p class="b1_poemrs"><span>35</span></p><p class="b1_poem1">Zeile zwei der Rede</p></div>`)
+	faust := testutil.ZipDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt"))
+	prose := minimalEPUB(t, `<p>Ein ruhiger Prosasatz.</p>`)
+
+	reclamSource, reclamSnapshot := putV2SourceUnderBaseConvention(t, ctx, store, owner.ID, "new-set-reclam", reclam, "epub-structure/1")
+	faustSource, faustSnapshot := putV2SourceUnderConvention(t, ctx, store, owner.ID, "new-set-faust", faust, "epub-structure/1")
+	proseSource, proseSnapshot := putV2SourceUnderConvention(t, ctx, store, owner.ID, "new-set-prose", prose, "epub-structure/1")
+	require.Equal(t, "epub-structure/1", reclamSnapshot.Structure.ConventionSet)
+	require.Equal(t, "epub-structure/1", faustSnapshot.Structure.ConventionSet)
+	require.Equal(t, "epub-structure/1", proseSnapshot.Structure.ConventionSet)
+
+	target := checkTarget()
+	require.Equal(t, "epub-structure/2", target.ConventionSet)
+	service := NewService(store, newCheckClient(t, pool), target)
+	require.NoError(t, service.EnqueueStartupChecks(ctx))
+	require.Equal(t, 3, countJobs(t, ctx, pool, true), "every v2 Book under the old set is a candidate once")
+
+	extractions := 0
+	worker := &Worker{Store: store, Extract: func(data []byte) (epub.Extraction, error) {
+		extractions++
+		return epub.ExtractV2(data)
+	}}
+	cases := []struct {
+		name     string
+		source   domain.SourceMaterial
+		snapshot domain.ExtractedSnapshot
+	}{
+		{"reclam", reclamSource, reclamSnapshot},
+		{"gutenberg-faust", faustSource, faustSnapshot},
+		{"prose", proseSource, proseSnapshot},
+	}
+	outcomes := map[string]domain.SourceStructureOutcome{}
+	for _, tc := range cases {
+		args := argsFor(tc.source, tc.snapshot)
+		require.NoError(t, runCheck(t, ctx, worker, args))
+		check, found, err := store.GetSourceStructureCheck(ctx, args.Key())
+		require.NoError(t, err)
+		require.True(t, found)
+		outcomes[tc.name] = check.Outcome
+	}
+	require.Equal(t, 3, extractions, "each Book is checked exactly once")
+	assert.Equal(t, domain.SourceStructureUpdateAvailable, outcomes["reclam"])
+	assert.Equal(t, domain.SourceStructureUnchanged, outcomes["gutenberg-faust"])
+	assert.Equal(t, domain.SourceStructureUnchanged, outcomes["prose"])
+
+	require.NoError(t, service.EnqueueStartupChecks(ctx))
+	for _, tc := range cases {
+		require.NoError(t, service.EnqueueSourceStructureCheck(ctx, owner.ID, tc.source.ID))
+		require.NoError(t, runCheck(t, ctx, worker, argsFor(tc.source, tc.snapshot)))
+	}
+	assert.Equal(t, 3, countJobs(t, ctx, pool, false), "recorded exact-key checks are not enqueued again")
+	assert.Equal(t, 3, extractions, "a reused exact-key check does not extract again")
+
+	offers, err := store.SourceStructureUpdateOffers(ctx, owner.ID, []string{reclamSource.ID, faustSource.ID, proseSource.ID}, target.ContractVersion, target.ConventionSet)
+	require.NoError(t, err)
+	require.Len(t, offers, 1, "only the Reclam-shaped Book offers a Source structure update")
+	assert.Equal(t, reclamSource.ID, offers[0].SourceMaterialID)
+}
+
+func TestSourceStructureCheckPartialReclamMatchRecordsBaseAndUnchanged(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	store, _ := openStore(t, ctx)
+	owner := newOwner(t, ctx, store, "structure-partial-reclam")
+	data := minimalEPUB(t, `<p class="b1_poemt">Zeile eins der Rede</p><div><p class="b1_poemrs"><span>35</span></p><p class="b1_poemzz">Zeile zwei der Rede</p></div>`)
+
+	extracted, err := epub.ExtractV2(data)
+	require.NoError(t, err)
+	require.Equal(t, epub.MarkupConventionIdentity{}, extracted.MatchedConvention, "a partial Reclam match extracts under base")
+	assert.Equal(t, domain.MatchedConvention{}, extracted.Structure.MatchedConvention)
+
+	source, snapshot := putV2SourceUnderConvention(t, ctx, store, owner.ID, "partial-reclam", data, "epub-structure/1")
+	args := argsFor(source, snapshot)
+	require.NoError(t, runCheck(t, ctx, &Worker{Store: store}, args))
+	check, found, err := store.GetSourceStructureCheck(ctx, args.Key())
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, domain.SourceStructureUnchanged, check.Outcome)
+
+	offers, err := store.SourceStructureUpdateOffers(ctx, owner.ID, []string{source.ID}, checkTarget().ContractVersion, checkTarget().ConventionSet)
+	require.NoError(t, err)
+	assert.Empty(t, offers, "a partial Reclam match offers no Source structure update")
 }
 
 func TestSourceStructureCheckRejectsMismatchedExtractor(t *testing.T) {
