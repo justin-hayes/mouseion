@@ -38,7 +38,6 @@ func TestHSTSFollowsThePublicURLScheme(t *testing.T) {
 	require.NoError(t, err)
 	cfg := serverConfig{
 		sessionLifetime: auth.DefaultSessionLifetime,
-		libraryFileDir:  t.TempDir(),
 	}
 	libraryFiles := libraryfile.NewStore(objectstoretest.NewFake(time.Now))
 	authService := auth.New(store, cfg.sessionLifetime, time.Now)
