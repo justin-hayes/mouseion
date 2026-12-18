@@ -57,7 +57,6 @@ test('the Study session serves a blended review, new word and Production card wi
   const gotIt = page.getByRole('button', { name: /^Got it/ });
   await expect(again).toHaveAttribute('aria-keyshortcuts', '1');
   await expect(gotIt).toHaveAttribute('aria-keyshortcuts', '2');
-  await expect(page.getByRole('button', { name: /^Already known/ })).toHaveCount(0);
   if (isCompact()) {
     for (const grade of [again, gotIt]) expect((await grade.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   } else {
@@ -89,10 +88,8 @@ test('the Study session serves a blended review, new word and Production card wi
   await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
   await expect(page.locator('#study-gloss')).toBeHidden();
   await revealInPlace(page, () => page.getByRole('button', { name: /Show answer/ }).click());
-  const known = page.getByRole('button', { name: /^Already known/ });
-  await expect(known).toHaveAttribute('aria-keyshortcuts', '3');
   if (isCompact()) {
-    for (const grade of [page.getByRole('button', { name: /^Again/ }), page.getByRole('button', { name: /^Got it/ }), known]) {
+    for (const grade of [page.getByRole('button', { name: /^Again/ }), page.getByRole('button', { name: /^Got it/ })]) {
       expect((await grade.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
   }

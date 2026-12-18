@@ -167,15 +167,6 @@ type studyCardGradeStore interface {
 	RecordStudyGrade(ctx context.Context, owner string, record domain.StudyGradeRecord) error
 }
 
-// studyAlreadyKnownStore is what the Already-known answer takes: the learner's
-// progress above the floor and the answer write.
-type studyAlreadyKnownStore interface {
-	studyProgressStore
-	studyFrequencyStore
-	studyDayPlanReadStore
-	RecordStudyAlreadyKnown(ctx context.Context, owner string, record domain.StudyAlreadyKnownRecord) error
-}
-
 // studyPageView is what the Study page renders for one study language.
 type studyPageView struct {
 	Language, LanguageLabel string
@@ -319,9 +310,6 @@ type studyCardView struct {
 	// presents it back, so a double tap grades the card once.
 	Reps         int64
 	Introduction bool
-	// AlreadyKnown offers the Already known answer: only on the review that
-	// introduces a word, never on a later one.
-	AlreadyKnown bool
 	// DiscardLabel is the Discard control's label, "Discard <word> (<part of
 	// speech>) everywhere" (an Idiom's: "<headword> (idiom)"), and is empty
 	// where Discard is not offered: on the card of an item already held.
@@ -1470,7 +1458,6 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 		ProgressID: card.Progress.ID, MaterialID: card.Progress.MaterialID,
 		Reps:         memory.Reps,
 		Introduction: memory.State == domain.StudyStateNew || memory.State == domain.StudyStateLearning,
-		AlreadyKnown: domain.StudyAlreadyKnownOffered(card.Progress),
 		Corrected:    corrected,
 		// A correction outranks the note of a refresh; the two are never shown
 		// together.
@@ -1726,7 +1713,7 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 }
 
 // studyPlanAnswerTarget is the daily plan entry a shared-route answer (grade,
-// Already known, report or discard) answers, if any. A form marked from a plan
+// report or discard) answers, if any. A form marked from a plan
 // names the entry's kind; the entry is matched by identity and kind in the
 // current day's plan, so a session crossing 05:00 binds the new day's entry
 // instead of yesterday's. An unbound old batch-introduction submission is
@@ -1801,74 +1788,4 @@ func findStudyProgress(progress []domain.StudyProgress, id string) *domain.Study
 		}
 	}
 	return nil
-}
-
-// alreadyKnownStudyCard records the learner's Already known answer to the card
-// that introduces a word (ADR 0136 §1). It is an answer, never a grade: an
-// Already-known event is stored and the word enters study Mature, with the
-// introduction's place in the taken batch complete. It is refused for any
-// review after the introduction.
-func (h *Handler) alreadyKnownStudyCard(store studyAlreadyKnownStore, w http.ResponseWriter, r *http.Request) {
-	language, back, ok := h.studyForm(w, r)
-	if !ok {
-		return
-	}
-	reps, repsErr := strconv.ParseInt(r.FormValue("reps"), 10, 64)
-	progressID := strings.TrimSpace(r.FormValue("progress"))
-	materialID := strings.TrimSpace(r.FormValue("material"))
-	if repsErr != nil || reps < 0 || progressID == "" {
-		http.Error(w, "invalid answer", http.StatusBadRequest)
-		return
-	}
-	owner, now := user(r).ID, h.now()
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), store, owner, language, progress)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	current := findStudyProgress(progress, progressID)
-	if current == nil {
-		http.NotFound(w, r)
-		return
-	}
-	if materialID != "" && current.MaterialID != materialID {
-		redirect(w, r, back)
-		return
-	}
-	if current.Memory.Reps != reps || !domain.StudyCardAnswerable(*current, now) || !domain.StudyAlreadyKnownOffered(*current) {
-		redirect(w, r, back)
-		return
-	}
-	target, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, *current, r.Form, now)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !ok {
-		redirect(w, r, back)
-		return
-	}
-	record := domain.StudyAlreadyKnownRecord{
-		ProgressID: progressID, ExpectedReps: reps, MaterialID: materialID, AnsweredAt: now, StudyDay: domain.StudyDay(now),
-		After: domain.StudyAlreadyKnownMemory(current.Memory, now),
-	}
-	if target.isPlan {
-		record.PlanID = target.plan.ID
-		record.PlanItemID = target.entry.ID
-		record.PlanItemKind = target.entry.Kind
-	}
-	err = store.RecordStudyAlreadyKnown(r.Context(), owner, record)
-	switch {
-	case err == nil:
-		h.redirectAfterPlanAnswer(w, r, store, owner, language, target.plan.StudyDay, back, target.isPlan)
-	case errors.Is(err, domain.ErrStudyStale):
-		redirect(w, r, back)
-	default:
-		fail(w, err)
-	}
 }

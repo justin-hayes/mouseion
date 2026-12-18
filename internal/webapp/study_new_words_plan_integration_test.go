@@ -202,9 +202,9 @@ func TestStudyNewWordsPerDayFormPersistsAndRePlansToday(t *testing.T) {
 	assert.Equal(t, 20, countNewWords(next), "the next day's plan takes the new setting")
 }
 
-func TestStudyNewWordIntroductionAgainAlreadyKnownAndDiscardUndo(t *testing.T) {
+func TestStudyNewWordIntroductionAgainAndGotItAndDiscardUndo(t *testing.T) {
 	t.Parallel()
-	t.Run("Again and Already known keep the plan's entries and answer rules", func(t *testing.T) {
+	t.Run("Again and Got it keep the plan's entries and answer rules", func(t *testing.T) {
 		t.Parallel()
 		s := newStudyHarness(t)
 		s.prepared() // two ready words; today's plan holds both
@@ -221,11 +221,11 @@ func TestStudyNewWordIntroductionAgainAlreadyKnownAndDiscardUndo(t *testing.T) {
 
 		secondCard := s.currentCard()
 		require.NotEqual(t, first.ID, secondCard.ID, "the unanswered planned word comes first")
-		assert.Equal(t, "/de/study", s.answer("/study/already-known", secondCard, url.Values{}))
+		assert.Equal(t, "/de/study", s.answer("/study/grades", secondCard, url.Values{"grade": {"got-it"}}))
 		plan = s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 		assert.Equal(t, 2, plan.AnswerCount)
-		assert.False(t, plan.Items[1].CompletedAt.IsZero(), "Already known completes its entry")
-		assert.Empty(t, s.reviewLog(secondCard.ID), "Already known is never a grade")
+		assert.False(t, plan.Items[1].CompletedAt.IsZero(), "Got it completes its entry")
+		assert.Len(t, s.reviewLog(secondCard.ID), 1, "Got it is a grade")
 
 		// When no fresh card remains, the pending Again repeat is served.
 		repeat := s.currentCard()

@@ -350,68 +350,6 @@ func (s *Store) reviewContextUsableLocked(owner, progressID, contextID string) b
 	return false
 }
 
-// RecordStudyAlreadyKnown stores an Already-known answer on an introduction: the
-// event, which is never a grade and so is not in the review log, and the word's
-// new scheduling state. An introduction answered twice is answered once: the
-// second answer, or an answer to a card that is not an introduction, is
-// domain.ErrStudyStale.
-//
-//nolint:gocognit // the already-known event, state update and plan completion commit together.
-func (s *Store) RecordStudyAlreadyKnown(_ context.Context, owner string, record domain.StudyAlreadyKnownRecord) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := range s.studyProgress {
-		item := &s.studyProgress[i]
-		if item.OwnerID != owner || item.ID != record.ProgressID {
-			continue
-		}
-		if item.Withdrawn || item.Memory.Reps != record.ExpectedReps || (record.MaterialID != "" && item.MaterialID != record.MaterialID) ||
-			s.studyHeldLocked(owner, item.StudyItem) || s.studySuperseded[item.MaterialID] || !domain.StudyAlreadyKnownOffered(*item) {
-			return domain.ErrStudyStale
-		}
-		s.studyAlreadyKnown = append(s.studyAlreadyKnown, domain.StudyAlreadyKnownEvent{
-			ID: fmt.Sprintf("fixture-study-already-known-%d", len(s.studyAlreadyKnown)+1), OwnerID: owner, StudyItem: item.StudyItem,
-			ProgressID: item.ID, MaterialID: item.MaterialID, Source: domain.StudyAlreadyKnownIntroduction,
-			AnsweredAt: record.AnsweredAt.UTC(), StudyDay: record.StudyDay,
-		})
-		var plan *domain.StudyDayPlan
-		var planItem *domain.StudyDayPlanItem
-		if record.PlanID != "" {
-			targetPlan, targetItem, stale := s.studyDayPlanAnswerTargetLocked(owner, *item, domain.StudyGradeRecord{
-				PlanID: record.PlanID, PlanItemID: record.PlanItemID, PlanItemKind: record.PlanItemKind, StudyDay: record.StudyDay,
-			})
-			if stale {
-				return domain.ErrStudyStale
-			}
-			plan, planItem = targetPlan, targetItem
-		}
-		item.Memory = record.After
-		item.UpdatedAt = record.AnsweredAt.UTC()
-		if plan != nil {
-			plan.AnswerCount++
-			planItem.CompletedAt = record.AnsweredAt.UTC()
-			planItem.ReturnsAfter = nil
-		}
-		s.noteStudyActionLocked(owner, item.Language)
-		return nil
-	}
-	return errNotFound
-}
-
-// ListStudyAlreadyKnownEvents returns the learner's Already-known events of a
-// study language, oldest first.
-func (s *Store) ListStudyAlreadyKnownEvents(_ context.Context, owner, language string) ([]domain.StudyAlreadyKnownEvent, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var events []domain.StudyAlreadyKnownEvent
-	for _, event := range s.studyAlreadyKnown {
-		if event.OwnerID == owner && event.Language == language {
-			events = append(events, event)
-		}
-	}
-	return events, nil
-}
-
 // ListStudyReviewLog returns a word's review log, oldest first.
 func (s *Store) ListStudyReviewLog(_ context.Context, owner, progressID string) ([]domain.StudyReviewLog, error) {
 	s.mu.Lock()

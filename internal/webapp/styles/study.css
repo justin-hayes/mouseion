@@ -411,7 +411,7 @@ button.study-reveal:hover {
   vertical-align: 0.15em;
 }
 
-/* Three equal grade buttons (two on a review, which has no Already known). */
+/* Two equal grade buttons. */
 .study-grades {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
@@ -451,11 +451,6 @@ button.study-grade {
 button.study-grade--again {
   border-color: var(--danger);
   color: var(--danger);
-}
-
-button.study-grade--known {
-  border-color: var(--mature);
-  color: var(--mature);
 }
 
 button.study-grade--got-it {

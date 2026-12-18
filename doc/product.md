@@ -69,8 +69,9 @@ general comprehension of a language. At one cutover it made
 
 - Known vocabulary, the current-reading snapshot, Reserved vocabulary and the
   Anki Prepared deck are retired, and there is no Anki export. Knowledge means a
-  Mature word in Study. When Study introduces a word, the learner can answer
-  **Already known**, which makes it Mature at once; every Known word became
+  Mature word in Study. When Study introduces a word, the learner answers
+  **Again** or **Got it**; **Already known** is retired ([ADR
+  0202](adr/0202-already-known-is-retired.md)), and every Known word became
   Already-known Study progress at the cutover.
 - A Book's coverage counts Mature words, with in-study coverage as a second
   figure.
@@ -91,7 +92,7 @@ general comprehension of a language. At one cutover it made
 - [Catalog Sync](archive/features/catalog-sync.md) — **retired by ADR 0147**: metadata-first reconciliation from learner-owned OPDS catalogs.
 - [Reading Collection Browsing](features/collection-browsing.md) — the Reading row list, Book state groups, filter and text search scoped to the active study language.
 - [Book Covers](features/book-covers.md) — covers from the Calibre push, Title plates where no cover exists, and their thumbnails in Reading; Catalog-entry cover retrieval is retired (ADR 0147).
-- [Study](features/study.md) — the only vocabulary workflow: Today's graded reviews with Mature reviews rotating Review contexts, New-word batches with an Already known answer, Study reports and their remediation screen, and the Corpus and reading signals that choose new words.
+- [Study](features/study.md) — the only vocabulary workflow: Today's graded reviews with Mature reviews rotating Review contexts, new words in the daily plan introduced with Again or Got it, Study reports and their remediation screen, and the Corpus and reading signals that choose new words.
 - [Language Mode](features/language-mode.md) — the active study language scopes the shell, Reading, Study, and Corpus.
 - [Reading workflow](features/reading-workflow.md) — Reading with the Current reading hero, Needs your attention, the Started, On hold, To Read and Read buckets, completion history, the Device-supplied Reading position and the Book detail page.
 - [Recognition-card sentence presentation](archive/features/recognition-card-sentence-presentation.md) — **retired at the Study cutover (ADR 0136)**: the Anki card presentation of a complete bolded source sentence.
@@ -121,7 +122,7 @@ Retired feature records are preserved under [`doc/archive/features/`](archive/fe
 3. **Analysis and evidence** — observe asynchronous analysis producing an immutable completed corpus, then inspect current evidence from Reading and the Book's detail page. Reading state follows Device facts: a Reading Book status starts a Book, On hold moves it aside, and a Finished status records a completion. Prior runs remain operational history.
 4. **Vocabulary identity** — project each analyzed occurrence onto its effective vocabulary identity, with the learner's corrections applied; every eligible content-word lemma counts, including lemmas occurring once, while proper names, punctuation, and function words do not. The projection persists no candidate rows (ADR 0136).
 5. **Coverage** — a Book's coverage is the share of its analyzable tokens whose effective vocabulary identity is Mature in Study, with in-study coverage as a lighter second figure. Confirmed Lemma corrections apply and excluded occurrences stay in the total. The Vocabulary coverage band, Analysis Insights and Reading all read it.
-6. **Study** — new words are drawn from the Corpus, the analysed Books in Reading in the study language: the reading-driven tiers (upcoming in the Current reading and looked up, upcoming in the Current reading, upcoming in another Started Book, repeatedly looked up) and finally frequency across all of them (ADR 0156). Study material is prepared one word at a time by River jobs, from current evidence with the learner's corrections applied, and is reviewed in [Study](features/study.md): Today's graded reviews (Mature words rotate Review contexts, ADR 0157) and New-word batches (each word can be answered **Already known**). A wrong word is reported there and fixed on the report's remediation screen.
+6. **Study** — new words are drawn from the Corpus, the analysed Books in Reading in the study language: the reading-driven tiers (upcoming in the Current reading and looked up, upcoming in the Current reading, upcoming in another Started Book, repeatedly looked up) and finally frequency across all of them (ADR 0156). Study material is prepared one word at a time by River jobs, from current evidence with the learner's corrections applied, and is reviewed in [Study](features/study.md): Today's graded reviews (Mature words rotate Review contexts, ADR 0157) and new words in the daily plan (each answered **Again** or **Got it**; **Already known** is retired, ADR 0202). A wrong word is reported there and fixed on the report's remediation screen.
 
 There is no frozen snapshot, no Reserved vocabulary, no Prepared deck and no Anki export. Their tables were dropped after the Known-to-Study backfill had run and been checked (#2746).
 

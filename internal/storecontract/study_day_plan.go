@@ -47,7 +47,7 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "a Discard undone on the next Study day leaves the old plan unchanged", Run: studyDayPlanNextDayUndoScenario},
 		{Name: "an Unsuitable-context report on a Review context removes the plan entry without replacing material", Run: studyDayPlanReviewContextReportScenario},
 		{Name: "a daily plan holds ready new words up to the setting, spread with reviews, and none at zero or under a fresh Maintaining or Paused plan", Run: studyDayPlanNewWordsScenario},
-		{Name: "a planned new word is presented once, keeps its progress and material on a repeat, and completes on Again, Got it and Already known", Run: studyDayPlanNewWordAnswerScenario},
+		{Name: "a planned new word is presented once, keeps its progress and material on a repeat, and completes on Got it", Run: studyDayPlanNewWordAnswerScenario},
 		{Name: "a daily plan tops up new words only before it starts, swaps a stale unshown new word in place after it starts, and leaves a stale entry with no candidate unshown", Run: studyDayPlanNewWordTopUpAndSwapScenario},
 		{Name: "top-up and raising do not replace a new word removed for a §7 reason", Run: studyDayPlanTopUpAfterRemovalScenario},
 		{Name: "a Production exclude leaves today's plan entry ineligible, a same-day undo restores it, and fresh include, other reasons, a lapse and a later day leave guards intact", Run: studyDayPlanProductionIneligibleScenario},
@@ -816,37 +816,6 @@ func studyDayPlanNewWordAnswerScenario(t *testing.T, h Harness) {
 	assert.Equal(t, 2, stored.AnswerCount)
 	assert.False(t, stored.Items[0].Active(), "Got it completes the new-word entry")
 	assert.True(t, now.Add(3*time.Minute).Equal(stored.Items[0].CompletedAt))
-
-	// Already known on the second new word completes it without a grade log or
-	// review row and counts one plan answer.
-	second := stored.Items[1]
-	secondCard, err := planStore.PresentStudyDayPlanNewWord(owner, plan.ID, second.ID, now.Add(4*time.Minute))
-	require.NoError(t, err)
-	memory := domain.StudyMemory{State: domain.StudyStateReview, Due: now.AddDate(0, 0, domain.MatureDays), Stability: 21, Difficulty: 5, ScheduledDays: domain.MatureDays, Reps: 1, LastReview: now.Add(4 * time.Minute)}
-	staleAlreadyKnown := domain.StudyAlreadyKnownRecord{
-		ProgressID: secondCard.Progress.ID, ExpectedReps: 0, MaterialID: "00000000-0000-4000-8000-0000000000aa",
-		AnsweredAt: now.Add(4 * time.Minute), StudyDay: "2026-11-25", After: memory,
-		PlanID: plan.ID, PlanItemID: second.ID, PlanItemKind: domain.StudyDayPlanNewWord,
-	}
-	require.ErrorIs(t, h.StudyProgress().RecordStudyAlreadyKnown(owner, staleAlreadyKnown), domain.ErrStudyStale, "a replaced material refuses Already known")
-	storedStale, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
-	require.NoError(t, err)
-	assert.Equal(t, 2, storedStale.AnswerCount, "a stale-material Already known counts nothing")
-	assert.True(t, planEntryByID(t, storedStale, second.ID).Active())
-	freshAlreadyKnown := staleAlreadyKnown
-	freshAlreadyKnown.MaterialID = secondCard.Material.ID
-	require.NoError(t, h.StudyProgress().RecordStudyAlreadyKnown(owner, freshAlreadyKnown))
-	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
-	require.NoError(t, err)
-	assert.Equal(t, 3, stored.AnswerCount, "Already known counts one plan answer")
-	assert.True(t, stored.Finished())
-	logs, err := h.StudyProgress().ListStudyReviewLog(owner, secondCard.Progress.ID)
-	require.NoError(t, err)
-	assert.Empty(t, logs, "Already known is never a grade")
-	events, err := h.StudyProgress().ListStudyAlreadyKnownEvents(owner, Language)
-	require.NoError(t, err)
-	require.Len(t, events, 1)
-	assert.Equal(t, secondCard.Progress.ID, events[0].ProgressID)
 
 	// A stale or missing entry fails closed.
 	_, err = planStore.PresentStudyDayPlanNewWord(owner, plan.ID, first.ID, now.Add(5*time.Minute))

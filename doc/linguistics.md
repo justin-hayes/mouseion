@@ -285,9 +285,9 @@ evidence are Study items alongside words and do not change coverage
 [ADR 0137](adr/0137-idioms-are-study-items.md),
 [ADR 0156](adr/0156-reading-driven-new-words.md)).
 Knowing a word means it is Mature: its review interval has reached 21 days. A
-learner can also answer Already known when Study introduces a word, which
-enters it as Mature; nothing else, finishing a Book included, marks a word as
-known, and having been shown a word is not evidence of knowing it.
+word becomes Mature only through graded reviews; Already known is retired (ADR
+0202), and nothing else, finishing a Book included, marks a word as known, and
+having been shown a word is not evidence of knowing it.
 
 ### Idiom entries
 
@@ -449,5 +449,6 @@ the configured model's output is pending ([review](reviews/english-target-alignm
   text; precision on other registers and periods is not yet measured.
 - Knowledge is inferred from review grades. A word is Mature when its review
   interval reaches 21 days, so coverage rests on the learner's answers in Study
-  and on any Already known answers, not on a separate test of recall.
+  and on historical Already-known answers recorded before ADR 0202, not on a
+  separate test of recall.
 - GDEX resources exist for German only.

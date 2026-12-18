@@ -48,9 +48,9 @@ func (s *Store) StudyEvidence(_ context.Context, owner, language string) (domain
 
 // StudyEvidenceForms is the forms Study has shown the learner in a language,
 // built from the same sources as the PostgreSQL store (ADR 0088): a graded
-// review's or an Already-known answer's material target, and every used Review
-// context's form. Seeded evidence is included, so a browser scenario can state
-// the forms its Review-context ranking sees.
+// review's material target and every used Review context's form. Seeded
+// evidence is included, so a browser scenario can state the forms its
+// Review-context ranking sees.
 func (s *Store) StudyEvidenceForms(_ context.Context, owner, language string) (domain.StudyEvidenceForms, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -58,7 +58,6 @@ func (s *Store) StudyEvidenceForms(_ context.Context, owner, language string) (d
 	s.addSeededStudyEvidenceForms(forms, owner, language)
 	materials := s.studyMaterialsByIDLocked()
 	s.addReviewedStudyEvidenceForms(forms, materials, owner, language)
-	s.addAlreadyKnownStudyEvidenceForms(forms, materials, owner, language)
 	return forms, nil
 }
 
@@ -93,19 +92,6 @@ func (s *Store) addReviewedStudyEvidenceForms(forms domain.StudyEvidenceForms, m
 		}
 		if reviewContext, ok := s.reviewContextLocked(owner, progress.ID, entry.ReviewContextID); ok {
 			forms.Add(progress.StudyItem, reviewContext.Form.Surface, entry.ReviewedAt)
-		}
-	}
-}
-
-// addAlreadyKnownStudyEvidenceForms adds the material target of every
-// Already-known answer. The caller holds s.mu.
-func (s *Store) addAlreadyKnownStudyEvidenceForms(forms domain.StudyEvidenceForms, materials map[string]domain.StudyMaterial, owner, language string) {
-	for _, answer := range s.studyAlreadyKnown {
-		if answer.OwnerID != owner || answer.Language != language {
-			continue
-		}
-		if material, ok := materials[answer.MaterialID]; ok {
-			forms.Add(answer.StudyItem, material.TargetWord, answer.AnsweredAt)
 		}
 	}
 }

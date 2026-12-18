@@ -121,7 +121,11 @@ func TestRecallFallsAsTimePassesAndChangesNothing(t *testing.T) {
 func TestAnAlreadyKnownWordReviewsOrdinarilyAndALapseEndsMaturity(t *testing.T) {
 	scheduler := NewScheduler()
 	now := time.Date(2026, 11, 25, 9, 0, 0, 0, berlin)
-	known := domain.StudyAlreadyKnownMemory(domain.NewStudyMemory(now), now)
+	known := domain.StudyMemory{
+		State: domain.StudyStateReview, Due: now.AddDate(0, 0, int(domain.MatureDays)),
+		Stability: float64(domain.MatureDays), Difficulty: 5, ScheduledDays: domain.MatureDays,
+		Reps: 1, LastReview: now,
+	}
 	require.True(t, domain.IsStudyMature(domain.StudyProgress{Memory: known}))
 
 	// A recalled review stays on a day-scale schedule and Mature.

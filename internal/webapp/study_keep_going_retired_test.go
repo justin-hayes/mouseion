@@ -21,8 +21,6 @@ func retiredKeepGoingFixtureState(t *testing.T, store *fixtures.Store, now strin
 	require.NoError(t, err)
 	discards, err := store.ListStudyDiscards(ctx, fixtures.OwnerID, "de")
 	require.NoError(t, err)
-	events, err := store.ListStudyAlreadyKnownEvents(ctx, fixtures.OwnerID, "de")
-	require.NoError(t, err)
 	production, err := store.ListStudyProduction(ctx, fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	choices, err := store.ListStudyProductionChoices(ctx, fixtures.OwnerID, "de")
@@ -35,8 +33,8 @@ func retiredKeepGoingFixtureState(t *testing.T, store *fixtures.Store, now strin
 	}
 	setting, err := store.StudyNewWordsPerDay(ctx, fixtures.OwnerID, "de")
 	require.NoError(t, err)
-	return fmt.Sprintf("progress=%+v\ndiscards=%+v\nevents=%+v\nproduction=%+v\nchoices=%+v\nreports=%+v\nplan=%+v\nsetting=%v",
-		progress, discards, events, production, choices, reports, plan, setting)
+	return fmt.Sprintf("progress=%+v\ndiscards=%+v\nproduction=%+v\nchoices=%+v\nreports=%+v\nplan=%+v\nsetting=%v",
+		progress, discards, production, choices, reports, plan, setting)
 }
 
 // TestRetiredStudyKeepGoingAddressesRedirectToSession holds the old Keep going

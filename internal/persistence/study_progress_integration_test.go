@@ -94,12 +94,18 @@ VALUES ($1, 'word', 'de', 'haus', 'NOUN', '', $2, $3, 'screening', $4, $5)`,
 	assert.True(t, word.Reintroducing, "the placeholder is superseded")
 	assert.True(t, word.AwaitingFirstMaterial, "it is the word's first material waiting, not a correction")
 	assert.False(t, word.Corrected())
-	events, err := store.ListStudyAlreadyKnownEvents(ctx, owner.ID, "de")
+	facts, err := store.StudyEvidence(ctx, owner.ID, "de")
 	require.NoError(t, err)
-	require.Len(t, events, 1)
-	assert.Equal(t, domain.StudyAlreadyKnownScreening, events[0].Source)
-	assert.Equal(t, placeholderID, events[0].MaterialID)
-	assert.Equal(t, progressID, events[0].ProgressID)
+	events := facts.Histories[domain.WordItem("de", "haus", "NOUN", "")].AlreadyKnown
+	require.Len(t, events, 1, "the evidence query reads the recorded answer")
+	assert.True(t, answeredAt.Equal(events[0].At))
+	var source, eventProgressID, eventMaterialID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `
+SELECT source, progress_id::text, material_id::text
+  FROM study_already_known_event WHERE owner_id=$1 AND language='de'`, owner.ID).Scan(&source, &eventProgressID, &eventMaterialID))
+	assert.Equal(t, string(domain.StudyAlreadyKnownScreening), source)
+	assert.Equal(t, placeholderID, eventMaterialID)
+	assert.Equal(t, progressID, eventProgressID)
 
 	// The material prepared from Read text replaces the placeholder: the word
 	// was never corrected, only answered Already known on a Screening page.

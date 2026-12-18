@@ -35,7 +35,7 @@ func studySessionCardView() studyPageView {
 		Card: &studyCardView{
 			Before: "Die Männer fielen im ", Target: "Krieg", After: ".", Marked: true,
 			ShowAnswer: true, Headword: "Krieg", Gloss: "war", Translation: "The men fell in the war.", PartOfSpeech: "Noun",
-			ProgressID: "p-1", MaterialID: "m-1", Introduction: true, AlreadyKnown: true,
+			ProgressID: "p-1", MaterialID: "m-1", Introduction: true,
 			DiscardLabel: "Discard Krieg (noun) everywhere", DiscardName: "Krieg", DiscardPartOfSpeech: "noun",
 		},
 	}
@@ -179,7 +179,25 @@ func (s stubBookDetailStore) GetBookDetail(context.Context, string, string) (dom
 	return s.detail, s.err
 }
 
-func TestStudySessionIsAFocusLayoutWithThreeGrades(t *testing.T) {
+func TestStudyIntroductionCardOffersOnlyAgainAndGotIt(t *testing.T) {
+	t.Parallel()
+	for name, idiom := range map[string]bool{"word": false, "idiom": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			view := studySessionCardView()
+			view.Card.Idiom = idiom
+			page := renderStudyPage(t, view)
+			assert.Contains(t, page, `class="study-grade study-grade--again"`)
+			assert.Contains(t, page, `class="study-grade study-grade--got-it"`)
+			assert.Equal(t, 2, strings.Count(page, `<button class="study-grade `), "the revealed introduction offers exactly Again and Got it")
+			assert.NotContains(t, page, "Already known")
+			assert.NotContains(t, page, `action="/study/already-known"`)
+			assert.NotContains(t, page, `data-study-key="3"`)
+		})
+	}
+}
+
+func TestStudySessionIsAFocusLayoutWithTwoGrades(t *testing.T) {
 	t.Parallel()
 	page := renderStudyPage(t, studySessionCardView())
 
@@ -190,10 +208,12 @@ func TestStudySessionIsAFocusLayoutWithThreeGrades(t *testing.T) {
 	assert.Contains(t, page, `<div class="study-session-header__spacer" aria-hidden="true"></div>`, "the header keeps its flexible spacer before the right-side controls")
 	assert.Contains(t, page, "End session")
 	assert.NotContains(t, page, `role="progressbar"`, "a Today card has no batch progress")
+	assert.NotContains(t, page, "Already known", "Already known is retired")
+	assert.NotContains(t, page, `data-study-key="3"`, "no third grade key is rendered")
 
 	assert.Contains(t, page, `Die Männer fielen im <mark class="study-card__target">Krieg</mark>.</p>`, "no space is added around the marked word")
 	assert.Contains(t, page, `role="group" aria-label="How did it go?"`)
-	for key, label := range map[string]string{"1": "Again", "2": "Got it", "3": "Already known"} {
+	for key, label := range map[string]string{"1": "Again", "2": "Got it"} {
 		assert.Contains(t, page, `data-study-key="`+key+`"`)
 		assert.Contains(t, page, `<kbd class="study-key">`+key+`</kbd>`)
 		assert.Contains(t, page, label)
@@ -283,7 +303,7 @@ func TestStudySessionShowsTheRemainingReviewsOnAReview(t *testing.T) {
 	t.Parallel()
 	view := studySessionCardView()
 	view.Remaining = 7
-	view.Card.Introduction, view.Card.AlreadyKnown, view.Card.ShowAnswer = false, false, false
+	view.Card.Introduction, view.Card.ShowAnswer = false, false
 	page := renderStudyPage(t, view)
 
 	assert.NotContains(t, page, `role="progressbar"`)

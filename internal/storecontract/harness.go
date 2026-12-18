@@ -323,12 +323,6 @@ type StudyProgressStore interface {
 	NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error)
 	RecordStudyGrade(owner string, record domain.StudyGradeRecord) error
 	ListStudyReviewLog(owner, progressID string) ([]domain.StudyReviewLog, error)
-	// RecordStudyAlreadyKnown answers an introduction Already known: it stores
-	// the Already-known event (never a review-log row) and the word's new
-	// state. An introduction answered twice, or a card that is not an
-	// introduction, is domain.ErrStudyStale.
-	RecordStudyAlreadyKnown(owner string, record domain.StudyAlreadyKnownRecord) error
-	ListStudyAlreadyKnownEvents(owner, language string) ([]domain.StudyAlreadyKnownEvent, error)
 	// ListStudyReviewContexts returns the word's Review contexts, oldest first,
 	// after the store has applied its usability rules. RecordStudyReviewContext
 	// stores one assessed occurrence; a second row for the same occurrence is
