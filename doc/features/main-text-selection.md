@@ -18,17 +18,22 @@ structure cannot identify the main text, the whole snapshot is analyzed exactly
 as today. A distributor's published packaging convention can also be
 recognised: Project Gutenberg header, licence and post-licence text is excluded
 from analysis ([ADR 0108](../adr/0108-distributor-text-excluded-from-analysis.md)).
-The decision and its rationale are recorded in
-[ADR 0066](../adr/0066-main-text-selection-from-epub-structure.md) and
-[ADR 0108](../adr/0108-distributor-text-excluded-from-analysis.md).
+A recognised producer Markup convention may likewise declare readable units
+Ancillary text, which main-text selection removes wherever they fall
+([ADR 0203](../adr/0203-markup-conventions-declare-ancillary-text.md)). The
+decision and its rationale are recorded in
+[ADR 0066](../adr/0066-main-text-selection-from-epub-structure.md),
+[ADR 0108](../adr/0108-distributor-text-excluded-from-analysis.md), and
+[ADR 0203](../adr/0203-markup-conventions-declare-ancillary-text.md).
 
 ## Non-goals
 
 - A learned or title/text-similarity classifier. The retired
   `mouseion-epub-structure` classifier (ADR 0039) is not revived.
 - Learner-facing selection, review, or override controls.
-- Persisting a selection as part of the extracted-unit snapshot; the snapshot
-  stays complete and immutable.
+- Persisting the selection decision as part of the extracted-unit snapshot; the
+  snapshot stays complete and immutable, while a matched convention's Ancillary
+  declarations are recorded on its units at extraction (ADR 0203 §3).
 - EPUB 2 `guide` support in this version.
 - Rewriting existing analyses (see Rollout).
 
@@ -36,14 +41,18 @@ The decision and its rationale are recorded in
 
 Selection reads only provenance the extractor already persists on each readable
 unit: the EPUB 3 landmark `epub:type` tokens resolved to the unit
-(`landmark_types`), the manifest id (`manifest_id`), and the unit text. The
+(`landmark_types`), the manifest id (`manifest_id`), the unit text, and for a
+snapshot extracted under a matched producer Markup convention the unit's
+recorded Ancillary declaration (`convention_ancillary`, ADR 0203 §3). The
 extractor already excludes `linear="no"`, `nav`, non-XHTML, and empty resources,
 and discards href fragments, so every decision is made over whole readable units
 in spine order.
 
 The landmark rules read only `landmark_types`. The Project Gutenberg rule reads
 `manifest_id` and the fixed marker lines in unit text; it never infers from the
-meaning of other text.
+meaning of other text. The convention rule reads only `convention_ancillary`,
+which the matched convention recorded from its declared markup classes at
+extraction; selection never reads the EPUB or markup classes itself.
 
 ## Algorithm (`selection-maintext-landmarks-v1`)
 
@@ -94,14 +103,36 @@ landmark-selected run. If recognition fails for any reason — no `pg-header`, a
 missing or repeated marker, END before START, or START outside `pg-header` —
 nothing is recognised and selection is exactly the landmark rule above.
 
+## Convention-declared Ancillary text (`selection-convention-v1`)
+
+A recognised producer Markup convention may declare whole readable units
+**Ancillary text** when its markup classes satisfy the convention's unit rule
+(ADR 0203 §2–§3). Extraction records that declaration on each extracted unit as
+`convention_ancillary`; the base convention records none, and a unit not so
+declared reads as not ancillary.
+
+Main-text selection removes every unit recorded as `convention_ancillary`
+wherever it falls in the spine, after landmark selection and alongside the
+Distributor whole-unit exclusions. Distributor trimmed ranges are unchanged and
+still apply inside the remaining units. A snapshot that records no Ancillary
+unit selects exactly as it did before this rule existed. When the convention
+excludes nothing, the existing selection identities are unchanged.
+
 ## Fail-safe
 
-If any of the following holds, there is no identified main text and every unit is
-analyzed:
+The fail-safe applies after all exclusions (landmark, Distributor and
+convention). If any of the following holds, there is no identified main text and
+every unit is analyzed under the default identity:
 
 - no unit carries `bodymatter`; or
 - more than one unit carries `bodymatter`; or
-- the back-matter start is the body start (an empty main-text run).
+- the back-matter start is the body start (an empty main-text run); or
+- nothing would remain selected after the convention and Distributor
+  exclusions.
+
+When the last case occurs, the whole snapshot is selected and nothing is
+reported as excluded by the convention, so the configuration identity falls back
+to `selection-default-v1`.
 
 Ambiguity is judged only over emitted units: a landmark whose target did not
 survive extraction is not visible and is not by itself a trigger. Fragments are
@@ -121,14 +152,24 @@ travels in the analysis configuration identity:
   excludes something;
 - `selection-maintext-landmarks-distributor-gutenberg-v1` when both rules
   exclude something;
+- `selection-convention-v1` when convention-declared Ancillary text alone
+  excludes units;
+- `selection-maintext-landmarks-convention-v1` when landmark and convention
+  rules both exclude units;
+- `selection-convention-distributor-gutenberg-v1` when convention and
+  Distributor rules both exclude something;
+- `selection-maintext-landmarks-convention-distributor-gutenberg-v1` when all
+  three rules exclude something;
 - `selection-default-v1` when the result is a no-op (fail-safe, no ancillary
   units, or no recognised Distributor text), so those books stay byte-identical
   to the existing whole-book analysis and are not re-run.
 
-An existing Book is offered an **Analysis update** when the selection identity
-derived from its unchanged snapshot differs from the published run's identity.
-The text scan runs only for snapshots with a `pg-header` unit; all of ADR 0107's
-confirmation, eligibility, and frozen-evidence rules still apply.
+When the convention excludes nothing, the landmark and Distributor identities
+are exactly those above. An existing Book is offered an **Analysis update** when
+the selection identity derived from its unchanged snapshot differs from the
+published run's identity. The text scan runs only for snapshots with a
+`pg-header` unit; all of ADR 0107's confirmation, eligibility, and
+frozen-evidence rules still apply.
 
 The analyzer name and version are unchanged.
 
@@ -138,7 +179,11 @@ The run records the applied selection in its existing processing-history detail:
 algorithm version, `S` and `E`, the excluded unit IDs, and the selected/total
 unit counts. For recognised Distributor text it also records the convention,
 the trimmed offset ranges in the header and END units, and the whole-unit
-exclusions. No new table or column is introduced.
+exclusions. For convention-declared Ancillary text it records the excluded unit
+IDs (`convention_excluded_unit_ids`) and the snapshot's matched convention as
+`identity/version` (`markup_convention`, empty for the base convention). The
+selection record itself adds no table or column; the unit's
+`convention_ancillary` declaration is part of the snapshot unit row.
 
 ## Coverage and presentation
 
@@ -151,9 +196,12 @@ metric without a separate scope-detail section.
 ## Rollout
 
 Lazy and per-book. Existing completed analyses are not backfilled or
-invalidated. A Book adopts main-text or Distributor selection when it is next
-analyzed; a Book whose snapshot now derives a different selection identity is
-offered a learner-confirmed Analysis update ([ADR 0107](../adr/0107-analysis-pipeline-identity-and-analysis-updates.md)).
+invalidated. A Book adopts main-text, Distributor or convention-declared
+Ancillary selection when it is next analyzed; a Book whose snapshot now derives
+a different selection identity is offered a learner-confirmed Analysis update
+([ADR 0107](../adr/0107-analysis-pipeline-identity-and-analysis-updates.md)).
+Adopting a changed extraction that records convention-declared Ancillary units
+follows the Source structure update path first, then this Analysis update path.
 Until it publishes, the Book keeps its earlier result. Coverage bases can
 therefore differ between books that selection helped and books it did not. This
 is an accepted, documented consequence, not normalized away.

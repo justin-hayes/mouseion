@@ -4,6 +4,7 @@ package analysis
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -688,6 +689,72 @@ func (h analysisUpdateHarness) runConfigIdentity(t *testing.T, ctx context.Conte
 	var identity string
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT config_identity FROM analysis_runs WHERE owner_id=$1 AND id=$2`, h.owner, runID).Scan(&identity))
 	return identity
+}
+
+func TestAnalysisUpdateCandidatesDeriveConventionAncillarySelection(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
+	h := newAnalysisUpdateHarness(t, ctx, "analysis-update-convention")
+
+	_, regularSource, _ := h.analyzedToReadBook(t, ctx, "regular")
+	book, err := h.store.CreateBook(ctx, domain.Book{OwnerID: h.owner, Title: "Convention selection", MetadataProvenance: domain.MetadataProvenanceCatalogueSync, LanguageTag: "de"})
+	require.NoError(t, err)
+	texts := []string{"Titelblatt.", "Erstes Kapitel.", "Zweites Kapitel."}
+	manifestIDs := []string{"title", "chapter-1", "chapter-2"}
+	fullText := strings.Join(texts, "\n\n")
+	units := make([]domain.ExtractedUnit, len(texts))
+	var start uint64
+	for i, text := range texts {
+		end := start + uint64(len([]rune(text)))
+		units[i] = domain.ExtractedUnit{
+			ID: domain.EPUBUnitID(uint64(i), manifestIDs[i]), Order: uint64(i), SpineIndex: uint64(i),
+			ManifestID: manifestIDs[i], SourceHref: manifestIDs[i] + ".xhtml", ResolvedHref: manifestIDs[i] + ".xhtml",
+			Text: text, StartOffset: start, EndOffset: end, MediaType: "application/xhtml+xml", Linear: true,
+		}
+		start = end + 2
+	}
+	units[0].ConventionAncillary = true
+	source, err := putAnalysisSourceWithUnits(ctx, h.store, h.owner, "convention-selection", book.Title, fullText, "sha256:convention-selection", units)
+	require.NoError(t, err)
+	require.NoError(t, h.store.LinkSourceToBook(ctx, h.owner, book.ID, source.ID))
+	handle, err := h.service.SubmitReadingBookAnalysis(ctx, h.owner, book.ID, source.ID)
+	require.NoError(t, err)
+	status, err := h.service.Wait(ctx, h.owner, handle.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.AnalysisJobStateCompleted, status.State, status.Error)
+	assert.Equal(t, conventionConfigIdentity, h.runConfigIdentity(t, ctx, handle.RunID))
+
+	// Simulate a Book published before convention-declared Ancillary text
+	// selection existed.
+	_, err = h.store.Pool().Exec(ctx, `UPDATE analysis_runs SET config_identity=$3 WHERE owner_id=$1 AND id=$2`, h.owner, handle.RunID, snapshotConfigIdentity)
+	require.NoError(t, err)
+
+	offers, err := h.service.AnalysisUpdateCandidates(ctx, h.owner, []string{source.ID, regularSource.ID})
+	require.NoError(t, err)
+	require.Contains(t, offers, source.ID, "the marked snapshot now selects under the convention identity")
+	assert.Equal(t, handle.RunID, offers[source.ID].PublishedRunID)
+	assert.NotContains(t, offers, regularSource.ID, "a snapshot without marked units keeps the default identity")
+
+	offer := offers[source.ID]
+	updated, err := h.service.SubmitAnalysisUpdate(ctx, h.owner, book.ID, source.ID, offer.PublishedRunID, offer.Target.Key())
+	require.NoError(t, err)
+	updatedStatus, err := h.service.Wait(ctx, h.owner, updated.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.AnalysisJobStateCompleted, updatedStatus.State, updatedStatus.Error)
+	assert.NotEqual(t, handle.RunID, updated.RunID)
+	assert.Equal(t, conventionConfigIdentity, h.runConfigIdentity(t, ctx, updated.RunID))
+
+	var details []byte
+	require.NoError(t, h.store.Pool().QueryRow(ctx, `
+		SELECT details FROM processing_history
+		WHERE owner_id=$1 AND operation='analysis' AND status='complete'
+		  AND corpus_id=(SELECT corpus_id FROM analysis_runs WHERE owner_id=$1 AND id=$2)`,
+		h.owner, updated.RunID).Scan(&details))
+	var provenance map[string]any
+	require.NoError(t, json.Unmarshal(details, &provenance))
+	assert.Equal(t, []any{units[0].ID}, provenance["convention_excluded_unit_ids"])
+	assert.Empty(t, provenance["markup_convention"], "the base snapshot records no matched convention")
 }
 
 func TestAnalysisUpdateIsOfferedToEveryBookInReading(t *testing.T) {

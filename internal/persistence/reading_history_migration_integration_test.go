@@ -134,6 +134,16 @@ ADD COLUMN matched_convention_identity text, ADD COLUMN matched_convention_versi
 	require.NoError(t, err)
 }
 
+// addConventionAncillaryUnitColumn adds the convention_ancillary column
+// migration 170 introduces while a migration-era test seeds or reads through
+// the current store against an older schema.
+func addConventionAncillaryUnitColumn(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	_, err := pool.Exec(ctx, `ALTER TABLE public.source_material_units
+ADD COLUMN convention_ancillary boolean NOT NULL DEFAULT false`)
+	require.NoError(t, err)
+}
+
 func dropMatchedConventionSnapshotColumns(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	t.Helper()
 	_, err := pool.Exec(ctx, `ALTER TABLE public.source_material_unit_snapshots

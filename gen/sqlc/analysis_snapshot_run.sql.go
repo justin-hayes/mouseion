@@ -146,7 +146,7 @@ func (q *Queries) InsertAnalysisFailureHistory(ctx context.Context, arg InsertAn
 const listSnapshotUnits = `-- name: ListSnapshotUnits :many
 SELECT u.snapshot_id, u.unit_id, u.unit_order, u.manifest_id, u.title,
        u.source_href, u.resolved_href, u.text, u.start_offset, u.end_offset,
-       u.landmark_types
+       u.landmark_types, u.convention_ancillary
 FROM source_material_units u
 JOIN source_material_unit_snapshots snap ON snap.owner_id=u.owner_id
  AND snap.source_material_id=u.source_material_id AND snap.snapshot_id=u.snapshot_id
@@ -164,17 +164,18 @@ type ListSnapshotUnitsParams struct {
 }
 
 type ListSnapshotUnitsRow struct {
-	SnapshotID    string
-	UnitID        string
-	UnitOrder     int64
-	ManifestID    string
-	Title         string
-	SourceHref    string
-	ResolvedHref  string
-	Text          string
-	StartOffset   int64
-	EndOffset     int64
-	LandmarkTypes []byte
+	SnapshotID          string
+	UnitID              string
+	UnitOrder           int64
+	ManifestID          string
+	Title               string
+	SourceHref          string
+	ResolvedHref        string
+	Text                string
+	StartOffset         int64
+	EndOffset           int64
+	LandmarkTypes       []byte
+	ConventionAncillary bool
 }
 
 // The units of the exact snapshot and content revision the analyzer runs on.
@@ -206,6 +207,7 @@ func (q *Queries) ListSnapshotUnits(ctx context.Context, arg ListSnapshotUnitsPa
 			&i.StartOffset,
 			&i.EndOffset,
 			&i.LandmarkTypes,
+			&i.ConventionAncillary,
 		); err != nil {
 			return nil, err
 		}
@@ -220,7 +222,7 @@ func (q *Queries) ListSnapshotUnits(ctx context.Context, arg ListSnapshotUnitsPa
 const listSnapshotUnitsWithoutText = `-- name: ListSnapshotUnitsWithoutText :many
 SELECT u.snapshot_id, u.unit_id, u.unit_order, u.manifest_id, u.title,
        u.source_href, u.resolved_href, ''::text AS text, u.start_offset, u.end_offset,
-       u.landmark_types
+       u.landmark_types, u.convention_ancillary
 FROM source_material_units u
 JOIN source_material_unit_snapshots snap ON snap.owner_id=u.owner_id
  AND snap.source_material_id=u.source_material_id AND snap.snapshot_id=u.snapshot_id
@@ -238,17 +240,18 @@ type ListSnapshotUnitsWithoutTextParams struct {
 }
 
 type ListSnapshotUnitsWithoutTextRow struct {
-	SnapshotID    string
-	UnitID        string
-	UnitOrder     int64
-	ManifestID    string
-	Title         string
-	SourceHref    string
-	ResolvedHref  string
-	Text          string
-	StartOffset   int64
-	EndOffset     int64
-	LandmarkTypes []byte
+	SnapshotID          string
+	UnitID              string
+	UnitOrder           int64
+	ManifestID          string
+	Title               string
+	SourceHref          string
+	ResolvedHref        string
+	Text                string
+	StartOffset         int64
+	EndOffset           int64
+	LandmarkTypes       []byte
+	ConventionAncillary bool
 }
 
 // The same units without their text: the selection rules only need text from a
@@ -279,6 +282,7 @@ func (q *Queries) ListSnapshotUnitsWithoutText(ctx context.Context, arg ListSnap
 			&i.StartOffset,
 			&i.EndOffset,
 			&i.LandmarkTypes,
+			&i.ConventionAncillary,
 		); err != nil {
 			return nil, err
 		}

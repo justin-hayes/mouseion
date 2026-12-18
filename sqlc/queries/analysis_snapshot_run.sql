@@ -84,7 +84,7 @@ WHERE owner_id=sqlc.arg(owner_id)::uuid AND analysis_run_id=sqlc.arg(run_id)::uu
 -- snapshots and revisions.
 SELECT u.snapshot_id, u.unit_id, u.unit_order, u.manifest_id, u.title,
        u.source_href, u.resolved_href, u.text, u.start_offset, u.end_offset,
-       u.landmark_types
+       u.landmark_types, u.convention_ancillary
 FROM source_material_units u
 JOIN source_material_unit_snapshots snap ON snap.owner_id=u.owner_id
  AND snap.source_material_id=u.source_material_id AND snap.snapshot_id=u.snapshot_id
@@ -98,7 +98,7 @@ ORDER BY u.unit_order;
 -- snapshot that carries a Project Gutenberg header (ADR 0108).
 SELECT u.snapshot_id, u.unit_id, u.unit_order, u.manifest_id, u.title,
        u.source_href, u.resolved_href, ''::text AS text, u.start_offset, u.end_offset,
-       u.landmark_types
+       u.landmark_types, u.convention_ancillary
 FROM source_material_units u
 JOIN source_material_unit_snapshots snap ON snap.owner_id=u.owner_id
  AND snap.source_material_id=u.source_material_id AND snap.snapshot_id=u.snapshot_id

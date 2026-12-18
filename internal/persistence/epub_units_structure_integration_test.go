@@ -526,6 +526,60 @@ WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`, owner.ID, sourc
 	assert.Equal(t, len(extraction.Structure.HeadingResets), resetCount)
 }
 
+// TestExtractedSnapshotConventionAncillaryRoundTrip stores a snapshot with a
+// hand-marked convention-declared Ancillary unit and reads the flag back
+// through every snapshot loader; a row inserted without the column reads false.
+func TestExtractedSnapshotConventionAncillaryRoundTrip(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	url, pool := testutil.Postgres(t, ctx, Migrate)
+	store := openIntegrationStore(t, ctx, url)
+	owner, err := store.CreateUser(ctx, "source-structure-convention-ancillary")
+	require.NoError(t, err)
+
+	units := structureUnitsFixture()
+	units.SchemaVersion = domain.ExtractedUnitsSchemaVersionV2
+	units.Units[0].ConventionAncillary = true
+	structure := domain.SnapshotStructure{Recorded: true, ConventionSet: domain.StructureConventionSet}
+	source, err := store.PutSourceMaterialWithExtractedSnapshot(ctx, domain.SourceMaterial{
+		OwnerID: owner.ID, Language: "de", SourceIdentifier: "convention-ancillary-round-trip", Title: "Ancillary",
+		MediaType: "application/epub+zip", Content: []byte("convention-ancillary"), FullText: units.ReconstructText(),
+	}, units, structure)
+	require.NoError(t, err)
+
+	current, err := store.GetCurrentExtractedSnapshot(ctx, owner.ID, source.ID)
+	require.NoError(t, err)
+	require.Len(t, current.Units.Units, 2)
+	assert.True(t, current.Units.Units[0].ConventionAncillary, "current reader round-trips the declaration")
+	assert.False(t, current.Units.Units[1].ConventionAncillary)
+
+	byID, err := store.GetExtractedSnapshotByID(ctx, owner.ID, source.ID, current.SnapshotID)
+	require.NoError(t, err)
+	assert.Equal(t, current.Units, byID.Units)
+
+	listed, err := store.ListSnapshotUnits(ctx, owner.ID, source.ID, source.ContentRevisionID, current.SnapshotID)
+	require.NoError(t, err)
+	require.Len(t, listed, 2)
+	assert.True(t, listed[0].ConventionAncillary)
+	assert.False(t, listed[1].ConventionAncillary)
+
+	withoutText, err := store.ListSnapshotUnitsWithoutText(ctx, owner.ID, source.ID, source.ContentRevisionID, current.SnapshotID)
+	require.NoError(t, err)
+	require.Len(t, withoutText, 2)
+	assert.True(t, withoutText[0].ConventionAncillary)
+	assert.False(t, withoutText[1].ConventionAncillary)
+
+	// A unit row written without naming convention_ancillary reads as not
+	// ancillary through the same snapshot reader.
+	plainUnits := structureUnitsFixture()
+	plainSnapshot := insertStructureSnapshot(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, "epub-structure/other", plainUnits.Units)
+	plain, err := store.GetExtractedSnapshotByID(ctx, owner.ID, source.ID, plainSnapshot)
+	require.NoError(t, err)
+	require.Len(t, plain.Units.Units, 2)
+	assert.False(t, plain.Units.Units[0].ConventionAncillary)
+	assert.False(t, plain.Units.Units[1].ConventionAncillary)
+}
+
 // TestSourceStructureV2MigrationReversesCleanly runs the successor migration
 // down and up again, so the down script is part of the tested contract. It
 // starts at the migration's own version template instead of the latest schema,
