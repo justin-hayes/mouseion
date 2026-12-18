@@ -89,7 +89,7 @@ func preparationHarnessForSource(t *testing.T, source preparationSource, transla
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "store", store.Close)
 
@@ -201,12 +201,15 @@ func booksByReadingUnit(t *testing.T, store *persistence.PostgresStore, owner st
 	return byUnit
 }
 
-func sourceMaterialFor(t *testing.T, pool *pgxpool.Pool, owner, bookID string) (identifier string, content []byte, fullText string) {
+func sourceMaterialFor(t *testing.T, store *persistence.PostgresStore, owner, bookID string) (identifier string, content []byte, fullText string) {
 	t.Helper()
-	require.NoError(t, pool.QueryRow(context.Background(),
-		`SELECT source_identifier, content, full_text FROM source_materials WHERE owner_id=$1 AND book_id=$2`,
-		owner, bookID).Scan(&identifier, &content, &fullText))
-	return identifier, content, fullText
+	var sourceID string
+	require.NoError(t, store.Pool().QueryRow(context.Background(),
+		`SELECT id::text FROM source_materials WHERE owner_id=$1 AND book_id=$2`,
+		owner, bookID).Scan(&sourceID))
+	source, err := store.GetSourceMaterial(context.Background(), owner, sourceID)
+	require.NoError(t, err)
+	return source.SourceIdentifier, source.Content, source.FullText
 }
 
 // heldWriter holds the first classical publication until the test opens it,
@@ -338,8 +341,8 @@ func TestClassicalPreparationFetchesOnceAndPublishesEachUnit(t *testing.T) {
 	// Each Book stores only its own Reading unit, keyed by the Reading-unit key.
 	first := bookWithUnit(t, pool, learner.ID, firstID)
 	second := bookWithUnit(t, pool, learner.ID, secondID)
-	firstIdentifier, firstContent, firstText := sourceMaterialFor(t, pool, learner.ID, firstID)
-	secondIdentifier, secondContent, secondText := sourceMaterialFor(t, pool, learner.ID, secondID)
+	firstIdentifier, firstContent, firstText := sourceMaterialFor(t, store, learner.ID, firstID)
+	secondIdentifier, secondContent, secondText := sourceMaterialFor(t, store, learner.ID, secondID)
 	assert.Equal(t, first.unit, firstIdentifier, "the source identifier is the Reading-unit key")
 	assert.Equal(t, firstText, string(firstContent), "the stored content is the unit text")
 	assert.Equal(t, second.unit, secondIdentifier)

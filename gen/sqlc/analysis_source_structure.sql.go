@@ -14,7 +14,8 @@ SELECT s.owner_id, s.id, s.language, s.source_identifier, s.title, s.media_type,
        CASE WHEN s.book_id IS NULL THEN '' ELSE s.book_id::text END AS book_id,
        CASE WHEN s.current_content_revision_id IS NULL THEN '' ELSE s.current_content_revision_id::text END AS content_revision_id,
        CASE WHEN s.current_snapshot_id IS NULL THEN '' ELSE s.current_snapshot_id::text END AS snapshot_id,
-       COALESCE(r.content, s.content) AS retained_data
+       (CASE WHEN r.revision_id IS NOT NULL THEN COALESCE(r.content_object_key, '') ELSE COALESCE(s.content_object_key, '') END)::text AS content_object_key,
+       CASE WHEN r.revision_id IS NOT NULL THEN r.content ELSE s.content END::bytea AS retained_data
 FROM source_materials s
 LEFT JOIN source_content_revisions r
   ON r.owner_id = s.owner_id AND r.source_material_id = s.id
@@ -37,6 +38,7 @@ type SourceStructureAdoptionSourceRow struct {
 	BookID            string
 	ContentRevisionID string
 	SnapshotID        string
+	ContentObjectKey  string
 	RetainedData      []byte
 }
 
@@ -56,6 +58,7 @@ func (q *Queries) SourceStructureAdoptionSource(ctx context.Context, arg SourceS
 		&i.BookID,
 		&i.ContentRevisionID,
 		&i.SnapshotID,
+		&i.ContentObjectKey,
 		&i.RetainedData,
 	)
 	return i, err

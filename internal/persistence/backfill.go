@@ -14,6 +14,12 @@ type BackfillReport struct {
 	// CoversCopied is the number of cover rows whose image was copied into
 	// the bucket and whose reference was set this run.
 	CoversCopied int
+	// SourceMaterialsCopied is the number of source material rows whose
+	// content was copied into the bucket and whose reference was set this run.
+	SourceMaterialsCopied int
+	// ContentRevisionsCopied is the number of content revision rows whose
+	// content was copied into the bucket and whose reference was set this run.
+	ContentRevisionsCopied int
 }
 
 // BackfillObjects copies files still stored inline in PostgreSQL into the
@@ -21,14 +27,24 @@ type BackfillReport struct {
 // inline content untouched (ADR 0199 §9). It runs after migrations and the
 // bucket check and before the server serves. Each row is independent: an
 // interrupted run resumes at the rows still without a reference, and a second
-// run is a no-op. Sibling changes add Library files and source bytes here.
+// run is a no-op.
 func (s *PostgresStore) BackfillObjects(ctx context.Context) (BackfillReport, error) {
 	var report BackfillReport
 	copied, err := s.backfillBookCovers(ctx)
+	report.CoversCopied = copied
 	if err != nil {
 		return report, err
 	}
-	report.CoversCopied = copied
+	copied, err = s.backfillSourceMaterials(ctx)
+	report.SourceMaterialsCopied = copied
+	if err != nil {
+		return report, err
+	}
+	copied, err = s.backfillSourceContentRevisions(ctx)
+	report.ContentRevisionsCopied = copied
+	if err != nil {
+		return report, err
+	}
 	return report, nil
 }
 

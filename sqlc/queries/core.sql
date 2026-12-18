@@ -119,13 +119,16 @@ ORDER BY j.created_at DESC, j.river_job_id DESC
 LIMIT 100;
 
 -- name: PutSourceMaterial :one
-INSERT INTO source_materials(owner_id, language, source_identifier, title, media_type, content_hash, content, full_text)
+INSERT INTO source_materials(owner_id, language, source_identifier, title, media_type, content_hash, content_object_key, full_text)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT(owner_id, source_identifier) DO UPDATE SET
   language = excluded.language, title = excluded.title, media_type = excluded.media_type
 RETURNING id::text;
 
 -- name: GetSourceMaterial :one
+-- The choice between a revision's content and the material's own content is a
+-- choice between the revision's reference/bytes and the material's, not a
+-- per-column COALESCE (a revision may hold only its reference).
 SELECT s.id::text,
        s.owner_id::text,
        s.language,
@@ -134,7 +137,8 @@ SELECT s.id::text,
        s.media_type,
        (CASE WHEN r.digest_version = 1 THEN r.content_digest ELSE s.content_hash END)::text AS content_hash,
        (COALESCE(r.content_digest, ''))::text AS content_digest,
-       COALESCE(r.content, s.content) AS content,
+       (CASE WHEN r.revision_id IS NOT NULL THEN COALESCE(r.content_object_key, '') ELSE COALESCE(s.content_object_key, '') END)::text AS content_object_key,
+       CASE WHEN r.revision_id IS NOT NULL THEN r.content ELSE s.content END::bytea AS content,
        COALESCE(r.full_text, s.full_text) AS full_text,
        (COALESCE(r.revision_id::text, ''))::text AS content_revision_id,
        COALESCE(r.digest_version, 0) AS digest_version,
@@ -152,7 +156,8 @@ SELECT s.id::text,
        s.media_type,
        (CASE WHEN r.digest_version = 1 THEN r.content_digest ELSE s.content_hash END)::text AS content_hash,
        (COALESCE(r.content_digest, ''))::text AS content_digest,
-       COALESCE(r.content, s.content) AS content,
+       (CASE WHEN r.revision_id IS NOT NULL THEN COALESCE(r.content_object_key, '') ELSE COALESCE(s.content_object_key, '') END)::text AS content_object_key,
+       CASE WHEN r.revision_id IS NOT NULL THEN r.content ELSE s.content END::bytea AS content,
        COALESCE(r.full_text, s.full_text) AS full_text,
        (COALESCE(r.revision_id::text, ''))::text AS content_revision_id,
        COALESCE(r.digest_version, 0) AS digest_version,

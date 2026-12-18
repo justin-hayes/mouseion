@@ -829,6 +829,7 @@ type SourceContentRevision struct {
 	FullText         string
 	CreatedAt        time.Time
 	DocumentDigest   pgtype.Text
+	ContentObjectKey pgtype.Text
 }
 
 type SourceContentRevisionDocumentDigest struct {
@@ -853,6 +854,7 @@ type SourceMaterial struct {
 	CurrentContentRevisionID pgtype.UUID
 	CurrentSnapshotID        pgtype.UUID
 	BookID                   pgtype.UUID
+	ContentObjectKey         pgtype.Text
 }
 
 type SourceMaterialEvidence struct {

@@ -56,7 +56,7 @@ func newClassicalDeviceFixtureFrom(t *testing.T, book generationBook) *classical
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
 	databaseURL, pool := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL)
+	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
 	require.NoError(t, err)
 	testutil.Cleanup(t, "classical device store", store.Close)
 	seed := seedGenerationBookFrom(t, ctx, store, pool, book)
@@ -137,8 +137,8 @@ func (f *classicalDeviceFixture) addOlderRevisionDigest(t *testing.T) string {
 	t.Helper()
 	var olderRevision string
 	require.NoError(t, f.pool.QueryRow(f.ctx, `INSERT INTO source_content_revisions(
-			owner_id, source_material_id, digest_version, content_digest, content, full_text)
-		SELECT owner_id, source_material_id, 0, 'legacy:older-revision', content, full_text
+			owner_id, source_material_id, digest_version, content_digest, content, content_object_key, full_text)
+		SELECT owner_id, source_material_id, 0, 'legacy:older-revision', content, content_object_key, full_text
 		  FROM source_content_revisions
 		 WHERE owner_id = $1 AND revision_id = (
 		       SELECT current_content_revision_id FROM source_materials
@@ -710,8 +710,8 @@ func (f *classicalDeviceFixture) anchorPositions(t *testing.T) {
 	locators := persistence.PositionAnchoringLocators{
 		Place: epub.PlacePosition, PlaceClassical: epub.PlaceClassicalPosition, ReadLibraryFile: f.files.Read,
 	}
-	require.NoError(t, persistence.ResolveBookPositionAnchorsWithPlanning(
-		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, false, time.Now(), locators, nil))
+	require.NoError(t, f.store.ResolveBookPositionAnchorsWithPlanning(
+		f.ctx, f.seed.ownerID, f.seed.bookID, false, time.Now(), locators, nil))
 }
 
 // anchor is the stored anchor of a report, and whether it has one.
@@ -842,8 +842,8 @@ func TestTheStartupCatchUpReanchorsAClassicalReportWhoseFileWasMissing(t *testin
 		Place: epub.PlacePosition, PlaceClassical: epub.PlaceClassicalPosition,
 		ReadLibraryFile: func(context.Context, string) ([]byte, error) { return nil, fs.ErrNotExist },
 	}
-	require.NoError(t, persistence.ResolveBookPositionAnchorsWithPlanning(
-		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, false, time.Now(), missing, nil))
+	require.NoError(t, f.store.ResolveBookPositionAnchorsWithPlanning(
+		f.ctx, f.seed.ownerID, f.seed.bookID, false, time.Now(), missing, nil))
 	anchor, ok := f.anchor(t, report)
 	require.True(t, ok)
 	require.Equal(t, string(domain.PositionPrecisionUnit), anchor.precision, "a missing file anchors the unit alone")
@@ -891,8 +891,8 @@ func (f *classicalDeviceFixture) placeReadSpans(t *testing.T) {
 	locators := persistence.ReadSpanPlacementLocators{
 		Place: locateReadSpanEnd, PlaceClassical: locateClassicalReadSpanEnd, ReadLibraryFile: f.files.Read,
 	}
-	require.NoError(t, persistence.ResolveBookReadSpansWithPlanning(
-		f.ctx, f.pool, f.seed.ownerID, f.seed.bookID, false, false, locators, nil))
+	require.NoError(t, f.store.ResolveBookReadSpansWithPlanning(
+		f.ctx, f.seed.ownerID, f.seed.bookID, false, false, locators, nil))
 }
 
 // readSpanPlacements reads the stored placements of a Read span.

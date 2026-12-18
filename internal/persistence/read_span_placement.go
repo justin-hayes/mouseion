@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 )
 
 // ReadSpanPlacer locates one end of a Read span in a unit's text: the code-point
@@ -72,7 +73,7 @@ type ReadSpanPlacementLocators struct {
 // spans, so a placed span that changes it must plan again; planning is queued in
 // the same transaction after the placements when enqueue is not nil, and a crash
 // cannot leave them stored with no plan (spec #3349, ADR 0159 §6).
-func ResolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, owner, bookID string, catchUp, retryTooCoarse bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
+func resolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, objects objectstore.Store, owner, bookID string, catchUp, retryTooCoarse bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
 	return withTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		// Publication and unlink lock the Book for update: holding it shared
@@ -88,7 +89,7 @@ func ResolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, o
 		if err != nil || len(spans) == 0 {
 			return err
 		}
-		results, err := readSpanPlacementResults(ctx, q, owner, bookID, current, hasAnalysis, spans, locators)
+		results, err := readSpanPlacementResults(ctx, q, objects, owner, bookID, current, hasAnalysis, spans, locators)
 		if err != nil {
 			return err
 		}
@@ -101,11 +102,11 @@ func ResolveBookReadSpansWithPlanning(ctx context.Context, pool *pgxpool.Pool, o
 
 // readSpanPlacementResults is the rows to store for each pending span, or only
 // no analysis when the Book has no current one.
-func readSpanPlacementResults(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, hasAnalysis bool, spans []sqlcgen.ListBookReadSpansToPlaceRow, locators ReadSpanPlacementLocators) ([]readSpanPlacement, error) {
+func readSpanPlacementResults(ctx context.Context, q *sqlcgen.Queries, objects objectstore.Store, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, hasAnalysis bool, spans []sqlcgen.ListBookReadSpansToPlaceRow, locators ReadSpanPlacementLocators) ([]readSpanPlacement, error) {
 	if !hasAnalysis {
 		return readSpansWithoutAnalysis(owner, spans), nil
 	}
-	placing, err := newReadSpanPlacing(ctx, q, owner, bookID, current, locators)
+	placing, err := newReadSpanPlacing(ctx, q, objects, owner, bookID, current, locators)
 	if err != nil {
 		return nil, err
 	}
@@ -136,9 +137,11 @@ func readSpansWithoutAnalysis(owner string, spans []sqlcgen.ListBookReadSpansToP
 // accepts, the snapshot's units in reading order, and the current generated
 // classical Library file's spine mapping.
 type readSpanPlacing struct {
-	owner     string
-	current   sqlcgen.GetBookCurrentAnalysisForLookupsRow
-	source    sqlcgen.GetBookPositionAnchorSourceRow
+	owner   string
+	current sqlcgen.GetBookCurrentAnalysisForLookupsRow
+	source  sqlcgen.GetBookPositionAnchorSourceRow
+	// content is the revision's bytes, fetched once from the bucket or bytea fallback.
+	content   []byte
 	digests   map[string]bool
 	generated map[string]bool // Document digests of generated classical Library files
 	spine     spineMapping    // the current generated file's spine slices
@@ -154,8 +157,12 @@ type readSpanPlacing struct {
 	generatedFile generatedFileCache
 }
 
-func newReadSpanPlacing(ctx context.Context, q *sqlcgen.Queries, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, locators ReadSpanPlacementLocators) (*readSpanPlacing, error) {
+func newReadSpanPlacing(ctx context.Context, q *sqlcgen.Queries, objects objectstore.Store, owner, bookID string, current sqlcgen.GetBookCurrentAnalysisForLookupsRow, locators ReadSpanPlacementLocators) (*readSpanPlacing, error) {
 	source, err := q.GetBookPositionAnchorSource(ctx, sqlcgen.GetBookPositionAnchorSourceParams{Owner: owner, Book: bookID})
+	if err != nil {
+		return nil, fmt.Errorf("read the revision of analysis %s: %w", current.AnalysisRunID, err)
+	}
+	content, err := loadSourceContent(ctx, objects, source.ContentObjectKey, source.Content)
 	if err != nil {
 		return nil, fmt.Errorf("read the revision of analysis %s: %w", current.AnalysisRunID, err)
 	}
@@ -176,7 +183,7 @@ func newReadSpanPlacing(ctx context.Context, q *sqlcgen.Queries, owner, bookID s
 		return nil, err
 	}
 	placing := &readSpanPlacing{
-		owner: owner, current: current, source: source,
+		owner: owner, current: current, source: source, content: content,
 		digests:       make(map[string]bool, len(digests)),
 		generated:     generated,
 		spine:         spine,
@@ -570,7 +577,7 @@ func (p *readSpanPlacing) placeEnd(spanID, end string, unit readSpanUnit, xpoint
 		return readSpanEnd{refused: &readSpanRefusal{Unit: unit.UnitID, Reason: domain.ReadSpanOutsideAnalysedText}}, nil
 	}
 	spine := uint64(unit.SpineIndex) //nolint:gosec // a spine index is checked non-negative and has at most nine digits
-	offset, precision, err := p.locators.Place(p.source.Content, spine, xpointer, p.source.SchemaVersion, unit.Text)
+	offset, precision, err := p.locators.Place(p.content, spine, xpointer, p.source.SchemaVersion, unit.Text)
 	if err != nil {
 		return readSpanEnd{}, fmt.Errorf("locate the %s of Read span %s: %w", end, spanID, err)
 	}
@@ -756,7 +763,7 @@ func (s *PostgresStore) queuePluginDocumentReadSpans(ctx context.Context, tx pgx
 // pool, so analysis reaches it through the store instead of holding a pool
 // (ADR 0185 §3).
 func (s *PostgresStore) ResolveBookReadSpansWithPlanning(ctx context.Context, owner, bookID string, catchUp, retryTooCoarse bool, locators ReadSpanPlacementLocators, enqueue StudyPlanningEnqueuer) error {
-	return ResolveBookReadSpansWithPlanning(ctx, s.pool, owner, bookID, catchUp, retryTooCoarse, locators, enqueue)
+	return resolveBookReadSpansWithPlanning(ctx, s.pool, s.objects, owner, bookID, catchUp, retryTooCoarse, locators, enqueue)
 }
 
 // ListBooksWithReadSpansToPlace lists the Books with Read spans to place on the
