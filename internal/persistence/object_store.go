@@ -12,7 +12,7 @@ import (
 
 // WithObjectStore attaches the shared object store to the store (ADR 0199).
 // Persistence methods that read or write file content resolve it through the
-// store; a store opened without one still reads rows whose inline bytes remain.
+// store.
 func WithObjectStore(objects objectstore.Store) OpenOption {
 	return OpenOption{configure: func(s *PostgresStore) { s.objects = objects }}
 }

@@ -61,7 +61,7 @@ BEGIN
       FROM public.book_covers
      WHERE bytes_object_key IS NULL;
     IF missing_references <> 0 THEN
-        RAISE EXCEPTION 'migration 169: book_covers has % row(s) with no bytes_object_key; run the startup backfill before upgrading', missing_references;
+        RAISE EXCEPTION 'migration 169: book_covers has % row(s) with no bytes_object_key; start the previous release once so its startup backfill runs, then upgrade', missing_references;
     END IF;
 END
 $$;

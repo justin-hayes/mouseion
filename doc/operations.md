@@ -208,13 +208,13 @@ content-addressed objects, updates each row's reference in its own transaction
 and leaves the old `bytea` content untouched. An interrupted run resumes on
 the next start, and a later run changes nothing. A failure stops startup with
 the cause named, so `web` does not serve until the backfill finishes; fix the
-store and restart. The old columns stay intact, so running the previous release
-against the same database with no data step is safe only before the first new
-write after the upgrade. After that first write a source row may hold only an
-object reference and a new Library file may exist only in the bucket while the
-volume is read-only, so the previous release cannot read it; restore the
-pre-upgrade database backup (and bucket and `library-files` volume) to roll
-back. Objects already copied stay in the bucket (the periodic cleanup job
+store and restart. The source `content` columns stay intact, so running the
+previous release against the same database with no data step is safe only
+before the first new write after the upgrade. After that first write a source
+row may hold only an object reference and a new Library file may exist only in
+the bucket while the volume is read-only, so the previous release cannot read
+it; restore the pre-upgrade database backup (and bucket and `library-files`
+volume) to roll back. Objects already copied stay in the bucket (the periodic cleanup job
 removes objects no row references). Back up the bucket together with the
 database.
 
@@ -255,14 +255,16 @@ backfill, separate from schema migrations
   endpoint, bucket or credentials), then start `web` again. The next run skips
   what is already in the bucket and copies what is missing.
 - **Rollback.** A no-data-step rollback to the previous release is safe only
-  before the first new write after the upgrade: the volume and (for other file
-  kinds) the `bytea` columns are left untouched, so it can still read what was
-  there before. After the first new write, a source row may hold only an
-  object reference and new Library files exist only in the bucket while the
-  volume is read-only; restore the pre-upgrade database backup (and bucket and
-  volume) instead. Extra objects already in the bucket are harmless and are
-  ignored. A later release removes the volume and `bytea` columns once the
-  backfill has been verified.
+  before the first new write after the upgrade, and only for files this backfill
+  still copies: the volume and the source `bytea` columns are left untouched, so
+  it can still read what was there before. Book cover inline bytes are already
+  dropped by migration 169 (see “Upgrading from v2.0.0”); roll covers back only
+  from the pre-upgrade database backup. After the first new write, a source row
+  may hold only an object reference and new Library files exist only in the
+  bucket while the volume is read-only; restore the pre-upgrade database backup
+  (and bucket and volume) instead. Extra objects already in the bucket are
+  harmless and are ignored. A later release removes the volume and `bytea`
+  columns once the backfill has been verified.
 
 ### Acquisition temporary directory
 
