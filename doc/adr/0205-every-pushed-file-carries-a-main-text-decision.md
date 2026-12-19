@@ -82,7 +82,7 @@ different file needs its own decision.
 
 - Existing Books and their current Library files are untouched.
 - Mouseion-generated classical Library files are exempt.
-- A push is the only route by which an EPUB reaches analysis: ADR 0147 retired
+- A push is the only route by which a learner's EPUB reaches analysis: ADR 0147 retired
   OPDS catalog connections, and the only remaining Catalog, Classical, adds
   Books whose Library files Mouseion generates. Any future route that accepts a
   learner's EPUB must apply §1–§4.
