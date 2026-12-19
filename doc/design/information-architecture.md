@@ -199,8 +199,8 @@ preparation.
   becomes ready while a page is open, a **ready notice** appears bottom left.
 - **Devices & sync** (`/devices`) lists Devices and Calibre libraries, the
   documents e-readers reported (Not linked, Several matches, Linked), and the
-  setup guides for the KOReader plugin, the Reading feed and the Calibre
-  plugin. A new credential is shown once in a dialog.
+  setup guides for the KOReader plugin, the Reading feed, the Calibre plugin
+  and Preparing EPUBs. A new credential is shown once in a dialog.
 - **Sign in** (`/login`) is a split layout with the brand panel; on a fresh
   installation the same page creates the first learner account.
 
