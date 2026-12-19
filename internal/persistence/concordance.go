@@ -163,17 +163,48 @@ func concordanceEncounterReading(ctx context.Context, db sqlcgen.DBTX, owner, la
 	return concordanceReading{}, false, nil
 }
 
+// concordancePageReadingState says how a page gets its encounter reading.
+type concordancePageReadingState int
+
+const (
+	// concordancePageReadingOmitted reads no history and marks nothing.
+	concordancePageReadingOmitted concordancePageReadingState = iota
+	// concordancePageReadingPrePaged uses a reading that already covers the
+	// whole lookup.
+	concordancePageReadingPrePaged
+	// concordancePageReadingPage reads the page's identities' history after
+	// paging.
+	concordancePageReadingPage
+)
+
+// loadConcordancePageReading is the encounter reading a page uses. A lookup
+// that omits Encounters and is not filtered by ReadByYou reads no history and
+// marks nothing; ReadByYou's membership needs the history, so it still reads it.
+func loadConcordancePageReading(ctx context.Context, db sqlcgen.DBTX, owner, language string, lookup domain.ConcordanceLookup, interpretation concordanceInterpretation) (concordanceReading, concordancePageReadingState, error) {
+	if lookup.OmitEncounters && !lookup.ReadByYou {
+		return concordanceReading{}, concordancePageReadingOmitted, nil
+	}
+	reading, hasReading, err := concordanceEncounterReading(ctx, db, owner, language, interpretation, lookup)
+	if err != nil {
+		return concordanceReading{}, concordancePageReadingOmitted, err
+	}
+	if hasReading {
+		return reading, concordancePageReadingPrePaged, nil
+	}
+	return concordanceReading{}, concordancePageReadingPage, nil
+}
+
 // loadConcordancePage fetches the page's rows and their snapshots' structure,
 // then commits the read-only transaction. Structure is loaded before the
 // commit so the page and its roles come from the same repeatable snapshot.
 func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Queries, owner, language string, lookup domain.ConcordanceLookup, interpretation concordanceInterpretation, priorityBook string) (concordanceRowPage, map[concordanceStructureKey]domain.SnapshotStructure, error) {
 	page := lookup.Page
-	reading, hasReading, err := concordanceEncounterReading(ctx, tx, owner, language, interpretation, lookup)
+	reading, readingState, err := loadConcordancePageReading(ctx, tx, owner, language, lookup, interpretation)
 	if err != nil {
 		return concordanceRowPage{}, nil, err
 	}
 	var occurrenceKeys []string
-	if hasReading {
+	if readingState == concordancePageReadingPrePaged {
 		occurrenceKeys = reading.occurrenceKeys
 	}
 	rows, err := loadConcordanceRows(ctx, queries, owner, language, page, interpretation, priorityBook, lookup.ReadByYou, occurrenceKeys)
@@ -187,15 +218,19 @@ func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Querie
 	pageRows := trimConcordanceRows(rows, page)
 	// Every lookup marks the occurrences the learner met. A pre-paged reading
 	// already covers the whole lookup; otherwise (an unfiltered form lookup)
-	// the page identities are read now, once.
-	if hasReading {
+	// the page identities are read now, once. An omitted reading skips both.
+	switch readingState {
+	case concordancePageReadingPrePaged:
 		pageRows.encounters = reading.stats
 		pageRows.summaryOrder = reading.order
 		pageRows.headwords = reading.headwords
-	} else if err := loadPageEncounterHistory(ctx, tx, owner, language, &pageRows); err != nil {
-		return concordanceRowPage{}, nil, err
+	case concordancePageReadingPage:
+		if err := loadPageEncounterHistory(ctx, tx, owner, language, &pageRows); err != nil {
+			return concordanceRowPage{}, nil, err
+		}
+	case concordancePageReadingOmitted:
 	}
-	if !lookup.OmitLookupCounts && hasReading && interpretation.match == domain.ConcordanceMatchLemma && len(reading.order) > 0 {
+	if !lookup.OmitLookupCounts && readingState == concordancePageReadingPrePaged && interpretation.match == domain.ConcordanceMatchLemma && len(reading.order) > 0 {
 		lookups, err := identityLookupCounts(ctx, tx, owner, language, reading.order)
 		if err != nil {
 			return concordanceRowPage{}, nil, err

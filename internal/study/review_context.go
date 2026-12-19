@@ -81,12 +81,17 @@ func (s *Service) EnqueueReviewContextPreparation(ctx context.Context, owner, la
 	if err != nil {
 		return err
 	}
-	for _, word := range domain.ReviewContextsNeeded(progress, contexts, scans, corpusChangedAt, s.now()) {
-		if err := s.enqueueReviewContextWord(ctx, owner, word.ID); err != nil {
-			return err
-		}
+	needed := domain.ReviewContextsNeeded(progress, contexts, scans, corpusChangedAt, s.now())
+	return s.enqueueReviewContextWords(ctx, owner, studyProgressIDs(needed))
+}
+
+// studyProgressIDs returns the progress IDs of the given words, in order.
+func studyProgressIDs(words []domain.StudyProgress) []string {
+	ids := make([]string, 0, len(words))
+	for _, word := range words {
+		ids = append(ids, word.ID)
 	}
-	return nil
+	return ids
 }
 
 // PlanReviewContexts asks for one Review context for at most limit of the given
@@ -115,24 +120,32 @@ func (s *Service) PlanReviewContexts(ctx context.Context, owner, language string
 	if len(needed) > limit {
 		needed = needed[:limit]
 	}
-	for _, word := range needed {
-		if err := s.enqueueReviewContextWord(ctx, owner, word.ID); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.enqueueReviewContextWords(ctx, owner, studyProgressIDs(needed))
 }
 
-func (s *Service) enqueueReviewContextWord(ctx context.Context, owner, progressID string) (err error) {
+// enqueueReviewContextWords queues one Review-context preparation job per word
+// in a single transaction and InsertManyTx call. With no words to queue it
+// opens no transaction.
+func (s *Service) enqueueReviewContextWords(ctx context.Context, owner string, progressIDs []string) (err error) {
+	if len(progressIDs) == 0 {
+		return nil
+	}
 	tx, err := s.material.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if _, err := s.client.InsertTx(ctx, tx, PrepareReviewContextArgs{OwnerID: owner, ProgressID: progressID}, &river.InsertOpts{
-		Queue: Queue, MaxAttempts: maxPreparationAttempts,
-		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: reviewContextUniqueStates},
-	}); err != nil {
+	params := make([]river.InsertManyParams, 0, len(progressIDs))
+	for _, progressID := range progressIDs {
+		params = append(params, river.InsertManyParams{
+			Args: PrepareReviewContextArgs{OwnerID: owner, ProgressID: progressID},
+			InsertOpts: &river.InsertOpts{
+				Queue: Queue, MaxAttempts: maxPreparationAttempts,
+				UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: reviewContextUniqueStates},
+			},
+		})
+	}
+	if _, err := s.client.InsertManyTx(ctx, tx, params); err != nil {
 		return fmt.Errorf("enqueue study review context preparation: %w", err)
 	}
 	return tx.Commit(ctx)
