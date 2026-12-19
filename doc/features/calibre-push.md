@@ -14,7 +14,8 @@ the server with the learner's Calibre library credential (ADR 0144, spec #2934).
   menu of two entries acting on the selected books: **Send to Mouseion** sends
   them, and **Check for Mouseion** reports each book's Main text decision
   without pushing (see [Push check](#push-check)). Settings (address, username,
-  password) come from the plugin's configuration. The plugin sends the username
+  password, and whether to check books before sending) come from the plugin's
+  configuration. The plugin sends the username
   and the password itself in `x-auth-user` and `x-auth-key`. Mouseion stores
   only the SHA-256 of the password and compares the SHA-256 of the received key
   in constant time.
@@ -34,8 +35,25 @@ the server with the learner's Calibre library credential (ADR 0144, spec #2934).
   slow or unreachable address never freezes Calibre. It reports whether Mouseion
   answered, whether the credential was accepted, and whether a newer plugin is
   available.
-- Sending runs as one Calibre background job, so the GUI stays usable; the job
+- Sending runs in Calibre background jobs, so the GUI stays usable; the job
   can be cancelled from Calibre's jobs list.
+- **Check books before sending** (`check_before_send`, default on) makes
+  **Send to Mouseion** check each selected book with Mouseion first in that
+  job (see [Push check](#push-check)). A book whose Main text is declared by
+  landmarks or recognised by the Distributor rule or a Markup convention
+  pushes straight away. A check refusal, or an EPUB Mouseion cannot extract,
+  is reported in the summary and not pushed. A book without a Main text
+  decision is held for the confirmation dialog. With the setting off the
+  check is skipped and books push as before.
+- When books are held, one dialog on the GUI thread titled **Books without a
+  Main text decision** lists each held book's check report, with **The whole
+  book is Main text** unchecked for each book, the link **How to prepare an
+  EPUB:** `<address>/devices#preparing-epubs`, and **Push checked books** and
+  **Cancel** buttons. Checked books push with `main_text_confirmed: true` in
+  a second background job; unchecked books, and all held books on **Cancel**,
+  are reported as skipped and never pushed.
+- If the check answers `404`, Mouseion is older than the check: the plugin
+  checks no more books in that job and pushes every book unchanged.
 - For each book the plugin sends its UUID, title, authors, languages, the
   EPUB format file **unchanged** (no metadata embedding, no conversion) and the
   cover when there is one.
@@ -43,7 +61,8 @@ the server with the learner's Calibre library credential (ADR 0144, spec #2934).
   seconds. Rejected credentials stop the job; the rest are reported as not sent.
 - A book with no EPUB format is skipped as `no_epub`. The server never sees it.
 - When the job ends, one summary dialog lists every book as added, updated,
-  new file or unchanged, or refused with its reason.
+  new file or unchanged, refused with its reason, skipped (no Main text
+  decision) or not sent (an EPUB Mouseion cannot extract).
 
 ## Identity
 
@@ -130,7 +149,9 @@ plugin's **Check for Mouseion** runs the check for each selected book in one
 background job and shows one dialog: each book's decision or reason, an EPUB
 that cannot be read, or a refusal, ending with the link to the **Preparing
 EPUBs** guide (`<address>/devices#preparing-epubs`). A server that answers
-`404` is older than the check; the plugin says it cannot check books yet.
+`404` is older than the check; **Check for Mouseion** says it cannot check
+books yet, while **Send to Mouseion** falls back to pushing every selected
+book as before.
 
 ## Library files
 

@@ -2,6 +2,7 @@ import email
 import io
 import json
 import urllib.error
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
@@ -12,6 +13,8 @@ from mouseion_push.push import (
     CHECK_UNSUPPORTED,
     NO_EPUB,
     REFUSALS,
+    SKIPPED,
+    UNREADABLE,
     BookToSend,
     Outcome,
     build_metadata,
@@ -21,7 +24,9 @@ from mouseion_push.push import (
     interpret,
     run_check,
     run_push,
+    run_send,
     send_book,
+    split_held,
     summarize,
 )
 from mouseion_push.settings import Settings
@@ -79,6 +84,10 @@ def _answering(*steps):
 def _sender(urlopen, sleep=lambda _: None):
     """A send_book bound to the test's transport, for run_push."""
     return partial(send_book, urlopen=urlopen, sleep=sleep)
+
+
+def test_the_plugin_version_is_0_3_0():
+    assert PLUGIN_VERSION == (0, 3, 0)
 
 
 @pytest.mark.parametrize("path", CONTRACT, ids=lambda p: p.stem)
@@ -485,3 +494,241 @@ def test_the_check_report_lists_books_and_links_to_preparing_epubs(tmp_path):
         "Second: no EPUB format\n\n"
         "How to prepare an EPUB: http://mouseion.example/devices#preparing-epubs"
     )
+
+
+def _named_book(tmp_path, uuid, title):
+    return _book(tmp_path, metadata={"uuid": uuid, "title": title, "authors": [], "languages": ["deu"]})
+
+
+def _successful_send():
+    sent = []
+
+    def send(settings, book):
+        sent.append(book)
+        return Outcome(book.title, "added")
+
+    return send, sent
+
+
+def test_a_declared_book_pushes_without_being_held(tmp_path):
+    book = _book(tmp_path)
+    send, sent = _successful_send()
+
+    result = run_send(
+        SETTINGS,
+        [book],
+        check=lambda settings, b: {"main_text_decision": "declared", "main_text_source": "landmarks"},
+        send=send,
+    )
+
+    assert result.outcomes == [Outcome("Faust", "added")]
+    assert result.held == []
+    assert result.settings == SETTINGS
+    assert sent == [book]
+
+
+def test_a_recognised_book_pushes_without_being_held(tmp_path):
+    book = _book(tmp_path)
+    send, sent = _successful_send()
+
+    result = run_send(
+        SETTINGS,
+        [book],
+        check=lambda settings, b: {"main_text_decision": "recognised", "main_text_source": "distributor"},
+        send=send,
+    )
+
+    assert result.outcomes == [Outcome("Faust", "added")]
+    assert result.held == []
+    assert sent == [book]
+
+
+def test_an_epub2_book_is_held_and_not_sent(tmp_path):
+    book = _book(tmp_path)
+    send, sent = _successful_send()
+    answer = {"main_text_decision": "none", "main_text_source": "whole_snapshot", "undeclared_reason": "epub2"}
+
+    result = run_send(SETTINGS, [book], check=lambda settings, b: answer, send=send)
+
+    assert result.outcomes == []
+    assert result.held == [(book, answer)]
+    assert sent == []
+
+
+def test_a_confirmed_held_book_is_sent_with_main_text_confirmed(tmp_path):
+    book = _book(tmp_path)
+    answer = {"main_text_decision": "none", "undeclared_reason": "epub2"}
+    result = run_send(SETTINGS, [book], check=lambda settings, b: answer, send=lambda settings, b: None)
+    sent = []
+
+    def send(settings, b):
+        sent.append(build_metadata(b))
+        return Outcome(b.title, "added")
+
+    confirmed, skipped = split_held(result.held, [True])
+    outcomes = run_push(SETTINGS, confirmed, send=send)
+
+    assert skipped == []
+    assert len(confirmed) == 1
+    assert confirmed[0].main_text_confirmed is True
+    assert sent == [{**build_metadata(book), "main_text_confirmed": True}]
+    assert outcomes == [Outcome("Faust", "added")]
+
+
+def test_an_unconfirmed_held_book_is_skipped_and_never_sent(tmp_path):
+    book = _book(tmp_path)
+    answer = {"main_text_decision": "none", "undeclared_reason": "epub2"}
+    result = run_send(SETTINGS, [book], check=lambda settings, b: answer, send=lambda settings, b: None)
+    sent = []
+
+    def send(settings, b):
+        sent.append(b)
+        return Outcome(b.title, "added")
+
+    confirmed, skipped = split_held(result.held, [False])
+
+    assert confirmed == []
+    assert skipped == [Outcome("Faust", SKIPPED)]
+    assert run_push(SETTINGS, confirmed, send=send) == []
+    assert sent == []
+
+
+def test_an_unextractable_book_is_unreadable_and_never_sent_or_held(tmp_path):
+    book = _book(tmp_path)
+    send, sent = _successful_send()
+    answer = {"main_text_decision": "none", "undeclared_reason": "not_extractable"}
+
+    result = run_send(SETTINGS, [book], check=lambda settings, b: answer, send=send)
+
+    assert result.outcomes == [Outcome("Faust", UNREADABLE, CHECK_REASONS["not_extractable"])]
+    assert result.held == []
+    assert sent == []
+    assert summarize(result.outcomes).splitlines()[-1] == (f"Faust: not sent ({CHECK_REASONS['not_extractable']})")
+
+
+def test_a_check_refusal_is_reported_and_never_sent(tmp_path):
+    book = _book(tmp_path)
+    send, sent = _successful_send()
+    answer = {"reason": "language_english"}
+
+    result = run_send(SETTINGS, [book], check=lambda settings, b: answer, send=send)
+
+    assert result.outcomes == [Outcome("Faust", "language_english")]
+    assert result.held == []
+    assert sent == []
+    assert f"Faust: refused ({REFUSALS['language_english']})" in summarize(result.outcomes)
+
+
+def test_a_404_from_the_check_pushes_every_book_unchanged_without_checking_again(tmp_path):
+    first, second = _named_book(tmp_path, "u-1", "First"), _named_book(tmp_path, "u-2", "Second")
+    checked, sent = [], []
+
+    def check(settings, book):
+        checked.append(book.title)
+        return {"status": 404}
+
+    def send(settings, book):
+        sent.append(build_metadata(book))
+        return Outcome(book.title, "added")
+
+    result = run_send(SETTINGS, [first, second], check=check, send=send)
+
+    assert checked == ["First"]
+    assert sent == [build_metadata(first), build_metadata(second)]
+    assert all("main_text_confirmed" not in metadata for metadata in sent)
+    assert result.outcomes == [Outcome("First", "added"), Outcome("Second", "added")]
+    assert result.held == []
+
+
+def test_with_check_before_send_off_the_check_is_never_called(tmp_path):
+    first, second = _named_book(tmp_path, "u-1", "First"), _named_book(tmp_path, "u-2", "Second")
+    settings = replace(SETTINGS, check_before_send=False)
+    send, sent = _successful_send()
+
+    def check(settings, book):
+        raise AssertionError("the check must not run when Check books before sending is off")
+
+    result = run_send(settings, [first, second], check=check, send=send)
+
+    assert sent == [first, second]
+    assert result.outcomes == [Outcome("First", "added"), Outcome("Second", "added")]
+    assert result.held == []
+
+
+def test_build_metadata_omits_main_text_confirmed_when_false_and_sets_it_when_true(tmp_path):
+    book = _book(tmp_path)
+
+    assert "main_text_confirmed" not in build_metadata(book)
+    assert "main_text_confirmed" not in build_metadata(replace(book, main_text_confirmed=False))
+    assert build_metadata(replace(book, main_text_confirmed=True))["main_text_confirmed"] is True
+
+
+def test_skipped_and_unreadable_have_their_own_summary_lines():
+    text = summarize([Outcome("A", SKIPPED), Outcome("B", UNREADABLE, "the file is damaged")])
+
+    assert text.splitlines()[0] == "2 books: 1 skipped, 1 not sent"
+    assert "A: skipped (no Main text decision)" in text
+    assert "B: not sent (the file is damaged)" in text
+
+
+def test_run_send_reports_check_errors_progress_and_stops_on_unauthorized(tmp_path):
+    first, second = _named_book(tmp_path, "u-1", "First"), _named_book(tmp_path, "u-2", "Second")
+    progress = []
+
+    class Notifications:
+        def put(self, item):
+            progress.append(item)
+
+    def failing_check(settings, book):
+        return {"error": "Could not reach Mouseion: down"}
+
+    result = run_send(SETTINGS, [first], check=failing_check, send=lambda s, b: None, notifications=Notifications())
+
+    assert result.outcomes == [Outcome("First", "error", "Could not reach Mouseion: down")]
+    assert progress == [(pytest.approx(1.0), "First")]
+
+    def check(settings, book):
+        return {"main_text_decision": "declared", "main_text_source": "landmarks"}
+
+    def unauthorized(settings, book):
+        return Outcome(book.title, "unauthorized", "Mouseion rejected the username or password.")
+
+    result = run_send(SETTINGS, [first, second], check=check, send=unauthorized)
+
+    assert result.outcomes[0].kind == "unauthorized"
+    assert result.outcomes[1] == Outcome("Second", "cancelled")
+
+
+def test_run_send_handles_no_epub_unexpected_answers_abort_and_notifications(tmp_path):
+    first, second = _named_book(tmp_path, "u-1", "First"), _named_book(tmp_path, "u-2", "Second")
+    no_epub = _named_book(tmp_path, "u-3", "Third")
+    no_epub = BookToSend(no_epub.uuid, no_epub.title, no_epub.authors, no_epub.languages, None)
+    progress = []
+
+    class Notifications:
+        def put(self, item):
+            progress.append(item)
+
+    class Abort:
+        def __init__(self):
+            self.calls = 0
+
+        def is_set(self):
+            self.calls += 1
+            return self.calls > 2
+
+    result = run_send(
+        SETTINGS,
+        [no_epub, first, second],
+        check=lambda settings, book: {},
+        send=lambda settings, book: Outcome(book.title, "added"),
+        notifications=Notifications(),
+        abort=Abort(),
+    )
+
+    assert result.outcomes == [
+        Outcome("Third", NO_EPUB),
+        Outcome("First", "error", "Mouseion answered with an unexpected check response."),
+        Outcome("Second", "cancelled"),
+    ]
+    assert progress == [(pytest.approx(1 / 3), "Third"), (pytest.approx(2 / 3), "First")]

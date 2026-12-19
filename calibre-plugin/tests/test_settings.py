@@ -9,9 +9,19 @@ def test_round_trip_keeps_the_password_out_of_the_preferences():
 
     store.save(Settings(" http://mouseion.example/ ", " library ", "secret"))
 
-    assert prefs == {"address": "http://mouseion.example", "username": "library"}
+    assert prefs == {"address": "http://mouseion.example", "username": "library", "check_before_send": True}
     assert credentials == {"password": "secret"}
     assert store.load() == Settings("http://mouseion.example", "library", "secret")
+
+
+def test_round_trip_keeps_check_before_send_false():
+    prefs, credentials = {}, {}
+    store = Preferences(prefs, credentials)
+
+    store.save(Settings("http://mouseion.example", "library", "secret", False))
+
+    assert prefs == {"address": "http://mouseion.example", "username": "library", "check_before_send": False}
+    assert store.load() == Settings("http://mouseion.example", "library", "secret", False)
 
 
 def test_empty_stores_load_incomplete_settings():
