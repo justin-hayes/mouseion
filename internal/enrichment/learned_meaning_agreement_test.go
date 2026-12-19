@@ -129,9 +129,10 @@ func TestLearnedMeaningAgreementRequestStatesTheAlignmentRule(t *testing.T) {
 
 var learnedMeaningAgreementRecordedLanguages = []struct{ language, ticket string }{
 	{"de", "#3596"},
+	{"el", "#4262"},
 }
 
-var learnedMeaningAgreementRefusedLanguages = []string{"it", "el", "fr"}
+var learnedMeaningAgreementRefusedLanguages = []string{"it", "fr"}
 
 func TestLearnedMeaningAgreementAssessmentRecordedLanguages(t *testing.T) {
 	for _, record := range learnedMeaningAgreementRecordedLanguages {
@@ -161,6 +162,15 @@ func TestLearnedMeaningAgreementAssessmentRecordedLanguages(t *testing.T) {
 			require.ErrorIs(t, ProviderAssessments().MaySend(LearnedMeaningAgreementPayload, language, passCodec(t)), ErrProviderAssessmentNotRecorded, "a language without a learned-meaning agreement assessment is not rolled out by implication")
 		})
 	}
+}
+
+func TestProviderAssessmentLanguagesAreDistinct(t *testing.T) {
+	t.Run("Modern Greek does not cover Ancient Greek", func(t *testing.T) {
+		require.ErrorIs(t, ProviderAssessments().MaySend(LearnedMeaningAgreementSourceEvidencePayload, "el", passCodec(t)), ErrProviderAssessmentNotRecorded)
+	})
+	t.Run("Ancient Greek does not cover Modern Greek", func(t *testing.T) {
+		require.ErrorIs(t, ProviderAssessments().MaySend(LearnedMeaningAgreementPayload, "grc", passCodec(t)), ErrProviderAssessmentNotRecorded)
+	})
 }
 
 func TestEnrichLearnedMeaningAgreement(t *testing.T) {
