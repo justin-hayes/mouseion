@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCheckPushDecides(t *testing.T) {
@@ -17,6 +18,9 @@ func TestCheckPushDecides(t *testing.T) {
 		return fixtureFile{"OPS/" + text + ".xhtml", fmt.Sprintf(`<html xmlns="http://www.w3.org/1999/xhtml"><body><p>%s.</p></body></html>`, text)}
 	}
 	epub2Guide := `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier>fixture</dc:identifier><dc:title>Fixture</dc:title></metadata><manifest><item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="doc"/></spine><guide><reference type="text" title="Start" href="doc.xhtml"/></guide></package>`
+	noIdentifierOPF := `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>No Id</dc:title></metadata><manifest><item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="doc"/></spine></package>`
+	noReadablePackage := validPackage(`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`, `<itemref idref="nav"/>`)
+	navOnly := fixtureFile{"OPS/nav.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><nav><ol><li><a href="doc.xhtml">Doc</a></li></ol></nav></body></html>`}
 
 	tests := []struct {
 		name string
@@ -26,17 +30,17 @@ func TestCheckPushDecides(t *testing.T) {
 		{
 			name: "epub3 main-text landmarks",
 			data: fixtureDirectory(t, "testfixtures/epub3-main-text"),
-			want: PushCheck{EPUBVersion: "3.0", MainTextDecision: "declared", MainTextSource: "landmarks"},
+			want: PushCheck{EPUBVersion: "3.0", Extractable: true, MainTextDecision: "declared", MainTextSource: "landmarks"},
 		},
 		{
 			name: "epub3 Gutenberg packaging",
 			data: fixtureDirectory(t, "testfixtures/epub3-gutenberg"),
-			want: PushCheck{EPUBVersion: "3.0", MainTextDecision: "recognised", MainTextSource: "distributor"},
+			want: PushCheck{EPUBVersion: "3.0", Extractable: true, MainTextDecision: "recognised", MainTextSource: "distributor"},
 		},
 		{
 			name: "epub2 without a guide",
 			data: fixtureDirectory(t, "testfixtures/faust-excerpt"),
-			want: PushCheck{EPUBVersion: "2.0", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "epub2"},
+			want: PushCheck{EPUBVersion: "2.0", Extractable: true, MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "epub2"},
 		},
 		{
 			name: "epub3 without bodymatter",
@@ -44,7 +48,7 @@ func TestCheckPushDecides(t *testing.T) {
 				validPackage(`<item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/>`, `<itemref idref="doc"/>`),
 				chapter("doc"),
 			),
-			want: PushCheck{EPUBVersion: "3.0", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "no_bodymatter"},
+			want: PushCheck{EPUBVersion: "3.0", Extractable: true, MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "no_bodymatter"},
 		},
 		{
 			name: "epub3 with two bodymatter landmarks",
@@ -60,7 +64,7 @@ func TestCheckPushDecides(t *testing.T) {
 					`<a epub:type="bodymatter" href="two.xhtml">Again</a>`,
 				)},
 			),
-			want: PushCheck{EPUBVersion: "3.0", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "ambiguous_bodymatter"},
+			want: PushCheck{EPUBVersion: "3.0", Extractable: true, MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "ambiguous_bodymatter"},
 		},
 		{
 			name: "epub3 bodymatter whose selected run is empty",
@@ -72,22 +76,22 @@ func TestCheckPushDecides(t *testing.T) {
 				chapter("doc"),
 				fixtureFile{"OPS/nav.xhtml", navLandmarks(`<a epub:type="bodymatter bibliography" href="doc.xhtml">Body</a>`)},
 			),
-			want: PushCheck{EPUBVersion: "3.0", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "main_text_empty"},
+			want: PushCheck{EPUBVersion: "3.0", Extractable: true, MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "main_text_empty"},
 		},
 		{
 			name: "epub2 guide declares main text",
 			data: epubFixture(t, epub2Guide, chapter("doc")),
-			want: PushCheck{EPUBVersion: "2.0", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "epub2_guide_declares"},
+			want: PushCheck{EPUBVersion: "2.0", Extractable: true, MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "epub2_guide_declares"},
 		},
 		{
 			name: "Reclam markup convention",
 			data: reclamAncillaryEPUB(t, reclamAncillaryDocuments()),
-			want: PushCheck{EPUBVersion: "3.0", MainTextDecision: "recognised", MainTextSource: "markup_convention"},
+			want: PushCheck{EPUBVersion: "3.0", Extractable: true, MainTextDecision: "recognised", MainTextSource: "markup_convention"},
 		},
 		{
 			name: "not a ZIP",
 			data: []byte("plain text"),
-			want: PushCheck{MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
+			want: PushCheck{Extractable: false, ExtractionFailure: "malformed", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
 		},
 		{
 			name: "malformed package",
@@ -95,12 +99,30 @@ func TestCheckPushDecides(t *testing.T) {
 				fixtureFile{"mimetype", mediaType},
 				fixtureFile{"META-INF/container.xml", `<container/>`},
 			),
-			want: PushCheck{MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
+			want: PushCheck{Extractable: false, ExtractionFailure: "no_rootfile", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
+		},
+		{
+			name: "missing package document",
+			data: zipFixture(t,
+				fixtureFile{"mimetype", mediaType},
+				fixtureFile{"META-INF/container.xml", containerXML},
+			),
+			want: PushCheck{Extractable: false, ExtractionFailure: "no_package", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
+		},
+		{
+			name: "package without identifier",
+			data: epubFixture(t, noIdentifierOPF, chapter("doc")),
+			want: PushCheck{Extractable: false, ExtractionFailure: "no_identifier", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
+		},
+		{
+			name: "spine without readable content",
+			data: epubFixture(t, noReadablePackage, navOnly),
+			want: PushCheck{Extractable: false, ExtractionFailure: "no_readable_text", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
 		},
 		{
 			name: "unextractable EPUB",
 			data: fixtureDirectory(t, "testfixtures/invalid-missing-spine-reference"),
-			want: PushCheck{MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
+			want: PushCheck{Extractable: false, ExtractionFailure: "malformed", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
 		},
 	}
 
@@ -109,4 +131,69 @@ func TestCheckPushDecides(t *testing.T) {
 			assert.Equal(t, tt.want, CheckPush(tt.data))
 		})
 	}
+}
+
+func TestExtractionFailureCode(t *testing.T) {
+	noIdentifierOPF := `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>No Id</dc:title></metadata><manifest><item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="doc"/></spine></package>`
+	noRootfile := `<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles></rootfiles></container>`
+	tests := []struct {
+		name     string
+		data     []byte
+		code     string
+		sentinel error
+	}{
+		{
+			name: "no rootfile",
+			data: zipFixture(t,
+				fixtureFile{"mimetype", mediaType},
+				fixtureFile{"META-INF/container.xml", noRootfile},
+			),
+			code:     "no_rootfile",
+			sentinel: ErrNoRootfile,
+		},
+		{
+			name: "no package",
+			data: zipFixture(t,
+				fixtureFile{"mimetype", mediaType},
+				fixtureFile{"META-INF/container.xml", containerXML},
+				fixtureFile{"OPS/content.opf", `<package`},
+			),
+			code:     "no_package",
+			sentinel: ErrNoPackage,
+		},
+		{
+			name: "no identifier",
+			data: epubFixture(t, noIdentifierOPF,
+				fixtureFile{"OPS/doc.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text.</p></body></html>`},
+			),
+			code:     "no_identifier",
+			sentinel: ErrNoIdentifier,
+		},
+		{
+			name: "no readable text",
+			data: epubFixture(t,
+				validPackage(`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`, `<itemref idref="nav"/>`),
+				fixtureFile{"OPS/nav.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><nav><ol><li><a href="doc.xhtml">Doc</a></li></ol></nav></body></html>`},
+			),
+			code:     "no_readable_text",
+			sentinel: ErrNoReadableText,
+		},
+		{
+			name: "malformed",
+			data: []byte("not a zip"),
+			code: "malformed",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := ExtractV2(tt.data)
+			require.Error(t, err)
+			require.ErrorIs(t, err, ErrInvalidEPUB)
+			if tt.sentinel != nil {
+				require.ErrorIs(t, err, tt.sentinel)
+			}
+			assert.Equal(t, tt.code, ExtractionFailureCode(err))
+		})
+	}
+	assert.Equal(t, "malformed", ExtractionFailureCode(nil))
 }

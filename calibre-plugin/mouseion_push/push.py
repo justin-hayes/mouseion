@@ -48,6 +48,13 @@ CHECK_REASONS = {
     "main_text_empty": "the marked main text is empty",
     "not_extractable": "Mouseion can't read this file",
 }
+EXTRACTION_FAILURES = {
+    "no_rootfile": "container.xml names no package file",
+    "no_package": "the package file can't be read",
+    "no_identifier": "the package has no identifier",
+    "no_readable_text": "no readable chapters in the spine",
+    "malformed": "the file is damaged",
+}
 CHECK_UNSUPPORTED = "This Mouseion can't check books yet."
 RECOGNISED_SOURCES = {
     "distributor": "Project Gutenberg",
@@ -123,7 +130,11 @@ def describe_check(title: str, answer: dict) -> list[str]:
         source = answer.get("main_text_source", "")
         return [f"{title}: recognised ({RECOGNISED_SOURCES.get(source, source)})"]
     reason = answer.get("undeclared_reason", "")
-    return [f"{title}: no Main text decision — {CHECK_REASONS.get(reason, reason)}"]
+    if reason == "not_extractable":
+        text = EXTRACTION_FAILURES.get(answer.get("extraction_failure", ""), CHECK_REASONS[reason])
+    else:
+        text = CHECK_REASONS.get(reason, reason)
+    return [f"{title}: no Main text decision — {text}"]
 
 
 def interpret(title: str, status: int, answer: dict) -> Outcome:

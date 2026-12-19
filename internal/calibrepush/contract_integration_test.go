@@ -33,6 +33,8 @@ type contractCase struct {
 	MaxEPUBBytes string         `json:"max_epub_bytes"`
 }
 
+const contractsContainerXML = `<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="OPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`
+
 func (f *pushFixture) contractEPUB(t *testing.T, name string) []byte {
 	t.Helper()
 	switch name {
@@ -46,6 +48,20 @@ func (f *pushFixture) contractEPUB(t *testing.T, name string) []byte {
 		return testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-gutenberg"))
 	case "epub2":
 		return testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt"))
+	case "no_identifier":
+		return zipOf(t, [][2]string{
+			{"mimetype", "application/epub+zip"},
+			{"META-INF/container.xml", contractsContainerXML},
+			{"OPS/content.opf", `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>No Identifier</dc:title></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`},
+			{"OPS/c.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Kapitel</h1><p>Text.</p></body></html>`},
+		})
+	case "no_readable_text":
+		return zipOf(t, [][2]string{
+			{"mimetype", "application/epub+zip"},
+			{"META-INF/container.xml", contractsContainerXML},
+			{"OPS/content.opf", `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier>fixture</dc:identifier><dc:title>No Readable Text</dc:title></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/></manifest><spine><itemref idref="nav"/></spine></package>`},
+			{"OPS/nav.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><nav><ol><li><a href="c.xhtml">C</a></li></ol></nav></body></html>`},
+		})
 	case "not_epub":
 		return []byte("this is not a zip file")
 	}
