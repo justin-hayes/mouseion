@@ -139,8 +139,8 @@ suitable context left**; the words **withdrawn by a correction**; and the
 Today no longer carries these settings and sections: its idle page keeps only
 the unavailable-language page, its notices for reviews waiting for their
 sentences to be prepared, words withdrawn or held, its offers and Undo
-receipts, and the No new words today control; the focused session shows only
-the card above those offers and Undo receipts.
+receipts, and the No new words today control; the focused session drops the
+first-material notice.
 
 The setting forms are plain forms that work without
 JavaScript and return to the details page with a message naming the saved
