@@ -265,6 +265,9 @@ func TestDevicesPageHasThePreparingEPUBsGuide(t *testing.T) {
 
 	t.Run("the KOReader pitfall points to the plugin update and reset fallback", func(t *testing.T) {
 		require.Contains(t, page, "If your reading doesn't count after replacing a book, update the Mouseion KOReader plugin to 0.8.0 or later, or long-press the book in KOReader's file browser and choose Reset.")
+	})
+
+	t.Run("the old KOReader remembers the old file pitfall is absent", func(t *testing.T) {
 		require.NotContains(t, page, "KOReader remembers the old file")
 	})
 

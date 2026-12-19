@@ -595,10 +595,20 @@ function Mouseion:queueHighlights()
     end
 end
 
+--- A digest as it can appear in the log: the saved sidecar value is not
+--- trusted (it can hold a title, path or newline), so anything but a plausible
+--- partial MD5 is replaced with a fixed placeholder.
+local function loggableDigest(value)
+    if type(value) == "string" and #value == 32 and value:match("^%x+$") then
+        return value
+    end
+    return "<not a digest>"
+end
+
 --- KOReader opened a document's settings, before its own digest step and
---- before ReaderReady: when the file was replaced in place, save its fresh
---- Document digest so progress sync and every report name the file actually on
---- the Device. It does not consume the event.
+--- before ReaderReady: when an EPUB's file was replaced in place, save its
+--- fresh Document digest so progress sync and every report queued after the
+--- refresh name the file actually on the Device. It does not consume the event.
 function Mouseion:onReadSettings(doc_settings)
     local saved = doc_settings:readSetting("partial_md5_checksum")
     if saved == nil then
@@ -606,7 +616,7 @@ function Mouseion:onReadSettings(doc_settings)
     end
     local document = self.ui and self.ui.document
     local file = document and document.file
-    if not file then
+    if type(file) ~= "string" or not file:lower():match("%.epub$") then
         return
     end
     local fresh = require("util").partialMD5(file)
@@ -614,8 +624,13 @@ function Mouseion:onReadSettings(doc_settings)
         return
     end
     doc_settings:saveSetting("partial_md5_checksum", fresh)
-    doc_settings:flush()
-    require("logger").info("Mouseion: Document digest refreshed", saved, "->", fresh)
+    if doc_settings:flush() then
+        require("logger").info("Mouseion: Document digest refreshed",
+            loggableDigest(saved), "->", loggableDigest(fresh))
+    else
+        require("logger").warn("Mouseion: could not persist the refreshed document digest",
+            loggableDigest(saved), "->", loggableDigest(fresh))
+    end
 end
 
 --- A Highlight was made, edited or removed. It does not consume the event.
