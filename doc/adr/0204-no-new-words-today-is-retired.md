@@ -4,9 +4,11 @@ Status: **Accepted; implementation follows [#4284](https://github.com/justin-hay
 
 Specified in [#4280](https://github.com/justin-hayes/mouseion/issues/4280).
 Supersedes the No new words today clauses of
-[ADR 0193](0193-one-daily-session-works-from-a-daily-plan.md) §6 and §9; New
-words a day stays the learner's daily intake control. A structural migration
-drops the plan's flag column (§5).
+[ADR 0193](0193-one-daily-session-works-from-a-daily-plan.md) §3 ("none when
+No new words today is set"), §6, §9 and §11 ("the No new words today flag"),
+and amends [ADR 0195](0195-study-ends-on-the-overview-and-study-priority-retires.md)
+§1's finished-Today Undo exception. New words a day stays the learner's daily
+intake control. A structural migration drops the plan's flag column (§5).
 
 ## Context
 
@@ -46,10 +48,11 @@ Study page, recording nothing.
 
 ### §4 Existing removals stand
 
-The `setting` tombstones the flag wrote stay as they are, and nothing restores
-them on its own. A later raise of New words a day, or a Study status re-plan,
-may restore them under the ordinary rules. Finished-Today no longer has an
-exception for the Undo.
+The `setting` tombstones the flag wrote stay as they are and keep their slots:
+top-up and saving the same or a lower New words a day leave them removed, and
+nothing replaces them. Raising New words a day relative to its previous value,
+or a Study status re-plan, restores eligible tombstones under the ordinary
+rules. Finished-Today no longer has an exception for the Undo.
 
 ### §5 The flag and its column go
 
@@ -63,12 +66,19 @@ The daily plan loses the flag. A structural migration drops
 This ADR supersedes the No new words today clauses of
 [ADR 0193](0193-one-daily-session-works-from-a-daily-plan.md):
 
+- in §3, "(none when No new words today is set)";
 - in §6, the trigger "No new words today (and its undo)" and the bullet "No
   new words today removes every unshown new word, and its undo restores them";
 - in §9, the sentence "No new words today applies until the next Study day."
-  and "Beside it" in the forecast sentence.
+  and "Beside it" in the forecast sentence;
+- in §11, "the No new words today flag" in the `study_day_plan` stored shape.
 
-ADR 0193's Status line notes this supersession and links here.
+This ADR also amends ADR 0195 §1's finished-Today Undo exception: a finished
+Today keeps only cards, receipts and waiting words open, with no No new words
+today Undo.
+
+ADR 0193's and ADR 0195's Status lines note this supersession and amendment
+and link here.
 
 ## Consequences
 
@@ -78,7 +88,9 @@ ADR 0193's Status line notes this supersession and links here.
   details page, and it stays 0 until they raise it.
 - Stale No new words today forms and links are harmless: they land on the
   language's Study page and record nothing.
-- Today's plans that had the flag set keep their removed new words; the next
+- Today's plans that had the flag set keep their removed new words and their
+  slots; top-up and saving the same or a lower setting leave them removed,
+  while raising the setting or a status re-plan may restore them. The next
   Study day plans from New words a day as usual.
 - The daily plan has one intake rule, and `study_day_plan` loses its
   `no_new_words_today` column.
@@ -86,8 +98,8 @@ ADR 0193's Status line notes this supersession and links here.
 ## Related
 
 - [ADR 0038: Schema-change governance and migration review policy](0038-schema-change-governance.md)
-- [ADR 0193: One daily session works from a daily plan](0193-one-daily-session-works-from-a-daily-plan.md) (§6 and §9's No new words today clauses superseded)
-- [ADR 0195: Study ends on the overview, and Study priority retires](0195-study-ends-on-the-overview-and-study-priority-retires.md)
+- [ADR 0193: One daily session works from a daily plan](0193-one-daily-session-works-from-a-daily-plan.md) (§3, §6, §9 and §11's No new words today clauses superseded)
+- [ADR 0195: Study ends on the overview, and Study priority retires](0195-study-ends-on-the-overview-and-study-priority-retires.md) (§1's finished-Today Undo exception amended)
 - [ADR 0197: The Checklist is retired](0197-the-checklist-is-retired.md) (§5's retired Study form addresses)
 - [ADR 0202: Already known is retired](0202-already-known-is-retired.md) (§3's retired address)
 - [Study feature document](../features/study.md)

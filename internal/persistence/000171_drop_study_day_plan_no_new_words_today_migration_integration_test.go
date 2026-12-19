@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,13 +54,14 @@ func TestDropStudyDayPlanNoNewWordsTodayMigration(t *testing.T) {
 	t.Run("the baseline column exists with its original shape", func(t *testing.T) {
 		dataType, nullable, defaultValue, present := column(t)
 		require.True(t, present)
-		assert.Equal(t, "boolean", dataType)
-		assert.Equal(t, "NO", nullable)
-		assert.Equal(t, "false", defaultValue)
-
+		require.Equal(t, "boolean", dataType)
+		require.Equal(t, "NO", nullable)
+		require.Equal(t, "false", defaultValue)
+	})
+	t.Run("the seeded plan starts with the flag set", func(t *testing.T) {
 		var flagged bool
 		require.NoError(t, pool.QueryRow(ctx, `SELECT no_new_words_today FROM study_day_plan WHERE id = $1`, planID).Scan(&flagged))
-		assert.True(t, flagged, "the seeded plan starts with the flag set")
+		require.True(t, flagged)
 	})
 
 	moveApplicationMigrationsTo(t, databaseURL, dropStudyDayPlanNoNewWordsTodayMigration)
@@ -70,29 +70,31 @@ func TestDropStudyDayPlanNoNewWordsTodayMigration(t *testing.T) {
 		_, _, _, present := column(t)
 		require.False(t, present, "study_day_plan.no_new_words_today survived the drop")
 	})
-	t.Run("the plan row and its entry survive with the other columns", func(t *testing.T) {
+	t.Run("the other plan columns are unchanged", func(t *testing.T) {
 		var columns string
 		require.NoError(t, pool.QueryRow(ctx, `
 			SELECT string_agg(column_name, ',' ORDER BY ordinal_position)
 			FROM information_schema.columns
 			WHERE table_schema = 'public' AND table_name = 'study_day_plan'`).Scan(&columns))
-		assert.Equal(t, "id,owner_id,language,study_day,answer_count,created_at,started_at", columns)
-
+		require.Equal(t, "id,owner_id,language,study_day,answer_count,created_at,started_at", columns)
+	})
+	t.Run("the plan row survives", func(t *testing.T) {
 		var gotOwner, language string
 		var answerCount int
 		require.NoError(t, pool.QueryRow(ctx, `
 			SELECT owner_id::text, language, answer_count
 			FROM study_day_plan WHERE id = $1`, planID).Scan(&gotOwner, &language, &answerCount))
-		assert.Equal(t, owner, gotOwner)
-		assert.Equal(t, "de", language)
-		assert.Zero(t, answerCount)
-
+		require.Equal(t, owner, gotOwner)
+		require.Equal(t, "de", language)
+		require.Zero(t, answerCount)
+	})
+	t.Run("the plan entry survives", func(t *testing.T) {
 		var gotItemID, lemma string
 		require.NoError(t, pool.QueryRow(ctx, `
 			SELECT id::text, canonical_lemma FROM study_day_plan_item
 			WHERE owner_id = $1 AND plan_id = $2`, owner, planID).Scan(&gotItemID, &lemma))
-		assert.Equal(t, itemID, gotItemID)
-		assert.Equal(t, "wiese", lemma)
+		require.Equal(t, itemID, gotItemID)
+		require.Equal(t, "wiese", lemma)
 	})
 
 	moveApplicationMigrationsTo(t, databaseURL, dropStudyDayPlanNoNewWordsTodayMigration-1)
@@ -100,14 +102,14 @@ func TestDropStudyDayPlanNoNewWordsTodayMigration(t *testing.T) {
 	t.Run("the down migration restores the original shape", func(t *testing.T) {
 		dataType, nullable, defaultValue, present := column(t)
 		require.True(t, present)
-		assert.Equal(t, "boolean", dataType)
-		assert.Equal(t, "NO", nullable)
-		assert.Equal(t, "false", defaultValue)
+		require.Equal(t, "boolean", dataType)
+		require.Equal(t, "NO", nullable)
+		require.Equal(t, "false", defaultValue)
 	})
 	t.Run("the former flag value is not restored", func(t *testing.T) {
 		var flagged bool
 		require.NoError(t, pool.QueryRow(ctx, `SELECT no_new_words_today FROM study_day_plan WHERE id = $1`, planID).Scan(&flagged))
-		assert.False(t, flagged)
+		require.False(t, flagged)
 	})
 	t.Run("a row inserted without the column receives the default", func(t *testing.T) {
 		var newPlanID string
@@ -117,18 +119,21 @@ func TestDropStudyDayPlanNoNewWordsTodayMigration(t *testing.T) {
 			RETURNING id::text`, owner).Scan(&newPlanID))
 		var flagged bool
 		require.NoError(t, pool.QueryRow(ctx, `SELECT no_new_words_today FROM study_day_plan WHERE id = $1`, newPlanID).Scan(&flagged))
-		assert.False(t, flagged)
+		require.False(t, flagged)
 	})
 
 	t.Run("running the up migration again drops the recreated column", func(t *testing.T) {
 		moveApplicationMigrationsTo(t, databaseURL, dropStudyDayPlanNoNewWordsTodayMigration)
-		_, _, _, present := column(t)
-		assert.False(t, present, "study_day_plan.no_new_words_today survived the second drop")
-
-		var plans, items int
-		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM study_day_plan WHERE owner_id = $1`, owner).Scan(&plans))
-		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM study_day_plan_item WHERE owner_id = $1 AND plan_id = $2`, owner, planID).Scan(&items))
-		assert.Equal(t, 2, plans)
-		assert.Equal(t, 1, items)
+		t.Run("the recreated column is dropped", func(t *testing.T) {
+			_, _, _, present := column(t)
+			require.False(t, present, "study_day_plan.no_new_words_today survived the second drop")
+		})
+		t.Run("the second drop keeps the plan row and its entry", func(t *testing.T) {
+			var plans, items int
+			require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM study_day_plan WHERE owner_id = $1`, owner).Scan(&plans))
+			require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM study_day_plan_item WHERE owner_id = $1 AND plan_id = $2`, owner, planID).Scan(&items))
+			require.Equal(t, 2, plans)
+			require.Equal(t, 1, items)
+		})
 	})
 }

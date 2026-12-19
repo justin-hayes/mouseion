@@ -22,11 +22,12 @@ func (s *PostgresStore) txStore(tx pgx.Tx) *PostgresStore {
 	}
 }
 
-// recomputeStudyDayPlanForSettingTx amends today's plan for a new setting in
-// the caller's transaction, after the setting write. A day with no plan has
-// nothing to amend. It loads today's plan under its row lock, reads one
-// snapshot for the candidates, and applies the domain recomputation.
-func (s *PostgresStore) recomputeStudyDayPlanForSettingTx(ctx context.Context, q *sqlcgen.Queries, tx pgx.Tx, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+// recomputeStudyDayPlanForSettingTx amends today's plan for a New words a day
+// change from previous to value in the caller's transaction, after the setting
+// write. A day with no plan has nothing to amend. It loads today's plan under
+// its row lock, reads one snapshot for the candidates, and applies the domain
+// recomputation.
+func (s *PostgresStore) recomputeStudyDayPlanForSettingTx(ctx context.Context, q *sqlcgen.Queries, tx pgx.Tx, owner, language string, previous, value domain.StudyNewWordsPerDay, now time.Time) error {
 	day, err := studyDayDate(domain.StudyDay(now))
 	if err != nil {
 		return err
@@ -40,7 +41,7 @@ func (s *PostgresStore) recomputeStudyDayPlanForSettingTx(ctx context.Context, q
 	if err != nil {
 		return fmt.Errorf("lock study day plan of day: %w", err)
 	}
-	plan, err := studyDayPlanWithItemsTx(ctx, q, studyDayPlanRow(locked))
+	plan, err := studyDayPlanWithItemsTx(ctx, q, locked)
 	if err != nil {
 		return err
 	}
@@ -61,14 +62,14 @@ func (s *PostgresStore) recomputeStudyDayPlanForSettingTx(ctx context.Context, q
 			return err
 		}
 	}
-	updated, err := domain.RecomputeStudyDayPlanForSetting(plan, candidates, value, status, now)
+	updated, err := domain.RecomputeStudyDayPlanForSetting(plan, candidates, previous, value, status, now)
 	if err != nil {
 		return err
 	}
 	return applyStudyDayPlanAmendmentTx(ctx, q, owner, plan.ID, plan.Items, updated.Items)
 }
 
-func studyDayPlanWithItemsTx(ctx context.Context, q *sqlcgen.Queries, row studyDayPlanRow) (domain.StudyDayPlan, error) {
+func studyDayPlanWithItemsTx(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.StudyDayPlan) (domain.StudyDayPlan, error) {
 	plan := studyDayPlanFromRow(row)
 	rows, err := q.ListStudyDayPlanItems(ctx, sqlcgen.ListStudyDayPlanItemsParams{Owner: row.OwnerID, Plan: row.ID})
 	if err != nil {

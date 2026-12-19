@@ -6368,6 +6368,12 @@
     min-width: 0;
     flex: 1 1 auto;
   }
+  .study-session-header__status {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-4);
+  }
   .study-session-header__label {
     min-width: 6rem;
     margin: 0;
@@ -6996,6 +7002,9 @@
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
+    }
+    .study-session-header__status {
+      gap: var(--space-2);
     }
     .study-session-header__label {
       min-width: 0;

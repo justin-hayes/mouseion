@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -104,7 +105,7 @@ func TestRecomputeStudyDayPlanForSettingRestoresAndAddsUpToSetting(t *testing.T)
 		WordItem("de", "n4", "NOUN", ""), WordItem("de", "n5", "NOUN", ""),
 		WordItem("de", "n6", "NOUN", ""),
 	}
-	updated, err := RecomputeStudyDayPlanForSetting(plan, candidates, 5, StudyStatusAcquiring, now)
+	updated, err := RecomputeStudyDayPlanForSetting(plan, candidates, 4, 5, StudyStatusAcquiring, now)
 	require.NoError(t, err)
 	byID := map[string]StudyDayPlanItem{}
 	for _, item := range updated.Items {
@@ -145,7 +146,7 @@ func TestRecomputeStudyDayPlanForSettingLowersFromTheEndAndLeavesShownEntries(t 
 	items[3].ShownAt = shownAt // n3 shown
 	items[4].CompletedAt = now // n4 completed
 	plan := StudyDayPlan{Language: "de", Items: items}
-	updated, err := RecomputeStudyDayPlanForSetting(plan, nil, 0, StudyStatusAcquiring, now)
+	updated, err := RecomputeStudyDayPlanForSetting(plan, nil, 4, 0, StudyStatusAcquiring, now)
 	require.NoError(t, err)
 	byID := map[string]StudyDayPlanItem{}
 	for _, item := range updated.Items {
@@ -271,11 +272,11 @@ func TestRecomputeStudyDayPlanForSettingDoesNotReplaceAnOtherwiseRemovedNewWord(
 		WordItem("de", "n8", "NOUN", ""), WordItem("de", "n9", "NOUN", ""),
 		WordItem("de", "n10", "NOUN", ""),
 	}
-	same, err := RecomputeStudyDayPlanForSetting(plan, candidates, 5, StudyStatusAcquiring, now)
+	same, err := RecomputeStudyDayPlanForSetting(plan, candidates, 5, 5, StudyStatusAcquiring, now)
 	require.NoError(t, err)
 	assert.Equal(t, plan, same, "a Discarded new word still occupies its setting slot and is not replaced")
 
-	raised, err := RecomputeStudyDayPlanForSetting(plan, candidates, 10, StudyStatusAcquiring, now)
+	raised, err := RecomputeStudyDayPlanForSetting(plan, candidates, 5, 10, StudyStatusAcquiring, now)
 	require.NoError(t, err)
 	assert.Len(t, planNewWordItemsForTest(raised), 10, "raising to ten adds five entries, never a replacement for the discarded one")
 	discarded := raised.Items[0]
@@ -313,7 +314,7 @@ func TestRecomputeStudyDayPlanForSettingRaisesAfterAStatusCycleAndLowerSetting(t
 	for _, item := range planNewWordItemsForTest(maintaining) {
 		require.Equal(t, StudyDayPlanRemovedStatus, item.RemovedReason)
 	}
-	lowered, err := RecomputeStudyDayPlanForSetting(maintaining, nil, 5, StudyStatusMaintaining, now)
+	lowered, err := RecomputeStudyDayPlanForSetting(maintaining, nil, 10, 5, StudyStatusMaintaining, now)
 	require.NoError(t, err)
 	assert.Equal(t, maintaining, lowered, "a setting change under Maintaining amends nothing")
 	acquiring, err := RecomputeStudyDayPlanForStatus(lowered, StudyStatusMaintaining, StudyStatusAcquiring, 5, candidates, nil, now)
@@ -327,7 +328,7 @@ func TestRecomputeStudyDayPlanForSettingRaisesAfterAStatusCycleAndLowerSetting(t
 	}
 	assert.Equal(t, 5, activeAfterResume, "resuming restores only the lowered setting's five")
 
-	raised, err := RecomputeStudyDayPlanForSetting(acquiring, candidates, 10, StudyStatusAcquiring, now)
+	raised, err := RecomputeStudyDayPlanForSetting(acquiring, candidates, 5, 10, StudyStatusAcquiring, now)
 	require.NoError(t, err)
 	activeAfterRaise := 0
 	for _, item := range planNewWordItemsForTest(raised) {
@@ -338,6 +339,72 @@ func TestRecomputeStudyDayPlanForSettingRaisesAfterAStatusCycleAndLowerSetting(t
 	assert.Equal(t, 10, activeAfterRaise, "raising to ten refills the five status-tombstoned slots")
 	assert.Equal(t, 10, countSettingNewWords(raised.Items))
 	assert.Len(t, planNewWordItemsForTest(raised), 10, "no duplicate new-word entries appear")
+}
+
+func TestRecomputeStudyDayPlanForSettingLeavesLegacySettingTombstonesOnSameOrLowerSave(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	var items []StudyDayPlanItem
+	items = append(items, StudyDayPlanItem{ID: "r1", Position: 0, Kind: StudyDayPlanReview, Item: WordItem("de", "r1", "NOUN", "")})
+	var candidates []StudyItem
+	for i := 1; i <= 5; i++ {
+		lemma := "n" + string(rune('0'+i))
+		items = append(items, StudyDayPlanItem{
+			ID: lemma, Position: int64(i) << 32, Kind: StudyDayPlanNewWord,
+			Item: WordItem("de", lemma, "NOUN", ""), RemovedAt: now, RemovedReason: StudyDayPlanRemovedSetting,
+		})
+		candidates = append(candidates, WordItem("de", lemma, "NOUN", ""))
+	}
+	for i := 6; i <= 10; i++ {
+		lemma := "n" + string(rune('0'+i))
+		if i == 10 {
+			lemma = "n10"
+		}
+		candidates = append(candidates, WordItem("de", lemma, "NOUN", ""))
+	}
+	plan := StudyDayPlan{Language: "de", Items: items}
+
+	same, err := RecomputeStudyDayPlanForSetting(plan, candidates, 10, 10, StudyStatusAcquiring, now)
+	require.NoError(t, err)
+	assert.Equal(t, plan, same, "saving the same setting leaves legacy setting tombstones removed")
+
+	lowered, err := RecomputeStudyDayPlanForSetting(plan, candidates, 10, 5, StudyStatusAcquiring, now)
+	require.NoError(t, err)
+	assert.Equal(t, plan, lowered, "lowering to the tombstones' count leaves them removed")
+}
+
+func TestRecomputeStudyDayPlanForSettingRaisesAndRestoresLegacySettingTombstones(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	items := []StudyDayPlanItem{
+		{ID: "r1", Position: 0, Kind: StudyDayPlanReview, Item: WordItem("de", "r1", "NOUN", "")},
+	}
+	for i := 1; i <= 5; i++ {
+		lemma := "n" + string(rune('0'+i))
+		items = append(items, StudyDayPlanItem{
+			ID: lemma, Position: int64(i) << 32, Kind: StudyDayPlanNewWord,
+			Item: WordItem("de", lemma, "NOUN", ""), RemovedAt: now, RemovedReason: StudyDayPlanRemovedSetting,
+		})
+	}
+	var candidates []StudyItem
+	for i := 1; i <= 20; i++ {
+		lemma := "n" + strconv.Itoa(i)
+		candidates = append(candidates, WordItem("de", lemma, "NOUN", ""))
+	}
+	plan := StudyDayPlan{Language: "de", Items: items}
+	updated, err := RecomputeStudyDayPlanForSetting(plan, candidates, 10, 20, StudyStatusAcquiring, now)
+	require.NoError(t, err)
+	byID := map[string]StudyDayPlanItem{}
+	for _, item := range updated.Items {
+		byID[item.ID] = item
+	}
+	for i := 1; i <= 5; i++ {
+		lemma := "n" + string(rune('0'+i))
+		assert.True(t, byID[lemma].Active(), "raising restores legacy setting tombstone %s in its row", lemma)
+	}
+	assert.Equal(t, 20, updated.PlannedNewWords(), "raising fills the setting from restored tombstones and new candidates")
+	assert.Len(t, planNewWordItemsForTest(updated), 20, "no duplicate new-word identity is created")
+	assert.Equal(t, int64(1)<<32, byID["n1"].Position, "a restored tombstone keeps its place")
 }
 
 func planNewWordItemsForTest(plan StudyDayPlan) []StudyDayPlanItem {

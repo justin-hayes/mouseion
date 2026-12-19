@@ -123,8 +123,9 @@ func statusReplanReads(previous, status domain.StudyStatus) (newWords, productio
 }
 
 // recomputeStudyDayPlanForSetting amends the fixture learner's today plan for a
-// new New words a day setting, if one exists.
-func (s *Store) recomputeStudyDayPlanForSetting(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+// New words a day change from previous to value, if one exists (ADR 0193 §6,
+// §9; ADR 0204 §4).
+func (s *Store) recomputeStudyDayPlanForSetting(ctx context.Context, owner, language string, previous, value domain.StudyNewWordsPerDay, now time.Time) error {
 	studyDay := domain.StudyDay(now)
 	var (
 		needCandidates bool
@@ -153,7 +154,7 @@ func (s *Store) recomputeStudyDayPlanForSetting(ctx context.Context, owner, lang
 	if plan == nil {
 		return nil
 	}
-	updated, err := domain.RecomputeStudyDayPlanForSetting(*plan, candidates, value, status, now)
+	updated, err := domain.RecomputeStudyDayPlanForSetting(*plan, candidates, previous, value, status, now)
 	if err != nil {
 		return err
 	}

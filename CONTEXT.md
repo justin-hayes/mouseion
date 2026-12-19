@@ -1237,7 +1237,8 @@ session, before the next entry in plan order, or at once when no other card is
 left. A card served before 05:00 and answered after it counts towards the new
 day's plan. A Production entry that stops being eligible leaves the plan as
 `ineligible` without moving its position or faking a grade, and a same-day
-choice Undo restores it when the word is eligible again.
+choice Undo restores it when the word is eligible again. The session header
+carries tomorrow's forecast beside the reviews left today.
 _Avoid_: deck, queue, daily session (Today is the session Today shows), daily
 new allowance.
 

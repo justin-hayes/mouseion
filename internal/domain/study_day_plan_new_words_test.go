@@ -193,13 +193,13 @@ func TestTopUpStudyDayPlanNewWordsFillsToTheSettingInCandidateOrder(t *testing.T
 	assert.Equal(t, plan, zero)
 }
 
-func TestTopUpStudyDayPlanNewWordsCountsCompletedAndRestoresRemovedEntries(t *testing.T) {
+func TestTopUpStudyDayPlanNewWordsCountsCompletedAndRestoresStatusTombstones(t *testing.T) {
 	t.Parallel()
 	word := func(lemma string) StudyItem { return WordItem("de", lemma, "NOUN", "") }
 	now := berlin(11, 25, 9, 0)
 	plan := StudyDayPlan{Language: "de", Items: []StudyDayPlanItem{
 		{ID: "done", Position: 1 << 32, Kind: StudyDayPlanNewWord, Item: word("a"), CompletedAt: now},
-		{ID: "removed", Position: 2 << 32, Kind: StudyDayPlanNewWord, Item: word("b"), RemovedAt: now, RemovedReason: StudyDayPlanRemovedSetting},
+		{ID: "removed", Position: 2 << 32, Kind: StudyDayPlanNewWord, Item: word("b"), RemovedAt: now, RemovedReason: StudyDayPlanRemovedStatus},
 	}}
 	ordered := []StudyCandidate{{StudyItem: word("a")}, {StudyItem: word("b")}, {StudyItem: word("c")}}
 	eligible := map[StudyItem]bool{word("a"): true, word("b"): true, word("c"): true}
@@ -309,29 +309,67 @@ func TestTopUpStudyDayPlanNewWordsDoesNotReplaceASectionSevenRemoval(t *testing.
 	}
 }
 
-func TestTopUpStudyDayPlanNewWordsFreesSettingAndStatusTombstoneSlots(t *testing.T) {
+func TestTopUpStudyDayPlanNewWordsRestoresStatusTombstoneAndFreesItsSlot(t *testing.T) {
 	t.Parallel()
 	word := func(lemma string) StudyItem { return WordItem("de", lemma, "NOUN", "") }
 	now := berlin(11, 25, 9, 0)
-	for _, reason := range []StudyDayPlanRemovalReason{StudyDayPlanRemovedSetting, StudyDayPlanRemovedStatus} {
-		t.Run(string(reason), func(t *testing.T) {
-			t.Parallel()
-			plan := StudyDayPlan{Language: "de", Items: []StudyDayPlanItem{
-				{ID: "active", Position: 0, Kind: StudyDayPlanNewWord, Item: word("a")},
-				{ID: "tombstone", Position: 1 << 32, Kind: StudyDayPlanNewWord, Item: word("b"), RemovedAt: now, RemovedReason: reason},
-			}}
-			assert.Equal(t, 1, plan.PlannedNewWords(), "a setting or status tombstone frees its slot")
-			ordered := []StudyCandidate{{StudyItem: word("a")}, {StudyItem: word("b")}, {StudyItem: word("c")}}
-			eligible := map[StudyItem]bool{word("a"): true, word("b"): true, word("c"): true}
-			updated, changed, err := TopUpStudyDayPlanNewWords(plan, ordered, eligible, 2)
-			require.NoError(t, err)
-			require.True(t, changed)
-			restored := planItemByLemma(updated, "b")
-			assert.Equal(t, "tombstone", restored.ID)
-			assert.True(t, restored.Active(), "the tombstoned row is restored")
-			assert.Equal(t, 2, updated.PlannedNewWords())
-		})
-	}
+	plan := StudyDayPlan{Language: "de", Items: []StudyDayPlanItem{
+		{ID: "active", Position: 0, Kind: StudyDayPlanNewWord, Item: word("a")},
+		{ID: "tombstone", Position: 1 << 32, Kind: StudyDayPlanNewWord, Item: word("b"), RemovedAt: now, RemovedReason: StudyDayPlanRemovedStatus},
+	}}
+	assert.Equal(t, 1, plan.PlannedNewWords(), "a status tombstone frees its slot")
+	ordered := []StudyCandidate{{StudyItem: word("a")}, {StudyItem: word("b")}, {StudyItem: word("c")}}
+	eligible := map[StudyItem]bool{word("a"): true, word("b"): true, word("c"): true}
+	updated, changed, err := TopUpStudyDayPlanNewWords(plan, ordered, eligible, 2)
+	require.NoError(t, err)
+	require.True(t, changed)
+	restored := planItemByLemma(updated, "b")
+	assert.Equal(t, "tombstone", restored.ID)
+	assert.True(t, restored.Active(), "the status-tombstoned row is restored")
+	assert.Equal(t, 2, updated.PlannedNewWords())
+}
+
+func TestTopUpStudyDayPlanNewWordsKeepsSettingTombstoneInItsSlot(t *testing.T) {
+	t.Parallel()
+	word := func(lemma string) StudyItem { return WordItem("de", lemma, "NOUN", "") }
+	now := berlin(11, 25, 9, 0)
+	plan := StudyDayPlan{Language: "de", Items: []StudyDayPlanItem{
+		{ID: "active", Position: 0, Kind: StudyDayPlanNewWord, Item: word("a")},
+		{ID: "tombstone", Position: 1 << 32, Kind: StudyDayPlanNewWord, Item: word("b"), RemovedAt: now, RemovedReason: StudyDayPlanRemovedSetting},
+	}}
+	assert.Equal(t, 2, plan.PlannedNewWords(), "a setting tombstone keeps its slot")
+	ordered := []StudyCandidate{{StudyItem: word("a")}, {StudyItem: word("b")}, {StudyItem: word("c")}}
+	eligible := map[StudyItem]bool{word("a"): true, word("b"): true, word("c"): true}
+
+	unchanged, changed, err := TopUpStudyDayPlanNewWords(plan, ordered, eligible, 2)
+	require.NoError(t, err)
+	assert.False(t, changed, "a setting tombstone covering the setting leaves top-up with nothing to add")
+	assert.Equal(t, plan, unchanged)
+
+	raised, changed, err := TopUpStudyDayPlanNewWords(plan, ordered, eligible, 3)
+	require.NoError(t, err)
+	require.True(t, changed)
+	assert.Equal(t, StudyDayPlanRemovedSetting, planItemByLemma(raised, "b").RemovedReason, "top-up never restores a setting tombstone")
+	assert.False(t, planItemByLemma(raised, "b").Active())
+	assert.True(t, planItemByLemma(raised, "c").Active(), "only the free slot fills")
+	assert.Equal(t, 3, raised.PlannedNewWords())
+}
+
+func TestTopUpStudyDayPlanNewWordsAddsNothingWhenSettingTombstonesCoverTheSetting(t *testing.T) {
+	t.Parallel()
+	word := func(lemma string) StudyItem { return WordItem("de", lemma, "NOUN", "") }
+	now := berlin(11, 25, 9, 0)
+	plan := StudyDayPlan{Language: "de", Items: []StudyDayPlanItem{
+		{ID: "n1", Position: 0, Kind: StudyDayPlanNewWord, Item: word("a"), RemovedAt: now, RemovedReason: StudyDayPlanRemovedSetting},
+		{ID: "n2", Position: 1 << 32, Kind: StudyDayPlanNewWord, Item: word("b"), RemovedAt: now, RemovedReason: StudyDayPlanRemovedSetting},
+	}}
+	ordered := []StudyCandidate{{StudyItem: word("a")}, {StudyItem: word("b")}, {StudyItem: word("c")}}
+	eligible := map[StudyItem]bool{word("a"): true, word("b"): true, word("c"): true}
+	updated, changed, err := TopUpStudyDayPlanNewWords(plan, ordered, eligible, 2)
+	require.NoError(t, err)
+	assert.False(t, changed, "setting tombstones covering the setting leave top-up with nothing to add or restore")
+	assert.Equal(t, plan, updated)
+	assert.Equal(t, 2, updated.PlannedNewWords())
 }
 
 func TestTopUpStudyDayPlanNewWordsLeavesShownAndProductionEntriesAlone(t *testing.T) {

@@ -76,12 +76,14 @@ templ studySessionHeader(view studyPageView) {
 				@studyDetailsLink(view.Language)
 			</div>
 			<div class="study-session-header__spacer" aria-hidden="true"></div>
-			@studyForecastLine(view)
-			if view.Reported != nil && view.Remaining == 0 {
-				<p class="study-session-header__label">Reported</p>
-			} else if view.Remaining > 0 {
-				<p class="study-session-header__label"><span id="study-remaining">{ studyRemainingText(view.Remaining) }</span></p>
-			}
+			<div class="study-session-header__status">
+				@studyForecastLine(view)
+				if view.Reported != nil && view.Remaining == 0 {
+					<p class="study-session-header__label">Reported</p>
+				} else if view.Remaining > 0 {
+					<p class="study-session-header__label"><span id="study-remaining">{ studyRemainingText(view.Remaining) }</span></p>
+				}
+			</div>
 		</div>
 	</header>
 }

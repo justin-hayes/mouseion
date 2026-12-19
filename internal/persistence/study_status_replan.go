@@ -72,15 +72,15 @@ func lockAndRecordStudyStatusTx(ctx context.Context, q *sqlcgen.Queries, owner, 
 // studyDayPlanForStatusTx locks today's plan, creating it under the current
 // status when none exists. created reports a fresh plan, which needs no
 // transition amendment.
-func (s *PostgresStore) studyDayPlanForStatusTx(ctx context.Context, q *sqlcgen.Queries, txStore *PostgresStore, owner, language string, day pgtype.Date, now time.Time) (studyDayPlanRow, bool, error) {
+func (s *PostgresStore) studyDayPlanForStatusTx(ctx context.Context, q *sqlcgen.Queries, txStore *PostgresStore, owner, language string, day pgtype.Date, now time.Time) (sqlcgen.StudyDayPlan, bool, error) {
 	locked, err := q.LockStudyDayPlanOfDay(ctx, sqlcgen.LockStudyDayPlanOfDayParams{
 		Owner: owner, Language: language, StudyDay: day,
 	})
 	if err == nil {
-		return studyDayPlanRow(locked), false, nil
+		return locked, false, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return studyDayPlanRow{}, false, fmt.Errorf("lock study day plan of day: %w", err)
+		return sqlcgen.StudyDayPlan{}, false, fmt.Errorf("lock study day plan of day: %w", err)
 	}
 	claimed, err := q.ClaimStudyDayPlan(ctx, sqlcgen.ClaimStudyDayPlanParams{
 		Owner: owner, Language: language, StudyDay: day,
@@ -88,25 +88,25 @@ func (s *PostgresStore) studyDayPlanForStatusTx(ctx context.Context, q *sqlcgen.
 	})
 	switch {
 	case err == nil:
-		_, err := s.planAndInsertStudyDayPlanTx(ctx, q, txStore, studyDayPlanRow(claimed), owner, language, now)
-		return studyDayPlanRow{}, true, err
+		_, err := s.planAndInsertStudyDayPlanTx(ctx, q, txStore, claimed, owner, language, now)
+		return sqlcgen.StudyDayPlan{}, true, err
 	case errors.Is(err, pgx.ErrNoRows):
 		locked, err = q.LockStudyDayPlanOfDay(ctx, sqlcgen.LockStudyDayPlanOfDayParams{
 			Owner: owner, Language: language, StudyDay: day,
 		})
 		if err != nil {
-			return studyDayPlanRow{}, false, fmt.Errorf("lock study day plan of day: %w", err)
+			return sqlcgen.StudyDayPlan{}, false, fmt.Errorf("lock study day plan of day: %w", err)
 		}
-		return studyDayPlanRow(locked), false, nil
+		return locked, false, nil
 	default:
-		return studyDayPlanRow{}, false, fmt.Errorf("claim study day plan: %w", err)
+		return sqlcgen.StudyDayPlan{}, false, fmt.Errorf("claim study day plan: %w", err)
 	}
 }
 
 // replanStudyDayPlanForStatusTx amends the locked plan for a status transition
 // and applies the difference in the caller's transaction.
 
-func (s *PostgresStore) replanStudyDayPlanForStatusTx(ctx context.Context, q *sqlcgen.Queries, txStore *PostgresStore, locked studyDayPlanRow, owner, language string, previous, status domain.StudyStatus, now time.Time) error {
+func (s *PostgresStore) replanStudyDayPlanForStatusTx(ctx context.Context, q *sqlcgen.Queries, txStore *PostgresStore, locked sqlcgen.StudyDayPlan, owner, language string, previous, status domain.StudyStatus, now time.Time) error {
 	plan, err := studyDayPlanWithItemsTx(ctx, q, locked)
 	if err != nil {
 		return err

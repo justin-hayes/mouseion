@@ -280,10 +280,12 @@ lookup overriding the floor, and no backlog brake.
 While the plan has not started (no card has been shown), opening Today tops its
 new words up to **New words a day** from candidates whose material has since
 become ready. The top-up never exceeds the setting: active and completed new-word
-entries count, and an entry removed for a §7 reason keeps its slot and is never
-replaced; a candidate already holding a setting- or status-tombstoned row is
-restored in that row, and the unseen entries are spread again with recognition
-reviews, shown entries and history positions left in place. Material that
+entries count, an entry removed for a §7 reason keeps its slot and is never
+replaced, and a `setting` tombstone keeps its slot and stays removed. A
+`status` tombstone frees its slot, and a candidate already holding one is
+restored in that row; otherwise a ready candidate is added, and the unseen
+entries are spread again with recognition reviews, shown entries and history
+positions left in place. Material that
 becomes ready after the first card of the day has been shown adds nothing;
 making the plan, the overview, the due chip and other pages never top it up.
 Rollover and passive Study pages only make a missing plan.
@@ -329,9 +331,12 @@ and relative order; each movable kind keeps its order. An old dense or exhausted
 gap overflows into the next feasible gap, and entries with no gap left are
 appended after the last fixed entry; anchors are never renumbered. A candidate
 whose identity already has a `setting`- or `status`-tombstoned entry in the plan
-restores that same row instead of creating a duplicate. A `setting` or `status`
-tombstone frees its slot under the setting, while a new word removed for another
-reason keeps occupying its slot and is never replaced.
+restores that same row instead of creating a duplicate. A `setting` tombstone
+keeps its slot under the setting: saving the same or a lower setting and top-up
+leave it removed, while raising the setting or a status re-plan restores it
+under the ordinary rules. A `status` tombstone frees its slot and restores in
+its own row; a new word removed for another reason keeps occupying its slot and
+is never replaced.
 
 ### Tomorrow's forecast
 
@@ -604,10 +609,12 @@ completion.
   select form with **Save** (`POST /study/new-words-per-day`) that returns to
   the details page with a message, and changes the next daily plan as well as
   re-planning today's unseen new words immediately (raising adds ready
-  candidates, lowering removes unshown entries from the end with reason
-  `setting`). Entries already shown count and stay. Invalid or missing values
-  are refused with 400, unsupported or foreign languages with 404, and the form
-  is CSRF-checked.
+  candidates and restores eligible `setting` tombstones, lowering removes
+  unshown entries from the end with reason `setting`). Entries already shown
+  count and stay. Saving the same or a lower setting leaves existing `setting`
+  tombstones removed; they keep their slots and are never replaced. Invalid or
+  missing values are refused with 400, unsupported or foreign languages with
+  404, and the form is CSRF-checked.
 - **Planning.** Under Acquiring, making the day's plan takes up to the setting's
   number of new-word entries from ready, usable Study material in the
   reading-driven stream order, after the rules in [The daily plan](#the-daily-plan).
