@@ -1,6 +1,7 @@
 package epub
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -128,7 +129,9 @@ func TestCheckPushDecides(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, CheckPush(tt.data))
+			got := CheckPush(tt.data)
+			got.Units = nil // asserted by TestCheckPushListsUnits.
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }
@@ -196,4 +199,52 @@ func TestExtractionFailureCode(t *testing.T) {
 		})
 	}
 	assert.Equal(t, "malformed", ExtractionFailureCode(nil))
+}
+
+func TestCheckPushListsUnits(t *testing.T) {
+	t.Run("EPUB 3 declared landmarks", func(t *testing.T) {
+		data := fixtureDirectory(t, "testfixtures/epub3-main-text")
+
+		check := CheckPush(data)
+
+		assert.Equal(t, []PushCheckUnit{
+			{Title: "Vorwort", Characters: 26, MainText: false},
+			{Title: "Kapitel eins", Characters: 38, MainText: true},
+			{Title: "Kapitel zwei", Characters: 38, MainText: true},
+			{Title: "Bibliographie", Characters: 35, MainText: false},
+		}, check.Units)
+		extraction, err := ExtractV2(data)
+		require.NoError(t, err)
+		for i, unit := range extraction.Book.ExtractedUnits.Units {
+			assert.Equal(t, unit.Title, check.Units[i].Title)
+			assert.Equal(t, len([]rune(unit.Text)), check.Units[i].Characters)
+		}
+	})
+
+	t.Run("EPUB 2 excerpt analyses the whole snapshot", func(t *testing.T) {
+		data := fixtureDirectory(t, "testfixtures/faust-excerpt")
+
+		check := CheckPush(data)
+
+		require.Len(t, check.Units, 5)
+		extraction, err := ExtractV2(data)
+		require.NoError(t, err)
+		for i, unit := range extraction.Book.ExtractedUnits.Units {
+			assert.Equal(t, PushCheckUnit{
+				Title:      unit.Title,
+				Characters: len([]rune(unit.Text)),
+				MainText:   true,
+			}, check.Units[i])
+		}
+	})
+
+	t.Run("extraction failure has an empty list", func(t *testing.T) {
+		check := CheckPush([]byte("plain text"))
+
+		assert.NotNil(t, check.Units)
+		assert.Empty(t, check.Units)
+		encoded, err := json.Marshal(check)
+		require.NoError(t, err)
+		assert.Contains(t, string(encoded), `"units":[]`)
+	})
 }

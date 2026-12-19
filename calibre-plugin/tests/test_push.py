@@ -21,6 +21,7 @@ from mouseion_push.push import (
     build_metadata,
     check_book,
     describe_check,
+    describe_units,
     encode_multipart,
     interpret,
     run_check,
@@ -36,14 +37,25 @@ from mouseion_push.version import PLUGIN_VERSION
 SETTINGS = Settings("http://mouseion.example", "library", "secret")
 CONTRACT = sorted((Path(__file__).resolve().parents[1] / "contract").glob("*.json"))
 CHECK_CONTRACT = sorted((Path(__file__).resolve().parents[1] / "contract" / "check").glob("*.json"))
-CHECK_FIRST_LINE = {
-    "declared": "Faust: Main text marked (landmarks)",
-    "recognised": "Faust: recognised (Project Gutenberg)",
-    "epub2": f"Faust: no Main text decision — {CHECK_REASONS['epub2']}",
-    "not_epub": f"Faust: refused ({REFUSALS['not_epub']})",
-    "language_missing": f"Faust: refused ({REFUSALS['language_missing']})",
-    "no_identifier": f"Faust: no Main text decision — {EXTRACTION_FAILURES['no_identifier']}",
-    "no_readable_text": f"Faust: no Main text decision — {EXTRACTION_FAILURES['no_readable_text']}",
+CHECK_DIALOG = {
+    "declared": [
+        "Faust: Main text marked (landmarks)",
+        "Analysed: 2 sections, from “Kapitel eins” to “Kapitel zwei”",
+        "Left out: “Vorwort”, “Bibliographie”",
+    ],
+    "recognised": [
+        "Faust: recognised (Project Gutenberg)",
+        "Analysed: 3 sections, from “pg-header” to “pg-footer”",
+        "Left out: “illustration”",
+    ],
+    "epub2": [
+        f"Faust: no Main text decision — {CHECK_REASONS['epub2']}",
+        "Analysed: 5 sections, from “Vorspiel” to “excerpt-5”",
+    ],
+    "not_epub": [f"Faust: refused ({REFUSALS['not_epub']})"],
+    "language_missing": [f"Faust: refused ({REFUSALS['language_missing']})"],
+    "no_identifier": [f"Faust: no Main text decision — {EXTRACTION_FAILURES['no_identifier']}"],
+    "no_readable_text": [f"Faust: no Main text decision — {EXTRACTION_FAILURES['no_readable_text']}"],
 }
 VERSION = ".".join(map(str, PLUGIN_VERSION))
 
@@ -358,15 +370,63 @@ def test_the_summary_counts_books_left_unsent():
 
 
 def test_the_check_contract_covers_every_expected_case():
-    assert {path.stem for path in CHECK_CONTRACT} == set(CHECK_FIRST_LINE)
+    assert {path.stem for path in CHECK_CONTRACT} == set(CHECK_DIALOG)
 
 
 @pytest.mark.parametrize("path", CHECK_CONTRACT, ids=lambda p: p.stem)
-def test_every_check_contract_answer_maps_to_its_dialog_line(path):
+def test_every_check_contract_answer_maps_to_its_dialog_lines(path):
     case = json.loads(path.read_text())
     title = case["request"]["metadata"]["title"]
 
-    assert describe_check(title, case["answer"]) == [CHECK_FIRST_LINE[path.stem]]
+    assert describe_check(title, case["answer"]) == CHECK_DIALOG[path.stem]
+
+
+def test_describe_units_names_the_first_and_last_analysed_titles():
+    units = [
+        {"title": "Vorwort", "characters": 26, "main_text": False},
+        {"title": "Kapitel eins", "characters": 38, "main_text": True},
+        {"title": "Anhang", "characters": 12, "main_text": False},
+        {"title": "Kapitel zwei", "characters": 38, "main_text": True},
+        {"title": "Bibliographie", "characters": 35, "main_text": False},
+    ]
+
+    assert describe_units(units) == [
+        "Analysed: 2 sections, from “Kapitel eins” to “Kapitel zwei”",
+        "Left out: “Vorwort”, “Anhang”, “Bibliographie”",
+    ]
+
+
+def test_describe_units_lists_eight_left_out_titles_then_the_rest():
+    units = [{"title": f"Front {n}", "characters": 10, "main_text": False} for n in range(1, 11)]
+    units.append({"title": "Body", "characters": 100, "main_text": True})
+
+    assert describe_units(units) == [
+        "Analysed: 1 sections, from “Body” to “Body”",
+        "Left out: “Front 1”, “Front 2”, “Front 3”, “Front 4”, “Front 5”, “Front 6”, “Front 7”, “Front 8” and 2 more",
+    ]
+
+
+def test_describe_units_with_nothing_left_out_shows_only_the_analysed_line():
+    units = [
+        {"title": "First", "characters": 5, "main_text": True},
+        {"title": "Last", "characters": 7, "main_text": True},
+    ]
+
+    assert describe_units(units) == ["Analysed: 2 sections, from “First” to “Last”"]
+
+
+def test_describe_units_of_an_unextractable_file_is_empty():
+    assert describe_units([]) == []
+    assert describe_check(
+        "Faust",
+        {
+            "epub_version": "",
+            "main_text_decision": "none",
+            "main_text_source": "whole_snapshot",
+            "undeclared_reason": "not_extractable",
+            "units": [],
+        },
+    ) == [f"Faust: no Main text decision — {CHECK_REASONS['not_extractable']}"]
 
 
 @pytest.mark.parametrize("reason", sorted(CHECK_REASONS))

@@ -21,6 +21,7 @@
     "extraction_failure": "no_readable_text",
     "main_text_decision": "none",
     "main_text_source": "whole_snapshot",
-    "undeclared_reason": "not_extractable"
+    "undeclared_reason": "not_extractable",
+    "units": []
   }
 }
