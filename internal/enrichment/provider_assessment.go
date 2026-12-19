@@ -292,7 +292,7 @@ type ProviderAssessmentSet []ProviderAssessment
 // assessments. A caller that can install a recorded assessment for a test
 // passes its own set to MaySend instead.
 func ProviderAssessments() ProviderAssessmentSet {
-	return ProviderAssessmentSet{idiomCardAssessment, learnedMeaningAgreementAssessment, italianLearnedMeaningAgreementAssessment, learnedMeaningAgreementSourceEvidenceGreekAssessment, latinEvidenceAssistedPassAssessment, learnedMeaningAgreementSourceEvidenceLatinAssessment, greekEntryEvidenceAssistedPassAssessment}
+	return ProviderAssessmentSet{idiomCardAssessment, learnedMeaningAgreementAssessment, learnedMeaningAgreementSourceEvidenceGreekAssessment, latinEvidenceAssistedPassAssessment, learnedMeaningAgreementSourceEvidenceLatinAssessment, greekEntryEvidenceAssistedPassAssessment, italianLearnedMeaningAgreementAssessment}
 }
 
 // MaySend reports whether one payload kind may be sent for a language with the
