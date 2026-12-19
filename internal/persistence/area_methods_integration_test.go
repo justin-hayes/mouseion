@@ -197,6 +197,8 @@ func TestAreaMethodsReturnStoreErrors(t *testing.T) {
 	errs["GetSourceMaterial"] = err
 	_, _, err = store.FindSourceMaterialForAcquisition(ctx, id, "s", "h")
 	errs["FindSourceMaterialForAcquisition"] = err
+	_, _, err = store.FindAcquiredSourceForBook(ctx, id, id)
+	errs["FindAcquiredSourceForBook"] = err
 	errs["FillContentRevisionDocumentDigest"] = store.FillContentRevisionDocumentDigest(ctx, id, id, "d", domain.DocumentDigestOriginCatalogFile)
 	_, err = store.ListSourceMaterials(ctx, id)
 	errs["ListSourceMaterials"] = err

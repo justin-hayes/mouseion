@@ -161,6 +161,22 @@ WHERE e.book_owner_id = sqlc.arg('owner') AND (e.book_id = sqlc.arg('id') OR EXI
 ORDER BY CASE WHEN e.book_id = sqlc.arg('id') THEN 0 ELSE 1 END
 LIMIT 1;
 
+-- name: FindAcquiredSourceForBook :one
+-- The Book's current acquired source, so a Book-scoped acquisition attaches to
+-- it whatever identifier the incoming file declares.
+SELECT e.source_id,
+       e.source_owner_id,
+       e.source_language,
+       e.source_identifier,
+       e.source_title,
+       e.source_media_type,
+       e.source_content_hash,
+       e.source_content_digest,
+       e.source_content_revision_id,
+       e.acquired
+FROM my_books_evidence e
+WHERE e.book_owner_id = sqlc.arg('owner') AND e.book_id = sqlc.arg('book');
+
 -- name: GetLatestAnalysisFailureCode :one
 SELECT COALESCE((
     SELECT failure_code FROM latest_analysis_failure

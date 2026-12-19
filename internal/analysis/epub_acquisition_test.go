@@ -16,6 +16,8 @@ import (
 type acquisitionStoreStub struct {
 	book      domain.MyBook
 	bookErr   error
+	books     []domain.MyBook
+	bookCalls int
 	records   []domain.EPUBAcquisitionFailureRecord
 	recordErr error
 	clears    []string
@@ -25,7 +27,15 @@ type acquisitionStoreStub struct {
 }
 
 func (s *acquisitionStoreStub) GetBookDetail(context.Context, string, string) (domain.MyBook, error) {
-	return s.book, s.bookErr
+	if s.bookErr != nil {
+		return domain.MyBook{}, s.bookErr
+	}
+	index := s.bookCalls
+	s.bookCalls++
+	if index < len(s.books) {
+		return s.books[index], nil
+	}
+	return s.book, nil
 }
 
 func (*acquisitionStoreStub) GetSourceContentRevisionContent(context.Context, string, string) ([]byte, error) {
@@ -62,8 +72,10 @@ func (s *acquisitionInserterStub) Insert(_ context.Context, args river.JobArgs, 
 // acquisitionFilesStub is the Library file persistence the worker reads. A
 // zero value has no pending file.
 type acquisitionFilesStub struct {
-	file domain.LibraryFile
-	err  error
+	file              domain.LibraryFile
+	err               error
+	completeCalls     int
+	completedRevision string
 }
 
 func (s *acquisitionFilesStub) GetPendingLibraryFile(context.Context, string, string) (domain.LibraryFile, error) {
@@ -76,7 +88,9 @@ func (s *acquisitionFilesStub) GetPendingLibraryFile(context.Context, string, st
 	return s.file, nil
 }
 
-func (*acquisitionFilesStub) CompleteLibraryFile(context.Context, string, string, domain.LibraryFile, string) (string, error) {
+func (s *acquisitionFilesStub) CompleteLibraryFile(_ context.Context, _, _ string, _ domain.LibraryFile, revisionID string) (string, error) {
+	s.completeCalls++
+	s.completedRevision = revisionID
 	return "", nil
 }
 
@@ -261,18 +275,107 @@ func TestEPUBAcquisitionWorkerRecordsPushGuidanceForANeverPushedBook(t *testing.
 	assert.Zero(t, analysis.calls, "nothing is analysed")
 }
 
+// sequencedDetailStore returns configured Book detail reads in order, so a
+// worker's reload before and after an import can be exercised separately.
+type sequencedDetailStore struct {
+	*acquisitionStoreStub
+	details    []domain.MyBook
+	detailErrs []error
+	next       int
+}
+
+func (s *sequencedDetailStore) GetBookDetail(context.Context, string, string) (domain.MyBook, error) {
+	index := s.next
+	s.next++
+	if index < len(s.detailErrs) && s.detailErrs[index] != nil {
+		return domain.MyBook{}, s.detailErrs[index]
+	}
+	if index < len(s.details) {
+		return s.details[index], nil
+	}
+	return domain.MyBook{}, nil
+}
+
+func TestEPUBAcquisitionWorkerPrepareLibraryFileReportsReloadErrors(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		store      *sequencedDetailStore
+		wantImport bool
+	}{
+		{
+			name:  "before import",
+			store: &sequencedDetailStore{acquisitionStoreStub: &acquisitionStoreStub{}, detailErrs: []error{errors.New("reload before import failed")}},
+		},
+		{
+			name: "after import",
+			store: &sequencedDetailStore{
+				acquisitionStoreStub: &acquisitionStoreStub{},
+				details:              []domain.MyBook{{Book: domain.Book{LanguageTag: "de"}}},
+				detailErrs:           []error{nil, errors.New("reload after import failed")},
+			},
+			wantImport: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			files := &acquisitionFilesStub{file: domain.LibraryFile{SHA256: "abc"}}
+			imports := 0
+			worker := &EPUBAcquisitionWorker{
+				Store: tt.store,
+				Library: &LibraryFileAcquisition{
+					Files: files,
+					Read:  func(context.Context, string) ([]byte, error) { return []byte("epub"), nil },
+					Import: func(context.Context, string, string, string, epub.LocalFile) (epub.ImportResult, error) {
+						imports++
+						return epub.ImportResult{Source: domain.SourceMaterial{ID: "imported-source", ContentRevisionID: "imported-revision"}}, nil
+					},
+				},
+				Analysis: &acquisitionAnalysisStub{},
+			}
+
+			_, _, err := worker.prepareLibraryFile(context.Background(), "owner", "book", files.file)
+
+			t.Run("the reload error is reported", func(t *testing.T) {
+				require.ErrorContains(t, err, "reload")
+			})
+			t.Run("the import runs only when the initial reload succeeded", func(t *testing.T) {
+				if tt.wantImport {
+					require.Equal(t, 1, imports)
+				} else {
+					require.Zero(t, imports)
+				}
+			})
+			t.Run("it never completes the Library file", func(t *testing.T) {
+				require.Zero(t, files.completeCalls)
+			})
+			t.Run("it records no acquisition failure", func(t *testing.T) {
+				require.Empty(t, tt.store.records)
+			})
+		})
+	}
+}
+
 func TestEPUBAcquisitionWorkerSubmitAnalysisBranches(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name      string
-		store     *acquisitionStoreStub
-		analysis  *acquisitionAnalysisStub
-		wantError bool
+		name        string
+		store       *acquisitionStoreStub
+		analysis    *acquisitionAnalysisStub
+		sourceID    string
+		revisionID  string
+		wantError   bool
+		wantCalls   int
+		wantRecords int
 	}{
-		{name: "reload failed", store: &acquisitionStoreStub{bookErr: errors.New("database down")}, wantError: true},
-		{name: "no current source", store: &acquisitionStoreStub{}, wantError: true},
-		{name: "analysis failed", store: &acquisitionStoreStub{book: domain.MyBook{Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "source"}}}}, analysis: &acquisitionAnalysisStub{err: errors.New("analysis unavailable")}, wantError: true},
-		{name: "submitted", store: &acquisitionStoreStub{book: domain.MyBook{Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "source"}}}}, analysis: &acquisitionAnalysisStub{}},
+		{name: "reload failed", store: &acquisitionStoreStub{bookErr: errors.New("database down")}, sourceID: "imported-source", revisionID: "imported-revision", wantError: true},
+		{name: "no current source", store: &acquisitionStoreStub{}, sourceID: "imported-source", revisionID: "imported-revision", wantError: true, wantRecords: 1},
+		{name: "no imported source", store: &acquisitionStoreStub{book: domain.MyBook{Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "current-source", ContentRevisionID: "imported-revision"}}}}, sourceID: "", revisionID: "imported-revision", wantError: true},
+		{name: "current source differs", store: &acquisitionStoreStub{book: domain.MyBook{Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "current-source", ContentRevisionID: "imported-revision"}}}}, sourceID: "imported-source", revisionID: "imported-revision", wantError: true, wantRecords: 1},
+		{name: "current revision differs", store: &acquisitionStoreStub{book: domain.MyBook{Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "imported-source", ContentRevisionID: "other-revision"}}}}, sourceID: "imported-source", revisionID: "imported-revision", wantError: true, wantRecords: 1},
+		{name: "analysis failed", store: &acquisitionStoreStub{book: domain.MyBook{Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "imported-source", ContentRevisionID: "imported-revision"}}}}, analysis: &acquisitionAnalysisStub{err: errors.New("analysis unavailable")}, sourceID: "imported-source", revisionID: "imported-revision", wantError: true, wantCalls: 1},
+		{name: "submitted", store: &acquisitionStoreStub{book: domain.MyBook{Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "imported-source", ContentRevisionID: "imported-revision"}}}}, sourceID: "imported-source", revisionID: "imported-revision", wantCalls: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -281,14 +384,93 @@ func TestEPUBAcquisitionWorkerSubmitAnalysisBranches(t *testing.T) {
 				tt.analysis = &acquisitionAnalysisStub{}
 			}
 			worker := &EPUBAcquisitionWorker{Store: tt.store, Analysis: tt.analysis}
-			err := worker.submitAnalysis(context.Background(), "owner", "book")
-			if tt.wantError {
-				require.Error(t, err)
-				return
+			err := worker.submitAnalysis(context.Background(), "owner", "book", tt.sourceID, tt.revisionID)
+			t.Run("the submission outcome is reported", func(t *testing.T) {
+				if tt.wantError {
+					require.Error(t, err)
+				} else {
+					require.NoError(t, err)
+				}
+			})
+			t.Run("the analysis call names only the imported source", func(t *testing.T) {
+				require.Equal(t, tt.wantCalls, tt.analysis.calls)
+				if tt.wantCalls > 0 {
+					require.Equal(t, tt.sourceID, tt.analysis.sourceID)
+				}
+			})
+			t.Run("a mismatched source or revision records the acquisition failure", func(t *testing.T) {
+				require.Len(t, tt.store.records, tt.wantRecords)
+			})
+		})
+	}
+}
+
+func TestEPUBAcquisitionWorkerRejectsAnImportOtherThanTheBooksCurrentRevision(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		imported    epub.ImportResult
+		reloaded    domain.MyBook
+		wantMessage string
+	}{
+		{
+			name:        "another source became current",
+			imported:    epub.ImportResult{Source: domain.SourceMaterial{ID: "imported-source", ContentRevisionID: "imported-revision"}},
+			reloaded:    domain.MyBook{Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "other-source", ContentRevisionID: "imported-revision"}}},
+			wantMessage: "not the Book's current source revision",
+		},
+		{
+			name:        "another revision became current",
+			imported:    epub.ImportResult{Source: domain.SourceMaterial{ID: "imported-source", ContentRevisionID: "imported-revision"}},
+			reloaded:    domain.MyBook{Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "imported-source", ContentRevisionID: "other-revision"}}},
+			wantMessage: "not the Book's current source revision",
+		},
+		{
+			name:        "no current source",
+			imported:    epub.ImportResult{Source: domain.SourceMaterial{ID: "imported-source", ContentRevisionID: "imported-revision"}},
+			reloaded:    domain.MyBook{},
+			wantMessage: "not the Book's current source revision",
+		},
+		{
+			name:        "import produced no revision",
+			imported:    epub.ImportResult{Source: domain.SourceMaterial{ID: "imported-source"}},
+			reloaded:    domain.MyBook{Acquired: &domain.SourceMaterialSummary{Source: domain.SourceMaterial{ID: "imported-source", ContentRevisionID: "imported-revision"}}},
+			wantMessage: "produced no current content revision",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			files := &acquisitionFilesStub{file: domain.LibraryFile{SHA256: "abc"}}
+			store := &acquisitionStoreStub{books: []domain.MyBook{
+				{Book: domain.Book{LanguageTag: "de"}},
+				tt.reloaded,
+			}}
+			worker := &EPUBAcquisitionWorker{
+				Store: store,
+				Library: &LibraryFileAcquisition{
+					Files: files,
+					Read:  func(context.Context, string) ([]byte, error) { return []byte("epub"), nil },
+					Import: func(context.Context, string, string, string, epub.LocalFile) (epub.ImportResult, error) {
+						return tt.imported, nil
+					},
+				},
+				Analysis: &acquisitionAnalysisStub{},
 			}
-			require.NoError(t, err)
-			assert.Equal(t, 1, tt.analysis.calls)
-			assert.Equal(t, "source", tt.analysis.sourceID)
+
+			_, _, err := worker.prepareLibraryFile(context.Background(), "owner", "book", files.file)
+
+			t.Run("the mismatch is reported", func(t *testing.T) {
+				require.ErrorContains(t, err, tt.wantMessage)
+			})
+			t.Run("the failure is recorded as a retryable import failure", func(t *testing.T) {
+				require.Len(t, store.records, 1)
+				require.Equal(t, domain.BookPreparationStageImport, store.records[0].Stage)
+				require.Equal(t, domain.BookPreparationCodeEPUBImportFailed, store.records[0].Code)
+			})
+			t.Run("the Library file is not completed", func(t *testing.T) {
+				require.Zero(t, files.completeCalls)
+			})
 		})
 	}
 }
