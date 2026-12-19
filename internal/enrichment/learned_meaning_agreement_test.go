@@ -127,23 +127,40 @@ func TestLearnedMeaningAgreementRequestStatesTheAlignmentRule(t *testing.T) {
 	})
 }
 
-func TestLearnedMeaningAgreementAssessmentIsRecordedForGermanOnly(t *testing.T) {
-	assertRecordedAssessment(t, "#3596", LearnedMeaningAgreementPayload, "de",
-		(*TranslationCodec).LearnedMeaningAgreementPromptContract, LearnedMeaningAgreementPayloadFields)
+var learnedMeaningAgreementRecordedLanguages = []struct{ language, ticket string }{
+	{"de", "#3596"},
+}
 
-	t.Run("the superseded version is refused", func(t *testing.T) {
-		superseded := learnedMeaningAgreementAssessment
-		superseded.PromptVersion = "fluency-agreement-v2"
-		require.ErrorIs(t, ProviderAssessmentSet{superseded}.MaySend(LearnedMeaningAgreementPayload, "de", passCodec(t)), ErrProviderAssessmentNotRecorded)
-	})
-	for _, language := range []string{"it", "el", "fr"} {
+var learnedMeaningAgreementRefusedLanguages = []string{"it", "el", "fr"}
+
+func TestLearnedMeaningAgreementAssessmentRecordedLanguages(t *testing.T) {
+	for _, record := range learnedMeaningAgreementRecordedLanguages {
+		t.Run(record.language, func(t *testing.T) {
+			assertRecordedAssessment(t, record.ticket, LearnedMeaningAgreementPayload, record.language,
+				(*TranslationCodec).LearnedMeaningAgreementPromptContract, LearnedMeaningAgreementPayloadFields)
+
+			t.Run("the superseded version is refused", func(t *testing.T) {
+				superseded, ok := ProviderAssessment{}, false
+				for _, assessment := range ProviderAssessments() {
+					if assessment.Kind == LearnedMeaningAgreementPayload && assessment.Language == record.language {
+						superseded, ok = assessment, true
+						break
+					}
+				}
+				require.True(t, ok, "a record for %s is in the compiled assessment set", record.language)
+				superseded.PromptVersion = "fluency-agreement-v2"
+				require.ErrorIs(t, ProviderAssessmentSet{superseded}.MaySend(LearnedMeaningAgreementPayload, record.language, passCodec(t)), ErrProviderAssessmentNotRecorded)
+			})
+			t.Run("the source-evidence kind is refused", func(t *testing.T) {
+				require.ErrorIs(t, ProviderAssessments().MaySend(LearnedMeaningAgreementSourceEvidencePayload, record.language, passCodec(t)), ErrProviderAssessmentNotRecorded)
+			})
+		})
+	}
+	for _, language := range learnedMeaningAgreementRefusedLanguages {
 		t.Run(language+" is refused", func(t *testing.T) {
 			require.ErrorIs(t, ProviderAssessments().MaySend(LearnedMeaningAgreementPayload, language, passCodec(t)), ErrProviderAssessmentNotRecorded, "a language without a learned-meaning agreement assessment is not rolled out by implication")
 		})
 	}
-	t.Run("the source-evidence kind is refused", func(t *testing.T) {
-		require.ErrorIs(t, ProviderAssessments().MaySend(LearnedMeaningAgreementSourceEvidencePayload, "de", passCodec(t)), ErrProviderAssessmentNotRecorded)
-	})
 }
 
 func TestEnrichLearnedMeaningAgreement(t *testing.T) {
