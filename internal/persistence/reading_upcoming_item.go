@@ -66,7 +66,7 @@ func (s *PostgresStore) countUpcomingItemBooks(ctx context.Context, owner, langu
 	found = make([]int, len(started))
 	read = make([]bool, len(started))
 	group, ctx := errgroup.WithContext(ctx)
-	group.SetLimit(upcomingReadConcurrency)
+	group.SetLimit(s.upcomingReadLimit())
 	for i, book := range started {
 		start, ok := starts[book.BookID]
 		if !ok {

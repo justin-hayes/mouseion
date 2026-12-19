@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
@@ -786,6 +787,18 @@ func TestStudyReadingSignalsGroupsEveryOtherStartedBooksUpcomingText(t *testing.
 	noTierBook, err := store.StudyTierBook(ctx, owner.ID, otherOne.word("gamma"))
 	require.NoError(t, err)
 	assert.Empty(t, noTierBook, "a word with no reading tier has no tier Book")
+
+	// A store bound to a transaction (making today's plan) reads the same
+	// signals: a transaction has one connection, so its Books are read one at a
+	// time rather than at once, which pgx refuses as "conn busy".
+	require.NoError(t, withTx(ctx, store.pool, func(ctx context.Context, tx pgx.Tx) error {
+		txStore := store.txStore(tx)
+		inTx, err := txStore.StudyReadingSignals(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		assert.Equal(t, signals, inTx)
+		requirePlacementsMatch(t, ctx, txStore, owner.ID, inTx)
+		return nil
+	}))
 }
 
 // The Current reading is one across every study language (ADR 0155) but orders
