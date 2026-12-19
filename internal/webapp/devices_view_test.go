@@ -263,6 +263,11 @@ func TestDevicesPageHasThePreparingEPUBsGuide(t *testing.T) {
 		require.Contains(t, page, "<summary>Pitfalls</summary>")
 	})
 
+	t.Run("the KOReader pitfall points to the plugin update and reset fallback", func(t *testing.T) {
+		require.Contains(t, page, "If your reading doesn't count after replacing a book, update the Mouseion KOReader plugin to 0.8.0 or later, or long-press the book in KOReader's file browser and choose Reset.")
+		require.NotContains(t, page, "KOReader remembers the old file")
+	})
+
 	t.Run("the Calibre plugin card links to the guide", func(t *testing.T) {
 		start := strings.Index(page, `<article id="calibre-plugin"`)
 		require.NotEqual(t, -1, start, "the Calibre plugin card is on the page")
