@@ -227,8 +227,6 @@ func TestReviewContextWorkerSendsNothingWithoutTheAssessment(t *testing.T) {
 // TestReviewContextWorkerLogsARefusedAssessment pins that a language whose
 // agreement assessment is not recorded is named in the server log, so a
 // language left out is visible the first day (#4268).
-//
-//nolint:paralleltest // swaps the process-wide logger
 func TestReviewContextWorkerLogsARefusedAssessment(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
@@ -286,7 +284,6 @@ func TestReviewContextWorkerRecordsAWordWithNoOtherOccurrenceAsExhausted(t *test
 	assert.Len(t, store.exhausted, 1)
 }
 
-//nolint:paralleltest // swaps the process-wide logger
 func TestReviewContextWorkerRecordsExhaustionWithoutARecordedAssessment(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	worker.MaySend = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }

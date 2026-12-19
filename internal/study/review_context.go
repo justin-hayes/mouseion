@@ -322,7 +322,7 @@ func (w *ReviewContextWorker) wordGate(ctx context.Context, word domain.StudyPro
 		// Nothing is sent. The job ends instead of waiting: a later plan
 		// enqueues it again once the assessment is recorded and this finished
 		// job has fallen out of River's retention.
-		return nil, false, nil //nolint:nilerr // an unrecorded assessment is not a failure: nothing is sent
+		return nil, false, nil
 	}
 	return nil, true, nil
 }
