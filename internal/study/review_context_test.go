@@ -1,9 +1,11 @@
 package study
 
 import (
+	bytesbuffer "bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"testing"
 	"time"
@@ -222,6 +224,24 @@ func TestReviewContextWorkerSendsNothingWithoutTheAssessment(t *testing.T) {
 	assert.Empty(t, store.recorded)
 }
 
+// TestReviewContextWorkerLogsARefusedAssessment pins that a language whose
+// agreement assessment is not recorded is named in the server log, so a
+// language left out is visible the first day (#4268).
+func TestReviewContextWorkerLogsARefusedAssessment(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur"})
+	worker.MaySend = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
+	var logged bytesbuffer.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	require.NoError(t, reviewContextWork(worker), "the job ends; the page enqueues it again later")
+	assert.Contains(t, logged.String(), "mouseion: review context for de not prepared: fluency-agreement assessment not recorded")
+	assert.Empty(t, enricher.requests)
+	assert.Empty(t, store.exhausted, "records no scan")
+}
+
 func TestReviewContextWorkerRotatesOnlyMatureWords(t *testing.T) {
 	for _, test := range []struct {
 		name   string
@@ -267,10 +287,15 @@ func TestReviewContextWorkerRecordsAWordWithNoOtherOccurrenceAsExhausted(t *test
 func TestReviewContextWorkerRecordsExhaustionWithoutARecordedAssessment(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	worker.MaySend = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
+	var logged bytesbuffer.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(previous) })
 
 	require.NoError(t, reviewContextWork(worker))
 	assert.Empty(t, enricher.requests)
 	assert.Len(t, store.exhausted, 1, "that nothing is left to ask does not depend on the provider")
+	assert.NotContains(t, logged.String(), "not prepared", "an exhausted scan never reaches the gate")
 }
 
 func TestReviewContextWorkerDoesNotRecordExhaustionWhileCandidatesRemain(t *testing.T) {
