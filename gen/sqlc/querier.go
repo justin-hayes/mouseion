@@ -125,7 +125,7 @@ type Querier interface {
 	// Creates the day's empty plan unless one already exists for the learner,
 	// language and Study day. A conflict returns no row, so the caller knows it
 	// lost the claim and must read the committed plan separately.
-	ClaimStudyDayPlan(ctx context.Context, arg ClaimStudyDayPlanParams) (ClaimStudyDayPlanRow, error)
+	ClaimStudyDayPlan(ctx context.Context, arg ClaimStudyDayPlanParams) (StudyDayPlan, error)
 	// Whether the Book has a Reading unit, and so a cut a device file can be
 	// generated from. A classical Book without one queues nothing.
 	ClassicalGenerationBookHasReadingUnit(ctx context.Context, arg ClassicalGenerationBookHasReadingUnitParams) (bool, error)
@@ -581,10 +581,10 @@ type Querier interface {
 	// analysis; the Unix epoch means none.
 	GetStudyCorpusChangedAt(ctx context.Context, arg GetStudyCorpusChangedAtParams) (time.Time, error)
 	// The learner's plan for one language and Study day, or no row.
-	GetStudyDayPlan(ctx context.Context, arg GetStudyDayPlanParams) (GetStudyDayPlanRow, error)
+	GetStudyDayPlan(ctx context.Context, arg GetStudyDayPlanParams) (StudyDayPlan, error)
 	// One learner's plan by its ID, so a presentation can find the entry's
 	// identity before locking the word's progress row.
-	GetStudyDayPlanByID(ctx context.Context, arg GetStudyDayPlanByIDParams) (GetStudyDayPlanByIDRow, error)
+	GetStudyDayPlanByID(ctx context.Context, arg GetStudyDayPlanByIDParams) (StudyDayPlan, error)
 	GetStudyDiscard(ctx context.Context, arg GetStudyDiscardParams) (StudyDiscard, error)
 	// The discard that removed the never-graded progress introduced with the
 	// material, so a repeated tap finds it after the progress is gone.
@@ -1614,10 +1614,10 @@ type Querier interface {
 	LockOwnerAnalysis(ctx context.Context, ownerID string) error
 	// Locks the plan row so plan mutations serialize on it. Callers lock a word's
 	// Study progress first where one is involved, then the plan.
-	LockStudyDayPlan(ctx context.Context, arg LockStudyDayPlanParams) (LockStudyDayPlanRow, error)
+	LockStudyDayPlan(ctx context.Context, arg LockStudyDayPlanParams) (StudyDayPlan, error)
 	// Locks the learner's plan for a language and Study day, if one exists, after
 	// the word's progress row is locked. A day with no plan returns no row.
-	LockStudyDayPlanOfDay(ctx context.Context, arg LockStudyDayPlanOfDayParams) (LockStudyDayPlanOfDayRow, error)
+	LockStudyDayPlanOfDay(ctx context.Context, arg LockStudyDayPlanOfDayParams) (StudyDayPlan, error)
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
 	// Locks the language's setting row before a status change, so concurrent
 	// changes serialize and read the previous status; no row means Acquiring.

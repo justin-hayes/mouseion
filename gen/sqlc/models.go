@@ -975,14 +975,13 @@ type StudyAlreadyKnownEvent struct {
 }
 
 type StudyDayPlan struct {
-	ID              string
-	OwnerID         string
-	Language        string
-	StudyDay        pgtype.Date
-	NoNewWordsToday bool
-	AnswerCount     int
-	CreatedAt       time.Time
-	StartedAt       pgtype.Timestamptz
+	ID          string
+	OwnerID     string
+	Language    string
+	StudyDay    pgtype.Date
+	AnswerCount int
+	CreatedAt   time.Time
+	StartedAt   pgtype.Timestamptz
 }
 
 type StudyDayPlanItem struct {

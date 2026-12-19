@@ -90,30 +90,20 @@ type ClaimStudyDayPlanParams struct {
 	CreatedAt time.Time
 }
 
-type ClaimStudyDayPlanRow struct {
-	ID          string
-	OwnerID     string
-	Language    string
-	StudyDay    pgtype.Date
-	AnswerCount int
-	CreatedAt   time.Time
-	StartedAt   pgtype.Timestamptz
-}
-
 // Daily Study plans (ADR 0193 §2, §3, §5, §11; spec #4093, ticket #4101).
 // A learner has one plan per normalized language and Study day; its entries
 // hold the day's cards in position order.
 // Creates the day's empty plan unless one already exists for the learner,
 // language and Study day. A conflict returns no row, so the caller knows it
 // lost the claim and must read the committed plan separately.
-func (q *Queries) ClaimStudyDayPlan(ctx context.Context, arg ClaimStudyDayPlanParams) (ClaimStudyDayPlanRow, error) {
+func (q *Queries) ClaimStudyDayPlan(ctx context.Context, arg ClaimStudyDayPlanParams) (StudyDayPlan, error) {
 	row := q.db.QueryRow(ctx, claimStudyDayPlan,
 		arg.Owner,
 		arg.Language,
 		arg.StudyDay,
 		arg.CreatedAt,
 	)
-	var i ClaimStudyDayPlanRow
+	var i StudyDayPlan
 	err := row.Scan(
 		&i.ID,
 		&i.OwnerID,
@@ -183,20 +173,10 @@ type GetStudyDayPlanParams struct {
 	StudyDay pgtype.Date
 }
 
-type GetStudyDayPlanRow struct {
-	ID          string
-	OwnerID     string
-	Language    string
-	StudyDay    pgtype.Date
-	AnswerCount int
-	CreatedAt   time.Time
-	StartedAt   pgtype.Timestamptz
-}
-
 // The learner's plan for one language and Study day, or no row.
-func (q *Queries) GetStudyDayPlan(ctx context.Context, arg GetStudyDayPlanParams) (GetStudyDayPlanRow, error) {
+func (q *Queries) GetStudyDayPlan(ctx context.Context, arg GetStudyDayPlanParams) (StudyDayPlan, error) {
 	row := q.db.QueryRow(ctx, getStudyDayPlan, arg.Owner, arg.Language, arg.StudyDay)
-	var i GetStudyDayPlanRow
+	var i StudyDayPlan
 	err := row.Scan(
 		&i.ID,
 		&i.OwnerID,
@@ -219,21 +199,11 @@ type GetStudyDayPlanByIDParams struct {
 	ID    string
 }
 
-type GetStudyDayPlanByIDRow struct {
-	ID          string
-	OwnerID     string
-	Language    string
-	StudyDay    pgtype.Date
-	AnswerCount int
-	CreatedAt   time.Time
-	StartedAt   pgtype.Timestamptz
-}
-
 // One learner's plan by its ID, so a presentation can find the entry's
 // identity before locking the word's progress row.
-func (q *Queries) GetStudyDayPlanByID(ctx context.Context, arg GetStudyDayPlanByIDParams) (GetStudyDayPlanByIDRow, error) {
+func (q *Queries) GetStudyDayPlanByID(ctx context.Context, arg GetStudyDayPlanByIDParams) (StudyDayPlan, error) {
 	row := q.db.QueryRow(ctx, getStudyDayPlanByID, arg.Owner, arg.ID)
-	var i GetStudyDayPlanByIDRow
+	var i StudyDayPlan
 	err := row.Scan(
 		&i.ID,
 		&i.OwnerID,
@@ -371,21 +341,11 @@ type LockStudyDayPlanParams struct {
 	ID    string
 }
 
-type LockStudyDayPlanRow struct {
-	ID          string
-	OwnerID     string
-	Language    string
-	StudyDay    pgtype.Date
-	AnswerCount int
-	CreatedAt   time.Time
-	StartedAt   pgtype.Timestamptz
-}
-
 // Locks the plan row so plan mutations serialize on it. Callers lock a word's
 // Study progress first where one is involved, then the plan.
-func (q *Queries) LockStudyDayPlan(ctx context.Context, arg LockStudyDayPlanParams) (LockStudyDayPlanRow, error) {
+func (q *Queries) LockStudyDayPlan(ctx context.Context, arg LockStudyDayPlanParams) (StudyDayPlan, error) {
 	row := q.db.QueryRow(ctx, lockStudyDayPlan, arg.Owner, arg.ID)
-	var i LockStudyDayPlanRow
+	var i StudyDayPlan
 	err := row.Scan(
 		&i.ID,
 		&i.OwnerID,
@@ -411,21 +371,11 @@ type LockStudyDayPlanOfDayParams struct {
 	StudyDay pgtype.Date
 }
 
-type LockStudyDayPlanOfDayRow struct {
-	ID          string
-	OwnerID     string
-	Language    string
-	StudyDay    pgtype.Date
-	AnswerCount int
-	CreatedAt   time.Time
-	StartedAt   pgtype.Timestamptz
-}
-
 // Locks the learner's plan for a language and Study day, if one exists, after
 // the word's progress row is locked. A day with no plan returns no row.
-func (q *Queries) LockStudyDayPlanOfDay(ctx context.Context, arg LockStudyDayPlanOfDayParams) (LockStudyDayPlanOfDayRow, error) {
+func (q *Queries) LockStudyDayPlanOfDay(ctx context.Context, arg LockStudyDayPlanOfDayParams) (StudyDayPlan, error) {
 	row := q.db.QueryRow(ctx, lockStudyDayPlanOfDay, arg.Owner, arg.Language, arg.StudyDay)
-	var i LockStudyDayPlanOfDayRow
+	var i StudyDayPlan
 	err := row.Scan(
 		&i.ID,
 		&i.OwnerID,
