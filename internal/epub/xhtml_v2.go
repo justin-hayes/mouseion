@@ -114,12 +114,11 @@ type openPassage struct {
 }
 
 // pendingPassageBlock is one line-continuation block held while a passage is
-// open: its block context, its own resolution (used when the passage never
-// closes before the group ends), and its end offset in the current group.
+// open: its block context and its own resolution, used when the passage never
+// closes before the group ends.
 type pendingPassageBlock struct {
 	block      v2Block
 	resolution BlockResolution
-	end        int
 }
 
 func newXHTMLV2ExtractorWithConvention(convention MarkupConvention) *xhtmlV2Extractor {
@@ -428,16 +427,10 @@ func (x *xhtmlV2Extractor) endLineContinuationBlock(top v2Block, matched int) bo
 	return false
 }
 
-// resolveBlock evaluates the convention's content-dependent rules for one open
-// block over its text and inline styles.
+// resolveBlock evaluates the convention's rules over the text from a block's
+// start to the end of the current group and its inline styles, so a continuing
+// passage sees the following source lines too.
 func (x *xhtmlV2Extractor) resolveBlock(block v2Block) BlockResolution {
-	return x.resolvePassage(block)
-}
-
-// resolvePassage evaluates the convention's rules over the text from a block's
-// start to the end of the current group, so a continuing passage sees the
-// following source lines too.
-func (x *xhtmlV2Extractor) resolvePassage(block v2Block) BlockResolution {
 	return x.convention.ResolveBlock(ConventionBlock{
 		Element: block.element,
 		Text:    x.text[block.start:],
@@ -468,26 +461,59 @@ func (x *xhtmlV2Extractor) addResolutionSpansAt(offset int, spans []ConventionRo
 func (x *xhtmlV2Extractor) beginOpenPassage(block v2Block, resolution BlockResolution, matched int) {
 	x.openPassage = &openPassage{blocks: []pendingPassageBlock{{block: block, resolution: resolution}}}
 	x.closeOpenBlocks(matched, false)
-	x.openPassage.blocks[0].end = len(x.text)
 }
 
 // resolveOpenPassageAtBlockEnd resolves an open passage over the combined range
 // through the block that just ended, holding it while it still continues or
-// applying the combined resolution once the passage closes.
+// applying the combined resolution once the passage closes. A block that is a
+// group start or standalone group of its own ends the preceding line group, so
+// the open passage stops before it and the block resolves on its own.
 func (x *xhtmlV2Extractor) resolveOpenPassageAtBlockEnd(matched int) {
 	top := x.blocks[len(x.blocks)-1]
+	individual := x.resolveBlock(top)
+	if individual.Standalone || individual.GroupStart {
+		x.endPassageBeforeBlock(top, matched)
+		return
+	}
 	first := x.openPassage.blocks[0].block
-	combined := x.resolvePassage(first)
+	combined := x.resolveBlock(first)
 	if combined.Continues {
-		individual := x.resolveBlock(top)
 		x.closeOpenBlocks(matched, false)
 		x.openPassage.blocks = append(x.openPassage.blocks, pendingPassageBlock{
-			block: top, resolution: individual, end: len(x.text),
+			block: top, resolution: individual,
 		})
 		return
 	}
 	x.openPassage = nil
 	x.completePassage(first, combined, matched)
+}
+
+// endPassageBeforeBlock ends a held passage before a block that starts or is a
+// line group of its own, then lets that block resolve normally.
+func (x *xhtmlV2Extractor) endPassageBeforeBlock(top v2Block, matched int) {
+	x.blocks = x.blocks[:len(x.blocks)-1]
+	split := x.splitTextAt(top.start)
+	movedGroup := 0
+	if x.trace != nil {
+		movedGroup = len(x.trace.groups) + 1
+	}
+	split.block = top
+	split.block.start = 0
+	x.clampBlockStarts(len(split.previousText))
+	x.text = split.previousText
+	x.styles = split.previousStyles
+	x.spans = split.previousSpans
+	x.finishOpenPassageAtGroupEnd()
+	if x.trace != nil && split.previousEnd > 0 {
+		x.trace.moveGroup(movedGroup, len(x.trace.groups))
+	}
+	x.text = split.currentText
+	x.styles = split.currentStyles
+	x.spans = split.currentSpans
+	x.blocks = append(x.blocks, split.block)
+	if !x.endLineContinuationBlock(split.block, matched) {
+		x.closeOpenBlocks(matched, true)
+	}
 }
 
 // completePassage applies a closed multi-line passage from its first block.
@@ -506,6 +532,18 @@ func (x *xhtmlV2Extractor) completePassage(first v2Block, resolution BlockResolu
 	split.block = top
 	split.block.start = 0
 	x.clampBlockStarts(len(split.previousText))
+	x.applyContinuationSplit(split)
+	x.addResolutionSpansAt(0, resolution.RoleSpans)
+	if resolution.Standalone {
+		x.blocks = append(x.blocks, split.block)
+		x.flushCurrent(false)
+		x.blocks = x.blocks[:matched]
+	}
+}
+
+// applyContinuationSplit flushes the previous part of a split group when it has
+// text and installs the current part.
+func (x *xhtmlV2Extractor) applyContinuationSplit(split continuationSplit) {
 	if split.previousEnd > 0 {
 		x.text = split.previousText
 		x.styles = split.previousStyles
@@ -515,12 +553,6 @@ func (x *xhtmlV2Extractor) completePassage(first v2Block, resolution BlockResolu
 	x.text = split.currentText
 	x.styles = split.currentStyles
 	x.spans = split.currentSpans
-	x.addResolutionSpansAt(0, resolution.RoleSpans)
-	if resolution.Standalone {
-		x.blocks = append(x.blocks, split.block)
-		x.flushCurrent(false)
-		x.blocks = x.blocks[:matched]
-	}
 }
 
 // passageNeedsSplit reports whether a completed passage starts its own group
@@ -780,7 +812,7 @@ func (x *xhtmlV2Extractor) finishOpenPassageAtGroupEnd() {
 	entries := x.openPassage.blocks
 	x.openPassage = nil
 	first := entries[0].block
-	resolution := x.resolvePassage(first)
+	resolution := x.resolveBlock(first)
 	if resolution.Continues {
 		x.replayPassageEntries(entries)
 		return
@@ -801,15 +833,7 @@ func (x *xhtmlV2Extractor) finishOpenPassageAtGroupEnd() {
 	}
 	split := x.splitTextAt(first.start)
 	x.clampBlockStarts(len(split.previousText))
-	if split.previousEnd > 0 {
-		x.text = split.previousText
-		x.styles = split.previousStyles
-		x.spans = split.previousSpans
-		x.flushCurrent(true)
-	}
-	x.text = split.currentText
-	x.styles = split.currentStyles
-	x.spans = split.currentSpans
+	x.applyContinuationSplit(split)
 	x.addResolutionSpansAt(0, resolution.RoleSpans)
 	if detached != nil {
 		copied := *detached
@@ -831,15 +855,7 @@ func (x *xhtmlV2Extractor) replayPassageEntries(entries []pendingPassageBlock) {
 		if (resolution.Standalone || resolution.GroupStart) && relative > 0 {
 			split := x.splitTextAt(relative)
 			x.clampBlockStarts(len(split.previousText))
-			if split.previousEnd > 0 {
-				x.text = split.previousText
-				x.styles = split.previousStyles
-				x.spans = split.previousSpans
-				x.flushCurrent(true)
-			}
-			x.text = split.currentText
-			x.styles = split.currentStyles
-			x.spans = split.currentSpans
+			x.applyContinuationSplit(split)
 			base = entry.block.start
 			relative = 0
 		}

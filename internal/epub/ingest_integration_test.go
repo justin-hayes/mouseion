@@ -324,7 +324,7 @@ WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`,
 		owner.ID, result.Source.ID, snapshotID).Scan(&conventionSet, &matchedIdentity, &matchedVersion))
 	assert.Equal(t, "epub-structure/4", conventionSet)
 	assert.Equal(t, "reclam", matchedIdentity)
-	assert.Equal(t, 2, matchedVersion)
+	assert.Equal(t, 3, matchedVersion)
 }
 
 // TestImportForAcquisitionRecordsMatchedTestConvention proves acquisition

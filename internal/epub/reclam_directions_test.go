@@ -272,18 +272,71 @@ func TestReclamConventionMultiLineDirections(t *testing.T) {
 		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
 	})
 
-	t.Run("an unclosed parenthesis at the end of a group keeps following line roles and groups", func(t *testing.T) {
+	t.Run("an unclosed parenthesis at the end of the document keeps following line roles and groups", func(t *testing.T) {
 		extraction := extractReclamBody(t, `
+			<p class="b1_poemrs"><span>4</span></p>
 			<p class="b1_poemt">Anfang</p>
 			<p class="b1_poem1"><em>(Offen</em></p>
-			<p class="b1_poem1"><em>(Kurz.)</em></p>
-			<p class="b1_poemrs"><span>4</span></p>`)
+			<p class="b1_poem1"><em>(Kurz.)</em></p>`)
 		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
 		unit := unitByManifest(t, extraction.Book, "doc")
 		assert.Equal(t, []string{
 			"Anfang\n(Offen",
 			"(Kurz.)",
 		}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Kurz.)")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("an unclosed parenthesis before a standalone direction does not swallow it or its following line", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt">Anfang</p>
+			<p class="b1_poem1"><em>(Offen</em></p>
+			<p class="b1_poem1"><em>(Kurz.)</em></p>
+			<p class="b1_poem1"><em>Vers)</em></p>
+			<p class="b1_poemrs"><span>7</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{
+			"Anfang\n(Offen",
+			"(Kurz.)",
+			"Vers)",
+		}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Kurz.)")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("an unclosed parenthesis before a label does not swallow the label or its following line", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt">Anfang</p>
+			<p class="b1_poem1"><em>(Offen</em></p>
+			<p class="b1_poem1"><span><small>FIGUR</small>.</span></p>
+			<p class="b1_poem1"><em>Weiter)</em></p>
+			<p class="b1_poemrs"><span>8</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{
+			"Anfang\n(Offen",
+			"FIGUR.\nWeiter)",
+		}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "FIGUR.")
+		for _, span := range unitRoleSpans(extraction.Structure, unit) {
+			assert.NotEqual(t, domain.SourceStructureRoleDirection, span.Role)
+		}
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("a complete direction followed by an unclosed opening keeps its role", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt">Anfang</p>
+			<p class="b1_poem1"><em>(Kurz.) (Offen</em></p>
+			<p class="b1_poem1"><em>Weiter</em></p>
+			<p class="b1_poemrs"><span>9</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, "Anfang\n(Kurz.) (Offen\nWeiter", unit.Text)
 		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Kurz.)")
 		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
 		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))

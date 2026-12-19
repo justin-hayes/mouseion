@@ -70,6 +70,21 @@ func (t *textTrace) splitGroup(splitOffset int, previousFlushed bool) {
 	}
 }
 
+// moveGroup rebases marks that landed in group from onto group to, after a
+// held passage's earlier text emitted more groups than the split assumed.
+func (t *textTrace) moveGroup(from, to int) {
+	if t == nil || from == to {
+		return
+	}
+	for _, marks := range t.marks {
+		for index, mark := range marks {
+			if mark.group == from {
+				marks[index].group = to
+			}
+		}
+	}
+}
+
 // unitOffset is the rune offset in the unit text of a mark. A character in a
 // dropped group lands where the next kept group starts. It is false when the
 // mark names a group that never finalized.
