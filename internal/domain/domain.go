@@ -435,6 +435,11 @@ type ConcordanceLookup struct {
 	// evidence only and Study reads no Lookup counts (ADR 0194 §1, §5). The
 	// Concordance page leaves it false so its reading history shows them.
 	OmitLookupCounts bool
+	// OmitEncounters skips reading the learner's Read-span encounter history:
+	// the lookup reads no history, marks no met occurrences and carries no
+	// Encounter summaries. It is ignored when ReadByYou is set, because that
+	// filter needs the history to decide which rows match.
+	OmitEncounters bool
 }
 
 // ConcordancePriorityNone captures that no Book was being read when the
