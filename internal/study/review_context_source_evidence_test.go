@@ -1,7 +1,9 @@
 package study
 
 import (
+	bytesbuffer "bytes"
 	"errors"
+	"log"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -131,6 +133,43 @@ func TestReviewContextSourceEvidenceSendsNothingWhileEitherAssessmentIsNotRecord
 	}
 }
 
+func TestReviewContextSourceEvidenceLogsARefusedAssessment(t *testing.T) {
+	gates := map[string]struct {
+		gate func(*ReviewContextWorker)
+		kind enrichment.ProviderPayloadKind
+	}{
+		"pass": {
+			gate: func(w *ReviewContextWorker) {
+				w.Evidence.MaySend = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
+			},
+			kind: enrichment.StudyEvidenceAssistedPassKind("grc"),
+		},
+		"variant": {
+			gate: func(w *ReviewContextWorker) {
+				w.MaySendAgreement = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
+			},
+			kind: enrichment.LearnedMeaningAgreementSourceEvidencePayload,
+		},
+	}
+	for name, test := range gates {
+		t.Run(name, func(t *testing.T) {
+			worker, store, enricher := newReviewContextSourceEvidenceFixture(t)
+			test.gate(worker)
+			var logged bytesbuffer.Buffer
+			previous := log.Writer()
+			log.SetOutput(&logged)
+			t.Cleanup(func() { log.SetOutput(previous) })
+
+			require.NoError(t, reviewContextWork(worker), "the job ends; opening Today enqueues it again later")
+			assert.Contains(t, logged.String(), "mouseion: review context for grc not prepared: "+string(test.kind)+" assessment not recorded")
+			assert.Empty(t, enricher.passes)
+			assert.Empty(t, enricher.variant)
+			assert.Empty(t, enricher.requests)
+			assert.Empty(t, store.recorded)
+		})
+	}
+}
+
 func TestReviewContextSourceEvidenceWaitsForAMissingDictionary(t *testing.T) {
 	worker, store, enricher := newReviewContextSourceEvidenceFixture(t)
 	worker.Evidence.Lexical = nil
@@ -150,8 +189,13 @@ func TestReviewContextSourceEvidenceRecordsExhaustionWhileItsGateIsClosed(t *tes
 		})
 	}
 	worker.MaySendAgreement = func(string) error { return enrichment.ErrProviderAssessmentNotRecorded }
+	var logged bytesbuffer.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(previous) })
 
 	require.NoError(t, reviewContextWork(worker))
+	assert.NotContains(t, logged.String(), "not prepared")
 	assert.Len(t, store.exhausted, 1, "nothing is left to ask, whatever the gate says")
 }
 
@@ -226,8 +270,13 @@ func TestReviewContextGreekContextCitingAnotherSenseOfTheLearnedEntryIsStillChec
 func TestReviewContextSourceEvidenceNeedsTheLearnedMeaningsCitations(t *testing.T) {
 	worker, store, enricher := newReviewContextSourceEvidenceFixture(t)
 	store.progress.LearnedCitations = domain.StudyCitations{}
+	var logged bytesbuffer.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(previous) })
 
 	require.NoError(t, reviewContextWork(worker))
+	assert.NotContains(t, logged.String(), "not prepared")
 	assert.Empty(t, enricher.passes)
 	assert.Empty(t, store.recorded)
 }

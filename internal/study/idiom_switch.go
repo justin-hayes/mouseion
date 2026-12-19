@@ -2,7 +2,10 @@ package study
 
 import (
 	"fmt"
+	"log"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
@@ -40,6 +43,11 @@ func IdiomLanguagesFromEnv() (map[string]bool, error) {
 func IdiomSwitch(languages map[string]bool, assessments enrichment.ProviderAssessmentSet, codec *enrichment.TranslationCodec) func(language string) bool {
 	if assessments == nil {
 		assessments = enrichment.ProviderAssessments()
+	}
+	for _, language := range slices.Sorted(maps.Keys(languages)) {
+		if err := assessments.MaySend(enrichment.IdiomCardPayload, language, codec); err != nil {
+			log.Printf("mouseion: idioms for %s off: %s assessment not recorded: %v", language, enrichment.IdiomCardPayload, err)
+		}
 	}
 	return func(language string) bool {
 		language = canonicalization.NormalizeLanguage(language)

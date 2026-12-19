@@ -40,13 +40,11 @@ type sourceEvidenceEnricher interface {
 }
 
 // sourceEvidence prepares a source-evidence word's evidence. It reports not ready,
-// and nothing is sent, when the pass or the agreement variant is not recorded
-// for the language, the dictionary or its source is missing, the lemma resolves
-// to nothing, or the Learned meaning cites no sense to compare an occurrence
-// against (ADR 0138 §4).
-func sourceEvidence(ctx context.Context, source *SourceEvidence, maySendAgreement func(string) error, word domain.StudyProgress, policy cardpolicy.Policy) (evidence *learnedMeaningEvidence, ready, wait bool) {
-	if source == nil || source.MaySend == nil || maySendAgreement == nil || word.LearnedCitations.Empty() ||
-		source.MaySend(word.Language) != nil || maySendAgreement(word.Language) != nil {
+// and nothing is sent, when the dictionary or its source is missing, the lemma
+// resolves to nothing, or the Learned meaning cites no sense to compare an
+// occurrence against (ADR 0138 §4). The payload gates are checked by wordGate.
+func sourceEvidence(ctx context.Context, source *SourceEvidence, word domain.StudyProgress, policy cardpolicy.Policy) (evidence *learnedMeaningEvidence, ready, wait bool) {
+	if source == nil || source.MaySend == nil || word.LearnedCitations.Empty() {
 		return nil, false, false
 	}
 	if source.Lexical == nil || (source.Available != nil && !source.Available(policy)) {

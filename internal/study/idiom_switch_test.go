@@ -1,6 +1,9 @@
 package study
 
 import (
+	bytesbuffer "bytes"
+	"log"
+	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/enrichment"
@@ -28,6 +31,24 @@ func TestIdiomSwitchNeedsTheOperatorSwitchAndARecordedAssessment(t *testing.T) {
 	require.False(t, IdiomSwitch(map[string]bool{"de": true}, recorded, nil)("de"), "no codec sends nothing")
 	require.False(t, IdiomSwitch(map[string]bool{"de": true}, nil, codec)("de"), "the production set records Italian only")
 	require.True(t, IdiomSwitch(map[string]bool{"it": true}, nil, codec)("it"), "the production set records Italian")
+}
+
+func TestIdiomSwitchLogsAListedLanguageWithoutARecordedAssessment(t *testing.T) {
+	codec, err := enrichment.NewTranslationCodec(enrichment.LLMConfig{Model: "gpt-test", BaseURL: "https://api.openai.com/v1"})
+	require.NoError(t, err)
+	var logged bytesbuffer.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	enabled := IdiomSwitch(map[string]bool{"de": true, "it": true}, idiomAssessmentFor(codec, "it"), codec)
+	assert.Equal(t, 1, strings.Count(logged.String(), "mouseion: idioms for de off: idiom-card assessment not recorded"))
+	assert.NotContains(t, logged.String(), "idioms for it")
+	before := logged.String()
+	require.False(t, enabled("de"))
+	require.True(t, enabled("it"))
+	require.False(t, enabled("de"))
+	assert.Equal(t, before, logged.String(), "calling the switch logs nothing further")
 }
 
 func TestIdiomLanguagesFromEnv(t *testing.T) {
