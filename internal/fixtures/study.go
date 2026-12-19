@@ -884,15 +884,6 @@ func (s Study) SetStudyStatus(ctx context.Context, owner, language string, statu
 	return s.Store.SetStudyStatusAndReplan(ctx, owner, language, status, now)
 }
 
-// SetNoNewWordsToday sets or undoes No new words today through the fixture
-// store, ensuring today's plan exists first as the Study service does.
-func (s Study) SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error {
-	if _, err := s.Store.EnsureStudyDayPlan(ctx, owner, language, now); err != nil {
-		return err
-	}
-	return s.Store.SetNoNewWordsToday(ctx, owner, language, disabled, now)
-}
-
 // StudyReviewForecast returns tomorrow's recognition and Production review
 // forecast through the fixture store.
 func (s Study) StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error) {

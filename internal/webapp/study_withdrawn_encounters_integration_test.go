@@ -30,19 +30,24 @@ func TestStudyTodayWithdrawnWordsSkipReadSpanEncounterHistory(t *testing.T) {
 	s.seedStudyProgressWord(t, "baum", "learning", now.Add(-48*time.Hour), now.Add(24*time.Hour))
 	s.exec(`UPDATE study_progress SET withdrawn_at=$2 WHERE owner_id=$1 AND canonical_lemma IN ('buch', 'baum')`, s.owner.ID, now)
 
-	// Settle the first open and its jobs, so the plan is already started and
-	// the measured visit reserves no material and serves no card.
+	// A due review gives the measured visit a non-redirecting ordinary Today
+	// page kept by its discard Undo receipt, so no card is served while the
+	// withdrawn words are present.
+	s.seedReviewedWords(1)
 	opened := getAs(t, s.h, "/de/study", s.cookies)
-	require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
+	require.Equal(t, http.StatusOK, opened.Code)
 	s.prepareKeepingPlan()
-	require.NoError(t, s.store.SetNoNewWordsToday(s.ctx, s.owner.ID, "de", true, now))
+	discard := s.post("/study/discards", s.discardForm(s.progressByLemma("see")))
+	require.Equal(t, http.StatusSeeOther, discard.Code)
+	receipt := discard.Header().Get("Location")
+	require.True(t, strings.HasPrefix(receipt, "/de/study?discarded="), receipt)
 	plan := s.dayPlan("de", domain.StudyDay(now))
 	require.NotEmpty(t, plan.StartedAt, "the day's plan is started before measuring")
-	require.True(t, plan.NoNewWordsToday)
+	require.True(t, plan.Finished(), "the discard leaves nothing to serve")
 
 	var statusCode int
 	work := testutil.MeasureDatabaseWork(t, s.ctx, s.store.Pool(), func() {
-		response := getAs(t, s.h, "/de/study?no-new-words-today=1", s.cookies)
+		response := getAs(t, s.h, receipt, s.cookies)
 		statusCode = response.Code
 	})
 	require.Equal(t, http.StatusOK, statusCode)

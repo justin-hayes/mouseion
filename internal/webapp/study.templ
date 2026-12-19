@@ -47,7 +47,7 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 			if view.ProductionChoiceUndo != nil {
 				@StudyProductionChoiceUndo(csrf, view)
 			}
-			@studyNoNewWordsTodayControl(csrf, view)
+			@studyForecastLine(view)
 			if view.FinishedReceiptOnly {
 				<p id="study-finished-continue" class="study-status">
 					<a class="button" href={ templ.SafeURL(studyCompletionURL(studyCompletionToday, view.Language)) }>Back to Study overview</a>
@@ -145,26 +145,10 @@ templ studyWaitingForReadSentenceText(count int) {
 	}
 }
 
-// studyNoNewWordsTodayControl sets or undoes No new words today on today's
-// plan from a plain form, with tomorrow's forecast line beside it (ADR 0193
-// §6, §9). Both forms work without JavaScript.
-templ studyNoNewWordsTodayControl(csrf string, view studyPageView) {
-	<div class="study-no-new-words">
-		<p id="study-forecast" class="study-no-new-words__forecast">{ studyForecastText(view.Forecast) }</p>
-		if view.NoNewWordsToday {
-			<form class="study-no-new-words__form" method="post" action="/study/no-new-words-today/undo">
-				<input type="hidden" name="language" value={ view.Language }/>
-				<input type="hidden" name="csrf_token" value={ csrf }/>
-				<button class="button button--outline" type="submit">Undo No new words today</button>
-			</form>
-		} else {
-			<form class="study-no-new-words__form" method="post" action="/study/no-new-words-today">
-				<input type="hidden" name="language" value={ view.Language }/>
-				<input type="hidden" name="csrf_token" value={ csrf }/>
-				<button class="button button--outline" type="submit">No new words today</button>
-			</form>
-		}
-	</div>
+// studyForecastLine is tomorrow's forecast line shown on Today and beside the
+// reviews left in the session header (ADR 0193 §9, ADR 0204 §2).
+templ studyForecastLine(view studyPageView) {
+	<p id="study-forecast" class="study-forecast">{ studyForecastText(view.Forecast) }</p>
 }
 
 // studyNewWordsPerDayForm is the language's New words a day setting on its

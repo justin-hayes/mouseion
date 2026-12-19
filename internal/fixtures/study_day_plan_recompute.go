@@ -1,8 +1,8 @@
 package fixtures
 
 // Contract status: contractual. Daily plan setting and Study status
-// amendments, No new words today and tomorrow's forecast must match
-// internal/storecontract scenarios shared with PostgreSQL (ADR 0088).
+// amendments and tomorrow's forecast must match internal/storecontract
+// scenarios shared with PostgreSQL (ADR 0088).
 
 import (
 	"context"
@@ -21,63 +21,6 @@ func (s *Store) readyNewWordCandidates(ctx context.Context, owner, language stri
 		return nil, err
 	}
 	return s.readyNewWordCandidatesWithProgress(ctx, owner, language, progress, now)
-}
-
-// SetNoNewWordsToday records or clears the fixture learner's No new words today
-// choice on today's plan, with the same recompute and re-spread as PostgreSQL.
-//
-//nolint:gocognit // the two-phase lock reads the plan, candidates and setting in one operation.
-func (s *Store) SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error {
-	language = canonicalization.NormalizeLanguage(language)
-	studyDay := domain.StudyDay(now)
-	var (
-		needCandidates bool
-		status         domain.StudyStatus
-		setting        domain.StudyNewWordsPerDay
-	)
-	s.mu.Lock()
-	plan := s.findStudyDayPlanOfDayLocked(owner, language, studyDay)
-	if plan == nil {
-		s.mu.Unlock()
-		return nil
-	}
-	if disabled && plan.NoNewWordsToday || !disabled && !plan.NoNewWordsToday {
-		s.mu.Unlock()
-		return nil
-	}
-	if !disabled {
-		status = domain.StudyStatusOf(s.studyStatuses[owner], language)
-		setting = defaultStudyNewWordsPerDayFor(s, owner, language)
-		needCandidates = status == domain.StudyStatusAcquiring
-	}
-	s.mu.Unlock()
-	var candidates []domain.StudyItem
-	if needCandidates {
-		var err error
-		candidates, err = s.readyNewWordCandidates(ctx, owner, language, now)
-		if err != nil {
-			return err
-		}
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	plan = s.findStudyDayPlanOfDayLocked(owner, language, studyDay)
-	if plan == nil {
-		return nil
-	}
-	if disabled && plan.NoNewWordsToday || !disabled && !plan.NoNewWordsToday {
-		return nil
-	}
-	if disabled {
-		status = domain.StudyStatusAcquiring
-	}
-	updated, err := domain.SetStudyDayPlanNoNewWordsToday(*plan, disabled, setting, candidates, status, now)
-	if err != nil {
-		return err
-	}
-	*plan = updated
-	s.assignStudyDayPlanItemIDsLocked(plan)
-	return nil
 }
 
 func (s *Store) findStudyDayPlanOfDayLocked(owner, language, studyDay string) *domain.StudyDayPlan {

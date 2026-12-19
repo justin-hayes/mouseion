@@ -1,8 +1,6 @@
 package webapp
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"testing"
 
@@ -71,40 +69,31 @@ func TestStudyCompletionURL(t *testing.T) {
 func TestStudyFinishedReceiptOnly(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
-		target string
-		view   studyPageView
-		want   bool
+		view studyPageView
+		want bool
 	}{
 		"a finished discard receipt": {
-			target: "/de/study", view: studyPageView{Discarded: &studyDiscardedView{}},
+			view: studyPageView{Discarded: &studyDiscardedView{}},
 			want: true,
 		},
 		"a finished Production-choice Undo": {
-			target: "/de/study", view: studyPageView{ProductionChoiceUndo: &studyProductionChoiceUndoView{}},
+			view: studyPageView{ProductionChoiceUndo: &studyProductionChoiceUndoView{}},
 			want: true,
-		},
-		"a finished No new words today Undo": {
-			target: "/de/study?no-new-words-today=1", view: studyPageView{NoNewWordsToday: true},
-			want: true,
-		},
-		"No new words today without its fresh Undo": {
-			target: "/de/study", view: studyPageView{NoNewWordsToday: true},
 		},
 		"a receipt with work left": {
-			target: "/de/study", view: studyPageView{Remaining: 1, Discarded: &studyDiscardedView{}},
+			view: studyPageView{Remaining: 1, Discarded: &studyDiscardedView{}},
 		},
 		"a focused reported card": {
-			target: "/de/study", view: studyPageView{Reported: &studyReportedView{}},
+			view: studyPageView{Reported: &studyReportedView{}},
 		},
 		"a plain finished plan": {
-			target: "/de/study", view: studyPageView{},
+			view: studyPageView{},
 		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.target, http.NoBody)
-			assert.Equal(t, tc.want, studyFinishedReceiptOnly(r, tc.view))
+			assert.Equal(t, tc.want, studyFinishedReceiptOnly(tc.view))
 		})
 	}
 }

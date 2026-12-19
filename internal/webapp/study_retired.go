@@ -27,9 +27,10 @@ var retiredStudyAddresses = map[string]bool{
 }
 
 // retiredStudyPostAddresses are the retired Checklist Confirm, Coming-up,
-// Priming, Primer, Screening and Already-known form endpoints. They share one
-// redirect handler that checks CSRF and the served language, then redirects to
-// the language's Study page recording nothing (ADR 0197 §5, ADR 0202 §3).
+// Priming, Primer, Screening, Already-known and No new words today form
+// endpoints. They share one redirect handler that checks CSRF and the served
+// language, then redirects to the language's Study page recording nothing
+// (ADR 0197 §5, ADR 0202 §3, ADR 0204 §3).
 var retiredStudyPostAddresses = []string{
 	"study/checklist/most-common/confirm",
 	"study/checklist/coming-up/start",
@@ -45,6 +46,8 @@ var retiredStudyPostAddresses = []string{
 	"study/primer/discards",
 	"study/screening",
 	"study/already-known",
+	"study/no-new-words-today",
+	"study/no-new-words-today/undo",
 }
 
 // retiredStudySessionField is the hidden session field an old Coming-up form
@@ -102,9 +105,10 @@ func (h *Handler) retiredStudyUnprefixedPageRedirect(w http.ResponseWriter, r *h
 }
 
 // retiredStudyPostRedirect retires the Checklist Confirm, Coming-up, Priming,
-// Primer, Screening and Already-known form endpoints. It validates CSRF and the
-// served language like any Study form, ignores obsolete fields, and redirects
-// to the language's Study page recording nothing (ADR 0197 §5, ADR 0202 §3).
+// Primer, Screening, Already-known and No new words today form endpoints. It
+// validates CSRF and the served language like any Study form, ignores obsolete
+// fields, and redirects to the language's Study page recording nothing
+// (ADR 0197 §5, ADR 0202 §3, ADR 0204 §3).
 func (h *Handler) retiredStudyPostRedirect(w http.ResponseWriter, r *http.Request) {
 	language, ok := h.studyFormLanguage(w, r)
 	if !ok {

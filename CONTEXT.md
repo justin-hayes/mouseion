@@ -1352,11 +1352,13 @@ plan** of recognition reviews, planned new words and Production cards blended
 together, and is finished once every entry still in the plan is complete,
 Production entries included. Planned new words are part of the plan and its
 finish line; their first presentation binds progress and material, Got it
-completes the entry and Again leaves it incomplete. The session header carries **No new words today** or its undo
-and tomorrow's review forecast; changing New words a day, No new words today or
-the Study status re-plans only the unshown entries and re-spreads the rest of
-the day, and a §7 removal or its same-day undo also re-spreads the unshown
-rest. Once
+completes the entry and Again leaves it incomplete. The session header carries
+tomorrow's forecast beside the reviews left today: "About N reviews tomorrow",
+counting recognition reviews and eligible Production reviews due on the next
+Study day or earlier, with Paused languages forecasting no Production reviews.
+Changing New words a day or the Study status re-plans only the unshown entries
+and re-spreads the rest of the day, and a §7 removal or its same-day undo also
+re-spreads the unshown rest. Once
 finished, Today stays finished for the rest of the Study day. Completing the
 last entry redirects to the Study overview with a message naming the language,
 and opening a finished Today returns there silently; there is no Done page.
@@ -1382,19 +1384,18 @@ adds ready candidates, lowering removes unshown entries from the end with reason
 count and stay. Maintaining and Paused plans hold none.
 _Avoid_: new-word allowance, batch cap, quota.
 
-**No new words today**:
-A one-tap choice on today's **daily plan** that skips new words for the rest of
-this **Study day** without changing **New words a day**. The session header's
-plain form (`POST /study/no-new-words-today`) sets the flag and removes every
-active unshown new word with reason `setting` in the same operation; its undo
-(`POST /study/no-new-words-today/undo`) clears the flag and restores those same
-entries up to the current setting, filling from ready candidates, then
-re-spreads the remaining unshown part. Shown new words and reviews never move.
-The flag expires with the Study day, persists across Study status changes, and
-is harmless with New words a day at 0. Beside the control the session shows
-tomorrow's forecast line ("About N reviews tomorrow"): recognition reviews and
-eligible Production reviews due on the next Study day or earlier, with Paused
-languages forecasting no Production reviews.
+**No new words today** (retired):
+A one-tap control on today's **daily plan** that skipped new words for the rest
+of this **Study day** without changing **New words a day**. The session
+header's plain form set the flag and removed every active unshown new word with
+reason `setting`; its undo cleared the flag and restored those same entries up
+to the current setting, filling from ready candidates, then re-spread the
+remaining unshown part. Retired by [ADR
+0204](doc/adr/0204-no-new-words-today-is-retired.md): **New words a day** on
+the Study details page is the only intake control (set it to 0 to skip new
+words), the control and its Undo are gone, and a stale form posting
+`POST /study/no-new-words-today` or its `/undo` redirects to the language's
+Study page recording nothing.
 _Avoid_: new-word freeze, pause new words, new-word quota.
 
 **Primer word** (retired):

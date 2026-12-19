@@ -198,9 +198,6 @@ type Study interface {
 	// SetStudyNewWordsPerDay records the New words a day setting and amends
 	// today's plan in the same operation (ADR 0193 §6, §9).
 	SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
-	// SetNoNewWordsToday sets or undoes No new words today on today's plan
-	// (ADR 0193 §6, §9).
-	SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error
 	// SetStudyStatus records the language's Study status and ensures and amends
 	// today's plan in the same operation (ADR 0193 §3, §6, §9).
 	SetStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error

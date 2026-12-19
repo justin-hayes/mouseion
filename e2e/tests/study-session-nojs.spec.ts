@@ -9,10 +9,6 @@ test('the Study session reveals and grades a blended review, new word and Produc
   await page.goto('/de/study');
   await expect(page.getByRole('progressbar', { name: 'Batch progress' })).toHaveCount(0);
   await expect(page.locator('#study-forecast')).toHaveText(/^About \d+ reviews? tomorrow$/);
-  await page.getByRole('button', { name: 'No new words today' }).click();
-  await expect(page.getByRole('button', { name: 'Undo No new words today' })).toBeVisible();
-  await page.getByRole('button', { name: 'Undo No new words today' }).click();
-  await expect(page.getByRole('button', { name: 'No new words today' })).toBeVisible();
 
   // The blended session starts with the recognition review.
   await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();

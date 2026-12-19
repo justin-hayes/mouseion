@@ -285,9 +285,6 @@ type StudyDayPlanStore interface {
 	TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error)
 	SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error)
 	PresentStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
-	// SetNoNewWordsToday sets or undoes No new words today on today's plan,
-	// tombstoning or restoring unshown new words and re-spreading (ADR 0193 §6).
-	SetNoNewWordsToday(owner, language string, disabled bool, now time.Time) error
 	// SetStudyStatusAndReplan records the Study status and ensures and amends
 	// today's plan in one operation (ADR 0193 §3, §6, §9).
 	SetStudyStatusAndReplan(owner, language string, status domain.StudyStatus, now time.Time) error

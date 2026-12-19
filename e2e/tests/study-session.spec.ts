@@ -27,15 +27,11 @@ test('the Study session serves a blended review, new word and Production card wi
   await expect(page.locator('#study-forecast')).toHaveText(/^About \d+ reviews? tomorrow$/);
   if (!isCompact()) {
     const header = await page.locator('.study-session-header__inner').boundingBox();
-    const control = await page.locator('.study-no-new-words').boundingBox();
+    const forecast = await page.locator('#study-forecast').boundingBox();
     expect(header).not.toBeNull();
-    expect(control).not.toBeNull();
-    expect(control!.x).toBeGreaterThan(header!.x + header!.width / 2);
+    expect(forecast).not.toBeNull();
+    expect(forecast!.x).toBeGreaterThan(header!.x + header!.width / 2);
   }
-  await page.getByRole('button', { name: 'No new words today' }).click();
-  await expect(page.getByRole('button', { name: 'Undo No new words today' })).toBeVisible();
-  await page.getByRole('button', { name: 'Undo No new words today' }).click();
-  await expect(page.getByRole('button', { name: 'No new words today' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();
   await expectNoOverflow(page);
 
