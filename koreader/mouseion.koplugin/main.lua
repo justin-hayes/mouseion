@@ -18,6 +18,7 @@ local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local UpdateCheck = require("mouseion_update_check")
 local Version = require("mouseion_version")
+local util = require("util")
 local _ = require("gettext")
 
 local Mouseion = WidgetContainer:extend{
@@ -1070,7 +1071,41 @@ function Mouseion:sendNow()
     UIManager:show(InfoMessage:new{ text = text })
 end
 
+--- Recomputes the open Document's partial MD5 and, when the document settings
+--- hold a different digest, replaces and flushes it so later reports and
+--- KOReader's progress sync name the file on the device. A missing saved digest
+--- is left to KOReader, and a file whose digest cannot be computed is left
+--- alone. Never raises.
+function Mouseion:refreshDocumentDigest()
+    local ok = pcall(function()
+        local document = self.ui.document
+        local file = document and document.file
+        local doc_settings = self.ui.doc_settings
+        if type(file) ~= "string" or not doc_settings then
+            return
+        end
+        local saved = doc_settings:readSetting("partial_md5_checksum")
+        if type(saved) ~= "string" or saved == "" then
+            return
+        end
+        local fresh = util.partialMD5(file)
+        if type(fresh) ~= "string" or fresh == "" or fresh == saved then
+            return
+        end
+        doc_settings:saveSetting("partial_md5_checksum", fresh)
+        doc_settings:flush()
+        require("logger").warn(string.format(
+            "Mouseion: refreshed the Document digest from %s to %s", saved, fresh))
+    end)
+    if not ok then
+        require("logger").warn("Mouseion: could not refresh the Document digest")
+    end
+end
+
 function Mouseion:onReaderReady()
+    -- The open file may have been replaced in place: refresh the saved digest
+    -- before any report is queued under the old one.
+    self:refreshDocumentDigest()
     -- After the book is on screen: the request can wait on a slow network.
     UIManager:nextTick(function()
         -- The annotations are loaded now, so a missing one is a deleted one. A book

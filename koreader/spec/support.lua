@@ -56,6 +56,9 @@ function Support.install()
         assert(text == "password", "only the test password is stubbed, got " .. tostring(text))
         return "5f4dcc3b5aa765d61d8327deb882cf99"
     end }
+    -- KOReader's partial MD5 of the open file. Specs replace partialMD5; nil
+    -- means the file could not be read, so the digest is left alone.
+    package.loaded["util"] = { partialMD5 = function() return nil end }
     package.loaded["ltn12"] = {
         sink = { table = function(t) return function(chunk) if chunk then table.insert(t, chunk) end return 1 end end },
         source = { string = function(text) return function() local chunk = text text = nil return chunk end end },
