@@ -90,8 +90,10 @@ type Querier interface {
 	// source) and its linked Read spans. Each row gives the Device's name, its
 	// latest report time and how many of its Read spans from that report's digest
 	// are unplaced as another file in the current analysis (0 without a current
-	// analysis). A Book with no current pushed Library file or a generated one
-	// names no Device; revoked Devices are listed like others.
+	// analysis). A Device's latest report is its newest by time; on an equal time
+	// an accepted digest beats an unaccepted one, then the higher Document digest.
+	// A Book with no current pushed Library file or a generated one names no
+	// Device; revoked Devices are listed like others.
 	BookOlderCopyDevices(ctx context.Context, arg BookOlderCopyDevicesParams) ([]BookOlderCopyDevicesRow, error)
 	// How many of the Book's linked Read spans have no placed piece in its current
 	// analysis, by reason, and how many wait for an analysis when it has none. A

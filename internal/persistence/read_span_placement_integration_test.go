@@ -1090,6 +1090,60 @@ func TestBookOlderCopyDevices(t *testing.T) {
 		require.Empty(t, devices)
 	})
 
+	t.Run("lists only the qualifying Device when another Device on the Book is excluded", func(t *testing.T) {
+		f := newOlderCopyFixture(t)
+		palma := f.h.SeedDevice(t, f.owner, "Palma")
+		kindle := f.h.SeedDevice(t, f.owner, "Kindle")
+		f.push(t, palma, olderCopyOldDigest, f.becameCurrent.Add(time.Hour))
+		f.spans(t, palma, olderCopyOldDigest, f.becameCurrent.Add(2*time.Hour), domain.ReadSpanAnotherFile)
+		f.push(t, kindle, olderCopyAcceptedDigest, f.becameCurrent.Add(3*time.Hour))
+
+		devices, err := f.h.store.BookOlderCopyDevices(f.h.ctx, f.owner, f.book)
+
+		require.NoError(t, err)
+		require.Len(t, devices, 1)
+		got := devices[0]
+		got.LastReportAt = got.LastReportAt.UTC()
+		require.Equal(t, domain.OlderCopyDevice{
+			DeviceID: palma, DeviceName: "Palma",
+			LastReportAt: f.becameCurrent.Add(2 * time.Hour), UnplacedReadSpans: 1,
+		}, got)
+	})
+
+	t.Run("prefers an accepted digest when two reports tie at the newest time", func(t *testing.T) {
+		f := newOlderCopyFixture(t)
+		palma := f.h.SeedDevice(t, f.owner, "Palma")
+		f.linkManually(t, palma, olderCopyOtherDigest)
+		tie := f.becameCurrent.Add(time.Hour)
+		f.push(t, palma, olderCopyAcceptedDigest, tie)
+		f.spans(t, palma, olderCopyOtherDigest, tie, domain.ReadSpanAnotherFile)
+
+		devices, err := f.h.store.BookOlderCopyDevices(f.h.ctx, f.owner, f.book)
+
+		require.NoError(t, err)
+		require.Empty(t, devices, "the accepted digest wins the tie even though the unaccepted digest sorts higher")
+	})
+
+	t.Run("breaks an equal-time tie between unaccepted digests by the higher digest", func(t *testing.T) {
+		f := newOlderCopyFixture(t)
+		palma := f.h.SeedDevice(t, f.owner, "Palma")
+		f.linkManually(t, palma, olderCopyOtherDigest)
+		tie := f.becameCurrent.Add(time.Hour)
+		f.spans(t, palma, olderCopyOldDigest, tie, domain.ReadSpanAnotherFile, domain.ReadSpanAnotherFile)
+		f.spans(t, palma, olderCopyOtherDigest, tie, domain.ReadSpanAnotherFile)
+
+		devices, err := f.h.store.BookOlderCopyDevices(f.h.ctx, f.owner, f.book)
+
+		require.NoError(t, err)
+		require.Len(t, devices, 1)
+		got := devices[0]
+		got.LastReportAt = got.LastReportAt.UTC()
+		require.Equal(t, domain.OlderCopyDevice{
+			DeviceID: palma, DeviceName: "Palma",
+			LastReportAt: tie, UnplacedReadSpans: 1,
+		}, got, "the higher digest's one unplaced span counts, not the lower digest's two")
+	})
+
 	t.Run("names a progress-sync only Device with no Read spans", func(t *testing.T) {
 		f := newOlderCopyFixture(t)
 		tablet := f.h.SeedDevice(t, f.owner, "Tablet")

@@ -265,17 +265,13 @@ templ BookProgress(view bookDetailView) {
 				</figure>
 			}
 			if olderCopies.Failed {
-				<p id="book-detail-old-copy-devices" role="alert">Older copies on your Devices could not be checked.</p>
+				<p id="book-detail-old-copy-devices" role="alert">Older copies on your Devices could not be checked. The rest of this Book is unaffected; reload the page to try again.</p>
 			} else if len(olderCopies.Devices) > 0 {
 				<div id="book-detail-old-copy-devices" class="book-progress__old-copy" data-old-copy-devices>
 					for _, device := range olderCopies.Devices {
-						if device.UnplacedReadSpans > 0 {
-							<p data-old-copy-device>{ device.DeviceName } is reading an older copy of this Book. Its reading since <time datetime={ device.LastReportAt.In(domain.StudyLocation()).Format("2006-01-02") }>{ localDate(device.LastReportAt) }</time> isn't counting ({ readingStretchCount(device.UnplacedReadSpans) }).</p>
-						} else {
-							<p data-old-copy-device>{ device.DeviceName } is reading an older copy of this Book. Its reading since <time datetime={ device.LastReportAt.In(domain.StudyLocation()).Format("2006-01-02") }>{ localDate(device.LastReportAt) }</time> isn't counting.</p>
-						}
+						<p data-old-copy-device>{ device.DeviceName } is reading an older copy of this Book. Its reading since <time datetime={ device.LastReportAt.In(domain.StudyLocation()).Format("2006-01-02") }>{ localDate(device.LastReportAt) }</time> isn't counting{ olderCopyDeviceCountingSuffix(device.UnplacedReadSpans) }.</p>
 					}
-					<p data-old-copy-instructions>Download the Book again from the Reading feed; in KOReader, reset the book if it keeps reading the old copy. <a href="/devices#preparing-epubs">How to replace a book</a></p>
+					<p data-old-copy-instructions>Download the Book again from the Reading feed; in KOReader, reset the book if it keeps reading the old copy. <a class="button--quiet" href="/devices#preparing-epubs">How to replace a book</a></p>
 				</div>
 			}
 			if spans.Failed {
