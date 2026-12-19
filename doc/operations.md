@@ -123,7 +123,7 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `TS_AUTHKEY` | Compose only, required for the Tailscale sidecar: a tailnet auth key. Compose refuses to start when it is unset or empty. The tailnet must have MagicDNS and HTTPS certificates enabled. |
 | `MOUSEION_HTTP_ADDR` | Web listen address; defaults to `:8080`. |
 | `MOUSEION_PUBLIC_URL` | Absolute `http` or `https` URL naming the address Mouseion is reached at, e.g. `https://mouseion.<tailnet>.ts.net`; optional. Must have a host and no credential, path, query or fragment (a trailing `/` is allowed). With `https://`, session, CSRF and theme cookies are `Secure` and `__Host-` prefixed, every response carries HSTS (`Strict-Transport-Security: max-age=31536000`), and the Devices page shows addresses on this origin. When unset or `http://`, addresses come from the request and no HTTPS hardening is applied (ADR 0201 §4–5). A set value that does not parse stops startup. |
-| `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. The value is matched ignoring case and surrounding whitespace, and a blank value means off. Any other value stops startup. While timing is on, the wrapper that captures the response status hides net/http's unexported hook that `http.MaxBytesReader` uses to close an HTTP/1 connection after an oversized body; the size limit still applies, so use timing as a diagnostic and turn it off afterwards. Compose does not forward it: add it to the `web` service environment to use it there. |
+| `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files and health checks (`/healthz`) are skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. The value is matched ignoring case and surrounding whitespace, and a blank value means off. Any other value stops startup. While timing is on, the wrapper that captures the response status hides net/http's unexported hook that `http.MaxBytesReader` uses to close an HTTP/1 connection after an oversized body; the size limit still applies, so use timing as a diagnostic and turn it off afterwards. Compose does not forward it: add it to the `web` service environment to use it there. |
 | `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical catalog download streams its source EPUB before ingest; must already exist. Calibre pushes hold the uploaded EPUB in memory within their 100 MiB cap and need no temporary file. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
 | `MOUSEION_S3_ENDPOINT` | S3-compatible store base URL, including scheme (required). Compose defaults to `http://garage:3900`. |
 | `MOUSEION_S3_BUCKET` | Bucket holding every stored file (required). Compose defaults to `mouseion`. |
@@ -150,6 +150,34 @@ the configured provider: each word receives a contextual English gloss grounded
 in dictionary evidence and the source sentence
 ([ADR 0079](adr/0079-contextual-glosses-require-llm.md)). Without a provider,
 Study material is unavailable rather than silently degraded.
+
+### Collecting request timing
+
+Request timing is opt-in (`MOUSEION_REQUEST_TIMING`; see the table above) and
+Compose does not forward it. To turn it on under Compose, add it to the `web`
+service environment, for example in a local override file:
+
+```yaml
+services:
+  web:
+    environment:
+      MOUSEION_REQUEST_TIMING: summary
+```
+
+Apply it with `docker compose up -d`, use Mouseion, then save the container's
+log to a dated file **before any `docker compose up` that recreates `web`**,
+because Docker removes a container's log when it recreates the container:
+
+```sh
+docker compose logs --no-color web > "mouseion-timing-$(date +%F).log"
+grep 'mouseion: ' "mouseion-timing-$(date +%F).log"
+```
+
+The `web` service keeps its json-file log at up to 50 MB per file and five
+files, so timing can stay on without filling the disk; health checks (`/healthz`)
+and static files are skipped. Remove the setting and recreate `web` after saving
+the log to turn timing off, and note the diagnostic caveats in the
+`MOUSEION_REQUEST_TIMING` row above.
 
 ### Object storage
 

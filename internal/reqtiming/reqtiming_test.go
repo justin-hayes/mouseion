@@ -223,6 +223,32 @@ func TestMiddlewareSummaryMode(t *testing.T) {
 	})
 }
 
+func TestMiddlewareSkipsHealthz(t *testing.T) {
+	t.Parallel()
+	called, instrumented := false, false
+	lines := serve(t, Summary, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" {
+			called, instrumented = true, FromContext(r.Context()) != nil
+		}
+		writeBody(w)
+	},
+		newRequest(http.MethodGet, "/healthz"),
+		newRequest(http.MethodGet, "/de/study"),
+		newRequest(http.MethodGet, "/healthz/extra"),
+	)
+	t.Run("health checks log nothing and other paths still log", func(t *testing.T) {
+		t.Parallel()
+		require.Len(t, lines, 2)
+		require.Contains(t, lines[0], "request GET /de/study id=")
+		require.Contains(t, lines[1], "request GET /healthz/extra id=")
+	})
+	t.Run("the health handler still runs without a recorder", func(t *testing.T) {
+		t.Parallel()
+		require.True(t, called)
+		require.False(t, instrumented)
+	})
+}
+
 func TestMiddlewareOffReturnsHandlerUnchanged(t *testing.T) {
 	t.Parallel()
 	called, instrumented := false, false
