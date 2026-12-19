@@ -3,6 +3,7 @@ package study
 import (
 	"context"
 	"errors"
+	"log"
 	"slices"
 	"strings"
 
@@ -45,6 +46,7 @@ func (w *MaterialWorker) workSourceEvidence(ctx context.Context, owner string, m
 		return river.JobSnooze(notConfiguredDelay)
 	}
 	if err := evidence.MaySend(material.Language); err != nil {
+		log.Printf("mouseion: study material for %s not prepared: %s assessment not recorded: %v", material.Language, enrichment.StudyEvidenceAssistedPassKind(material.Language), err)
 		// Nothing is sent; the word waits until its assessment is recorded.
 		return river.JobSnooze(notConfiguredDelay)
 	}

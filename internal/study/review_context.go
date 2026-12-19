@@ -315,20 +315,8 @@ func (w *ReviewContextWorker) prepareRanked(ctx context.Context, owner string, w
 // source-evidence language's pass needs; proceed is false when nothing is sent,
 // and the error is a snooze when the job waits.
 func (w *ReviewContextWorker) wordGate(ctx context.Context, word domain.StudyProgress) (evidence *learnedMeaningEvidence, proceed bool, err error) {
-	policy := cardpolicy.For(word.Language)
-	if policy.SourceEvidence {
-		var ready, wait bool
-		if evidence, ready, wait = sourceEvidence(ctx, w.Evidence, w.MaySendAgreement, word, policy); !ready {
-			if wait {
-				// A missing dictionary, or one without the source, waits like a
-				// missing provider; it is never an answer.
-				return nil, false, river.JobSnooze(notConfiguredDelay)
-			}
-			// Nothing is sent: a gate is not recorded, or the Learned meaning
-			// cites nothing to compare.
-			return nil, false, nil
-		}
-		return evidence, true, nil
+	if cardpolicy.For(word.Language).SourceEvidence {
+		return w.sourceEvidenceGate(ctx, word)
 	}
 	if err := w.MaySend(word.Language); err != nil {
 		log.Printf("mouseion: review context for %s not prepared: %s assessment not recorded: %v", word.Language, enrichment.LearnedMeaningAgreementPayload, err)
@@ -338,6 +326,36 @@ func (w *ReviewContextWorker) wordGate(ctx context.Context, word domain.StudyPro
 		return nil, false, nil
 	}
 	return nil, true, nil
+}
+
+// sourceEvidenceGate decides whether a source-evidence word's contexts can be
+// asked about now: it checks both payload gates and then prepares the word's
+// evidence.
+func (w *ReviewContextWorker) sourceEvidenceGate(ctx context.Context, word domain.StudyProgress) (evidence *learnedMeaningEvidence, proceed bool, err error) {
+	if w.Evidence == nil || w.Evidence.MaySend == nil || w.MaySendAgreement == nil || word.LearnedCitations.Empty() {
+		// Unwired dependencies, or a Learned meaning that cites nothing to
+		// compare, send nothing silently.
+		return nil, false, nil
+	}
+	if err := w.Evidence.MaySend(word.Language); err != nil {
+		log.Printf("mouseion: review context for %s not prepared: %s assessment not recorded: %v", word.Language, enrichment.StudyEvidenceAssistedPassKind(word.Language), err)
+		return nil, false, nil
+	}
+	if err := w.MaySendAgreement(word.Language); err != nil {
+		log.Printf("mouseion: review context for %s not prepared: %s assessment not recorded: %v", word.Language, enrichment.LearnedMeaningAgreementSourceEvidencePayload, err)
+		return nil, false, nil
+	}
+	evidence, ready, wait := sourceEvidence(ctx, w.Evidence, word, cardpolicy.For(word.Language))
+	if ready {
+		return evidence, true, nil
+	}
+	if wait {
+		// A missing dictionary, or one without the source, waits like a
+		// missing provider; it is never an answer.
+		return nil, false, river.JobSnooze(notConfiguredDelay)
+	}
+	// Nothing is sent: the Learned meaning cites nothing to compare.
+	return nil, false, nil
 }
 
 // reviewContextState returns the occurrences already assessed for a word and

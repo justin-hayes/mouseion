@@ -1,9 +1,11 @@
 package study
 
 import (
+	bytesbuffer "bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
@@ -223,6 +225,23 @@ func TestSourceEvidenceWordSendsNothingWhileTheAssessmentIsNotRecorded(t *testin
 	f.gate = enrichment.ErrProviderAssessmentNotRecorded
 	err := work(f.worker)
 	require.True(t, isSnooze(err), "a missing or stale assessment waits: %v", err)
+	assert.Empty(t, f.enricher.passRequests, "nothing is sent")
+	assert.Zero(t, f.lexicon.calls, "the gate comes before the dictionary")
+	assert.Empty(t, f.store.unpreparable)
+	assert.Nil(t, f.store.ready)
+}
+
+func TestSourceEvidenceWordLogsARefusedAssessment(t *testing.T) {
+	f := newGreekFixture(t)
+	f.gate = enrichment.ErrProviderAssessmentNotRecorded
+	var logged bytesbuffer.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	err := work(f.worker)
+	require.True(t, isSnooze(err), "a missing or stale assessment waits: %v", err)
+	assert.Contains(t, logged.String(), fmt.Sprintf("mouseion: study material for grc not prepared: %s assessment not recorded", enrichment.StudyEvidenceAssistedPassKind("grc")))
 	assert.Empty(t, f.enricher.passRequests, "nothing is sent")
 	assert.Zero(t, f.lexicon.calls, "the gate comes before the dictionary")
 	assert.Empty(t, f.store.unpreparable)
