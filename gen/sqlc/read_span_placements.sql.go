@@ -12,6 +12,119 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bookOlderCopyDevices = `-- name: BookOlderCopyDevices :many
+WITH current AS (
+  SELECT lf.owner_id, lf.book_id, lf.content_revision_id,
+         COALESCE(lf.became_current_at, lf.received_at) AS became_current_at
+    FROM library_files lf
+   WHERE lf.owner_id = $1::uuid
+     AND lf.book_id = $2::uuid
+     AND lf.state = 'current'
+     AND lf.provenance = 'pushed'
+),
+raw_report AS (
+  SELECT c.owner_id, c.book_id, c.content_revision_id,
+         r.device_id, r.document_digest, r.recorded_at AS reported_at
+    FROM current c
+    JOIN reading_position_reports r ON r.owner_id = c.owner_id AND r.book_id = c.book_id
+  UNION ALL
+  SELECT c.owner_id, c.book_id, c.content_revision_id,
+         s.device_id, s.document_digest, s.received_at AS reported_at
+    FROM current c
+    JOIN read_spans s ON s.owner_id = c.owner_id
+),
+report AS (
+  SELECT r.device_id, r.document_digest, r.reported_at,
+         EXISTS (
+           SELECT 1 FROM source_content_revision_document_digests d
+            WHERE d.owner_id = r.owner_id
+              AND d.revision_id = r.content_revision_id
+              AND d.document_digest = r.document_digest
+         ) AS accepted
+    FROM raw_report r
+    JOIN document_links k
+      ON k.owner_id = r.owner_id AND k.document_digest = r.document_digest AND k.book_id = r.book_id
+),
+latest AS (
+  SELECT DISTINCT ON (device_id)
+         device_id, document_digest, reported_at, accepted
+    FROM report
+   ORDER BY device_id, reported_at DESC, accepted DESC, document_digest DESC
+),
+another AS (
+  SELECT s.device_id, s.document_digest, count(*)::bigint AS unplaced
+    FROM current c
+    JOIN current_analysis_identity ca ON ca.owner_id = c.owner_id AND ca.book_id = c.book_id
+    JOIN read_span_placements p ON p.analysis_run_id = ca.analysis_run_id AND p.reason = 'another_file'
+    JOIN read_spans s ON s.id = p.read_span_id AND s.owner_id = c.owner_id
+    JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest AND k.book_id = c.book_id
+   WHERE NOT EXISTS (
+           SELECT 1 FROM read_span_placements placed
+            WHERE placed.read_span_id = p.read_span_id
+              AND placed.reason IS NULL
+              AND placed.analysis_run_id = ca.analysis_run_id)
+   GROUP BY s.device_id, s.document_digest
+)
+SELECT dv.id::text AS device_id,
+       dv.name::text AS device_name,
+       l.reported_at::timestamptz AS last_report_at,
+       COALESCE(a.unplaced, 0)::bigint AS unplaced_read_spans
+  FROM latest l
+  JOIN current c ON l.reported_at > c.became_current_at
+  JOIN devices dv ON dv.owner_id = c.owner_id AND dv.id = l.device_id
+  LEFT JOIN another a ON a.device_id = l.device_id AND a.document_digest = l.document_digest
+ WHERE NOT l.accepted
+ ORDER BY l.reported_at DESC, dv.id
+`
+
+type BookOlderCopyDevicesParams struct {
+	Owner string
+	Book  string
+}
+
+type BookOlderCopyDevicesRow struct {
+	DeviceID          string
+	DeviceName        string
+	LastReportAt      time.Time
+	UnplacedReadSpans int64
+}
+
+// Devices reading an older copy of the Book (spec #4295): each Device whose
+// latest report linked to the Book came after the Book's current pushed Library
+// file became current under a Document digest the Book's current content
+// revision does not accept. Reports are the Book's Position reports (any
+// source) and its linked Read spans. Each row gives the Device's name, its
+// latest report time and how many of its Read spans from that report's digest
+// are unplaced as another file in the current analysis (0 without a current
+// analysis). A Device's latest report is its newest by time; on an equal time
+// an accepted digest beats an unaccepted one, then the higher Document digest.
+// A Book with no current pushed Library file or a generated one names no
+// Device; revoked Devices are listed like others.
+func (q *Queries) BookOlderCopyDevices(ctx context.Context, arg BookOlderCopyDevicesParams) ([]BookOlderCopyDevicesRow, error) {
+	rows, err := q.db.Query(ctx, bookOlderCopyDevices, arg.Owner, arg.Book)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BookOlderCopyDevicesRow{}
+	for rows.Next() {
+		var i BookOlderCopyDevicesRow
+		if err := rows.Scan(
+			&i.DeviceID,
+			&i.DeviceName,
+			&i.LastReportAt,
+			&i.UnplacedReadSpans,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const bookReadSpans = `-- name: BookReadSpans :many
 SELECT p.reason, count(*)::bigint AS count
   FROM read_span_placements p
