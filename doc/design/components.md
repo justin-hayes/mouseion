@@ -190,7 +190,8 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   with the answer page's address, so a reload shows the revealed card and Back
   adds no question/answer pair. Revealing in place moves focus to the revealed
   card back, which takes `tabindex="-1"`, so the answer is read and the grades
-  follow it in tab order. The script sets `aria-keyshortcuts` and reveals
+  follow it in tab order; the revealed answer takes focus without a focus ring,
+  because it is not a control. The script sets `aria-keyshortcuts` and reveals
   the `kbd` key hints, which then join the controls' accessible names; without
   it neither shows and Show answer loads `?answer=1`. A shortcut never fires
   while focus is in a text field or with a modifier held, and Space leaves a

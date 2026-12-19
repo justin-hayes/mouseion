@@ -24,6 +24,7 @@ test('Show answer renders the single-face Production card and focuses its answer
   await expect(page.locator('#study-production-gloss')).toBeVisible();
   await expect(page.locator('.study-card__back')).toHaveCount(0);
   await expect(page.locator('#study-production-answer')).toBeFocused();
+  await expect(page.locator('#study-production-answer')).toHaveCSS('outline-style', 'none');
 
   // The answer side's More menu opens as a native disclosure without
   // JavaScript, ordering Don't practise producing, Discard then Report.
