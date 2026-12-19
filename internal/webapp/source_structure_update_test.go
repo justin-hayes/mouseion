@@ -209,3 +209,73 @@ func TestSourceStructureUpdateCandidateLookupFailureOffersNothing(t *testing.T) 
 	body := readingGet(t, h, "/reading", cookies)
 	assert.NotContains(t, body, "A source structure update is available.")
 }
+
+func TestBookDetailOffersSourceStructureUpdate(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store := readingFixtureSession(t)
+	handler, ok := h.(*Handler)
+	require.True(t, ok)
+	sourceID := fixtureSourceID(t, store, "fixture-route-match")
+	handler.services.SourceStructures = &fakeSourceStructures{offers: map[string]domain.SourceStructureUpdateCandidate{sourceID: structureUpdateCandidate()}}
+
+	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL("fixture-route-match"), nil, cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+	assert.Equal(t, 1, strings.Count(body, "A source structure update is available."), "the checked Book shows the notice once")
+	assert.Contains(t, body, "Main-text selection update available.", "the offer is attached before the Book's state is classified")
+	assert.Contains(t, body, `<details class="confirmation`, "the confirmation is a native disclosure that works without JavaScript")
+	assert.Contains(t, body, "Update source structure")
+	assert.Contains(t, body, `action="/reading/books/fixture-route-match/source-structure-update"`)
+	assert.Contains(t, body, `name="return_to" value="/books/fixture-route-match"`)
+	assert.Contains(t, body, `name="expected_content_revision_id" value="revision-1"`)
+	assert.Contains(t, body, `name="expected_snapshot_id" value="snapshot-1"`)
+	assert.Contains(t, body, `name="expected_contract_version" value="2"`)
+	assert.Contains(t, body, `name="expected_convention_set" value="epub-structure/2"`)
+	assert.Contains(t, body, `name="expected_result_identity" value="sha256:checked"`)
+	assert.Contains(t, body, "Confirm source structure update")
+
+	submitted := performReadingRequest(t, h, http.MethodPost, readingSourceStructureUpdateURL("fixture-route-match"), url.Values{
+		"csrf_token":                   {csrf},
+		"return_to":                    {bookDetailURL("fixture-route-match")},
+		"expected_content_revision_id": {"revision-1"},
+		"expected_snapshot_id":         {"snapshot-1"},
+		"expected_contract_version":    {"2"},
+		"expected_convention_set":      {domain.StructureConventionSet},
+		"expected_result_identity":     {"sha256:checked"},
+	}, cookies)
+	assert.Equal(t, http.StatusSeeOther, submitted.Code)
+	location, err := url.Parse(submitted.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, bookDetailURL("fixture-route-match"), location.Path)
+	assert.Contains(t, location.Query().Get("message"), "adopted as analysis job #9")
+}
+
+func TestBookDetailWithoutASourceStructureOfferShowsNoNotice(t *testing.T) {
+	t.Parallel()
+	t.Run("no candidate", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, _, store := readingFixtureSession(t)
+		handler := requireHandler(t, h)
+		sourceID := fixtureSourceID(t, store, "fixture-route-match")
+		handler.services.SourceStructures = &fakeSourceStructures{offers: map[string]domain.SourceStructureUpdateCandidate{sourceID + "-other": structureUpdateCandidate()}}
+
+		response := performReadingRequest(t, h, http.MethodGet, bookDetailURL("fixture-route-match"), nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.NotContains(t, body, "A source structure update is available.")
+		assert.NotContains(t, body, "Confirm source structure update")
+		assert.NotContains(t, body, "Main-text selection update available.")
+	})
+	t.Run("nil service", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, _, _ := readingFixtureSession(t)
+		handler := requireHandler(t, h)
+		require.Nil(t, handler.services.SourceStructures)
+
+		response := performReadingRequest(t, h, http.MethodGet, bookDetailURL("fixture-route-match"), nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.NotContains(t, body, "A source structure update is available.")
+		assert.NotContains(t, body, "Confirm source structure update")
+	})
+}

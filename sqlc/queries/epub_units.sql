@@ -141,6 +141,19 @@ FROM source_material_units u
 WHERE u.owner_id = $1 AND u.source_material_id = $2 AND u.snapshot_id = $3
 ORDER BY u.unit_order;
 
+-- name: ListSnapshotSelectedUnitTexts :many
+-- The selected (Main text, ADR 0066) unit texts of one exact owner/source-scoped
+-- snapshot in unit order. The caller names the snapshot whose convention it
+-- read, so a concurrent Source structure adoption never pairs one snapshot's
+-- convention with another snapshot's text.
+SELECT u.text::text AS text
+FROM source_material_units u
+WHERE u.owner_id = sqlc.arg('owner')::uuid
+  AND u.source_material_id = sqlc.arg('source')::uuid
+  AND u.snapshot_id = sqlc.arg('snapshot')::uuid
+  AND u.selected
+ORDER BY u.unit_order;
+
 -- name: ListSourceMaterialUnitRoleSpans :many
 SELECT unit_id, role, start_offset, end_offset
 FROM source_material_unit_role_spans

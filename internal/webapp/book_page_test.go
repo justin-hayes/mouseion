@@ -475,6 +475,146 @@ func TestBookAnalysisTechnicalDetailsNameAnOrphanedRun(t *testing.T) {
 	assert.Equal(t, "orphaned: no live River job", details["Job runner"])
 }
 
+// technicalDetailsOf indexes a Book's Technical details by term.
+func technicalDetailsOf(book domain.MyBook) map[string]string {
+	details := map[string]string{}
+	for _, detail := range bookAnalysisTechnicalDetails(book) {
+		details[detail.Term] = detail.Value
+	}
+	return details
+}
+
+func TestBookAnalysisTechnicalDetailsNameTheMarkupConvention(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	book := domain.MyBook{Book: domain.Book{ID: "book", LanguageTag: "de"}}
+
+	t.Run("a v2 snapshot under the base convention reads Base", func(t *testing.T) {
+		t.Parallel()
+		book := book
+		book.SnapshotConvention = &domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV2}
+		assert.Equal(t, "Base", technicalDetailsOf(book)["Markup convention"])
+	})
+	t.Run("a v2 snapshot under a matched producer convention names it and its version", func(t *testing.T) {
+		t.Parallel()
+		book := book
+		book.SnapshotConvention = &domain.SnapshotConvention{
+			SchemaVersion:     domain.ExtractedUnitsSchemaVersionV2,
+			MatchedConvention: domain.MatchedConvention{Identity: "reclam", Version: 1},
+		}
+		assert.Equal(t, "Reclam, version 1", technicalDetailsOf(book)["Markup convention"])
+	})
+	t.Run("a v1 snapshot has no Markup convention row", func(t *testing.T) {
+		t.Parallel()
+		book := book
+		book.SnapshotConvention = &domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV1}
+		_, ok := technicalDetailsOf(book)["Markup convention"]
+		assert.False(t, ok)
+	})
+	t.Run("a Book without a current snapshot has no Markup convention row", func(t *testing.T) {
+		t.Parallel()
+		_, ok := technicalDetailsOf(book)["Markup convention"]
+		assert.False(t, ok)
+	})
+	t.Run("the rendered Analysis card shows the row behind Technical details", func(t *testing.T) {
+		t.Parallel()
+		reclam := book
+		reclam.SnapshotConvention = &domain.SnapshotConvention{
+			SchemaVersion:     domain.ExtractedUnitsSchemaVersionV2,
+			MatchedConvention: domain.MatchedConvention{Identity: "reclam", Version: 1},
+		}
+		var output bytes.Buffer
+		require.NoError(t, BookDetailActions(reclam, domain.ClassifyBookState(reclam, now, nil), "csrf", false, now).Render(context.Background(), &output))
+		html := output.String()
+		_, technical, found := strings.Cut(html, "<summary>Technical details</summary>")
+		require.True(t, found)
+		assert.Contains(t, technical, "<dt>Markup convention</dt>")
+		assert.Contains(t, technical, "<dd><code>Reclam, version 1</code></dd>")
+	})
+}
+
+func TestBookAnalysisTechnicalDetailsNameTheUnmatchedVerseLayoutValues(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	book := domain.MyBook{Book: domain.Book{ID: "book", LanguageTag: "de"}}
+	book.SnapshotConvention = &domain.SnapshotConvention{SchemaVersion: domain.ExtractedUnitsSchemaVersionV2}
+
+	t.Run("a firing diagnostic shows the rounded values from its result", func(t *testing.T) {
+		t.Parallel()
+		firing := book
+		firing.UnmatchedVerseLayout = &domain.UnmatchedVerseLayoutResult{
+			Judged: true,
+			Fired:  true,
+			S1:     0.551,
+			S2:     33,
+			S3:     0.1514,
+		}
+		assert.Equal(t, "bare line numbers 15%, median group 33 characters, open endings 55%",
+			technicalDetailsOf(firing)["Unmatched verse layout"])
+	})
+	t.Run("percentages round half up to whole numbers", func(t *testing.T) {
+		t.Parallel()
+		half := book
+		half.UnmatchedVerseLayout = &domain.UnmatchedVerseLayoutResult{
+			Judged: true,
+			Fired:  true,
+			S1:     0.125,
+			S2:     45,
+			S3:     0.125,
+		}
+		assert.Equal(t, "bare line numbers 13%, median group 45 characters, open endings 13%",
+			technicalDetailsOf(half)["Unmatched verse layout"])
+	})
+	t.Run("exact halves represented just below .5 still round half up", func(t *testing.T) {
+		t.Parallel()
+		exactHalf := book
+		exactHalf.UnmatchedVerseLayout = &domain.UnmatchedVerseLayoutResult{
+			Judged: true,
+			Fired:  true,
+			S1:     57.0 / 200.0,
+			S2:     45,
+			S3:     29.0 / 200.0,
+		}
+		assert.Equal(t, "bare line numbers 15%, median group 45 characters, open endings 29%",
+			technicalDetailsOf(exactHalf)["Unmatched verse layout"])
+	})
+	t.Run("a judged diagnostic that did not fire has no row", func(t *testing.T) {
+		t.Parallel()
+		quiet := book
+		quiet.UnmatchedVerseLayout = &domain.UnmatchedVerseLayoutResult{Judged: true}
+		_, ok := technicalDetailsOf(quiet)["Unmatched verse layout"]
+		assert.False(t, ok)
+	})
+	t.Run("an unjudged Book has no row", func(t *testing.T) {
+		t.Parallel()
+		_, ok := technicalDetailsOf(book)["Unmatched verse layout"]
+		assert.False(t, ok)
+	})
+	t.Run("the rendered Analysis card shows the row after Markup convention behind Technical details", func(t *testing.T) {
+		t.Parallel()
+		firing := book
+		firing.UnmatchedVerseLayout = &domain.UnmatchedVerseLayoutResult{
+			Judged: true,
+			Fired:  true,
+			S1:     0.551,
+			S2:     33,
+			S3:     0.1514,
+		}
+		var output bytes.Buffer
+		require.NoError(t, BookDetailActions(firing, domain.ClassifyBookState(firing, now, nil), "csrf", false, now).Render(context.Background(), &output))
+		html := output.String()
+		_, technical, found := strings.Cut(html, "<summary>Technical details</summary>")
+		require.True(t, found)
+		assert.Contains(t, technical,
+			"<dt>Unmatched verse layout</dt><dd><code>bare line numbers 15%, median group 33 characters, open endings 55%</code></dd>")
+		conventionAt := strings.Index(technical, "<dt>Markup convention</dt>")
+		layoutAt := strings.Index(technical, "<dt>Unmatched verse layout</dt>")
+		require.NotEqual(t, -1, conventionAt)
+		require.NotEqual(t, -1, layoutAt)
+		assert.Less(t, conventionAt, layoutAt, "Unmatched verse layout follows Markup convention")
+	})
+}
+
 func TestBookReadingShareRecentKeepsTheNewestUnits(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)

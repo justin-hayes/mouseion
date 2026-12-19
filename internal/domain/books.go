@@ -209,6 +209,14 @@ type MyBook struct {
 	// DocumentLinks are the Document digests linked to the Book. Only the Book
 	// detail read carries them.
 	DocumentLinks []BookDocumentLink
+	// SnapshotConvention is the current snapshot's schema version and matched
+	// Markup convention, nil when the Book has no current snapshot. Only the
+	// Book detail read carries it.
+	SnapshotConvention *SnapshotConvention
+	// UnmatchedVerseLayout is the Unmatched verse layout diagnostic for the
+	// Book's current text, nil when the Book was not judged. Only the Book detail
+	// read carries it; it is computed on every render and never stored.
+	UnmatchedVerseLayout *UnmatchedVerseLayoutResult
 }
 
 // WorkflowBucket is the Book's visible bucket: the reading state projection's

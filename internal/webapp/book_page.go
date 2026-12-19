@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 )
 
 // BookReadingFeedStore tells whether the Reading feed serves a Book: whether it
@@ -265,7 +268,38 @@ func bookAnalysisTechnicalDetails(book domain.MyBook) []bookTechnicalDetail {
 			details = append(details, bookTechnicalDetail{"Job runner", "orphaned: no live River job"})
 		}
 	}
+	if book.SnapshotConvention != nil && book.SnapshotConvention.SchemaVersion == domain.ExtractedUnitsSchemaVersionV2 {
+		details = append(details, bookTechnicalDetail{"Markup convention", markupConventionDetailValue(book.SnapshotConvention.MatchedConvention)})
+	}
+	if layout := book.UnmatchedVerseLayout; layout != nil && layout.Judged && layout.Fired {
+		details = append(details, bookTechnicalDetail{"Unmatched verse layout", unmatchedVerseLayoutDetailValue(*layout)})
+	}
 	return slices.DeleteFunc(details, func(detail bookTechnicalDetail) bool { return detail.Value == "" })
+}
+
+// unmatchedVerseLayoutDetailValue is the Unmatched verse layout row's value:
+// the diagnostic result's S3, S2 and S1 as whole percentages and characters in
+// that order (spec #4245, Technical details). Shares are rounded half up.
+func unmatchedVerseLayoutDetailValue(result domain.UnmatchedVerseLayoutResult) string {
+	return fmt.Sprintf("bare line numbers %d%%, median group %d characters, open endings %d%%",
+		wholePercent(result.S3), result.S2, wholePercent(result.S1))
+}
+
+// wholePercent rounds a non-negative share to a whole percentage, half up. The
+// epsilon covers binary floating-point error on exact halves such as
+// 29.0/200.0*100 = 14.499999999999998, which would otherwise round down.
+func wholePercent(share float64) int {
+	return int(math.Round(share*100 + 1e-9))
+}
+
+// markupConventionDetailValue is the Markup convention row's value: Base for
+// an empty matched convention, otherwise the identity title-cased with its
+// version (ADR 0200 §4).
+func markupConventionDetailValue(matched domain.MatchedConvention) string {
+	if matched.Identity == "" {
+		return "Base"
+	}
+	return fmt.Sprintf("%s, version %d", cases.Title(language.Und, cases.NoLower).String(matched.Identity), matched.Version)
 }
 
 // bookDocumentDigest shortens a Document digest to its first and last eight

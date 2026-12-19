@@ -1183,6 +1183,11 @@ type Querier interface {
 	ListReviewSentencesForBook(ctx context.Context, arg ListReviewSentencesForBookParams) ([]ListReviewSentencesForBookRow, error)
 	ListSelectedSentences(ctx context.Context, arg ListSelectedSentencesParams) ([]ListSelectedSentencesRow, error)
 	ListSharedLemmas(ctx context.Context, contentHash string) ([]ListSharedLemmasRow, error)
+	// The selected (Main text, ADR 0066) unit texts of one exact owner/source-scoped
+	// snapshot in unit order. The caller names the snapshot whose convention it
+	// read, so a concurrent Source structure adoption never pairs one snapshot's
+	// convention with another snapshot's text.
+	ListSnapshotSelectedUnitTexts(ctx context.Context, arg ListSnapshotSelectedUnitTextsParams) ([]string, error)
 	// The text of each unit of the extracted snapshot, in reading order.
 	ListSnapshotUnitTexts(ctx context.Context, arg ListSnapshotUnitTextsParams) ([]ListSnapshotUnitTextsRow, error)
 	// The units of the exact snapshot and content revision the analyzer runs on.

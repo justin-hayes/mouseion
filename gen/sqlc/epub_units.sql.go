@@ -683,6 +683,46 @@ func (q *Queries) ListExtractedUnitsForSnapshot(ctx context.Context, arg ListExt
 	return items, nil
 }
 
+const listSnapshotSelectedUnitTexts = `-- name: ListSnapshotSelectedUnitTexts :many
+SELECT u.text::text AS text
+FROM source_material_units u
+WHERE u.owner_id = $1::uuid
+  AND u.source_material_id = $2::uuid
+  AND u.snapshot_id = $3::uuid
+  AND u.selected
+ORDER BY u.unit_order
+`
+
+type ListSnapshotSelectedUnitTextsParams struct {
+	Owner    string
+	Source   string
+	Snapshot string
+}
+
+// The selected (Main text, ADR 0066) unit texts of one exact owner/source-scoped
+// snapshot in unit order. The caller names the snapshot whose convention it
+// read, so a concurrent Source structure adoption never pairs one snapshot's
+// convention with another snapshot's text.
+func (q *Queries) ListSnapshotSelectedUnitTexts(ctx context.Context, arg ListSnapshotSelectedUnitTextsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listSnapshotSelectedUnitTexts, arg.Owner, arg.Source, arg.Snapshot)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var text string
+		if err := rows.Scan(&text); err != nil {
+			return nil, err
+		}
+		items = append(items, text)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSourceMaterialUnitHeadingResets = `-- name: ListSourceMaterialUnitHeadingResets :many
 SELECT unit_id, "offset"
 FROM source_material_unit_heading_resets

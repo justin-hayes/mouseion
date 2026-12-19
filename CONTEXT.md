@@ -485,6 +485,12 @@ distinct from a distributor's packaging convention, which identifies
 Distributor text around the work.
 _Avoid_: profile, publisher profile, house style, drama mode.
 
+**Unmatched verse layout**:
+A Book under the base Markup convention whose text has the layout of verse or
+drama marked one line per block, or interleaved bare numbers, which no Markup
+convention declares. It is a diagnostic only and never changes extraction.
+_Avoid_: verse detection, genre detection, drama mode.
+
 **Sentence**:
 The analyzer's linguistic segmentation of a readable unit's text. A sentence
 may span several source lines and may share a source line with other
