@@ -161,6 +161,23 @@ error.
   join first, of every Book in Reading with a current Library file, each labelled
   **Currently reading**, **Started**, **On hold**, **To Read** or **Read** from
   the worked-out reading state, and serves that file unchanged.
+- Next to the Calibre plugin card, the **Devices** page has a **Preparing EPUBs**
+  setup guide (anchor `#preparing-epubs`). It explains why EPUB 3 with set
+  semantics matters — the Book's **Main text** and the **Ancillary text**
+  Mouseion leaves out, and that Study quotes only the Main text the learner has
+  read — and the Main text decision a push needs: **declared** by EPUB 3
+  landmarks, **recognised** by the Distributor text rule or a recognised Markup
+  convention, or **confirmed** as the whole file. It gives the Calibre steps to
+  check the EPUB version (`Edit book`, `content.opf`, the `version` attribute),
+  upgrade EPUB 2 to EPUB 3 (`Polish books` with **Upgrade book internals**, or
+  `Edit book` → Tools → **Upgrade book internals**), set semantics (`Edit book`
+  → Tools → **Set semantics**, **Text** and the back-matter types
+  Bibliography, Index, Glossary and Colophon), push again (and what a re-push
+  does to Study words and Read text), replace the book on a Device from the
+  Reading feed (including KOReader's **Book information → Reset settings**
+  workaround when a file is overwritten in place), and check the `isbn:`
+  identifier order in `content.opf`. It states that Mouseion reads EPUB 3
+  landmarks only and does not read the EPUB 2 `<guide>`.
 - The **Book detail** page shows "Pushed from <Calibre library> on <date>" for a
   pushed Book.
 

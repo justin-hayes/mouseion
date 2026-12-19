@@ -1512,7 +1512,8 @@ documents they reported still need a Book, and how do I set one up?
 Templates: `internal/webapp/devices.templ` (`DevicesPage`, `DeviceCardView`,
 `DevicesSetup`), `devices_documents.templ` (the worklist), `devices_unlinked.templ`,
 `devices_ambiguous.templ` and `devices_confirmed_links.templ` (the three tabs'
-rows), `devices_credential.templ` (the dialog), helpers in `devices_view.go`,
+rows), `devices_credential.templ` (the dialog), `devices_preparing_epubs.templ`
+(the Preparing EPUBs guide), helpers in `devices_view.go`,
 styles in `internal/webapp/styles/devices.css`, optional enhancements in
 `static/devices.js`. Design: `doc/design/redesign/designs/Devices.dc.html`,
 `DevicesMobile.dc.html` and `DeviceAdded.dc.html`.
@@ -1547,10 +1548,13 @@ styles in `internal/webapp/styles/devices.css`, optional enhancements in
   with a 44px chevron (`details[data-doc-toggle]`); its actions open below, and a
   tap on the row outside its controls toggles it (`static/devices.js`, also
   working without JavaScript through the chevron).
-- **Set up.** Three numbered cards: **KOReader plugin** (anchor
+- **Set up.** Four numbered cards: **KOReader plugin** (anchor
   `#koreader-plugin`), **Reading feed (OPDS)** (`#reading-feed`, with the feed
-  address in a read-only field and Copy) and **Calibre plugin**
-  (`#calibre-plugin`, which other pages link to).
+  address in a read-only field and Copy), **Calibre plugin**
+  (`#calibre-plugin`, which other pages link to) and **Preparing EPUBs**
+  (`#preparing-epubs`, linked from the Calibre plugin card and other pages).
+  The Preparing EPUBs steps place each section's content in one `div` beside
+  its numbered marker.
 - **Credentials dialog.** After adding a Device or Calibre library: a native
   `<dialog>` rendered open (an inline card without JavaScript), made modal by
   `devices.js`. It shows the address, username and password, each selectable

@@ -594,7 +594,7 @@ func DeviceCardView(card deviceCard, csrf string) templ.Component {
 	})
 }
 
-// DevicesSetup is the three numbered setup guides. Each keeps the anchor other
+// DevicesSetup is the four numbered setup guides. Each keeps the anchor other
 // pages link to.
 func DevicesSetup(view DevicesView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -665,14 +665,14 @@ func DevicesSetup(view DevicesView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</span></button></div></div><ol class=\"setup-steps\"><li>In KOReader: Search → OPDS catalog → +, then paste the feed address and an e-reader login.</li><li>Tick Sync catalog and choose a sync folder.</li><li>Before the first sync, raise “max files” above the number of Books in Reading, or run Force sync once.</li></ol></article><article id=\"calibre-plugin\" class=\"setup-card\" aria-labelledby=\"calibre-plugin-heading\"><div class=\"setup-card__head\"><h3 id=\"calibre-plugin-heading\">Calibre plugin</h3><span>Pushes books from your Calibre library</span></div><ol class=\"setup-steps\"><li>In Calibre: Preferences → Plugins → Load plugin from file, and choose the zip.</li><li>Restart Calibre and open the plugin settings.</li><li>Enter this address and a Calibre library login, then choose Test connection.</li></ol><a class=\"setup-card__download\" href=\"/devices/calibre-plugin.zip\" download><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12 4v11M7 10l5 5 5-5M5 20h14\"></path></svg>Download plugin<span class=\"sr-only\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</span></button></div></div><ol class=\"setup-steps\"><li>In KOReader: Search → OPDS catalog → +, then paste the feed address and an e-reader login.</li><li>Tick Sync catalog and choose a sync folder.</li><li>Before the first sync, raise “max files” above the number of Books in Reading, or run Force sync once.</li></ol></article><article id=\"calibre-plugin\" class=\"setup-card\" aria-labelledby=\"calibre-plugin-heading\"><div class=\"setup-card__head\"><h3 id=\"calibre-plugin-heading\">Calibre plugin</h3><span>Pushes books from your Calibre library</span></div><ol class=\"setup-steps\"><li>In Calibre: Preferences → Plugins → Load plugin from file, and choose the zip.</li><li>Restart Calibre and open the plugin settings.</li><li>Enter this address and a Calibre library login, then choose Test connection.</li></ol><p class=\"setup-card__lede\">Read <a href=\"#preparing-epubs\">Preparing EPUBs</a> before you push a book.</p><a class=\"setup-card__download\" href=\"/devices/calibre-plugin.zip\" download><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12 4v11M7 10l5 5 5-5M5 20h14\"></path></svg>Download plugin<span class=\"sr-only\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var34 string
 		templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(" for Calibre")
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 239, Col: 294}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 240, Col: 294}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 		if templ_7745c5c3_Err != nil {
@@ -685,13 +685,21 @@ func DevicesSetup(view DevicesView) templ.Component {
 		var templ_7745c5c3_Var35 string
 		templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(view.PluginVersion)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 239, Col: 328}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 240, Col: 328}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "</a></article></div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "</a></article>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = PreparingEpubsGuide().Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

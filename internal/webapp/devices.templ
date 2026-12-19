@@ -184,7 +184,7 @@ templ DeviceCardView(card deviceCard, csrf string) {
 	</article>
 }
 
-// DevicesSetup is the three numbered setup guides. Each keeps the anchor other
+// DevicesSetup is the four numbered setup guides. Each keeps the anchor other
 // pages link to.
 templ DevicesSetup(view DevicesView) {
 	<section id="setup" class="devices__section" aria-labelledby="setup-heading">
@@ -235,10 +235,12 @@ templ DevicesSetup(view DevicesView) {
 					<li>Restart Calibre and open the plugin settings.</li>
 					<li>Enter this address and a Calibre library login, then choose Test connection.</li>
 				</ol>
+				<p class="setup-card__lede">Read <a href="#preparing-epubs">Preparing EPUBs</a> before you push a book.</p>
 				<a class="setup-card__download" href="/devices/calibre-plugin.zip" download>
 					<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>Download plugin<span class="sr-only">{ " for Calibre" }</span> · v{ view.PluginVersion }
 				</a>
 			</article>
+			@PreparingEpubsGuide()
 		</div>
 	</section>
 }
