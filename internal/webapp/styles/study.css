@@ -240,6 +240,13 @@ body.focus-shell {
   background: var(--subtle);
 }
 
+/* Programmatic focus target, not a control: the revealed answer takes focus
+   without the global focus ring. Controls inside it keep their own ring. */
+.study-card__back:focus,
+.study-card__answer-region:focus {
+  outline: none;
+}
+
 .study-card__answer {
   display: flex;
   flex-wrap: wrap;

@@ -190,7 +190,8 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   with the answer page's address, so a reload shows the revealed card and Back
   adds no question/answer pair. Revealing in place moves focus to the revealed
   card back, which takes `tabindex="-1"`, so the answer is read and the grades
-  follow it in tab order. The script sets `aria-keyshortcuts` and reveals
+  follow it in tab order; the revealed answer takes focus without a focus ring,
+  because it is not a control. The script sets `aria-keyshortcuts` and reveals
   the `kbd` key hints, which then join the controls' accessible names; without
   it neither shows and Show answer loads `?answer=1`. A shortcut never fires
   while focus is in a text field or with a modifier held, and Space leaves a
@@ -210,11 +211,12 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   overview** link to the same completion message; opening a finished Today
   later redirects silently to `/study`. A focused reported card keeps its
   **Next** completion path.
-- The session's notice area above the card holds only receipts with actions:
-  the discard's Undo and the Production choice's Undo. The Sources notice sits
-  at the foot of the session, below the card. The language's **Study details
-  page** holds the preparation and correction counts and the held-words count
-  beside its **Reported words** link.
+- The status lines of a card (the discard's Undo and the Production choice's
+  Undo) sit above the card, and the rest of Today (preparation, Reported words,
+  withdrawn words, source notices) at the foot of the session, below the card.
+  On the language's **Study details page**, the held-words count sits beside
+  its **Reported words** link and the reviews waiting for a new sentence after
+  a correction appear as a count.
 - **New-word reason.** An introduction card whose word a reading tier placed
   says why under the kind heading, in the quiet `study-card__note` style
   (`data-study-reason`), before the answer: "Coming up 4× in *Der Process*" for

@@ -41,6 +41,30 @@ func studySessionCardView() studyPageView {
 	}
 }
 
+// A Study session no longer shows the reviews waiting for a new sentence after
+// a correction above the card; the Study details page carries that line.
+func TestStudySessionOmitsTheReintroducingLineAboveTheCard(t *testing.T) {
+	t.Parallel()
+	view := studySessionCardView()
+	view.Reintroducing = 1
+	view.Remaining = 1
+	view.Forecast = 2
+	var body bytes.Buffer
+	require.NoError(t, StudySession("csrf", view).Render(t.Context(), &body))
+	page := body.String()
+
+	t.Run("the reintroducing line is absent", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, "study-reintroducing")
+		require.NotContains(t, page, "waiting for a new sentence after a correction")
+	})
+	t.Run("the reviews left and the forecast stay in the header", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, "1 review left today.")
+		require.Contains(t, page, "About 2 reviews tomorrow")
+	})
+}
+
 func TestStudyQuestionPageRendersTheAnswerSideHidden(t *testing.T) {
 	t.Parallel()
 	view := studySessionCardView()

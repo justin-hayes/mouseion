@@ -26,6 +26,9 @@ type studyDetailsView struct {
 	WaitingForSentence []string
 	NoSuitableContext  []string
 	Withdrawn          []string
+	// Reintroducing is how many due reviews await a new sentence after a
+	// correction, absent at zero.
+	Reintroducing int
 	// WaitingWords is how many new words wait for a sentence in Read text,
 	// absent at zero.
 	WaitingWords int
@@ -104,6 +107,7 @@ func (h *Handler) studyDetails(w http.ResponseWriter, r *http.Request) {
 		WaitingForSentence:  corrections.WaitingForSentence,
 		NoSuitableContext:   corrections.NoSuitableContext,
 		Withdrawn:           corrections.Withdrawn,
+		Reintroducing:       corrections.Reintroducing,
 		WaitingWords:        facts.WaitingWords,
 		Held:                held,
 		SourceNotices:       sourceNotices,

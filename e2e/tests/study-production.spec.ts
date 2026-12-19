@@ -38,9 +38,11 @@ test.describe('Production cards', () => {
     await page.keyboard.press('m');
     await expect(page.locator('#study-more')).not.toHaveAttribute('open', '');
 
-    // Show answer fills the blank in place: the word shows where the blank was
-    // and the sentence is not repeated.
-    await revealInPlace(page, () => page.getByRole('button', { name: 'Show answer' }).click(), page.locator('#study-production-answer'));
+    // Show answer fills the blank in place with Space: the word shows where the
+    // blank was and the sentence is not repeated. The revealed answer region
+    // takes focus without a focus ring; the grade controls keep theirs.
+    await revealInPlace(page, () => page.keyboard.press('Space'), page.locator('#study-production-answer'));
+    await expect(page.locator('#study-production-answer')).toHaveCSS('outline-style', 'none');
     await expect(sentence.locator('.study-card__blank')).toBeHidden();
     const target = sentence.locator('.study-card__target');
     await expect(target).toBeVisible();
@@ -69,6 +71,9 @@ test.describe('Production cards', () => {
     });
     expect(answerStyle.borderTopWidth).toBe('0px');
     expect(answerStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: /^Again/ })).toBeFocused();
+    expect(await page.getByRole('button', { name: /^Again/ }).evaluate(el => getComputedStyle(el).outlineStyle)).not.toBe('none');
 
     // Once the answer is shown the More menu gathers the card's secondary
     // actions in order, and m opens it and moves focus to its summary.
