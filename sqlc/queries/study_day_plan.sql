@@ -212,12 +212,6 @@ UPDATE study_day_plan_item
  WHERE owner_id = sqlc.arg('owner') AND plan_id = sqlc.arg('plan')::uuid AND id = sqlc.arg('item')::uuid
    AND completed_at IS NULL AND removed_at IS NULL;
 
--- name: SetStudyDayPlanNoNewWordsToday :exec
--- Records the learner's No new words today choice on the plan for a Study day.
-UPDATE study_day_plan
-   SET no_new_words_today = sqlc.arg('no_new_words_today')::boolean
- WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id')::uuid;
-
 -- name: UpdateStudyDayPlanItemPosition :execrows
 -- Moves one active unshown non-review plan entry when the rest of the session
 -- is re-spread; reviews, shown entries, completed entries and tombstones are

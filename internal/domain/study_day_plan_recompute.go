@@ -36,43 +36,6 @@ func RecomputeStudyDayPlanForSetting(plan StudyDayPlan, candidates []StudyItem, 
 	return applyStudyDayPlanNewWordAmendment(plan, items, changed)
 }
 
-// SetStudyDayPlanNoNewWordsToday applies the learner's No new words today
-// choice (disabled true) or its undo (disabled false) to today's plan (ADR 0193
-// §6, §9). Setting it when already set, or undoing when already clear, is a
-// no-op. Setting it tombstones every active unshown new-word entry with reason
-// setting. Undo clears the flag and, under Acquiring, restores the plan's
-// setting-tombstoned unshown new-word entries by original position up to the
-// current setting, then fills any remaining room from the ready candidates in
-// order; both re-spread the active unshown new-word and Production entries.
-func SetStudyDayPlanNoNewWordsToday(plan StudyDayPlan, disabled bool, setting StudyNewWordsPerDay, candidates []StudyItem, status StudyStatus, now time.Time) (StudyDayPlan, error) {
-	if disabled {
-		if plan.NoNewWordsToday {
-			return plan, nil
-		}
-		plan.NoNewWordsToday = true
-		items := sortedStudyDayPlanItems(plan.Items)
-		changed := removeActiveUnshownNewWordsUntil(&items, 0, now)
-		return applyStudyDayPlanNewWordAmendment(plan, items, changed)
-	}
-	if !plan.NoNewWordsToday {
-		return plan, nil
-	}
-	plan.NoNewWordsToday = false
-	items := sortedStudyDayPlanItems(plan.Items)
-	changed := false
-	if status == StudyStatusAcquiring {
-		target := int(setting)
-		count := countSettingNewWords(items)
-		restoredCount, restored := restoreSettingRemovedNewWords(&items, candidates, target, count, plan.Language)
-		count = restoredCount
-		changed = changed || restored
-		if count < target {
-			changed = addNewWordCandidates(&items, candidates, target, plan.Language) || changed
-		}
-	}
-	return applyStudyDayPlanNewWordAmendment(plan, items, changed)
-}
-
 func applyStudyDayPlanNewWordAmendment(plan StudyDayPlan, items []StudyDayPlanItem, changed bool) (StudyDayPlan, error) {
 	if !changed {
 		return plan, nil
@@ -148,54 +111,6 @@ func removeActiveUnshownNewWordsUntil(items *[]StudyDayPlanItem, target int, now
 		changed = true
 	}
 	return changed
-}
-
-// restoreSettingRemovedNewWords clears setting tombstones on unshown new words
-// in original position order while the count is below target. Only identities
-// that are still ready candidates are restored, so a word Discarded, held, or
-// otherwise no longer eligible in between stays out of the plan.
-func restoreSettingRemovedNewWords(items *[]StudyDayPlanItem, candidates []StudyItem, target, count int, language string) (int, bool) {
-	ready := make(map[StudyItem]bool, len(candidates))
-	for _, candidate := range candidates {
-		identity := candidate
-		if language != "" {
-			identity.Language = language
-		}
-		ready[identity] = true
-	}
-	type candidate struct {
-		index    int
-		position int64
-		id       string
-	}
-	var removable []candidate
-	for index, item := range *items {
-		identity := item.Item
-		if language != "" {
-			identity.Language = language
-		}
-		if item.Kind == StudyDayPlanNewWord && !item.RemovedAt.IsZero() &&
-			item.RemovedReason == StudyDayPlanRemovedSetting && item.ShownAt.IsZero() && item.CompletedAt.IsZero() && ready[identity] {
-			removable = append(removable, candidate{index: index, position: item.Position, id: item.ID})
-		}
-	}
-	sort.SliceStable(removable, func(i, j int) bool {
-		if removable[i].position != removable[j].position {
-			return removable[i].position < removable[j].position
-		}
-		return removable[i].id < removable[j].id
-	})
-	changed := false
-	for _, entry := range removable {
-		if count >= target {
-			break
-		}
-		(*items)[entry.index].RemovedAt = time.Time{}
-		(*items)[entry.index].RemovedReason = ""
-		count++
-		changed = true
-	}
-	return count, changed
 }
 
 // addNewWordCandidates fills the plan's new-word entries to target from the

@@ -1804,8 +1804,6 @@ type Querier interface {
 	SetCurrentContentRevision(ctx context.Context, arg SetCurrentContentRevisionParams) error
 	SetCurrentSnapshot(ctx context.Context, arg SetCurrentSnapshotParams) error
 	SetSourceMaterialBook(ctx context.Context, arg SetSourceMaterialBookParams) error
-	// Records the learner's No new words today choice on the plan for a Study day.
-	SetStudyDayPlanNoNewWordsToday(ctx context.Context, arg SetStudyDayPlanNoNewWordsTodayParams) error
 	// Records the occurrences a preparation attempt saw, before it finds the
 	// material unpreparable.
 	SetStudyMaterialEvidence(ctx context.Context, arg SetStudyMaterialEvidenceParams) (int64, error)

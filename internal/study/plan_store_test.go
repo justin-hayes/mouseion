@@ -127,10 +127,6 @@ func (unexercisedSeamStore) SetStudyStatusAndReplan(context.Context, string, str
 	panic(unexercisedSeam("studyDayPlanStore.SetStudyStatusAndReplan"))
 }
 
-func (unexercisedSeamStore) SetNoNewWordsToday(context.Context, string, string, bool, time.Time) error {
-	panic(unexercisedSeam("studyDayPlanStore.SetNoNewWordsToday"))
-}
-
 func (unexercisedSeamStore) StudyReviewForecast(context.Context, string, string, time.Time) (int, error) {
 	panic(unexercisedSeam("studyDayPlanStore.StudyReviewForecast"))
 }

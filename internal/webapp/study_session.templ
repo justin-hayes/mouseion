@@ -6,7 +6,7 @@ import "cmp"
 // the way out, in place of the main navigation, then the card or the card just
 // reported.
 templ StudySession(csrf string, view studyPageView) {
-	@studySessionHeader(csrf, view)
+	@studySessionHeader(view)
 	<main id="main-content" class="study-session" tabindex="-1">
 		<h1 class="sr-only">Study · { cmp.Or(view.LanguageLabel, view.Language) }</h1>
 		if studySessionHasNotices(view) {
@@ -66,8 +66,9 @@ templ studyDetailsLink(language string) {
 }
 
 // studySessionHeader is the focus layout's header: End session back to Study
-// beside Details, with the card state or the cards left today.
-templ studySessionHeader(csrf string, view studyPageView) {
+// beside Details, tomorrow's forecast, and the card state or the cards left
+// today.
+templ studySessionHeader(view studyPageView) {
 	<header class="study-session-header">
 		<div class="study-session-header__inner">
 			<div class="study-session-header__start">
@@ -75,7 +76,7 @@ templ studySessionHeader(csrf string, view studyPageView) {
 				@studyDetailsLink(view.Language)
 			</div>
 			<div class="study-session-header__spacer" aria-hidden="true"></div>
-			@studyNoNewWordsTodayControl(csrf, view)
+			@studyForecastLine(view)
 			if view.Reported != nil && view.Remaining == 0 {
 				<p class="study-session-header__label">Reported</p>
 			} else if view.Remaining > 0 {

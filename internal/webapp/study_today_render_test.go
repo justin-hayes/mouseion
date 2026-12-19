@@ -42,31 +42,27 @@ func TestStudyTodayDoesNotShowTheNewWordsPerDayForm(t *testing.T) {
 	}
 }
 
-// The session header carries No new words today or its undo beside tomorrow's
-// forecast line, in both states, as plain forms.
-func TestStudySessionHeaderShowsNoNewWordsTodayAndForecast(t *testing.T) {
+// The session header and the idle Today page carry tomorrow's forecast line
+// without the retired No new words today control or its Undo (ADR 0204 §2).
+func TestStudySessionHeaderShowsForecastWithoutNoNewWordsToday(t *testing.T) {
 	t.Parallel()
-	for _, noNewWords := range []bool{false, true} {
-		name := "off"
-		action := "/study/no-new-words-today"
-		button := "No new words today"
-		if noNewWords {
-			name = "on"
-			action = "/study/no-new-words-today/undo"
-			button = "Undo No new words today"
-		}
+	session := studySessionCardView()
+	session.Remaining = 1
+	session.Forecast = 2
+	cases := map[string]studyPageView{
+		"session": session,
+		"idle Today": {
+			Language: "de", LanguageLabel: "German", Available: true,
+			Status: domain.StudyStatusAcquiring, Forecast: 2,
+		},
+	}
+	for name, view := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			view := studySessionCardView()
-			view.Remaining = 1
-			view.NoNewWordsToday = noNewWords
-			view.Forecast = 2
 			page := renderStudyPage(t, view)
 			require.Contains(t, page, `id="study-forecast"`)
 			require.Contains(t, page, "About 2 reviews tomorrow")
-			require.Contains(t, page, `action="`+action+`"`)
-			require.Contains(t, page, button)
-			require.Contains(t, page, `name="language" value="de"`)
+			require.NotContains(t, page, "No new words today")
 		})
 	}
 }
