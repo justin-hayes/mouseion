@@ -14,10 +14,10 @@ templ PreparingEpubsGuide() {
 				<div>
 					<h4>Why it matters</h4>
 					<p>Mouseion analyses the Book's <strong>Main text</strong>. <strong>Ancillary text</strong> is material outside it: front matter such as a title page, copyright page, table of contents or foreword, and back matter such as a bibliography, index, glossary, colophon or edition notes. Study never introduces words from Ancillary text Mouseion leaves out. A <code>bodymatter</code> landmark lets selection leave out a foreword, edition notes or colophon; without a Main text boundary, Study can start quoting them.</p>
-					<p><strong>Mouseion supports landmarks only through EPUB 3. It does not read the EPUB 2 <code>&lt;guide&gt;</code>, by decision.</strong> An EPUB 2 book is analysed whole, front and back matter included, unless another Main text decision applies. Upgrade it to EPUB 3 to declare landmarks.</p>
+					<p><strong>Mouseion supports landmarks only through EPUB 3. It does not read the EPUB 2 <code>&lt;guide&gt;</code>, by decision.</strong> An EPUB 2 file is analysed whole, front and back matter included, unless another Main text decision applies (a recognised Distributor or Markup convention, or your confirmation). Upgrade it to EPUB 3 to declare landmarks.</p>
 					<p>A push of a new file needs a Main text decision. Mouseion takes one of three ways:</p>
 					<ul>
-						<li><strong>Declared</strong> — EPUB 3 landmarks mark the Main text. A <code>bodymatter</code> landmark starts it; a back-matter landmark (<code>backmatter</code>, <code>bibliography</code>, <code>index</code>, <code>glossary</code> or <code>colophon</code>) ends it, or the end of the book when none is declared.</li>
+						<li><strong>Declared</strong> — an EPUB 3 landmark declaration marks the Main text. It counts when it is one unambiguous <code>bodymatter</code> start whose selected run is non-empty; more than one <code>bodymatter</code> landmark, or a declaration that would select nothing, counts as undeclared. A back-matter landmark (<code>backmatter</code>, <code>bibliography</code>, <code>index</code>, <code>glossary</code> or <code>colophon</code>) ends the run, or the end of the book when none is declared.</li>
 						<li><strong>Recognised</strong> — Mouseion's Distributor text rule (Project Gutenberg packaging) or a recognised Markup convention finds the Main text.</li>
 						<li><strong>Confirmed</strong> — you confirm that the whole file is Main text. This is the right choice for a short book with no front or back matter.</li>
 					</ul>
@@ -27,14 +27,14 @@ templ PreparingEpubsGuide() {
 			<li>
 				<div>
 					<h4>Check the version</h4>
-					<p>Right-click the book in Calibre and choose <strong>Edit book</strong>. In the editor's file browser, open <code>content.opf</code> and look at the <code>&lt;package&gt;</code> element. Its <code>version</code> attribute says the format: <code>version="3.0"</code> is EPUB 3; <code>version="2.0"</code> is EPUB 2.</p>
+					<p>Right-click the book in Calibre and choose <strong>Edit book</strong>. In the editor's file browser, open the package <code>.opf</code> file (often <code>content.opf</code>; it is the file named in <code>META-INF/container.xml</code>) and look at the <code>&lt;package&gt;</code> element. Its <code>version</code> attribute says the format: <code>version="3.0"</code> is EPUB 3; <code>version="2.0"</code> is EPUB 2.</p>
 					<p>If it is 3.0, continue to set semantics if landmarks are missing. If it is 2.0, upgrade it (next step).</p>
 				</div>
 			</li>
 			<li>
 				<div>
 					<h4>Upgrade EPUB 2 to EPUB 3</h4>
-					<p><strong>Many books at once:</strong> select the books in Calibre, choose <strong>Polish books</strong> (or press <strong>P</strong>; if its button is not on the main toolbar, add it through <strong>Preferences → Toolbars &amp; menus</strong>), and tick <strong>Upgrade book internals</strong> in the dialog. Polish books works only on <strong>EPUB</strong>, <strong>AZW3</strong> or <strong>KEPUB</strong> files, and Calibre keeps each original as a separate <code>ORIGINAL_EPUB</code> format (a later polish uses the original as its source).</p>
+					<p><strong>Many books at once:</strong> select the books in Calibre, choose <strong>Polish books</strong> (or press <strong>P</strong>; if its button is not on the main toolbar, add it through <strong>Preferences → Toolbars &amp; menus</strong>), and tick <strong>Upgrade book internals</strong> in the dialog. Polish books works only on <strong>EPUB</strong>, <strong>AZW3</strong> or <strong>KEPUB</strong> files. With Calibre's save-original option on, it normally keeps the original as a separate <code>ORIGINAL_EPUB</code> format; if an <code>ORIGINAL_EPUB</code> already exists, a later polish uses that original as its input rather than replacing it, so check or back up originals before a bulk upgrade.</p>
 					<p><strong>One book:</strong> right-click the book, choose <strong>Edit book</strong>, then <strong>Tools → Upgrade book internals</strong>. Save the book with <strong>File → Save</strong> or the Save button.</p>
 					<p>Semantics you set before an upgrade carry into the EPUB 3 landmarks, so you do not have to set them again.</p>
 				</div>
@@ -43,31 +43,32 @@ templ PreparingEpubsGuide() {
 				<div>
 					<h4>Set semantics</h4>
 					<p>Right-click the book and choose <strong>Edit book</strong>; in the editor choose <strong>Tools → Set semantics</strong>.</p>
-					<p>In the <strong>Set semantics</strong> dialog, under <strong>Type of semantics</strong>, choose <strong>Text</strong> (shown as <code>Text (First "real" page of content)</code>) to mark where the Main text starts. For back matter, repeat for <strong>Bibliography</strong>, <strong>Index</strong>, <strong>Glossary</strong> and <strong>Colophon</strong> where present.</p>
-					<p>Choose the file and, where appropriate, a location (anchor) in it, choose <strong>OK</strong>, then save the book.</p>
+					<p>In the <strong>Set semantics</strong> dialog, under <strong>Type of semantics</strong>, choose <strong>Text</strong> (shown as <code>Text (First "real" page of content)</code>) for the XHTML file where the Main text starts. For separate back-matter files, repeat with <strong>Bibliography</strong>, <strong>Index</strong>, <strong>Glossary</strong> or <strong>Colophon</strong> where present.</p>
+					<p>Mouseion applies each landmark to the whole XHTML file and ignores any location within it, so set landmarks at XHTML file starts: choose the file, leave its location at the start, choose <strong>OK</strong>, then save the book. Do not put a back-matter landmark in the same file as the Main-text start, because the selected run would be empty.</p>
 					<p>You can set semantics before or after upgrading; if set before, the upgrade carries them into the EPUB 3 landmarks.</p>
 				</div>
 			</li>
 			<li>
 				<div>
 					<h4>Push again</h4>
-					<p>In Calibre, select the book and use the Mouseion plugin's <strong>Send to Mouseion</strong> button. Pushing a changed file starts a new analysis automatically, so pushing again is enough; no separate Mouseion action is needed.</p>
+					<p>In Calibre, select the book and use the Mouseion plugin's <strong>Send to Mouseion</strong> button. When a re-push changes the extracted text, it starts a new analysis automatically, so pushing again is enough; no separate Mouseion action is needed. A change that leaves the extracted text unchanged (for example metadata, cover or images only) can keep the existing analysis. The identifier-order pitfall below is an exception to a re-push reaching the existing analysis.</p>
 					<p>If the re-push leaves text out of the Main text, words whose sentences were left out are affected: some are <strong>withdrawn</strong> (Study stops serving them; their progress is kept) and some are <strong>re-introduced</strong> from another sentence or context.</p>
-					<p>Read text from the old file does not carry to the changed file until your Device reports the new one. Read text comes only from Read spans placed in the current analysis, so sentences in the new file are not Read text yet, and Study words may wait for a sentence until the new file is read.</p>
+					<p>Read text from the old file does not carry to the changed file. Read text comes only from Read spans placed in the current analysis, so sentences in the new file are not Read text yet; they become Read text only when you read them again and your Device reports them, and Study words may wait for a sentence until then.</p>
 				</div>
 			</li>
 			<li>
 				<div>
 					<h4>Replace the book on your Device</h4>
-					<p>Download the new Library file from the <a href="#reading-feed">Reading feed</a> and replace or open the new file on your Device rather than keeping the old copy.</p>
-					<p>If you overwrite the file in place, KOReader keeps reporting the old Document digest until you reset the book. In KOReader, open <strong>Book information → Reset settings</strong> and reopen the book. Resetting discards the book's reading position, bookmarks and highlights on the Device; KOReader then records the new file, reading counts for the new file and Read text returns. Without the reset, reading stays attributed to the old copy and does not count for the changed analysis.</p>
+					<p>Once the re-push has finished preparing the new file, download the new Library file from the <a href="#reading-feed">Reading feed</a> and replace or open it on your Device rather than keeping the old copy. Until preparation promotes the new file, the Reading feed keeps serving the previous current file.</p>
+					<p>If you overwrite the file in place, KOReader keeps reporting the old Document digest until you reset the book. In KOReader's file list, long-press the book file, choose <strong>Reset</strong>, keep <strong>document settings, progress, bookmarks, highlights, notes</strong> ticked in the “Reset this document?” confirmation, choose <strong>Reset</strong>, then open the book again. This discards the book's document settings, progress, bookmarks, highlights and notes on the Device. Without the reset, reading stays attributed to the old copy and does not count for the changed analysis.</p>
+					<p>Old Read text does not carry to the changed file. After replacing or resetting, KOReader records the new file, so new reading counts for the new file; sentences in the new file become Read text only when you read them again and your Device reports them.</p>
 				</div>
 			</li>
 			<li>
 				<div>
 					<h4>Known pitfall: identifier order</h4>
-					<p>Mouseion takes the first <code>&lt;dc:identifier&gt;</code> in <code>content.opf</code> as the file's source identifier. Calibre may add its own <code>isbn:</code> identifier ahead of the publisher's. If the first identifier changes, a re-pushed changed file can fail to reach the Book's existing text and analysis, because it attaches to a separate source and never analyses the new file.</p>
-					<p>To check and fix it, open <code>content.opf</code> in <strong>Edit book</strong> and inspect the <code>&lt;dc:identifier&gt;</code> elements. If Calibre's <code>isbn:</code> identifier is ahead of the publisher's, move the publisher's identifier back to first place (or remove the extra identifier Calibre added), save the book, and push again.</p>
+					<p>Mouseion takes the first non-blank <code>&lt;dc:identifier&gt;</code> in the package <code>.opf</code> file (often <code>content.opf</code>; the file named in <code>META-INF/container.xml</code>) as the file's source identifier. Calibre may add its own <code>isbn:</code> identifier ahead of the publisher's. If the first identifier changes, a re-pushed changed file can fail to reach the Book's existing text and analysis: Mouseion can attach the new file to a separate source with its own revision, so the Book keeps showing the old text and the new file is not analysed.</p>
+					<p>To check and fix it, open the package <code>.opf</code> file (often <code>content.opf</code>) in <strong>Edit book</strong> and inspect the <code>&lt;dc:identifier&gt;</code> elements. If Calibre's <code>isbn:</code> identifier is ahead of the publisher's, move the publisher's identifier back to first place, save the book, and push again.</p>
 				</div>
 			</li>
 		</ol>

@@ -165,19 +165,33 @@ error.
   setup guide (anchor `#preparing-epubs`). It explains why EPUB 3 with set
   semantics matters — the Book's **Main text** and the **Ancillary text**
   Mouseion leaves out, and that Study quotes only the Main text the learner has
-  read — and the Main text decision a push needs: **declared** by EPUB 3
-  landmarks, **recognised** by the Distributor text rule or a recognised Markup
-  convention, or **confirmed** as the whole file. It gives the Calibre steps to
-  check the EPUB version (`Edit book`, `content.opf`, the `version` attribute),
-  upgrade EPUB 2 to EPUB 3 (`Polish books` with **Upgrade book internals**, or
-  `Edit book` → Tools → **Upgrade book internals**), set semantics (`Edit book`
-  → Tools → **Set semantics**, **Text** and the back-matter types
-  Bibliography, Index, Glossary and Colophon), push again (and what a re-push
-  does to Study words and Read text), replace the book on a Device from the
-  Reading feed (including KOReader's **Book information → Reset settings**
-  workaround when a file is overwritten in place), and check the `isbn:`
-  identifier order in `content.opf`. It states that Mouseion reads EPUB 3
-  landmarks only and does not read the EPUB 2 `<guide>`.
+  read — and the Main text decision a push needs: **declared** by an EPUB 3
+  landmark declaration that is one unambiguous `bodymatter` start with a
+  non-empty selected run, **recognised** by the Distributor text rule or a
+  recognised Markup convention, or **confirmed** as the whole file. It gives
+  the Calibre steps to check the EPUB version (`Edit book`, the package `.opf`
+  file — often `content.opf`, named in `META-INF/container.xml` — and the
+  `version` attribute), upgrade EPUB 2 to EPUB 3 (`Polish books` with
+  **Upgrade book internals**, or `Edit book` → Tools → **Upgrade book
+  internals**; Polish books works on EPUB, AZW3 and KEPUB, and with Calibre's
+  save-original option on it normally keeps an `ORIGINAL_EPUB`, though an
+  existing one becomes the input to a later polish rather than being replaced,
+  so check or back up originals), set semantics at XHTML file boundaries
+  (`Edit book` → Tools → **Set semantics**, **Text** for the Main-text file
+  and the back-matter types Bibliography, Index, Glossary and Colophon for
+  separate back-matter files where present, without putting both in one file
+  because Mouseion ignores landmark anchors), push again (when the extracted
+  text changes, a re-push starts a new analysis automatically; a change that
+  leaves it unchanged, such as metadata, cover or images only, can keep the
+  existing analysis; the guide also says what a re-push does to Study words
+  and that old Read text does not carry, so new sentences become Read text
+  only when read again and reported), replace the book on a Device from the
+  Reading feed once preparation promotes the new file (including KOReader's
+  long-press → **Reset** workaround when a file is overwritten in place), and
+  move the publisher's identifier back ahead of Calibre's `isbn:` identifier
+  in the package `.opf` when the first non-blank `<dc:identifier>` changes. It
+  states that Mouseion reads EPUB 3 landmarks only and does not read the
+  EPUB 2 `<guide>`.
 - The **Book detail** page shows "Pushed from <Calibre library> on <date>" for a
   pushed Book.
 

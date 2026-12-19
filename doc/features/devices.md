@@ -808,9 +808,11 @@ Book detail names the chapter of a Device's position by reading the number in
 KOReader's `DocFragment[N]`, which counts the spine items of the file. A book
 that KOReader first opened under a DOM version before 20240114 may number its
 chapters differently, so the chapter shown can be off by some items or absent.
-The remedy is to reset this book's settings in KOReader (Book information →
-Reset settings) and open it again; the position then pushes in the current
-numbering.
+The remedy is to reset this book's settings in KOReader: long-press the book
+file in the file list, choose **Reset**, keep **document settings, progress,
+bookmarks, highlights, notes** ticked in the “Reset this document?”
+confirmation, choose **Reset**, and open it again; the position then pushes in
+the current numbering.
 
 ## Unlinked documents
 
@@ -892,8 +894,10 @@ An ambiguous document stays unlinked, and its pushes create no Position reports,
 until the learner chooses a Book. Nothing links it automatically and it gets no
 title suggestion. The Devices page lists it in the **Several matches** tab with
 the same details as an Unlinked document. Each row says "This document matches
-several of your Books" and gives the remedy: reset this book's settings in
-KOReader (Book information → Reset settings) and open it again.
+several of your Books" and gives the remedy: long-press the book file in
+KOReader's file list, choose **Reset**, keep **document settings, progress,
+bookmarks, highlights, notes** ticked in the “Reset this document?”
+confirmation, choose **Reset**, and open it again.
 
 - **Several Books carry the digest.** The row lists the matching Books and
   offers a picker over those Books only.

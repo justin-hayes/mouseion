@@ -199,9 +199,18 @@ test('the setup guides are four numbered cards that keep their anchors', async (
   }
   await expect(page.locator('#reading-feed-address')).toHaveValue(/^http:\/\/.+\/opds$/);
 
+  // The guide's three decision bullets are prose-list items, not numbered steps.
+  const guideSteps = page.locator('#preparing-epubs ol.setup-steps > li');
+  await expect(guideSteps).toHaveCount(7);
+  const decisionItems = page.locator('#preparing-epubs ol.setup-steps ul > li');
+  await expect(decisionItems).toHaveCount(3);
+  for (const item of await decisionItems.all()) {
+    expect(await item.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none');
+  }
+
   await page.goto('/devices#calibre-plugin');
   await expect(page.locator('#calibre-plugin')).toBeInViewport();
-  await page.goto('/devices#preparing-epubs');
+  await page.locator('#calibre-plugin a[href="#preparing-epubs"]').click();
   await expect(page.locator('#preparing-epubs')).toBeInViewport();
 });
 

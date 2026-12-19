@@ -1552,7 +1552,8 @@ styles in `internal/webapp/styles/devices.css`, optional enhancements in
   `#koreader-plugin`), **Reading feed (OPDS)** (`#reading-feed`, with the feed
   address in a read-only field and Copy), **Calibre plugin**
   (`#calibre-plugin`, which other pages link to) and **Preparing EPUBs**
-  (`#preparing-epubs`, linked from the Calibre plugin card and other pages).
+  (`#preparing-epubs`, linked from the Calibre plugin card and available as
+  an anchor other pages can link to).
   The Preparing EPUBs steps place each section's content in one `div` beside
   its numbered marker.
 - **Credentials dialog.** After adding a Device or Calibre library: a native
