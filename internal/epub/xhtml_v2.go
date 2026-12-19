@@ -492,11 +492,10 @@ func (x *xhtmlV2Extractor) resolveOpenPassageAtBlockEnd(matched int) {
 // line group of its own, then lets that block resolve normally.
 func (x *xhtmlV2Extractor) endPassageBeforeBlock(top v2Block, matched int) {
 	x.blocks = x.blocks[:len(x.blocks)-1]
-	split := x.splitTextAt(top.start)
-	movedGroup := 0
 	if x.trace != nil {
-		movedGroup = len(x.trace.groups) + 1
+		x.trace.detachTail(len(x.trace.groups), top.start)
 	}
+	split := x.splitTextAt(top.start)
 	split.block = top
 	split.block.start = 0
 	x.clampBlockStarts(len(split.previousText))
@@ -504,8 +503,8 @@ func (x *xhtmlV2Extractor) endPassageBeforeBlock(top v2Block, matched int) {
 	x.styles = split.previousStyles
 	x.spans = split.previousSpans
 	x.finishOpenPassageAtGroupEnd()
-	if x.trace != nil && split.previousEnd > 0 {
-		x.trace.moveGroup(movedGroup, len(x.trace.groups))
+	if x.trace != nil {
+		x.trace.attachTail()
 	}
 	x.text = split.currentText
 	x.styles = split.currentStyles
@@ -595,16 +594,12 @@ func (x *xhtmlV2Extractor) splitContinuationBlock() continuationSplit {
 func (x *xhtmlV2Extractor) splitTextAt(splitOffset int) continuationSplit {
 	x.trimTrailingSpaces()
 	x.closeOpenSpans()
-	if splitOffset > len(x.text) {
-		splitOffset = len(x.text)
-	}
+	splitOffset = min(splitOffset, len(x.text))
 	previousEnd := splitOffset
 	if splitOffset > 0 {
 		previousEnd = splitOffset - 1
 	}
-	if previousEnd > len(x.text) {
-		previousEnd = len(x.text)
-	}
+	previousEnd = min(previousEnd, len(x.text))
 	split := continuationSplit{
 		previousEnd:    previousEnd,
 		previousText:   x.text[:previousEnd],

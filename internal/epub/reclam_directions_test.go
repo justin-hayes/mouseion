@@ -342,6 +342,107 @@ func TestReclamConventionMultiLineDirections(t *testing.T) {
 		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
 	})
 
+	t.Run("a mid-line direction spanning two lines stays in its verse group", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt">Ein Vers <em>(beginnt</em></p>
+			<p class="b1_poem1"><em>und endet.)</em> Weiter</p>
+			<p class="b1_poemrs"><span>10</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		require.Equal(t, "Ein Vers (beginnt\nund endet.) Weiter", unit.Text)
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(beginnt\nund endet.)")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("a standalone direction spanning two lines from a group-start verse is its own group", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt"><em>(Es donnert</em></p>
+			<p class="b1_poem1"><em>sehr laut.)</em></p>
+			<p class="b1_poem1">Danach</p>
+			<p class="b1_poemrs"><span>11</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{"(Es donnert\nsehr laut.)", "Danach"}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Es donnert\nsehr laut.)")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("a passage closed before a blank line inside a later block resolves at the group end", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt">Erster Vers</p>
+			<p class="b1_poem1"><em>(Offen</em></p>
+			<p class="b1_poem1"><em>Ende)</em><br/><br/>Rest</p>
+			<p class="b1_poemrs"><span>12</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{
+			"Erster Vers",
+			"(Offen\nEnde)",
+			"Rest",
+		}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Offen\nEnde)")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("an unclosed direction after a leading standalone passage keeps both groups", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemrs"><span>13</span></p>
+			<p class="b1_poem1"><em>(Ab.) (</em></p>
+			<p class="b1_poem1"><em>Offen</em></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{"(Ab.) (", "Offen"}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Ab.)")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("a trailing standalone direction with an unclosed opening resolves at the end", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemrs"><span>14</span></p>
+			<p class="b1_poem1"><em>(Ab.) (</em></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		require.Equal(t, "(Ab.) (", unit.Text)
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Ab.)")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("a label with an unclosed opening after preceding verse starts a group at the end", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt">Vorige Rede</p>
+			<p class="b1_poem1"><span><small>FIGUR</small>. Text <em>(offen</em></span></p>
+			<p class="b1_poem1"><span>Ende</span></p>
+			<p class="b1_poemrs"><span>15</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{
+			"Vorige Rede",
+			"FIGUR. Text (offen\nEnde",
+		}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "FIGUR.")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("an unclosed passage after preceding verse keeps a leading standalone direction", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt">Anfang</p>
+			<p class="b1_poem1"><em>(Ab.) (</em></p>
+			<p class="b1_poem1"><em>Offen</em></p>
+			<p class="b1_poemrs"><span>16</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{"Anfang", "(Ab.) (", "Offen"}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Ab.)")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
 	t.Run("an unclosed parenthesis closed by a standalone block gives no role and the next group resolves", func(t *testing.T) {
 		extraction := extractReclamBody(t, `
 			<p class="b1_poemt">Anfang</p>

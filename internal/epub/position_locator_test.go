@@ -720,6 +720,37 @@ func TestLocatePositionReclamContinuationSplitsKeepExactOffsets(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("a held standalone passage before a standalone direction keeps later offsets exact", func(t *testing.T) {
+		unit, data := reclamPositionBodyUnit(t, `
+			<p class="b1_poemt">Anfang</p>
+			<p class="b1_poem1"><em>(Ab.) (</em></p>
+			<p class="b1_poem1"><em>(Kurz.)</em></p>
+			<p class="b1_poem1"><em>Vers)</em></p>
+			<p class="b1_poemrs">8</p>`)
+		require.Equal(t, []string{
+			"Anfang",
+			"(Ab.) (",
+			"(Kurz.)",
+			"Vers)",
+		}, strings.Split(unit.Text, "\n\n"))
+		cases := []struct {
+			name     string
+			xpointer string
+			want     int
+		}{
+			{"inside the leading standalone passage", "/body/DocFragment[1]/body/p[2]/em/text().1", runeIndex(unit.Text, "(Ab.) (") + 1},
+			{"inside the standalone direction", "/body/DocFragment[1]/body/p[3]/em/text().1", runeIndex(unit.Text, "(Kurz.)") + 1},
+			{"inside the line after it", "/body/DocFragment[1]/body/p[4]/em/text().3", runeIndex(unit.Text, "Vers)") + 3},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				location := locateProbeUnder(t, data, unit, recorded, tc.xpointer)
+				require.Equal(t, domain.PositionPrecisionExact, location.Precision)
+				require.Equal(t, tc.want, location.Offset)
+			})
+		}
+	})
 }
 
 // endOfMatch is the offset after the matched text read from start in the unit

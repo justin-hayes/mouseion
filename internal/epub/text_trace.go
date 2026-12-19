@@ -70,16 +70,35 @@ func (t *textTrace) splitGroup(splitOffset int, previousFlushed bool) {
 	}
 }
 
-// moveGroup rebases marks that landed in group from onto group to, after a
-// held passage's earlier text emitted more groups than the split assumed.
-func (t *textTrace) moveGroup(from, to int) {
-	if t == nil || from == to {
+// detachedTraceGroup marks source characters held outside any finalized group
+// while the text before a later block emits its own groups.
+const detachedTraceGroup = -1
+
+// detachTail holds the marks at or after splitOffset in group aside, offset by
+// splitOffset, so flushing earlier text cannot assign them a group.
+func (t *textTrace) detachTail(group, splitOffset int) {
+	if t == nil {
 		return
 	}
 	for _, marks := range t.marks {
 		for index, mark := range marks {
-			if mark.group == from {
-				marks[index].group = to
+			if mark.group == group && mark.offset >= splitOffset {
+				marks[index] = textMark{group: detachedTraceGroup, offset: mark.offset - splitOffset}
+			}
+		}
+	}
+}
+
+// attachTail puts detached marks into the next group to be finalized.
+func (t *textTrace) attachTail() {
+	if t == nil {
+		return
+	}
+	next := len(t.groups)
+	for _, marks := range t.marks {
+		for index, mark := range marks {
+			if mark.group == detachedTraceGroup {
+				marks[index].group = next
 			}
 		}
 	}
