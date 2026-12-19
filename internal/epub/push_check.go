@@ -42,14 +42,22 @@ var guideDeclaredMainTextTypes = map[string]struct{}{
 	"other.backmatter": {},
 }
 
+// PushCheckUnit is one readable unit of the file in extraction order.
+type PushCheckUnit struct {
+	Title      string `json:"title"`
+	Characters int    `json:"characters"`
+	MainText   bool   `json:"main_text"`
+}
+
 // PushCheck is the write-free report of what a Push would decide for one EPUB
 // (ADR 0205 §7): whether it has a Main text decision, how it was reached and
-// why not when it has none.
+// why not when it has none, and the sections it would analyse or leave out.
 type PushCheck struct {
-	EPUBVersion      string `json:"epub_version"`
-	MainTextDecision string `json:"main_text_decision"`
-	MainTextSource   string `json:"main_text_source"`
-	UndeclaredReason string `json:"undeclared_reason,omitempty"`
+	EPUBVersion      string          `json:"epub_version"`
+	MainTextDecision string          `json:"main_text_decision"`
+	MainTextSource   string          `json:"main_text_source"`
+	UndeclaredReason string          `json:"undeclared_reason,omitempty"`
+	Units            []PushCheckUnit `json:"units"`
 }
 
 // CheckPush reports the Main text decision of an EPUB without writing
@@ -88,7 +96,27 @@ func CheckPush(data []byte) PushCheck {
 	default:
 		check.UndeclaredReason = pushCheckUndeclaredReason(units, pkg)
 	}
+	check.Units = pushCheckUnits(units, selection)
 	return check
+}
+
+// pushCheckUnits lists the extracted units in extraction order, marking the
+// ones the Main text selection selects.
+func pushCheckUnits(units []ExtractedUnit, selection MainTextSelection) []PushCheckUnit {
+	selected := make(map[string]struct{}, len(selection.SelectedUnitIDs))
+	for _, id := range selection.SelectedUnitIDs {
+		selected[id] = struct{}{}
+	}
+	listed := make([]PushCheckUnit, len(units))
+	for i, unit := range units {
+		_, mainText := selected[unit.ID]
+		listed[i] = PushCheckUnit{
+			Title:      unit.Title,
+			Characters: len([]rune(unit.Text)),
+			MainText:   mainText,
+		}
+	}
+	return listed
 }
 
 func unextractablePushCheck() PushCheck {
@@ -96,6 +124,7 @@ func unextractablePushCheck() PushCheck {
 		MainTextDecision: MainTextDecisionNone,
 		MainTextSource:   MainTextSourceWholeSnapshot,
 		UndeclaredReason: UndeclaredReasonNotExtractable,
+		Units:            []PushCheckUnit{},
 	}
 }
 

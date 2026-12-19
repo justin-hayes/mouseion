@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
+	"github.com/justin-hayes/mouseion/internal/epub"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 	"github.com/stretchr/testify/assert"
@@ -83,6 +84,10 @@ func TestCheckContractFixturesReplayAsTheCalibrePluginSendsThem(t *testing.T) {
 
 			require.Equal(t, fixture.Status, response.Code, response.Body.String())
 			assert.JSONEq(t, string(fixture.Answer), response.Body.String(), "the check answer is exactly the fixture's answer")
+			var want, got epub.PushCheck
+			require.NoError(t, json.Unmarshal(fixture.Answer, &want))
+			require.NoError(t, json.Unmarshal(response.Body.Bytes(), &got))
+			assert.Equal(t, want.Units, got.Units, "the check lists the sections Mouseion would analyse and leave out")
 			books, err := f.store.ListMyBooks(t.Context(), f.alice.ID)
 			require.NoError(t, err)
 			assert.Empty(t, books, "a check creates no Book")

@@ -19,6 +19,33 @@
     "epub_version": "2.0",
     "main_text_decision": "none",
     "main_text_source": "whole_snapshot",
-    "undeclared_reason": "epub2"
+    "undeclared_reason": "epub2",
+    "units": [
+      {
+        "title": "Vorspiel",
+        "characters": 1144,
+        "main_text": true
+      },
+      {
+        "title": "excerpt-2",
+        "characters": 137,
+        "main_text": true
+      },
+      {
+        "title": "excerpt-3",
+        "characters": 697,
+        "main_text": true
+      },
+      {
+        "title": "excerpt-4",
+        "characters": 59,
+        "main_text": true
+      },
+      {
+        "title": "excerpt-5",
+        "characters": 279,
+        "main_text": true
+      }
+    ]
   }
 }

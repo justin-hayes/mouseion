@@ -124,13 +124,15 @@ refusals the same way, then answers `200` with the report:
 | `main_text_decision` | `declared` (one unambiguous EPUB 3 `bodymatter` landmark), `recognised` (Distributor text or a Markup convention removes Ancillary text) or `none`. A confirmation is a push input, never a check output. |
 | `main_text_source` | `landmarks`, `distributor`, `markup_convention` or `whole_snapshot`; landmarks win when more than one rule applies. |
 | `undeclared_reason` | Present only when the decision is `none`: `ambiguous_bodymatter`, `main_text_empty`, `epub2_guide_declares`, `epub2`, `no_bodymatter` or `not_extractable`. |
+| `units` | Each readable unit in extraction order: `title` (as extraction resolves it), `characters` (rune count) and `main_text` (whether Main text selection analyses it). Empty when extraction fails; every unit is `true` when the decision is `none`. |
 
 A check creates no Book, keeps no file or cover and submits no job. The
 plugin's **Check for Mouseion** runs the check for each selected book in one
-background job and shows one dialog: each book's decision or reason, an EPUB
-that cannot be read, or a refusal, ending with the link to the **Preparing
-EPUBs** guide (`<address>/devices#preparing-epubs`). A server that answers
-`404` is older than the check; the plugin says it cannot check books yet.
+background job and shows one dialog: each book's decision or reason, the
+sections it would analyse and leave out, an EPUB that cannot be read, or a
+refusal, ending with the link to the **Preparing EPUBs** guide
+(`<address>/devices#preparing-epubs`). A server that answers `404` is older
+than the check; the plugin says it cannot check books yet.
 
 ## Library files
 

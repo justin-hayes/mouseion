@@ -277,6 +277,12 @@ func TestACheckReportsTheMainTextDecisionAndWritesNothing(t *testing.T) {
 		"epub_version":       "3.0",
 		"main_text_decision": "declared",
 		"main_text_source":   "landmarks",
+		"units": []any{
+			map[string]any{"title": "Vorwort", "characters": float64(26), "main_text": false},
+			map[string]any{"title": "Kapitel eins", "characters": float64(38), "main_text": true},
+			map[string]any{"title": "Kapitel zwei", "characters": float64(38), "main_text": true},
+			map[string]any{"title": "Bibliographie", "characters": float64(35), "main_text": false},
+		},
 	}, report)
 	assert.Empty(t, f.store.pushes)
 	assert.Zero(t, f.preparer.prepared)

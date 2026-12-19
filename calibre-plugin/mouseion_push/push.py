@@ -107,6 +107,23 @@ def encode_multipart(metadata: dict, epub_path, cover: bytes | None) -> tuple[by
     return body, f"multipart/form-data; boundary={boundary}"
 
 
+def describe_units(units) -> list[str]:
+    """The section lines of one book's Push check answer."""
+    if not units:
+        return []
+    lines = []
+    analysed = [unit for unit in units if unit.get("main_text")]
+    if analysed:
+        lines.append(f"Analysed: {len(analysed)} sections, from “{analysed[0]['title']}” to “{analysed[-1]['title']}”")
+    left_out = [unit["title"] for unit in units if not unit.get("main_text")]
+    if left_out:
+        line = "Left out: " + ", ".join(f"“{title}”" for title in left_out[:8])
+        if len(left_out) > 8:
+            line += f" and {len(left_out) - 8} more"
+        lines.append(line)
+    return lines
+
+
 def describe_check(title: str, answer: dict) -> list[str]:
     """The dialog lines for one book's Push check answer."""
     if answer.get("status") == 404:
@@ -118,12 +135,14 @@ def describe_check(title: str, answer: dict) -> list[str]:
         return [f"{title}: refused ({REFUSALS.get(reason, reason)})"]
     decision = answer.get("main_text_decision")
     if decision == "declared":
-        return [f"{title}: Main text marked (landmarks)"]
-    if decision == "recognised":
+        line = f"{title}: Main text marked (landmarks)"
+    elif decision == "recognised":
         source = answer.get("main_text_source", "")
-        return [f"{title}: recognised ({RECOGNISED_SOURCES.get(source, source)})"]
-    reason = answer.get("undeclared_reason", "")
-    return [f"{title}: no Main text decision — {CHECK_REASONS.get(reason, reason)}"]
+        line = f"{title}: recognised ({RECOGNISED_SOURCES.get(source, source)})"
+    else:
+        reason = answer.get("undeclared_reason", "")
+        line = f"{title}: no Main text decision — {CHECK_REASONS.get(reason, reason)}"
+    return [line, *describe_units(answer.get("units", []))]
 
 
 def interpret(title: str, status: int, answer: dict) -> Outcome:

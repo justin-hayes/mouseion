@@ -18,6 +18,28 @@
   "answer": {
     "epub_version": "3.0",
     "main_text_decision": "declared",
-    "main_text_source": "landmarks"
+    "main_text_source": "landmarks",
+    "units": [
+      {
+        "title": "Vorwort",
+        "characters": 26,
+        "main_text": false
+      },
+      {
+        "title": "Kapitel eins",
+        "characters": 38,
+        "main_text": true
+      },
+      {
+        "title": "Kapitel zwei",
+        "characters": 38,
+        "main_text": true
+      },
+      {
+        "title": "Bibliographie",
+        "characters": 35,
+        "main_text": false
+      }
+    ]
   }
 }
