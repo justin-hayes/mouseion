@@ -492,6 +492,16 @@ func TestAPushAnswersServerErrorWhenTheCurrentFileLookupFails(t *testing.T) {
 	assert.Empty(t, listed.Objects)
 }
 
+func TestAConfirmedPushWithoutAClockAnswersServerError(t *testing.T) {
+	f := newUnitFixture(t)
+	f.service.Clock = nil
+
+	w := f.send(t, metadataPart(t, map[string]any{"main_text_confirmed": true}), part{"epub", undecidedEPUB(t)})
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+	assert.Empty(t, f.store.pushes)
+}
+
 func TestAPushWhoseMimetypeEntryIsNotFirstIsAccepted(t *testing.T) {
 	f := newUnitFixture(t)
 

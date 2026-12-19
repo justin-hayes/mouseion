@@ -160,7 +160,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	confirmedAt, refusal, err := s.mainTextGuard(r.Context(), identity.OwnerID, meta.UUID, file.content, meta.MainTextConfirmed)
 	switch {
 	case err != nil:
-		log.Printf("calibre push: current Library file: %v", err)
+		log.Printf("calibre push: main text guard: %v", err)
 		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
 		return
 	case refusal != "":
@@ -240,6 +240,9 @@ func (s *Service) mainTextGuard(ctx context.Context, ownerID, calibreUUID string
 		return nil, reasonMainTextUndeclared, nil
 	}
 	if confirmed {
+		if s.Clock == nil {
+			return nil, "", errors.New("calibrepush: Clock is required to record a Main text confirmation")
+		}
 		now := s.Clock().UTC()
 		confirmedAt = &now
 	}
