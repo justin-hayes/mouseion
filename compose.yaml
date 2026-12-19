@@ -18,6 +18,8 @@ services:
   db:
     image: postgres:19
     restart: unless-stopped
+    command: ["postgres", "-c", "shared_buffers=${MOUSEION_DB_SHARED_BUFFERS:-2GB}", "-c", "effective_cache_size=${MOUSEION_DB_EFFECTIVE_CACHE_SIZE:-8GB}"]
+    shm_size: ${MOUSEION_DB_SHM_SIZE:-1g}
     environment:
       POSTGRES_USER: mouseion
       POSTGRES_PASSWORD: ${MOUSEION_DB_PASSWORD:?Set MOUSEION_DB_PASSWORD in .env (copy .env.example) before starting the stack}

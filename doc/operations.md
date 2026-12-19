@@ -117,6 +117,9 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | --- | --- |
 | `MOUSEION_DATABASE_URL` | PostgreSQL connection string (required). |
 | `MOUSEION_DB_PASSWORD` | Compose only, required: the PostgreSQL password shared by `db` and `web`. Compose refuses to start when it is unset or empty. |
+| `MOUSEION_DB_SHARED_BUFFERS` | Compose only: PostgreSQL's `shared_buffers` setting (`-c shared_buffers=…`) for the `db` service; defaults to `2GB`. |
+| `MOUSEION_DB_EFFECTIVE_CACHE_SIZE` | Compose only: PostgreSQL's `effective_cache_size` setting (`-c effective_cache_size=…`) for the `db` service; defaults to `8GB`. |
+| `MOUSEION_DB_SHM_SIZE` | Compose only: the `db` service's `shm_size` (the container's `/dev/shm`, PostgreSQL's dynamic shared memory); defaults to `1g` (1 GiB). |
 | `TS_AUTHKEY` | Compose only, required for the Tailscale sidecar: a tailnet auth key. Compose refuses to start when it is unset or empty. The tailnet must have MagicDNS and HTTPS certificates enabled. |
 | `MOUSEION_HTTP_ADDR` | Web listen address; defaults to `:8080`. |
 | `MOUSEION_PUBLIC_URL` | Absolute `http` or `https` URL naming the address Mouseion is reached at, e.g. `https://mouseion.<tailnet>.ts.net`; optional. Must have a host and no credential, path, query or fragment (a trailing `/` is allowed). With `https://`, session, CSRF and theme cookies are `Secure` and `__Host-` prefixed, every response carries HSTS (`Strict-Transport-Security: max-age=31536000`), and the Devices page shows addresses on this origin. When unset or `http://`, addresses come from the request and no HTTPS hardening is applied (ADR 0201 §4–5). A set value that does not parse stops startup. |
