@@ -625,18 +625,22 @@ local function readable(ui)
     return (ui.paging or ui.rolling) and true or false
 end
 
---- The page changed or was redrawn: the recorder keeps one span for the screen.
---- It does not consume the event.
+--- The page changed or was redrawn: the digest is refreshed first, since a page
+--- event can arrive before ReaderReady when KOReader restores position, then the
+--- recorder keeps one span for the screen. It does not consume the event.
 function Mouseion:onPageUpdate()
+    self:refreshDocumentDigest()
     if readable(self.ui) then
         self:recordReadSpan("pageChanged")
     end
 end
 
 --- The text scrolled. Scroll mode emits this and often a PageUpdate for the same
---- movement; both go through the recorder, which keys on the text on screen, so
---- the pair opens one span. It does not consume the event.
+--- movement; the digest is refreshed first, then both go through the recorder,
+--- which keys on the text on screen, so the pair opens one span. It does not
+--- consume the event.
 function Mouseion:onPosUpdate()
+    self:refreshDocumentDigest()
     if readable(self.ui) then
         self:recordReadSpan("pageChanged")
     end
@@ -1071,11 +1075,22 @@ function Mouseion:sendNow()
     UIManager:show(InfoMessage:new{ text = text })
 end
 
+--- A Document digest safe to name in a log line: lower-case hex as ADR 0142
+--- records it. Anything else is labelled invalid, so malformed settings cannot
+--- echo a title, path or other text.
+local function logDigest(value)
+    if type(value) == "string" and value:match("^[0-9a-f]+$") then
+        return value
+    end
+    return "invalid"
+end
+
 --- Recomputes the open Document's partial MD5 and, when the document settings
 --- hold a different digest, replaces and flushes it so later reports and
 --- KOReader's progress sync name the file on the device. A missing saved digest
 --- is left to KOReader, and a file whose digest cannot be computed is left
---- alone. Never raises.
+--- alone. Runs once per document and settings pair, so repeated reader events
+--- do not recompute or rewrite it. Never raises.
 function Mouseion:refreshDocumentDigest()
     local ok = pcall(function()
         local document = self.ui.document
@@ -1084,6 +1099,11 @@ function Mouseion:refreshDocumentDigest()
         if type(file) ~= "string" or not doc_settings then
             return
         end
+        local checked = self.digest_checked
+        if checked and checked.file == file and checked.doc_settings == doc_settings then
+            return
+        end
+        self.digest_checked = { file = file, doc_settings = doc_settings }
         local saved = doc_settings:readSetting("partial_md5_checksum")
         if type(saved) ~= "string" or saved == "" then
             return
@@ -1093,9 +1113,13 @@ function Mouseion:refreshDocumentDigest()
             return
         end
         doc_settings:saveSetting("partial_md5_checksum", fresh)
-        doc_settings:flush()
+        if not doc_settings:flush() then
+            require("logger").warn("Mouseion: could not save the Document digest")
+            return
+        end
         require("logger").warn(string.format(
-            "Mouseion: refreshed the Document digest from %s to %s", saved, fresh))
+            "Mouseion: refreshed the Document digest from %s to %s",
+            logDigest(saved), logDigest(fresh)))
     end)
     if not ok then
         require("logger").warn("Mouseion: could not refresh the Document digest")
