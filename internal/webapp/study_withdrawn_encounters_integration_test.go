@@ -23,6 +23,8 @@ func TestStudyTodayWithdrawnWordsSkipReadSpanEncounterHistory(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	now := s.clock.Now()
+	// seedBook gives the Book a counting Read span over its sentences, so Buch's
+	// occurrence lies inside Read text.
 	s.seedBook("withdrawn", testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN", Occurrences: 1})
 	s.seedStudyProgressWord(t, "buch", "review", now.Add(-48*time.Hour), now.Add(24*time.Hour))
 	s.seedStudyProgressWord(t, "baum", "learning", now.Add(-48*time.Hour), now.Add(24*time.Hour))

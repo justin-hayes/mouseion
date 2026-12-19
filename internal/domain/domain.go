@@ -437,8 +437,9 @@ type ConcordanceLookup struct {
 	OmitLookupCounts bool
 	// OmitEncounters skips reading the learner's Read-span encounter history:
 	// the lookup reads no history, marks no met occurrences and carries no
-	// Encounter summaries. It is ignored when ReadByYou is set, because that
-	// filter needs the history to decide which rows match.
+	// Encounter summaries. It also ignores a caller-supplied Encounters map.
+	// It is ignored when ReadByYou is set, because that filter needs the
+	// history to decide which rows match.
 	OmitEncounters bool
 }
 

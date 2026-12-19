@@ -130,23 +130,29 @@ func TestStudyEnqueueReviewContextPreparationTwiceQueuesOneJobPerWord(t *testing
 	require.NoError(t, s.planner.EnqueueReviewContextPreparation(s.ctx, s.owner.ID, "de"))
 	require.NoError(t, s.planner.EnqueueReviewContextPreparation(s.ctx, s.owner.ID, "de"))
 
-	counts := map[string]int{}
+	counts := make(map[string]int, len(progress))
 	rows, err := s.store.Pool().Query(s.ctx,
 		`SELECT args->>'progress_id', count(*) FROM river_job WHERE kind=$1 AND args->>'owner_id'=$2 GROUP BY 1`,
 		(study.PrepareReviewContextArgs{}).Kind(), s.owner.ID)
 	require.NoError(t, err)
-	defer rows.Close()
+	t.Cleanup(func() { rows.Close() })
+	var scanErr error
 	for rows.Next() {
 		var progressID string
 		var n int
-		require.NoError(t, rows.Scan(&progressID, &n))
+		if err := rows.Scan(&progressID, &n); err != nil {
+			scanErr = err
+			break
+		}
 		counts[progressID] = n
 	}
+	require.NoError(t, scanErr)
 	require.NoError(t, rows.Err())
-	require.Len(t, counts, len(progress), "each word has a Review-context job")
+	expected := make(map[string]int, len(progress))
 	for _, word := range progress {
-		assert.Equal(t, 1, counts[word.ID], "one job for word %s", word.CanonicalLemma)
+		expected[word.ID] = 1
 	}
+	require.Equal(t, expected, counts, "each word has one Review-context job")
 }
 
 func TestStudyPlanPreparationPreparesReviewContextsInEveryStatus(t *testing.T) {
