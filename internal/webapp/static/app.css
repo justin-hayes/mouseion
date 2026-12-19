@@ -6370,8 +6370,12 @@
   }
   .study-session-header__status {
     display: inline-flex;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+    max-width: 100%;
     gap: var(--space-4);
   }
   .study-session-header__label {
