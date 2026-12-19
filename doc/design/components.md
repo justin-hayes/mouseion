@@ -1553,7 +1553,8 @@ styles in `internal/webapp/styles/devices.css`, optional enhancements in
   address in a read-only field and Copy), **Calibre plugin**
   (`#calibre-plugin`, which other pages link to) and **Preparing EPUBs**
   (`#preparing-epubs`, linked from the Calibre plugin card and other pages).
-  Each step's content sits in one `div` beside the numbered marker.
+  The Preparing EPUBs steps place each section's content in one `div` beside
+  its numbered marker.
 - **Credentials dialog.** After adding a Device or Calibre library: a native
   `<dialog>` rendered open (an inline card without JavaScript), made modal by
   `devices.js`. It shows the address, username and password, each selectable

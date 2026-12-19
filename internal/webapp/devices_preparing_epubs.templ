@@ -13,7 +13,7 @@ templ PreparingEpubsGuide() {
 			<li>
 				<div>
 					<h4>Why it matters</h4>
-					<p>Mouseion analyses the Book's <strong>Main text</strong>. <strong>Ancillary text</strong> is material outside it: front matter such as a title page, copyright page, table of contents or foreword, and back matter such as a bibliography, index, glossary, colophon or edition notes. Study never introduces words from Ancillary text Mouseion leaves out. A <code>bodymatter</code> landmark lets selection leave out a foreword, edition notes or colophon; without it, Study can start quoting them.</p>
+					<p>Mouseion analyses the Book's <strong>Main text</strong>. <strong>Ancillary text</strong> is material outside it: front matter such as a title page, copyright page, table of contents or foreword, and back matter such as a bibliography, index, glossary, colophon or edition notes. Study never introduces words from Ancillary text Mouseion leaves out. A <code>bodymatter</code> landmark lets selection leave out a foreword, edition notes or colophon; without a Main text boundary, Study can start quoting them.</p>
 					<p><strong>Mouseion supports landmarks only through EPUB 3. It does not read the EPUB 2 <code>&lt;guide&gt;</code>, by decision.</strong> An EPUB 2 book is analysed whole, front and back matter included, unless another Main text decision applies. Upgrade it to EPUB 3 to declare landmarks.</p>
 					<p>A push of a new file needs a Main text decision. Mouseion takes one of three ways:</p>
 					<ul>
@@ -34,7 +34,7 @@ templ PreparingEpubsGuide() {
 			<li>
 				<div>
 					<h4>Upgrade EPUB 2 to EPUB 3</h4>
-					<p><strong>Many books at once:</strong> select the books in Calibre, choose <strong>Polish books</strong>, and tick <strong>Upgrade book internals</strong> in the dialog. Polish books works only on <strong>EPUB</strong>, <strong>AZW3</strong> or <strong>KEPUB</strong> files, and Calibre keeps each original as a separate <code>ORIGINAL_EPUB</code> format (a later polish uses the original as its source). Polish books is on the shortcut <strong>P</strong>; if its button is not on the main toolbar, add it through <strong>Preferences → Toolbars &amp; menus</strong>.</p>
+					<p><strong>Many books at once:</strong> select the books in Calibre, choose <strong>Polish books</strong> (or press <strong>P</strong>; if its button is not on the main toolbar, add it through <strong>Preferences → Toolbars &amp; menus</strong>), and tick <strong>Upgrade book internals</strong> in the dialog. Polish books works only on <strong>EPUB</strong>, <strong>AZW3</strong> or <strong>KEPUB</strong> files, and Calibre keeps each original as a separate <code>ORIGINAL_EPUB</code> format (a later polish uses the original as its source).</p>
 					<p><strong>One book:</strong> right-click the book, choose <strong>Edit book</strong>, then <strong>Tools → Upgrade book internals</strong>. Save the book with <strong>File → Save</strong> or the Save button.</p>
 					<p>Semantics you set before an upgrade carry into the EPUB 3 landmarks, so you do not have to set them again.</p>
 				</div>
@@ -52,7 +52,7 @@ templ PreparingEpubsGuide() {
 				<div>
 					<h4>Push again</h4>
 					<p>In Calibre, select the book and use the Mouseion plugin's <strong>Send to Mouseion</strong> button. Pushing a changed file starts a new analysis automatically, so pushing again is enough; no separate Mouseion action is needed.</p>
-					<p>If the re-push leaves text out of the Main text, words whose sentences were left out are affected: some are <strong>withdrawn</strong> (Study stops serving them; their progress is kept) and some are <strong>re-introduced</strong> from another sentence.</p>
+					<p>If the re-push leaves text out of the Main text, words whose sentences were left out are affected: some are <strong>withdrawn</strong> (Study stops serving them; their progress is kept) and some are <strong>re-introduced</strong> from another sentence or context.</p>
 					<p>Read text from the old file does not carry to the changed file until your Device reports the new one. Read text comes only from Read spans placed in the current analysis, so sentences in the new file are not Read text yet, and Study words may wait for a sentence until the new file is read.</p>
 				</div>
 			</li>
@@ -60,7 +60,7 @@ templ PreparingEpubsGuide() {
 				<div>
 					<h4>Replace the book on your Device</h4>
 					<p>Download the new Library file from the <a href="#reading-feed">Reading feed</a> and replace or open the new file on your Device rather than keeping the old copy.</p>
-					<p>If you overwrite the file in place, KOReader keeps reporting the old Document digest until you reset the book. In KOReader, open <strong>Book information → Reset settings</strong> and reopen the book; KOReader then records the new file, reading counts for the new file and Read text returns. Without the reset, reading stays attributed to the old copy and does not count for the changed analysis.</p>
+					<p>If you overwrite the file in place, KOReader keeps reporting the old Document digest until you reset the book. In KOReader, open <strong>Book information → Reset settings</strong> and reopen the book. Resetting discards the book's reading position, bookmarks and highlights on the Device; KOReader then records the new file, reading counts for the new file and Read text returns. Without the reset, reading stays attributed to the old copy and does not count for the changed analysis.</p>
 				</div>
 			</li>
 			<li>
