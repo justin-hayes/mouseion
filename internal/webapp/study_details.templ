@@ -34,6 +34,9 @@ templ StudyDetailsPage(user domain.User, csrf string, view studyDetailsView) {
 				</ul>
 			</section>
 			@studyPreparationSection(view.Counts, view.IdiomCounts, false)
+			if view.Reintroducing > 0 {
+				<p id="study-details-reintroducing" class="study-status">{ studyReintroducingText(view.Reintroducing) }</p>
+			}
 			@studyWaitingForReadSentenceSection(view.WaitingWords)
 			@studyCorrectionSections(view.Language, view.WaitingForSentence, view.NoSuitableContext, view.Withdrawn)
 			@studySourceNotices(view.SourceNotices)
