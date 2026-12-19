@@ -595,10 +595,13 @@ its place, and only its metadata and Library file change. The book is identified
 by the learner and Calibre's own book identity, whichever Calibre library sends
 it, so pushing it again reaches the same Book, as does a Book added from a
 Catalog entry that carries the same identity. A push without one ready,
-non-English Book language, or without an EPUB, is refused and creates no Book. A push of a new file without a Main text decision is refused (ADR 0205). A push whose
-file is an Unchanged Library file starts no analysis (ADR 0149). Removing a
-book from Calibre changes nothing in Mouseion. Once a Book has been pushed,
-pushes alone change its title, author and cover.
+non-English Book language, or without an EPUB, is refused and creates no Book.
+A push of a new file Mouseion cannot extract is refused as `not_extractable`
+whatever the confirmation says, and one without a Main text decision as
+`main_text_undeclared` (ADR 0205). A push whose file is an Unchanged Library
+file starts no analysis (ADR 0149). Removing a book from Calibre changes
+nothing in Mouseion. Once a Book has been pushed, pushes alone change its title,
+author and cover.
 _Avoid_: upload, import, sync.
 
 **Push check**:

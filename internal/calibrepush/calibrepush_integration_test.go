@@ -1122,6 +1122,68 @@ func TestARefusedFileTooLargeIsAnsweredToAClientStillSendingIt(t *testing.T) {
 	assert.Equal(t, "file_too_large", answer.Reason)
 }
 
+func TestPushRefusesAnUnextractableNewFile(t *testing.T) {
+	t.Parallel()
+	for name, confirmed := range map[string]bool{"without confirmation": false, "with confirmation": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+			ctx := context.Background()
+			metadata := goodMetadata(uuidTwo)
+			if confirmed {
+				metadata["main_text_confirmed"] = true
+			}
+
+			response := f.push(t, f.aliceShelf, pushRequest{metadata: metadata, epub: f.contractEPUB(t, "no_identifier")})
+
+			assert.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
+			assert.Equal(t, "not_extractable", decode(t, response).Reason)
+			books, err := f.store.ListMyBooks(ctx, f.alice.ID)
+			require.NoError(t, err)
+			assert.Empty(t, books)
+			for _, table := range []string{"book_aliases", "library_files"} {
+				var rows int
+				require.NoError(t, f.store.Pool().QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&rows), table)
+				assert.Zero(t, rows, table)
+			}
+			assert.Empty(t, f.storedFiles(t), "a refused push keeps no file")
+			assert.Empty(t, f.jobs.submitted, "a refused push submits no preparation")
+			libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
+			require.NoError(t, err)
+			assert.Nil(t, libraries[0].LastPushAt)
+		})
+	}
+
+	t.Run("an existing Book's different file", func(t *testing.T) {
+		t.Parallel()
+		f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+		ctx := context.Background()
+		first := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+		require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+		bookID := decode(t, first).BookID
+		f.prepare(t, bookID)
+		beforeFiles := f.libraryFiles(t, bookID)
+		beforeBook, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
+		require.NoError(t, err)
+		beforeObjects := f.storedFiles(t)
+		beforeJobs := len(f.jobs.submitted)
+		changed := goodMetadata(uuidOne)
+		changed["title"] = "Faust, altered"
+		changed["main_text_confirmed"] = true
+
+		response := f.push(t, f.aliceShelf, pushRequest{metadata: changed, epub: f.contractEPUB(t, "no_identifier")})
+
+		assert.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
+		assert.Equal(t, "not_extractable", decode(t, response).Reason)
+		assert.Equal(t, beforeFiles, f.libraryFiles(t, bookID), "the current file is unchanged and no pending file is added")
+		afterBook, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
+		require.NoError(t, err)
+		assert.Equal(t, beforeBook.Book.Title, afterBook.Book.Title)
+		assert.Equal(t, beforeObjects, f.storedFiles(t))
+		assert.Len(t, f.jobs.submitted, beforeJobs)
+	})
+}
+
 func TestPushRefusesAnUndecidedNewFile(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
