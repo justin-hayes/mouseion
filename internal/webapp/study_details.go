@@ -35,6 +35,8 @@ type studyDetailsView struct {
 	// FirstMaterial is how many due reviews wait for their first sentence to
 	// be prepared, absent at zero.
 	FirstMaterial int
+	// Held is how many words an open Wrong-word report holds, absent at zero.
+	Held int
 	// SourceNotices are the imported-source notices, absent when none.
 	SourceNotices []string
 	// Notice is the confirmation derived from persisted state after a saved
@@ -89,6 +91,11 @@ func (h *Handler) studyDetails(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	held, err := h.studyHeldCount(r.Context(), h.services.Store.Study, owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	sourceView := studyPageView{Language: language, IdiomsInStudy: studyHoldsIdioms(progress)}
 	sourceNotices := h.pageSourceNotices(r.Context(), h.services.Store.Study, owner, sourceView)
 	row := studyOverviewRow{Language: language, Label: label}
@@ -106,6 +113,7 @@ func (h *Handler) studyDetails(w http.ResponseWriter, r *http.Request) {
 		Reintroducing:       corrections.Reintroducing,
 		WaitingWords:        facts.WaitingWords,
 		FirstMaterial:       corrections.FirstMaterial,
+		Held:                held,
 		SourceNotices:       sourceNotices,
 		Notice:              studyDetailsNotice(r.URL.Query(), label, status, setting),
 	}

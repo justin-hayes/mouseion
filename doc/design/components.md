@@ -211,12 +211,13 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   overview** link to the same completion message; opening a finished Today
   later redirects silently to `/study`. A focused reported card keeps its
   **Next** completion path.
-- The status lines of a card (held words, the discard's Undo and the Production
-  choice's Undo) sit above the card, and the rest of Today (preparation,
-  Reported words, withdrawn words, source notices) at the foot of the session,
-  below the card. The Study details page lists the reviews waiting for their
-  sentences to be prepared and the reviews waiting for a new sentence after a
-  correction.
+- The status lines of a card (the discard's Undo and the Production choice's
+  Undo) sit above the card, and the rest of Today (preparation, Reported words,
+  withdrawn words, source notices) at the foot of the session, below the card.
+  On the language's **Study details page**, the held-words count sits beside its
+  **Reported words** link, and the reviews waiting for their sentences to be
+  prepared and the reviews waiting for a new sentence after a correction appear
+  as counts.
 - **New-word reason.** An introduction card whose word a reading tier placed
   says why under the kind heading, in the quiet `study-card__note` style
   (`data-study-reason`), before the answer: "Coming up 4× in *Der Process*" for

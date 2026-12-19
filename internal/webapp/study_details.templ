@@ -24,6 +24,9 @@ templ StudyDetailsPage(user domain.User, csrf string, view studyDetailsView) {
 				<ul class="study-details__links">
 					<li>
 						<a class="study-overview__reported" href={ templ.SafeURL(studyLanguagePath(pageKindStudyReports, view.Language)) } aria-label={ "Reported words in " + view.LanguageLabel }>Reported words</a>
+						if view.Held > 0 {
+							<p id="study-details-held" class="study-status">{ studyHeldText(view.Held) }</p>
+						}
 					</li>
 					<li>
 						@studyOverviewDiscardedLink(view.Language, view.LanguageLabel, view.Discarded, view.DiscardsUnavailable)

@@ -146,6 +146,33 @@ func TestStudyDetailsPageShowsReviewsWaitingForTheirFirstSentence(t *testing.T) 
 	})
 }
 
+// The details page shows how many words open reports hold, under Reported
+// words and absent at zero (ADR 0135 §2).
+func TestStudyDetailsPageShowsHeldWordsUnderReportedWords(t *testing.T) {
+	t.Parallel()
+	t.Run("one held word", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German", Held: 1,
+		})
+		assert.Contains(t, page, `<p id="study-details-held" class="study-status">1 word is held because you reported it. It gets no reviews until its occurrence is repaired.</p>`)
+	})
+	t.Run("several held words", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German", Held: 2,
+		})
+		assert.Contains(t, page, `<p id="study-details-held" class="study-status">2 words are held because you reported them. They get no reviews until their occurrences are repaired.</p>`)
+	})
+	t.Run("no held words", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German", Held: 0,
+		})
+		assert.NotContains(t, page, `id="study-details-held"`)
+	})
+}
+
 // Study details shows how many reviews wait for a new sentence after a
 // correction, in the same words Today uses, and omits the line at zero.
 func TestStudyDetailsPageShowsReviewsWaitingAfterACorrection(t *testing.T) {
@@ -322,6 +349,12 @@ func TestStudyDetailsReportsFailedSectionReads(t *testing.T) {
 			return detailsReadFailure{StudyStore: base, evidenceErr: errors.New("evidence unavailable")}
 		})
 	})
+	t.Run("open reports", func(t *testing.T) {
+		t.Parallel()
+		assertStudyDetailsReadFails(t, func(base StudyStore) StudyStore {
+			return detailsReadFailure{StudyStore: base, openReportsErr: errors.New("open reports unavailable")}
+		})
+	})
 }
 
 func assertStudyDetailsReadFails(t *testing.T, wrap func(StudyStore) StudyStore) {
@@ -335,7 +368,7 @@ func assertStudyDetailsReadFails(t *testing.T, wrap func(StudyStore) StudyStore)
 
 type detailsReadFailure struct {
 	StudyStore
-	listProgressErr, materialErr, occurrencesErr, evidenceErr error
+	listProgressErr, materialErr, occurrencesErr, evidenceErr, openReportsErr error
 }
 
 func (s detailsReadFailure) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
@@ -364,6 +397,13 @@ func (s detailsReadFailure) StudyEvidence(ctx context.Context, owner, language s
 		return domain.StudyEvidenceFacts{}, s.evidenceErr
 	}
 	return s.StudyStore.StudyEvidence(ctx, owner, language)
+}
+
+func (s detailsReadFailure) ListOpenStudyReports(ctx context.Context, owner, language string, kind domain.StudyReportKind) ([]domain.StudyReport, error) {
+	if s.openReportsErr != nil {
+		return nil, s.openReportsErr
+	}
+	return s.StudyStore.ListOpenStudyReports(ctx, owner, language, kind)
 }
 
 // The session header links to the language's Study details page beside End
