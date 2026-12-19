@@ -51,6 +51,7 @@ test('the Study session serves a blended review, new word and Production card wi
   await expect(page.locator('#study-more')).not.toHaveAttribute('open', '');
 
   await revealInPlace(page, () => page.getByRole('button', { name: /Show answer/ }).click());
+  await expect(page.locator('.study-card__back')).toBeFocused();
   await expect(page.locator('.study-card__back')).toHaveCSS('outline-style', 'none');
   await expect(page.locator('#study-gloss')).toBeVisible();
   await expect(page).toHaveURL(url => url.pathname === '/de/study' && url.searchParams.get('answer') === '1' && !url.searchParams.has('run'));
