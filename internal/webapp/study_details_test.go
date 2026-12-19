@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,6 +118,105 @@ func TestStudyDetailsPageNamesOneWordWaitingForAReadSentence(t *testing.T) {
 		WaitingWords: 1,
 	})
 	assert.Contains(t, page, "1 new word is waiting for a sentence you've read.")
+}
+
+// The details page shows reviews waiting for their first sentence after the
+// preparation section, absent at zero (ADR 0195 §2).
+func TestStudyDetailsPageShowsReviewsWaitingForTheirFirstSentence(t *testing.T) {
+	t.Parallel()
+	t.Run("one review", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German", FirstMaterial: 1,
+		})
+		require.Contains(t, page, `id="study-details-first-material" class="study-status">1 review is waiting for its sentence to be prepared.`)
+	})
+	t.Run("several reviews", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German", FirstMaterial: 9,
+		})
+		require.Contains(t, page, `id="study-details-first-material" class="study-status">9 reviews are waiting for their sentences to be prepared.`)
+	})
+	t.Run("none", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German",
+		})
+		require.NotContains(t, page, `id="study-details-first-material"`)
+	})
+}
+
+// The details page shows how many words open reports hold, under Reported
+// words and absent at zero (ADR 0135 §2).
+func TestStudyDetailsPageShowsHeldWordsUnderReportedWords(t *testing.T) {
+	t.Parallel()
+	t.Run("one held word", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German", Held: 1,
+		})
+		require.Contains(t, studyDetailsReportedWordsItemAfterLink(t, page), `<p id="study-details-held" class="study-status">1 word is held because you reported it. It gets no reviews until its occurrence is repaired.</p>`)
+	})
+	t.Run("several held words", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German", Held: 2,
+		})
+		require.Contains(t, studyDetailsReportedWordsItemAfterLink(t, page), `<p id="study-details-held" class="study-status">2 words are held because you reported them. They get no reviews until their occurrences are repaired.</p>`)
+	})
+	t.Run("no held words", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German", Held: 0,
+		})
+		require.NotContains(t, studyDetailsReportedWordsItemAfterLink(t, page), `study-details-held`)
+	})
+}
+
+// studyDetailsReportedWordsItemAfterLink returns the Reported words list
+// item's markup after its link, so a count can be required inside that item.
+func studyDetailsReportedWordsItemAfterLink(t *testing.T, page string) string {
+	t.Helper()
+	link := `<a class="study-overview__reported" href="/de/study/reports" aria-label="Reported words in German">Reported words</a>`
+	start := strings.Index(page, link)
+	require.GreaterOrEqual(t, start, 0, "the details page links to Reported words")
+	itemStart := strings.LastIndex(page[:start], "<li>")
+	require.GreaterOrEqual(t, itemStart, 0, "the Reported words link sits in a list item")
+	itemEnd := strings.Index(page[start:], "</li>")
+	require.GreaterOrEqual(t, itemEnd, 0, "the Reported words list item is closed")
+	return page[start+len(link) : start+itemEnd]
+}
+
+// Study details shows how many reviews wait for a new sentence after a
+// correction, in the same words Today uses, and omits the line at zero.
+func TestStudyDetailsPageShowsReviewsWaitingAfterACorrection(t *testing.T) {
+	t.Parallel()
+	t.Run("one review uses the singular line", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German",
+			Reintroducing: 1,
+		})
+		require.Contains(t, page, `id="study-details-reintroducing" class="study-status">`)
+		require.Contains(t, page, "1 review is waiting for a new sentence after a correction.")
+	})
+	t.Run("two reviews use the plural line", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German",
+			Reintroducing: 2,
+		})
+		require.Contains(t, page, `id="study-details-reintroducing" class="study-status">`)
+		require.Contains(t, page, "2 reviews are waiting for a new sentence after a correction.")
+	})
+	t.Run("no reviews shows no line", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German",
+		})
+		require.NotContains(t, page, `id="study-details-reintroducing"`)
+	})
 }
 
 // Each section of what Study is preparing and what has left it is absent when
@@ -264,6 +364,16 @@ func TestStudyDetailsReportsFailedSectionReads(t *testing.T) {
 			return detailsReadFailure{StudyStore: base, evidenceErr: errors.New("evidence unavailable")}
 		})
 	})
+	t.Run("open reports", func(t *testing.T) {
+		t.Parallel()
+		calls := new(int)
+		assertStudyDetailsReadFails(t, func(base StudyStore) StudyStore {
+			return detailsReadFailure{
+				StudyStore: base, openReportsErr: errors.New("open reports unavailable"),
+				openReportsCalls: calls, openReportsErrOnCall: 2,
+			}
+		})
+	})
 }
 
 func assertStudyDetailsReadFails(t *testing.T, wrap func(StudyStore) StudyStore) {
@@ -277,7 +387,9 @@ func assertStudyDetailsReadFails(t *testing.T, wrap func(StudyStore) StudyStore)
 
 type detailsReadFailure struct {
 	StudyStore
-	listProgressErr, materialErr, occurrencesErr, evidenceErr error
+	listProgressErr, materialErr, occurrencesErr, evidenceErr, openReportsErr error
+	openReportsCalls                                                          *int
+	openReportsErrOnCall                                                      int
 }
 
 func (s detailsReadFailure) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
@@ -306,6 +418,20 @@ func (s detailsReadFailure) StudyEvidence(ctx context.Context, owner, language s
 		return domain.StudyEvidenceFacts{}, s.evidenceErr
 	}
 	return s.StudyStore.StudyEvidence(ctx, owner, language)
+}
+
+func (s detailsReadFailure) ListOpenStudyReports(ctx context.Context, owner, language string, kind domain.StudyReportKind) ([]domain.StudyReport, error) {
+	if s.openReportsErr != nil {
+		call := 1
+		if s.openReportsCalls != nil {
+			*s.openReportsCalls += 1
+			call = *s.openReportsCalls
+		}
+		if s.openReportsErrOnCall == 0 || call == s.openReportsErrOnCall {
+			return nil, s.openReportsErr
+		}
+	}
+	return s.StudyStore.ListOpenStudyReports(ctx, owner, language, kind)
 }
 
 // The session header links to the language's Study details page beside End

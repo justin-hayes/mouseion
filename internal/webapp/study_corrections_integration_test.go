@@ -85,7 +85,7 @@ func TestStudyCorrectionReintroducesAWordInNewMaterialAndKeepsItsProgress(t *tes
 	assert.True(t, waiting.Reintroducing, "its material was replaced")
 	assert.Equal(t, haus.MaterialID, waiting.MaterialID)
 	assert.Equal(t, haus.Memory, waiting.Memory, "the FSRS state is unchanged")
-	assert.Contains(t, page, "waiting for a new sentence after a correction")
+	assert.Contains(t, s.detailsPage("de"), "waiting for a new sentence after a correction")
 	assert.True(t, s.today().Finished, "a review without material does not hold the finish line open")
 	assert.NotContains(t, page, original.Sentence, "the corrected sentence is not shown")
 
