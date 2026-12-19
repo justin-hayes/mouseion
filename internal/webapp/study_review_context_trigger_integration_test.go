@@ -116,6 +116,39 @@ func TestStudyDayRolloverPreparesAReviewContextWithoutTodayBeingOpened(t *testin
 	})
 }
 
+func TestStudyEnqueueReviewContextPreparationTwiceQueuesOneJobPerWord(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})
+	for _, lemma := range []string{"haus", "buch", "stuhl"} {
+		s.seedMatureWord("de", lemma)
+	}
+	s.clearPlanJobs()
+	progress, err := s.store.ListStudyProgress(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 3)
+
+	require.NoError(t, s.planner.EnqueueReviewContextPreparation(s.ctx, s.owner.ID, "de"))
+	require.NoError(t, s.planner.EnqueueReviewContextPreparation(s.ctx, s.owner.ID, "de"))
+
+	counts := map[string]int{}
+	rows, err := s.store.Pool().Query(s.ctx,
+		`SELECT args->>'progress_id', count(*) FROM river_job WHERE kind=$1 AND args->>'owner_id'=$2 GROUP BY 1`,
+		(study.PrepareReviewContextArgs{}).Kind(), s.owner.ID)
+	require.NoError(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var progressID string
+		var n int
+		require.NoError(t, rows.Scan(&progressID, &n))
+		counts[progressID] = n
+	}
+	require.NoError(t, rows.Err())
+	require.Len(t, counts, len(progress), "each word has a Review-context job")
+	for _, word := range progress {
+		assert.Equal(t, 1, counts[word.ID], "one job for word %s", word.CanonicalLemma)
+	}
+}
+
 func TestStudyPlanPreparationPreparesReviewContextsInEveryStatus(t *testing.T) {
 	t.Parallel()
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {

@@ -251,6 +251,13 @@ type planStore struct {
 	refreshes   []domain.StudyRefresh
 	retired     []domain.StudyOccurrenceRef
 
+	// The Review-context reads and the transaction failures tests inject.
+	contexts        []domain.ReviewContext
+	scans           []domain.ReviewContextScan
+	corpusChangedAt time.Time
+	beginErr        error
+	commitErr       error
+
 	// The writes the planner made.
 	superseded        []string
 	relocated         map[string]domain.StudyOccurrenceRef
@@ -281,9 +288,30 @@ type reservedRefresh struct {
 }
 
 func (s *planStore) Begin(context.Context) (pgx.Tx, error) {
-	tx := &recordingTx{}
+	if s.beginErr != nil {
+		return nil, s.beginErr
+	}
+	tx := &recordingTx{commitErr: s.commitErr}
 	s.txs = append(s.txs, tx)
 	return tx, nil
+}
+
+func (s *planStore) ListStudyReviewContexts(_ context.Context, _, _, progressID string) ([]domain.ReviewContext, error) {
+	var contexts []domain.ReviewContext
+	for _, item := range s.contexts {
+		if progressID == "" || item.ProgressID == progressID {
+			contexts = append(contexts, item)
+		}
+	}
+	return contexts, nil
+}
+
+func (s *planStore) ListStudyReviewContextScans(context.Context, string, string) ([]domain.ReviewContextScan, error) {
+	return s.scans, nil
+}
+
+func (s *planStore) StudyCorpusChangedAt(context.Context, string, string) (time.Time, error) {
+	return s.corpusChangedAt, nil
 }
 
 // WithStudyIdioms accepts the idiom switch WithIdioms hands the day-plan store.
@@ -446,11 +474,12 @@ func (s *planStore) lemmas() []string {
 type recordingTx struct {
 	pgx.Tx
 	commits, rollbacks int
+	commitErr          error
 }
 
 func (t *recordingTx) Commit(context.Context) error {
 	t.commits++
-	return nil
+	return t.commitErr
 }
 
 func (t *recordingTx) Rollback(context.Context) error {
@@ -466,6 +495,11 @@ func (t *recordingTx) Rollback(context.Context) error {
 type recordingRiver struct {
 	store *planStore
 	jobs  []river.JobArgs
+	// insertMany records the params of each InsertManyTx call, so a test can
+	// assert the batch and every job's options.
+	insertMany [][]river.InsertManyParams
+	// insertManyErr, when set, fails InsertManyTx.
+	insertManyErr error
 }
 
 func (r *recordingRiver) Insert(_ context.Context, args river.JobArgs, _ *river.InsertOpts) (*rivertype.JobInsertResult, error) {
@@ -479,6 +513,18 @@ func (r *recordingRiver) InsertTx(_ context.Context, _ pgx.Tx, args river.JobArg
 		r.store.inserted = append(r.store.inserted, prepare.MaterialID)
 	}
 	return &rivertype.JobInsertResult{}, nil
+}
+
+func (r *recordingRiver) InsertManyTx(_ context.Context, _ pgx.Tx, params []river.InsertManyParams) ([]*rivertype.JobInsertResult, error) {
+	if r.insertManyErr != nil {
+		return nil, r.insertManyErr
+	}
+	r.insertMany = append(r.insertMany, params)
+	results := make([]*rivertype.JobInsertResult, len(params))
+	for i := range results {
+		results[i] = &rivertype.JobInsertResult{}
+	}
+	return results, nil
 }
 
 // newPlanner builds the Service through its constructor over the planner seams

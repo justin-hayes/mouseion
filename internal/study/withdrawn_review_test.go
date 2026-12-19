@@ -92,6 +92,10 @@ func (unexercisedRiver) InsertTx(context.Context, pgx.Tx, river.JobArgs, *river.
 	panic(unexercisedSeam("riverClient.InsertTx"))
 }
 
+func (unexercisedRiver) InsertManyTx(context.Context, pgx.Tx, []river.InsertManyParams) ([]*rivertype.JobInsertResult, error) {
+	panic(unexercisedSeam("riverClient.InsertManyTx"))
+}
+
 // newWithdrawnReviewer builds the Service through its constructor over the
 // seams the withdrawn check reads, with the lanes it does not exercise turned
 // off. Unexercised seams fail with their name, so reaching one fails loudly.

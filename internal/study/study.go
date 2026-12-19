@@ -48,6 +48,7 @@ func (PrepareMaterialArgs) Kind() string { return "study_prepare_material" }
 type riverClient interface {
 	Insert(context.Context, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error)
 	InsertTx(context.Context, pgx.Tx, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error)
+	InsertManyTx(context.Context, pgx.Tx, []river.InsertManyParams) ([]*rivertype.JobInsertResult, error)
 }
 
 // plannerStreamStore is the stream, status, progress and frequency reads
