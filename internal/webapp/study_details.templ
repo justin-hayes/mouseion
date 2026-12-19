@@ -37,6 +37,9 @@ templ StudyDetailsPage(user domain.User, csrf string, view studyDetailsView) {
 			if view.FirstMaterial > 0 {
 				<p id="study-details-first-material" class="study-status">{ studyFirstMaterialText(view.FirstMaterial) }</p>
 			}
+			if view.Reintroducing > 0 {
+				<p id="study-details-reintroducing" class="study-status">{ studyReintroducingText(view.Reintroducing) }</p>
+			}
 			@studyWaitingForReadSentenceSection(view.WaitingWords)
 			@studyCorrectionSections(view.Language, view.WaitingForSentence, view.NoSuitableContext, view.Withdrawn)
 			@studySourceNotices(view.SourceNotices)

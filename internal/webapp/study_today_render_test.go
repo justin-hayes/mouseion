@@ -42,6 +42,18 @@ func TestStudyTodayDoesNotShowTheNewWordsPerDayForm(t *testing.T) {
 	}
 }
 
+// The idle Today page keeps the reviews waiting for a new sentence after a
+// correction; only the focused Study session drops that line.
+func TestStudyTodayShowsReviewsWaitingAfterACorrection(t *testing.T) {
+	t.Parallel()
+	page := renderStudyPage(t, studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true,
+		Reintroducing: 1,
+	})
+	require.Contains(t, page, `id="study-reintroducing"`)
+	require.Contains(t, page, "1 review is waiting for a new sentence after a correction.")
+}
+
 // The session header carries No new words today or its undo beside tomorrow's
 // forecast line, in both states, as plain forms.
 func TestStudySessionHeaderShowsNoNewWordsTodayAndForecast(t *testing.T) {

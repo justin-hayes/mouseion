@@ -146,6 +146,37 @@ func TestStudyDetailsPageShowsReviewsWaitingForTheirFirstSentence(t *testing.T) 
 	})
 }
 
+// Study details shows how many reviews wait for a new sentence after a
+// correction, in the same words Today uses, and omits the line at zero.
+func TestStudyDetailsPageShowsReviewsWaitingAfterACorrection(t *testing.T) {
+	t.Parallel()
+	t.Run("one review uses the singular line", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German",
+			Reintroducing: 1,
+		})
+		require.Contains(t, page, `id="study-details-reintroducing" class="study-status">`)
+		require.Contains(t, page, "1 review is waiting for a new sentence after a correction.")
+	})
+	t.Run("two reviews use the plural line", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German",
+			Reintroducing: 2,
+		})
+		require.Contains(t, page, `id="study-details-reintroducing" class="study-status">`)
+		require.Contains(t, page, "2 reviews are waiting for a new sentence after a correction.")
+	})
+	t.Run("no reviews shows no line", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German",
+		})
+		require.NotContains(t, page, `id="study-details-reintroducing"`)
+	})
+}
+
 // Each section of what Study is preparing and what has left it is absent when
 // it has nothing to show (ADR 0195 §2), and Today no longer carries them.
 func TestStudyDetailsPageOmitsEmptyPreparationLeaveAndSourceSections(t *testing.T) {
