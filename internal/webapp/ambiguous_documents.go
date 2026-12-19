@@ -27,7 +27,7 @@ type AmbiguousDocumentStore interface {
 // ambiguous row shows; the remedy is the spec's wording.
 const (
 	ambiguousDocumentNotice = "This document matches several of your Books"
-	ambiguousDocumentRemedy = "reset this book's settings in KOReader (Book information → Reset settings) and open it again"
+	ambiguousDocumentRemedy = "reset this book's settings in KOReader (long-press the book file, choose Reset, and keep document settings ticked) and open it again"
 )
 
 // AmbiguousDocumentsView is the ambiguous documents section of the Devices page.

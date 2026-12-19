@@ -34,9 +34,9 @@ decision and its rationale are recorded in
 - Persisting the selection decision as part of the extracted-unit snapshot; the
   snapshot stays complete and immutable, while a matched convention's Ancillary
   declarations are recorded on its units at extraction (ADR 0203 §3).
-- Reading the EPUB 2 `<guide>`. Mouseion selects Main text from EPUB 3
-  landmarks only; the EPUB 2 `<guide>` is not read because Calibre's upgrade
-  carries the `<guide>` into landmarks, so one landmark path is enough.
+- Reading the EPUB 2 `<guide>`. Landmarks come only from EPUB 3; Mouseion
+  does not read the EPUB 2 `<guide>`, because Calibre's upgrade carries the
+  `<guide>` into landmarks, so one landmark path is enough.
 - Rewriting existing analyses (see Rollout).
 
 ## Structure inputs

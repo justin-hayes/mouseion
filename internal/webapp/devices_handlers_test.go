@@ -206,14 +206,18 @@ func TestDevicesPageShowsThePreparingEpubsGuideAndCalibreLinksToIt(t *testing.T)
 
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
-	assert.Contains(t, body, `id="preparing-epubs"`)
-	assert.Contains(t, body, `aria-labelledby="preparing-epubs-heading"`)
-	assert.Contains(t, body, `<h3 id="preparing-epubs-heading">Preparing EPUBs</h3>`)
-	start := strings.Index(body, `<article id="calibre-plugin"`)
-	require.NotEqual(t, -1, start, "the Calibre plugin card is on the page")
-	end := strings.Index(body[start:], `</article>`)
-	require.NotEqual(t, -1, end, "the Calibre plugin card closes")
-	assert.Contains(t, body[start:start+end], `href="#preparing-epubs"`)
+	t.Run("shows the Preparing EPUBs guide card", func(t *testing.T) {
+		require.Contains(t, body, `id="preparing-epubs"`)
+		require.Contains(t, body, `aria-labelledby="preparing-epubs-heading"`)
+		require.Contains(t, body, `<h3 id="preparing-epubs-heading">Preparing EPUBs</h3>`)
+	})
+	t.Run("the Calibre plugin card links to the guide", func(t *testing.T) {
+		start := strings.Index(body, `<article id="calibre-plugin"`)
+		require.NotEqual(t, -1, start, "the Calibre plugin card is on the page")
+		end := strings.Index(body[start:], `</article>`)
+		require.NotEqual(t, -1, end, "the Calibre plugin card closes")
+		require.Contains(t, body[start:start+end], `href="#preparing-epubs"`)
+	})
 }
 
 func TestKoreaderPluginZipDownloadNeedsASession(t *testing.T) {

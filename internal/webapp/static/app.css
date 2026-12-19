@@ -9581,14 +9581,14 @@
     font-size: 0.875rem;
     list-style: none;
   }
-  .setup-steps li {
+  .setup-steps > li {
     display: grid;
     grid-template-columns: 26px minmax(0, 1fr);
     gap: 10px;
     counter-increment: setup-step;
     overflow-wrap: anywhere;
   }
-  .setup-steps li::before {
+  .setup-steps > li::before {
     display: flex;
     width: 26px;
     height: 26px;
