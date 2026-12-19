@@ -36,7 +36,7 @@ func TestCalibreLibraryRevokeAgainstPostgres(t *testing.T) {
 	deps.CalibreLibraries = libraries
 	web := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: deps, SessionLifetime: time.Hour})
 	h := http.NewServeMux()
-	h.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(libraries, nil))
+	h.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(libraries, nil, nil))
 	h.Handle("/", web)
 
 	aliceCookies, aliceCSRF := loginCookies(t, h, alice.Username, "alice-password")

@@ -98,12 +98,19 @@ type manifestItem struct {
 }
 
 type packageDoc struct {
+	Version  string `xml:"version,attr"`
 	Metadata struct {
 		Titles      []string `xml:"title"`
 		Identifiers []string `xml:"identifier"`
 	} `xml:"metadata"`
-	Manifest []manifestItem `xml:"manifest>item"`
-	Spine    []spineItem    `xml:"spine>itemref"`
+	Manifest []manifestItem   `xml:"manifest>item"`
+	Spine    []spineItem      `xml:"spine>itemref"`
+	Guide    []guideReference `xml:"guide>reference"`
+}
+
+// guideReference is one EPUB 2 guide reference in the package document.
+type guideReference struct {
+	Type string `xml:"type,attr"`
 }
 
 // spineItem is one package spine reference in reading order.

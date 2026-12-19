@@ -4,10 +4,10 @@ from calibre.gui2 import Dispatcher, error_dialog, info_dialog
 from calibre.gui2.actions import InterfaceAction
 from calibre.gui2.threaded_jobs import ThreadedJob
 from calibre.utils.config import JSONConfig
-from qt.core import QFormLayout, QLabel, QLineEdit, QPushButton, QThread, QWidget, pyqtSignal
+from qt.core import QFormLayout, QLabel, QLineEdit, QMenu, QPushButton, QThread, QWidget, pyqtSignal
 
 from .connection import check_connection
-from .push import BookToSend, run_push, summarize
+from .push import BookToSend, run_check, run_push, summarize
 from .settings import Preferences, Settings, system_keyring
 
 
@@ -18,28 +18,45 @@ def preferences() -> Preferences:
 
 
 SEND_LABEL = "Send to Mouseion"
+CHECK_LABEL = "Check for Mouseion"
 
 
 class MouseionPushAction(InterfaceAction):
     name = "Mouseion"
-    action_spec = (SEND_LABEL, None, "Send the selected books to Mouseion", None)
+    action_spec = (SEND_LABEL, None, "Send or check the selected books with Mouseion", None)
 
     def genesis(self):
-        self.qaction.triggered.connect(lambda: self.send())
+        menu = QMenu(self.gui)
+        menu.addAction(SEND_LABEL, self.send)
+        menu.addAction(CHECK_LABEL, self.check)
+        self.qaction.setMenu(menu)
 
-    def send(self):
+    def _selection(self, purpose):
         settings = preferences().load()
         if not settings.complete:
-            return error_dialog(
-                self.gui,
-                "Mouseion is not set up",
-                "Enter the Mouseion address, username and password in the plugin settings first.",
-                show=True,
+            return (
+                None,
+                None,
+                error_dialog(
+                    self.gui,
+                    "Mouseion is not set up",
+                    "Enter the Mouseion address, username and password in the plugin settings first.",
+                    show=True,
+                ),
             )
         ids = list(self.gui.library_view.get_selected_ids())
         if not ids:
-            return error_dialog(self.gui, "No books selected", "Select the books to send first.", show=True)
-        books = self._books(ids)
+            return (
+                None,
+                None,
+                error_dialog(self.gui, "No books selected", f"Select the books to {purpose} first.", show=True),
+            )
+        return settings, self._books(ids), None
+
+    def send(self):
+        settings, books, error = self._selection("send")
+        if error is not None:
+            return error
         # One background job for the whole selection, so the GUI stays usable.
         # Calibre calls the job's callback on the worker thread; the Dispatcher
         # hands it to the GUI thread, where the summary dialog may be built.
@@ -54,6 +71,22 @@ class MouseionPushAction(InterfaceAction):
         )
         self.gui.job_manager.run_threaded_job(job)
         self.gui.status_bar.show_message(f"Sending {len(books)} book(s) to Mouseion", 3000)
+
+    def check(self):
+        settings, books, error = self._selection("check")
+        if error is not None:
+            return error
+        job = ThreadedJob(
+            "mouseion_check",
+            f"Checking {len(books)} book(s) with Mouseion",
+            _check_job,
+            (settings, books),
+            {},
+            Dispatcher(self._done_check),
+            killable=True,
+        )
+        self.gui.job_manager.run_threaded_job(job)
+        self.gui.status_bar.show_message(f"Checking {len(books)} book(s) with Mouseion", 3000)
 
     def _books(self, ids):
         db = self.gui.current_db.new_api
@@ -71,6 +104,11 @@ class MouseionPushAction(InterfaceAction):
             return self.gui.job_exception(job, dialog_title="Sending to Mouseion failed")
         info_dialog(self.gui, SEND_LABEL, summarize(job.result), show=True)
 
+    def _done_check(self, job):
+        if job.failed:
+            return self.gui.job_exception(job, dialog_title="Checking with Mouseion failed")
+        info_dialog(self.gui, CHECK_LABEL, job.result, show=True)
+
 
 def _send_job(
     settings,
@@ -80,6 +118,16 @@ def _send_job(
     log=None,  # noqa: ARG001 - Calibre's ThreadedJob API supplies this log
 ):
     return run_push(settings, books, notifications=notifications, abort=abort)
+
+
+def _check_job(
+    settings,
+    books,
+    notifications=None,  # noqa: ARG001 - Calibre's ThreadedJob API supplies this
+    abort=None,  # noqa: ARG001 - Calibre's ThreadedJob API supplies this
+    log=None,  # noqa: ARG001 - Calibre's ThreadedJob API supplies this log
+):
+    return run_check(settings, books)
 
 
 class ConnectionTest(QThread):

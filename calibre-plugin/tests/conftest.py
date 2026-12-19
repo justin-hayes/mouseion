@@ -156,6 +156,17 @@ class _QPushButton(_QLabel):
         self.enabled = enabled
 
 
+class _QMenu:
+    """Records each menu entry as (text, callback)."""
+
+    def __init__(self, parent=None):
+        self.parent = parent
+        self.actions = []
+
+    def addAction(self, text, callback=None):
+        self.actions.append((text, callback))
+
+
 _customize = _module("calibre.customize", InterfaceActionBase=_InterfaceActionBase)
 _gui2 = _module("calibre.gui2", Dispatcher=_Dispatcher, error_dialog=_error_dialog, info_dialog=_info_dialog)
 _actions = _module("calibre.gui2.actions", InterfaceAction=_InterfaceAction)
@@ -170,6 +181,7 @@ _qt_core = _module(
     QFormLayout=_QFormLayout,
     QLabel=_QLabel,
     QLineEdit=_QLineEdit,
+    QMenu=_QMenu,
     QPushButton=_QPushButton,
     QThread=_QThread,
     QWidget=_QWidget,

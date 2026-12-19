@@ -167,6 +167,41 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, answer{Result: string(result.Outcome), BookID: result.BookID})
 }
 
+// ServeCheck handles POST /calibre/v1/books/check: the write-free Push check
+// (ADR 0205 §7). It applies the push's body limit, container check and language
+// checks, ignoring any cover part, then reports the file's Main text decision
+// without creating a Book, keeping a file or submitting a job.
+func (s *Service) ServeCheck(w http.ResponseWriter, r *http.Request) {
+	if _, ok := webauth.CalibreFromContext(r.Context()); !ok {
+		respond(w, http.StatusUnauthorized, answer{Error: "unauthorized"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, s.epubLimit()+maxBodyMargin)
+	meta, file, _, status, refusal := s.receive(r)
+	switch {
+	case refusal != "":
+		if refusal == reasonFileTooLarge {
+			drain(r)
+			respond(w, http.StatusRequestEntityTooLarge, answer{Reason: refusal})
+			return
+		}
+		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
+		return
+	case status != 0:
+		respond(w, status, answer{Error: "bad request"})
+		return
+	}
+	if _, refusal, err := s.language(r.Context(), meta.Languages); err != nil {
+		log.Printf("calibre check: language readiness: %v", err)
+		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
+		return
+	} else if refusal != "" {
+		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
+		return
+	}
+	respond(w, http.StatusOK, epub.CheckPush(file.content))
+}
+
 var errKeepFile = errors.New("keep Library file")
 
 // keepAndRecord keeps the pushed file as an object and records the push that
@@ -396,7 +431,7 @@ func drain(r *http.Request) {
 	}
 }
 
-func respond(w http.ResponseWriter, status int, body answer) {
+func respond(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
