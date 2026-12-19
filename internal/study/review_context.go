@@ -332,9 +332,8 @@ func (w *ReviewContextWorker) wordGate(ctx context.Context, word domain.StudyPro
 // asked about now: it checks both payload gates and then prepares the word's
 // evidence.
 func (w *ReviewContextWorker) sourceEvidenceGate(ctx context.Context, word domain.StudyProgress) (evidence *learnedMeaningEvidence, proceed bool, err error) {
-	if w.Evidence == nil || w.Evidence.MaySend == nil || w.MaySendAgreement == nil || word.LearnedCitations.Empty() {
-		// Unwired dependencies, or a Learned meaning that cites nothing to
-		// compare, send nothing silently.
+	if w.Evidence == nil || w.Evidence.MaySend == nil || w.MaySendAgreement == nil {
+		// Unwired dependencies send nothing silently.
 		return nil, false, nil
 	}
 	if err := w.Evidence.MaySend(word.Language); err != nil {
