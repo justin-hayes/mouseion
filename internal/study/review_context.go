@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/cardpolicy"
@@ -330,10 +331,11 @@ func (w *ReviewContextWorker) wordGate(ctx context.Context, word domain.StudyPro
 		return evidence, true, nil
 	}
 	if err := w.MaySend(word.Language); err != nil {
+		log.Printf("mouseion: review context for %s not prepared: %s assessment not recorded: %v", word.Language, enrichment.LearnedMeaningAgreementPayload, err)
 		// Nothing is sent. The job ends instead of waiting: a later plan
 		// enqueues it again once the assessment is recorded and this finished
 		// job has fallen out of River's retention.
-		return nil, false, nil //nolint:nilerr // an unrecorded assessment is not a failure: nothing is sent
+		return nil, false, nil
 	}
 	return nil, true, nil
 }
