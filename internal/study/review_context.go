@@ -82,11 +82,16 @@ func (s *Service) EnqueueReviewContextPreparation(ctx context.Context, owner, la
 		return err
 	}
 	needed := domain.ReviewContextsNeeded(progress, contexts, scans, corpusChangedAt, s.now())
-	progressIDs := make([]string, 0, len(needed))
-	for _, word := range needed {
-		progressIDs = append(progressIDs, word.ID)
+	return s.enqueueReviewContextWords(ctx, owner, studyProgressIDs(needed))
+}
+
+// studyProgressIDs returns the progress IDs of the given words, in order.
+func studyProgressIDs(words []domain.StudyProgress) []string {
+	ids := make([]string, 0, len(words))
+	for _, word := range words {
+		ids = append(ids, word.ID)
 	}
-	return s.enqueueReviewContextWords(ctx, owner, progressIDs)
+	return ids
 }
 
 // PlanReviewContexts asks for one Review context for at most limit of the given
@@ -115,11 +120,7 @@ func (s *Service) PlanReviewContexts(ctx context.Context, owner, language string
 	if len(needed) > limit {
 		needed = needed[:limit]
 	}
-	progressIDs := make([]string, 0, len(needed))
-	for _, word := range needed {
-		progressIDs = append(progressIDs, word.ID)
-	}
-	return s.enqueueReviewContextWords(ctx, owner, progressIDs)
+	return s.enqueueReviewContextWords(ctx, owner, studyProgressIDs(needed))
 }
 
 // enqueueReviewContextWords queues one Review-context preparation job per word
