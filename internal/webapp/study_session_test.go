@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
@@ -373,9 +375,188 @@ func TestStudySessionDoesNotShowHeldWords(t *testing.T) {
 	require.NoError(t, StudySession("csrf", view).Render(t.Context(), &body))
 	page := body.String()
 
-	assert.NotContains(t, page, `id="study-held"`)
-	assert.NotContains(t, page, "held because you reported")
-	assert.Contains(t, page, `<span id="study-remaining">`+studyRemainingText(3)+`</span>`)
-	assert.Contains(t, page, `id="study-forecast"`)
-	assert.Contains(t, page, studyForecastText(2))
+	t.Run("the held line is absent", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, `id="study-held"`)
+		require.NotContains(t, page, "held because you reported")
+	})
+	t.Run("reviews left today and the forecast stay in the header", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `<span id="study-remaining">`+studyRemainingText(3)+`</span>`)
+		require.Contains(t, page, `id="study-forecast"`)
+		require.Contains(t, page, studyForecastText(2))
+	})
+}
+
+// A focused session shows only the card and its actionable receipts in the
+// focus layout header; the first-material, reintroducing and held lines stay
+// off it and idle Today keeps all three (spec #4279).
+func TestStudySessionOverTheFixtureStoreShowsOnlyHeaderAndReceipts(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a focused session drops the waiting and held status lines", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, store, now := studyWaitingAndHeldFixture(t, domain.StudyStatusAcquiring)
+		response := getAs(t, h, "/de/study", cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		page := response.Body.String()
+		require.Contains(t, page, `<main id="main-content" class="study-session"`, "the card flow is the focus layout")
+		plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now))
+		require.NoError(t, err)
+		require.Positive(t, plan.Remaining(), "a card is planned")
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+		require.NoError(t, err)
+		require.Len(t, reports, 1, "the held report stays open")
+		forecast, err := store.StudyReviewForecast(t.Context(), fixtures.OwnerID, "de", now)
+		require.NoError(t, err)
+
+		for _, line := range []struct{ name, id, text string }{
+			{"the first-material line is absent", `id="study-preparing"`, studyFirstMaterialText(1)},
+			{"the reintroducing line is absent", `id="study-reintroducing"`, studyReintroducingText(1)},
+			{"the held line is absent", `id="study-held"`, studyHeldText(1)},
+		} {
+			t.Run(line.name, func(t *testing.T) {
+				t.Parallel()
+				require.NotContains(t, page, line.id)
+				require.NotContains(t, page, line.text)
+			})
+		}
+		t.Run("reviews left today stay in the header", func(t *testing.T) {
+			t.Parallel()
+			require.Contains(t, page, `<span id="study-remaining">`+studyRemainingText(plan.Remaining())+`</span>`)
+		})
+		t.Run("tomorrow's forecast stays in the header", func(t *testing.T) {
+			t.Parallel()
+			require.Contains(t, page, `id="study-forecast"`)
+			require.Contains(t, page, studyForecastText(forecast))
+		})
+	})
+
+	t.Run("an idle Today page keeps the three status lines", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, _, _ := studyWaitingAndHeldFixture(t, domain.StudyStatusMaintaining)
+		response := getAs(t, h, "/de/study", cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		page := response.Body.String()
+		require.NotContains(t, page, `id="study-card-heading"`, "no card keeps the ordinary page")
+		for _, line := range []struct{ name, want string }{
+			{"reviews waiting for their first sentence", `<p id="study-preparing" class="study-status">` + studyFirstMaterialText(1) + `</p>`},
+			{"reviews waiting after a correction", `<p id="study-reintroducing" class="study-status">` + studyReintroducingText(1) + `</p>`},
+			{"held words", `<p id="study-held" class="study-status">` + studyHeldText(1) + `</p>`},
+		} {
+			t.Run(line.name, func(t *testing.T) {
+				t.Parallel()
+				require.Contains(t, page, line.want)
+			})
+		}
+	})
+
+	t.Run("a focused session keeps a discard's Undo receipt", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 2, clock.Now())
+		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, progress, 2)
+		response := readingTestRequest(t, h, "/study/discards", discardCardForm(progress[0], csrf), cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		location := response.Header().Get("Location")
+		require.Contains(t, location, "/de/study?discarded=")
+		page := getAs(t, h, location, cookies)
+		require.Equal(t, http.StatusOK, page.Code)
+		body := page.Body.String()
+		require.Contains(t, body, `<main id="main-content" class="study-session"`, "a card remains in the focus layout")
+		require.Contains(t, body, `id="study-discarded"`)
+		require.Contains(t, body, `id="study-discarded-undo"`)
+	})
+
+	t.Run("a focused session keeps the Production-choice Undo receipt", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedPoetryStudyCard(fixtures.OwnerID, clock.Now())
+		card := onlyDueStudyWord(t, store)
+		putStudyWordInProductionBand(store, card.StudyItem)
+		response := readingTestRequest(t, h, "/study/production/choices", productionChoiceFormFor(card.ID, csrf, "exclude", "recognition"), cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		location := response.Header().Get("Location")
+		_, token := locationToken(t, location)
+		require.NotEmpty(t, token)
+		page := getAs(t, h, location, cookies)
+		require.Equal(t, http.StatusOK, page.Code)
+		body := page.Body.String()
+		require.Contains(t, body, `<main id="main-content" class="study-session"`, "the card remains in the focus layout")
+		require.Contains(t, body, `id="study-production-choice-undo"`)
+		require.Contains(t, body, `name="undo_token" value="`+token+`"`)
+	})
+}
+
+// studyWaitingAndHeldFixture builds a fixture session whose German progress
+// has one due review awaiting its first material, one due review awaiting a
+// new sentence after a correction, and one word held by an open Wrong-word
+// report.
+func studyWaitingAndHeldFixture(t *testing.T, status domain.StudyStatus) (http.Handler, []*http.Cookie, *fixtures.Store, time.Time) {
+	t.Helper()
+	var store *fixtures.Store
+	h, cookies, _, _, clock := studyFixtureSessionWith(t, func(services *Services) {
+		base, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		store = base
+		if status != domain.StudyStatusAcquiring {
+			require.NoError(t, base.SetStudyStatusAndReplan(t.Context(), fixtures.OwnerID, "de", status, services.Clock()))
+		}
+		firstID := base.SeedDueRecognitionCard(fixtures.OwnerID, domain.WordItem("de", "buch", "NOUN", ""), studyReviewMaterial("buch", "Buch"), services.Clock())
+		secondID := base.SeedDueRecognitionCard(fixtures.OwnerID, domain.WordItem("de", "tisch", "NOUN", ""), studyReviewMaterial("tisch", "Tisch"), services.Clock())
+		base.SeedPoetryStudyCard(fixtures.OwnerID, services.Clock())
+		progress, err := base.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		superseded := map[string]bool{}
+		for _, word := range progress {
+			if word.ID == firstID || word.ID == secondID {
+				superseded[word.MaterialID] = true
+			}
+		}
+		require.Len(t, superseded, 2, "both seeded reviews have material")
+		for materialID := range superseded {
+			require.NoError(t, base.SupersedeStudyMaterial(t.Context(), fixtures.OwnerID, materialID))
+		}
+		services.Store.Study = awaitingFirstMaterialStore{StudyStore: base, progressID: firstID}
+	})
+	require.NotNil(t, store)
+	seedStudyReport(t, store, "weg", domain.StudyReportWrongWord)
+	reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	require.Len(t, reports, 1)
+	return h, cookies, store, clock.Now()
+}
+
+// studyReviewMaterial is the ready material for a seeded due review.
+func studyReviewMaterial(lemma, targetWord string) domain.StudyMaterialReadyContent {
+	return domain.StudyMaterialReadyContent{
+		BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus",
+		SentenceOrdinal: 1, TokenOrdinal: 1, Sentence: "Hier steht " + targetWord + " im Satz.",
+		TargetWord: targetWord, Gloss: "the meaning of " + lemma,
+		SentenceTranslation:        "Here " + lemma + " stands in the sentence.",
+		SentenceTranslationTargets: []string{lemma},
+	}
+}
+
+// awaitingFirstMaterialStore marks one word's progress as awaiting its first
+// material, while the fixture store's superseded material marks it
+// re-introducing.
+type awaitingFirstMaterialStore struct {
+	StudyStore
+	progressID string
+}
+
+func (s awaitingFirstMaterialStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
+	progress, err := s.StudyStore.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return nil, err
+	}
+	for i := range progress {
+		if progress[i].ID == s.progressID {
+			progress[i].AwaitingFirstMaterial = true
+		}
+	}
+	return progress, nil
 }

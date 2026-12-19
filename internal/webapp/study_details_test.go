@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -155,22 +156,36 @@ func TestStudyDetailsPageShowsHeldWordsUnderReportedWords(t *testing.T) {
 		page := renderStudyDetailsPage(t, studyDetailsView{
 			Language: "de", LanguageLabel: "German", Held: 1,
 		})
-		assert.Contains(t, page, `<p id="study-details-held" class="study-status">1 word is held because you reported it. It gets no reviews until its occurrence is repaired.</p>`)
+		require.Contains(t, studyDetailsReportedWordsItemAfterLink(t, page), `<p id="study-details-held" class="study-status">1 word is held because you reported it. It gets no reviews until its occurrence is repaired.</p>`)
 	})
 	t.Run("several held words", func(t *testing.T) {
 		t.Parallel()
 		page := renderStudyDetailsPage(t, studyDetailsView{
 			Language: "de", LanguageLabel: "German", Held: 2,
 		})
-		assert.Contains(t, page, `<p id="study-details-held" class="study-status">2 words are held because you reported them. They get no reviews until their occurrences are repaired.</p>`)
+		require.Contains(t, studyDetailsReportedWordsItemAfterLink(t, page), `<p id="study-details-held" class="study-status">2 words are held because you reported them. They get no reviews until their occurrences are repaired.</p>`)
 	})
 	t.Run("no held words", func(t *testing.T) {
 		t.Parallel()
 		page := renderStudyDetailsPage(t, studyDetailsView{
 			Language: "de", LanguageLabel: "German", Held: 0,
 		})
-		assert.NotContains(t, page, `id="study-details-held"`)
+		require.NotContains(t, studyDetailsReportedWordsItemAfterLink(t, page), `study-details-held`)
 	})
+}
+
+// studyDetailsReportedWordsItemAfterLink returns the Reported words list
+// item's markup after its link, so a count can be required inside that item.
+func studyDetailsReportedWordsItemAfterLink(t *testing.T, page string) string {
+	t.Helper()
+	link := `<a class="study-overview__reported" href="/de/study/reports" aria-label="Reported words in German">Reported words</a>`
+	start := strings.Index(page, link)
+	require.GreaterOrEqual(t, start, 0, "the details page links to Reported words")
+	itemStart := strings.LastIndex(page[:start], "<li>")
+	require.GreaterOrEqual(t, itemStart, 0, "the Reported words link sits in a list item")
+	itemEnd := strings.Index(page[start:], "</li>")
+	require.GreaterOrEqual(t, itemEnd, 0, "the Reported words list item is closed")
+	return page[start+len(link) : start+itemEnd]
 }
 
 // Study details shows how many reviews wait for a new sentence after a
@@ -351,8 +366,12 @@ func TestStudyDetailsReportsFailedSectionReads(t *testing.T) {
 	})
 	t.Run("open reports", func(t *testing.T) {
 		t.Parallel()
+		calls := new(int)
 		assertStudyDetailsReadFails(t, func(base StudyStore) StudyStore {
-			return detailsReadFailure{StudyStore: base, openReportsErr: errors.New("open reports unavailable")}
+			return detailsReadFailure{
+				StudyStore: base, openReportsErr: errors.New("open reports unavailable"),
+				openReportsCalls: calls, openReportsErrOnCall: 2,
+			}
 		})
 	})
 }
@@ -369,6 +388,8 @@ func assertStudyDetailsReadFails(t *testing.T, wrap func(StudyStore) StudyStore)
 type detailsReadFailure struct {
 	StudyStore
 	listProgressErr, materialErr, occurrencesErr, evidenceErr, openReportsErr error
+	openReportsCalls                                                          *int
+	openReportsErrOnCall                                                      int
 }
 
 func (s detailsReadFailure) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
@@ -401,7 +422,14 @@ func (s detailsReadFailure) StudyEvidence(ctx context.Context, owner, language s
 
 func (s detailsReadFailure) ListOpenStudyReports(ctx context.Context, owner, language string, kind domain.StudyReportKind) ([]domain.StudyReport, error) {
 	if s.openReportsErr != nil {
-		return nil, s.openReportsErr
+		call := 1
+		if s.openReportsCalls != nil {
+			*s.openReportsCalls += 1
+			call = *s.openReportsCalls
+		}
+		if s.openReportsErrOnCall == 0 || call == s.openReportsErrOnCall {
+			return nil, s.openReportsErr
+		}
 	}
 	return s.StudyStore.ListOpenStudyReports(ctx, owner, language, kind)
 }

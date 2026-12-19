@@ -139,11 +139,12 @@ sentence the learner has read, in the Study evidence page's words; the words
 suitable context left**; the words **withdrawn by a correction**; and the
 **Sources** notices. Each section is absent when it has nothing to show.
 Today no longer carries these settings and sections: the idle Today page keeps
-only the unavailable-language page, its notices for reviews waiting for
-sentences to be prepared or for a new sentence after a correction and for words
-held, its offers and Undo receipts, and the No new words today control. The
-focused session drops the first-material, reintroducing and held notices; it
-keeps only its actionable receipts.
+only the unavailable-language page, its header (reviews left today, the
+No new words today control and tomorrow's forecast), its notices for reviews
+waiting for sentences to be prepared or for a new sentence after a correction
+and for words held, and its offers and Undo receipts. The focused session
+drops the first-material, reintroducing and held notices; it keeps its header
+and only its actionable receipts.
 
 The setting forms are plain forms that work without
 JavaScript and return to the details page with a message naming the saved
