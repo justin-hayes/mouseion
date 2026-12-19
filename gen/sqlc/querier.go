@@ -477,6 +477,9 @@ type Querier interface {
 	// whether its bytes differ. An absent row means generation makes the first
 	// file.
 	GetCurrentLibraryFileForGeneration(ctx context.Context, arg GetCurrentLibraryFileForGenerationParams) (GetCurrentLibraryFileForGenerationRow, error)
+	// The SHA-256 of the Book's current Library file, resolved by its Calibre-book
+	// alias (ADR 0205 §2). A new or changed push compares its bytes with this one.
+	GetCurrentPushedLibraryFileSHA256(ctx context.Context, arg GetCurrentPushedLibraryFileSHA256Params) (string, error)
 	GetCurrentSourceEvidenceForUpdate(ctx context.Context, arg GetCurrentSourceEvidenceForUpdateParams) (GetCurrentSourceEvidenceForUpdateRow, error)
 	GetCurrentSourceMaterialContent(ctx context.Context, arg GetCurrentSourceMaterialContentParams) (GetCurrentSourceMaterialContentRow, error)
 	// The database clock, so a scan is dated by the same clock as the times it is

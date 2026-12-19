@@ -35,6 +35,7 @@ func TestDeleteOPDSConnectionDataMigration(t *testing.T) {
 	store := openIntegrationStore(t, ctx, databaseURL)
 	defaultRetiredBookLanguageState(t, ctx, pool)
 	addMatchedConventionSnapshotColumns(t, ctx, pool)
+	addLibraryFileMainTextConfirmationColumn(t, ctx, pool)
 	owner, err := store.CreateUser(ctx, "opds-data-owner")
 	require.NoError(t, err)
 	other, err := store.CreateUser(ctx, "opds-data-other")

@@ -144,6 +144,16 @@ ADD COLUMN convention_ancillary boolean NOT NULL DEFAULT false`)
 	require.NoError(t, err)
 }
 
+// addLibraryFileMainTextConfirmationColumn adds the main_text_confirmed_at
+// column migration 172 introduces while a migration-era test seeds or reads
+// through the current store against an older schema.
+func addLibraryFileMainTextConfirmationColumn(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	_, err := pool.Exec(ctx, `ALTER TABLE public.library_files
+ADD COLUMN main_text_confirmed_at timestamptz NULL`)
+	require.NoError(t, err)
+}
+
 func dropMatchedConventionSnapshotColumns(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	t.Helper()
 	_, err := pool.Exec(ctx, `ALTER TABLE public.source_material_unit_snapshots

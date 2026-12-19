@@ -830,7 +830,7 @@ func newServerHandler(cfg serverConfig, store *persistence.PostgresStore, webHan
 	// Calibre library credential in headers, never the session cookie or CSRF.
 	calibrePush := &calibrepush.Service{
 		Store: store, Preparation: preparation, Capabilities: capabilities,
-		Files: libraryFiles,
+		Files: libraryFiles, Clock: time.Now,
 	}
 	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store, time.Now), calibrePush, http.HandlerFunc(calibrePush.ServeCheck)))
 	// The Reading feed sits beside them: it takes Device Basic credentials and

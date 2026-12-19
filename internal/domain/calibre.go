@@ -26,6 +26,9 @@ type LibraryFile struct {
 	Size             int64
 	ReceivedAt       time.Time
 	CalibreLibraryID string
+	// MainTextConfirmedAt is when the learner confirmed that this whole file is
+	// Main text (ADR 0205 §5), or nil when no confirmation was recorded.
+	MainTextConfirmedAt *time.Time
 }
 
 // CalibrePushBook is the metadata and kept file of a push that creates a Book.

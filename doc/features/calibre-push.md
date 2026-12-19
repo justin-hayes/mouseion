@@ -112,7 +112,8 @@ A push answers `422` with `{"reason"}` when it is refused (`413` for
 `file_too_large`, whose body is the same `{"reason": "file_too_large"}`; the
 plugin reads either status); `reason` is
 `language_missing`, `language_multiple`, `language_english`,
-`language_not_ready`, `language_unknown`, `file_too_large` or `not_epub`.
+`language_not_ready`, `language_unknown`, `file_too_large`, `not_epub` or
+`main_text_undeclared`.
 `ambiguous_book` remains in the plugin's reason vocabulary but the server no
 longer sends it: only a Calibre-book alias can match, and an alias names one
 Book. A refused push creates and
@@ -127,6 +128,18 @@ over 100 MiB and was not sent.
 `not_epub` means the upload is not a ZIP with a `mimetype` entry holding
 `application/epub+zip`, the same container check the EPUB import applies; the
 entry may sit anywhere in the ZIP.
+
+**Main text guard (ADR 0205 §2).** A push whose file is new for its Book — its
+bytes differ from the Book's current Library file, or the Book has no Library
+file yet — is refused with `main_text_undeclared` unless the file has a Main
+text decision: declared or recognised by the same decision the Push check
+reports, or confirmed by the push metadata's `"main_text_confirmed": true`. A
+push whose bytes equal the Book's current Library file needs no decision and no
+confirmation. A confirmed push records the confirmation time on the Library
+file it creates (`main_text_confirmed_at`, ADR 0205 §5), kept when that pending
+file becomes current; nothing reads it for analysis. The confirmation belongs to
+the file it was given for, so a later, different file needs its own decision or
+confirmation.
 
 ## Push check
 

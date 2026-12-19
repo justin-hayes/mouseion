@@ -524,20 +524,21 @@ type LatestAnalysisFailure struct {
 }
 
 type LibraryFile struct {
-	ID                string
-	OwnerID           string
-	BookID            string
-	State             string
-	Sha256            string
-	DocumentDigest    string
-	SizeBytes         int64
-	ReceivedAt        time.Time
-	CalibreLibraryID  pgtype.UUID
-	ContentRevisionID pgtype.UUID
-	BecameCurrentAt   pgtype.Timestamptz
-	Provenance        string
-	GeneratorVersion  pgtype.Text
-	ReplacedPrevious  bool
+	ID                  string
+	OwnerID             string
+	BookID              string
+	State               string
+	Sha256              string
+	DocumentDigest      string
+	SizeBytes           int64
+	ReceivedAt          time.Time
+	CalibreLibraryID    pgtype.UUID
+	ContentRevisionID   pgtype.UUID
+	BecameCurrentAt     pgtype.Timestamptz
+	Provenance          string
+	GeneratorVersion    pgtype.Text
+	ReplacedPrevious    bool
+	MainTextConfirmedAt pgtype.Timestamptz
 }
 
 type LibraryFileTextRange struct {
