@@ -61,6 +61,15 @@ func (h *Handler) loadBookOlderCopyDevices(r *http.Request, owner, bookID string
 	return view
 }
 
+// olderCopyDeviceCountingSuffix is the parenthetical after a Device's "isn't
+// counting", empty when no Read span from that copy is unplaced.
+func olderCopyDeviceCountingSuffix(unplaced int) string {
+	if unplaced <= 0 {
+		return ""
+	}
+	return " (" + readingStretchCount(unplaced) + ")"
+}
+
 // readingStretchCount names how many reading stretches the notice counts, with
 // the singular for one.
 func readingStretchCount(count int) string {

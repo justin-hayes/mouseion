@@ -104,8 +104,8 @@ func oldCopyNamedDevices(becameCurrent time.Time, reports []fixtureOldCopyReport
 }
 
 // oldCopyLatestReports returns each Device's single newest report: the newest
-// time, an accepted digest over an unaccepted one on a tie, and a higher digest
-// on a further tie, as the Postgres read orders them.
+// time; on an equal time, an accepted digest over an unaccepted one; then the
+// higher Document digest, as the Postgres query orders them.
 func oldCopyLatestReports(reports []fixtureOldCopyReport) map[string]fixtureOldCopyReport {
 	latest := map[string]fixtureOldCopyReport{}
 	for _, report := range reports {
@@ -118,7 +118,8 @@ func oldCopyLatestReports(reports []fixtureOldCopyReport) map[string]fixtureOldC
 }
 
 // oldCopyReportAfter reports whether a sorts after b as a Device's latest
-// report.
+// report: the newest time; at equal time, an accepted digest over an unaccepted
+// one; then the higher Document digest, matching the Postgres ORDER BY.
 func oldCopyReportAfter(a, b fixtureOldCopyReport) bool {
 	if !a.at.Equal(b.at) {
 		return a.at.After(b.at)

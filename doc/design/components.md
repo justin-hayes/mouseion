@@ -1451,7 +1451,8 @@ optional enhancements in `static/book.js`. Design:
   Book's file. What you already read from the old file stays with the Book."
   Neither notice otherwise appears. The old-copy Device notice in What you've
   read uses the same quiet notice treatment: muted text above the Read spans
-  line, no action button, and an in-place alert when its read fails.
+  line, the replace-book guide link as a quiet action with a 44px target, and
+  an in-place alert with the reload instruction when its read fails.
 
 ### Study overview (Lesepult)
 

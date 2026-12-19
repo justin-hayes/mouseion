@@ -92,7 +92,7 @@ func TestBookProgressNamesDevicesReadingAnOlderCopy(t *testing.T) {
 	})
 	t.Run("shows the shared instructions and guide link", func(t *testing.T) {
 		require.Contains(t, html, `Download the Book again from the Reading feed; in KOReader, reset the book if it keeps reading the old copy.`)
-		require.Contains(t, html, `<a href="/devices#preparing-epubs">How to replace a book</a>`)
+		require.Contains(t, html, `<a class="button--quiet" href="/devices#preparing-epubs">How to replace a book</a>`)
 	})
 	t.Run("sits above the existing Read span explanation", func(t *testing.T) {
 		notice := strings.Index(html, `id="book-detail-old-copy-devices"`)
@@ -124,21 +124,26 @@ func TestBookProgressShowsTheOlderCopyNoticeAlone(t *testing.T) {
 func TestBookProgressShowsNoOlderCopyNoticeWithoutRows(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, time.February, 1, 14, 0, 0, 0, time.UTC)
-	view := bookDetailView{
-		Now:       now,
-		ReadSpans: bookReadSpansView{Total: 2, Counts: []bookReadSpanReasonCount{{Label: "another file", Count: 2}}},
-	}
-	var output bytes.Buffer
-	require.NoError(t, BookProgress(view).Render(context.Background(), &output))
-	html := output.String()
 
-	require.Contains(t, html, `id="book-detail-read-spans"`)
-	require.NotContains(t, html, `id="book-detail-old-copy-devices"`)
-	require.NotContains(t, html, `/devices#preparing-epubs`)
+	t.Run("shows no notice when the Device read has no rows", func(t *testing.T) {
+		view := bookDetailView{
+			Now:       now,
+			ReadSpans: bookReadSpansView{Total: 2, Counts: []bookReadSpanReasonCount{{Label: "another file", Count: 2}}},
+		}
+		var output bytes.Buffer
+		require.NoError(t, BookProgress(view).Render(context.Background(), &output))
+		html := output.String()
 
-	output.Reset()
-	require.NoError(t, BookProgress(bookDetailView{Now: now}).Render(context.Background(), &output))
-	require.Empty(t, strings.TrimSpace(output.String()))
+		require.Contains(t, html, `id="book-detail-read-spans"`)
+		require.NotContains(t, html, `id="book-detail-old-copy-devices"`)
+		require.NotContains(t, html, `/devices#preparing-epubs`)
+	})
+
+	t.Run("renders nothing for an empty view", func(t *testing.T) {
+		var output bytes.Buffer
+		require.NoError(t, BookProgress(bookDetailView{Now: now}).Render(context.Background(), &output))
+		require.Empty(t, strings.TrimSpace(output.String()))
+	})
 }
 
 func TestBookProgressShowsAnOlderCopyReadFailureInPlace(t *testing.T) {
@@ -147,8 +152,13 @@ func TestBookProgressShowsAnOlderCopyReadFailureInPlace(t *testing.T) {
 	view := bookDetailView{OlderCopyDevices: bookOlderCopyDevicesView{Failed: true}}
 	require.NoError(t, BookProgress(view).Render(context.Background(), &output))
 
-	require.Contains(t, output.String(), `Older copies on your Devices could not be checked.`)
-	require.Contains(t, output.String(), `id="book-detail-old-copy-devices" role="alert"`)
+	t.Run("says the older copies could not be checked", func(t *testing.T) {
+		require.Contains(t, output.String(), `Older copies on your Devices could not be checked.`)
+		require.Contains(t, output.String(), `id="book-detail-old-copy-devices" role="alert"`)
+	})
+	t.Run("tells the learner to reload the page", func(t *testing.T) {
+		require.Contains(t, output.String(), `Older copies on your Devices could not be checked. The rest of this Book is unaffected; reload the page to try again.`)
+	})
 }
 
 func TestBookProgressWrapsALongUnbrokenDeviceName(t *testing.T) {
@@ -171,6 +181,11 @@ func TestBookProgressWrapsALongUnbrokenDeviceName(t *testing.T) {
 		response := fetchStatic(t, "/static/app.css")
 		require.Equal(t, http.StatusOK, response.Code)
 		require.Regexp(t, `(?s)\.book-progress__old-copy p \{[^}]*overflow-wrap:\s*anywhere;`, response.Body.String())
+	})
+	t.Run("the served stylesheet gives the quiet guide link a 44px target", func(t *testing.T) {
+		response := fetchStatic(t, "/static/app.css")
+		require.Equal(t, http.StatusOK, response.Code)
+		require.Regexp(t, `(?s)a\.button--outline, a\.button--quiet[^{]*\{[^}]*min-height:\s*44px;`, response.Body.String())
 	})
 }
 

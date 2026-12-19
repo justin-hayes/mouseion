@@ -22,26 +22,28 @@ WITH current AS (
      AND lf.state = 'current'
      AND lf.provenance = 'pushed'
 ),
-report AS (
-  SELECT r.device_id, r.document_digest, r.recorded_at AS reported_at,
-         EXISTS (
-           SELECT 1 FROM source_content_revision_document_digests d
-            WHERE d.owner_id = c.owner_id AND d.revision_id = c.content_revision_id
-              AND d.document_digest = r.document_digest
-         ) AS accepted
+raw_report AS (
+  SELECT c.owner_id, c.book_id, c.content_revision_id,
+         r.device_id, r.document_digest, r.recorded_at AS reported_at
     FROM current c
     JOIN reading_position_reports r ON r.owner_id = c.owner_id AND r.book_id = c.book_id
-    JOIN document_links k ON k.owner_id = r.owner_id AND k.document_digest = r.document_digest AND k.book_id = c.book_id
   UNION ALL
-  SELECT s.device_id, s.document_digest, s.received_at AS reported_at,
-         EXISTS (
-           SELECT 1 FROM source_content_revision_document_digests d
-            WHERE d.owner_id = c.owner_id AND d.revision_id = c.content_revision_id
-              AND d.document_digest = s.document_digest
-         ) AS accepted
+  SELECT c.owner_id, c.book_id, c.content_revision_id,
+         s.device_id, s.document_digest, s.received_at AS reported_at
     FROM current c
     JOIN read_spans s ON s.owner_id = c.owner_id
-    JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest AND k.book_id = c.book_id
+),
+report AS (
+  SELECT r.device_id, r.document_digest, r.reported_at,
+         EXISTS (
+           SELECT 1 FROM source_content_revision_document_digests d
+            WHERE d.owner_id = r.owner_id
+              AND d.revision_id = r.content_revision_id
+              AND d.document_digest = r.document_digest
+         ) AS accepted
+    FROM raw_report r
+    JOIN document_links k
+      ON k.owner_id = r.owner_id AND k.document_digest = r.document_digest AND k.book_id = r.book_id
 ),
 latest AS (
   SELECT DISTINCT ON (device_id)
@@ -94,8 +96,10 @@ type BookOlderCopyDevicesRow struct {
 // source) and its linked Read spans. Each row gives the Device's name, its
 // latest report time and how many of its Read spans from that report's digest
 // are unplaced as another file in the current analysis (0 without a current
-// analysis). A Book with no current pushed Library file or a generated one
-// names no Device; revoked Devices are listed like others.
+// analysis). A Device's latest report is its newest by time; on an equal time
+// an accepted digest beats an unaccepted one, then the higher Document digest.
+// A Book with no current pushed Library file or a generated one names no
+// Device; revoked Devices are listed like others.
 func (q *Queries) BookOlderCopyDevices(ctx context.Context, arg BookOlderCopyDevicesParams) ([]BookOlderCopyDevicesRow, error) {
 	rows, err := q.db.Query(ctx, bookOlderCopyDevices, arg.Owner, arg.Book)
 	if err != nil {
