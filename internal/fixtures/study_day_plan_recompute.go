@@ -60,7 +60,6 @@ func (s *Store) SetStudyStatusAndReplan(ctx context.Context, owner, language str
 	var (
 		previous        domain.StudyStatus
 		planExists      bool
-		noNewWords      bool
 		setting         domain.StudyNewWordsPerDay
 		needNewWords    bool
 		needProduction  bool
@@ -72,7 +71,6 @@ func (s *Store) SetStudyStatusAndReplan(ctx context.Context, owner, language str
 	plan := s.findStudyDayPlanOfDayLocked(owner, language, studyDay)
 	if plan != nil {
 		planExists = true
-		noNewWords = plan.NoNewWordsToday
 		setting = defaultStudyNewWordsPerDayFor(s, owner, language)
 		needNewWords, needProduction = statusReplanReads(previous, status)
 		if needProduction {
@@ -89,7 +87,7 @@ func (s *Store) SetStudyStatusAndReplan(ctx context.Context, owner, language str
 		return nil
 	}
 	var candidates []domain.StudyItem
-	if needNewWords && !noNewWords {
+	if needNewWords {
 		var err error
 		candidates, err = s.readyNewWordCandidates(ctx, owner, language, now)
 		if err != nil {
@@ -139,7 +137,7 @@ func (s *Store) recomputeStudyDayPlanForSetting(ctx context.Context, owner, lang
 		return nil
 	}
 	status = domain.StudyStatusOf(s.studyStatuses[owner], language)
-	needCandidates = status == domain.StudyStatusAcquiring && !plan.NoNewWordsToday
+	needCandidates = status == domain.StudyStatusAcquiring
 	s.mu.Unlock()
 	var candidates []domain.StudyItem
 	if needCandidates {

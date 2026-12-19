@@ -152,11 +152,11 @@ func TestRetiredStudyFormEndpointsRedirectToStudyAndRecordNothing(t *testing.T) 
 	assert.Equal(t, before, retiredFixtureState(t, store), "retired form posts record nothing")
 }
 
-// TestRetiredStudyNoNewWordsTodayFormsLeaveTodaysPlanUnchanged posts each
-// retired No new words today address with a valid CSRF token over a fixture
-// plan: each redirects to the language's Study page and leaves today's plan
-// with the same items and no flag (ADR 0204 §3).
-func TestRetiredStudyNoNewWordsTodayFormsLeaveTodaysPlanUnchanged(t *testing.T) {
+// TestRetiredStudyIntakeFormsLeaveTodaysPlanUnchanged posts each retired
+// No new words today address with a valid CSRF token over a fixture plan: each
+// redirects to the language's Study page and leaves today's plan with the same
+// items (ADR 0204 §3).
+func TestRetiredStudyIntakeFormsLeaveTodaysPlanUnchanged(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
 	seedReadyBatch(t, store)
@@ -165,7 +165,6 @@ func TestRetiredStudyNoNewWordsTodayFormsLeaveTodaysPlanUnchanged(t *testing.T) 
 	before, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", day)
 	require.NoError(t, err)
 	require.NotEmpty(t, before.Items, "the fixture plan holds planned new words")
-	require.False(t, before.NoNewWordsToday)
 
 	for _, path := range []string{"/study/no-new-words-today", "/study/no-new-words-today/undo"} {
 		t.Run(path, func(t *testing.T) {
@@ -177,7 +176,6 @@ func TestRetiredStudyNoNewWordsTodayFormsLeaveTodaysPlanUnchanged(t *testing.T) 
 			after, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", day)
 			require.NoError(t, err)
 			assert.Equal(t, before.Items, after.Items, "today's plan entries are unchanged")
-			assert.False(t, after.NoNewWordsToday, "today's plan gains no flag")
 		})
 	}
 }

@@ -11,9 +11,8 @@ import (
 // removing active unshown new-word entries from the end; shown and completed
 // new-word entries count towards the setting and never move, and a
 // setting-removed entry is restored in place rather than duplicated. Under
-// Maintaining or Paused only the setting is saved; the plan is unchanged. A
-// plan with No new words today holds no active unshown new words. When the
-// entries changed, the active unshown new-word and Production entries are
+// Maintaining or Paused only the setting is saved; the plan is unchanged. When
+// the entries changed, the active unshown new-word and Production entries are
 // re-spread.
 func RecomputeStudyDayPlanForSetting(plan StudyDayPlan, candidates []StudyItem, setting StudyNewWordsPerDay, status StudyStatus, now time.Time) (StudyDayPlan, error) {
 	if status != StudyStatusAcquiring {
@@ -21,17 +20,13 @@ func RecomputeStudyDayPlanForSetting(plan StudyDayPlan, candidates []StudyItem, 
 	}
 	items := sortedStudyDayPlanItems(plan.Items)
 	changed := false
-	if plan.NoNewWordsToday {
-		changed = removeActiveUnshownNewWordsUntil(&items, 0, now)
-	} else {
-		target := int(setting)
-		count := countSettingNewWords(items)
-		switch {
-		case count > target:
-			changed = removeActiveUnshownNewWordsUntil(&items, target, now)
-		case count < target:
-			changed = addNewWordCandidates(&items, candidates, target, plan.Language)
-		}
+	target := int(setting)
+	count := countSettingNewWords(items)
+	switch {
+	case count > target:
+		changed = removeActiveUnshownNewWordsUntil(&items, target, now)
+	case count < target:
+		changed = addNewWordCandidates(&items, candidates, target, plan.Language)
 	}
 	return applyStudyDayPlanNewWordAmendment(plan, items, changed)
 }

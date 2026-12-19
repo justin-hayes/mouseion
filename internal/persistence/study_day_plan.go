@@ -38,7 +38,7 @@ func (s *PostgresStore) EnsureStudyDayPlan(ctx context.Context, owner, language 
 		q := sqlcgen.New(tx)
 		row, err := q.ClaimStudyDayPlan(ctx, sqlcgen.ClaimStudyDayPlanParams{
 			Owner: owner, Language: language, StudyDay: day,
-			NoNewWordsToday: false, CreatedAt: now.UTC(),
+			CreatedAt: now.UTC(),
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -48,7 +48,7 @@ func (s *PostgresStore) EnsureStudyDayPlan(ctx context.Context, owner, language 
 		}
 		won = true
 		txStore := s.txStore(tx)
-		plan, err = s.planAndInsertStudyDayPlanTx(ctx, q, txStore, row, owner, language, now)
+		plan, err = s.planAndInsertStudyDayPlanTx(ctx, q, txStore, studyDayPlanRow(row), owner, language, now)
 		return err
 	})
 	if err != nil {
@@ -251,7 +251,7 @@ func (s *PostgresStore) identitiesAboveStudyFrequencyFloor(ctx context.Context, 
 
 // planAndInsertStudyDayPlanTx plans the winner's day and inserts its entries in
 // the same transaction.
-func (s *PostgresStore) planAndInsertStudyDayPlanTx(ctx context.Context, q *sqlcgen.Queries, txStore *PostgresStore, row sqlcgen.StudyDayPlan, owner, language string, now time.Time) (domain.StudyDayPlan, error) {
+func (s *PostgresStore) planAndInsertStudyDayPlanTx(ctx context.Context, q *sqlcgen.Queries, txStore *PostgresStore, row studyDayPlanRow, owner, language string, now time.Time) (domain.StudyDayPlan, error) {
 	plan := studyDayPlanFromRow(row)
 	progress, err := txStore.ListStudyProgress(ctx, owner, language)
 	if err != nil {
@@ -431,7 +431,7 @@ func (s *PostgresStore) GetStudyDayPlan(ctx context.Context, owner, language, st
 	if err != nil {
 		return domain.StudyDayPlan{}, fmt.Errorf("get study day plan: %w", err)
 	}
-	plan := studyDayPlanFromRow(row)
+	plan := studyDayPlanFromRow(studyDayPlanRow(row))
 	rows, err := q.ListStudyDayPlanItems(ctx, sqlcgen.ListStudyDayPlanItemsParams{Owner: owner, Plan: plan.ID})
 	if err != nil {
 		return domain.StudyDayPlan{}, fmt.Errorf("list study day plan items: %w", err)
@@ -489,12 +489,25 @@ func (s *PostgresStore) ShowStudyDayPlanItem(ctx context.Context, owner, planID,
 	return nil
 }
 
-func studyDayPlanFromRow(row sqlcgen.StudyDayPlan) domain.StudyDayPlan {
+// studyDayPlanRow is the plan row's columns as the plan queries return them,
+// before the retired flag column is dropped from the schema and sqlc returns
+// the table model again.
+type studyDayPlanRow struct {
+	ID          string
+	OwnerID     string
+	Language    string
+	StudyDay    pgtype.Date
+	AnswerCount int
+	CreatedAt   time.Time
+	StartedAt   pgtype.Timestamptz
+}
+
+func studyDayPlanFromRow(row studyDayPlanRow) domain.StudyDayPlan {
 	plan := domain.StudyDayPlan{
 		ID: row.ID, OwnerID: row.OwnerID, Language: row.Language,
-		StudyDay:        row.StudyDay.Time.Format(time.DateOnly),
-		NoNewWordsToday: row.NoNewWordsToday, AnswerCount: row.AnswerCount,
-		CreatedAt: row.CreatedAt, StartedAt: timestampTime(row.StartedAt),
+		StudyDay:    row.StudyDay.Time.Format(time.DateOnly),
+		AnswerCount: row.AnswerCount,
+		CreatedAt:   row.CreatedAt, StartedAt: timestampTime(row.StartedAt),
 	}
 	return plan
 }
@@ -516,7 +529,7 @@ func studyDayPlanItemFromRow(row sqlcgen.StudyDayPlanItem, language string) doma
 	}
 }
 
-func studyDayPlanWithItems(row sqlcgen.StudyDayPlan, rows []sqlcgen.StudyDayPlanItem) domain.StudyDayPlan {
+func studyDayPlanWithItems(row studyDayPlanRow, rows []sqlcgen.StudyDayPlanItem) domain.StudyDayPlan {
 	plan := studyDayPlanFromRow(row)
 	plan.Items = make([]domain.StudyDayPlanItem, 0, len(rows))
 	for _, itemRow := range rows {
@@ -548,8 +561,8 @@ func nullableIntPtr(value pgtype.Int4) *int {
 // the unseen entries with anchors and history fixed. The plan row serializes
 // concurrent loads; the plan is re-read under its lock. It locks only the plan
 // row because it writes no progress row, so the progress-before-plan order has
-// no inversion. A started plan, No new words today, a non-Acquiring language
-// or a zero setting changes nothing.
+// no inversion. A started plan, a non-Acquiring language or a zero setting
+// changes nothing.
 //
 //nolint:funlen,gocognit // one transaction reads the snapshot, plans, and writes the changed rows.
 func (s *PostgresStore) TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
@@ -574,9 +587,9 @@ func (s *PostgresStore) TopUpStudyDayPlanNewWords(ctx context.Context, owner, pl
 		if err != nil {
 			return fmt.Errorf("list study day plan items: %w", err)
 		}
-		plan := studyDayPlanWithItems(locked, itemRows)
+		plan := studyDayPlanWithItems(studyDayPlanRow(locked), itemRows)
 		result = plan
-		if !plan.StartedAt.IsZero() || plan.NoNewWordsToday {
+		if !plan.StartedAt.IsZero() {
 			return nil
 		}
 		txStore := s.txStore(tx)
@@ -709,7 +722,7 @@ func (s *PostgresStore) SwapStaleStudyDayPlanNewWord(ctx context.Context, owner,
 		}
 		language := planRow.Language
 		txStore := s.txStore(tx)
-		plan := studyDayPlanWithItems(planRow, itemRows)
+		plan := studyDayPlanWithItems(studyDayPlanRow(planRow), itemRows)
 		progress, err := txStore.ListStudyProgress(ctx, owner, language)
 		if err != nil {
 			return err
@@ -765,7 +778,7 @@ func (s *PostgresStore) SwapStaleStudyDayPlanNewWord(ctx context.Context, owner,
 		if err != nil {
 			return err
 		}
-		lockedWithItems := studyDayPlanWithItems(lockedPlan, itemRows)
+		lockedWithItems := studyDayPlanWithItems(studyDayPlanRow(lockedPlan), itemRows)
 		if !eligible[chosenIdentity] || !domain.StudyDayPlanNewWordStale(lockedWithItems, reloaded, eligible) ||
 			studyDayPlanUsesIdentity(lockedWithItems, language, chosenIdentity) {
 			result = reloaded
@@ -871,7 +884,7 @@ func removeStudyDayPlanItemsForIdentityMatchingTx(ctx context.Context, q *sqlcge
 	if err != nil {
 		return fmt.Errorf("lock study day plan of day: %w", err)
 	}
-	plan, err := studyDayPlanWithItemsTx(ctx, q, locked)
+	plan, err := studyDayPlanWithItemsTx(ctx, q, studyDayPlanRow(locked))
 	if err != nil {
 		return err
 	}
@@ -916,7 +929,7 @@ func restoreStudyDayPlanItemsForIdentityTx(ctx context.Context, q *sqlcgen.Queri
 	if err != nil {
 		return fmt.Errorf("lock study day plan of day: %w", err)
 	}
-	plan, err := studyDayPlanWithItemsTx(ctx, q, locked)
+	plan, err := studyDayPlanWithItemsTx(ctx, q, studyDayPlanRow(locked))
 	if err != nil {
 		return err
 	}
@@ -1005,7 +1018,7 @@ func (s *PostgresStore) PresentStudyDayPlanNewWord(ctx context.Context, owner, p
 			if err != nil {
 				return err
 			}
-			if domain.StudyDayPlanNewWordStale(studyDayPlanWithItems(planRow, items), entry, eligible) {
+			if domain.StudyDayPlanNewWordStale(studyDayPlanWithItems(studyDayPlanRow(planRow), items), entry, eligible) {
 				return ErrNotFound
 			}
 			material, ok := materials[identity]
@@ -1225,7 +1238,7 @@ func (s *PostgresStore) RemoveStudyDayPlanItem(ctx context.Context, owner, planI
 		if err != nil {
 			return fmt.Errorf("lock study day plan: %w", err)
 		}
-		plan, err := studyDayPlanWithItemsTx(ctx, q, locked)
+		plan, err := studyDayPlanWithItemsTx(ctx, q, studyDayPlanRow(locked))
 		if err != nil {
 			return err
 		}
@@ -1297,7 +1310,7 @@ func restoreIneligibleStudyDayPlanProductionItemsTx(ctx context.Context, q *sqlc
 	if err != nil {
 		return fmt.Errorf("lock study day plan of day: %w", err)
 	}
-	plan, err := studyDayPlanWithItemsTx(ctx, q, locked)
+	plan, err := studyDayPlanWithItemsTx(ctx, q, studyDayPlanRow(locked))
 	if err != nil {
 		return err
 	}
@@ -1338,7 +1351,7 @@ func removeIneligibleStudyDayPlanProductionItemsTx(ctx context.Context, q *sqlcg
 	if err != nil {
 		return fmt.Errorf("lock study day plan of day: %w", err)
 	}
-	plan, err := studyDayPlanWithItemsTx(ctx, q, locked)
+	plan, err := studyDayPlanWithItemsTx(ctx, q, studyDayPlanRow(locked))
 	if err != nil {
 		return err
 	}

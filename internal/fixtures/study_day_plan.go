@@ -227,7 +227,7 @@ func (s *Store) TopUpStudyDayPlanNewWords(_ context.Context, owner, planID strin
 	if plan == nil || plan.StudyDay != domain.StudyDay(now) {
 		return domain.StudyDayPlan{}, errNotFound
 	}
-	if !plan.StartedAt.IsZero() || plan.NoNewWordsToday {
+	if !plan.StartedAt.IsZero() {
 		return cloneStudyDayPlan(*plan), nil
 	}
 	language := plan.Language

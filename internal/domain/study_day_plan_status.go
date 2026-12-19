@@ -11,8 +11,8 @@ import "time"
 // switching to Paused from Acquiring or Maintaining tombstones unshown new
 // words and unshown Production entries. Switching to Acquiring from
 // Maintaining restores and refills new words up to the setting from the ready
-// candidates, respecting No new words today; switching from Paused also
-// restores eligible Production entries that were in the morning plan and fills
+// candidates; switching from Paused also restores eligible Production entries
+// that were in the morning plan and fills
 // unused first-attempt slots up to FirstProductionsPerDay from the ready
 // Production candidates, never synthesising Production reviews absent from the
 // plan. Every removal uses reason status; restored status rows keep their row
@@ -65,13 +65,13 @@ func RecomputeStudyDayPlanForStatus(
 	case StudyStatusAcquiring:
 		switch previous {
 		case StudyStatusMaintaining:
-			changed = restoreStatusNewWords(&items, newWordCandidates, setting, plan.NoNewWordsToday, plan.Language)
+			changed = restoreStatusNewWords(&items, newWordCandidates, setting, plan.Language)
 		case StudyStatusPaused:
 			changed = restoreStatusProductionItems(&items, productionWords)
 			if fillStatusFirstProductionSlots(&items, productionWords, plan.Language) {
 				changed = true
 			}
-			if restoreStatusNewWords(&items, newWordCandidates, setting, plan.NoNewWordsToday, plan.Language) {
+			if restoreStatusNewWords(&items, newWordCandidates, setting, plan.Language) {
 				changed = true
 			}
 		case StudyStatusAcquiring:
@@ -129,13 +129,10 @@ func removeActiveUnshownStatusItems(items *[]StudyDayPlanItem, kinds map[StudyDa
 // restoreStatusNewWords restores the plan's status-tombstoned unshown new-word
 // entries in position order while each word is still a ready candidate, then
 // fills the remaining room under the setting from the candidates' order without
-// duplicating an existing identity. No new words today keeps the plan unchanged.
+// duplicating an existing identity.
 //
 //nolint:gocognit // restore and fill are one two-pass amendment over the same plan.
-func restoreStatusNewWords(items *[]StudyDayPlanItem, candidates []StudyItem, setting StudyNewWordsPerDay, noNewWords bool, language string) bool {
-	if noNewWords {
-		return false
-	}
+func restoreStatusNewWords(items *[]StudyDayPlanItem, candidates []StudyItem, setting StudyNewWordsPerDay, language string) bool {
 	target := int(setting)
 	if target <= 0 {
 		return false
@@ -184,10 +181,9 @@ func restoreStatusNewWords(items *[]StudyDayPlanItem, candidates []StudyItem, se
 		}
 		key := studyStatusKey(candidate)
 		if index, seen := existing[key]; seen {
-			// A candidate whose identity is a setting tombstone from a flag or
-			// lowered setting restores that same row once the slot is free and
-			// the flag is clear; other removal reasons stay out and keep their
-			// slot or history.
+			// A candidate whose identity is a setting tombstone restores that
+			// same row once the slot is free; other removal reasons stay out and
+			// keep their slot or history.
 			item := &(*items)[index]
 			if item.RemovedReason == StudyDayPlanRemovedSetting && item.CompletedAt.IsZero() && item.ShownAt.IsZero() {
 				item.RemovedAt, item.RemovedReason = time.Time{}, ""
