@@ -70,6 +70,40 @@ func (t *textTrace) splitGroup(splitOffset int, previousFlushed bool) {
 	}
 }
 
+// detachedTraceGroup marks source characters held outside any finalized group
+// while the text before a later block emits its own groups.
+const detachedTraceGroup = -1
+
+// detachTail holds the marks at or after splitOffset in group aside, offset by
+// splitOffset, so flushing earlier text cannot assign them a group.
+func (t *textTrace) detachTail(group, splitOffset int) {
+	if t == nil {
+		return
+	}
+	for _, marks := range t.marks {
+		for index, mark := range marks {
+			if mark.group == group && mark.offset >= splitOffset {
+				marks[index] = textMark{group: detachedTraceGroup, offset: mark.offset - splitOffset}
+			}
+		}
+	}
+}
+
+// attachTail puts detached marks into the next group to be finalized.
+func (t *textTrace) attachTail() {
+	if t == nil {
+		return
+	}
+	next := len(t.groups)
+	for _, marks := range t.marks {
+		for index, mark := range marks {
+			if mark.group == detachedTraceGroup {
+				marks[index].group = next
+			}
+		}
+	}
+}
+
 // unitOffset is the rune offset in the unit text of a mark. A character in a
 // dropped group lands where the next kept group starts. It is false when the
 // mark names a group that never finalized.

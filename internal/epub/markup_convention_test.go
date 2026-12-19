@@ -183,6 +183,25 @@ func TestRecognitionFingerprintsEveryReadableSpineDocumentOnce(t *testing.T) {
 	})
 }
 
+func TestSplitTextAtPartitionsSpans(t *testing.T) {
+	extractor := newXHTMLV2ExtractorWithConvention(baseMarkupConvention{})
+	extractor.text = []rune("abc\ndef")
+	extractor.styles = make([]ConventionInlineStyle, len(extractor.text))
+	extractor.spans = []relativeRoleSpan{
+		{role: domain.SourceStructureRoleSpeaker, start: 0, end: 2},
+		{role: domain.SourceStructureRoleDirection, start: 4, end: 7},
+	}
+	split := extractor.splitTextAt(4)
+	require.Equal(t, "abc", string(split.previousText))
+	require.Equal(t, "def", string(split.currentText))
+	require.Equal(t, []relativeRoleSpan{
+		{role: domain.SourceStructureRoleSpeaker, start: 0, end: 2},
+	}, split.previousSpans)
+	require.Equal(t, []relativeRoleSpan{
+		{role: domain.SourceStructureRoleDirection, start: 0, end: 3},
+	}, split.currentSpans)
+}
+
 func TestBaseConventionReWalkReproducesStoredUnitText(t *testing.T) {
 	data := fixtureDirectory(t, "testfixtures/faust-excerpt")
 	extraction, err := ExtractV2(data)

@@ -94,14 +94,14 @@ func TestBookDetailNamesTheMatchedReclamMarkupConvention(t *testing.T) {
 	assert.Equal(t, domain.SnapshotConvention{
 		SnapshotID:        sourceCurrentSnapshotID(t, ctx, store, owner.ID, imported.Source.ID),
 		SchemaVersion:     domain.ExtractedUnitsSchemaVersionV2,
-		MatchedConvention: domain.MatchedConvention{Identity: "reclam", Version: 2},
+		MatchedConvention: domain.MatchedConvention{Identity: "reclam", Version: 3},
 	}, convention)
 
 	page := perform(t, h, http.MethodGet, bookDetailURL(importedBookID(t, ctx, store, owner.ID, imported.Source.ID)), nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	details := bookDetailTechnicalDetailsHTML(t, page.Body.String())
 	assert.Contains(t, details, "<dt>Markup convention</dt>")
-	assert.Contains(t, details, "<dd><code>Reclam, version 2</code></dd>")
+	assert.Contains(t, details, "<dd><code>Reclam, version 3</code></dd>")
 }
 
 func TestBookDetailOmitsMarkupConventionForAV1Book(t *testing.T) {

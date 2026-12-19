@@ -222,7 +222,7 @@ func TestReclamConventionSpeakerLabels(t *testing.T) {
 		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
 	})
 
-	t.Run("an unclosed, non-closing or broken parenthesised passage after the name is not a label", func(t *testing.T) {
+	t.Run("an unclosed or non-closing parenthesised passage after the name is not a label, but a line-broken direction is", func(t *testing.T) {
 		extraction := extractReclamBody(t, `
 			<p class="b1_poem"><span><small>OFFEN</small> <em>(ohne Schluss</em> Weiter</span></p>
 			<p class="b1_poem"><span><small>KUERZEL</small> (<em>Hinweis</em>) Weiter</span></p>
@@ -231,7 +231,12 @@ func TestReclamConventionSpeakerLabels(t *testing.T) {
 			<p class="b1_poemrs"><span>6</span></p>`)
 		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
 		unit := unitByManifest(t, extraction.Book, "doc")
-		assert.Empty(t, speakerRoleSpans(extraction.Structure, unit))
+		speakers := speakerRoleSpans(extraction.Structure, unit)
+		require.Len(t, speakers, 1)
+		assert.Equal(t, "ZEILENBRUCH (erste\nzweite).", unitSpanText(unit, speakers[0]))
+		direction := findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(erste\nzweite)")
+		assert.GreaterOrEqual(t, direction.StartOffset, speakers[0].StartOffset)
+		assert.LessOrEqual(t, direction.EndOffset, speakers[0].EndOffset)
 		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
 	})
 }

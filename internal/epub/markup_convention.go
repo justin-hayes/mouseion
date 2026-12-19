@@ -100,12 +100,16 @@ type ConventionRoleSpan struct {
 
 // BlockResolution is a convention's content-dependent result for one completed
 // block: inline role spans, whether the block starts a line group even when its
-// element boundary continues the previous line, and whether the block is a line
-// group of its own.
+// element boundary continues the previous line, whether the block is a line
+// group of its own, and whether an open passage continues into following
+// line-continuation blocks of the same group. While Continues is true the
+// extractor holds the resolution and re-resolves over the combined range once a
+// later block closes the passage or the group ends.
 type BlockResolution struct {
 	RoleSpans  []ConventionRoleSpan
 	GroupStart bool
 	Standalone bool
+	Continues  bool
 }
 
 // MarkupConvention is one producer's habits for marking source structure
@@ -129,8 +133,10 @@ type MarkupConvention interface {
 	// the convention's content rules, or zero when it declares none.
 	InlineStyle(element ConventionElement) ConventionInlineStyle
 	// ResolveBlock resolves content-dependent roles and group treatment for one
-	// completed block. It returns the zero resolution when the convention has
-	// no content-dependent rules for the block.
+	// completed block, or for a passage beginning in that block and continuing
+	// into following line-continuation blocks of the same group. It returns the
+	// zero resolution when the convention has no content-dependent rules for the
+	// block.
 	ResolveBlock(block ConventionBlock) BlockResolution
 	// AncillaryClass reports whether a paragraph class is one the convention
 	// marks Ancillary text (ADR 0203 §2).

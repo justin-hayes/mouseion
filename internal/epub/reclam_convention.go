@@ -13,10 +13,12 @@ import (
 // reclamConventionIdentity names the Reclam producer Markup convention. Version
 // 1 is the class vocabulary derived once from the Reclam Faust I and II
 // edition's stylesheet and content documents; version 2 declares the title,
-// copyright, contents and edition-note classes Ancillary text (ADR 0203 §5).
-// The tables below are fixed in code and CSS is never read at runtime (ADR 0200
-// §6).
-var reclamConventionIdentity = MarkupConventionIdentity{Identity: "reclam", Version: 2}
+// copyright, contents and edition-note classes Ancillary text (ADR 0203 §5);
+// version 3 resolves a parenthesised italic stage direction, and a speaker
+// label containing one, the same whether it fits on one source line or runs
+// over consecutive lines of the same line group. The tables below are fixed in
+// code and CSS is never read at runtime (ADR 0200 §6).
+var reclamConventionIdentity = MarkupConventionIdentity{Identity: "reclam", Version: 3}
 
 // reclamClassKind is what one paragraph class declares inside the Reclam
 // convention.
@@ -408,14 +410,17 @@ func (reclamMarkupConvention) InlineStyle(element ConventionElement) ConventionI
 }
 
 // ResolveBlock finds Reclam's stage directions and speaker labels inside one
-// paragraph. A parenthesised passage set in italics is a stage direction,
-// wherever it sits in the line; italics without parentheses carry no role, and
-// small-caps names inside a direction are part of it. A speaker label is the
-// small-caps name opening a speech paragraph, from an optional opening '[' to
-// the closing period, including an intervening parenthesised italic direction;
-// a paragraph that opens with a label starts a line group, and the whitespace
-// after the label is left as it is. A paragraph that is only a stage direction
-// is a line group of its own.
+// paragraph or a passage spanning consecutive line-continuation paragraphs of
+// one line group. A parenthesised passage set in italics is a stage direction,
+// wherever it sits in the line, and may run over a source line break; italics
+// without parentheses carry no role, and small-caps names inside a direction
+// are part of it. A speaker label is the small-caps name opening a speech
+// paragraph, from an optional opening '[' to the closing period, including an
+// intervening parenthesised italic direction; a paragraph that opens with a
+// label starts a line group, and the whitespace after the label is left as it
+// is. A paragraph that is only a stage direction is a line group of its own. An
+// unclosed parenthesis reports Continues so the extractor waits for a later
+// line of the group; if the group ends first it gets no role.
 func (reclamMarkupConvention) ResolveBlock(block ConventionBlock) BlockResolution {
 	if block.Element.Tag != "p" {
 		return BlockResolution{}
@@ -426,7 +431,8 @@ func (reclamMarkupConvention) ResolveBlock(block ConventionBlock) BlockResolutio
 	}
 	directions := reclamDirectionSpans(block.Text, block.Styles)
 	label, hasLabel := reclamSpeakerLabel(block.Text, block.Styles)
-	if !hasLabel && len(directions) == 0 {
+	continues := reclamHasOpenParenthesis(block.Text)
+	if !hasLabel && len(directions) == 0 && !continues {
 		return BlockResolution{}
 	}
 	spans := directions
@@ -437,6 +443,7 @@ func (reclamMarkupConvention) ResolveBlock(block ConventionBlock) BlockResolutio
 		RoleSpans:  spans,
 		GroupStart: hasLabel,
 		Standalone: len(directions) > 0 && reclamOnlyDirections(block.Text, directions),
+		Continues:  continues,
 	}
 }
 
@@ -638,13 +645,12 @@ func (s *reclamLabelScanner) scanConnector() bool {
 }
 
 // reclamMatchingParenthesis returns the index of the parenthesis closing the
-// one at open, or -1 when the passage is unclosed or crosses a line break.
+// one at open, or -1 when the passage is unclosed. A passage may span source
+// line breaks in the same line group.
 func reclamMatchingParenthesis(text []rune, open int) int {
 	depth := 0
 	for index := open; index < len(text); index++ {
 		switch text[index] {
-		case '\n':
-			return -1
 		case '(':
 			depth++
 		case ')':
@@ -657,51 +663,50 @@ func reclamMatchingParenthesis(text []rune, open int) int {
 	return -1
 }
 
-// reclamDirectionSpans returns each balanced parenthesised passage whose
-// letters are italic or small-caps and include at least one italic rune.
-// Parentheses may open outside the italic element and a passage never crosses a
-// line break.
-func reclamDirectionSpans(text []rune, styles []ConventionInlineStyle) []ConventionRoleSpan {
-	var spans []ConventionRoleSpan
-	open := -1
+// reclamHasOpenParenthesis reports whether text ends with a parenthesis still
+// open, so a passage may continue on the next source line.
+func reclamHasOpenParenthesis(text []rune) bool {
 	depth := 0
-	for index, r := range text {
-		if r == '\n' {
-			open, depth = -1, 0
-			continue
-		}
-		if r == '(' {
-			if depth == 0 {
-				open = index
-			}
+	for _, r := range text {
+		switch r {
+		case '(':
 			depth++
-			continue
-		}
-		if r == ')' && depth > 0 {
-			depth--
-			spans = reclamClosedDirection(spans, text, styles, open, depth, index)
-			if depth == 0 {
-				open = -1
+		case ')':
+			if depth > 0 {
+				depth--
 			}
 		}
 	}
-	return spans
+	return depth > 0
 }
 
-// reclamClosedDirection appends a direction span when a closing parenthesis
-// ends an outermost parenthesised passage set in italics.
-func reclamClosedDirection(spans []ConventionRoleSpan, text []rune, styles []ConventionInlineStyle, open, depth, index int) []ConventionRoleSpan {
-	if depth != 0 || open < 0 {
-		return spans
+// reclamDirectionSpans returns each balanced parenthesised passage whose
+// letters are italic or small-caps and include at least one italic rune.
+// Parentheses may open outside the italic element and a passage may cross
+// source line breaks. An unclosed parenthesis carries no role and scanning
+// continues after it.
+func reclamDirectionSpans(text []rune, styles []ConventionInlineStyle) []ConventionRoleSpan {
+	var spans []ConventionRoleSpan
+	for index := 0; index < len(text); {
+		if text[index] != '(' {
+			index++
+			continue
+		}
+		closeParen := reclamMatchingParenthesis(text, index)
+		if closeParen < 0 {
+			index++
+			continue
+		}
+		if reclamItalicParenthesis(text[index:closeParen+1], styles[index:closeParen+1]) {
+			spans = append(spans, ConventionRoleSpan{
+				Role:  domain.SourceStructureRoleDirection,
+				Start: index,
+				End:   closeParen + 1,
+			})
+		}
+		index = closeParen + 1
 	}
-	if !reclamItalicParenthesis(text[open:index+1], styles[open:index+1]) {
-		return spans
-	}
-	return append(spans, ConventionRoleSpan{
-		Role:  domain.SourceStructureRoleDirection,
-		Start: open,
-		End:   index + 1,
-	})
+	return spans
 }
 
 // reclamItalicParenthesis reports whether a parenthesised passage is set in

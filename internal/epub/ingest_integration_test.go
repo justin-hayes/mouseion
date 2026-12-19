@@ -299,7 +299,7 @@ func TestImportForAcquisitionRecordsReclamConvention(t *testing.T) {
 	extracted, err := ExtractV2(data)
 	require.NoError(t, err)
 	require.Equal(t, reclamConventionIdentity, extracted.MatchedConvention)
-	require.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 2}, extracted.Structure.MatchedConvention)
+	require.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 3}, extracted.Structure.MatchedConvention)
 
 	result, err := NewService(store, time.Now).ImportForAcquisition(ctx, owner.ID, "de", AcquisitionContent{Content: data})
 	require.NoError(t, err)
@@ -310,8 +310,8 @@ func TestImportForAcquisitionRecordsReclamConvention(t *testing.T) {
 	current, err := store.GetCurrentExtractedSnapshot(ctx, owner.ID, result.Source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, snapshotID, current.SnapshotID)
-	assert.Equal(t, "epub-structure/3", current.Structure.ConventionSet)
-	assert.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 2}, current.Structure.MatchedConvention)
+	assert.Equal(t, "epub-structure/4", current.Structure.ConventionSet)
+	assert.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 3}, current.Structure.MatchedConvention)
 	assert.Equal(t, "Zeile eins der Rede\n\nDIREKTOR. Ihr beiden, die ihr mir so oft,\nIn Not und Trübsal beigestanden,", current.Units.ReconstructText())
 	require.NotEmpty(t, current.Structure.RoleSpans)
 
@@ -322,9 +322,9 @@ SELECT structure_convention_set, matched_convention_identity, matched_convention
 FROM source_material_unit_snapshots
 WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`,
 		owner.ID, result.Source.ID, snapshotID).Scan(&conventionSet, &matchedIdentity, &matchedVersion))
-	assert.Equal(t, "epub-structure/3", conventionSet)
+	assert.Equal(t, "epub-structure/4", conventionSet)
 	assert.Equal(t, "reclam", matchedIdentity)
-	assert.Equal(t, 2, matchedVersion)
+	assert.Equal(t, 3, matchedVersion)
 }
 
 // TestImportForAcquisitionRecordsMatchedTestConvention proves acquisition

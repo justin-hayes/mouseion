@@ -117,6 +117,46 @@ func (h structureAdoptionHarness) putV2OldReclamSource(t *testing.T, ctx context
 	return source, domainBook
 }
 
+// putV2OldReclamMultiLineSource stores a v2 snapshot under an older convention
+// set with the pre-v3 Reclam extraction of a Book whose stage direction spans
+// paragraphs: all verse lines stay one group and the direction carries no role.
+func (h structureAdoptionHarness) putV2OldReclamMultiLineSource(t *testing.T, ctx context.Context, identifier string, data []byte, conventionSet string, matched domain.MatchedConvention) (domain.SourceMaterial, domain.Book) {
+	t.Helper()
+	extracted, err := epub.ExtractV2(data)
+	require.NoError(t, err)
+	units := extracted.Book.ExtractedUnits
+	var fullText strings.Builder
+	offset := 0
+	for index := range units.Units {
+		unit := &units.Units[index]
+		unit.Text = strings.ReplaceAll(unit.Text, "\n\n", "\n")
+		unit.ConventionAncillary = false
+		if index > 0 {
+			fullText.WriteString("\n\n")
+			offset += 2
+		}
+		unit.StartOffset = uint64(offset)
+		offset += len([]rune(unit.Text))
+		unit.EndOffset = uint64(offset)
+		fullText.WriteString(unit.Text)
+	}
+	structure := extracted.Structure
+	structure.ConventionSet = conventionSet
+	structure.MatchedConvention = matched
+	structure.RoleSpans = nil
+	source, err := h.store.PutSourceMaterialWithExtractedSnapshot(ctx, domain.SourceMaterial{
+		OwnerID: h.owner.ID, Language: "de", SourceIdentifier: identifier, Title: extracted.Book.Title,
+		MediaType: epub.MediaType(), Content: data, FullText: fullText.String(),
+	}, units, structure)
+	require.NoError(t, err)
+	bookID, err := h.store.ResolveOrCreateBookForAcquisition(ctx, h.owner.ID, identifier, "de", extracted.Book.Title)
+	require.NoError(t, err)
+	require.NoError(t, h.store.LinkSourceToBook(ctx, h.owner.ID, bookID, source.ID))
+	domainBook, err := h.store.GetBook(ctx, h.owner.ID, bookID)
+	require.NoError(t, err)
+	return source, domainBook
+}
+
 // reclamAncillaryStructureEPUB builds a hand-written multi-document
 // Reclam-style EPUB whose title, contents and edition-note units declare
 // Ancillary text around two play units, with one unit placed mid-spine.
@@ -285,8 +325,8 @@ func TestSourceStructureUpdateAdoptionRecordsReclamConventionAndConverges(t *tes
 	require.NotEqual(t, check.SnapshotID, adopted)
 	snapshot, err := h.store.GetExtractedSnapshotByID(ctx, h.owner.ID, source.ID, adopted)
 	require.NoError(t, err)
-	assert.Equal(t, "epub-structure/3", snapshot.Structure.ConventionSet)
-	assert.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 2}, snapshot.Structure.MatchedConvention)
+	assert.Equal(t, "epub-structure/4", snapshot.Structure.ConventionSet)
+	assert.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 3}, snapshot.Structure.MatchedConvention)
 	assert.Equal(t, "Zeile eins der Rede\nZeile zwei der Rede", snapshot.Units.ReconstructText())
 	assert.Equal(t, 2, structureSnapshotCount(t, ctx, h.pool, h.owner.ID, source.ID))
 	assert.Equal(t, 1, structureRunCount(t, ctx, h.pool, h.owner.ID, source.ID))
@@ -318,8 +358,8 @@ func TestSourceStructureUpdateOffersReclamAncillaryAndKeepsNonReclamUnchanged(t 
 	}
 	assertAdopted := func(t *testing.T, snapshot domain.ExtractedSnapshot) {
 		t.Helper()
-		assert.Equal(t, "epub-structure/3", snapshot.Structure.ConventionSet)
-		assert.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 2}, snapshot.Structure.MatchedConvention)
+		assert.Equal(t, "epub-structure/4", snapshot.Structure.ConventionSet)
+		assert.Equal(t, domain.MatchedConvention{Identity: "reclam", Version: 3}, snapshot.Structure.MatchedConvention)
 		got := make(map[string]bool, len(snapshot.Units.Units))
 		for _, unit := range snapshot.Units.Units {
 			got[unit.ManifestID] = unit.ConventionAncillary
@@ -369,6 +409,47 @@ func TestSourceStructureUpdateOffersReclamAncillaryAndKeepsNonReclamUnchanged(t 
 		candidates, err := h.service.SourceStructureUpdateCandidates(ctx, h.owner.ID, []string{source.ID})
 		require.NoError(t, err)
 		assert.NotContains(t, candidates, source.ID)
+	})
+}
+
+func TestSourceStructureUpdateOffersReclamMultiLineDirectionAndKeepsOthersUnchanged(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	t.Cleanup(cancel)
+	h := newStructureAdoptionHarness(t, ctx, "structure-reclam-multiline")
+	checkOutcome := func(t *testing.T, ctx context.Context, source domain.SourceMaterial) domain.SourceStructureOutcome {
+		t.Helper()
+		args := h.check(t, ctx, source)
+		check, found, err := h.store.GetSourceStructureCheck(ctx, args.Key())
+		require.NoError(t, err)
+		require.True(t, found)
+		return check.Outcome
+	}
+	reclamV2 := domain.MatchedConvention{Identity: "reclam", Version: 2}
+
+	t.Run("a Reclam-shaped Book extracted at v2 with a multi-paragraph direction is offered an update", func(t *testing.T) {
+		data := structureRoleOnlyEPUB(t, `
+			<p class="b1_poemt">Erster Vers</p>
+			<p class="b1_poem1"><em>(Ein Zeichen</em></p>
+			<p class="b1_poem1"><em>erscheint.)</em></p>
+			<p class="b1_poem1">Zweiter Vers</p>
+			<p class="b1_poemrs"><span>35</span></p>`)
+		source, _ := h.putV2OldReclamMultiLineSource(t, ctx, "reclam-multiline-v2", data, "epub-structure/3", reclamV2)
+		assert.Equal(t, domain.SourceStructureUpdateAvailable, checkOutcome(t, ctx, source))
+		candidate := h.candidate(t, ctx, source)
+		assert.Equal(t, domain.StructureConventionSet, candidate.ConventionSet)
+	})
+
+	t.Run("a base-convention Book extracted at v2 is unchanged", func(t *testing.T) {
+		data := structureRoleOnlyEPUB(t, `<p>Ein ruhiger Prosasatz.</p>`)
+		source, _ := h.putV2OldSetBookSource(t, ctx, "reclam-multiline-base", data, "epub-structure/3")
+		assert.Equal(t, domain.SourceStructureUnchanged, checkOutcome(t, ctx, source))
+	})
+
+	t.Run("a Reclam-shaped Book without a multi-paragraph direction is unchanged", func(t *testing.T) {
+		data := structureRoleOnlyEPUB(t, `<p class="b1_poemt">Zeile eins der Rede</p><div><p class="b1_poemrs"><span>35</span></p><p class="b1_poem1">Zeile zwei der Rede</p></div>`)
+		source, _ := h.putV2OldReclamSource(t, ctx, "reclam-multiline-single", data, "epub-structure/3", reclamV2)
+		assert.Equal(t, domain.SourceStructureUnchanged, checkOutcome(t, ctx, source))
 	})
 }
 

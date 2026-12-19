@@ -516,7 +516,7 @@ func reclamPositionUnit(t *testing.T) (ExtractedUnit, []byte) {
 	)
 	extraction, err := extractContractWithConventions(data, domain.ExtractedUnitsSchemaVersionV2, []MarkupConvention{reclamMarkupConvention{}})
 	require.NoError(t, err)
-	require.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 2}, extraction.MatchedConvention)
+	require.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 3}, extraction.MatchedConvention)
 	require.Len(t, extraction.Book.ExtractedUnits.Units, 1)
 	return extraction.Book.ExtractedUnits.Units[0], data
 }
@@ -527,7 +527,7 @@ func reclamPositionUnit(t *testing.T) (ExtractedUnit, []byte) {
 func TestLocatePositionFollowsTheRecordedMarkupConvention(t *testing.T) {
 	withRegisteredMarkupConventions(t, reclamMarkupConvention{})
 	unit, data := reclamPositionUnit(t)
-	recorded := domain.MatchedConvention{Identity: "reclam", Version: 2}
+	recorded := domain.MatchedConvention{Identity: "reclam", Version: 3}
 	afterVerseNumber := runeIndex(unit.Text, "Zeile drei der Rede")
 	require.Positive(t, afterVerseNumber)
 	require.NotContains(t, unit.Text, "35", "the printed verse number contributes no text")
@@ -560,7 +560,8 @@ func TestLocatePositionFallsBackToTheUnitForAnUnknownRecordedConvention(t *testi
 		recorded domain.MatchedConvention
 	}{
 		{"an unknown producer", domain.MatchedConvention{Identity: "unknown-producer", Version: 1}},
-		{"an unknown version of a known producer", domain.MatchedConvention{Identity: "reclam", Version: 3}},
+		{"an unknown version of a known producer", domain.MatchedConvention{Identity: "reclam", Version: 4}},
+		{"the previous version of a known producer", domain.MatchedConvention{Identity: "reclam", Version: 2}},
 		{"a version with no identity", domain.MatchedConvention{Version: 1}},
 		{"the base convention on a Reclam-shaped document", domain.MatchedConvention{}},
 	}
@@ -585,7 +586,7 @@ func TestPlacePositionFollowsTheRecordedMarkupConvention(t *testing.T) {
 	}
 	xpointer := "/body/DocFragment[1]/body/div/p[2]/text().0"
 	t.Run("the recorded convention places at the exact character", func(t *testing.T) {
-		place, err := PlacePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{Identity: "reclam", Version: 2}, unit.Text, sentences)
+		place, err := PlacePosition(data, unit.SpineIndex, xpointer, domain.ExtractedUnitsSchemaVersionV2, domain.MatchedConvention{Identity: "reclam", Version: 3}, unit.Text, sentences)
 		require.NoError(t, err)
 		require.Equal(t, domain.PositionPlace{Precision: domain.PositionPrecisionExact, Offset: offset, Ordinal: 1}, place)
 	})
@@ -606,7 +607,7 @@ func reclamPositionBodyUnit(t *testing.T, body string) (ExtractedUnit, []byte) {
 	)
 	extraction, err := extractContractWithConventions(data, domain.ExtractedUnitsSchemaVersionV2, []MarkupConvention{reclamMarkupConvention{}})
 	require.NoError(t, err)
-	require.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 2}, extraction.MatchedConvention)
+	require.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 3}, extraction.MatchedConvention)
 	require.Len(t, extraction.Book.ExtractedUnits.Units, 1)
 	return extraction.Book.ExtractedUnits.Units[0], data
 }
@@ -617,7 +618,7 @@ func reclamPositionBodyUnit(t *testing.T, body string) (ExtractedUnit, []byte) {
 // exact offsets under the recorded Reclam convention.
 func TestLocatePositionReclamContinuationSplitsKeepExactOffsets(t *testing.T) {
 	withRegisteredMarkupConventions(t, reclamMarkupConvention{})
-	recorded := domain.MatchedConvention{Identity: "reclam", Version: 2}
+	recorded := domain.MatchedConvention{Identity: "reclam", Version: 3}
 
 	t.Run("a standalone direction splits its own group", func(t *testing.T) {
 		unit, data := reclamPositionBodyUnit(t, `
@@ -662,6 +663,85 @@ func TestLocatePositionReclamContinuationSplitsKeepExactOffsets(t *testing.T) {
 			{"the label's small-caps name", "/body/DocFragment[1]/body/p[2]/span/small/text().0", runeIndex(unit.Text, "DIREKTOR")},
 			{"a character after the small-caps name", "/body/DocFragment[1]/body/p[2]/span/text().3", runeIndex(unit.Text, ". Ihr") + 3},
 			{"the verse line in the label's group", "/body/DocFragment[1]/body/p[3]/span/text().0", runeIndex(unit.Text, "In Not")},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				location := locateProbeUnder(t, data, unit, recorded, tc.xpointer)
+				require.Equal(t, domain.PositionPrecisionExact, location.Precision)
+				require.Equal(t, tc.want, location.Offset)
+			})
+		}
+	})
+
+	t.Run("a multi-paragraph direction keeps exact offsets in its second line", func(t *testing.T) {
+		unit, data := reclamPositionBodyUnit(t, `
+			<p class="b2_poemt">Erste Rede</p>
+			<p class="b2_poem"><em>(Es donnert</em></p>
+			<p class="b2_poem"><em>sehr laut.)</em></p>
+			<p class="b2_poem">Danach</p>
+			<p class="b2_poemrs">2</p>`)
+		require.Equal(t, []string{
+			"Erste Rede",
+			"(Es donnert\nsehr laut.)",
+			"Danach",
+		}, strings.Split(unit.Text, "\n\n"))
+		xpointer := "/body/DocFragment[1]/body/p[3]/em/text().3"
+		want := runeIndex(unit.Text, "sehr laut.") + 3
+		location := locateProbeUnder(t, data, unit, recorded, xpointer)
+		require.Equal(t, domain.PositionPrecisionExact, location.Precision)
+		require.Equal(t, want, location.Offset)
+	})
+
+	t.Run("a standalone direction after an unclosed passage keeps later offsets exact", func(t *testing.T) {
+		unit, data := reclamPositionBodyUnit(t, `
+			<p class="b1_poemt">Anfang</p>
+			<p class="b1_poem1"><em>(Offen</em></p>
+			<p class="b1_poem1"><em>(Kurz.)</em></p>
+			<p class="b1_poem1"><em>Vers)</em></p>
+			<p class="b1_poemrs">7</p>`)
+		require.Equal(t, []string{
+			"Anfang\n(Offen",
+			"(Kurz.)",
+			"Vers)",
+		}, strings.Split(unit.Text, "\n\n"))
+		cases := []struct {
+			name     string
+			xpointer string
+			want     int
+		}{
+			{"inside the standalone direction", "/body/DocFragment[1]/body/p[3]/em/text().1", runeIndex(unit.Text, "(Kurz.)") + 1},
+			{"inside the line after it", "/body/DocFragment[1]/body/p[4]/em/text().3", runeIndex(unit.Text, "Vers)") + 3},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				location := locateProbeUnder(t, data, unit, recorded, tc.xpointer)
+				require.Equal(t, domain.PositionPrecisionExact, location.Precision)
+				require.Equal(t, tc.want, location.Offset)
+			})
+		}
+	})
+
+	t.Run("a held standalone passage before a standalone direction keeps later offsets exact", func(t *testing.T) {
+		unit, data := reclamPositionBodyUnit(t, `
+			<p class="b1_poemt">Anfang</p>
+			<p class="b1_poem1"><em>(Ab.) (</em></p>
+			<p class="b1_poem1"><em>(Kurz.)</em></p>
+			<p class="b1_poem1"><em>Vers)</em></p>
+			<p class="b1_poemrs">8</p>`)
+		require.Equal(t, []string{
+			"Anfang",
+			"(Ab.) (",
+			"(Kurz.)",
+			"Vers)",
+		}, strings.Split(unit.Text, "\n\n"))
+		cases := []struct {
+			name     string
+			xpointer string
+			want     int
+		}{
+			{"inside the leading standalone passage", "/body/DocFragment[1]/body/p[2]/em/text().1", runeIndex(unit.Text, "(Ab.) (") + 1},
+			{"inside the standalone direction", "/body/DocFragment[1]/body/p[3]/em/text().1", runeIndex(unit.Text, "(Kurz.)") + 1},
+			{"inside the line after it", "/body/DocFragment[1]/body/p[4]/em/text().3", runeIndex(unit.Text, "Vers)") + 3},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
