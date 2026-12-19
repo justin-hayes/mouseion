@@ -12,7 +12,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/download"
 )
 
-var ErrUnauthenticated = errors.New("epub: authenticated owner is required")
+var (
+	ErrUnauthenticated             = errors.New("epub: authenticated owner is required")
+	ErrBookSourceLookupUnsupported = errors.New("epub: selected acquisition Book source cannot be resolved")
+)
 
 type Store interface {
 	PutSourceMaterialWithExtractedSnapshot(context.Context, domain.SourceMaterial, ExtractedUnits, domain.SnapshotStructure) (domain.SourceMaterial, error)
@@ -39,6 +42,13 @@ type DocumentDigestFiller interface {
 
 type AcquisitionBookResolver interface {
 	ResolveOrCreateBookForAcquisitionForBook(context.Context, string, string, string, string, string) (string, error)
+}
+
+// AcquisitionBookSourceLookup resolves the current acquired source of an
+// explicitly selected Book, so a Book-scoped import attaches to that source
+// whatever identifier the file declares.
+type AcquisitionBookSourceLookup interface {
+	FindAcquiredSourceForBook(context.Context, string, string) (domain.SourceMaterial, bool, error)
 }
 
 // SourceStructureCheckEnqueuer schedules an extraction-only structure check for
@@ -139,32 +149,94 @@ func (s *Service) importForAcquisition(ctx context.Context, ownerID, language, b
 	if err := acquisition.validateOrigin(); err != nil {
 		return ImportResult{}, err
 	}
-	content := acquisition.Content
-	extraction, err := ExtractV2(content)
+	extraction, err := ExtractV2(acquisition.Content)
 	if err != nil {
 		return ImportResult{}, err
 	}
+	contentHash := domain.EPUBContentDigest(acquisition.Content)
+	if bookID != "" {
+		result, handled, err := s.importForBookAcquisition(ctx, ownerID, language, bookID, acquisition, extraction, contentHash)
+		if err != nil || handled {
+			return result, err
+		}
+	}
+	return s.importForIdentifierAcquisition(ctx, ownerID, language, bookID, acquisition, extraction, contentHash)
+}
+
+// importForBookAcquisition attaches an explicitly selected Book's acquisition
+// to its current acquired source, whatever identifier the file declares. It
+// reports handled=false when the Book has no acquired source yet, so a
+// metadata-only promotion keeps the identifier paths.
+func (s *Service) importForBookAcquisition(ctx context.Context, ownerID, language, bookID string, acquisition AcquisitionContent, extraction Extraction, contentHash string) (ImportResult, bool, error) {
+	current, found, err := s.findAcquiredSourceForBook(ctx, ownerID, bookID)
+	if err != nil || !found {
+		return ImportResult{}, false, err
+	}
 	book := extraction.Book
-	contentHash := domain.EPUBContentDigest(content)
+	if sourceHasCurrentContentDigest(current, contentHash) || sourceHasCurrentContentDigest(current, acquisition.CatalogDigest) {
+		if err := s.reuseAcquisitionSource(ctx, ownerID, language, bookID, acquisition, book, current, contentHash); err != nil {
+			return ImportResult{}, false, err
+		}
+		return ImportResult{Source: current, Book: book, AlreadyPresent: true}, true, nil
+	}
+	result, err := s.importBookForBook(ctx, ownerID, language, bookID, acquisition.Content, &acquisition, extraction, current.SourceIdentifier)
+	return result, true, err
+}
+
+// importForIdentifierAcquisition resolves an acquisition without a Book's
+// current source: a direct or owner-scoped download, or the promotion of a
+// metadata-only Book, matches by the file's source identifier or digest.
+func (s *Service) importForIdentifierAcquisition(ctx context.Context, ownerID, language, bookID string, acquisition AcquisitionContent, extraction Extraction, contentHash string) (ImportResult, error) {
+	book := extraction.Book
 	existing, found, err := s.findAcquisitionSource(ctx, ownerID, book.SourceIdentifier, contentHash, acquisition.CatalogDigest)
 	if err != nil {
 		return ImportResult{}, err
 	}
 	if !found {
-		return s.importBookForBook(ctx, ownerID, language, bookID, content, &acquisition, extraction)
+		return s.importBookForBook(ctx, ownerID, language, bookID, acquisition.Content, &acquisition, extraction, book.SourceIdentifier)
 	}
+	if err := s.reuseAcquisitionSource(ctx, ownerID, language, bookID, acquisition, book, existing, contentHash); err != nil {
+		return ImportResult{}, err
+	}
+	return ImportResult{Source: existing, Book: book, AlreadyPresent: true}, nil
+}
+
+// reuseAcquisitionSource records the file's Document digest on a matched
+// source when its current revision holds those bytes, then links the source to
+// the Book.
+func (s *Service) reuseAcquisitionSource(ctx context.Context, ownerID, language, bookID string, acquisition AcquisitionContent, book ExtractedBook, existing domain.SourceMaterial, contentHash string) error {
 	// The match can come through the source's stale content_hash while its
 	// current revision holds other bytes; only a revision whose bytes are
 	// the Retained EPUB or the Catalog file may take this file's digest.
 	if existing.ContentDigest == contentHash || (acquisition.CatalogDigest != "" && existing.ContentDigest == acquisition.CatalogDigest) {
 		if err := s.fillDocumentDigest(ctx, ownerID, existing.ContentRevisionID, acquisition.DocumentDigest, acquisition.DocumentDigestOrigin); err != nil {
-			return ImportResult{}, err
+			return err
 		}
 	}
-	if err := s.linkAcquiredSourceForBook(ctx, ownerID, language, bookID, existing, book.Title); err != nil {
-		return ImportResult{}, err
+	return s.linkAcquiredSourceForBook(ctx, ownerID, language, bookID, existing, book.Title)
+}
+
+// findAcquiredSourceForBook resolves the current acquired source of an
+// explicitly selected Book. A store that cannot resolve it refuses the
+// Book-scoped import, so it never falls back to matching another identifier's
+// source.
+func (s *Service) findAcquiredSourceForBook(ctx context.Context, ownerID, bookID string) (domain.SourceMaterial, bool, error) {
+	lookup, ok := s.store.(AcquisitionBookSourceLookup)
+	if !ok {
+		return domain.SourceMaterial{}, false, ErrBookSourceLookupUnsupported
 	}
-	return ImportResult{Source: existing, Book: book, AlreadyPresent: true}, nil
+	current, found, err := lookup.FindAcquiredSourceForBook(ctx, ownerID, bookID)
+	if err != nil {
+		return domain.SourceMaterial{}, false, fmt.Errorf("epub: look up acquired source for book: %w", err)
+	}
+	return current, found, nil
+}
+
+// sourceHasCurrentContentDigest reports whether the source's current revision
+// holds the digest. A source without a revision matches no digest; importing it
+// records a revision instead.
+func sourceHasCurrentContentDigest(source domain.SourceMaterial, digest string) bool {
+	return digest != "" && source.ContentRevisionID != "" && source.ContentDigest == digest
 }
 
 // fillDocumentDigest records the file's Document digest on a revision
@@ -206,13 +278,13 @@ func (s *Service) findAcquisitionSource(ctx context.Context, ownerID, sourceIden
 }
 
 func (s *Service) importBook(ctx context.Context, ownerID, language string, content []byte, extraction Extraction) (ImportResult, error) {
-	return s.importBookForBook(ctx, ownerID, language, "", content, nil, extraction)
+	return s.importBookForBook(ctx, ownerID, language, "", content, nil, extraction, extraction.Book.SourceIdentifier)
 }
 
-func (s *Service) importBookForBook(ctx context.Context, ownerID, language, bookID string, content []byte, acquisition *AcquisitionContent, extraction Extraction) (ImportResult, error) {
+func (s *Service) importBookForBook(ctx context.Context, ownerID, language, bookID string, content []byte, acquisition *AcquisitionContent, extraction Extraction, sourceIdentifier string) (ImportResult, error) {
 	book := extraction.Book
 	contentHash := domain.EPUBContentDigest(content)
-	material := domain.SourceMaterial{OwnerID: ownerID, Language: language, SourceIdentifier: book.SourceIdentifier, Title: book.Title, MediaType: MediaType(), ContentHash: contentHash, Content: content, FullText: book.FullText}
+	material := domain.SourceMaterial{OwnerID: ownerID, Language: language, SourceIdentifier: sourceIdentifier, Title: book.Title, MediaType: MediaType(), ContentHash: contentHash, Content: content, FullText: book.FullText}
 	// An acquisition records the Catalog file's digest. A direct import has no
 	// other file than the bytes it stores, so it records theirs (ADR 0142).
 	material.DocumentDigest = download.PartialMD5Of(content)

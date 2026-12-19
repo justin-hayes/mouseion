@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/analyzer"
+	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/epub"
@@ -82,7 +84,11 @@ func newLibraryHarnessFrom(t *testing.T, keepFile bool, fixture string) *library
 }
 
 func (h *libraryHarness) worker() *EPUBAcquisitionWorker {
-	worker := &EPUBAcquisitionWorker{Store: h.store, Analysis: h.analysis}
+	return h.workerWith(h.analysis)
+}
+
+func (h *libraryHarness) workerWith(analysis EPUBAcquisitionSubmission) *EPUBAcquisitionWorker {
+	worker := &EPUBAcquisitionWorker{Store: h.store, Analysis: analysis}
 	return worker.WithLibraryFiles(LibraryFileAcquisition{
 		Files: h.store,
 		Read:  h.files.Read,
@@ -322,6 +328,68 @@ func TestAnImportedNewFileBecomesCurrentAndTheSupersededObjectStaysForTheSweep(t
 	require.NoError(t, h.store.Pool().QueryRow(ctx, `SELECT document_digest FROM source_content_revisions WHERE owner_id = $1 AND revision_id = $2`, h.owner.ID, firstRevision).Scan(&oldDigest))
 	require.NotNil(t, oldDigest)
 	assert.Equal(t, download.PartialMD5Of(h.epub), *oldDigest, "the superseded revision keeps its Document digest")
+}
+
+func TestAChangedIdentifierRepushAttachesToTheBooksCurrentSource(t *testing.T) {
+	t.Parallel()
+	h := newLibraryHarness(t, true)
+	ctx := context.Background()
+	before := h.prepareAndPublish(t)
+	sourceID := before.Acquired.Source.ID
+	firstRevision := before.Acquired.Source.ContentRevisionID
+
+	content, _ := h.pushNewFile(t)
+	first, err := epub.ExtractV2(h.epub)
+	require.NoError(t, err)
+	changed, err := epub.ExtractV2(content)
+	require.NoError(t, err)
+	require.NotEqual(t, first.Book.SourceIdentifier, changed.Book.SourceIdentifier, "the changed file declares a different first identifier")
+
+	capabilities := analyzertest.CapabilityProvider{Value: analyzer.Capabilities{Languages: []analyzer.LanguageCapability{{
+		Language: "de", SupportedFeatures: []string{"tokenize", "pos", "lemma", "depparse"}, Ready: true,
+	}}}}
+	client, err := NewClient(h.store.Pool(), h.store, &analyzertest.Fake{}, capabilities, time.Now)
+	require.NoError(t, err)
+	require.NoError(t, h.work(h.workerWith(NewService(h.store.Pool(), client))))
+
+	detail, err := h.store.GetBookDetail(ctx, h.owner.ID, h.bookID)
+	require.NoError(t, err)
+	require.NotNil(t, detail.Acquired)
+	retained, err := epub.Retain(bytes.NewReader(content), int64(len(content)), epub.DefaultRetainedLimit)
+	require.NoError(t, err)
+	expectedDigest := domain.EPUBContentDigest(retained.Content)
+
+	t.Run("the Book keeps its one source material and gains a new current revision", func(t *testing.T) {
+		require.Equal(t, sourceID, detail.Acquired.Source.ID, "the re-push attaches to the Book's existing source")
+		require.NotEqual(t, firstRevision, detail.Acquired.Source.ContentRevisionID)
+		require.Equal(t, expectedDigest, detail.Acquired.Source.ContentHash)
+		var sources int
+		require.NoError(t, h.store.Pool().QueryRow(ctx,
+			`SELECT count(*) FROM source_materials WHERE owner_id=$1 AND book_id=$2`, h.owner.ID, h.bookID).Scan(&sources))
+		require.Equal(t, 1, sources, "the changed identifier creates no second source material")
+	})
+
+	t.Run("the current Library file names the imported revision and accepts its Document digest", func(t *testing.T) {
+		var currentRevision, revisionDigest string
+		require.NoError(t, h.store.Pool().QueryRow(ctx, `
+			SELECT lf.content_revision_id::text, r.content_digest
+			  FROM library_files lf
+			  JOIN source_content_revisions r ON r.owner_id = lf.owner_id AND r.revision_id = lf.content_revision_id
+			 WHERE lf.owner_id = $1 AND lf.book_id = $2 AND lf.state = 'current'`,
+			h.owner.ID, h.bookID).Scan(&currentRevision, &revisionDigest))
+		require.Equal(t, detail.Acquired.Source.ContentRevisionID, currentRevision)
+		require.Equal(t, expectedDigest, revisionDigest)
+		require.Contains(t, h.revisionDocumentDigests(t, currentRevision), download.PartialMD5Of(content))
+	})
+
+	t.Run("an analysis run is queued for the new revision", func(t *testing.T) {
+		var runs int
+		require.NoError(t, h.store.Pool().QueryRow(ctx, `
+			SELECT count(*) FROM analysis_runs
+			 WHERE owner_id = $1 AND source_material_id = $2 AND content_revision_id = $3 AND state = 'queued'`,
+			h.owner.ID, sourceID, detail.Acquired.Source.ContentRevisionID).Scan(&runs))
+		require.Equal(t, 1, runs)
+	})
 }
 
 func TestASupersededFileAnotherLearnerStillReferencesStaysInTheBucket(t *testing.T) {
@@ -1105,7 +1173,7 @@ func TestAReplacedFilePushedAgainDoesNotRecordItsDigestOnTheReplacementRevision(
 	h := newLibraryHarness(t, true)
 	ctx := context.Background()
 	worker := h.worker()
-	h.prepareAndPublish(t)
+	original := h.prepareAndPublish(t)
 	changed := testutil.MutateEPUB(t, h.epub, func(files map[string][]byte) {
 		testutil.ReplaceOnce(t, files, "OPS/Text/chapter-two.xhtml", "Haupttext zwei", "Haupttext drei")
 	})
@@ -1122,8 +1190,9 @@ func TestAReplacedFilePushedAgainDoesNotRecordItsDigestOnTheReplacementRevision(
 	require.NotNil(t, after.Acquired)
 	digests := h.revisionDocumentDigests(t, replaced.Acquired.Source.ContentRevisionID)
 
-	t.Run("the replaced file's stale source hash still resolves to the replacement revision", func(t *testing.T) {
-		require.Equal(t, replaced.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID)
+	t.Run("the replaced file pushed again becomes its earlier revision", func(t *testing.T) {
+		require.Equal(t, original.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID)
+		require.NotEqual(t, replaced.Acquired.Source.ContentRevisionID, after.Acquired.Source.ContentRevisionID)
 	})
 	t.Run("the replaced file's Document digest is not recorded on the replacement revision", func(t *testing.T) {
 		require.NotContains(t, digests, download.PartialMD5Of(h.epub))

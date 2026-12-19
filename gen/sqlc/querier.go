@@ -355,6 +355,9 @@ type Querier interface {
 	// Fails every attempt still open for a failed run.
 	FailOpenAnalysisAttempts(ctx context.Context, arg FailOpenAnalysisAttemptsParams) error
 	FillSourceContentRevisionDocumentDigest(ctx context.Context, arg FillSourceContentRevisionDocumentDigestParams) error
+	// The Book's current acquired source, so a Book-scoped acquisition attaches to
+	// it whatever identifier the incoming file declares.
+	FindAcquiredSourceForBook(ctx context.Context, arg FindAcquiredSourceForBookParams) (FindAcquiredSourceForBookRow, error)
 	// The analysed occurrence in the unit whose source span covers the start of
 	// the span, preferring one that covers the whole span.
 	FindLookupOccurrence(ctx context.Context, arg FindLookupOccurrenceParams) (FindLookupOccurrenceRow, error)

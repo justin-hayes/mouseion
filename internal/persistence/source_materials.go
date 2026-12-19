@@ -63,6 +63,32 @@ func (s *PostgresStore) FindSourceMaterialForAcquisition(ctx context.Context, ow
 	return sourceMaterialFromFields(row.SID, row.SOwnerID, row.Language, row.SourceIdentifier, row.Title, row.MediaType, row.ContentHash, row.ContentDigest, row.ContentRevisionID, content, row.FullText, row.DigestVersion, row.CreatedAt), true, nil
 }
 
+// FindAcquiredSourceForBook returns the Book's current acquired source, if it
+// has one. The lookup is owner- and Book-scoped, so a Book-scoped acquisition
+// attaches to that source whatever identifier the incoming file declares. A
+// missing Book reports found=false, letting the acquisition path report the
+// unresolved identity as before.
+func (s *PostgresStore) FindAcquiredSourceForBook(ctx context.Context, owner, bookID string) (v domain.SourceMaterial, found bool, err error) {
+	row, err := s.queries().FindAcquiredSourceForBook(ctx, sqlcgen.FindAcquiredSourceForBookParams{
+		Owner: owner, Book: bookID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.SourceMaterial{}, false, nil
+	}
+	if err != nil {
+		return domain.SourceMaterial{}, false, err
+	}
+	if !row.Acquired || row.SourceID == "" {
+		return domain.SourceMaterial{}, false, nil
+	}
+	return domain.SourceMaterial{
+		ID: row.SourceID, OwnerID: row.SourceOwnerID, Language: row.SourceLanguage,
+		SourceIdentifier: row.SourceIdentifier, Title: row.SourceTitle, MediaType: row.SourceMediaType,
+		ContentHash: row.SourceContentHash, ContentDigest: row.SourceContentDigest,
+		ContentRevisionID: row.SourceContentRevisionID,
+	}, true, nil
+}
+
 // FillContentRevisionDocumentDigest records a file's Document digest on a
 // content revision: it fills the revision's digest column when that is empty,
 // never overwriting it, and adds the digest to the revision's set with its

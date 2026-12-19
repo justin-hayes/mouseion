@@ -65,6 +65,184 @@ func (m *acquisitionMemoryStore) FindSourceMaterialForAcquisition(context.Contex
 	return m.existing, true, nil
 }
 
+func TestImportForAcquisitionForBookRequiresTheSourceLookup(t *testing.T) {
+	store := &memoryStore{}
+
+	_, err := NewService(store, time.Now).ImportForAcquisitionForBook(context.Background(), "owner-id", "de", "book-id", AcquisitionContent{Content: fixture(t)})
+
+	t.Run("the unsupported store is refused", func(t *testing.T) {
+		require.ErrorIs(t, err, ErrBookSourceLookupUnsupported)
+	})
+	t.Run("nothing is persisted", func(t *testing.T) {
+		require.Zero(t, store.puts)
+	})
+}
+
+// bookSourceAcquisitionStore is an owner-scoped acquisition store whose Book
+// has a current acquired source. Its broad digest lookup would match another
+// identifier's source if a Book-scoped import ran that lookup.
+type bookSourceAcquisitionStore struct {
+	memoryStore
+	current       domain.SourceMaterial
+	hasCurrent    bool
+	currentErr    error
+	currentCalls  int
+	findCalls     int
+	otherSource   domain.SourceMaterial
+	otherFound    bool
+	fills         [][3]string
+	fillErr       error
+	resolvedIDs   []string
+	resolvedBooks []string
+}
+
+func (s *bookSourceAcquisitionStore) FindAcquiredSourceForBook(_ context.Context, _, _ string) (domain.SourceMaterial, bool, error) {
+	s.currentCalls++
+	if s.currentErr != nil {
+		return domain.SourceMaterial{}, false, s.currentErr
+	}
+	return s.current, s.hasCurrent, nil
+}
+
+func (s *bookSourceAcquisitionStore) FindSourceMaterialForAcquisition(_ context.Context, _, sourceIdentifier, _ string) (domain.SourceMaterial, bool, error) {
+	s.findCalls++
+	s.resolvedIDs = append(s.resolvedIDs, sourceIdentifier)
+	return s.otherSource, s.otherFound, nil
+}
+
+func (s *bookSourceAcquisitionStore) FillContentRevisionDocumentDigest(_ context.Context, owner, revisionID, documentDigest string, _ domain.DocumentDigestOrigin) error {
+	s.fills = append(s.fills, [3]string{owner, revisionID, documentDigest})
+	return s.fillErr
+}
+
+func (s *bookSourceAcquisitionStore) ResolveOrCreateBookForAcquisitionForBook(_ context.Context, _, bookID, sourceIdentifier, _, _ string) (string, error) {
+	s.resolvedBooks = append(s.resolvedBooks, bookID+":"+sourceIdentifier)
+	return bookID, nil
+}
+
+func TestImportForAcquisitionForBookAttachesToTheBooksCurrentSource(t *testing.T) {
+	content := fixture(t)
+	store := &bookSourceAcquisitionStore{
+		current: domain.SourceMaterial{
+			ID: "existing-source", OwnerID: "owner-id", SourceIdentifier: "urn:old", Title: "Existing",
+			ContentHash: "sha256:old", ContentDigest: "sha256:old", ContentRevisionID: "old-revision",
+		},
+		hasCurrent:  true,
+		otherSource: domain.SourceMaterial{ID: "other-source", OwnerID: "owner-id", SourceIdentifier: "urn:other", Title: "Other"},
+		otherFound:  true,
+	}
+
+	result, err := NewService(store, time.Now).ImportForAcquisitionForBook(context.Background(), "owner-id", "de", "book-id", AcquisitionContent{Content: content})
+	require.NoError(t, err)
+
+	t.Run("the changed file is imported as a new revision", func(t *testing.T) {
+		require.False(t, result.AlreadyPresent)
+		require.Equal(t, 1, store.puts)
+	})
+	t.Run("the upsert attaches to the Book's current source", func(t *testing.T) {
+		require.Equal(t, "urn:old", store.source.SourceIdentifier)
+		require.Equal(t, domain.EPUBContentDigest(content), store.source.ContentHash)
+	})
+	t.Run("the lookup does not branch on another identifier's source", func(t *testing.T) {
+		require.Zero(t, store.findCalls)
+	})
+	t.Run("the source resolver names the Book and its current identifier", func(t *testing.T) {
+		require.Equal(t, []string{"book-id:urn:old"}, store.resolvedBooks)
+	})
+}
+
+func TestImportForAcquisitionForBookReusesTheBooksCurrentSourceForUnchangedBytes(t *testing.T) {
+	content := fixture(t)
+	digest := domain.EPUBContentDigest(content)
+	store := &bookSourceAcquisitionStore{
+		current: domain.SourceMaterial{
+			ID: "existing-source", OwnerID: "owner-id", SourceIdentifier: "urn:old", Title: "Existing",
+			ContentHash: digest, ContentDigest: digest, ContentRevisionID: "revision-1",
+		},
+		hasCurrent:  true,
+		otherSource: domain.SourceMaterial{ID: "other-source", OwnerID: "owner-id", SourceIdentifier: "urn:other", Title: "Other"},
+		otherFound:  true,
+	}
+
+	result, err := NewService(store, time.Now).ImportForAcquisitionForBook(context.Background(), "owner-id", "de", "book-id", AcquisitionContent{
+		Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3", DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile,
+	})
+	require.NoError(t, err)
+
+	t.Run("the existing source revision is returned", func(t *testing.T) {
+		require.True(t, result.AlreadyPresent)
+		require.Equal(t, "existing-source", result.Source.ID)
+		require.Equal(t, "revision-1", result.Source.ContentRevisionID)
+	})
+	t.Run("nothing is rewritten or matched through another identifier", func(t *testing.T) {
+		require.Zero(t, store.puts)
+		require.Zero(t, store.findCalls)
+	})
+	t.Run("the Document digest is recorded on the matched revision", func(t *testing.T) {
+		require.Equal(t, [][3]string{{"owner-id", "revision-1", "59d481d168cca6267322f150c5f6a2a3"}}, store.fills)
+	})
+}
+
+func TestImportForAcquisitionForBookKeepsTheExistingPathWithoutACurrentSource(t *testing.T) {
+	content := fixture(t)
+	extracted, err := ExtractV2(content)
+	require.NoError(t, err)
+	store := &bookSourceAcquisitionStore{
+		otherSource: domain.SourceMaterial{ID: "promoted-source", OwnerID: "owner-id", SourceIdentifier: "urn:other", Title: "Promoted"},
+		otherFound:  true,
+	}
+
+	result, err := NewService(store, time.Now).ImportForAcquisitionForBook(context.Background(), "owner-id", "de", "book-id", AcquisitionContent{Content: content})
+	require.NoError(t, err)
+
+	t.Run("the identifier lookup promotes the matched source", func(t *testing.T) {
+		require.True(t, result.AlreadyPresent)
+		require.Equal(t, "promoted-source", result.Source.ID)
+		require.Equal(t, 1, store.currentCalls)
+		require.Equal(t, []string{extracted.Book.SourceIdentifier}, store.resolvedIDs)
+	})
+	t.Run("no new source material is written", func(t *testing.T) {
+		require.Zero(t, store.puts)
+	})
+}
+
+func TestImportForAcquisitionForBookReportsAReuseFailure(t *testing.T) {
+	content := fixture(t)
+	digest := domain.EPUBContentDigest(content)
+	store := &bookSourceAcquisitionStore{
+		current: domain.SourceMaterial{
+			ID: "existing-source", OwnerID: "owner-id", SourceIdentifier: "urn:old", Title: "Existing",
+			ContentHash: digest, ContentDigest: digest, ContentRevisionID: "revision-1",
+		},
+		hasCurrent: true,
+		fillErr:    errors.New("digest set unavailable"),
+	}
+
+	_, err := NewService(store, time.Now).ImportForAcquisitionForBook(context.Background(), "owner-id", "de", "book-id", AcquisitionContent{
+		Content: content, DocumentDigest: "59d481d168cca6267322f150c5f6a2a3", DocumentDigestOrigin: domain.DocumentDigestOriginCatalogFile,
+	})
+
+	t.Run("the reuse failure is reported", func(t *testing.T) {
+		require.ErrorContains(t, err, "digest set unavailable")
+	})
+	t.Run("nothing is persisted", func(t *testing.T) {
+		require.Zero(t, store.puts)
+	})
+}
+
+func TestImportForAcquisitionForBookReportsACurrentSourceLookupFailure(t *testing.T) {
+	store := &bookSourceAcquisitionStore{currentErr: errors.New("database unavailable")}
+
+	_, err := NewService(store, time.Now).ImportForAcquisitionForBook(context.Background(), "owner-id", "de", "book-id", AcquisitionContent{Content: fixture(t)})
+
+	t.Run("the lookup failure is reported", func(t *testing.T) {
+		require.ErrorContains(t, err, "database unavailable")
+	})
+	t.Run("nothing is persisted", func(t *testing.T) {
+		require.Zero(t, store.puts)
+	})
+}
+
 // catalogDigestStore records every digest the acquisition lookup tries and
 // resolves only the configured one, as a revision stored before slimming would.
 type catalogDigestStore struct {
