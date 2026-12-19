@@ -5,7 +5,6 @@ package webapp
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"sort"
 	"testing"
@@ -148,7 +147,6 @@ func TestStudyNewWordsPerDayMidDayChangeRePlansUnshownEntries(t *testing.T) {
 	page := s.page()
 	require.Equal(t, http.StatusSeeOther, s.gradePlanCard(page).Code)
 	page = s.page()
-	require.Contains(t, page, "No new words today", "the session header carries the control")
 	require.Contains(t, page, `id="study-forecast"`)
 	require.Contains(t, page, "reviews tomorrow")
 	beforeRaise := s.dayPlan("de", studyDay)
@@ -221,69 +219,6 @@ func TestStudyNewWordsPerDayMidDayChangeRePlansUnshownEntries(t *testing.T) {
 	assert.Contains(t, s.page(), fmt.Sprintf("%d reviews left today.", lowered.Remaining()))
 }
 
-func TestStudyNoNewWordsTodayAndUndoRePlanTheRestOfTheDay(t *testing.T) {
-	t.Parallel()
-	s := newReplanHarness(t)
-	studyDay := domain.StudyDay(s.clock.Now())
-
-	page := s.page()
-	require.Equal(t, http.StatusSeeOther, s.gradePlanCard(page).Code)
-	page = s.page()
-	require.Contains(t, page, "No new words today", "the session header carries the control")
-	before := s.dayPlan("de", studyDay)
-	require.NotEmpty(t, replanShownEntries(before))
-
-	response := s.post("/study/no-new-words-today", url.Values{"language": {"de"}})
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study?no-new-words-today=1", response.Header().Get("Location"))
-	flagged := s.dayPlan("de", studyDay)
-	assert.True(t, flagged.NoNewWordsToday)
-	assertFixedEntriesKeepPlaces(t, before, flagged)
-	assertPlanPositionsUnique(t, flagged)
-	assertUnshownEntryMoved(t, before, flagged, "No new words today re-spreads the remaining unshown entries")
-	var removedIDs []string
-	for _, item := range replanNewWordItems(flagged) {
-		if item.RemovedAt.IsZero() {
-			continue
-		}
-		removedIDs = append(removedIDs, item.ID)
-		assert.Equal(t, domain.StudyDayPlanRemovedSetting, item.RemovedReason)
-		assert.True(t, item.ShownAt.IsZero(), "only unshown new words leave")
-		assert.Equal(t, replanPlanItem(t, before, item.ID).Position, item.Position)
-	}
-	require.NotEmpty(t, removedIDs)
-	assert.Less(t, flagged.Remaining(), before.Remaining(), "N left drops")
-	pageAfterFlag := s.page()
-	assert.Contains(t, pageAfterFlag, `action="/study/no-new-words-today/undo"`)
-	assert.Contains(t, pageAfterFlag, "Undo No new words today")
-	assert.Contains(t, pageAfterFlag, fmt.Sprintf("%d reviews left today.", flagged.Remaining()))
-
-	response = s.post("/study/no-new-words-today/undo", url.Values{"language": {"de"}})
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
-	restored := s.dayPlan("de", studyDay)
-	assert.False(t, restored.NoNewWordsToday)
-	assertFixedEntriesKeepPlaces(t, before, restored)
-	assertPlanPositionsUnique(t, restored)
-	assertUnshownEntryMoved(t, flagged, restored, "undo re-spreads the unshown entries")
-	assert.Len(t, restored.Items, len(before.Items))
-	for _, id := range removedIDs {
-		entry := replanPlanItem(t, restored, id)
-		assert.True(t, entry.Active(), "undo restores the same entry")
-		assert.Empty(t, entry.RemovedReason)
-	}
-	assert.Empty(t, planItemRemoved(restored))
-
-	// Forged CSRF, signed-out and foreign-language posts record nothing.
-	planBeforeRefused := restored
-	assert.Equal(t, http.StatusForbidden, s.rawPost("/study/no-new-words-today", url.Values{
-		"csrf_token": {"forged"}, "language": {"de"},
-	}).Code)
-	assert.Equal(t, http.StatusNotFound, s.post("/study/no-new-words-today", url.Values{"language": {"la"}}).Code)
-	assert.Equal(t, http.StatusNotFound, s.post("/study/no-new-words-today", url.Values{"language": {"fr"}}).Code)
-	assert.Equal(t, planBeforeRefused, s.dayPlan("de", studyDay))
-}
-
 func TestStudyNewWordsPerDayDoesNotReplaceADiscardedNewWord(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -330,46 +265,6 @@ func TestStudyNewWordsPerDayDoesNotReplaceADiscardedNewWord(t *testing.T) {
 	}
 }
 
-func (s *studyHarness) rawPost(path string, form url.Values) *httptest.ResponseRecorder {
-	s.t.Helper()
-	return perform(s.t, s.h, http.MethodPost, path, form, s.cookies)
-}
-
-func TestStudyNoNewWordsTodayWithSettingZeroAndCrossingFive(t *testing.T) {
-	t.Parallel()
-	t.Run("setting zero still toggles the flag harmlessly", func(t *testing.T) {
-		t.Parallel()
-		s := newStudyHarness(t)
-		s.seedReadyWords(5)
-		require.NoError(t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, "de", 0, s.clock.Now()))
-		studyDay := domain.StudyDay(s.clock.Now())
-		page := s.page()
-		assert.NotContains(t, page, "study-card-heading")
-		require.Equal(t, http.StatusSeeOther, s.post("/study/no-new-words-today", url.Values{"language": {"de"}}).Code)
-		flagged := s.dayPlan("de", studyDay)
-		assert.True(t, flagged.NoNewWordsToday)
-		assert.Empty(t, replanNewWordItems(flagged))
-		require.Equal(t, http.StatusSeeOther, s.post("/study/no-new-words-today/undo", url.Values{"language": {"de"}}).Code)
-		assert.False(t, s.dayPlan("de", studyDay).NoNewWordsToday)
-	})
-	t.Run("undone after 05:00 leaves the old plan as it stands", func(t *testing.T) {
-		t.Parallel()
-		s := newStudyHarness(t)
-		s.seedReadyWords(10)
-		s.page()
-		oldDay := domain.StudyDay(s.clock.Now())
-		require.Equal(t, http.StatusSeeOther, s.post("/study/no-new-words-today", url.Values{"language": {"de"}}).Code)
-		oldPlan := s.dayPlan("de", oldDay)
-		require.True(t, oldPlan.NoNewWordsToday)
-
-		s.clock.Set(time.Date(2026, 11, 26, 4, 5, 0, 0, time.UTC)) // 05:05 Europe/Berlin
-		require.Equal(t, http.StatusSeeOther, s.post("/study/no-new-words-today/undo", url.Values{"language": {"de"}}).Code)
-		assert.Equal(t, oldPlan, s.dayPlan("de", oldDay), "the old plan is untouched")
-		newDay := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
-		assert.False(t, newDay.NoNewWordsToday, "the new day's plan has no flag")
-	})
-}
-
 func TestStudyNewWordsPerDayUnderMaintainingOrPausedLeavesPlanAlone(t *testing.T) {
 	t.Parallel()
 	for _, status := range []domain.StudyStatus{domain.StudyStatusMaintaining, domain.StudyStatusPaused} {
@@ -408,8 +303,6 @@ func TestStudyForecastLineCountsDueProductionReviews(t *testing.T) {
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	assert.Contains(t, page, "About 2 reviews tomorrow", "one recognition review and one Production review")
 	assert.Contains(t, page, `id="study-forecast"`)
-	assert.Contains(t, page, `action="/study/no-new-words-today"`)
-	assert.Contains(t, page, "No new words today")
 
 	// Pausing removes Production reviews from the forecast line.
 	s.setStatus(domain.StudyStatusPaused)

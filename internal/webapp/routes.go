@@ -73,12 +73,6 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/new-words-per-day", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.setStudyNewWordsPerDay(h.services.Store.Study, w, r)
 	})))
-	h.mux.Handle("POST /study/no-new-words-today", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.setStudyNoNewWordsToday(h.services.Store.Study, true, w, r)
-	})))
-	h.mux.Handle("POST /study/no-new-words-today/undo", h.user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.setStudyNoNewWordsToday(h.services.Store.Study, false, w, r)
-	})))
 	h.mux.Handle("GET /study/batches/take", h.user(http.HandlerFunc(h.retiredStudyBatchPageRedirect)))
 	h.mux.Handle("GET /study/batches/decline", h.user(http.HandlerFunc(h.retiredStudyBatchPageRedirect)))
 	h.mux.Handle("POST /study/batches/take", h.user(http.HandlerFunc(h.retiredStudyBatchPostRedirect)))

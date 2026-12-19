@@ -282,6 +282,59 @@ func (q *Queries) CountMyBooksScope(ctx context.Context, arg CountMyBooksScopePa
 	return count, err
 }
 
+const findAcquiredSourceForBook = `-- name: FindAcquiredSourceForBook :one
+SELECT e.source_id,
+       e.source_owner_id,
+       e.source_language,
+       e.source_identifier,
+       e.source_title,
+       e.source_media_type,
+       e.source_content_hash,
+       e.source_content_digest,
+       e.source_content_revision_id,
+       e.acquired
+FROM my_books_evidence e
+WHERE e.book_owner_id = $1 AND e.book_id = $2
+`
+
+type FindAcquiredSourceForBookParams struct {
+	Owner string
+	Book  string
+}
+
+type FindAcquiredSourceForBookRow struct {
+	SourceID                string
+	SourceOwnerID           string
+	SourceLanguage          string
+	SourceIdentifier        string
+	SourceTitle             string
+	SourceMediaType         string
+	SourceContentHash       string
+	SourceContentDigest     string
+	SourceContentRevisionID string
+	Acquired                bool
+}
+
+// The Book's current acquired source, so a Book-scoped acquisition attaches to
+// it whatever identifier the incoming file declares.
+func (q *Queries) FindAcquiredSourceForBook(ctx context.Context, arg FindAcquiredSourceForBookParams) (FindAcquiredSourceForBookRow, error) {
+	row := q.db.QueryRow(ctx, findAcquiredSourceForBook, arg.Owner, arg.Book)
+	var i FindAcquiredSourceForBookRow
+	err := row.Scan(
+		&i.SourceID,
+		&i.SourceOwnerID,
+		&i.SourceLanguage,
+		&i.SourceIdentifier,
+		&i.SourceTitle,
+		&i.SourceMediaType,
+		&i.SourceContentHash,
+		&i.SourceContentDigest,
+		&i.SourceContentRevisionID,
+		&i.Acquired,
+	)
+	return i, err
+}
+
 const getBookForUpdate = `-- name: GetBookForUpdate :one
 SELECT id::text
 FROM books

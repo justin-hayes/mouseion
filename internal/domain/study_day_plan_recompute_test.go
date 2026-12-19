@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -104,7 +105,7 @@ func TestRecomputeStudyDayPlanForSettingRestoresAndAddsUpToSetting(t *testing.T)
 		WordItem("de", "n4", "NOUN", ""), WordItem("de", "n5", "NOUN", ""),
 		WordItem("de", "n6", "NOUN", ""),
 	}
-	updated, err := RecomputeStudyDayPlanForSetting(plan, candidates, 5, StudyStatusAcquiring, now)
+	updated, err := RecomputeStudyDayPlanForSetting(plan, candidates, 4, 5, StudyStatusAcquiring, now)
 	require.NoError(t, err)
 	byID := map[string]StudyDayPlanItem{}
 	for _, item := range updated.Items {
@@ -145,7 +146,7 @@ func TestRecomputeStudyDayPlanForSettingLowersFromTheEndAndLeavesShownEntries(t 
 	items[3].ShownAt = shownAt // n3 shown
 	items[4].CompletedAt = now // n4 completed
 	plan := StudyDayPlan{Language: "de", Items: items}
-	updated, err := RecomputeStudyDayPlanForSetting(plan, nil, 0, StudyStatusAcquiring, now)
+	updated, err := RecomputeStudyDayPlanForSetting(plan, nil, 4, 0, StudyStatusAcquiring, now)
 	require.NoError(t, err)
 	byID := map[string]StudyDayPlanItem{}
 	for _, item := range updated.Items {
@@ -159,101 +160,6 @@ func TestRecomputeStudyDayPlanForSettingLowersFromTheEndAndLeavesShownEntries(t 
 	assert.True(t, byID["n3"].Active(), "a shown entry stays active")
 	assert.True(t, byID["n4"].CompletedAt.Equal(now), "a completed entry stays completed")
 	assert.True(t, byID["p1"].Active(), "Production stays active")
-}
-
-func TestSetStudyDayPlanNoNewWordsTodayRemovesUnshownAndUndoRestoresByPositionUpToSetting(t *testing.T) {
-	t.Parallel()
-	now := berlin(11, 25, 9, 0)
-	shownAt := now.Add(time.Minute)
-	items := []StudyDayPlanItem{
-		{ID: "r1", Position: 0, Kind: StudyDayPlanReview, Item: WordItem("de", "r1", "NOUN", "")},
-		recomputeNewWord("n1", 1<<32),
-		{ID: "r2", Position: 2 << 32, Kind: StudyDayPlanReview, Item: WordItem("de", "r2", "NOUN", "")},
-		recomputeNewWord("n2", 3<<32),
-		recomputeNewWord("n3", 4<<32),
-		{ID: "p1", Position: 5 << 32, Kind: StudyDayPlanProductionReview, Item: WordItem("de", "p1", "NOUN", "")},
-	}
-	items[4].ShownAt = shownAt // n3 shown
-	plan := StudyDayPlan{Language: "de", Items: items}
-	flagged, err := SetStudyDayPlanNoNewWordsToday(plan, true, 5, nil, StudyStatusAcquiring, now)
-	require.NoError(t, err)
-	assert.True(t, flagged.NoNewWordsToday)
-	byID := map[string]StudyDayPlanItem{}
-	for _, item := range flagged.Items {
-		byID[item.ID] = item
-	}
-	assert.Equal(t, StudyDayPlanRemovedSetting, byID["n1"].RemovedReason)
-	assert.Equal(t, StudyDayPlanRemovedSetting, byID["n2"].RemovedReason)
-	assert.True(t, byID["n3"].Active(), "a shown new word stays")
-	assert.True(t, byID["p1"].Active(), "Production entries stay")
-	assert.Equal(t, int64(0), byID["r1"].Position)
-	assert.Equal(t, int64(2)<<32, byID["r2"].Position)
-	// Repeating the set is a no-op.
-	repeat, err := SetStudyDayPlanNoNewWordsToday(flagged, true, 5, nil, StudyStatusAcquiring, now.Add(time.Minute))
-	require.NoError(t, err)
-	assert.Equal(t, flagged, repeat)
-
-	// Undo with setting 2 restores n1 (earliest original position) and stops.
-	candidates := []StudyItem{
-		WordItem("de", "n1", "NOUN", ""), WordItem("de", "n2", "NOUN", ""),
-		WordItem("de", "n4", "NOUN", ""),
-	}
-	undone, err := SetStudyDayPlanNoNewWordsToday(flagged, false, 2, candidates, StudyStatusAcquiring, now.Add(2*time.Minute))
-	require.NoError(t, err)
-	assert.False(t, undone.NoNewWordsToday)
-	byID = map[string]StudyDayPlanItem{}
-	for _, item := range undone.Items {
-		byID[item.ID] = item
-	}
-	assert.True(t, byID["n1"].Active(), "the earliest tombstone is restored first")
-	assert.Equal(t, StudyDayPlanRemovedSetting, byID["n2"].RemovedReason, "the setting cap leaves the later one removed")
-	assert.Equal(t, 2, countSettingNewWords(undone.Items), "the shown entry and n1 count")
-
-	// Undo when already clear is a no-op and does not restore lowering tombstones.
-	unchanged, err := SetStudyDayPlanNoNewWordsToday(undone, false, 5, candidates, StudyStatusAcquiring, now.Add(3*time.Minute))
-	require.NoError(t, err)
-	assert.Equal(t, undone, unchanged)
-
-	// Setting change under Paused leaves the plan unchanged.
-	paused, err := RecomputeStudyDayPlanForSetting(plan, nil, 30, StudyStatusPaused, now)
-	require.NoError(t, err)
-	assert.Equal(t, plan, paused)
-}
-
-func TestSetStudyDayPlanNoNewWordsTodayUndoFillsFromCandidatesAndFlagWithZero(t *testing.T) {
-	t.Parallel()
-	now := berlin(11, 25, 9, 0)
-	plan := StudyDayPlan{Language: "de", Items: []StudyDayPlanItem{
-		{ID: "r1", Position: 0, Kind: StudyDayPlanReview, Item: WordItem("de", "r1", "NOUN", "")},
-		recomputeNewWord("n1", 1<<32),
-	}}
-	flagged, err := SetStudyDayPlanNoNewWordsToday(plan, true, 5, nil, StudyStatusAcquiring, now)
-	require.NoError(t, err)
-	require.Equal(t, StudyDayPlanRemovedSetting, flagged.Items[1].RemovedReason)
-
-	candidates := []StudyItem{
-		WordItem("de", "n1", "NOUN", ""), WordItem("de", "n2", "NOUN", ""),
-		WordItem("de", "n2", "NOUN", ""), WordItem("de", "n3", "NOUN", ""),
-	}
-	undone, err := SetStudyDayPlanNoNewWordsToday(flagged, false, 5, candidates, StudyStatusAcquiring, now.Add(time.Minute))
-	require.NoError(t, err)
-	assert.False(t, undone.NoNewWordsToday)
-	assert.Equal(t, 3, countSettingNewWords(undone.Items), "restored n1 plus n2 once and n3; duplicate candidates are skipped")
-	identities := map[StudyItem]bool{}
-	for _, item := range undone.Items {
-		if item.Kind == StudyDayPlanNewWord && item.RemovedAt.IsZero() {
-			assert.False(t, identities[item.Item], "no duplicate identity from duplicate candidates")
-			identities[item.Item] = true
-		}
-	}
-	flaggedZero, err := SetStudyDayPlanNoNewWordsToday(planReviewOnly(), true, 0, nil, StudyStatusAcquiring, now)
-	require.NoError(t, err)
-	assert.True(t, flaggedZero.NoNewWordsToday)
-	assert.Len(t, flaggedZero.Items, 1, "setting zero has no new words to remove")
-}
-
-func planReviewOnly() StudyDayPlan {
-	return StudyDayPlan{Language: "de", Items: []StudyDayPlanItem{planItem("r1")}}
 }
 
 func TestStudyProductionForecastCountsEligibleDueProductionReviews(t *testing.T) {
@@ -366,11 +272,11 @@ func TestRecomputeStudyDayPlanForSettingDoesNotReplaceAnOtherwiseRemovedNewWord(
 		WordItem("de", "n8", "NOUN", ""), WordItem("de", "n9", "NOUN", ""),
 		WordItem("de", "n10", "NOUN", ""),
 	}
-	same, err := RecomputeStudyDayPlanForSetting(plan, candidates, 5, StudyStatusAcquiring, now)
+	same, err := RecomputeStudyDayPlanForSetting(plan, candidates, 5, 5, StudyStatusAcquiring, now)
 	require.NoError(t, err)
 	assert.Equal(t, plan, same, "a Discarded new word still occupies its setting slot and is not replaced")
 
-	raised, err := RecomputeStudyDayPlanForSetting(plan, candidates, 10, StudyStatusAcquiring, now)
+	raised, err := RecomputeStudyDayPlanForSetting(plan, candidates, 5, 10, StudyStatusAcquiring, now)
 	require.NoError(t, err)
 	assert.Len(t, planNewWordItemsForTest(raised), 10, "raising to ten adds five entries, never a replacement for the discarded one")
 	discarded := raised.Items[0]
@@ -408,7 +314,7 @@ func TestRecomputeStudyDayPlanForSettingRaisesAfterAStatusCycleAndLowerSetting(t
 	for _, item := range planNewWordItemsForTest(maintaining) {
 		require.Equal(t, StudyDayPlanRemovedStatus, item.RemovedReason)
 	}
-	lowered, err := RecomputeStudyDayPlanForSetting(maintaining, nil, 5, StudyStatusMaintaining, now)
+	lowered, err := RecomputeStudyDayPlanForSetting(maintaining, nil, 10, 5, StudyStatusMaintaining, now)
 	require.NoError(t, err)
 	assert.Equal(t, maintaining, lowered, "a setting change under Maintaining amends nothing")
 	acquiring, err := RecomputeStudyDayPlanForStatus(lowered, StudyStatusMaintaining, StudyStatusAcquiring, 5, candidates, nil, now)
@@ -422,7 +328,7 @@ func TestRecomputeStudyDayPlanForSettingRaisesAfterAStatusCycleAndLowerSetting(t
 	}
 	assert.Equal(t, 5, activeAfterResume, "resuming restores only the lowered setting's five")
 
-	raised, err := RecomputeStudyDayPlanForSetting(acquiring, candidates, 10, StudyStatusAcquiring, now)
+	raised, err := RecomputeStudyDayPlanForSetting(acquiring, candidates, 5, 10, StudyStatusAcquiring, now)
 	require.NoError(t, err)
 	activeAfterRaise := 0
 	for _, item := range planNewWordItemsForTest(raised) {
@@ -435,6 +341,72 @@ func TestRecomputeStudyDayPlanForSettingRaisesAfterAStatusCycleAndLowerSetting(t
 	assert.Len(t, planNewWordItemsForTest(raised), 10, "no duplicate new-word entries appear")
 }
 
+func TestRecomputeStudyDayPlanForSettingLeavesLegacySettingTombstonesOnSameOrLowerSave(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	var items []StudyDayPlanItem
+	items = append(items, StudyDayPlanItem{ID: "r1", Position: 0, Kind: StudyDayPlanReview, Item: WordItem("de", "r1", "NOUN", "")})
+	var candidates []StudyItem
+	for i := 1; i <= 5; i++ {
+		lemma := "n" + string(rune('0'+i))
+		items = append(items, StudyDayPlanItem{
+			ID: lemma, Position: int64(i) << 32, Kind: StudyDayPlanNewWord,
+			Item: WordItem("de", lemma, "NOUN", ""), RemovedAt: now, RemovedReason: StudyDayPlanRemovedSetting,
+		})
+		candidates = append(candidates, WordItem("de", lemma, "NOUN", ""))
+	}
+	for i := 6; i <= 10; i++ {
+		lemma := "n" + string(rune('0'+i))
+		if i == 10 {
+			lemma = "n10"
+		}
+		candidates = append(candidates, WordItem("de", lemma, "NOUN", ""))
+	}
+	plan := StudyDayPlan{Language: "de", Items: items}
+
+	same, err := RecomputeStudyDayPlanForSetting(plan, candidates, 10, 10, StudyStatusAcquiring, now)
+	require.NoError(t, err)
+	assert.Equal(t, plan, same, "saving the same setting leaves legacy setting tombstones removed")
+
+	lowered, err := RecomputeStudyDayPlanForSetting(plan, candidates, 10, 5, StudyStatusAcquiring, now)
+	require.NoError(t, err)
+	assert.Equal(t, plan, lowered, "lowering to the tombstones' count leaves them removed")
+}
+
+func TestRecomputeStudyDayPlanForSettingRaisesAndRestoresLegacySettingTombstones(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	items := []StudyDayPlanItem{
+		{ID: "r1", Position: 0, Kind: StudyDayPlanReview, Item: WordItem("de", "r1", "NOUN", "")},
+	}
+	for i := 1; i <= 5; i++ {
+		lemma := "n" + string(rune('0'+i))
+		items = append(items, StudyDayPlanItem{
+			ID: lemma, Position: int64(i) << 32, Kind: StudyDayPlanNewWord,
+			Item: WordItem("de", lemma, "NOUN", ""), RemovedAt: now, RemovedReason: StudyDayPlanRemovedSetting,
+		})
+	}
+	var candidates []StudyItem
+	for i := 1; i <= 20; i++ {
+		lemma := "n" + strconv.Itoa(i)
+		candidates = append(candidates, WordItem("de", lemma, "NOUN", ""))
+	}
+	plan := StudyDayPlan{Language: "de", Items: items}
+	updated, err := RecomputeStudyDayPlanForSetting(plan, candidates, 10, 20, StudyStatusAcquiring, now)
+	require.NoError(t, err)
+	byID := map[string]StudyDayPlanItem{}
+	for _, item := range updated.Items {
+		byID[item.ID] = item
+	}
+	for i := 1; i <= 5; i++ {
+		lemma := "n" + string(rune('0'+i))
+		assert.True(t, byID[lemma].Active(), "raising restores legacy setting tombstone %s in its row", lemma)
+	}
+	assert.Equal(t, 20, updated.PlannedNewWords(), "raising fills the setting from restored tombstones and new candidates")
+	assert.Len(t, planNewWordItemsForTest(updated), 20, "no duplicate new-word identity is created")
+	assert.Equal(t, int64(1)<<32, byID["n1"].Position, "a restored tombstone keeps its place")
+}
+
 func planNewWordItemsForTest(plan StudyDayPlan) []StudyDayPlanItem {
 	var items []StudyDayPlanItem
 	for _, item := range plan.Items {
@@ -443,27 +415,4 @@ func planNewWordItemsForTest(plan StudyDayPlan) []StudyDayPlanItem {
 		}
 	}
 	return items
-}
-
-func TestSetStudyDayPlanNoNewWordsTodayUndoRestoresOnlyReadyCandidates(t *testing.T) {
-	t.Parallel()
-	now := berlin(11, 25, 9, 0)
-	items := []StudyDayPlanItem{
-		{ID: "r1", Position: 0, Kind: StudyDayPlanReview, Item: WordItem("de", "r1", "NOUN", "")},
-		recomputeNewWord("n1", 1<<32),
-		recomputeNewWord("n2", 2<<32),
-	}
-	plan := StudyDayPlan{Language: "de", Items: items}
-	flagged, err := SetStudyDayPlanNoNewWordsToday(plan, true, 5, nil, StudyStatusAcquiring, now)
-	require.NoError(t, err)
-	// n2 stopped being eligible while the flag was set (for example it was
-	// discarded or its material went stale), so only n1 is still a candidate.
-	undone, err := SetStudyDayPlanNoNewWordsToday(flagged, false, 5, []StudyItem{WordItem("de", "n1", "NOUN", "")}, StudyStatusAcquiring, now.Add(time.Minute))
-	require.NoError(t, err)
-	byID := map[string]StudyDayPlanItem{}
-	for _, item := range undone.Items {
-		byID[item.ID] = item
-	}
-	assert.True(t, byID["n1"].Active(), "an eligible tombstone is restored")
-	assert.Equal(t, StudyDayPlanRemovedSetting, byID["n2"].RemovedReason, "an ineligible tombstone is not resurrected")
 }

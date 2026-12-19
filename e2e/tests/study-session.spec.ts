@@ -25,17 +25,18 @@ test('the Study session serves a blended review, new word and Production card wi
   await expect(page.locator('.study-card__target')).toBeVisible();
   await expect(page.locator('.study-card__sentence')).toHaveCSS('font-family', /Literata/);
   await expect(page.locator('#study-forecast')).toHaveText(/^About \d+ reviews? tomorrow$/);
+  const header = await page.locator('.study-session-header__inner').boundingBox();
+  const forecast = await page.locator('#study-forecast').boundingBox();
+  const label = await page.locator('.study-session-header__label').boundingBox();
+  expect(header).not.toBeNull();
+  expect(forecast).not.toBeNull();
+  expect(label).not.toBeNull();
+  expect(forecast!.x).toBeLessThan(label!.x);
+  expect(forecast!.y).toBeLessThan(label!.y + label!.height);
+  expect(label!.y).toBeLessThan(forecast!.y + forecast!.height);
   if (!isCompact()) {
-    const header = await page.locator('.study-session-header__inner').boundingBox();
-    const control = await page.locator('.study-no-new-words').boundingBox();
-    expect(header).not.toBeNull();
-    expect(control).not.toBeNull();
-    expect(control!.x).toBeGreaterThan(header!.x + header!.width / 2);
+    expect(forecast!.x).toBeGreaterThan(header!.x + header!.width / 2);
   }
-  await page.getByRole('button', { name: 'No new words today' }).click();
-  await expect(page.getByRole('button', { name: 'Undo No new words today' })).toBeVisible();
-  await page.getByRole('button', { name: 'Undo No new words today' }).click();
-  await expect(page.getByRole('button', { name: 'No new words today' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Review', exact: true })).toBeVisible();
   await expectNoOverflow(page);
 

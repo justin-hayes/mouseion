@@ -76,19 +76,18 @@ func (q *Queries) AnswerStudyDayPlanItem(ctx context.Context, arg AnswerStudyDay
 
 const claimStudyDayPlan = `-- name: ClaimStudyDayPlan :one
 
-INSERT INTO study_day_plan (owner_id, language, study_day, no_new_words_today, created_at)
+INSERT INTO study_day_plan (owner_id, language, study_day, created_at)
 VALUES ($1, $2::text, $3::date,
-        $4::boolean, $5::timestamptz)
+        $4::timestamptz)
 ON CONFLICT (owner_id, language, study_day) DO NOTHING
-RETURNING id, owner_id, language, study_day, no_new_words_today, answer_count, created_at, started_at
+RETURNING id, owner_id, language, study_day, answer_count, created_at, started_at
 `
 
 type ClaimStudyDayPlanParams struct {
-	Owner           string
-	Language        string
-	StudyDay        pgtype.Date
-	NoNewWordsToday bool
-	CreatedAt       time.Time
+	Owner     string
+	Language  string
+	StudyDay  pgtype.Date
+	CreatedAt time.Time
 }
 
 // Daily Study plans (ADR 0193 §2, §3, §5, §11; spec #4093, ticket #4101).
@@ -102,7 +101,6 @@ func (q *Queries) ClaimStudyDayPlan(ctx context.Context, arg ClaimStudyDayPlanPa
 		arg.Owner,
 		arg.Language,
 		arg.StudyDay,
-		arg.NoNewWordsToday,
 		arg.CreatedAt,
 	)
 	var i StudyDayPlan
@@ -111,7 +109,6 @@ func (q *Queries) ClaimStudyDayPlan(ctx context.Context, arg ClaimStudyDayPlanPa
 		&i.OwnerID,
 		&i.Language,
 		&i.StudyDay,
-		&i.NoNewWordsToday,
 		&i.AnswerCount,
 		&i.CreatedAt,
 		&i.StartedAt,
@@ -165,7 +162,7 @@ func (q *Queries) CountIncompleteStudyDayPlanItemsByLanguage(ctx context.Context
 }
 
 const getStudyDayPlan = `-- name: GetStudyDayPlan :one
-SELECT id, owner_id, language, study_day, no_new_words_today, answer_count, created_at, started_at FROM study_day_plan
+SELECT id, owner_id, language, study_day, answer_count, created_at, started_at FROM study_day_plan
  WHERE owner_id = $1 AND language = $2::text
    AND study_day = $3::date
 `
@@ -185,7 +182,6 @@ func (q *Queries) GetStudyDayPlan(ctx context.Context, arg GetStudyDayPlanParams
 		&i.OwnerID,
 		&i.Language,
 		&i.StudyDay,
-		&i.NoNewWordsToday,
 		&i.AnswerCount,
 		&i.CreatedAt,
 		&i.StartedAt,
@@ -194,7 +190,7 @@ func (q *Queries) GetStudyDayPlan(ctx context.Context, arg GetStudyDayPlanParams
 }
 
 const getStudyDayPlanByID = `-- name: GetStudyDayPlanByID :one
-SELECT id, owner_id, language, study_day, no_new_words_today, answer_count, created_at, started_at FROM study_day_plan
+SELECT id, owner_id, language, study_day, answer_count, created_at, started_at FROM study_day_plan
  WHERE owner_id = $1 AND id = $2::uuid
 `
 
@@ -213,7 +209,6 @@ func (q *Queries) GetStudyDayPlanByID(ctx context.Context, arg GetStudyDayPlanBy
 		&i.OwnerID,
 		&i.Language,
 		&i.StudyDay,
-		&i.NoNewWordsToday,
 		&i.AnswerCount,
 		&i.CreatedAt,
 		&i.StartedAt,
@@ -336,7 +331,7 @@ func (q *Queries) ListStudyDayPlanItems(ctx context.Context, arg ListStudyDayPla
 }
 
 const lockStudyDayPlan = `-- name: LockStudyDayPlan :one
-SELECT id, owner_id, language, study_day, no_new_words_today, answer_count, created_at, started_at FROM study_day_plan
+SELECT id, owner_id, language, study_day, answer_count, created_at, started_at FROM study_day_plan
  WHERE owner_id = $1 AND id = $2
  FOR UPDATE
 `
@@ -356,7 +351,6 @@ func (q *Queries) LockStudyDayPlan(ctx context.Context, arg LockStudyDayPlanPara
 		&i.OwnerID,
 		&i.Language,
 		&i.StudyDay,
-		&i.NoNewWordsToday,
 		&i.AnswerCount,
 		&i.CreatedAt,
 		&i.StartedAt,
@@ -365,7 +359,7 @@ func (q *Queries) LockStudyDayPlan(ctx context.Context, arg LockStudyDayPlanPara
 }
 
 const lockStudyDayPlanOfDay = `-- name: LockStudyDayPlanOfDay :one
-SELECT id, owner_id, language, study_day, no_new_words_today, answer_count, created_at, started_at FROM study_day_plan
+SELECT id, owner_id, language, study_day, answer_count, created_at, started_at FROM study_day_plan
  WHERE owner_id = $1 AND language = $2::text
    AND study_day = $3::date
  FOR UPDATE
@@ -387,7 +381,6 @@ func (q *Queries) LockStudyDayPlanOfDay(ctx context.Context, arg LockStudyDayPla
 		&i.OwnerID,
 		&i.Language,
 		&i.StudyDay,
-		&i.NoNewWordsToday,
 		&i.AnswerCount,
 		&i.CreatedAt,
 		&i.StartedAt,
@@ -698,24 +691,6 @@ func (q *Queries) RestoreStudyDayPlanItemsForIdentity(ctx context.Context, arg R
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const setStudyDayPlanNoNewWordsToday = `-- name: SetStudyDayPlanNoNewWordsToday :exec
-UPDATE study_day_plan
-   SET no_new_words_today = $1::boolean
- WHERE owner_id = $2 AND id = $3::uuid
-`
-
-type SetStudyDayPlanNoNewWordsTodayParams struct {
-	NoNewWordsToday bool
-	Owner           string
-	ID              string
-}
-
-// Records the learner's No new words today choice on the plan for a Study day.
-func (q *Queries) SetStudyDayPlanNoNewWordsToday(ctx context.Context, arg SetStudyDayPlanNoNewWordsTodayParams) error {
-	_, err := q.db.Exec(ctx, setStudyDayPlanNoNewWordsToday, arg.NoNewWordsToday, arg.Owner, arg.ID)
-	return err
 }
 
 const showStudyDayPlanItem = `-- name: ShowStudyDayPlanItem :exec

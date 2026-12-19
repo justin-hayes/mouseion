@@ -116,9 +116,8 @@ language matches one of its own served rows, using that row's English label:
 The language never comes from raw query
 text. Opening a language's Study page when its plan has nothing left to serve
 redirects silently to `/study`; actionable offers (a reported card, a discard
-or Production-choice Undo, or No new words today's Undo after setting it)
-still render so the learner can act before the overview redirect. End session
-is a plain link to `/study` and adds no message.
+or Production-choice Undo) still render so the learner can act before the
+overview redirect. End session is a plain link to `/study` and adds no message.
 
 ### Study details page
 
@@ -139,12 +138,12 @@ sentence the learner has read, in the Study evidence page's words; the words
 suitable context left**; the words **withdrawn by a correction**; and the
 **Sources** notices. Each section is absent when it has nothing to show.
 Today no longer carries these settings and sections: the idle Today page keeps
-only the unavailable-language page, its header (reviews left today, the
-No new words today control and tomorrow's forecast), its notices for reviews
-waiting for sentences to be prepared or for a new sentence after a correction
-and for words held, and its offers and Undo receipts. The focused session
-drops the first-material, reintroducing and held notices; it keeps its header
-and only its actionable receipts.
+only the unavailable-language page, its header (reviews left today and
+tomorrow's forecast), its notices for reviews waiting for sentences to be
+prepared or for a new sentence after a correction and for words held, and its
+offers and Undo receipts. The focused session drops the first-material,
+reintroducing and held notices; it keeps its header and only its actionable
+receipts.
 
 The setting forms are plain forms that work without
 JavaScript and return to the details page with a message naming the saved
@@ -191,9 +190,7 @@ Production entries, while Production cards already shown remain answerable.
 Switching back to Acquiring restores status-tombstoned new words in original
 position order while they are still ready candidates, then fills up to New
 words a day from the ready candidates in reading order, restoring a ready
-candidate's own `setting` tombstone instead of duplicating it once the flag is
-clear, and respecting No new words today (the flag persists across status
-changes and neither restores nor adds new words). Unpausing or switching to Maintaining from Paused restores
+candidate's own `setting` tombstone instead of duplicating it. Unpausing or switching to Maintaining from Paused restores
 status-tombstoned Production entries that were in today's plan while their word
 still practises production and has a usable Production cue, fills unused
 first-attempt slots up to five from ready candidates in the first-attempt order,
@@ -290,10 +287,12 @@ lookup overriding the floor, and no backlog brake.
 While the plan has not started (no card has been shown), opening Today tops its
 new words up to **New words a day** from candidates whose material has since
 become ready. The top-up never exceeds the setting: active and completed new-word
-entries count, and an entry removed for a §7 reason keeps its slot and is never
-replaced; a candidate already holding a setting- or status-tombstoned row is
-restored in that row, and the unseen entries are spread again with recognition
-reviews, shown entries and history positions left in place. Material that
+entries count, an entry removed for a §7 reason keeps its slot and is never
+replaced, and a `setting` tombstone keeps its slot and stays removed. A
+`status` tombstone frees its slot, and a candidate already holding one is
+restored in that row; otherwise a ready candidate is added, and the unseen
+entries are spread again with recognition reviews, shown entries and history
+positions left in place. Material that
 becomes ready after the first card of the day has been shown adds nothing;
 making the plan, the overview, the due chip and other pages never top it up.
 Rollover and passive Study pages only make a missing plan.
@@ -330,7 +329,7 @@ that entry `j` of `K` follows `ceil((j+1)*R/(K+1))` reviews for `R` reviews. Eac
 entry stores its position sparsely as `int64(index) << 32`, leaving gaps for a
 later re-spread without moving anchors.
 
-When a setting or Study status change, No new words today or its undo changes
+When a setting or Study status change changes
 the entries not yet shown, or a §7 removal or its same-day undo changes them,
 the active unshown new-word and Production entries are spread evenly again over
 the rest of the session using the same tie order and rule. Recognition
@@ -339,44 +338,25 @@ and relative order; each movable kind keeps its order. An old dense or exhausted
 gap overflows into the next feasible gap, and entries with no gap left are
 appended after the last fixed entry; anchors are never renumbered. A candidate
 whose identity already has a `setting`- or `status`-tombstoned entry in the plan
-restores that same row instead of creating a duplicate. A `setting` or `status`
-tombstone frees its slot under the setting, while a new word removed for another
-reason keeps occupying its slot and is never replaced.
+restores that same row instead of creating a duplicate. A `setting` tombstone
+keeps its slot under the setting: saving the same or a lower setting and top-up
+leave it removed, while raising the setting or a status re-plan restores it
+under the ordinary rules. A `status` tombstone frees its slot and restores in
+its own row; a new word removed for another reason keeps occupying its slot and
+is never replaced.
 
-### No new words today and tomorrow's forecast
+### Tomorrow's forecast
 
-- **Setting the flag.** The session header offers **No new words today** as a
-  plain form (`POST /study/no-new-words-today`, fields `csrf_token` and
-  `language`), CSRF-checked and scoped to the learner's served study languages,
-  answering 303 to the language's session; it works without JavaScript. It sets
-  the day's plan flag and tombstones every active unshown new-word entry with
-  reason `setting` in the same operation, keeping each entry's position and
-  history and writing no grade. A word whose card has already been shown stays
-  active. The control is shown on Today and in the session header, and setting
-  it twice is a harmless no-op.
-- **Undo.** While the flag is set the header shows **Undo No new words today**
-  (`POST /study/no-new-words-today/undo`), which clears the flag and restores
-  the plan's `setting`-tombstoned unshown new-word entries by original position
-  order up to the current setting, filling any remaining room from the next
-  ready candidates, then re-spreads. It restores the same rows while their
-  word is still a ready candidate; a word that stopped being eligible while the
-  flag was set stays out, and entries removed by lowering the setting are
-  restored only when a raise reaches them. The flag
-  lives on today's plan and expires with the Study day: an undo after 05:00
-  clears only the new day's plan and leaves the old plan as it stands. The flag
-  persists across Study status changes; under Maintaining or Paused no new
-  words are restored or added. With New words a day set to 0 the control still
-  toggles the flag harmlessly.
-- **Forecast.** Beside the control the session shows **About N reviews
-  tomorrow** (singular and zero worded naturally), always as a forecast line. It
-  counts recognition reviews due on the next Study day or earlier, and, unless
-  the language is Paused, eligible Production reviews due on the next Study day
-  or earlier: a word currently practising production (ADR 0192 §3) with
-  Production progress whose review is due, overdue work included, under
-  Acquiring or Maintaining. Words with no Production progress (first attempts),
-  excluded words and words that are no longer Mature are not counted. The
-  forecast reads progress, Production progress, choices, status and corpus
-  frequency only, with no candidate or provider work.
+In the session header, the page shows **About N reviews tomorrow** (singular
+and zero worded naturally), always as a forecast line. It counts recognition
+reviews due on the next Study day or earlier, and, unless the language is
+Paused, eligible Production reviews due on the next Study day or earlier: a
+word currently practising production (ADR 0192 §3) with Production progress
+whose review is due, overdue work included, under Acquiring or Maintaining.
+Words with no Production progress (first attempts), excluded words and words
+that are no longer Mature are not counted. The forecast reads progress,
+Production progress, choices, status and corpus frequency only, with no
+candidate or provider work.
 
 Today serves the plan's next active incomplete entry: eligible Again returns
 first, then the stored blend, then the earliest pending return. A word can have
@@ -615,8 +595,8 @@ Completing the last incomplete entry redirects the answer directly to the
 Study overview with today's completion message (`/study?finished=today&language=<code>`).
 There is no Done page: Today's finished state and its links are gone. Opening
 a language's Study page when its plan has nothing left to serve returns
-silently to `/study`; a valid reported card, discard Undo, Production-choice
-Undo or No new words today Undo still renders first so the learner can act.
+silently to `/study`; a valid reported card, discard Undo or Production-choice
+Undo still renders first so the learner can act.
 A finished receipt-only Today page offers a plain **Back to Study overview**
 link to the overview's today completion message while keeping its Undo
 reachable. A held word's notice is not an actionable offer: with the plan
@@ -637,10 +617,12 @@ completion.
   select form with **Save** (`POST /study/new-words-per-day`) that returns to
   the details page with a message, and changes the next daily plan as well as
   re-planning today's unseen new words immediately (raising adds ready
-  candidates, lowering removes unshown entries from the end with reason
-  `setting`). Entries already shown count and stay. Invalid or missing values
-  are refused with 400, unsupported or foreign languages with 404, and the form
-  is CSRF-checked.
+  candidates and restores eligible `setting` tombstones, lowering removes
+  unshown entries from the end with reason `setting`). Entries already shown
+  count and stay. Saving the same or a lower setting leaves existing `setting`
+  tombstones removed; they keep their slots and are never replaced. Invalid or
+  missing values are refused with 400, unsupported or foreign languages with
+  404, and the form is CSRF-checked.
 - **Planning.** Under Acquiring, making the day's plan takes up to the setting's
   number of new-word entries from ready, usable Study material in the
   reading-driven stream order, after the rules in [The daily plan](#the-daily-plan).

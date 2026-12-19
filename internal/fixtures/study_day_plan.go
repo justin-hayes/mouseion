@@ -215,10 +215,10 @@ func (s *Store) orderedNewWordCandidatesLocked(owner, language string, progress 
 
 // TopUpStudyDayPlanNewWords tops today's fixture plan up to New words a day
 // from candidates whose material has since become ready, until the day's first
-// card has been shown (ADR 0193 §6). It counts active and completed entries,
-// restores a removed new-word row whose candidate is eligible again, adds new
-// entries in reading-driven order, and re-spreads the unseen entries with
-// anchors and history fixed.
+// card has been shown (ADR 0193 §6; ADR 0204 §4). It counts active, completed,
+// §7-removed and setting-tombstoned entries, restores a status-tombstoned row
+// whose candidate is eligible again, adds new entries in reading-driven order,
+// and re-spreads the unseen entries with anchors and history fixed.
 func (s *Store) TopUpStudyDayPlanNewWords(_ context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -227,7 +227,7 @@ func (s *Store) TopUpStudyDayPlanNewWords(_ context.Context, owner, planID strin
 	if plan == nil || plan.StudyDay != domain.StudyDay(now) {
 		return domain.StudyDayPlan{}, errNotFound
 	}
-	if !plan.StartedAt.IsZero() || plan.NoNewWordsToday {
+	if !plan.StartedAt.IsZero() {
 		return cloneStudyDayPlan(*plan), nil
 	}
 	language := plan.Language

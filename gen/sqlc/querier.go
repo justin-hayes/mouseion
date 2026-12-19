@@ -355,6 +355,9 @@ type Querier interface {
 	// Fails every attempt still open for a failed run.
 	FailOpenAnalysisAttempts(ctx context.Context, arg FailOpenAnalysisAttemptsParams) error
 	FillSourceContentRevisionDocumentDigest(ctx context.Context, arg FillSourceContentRevisionDocumentDigestParams) error
+	// The Book's current acquired source, so a Book-scoped acquisition attaches to
+	// it whatever identifier the incoming file declares.
+	FindAcquiredSourceForBook(ctx context.Context, arg FindAcquiredSourceForBookParams) (FindAcquiredSourceForBookRow, error)
 	// The analysed occurrence in the unit whose source span covers the start of
 	// the span, preferring one that covers the whole span.
 	FindLookupOccurrence(ctx context.Context, arg FindLookupOccurrenceParams) (FindLookupOccurrenceRow, error)
@@ -1804,8 +1807,6 @@ type Querier interface {
 	SetCurrentContentRevision(ctx context.Context, arg SetCurrentContentRevisionParams) error
 	SetCurrentSnapshot(ctx context.Context, arg SetCurrentSnapshotParams) error
 	SetSourceMaterialBook(ctx context.Context, arg SetSourceMaterialBookParams) error
-	// Records the learner's No new words today choice on the plan for a Study day.
-	SetStudyDayPlanNoNewWordsToday(ctx context.Context, arg SetStudyDayPlanNoNewWordsTodayParams) error
 	// Records the occurrences a preparation attempt saw, before it finds the
 	// material unpreparable.
 	SetStudyMaterialEvidence(ctx context.Context, arg SetStudyMaterialEvidenceParams) (int64, error)

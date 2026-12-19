@@ -221,12 +221,16 @@ func (w *EPUBAcquisitionWorker) acquireAndSubmit(ctx context.Context, owner, boo
 // stays in place.
 func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owner, bookID string, jobID int64, file domain.LibraryFile) error {
 	imported, joined := false, false
+	var importedResult epub.ImportResult
 	for {
-		prepared, err := w.prepareLibraryFile(ctx, owner, bookID, file)
+		prepared, result, err := w.prepareLibraryFile(ctx, owner, bookID, file)
 		if err != nil {
 			return err
 		}
-		imported = imported || prepared == libraryFileImported
+		if prepared == libraryFileImported {
+			imported = true
+			importedResult = result
+		}
 		joined = joined || prepared == libraryFileJoined
 		next, err := w.Library.Files.GetPendingLibraryFile(ctx, owner, bookID)
 		if errors.Is(err, domain.ErrNotFound) {
@@ -251,7 +255,7 @@ func (w *EPUBAcquisitionWorker) acquireFromLibraryFile(ctx context.Context, owne
 		logEPUBAcquisitionComplete(owner, bookID)
 		return nil
 	}
-	return w.submitAnalysis(ctx, owner, bookID)
+	return w.submitAnalysis(ctx, owner, bookID, importedResult.Source.ID, importedResult.Source.ContentRevisionID)
 }
 
 // libraryFilePreparation is what preparing one Library file did.
@@ -267,52 +271,62 @@ const (
 
 // prepareLibraryFile prepares one Library file: it joins the Book's current
 // content revision when the file is unchanged, and otherwise imports it and
-// makes it the Book's current file. The replaced file's object stays until the
-// sweep removes it (ADR 0199 §5).
-func (w *EPUBAcquisitionWorker) prepareLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) (libraryFilePreparation, error) {
+// makes it the Book's current file. The revision recorded on the file is the
+// one the import produced, and a Book whose current source or revision is not
+// the imported one fails visibly without completing the file. The replaced
+// file's object stays until the sweep removes it (ADR 0199 §5).
+func (w *EPUBAcquisitionWorker) prepareLibraryFile(ctx context.Context, owner, bookID string, file domain.LibraryFile) (libraryFilePreparation, epub.ImportResult, error) {
 	book, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
-		return 0, err
+		return 0, epub.ImportResult{}, err
 	}
 	data, err := w.Library.Read(ctx, file.SHA256)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			w.recordFailure(ctx, owner, bookID, ErrLibraryFileMissing)
-			return 0, ErrLibraryFileMissing
+			return 0, epub.ImportResult{}, ErrLibraryFileMissing
 		}
 		w.recordFailure(ctx, owner, bookID, err)
-		return 0, err
+		return 0, epub.ImportResult{}, err
 	}
 	joined, err := w.joinUnchangedLibraryFile(ctx, owner, bookID, book, file, data)
 	if err != nil {
-		return 0, err
+		return 0, epub.ImportResult{}, err
 	}
 	if joined {
-		return libraryFileJoined, nil
+		return libraryFileJoined, epub.ImportResult{}, nil
 	}
 	local := epub.LocalFile{Content: data, Size: file.Size, Digest: "sha256:" + file.SHA256, DocumentDigest: file.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile}
-	if _, err := w.Library.Import(ctx, owner, book.Book.LanguageTag, bookID, local); err != nil {
+	imported, err := w.Library.Import(ctx, owner, book.Book.LanguageTag, bookID, local)
+	if err != nil {
 		w.recordFailure(ctx, owner, bookID, err)
-		return 0, err
+		return 0, epub.ImportResult{}, err
 	}
-	imported, err := w.Store.GetBookDetail(ctx, owner, bookID)
+	if imported.Source.ID == "" || imported.Source.ContentRevisionID == "" {
+		err = errors.New("analysis: Library file import produced no current content revision")
+		logAcquisitionStepFailure(owner, bookID, "library file import", err)
+		w.recordFailure(ctx, owner, bookID, err)
+		return 0, epub.ImportResult{}, err
+	}
+	reloaded, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
-		return 0, err
+		return 0, epub.ImportResult{}, err
 	}
-	if imported.Acquired == nil || imported.Acquired.Source.ContentRevisionID == "" {
-		err = errors.New("analysis: Library file import produced no current content revision")
-		logAcquisitionStepFailure(owner, bookID, "reload", err)
-		return 0, err
+	if reloaded.Acquired == nil || reloaded.Acquired.Source.ID != imported.Source.ID || reloaded.Acquired.Source.ContentRevisionID != imported.Source.ContentRevisionID {
+		err = errors.New("analysis: Library file import is not the Book's current source revision")
+		logAcquisitionStepFailure(owner, bookID, "library file import", err)
+		w.recordFailure(ctx, owner, bookID, err)
+		return 0, epub.ImportResult{}, err
 	}
 	if _, err := w.finishLibraryFile(ctx, owner, bookID, func() (bool, string, error) {
-		superseded, completeErr := w.Library.Files.CompleteLibraryFile(ctx, owner, bookID, file, imported.Acquired.Source.ContentRevisionID)
+		superseded, completeErr := w.Library.Files.CompleteLibraryFile(ctx, owner, bookID, file, imported.Source.ContentRevisionID)
 		return true, superseded, completeErr
 	}); err != nil {
-		return 0, err
+		return 0, epub.ImportResult{}, err
 	}
-	return libraryFileImported, nil
+	return libraryFileImported, imported, nil
 }
 
 // joinUnchangedLibraryFile compares the pending Library file with the Book's
@@ -366,20 +380,27 @@ func (w *EPUBAcquisitionWorker) finishLibraryFile(ctx context.Context, owner, bo
 	return true, nil
 }
 
-// submitAnalysis submits the existing analysis job against the source the
-// import just made current.
-func (w *EPUBAcquisitionWorker) submitAnalysis(ctx context.Context, owner, bookID string) error {
+// submitAnalysis submits the existing analysis job against the source revision
+// the import produced. A reloaded Book whose current source or revision differs
+// from the imported one fails visibly and records the acquisition failure.
+func (w *EPUBAcquisitionWorker) submitAnalysis(ctx context.Context, owner, bookID, importedSourceID, importedRevisionID string) error {
+	if importedSourceID == "" || importedRevisionID == "" {
+		err := errors.New("analysis: EPUB acquisition produced no imported source revision")
+		logAcquisitionStepFailure(owner, bookID, "analysis submission", err)
+		return err
+	}
 	reloaded, err := w.Store.GetBookDetail(ctx, owner, bookID)
 	if err != nil {
 		logAcquisitionStepFailure(owner, bookID, "reload", err)
 		return err
 	}
-	if reloaded.Acquired == nil {
-		err = errors.New("analysis: EPUB acquisition produced no current source")
-		logAcquisitionStepFailure(owner, bookID, "reload", err)
+	if reloaded.Acquired == nil || reloaded.Acquired.Source.ID != importedSourceID || reloaded.Acquired.Source.ContentRevisionID != importedRevisionID {
+		err = errors.New("analysis: EPUB acquisition current source revision differs from the imported one")
+		logAcquisitionStepFailure(owner, bookID, "analysis submission", err)
+		w.recordFailure(ctx, owner, bookID, err)
 		return err
 	}
-	if _, err = w.Analysis.SubmitAnalysis(ctx, owner, reloaded.Acquired.Source.ID); err != nil {
+	if _, err = w.Analysis.SubmitAnalysis(ctx, owner, importedSourceID); err != nil {
 		logAcquisitionStepFailure(owner, bookID, "analysis submission", err)
 		return err
 	}

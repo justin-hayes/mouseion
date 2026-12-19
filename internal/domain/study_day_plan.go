@@ -47,8 +47,6 @@ type StudyDayPlan struct {
 	ID, OwnerID string
 	Language    string
 	StudyDay    string
-	// NoNewWordsToday is the learner's No new words today choice for the day.
-	NoNewWordsToday bool
 	// AnswerCount is the running count of answers given in the session.
 	AnswerCount int
 	CreatedAt   time.Time

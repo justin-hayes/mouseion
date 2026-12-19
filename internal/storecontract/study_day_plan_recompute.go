@@ -165,6 +165,66 @@ func studyDayPlanSettingRaisesAfterStatusCycleScenario(t *testing.T, h Harness) 
 	assert.Len(t, planNewWordEntries(stored), 10, "no duplicate entry is created")
 }
 
+func studyDayPlanSettingTombstonesSurviveScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	planStore, settings := h.StudyDayPlan(), h.StudyLanguageSettings()
+	for _, lemma := range []string{"haus", "buch", "tisch", "kind", "wasser"} {
+		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
+	}
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 10, now))
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	require.Len(t, planNewWordEntries(plan), 5)
+	for i, entry := range planNewWordEntries(plan) {
+		require.NoError(t, planStore.RemoveStudyDayPlanItem(owner, plan.ID, entry.ID, domain.StudyDayPlanRemovedSetting, now.Add(time.Duration(i+1)*time.Second)))
+	}
+	withTombstones, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	require.Equal(t, 5, withTombstones.PlannedNewWords(), "legacy setting tombstones keep their slots")
+
+	// Saving the same setting keeps the legacy tombstones removed and adds no
+	// replacements, even though the plan is below the setting.
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 10, now.Add(10*time.Second)))
+	same, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, withTombstones.Items, same.Items, "saving the same setting leaves legacy setting tombstones alone")
+	assert.Equal(t, 0, planActiveNewWordCount(same))
+
+	// Lowering leaves them alone too.
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 5, now.Add(20*time.Second)))
+	lowered, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, withTombstones.Items, lowered.Items, "lowering leaves legacy setting tombstones alone")
+
+	// More ready candidates arrive; top-up cannot fill or restore the slots the
+	// setting tombstones already cover.
+	for _, lemma := range []string{"zeit", "tag", "jahr", "hand", "welt"} {
+		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
+	}
+	topped, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(30*time.Second))
+	require.NoError(t, err)
+	assert.Equal(t, withTombstones.Items, topped.Items, "top-up leaves setting tombstones that cover the setting alone")
+	assert.Equal(t, 0, planActiveNewWordCount(topped))
+
+	// Raising the setting restores the eligible tombstones in place and fills
+	// the free slots from ready candidates.
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 20, now.Add(40*time.Second)))
+	raised, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, 10, planActiveNewWordCount(raised))
+	assert.Equal(t, 10, raised.PlannedNewWords())
+	byID := map[string]domain.StudyDayPlanItem{}
+	for _, item := range raised.Items {
+		byID[item.ID] = item
+	}
+	for _, entry := range planNewWordEntries(withTombstones) {
+		assert.True(t, byID[entry.ID].Active(), "raising restores legacy setting tombstone %s in its row", entry.Item.CanonicalLemma)
+		assert.Equal(t, entry.Position, byID[entry.ID].Position, "a restored tombstone keeps its position")
+	}
+}
+
 func planEntryByID(t *testing.T, plan domain.StudyDayPlan, id string) domain.StudyDayPlanItem {
 	t.Helper()
 	for _, item := range plan.Items {
@@ -178,7 +238,7 @@ func planEntryByID(t *testing.T, plan domain.StudyDayPlan, id string) domain.Stu
 
 func studyDayPlanStatusReplanScenario(t *testing.T, h Harness) {
 	t.Helper()
-	owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()
+	owner := h.Seeds().Owner()
 	now := studyReportDay
 	planStore, settings := h.StudyDayPlan(), h.StudyLanguageSettings()
 	require.Error(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatus("asleep"), now))
@@ -327,24 +387,6 @@ func studyDayPlanStatusReplanScenario(t *testing.T, h Harness) {
 	}
 	assert.LessOrEqual(t, firstProductionCount, domain.FirstProductionsPerDay, "the first-attempt cap counts completed and tombstoned rows")
 	assert.Len(t, planNewWordEntries(stored), 2, "new words restore without duplicates")
-
-	// No new words today persists across status changes and stops restores and
-	// additions under Acquiring.
-	require.NoError(t, settings.SetStudyNewWordsPerDay(other, "it", 5, now))
-	italian := []domain.StudyItem{studyWord("it", "casa", "NOUN"), studyWord("it", "sole", "NOUN")}
-	for _, identity := range italian {
-		readyNewWordCandidate(t, h, other, identity)
-	}
-	itPlan, err := planStore.EnsureStudyDayPlan(other, "it", now)
-	require.NoError(t, err)
-	require.Len(t, planNewWordEntries(itPlan), 2)
-	require.NoError(t, planStore.SetNoNewWordsToday(other, "it", true, now.Add(time.Minute)))
-	require.NoError(t, planStore.SetStudyStatusAndReplan(other, "it", domain.StudyStatusPaused, now.Add(2*time.Minute)))
-	require.NoError(t, planStore.SetStudyStatusAndReplan(other, "it", domain.StudyStatusAcquiring, now.Add(3*time.Minute)))
-	flagged, err := planStore.GetStudyDayPlan(other, "it", "2026-11-25")
-	require.NoError(t, err)
-	assert.True(t, flagged.NoNewWordsToday, "the status change does not clear the flag")
-	assert.Equal(t, 0, planActiveNewWordCount(flagged), "the flag adds and restores no new words")
 }
 
 func hasPlanEntryForLemma(plan domain.StudyDayPlan, lemma string) bool {
@@ -354,100 +396,6 @@ func hasPlanEntryForLemma(plan domain.StudyDayPlan, lemma string) bool {
 		}
 	}
 	return false
-}
-
-func studyDayPlanNoNewWordsTodayScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner := h.Seeds().Owner()
-	now := studyReportDay
-	planStore, settings := h.StudyDayPlan(), h.StudyLanguageSettings()
-	require.Error(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatus("asleep"), now))
-	dueReviewProgress(t, h, owner, now, "weg")
-	for _, lemma := range []string{"eins", "zwei", "drei"} {
-		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
-	}
-	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 5, now))
-	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
-	require.NoError(t, err)
-	require.Len(t, plan.Items, 4)
-	review := plan.Items[0]
-	newWords := planNewWordEntries(plan)
-	require.Len(t, newWords, 3)
-	shown := newWords[0]
-	at := now.Add(time.Minute)
-	require.NoError(t, planStore.ShowStudyDayPlanItem(owner, plan.ID, shown.ID, at))
-	original := map[string]domain.StudyDayPlanItem{}
-	for _, item := range plan.Items {
-		original[item.ID] = item
-	}
-
-	flagAt := now.Add(2 * time.Minute)
-	require.NoError(t, planStore.SetNoNewWordsToday(owner, Language, true, flagAt))
-	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
-	require.NoError(t, err)
-	assert.True(t, stored.NoNewWordsToday)
-	assert.Equal(t, review.Position, planEntryByID(t, stored, review.ID).Position, "the review never moves")
-	assert.Equal(t, shown.Position, planEntryByID(t, stored, shown.ID).Position, "a shown new word never moves")
-	assert.True(t, planEntryByID(t, stored, shown.ID).Active(), "a shown new word stays")
-	var removed []domain.StudyDayPlanItem
-	for _, item := range planNewWordEntries(stored) {
-		if item.ID == shown.ID {
-			continue
-		}
-		assert.Equal(t, domain.StudyDayPlanRemovedSetting, item.RemovedReason)
-		assert.True(t, flagAt.Equal(item.RemovedAt))
-		assert.Equal(t, original[item.ID].Position, item.Position, "removal keeps the entry's position")
-		removed = append(removed, item)
-	}
-	require.Len(t, removed, 2)
-	assert.Equal(t, 2, stored.Remaining(), "only the review and the shown new word remain")
-
-	// Repeating the choice changes nothing.
-	require.NoError(t, planStore.SetNoNewWordsToday(owner, Language, true, flagAt.Add(time.Minute)))
-	again, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
-	require.NoError(t, err)
-	assert.Equal(t, stored, again, "setting No new words today twice is a no-op")
-
-	// Undo clears the flag and restores the exact rows and positions.
-	undoAt := flagAt.Add(2 * time.Minute)
-	require.NoError(t, planStore.SetNoNewWordsToday(owner, Language, false, undoAt))
-	restored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
-	require.NoError(t, err)
-	assert.False(t, restored.NoNewWordsToday)
-	assert.Len(t, planNewWordEntries(restored), 3)
-	for id, before := range original {
-		entry := planEntryByID(t, restored, id)
-		assert.True(t, entry.Active(), "every entry is active again")
-		assert.Equal(t, before.Position, entry.Position, "undo restores the entry's original position")
-		assert.Empty(t, entry.RemovedReason)
-	}
-
-	// Setting zero still toggles the flag harmlessly.
-	other := h.Seeds().OtherOwner()
-	require.NoError(t, settings.SetStudyNewWordsPerDay(other, Language, 0, now))
-	_, err = planStore.EnsureStudyDayPlan(other, Language, now)
-	require.NoError(t, err)
-	require.NoError(t, planStore.SetNoNewWordsToday(other, Language, true, now.Add(time.Minute)))
-	zero, err := planStore.GetStudyDayPlan(other, Language, "2026-11-25")
-	require.NoError(t, err)
-	assert.True(t, zero.NoNewWordsToday)
-	require.NoError(t, planStore.SetNoNewWordsToday(other, Language, false, now.Add(2*time.Minute)))
-	zero, err = planStore.GetStudyDayPlan(other, Language, "2026-11-25")
-	require.NoError(t, err)
-	assert.False(t, zero.NoNewWordsToday)
-	assert.Empty(t, planNewWordEntries(zero), "setting zero holds no new words")
-
-	// An undo on the next Study day leaves the old plan as it stands.
-	require.NoError(t, planStore.SetNoNewWordsToday(owner, Language, true, undoAt.Add(time.Minute)))
-	require.NoError(t, planStore.SetNoNewWordsToday(owner, Language, false, now.Add(24*time.Hour)))
-	old, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
-	require.NoError(t, err)
-	assert.True(t, old.NoNewWordsToday, "next-day undo leaves the old plan's flag")
-	for _, item := range planNewWordEntries(old) {
-		if item.ID != shown.ID {
-			assert.Equal(t, domain.StudyDayPlanRemovedSetting, item.RemovedReason)
-		}
-	}
 }
 
 func studyDayPlanForecastScenario(t *testing.T, h Harness) {
