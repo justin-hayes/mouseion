@@ -144,6 +144,34 @@ var italianLearnedMeaningAgreementAssessment = ProviderAssessment{
 	Recorded:    true,
 }
 
+// modernGreekLearnedMeaningAgreementAssessment is the disposition for the exact
+// Modern Greek learned-meaning agreement payload: the lemma, part of speech,
+// the word as it appears, one library sentence and the learned meaning. Justin
+// reviewed that payload in
+// doc/reviews/fluency-agreement-modern-greek-payload-assessment.md and recorded
+// the disposition on #4262, so Review contexts are prepared for Modern Greek
+// (ADR 0133, ADR 0134 §7). It covers Modern Greek only: the Ancient Greek
+// source-evidence variant (grc, #3597) is a separate record, and neither covers
+// the other.
+//
+// PromptVersion and Fields are written out as the recorded literals, not taken
+// from the codec, so the record is a real pin: changing the prompt contract or
+// the payload without re-recording the disposition fails the gate and sends
+// nothing.
+var modernGreekLearnedMeaningAgreementAssessment = ProviderAssessment{
+	Kind:          LearnedMeaningAgreementPayload,
+	Language:      "el",
+	Provider:      "openai-compatible",
+	PromptVersion: "fluency-agreement-v3",
+	Fields: []string{
+		"item_id", "language", "target_language", "canonical_lemma", "upos",
+		"target_word", "example_sentence", "learned_meaning",
+	},
+	Disposition: "approved for personal use of the locally produced Study surface",
+	Ticket:      "#4262",
+	Recorded:    true,
+}
+
 // frenchLearnedMeaningAgreementAssessment is the disposition for the exact
 // French learned-meaning agreement payload: the lemma, part of speech, the
 // word as it appears, one library sentence and the learned meaning. Justin
@@ -318,7 +346,7 @@ type ProviderAssessmentSet []ProviderAssessment
 // assessments. A caller that can install a recorded assessment for a test
 // passes its own set to MaySend instead.
 func ProviderAssessments() ProviderAssessmentSet {
-	return ProviderAssessmentSet{idiomCardAssessment, learnedMeaningAgreementAssessment, learnedMeaningAgreementSourceEvidenceGreekAssessment, latinEvidenceAssistedPassAssessment, learnedMeaningAgreementSourceEvidenceLatinAssessment, greekEntryEvidenceAssistedPassAssessment, italianLearnedMeaningAgreementAssessment, frenchLearnedMeaningAgreementAssessment}
+	return ProviderAssessmentSet{idiomCardAssessment, learnedMeaningAgreementAssessment, italianLearnedMeaningAgreementAssessment, modernGreekLearnedMeaningAgreementAssessment, frenchLearnedMeaningAgreementAssessment, learnedMeaningAgreementSourceEvidenceGreekAssessment, latinEvidenceAssistedPassAssessment, learnedMeaningAgreementSourceEvidenceLatinAssessment, greekEntryEvidenceAssistedPassAssessment}
 }
 
 // MaySend reports whether one payload kind may be sent for a language with the
