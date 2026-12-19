@@ -7851,6 +7851,7 @@
   }
   .book-progress__old-copy p {
     margin: 0;
+    overflow-wrap: anywhere;
   }
   .book-quotes {
     display: flex;

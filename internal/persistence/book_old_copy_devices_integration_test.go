@@ -9,7 +9,6 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,6 +22,9 @@ const (
 	// oldCopyCurrentDigest is the Document digest of the Book's current Library
 	// file and current content revision.
 	oldCopyCurrentDigest = "33333333333333333333333333333333"
+	// oldCopyOtherDigest is another old copy a Device may have read and that
+	// the current revision does not accept.
+	oldCopyOtherDigest = "44444444444444444444444444444444"
 )
 
 // oldCopyFixture is a Book with two content revisions: a superseded revision
@@ -36,7 +38,9 @@ type oldCopyFixture struct {
 	becameCurrent time.Time
 }
 
-func newOldCopyFixture(t *testing.T) *oldCopyFixture {
+// newOldCopyBook builds the old-copy Book and its current content revision
+// without a current Library file yet.
+func newOldCopyBook(t *testing.T) *oldCopyFixture {
 	t.Helper()
 	h := newDirectPostgresHarness(t)
 	owner := h.Seeds().Owner()
@@ -65,14 +69,28 @@ RETURNING revision_id::text`, owner, oldRun).Scan(&f.revision))
 	require.NoError(t, h.store.FillContentRevisionDocumentDigest(h.ctx, owner, f.revision, oldCopyAcceptedOldDigest, domain.DocumentDigestOriginLibraryFile))
 	require.NoError(t, pool.QueryRow(h.ctx, `
 SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id = $1 AND book_id = $2`, owner, book).Scan(&f.run))
-	library, err := h.store.CreateCalibreLibrary(h.ctx, owner, "Shelf", "old-copy-shelf-"+strings.ReplaceAll(owner, "-", ""), "key-hash")
+	return f
+}
+
+// insertPushedCurrentLibraryFile makes the Book's current Library file the
+// pushed file for its current content revision, which became current at
+// becameCurrent.
+func (f *oldCopyFixture) insertPushedCurrentLibraryFile(t *testing.T) {
+	t.Helper()
+	library, err := f.h.store.CreateCalibreLibrary(f.h.ctx, f.owner, "Shelf", "old-copy-shelf-"+strings.ReplaceAll(f.owner, "-", ""), "key-hash")
 	require.NoError(t, err)
-	_, err = pool.Exec(h.ctx, `
+	_, err = f.h.store.Pool().Exec(f.h.ctx, `
 INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id, content_revision_id, received_at, became_current_at)
 VALUES ($1, $2, 'current', $3, $4, 10, $5, $6, $7, $8)`,
-		owner, book, strings.Repeat("a", 64), oldCopyCurrentDigest, library.ID, f.revision,
+		f.owner, f.book, strings.Repeat("a", 64), oldCopyCurrentDigest, library.ID, f.revision,
 		f.becameCurrent.Add(-time.Hour), f.becameCurrent)
 	require.NoError(t, err)
+}
+
+func newOldCopyFixture(t *testing.T) *oldCopyFixture {
+	t.Helper()
+	f := newOldCopyBook(t)
+	f.insertPushedCurrentLibraryFile(t)
 	return f
 }
 
@@ -81,6 +99,15 @@ func (f *oldCopyFixture) push(t *testing.T, device, digest string, at time.Time)
 	require.NoError(t, f.h.store.RecordKosyncPush(f.h.ctx, f.owner, device, domain.KosyncPush{
 		Document: digest, Progress: "p", Percentage: 0.5, Device: "Device", DeviceID: "device",
 	}, at))
+}
+
+// linkManually records a pre-cutoff push of digest from device and confirms
+// its link to the Book, so the digest is linked without being carried by a
+// source revision.
+func (f *oldCopyFixture) linkManually(t *testing.T, device, digest string) {
+	t.Helper()
+	f.push(t, device, digest, f.becameCurrent.Add(-3*time.Hour))
+	require.NoError(t, f.h.store.LinkUnlinkedDocument(f.h.ctx, f.owner, digest, f.book))
 }
 
 // spans stores a batch of Read spans of digest from device received at at and
@@ -155,78 +182,136 @@ func TestBookOldCopyDevices(t *testing.T) {
 
 	devices, err := f.h.store.BookOldCopyDevices(f.h.ctx, f.owner, f.book)
 	require.NoError(t, err)
-	require.Len(t, devices.Devices, 3)
-	assert.Equal(t, "Ereader", devices.Devices[0].Name)
-	assert.True(t, devices.Devices[0].LastReportAt.Equal(f.becameCurrent.Add(4*time.Hour)))
-	assert.Equal(t, 1, devices.Devices[0].AnotherFileReadSpans)
-	assert.Equal(t, "Palma", devices.Devices[1].Name)
-	assert.True(t, devices.Devices[1].LastReportAt.Equal(f.becameCurrent.Add(2*time.Hour)))
-	assert.Equal(t, 2, devices.Devices[1].AnotherFileReadSpans)
-	assert.Equal(t, "Tablet", devices.Devices[2].Name)
-	assert.True(t, devices.Devices[2].LastReportAt.Equal(f.becameCurrent.Add(3*time.Hour)))
-	assert.Zero(t, devices.Devices[2].AnotherFileReadSpans)
+	require.Len(t, devices.Devices, 3, "only the out-of-date Devices are named")
+	for i, tt := range []struct {
+		name string
+		want domain.BookOldCopyDevice
+	}{
+		{name: "names Ereader with its Read span", want: domain.BookOldCopyDevice{Name: "Ereader", LastReportAt: f.becameCurrent.Add(4 * time.Hour), AnotherFileReadSpans: 1}},
+		{name: "names Palma with its two Read spans", want: domain.BookOldCopyDevice{Name: "Palma", LastReportAt: f.becameCurrent.Add(2 * time.Hour), AnotherFileReadSpans: 2}},
+		{name: "names Tablet from progress sync alone", want: domain.BookOldCopyDevice{Name: "Tablet", LastReportAt: f.becameCurrent.Add(3 * time.Hour)}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := devices.Devices[i]
+			got.LastReportAt = got.LastReportAt.UTC()
+			require.Equal(t, tt.want, got)
+		})
+	}
 }
 
-func TestBookOldCopyDevicesNeedsACurrentPushedLibraryFileAndAnalysis(t *testing.T) {
+func TestBookOldCopyDevicesCountsOnlyReadSpansFromTheLatestCopy(t *testing.T) {
 	t.Parallel()
-	h := newDirectPostgresHarness(t)
-	owner := h.Seeds().Owner()
-	device := h.SeedDevice(t, owner, "Palma")
-	book := h.SeedBook(t, owner, storecontract.BookSeed{Text: &storecontract.BookTextSeed{
-		DocumentDigest: oldCopyOldDigest,
-		Units:          []storecontract.UnitSeed{{SpineIndex: 0, Title: "One"}},
-	}})
-	f := &oldCopyFixture{h: h, owner: owner, book: book}
-	f.push(t, device, oldCopyOldDigest, time.Date(2026, time.February, 1, 14, 0, 0, 0, time.UTC))
+	f := newOldCopyFixture(t)
+	palma := f.h.SeedDevice(t, f.owner, "Palma")
+	f.linkManually(t, palma, oldCopyOtherDigest)
 
+	f.push(t, palma, oldCopyOldDigest, f.becameCurrent.Add(time.Hour))
+	f.spans(t, palma, oldCopyOldDigest, f.becameCurrent.Add(2*time.Hour), domain.ReadSpanAnotherFile, domain.ReadSpanAnotherFile)
+	f.push(t, palma, oldCopyOtherDigest, f.becameCurrent.Add(3*time.Hour))
+	f.spans(t, palma, oldCopyOtherDigest, f.becameCurrent.Add(4*time.Hour), domain.ReadSpanAnotherFile, domain.ReadSpanAnotherFile, domain.ReadSpanAnotherFile)
+
+	devices, err := f.h.store.BookOldCopyDevices(f.h.ctx, f.owner, f.book)
+	require.NoError(t, err)
+	require.Len(t, devices.Devices, 1)
+	t.Run("names Palma by its latest report", func(t *testing.T) {
+		require.Equal(t, "Palma", devices.Devices[0].Name)
+		require.True(t, f.becameCurrent.Add(4*time.Hour).Equal(devices.Devices[0].LastReportAt))
+	})
+	t.Run("counts only the three Read spans of the latest digest", func(t *testing.T) {
+		require.Equal(t, 3, devices.Devices[0].AnotherFileReadSpans)
+	})
+}
+
+func TestBookOldCopyDevicesKeepsAStoredPushAfterThinningAndUnlinking(t *testing.T) {
+	t.Parallel()
+	f := newOldCopyFixture(t)
+	palma := f.h.SeedDevice(t, f.owner, "Palma")
+	f.linkManually(t, palma, oldCopyOtherDigest)
+	f.push(t, palma, oldCopyOldDigest, f.becameCurrent.Add(time.Hour))
+	// A second linked digest from the same Device within five minutes thins
+	// the old copy's report, and unlinking the second digest deletes its own.
+	f.push(t, palma, oldCopyOtherDigest, f.becameCurrent.Add(time.Hour+time.Minute))
+	require.NoError(t, f.h.store.UnlinkDocument(f.h.ctx, f.owner, f.book, oldCopyOtherDigest))
+
+	var reports int
+	require.NoError(t, f.h.store.Pool().QueryRow(f.h.ctx, `
+SELECT count(*) FROM reading_position_reports WHERE owner_id = $1 AND book_id = $2`,
+		f.owner, f.book).Scan(&reports))
+	require.Zero(t, reports, "the thinning and unlink leave no Book Position report")
+
+	devices, err := f.h.store.BookOldCopyDevices(f.h.ctx, f.owner, f.book)
+	require.NoError(t, err)
+	require.Len(t, devices.Devices, 1)
+	t.Run("names Palma from the linked digest's stored push", func(t *testing.T) {
+		require.Equal(t, "Palma", devices.Devices[0].Name)
+		require.True(t, f.becameCurrent.Add(time.Hour).Equal(devices.Devices[0].LastReportAt))
+	})
+	t.Run("counts no Read spans", func(t *testing.T) {
+		require.Zero(t, devices.Devices[0].AnotherFileReadSpans)
+	})
+}
+
+func TestBookOldCopyDevicesNamesTheDeviceWithoutACurrentAnalysis(t *testing.T) {
+	t.Parallel()
+	f := newOldCopyFixture(t)
+	palma := f.h.SeedDevice(t, f.owner, "Palma")
+	f.push(t, palma, oldCopyOldDigest, f.becameCurrent.Add(time.Hour))
+	f.spans(t, palma, oldCopyOldDigest, f.becameCurrent.Add(2*time.Hour), domain.ReadSpanAnotherFile, domain.ReadSpanAnotherFile)
+	_, err := f.h.store.Pool().Exec(f.h.ctx, `
+DELETE FROM book_current_analyses WHERE owner_id = $1 AND book_id = $2`, f.owner, f.book)
+	require.NoError(t, err)
+
+	devices, err := f.h.store.BookOldCopyDevices(f.h.ctx, f.owner, f.book)
+	require.NoError(t, err)
+	require.Len(t, devices.Devices, 1)
+	t.Run("names Palma", func(t *testing.T) {
+		require.Equal(t, "Palma", devices.Devices[0].Name)
+		require.True(t, f.becameCurrent.Add(2*time.Hour).Equal(devices.Devices[0].LastReportAt))
+	})
+	t.Run("counts no Read spans without a current analysis", func(t *testing.T) {
+		require.Zero(t, devices.Devices[0].AnotherFileReadSpans)
+	})
+}
+
+func TestBookOldCopyDevicesNeedsACurrentPushedLibraryFile(t *testing.T) {
+	t.Parallel()
+	f := newOldCopyBook(t)
+	palma := f.h.SeedDevice(t, f.owner, "Palma")
+	f.push(t, palma, oldCopyOldDigest, f.becameCurrent.Add(time.Hour))
+
+	devices, err := f.h.store.BookOldCopyDevices(f.h.ctx, f.owner, f.book)
+	require.NoError(t, err)
 	t.Run("a Book with no current Library file names no Device", func(t *testing.T) {
-		devices, err := h.store.BookOldCopyDevices(h.ctx, owner, book)
-		require.NoError(t, err)
-		assert.Empty(t, devices.Devices)
-	})
-
-	var revision string
-	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `
-SELECT r.content_revision_id::text
-  FROM book_current_analyses p
-  JOIN analysis_runs r ON r.owner_id = p.owner_id AND r.id = p.analysis_run_id
- WHERE p.owner_id = $1 AND p.book_id = $2`, owner, book).Scan(&revision))
-	_, err := h.store.Pool().Exec(h.ctx, `
-INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, content_revision_id, became_current_at, provenance, generator_version)
-VALUES ($1, $2, 'current', $3, $4, 10, $5, $6, 'generated', 'classical-epub/1')`,
-		owner, book, strings.Repeat("b", 64), oldCopyOldDigest, revision, time.Date(2026, time.February, 1, 12, 0, 0, 0, time.UTC))
-	require.NoError(t, err)
-
-	t.Run("a classical Book with a generated Library file names no Device", func(t *testing.T) {
-		devices, err := h.store.BookOldCopyDevices(h.ctx, owner, book)
-		require.NoError(t, err)
-		assert.Empty(t, devices.Devices)
+		require.Empty(t, devices.Devices)
 	})
 }
 
-func TestBookOldCopyDevicesWithoutACurrentAnalysisNamesNoDevice(t *testing.T) {
+func TestBookOldCopyDevicesExcludesAGeneratedCurrentLibraryFile(t *testing.T) {
 	t.Parallel()
-	h := newDirectPostgresHarness(t)
-	owner := h.Seeds().Owner()
-	device := h.SeedDevice(t, owner, "Palma")
-	book := h.SeedBook(t, owner, storecontract.BookSeed{Unanalysed: true, Text: &storecontract.BookTextSeed{
-		DocumentDigest: oldCopyOldDigest,
-		Units:          []storecontract.UnitSeed{{SpineIndex: 0, Title: "One"}},
-	}})
-	f := &oldCopyFixture{h: h, owner: owner, book: book}
-	f.push(t, device, oldCopyOldDigest, time.Date(2026, time.February, 1, 14, 0, 0, 0, time.UTC))
-	var revision string
-	require.NoError(t, h.store.Pool().QueryRow(h.ctx, `
-SELECT current_content_revision_id::text FROM source_materials WHERE owner_id = $1 AND book_id = $2`, owner, book).Scan(&revision))
-	library, err := h.store.CreateCalibreLibrary(h.ctx, owner, "Shelf", "no-analysis-shelf", "key-hash")
-	require.NoError(t, err)
-	_, err = h.store.Pool().Exec(h.ctx, `
-INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id, content_revision_id, became_current_at)
-VALUES ($1, $2, 'current', $3, $4, 10, $5, $6, $7)`,
-		owner, book, strings.Repeat("c", 64), oldCopyCurrentDigest, library.ID, revision, time.Date(2026, time.February, 1, 12, 0, 0, 0, time.UTC))
+	f := newOldCopyFixture(t)
+	palma := f.h.SeedDevice(t, f.owner, "Palma")
+	f.push(t, palma, oldCopyOldDigest, f.becameCurrent.Add(time.Hour))
+
+	t.Run("names the Device while the current Library file is pushed", func(t *testing.T) {
+		devices, err := f.h.store.BookOldCopyDevices(f.h.ctx, f.owner, f.book)
+		require.NoError(t, err)
+		require.Len(t, devices.Devices, 1)
+		got := devices.Devices[0]
+		got.LastReportAt = got.LastReportAt.UTC()
+		require.Equal(t, domain.BookOldCopyDevice{
+			Name: "Palma", LastReportAt: f.becameCurrent.Add(time.Hour),
+		}, got)
+	})
+
+	_, err := f.h.store.Pool().Exec(f.h.ctx, `
+UPDATE library_files
+   SET provenance = 'generated', generator_version = 'classical-epub/1', calibre_library_id = NULL
+ WHERE owner_id = $1 AND book_id = $2 AND state = 'current'`, f.owner, f.book)
 	require.NoError(t, err)
 
-	devices, err := h.store.BookOldCopyDevices(h.ctx, owner, book)
-	require.NoError(t, err)
-	assert.Empty(t, devices.Devices)
+	t.Run("names no Device when the current Library file is generated", func(t *testing.T) {
+		devices, err := f.h.store.BookOldCopyDevices(f.h.ctx, f.owner, f.book)
+		require.NoError(t, err)
+		require.Empty(t, devices.Devices)
+	})
 }

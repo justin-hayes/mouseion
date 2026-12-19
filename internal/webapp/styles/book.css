@@ -427,6 +427,7 @@ body.reading-shell details.book-side-more > summary {
 
 .book-progress__old-copy p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Lookups and Highlights as quote cards */

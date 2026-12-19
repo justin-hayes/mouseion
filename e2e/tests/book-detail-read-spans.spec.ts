@@ -38,6 +38,20 @@ test('Book detail names the Device reading an older copy', async ({ page }) => {
   await expectNoPageOverflow(page, 'Old copy notice fits the viewport');
 });
 
+test('Book detail wraps a long unbroken Device name at 320px', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(detail);
+
+  const name = 'K'.repeat(60);
+  await page.locator('[data-old-copy-device]').evaluate((element, deviceName) => {
+    element.textContent = `${deviceName} is reading an older copy of this Book. Its reading since February 1, 2026 isn't counting (8 Read spans).`;
+  }, name);
+  await expect(page.locator('[data-old-copy-device]')).toContainText(name);
+  expect(await page.locator('[data-old-copy-device]').evaluate(element => getComputedStyle(element).overflowWrap)).toBe('anywhere');
+  await expectNoPageOverflow(page, 'Long Device name fits 320px');
+});
+
 test('a Book with no unplaced Read spans shows no Read spans line', async ({ page }) => {
   await signIn(page);
   await page.goto('/books/fixture-book');
