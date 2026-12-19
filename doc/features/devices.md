@@ -124,14 +124,19 @@ Book.
 When a document opens, the plugin recomputes the open file's Document digest
 with KOReader's partial MD5 and compares it with the saved
 `partial_md5_checksum`. A missing saved digest is left alone, since KOReader
-saves one itself on open. When the saved digest differs, the plugin saves and
-flushes the fresh digest before it queues any event for the document in that
-session, and logs one line naming the old and new digests only (never the
-title or path). KOReader's progress sync and every later plugin report then
-name the file actually on the device. Overwriting a book in place therefore
-works for the new file while its position, bookmarks and highlights stay in
-its settings. KOReader's reading statistics already recorded under the old
-digest stay there; the plugin does not migrate them.
+saves one itself on open; if the file's digest cannot be computed, the saved
+digest is left unchanged. When the saved digest differs, the plugin saves the
+fresh digest before it queues any event for the document in that session, and
+logs one line naming the digests only (never the title or path; a malformed
+saved value is shown as invalid). The refreshed digest takes effect once the
+document settings are flushed; if writing them fails, the saved value stays as
+before. KOReader's progress sync in its default Binary checksum mode and every
+later plugin report then name the file actually on the device; with KOReader's
+Filename progress-sync mode, progress sync sends the digest of the file name
+instead. Overwriting a book in place therefore works for the new file while its
+position, bookmarks and highlights stay in its settings. KOReader's reading
+statistics already recorded under the old digest stay there; the plugin does
+not migrate them.
 
 ### Updating the plugin
 
