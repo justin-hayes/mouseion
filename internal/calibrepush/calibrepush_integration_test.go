@@ -321,13 +321,19 @@ func TestCheckEndpointWritesNothing(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	assert.Equal(t, "no-store", response.Header().Get("Cache-Control"))
 	assert.Equal(t, "application/json", response.Header().Get("Content-Type"))
-	var report map[string]any
+	var report epub.PushCheck
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &report))
-	assert.Equal(t, map[string]any{
-		"epub_version":       "3.0",
-		"extractable":        true,
-		"main_text_decision": "declared",
-		"main_text_source":   "landmarks",
+	assert.Equal(t, epub.PushCheck{
+		EPUBVersion:      "3.0",
+		Extractable:      true,
+		MainTextDecision: "declared",
+		MainTextSource:   "landmarks",
+		Units: []epub.PushCheckUnit{
+			{Title: "Vorwort", Characters: 26, MainText: false},
+			{Title: "Kapitel eins", Characters: 38, MainText: true},
+			{Title: "Kapitel zwei", Characters: 38, MainText: true},
+			{Title: "Bibliographie", Characters: 35, MainText: false},
+		},
 	}, report)
 
 	books, err := f.store.ListMyBooks(ctx, f.alice.ID)

@@ -19,6 +19,28 @@
     "epub_version": "3.0",
     "extractable": true,
     "main_text_decision": "recognised",
-    "main_text_source": "distributor"
+    "main_text_source": "distributor",
+    "units": [
+      {
+        "title": "pg-header",
+        "characters": 185,
+        "main_text": true
+      },
+      {
+        "title": "chapter",
+        "characters": 20,
+        "main_text": true
+      },
+      {
+        "title": "pg-footer",
+        "characters": 131,
+        "main_text": true
+      },
+      {
+        "title": "illustration",
+        "characters": 4,
+        "main_text": false
+      }
+    ]
   }
 }
