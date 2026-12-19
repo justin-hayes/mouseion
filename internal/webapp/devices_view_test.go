@@ -246,6 +246,19 @@ func TestDevicesPageRendersCardsWithRevokeAsAConfirmedTextAction(t *testing.T) {
 	assert.Contains(t, page, `/static/devices.js`)
 }
 
+func TestDevicesPageHasThePreparingEPUBsGuide(t *testing.T) {
+	t.Parallel()
+	page := renderDevicesView(t, DevicesView{})
+
+	assert.Contains(t, page, `id="preparing-epubs"`)
+	assert.Contains(t, page, `id="preparing-epubs-heading">Preparing EPUBs</h3>`)
+	assert.Contains(t, page, `href="#preparing-epubs"`)
+	assert.Contains(t, page, "Tools → Set semantics and choose Text")
+	assert.Contains(t, page, "<summary>Pitfalls</summary>")
+	assert.NotContains(t, page, "main_text_undeclared")
+	assert.NotContains(t, page, "Main text decision")
+}
+
 func TestDevicesPageTabsAreLinksWithCountsAndTheCurrentOneMarked(t *testing.T) {
 	t.Parallel()
 	view := DevicesView{
