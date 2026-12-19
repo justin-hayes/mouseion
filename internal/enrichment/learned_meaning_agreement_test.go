@@ -130,9 +130,10 @@ func TestLearnedMeaningAgreementRequestStatesTheAlignmentRule(t *testing.T) {
 var learnedMeaningAgreementRecordedLanguages = []struct{ language, ticket string }{
 	{"de", "#3596"},
 	{"it", "#3607"},
+	{"fr", "#3609"},
 }
 
-var learnedMeaningAgreementRefusedLanguages = []string{"el", "fr"}
+var learnedMeaningAgreementRefusedLanguages = []string{"el"}
 
 func TestLearnedMeaningAgreementAssessmentRecordedLanguages(t *testing.T) {
 	for _, record := range learnedMeaningAgreementRecordedLanguages {
