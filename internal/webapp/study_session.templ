@@ -14,9 +14,6 @@ templ StudySession(csrf string, view studyPageView) {
 				if view.FirstMaterial > 0 {
 					<p id="study-preparing" class="study-status">{ studyFirstMaterialText(view.FirstMaterial) }</p>
 				}
-				if view.Reintroducing > 0 {
-					<p id="study-reintroducing" class="study-status">{ studyReintroducingText(view.Reintroducing) }</p>
-				}
 				if view.Held > 0 {
 					<p id="study-held" class="study-status">{ studyHeldText(view.Held) }</p>
 				}
@@ -45,7 +42,7 @@ templ StudySession(csrf string, view studyPageView) {
 }
 
 func studySessionHasNotices(view studyPageView) bool {
-	return view.FirstMaterial > 0 || view.Reintroducing > 0 || view.Held > 0 || view.Discarded != nil ||
+	return view.FirstMaterial > 0 || view.Held > 0 || view.Discarded != nil ||
 		view.ProductionChoiceUndo != nil
 }
 
