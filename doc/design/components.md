@@ -1547,10 +1547,12 @@ styles in `internal/webapp/styles/devices.css`, optional enhancements in
   with a 44px chevron (`details[data-doc-toggle]`); its actions open below, and a
   tap on the row outside its controls toggles it (`static/devices.js`, also
   working without JavaScript through the chevron).
-- **Set up.** Three numbered cards: **KOReader plugin** (anchor
+- **Set up.** Four numbered cards: **KOReader plugin** (anchor
   `#koreader-plugin`), **Reading feed (OPDS)** (`#reading-feed`, with the feed
-  address in a read-only field and Copy) and **Calibre plugin**
-  (`#calibre-plugin`, which other pages link to).
+  address in a read-only field and Copy), **Calibre plugin**
+  (`#calibre-plugin`, which other pages link to) and **Preparing EPUBs**
+  (`#preparing-epubs`, marking where a book's main text begins in EPUB 3
+  books).
 - **Credentials dialog.** After adding a Device or Calibre library: a native
   `<dialog>` rendered open (an inline card without JavaScript), made modal by
   `devices.js`. It shows the address, username and password, each selectable

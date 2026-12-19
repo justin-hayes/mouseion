@@ -250,13 +250,32 @@ func TestDevicesPageHasThePreparingEPUBsGuide(t *testing.T) {
 	t.Parallel()
 	page := renderDevicesView(t, DevicesView{})
 
-	assert.Contains(t, page, `id="preparing-epubs"`)
-	assert.Contains(t, page, `id="preparing-epubs-heading">Preparing EPUBs</h3>`)
-	assert.Contains(t, page, `href="#preparing-epubs"`)
-	assert.Contains(t, page, "Tools → Set semantics and choose Text")
-	assert.Contains(t, page, "<summary>Pitfalls</summary>")
-	assert.NotContains(t, page, "main_text_undeclared")
-	assert.NotContains(t, page, "Main text decision")
+	t.Run("the guide has its own card with a heading", func(t *testing.T) {
+		require.Contains(t, page, `id="preparing-epubs"`)
+		require.Contains(t, page, `id="preparing-epubs-heading">Preparing EPUBs</h3>`)
+	})
+
+	t.Run("the guide names the Calibre main-text command", func(t *testing.T) {
+		require.Contains(t, page, "Tools → Set semantics and choose Text")
+	})
+
+	t.Run("the guide's pitfalls are behind a disclosure", func(t *testing.T) {
+		require.Contains(t, page, "<summary>Pitfalls</summary>")
+	})
+
+	t.Run("the Calibre plugin card links to the guide", func(t *testing.T) {
+		start := strings.Index(page, `<article id="calibre-plugin"`)
+		require.NotEqual(t, -1, start, "the Calibre plugin card is on the page")
+		card := page[start:]
+		end := strings.Index(card, "</article>")
+		require.NotEqual(t, -1, end, "the Calibre plugin card closes")
+		require.Contains(t, card[:end], `href="#preparing-epubs"`)
+	})
+
+	t.Run("the deferred push-refusal wording is absent", func(t *testing.T) {
+		require.NotContains(t, page, "main_text_undeclared")
+		require.NotContains(t, page, "Main text decision")
+	})
 }
 
 func TestDevicesPageTabsAreLinksWithCountsAndTheCurrentOneMarked(t *testing.T) {
