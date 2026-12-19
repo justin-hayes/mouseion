@@ -6,15 +6,18 @@ import (
 )
 
 // RecomputeStudyDayPlanForSetting re-plans today's active unshown new words
-// for a new New words a day setting (ADR 0193 §6, §9). Under Acquiring it
-// raises the plan from the ready candidates in the order given, or lowers it by
-// removing active unshown new-word entries from the end; shown and completed
-// new-word entries count towards the setting and never move, and a
-// setting-removed entry is restored in place rather than duplicated. Under
-// Maintaining or Paused only the setting is saved; the plan is unchanged. When
-// the entries changed, the active unshown new-word and Production entries are
-// re-spread.
-func RecomputeStudyDayPlanForSetting(plan StudyDayPlan, candidates []StudyItem, setting StudyNewWordsPerDay, status StudyStatus, now time.Time) (StudyDayPlan, error) {
+// for a New words a day change from previous to setting (ADR 0193 §6, §9; ADR
+// 0204 §4). Under Acquiring it fills the plan from the ready candidates in the
+// order given, or lowers it by removing active unshown new-word entries from
+// the end; shown, completed and §7-removed entries count towards the setting
+// and never move. Filling (restoring tombstones and adding candidates) happens
+// only when the setting was raised from previous, or when the plan has no
+// setting tombstones; saving the same or a lower setting leaves legacy setting
+// tombstones removed. A restored row keeps its place rather than being
+// duplicated. Under Maintaining or Paused only the setting is saved; the plan
+// is unchanged. When the entries changed, the active unshown new-word and
+// Production entries are re-spread.
+func RecomputeStudyDayPlanForSetting(plan StudyDayPlan, candidates []StudyItem, previous, setting StudyNewWordsPerDay, status StudyStatus, now time.Time) (StudyDayPlan, error) {
 	if status != StudyStatusAcquiring {
 		return plan, nil
 	}
@@ -26,7 +29,9 @@ func RecomputeStudyDayPlanForSetting(plan StudyDayPlan, candidates []StudyItem, 
 	case count > target:
 		changed = removeActiveUnshownNewWordsUntil(&items, target, now)
 	case count < target:
-		changed = addNewWordCandidates(&items, candidates, target, plan.Language)
+		if setting > previous || !hasSettingTombstone(items) {
+			changed = addNewWordCandidates(&items, candidates, target, plan.Language)
+		}
 	}
 	return applyStudyDayPlanNewWordAmendment(plan, items, changed)
 }
@@ -55,11 +60,11 @@ func sortedStudyDayPlanItems(items []StudyDayPlanItem) []StudyDayPlanItem {
 }
 
 // countSettingNewWords counts the plan's new-word entries that occupy a slot
-// under the setting: active, shown, Again and completed entries alike, and
-// entries removed for another reason than the setting or Study status. A
-// setting or status tombstone frees its slot, so raising the setting or a
-// status change can refill it; a §7 removal still occupies its slot, so it is
-// never replaced by another new word.
+// under the setting for a setting recomputation: active, shown, Again and
+// completed entries alike, and entries removed for another reason than the
+// setting or Study status. A setting or status tombstone frees its slot, so
+// raising the setting or a status change can refill or restore it; a §7
+// removal still occupies its slot, so it is never replaced by another new word.
 func countSettingNewWords(items []StudyDayPlanItem) int {
 	count := 0
 	for _, item := range items {
@@ -68,6 +73,18 @@ func countSettingNewWords(items []StudyDayPlanItem) int {
 		}
 	}
 	return count
+}
+
+// hasSettingTombstone reports whether the plan holds a new-word entry removed
+// for the setting, as a retired No new words today flag or a lower setting
+// left behind.
+func hasSettingTombstone(items []StudyDayPlanItem) bool {
+	for _, item := range items {
+		if item.Kind == StudyDayPlanNewWord && item.RemovedReason == StudyDayPlanRemovedSetting {
+			return true
+		}
+	}
+	return false
 }
 
 // removeActiveUnshownNewWordsUntil tombstones active unshown new-word entries

@@ -14,14 +14,19 @@
 -- application versions may run against the schema at the same time.
 --
 -- Idempotency and retry: golang-migrate records the version, so the migration
--- runs once. It runs as one transaction; a failure leaves the schema unchanged
--- apart from golang-migrate's dirty version. To tell an unapplied 171 from a
--- failed 171, read schema_migrations: version 170 with dirty = false means 171
--- never ran, so restart; version 171 with dirty = true means the failed run
--- applied nothing, so fix the reported cause, `migrate force 170` (the
--- migration before 171), and restart so the migration runs 171 again. See
--- doc/operations.md ("Start the rest of the stack"). The DROP COLUMN is plain,
--- not IF EXISTS, relying on golang-migrate applying the version once.
+-- runs once. It runs as one transaction; a failed run leaves the schema
+-- unchanged apart from golang-migrate's dirty version, and a failure after the
+-- DDL commits can leave version 171 dirty with the column already dropped. To
+-- tell an unapplied 171 from a dirty 171, read schema_migrations: version 170
+-- with dirty = false means 171 never ran, so restart; version 171 with
+-- dirty = true means the run failed, either before the DDL applied or after it
+-- committed but before the clean mark. Check information_schema.columns for
+-- public.study_day_plan.no_new_words_today before forcing: if the column is
+-- still present, fix the reported cause, `migrate force 170` (the migration
+-- before 171), and restart so 171 runs; if the column is already absent,
+-- record 171 clean with `migrate force 171`. See doc/operations.md ("Start the
+-- rest of the stack"). The DROP COLUMN is plain, not IF EXISTS, relying on
+-- golang-migrate applying the version once.
 --
 -- Failure detection: a malformed statement makes the migration abort; a
 -- wrong-but-valid shape would surface when a query names the dropped column.

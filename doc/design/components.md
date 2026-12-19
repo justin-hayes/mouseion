@@ -137,10 +137,11 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
 
 - **Header:** **End session**, a plain link to the Study overview (icon only,
   with the same accessible name, on compact widths); **Details** to the
-  language's Study details page; tomorrow's forecast beside the reviews left
-  today, "Reported" on a reported card with nothing left, or the reviews left
-  today ("2 reviews left today") (ADR 0193 §9, ADR 0204 §2). No figure is
-  invented.
+  language's Study details page; tomorrow's forecast, always shown beside the
+  card-state label: "Reported" on a reported card with nothing left, or the
+  reviews left today ("2 reviews left today") (ADR 0193 §9, ADR 0204 §2). The
+  forecast and label stay together as one group when the header wraps on
+  compact widths. No figure is invented.
 - **Card:** the kind as a pill (New word, Review, Reported), the
   sentence large in Literata (`--font-serif`) with the studied word marked in
   the In-study tint and underline (a separable verb marks its verb and each

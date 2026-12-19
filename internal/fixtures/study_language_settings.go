@@ -189,16 +189,18 @@ func (s *Store) StudyNewWordsPerDay(_ context.Context, owner, language string) (
 
 // SetStudyNewWordsPerDay records the language's New words a day setting. A
 // language with no setting row gets one with the Acquiring status; an existing
-// row keeps its status. An existing plan for today is amended in
-// the same operation: raising it adds ready candidates, lowering it removes
-// unshown new-word entries from the end, and both re-spread the rest of the
-// session.
+// row keeps its status. An existing plan for today is amended in the same
+// operation: raising the setting restores eligible setting tombstones and adds
+// ready candidates, lowering it removes unshown new-word entries from the end,
+// and both re-spread the rest of the session; saving the same or a lower
+// setting leaves legacy setting tombstones removed.
 func (s *Store) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
 	if !value.Valid() {
 		return fmt.Errorf("set Study new words per day: invalid value %d", value)
 	}
 	language = canonicalization.NormalizeLanguage(language)
 	s.mu.Lock()
+	previous := defaultStudyNewWordsPerDayFor(s, owner, language)
 	if s.studyNewWordsPerDay == nil {
 		s.studyNewWordsPerDay = map[string]map[string]domain.StudyNewWordsPerDay{}
 	}
@@ -218,5 +220,5 @@ func (s *Store) SetStudyNewWordsPerDay(ctx context.Context, owner, language stri
 	}
 	s.studyNewWordsPerDay[owner][language] = value
 	s.mu.Unlock()
-	return s.recomputeStudyDayPlanForSetting(ctx, owner, language, value, now)
+	return s.recomputeStudyDayPlanForSetting(ctx, owner, language, previous, value, now)
 }

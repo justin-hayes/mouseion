@@ -165,6 +165,66 @@ func studyDayPlanSettingRaisesAfterStatusCycleScenario(t *testing.T, h Harness) 
 	assert.Len(t, planNewWordEntries(stored), 10, "no duplicate entry is created")
 }
 
+func studyDayPlanSettingTombstonesSurviveScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	planStore, settings := h.StudyDayPlan(), h.StudyLanguageSettings()
+	for _, lemma := range []string{"haus", "buch", "tisch", "kind", "wasser"} {
+		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
+	}
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 10, now))
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	require.Len(t, planNewWordEntries(plan), 5)
+	for i, entry := range planNewWordEntries(plan) {
+		require.NoError(t, planStore.RemoveStudyDayPlanItem(owner, plan.ID, entry.ID, domain.StudyDayPlanRemovedSetting, now.Add(time.Duration(i+1)*time.Second)))
+	}
+	withTombstones, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	require.Equal(t, 5, withTombstones.PlannedNewWords(), "legacy setting tombstones keep their slots")
+
+	// Saving the same setting keeps the legacy tombstones removed and adds no
+	// replacements, even though the plan is below the setting.
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 10, now.Add(10*time.Second)))
+	same, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, withTombstones.Items, same.Items, "saving the same setting leaves legacy setting tombstones alone")
+	assert.Equal(t, 0, planActiveNewWordCount(same))
+
+	// Lowering leaves them alone too.
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 5, now.Add(20*time.Second)))
+	lowered, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, withTombstones.Items, lowered.Items, "lowering leaves legacy setting tombstones alone")
+
+	// More ready candidates arrive; top-up cannot fill or restore the slots the
+	// setting tombstones already cover.
+	for _, lemma := range []string{"zeit", "tag", "jahr", "hand", "welt"} {
+		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
+	}
+	topped, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(30*time.Second))
+	require.NoError(t, err)
+	assert.Equal(t, withTombstones.Items, topped.Items, "top-up leaves setting tombstones that cover the setting alone")
+	assert.Equal(t, 0, planActiveNewWordCount(topped))
+
+	// Raising the setting restores the eligible tombstones in place and fills
+	// the free slots from ready candidates.
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 20, now.Add(40*time.Second)))
+	raised, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, 10, planActiveNewWordCount(raised))
+	assert.Equal(t, 10, raised.PlannedNewWords())
+	byID := map[string]domain.StudyDayPlanItem{}
+	for _, item := range raised.Items {
+		byID[item.ID] = item
+	}
+	for _, entry := range planNewWordEntries(withTombstones) {
+		assert.True(t, byID[entry.ID].Active(), "raising restores legacy setting tombstone %s in its row", entry.Item.CanonicalLemma)
+		assert.Equal(t, entry.Position, byID[entry.ID].Position, "a restored tombstone keeps its position")
+	}
+}
+
 func planEntryByID(t *testing.T, plan domain.StudyDayPlan, id string) domain.StudyDayPlanItem {
 	t.Helper()
 	for _, item := range plan.Items {

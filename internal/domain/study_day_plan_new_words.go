@@ -94,22 +94,30 @@ func StudyDayPlanNewWordsTopUpAllowed(plan StudyDayPlan, status StudyStatus, set
 }
 
 // PlannedNewWords is how many new-word entries hold a slot in the plan under
-// New words a day: active and completed entries both count, and so does an
-// entry removed for a §7 reason, which keeps its slot and is never replaced
-// (ADR 0193 §3, §6, §7). A setting or status tombstone frees its slot.
+// New words a day: active and completed entries both count, so does an entry
+// removed for a §7 reason, which keeps its slot and is never replaced, and so
+// does a setting tombstone, which keeps its slot and stays removed (ADR 0193
+// §3, §6, §7; ADR 0204 §4). A status tombstone frees its slot.
 func (p StudyDayPlan) PlannedNewWords() int {
-	return countSettingNewWords(p.Items)
+	count := 0
+	for _, item := range p.Items {
+		if item.Kind == StudyDayPlanNewWord && item.RemovedReason != StudyDayPlanRemovedStatus {
+			count++
+		}
+	}
+	return count
 }
 
 // TopUpStudyDayPlanNewWords tops a plan's new-word entries up to setting from
-// the eligible ready candidates in reading-driven order (ADR 0193 §6). It
-// counts every new-word slot, including completed entries and entries removed
-// for a §7 reason, so it never exceeds the setting and never replaces a removed
-// new word. A candidate whose setting- or status-tombstoned row is still in the
-// plan is restored in that row; otherwise a new entry is added. The entries are
-// then re-spread by RespreadStudyDayPlanItems, which freezes the plan's
-// recognition reviews and shown or completed entries. It reports whether the
-// plan changed; the caller's plan is not modified.
+// the eligible ready candidates in reading-driven order (ADR 0193 §6; ADR 0204
+// §4). It counts every new-word slot, including completed entries, entries
+// removed for a §7 reason and setting tombstones, so it never exceeds the
+// setting and never replaces a removed new word. A candidate whose
+// status-tombstoned row is still in the plan is restored in that row; a
+// setting tombstone stays removed and keeps its slot; otherwise a new entry is
+// added. The entries are then re-spread by RespreadStudyDayPlanItems, which
+// freezes the plan's recognition reviews and shown or completed entries. It
+// reports whether the plan changed; the caller's plan is not modified.
 //
 //nolint:gocognit // one pass counts, restores or adds candidates, then re-spreads the plan.
 func TopUpStudyDayPlanNewWords(plan StudyDayPlan, ordered []StudyCandidate, eligible map[StudyItem]bool, setting StudyNewWordsPerDay) (StudyDayPlan, bool, error) {
@@ -146,7 +154,7 @@ func TopUpStudyDayPlanNewWords(plan StudyDayPlan, ordered []StudyCandidate, elig
 		seen[identity] = true
 		if index, exists := byIdentity[identity]; exists {
 			item := &items[index]
-			restorable := item.RemovedReason == StudyDayPlanRemovedSetting || item.RemovedReason == StudyDayPlanRemovedStatus
+			restorable := item.RemovedReason == StudyDayPlanRemovedStatus
 			if item.RemovedAt.IsZero() || !restorable || !item.CompletedAt.IsZero() || !item.ShownAt.IsZero() {
 				continue
 			}

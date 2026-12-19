@@ -1,6 +1,6 @@
 # ADR 0193: One daily session works from a daily plan
 
-Status: **Accepted; implementation follows [#4093](https://github.com/justin-hayes/mouseion/issues/4093); partly superseded by [ADR 0204](0204-no-new-words-today-is-retired.md) (the No new words today clauses in §6 and §9)** · Date: 2026-12-15 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4093](https://github.com/justin-hayes/mouseion/issues/4093); partly superseded by [ADR 0204](0204-no-new-words-today-is-retired.md) (the No new words today clauses in §3, §6, §9 and §11)** · Date: 2026-12-15 · Author: Justin + OpenCode
 
 Specified in [#4093](https://github.com/justin-hayes/mouseion/issues/4093).
 Amends [ADR 0134](0134-study-in-mouseion-vocabulary-review.md) (Today's

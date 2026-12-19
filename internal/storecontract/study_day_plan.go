@@ -53,6 +53,7 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "a Production exclude leaves today's plan entry ineligible, a same-day undo restores it, and fresh include, other reasons, a lapse and a later day leave guards intact", Run: studyDayPlanProductionIneligibleScenario},
 		{Name: "a New words a day change re-plans today's unshown new words, restoring setting tombstones and re-spreading without moving reviews or shown entries", Run: studyDayPlanSettingRecomputeScenario},
 		{Name: "raising New words a day after a status cycle and lowered setting refills the status-tombstoned slots", Run: studyDayPlanSettingRaisesAfterStatusCycleScenario},
+		{Name: "legacy setting tombstones survive top-up and same or lower setting saves, and a raise restores them", Run: studyDayPlanSettingTombstonesSurviveScenario},
 		{Name: "a Study status change records the status and re-plans today's plan in one operation, preserving setting", Run: studyDayPlanStatusReplanScenario},
 		{Name: "the forecast reads recognition and Production reviews due on the next Study day under status, choice and eligibility", Run: studyDayPlanForecastScenario},
 	}
@@ -859,10 +860,10 @@ func studyDayPlanNewWordTopUpAndSwapScenario(t *testing.T, h Harness) {
 	assert.Equal(t, int64(0), topped.Items[0].Position)
 	assert.Equal(t, int64(1)<<32, topped.Items[1].Position)
 
-	// A removed new-word row whose candidate is eligible again is restored in
-	// place by the top-up.
+	// A status-tombstoned new-word row whose candidate is eligible again is
+	// restored in place by the top-up, freeing its slot.
 	buchEntry := planEntry(t, topped, "buch")
-	require.NoError(t, planStore.RemoveStudyDayPlanItem(owner, plan.ID, buchEntry.ID, domain.StudyDayPlanRemovedSetting, now.Add(90*time.Second)))
+	require.NoError(t, planStore.RemoveStudyDayPlanItem(owner, plan.ID, buchEntry.ID, domain.StudyDayPlanRemovedStatus, now.Add(90*time.Second)))
 	restored, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(100*time.Second))
 	require.NoError(t, err)
 	require.Len(t, restored.Items, 2)
