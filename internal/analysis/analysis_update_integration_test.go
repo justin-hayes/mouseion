@@ -799,7 +799,7 @@ func TestReclamStructureAdoptionAnalysesUnderConventionIdentityAndPreConventionR
 		var provenance map[string]any
 		require.NoError(t, json.Unmarshal(details, &provenance))
 		assert.Equal(t, markedIDs, provenance["convention_excluded_unit_ids"])
-		assert.Equal(t, "reclam/2", provenance["markup_convention"])
+		assert.Equal(t, "reclam/3", provenance["markup_convention"])
 
 		rows, err := update.store.Pool().Query(ctx, `
 			SELECT DISTINCT unit_id FROM corpus_sentences

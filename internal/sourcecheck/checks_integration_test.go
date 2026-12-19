@@ -445,7 +445,7 @@ func TestSourceStructureCheckNewSetOffersOnlyReclamAndChecksEachBookOnce(t *test
 	require.Equal(t, "epub-structure/1", proseSnapshot.Structure.ConventionSet)
 
 	target := checkTarget()
-	require.Equal(t, "epub-structure/3", target.ConventionSet)
+	require.Equal(t, "epub-structure/4", target.ConventionSet)
 	service := NewService(store, newCheckClient(t, pool), target)
 	require.NoError(t, service.EnqueueStartupChecks(ctx))
 	require.Equal(t, 3, countJobs(t, ctx, pool, true), "every v2 Book under the old set is a candidate once")

@@ -162,3 +162,162 @@ func TestReclamConventionDirections(t *testing.T) {
 		}
 	})
 }
+
+func TestReclamConventionMultiLineDirections(t *testing.T) {
+	t.Run("a label whose nested direction spans two verse paragraphs starts a group", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt"><span>Vorige Rede</span></p>
+			<p class="b1_poem"><span><small>DIE WACHE</small> <em>(welche lange</em></span></p>
+			<p class="b1_poem1"><span><em>beraten hat)</em>.</span></p>
+			<p class="b1_poem1"><span>Nun folgt der Auftrag.</span></p>
+			<p class="b1_poemrs"><span>1</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{
+			"Vorige Rede",
+			"DIE WACHE (welche lange\nberaten hat).\nNun folgt der Auftrag.",
+		}, strings.Split(unit.Text, "\n\n"))
+		speaker := findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "DIE WACHE (welche lange\nberaten hat).")
+		direction := findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(welche lange\nberaten hat)")
+		assert.LessOrEqual(t, speaker.StartOffset, direction.StartOffset)
+		assert.GreaterOrEqual(t, speaker.EndOffset, direction.EndOffset)
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 2)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("a standalone direction spanning two verse paragraphs is its own group", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b2_poemt"><span>Erste Rede</span></p>
+			<p class="b2_poem"><span>Erster Vers</span></p>
+			<p class="b2_poem"><span><em>(Es donnert</em></span></p>
+			<p class="b2_poem"><span><em>sehr laut.)</em></span></p>
+			<p class="b2_poem"><span>Zweiter Vers</span></p>
+			<p class="b2_poemrs"><span>2</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{
+			"Erste Rede\nErster Vers",
+			"(Es donnert\nsehr laut.)",
+			"Zweiter Vers",
+		}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Es donnert\nsehr laut.)")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("a direction spanning three lines resolves across paragraph breaks and a br", func(t *testing.T) {
+		cases := []struct {
+			name string
+			body string
+		}{
+			{
+				name: "two paragraph boundaries",
+				body: `
+					<p class="b1_poemt">Rede davor</p>
+					<p class="b1_poem1"><em>(Erste Zeile</em></p>
+					<p class="b1_poem1"><em>zweite Zeile</em></p>
+					<p class="b1_poem1"><em>dritte Zeile.)</em></p>
+					<p class="b1_poem1">Rede danach</p>
+					<p class="b1_poemrs">1</p>`,
+			},
+			{
+				name: "a paragraph boundary and a br",
+				body: `
+					<p class="b1_poemt">Rede davor</p>
+					<p class="b1_poem1"><em>(Erste Zeile</em><br/><em>zweite Zeile</em></p>
+					<p class="b1_poem1"><em>dritte Zeile.)</em></p>
+					<p class="b1_poem1">Rede danach</p>
+					<p class="b1_poemrs">2</p>`,
+			},
+		}
+		for _, tt := range cases {
+			t.Run(tt.name, func(t *testing.T) {
+				extraction := extractReclamBody(t, tt.body)
+				require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+				unit := unitByManifest(t, extraction.Book, "doc")
+				assert.Equal(t, []string{
+					"Rede davor",
+					"(Erste Zeile\nzweite Zeile\ndritte Zeile.)",
+					"Rede danach",
+				}, strings.Split(unit.Text, "\n\n"))
+				findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Erste Zeile\nzweite Zeile\ndritte Zeile.)")
+				require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+				require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+			})
+		}
+	})
+
+	t.Run("an unclosed parenthesis gives no role and later lines keep their roles and groups", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt">Erster Vers</p>
+			<p class="b1_poem1"><em>(Offen</em></p>
+			<p class="b1_poemt">Zweiter Vers</p>
+			<p class="b1_poem1"><em>(Kurz.)</em></p>
+			<p class="b1_poem1"><span><small>NEUE</small>.</span></p>
+			<p class="b1_poemrs"><span>3</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{
+			"Erster Vers\n(Offen",
+			"Zweiter Vers",
+			"(Kurz.)",
+			"NEUE.",
+		}, strings.Split(unit.Text, "\n\n"))
+		direction := findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Kurz.)")
+		assert.Equal(t, runeOffset(t, unit.Text, "(Kurz.)"), direction.StartOffset)
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "NEUE.")
+		for _, span := range unitRoleSpans(extraction.Structure, unit) {
+			assert.NotEqual(t, "(Offen", unitSpanText(unit, span))
+		}
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("an unclosed parenthesis at the end of a group keeps following line roles and groups", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt">Anfang</p>
+			<p class="b1_poem1"><em>(Offen</em></p>
+			<p class="b1_poem1"><em>(Kurz.)</em></p>
+			<p class="b1_poemrs"><span>4</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{
+			"Anfang\n(Offen",
+			"(Kurz.)",
+		}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "(Kurz.)")
+		require.Len(t, unitRoleSpans(extraction.Structure, unit), 1)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("an unclosed parenthesis closed by a standalone block gives no role and the next group resolves", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt">Anfang</p>
+			<p class="b1_poem1"><em>(Offen</em></p>
+			<p class="b1_Teil1">Auftritt</p>
+			<p class="b1_poemt"><span><small>FIGUR</small>.</span></p>
+			<p class="b1_poemrs"><span>5</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{
+			"Anfang\n(Offen",
+			"Auftritt",
+			"FIGUR.",
+		}, strings.Split(unit.Text, "\n\n"))
+		findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleSpeaker, "FIGUR.")
+		direction := findSpan(t, extraction.Structure, unit, domain.SourceStructureRoleDirection, "Auftritt")
+		assert.Equal(t, runeOffset(t, unit.Text, "Auftritt"), direction.StartOffset)
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+
+	t.Run("a closing parenthesis in a later group never pairs with an earlier opening", func(t *testing.T) {
+		extraction := extractReclamBody(t, `
+			<p class="b1_poemt"><em>(Erste</em></p>
+			<p class="b1_poemt"><em>Zweite)</em></p>
+			<p class="b1_poemrs"><span>6</span></p>`)
+		require.Equal(t, reclamConventionIdentity, extraction.MatchedConvention)
+		unit := unitByManifest(t, extraction.Book, "doc")
+		assert.Equal(t, []string{"(Erste", "Zweite)"}, strings.Split(unit.Text, "\n\n"))
+		assert.Empty(t, unitRoleSpans(extraction.Structure, unit))
+		require.NoError(t, extraction.Structure.Validate(domain.ExtractedUnitsSchemaVersionV2, extraction.Book.ExtractedUnits.Units))
+	})
+}

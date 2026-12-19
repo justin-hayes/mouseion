@@ -143,7 +143,7 @@ func TestReclamConventionFingerprintAndFallback(t *testing.T) {
 
 	t.Run("a matching Book reports the Reclam identity and version", func(t *testing.T) {
 		extraction := extractReclamBody(t, validBody)
-		assert.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 2}, extraction.MatchedConvention)
+		assert.Equal(t, MarkupConventionIdentity{Identity: "reclam", Version: 3}, extraction.MatchedConvention)
 	})
 
 	t.Run("an unknown paragraph class makes the fingerprint partial and extracts under base", func(t *testing.T) {
