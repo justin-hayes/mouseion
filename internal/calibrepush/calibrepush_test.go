@@ -13,6 +13,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
 	"github.com/justin-hayes/mouseion/internal/readingintent"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -151,6 +153,16 @@ func unitCover(t *testing.T) []byte {
 
 func (f *unitFixture) send(t *testing.T, parts ...part) *httptest.ResponseRecorder {
 	t.Helper()
+	return f.sendTo(t, webauth.CalibrePrefix+"/books", parts...)
+}
+
+func (f *unitFixture) check(t *testing.T, parts ...part) *httptest.ResponseRecorder {
+	t.Helper()
+	return f.sendTo(t, webauth.CalibrePrefix+"/books/check", parts...)
+}
+
+func (f *unitFixture) sendTo(t *testing.T, target string, parts ...part) *httptest.ResponseRecorder {
+	t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 	for _, p := range parts {
@@ -160,7 +172,7 @@ func (f *unitFixture) send(t *testing.T, parts ...part) *httptest.ResponseRecord
 		require.NoError(t, err)
 	}
 	require.NoError(t, writer.Close())
-	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, webauth.CalibrePrefix+"/books", &body)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, target, &body)
 	r.Header.Set("Content-Type", writer.FormDataContentType())
 	return f.serve(r)
 }
@@ -169,7 +181,7 @@ func (f *unitFixture) serve(r *http.Request) *httptest.ResponseRecorder {
 	r.Header.Set("X-Auth-User", "shelf")
 	r.Header.Set("X-Auth-Key", "secret")
 	w := httptest.NewRecorder()
-	webauth.NewCalibre(oneLibrary{}, f.service).ServeHTTP(w, r)
+	webauth.NewCalibre(oneLibrary{}, f.service, http.HandlerFunc(f.service.ServeCheck)).ServeHTTP(w, r)
 	return w
 }
 
@@ -239,6 +251,113 @@ func TestAPushThatIsNotAnEPUBIsRefused(t *testing.T) {
 			assert.Equal(t, "not_epub", decodeAnswer(t, w)["reason"])
 		})
 	}
+}
+
+func TestACheckWithoutAVerifiedLibraryIsUnauthorized(t *testing.T) {
+	f := newUnitFixture(t)
+	w := httptest.NewRecorder()
+
+	f.service.ServeCheck(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/books/check", nil))
+
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+	assert.Empty(t, f.store.pushes)
+}
+
+func TestACheckReportsTheMainTextDecisionAndWritesNothing(t *testing.T) {
+	f := newUnitFixture(t)
+	declared := testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-main-text"))
+
+	w := f.check(t, metadataPart(t, nil), part{"epub", declared}, part{"cover", unitCover(t)})
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+	var report map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &report))
+	assert.Equal(t, map[string]any{
+		"epub_version":       "3.0",
+		"main_text_decision": "declared",
+		"main_text_source":   "landmarks",
+	}, report)
+	assert.Empty(t, f.store.pushes)
+	assert.Zero(t, f.preparer.prepared)
+	assert.Zero(t, f.store.detailedCalls)
+	listed, err := f.objects.List(t.Context(), objectstore.ListRequest{Prefix: objectstore.PrefixLibraryFiles})
+	require.NoError(t, err)
+	assert.Empty(t, listed.Objects, "a check keeps no file and no cover")
+}
+
+func TestACheckAppliesThePushMalformedAndRefusalRules(t *testing.T) {
+	declared := testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-main-text"))
+	epub := part{"epub", declared}
+	meta := metadataPart(t, nil)
+	withLanguages := func(languages ...string) part {
+		return metadataPart(t, map[string]any{"languages": languages})
+	}
+	notZip := part{"epub", []byte("plain text")}
+	for name, parts := range map[string][]part{
+		"invalid metadata JSON": {{"metadata", []byte("{")}, epub},
+		"no Calibre UUID":       {metadataPart(t, map[string]any{"uuid": "x"}), epub},
+		"a blank title":         {metadataPart(t, map[string]any{"title": " "}), epub},
+		"repeated metadata":     {meta, meta, epub},
+		"the EPUB first":        {epub, meta},
+		"two EPUBs":             {meta, epub, epub},
+		"no EPUB":               {meta},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newUnitFixture(t)
+
+			w := f.check(t, parts...)
+
+			assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+			assert.Empty(t, f.store.pushes)
+		})
+	}
+
+	t.Run("not multipart", func(t *testing.T) {
+		f := newUnitFixture(t)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, webauth.CalibrePrefix+"/books/check", strings.NewReader("{}"))
+		r.Header.Set("Content-Type", "application/json")
+
+		w := f.serve(r)
+
+		assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+		assert.Empty(t, f.store.pushes)
+	})
+
+	tests := []struct {
+		name    string
+		parts   []part
+		status  int
+		reason  string
+		maxSize int64
+	}{
+		{"not an EPUB", []part{meta, notZip}, http.StatusUnprocessableEntity, "not_epub", 0},
+		{"no language", []part{withLanguages(), epub}, http.StatusUnprocessableEntity, "language_missing", 0},
+		{"several languages", []part{withLanguages("deu", "ita"), epub}, http.StatusUnprocessableEntity, "language_multiple", 0},
+		{"English", []part{withLanguages("eng"), epub}, http.StatusUnprocessableEntity, "language_english", 0},
+		{"a language not ready", []part{withLanguages("fra"), epub}, http.StatusUnprocessableEntity, "language_not_ready", 0},
+		{"an unknown code", []part{withLanguages("zzz"), epub}, http.StatusUnprocessableEntity, "language_unknown", 0},
+		{"over the size limit", []part{meta, epub}, http.StatusRequestEntityTooLarge, "file_too_large", 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newUnitFixture(t)
+			f.service.MaxEPUBBytes = tc.maxSize
+			w := f.check(t, tc.parts...)
+			assert.Equal(t, tc.status, w.Code, w.Body.String())
+			assert.Equal(t, tc.reason, decodeAnswer(t, w)["reason"])
+			assert.Empty(t, f.store.pushes)
+			assert.Zero(t, f.preparer.prepared)
+		})
+	}
+
+	t.Run("language readiness failure", func(t *testing.T) {
+		f := newUnitFixture(t)
+		f.service.Capabilities = analyzertest.CapabilityProvider{Err: errors.New("nlp down")}
+		w := f.check(t, meta, epub)
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+		assert.Empty(t, f.store.pushes)
+	})
 }
 
 func TestAPushWhoseMimetypeEntryIsNotFirstIsAccepted(t *testing.T) {

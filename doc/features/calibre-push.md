@@ -10,8 +10,10 @@ the server with the learner's Calibre library credential (ADR 0144, spec #2934).
 
 ## Behaviour
 
-- The plugin adds a **Send to Mouseion** button to Calibre's toolbar, acting
-  on the selected books. It has no menu. Settings (address, username,
+- The plugin adds a **Send to Mouseion** button to Calibre's toolbar with a
+  menu of two entries acting on the selected books: **Send to Mouseion** sends
+  them, and **Check for Mouseion** reports each book's Main text decision
+  without pushing (see [Push check](#push-check)). Settings (address, username,
   password) come from the plugin's configuration. The plugin sends the username
   and the password itself in `x-auth-user` and `x-auth-key`. Mouseion stores
   only the SHA-256 of the password and compares the SHA-256 of the received key
@@ -106,6 +108,29 @@ over 100 MiB and was not sent.
 `not_epub` means the upload is not a ZIP with a `mimetype` entry holding
 `application/epub+zip`, the same container check the EPUB import applies; the
 entry may sit anywhere in the ZIP.
+
+## Push check
+
+`POST /calibre/v1/books/check` reports what a Push would decide for one file
+without writing anything (ADR 0205 §7). It sits beside `POST /books` behind
+the same Calibre library credential and takes the same multipart body: a JSON
+metadata part and the EPUB part. A cover part is ignored. It applies the
+push's size limit, container check and language checks, answering their
+refusals the same way, then answers `200` with the report:
+
+| Field | Meaning |
+|---|---|
+| `epub_version` | The package `version` attribute. |
+| `main_text_decision` | `declared` (one unambiguous EPUB 3 `bodymatter` landmark), `recognised` (Distributor text or a Markup convention removes Ancillary text) or `none`. A confirmation is a push input, never a check output. |
+| `main_text_source` | `landmarks`, `distributor`, `markup_convention` or `whole_snapshot`; landmarks win when more than one rule applies. |
+| `undeclared_reason` | Present only when the decision is `none`: `ambiguous_bodymatter`, `main_text_empty`, `epub2_guide_declares`, `epub2`, `no_bodymatter` or `not_extractable`. |
+
+A check creates no Book, keeps no file or cover and submits no job. The
+plugin's **Check for Mouseion** runs the check for each selected book in one
+background job and shows one dialog: each book's decision or reason, an EPUB
+that cannot be read, or a refusal, ending with the link to the **Preparing
+EPUBs** guide (`<address>/devices#preparing-epubs`). A server that answers
+`404` is older than the check; the plugin says it cannot check books yet.
 
 ## Library files
 

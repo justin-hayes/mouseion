@@ -1,0 +1,23 @@
+{
+  "setup": [],
+  "request": {
+    "metadata": {
+      "uuid": "11111111-2222-3333-4444-555555555555",
+      "title": "Faust",
+      "authors": [
+        "Johann Wolfgang von Goethe",
+        "A. Translator"
+      ],
+      "languages": [
+        "deu"
+      ]
+    },
+    "epub": "declared"
+  },
+  "status": 200,
+  "answer": {
+    "epub_version": "3.0",
+    "main_text_decision": "declared",
+    "main_text_source": "landmarks"
+  }
+}

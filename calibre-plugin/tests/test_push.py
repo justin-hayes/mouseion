@@ -8,13 +8,18 @@ from pathlib import Path
 import pytest
 
 from mouseion_push.push import (
+    CHECK_REASONS,
+    CHECK_UNSUPPORTED,
     NO_EPUB,
     REFUSALS,
     BookToSend,
     Outcome,
     build_metadata,
+    check_book,
+    describe_check,
     encode_multipart,
     interpret,
+    run_check,
     run_push,
     send_book,
     summarize,
@@ -24,6 +29,14 @@ from mouseion_push.version import PLUGIN_VERSION
 
 SETTINGS = Settings("http://mouseion.example", "library", "secret")
 CONTRACT = sorted((Path(__file__).resolve().parents[1] / "contract").glob("*.json"))
+CHECK_CONTRACT = sorted((Path(__file__).resolve().parents[1] / "contract" / "check").glob("*.json"))
+CHECK_FIRST_LINE = {
+    "declared": "Faust: Main text marked (landmarks)",
+    "recognised": "Faust: recognised (Project Gutenberg)",
+    "epub2": f"Faust: no Main text decision — {CHECK_REASONS['epub2']}",
+    "not_epub": f"Faust: refused ({REFUSALS['not_epub']})",
+    "language_missing": f"Faust: refused ({REFUSALS['language_missing']})",
+}
 VERSION = ".".join(map(str, PLUGIN_VERSION))
 
 
@@ -322,3 +335,153 @@ def test_the_summary_counts_books_left_unsent():
 
     assert text.splitlines()[0] == "2 books: 1 failed, 1 not sent"
     assert "B: not sent" in text
+
+
+def test_the_check_contract_covers_every_expected_case():
+    assert {path.stem for path in CHECK_CONTRACT} == set(CHECK_FIRST_LINE)
+
+
+@pytest.mark.parametrize("path", CHECK_CONTRACT, ids=lambda p: p.stem)
+def test_every_check_contract_answer_maps_to_its_dialog_line(path):
+    case = json.loads(path.read_text())
+    title = case["request"]["metadata"]["title"]
+
+    assert describe_check(title, case["answer"]) == [CHECK_FIRST_LINE[path.stem]]
+
+
+@pytest.mark.parametrize("reason", sorted(CHECK_REASONS))
+def test_every_check_reason_has_its_own_text(reason):
+    assert CHECK_REASONS[reason]
+
+    lines = describe_check(
+        "Faust",
+        {"main_text_decision": "none", "main_text_source": "whole_snapshot", "undeclared_reason": reason},
+    )
+
+    assert lines == [f"Faust: no Main text decision — {CHECK_REASONS[reason]}"]
+
+
+def test_a_markup_convention_check_is_recognised():
+    answer = {"main_text_decision": "recognised", "main_text_source": "markup_convention"}
+
+    assert describe_check("Faust", answer) == ["Faust: recognised (Markup convention)"]
+
+
+def test_an_older_mouseion_check_answer_says_it_cannot_check():
+    assert describe_check("Faust", {"status": 404}) == [CHECK_UNSUPPORTED]
+
+
+def test_checking_posts_to_the_check_endpoint_without_a_cover(tmp_path):
+    report = {"epub_version": "3.0", "main_text_decision": "declared", "main_text_source": "landmarks"}
+    urlopen, seen = _answering(report)
+
+    answer = check_book(SETTINGS, _book(tmp_path, cover=b"jpeg-bytes"), urlopen=urlopen, sleep=lambda _: None)
+
+    assert answer == report
+    assert seen[0].full_url == "http://mouseion.example/calibre/v1/books/check"
+    assert seen[0].get_method() == "POST"
+    assert seen[0].get_header("X-auth-user") == "library"
+    assert seen[0].get_header("X-auth-key") == "secret"
+    message = email.message_from_bytes(
+        b"Content-Type: " + seen[0].get_header("Content-type").encode() + b"\r\n\r\n" + seen[0].data
+    )
+    assert [part.get_param("name", header="content-disposition") for part in message.get_payload()] == [
+        "metadata",
+        "epub",
+    ]
+
+
+def test_checking_a_file_over_100_mib_is_not_sent(tmp_path, monkeypatch):
+    monkeypatch.setattr("mouseion_push.push.MAX_EPUB_BYTES", 4)
+    book = _book(tmp_path)
+    book.epub_path.write_bytes(b"12345")
+    urlopen, seen = _answering()
+
+    answer = check_book(SETTINGS, book, urlopen=urlopen, sleep=lambda _: None)
+
+    assert answer == {"reason": "file_too_large"}
+    assert seen == []
+    assert describe_check("Faust", answer) == [f"Faust: refused ({REFUSALS['file_too_large']})"]
+
+
+def test_a_check_refusal_is_read_from_the_body_and_not_retried(tmp_path):
+    urlopen, seen = _answering(_http_error(422, b'{"reason": "language_missing"}'))
+
+    answer = check_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None)
+
+    assert answer == {"reason": "language_missing"}
+    assert len(seen) == 1
+
+
+def test_a_404_from_the_check_endpoint_is_reported_as_unsupported(tmp_path):
+    urlopen, seen = _answering(_http_error(404))
+
+    answer = check_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None)
+
+    assert answer == {"status": 404}
+    assert len(seen) == 1
+
+
+def test_a_check_retries_a_network_error_then_succeeds(tmp_path):
+    report = {"epub_version": "3.0", "main_text_decision": "declared", "main_text_source": "landmarks"}
+    urlopen, seen = _answering(urllib.error.URLError("down"), report)
+    delays = []
+
+    answer = check_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=delays.append)
+
+    assert answer == report
+    assert len(seen) == 2
+    assert delays == [1]
+
+
+def test_a_check_retries_gateway_errors_but_not_other_server_errors(tmp_path):
+    report = {"epub_version": "3.0", "main_text_decision": "declared", "main_text_source": "landmarks"}
+    urlopen, seen = _answering(_http_error(503), report)
+    assert check_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None) == report
+    assert len(seen) == 2
+
+    urlopen, seen = _answering(_http_error(500))
+    answer = check_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None)
+    assert "unexpected response (500)" in answer["error"]
+    assert len(seen) == 1
+
+
+def test_a_check_of_rejected_credentials_is_an_error_without_retry(tmp_path):
+    urlopen, seen = _answering(_http_error(401))
+
+    answer = check_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None)
+
+    assert answer == {"error": "Mouseion rejected the username or password."}
+    assert len(seen) == 1
+    assert describe_check("Faust", answer) == ["Faust: Mouseion rejected the username or password."]
+
+
+def test_a_check_that_cannot_reach_mouseion_reports_the_failure(tmp_path):
+    urlopen, _ = _answering(*[urllib.error.URLError("down")] * 4)
+    delays = []
+
+    answer = check_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=delays.append)
+
+    assert "down" in answer["error"]
+    assert delays == [1, 2, 4]
+    assert describe_check("Faust", answer) == ["Faust: Could not reach Mouseion: down"]
+
+
+def test_the_check_report_lists_books_and_links_to_preparing_epubs(tmp_path):
+    checked = []
+
+    def check(settings, book):
+        checked.append(book.title)
+        return {"epub_version": "3.0", "main_text_decision": "declared", "main_text_source": "landmarks"}
+
+    first = _book(tmp_path)
+    no_epub = _book(tmp_path, metadata={"uuid": "u-2", "title": "Second", "authors": [], "languages": []}, epub=False)
+
+    report = run_check(SETTINGS, [first, no_epub], check=check)
+
+    assert checked == ["Faust"]
+    assert report == (
+        "Faust: Main text marked (landmarks)\n\n"
+        "Second: no EPUB format\n\n"
+        "How to prepare an EPUB: http://mouseion.example/devices#preparing-epubs"
+    )

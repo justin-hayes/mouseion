@@ -1,3 +1,5 @@
+import io
+import urllib.error
 from types import SimpleNamespace
 
 import pytest
@@ -5,7 +7,7 @@ import pytest
 import mouseion_push
 from mouseion_push import ui
 from mouseion_push.connection import ConnectionResult
-from mouseion_push.push import NO_EPUB, BookToSend, Outcome
+from mouseion_push.push import CHECK_UNSUPPORTED, NO_EPUB, BookToSend, Outcome
 from mouseion_push.settings import Preferences, Settings, system_keyring
 
 COMPLETE = Settings("http://mouseion.example", "library", "secret")
@@ -47,8 +49,7 @@ def _gui(selected=(1, 2)):
 def _action(gui=None):
     action = ui.MouseionPushAction()
     action.gui = gui or _gui()
-    triggered = ui.QPushButton("Mouseion").clicked
-    action.qaction = SimpleNamespace(triggered=triggered)
+    action.qaction = SimpleNamespace(setMenu=lambda menu: setattr(action.qaction, "menu", menu))
     return action
 
 
@@ -71,15 +72,20 @@ def test_preferences_keep_the_password_in_its_own_config_file():
     assert prefs._keyring is system_keyring()
 
 
-def test_the_toolbar_button_sends_the_selection(monkeypatch):
+def test_the_toolbar_menu_has_send_and_check_entries(monkeypatch):
     action = _action()
-    sent = []
+    sent, checked = [], []
     monkeypatch.setattr(action, "send", lambda: sent.append(True))
+    monkeypatch.setattr(action, "check", lambda: checked.append(True))
 
     action.genesis()
-    action.qaction.triggered.emit()
+    entries = action.qaction.menu.actions
 
+    assert [text for text, _ in entries] == [ui.SEND_LABEL, ui.CHECK_LABEL]
+    entries[0][1]()
+    entries[1][1]()
     assert sent == [True]
+    assert checked == [True]
 
 
 def test_sending_without_settings_asks_for_them(stored, dialogs):
@@ -123,6 +129,83 @@ def test_the_job_pushes_the_books():
     books = [BookToSend("u-1", "Faust", [], ["deu"], None)]
 
     assert ui._send_job(COMPLETE, books) == [Outcome("Faust", NO_EPUB)]
+
+
+def test_checking_without_settings_asks_for_them(stored, dialogs):
+    stored(Settings())
+
+    assert _action().check() == "error dialog"
+    assert dialogs[0][:2] == ("error", "Mouseion is not set up")
+
+
+def test_checking_without_a_selection_asks_for_one(stored, dialogs):
+    stored(COMPLETE)
+
+    assert _action(_gui(selected=())).check() == "error dialog"
+    assert dialogs[0][:2] == ("error", "No books selected")
+
+
+def test_checking_runs_one_background_job_for_the_selection(stored):
+    stored(COMPLETE)
+    action = _action()
+
+    action.check()
+
+    [(name, (job,), _)] = action.gui.job_manager.calls
+    assert name == "run_threaded_job"
+    assert job.func is ui._check_job
+    assert isinstance(job.callback, ui.Dispatcher)
+    assert job.callback.func == action._done_check
+    assert job.killable
+    settings, books = job.args
+    assert settings == COMPLETE
+    assert books == [
+        BookToSend("u-1", "Book 1", [], ["deu"], "/library/1.epub", b"cover"),
+        BookToSend("u-2", "Book 2", [], ["deu"], "/library/2.epub", b"cover"),
+    ]
+    assert action.gui.status_bar.calls == [("show_message", ("Checking 2 book(s) with Mouseion", 3000), {})]
+
+
+def test_a_finished_check_job_shows_the_report(dialogs):
+    action = _action()
+    report = (
+        "Faust: Main text marked (landmarks)\n\nHow to prepare an EPUB: http://mouseion.example/devices#preparing-epubs"
+    )
+
+    action._done_check(SimpleNamespace(failed=False, result=report))
+
+    assert dialogs == [("info", ui.CHECK_LABEL, report)]
+
+
+def test_a_failed_check_job_shows_the_exception():
+    action = _action()
+
+    assert action._done_check(SimpleNamespace(failed=True)) == ("job exception", "Checking with Mouseion failed")
+
+
+def test_a_404_from_the_check_endpoint_shows_the_unsupported_line(stored, dialogs, monkeypatch, tmp_path):
+    from mouseion_push import push
+
+    stored(COMPLETE)
+    book_path = tmp_path / "book.epub"
+    book_path.write_bytes(b"PK-epub-bytes")
+    calls = []
+
+    def urlopen(request, timeout):
+        calls.append(request.full_url)
+        raise urllib.error.HTTPError(request.full_url, 404, "not found", {}, io.BytesIO(b"{}"))
+
+    real_check_book = push.check_book
+    monkeypatch.setattr(push, "check_book", lambda settings, book: real_check_book(settings, book, urlopen=urlopen))
+    book = BookToSend("u-1", "Faust", [], ["deu"], book_path)
+    action = _action()
+
+    report = ui._check_job(COMPLETE, [book])
+    action._done_check(SimpleNamespace(failed=False, result=report))
+
+    assert calls == ["http://mouseion.example/calibre/v1/books/check"]
+    assert CHECK_UNSUPPORTED in report
+    assert dialogs == [("info", ui.CHECK_LABEL, report)]
 
 
 def test_a_finished_job_shows_the_summary(dialogs):

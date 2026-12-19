@@ -104,7 +104,7 @@ func newPushFixture(t *testing.T, capabilities analyzer.CapabilityProvider) *pus
 		Files: files,
 	}
 	return &pushFixture{
-		store: store, handler: webauth.NewCalibre(libraries, push), jobs: jobs, files: files, objects: objects, service: push,
+		store: store, handler: webauth.NewCalibre(libraries, push, http.HandlerFunc(push.ServeCheck)), jobs: jobs, files: files, objects: objects, service: push,
 		epub:  testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt")),
 		alice: alice, bob: bob, aliceShelf: aliceShelf, bobShelf: bobShelf, libraryAuth: libraries,
 	}
@@ -119,6 +119,16 @@ type pushRequest struct {
 }
 
 func (f *pushFixture) push(t *testing.T, credential auth.CalibreCredential, request pushRequest) *httptest.ResponseRecorder {
+	t.Helper()
+	return f.post(t, webauth.CalibrePrefix+"/books", credential, request)
+}
+
+func (f *pushFixture) check(t *testing.T, credential auth.CalibreCredential, request pushRequest) *httptest.ResponseRecorder {
+	t.Helper()
+	return f.post(t, webauth.CalibrePrefix+"/books/check", credential, request)
+}
+
+func (f *pushFixture) post(t *testing.T, target string, credential auth.CalibreCredential, request pushRequest) *httptest.ResponseRecorder {
 	t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
@@ -151,7 +161,7 @@ func (f *pushFixture) push(t *testing.T, credential auth.CalibreCredential, requ
 		require.NoError(t, err)
 	}
 	require.NoError(t, writer.Close())
-	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, webauth.CalibrePrefix+"/books", &body)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, target, &body)
 	r.Header.Set("Content-Type", writer.FormDataContentType())
 	r.Header.Set("X-Auth-User", credential.Library.Username)
 	r.Header.Set("X-Auth-Key", credential.Password)
@@ -298,6 +308,40 @@ func TestPushAuthentication(t *testing.T) {
 	books, err := f.store.ListMyBooks(ctx, f.alice.ID)
 	require.NoError(t, err)
 	assert.Empty(t, books)
+}
+
+func TestCheckEndpointWritesNothing(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	declared := testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-main-text"))
+
+	response := f.check(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: declared, cover: []byte("not an image")})
+
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	assert.Equal(t, "no-store", response.Header().Get("Cache-Control"))
+	assert.Equal(t, "application/json", response.Header().Get("Content-Type"))
+	var report map[string]any
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &report))
+	assert.Equal(t, map[string]any{
+		"epub_version":       "3.0",
+		"main_text_decision": "declared",
+		"main_text_source":   "landmarks",
+	}, report)
+
+	books, err := f.store.ListMyBooks(ctx, f.alice.ID)
+	require.NoError(t, err)
+	assert.Empty(t, books, "a check creates no Book")
+	assert.Empty(t, f.jobs.submitted, "a check enqueues no job")
+	assert.Empty(t, f.storedFiles(t), "a check keeps no file or cover")
+	for _, table := range []string{"books", "book_aliases", "library_files", "book_push_provenance"} {
+		var rows int
+		require.NoError(t, f.store.Pool().QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&rows), table)
+		assert.Zero(t, rows, table)
+	}
+	libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
+	require.NoError(t, err)
+	assert.Nil(t, libraries[0].LastPushAt)
 }
 
 func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer/analyzertest"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,6 +40,12 @@ func (f *pushFixture) contractEPUB(t *testing.T, name string) []byte {
 		return f.epub
 	case "b":
 		return f.otherEPUB(t, "epub3-main-text")
+	case "declared":
+		return testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-main-text"))
+	case "gutenberg":
+		return testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-gutenberg"))
+	case "epub2":
+		return testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt"))
 	case "not_epub":
 		return []byte("this is not a zip file")
 	}
@@ -51,6 +58,41 @@ func (f *pushFixture) contractRequest(t *testing.T, step contractStep) pushReque
 	metadata := map[string]any{"plugin_version": webauth.CalibrePluginVersion}
 	maps.Copy(metadata, step.Metadata)
 	return pushRequest{metadata: metadata, epub: f.contractEPUB(t, step.EPUB)}
+}
+
+type checkContractCase struct {
+	Request contractStep    `json:"request"`
+	Status  int             `json:"status"`
+	Answer  json.RawMessage `json:"answer"`
+}
+
+func TestCheckContractFixturesReplayAsTheCalibrePluginSendsThem(t *testing.T) {
+	t.Parallel()
+	paths, err := filepath.Glob(filepath.Join("..", "..", "calibre-plugin", "contract", "check", "*.json"))
+	require.NoError(t, err)
+	require.NotEmpty(t, paths)
+	for _, path := range paths {
+		t.Run(strings.TrimSuffix(filepath.Base(path), ".json"), func(t *testing.T) {
+			raw, err := os.ReadFile(path) //nolint:gosec // a repository fixture.
+			require.NoError(t, err)
+			var fixture checkContractCase
+			require.NoError(t, json.Unmarshal(raw, &fixture))
+			f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+
+			response := f.check(t, f.aliceShelf, f.contractRequest(t, fixture.Request))
+
+			require.Equal(t, fixture.Status, response.Code, response.Body.String())
+			assert.JSONEq(t, string(fixture.Answer), response.Body.String(), "the check answer is exactly the fixture's answer")
+			books, err := f.store.ListMyBooks(t.Context(), f.alice.ID)
+			require.NoError(t, err)
+			assert.Empty(t, books, "a check creates no Book")
+			var files int
+			require.NoError(t, f.store.Pool().QueryRow(t.Context(), `SELECT count(*) FROM library_files`).Scan(&files))
+			assert.Zero(t, files, "a check keeps no file")
+			assert.Empty(t, f.storedFiles(t))
+			assert.Empty(t, f.jobs.submitted)
+		})
+	}
 }
 
 func TestContractFixturesReplayAsTheCalibrePluginSendsThem(t *testing.T) {

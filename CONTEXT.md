@@ -439,6 +439,16 @@ need not be contiguous. When nothing would remain, the whole snapshot is main
 text.
 _Avoid_: body text, main matter (the retired classifier category).
 
+**Main text decision**:
+What makes a Library file acceptable for analysis (ADR 0205 §1): *declared*
+when one unambiguous EPUB 3 `bodymatter` landmark selects a non-empty run of
+readable units; *recognised* when the Distributor text rule or a recognised
+Markup convention removes Ancillary text; or *confirmed* when the learner
+confirms that the whole file is Main text. More than one `bodymatter`
+landmark, or a declaration whose selected run would be empty, has no decision
+(ADR 0205 §4). A confirmation belongs to the Library file it was given for.
+_Avoid_: main text override, selection mode.
+
 **Distributor text**:
 Text a distributor wraps around the work, such as a header, a licence, and
 pages after the licence, recognised only from that distributor's published
@@ -590,6 +600,14 @@ file is an Unchanged Library file starts no analysis (ADR 0149). Removing a
 book from Calibre changes nothing in Mouseion. Once a Book has been pushed,
 pushes alone change its title, author and cover.
 _Avoid_: upload, import, sync.
+
+**Push check**:
+A write-free Mouseion report of what a Push would decide for one file (ADR 0205
+§7): its Main text decision and how it was reached, why it has none, the
+sections it would analyse and leave out, its EPUB version, and the Push
+refusals or extraction failures it would meet. The Calibre plugin's Check for
+Mouseion asks it before pushing.
+_Avoid_: dry run, preview push, validation.
 
 **Library file**:
 The EPUB Mouseion keeps and serves for a Book: the one a push sent, or the one

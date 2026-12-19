@@ -11,6 +11,7 @@ from time import sleep as _sleep
 from .version import PLUGIN_VERSION
 
 BOOKS_PATH = "/calibre/v1/books"
+CHECK_PATH = "/calibre/v1/books/check"
 TIMEOUT_SECONDS = 120
 BACKOFF_SECONDS = (1, 2, 4)
 RETRIED_STATUSES = (502, 503, 504)
@@ -38,6 +39,19 @@ REFUSALS = {
     "file_too_large": "the file is over 100 MiB and was not sent",
     "not_epub": "the file is not a valid EPUB",
     "ambiguous_book": "the book matches more than one Mouseion book",
+}
+CHECK_REASONS = {
+    "epub2": "EPUB 2: upgrade it to EPUB 3, then set semantics",
+    "epub2_guide_declares": "EPUB 2 semantics, which Mouseion doesn't read: use Upgrade book internals",
+    "no_bodymatter": "no start of the main text marked: use Set semantics → Text",
+    "ambiguous_bodymatter": "the start of the main text is marked more than once",
+    "main_text_empty": "the marked main text is empty",
+    "not_extractable": "Mouseion can't read this file",
+}
+CHECK_UNSUPPORTED = "This Mouseion can't check books yet."
+RECOGNISED_SOURCES = {
+    "distributor": "Project Gutenberg",
+    "markup_convention": "Markup convention",
 }
 
 
@@ -93,6 +107,25 @@ def encode_multipart(metadata: dict, epub_path, cover: bytes | None) -> tuple[by
     return body, f"multipart/form-data; boundary={boundary}"
 
 
+def describe_check(title: str, answer: dict) -> list[str]:
+    """The dialog lines for one book's Push check answer."""
+    if answer.get("status") == 404:
+        return [CHECK_UNSUPPORTED]
+    if answer.get("error"):
+        return [f"{title}: {answer['error']}"]
+    if "reason" in answer:
+        reason = answer["reason"]
+        return [f"{title}: refused ({REFUSALS.get(reason, reason)})"]
+    decision = answer.get("main_text_decision")
+    if decision == "declared":
+        return [f"{title}: Main text marked (landmarks)"]
+    if decision == "recognised":
+        source = answer.get("main_text_source", "")
+        return [f"{title}: recognised ({RECOGNISED_SOURCES.get(source, source)})"]
+    reason = answer.get("undeclared_reason", "")
+    return [f"{title}: no Main text decision — {CHECK_REASONS.get(reason, reason)}"]
+
+
 def interpret(title: str, status: int, answer: dict) -> Outcome:
     if status == 200 and answer.get("result") in RESULTS:
         return Outcome(title, answer["result"])
@@ -113,17 +146,17 @@ def _post(request, urlopen):
         return error.code, body
 
 
-def send_book(settings, book, urlopen=urllib.request.urlopen, sleep=_sleep) -> Outcome:
-    """Send one book, retrying network errors and gateway errors with a growing backoff."""
-    if Path(book.epub_path).stat().st_size > MAX_EPUB_BYTES:
-        return Outcome(book.title, "file_too_large")
-    body, content_type = encode_multipart(build_metadata(book), book.epub_path, book.cover)
-    request = urllib.request.Request(  # noqa: S310 - the learner's own Mouseion address
-        settings.address.rstrip("/") + BOOKS_PATH,
+def _request(settings, path, body, content_type):
+    return urllib.request.Request(  # noqa: S310 - the learner's own Mouseion address
+        settings.address.rstrip("/") + path,
         data=body,
         method="POST",
         headers={"Content-Type": content_type, "X-Auth-User": settings.username, "X-Auth-Key": settings.password},
     )
+
+
+def _post_with_retries(request, urlopen, sleep):
+    """Post with a growing backoff on network and gateway errors; returns (status, answer, failure)."""
     failure = ""
     for attempt in range(len(BACKOFF_SECONDS) + 1):
         if attempt:
@@ -136,13 +169,54 @@ def send_book(settings, book, urlopen=urllib.request.urlopen, sleep=_sleep) -> O
         except (OSError, ValueError) as error:
             failure = f"Could not reach Mouseion: {error}"
             continue
-        if status == 401:
-            return Outcome(book.title, UNAUTHORIZED, "Mouseion rejected the username or password.")
         if status in RETRIED_STATUSES:
             failure = f"Mouseion answered with an error ({status})."
             continue
-        return interpret(book.title, status, answer)
-    return Outcome(book.title, ERROR, failure)
+        return status, answer, ""
+    return 0, {}, failure
+
+
+def send_book(settings, book, urlopen=urllib.request.urlopen, sleep=_sleep) -> Outcome:
+    """Send one book, retrying network errors and gateway errors with a growing backoff."""
+    if Path(book.epub_path).stat().st_size > MAX_EPUB_BYTES:
+        return Outcome(book.title, "file_too_large")
+    body, content_type = encode_multipart(build_metadata(book), book.epub_path, book.cover)
+    status, answer, failure = _post_with_retries(_request(settings, BOOKS_PATH, body, content_type), urlopen, sleep)
+    if status == 0:
+        return Outcome(book.title, ERROR, failure)
+    if status == 401:
+        return Outcome(book.title, UNAUTHORIZED, "Mouseion rejected the username or password.")
+    return interpret(book.title, status, answer)
+
+
+def check_book(settings, book, urlopen=urllib.request.urlopen, sleep=_sleep) -> dict:
+    """Check one book with Mouseion without pushing it."""
+    if Path(book.epub_path).stat().st_size > MAX_EPUB_BYTES:
+        return {"reason": "file_too_large"}
+    body, content_type = encode_multipart(build_metadata(book), book.epub_path, None)
+    status, answer, failure = _post_with_retries(_request(settings, CHECK_PATH, body, content_type), urlopen, sleep)
+    if status == 0:
+        return {"error": failure}
+    if status == 404:
+        return {"status": 404}
+    if status == 401:
+        return {"error": "Mouseion rejected the username or password."}
+    if status in (200, 413, 422) and isinstance(answer, dict):
+        return answer
+    return {"error": f"Mouseion answered with an unexpected response ({status})."}
+
+
+def run_check(settings, books, check=None) -> str:
+    """The check job: report each book's Main text decision, never pushing."""
+    check = check or check_book
+    blocks = []
+    for book in books:
+        if book.epub_path is None:
+            blocks.append(f"{book.title}: no EPUB format")
+        else:
+            blocks.append("\n".join(describe_check(book.title, check(settings, book))))
+    link = f"How to prepare an EPUB: {settings.address.rstrip('/')}/devices#preparing-epubs"
+    return "\n\n".join([*blocks, link])
 
 
 def run_push(settings, books, notifications=None, abort=None, send=send_book):
