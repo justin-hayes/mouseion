@@ -1,6 +1,7 @@
 package epub
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 )
@@ -46,10 +47,30 @@ var guideDeclaredMainTextTypes = map[string]struct{}{
 // (ADR 0205 §7): whether it has a Main text decision, how it was reached and
 // why not when it has none.
 type PushCheck struct {
-	EPUBVersion      string `json:"epub_version"`
-	MainTextDecision string `json:"main_text_decision"`
-	MainTextSource   string `json:"main_text_source"`
-	UndeclaredReason string `json:"undeclared_reason,omitempty"`
+	EPUBVersion       string `json:"epub_version"`
+	Extractable       bool   `json:"extractable"`
+	ExtractionFailure string `json:"extraction_failure,omitempty"`
+	MainTextDecision  string `json:"main_text_decision"`
+	MainTextSource    string `json:"main_text_source"`
+	UndeclaredReason  string `json:"undeclared_reason,omitempty"`
+}
+
+// ExtractionFailureCode names why extraction failed: one of no_rootfile,
+// no_package, no_identifier, no_readable_text, or malformed for any other
+// error.
+func ExtractionFailureCode(err error) string {
+	switch {
+	case errors.Is(err, ErrNoRootfile):
+		return "no_rootfile"
+	case errors.Is(err, ErrNoPackage):
+		return "no_package"
+	case errors.Is(err, ErrNoIdentifier):
+		return "no_identifier"
+	case errors.Is(err, ErrNoReadableText):
+		return "no_readable_text"
+	default:
+		return "malformed"
+	}
 }
 
 // CheckPush reports the Main text decision of an EPUB without writing
@@ -58,20 +79,21 @@ type PushCheck struct {
 func CheckPush(data []byte) PushCheck {
 	files, err := openEPUB(data)
 	if err != nil {
-		return unextractablePushCheck()
+		return unextractablePushCheck(ExtractionFailureCode(err))
 	}
 	pkg, _, err := readPackage(files)
 	if err != nil {
-		return unextractablePushCheck()
+		return unextractablePushCheck(ExtractionFailureCode(err))
 	}
 	extraction, err := ExtractV2(data)
 	if err != nil {
-		return unextractablePushCheck()
+		return unextractablePushCheck(ExtractionFailureCode(err))
 	}
 	units := extraction.Book.ExtractedUnits.Units
 	selection := IdentifyMainText(units)
 	check := PushCheck{
 		EPUBVersion:      pkg.Version,
+		Extractable:      true,
 		MainTextDecision: MainTextDecisionNone,
 		MainTextSource:   MainTextSourceWholeSnapshot,
 	}
@@ -91,11 +113,13 @@ func CheckPush(data []byte) PushCheck {
 	return check
 }
 
-func unextractablePushCheck() PushCheck {
+func unextractablePushCheck(failure string) PushCheck {
 	return PushCheck{
-		MainTextDecision: MainTextDecisionNone,
-		MainTextSource:   MainTextSourceWholeSnapshot,
-		UndeclaredReason: UndeclaredReasonNotExtractable,
+		Extractable:       false,
+		ExtractionFailure: failure,
+		MainTextDecision:  MainTextDecisionNone,
+		MainTextSource:    MainTextSourceWholeSnapshot,
+		UndeclaredReason:  UndeclaredReasonNotExtractable,
 	}
 }
 

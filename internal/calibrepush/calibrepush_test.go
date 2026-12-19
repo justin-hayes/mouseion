@@ -275,6 +275,7 @@ func TestACheckReportsTheMainTextDecisionAndWritesNothing(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &report))
 	assert.Equal(t, map[string]any{
 		"epub_version":       "3.0",
+		"extractable":        true,
 		"main_text_decision": "declared",
 		"main_text_source":   "landmarks",
 	}, report)

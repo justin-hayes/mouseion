@@ -11,6 +11,7 @@ import pytest
 from mouseion_push.push import (
     CHECK_REASONS,
     CHECK_UNSUPPORTED,
+    EXTRACTION_FAILURES,
     NO_EPUB,
     REFUSALS,
     SKIPPED,
@@ -41,6 +42,8 @@ CHECK_FIRST_LINE = {
     "epub2": f"Faust: no Main text decision — {CHECK_REASONS['epub2']}",
     "not_epub": f"Faust: refused ({REFUSALS['not_epub']})",
     "language_missing": f"Faust: refused ({REFUSALS['language_missing']})",
+    "no_identifier": f"Faust: no Main text decision — {EXTRACTION_FAILURES['no_identifier']}",
+    "no_readable_text": f"Faust: no Main text decision — {EXTRACTION_FAILURES['no_readable_text']}",
 }
 VERSION = ".".join(map(str, PLUGIN_VERSION))
 
@@ -368,6 +371,37 @@ def test_every_check_reason_has_its_own_text(reason):
     )
 
     assert lines == [f"Faust: no Main text decision — {CHECK_REASONS[reason]}"]
+
+
+@pytest.mark.parametrize("failure", sorted(EXTRACTION_FAILURES))
+def test_every_extraction_failure_has_its_own_text(failure):
+    assert EXTRACTION_FAILURES[failure]
+
+    lines = describe_check(
+        "Faust",
+        {
+            "extractable": False,
+            "extraction_failure": failure,
+            "main_text_decision": "none",
+            "main_text_source": "whole_snapshot",
+            "undeclared_reason": "not_extractable",
+        },
+    )
+
+    assert lines == [f"Faust: no Main text decision — {EXTRACTION_FAILURES[failure]}"]
+
+
+def test_an_unknown_or_missing_extraction_failure_falls_back_to_the_generic_text():
+    for answer in (
+        {"extractable": False, "main_text_decision": "none", "undeclared_reason": "not_extractable"},
+        {
+            "extractable": False,
+            "extraction_failure": "something_new",
+            "main_text_decision": "none",
+            "undeclared_reason": "not_extractable",
+        },
+    ):
+        assert describe_check("Faust", answer) == [f"Faust: no Main text decision — {CHECK_REASONS['not_extractable']}"]
 
 
 def test_a_markup_convention_check_is_recognised():

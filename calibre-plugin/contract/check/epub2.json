@@ -17,6 +17,7 @@
   "status": 200,
   "answer": {
     "epub_version": "2.0",
+    "extractable": true,
     "main_text_decision": "none",
     "main_text_source": "whole_snapshot",
     "undeclared_reason": "epub2"
