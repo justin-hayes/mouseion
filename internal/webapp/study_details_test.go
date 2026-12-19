@@ -119,6 +119,33 @@ func TestStudyDetailsPageNamesOneWordWaitingForAReadSentence(t *testing.T) {
 	assert.Contains(t, page, "1 new word is waiting for a sentence you've read.")
 }
 
+// The details page shows reviews waiting for their first sentence after the
+// preparation section, absent at zero (ADR 0195 §2).
+func TestStudyDetailsPageShowsReviewsWaitingForTheirFirstSentence(t *testing.T) {
+	t.Parallel()
+	t.Run("one review", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German", FirstMaterial: 1,
+		})
+		require.Contains(t, page, `id="study-details-first-material" class="study-status">1 review is waiting for its sentence to be prepared.`)
+	})
+	t.Run("several reviews", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German", FirstMaterial: 9,
+		})
+		require.Contains(t, page, `id="study-details-first-material" class="study-status">9 reviews are waiting for their sentences to be prepared.`)
+	})
+	t.Run("none", func(t *testing.T) {
+		t.Parallel()
+		page := renderStudyDetailsPage(t, studyDetailsView{
+			Language: "de", LanguageLabel: "German",
+		})
+		require.NotContains(t, page, `id="study-details-first-material"`)
+	})
+}
+
 // Each section of what Study is preparing and what has left it is absent when
 // it has nothing to show (ADR 0195 §2), and Today no longer carries them.
 func TestStudyDetailsPageOmitsEmptyPreparationLeaveAndSourceSections(t *testing.T) {

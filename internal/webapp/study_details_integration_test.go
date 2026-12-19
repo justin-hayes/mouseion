@@ -292,6 +292,21 @@ func TestStudyDetailsShowsWordsThatLeftToday(t *testing.T) {
 	}
 }
 
+// The details page shows reviews waiting for their first sentence, using the
+// same count and copy as the idle Today page (ADR 0195 §2).
+func TestStudyDetailsShowsReviewsWaitingForTheirFirstSentence(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(screeningFrequenciesForScreening())
+	s.seedBook("screening", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	s.seedScreenedAnswer("haus", s.clock.Now())
+	s.clock.Set(berlinTime(t, 26, 8))
+
+	page := s.detailsPage("de")
+	assert.Contains(t, page, `id="study-details-first-material"`)
+	assert.Contains(t, page, "1 review is waiting for its sentence to be prepared.")
+}
+
 // The details page shows how many new words wait for a sentence in Read text,
 // in the Study evidence page's words, and leaves the line out at zero (ADR 0195
 // §2).

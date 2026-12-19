@@ -34,6 +34,9 @@ templ StudyDetailsPage(user domain.User, csrf string, view studyDetailsView) {
 				</ul>
 			</section>
 			@studyPreparationSection(view.Counts, view.IdiomCounts, false)
+			if view.FirstMaterial > 0 {
+				<p id="study-details-first-material" class="study-status">{ studyFirstMaterialText(view.FirstMaterial) }</p>
+			}
 			@studyWaitingForReadSentenceSection(view.WaitingWords)
 			@studyCorrectionSections(view.Language, view.WaitingForSentence, view.NoSuitableContext, view.Withdrawn)
 			@studySourceNotices(view.SourceNotices)
