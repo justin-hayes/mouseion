@@ -313,3 +313,22 @@ func TestStudySessionShowsTheRemainingReviewsOnAReview(t *testing.T) {
 	assert.Contains(t, page, `<div class="study-session__actions" data-study-answer hidden>`)
 	assert.Contains(t, page, `data-study-key="1"`, "the grades are rendered hidden until Show answer")
 }
+
+// A focused Study session shows the card without a held-words line; the count
+// lives on the Study details page (ADR 0195 §2).
+func TestStudySessionDoesNotShowHeldWords(t *testing.T) {
+	t.Parallel()
+	view := studySessionCardView()
+	view.Remaining = 3
+	view.Forecast = 2
+	view.Held = 2
+	var body bytes.Buffer
+	require.NoError(t, StudySession("csrf", view).Render(t.Context(), &body))
+	page := body.String()
+
+	assert.NotContains(t, page, `id="study-held"`)
+	assert.NotContains(t, page, "held because you reported")
+	assert.Contains(t, page, `<span id="study-remaining">`+studyRemainingText(3)+`</span>`)
+	assert.Contains(t, page, `id="study-forecast"`)
+	assert.Contains(t, page, studyForecastText(2))
+}

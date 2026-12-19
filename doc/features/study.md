@@ -129,15 +129,18 @@ link. It holds the language's **Study status** control, its **New words a day**
 setting, Reported words, a link to the language's Discarded words on the Corpus
 page (with the count), and Study evidence.
 
-It also shows what Study is preparing and what has left it: the preparation
-counts (New words, naming Idioms when any); how many new words are waiting for
-a sentence the learner has read, in the Study evidence page's words; the words
-**waiting for a usable sentence** after a correction; the words with **no
-suitable context left**; the words **withdrawn by a correction**; and the
-**Sources** notices. Each section is absent when it has nothing to show.
-Today no longer carries these settings and sections: it keeps only the
-unavailable-language page, its notices for words being prepared, withdrawn or
-held, its offers and Undo receipts, and the No new words today control.
+It also shows what Study is preparing and what has left it: how many words are
+**held** because the learner reported them, under the **Reported words** link;
+the preparation counts (New words, naming Idioms when any); how many new words
+are waiting for a sentence the learner has read, in the Study evidence page's
+words; the words **waiting for a usable sentence** after a correction; the words
+with **no suitable context left**; the words **withdrawn by a correction**; and
+the **Sources** notices. Each section is absent when it has nothing to show.
+Today no longer carries these settings and sections: the idle Today keeps its
+notices for words being prepared, withdrawn or held, its offers and Undo
+receipts, and the No new words today control, while the focused Study session
+shows only the card, its header, its offers and Undo receipts, and the No new
+words today control.
 
 The setting forms are plain forms that work without
 JavaScript and return to the details page with a message naming the saved
@@ -614,7 +617,8 @@ A finished receipt-only Today page offers a plain **Back to Study overview**
 link to the overview's today completion message while keeping its Undo
 reachable. A held word's notice is not an actionable offer: with the plan
 finished, opening Study redirects to `/study` even while a word is held, and
-its notice appears on Today while work remains.
+its notice appears on the idle Today page while work remains, while the focused
+Study session does not show it and its count sits on the Study details page.
 When a report's last card leaves the plan, a wrong-word report lands on the
 overview's completion message at once and an Unsuitable-context report shows
 its card until Next lands there; a discard and a Production choice keep their
