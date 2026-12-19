@@ -120,8 +120,21 @@ class _QFormLayout:
         if parent is not None:
             parent.form = self
 
-    def addRow(self, label, field):
-        self.rows.append((label, field))
+    def addRow(self, label, field=None):
+        self.rows.append((label, field) if field is not None else (label,))
+
+
+class _QVBoxLayout:
+    def __init__(self, parent=None):
+        self.widgets = []
+        if parent is not None:
+            parent.layout = self
+
+    def addWidget(self, widget):
+        self.widgets.append(widget)
+
+    def addLayout(self, layout):
+        self.widgets.append(layout)
 
 
 class _QLabel:
@@ -133,6 +146,18 @@ class _QLabel:
 
     def setText(self, text):
         self._text = text
+
+
+class _QCheckBox(_QLabel):
+    def __init__(self, text=""):
+        super().__init__(text)
+        self._checked = False
+
+    def setChecked(self, checked):
+        self._checked = bool(checked)
+
+    def isChecked(self):
+        return self._checked
 
 
 class _QLineEdit(_QLabel):
@@ -154,6 +179,32 @@ class _QPushButton(_QLabel):
 
     def setEnabled(self, enabled):
         self.enabled = enabled
+
+
+class _QDialog(_QWidget):
+    """Records its layout; ``exec`` lets a test drive its buttons through ``drive``."""
+
+    drive = None
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.window_title = ""
+        self.layout = None
+        self.accepted = False
+
+    def setWindowTitle(self, title):
+        self.window_title = title
+
+    def accept(self):
+        self.accepted = True
+
+    def reject(self):
+        self.accepted = False
+
+    def exec(self):
+        if _QDialog.drive is not None:
+            _QDialog.drive(self)
+        return self.accepted
 
 
 class _QMenu:
@@ -178,12 +229,15 @@ _gui2.actions = _actions
 _gui2.threaded_jobs = _threaded_jobs
 _qt_core = _module(
     "qt.core",
+    QCheckBox=_QCheckBox,
+    QDialog=_QDialog,
     QFormLayout=_QFormLayout,
     QLabel=_QLabel,
     QLineEdit=_QLineEdit,
     QMenu=_QMenu,
     QPushButton=_QPushButton,
     QThread=_QThread,
+    QVBoxLayout=_QVBoxLayout,
     QWidget=_QWidget,
     pyqtSignal=_pyqtSignal,
 )

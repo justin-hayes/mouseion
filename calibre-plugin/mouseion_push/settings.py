@@ -5,6 +5,7 @@ from dataclasses import dataclass
 ADDRESS_KEY = "address"
 USERNAME_KEY = "username"
 PASSWORD_KEY = "password"  # noqa: S105 - a preference key name, not a password
+CHECK_BEFORE_SEND_KEY = "check_before_send"
 KEYRING_SERVICE = "Mouseion Calibre plugin"
 
 
@@ -15,6 +16,7 @@ class Settings:
     address: str = ""
     username: str = ""
     password: str = ""
+    check_before_send: bool = True
 
     @property
     def complete(self) -> bool:
@@ -70,12 +72,14 @@ class Preferences:
         address = self._prefs.get(ADDRESS_KEY, "")
         username = self._prefs.get(USERNAME_KEY, "")
         password = self._read_keyring(address, username) or self._credentials.get(PASSWORD_KEY, "")
-        return Settings(address=address, username=username, password=password)
+        check_before_send = bool(self._prefs.get(CHECK_BEFORE_SEND_KEY, True))
+        return Settings(address=address, username=username, password=password, check_before_send=check_before_send)
 
     def save(self, settings: Settings) -> None:
         address = settings.address.strip().rstrip("/")
         username = settings.username.strip()
         self._prefs[ADDRESS_KEY] = address
         self._prefs[USERNAME_KEY] = username
+        self._prefs[CHECK_BEFORE_SEND_KEY] = settings.check_before_send
         in_keyring = self._write_keyring(address, username, settings.password)
         self._credentials[PASSWORD_KEY] = "" if in_keyring else settings.password

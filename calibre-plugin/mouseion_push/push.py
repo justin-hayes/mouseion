@@ -4,10 +4,11 @@ import json
 import urllib.error
 import urllib.request
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from time import sleep as _sleep
 
+from .settings import Settings
 from .version import PLUGIN_VERSION
 
 BOOKS_PATH = "/calibre/v1/books"
@@ -22,6 +23,8 @@ NO_EPUB = "no_epub"
 CANCELLED = "cancelled"
 UNAUTHORIZED = "unauthorized"
 ERROR = "error"
+SKIPPED = "skipped"
+UNREADABLE = "unreadable"
 
 RESULTS = {
     "added": "added",
@@ -64,6 +67,7 @@ class BookToSend:
     # Calibre's format_abspath returns a str, not a Path.
     epub_path: str | Path | None
     cover: bytes | None = None
+    main_text_confirmed: bool = False
 
     def __post_init__(self):
         # Calibre's format_abspath returns a str; hold every path as a Path.
@@ -78,14 +82,26 @@ class Outcome:
     detail: str = ""
 
 
+@dataclass(frozen=True)
+class SendResult:
+    """The Send job's outcomes and the books held for a Main text confirmation."""
+
+    outcomes: list[Outcome]
+    held: list[tuple[BookToSend, dict]]
+    settings: Settings | None = None
+
+
 def build_metadata(book: BookToSend) -> dict:
-    return {
+    metadata = {
         "uuid": book.uuid,
         "title": book.title,
         "authors": list(book.authors),
         "languages": list(book.languages),
         "plugin_version": ".".join(map(str, PLUGIN_VERSION)),
     }
+    if book.main_text_confirmed:
+        metadata["main_text_confirmed"] = True
+    return metadata
 
 
 def encode_multipart(metadata: dict, epub_path, cover: bytes | None) -> tuple[bytes, str]:
@@ -238,6 +254,84 @@ def run_check(settings, books, check=None) -> str:
     return "\n\n".join([*blocks, link])
 
 
+def _extraction_failure_text(answer: dict) -> str:
+    """Reason text for a file Mouseion can't extract.
+
+    The per-code table is added with extraction-failure reporting; without it,
+    or for an unknown code, the generic reason stands.
+    """
+    failures = globals().get("EXTRACTION_FAILURES") or {}
+    return failures.get(answer.get("extraction_failure"), CHECK_REASONS["not_extractable"])
+
+
+def split_held(held, choices):
+    """Turn the dialog's choices into confirmed books for the second job and skipped outcomes."""
+    confirmed = []
+    skipped = []
+    for (book, _answer), choice in zip(held, choices, strict=True):
+        if choice:
+            confirmed.append(replace(book, main_text_confirmed=True))
+        else:
+            skipped.append(Outcome(book.title, SKIPPED))
+    return confirmed, skipped
+
+
+def _classify_check(title: str, answer: dict) -> tuple[str, Outcome | None]:
+    """What a Push check answer asks the Send job to do: send, report or hold."""
+    if answer.get("status") == 404:
+        return "unsupported", None
+    if answer.get("reason"):
+        return "report", Outcome(title, answer["reason"])
+    decision = answer.get("main_text_decision")
+    if decision in ("declared", "recognised"):
+        return "send", None
+    if decision == "none":
+        if answer.get("undeclared_reason") == "not_extractable":
+            return "report", Outcome(title, UNREADABLE, _extraction_failure_text(answer))
+        return "held", None
+    error = answer.get("error") or "Mouseion answered with an unexpected check response."
+    return "report", Outcome(title, ERROR, error)
+
+
+def _send_one_book(settings, book, check, send, check_unsupported):
+    """Check and send one book; returns outcomes, a held entry, whether to stop and whether checks are unsupported."""
+    if book.epub_path is None:
+        return [Outcome(book.title, NO_EPUB)], None, False, check_unsupported
+    if not check_unsupported and settings.check_before_send:
+        answer = check(settings, book)
+        action, outcome = _classify_check(book.title, answer)
+        if action == "report":
+            return [outcome], None, False, check_unsupported
+        if action == "held":
+            return [], (book, answer), False, check_unsupported
+        if action == "unsupported":
+            check_unsupported = True
+    outcome = send(settings, book)
+    return [outcome], None, outcome.kind == UNAUTHORIZED, check_unsupported
+
+
+def run_send(  # noqa: PLR0913 - run_push's injectable collaborators plus the check
+    settings, books, notifications=None, abort=None, check=check_book, send=send_book
+) -> SendResult:
+    """Check each book first, pushing decided books and holding those without a Main text decision."""
+    outcomes = []
+    held = []
+    stopped = False
+    check_unsupported = False
+    for index, book in enumerate(books):
+        if stopped or (abort is not None and abort.is_set()):
+            stopped = True
+            outcomes.append(Outcome(book.title, CANCELLED))
+            continue
+        sent, entry, stopped, check_unsupported = _send_one_book(settings, book, check, send, check_unsupported)
+        outcomes.extend(sent)
+        if entry is not None:
+            held.append(entry)
+        if notifications is not None:
+            notifications.put(((index + 1) / len(books), book.title))
+    return SendResult(outcomes, held, settings)
+
+
 def run_push(settings, books, notifications=None, abort=None, send=send_book):
     """The background job: send each book in turn, reporting progress, stopping on abort or bad credentials."""
     outcomes = []
@@ -258,16 +352,23 @@ def run_push(settings, books, notifications=None, abort=None, send=send_book):
     return outcomes
 
 
+_UNSENT_LINES = {
+    NO_EPUB: "no EPUB format",
+    CANCELLED: "not sent",
+    SKIPPED: "skipped (no Main text decision)",
+}
+
+
 def _line(outcome: Outcome) -> str:
     kind = outcome.kind
     if kind in RESULTS:
         return f"{outcome.title}: {RESULTS[kind]}"
     if kind in REFUSALS:
         return f"{outcome.title}: refused ({REFUSALS[kind]})"
-    if kind == NO_EPUB:
-        return f"{outcome.title}: no EPUB format"
-    if kind == CANCELLED:
-        return f"{outcome.title}: not sent"
+    if kind in _UNSENT_LINES:
+        return f"{outcome.title}: {_UNSENT_LINES[kind]}"
+    if kind == UNREADABLE:
+        return f"{outcome.title}: not sent ({outcome.detail})"
     return f"{outcome.title}: {outcome.detail}"
 
 
@@ -277,8 +378,9 @@ def summarize(outcomes) -> str:
     for label, kinds in (
         ("refused", REFUSALS),
         ("no EPUB", (NO_EPUB,)),
+        ("skipped", (SKIPPED,)),
         ("failed", (ERROR, UNAUTHORIZED)),
-        ("not sent", (CANCELLED,)),
+        ("not sent", (CANCELLED, UNREADABLE)),
     ):
         count = sum(1 for o in outcomes if o.kind in kinds)
         if count:
