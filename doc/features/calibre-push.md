@@ -165,8 +165,8 @@ error.
   pushed Book, and names each Device reading an older copy of the Book: a Device
   whose latest report came after the current Library file became current under a
   Document digest the current content revision does not accept. The notice says
-  how many of that Device's Read spans aren't counting and how to get the
-  current file onto it, linking to `/devices#preparing-epubs`.
+  how many of that Device's Read spans from that copy aren't counting and how to
+  get the current file onto it, linking to `/devices#preparing-epubs`.
 
 ## The shared contract fixtures
 

@@ -60,7 +60,7 @@ func TestBookDetailNamesOldCopyDevices(t *testing.T) {
 	s := newReadSpansSetup(t)
 	became := time.Date(2026, time.February, 1, 12, 0, 0, 0, time.UTC)
 
-	t.Run("no notice before a Device reports an old copy", func(t *testing.T) {
+	t.Run("shows no notice before a Device reports an old copy", func(t *testing.T) {
 		detail := s.detail(t)
 		require.NotContains(t, detail, "data-old-copy-devices")
 		require.NotContains(t, detail, "/devices#preparing-epubs")
@@ -68,17 +68,25 @@ func TestBookDetailNamesOldCopyDevices(t *testing.T) {
 
 	s.seedCurrentLibraryFile(t, became)
 	s.seedOldCopyDevice(t, "Kobo", became.Add(time.Hour), became.Add(2*time.Hour), 2)
-
 	detail := s.detail(t)
-	require.Contains(t, detail, `id="book-detail-old-copy-devices"`)
-	require.Contains(t, detail, `data-old-copy-devices`)
-	require.Contains(t, detail, "Kobo is reading an older copy of this Book.")
-	require.Contains(t, detail, `Its reading since <time datetime="2026-02-01">February 1, 2026</time> isn't counting (2 Read spans).`)
-	require.Contains(t, detail, `href="/devices#preparing-epubs"`)
-	require.Contains(t, detail, "Download the Book again from the Reading feed")
-	require.Contains(t, detail, "in KOReader reset the book")
-	require.Contains(t, detail, `data-read-spans-unplaced`)
-	require.Contains(t, detail, "another file (2)")
+
+	t.Run("shows the old-copy notice", func(t *testing.T) {
+		require.Contains(t, detail, `id="book-detail-old-copy-devices"`)
+		require.Contains(t, detail, `data-old-copy-devices`)
+	})
+	t.Run("names Kobo with its last report date and Read span count", func(t *testing.T) {
+		require.Contains(t, detail, "Kobo is reading an older copy of this Book.")
+		require.Contains(t, detail, `Its reading since <time datetime="2026-02-01">February 1, 2026</time> isn't counting (2 Read spans).`)
+	})
+	t.Run("shows the shared instructions and guide link", func(t *testing.T) {
+		require.Contains(t, detail, `href="/devices#preparing-epubs"`)
+		require.Contains(t, detail, "Download the Book again from the Reading feed")
+		require.Contains(t, detail, "in KOReader reset the book")
+	})
+	t.Run("keeps the existing unplaced Read spans explanation", func(t *testing.T) {
+		require.Contains(t, detail, `data-read-spans-unplaced`)
+		require.Contains(t, detail, "another file (2)")
+	})
 }
 
 func TestBookDetailNamesAProgressSyncOnlyOldCopyDeviceWithoutReadSpans(t *testing.T) {
@@ -87,11 +95,19 @@ func TestBookDetailNamesAProgressSyncOnlyOldCopyDeviceWithoutReadSpans(t *testin
 	became := time.Date(2026, time.February, 1, 12, 0, 0, 0, time.UTC)
 	s.seedCurrentLibraryFile(t, became)
 	s.seedOldCopyDevice(t, "Tablet", became.Add(time.Hour), became.Add(time.Hour), 0)
-
 	detail := s.detail(t)
-	require.Contains(t, detail, `id="book-detail-reading-share"`, "the card renders when only the notice exists")
-	require.Contains(t, detail, "Tablet is reading an older copy of this Book.")
-	require.Contains(t, detail, "(0 Read spans).")
-	require.Contains(t, detail, `href="/devices#preparing-epubs"`)
-	require.NotContains(t, detail, `id="book-detail-read-spans"`, "no Read spans line when there are no unplaced spans")
+
+	t.Run("renders the card when only the notice exists", func(t *testing.T) {
+		require.Contains(t, detail, `id="book-detail-reading-share"`)
+	})
+	t.Run("names Tablet with no Read spans", func(t *testing.T) {
+		require.Contains(t, detail, "Tablet is reading an older copy of this Book.")
+		require.Contains(t, detail, "(0 Read spans).")
+	})
+	t.Run("links the guide", func(t *testing.T) {
+		require.Contains(t, detail, `href="/devices#preparing-epubs"`)
+	})
+	t.Run("shows no Read spans line when there are no unplaced spans", func(t *testing.T) {
+		require.NotContains(t, detail, `id="book-detail-read-spans"`)
+	})
 }

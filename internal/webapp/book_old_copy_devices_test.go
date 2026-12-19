@@ -6,11 +6,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -74,15 +74,25 @@ func TestBookProgressNamesDevicesReadingAnOlderCopy(t *testing.T) {
 	require.NoError(t, BookProgress(view).Render(context.Background(), &output))
 	html := output.String()
 
-	assert.Contains(t, html, `id="book-detail-old-copy-devices"`)
-	assert.Contains(t, html, `data-old-copy-devices`)
-	assert.Contains(t, html, `Palma is reading an older copy of this Book. Its reading since <time datetime="2026-02-01">February 1, 2026</time> isn't counting (2 Read spans).`)
-	assert.Contains(t, html, `Kobo is reading an older copy of this Book. Its reading since <time datetime="2026-02-01">February 1, 2026</time> isn't counting (1 Read span).`)
-	assert.Contains(t, html, `Download the Book again from the Reading feed`)
-	assert.Contains(t, html, `in KOReader reset the book`)
-	assert.Contains(t, html, `href="/devices#preparing-epubs"`)
-	assert.Contains(t, html, `data-read-spans-unplaced`, "the existing Read span explanation stays")
-	assert.Contains(t, html, `3 reading stretches couldn&#39;t be placed: another file (3)`)
+	t.Run("shows the old-copy notice", func(t *testing.T) {
+		require.Contains(t, html, `id="book-detail-old-copy-devices"`)
+		require.Contains(t, html, `data-old-copy-devices`)
+	})
+	t.Run("names Palma with its Read span count", func(t *testing.T) {
+		require.Contains(t, html, `Palma is reading an older copy of this Book. Its reading since <time datetime="2026-02-01">February 1, 2026</time> isn't counting (2 Read spans).`)
+	})
+	t.Run("names Kobo with the singular Read span count", func(t *testing.T) {
+		require.Contains(t, html, `Kobo is reading an older copy of this Book. Its reading since <time datetime="2026-02-01">February 1, 2026</time> isn't counting (1 Read span).`)
+	})
+	t.Run("shows the shared instructions and guide link", func(t *testing.T) {
+		require.Contains(t, html, `Download the Book again from the Reading feed`)
+		require.Contains(t, html, `in KOReader reset the book`)
+		require.Contains(t, html, `href="/devices#preparing-epubs"`)
+	})
+	t.Run("keeps the existing Read span explanation", func(t *testing.T) {
+		require.Contains(t, html, `data-read-spans-unplaced`)
+		require.Contains(t, html, `3 reading stretches couldn&#39;t be placed: another file (3)`)
+	})
 }
 
 func TestBookProgressShowsTheOldCopyNoticeAlone(t *testing.T) {
@@ -98,9 +108,36 @@ func TestBookProgressShowsTheOldCopyNoticeAlone(t *testing.T) {
 	require.NoError(t, BookProgress(view).Render(context.Background(), &output))
 	html := output.String()
 
-	assert.Contains(t, html, `id="book-detail-old-copy-devices"`)
-	assert.Contains(t, html, `Palma is reading an older copy of this Book.`)
-	assert.Contains(t, html, `(0 Read spans).`)
+	t.Run("shows the notice", func(t *testing.T) {
+		require.Contains(t, html, `id="book-detail-old-copy-devices"`)
+	})
+	t.Run("names Palma with no Read spans", func(t *testing.T) {
+		require.Contains(t, html, `Palma is reading an older copy of this Book.`)
+		require.Contains(t, html, `(0 Read spans).`)
+	})
+}
+
+func TestBookProgressWrapsALongUnbrokenDeviceName(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, time.February, 1, 14, 0, 0, 0, time.UTC)
+	longName := strings.Repeat("K", 60)
+	view := bookDetailView{
+		Now: at,
+		OldCopyDevices: bookOldCopyDevicesView{Devices: []bookOldCopyDeviceLine{
+			{Name: longName, LastReportAt: at},
+		}},
+	}
+	var output bytes.Buffer
+	require.NoError(t, BookProgress(view).Render(context.Background(), &output))
+
+	t.Run("renders the full unbroken Device name", func(t *testing.T) {
+		require.Contains(t, output.String(), longName+` is reading an older copy of this Book.`)
+	})
+	t.Run("the served stylesheet wraps the notice paragraphs", func(t *testing.T) {
+		response := fetchStatic(t, "/static/app.css")
+		require.Equal(t, http.StatusOK, response.Code)
+		require.Regexp(t, `(?s)\.book-progress__old-copy p \{[^}]*overflow-wrap:\s*anywhere;`, response.Body.String())
+	})
 }
 
 func TestBookProgressShowsAnOldCopyReadFailureInPlace(t *testing.T) {
@@ -109,5 +146,5 @@ func TestBookProgressShowsAnOldCopyReadFailureInPlace(t *testing.T) {
 	view := bookDetailView{OldCopyDevices: bookOldCopyDevicesView{Failed: true}}
 	require.NoError(t, BookProgress(view).Render(context.Background(), &output))
 
-	assert.Contains(t, output.String(), `id="book-detail-old-copy-devices" role="alert"`)
+	require.Contains(t, output.String(), `id="book-detail-old-copy-devices" role="alert"`)
 }
