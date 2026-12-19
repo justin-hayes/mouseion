@@ -595,6 +595,29 @@ function Mouseion:queueHighlights()
     end
 end
 
+--- KOReader opened a document's settings, before its own digest step and
+--- before ReaderReady: when the file was replaced in place, save its fresh
+--- Document digest so progress sync and every report name the file actually on
+--- the Device. It does not consume the event.
+function Mouseion:onReadSettings(doc_settings)
+    local saved = doc_settings:readSetting("partial_md5_checksum")
+    if saved == nil then
+        return
+    end
+    local document = self.ui and self.ui.document
+    local file = document and document.file
+    if not file then
+        return
+    end
+    local fresh = require("util").partialMD5(file)
+    if fresh == nil or fresh == saved then
+        return
+    end
+    doc_settings:saveSetting("partial_md5_checksum", fresh)
+    doc_settings:flush()
+    require("logger").info("Mouseion: Document digest refreshed", saved, "->", fresh)
+end
+
 --- A Highlight was made, edited or removed. It does not consume the event.
 function Mouseion:onAnnotationsModified()
     self:queueHighlights()

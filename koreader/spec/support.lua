@@ -5,7 +5,7 @@ local Support = {}
 local json = require("dkjson")
 
 function Support.install()
-    local stubs = { requests = {}, shown = {}, settings_files = {} }
+    local stubs = { requests = {}, shown = {}, settings_files = {}, md5_by_path = {} }
 
     -- A LuaSettings that remembers what was written to each path.
     local LuaSettings = {}
@@ -61,7 +61,12 @@ function Support.install()
         source = { string = function(text) return function() local chunk = text text = nil return chunk end end },
     }
     stubs.warnings = {}
-    package.loaded["logger"] = { warn = function(...) table.insert(stubs.warnings, table.concat({ ... }, " ")) end }
+    stubs.infos = {}
+    package.loaded["logger"] = {
+        warn = function(...) table.insert(stubs.warnings, table.concat({ ... }, " ")) end,
+        info = function(...) table.insert(stubs.infos, table.concat({ ... }, " ")) end,
+    }
+    package.loaded["util"] = { partialMD5 = function(path) return stubs.md5_by_path[path] end }
     package.loaded["socket.http"] = http
     stubs.timeouts = {}
     package.loaded["socketutil"] = {

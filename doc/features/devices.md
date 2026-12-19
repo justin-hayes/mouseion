@@ -111,6 +111,11 @@ embedded in the server so it always matches the version the server expects.
    and reports that it connected, that Mouseion refused the credential, or that
    Mouseion could not be reached.
 
+When a book's file was replaced in place on the Device, the plugin refreshes the
+saved Document digest when the document opens, so KOReader's progress sync and
+every Mouseion report name the file actually on the Device. A replaced book
+needs no reset.
+
 ### Pushed files
 
 The KOReader plugin never uploads Book files, so it has no size check. The
