@@ -1,0 +1,44 @@
+-- Record when a learner confirmed that a pushed Library file is all Main text
+-- (ADR 0205 §1, §5; spec #4293; ticket #4307). One additive nullable timestamp
+-- column on library_files with no default: every existing row reads NULL, as
+-- do Mouseion-generated Library files and pushes that needed no confirmation.
+-- Nothing reads it for analysis; it records the decision with the file it was
+-- given for. No backfill.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Impact: adds one nullable column, public.library_files.main_text_confirmed_at.
+-- It rewrites no rows and holds ACCESS EXCLUSIVE on that table for the short
+-- DDL. No index: no query filters or orders by the column.
+--
+-- Compatibility boundary: the column is additive and nullable, so the previous
+-- application version inserts rows without it and reads none of it; old and
+-- new application versions can run against the schema at the same time.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs as one transaction; a failed run leaves the schema
+-- unchanged apart from golang-migrate's dirty version, and a failure after the
+-- DDL commits can leave version 172 dirty with the column already added. To
+-- tell an unapplied 172 from a dirty 172, read schema_migrations: version 171
+-- with dirty = false means 172 never ran, so restart; version 172 with
+-- dirty = true means the run failed, either before the DDL applied or after it
+-- committed but before the clean mark. Check information_schema.columns for
+-- public.library_files.main_text_confirmed_at before forcing: if the column is
+-- still absent, fix the reported cause, `migrate force 171` (the migration
+-- before 172), and restart so 172 runs; if the column is already present,
+-- record 172 clean with `migrate force 172`. See doc/operations.md ("Start the
+-- rest of the stack"). The ADD COLUMN is plain, not IF NOT EXISTS, relying on
+-- golang-migrate applying the version once.
+--
+-- Failure detection: a malformed statement makes the migration abort; a
+-- wrong-but-valid shape would surface when a query names the column. After the
+-- migration, information_schema.columns has main_text_confirmed_at as a
+-- nullable timestamptz on public.library_files.
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration drops the column as a development convenience; the recorded
+-- confirmation times are not restored. A production rollback restores the
+-- pre-migration database backup instead, never relies on the down migration.
+--
+-- Structural DDL only; no backfill.
+ALTER TABLE public.library_files
+    ADD COLUMN main_text_confirmed_at timestamptz NULL;

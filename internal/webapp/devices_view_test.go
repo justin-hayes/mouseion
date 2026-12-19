@@ -272,9 +272,12 @@ func TestDevicesPageHasThePreparingEPUBsGuide(t *testing.T) {
 		require.Contains(t, card[:end], `href="#preparing-epubs"`)
 	})
 
-	t.Run("the deferred push-refusal wording is absent", func(t *testing.T) {
+	t.Run("the guide says new or changed books need a Main text decision", func(t *testing.T) {
+		require.Contains(t, page, "A new or changed book needs a Main text decision before Mouseion accepts it: marked landmarks, a publisher format Mouseion recognises, or your confirmation in the Calibre plugin that the whole book is main text.")
+	})
+
+	t.Run("the push-refusal code is not shown", func(t *testing.T) {
 		require.NotContains(t, page, "main_text_undeclared")
-		require.NotContains(t, page, "Main text decision")
 	})
 }
 

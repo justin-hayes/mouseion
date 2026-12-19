@@ -62,7 +62,15 @@ def _book(tmp_path, metadata=None, cover=None, epub=True):
     if epub:
         path = tmp_path / "book.epub"
         path.write_bytes(b"PK-epub-bytes")
-    return BookToSend(metadata["uuid"], metadata["title"], metadata["authors"], metadata["languages"], path, cover)
+    return BookToSend(
+        metadata["uuid"],
+        metadata["title"],
+        metadata["authors"],
+        metadata["languages"],
+        path,
+        cover,
+        main_text_confirmed=bool(metadata.get("main_text_confirmed", False)),
+    )
 
 
 def _http_error(code, body=b"{}"):

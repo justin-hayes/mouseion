@@ -275,8 +275,33 @@ func (q *Queries) GetCurrentLibraryFileForGeneration(ctx context.Context, arg Ge
 	return i, err
 }
 
+const getCurrentPushedLibraryFileSHA256 = `-- name: GetCurrentPushedLibraryFileSHA256 :one
+SELECT lf.sha256
+  FROM book_aliases ba
+  JOIN library_files lf
+    ON lf.owner_id = ba.owner_id AND lf.book_id = ba.book_id
+ WHERE ba.owner_id = $1
+   AND ba.alias_type = 'calibre_book'
+   AND ba.value = $2
+   AND lf.state = 'current'
+`
+
+type GetCurrentPushedLibraryFileSHA256Params struct {
+	Owner string
+	Uuid  string
+}
+
+// The SHA-256 of the Book's current Library file, resolved by its Calibre-book
+// alias (ADR 0205 §2). A new or changed push compares its bytes with this one.
+func (q *Queries) GetCurrentPushedLibraryFileSHA256(ctx context.Context, arg GetCurrentPushedLibraryFileSHA256Params) (string, error) {
+	row := q.db.QueryRow(ctx, getCurrentPushedLibraryFileSHA256, arg.Owner, arg.Uuid)
+	var sha256 string
+	err := row.Scan(&sha256)
+	return sha256, err
+}
+
 const getPendingLibraryFile = `-- name: GetPendingLibraryFile :one
-SELECT id::text AS id, book_id::text AS book_id, sha256, document_digest, size_bytes, received_at, calibre_library_id::text AS calibre_library_id
+SELECT id::text AS id, book_id::text AS book_id, sha256, document_digest, size_bytes, received_at, calibre_library_id::text AS calibre_library_id, main_text_confirmed_at
   FROM library_files
  WHERE owner_id = $1 AND book_id = $2 AND state = 'pending'
 `
@@ -287,13 +312,14 @@ type GetPendingLibraryFileParams struct {
 }
 
 type GetPendingLibraryFileRow struct {
-	ID               string
-	BookID           string
-	Sha256           string
-	DocumentDigest   string
-	SizeBytes        int64
-	ReceivedAt       time.Time
-	CalibreLibraryID string
+	ID                  string
+	BookID              string
+	Sha256              string
+	DocumentDigest      string
+	SizeBytes           int64
+	ReceivedAt          time.Time
+	CalibreLibraryID    string
+	MainTextConfirmedAt pgtype.Timestamptz
 }
 
 func (q *Queries) GetPendingLibraryFile(ctx context.Context, arg GetPendingLibraryFileParams) (GetPendingLibraryFileRow, error) {
@@ -307,6 +333,7 @@ func (q *Queries) GetPendingLibraryFile(ctx context.Context, arg GetPendingLibra
 		&i.SizeBytes,
 		&i.ReceivedAt,
 		&i.CalibreLibraryID,
+		&i.MainTextConfirmedAt,
 	)
 	return i, err
 }
@@ -362,20 +389,21 @@ func (q *Queries) InsertCalibreBookAlias(ctx context.Context, arg InsertCalibreB
 }
 
 const insertCurrentLibraryFile = `-- name: InsertCurrentLibraryFile :exec
-INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, calibre_library_id, content_revision_id)
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, calibre_library_id, content_revision_id, main_text_confirmed_at)
 VALUES ($1, $2, 'current', $3, $4, $5,
-        $6, now(), $7, $8)
+        $6, now(), $7, $8, $9::timestamptz)
 `
 
 type InsertCurrentLibraryFileParams struct {
-	Owner          string
-	Book           string
-	Sha256         string
-	DocumentDigest string
-	SizeBytes      int64
-	ReceivedAt     time.Time
-	CalibreLibrary pgtype.UUID
-	Revision       pgtype.UUID
+	Owner               string
+	Book                string
+	Sha256              string
+	DocumentDigest      string
+	SizeBytes           int64
+	ReceivedAt          time.Time
+	CalibreLibrary      pgtype.UUID
+	Revision            pgtype.UUID
+	MainTextConfirmedAt pgtype.Timestamptz
 }
 
 // Records an imported file as the Book's current Library file when a newer
@@ -390,6 +418,7 @@ func (q *Queries) InsertCurrentLibraryFile(ctx context.Context, arg InsertCurren
 		arg.ReceivedAt,
 		arg.CalibreLibrary,
 		arg.Revision,
+		arg.MainTextConfirmedAt,
 	)
 	return err
 }
@@ -459,18 +488,19 @@ func (q *Queries) InsertLibraryFileTextRange(ctx context.Context, arg InsertLibr
 }
 
 const insertPendingLibraryFile = `-- name: InsertPendingLibraryFile :one
-INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id)
-VALUES ($1, $2, 'pending', $3, $4, $5, $6)
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id, main_text_confirmed_at)
+VALUES ($1, $2, 'pending', $3, $4, $5, $6, $7::timestamptz)
 RETURNING id::text AS id
 `
 
 type InsertPendingLibraryFileParams struct {
-	Owner          string
-	Book           string
-	Sha256         string
-	DocumentDigest string
-	SizeBytes      int64
-	CalibreLibrary pgtype.UUID
+	Owner               string
+	Book                string
+	Sha256              string
+	DocumentDigest      string
+	SizeBytes           int64
+	CalibreLibrary      pgtype.UUID
+	MainTextConfirmedAt pgtype.Timestamptz
 }
 
 func (q *Queries) InsertPendingLibraryFile(ctx context.Context, arg InsertPendingLibraryFileParams) (string, error) {
@@ -481,6 +511,7 @@ func (q *Queries) InsertPendingLibraryFile(ctx context.Context, arg InsertPendin
 		arg.DocumentDigest,
 		arg.SizeBytes,
 		arg.CalibreLibrary,
+		arg.MainTextConfirmedAt,
 	)
 	var id string
 	err := row.Scan(&id)

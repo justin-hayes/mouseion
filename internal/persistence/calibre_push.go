@@ -153,6 +153,7 @@ func insertPendingLibraryFile(ctx context.Context, q *sqlcgen.Queries, owner, bo
 	_, err := q.InsertPendingLibraryFile(ctx, sqlcgen.InsertPendingLibraryFileParams{
 		Owner: owner, Book: bookID, Sha256: push.File.SHA256, DocumentDigest: push.File.DocumentDigest,
 		SizeBytes: push.File.Size, CalibreLibrary: uuidArg(push.CalibreLibraryID),
+		MainTextConfirmedAt: pgTimeArgPtr(push.File.MainTextConfirmedAt),
 	})
 	return err
 }
@@ -240,6 +241,7 @@ func (s *PostgresStore) GetPendingLibraryFile(ctx context.Context, owner, bookID
 	return domain.LibraryFile{
 		ID: row.ID, SHA256: row.Sha256, DocumentDigest: row.DocumentDigest, Size: row.SizeBytes,
 		ReceivedAt: row.ReceivedAt, CalibreLibraryID: row.CalibreLibraryID,
+		MainTextConfirmedAt: pgTimePtr(row.MainTextConfirmedAt),
 	}, nil
 }
 
@@ -340,11 +342,28 @@ func completeLibraryFile(ctx context.Context, q *sqlcgen.Queries, owner, bookID 
 		if err := q.InsertCurrentLibraryFile(ctx, sqlcgen.InsertCurrentLibraryFileParams{
 			Owner: owner, Book: bookID, Sha256: file.SHA256, DocumentDigest: file.DocumentDigest, SizeBytes: file.Size,
 			ReceivedAt: file.ReceivedAt, CalibreLibrary: uuidArg(file.CalibreLibraryID), Revision: uuidArg(revisionID),
+			MainTextConfirmedAt: pgTimeArgPtr(file.MainTextConfirmedAt),
 		}); err != nil {
 			return "", err
 		}
 	}
 	return superseded, nil
+}
+
+// CurrentPushedLibraryFileSHA256 reports the SHA-256 of the owner's Book
+// current Library file reached by a Calibre-book alias. ok is false when no
+// such Book or current Library file exists.
+func (s *PostgresStore) CurrentPushedLibraryFileSHA256(ctx context.Context, owner, calibreUUID string) (sha string, ok bool, err error) {
+	row, err := s.queries().GetCurrentPushedLibraryFileSHA256(ctx, sqlcgen.GetCurrentPushedLibraryFileSHA256Params{
+		Owner: strings.TrimSpace(owner), Uuid: strings.ToLower(strings.TrimSpace(calibreUUID)),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return row, true, nil
 }
 
 // LibraryFileReferenced reports whether any Library file row, of any owner,

@@ -23,6 +23,9 @@ import (
 type contractStep struct {
 	Metadata map[string]any `json:"metadata"`
 	EPUB     string         `json:"epub"`
+	// Prepare makes a setup push's file current, as the preparation worker
+	// would, before the next step.
+	Prepare bool `json:"prepare"`
 }
 
 type contractCase struct {
@@ -127,6 +130,9 @@ func TestContractFixturesReplayAsTheCalibrePluginSendsThem(t *testing.T) {
 			for _, step := range fixture.Setup {
 				response := f.push(t, f.aliceShelf, f.contractRequest(t, step))
 				require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+				if step.Prepare {
+					f.prepare(t, decode(t, response).BookID)
+				}
 			}
 			if fixture.MaxEPUBBytes == "below_a" {
 				f.service.MaxEPUBBytes = int64(len(f.epub)) - 1

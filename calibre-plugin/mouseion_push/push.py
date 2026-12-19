@@ -42,6 +42,7 @@ REFUSALS = {
     "file_too_large": "the file is over 100 MiB and was not sent",
     "not_epub": "the file is not a valid EPUB",
     "ambiguous_book": "the book matches more than one Mouseion book",
+    "main_text_undeclared": "no Main text decision: check the book, mark its main text, or confirm the whole book",
 }
 CHECK_REASONS = {
     "epub2": "EPUB 2: upgrade it to EPUB 3, then set semantics",

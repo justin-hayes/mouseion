@@ -7,6 +7,8 @@ package calibrepush
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -16,6 +18,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/auth"
@@ -55,6 +58,9 @@ const (
 	reasonLanguageEnglish  = "language_english"
 	reasonLanguageNotReady = "language_not_ready"
 	reasonLanguageUnknown  = "language_unknown"
+	// reasonMainTextUndeclared refuses a new file with no Main text decision
+	// (ADR 0205 §2).
+	reasonMainTextUndeclared = "main_text_undeclared"
 )
 
 var calibreUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -63,6 +69,7 @@ var calibreUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 type Store interface {
 	PushCalibreBook(context.Context, domain.CalibrePushBook) (domain.CalibrePushResult, error)
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
+	CurrentPushedLibraryFileSHA256(context.Context, string, string) (string, bool, error)
 }
 
 // Preparer submits a Book's preparation: the reading-intent seam.
@@ -84,6 +91,8 @@ type Service struct {
 	Files        libraryFileStore
 	// MaxEPUBBytes overrides the EPUB size limit; zero keeps MaxEPUBBytes.
 	MaxEPUBBytes int64
+	// Clock supplies the push time when a confirmed push records it.
+	Clock func() time.Time
 }
 
 func (s *Service) epubLimit() int64 {
@@ -94,11 +103,12 @@ func (s *Service) epubLimit() int64 {
 }
 
 type metadata struct {
-	UUID          string   `json:"uuid"`
-	Title         string   `json:"title"`
-	Authors       []string `json:"authors"`
-	Languages     []string `json:"languages"`
-	PluginVersion string   `json:"plugin_version"`
+	UUID              string   `json:"uuid"`
+	Title             string   `json:"title"`
+	Authors           []string `json:"authors"`
+	Languages         []string `json:"languages"`
+	PluginVersion     string   `json:"plugin_version"`
+	MainTextConfirmed bool     `json:"main_text_confirmed"`
 }
 
 type pushed struct {
@@ -147,7 +157,17 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
 		return
 	}
-	result, err := s.keepAndRecord(r.Context(), identity, meta, language, file, cover)
+	confirmedAt, refusal, err := s.mainTextGuard(r.Context(), identity.OwnerID, meta.UUID, file.content, meta.MainTextConfirmed)
+	switch {
+	case err != nil:
+		log.Printf("calibre push: current Library file: %v", err)
+		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
+		return
+	case refusal != "":
+		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
+		return
+	}
+	result, err := s.keepAndRecord(r.Context(), identity, meta, language, file, cover, confirmedAt)
 	if errors.Is(err, errKeepFile) {
 		log.Printf("calibre push: keep Library file: %v", err)
 		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
@@ -202,13 +222,37 @@ func (s *Service) ServeCheck(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, epub.CheckPush(file.content))
 }
 
+// mainTextGuard runs the Main text decision for a push whose bytes differ
+// from its Book's current Library file (ADR 0205 §2). A push whose bytes equal
+// the current file skips the decision and records no confirmation. It returns
+// the refusal reason, or "" when the push may proceed, and the confirmation
+// time to record when the guard ran and the push was confirmed.
+func (s *Service) mainTextGuard(ctx context.Context, ownerID, calibreUUID string, content []byte, confirmed bool) (confirmedAt *time.Time, refusal string, err error) {
+	currentSHA, found, err := s.Store.CurrentPushedLibraryFileSHA256(ctx, ownerID, strings.ToLower(calibreUUID))
+	if err != nil {
+		return nil, "", err
+	}
+	if found && currentSHA == sha256Hex(content) {
+		return nil, "", nil
+	}
+	report := epub.CheckPush(content)
+	if report.MainTextDecision == epub.MainTextDecisionNone && !confirmed {
+		return nil, reasonMainTextUndeclared, nil
+	}
+	if confirmed {
+		now := s.Clock().UTC()
+		confirmedAt = &now
+	}
+	return confirmedAt, "", nil
+}
+
 var errKeepFile = errors.New("keep Library file")
 
 // keepAndRecord keeps the pushed file as an object and records the push that
 // references it. An object is written before the row committing the reference
 // (ADR 0199 §5); a failed push leaves at most an orphan for the sweep, never a
 // dangling reference.
-func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdentity, meta metadata, language string, file pushed, cover *domain.PushedCover) (domain.CalibrePushResult, error) {
+func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdentity, meta metadata, language string, file pushed, cover *domain.PushedCover, confirmedAt *time.Time) (domain.CalibrePushResult, error) {
 	sha, err := s.Files.Put(ctx, file.content)
 	if err != nil {
 		return domain.CalibrePushResult{}, errors.Join(errKeepFile, err)
@@ -221,8 +265,17 @@ func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdenti
 		Author:           strings.Join(meta.Authors, authorSeparator),
 		Language:         language,
 		Cover:            cover,
-		File:             domain.LibraryFile{SHA256: sha, DocumentDigest: file.documentDigest, Size: file.size},
+		File: domain.LibraryFile{
+			SHA256: sha, DocumentDigest: file.documentDigest, Size: file.size,
+			MainTextConfirmedAt: confirmedAt,
+		},
 	})
+}
+
+// sha256Hex is the lower-case hex SHA-256 that names a Library file object.
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // received is what the multipart body held.
