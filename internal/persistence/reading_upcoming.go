@@ -77,6 +77,16 @@ func upcomingPageSize(room int) int {
 // pays for the slowest Book, not the sum (#3677).
 const upcomingReadConcurrency = 4
 
+// upcomingReadLimit is how many Books this store reads at once. A store bound
+// to a transaction has one connection, which pgx refuses to share ("conn
+// busy"), so it reads its Books one at a time.
+func (s *PostgresStore) upcomingReadLimit() int {
+	if s.tx != nil {
+		return 1
+	}
+	return upcomingReadConcurrency
+}
+
 // BookUpcomingText is one Book's upcoming text read: where it starts and each
 // effective word's count and earliest first occurrence there.
 type BookUpcomingText struct {
@@ -128,7 +138,7 @@ type upcomingBookRead struct {
 func (s *PostgresStore) appendUpcomingCounts(ctx context.Context, owner, language string, started []studyStartedBook, current string, starts map[string]studyUpcomingStart, signals *domain.StudyReadingSignals) error {
 	reads := make([]*upcomingBookRead, len(started))
 	group, ctx := errgroup.WithContext(ctx)
-	group.SetLimit(upcomingReadConcurrency)
+	group.SetLimit(s.upcomingReadLimit())
 	for i, book := range started {
 		start, ok := starts[book.BookID]
 		if !ok {
