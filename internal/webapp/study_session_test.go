@@ -221,6 +221,29 @@ func TestStudyIntroductionCardOffersOnlyAgainAndGotIt(t *testing.T) {
 	}
 }
 
+// The Study session shows only the card and actionable receipts: reviews
+// waiting for their first sentence no longer sit above the card, while the
+// header keeps reviews left today and tomorrow's forecast.
+func TestStudySessionDropsReviewsWaitingForTheirFirstSentence(t *testing.T) {
+	t.Parallel()
+	view := studySessionCardView()
+	view.FirstMaterial = 9
+	view.Remaining = 2
+	view.Forecast = 3
+	page := renderStudyPage(t, view)
+
+	t.Run("the first-material line is gone", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, page, `study-preparing`)
+		require.NotContains(t, page, "waiting for their sentences to be prepared")
+	})
+	t.Run("reviews left today and the forecast stay in the header", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, studyRemainingText(2))
+		require.Contains(t, page, studyForecastText(3))
+	})
+}
+
 func TestStudySessionIsAFocusLayoutWithTwoGrades(t *testing.T) {
 	t.Parallel()
 	page := renderStudyPage(t, studySessionCardView())

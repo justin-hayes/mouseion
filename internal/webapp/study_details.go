@@ -32,6 +32,9 @@ type studyDetailsView struct {
 	// WaitingWords is how many new words wait for a sentence in Read text,
 	// absent at zero.
 	WaitingWords int
+	// FirstMaterial is how many due reviews wait for their first sentence to
+	// be prepared, absent at zero.
+	FirstMaterial int
 	// SourceNotices are the imported-source notices, absent when none.
 	SourceNotices []string
 	// Notice is the confirmation derived from persisted state after a saved
@@ -102,6 +105,7 @@ func (h *Handler) studyDetails(w http.ResponseWriter, r *http.Request) {
 		Withdrawn:           corrections.Withdrawn,
 		Reintroducing:       corrections.Reintroducing,
 		WaitingWords:        facts.WaitingWords,
+		FirstMaterial:       corrections.FirstMaterial,
 		SourceNotices:       sourceNotices,
 		Notice:              studyDetailsNotice(r.URL.Query(), label, status, setting),
 	}

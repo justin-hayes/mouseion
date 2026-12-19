@@ -82,3 +82,14 @@ func TestStudySessionHeaderShowsNoNewWordsTodayAndForecast(t *testing.T) {
 		})
 	}
 }
+
+// The idle Today page still shows reviews waiting for their first sentence:
+// only the focused Study session drops that count.
+func TestStudyTodayStillShowsReviewsWaitingForTheirFirstSentence(t *testing.T) {
+	t.Parallel()
+	page := renderStudyPage(t, studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, FirstMaterial: 1,
+	})
+	require.Contains(t, page, `id="study-preparing"`)
+	require.Contains(t, page, "1 review is waiting for its sentence to be prepared.")
+}
