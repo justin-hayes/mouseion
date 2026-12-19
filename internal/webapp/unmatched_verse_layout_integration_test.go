@@ -150,7 +150,7 @@ func TestBookDetailShowsNoUnmatchedVerseLayoutNoticeForReclamFingerprintEPUB(t *
 
 	details := bookDetailTechnicalDetailsHTML(t, body)
 	assert.Contains(t, details, "<dt>Markup convention</dt>")
-	assert.Contains(t, details, "<dd><code>Reclam, version 1</code></dd>")
+	assert.Contains(t, details, "<dd><code>Reclam, version 2</code></dd>")
 }
 
 func TestBookDetailShowsNoUnmatchedVerseLayoutNoticeForAV1Book(t *testing.T) {

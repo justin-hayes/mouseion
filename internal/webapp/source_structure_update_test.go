@@ -65,7 +65,7 @@ func TestReadingChooserOffersAConfirmedSourceStructureUpdate(t *testing.T) {
 	assert.Contains(t, body, `name="expected_content_revision_id" value="revision-1"`)
 	assert.Contains(t, body, `name="expected_snapshot_id" value="snapshot-1"`)
 	assert.Contains(t, body, `name="expected_contract_version" value="2"`)
-	assert.Contains(t, body, `name="expected_convention_set" value="epub-structure/3"`)
+	assert.Contains(t, body, `name="expected_convention_set" value="`+domain.StructureConventionSet+`"`)
 	assert.Contains(t, body, `name="expected_result_identity" value="sha256:checked"`)
 	assert.Contains(t, body, "Confirm source structure update")
 }
@@ -230,7 +230,7 @@ func TestBookDetailOffersSourceStructureUpdate(t *testing.T) {
 	assert.Contains(t, body, `name="expected_content_revision_id" value="revision-1"`)
 	assert.Contains(t, body, `name="expected_snapshot_id" value="snapshot-1"`)
 	assert.Contains(t, body, `name="expected_contract_version" value="2"`)
-	assert.Contains(t, body, `name="expected_convention_set" value="epub-structure/2"`)
+	assert.Contains(t, body, `name="expected_convention_set" value="`+domain.StructureConventionSet+`"`)
 	assert.Contains(t, body, `name="expected_result_identity" value="sha256:checked"`)
 	assert.Contains(t, body, "Confirm source structure update")
 
