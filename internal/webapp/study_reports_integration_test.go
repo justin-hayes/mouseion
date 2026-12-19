@@ -71,7 +71,8 @@ func TestStudyReportingADueWordHoldsItWithoutGradingAndAdvances(t *testing.T) {
 	assert.NotEqual(t, card.ID, s.currentCard().ID, "the next card is the other word")
 	page := s.page()
 	assert.Contains(t, page, "1 review left today.")
-	assert.Contains(t, page, "1 word is held because you reported it.")
+	details := s.detailsPage("de")
+	assert.Contains(t, details, "1 word is held because you reported it.")
 
 	// The other word is answered: Today finishes with the held word
 	// outstanding, and the finished Study page redirects silently to the

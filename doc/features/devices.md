@@ -95,10 +95,13 @@ Mouseion is reached over the tailnet, so the e-reader must stay connected:
 
 ## KOReader plugin
 
-The Devices page has a **KOReader plugin** setup guide (the first of three
-cards under **Set up**, beside **Reading feed (OPDS)** and **Calibre plugin**)
-with a download of the Mouseion plugin (`GET /devices/koreader-plugin.zip`, session-authenticated) and
-its version. The zip holds one `mouseion.koplugin/` folder, packed from files
+The Devices page has a **KOReader plugin** setup guide, the first of four
+cards under **Set up**, beside **Reading feed (OPDS)**, **Calibre plugin** and
+**Preparing EPUBs**, with a download of the Mouseion plugin (`GET /devices/koreader-plugin.zip`, session-authenticated) and
+its version. The **Preparing EPUBs** guide (`#preparing-epubs`) tells the
+learner how to mark a book's main text in Calibre, so Mouseion analyses only
+the work itself and keeps a foreword, introduction or edition notes out of
+Study. The zip holds one `mouseion.koplugin/` folder, packed from files
 embedded in the server so it always matches the version the server expects.
 
 1. Unzip it and copy the `mouseion.koplugin` folder into `koreader/plugins/` on

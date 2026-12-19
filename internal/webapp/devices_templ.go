@@ -594,7 +594,7 @@ func DeviceCardView(card deviceCard, csrf string) templ.Component {
 	})
 }
 
-// DevicesSetup is the three numbered setup guides. Each keeps the anchor other
+// DevicesSetup is the four numbered setup guides. Each keeps the anchor other
 // pages link to.
 func DevicesSetup(view DevicesView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -665,14 +665,14 @@ func DevicesSetup(view DevicesView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</span></button></div></div><ol class=\"setup-steps\"><li>In KOReader: Search → OPDS catalog → +, then paste the feed address and an e-reader login.</li><li>Tick Sync catalog and choose a sync folder.</li><li>Before the first sync, raise “max files” above the number of Books in Reading, or run Force sync once.</li></ol></article><article id=\"calibre-plugin\" class=\"setup-card\" aria-labelledby=\"calibre-plugin-heading\"><div class=\"setup-card__head\"><h3 id=\"calibre-plugin-heading\">Calibre plugin</h3><span>Pushes books from your Calibre library</span></div><ol class=\"setup-steps\"><li>In Calibre: Preferences → Plugins → Load plugin from file, and choose the zip.</li><li>Restart Calibre and open the plugin settings.</li><li>Enter this address and a Calibre library login, then choose Test connection.</li></ol><a class=\"setup-card__download\" href=\"/devices/calibre-plugin.zip\" download><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12 4v11M7 10l5 5 5-5M5 20h14\"></path></svg>Download plugin<span class=\"sr-only\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</span></button></div></div><ol class=\"setup-steps\"><li>In KOReader: Search → OPDS catalog → +, then paste the feed address and an e-reader login.</li><li>Tick Sync catalog and choose a sync folder.</li><li>Before the first sync, raise “max files” above the number of Books in Reading, or run Force sync once.</li></ol></article><article id=\"calibre-plugin\" class=\"setup-card\" aria-labelledby=\"calibre-plugin-heading\"><div class=\"setup-card__head\"><h3 id=\"calibre-plugin-heading\">Calibre plugin</h3><span>Pushes books from your Calibre library</span></div><ol class=\"setup-steps\"><li>In Calibre: Preferences → Plugins → Load plugin from file, and choose the zip.</li><li>Restart Calibre and open the plugin settings.</li><li>Enter this address and a Calibre library login, then choose Test connection.</li></ol><p>Before pushing, see <a class=\"button--quiet\" href=\"#preparing-epubs\">Preparing EPUBs</a>.</p><a class=\"setup-card__download\" href=\"/devices/calibre-plugin.zip\" download><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12 4v11M7 10l5 5 5-5M5 20h14\"></path></svg>Download plugin<span class=\"sr-only\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var34 string
 		templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(" for Calibre")
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 239, Col: 294}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 240, Col: 294}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 		if templ_7745c5c3_Err != nil {
@@ -685,13 +685,13 @@ func DevicesSetup(view DevicesView) templ.Component {
 		var templ_7745c5c3_Var35 string
 		templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(view.PluginVersion)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 239, Col: 328}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/devices.templ`, Line: 240, Col: 328}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "</a></article></div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "</a></article><article id=\"preparing-epubs\" class=\"setup-card\" aria-labelledby=\"preparing-epubs-heading\"><div class=\"setup-card__head\"><h3 id=\"preparing-epubs-heading\">Preparing EPUBs</h3><span>So Mouseion analyses only the book itself</span></div><p class=\"setup-card__lede\">Mouseion analyses a book's main text, and Study quotes only main text you have read. Marking where the work begins keeps a foreword, an introduction or edition notes out of Study. Mouseion reads these marks only in EPUB 3 books.</p><ol class=\"setup-steps\"><li>Check the version: in Calibre, open the book with Edit book and look at content.opf. version=\"2.0\" means EPUB 2.</li><li>Upgrade EPUB 2 books first. For many books, select them and choose Polish books with Upgrade book internals ticked; Calibre keeps each original as ORIGINAL_EPUB. For one book, use Edit book → Tools → Upgrade book internals.</li><li>Mark the main text: in Edit book, open the file where the work begins, then Tools → Set semantics and choose Text.</li><li>If the book has back matter, mark its first file the same way as Bibliography, Index, Glossary or Colophon. Notes and afterwords can't be marked as back matter and stay in the main text.</li><li>Save, then push the book again. A changed book is analysed again automatically.</li><li>Download the new file to your e-reader from the Reading feed.</li></ol><details class=\"device-card__technical\"><summary>Pitfalls</summary><ul><li>Polishing again starts from ORIGINAL_EPUB and drops changes made since. Upgrade first, then set semantics; delete ORIGINAL_EPUB before you polish again.</li><li>Calibre can add its own isbn: identifier above the publisher's in content.opf. If a push starts no new analysis, move the publisher's identifier back to the top and push again.</li><li>KOReader remembers the old file after you overwrite it. If your reading doesn't count after replacing the book, long-press it in KOReader's file browser and choose Reset, then open it again.</li><li>When a push leaves out text the book used to include, Study words introduced from that text move to another sentence or are withdrawn. Their progress is kept.</li></ul></details></article></div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
