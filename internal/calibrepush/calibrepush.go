@@ -61,6 +61,9 @@ const (
 	// reasonMainTextUndeclared refuses a new file with no Main text decision
 	// (ADR 0205 §2).
 	reasonMainTextUndeclared = "main_text_undeclared"
+	// reasonNotExtractable refuses a new file Mouseion cannot extract at all,
+	// whatever its confirmation says.
+	reasonNotExtractable = "not_extractable"
 )
 
 var calibreUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -223,10 +226,13 @@ func (s *Service) ServeCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 // mainTextGuard runs the Main text decision for a push whose bytes differ
-// from its Book's current Library file (ADR 0205 §2). A push whose bytes equal
-// the current file skips the decision and records no confirmation. It returns
-// the refusal reason, or "" when the push may proceed, and the confirmation
-// time to record when the guard ran and the push was confirmed.
+// from its Book's current Library file (ADR 0205 §2): a file Mouseion cannot
+// extract is refused first, whatever the confirmation says, and then an
+// extractable file without a Main text decision is refused unless confirmed. A
+// push whose bytes equal the current file skips the guard and records no
+// confirmation. It returns the refusal reason, or "" when the push may
+// proceed, and the confirmation time to record when the guard ran and the push
+// was confirmed.
 func (s *Service) mainTextGuard(ctx context.Context, ownerID, calibreUUID string, content []byte, confirmed bool) (confirmedAt *time.Time, refusal string, err error) {
 	currentSHA, found, err := s.Store.CurrentPushedLibraryFileSHA256(ctx, ownerID, strings.ToLower(calibreUUID))
 	if err != nil {
@@ -236,6 +242,9 @@ func (s *Service) mainTextGuard(ctx context.Context, ownerID, calibreUUID string
 		return nil, "", nil
 	}
 	report := epub.CheckPush(content)
+	if !report.Extractable {
+		return nil, reasonNotExtractable, nil
+	}
 	if report.MainTextDecision == epub.MainTextDecisionNone && !confirmed {
 		return nil, reasonMainTextUndeclared, nil
 	}

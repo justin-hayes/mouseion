@@ -479,6 +479,20 @@ func TestAPushOfTheCurrentBytesSkipsTheMainTextGuard(t *testing.T) {
 	assert.Equal(t, unitUUID, f.store.currentUUID, "the guard looks up the Book by the lower-case Calibre UUID")
 }
 
+func TestAPushOfTheCurrentUnextractableBytesIsExempt(t *testing.T) {
+	f := newUnitFixture(t)
+	epub := unitEPUB(t, "mimetype")
+	sum := sha256.Sum256(epub)
+	f.store.currentSHA = hex.EncodeToString(sum[:])
+	f.store.currentFound = true
+
+	w := f.send(t, metadataPart(t, nil), part{"epub", epub})
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Len(t, f.store.pushes, 1)
+	assert.Nil(t, f.store.pushes[0].File.MainTextConfirmedAt)
+}
+
 func TestAPushAnswersServerErrorWhenTheCurrentFileLookupFails(t *testing.T) {
 	f := newUnitFixture(t)
 	f.store.currentSHAErr = errors.New("db down")
