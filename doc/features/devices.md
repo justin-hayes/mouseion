@@ -95,8 +95,9 @@ Mouseion is reached over the tailnet, so the e-reader must stay connected:
 
 ## KOReader plugin
 
-The Devices page has a **KOReader plugin** setup guide (the first of three
-cards under **Set up**, beside **Reading feed (OPDS)** and **Calibre plugin**)
+The Devices page has a **KOReader plugin** setup guide (the first of four
+cards under **Set up**, beside **Reading feed (OPDS)**, **Calibre plugin** and
+**Preparing EPUBs**)
 with a download of the Mouseion plugin (`GET /devices/koreader-plugin.zip`, session-authenticated) and
 its version. The zip holds one `mouseion.koplugin/` folder, packed from files
 embedded in the server so it always matches the version the server expects.

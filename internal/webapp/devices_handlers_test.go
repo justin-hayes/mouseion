@@ -198,6 +198,24 @@ func TestDevicesPageLinksTheCalibrePluginAndItsVersion(t *testing.T) {
 	assert.Contains(t, page.Body.String(), "v"+webauth.CalibrePluginVersion)
 }
 
+func TestDevicesPageShowsThePreparingEpubsGuideAndCalibreLinksToIt(t *testing.T) {
+	t.Parallel()
+	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())
+
+	page := performReadingRequest(t, h, http.MethodGet, "/devices", nil, cookies)
+
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, `id="preparing-epubs"`)
+	assert.Contains(t, body, `aria-labelledby="preparing-epubs-heading"`)
+	assert.Contains(t, body, `<h3 id="preparing-epubs-heading">Preparing EPUBs</h3>`)
+	start := strings.Index(body, `<article id="calibre-plugin"`)
+	require.NotEqual(t, -1, start, "the Calibre plugin card is on the page")
+	end := strings.Index(body[start:], `</article>`)
+	require.NotEqual(t, -1, end, "the Calibre plugin card closes")
+	assert.Contains(t, body[start:start+end], `href="#preparing-epubs"`)
+}
+
 func TestKoreaderPluginZipDownloadNeedsASession(t *testing.T) {
 	t.Parallel()
 	h, cookies, _ := devicesFixtureSession(t, fixtures.NewDeviceStore())

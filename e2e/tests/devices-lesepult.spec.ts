@@ -170,13 +170,18 @@ test('cards show the last sync in Europe/Berlin and UTC only under Technical det
   await expect(page.locator('article.device-card').filter({ hasText: 'fixture-seen-winter' }).locator('time')).toHaveCount(0);
 });
 
-test('the setup guides are three numbered cards that keep their anchors', async ({ page }) => {
+test('the setup guides are four numbered cards that keep their anchors', async ({ page }) => {
   await signIn(page);
   await page.goto('/devices');
   const setup = page.locator('#setup');
   await expect(setup.getByRole('heading', { level: 2, name: 'Set up' })).toBeVisible();
-  await expect(setup.getByRole('heading', { level: 3 })).toHaveText(['KOReader plugin', 'Reading feed (OPDS)', 'Calibre plugin']);
-  for (const id of ['koreader-plugin', 'reading-feed', 'calibre-plugin']) {
+  await expect(setup.getByRole('heading', { level: 3 })).toHaveText([
+    'KOReader plugin',
+    'Reading feed (OPDS)',
+    'Calibre plugin',
+    'Preparing EPUBs',
+  ]);
+  for (const id of ['koreader-plugin', 'reading-feed', 'calibre-plugin', 'preparing-epubs']) {
     await expect(page.locator(`#${id}`)).toBeVisible();
     await expect(page.locator(`#${id} ol.setup-steps > li`).first()).toBeVisible();
   }
@@ -196,6 +201,8 @@ test('the setup guides are three numbered cards that keep their anchors', async 
 
   await page.goto('/devices#calibre-plugin');
   await expect(page.locator('#calibre-plugin')).toBeInViewport();
+  await page.goto('/devices#preparing-epubs');
+  await expect(page.locator('#preparing-epubs')).toBeInViewport();
 });
 
 test('the Reading feed address copies with its button', async ({ page, context }) => {
