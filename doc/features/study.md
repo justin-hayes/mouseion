@@ -130,13 +130,15 @@ setting, Reported words, a link to the language's Discarded words on the Corpus
 page (with the count), and Study evidence.
 
 It also shows what Study is preparing and what has left it: the preparation
-counts (New words, naming Idioms when any); how many new words are waiting for
-a sentence the learner has read, in the Study evidence page's words; the words
-**waiting for a usable sentence** after a correction; the words with **no
-suitable context left**; the words **withdrawn by a correction**; and the
-**Sources** notices. Each section is absent when it has nothing to show.
-Today no longer carries these settings and sections: it keeps only the
-unavailable-language page, its notices for words being prepared, withdrawn or
+counts (New words, naming Idioms when any); how many reviews are waiting for a
+new sentence after a correction; how many new words are waiting for a sentence
+the learner has read, in the Study evidence page's words; the words **waiting
+for a usable sentence** after a correction; the words with **no suitable
+context left**; the words **withdrawn by a correction**; and the **Sources**
+notices. Each section is absent when it has nothing to show.
+Today no longer carries these settings and sections: the idle Today page keeps
+only the unavailable-language page, its notices for reviews waiting for
+sentences to be prepared or for a new sentence after a correction and for words
 held, its offers and Undo receipts, and the No new words today control.
 
 The setting forms are plain forms that work without
