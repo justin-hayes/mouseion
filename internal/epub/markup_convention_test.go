@@ -51,6 +51,10 @@ func (c testMarkupConvention) ResolveBlock(block ConventionBlock) BlockResolutio
 	return baseMarkupConvention{}.ResolveBlock(block)
 }
 
+func (c testMarkupConvention) AncillaryClass(class string) bool {
+	return baseMarkupConvention{}.AncillaryClass(class)
+}
+
 // conventionFixture is a Book with two readable spine documents whose verses
 // are convention-line paragraphs, plus a non-linear document recognition must
 // not read.

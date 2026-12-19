@@ -454,6 +454,7 @@ func insertExtractedUnit(ctx context.Context, q *sqlcgen.Queries, source domain.
 		Text: unit.Text, StartOffset: startOffset, EndOffset: endOffset, PackagePath: unit.PackagePath,
 		ManifestID: unit.ManifestID, SourceHref: unit.SourceHref, ResolvedHref: unit.ResolvedHref, MediaType: unit.MediaType,
 		Properties: properties, Linear: unit.Linear, NavigationLabels: navigationLabels, LandmarkTypes: landmarkTypes,
+		ConventionAncillary: unit.ConventionAncillary,
 	})
 }
 
@@ -496,6 +497,7 @@ func extractedUnitFromRow(row sqlcgen.ListExtractedUnitsForSnapshotRow) (domain.
 	unit.StartOffset, unit.EndOffset = startOffset, endOffset
 	unit.PackagePath, unit.ManifestID, unit.SourceHref = row.PackagePath, row.ManifestID, row.SourceHref
 	unit.ResolvedHref, unit.MediaType, unit.Linear = row.ResolvedHref, row.MediaType, row.Linear
+	unit.ConventionAncillary = row.ConventionAncillary
 	if err := json.Unmarshal(row.Properties, &unit.Properties); err != nil {
 		return domain.ExtractedUnit{}, err
 	}

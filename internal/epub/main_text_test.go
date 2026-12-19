@@ -276,6 +276,118 @@ func TestIdentifyMainTextLeavesNonGutenbergEPUBSUnchanged(t *testing.T) {
 	assert.Empty(t, decision.Distributor.ExcludedUnitIDs)
 }
 
+func TestIdentifyMainTextExcludesConventionDeclaredAncillaryUnits(t *testing.T) {
+	units := mainTextTextUnits(
+		mainTextSpec{manifestID: "title", text: "Titel.", ancillary: true},
+		mainTextSpec{manifestID: "chapter-1", text: "Kapitel eins."},
+		mainTextSpec{manifestID: "contents", text: "Inhalt.", ancillary: true},
+		mainTextSpec{manifestID: "chapter-2", text: "Kapitel zwei."},
+		mainTextSpec{manifestID: "edition-note", text: "Zu dieser Ausgabe.", ancillary: true},
+	)
+	want := MainTextSelection{
+		Applies:         true,
+		SelectedUnitIDs: []string{"unit-1", "unit-3"},
+		ExcludedUnitIDs: []string{"unit-0", "unit-2", "unit-4"},
+		Convention:      ConventionSelection{ExcludedUnitIDs: []string{"unit-0", "unit-2", "unit-4"}},
+	}
+	assert.Equal(t, want, IdentifyMainText(units), "marked units at the start, middle and end are removed")
+}
+
+func TestIdentifyMainTextRemovesConventionAncillaryUnitsInsideTheLandmarkRun(t *testing.T) {
+	units := mainTextTextUnits(
+		mainTextSpec{manifestID: "title", text: "Titel.", landmarks: []string{"titlepage"}, ancillary: true},
+		mainTextSpec{manifestID: "chapter-1", text: "Kapitel eins.", landmarks: []string{"bodymatter"}},
+		mainTextSpec{manifestID: "contents", text: "Inhalt.", ancillary: true},
+		mainTextSpec{manifestID: "chapter-2", text: "Kapitel zwei."},
+		mainTextSpec{manifestID: "bibliography", text: "Quellen.", landmarks: []string{"bibliography"}},
+	)
+	want := MainTextSelection{
+		Identified: true, Applies: true, BodyMatterStart: 1, BackMatterStart: 4, LandmarkApplies: true,
+		SelectedUnitIDs: []string{"unit-1", "unit-3"},
+		ExcludedUnitIDs: []string{"unit-0", "unit-2", "unit-4"},
+		Convention:      ConventionSelection{ExcludedUnitIDs: []string{"unit-2"}},
+	}
+	assert.Equal(t, want, IdentifyMainText(units))
+}
+
+func TestIdentifyMainTextAppliesConventionAndGutenbergExclusionsTogether(t *testing.T) {
+	const (
+		headerText = "The Project Gutenberg eBook of Beispiel.\n\n" +
+			"This eBook is for the use of anyone anywhere.\n\n" +
+			"*** START OF THE PROJECT GUTENBERG EBOOK BEISPIEL ***\n\n" +
+			"Erstes Buchkapitel."
+		footerText = "*** END OF THE PROJECT GUTENBERG EBOOK BEISPIEL ***\n\n" +
+			"Full English licence text."
+	)
+	units := mainTextTextUnits(
+		mainTextSpec{manifestID: "pg-header", text: headerText},
+		mainTextSpec{manifestID: "chapter", text: "Drittes Buchkapitel.", ancillary: true},
+		mainTextSpec{manifestID: "pg-footer", text: footerText},
+		mainTextSpec{manifestID: "illustration", text: "back"},
+	)
+	headerTrimEnd := uint64(len([]rune("The Project Gutenberg eBook of Beispiel.\n\nThis eBook is for the use of anyone anywhere.\n\n*** START OF THE PROJECT GUTENBERG EBOOK BEISPIEL ***")))
+	want := MainTextSelection{
+		Applies:         true,
+		SelectedUnitIDs: []string{"unit-0", "unit-2"},
+		ExcludedUnitIDs: []string{"unit-1", "unit-3"},
+		Convention:      ConventionSelection{ExcludedUnitIDs: []string{"unit-1"}},
+		Distributor: DistributorSelection{
+			Recognised:      true,
+			Convention:      DistributorConventionGutenberg,
+			ExcludedUnitIDs: []string{"unit-3"},
+			TrimmedRanges: []UnitTextRange{
+				{UnitID: "unit-0", StartOffset: 0, EndOffset: headerTrimEnd},
+				{UnitID: "unit-2", StartOffset: 0, EndOffset: uint64(len([]rune(footerText)))},
+			},
+		},
+	}
+	assert.Equal(t, want, IdentifyMainText(units))
+}
+
+func TestIdentifyMainTextFailsSafeWhenEveryUnitIsConventionAncillary(t *testing.T) {
+	units := mainTextTextUnits(
+		mainTextSpec{manifestID: "first", text: "Titel.", ancillary: true},
+		mainTextSpec{manifestID: "second", text: "Copyright.", ancillary: true},
+	)
+	want := MainTextSelection{
+		SelectedUnitIDs: []string{"unit-0", "unit-1"},
+		ExcludedUnitIDs: []string{},
+	}
+	assert.Equal(t, want, IdentifyMainText(units),
+		"a snapshot with nothing left selects the whole snapshot and reports no convention exclusion")
+}
+
+func TestIdentifyMainTextFailsSafeWhenDistributorExclusionsEmptyTheLandmarkRun(t *testing.T) {
+	units := mainTextTextUnits(
+		mainTextSpec{manifestID: "pg-header", text: "Preamble.\n\n*** START OF THE PROJECT GUTENBERG EBOOK X ***\n\nBook."},
+		mainTextSpec{manifestID: "chapter", text: "Second chapter."},
+		mainTextSpec{manifestID: "pg-footer", text: "*** END OF THE PROJECT GUTENBERG EBOOK X ***\n\nLicence."},
+		mainTextSpec{manifestID: "body", text: "Bodymatter after the end.", landmarks: []string{"bodymatter"}},
+	)
+	want := wholeSnapshotSelection(units)
+	got := IdentifyMainText(units)
+	assert.Equal(t, want, got, "an unmarked snapshot whose landmark run is emptied by Distributor exclusions selects the whole snapshot")
+	assert.False(t, got.Identified)
+	assert.False(t, got.Applies)
+	assert.False(t, got.Distributor.Recognised)
+	assert.Equal(t, ConventionSelection{}, got.Convention)
+}
+
+func TestIdentifyMainTextLeavesUnmarkedSnapshotsUnchanged(t *testing.T) {
+	units := mainTextTextUnits(
+		mainTextSpec{manifestID: "title", text: "Titel.", landmarks: []string{"titlepage"}},
+		mainTextSpec{manifestID: "chapter", text: "Kapitel.", landmarks: []string{"bodymatter"}},
+	)
+	want := MainTextSelection{
+		Identified: true, Applies: true, BodyMatterStart: 1, BackMatterStart: 2, LandmarkApplies: true,
+		SelectedUnitIDs: []string{"unit-1"},
+		ExcludedUnitIDs: []string{"unit-0"},
+	}
+	got := IdentifyMainText(units)
+	assert.Equal(t, want, got)
+	assert.Equal(t, ConventionSelection{}, got.Convention)
+}
+
 func extractedUnitIDs(units []ExtractedUnit) []string {
 	ids := make([]string, 0, len(units))
 	for _, unit := range units {
@@ -296,6 +408,7 @@ type mainTextSpec struct {
 	manifestID string
 	text       string
 	landmarks  []string
+	ancillary  bool
 }
 
 func mainTextTextUnits(specs ...mainTextSpec) []ExtractedUnit {
@@ -304,6 +417,7 @@ func mainTextTextUnits(specs ...mainTextSpec) []ExtractedUnit {
 		units[i] = ExtractedUnit{
 			ID: "unit-" + strconv.Itoa(i), Order: uint64(i),
 			ManifestID: spec.manifestID, Text: spec.text, LandmarkTypes: spec.landmarks,
+			ConventionAncillary: spec.ancillary,
 		}
 	}
 	return units

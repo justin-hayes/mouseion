@@ -1,6 +1,6 @@
 # ADR 0200: Markup conventions declare source structure per producer
 
-Status: **Accepted** · Date: 2026-12-18 · Author: Justin + OpenCode
+Status: **Accepted; amended by ADR 0203 (Markup conventions declare Ancillary text)** · Date: 2026-12-18 · Author: Justin + OpenCode
 
 Decided in [#4195](https://github.com/justin-hayes/mouseion/issues/4195)
 (Spec: Markup conventions declare source structure per producer, starting with

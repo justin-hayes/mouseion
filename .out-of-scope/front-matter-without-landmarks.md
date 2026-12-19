@@ -45,6 +45,15 @@ Accepting the unit as Main text costs little:
 
 Reconsidering this means amending ADR 0066.
 
+## Convention-declared Ancillary text is a separate route
+
+ADR 0203 accepts a different route: when a Book matches a recognised producer
+Markup convention (ADR 0200), the units that convention declares Ancillary
+text, by the classes its markup uses, are removed from Main text. That is a
+declaration, not inference, and it applies only to Books whose whole markup
+matches the convention's fingerprint. Undeclared front matter in Books that
+match no producer convention stays out of scope, as above.
+
 ## Prior requests
 
 - #3843: "Front matter counts as Main text when an EPUB declares no landmarks"

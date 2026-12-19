@@ -15,23 +15,24 @@ const resultIdentityVersion = "source-structure-result/2"
 // Presentation choices are deliberately absent: a later renderer may change
 // without making the checked extraction different.
 type identityUnit struct {
-	ID               string   `json:"id"`
-	Order            uint64   `json:"order"`
-	SpineIndex       uint64   `json:"spine_index"`
-	Title            string   `json:"title"`
-	TitleSource      string   `json:"title_source"`
-	Text             string   `json:"text"`
-	StartOffset      uint64   `json:"start_offset"`
-	EndOffset        uint64   `json:"end_offset"`
-	PackagePath      string   `json:"package_path"`
-	ManifestID       string   `json:"manifest_id"`
-	SourceHref       string   `json:"source_href"`
-	ResolvedHref     string   `json:"resolved_href"`
-	MediaType        string   `json:"media_type"`
-	Properties       []string `json:"properties"`
-	Linear           bool     `json:"linear"`
-	NavigationLabels []string `json:"navigation_labels"`
-	LandmarkTypes    []string `json:"landmark_types"`
+	ID                  string   `json:"id"`
+	Order               uint64   `json:"order"`
+	SpineIndex          uint64   `json:"spine_index"`
+	Title               string   `json:"title"`
+	TitleSource         string   `json:"title_source"`
+	Text                string   `json:"text"`
+	StartOffset         uint64   `json:"start_offset"`
+	EndOffset           uint64   `json:"end_offset"`
+	PackagePath         string   `json:"package_path"`
+	ManifestID          string   `json:"manifest_id"`
+	SourceHref          string   `json:"source_href"`
+	ResolvedHref        string   `json:"resolved_href"`
+	MediaType           string   `json:"media_type"`
+	Properties          []string `json:"properties"`
+	Linear              bool     `json:"linear"`
+	NavigationLabels    []string `json:"navigation_labels"`
+	LandmarkTypes       []string `json:"landmark_types"`
+	ConventionAncillary bool     `json:"convention_ancillary,omitempty"`
 }
 
 type identityRoleSpan struct {
@@ -77,7 +78,7 @@ func ResultIdentity(snapshot domain.ExtractedSnapshot) string {
 			SourceHref: unit.SourceHref, ResolvedHref: unit.ResolvedHref,
 			MediaType: unit.MediaType, Properties: unit.Properties,
 			Linear: unit.Linear, NavigationLabels: unit.NavigationLabels,
-			LandmarkTypes: unit.LandmarkTypes,
+			LandmarkTypes: unit.LandmarkTypes, ConventionAncillary: unit.ConventionAncillary,
 		})
 	}
 	sort.SliceStable(payload.Units, func(i, j int) bool {
@@ -141,11 +142,12 @@ func UnavailableIdentity(key domain.SourceStructureCheckKey, contentDigest strin
 }
 
 // classifyCheck compares the current snapshot with the target extraction. A v2
-// result whose text, roles and heading resets match the current snapshot is a
-// no-op whatever the convention set identity: the current snapshot and its
-// analysis remain exactly as they are. A v1 snapshot whose text is identical
-// and whose target records no roles is a no-op too. Every other difference
-// offers an update.
+// result whose text, roles, heading resets and ancillary units match the
+// current snapshot is a no-op whatever the convention set identity: the
+// current snapshot and its analysis remain exactly as they are. A v1 snapshot
+// whose text is identical and whose target records no roles or
+// convention-ancillary units is a no-op too. Every other difference offers an
+// update.
 func classifyCheck(current, target domain.ExtractedSnapshot) domain.SourceStructureOutcome {
 	if current.Units.SchemaVersion == target.Units.SchemaVersion &&
 		ResultIdentity(current) == ResultIdentity(target) {
@@ -154,10 +156,20 @@ func classifyCheck(current, target domain.ExtractedSnapshot) domain.SourceStruct
 	if current.Units.SchemaVersion < domain.ExtractedUnitsSchemaVersionV2 &&
 		current.Structure.ConventionSet == "" &&
 		current.Units.ReconstructText() == target.Units.ReconstructText() &&
-		len(target.Structure.RoleSpans) == 0 {
+		len(target.Structure.RoleSpans) == 0 &&
+		!hasConventionAncillary(target.Units.Units) {
 		return domain.SourceStructureUnchanged
 	}
 	return domain.SourceStructureUpdateAvailable
+}
+
+func hasConventionAncillary(units []domain.ExtractedUnit) bool {
+	for _, unit := range units {
+		if unit.ConventionAncillary {
+			return true
+		}
+	}
+	return false
 }
 
 func hashBytes(value []byte) string {

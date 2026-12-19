@@ -1,6 +1,6 @@
 # ADR 0066: Identify a Book's main text for analysis from declared EPUB structure
 
-Status: **Accepted** · Date: 2026-09-14 · Author: Justin + opencode
+Status: **Accepted; amended by ADR 0203 (Markup conventions declare Ancillary text)** · Date: 2026-09-14 · Author: Justin + opencode
 
 Supersedes the "Always the complete scope" clause of
 [ADR 0047](0047-acquisition-folded-into-analysis.md). Reverses the Phase 1

@@ -218,7 +218,7 @@ func TestExtractedSnapshotStructureResolvesThroughTheExactSnapshot(t *testing.T)
 	require.NoError(t, insertRoleSpan(t, ctx, pool, owner.ID, source.ID, snapshotA, firstUnit, "stage_direction", 7, 12))
 	require.NoError(t, insertHeadingReset(t, ctx, pool, owner.ID, source.ID, snapshotA, firstUnit, 7))
 
-	snapshotB := insertStructureSnapshot(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, "epub-structure/3", units.Units)
+	snapshotB := insertStructureSnapshot(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, "epub-structure/4", units.Units)
 	require.NoError(t, insertRoleSpan(t, ctx, pool, owner.ID, source.ID, snapshotB, firstUnit, "speaker", 0, 6))
 
 	readA, err := store.GetExtractedSnapshotByID(ctx, owner.ID, source.ID, snapshotA)
@@ -257,7 +257,7 @@ func TestExtractedSnapshotStructureResolvesThroughTheExactSnapshot(t *testing.T)
 	current, err := store.GetCurrentExtractedSnapshot(ctx, owner.ID, source.ID)
 	require.NoError(t, err)
 	assert.Equal(t, snapshotB, current.SnapshotID)
-	assert.Equal(t, "epub-structure/3", current.Structure.ConventionSet)
+	assert.Equal(t, "epub-structure/4", current.Structure.ConventionSet)
 	assert.Equal(t, domain.MatchedConvention{}, current.Structure.MatchedConvention)
 	assert.Equal(t, []domain.UnitRoleSpan{{UnitID: firstUnit, Role: domain.SourceStructureRoleSpeaker, StartOffset: 0, EndOffset: 6}}, current.Structure.RoleSpans)
 
@@ -352,7 +352,7 @@ VALUES ($1, $2, $3, 2, $4)`, owner.ID, source.ID, source.ContentRevisionID, doma
 	require.ErrorContains(t, err, "source_material_unit_snapshots_v2_extraction_identity", "duplicate v2 extraction must be rejected")
 
 	// A different convention set is a different extraction.
-	insertStructureSnapshot(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, "epub-structure/3", units.Units)
+	insertStructureSnapshot(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, "epub-structure/4", units.Units)
 
 	// Historical v1 snapshots may be duplicate-shaped; they are never
 	// deduplicated or rewritten by the new constraint.
@@ -524,6 +524,60 @@ WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`, owner.ID, sourc
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM source_material_unit_heading_resets WHERE owner_id=$1 AND source_material_id=$2 AND snapshot_id=$3`, owner.ID, source.ID, current.SnapshotID).Scan(&resetCount))
 	assert.Equal(t, len(extraction.Structure.RoleSpans), roleCount)
 	assert.Equal(t, len(extraction.Structure.HeadingResets), resetCount)
+}
+
+// TestExtractedSnapshotConventionAncillaryRoundTrip stores a snapshot with a
+// hand-marked convention-declared Ancillary unit and reads the flag back
+// through every snapshot loader; a row inserted without the column reads false.
+func TestExtractedSnapshotConventionAncillaryRoundTrip(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	url, pool := testutil.Postgres(t, ctx, Migrate)
+	store := openIntegrationStore(t, ctx, url)
+	owner, err := store.CreateUser(ctx, "source-structure-convention-ancillary")
+	require.NoError(t, err)
+
+	units := structureUnitsFixture()
+	units.SchemaVersion = domain.ExtractedUnitsSchemaVersionV2
+	units.Units[0].ConventionAncillary = true
+	structure := domain.SnapshotStructure{Recorded: true, ConventionSet: domain.StructureConventionSet}
+	source, err := store.PutSourceMaterialWithExtractedSnapshot(ctx, domain.SourceMaterial{
+		OwnerID: owner.ID, Language: "de", SourceIdentifier: "convention-ancillary-round-trip", Title: "Ancillary",
+		MediaType: "application/epub+zip", Content: []byte("convention-ancillary"), FullText: units.ReconstructText(),
+	}, units, structure)
+	require.NoError(t, err)
+
+	current, err := store.GetCurrentExtractedSnapshot(ctx, owner.ID, source.ID)
+	require.NoError(t, err)
+	require.Len(t, current.Units.Units, 2)
+	assert.True(t, current.Units.Units[0].ConventionAncillary, "current reader round-trips the declaration")
+	assert.False(t, current.Units.Units[1].ConventionAncillary)
+
+	byID, err := store.GetExtractedSnapshotByID(ctx, owner.ID, source.ID, current.SnapshotID)
+	require.NoError(t, err)
+	assert.Equal(t, current.Units, byID.Units)
+
+	listed, err := store.ListSnapshotUnits(ctx, owner.ID, source.ID, source.ContentRevisionID, current.SnapshotID)
+	require.NoError(t, err)
+	require.Len(t, listed, 2)
+	assert.True(t, listed[0].ConventionAncillary)
+	assert.False(t, listed[1].ConventionAncillary)
+
+	withoutText, err := store.ListSnapshotUnitsWithoutText(ctx, owner.ID, source.ID, source.ContentRevisionID, current.SnapshotID)
+	require.NoError(t, err)
+	require.Len(t, withoutText, 2)
+	assert.True(t, withoutText[0].ConventionAncillary)
+	assert.False(t, withoutText[1].ConventionAncillary)
+
+	// A unit row written without naming convention_ancillary reads as not
+	// ancillary through the same snapshot reader.
+	plainUnits := structureUnitsFixture()
+	plainSnapshot := insertStructureSnapshot(t, ctx, pool, owner.ID, source.ID, source.ContentRevisionID, "epub-structure/other", plainUnits.Units)
+	plain, err := store.GetExtractedSnapshotByID(ctx, owner.ID, source.ID, plainSnapshot)
+	require.NoError(t, err)
+	require.Len(t, plain.Units.Units, 2)
+	assert.False(t, plain.Units.Units[0].ConventionAncillary)
+	assert.False(t, plain.Units.Units[1].ConventionAncillary)
 }
 
 // TestSourceStructureV2MigrationReversesCleanly runs the successor migration

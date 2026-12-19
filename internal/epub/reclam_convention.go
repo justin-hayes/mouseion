@@ -12,9 +12,11 @@ import (
 
 // reclamConventionIdentity names the Reclam producer Markup convention. Version
 // 1 is the class vocabulary derived once from the Reclam Faust I and II
-// edition's stylesheet and content documents; the tables below are fixed in
-// code and CSS is never read at runtime (ADR 0200 §6).
-var reclamConventionIdentity = MarkupConventionIdentity{Identity: "reclam", Version: 1}
+// edition's stylesheet and content documents; version 2 declares the title,
+// copyright, contents and edition-note classes Ancillary text (ADR 0203 §5).
+// The tables below are fixed in code and CSS is never read at runtime (ADR 0200
+// §6).
+var reclamConventionIdentity = MarkupConventionIdentity{Identity: "reclam", Version: 2}
 
 // reclamClassKind is what one paragraph class declares inside the Reclam
 // convention.
@@ -121,6 +123,26 @@ var reclamParagraphClasses = map[string]reclamClassKind{
 	"b2_tocxh":            reclamSeparateGroupClass,
 	"copyright":           reclamSeparateGroupClass,
 	"copyright1":          reclamSeparateGroupClass,
+}
+
+// reclamAncillaryClasses are the paragraph classes that declare an Ancillary
+// unit under the Reclam convention (ADR 0203 §2). Their block behaviour in
+// reclamParagraphClasses is unchanged.
+var reclamAncillaryClasses = map[string]bool{
+	"b2_Autor":        true, //nolint:misspell // Reclam stylesheet class name
+	"b2_Titel":        true,
+	"b2_Untertitel":   true,
+	"b2_Verlagszeile": true,
+	"copyright":       true,
+	"copyright1":      true,
+	"b2_toc":          true,
+	"b2_toc1":         true,
+	"b2_tocx":         true,
+	"b2_tocxh":        true,
+	"b1_noindent1":    true,
+	"b1_noindent2":    true,
+	"b2_noindent1":    true,
+	"b2_noindent2":    true,
 }
 
 // reclamMarkupConvention is the registered producer convention for the Reclam
@@ -316,6 +338,12 @@ func reclamApparatusNumber(text string) bool {
 		return false
 	}
 	return true
+}
+
+// AncillaryClass marks exactly the Reclam paragraph classes that declare
+// title, copyright, contents and edition-note matter Ancillary text.
+func (reclamMarkupConvention) AncillaryClass(class string) bool {
+	return reclamAncillaryClasses[class]
 }
 
 // Apparatus marks the base skipped elements and Reclam's printed verse numbers

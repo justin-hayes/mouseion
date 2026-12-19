@@ -879,27 +879,28 @@ type SourceMaterialEvidence struct {
 }
 
 type SourceMaterialUnit struct {
-	OwnerID          string
-	SourceMaterialID string
-	UnitID           string
-	UnitOrder        int64
-	SpineIndex       int64
-	Title            string
-	TitleSource      string
-	Text             string
-	StartOffset      int64
-	EndOffset        int64
-	PackagePath      string
-	ManifestID       string
-	SourceHref       string
-	ResolvedHref     string
-	MediaType        string
-	Properties       []byte
-	Linear           bool
-	NavigationLabels []byte
-	LandmarkTypes    []byte
-	Selected         bool
-	SnapshotID       string
+	OwnerID             string
+	SourceMaterialID    string
+	UnitID              string
+	UnitOrder           int64
+	SpineIndex          int64
+	Title               string
+	TitleSource         string
+	Text                string
+	StartOffset         int64
+	EndOffset           int64
+	PackagePath         string
+	ManifestID          string
+	SourceHref          string
+	ResolvedHref        string
+	MediaType           string
+	Properties          []byte
+	Linear              bool
+	NavigationLabels    []byte
+	LandmarkTypes       []byte
+	Selected            bool
+	SnapshotID          string
+	ConventionAncillary bool
 }
 
 type SourceMaterialUnitHeadingReset struct {

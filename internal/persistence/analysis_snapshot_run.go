@@ -19,6 +19,7 @@ type SnapshotUnit struct {
 	Order                                                                 int
 	StartOffset, EndOffset                                                uint64
 	LandmarkTypes                                                         []string
+	ConventionAncillary                                                   bool
 }
 
 // MarkAnalysisRunRunning starts a queued snapshot run.
@@ -141,7 +142,7 @@ func (s *PostgresStore) ListSnapshotUnits(ctx context.Context, owner, sourceID, 
 	}
 	units := make([]SnapshotUnit, len(rows))
 	for i, row := range rows {
-		unit, err := snapshotUnitFromRow(row.SnapshotID, row.UnitID, row.UnitOrder, row.ManifestID, row.Title, row.SourceHref, row.ResolvedHref, row.Text, row.StartOffset, row.EndOffset, row.LandmarkTypes)
+		unit, err := snapshotUnitFromRow(row.SnapshotID, row.UnitID, row.UnitOrder, row.ManifestID, row.Title, row.SourceHref, row.ResolvedHref, row.Text, row.StartOffset, row.EndOffset, row.LandmarkTypes, row.ConventionAncillary)
 		if err != nil {
 			return nil, err
 		}
@@ -161,7 +162,7 @@ func (s *PostgresStore) ListSnapshotUnitsTx(ctx context.Context, tx pgx.Tx, owne
 	}
 	units := make([]SnapshotUnit, len(rows))
 	for i, row := range rows {
-		unit, err := snapshotUnitFromRow(row.SnapshotID, row.UnitID, row.UnitOrder, row.ManifestID, row.Title, row.SourceHref, row.ResolvedHref, row.Text, row.StartOffset, row.EndOffset, row.LandmarkTypes)
+		unit, err := snapshotUnitFromRow(row.SnapshotID, row.UnitID, row.UnitOrder, row.ManifestID, row.Title, row.SourceHref, row.ResolvedHref, row.Text, row.StartOffset, row.EndOffset, row.LandmarkTypes, row.ConventionAncillary)
 		if err != nil {
 			return nil, err
 		}
@@ -182,7 +183,7 @@ func (s *PostgresStore) ListSnapshotUnitsWithoutText(ctx context.Context, owner,
 	}
 	units := make([]SnapshotUnit, len(rows))
 	for i, row := range rows {
-		unit, err := snapshotUnitFromRow(row.SnapshotID, row.UnitID, row.UnitOrder, row.ManifestID, row.Title, row.SourceHref, row.ResolvedHref, row.Text, row.StartOffset, row.EndOffset, row.LandmarkTypes)
+		unit, err := snapshotUnitFromRow(row.SnapshotID, row.UnitID, row.UnitOrder, row.ManifestID, row.Title, row.SourceHref, row.ResolvedHref, row.Text, row.StartOffset, row.EndOffset, row.LandmarkTypes, row.ConventionAncillary)
 		if err != nil {
 			return nil, err
 		}
@@ -204,7 +205,7 @@ func (s *PostgresStore) SnapshotHasGutenbergHeader(ctx context.Context, owner, s
 	return has, nil
 }
 
-func snapshotUnitFromRow(snapshotID, unitID string, unitOrder int64, manifestID, title, sourceHref, resolvedHref, text string, startOffset, endOffset int64, landmarkTypes []byte) (SnapshotUnit, error) {
+func snapshotUnitFromRow(snapshotID, unitID string, unitOrder int64, manifestID, title, sourceHref, resolvedHref, text string, startOffset, endOffset int64, landmarkTypes []byte, conventionAncillary bool) (SnapshotUnit, error) {
 	order, err := checked.IntFromInt64(unitOrder)
 	if err != nil {
 		return SnapshotUnit{}, fmt.Errorf("load extracted snapshot unit: %w", err)
@@ -225,5 +226,6 @@ func snapshotUnitFromRow(snapshotID, unitID string, unitOrder int64, manifestID,
 		SnapshotID: snapshotID, UnitID: unitID, Order: order, ManifestID: manifestID,
 		Title: title, SourceHref: sourceHref, ResolvedHref: resolvedHref, Text: text,
 		StartOffset: start, EndOffset: end, LandmarkTypes: landmarks,
+		ConventionAncillary: conventionAncillary,
 	}, nil
 }

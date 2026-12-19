@@ -243,6 +243,18 @@ func TestSnapshotAnalysisUsesDeclaredMainTextSelection(t *testing.T) {
 	assert.False(t, noOp.Applies)
 }
 
+func TestIdentifyMainTextCopiesConventionAncillaryFromSnapshotUnits(t *testing.T) {
+	units := []snapshotUnit{
+		{UnitID: "title", Order: 0, ConventionAncillary: true},
+		{UnitID: "main", Order: 1},
+	}
+	decision := identifyMainText(units)
+	assert.Equal(t, conventionConfigIdentity, snapshotConfigIdentityFor(decision))
+	assert.Equal(t, []string{"main"}, decision.SelectedUnitIDs)
+	assert.Equal(t, []string{"title"}, decision.ExcludedUnitIDs)
+	assert.Equal(t, []string{"title"}, decision.Convention.ExcludedUnitIDs)
+}
+
 func TestCleanupCancelledAnalysisTreatsMissingLiveJobAsSuccess(t *testing.T) {
 	cancelled := false
 	err := cleanupCancelledAnalysis(context.Background(), "owner", "run", func(context.Context, string, string) (int64, error) {
