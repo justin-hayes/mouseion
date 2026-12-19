@@ -20,6 +20,7 @@
     "extractable": true,
     "main_text_decision": "declared",
     "main_text_source": "landmarks",
+    "same_as_current_library_file": false,
     "units": [
       {
         "title": "Vorwort",

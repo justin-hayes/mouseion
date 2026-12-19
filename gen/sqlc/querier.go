@@ -1614,6 +1614,10 @@ type Querier interface {
 	// caller supplies the lock key text and salt; the salt constants live beside
 	// the persistence methods.
 	LockClassicalPreparation(ctx context.Context, arg LockClassicalPreparationParams) error
+	// The SHA-256 of the Book's current Library file, with the row locked until the
+	// transaction commits, so a push relying on the same-bytes exemption revalidates
+	// it against the state it writes (ADR 0205 §2).
+	LockCurrentPushedLibraryFileSHA256(ctx context.Context, arg LockCurrentPushedLibraryFileSHA256Params) (string, error)
 	// Waits for a resolution job holding the digest's Highlights, so an unlink
 	// clears after it and its result cannot overwrite the clear.
 	LockDocumentHighlights(ctx context.Context, arg LockDocumentHighlightsParams) error

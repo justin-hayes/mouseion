@@ -34,6 +34,9 @@ class _Recorder:
 
 
 class _Database:
+    def __init__(self):
+        self.cover_calls = 0
+
     def get_metadata(self, book_id, get_cover=False):
         assert not get_cover
         return SimpleNamespace(uuid=f"u-{book_id}", title=f"Book {book_id}", authors=None, languages=["deu"])
@@ -42,7 +45,29 @@ class _Database:
         return f"/library/{book_id}.{fmt.lower()}"
 
     def cover(self, book_id):
+        self.cover_calls += 1
         return b"cover"
+
+
+class _Signal:
+    def __init__(self):
+        self._slots = []
+
+    def connect(self, slot):
+        self._slots.append(slot)
+
+    def emit(self, *args):
+        for slot in self._slots:
+            slot(*args)
+
+
+class _ActionStub:
+    def __init__(self):
+        self.menu = None
+        self.triggered = _Signal()
+
+    def setMenu(self, menu):  # noqa: N802 - stubs Qt's camelCase method name
+        self.menu = menu
 
 
 def _gui(selected=(1, 2)):
@@ -58,7 +83,7 @@ def _gui(selected=(1, 2)):
 def _action(gui=None):
     action = ui.MouseionPushAction()
     action.gui = gui or _gui()
-    action.qaction = SimpleNamespace(setMenu=lambda menu: setattr(action.qaction, "menu", menu))
+    action.qaction = _ActionStub()
     return action
 
 
@@ -91,10 +116,15 @@ def test_the_toolbar_menu_has_send_and_check_entries(monkeypatch):
     entries = action.qaction.menu.actions
 
     assert [text for text, _ in entries] == [ui.SEND_LABEL, ui.CHECK_LABEL]
-    entries[0][1]()
     entries[1][1]()
-    assert sent == [True]
     assert checked == [True]
+    assert sent == []
+
+    action.qaction.triggered.emit()
+    assert sent == [True], "the primary toolbar click still sends"
+
+    entries[0][1]()
+    assert sent == [True, True]
 
 
 def test_sending_without_settings_asks_for_them(stored, dialogs):
@@ -173,21 +203,49 @@ def test_checking_runs_one_background_job_for_the_selection(stored):
     settings, books = job.args
     assert settings == COMPLETE
     assert books == [
-        BookToSend("u-1", "Book 1", [], ["deu"], "/library/1.epub", b"cover"),
-        BookToSend("u-2", "Book 2", [], ["deu"], "/library/2.epub", b"cover"),
+        BookToSend("u-1", "Book 1", [], ["deu"], "/library/1.epub", None),
+        BookToSend("u-2", "Book 2", [], ["deu"], "/library/2.epub", None),
     ]
+    assert action.gui.current_db.new_api.cover_calls == 0, "a check does not fetch covers from Calibre"
     assert action.gui.status_bar.calls == [("show_message", ("Checking 2 book(s) with Mouseion", 3000), {})]
 
 
-def test_a_finished_check_job_shows_the_report(dialogs):
+def test_a_finished_check_job_shows_the_scrollable_report(monkeypatch):
     action = _action()
     report = (
         "Faust: Main text marked (landmarks)\n\nHow to prepare an EPUB: http://mouseion.example/devices#preparing-epubs"
     )
+    shown = []
+    monkeypatch.setattr(ui, "show_report", lambda *args: shown.append(args))
 
     action._done_check(SimpleNamespace(failed=False, result=report))
 
-    assert dialogs == [("info", ui.CHECK_LABEL, report)]
+    assert shown == [(action.gui, ui.CHECK_LABEL, report)]
+
+
+def test_the_report_dialog_is_scrollable_and_links_to_preparing_epubs(monkeypatch):
+    seen = []
+
+    def drive(dialog):
+        seen.append(dialog)
+        next(w for w in dialog.layout.widgets if isinstance(w, ui.QPushButton)).clicked.emit()
+
+    monkeypatch.setattr(ui.QDialog, "drive", drive)
+
+    ui.show_report(
+        None,
+        ui.SEND_LABEL,
+        "1 book: 1 refused\n\nFaust: refused (no Main text decision)",
+        guide_url="http://mouseion.example/devices#preparing-epubs",
+    )
+
+    [dialog] = seen
+    assert dialog.window_title == ui.SEND_LABEL
+    browser = next(w for w in dialog.layout.widgets if isinstance(w, ui.QTextBrowser))
+    assert browser.open_external_links
+    assert 'href="http://mouseion.example/devices#preparing-epubs"' in browser.html
+    assert "How to prepare an EPUB: http://mouseion.example/devices#preparing-epubs" in browser.html
+    assert "Faust: refused" in browser.html
 
 
 def test_a_failed_check_job_shows_the_exception():
@@ -196,7 +254,7 @@ def test_a_failed_check_job_shows_the_exception():
     assert action._done_check(SimpleNamespace(failed=True)) == ("job exception", "Checking with Mouseion failed")
 
 
-def test_a_404_from_the_check_endpoint_shows_the_unsupported_line(stored, dialogs, monkeypatch, tmp_path):
+def test_a_404_from_the_check_endpoint_shows_the_unsupported_line(stored, monkeypatch, tmp_path):
     from mouseion_push import push
 
     stored(COMPLETE)
@@ -212,21 +270,25 @@ def test_a_404_from_the_check_endpoint_shows_the_unsupported_line(stored, dialog
     monkeypatch.setattr(push, "check_book", lambda settings, book: real_check_book(settings, book, urlopen=urlopen))
     book = BookToSend("u-1", "Faust", [], ["deu"], book_path)
     action = _action()
+    shown = []
+    monkeypatch.setattr(ui, "show_report", lambda *args: shown.append(args))
 
     report = ui._check_job(COMPLETE, [book])
     action._done_check(SimpleNamespace(failed=False, result=report))
 
     assert calls == ["http://mouseion.example/calibre/v1/books/check"]
     assert CHECK_UNSUPPORTED in report
-    assert dialogs == [("info", ui.CHECK_LABEL, report)]
+    assert shown == [(action.gui, ui.CHECK_LABEL, report)]
 
 
-def test_a_finished_job_shows_the_summary(dialogs):
+def test_a_finished_job_shows_the_summary(monkeypatch):
     action = _action()
+    shown = []
+    monkeypatch.setattr(ui, "show_report", lambda *args: shown.append(args))
 
     action._done(SimpleNamespace(failed=False, result=SendResult([Outcome("Faust", "added")], [])))
 
-    assert dialogs == [("info", ui.SEND_LABEL, "1 book: 1 added\n\nFaust: added")]
+    assert shown == [(action.gui, ui.SEND_LABEL, "1 book: 1 added\n\nFaust: added", None)]
 
 
 def test_a_finished_job_with_held_books_asks_and_pushes_the_checked_ones(dialogs, monkeypatch):
@@ -265,17 +327,22 @@ def test_a_finished_job_with_held_books_asks_and_pushes_the_checked_ones(dialogs
     assert action.gui.status_bar.calls == [("show_message", ("Sending 1 book(s) to Mouseion", 3000), {})]
 
 
-def test_a_finished_job_with_cancelled_confirmation_skips_the_held_books(dialogs, monkeypatch):
+def test_a_finished_job_with_cancelled_confirmation_skips_the_held_books(monkeypatch):
     action = _action()
     book = BookToSend("u-1", "Book 1", [], ["deu"], "/library/1.epub", b"cover")
     answer = {"main_text_decision": "none", "undeclared_reason": "epub2"}
     result = SendResult([Outcome("First", "added")], [(book, answer)], COMPLETE)
     monkeypatch.setattr(action, "_ask_main_text", lambda held, address: [False])
+    shown = []
+    monkeypatch.setattr(ui, "show_report", lambda *args: shown.append(args))
 
     action._done(SimpleNamespace(failed=False, result=result))
 
+    outcomes = [Outcome("First", "added"), Outcome("Book 1", SKIPPED)]
     assert action.gui.job_manager.calls == []
-    assert dialogs == [("info", ui.SEND_LABEL, summarize([Outcome("First", "added"), Outcome("Book 1", SKIPPED)]))]
+    assert shown == [
+        (action.gui, ui.SEND_LABEL, summarize(outcomes), "http://mouseion.example/devices#preparing-epubs")
+    ]
 
 
 def test_the_confirmed_job_pushes_the_confirmed_books_after_the_first_job(monkeypatch):
@@ -289,19 +356,23 @@ def test_the_confirmed_job_pushes_the_confirmed_books_after_the_first_job(monkey
     confirmed = [BookToSend("u-1", "Faust", [], ["deu"], "/library/1.epub", b"cover", True)]
     earlier = [Outcome("Other", SKIPPED)]
 
-    outcomes = ui._send_confirmed_job(COMPLETE, confirmed, earlier)
+    result = ui._send_confirmed_job(COMPLETE, confirmed, earlier)
 
-    assert outcomes == [*earlier, Outcome("Faust", "added")]
+    assert result == SendResult([*earlier, Outcome("Faust", "added")], [], COMPLETE)
     assert pushed == [(COMPLETE, confirmed)]
 
 
-def test_a_finished_confirmed_job_shows_the_combined_summary(dialogs):
+def test_a_finished_confirmed_job_shows_the_combined_summary(monkeypatch):
     action = _action()
     outcomes = [Outcome("Other", SKIPPED), Outcome("Faust", "added")]
+    shown = []
+    monkeypatch.setattr(ui, "show_report", lambda *args: shown.append(args))
 
-    action._confirmed_done(SimpleNamespace(failed=False, result=outcomes))
+    action._confirmed_done(SimpleNamespace(failed=False, result=SendResult(outcomes, [], COMPLETE)))
 
-    assert dialogs == [("info", ui.SEND_LABEL, summarize(outcomes))]
+    assert shown == [
+        (action.gui, ui.SEND_LABEL, summarize(outcomes), "http://mouseion.example/devices#preparing-epubs")
+    ]
 
 
 def test_a_failed_confirmed_job_shows_the_exception():
@@ -326,10 +397,10 @@ def test_the_confirmation_dialog_lists_each_held_book_with_an_unchecked_box_and_
 
     def drive(dialog):
         seen.append(dialog)
-        boxes = [w for w in dialog.layout.widgets if isinstance(w, ui.QCheckBox)]
+        boxes = [w for w in all_widgets(dialog) if isinstance(w, ui.QCheckBox)]
         assert [box.isChecked() for box in boxes] == [False, False]
         boxes[0].setChecked(True)
-        buttons = [w for w in dialog.layout.widgets if isinstance(w, ui.QPushButton)]
+        buttons = [w for w in all_widgets(dialog) if isinstance(w, ui.QPushButton)]
         next(b for b in buttons if b.text() == "Push checked books").clicked.emit()
 
     monkeypatch.setattr(ui.QDialog, "drive", drive)
@@ -339,12 +410,21 @@ def test_the_confirmation_dialog_lists_each_held_book_with_an_unchecked_box_and_
     assert choices == [True, False]
     [dialog] = seen
     assert dialog.window_title == "Books without a Main text decision"
-    labels = [w.text() for w in dialog.layout.widgets if type(w) is ui.QLabel]
-    assert labels == [
+    scroll = next(w for w in dialog.layout.widgets if isinstance(w, ui.QScrollArea))
+    assert scroll.widget_resizable
+    assert len(scroll.widget.layout.widgets) == 4, "each held row is inside the scrollable area"
+    labels = [w for w in all_widgets(dialog) if type(w) is ui.QLabel]
+    assert [label.text() for label in labels[:2]] == [
         "Faust: no Main text decision — EPUB 2: upgrade it to EPUB 3, then set semantics",
         "Second: no Main text decision — no start of the main text marked: use Set semantics → Text",
-        "How to prepare an EPUB: http://mouseion.example/devices#preparing-epubs",
     ]
+    guide = labels[2]
+    assert guide.text() == (
+        '<a href="http://mouseion.example/devices#preparing-epubs">'
+        "How to prepare an EPUB: http://mouseion.example/devices#preparing-epubs</a>"
+    )
+    assert guide.open_external_links, "the guide link opens in the browser"
+    assert guide.word_wrap
     assert [box.text() for box in added_widgets(dialog, ui.QCheckBox)] == [
         "The whole book is Main text",
         "The whole book is Main text",
@@ -353,6 +433,26 @@ def test_the_confirmation_dialog_lists_each_held_book_with_an_unchecked_box_and_
         "Push checked books",
         "Cancel",
     ]
+
+
+def test_the_confirmation_dialog_scrolls_a_large_selection(monkeypatch):
+    action = _action()
+    held = [
+        (
+            BookToSend(f"u-{i}", f"Book {i}", [], ["deu"], f"/library/{i}.epub"),
+            {"main_text_decision": "none", "undeclared_reason": "epub2"},
+        )
+        for i in range(20)
+    ]
+
+    def drive(dialog):
+        assert len(added_widgets(dialog, ui.QCheckBox)) == 20
+        assert len([w for w in all_widgets(dialog) if type(w) is ui.QLabel]) == 21, "20 reports and the guide link"
+        next(b for b in added_widgets(dialog, ui.QPushButton) if b.text() == "Cancel").clicked.emit()
+
+    monkeypatch.setattr(ui.QDialog, "drive", drive)
+
+    assert action._ask_main_text(held, "http://mouseion.example") == [False] * 20
 
 
 def test_the_confirmation_dialog_returns_no_choices_on_cancel(monkeypatch):
@@ -374,7 +474,20 @@ def test_the_confirmation_dialog_returns_no_choices_on_cancel(monkeypatch):
 
 
 def added_widgets(dialog, kind):
-    return [w for w in dialog.layout.widgets if isinstance(w, kind)]
+    return [w for w in all_widgets(dialog) if isinstance(w, kind)]
+
+
+def all_widgets(dialog):
+    widgets = []
+
+    def walk(layout):
+        for widget in layout.widgets:
+            widgets.append(widget)
+            if isinstance(widget, ui.QScrollArea) and widget.widget is not None:
+                walk(widget.widget.layout)
+
+    walk(dialog.layout)
+    return widgets
 
 
 def test_a_failed_job_shows_the_exception():

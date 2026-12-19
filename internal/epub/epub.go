@@ -278,6 +278,11 @@ func indexManifest(manifest []manifestItem) (map[string]manifestItem, error) {
 func extractSpine(book *ExtractedBook, files map[string]*zip.File, opfPath string, items map[string]manifestItem, pkg packageDoc, schemaVersion int, conventions []MarkupConvention) (domain.SnapshotStructure, MarkupConventionIdentity, error) {
 	base := path.Dir(opfPath)
 	navigationLabels, landmarkTypes := navigationMetadata(files, base, pkg.Manifest)
+	if epubVersionBelow3(pkg.Version) {
+		// Landmarks are EPUB 3 structure; an EPUB 2 package does not declare a
+		// Main text decision through a navigation document (ADR 0205 §3).
+		landmarkTypes = nil
+	}
 	extractor := spineExtractor{
 		files:            files,
 		base:             base,

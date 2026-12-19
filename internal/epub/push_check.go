@@ -52,15 +52,18 @@ type PushCheckUnit struct {
 
 // PushCheck is the write-free report of what a Push would decide for one EPUB
 // (ADR 0205 §7): whether it has a Main text decision, how it was reached and
-// why not when it has none, and the sections it would analyse or leave out.
+// why not when it has none, the sections it would analyse or leave out, and
+// whether the file's bytes equal the Book's current Library file so re-pushing
+// them needs no decision (ADR 0205 §2).
 type PushCheck struct {
-	EPUBVersion       string          `json:"epub_version"`
-	Extractable       bool            `json:"extractable"`
-	ExtractionFailure string          `json:"extraction_failure,omitempty"`
-	MainTextDecision  string          `json:"main_text_decision"`
-	MainTextSource    string          `json:"main_text_source"`
-	UndeclaredReason  string          `json:"undeclared_reason,omitempty"`
-	Units             []PushCheckUnit `json:"units"`
+	EPUBVersion              string          `json:"epub_version"`
+	Extractable              bool            `json:"extractable"`
+	ExtractionFailure        string          `json:"extraction_failure,omitempty"`
+	MainTextDecision         string          `json:"main_text_decision"`
+	MainTextSource           string          `json:"main_text_source"`
+	UndeclaredReason         string          `json:"undeclared_reason,omitempty"`
+	SameAsCurrentLibraryFile bool            `json:"same_as_current_library_file"`
+	Units                    []PushCheckUnit `json:"units"`
 }
 
 // ExtractionFailureCode names why extraction failed: one of no_rootfile,
@@ -87,15 +90,15 @@ func ExtractionFailureCode(err error) string {
 func CheckPush(data []byte) PushCheck {
 	files, err := openEPUB(data)
 	if err != nil {
-		return unextractablePushCheck(ExtractionFailureCode(err))
+		return unextractablePushCheck(ExtractionFailureCode(err), "")
 	}
 	pkg, _, err := readPackage(files)
 	if err != nil {
-		return unextractablePushCheck(ExtractionFailureCode(err))
+		return unextractablePushCheck(ExtractionFailureCode(err), "")
 	}
 	extraction, err := ExtractV2(data)
 	if err != nil {
-		return unextractablePushCheck(ExtractionFailureCode(err))
+		return unextractablePushCheck(ExtractionFailureCode(err), pkg.Version)
 	}
 	units := extraction.Book.ExtractedUnits.Units
 	selection := IdentifyMainText(units)
@@ -105,8 +108,9 @@ func CheckPush(data []byte) PushCheck {
 		MainTextDecision: MainTextDecisionNone,
 		MainTextSource:   MainTextSourceWholeSnapshot,
 	}
+	isEPUB2 := epubVersionBelow3(pkg.Version)
 	switch {
-	case selection.Identified:
+	case selection.Identified && !isEPUB2:
 		check.MainTextDecision = MainTextDecisionDeclared
 		check.MainTextSource = MainTextSourceLandmarks
 	case selection.Distributor.Recognised:
@@ -133,7 +137,7 @@ func pushCheckUnits(units []ExtractedUnit, selection MainTextSelection) []PushCh
 	for i, unit := range units {
 		_, mainText := selected[unit.ID]
 		listed[i] = PushCheckUnit{
-			Title:      unit.Title,
+			Title:      pushCheckUnitTitle(unit),
 			Characters: len([]rune(unit.Text)),
 			MainText:   mainText,
 		}
@@ -141,8 +145,19 @@ func pushCheckUnits(units []ExtractedUnit, selection MainTextSelection) []PushCh
 	return listed
 }
 
-func unextractablePushCheck(failure string) PushCheck {
+// pushCheckUnitTitle is the unit's title as the reader's table of contents
+// names it: the first navigation label extraction recorded, else the title
+// extraction resolved.
+func pushCheckUnitTitle(unit ExtractedUnit) string {
+	if len(unit.NavigationLabels) > 0 && strings.TrimSpace(unit.NavigationLabels[0]) != "" {
+		return unit.NavigationLabels[0]
+	}
+	return unit.Title
+}
+
+func unextractablePushCheck(failure, version string) PushCheck {
 	return PushCheck{
+		EPUBVersion:       version,
 		Extractable:       false,
 		ExtractionFailure: failure,
 		MainTextDecision:  MainTextDecisionNone,
@@ -155,20 +170,19 @@ func unextractablePushCheck(failure string) PushCheck {
 // pushCheckUndeclaredReason is the first reason that explains why a file
 // without a Main text decision was not decided.
 func pushCheckUndeclaredReason(units []ExtractedUnit, pkg packageDoc) string {
-	bodyMatterUnits := 0
-	for _, unit := range units {
-		if hasLandmark(unit.LandmarkTypes, "bodymatter") {
-			bodyMatterUnits++
-		}
+	isEPUB2 := epubVersionBelow3(pkg.Version)
+	bodyMatterLandmarks := 0
+	if !isEPUB2 {
+		bodyMatterLandmarks = landmarkCount(units, "bodymatter")
 	}
 	switch {
-	case bodyMatterUnits > 1:
+	case bodyMatterLandmarks > 1:
 		return UndeclaredReasonAmbiguousBodyMatter
-	case bodyMatterUnits == 1:
+	case bodyMatterLandmarks == 1:
 		return UndeclaredReasonMainTextEmpty
-	case epubVersionBelow3(pkg.Version) && guideDeclaresMainText(pkg.Guide):
+	case isEPUB2 && guideDeclaresMainText(pkg.Guide):
 		return UndeclaredReasonEPUB2GuideDeclares
-	case epubVersionBelow3(pkg.Version):
+	case isEPUB2:
 		return UndeclaredReasonEPUB2
 	default:
 		return UndeclaredReasonNoBodyMatter

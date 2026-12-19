@@ -9,12 +9,15 @@ from pathlib import Path
 import pytest
 
 from mouseion_push.push import (
+    CANCELLED,
     CHECK_REASONS,
     CHECK_UNSUPPORTED,
+    ERROR,
     EXTRACTION_FAILURES,
     NO_EPUB,
     REFUSALS,
     SKIPPED,
+    UNAUTHORIZED,
     UNREADABLE,
     BookToSend,
     Outcome,
@@ -40,22 +43,31 @@ CHECK_CONTRACT = sorted((Path(__file__).resolve().parents[1] / "contract" / "che
 CHECK_DIALOG = {
     "declared": [
         "Faust: Main text marked (landmarks)",
+        "EPUB version: 3.0",
         "Analysed: 2 sections, from “Kapitel eins” to “Kapitel zwei”",
         "Left out: “Vorwort”, “Bibliographie”",
     ],
     "recognised": [
         "Faust: recognised (Project Gutenberg)",
-        "Analysed: 3 sections, from “pg-header” to “pg-footer”",
+        "EPUB version: 3.0",
+        "Analysed: 3 sections, from “Anfang” to “Lizenz”",
         "Left out: “illustration”",
     ],
     "epub2": [
         f"Faust: no Main text decision — {CHECK_REASONS['epub2']}",
+        "EPUB version: 2.0",
         "Analysed: 5 sections, from “Vorspiel” to “excerpt-5”",
     ],
     "not_epub": [f"Faust: refused ({REFUSALS['not_epub']})"],
     "language_missing": [f"Faust: refused ({REFUSALS['language_missing']})"],
-    "no_identifier": [f"Faust: no Main text decision — {EXTRACTION_FAILURES['no_identifier']}"],
-    "no_readable_text": [f"Faust: no Main text decision — {EXTRACTION_FAILURES['no_readable_text']}"],
+    "no_identifier": [
+        f"Faust: no Main text decision — {EXTRACTION_FAILURES['no_identifier']}",
+        "EPUB version: 3.0",
+    ],
+    "no_readable_text": [
+        f"Faust: no Main text decision — {EXTRACTION_FAILURES['no_readable_text']}",
+        "EPUB version: 3.0",
+    ],
 }
 VERSION = ".".join(map(str, PLUGIN_VERSION))
 
@@ -531,6 +543,39 @@ def test_a_404_from_the_check_endpoint_is_reported_as_unsupported(tmp_path):
 
     assert answer == {"status": 404}
     assert len(seen) == 1
+    assert CHECK_UNSUPPORTED in describe_check("Faust", answer)
+
+
+def test_a_404_from_the_check_skips_the_check_for_the_session(tmp_path):
+    urlopen, seen = _answering(_http_error(404), {"result": "added"}, {"result": "added"})
+    settings = Settings("http://mouseion.example", "library", "secret")
+    books = [_named_book(tmp_path, "u-1", "First"), _named_book(tmp_path, "u-2", "Second")]
+
+    result = run_send(
+        settings,
+        books,
+        check=partial(check_book, urlopen=urlopen, sleep=lambda _: None),
+        send=partial(send_book, urlopen=urlopen, sleep=lambda _: None),
+    )
+
+    assert [o.kind for o in result.outcomes] == ["added", "added"]
+    assert len(seen) == 3, "the first check answered 404 and the two book pushes followed without another check"
+
+    checked = []
+
+    def should_not_check(settings, book):
+        checked.append(book.title)
+        raise AssertionError("the session already knows this Mouseion cannot check")
+
+    again = run_send(settings, books, check=should_not_check, send=_successful_send()[0])
+    assert [o.kind for o in again.outcomes] == ["added", "added"]
+    assert checked == []
+
+    report = run_check(settings, books, check=should_not_check)
+    assert CHECK_UNSUPPORTED in report
+    assert "First" not in report, "the unsupported check is reported without a book decision"
+    assert "Second" not in report
+    assert checked == [], "the check action also skips the request for the session"
 
 
 def test_a_check_retries_a_network_error_then_succeeds(tmp_path):
@@ -562,7 +607,7 @@ def test_a_check_of_rejected_credentials_is_an_error_without_retry(tmp_path):
 
     answer = check_book(SETTINGS, _book(tmp_path), urlopen=urlopen, sleep=lambda _: None)
 
-    assert answer == {"error": "Mouseion rejected the username or password."}
+    assert answer == {"status": 401, "error": "Mouseion rejected the username or password."}
     assert len(seen) == 1
     assert describe_check("Faust", answer) == ["Faust: Mouseion rejected the username or password."]
 
@@ -592,14 +637,17 @@ def test_the_check_report_lists_books_and_links_to_preparing_epubs(tmp_path):
 
     assert checked == ["Faust"]
     assert report == (
-        "Faust: Main text marked (landmarks)\n\n"
+        "Faust: Main text marked (landmarks)\nEPUB version: 3.0\n\n"
         "Second: no EPUB format\n\n"
         "How to prepare an EPUB: http://mouseion.example/devices#preparing-epubs"
     )
 
 
 def _named_book(tmp_path, uuid, title):
-    return _book(tmp_path, metadata={"uuid": uuid, "title": title, "authors": [], "languages": ["deu"]})
+    book = _book(tmp_path, metadata={"uuid": uuid, "title": title, "authors": [], "languages": ["deu"]})
+    path = tmp_path / f"{uuid}.epub"
+    path.write_bytes(b"PK-epub-bytes")
+    return replace(book, epub_path=path)
 
 
 def _successful_send():
@@ -615,6 +663,7 @@ def _successful_send():
 def test_a_declared_book_pushes_without_being_held(tmp_path):
     book = _book(tmp_path)
     send, sent = _successful_send()
+    checked_bytes = b"PK-epub-bytes"
 
     result = run_send(
         SETTINGS,
@@ -626,7 +675,7 @@ def test_a_declared_book_pushes_without_being_held(tmp_path):
     assert result.outcomes == [Outcome("Faust", "added")]
     assert result.held == []
     assert result.settings == SETTINGS
-    assert sent == [book]
+    assert sent == [replace(book, epub_bytes=checked_bytes)]
 
 
 def test_a_recognised_book_pushes_without_being_held(tmp_path):
@@ -642,7 +691,7 @@ def test_a_recognised_book_pushes_without_being_held(tmp_path):
 
     assert result.outcomes == [Outcome("Faust", "added")]
     assert result.held == []
-    assert sent == [book]
+    assert sent == [replace(book, epub_bytes=b"PK-epub-bytes")]
 
 
 def test_an_epub2_book_is_held_and_not_sent(tmp_path):
@@ -653,7 +702,7 @@ def test_an_epub2_book_is_held_and_not_sent(tmp_path):
     result = run_send(SETTINGS, [book], check=lambda settings, b: answer, send=send)
 
     assert result.outcomes == []
-    assert result.held == [(book, answer)]
+    assert result.held == [(replace(book, epub_bytes=b"PK-epub-bytes"), answer)]
     assert sent == []
 
 
@@ -834,3 +883,169 @@ def test_run_send_handles_no_epub_unexpected_answers_abort_and_notifications(tmp
         Outcome("Second", "cancelled"),
     ]
     assert progress == [(pytest.approx(1 / 3), "Third"), (pytest.approx(2 / 3), "First")]
+
+
+def test_a_same_current_library_file_check_needs_no_decision():
+    answer = {
+        "epub_version": "3.0",
+        "extractable": True,
+        "main_text_decision": "none",
+        "main_text_source": "whole_snapshot",
+        "undeclared_reason": "epub2",
+        "same_as_current_library_file": True,
+        "units": [],
+    }
+
+    assert describe_check("Faust", answer) == [
+        "Faust: same as the current Library file — no decision needed",
+        "EPUB version: 3.0",
+    ]
+
+
+def test_a_same_current_library_file_check_pushes_without_being_held(tmp_path):
+    book = _book(tmp_path)
+    send, sent = _successful_send()
+    answer = {
+        "epub_version": "2.0",
+        "extractable": True,
+        "main_text_decision": "none",
+        "main_text_source": "whole_snapshot",
+        "undeclared_reason": "epub2",
+        "same_as_current_library_file": True,
+        "units": [],
+    }
+
+    result = run_send(SETTINGS, [book], check=lambda settings, b: answer, send=send)
+
+    assert result.outcomes == [Outcome("Faust", "added")]
+    assert result.held == []
+    assert sent == [replace(book, epub_bytes=b"PK-epub-bytes")]
+
+
+def test_confirmation_sends_the_bytes_the_check_read(tmp_path):
+    book = _book(tmp_path)
+    path = book.epub_path
+    path.write_bytes(b"checked-bytes")
+    answer = {"main_text_decision": "none", "undeclared_reason": "epub2"}
+    result = run_send(SETTINGS, [book], check=lambda settings, b: answer, send=lambda settings, b: None)
+    path.write_bytes(b"replaced-bytes")
+
+    confirmed, skipped = split_held(result.held, [True])
+    urlopen, seen = _answering({"result": "added"})
+    outcomes = run_push(SETTINGS, confirmed, send=_sender(urlopen))
+
+    assert skipped == []
+    assert outcomes == [Outcome("Faust", "added")]
+    message = email.message_from_bytes(
+        b"Content-Type: " + seen[0].get_header("Content-type").encode() + b"\r\n\r\n" + seen[0].data
+    )
+    parts = message.get_payload()
+    assert parts[1].get_payload(decode=True) == b"checked-bytes", "the confirmed bytes are the ones sent"
+    assert json.loads(parts[0].get_payload(decode=True))["main_text_confirmed"] is True
+
+
+def test_a_send_after_the_check_uses_the_checked_bytes_if_the_file_changes(tmp_path):
+    book = _book(tmp_path)
+    path = book.epub_path
+
+    def check(settings, b):
+        path.write_bytes(b"changed-after-check")
+        return {"main_text_decision": "declared", "main_text_source": "landmarks"}
+
+    urlopen, seen = _answering({"result": "added"})
+    result = run_send(SETTINGS, [book], check=check, send=_sender(urlopen))
+
+    assert result.outcomes == [Outcome("Faust", "added")]
+    message = email.message_from_bytes(
+        b"Content-Type: " + seen[0].get_header("Content-type").encode() + b"\r\n\r\n" + seen[0].data
+    )
+    assert message.get_payload()[1].get_payload(decode=True) == b"PK-epub-bytes"
+
+
+def test_rejected_credentials_from_a_check_stop_the_remaining_books(tmp_path):
+    first, second = _named_book(tmp_path, "u-1", "First"), _named_book(tmp_path, "u-2", "Second")
+    send, sent = _successful_send()
+
+    def check(settings, book):
+        return {"status": 401, "error": "Mouseion rejected the username or password."}
+
+    result = run_send(SETTINGS, [first, second], check=check, send=send)
+
+    assert result.outcomes == [
+        Outcome("First", UNAUTHORIZED, "Mouseion rejected the username or password."),
+        Outcome("Second", CANCELLED),
+    ]
+    assert sent == []
+
+
+def test_a_missing_epub_during_send_is_reported_and_the_batch_continues(tmp_path):
+    first, second = _named_book(tmp_path, "u-1", "First"), _named_book(tmp_path, "u-2", "Second")
+    first.epub_path.unlink()
+    send, sent = _successful_send()
+
+    result = run_send(
+        SETTINGS,
+        [first, second],
+        check=lambda settings, b: {"main_text_decision": "declared", "main_text_source": "landmarks"},
+        send=send,
+    )
+
+    assert result.outcomes[0].kind == ERROR
+    assert "Could not read the EPUB" in result.outcomes[0].detail
+    assert result.outcomes[1] == Outcome("Second", "added")
+    assert len(sent) == 1
+
+
+def test_a_missing_epub_during_push_is_reported_and_the_batch_continues(tmp_path):
+    first, second = _named_book(tmp_path, "u-1", "First"), _named_book(tmp_path, "u-2", "Second")
+    first.epub_path.unlink()
+    urlopen, seen = _answering({"result": "added"})
+
+    outcomes = run_push(SETTINGS, [first, second], send=_sender(urlopen))
+
+    assert outcomes[0].kind == ERROR
+    assert "Could not read the EPUB" in outcomes[0].detail
+    assert outcomes[1] == Outcome("Second", "added")
+    assert len(seen) == 1
+
+
+def test_the_check_reports_a_missing_epub_and_continues(tmp_path):
+    first, second = _named_book(tmp_path, "u-1", "First"), _named_book(tmp_path, "u-2", "Second")
+    first.epub_path.unlink()
+    report = {"epub_version": "3.0", "main_text_decision": "declared", "main_text_source": "landmarks"}
+    urlopen, seen = _answering(report)
+
+    text = run_check(SETTINGS, [first, second], check=partial(check_book, urlopen=urlopen, sleep=lambda _: None))
+
+    assert "First: Could not read the EPUB" in text
+    assert "Second: Main text marked (landmarks)\nEPUB version: 3.0" in text
+    assert len(seen) == 1
+
+
+def test_the_check_job_stops_between_books_on_abort_and_reports_progress(tmp_path):
+    books = [_named_book(tmp_path, f"u-{i}", title) for i, title in enumerate(("First", "Second", "Third"), 1)]
+    checked = []
+    progress = []
+
+    class Notifications:
+        def put(self, item):
+            progress.append(item)
+
+    class Abort:
+        def __init__(self):
+            self.calls = 0
+
+        def is_set(self):
+            self.calls += 1
+            return self.calls > 1
+
+    def check(settings, book):
+        checked.append(book.title)
+        return {"epub_version": "3.0", "main_text_decision": "declared", "main_text_source": "landmarks"}
+
+    text = run_check(SETTINGS, books, check=check, abort=Abort(), notifications=Notifications())
+
+    assert checked == ["First"]
+    assert "Second: not checked (cancelled)" in text
+    assert "Third: not checked (cancelled)" in text
+    assert progress == [(pytest.approx(1 / 3), "First")]

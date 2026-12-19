@@ -124,9 +124,11 @@ decide. Pushers use it to ask the learner before pushing.
   analysis. Recording it needs a structural migration.
 - The push guard, the Push check and import share one Main text decision, so
   they cannot disagree.
-- An older plugin receiving `main_text_undeclared` shows its generic refusal
-  text; a newer plugin facing an older server without the Push check pushes as
-  before.
+- A plugin older than 0.3.0 cannot display `main_text_undeclared` or
+  `not_extractable`: it reads either refusal as an unexpected response (422)
+  and shows `Mouseion answered with an unexpected response (422).`, though it
+  still pushes nothing. Updating the plugin shows the readable reason. A newer
+  plugin facing an older server without the Push check pushes as before.
 - Inferring undeclared front matter stays rejected (#3843), and EPUB 2
   `<guide>` support stays out of scope.
 

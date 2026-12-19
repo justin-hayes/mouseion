@@ -341,14 +341,37 @@ func TestCheckEndpointWritesNothing(t *testing.T) {
 	assert.Empty(t, books, "a check creates no Book")
 	assert.Empty(t, f.jobs.submitted, "a check enqueues no job")
 	assert.Empty(t, f.storedFiles(t), "a check keeps no file or cover")
-	for _, table := range []string{"books", "book_aliases", "library_files", "book_push_provenance"} {
-		var rows int
-		require.NoError(t, f.store.Pool().QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&rows), table)
-		assert.Zero(t, rows, table)
-	}
+	assert.Equal(t, map[string]int{"books": 0, "book_aliases": 0, "library_files": 0, "book_push_provenance": 0},
+		f.rowCounts(t, "books", "book_aliases", "library_files", "book_push_provenance"))
 	libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
 	require.NoError(t, err)
 	assert.Nil(t, libraries[0].LastPushAt)
+}
+
+func TestCheckReportsTheCurrentLibraryFilesBytesWithoutWrites(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	confirmed := goodMetadata(uuidOne)
+	confirmed["main_text_confirmed"] = true
+	pushed := f.push(t, f.aliceShelf, pushRequest{metadata: confirmed, epub: undecidedEPUB(t)})
+	require.Equal(t, http.StatusOK, pushed.Code, pushed.Body.String())
+	bookID := decode(t, pushed).BookID
+	f.prepare(t, bookID)
+	beforeFiles := f.libraryFiles(t, bookID)
+	beforeObjects := f.storedFiles(t)
+	beforeJobs := len(f.jobs.submitted)
+
+	response := f.check(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: undecidedEPUB(t)})
+
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	var report epub.PushCheck
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &report))
+	assert.True(t, report.SameAsCurrentLibraryFile)
+	assert.Equal(t, "none", report.MainTextDecision)
+	assert.Equal(t, "epub2", report.UndeclaredReason)
+	assert.Equal(t, beforeFiles, f.libraryFiles(t, bookID), "the check changes no Library file")
+	assert.Equal(t, beforeObjects, f.storedFiles(t))
+	assert.Len(t, f.jobs.submitted, beforeJobs)
 }
 
 func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
@@ -407,11 +430,8 @@ func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 	libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
 	require.NoError(t, err)
 	assert.Nil(t, libraries[0].LastPushAt)
-	for _, table := range []string{"books", "book_aliases", "library_files", "book_push_provenance"} {
-		var rows int
-		require.NoError(t, f.store.Pool().QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&rows), table)
-		assert.Zero(t, rows, table)
-	}
+	assert.Equal(t, map[string]int{"books": 0, "book_aliases": 0, "library_files": 0, "book_push_provenance": 0},
+		f.rowCounts(t, "books", "book_aliases", "library_files", "book_push_provenance"))
 }
 
 func zipOf(t *testing.T, entries [][2]string) []byte {
@@ -819,6 +839,18 @@ func (f *pushFixture) counts(t *testing.T) (revisions, files int) {
 	return revisions, files
 }
 
+// rowCounts returns the row count of each named table.
+func (f *pushFixture) rowCounts(t *testing.T, tables ...string) map[string]int {
+	t.Helper()
+	counts := make(map[string]int, len(tables))
+	for _, table := range tables {
+		var rows int
+		require.NoError(t, f.store.Pool().QueryRow(context.Background(), "SELECT count(*) FROM "+table).Scan(&rows), table)
+		counts[table] = rows
+	}
+	return counts
+}
+
 func TestARepeatPushUpdatesMetadataFromCalibreWithoutARevisionOrAJob(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
@@ -1141,11 +1173,8 @@ func TestPushRefusesAnUnextractableNewFile(t *testing.T) {
 			books, err := f.store.ListMyBooks(ctx, f.alice.ID)
 			require.NoError(t, err)
 			assert.Empty(t, books)
-			for _, table := range []string{"book_aliases", "library_files"} {
-				var rows int
-				require.NoError(t, f.store.Pool().QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&rows), table)
-				assert.Zero(t, rows, table)
-			}
+			assert.Equal(t, map[string]int{"book_aliases": 0, "library_files": 0},
+				f.rowCounts(t, "book_aliases", "library_files"))
 			assert.Empty(t, f.storedFiles(t), "a refused push keeps no file")
 			assert.Empty(t, f.jobs.submitted, "a refused push submits no preparation")
 			libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
@@ -1197,11 +1226,8 @@ func TestPushRefusesAnUndecidedNewFile(t *testing.T) {
 		books, err := f.store.ListMyBooks(ctx, f.alice.ID)
 		require.NoError(t, err)
 		assert.Empty(t, books)
-		for _, table := range []string{"book_aliases", "library_files"} {
-			var rows int
-			require.NoError(t, f.store.Pool().QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&rows), table)
-			assert.Zero(t, rows, table)
-		}
+		assert.Equal(t, map[string]int{"book_aliases": 0, "library_files": 0},
+			f.rowCounts(t, "book_aliases", "library_files"))
 		assert.Empty(t, f.storedFiles(t), "a refused push keeps no file")
 		assert.Empty(t, f.jobs.submitted, "a refused push submits no preparation")
 		libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
@@ -1325,6 +1351,49 @@ func TestPushOfTheCurrentBytesNeedsNoDecision(t *testing.T) {
 	assert.True(t, afterConfirmed.Equal(*beforeConfirmed), "the recorded confirmation is unchanged")
 	assert.Equal(t, beforeObjects, f.storedFiles(t))
 	assert.Len(t, f.jobs.submitted, beforeJobs)
+}
+
+func TestAPushRelyingOnTheSameBytesExemptionIsRevalidatedUnderTheWriteLock(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	first := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+	bookID := decode(t, first).BookID
+	f.prepare(t, bookID)
+	beforeFiles := f.libraryFiles(t, bookID)
+	beforeObjects := f.storedFiles(t)
+	other := f.otherEPUB(t, "epub3-gutenberg")
+	push := domain.CalibrePushBook{
+		OwnerID: f.alice.ID, CalibreLibraryID: f.aliceShelf.Library.ID, CalibreUUID: uuidOne,
+		Title: "Faust", Author: "Johann Wolfgang von Goethe & A. Translator", Language: "de",
+		File: domain.LibraryFile{
+			SHA256: sha256Hex(other), DocumentDigest: download.PartialMD5Of(other), Size: int64(len(other)),
+		},
+		RequireCurrentLibraryFile: true,
+	}
+
+	t.Run("a different current file refuses the exemption", func(t *testing.T) {
+		_, err := f.store.PushCalibreBook(ctx, push)
+
+		require.ErrorIs(t, err, domain.ErrCurrentLibraryFileChanged)
+		assert.Equal(t, beforeFiles, f.libraryFiles(t, bookID))
+		assert.Equal(t, beforeObjects, f.storedFiles(t))
+		assert.Equal(t, map[string]int{"book_aliases": 1, "library_files": 1},
+			f.rowCounts(t, "book_aliases", "library_files"))
+	})
+
+	t.Run("the same current file still accepts the exemption", func(t *testing.T) {
+		push.File.SHA256 = sha256Hex(f.epub)
+		push.File.DocumentDigest = download.PartialMD5Of(f.epub)
+		push.File.Size = int64(len(f.epub))
+
+		result, err := f.store.PushCalibreBook(ctx, push)
+
+		require.NoError(t, err)
+		assert.Equal(t, domain.CalibrePushUnchanged, result.Outcome)
+		assert.Equal(t, beforeFiles, f.libraryFiles(t, bookID))
+	})
 }
 
 func TestPushAcceptsDeclaredAndRecognisedFilesWithoutConfirmation(t *testing.T) {

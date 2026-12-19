@@ -623,6 +623,33 @@ func (q *Queries) ListLibraryFileTextRanges(ctx context.Context, libraryFile str
 	return items, nil
 }
 
+const lockCurrentPushedLibraryFileSHA256 = `-- name: LockCurrentPushedLibraryFileSHA256 :one
+SELECT lf.sha256
+  FROM book_aliases ba
+  JOIN library_files lf
+    ON lf.owner_id = ba.owner_id AND lf.book_id = ba.book_id
+ WHERE ba.owner_id = $1
+   AND ba.alias_type = 'calibre_book'
+   AND ba.value = $2
+   AND lf.state = 'current'
+ FOR UPDATE OF lf
+`
+
+type LockCurrentPushedLibraryFileSHA256Params struct {
+	Owner string
+	Uuid  string
+}
+
+// The SHA-256 of the Book's current Library file, with the row locked until the
+// transaction commits, so a push relying on the same-bytes exemption revalidates
+// it against the state it writes (ADR 0205 §2).
+func (q *Queries) LockCurrentPushedLibraryFileSHA256(ctx context.Context, arg LockCurrentPushedLibraryFileSHA256Params) (string, error) {
+	row := q.db.QueryRow(ctx, lockCurrentPushedLibraryFileSHA256, arg.Owner, arg.Uuid)
+	var sha256 string
+	err := row.Scan(&sha256)
+	return sha256, err
+}
+
 const promoteLibraryFile = `-- name: PromoteLibraryFile :execrows
 UPDATE library_files
    SET state = 'current', content_revision_id = $1, became_current_at = now()

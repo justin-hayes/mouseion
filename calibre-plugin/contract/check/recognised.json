@@ -20,19 +20,20 @@
     "extractable": true,
     "main_text_decision": "recognised",
     "main_text_source": "distributor",
+    "same_as_current_library_file": false,
     "units": [
       {
-        "title": "pg-header",
+        "title": "Anfang",
         "characters": 185,
         "main_text": true
       },
       {
-        "title": "chapter",
+        "title": "Kapitel",
         "characters": 20,
         "main_text": true
       },
       {
-        "title": "pg-footer",
+        "title": "Lizenz",
         "characters": 131,
         "main_text": true
       },
