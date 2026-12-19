@@ -417,6 +417,18 @@ body.reading-shell details.book-side-more > summary {
   font-size: 0.8125rem;
 }
 
+.book-progress__old-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+
+.book-progress__old-copy p {
+  margin: 0;
+}
+
 /* Lookups and Highlights as quote cards */
 
 .book-quotes {

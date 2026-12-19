@@ -83,6 +83,19 @@ type Querier interface {
 	BookHasCompletionOnOrAfterDate(ctx context.Context, arg BookHasCompletionOnOrAfterDateParams) (bool, error)
 	// Whether the Book has acquired text: a source with an extracted snapshot.
 	BookHasSourceText(ctx context.Context, arg BookHasSourceTextParams) (bool, error)
+	// Book detail's old-copy Device notice (spec #4295). Every read is
+	// owner-scoped.
+	// The Devices reading an older copy of the Book: a Device whose latest report
+	// linked to the Book is newer than the moment the current Library file became
+	// current and is under a Document digest the current content revision does not
+	// accept. Counted reports are progress sync pushes and Read spans, the newest
+	// of either being the Device's latest report. A Device whose latest report is
+	// the current revision's accepted digest is not named. A Book with no current
+	// analysis, no current Library file, or a generated classical Library file
+	// names no Device. Each row gives the Device's name, the last report time of
+	// its unaccepted digest, and how many of its Read spans are unplaced as
+	// another file in the current analysis.
+	BookOldCopyDevices(ctx context.Context, arg BookOldCopyDevicesParams) ([]BookOldCopyDevicesRow, error)
 	// How many of the Book's linked Read spans have no placed piece in its current
 	// analysis, by reason, and how many wait for an analysis when it has none. A
 	// span with at least one placed piece in the current run is not counted, even

@@ -110,7 +110,9 @@ type Store struct {
 	bookDocumentDigests []fixtureBookDigest
 	// bookTexts are the Books' analysed texts, for the chapter a Device position
 	// points into.
-	bookTexts            []fixtureBookText
+	bookTexts []fixtureBookText
+	// libraryFiles are the Books' current Library files, keyed by fixtureBookKey.
+	libraryFiles         map[string]fixtureLibraryFile
 	deviceNames          map[string]string
 	readingHistory       map[string]domain.ReadingCompletion
 	importedHistory      map[string]domain.ReadingCompletion

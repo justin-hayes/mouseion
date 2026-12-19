@@ -95,6 +95,8 @@ type SeededReadSpan struct {
 	Span    domain.ReadSpan
 	Reason  domain.ReadSpanUnplacedReason
 	Pending bool
+	// Received is when the server received the span; zero leaves it unset.
+	Received time.Time
 }
 
 // SeedBookReadSpans links the Document digest to the Book and stores the Read
@@ -115,7 +117,7 @@ func (s *Store) SeedBookReadSpans(owner, bookID, digest, deviceName string, span
 		span := seeded.Span
 		span.Digest = digest
 		id := s.nextReadSpanID()
-		s.readSpans = append(s.readSpans, fixtureReadSpan{id: id, owner: owner, deviceID: deviceID, span: span})
+		s.readSpans = append(s.readSpans, fixtureReadSpan{id: id, owner: owner, deviceID: deviceID, span: span, received: seeded.Received})
 		if seeded.Pending {
 			continue
 		}

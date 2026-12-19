@@ -543,6 +543,27 @@ analysis yet (3)"; the job does not rewrite those rows, and the first published
 analysis places them. Encounters are worked out from the placed pieces of these
 spans; see [Encounters](#encounters).
 
+Book detail also names each Device that is reading an older copy of the Book. A
+Device is named when its latest report linked to the Book is newer than the
+moment the Book's current Library file became current, under a Document digest
+the Book's current content revision does not accept. Progress sync pushes and
+Read spans both count as reports, and the newest of either is the Device's
+latest report. The Book needs a current analysis and a pushed current Library
+file; a classical Book's generated Library file is never named. The notice is
+worked out on every read with no stored state, so it clears by itself once the
+Device reports the current file. A Device whose latest report predates the
+current file or reports a digest the revision accepts (an unchanged Library
+file's, ADR 0149) is not named.
+
+Book detail shows the notice above the existing Read span explanation, one line
+per Device, such as "Palma is reading an older copy of this Book. Its reading
+since February 1, 2026 isn't counting (2 Read spans)." The count is the Device's
+Read spans unplaced as another file in the current analysis. One shared line
+tells the learner to download the Book again from the Reading feed, or in
+KOReader reset the book if it keeps reading the old copy (older plugins), and
+links to the Preparing EPUBs guide's section on replacing a Book on a Device
+(`/devices#preparing-epubs`). The existing another file explanation stays.
+
 ## Encounters
 
 An **Encounter** is one time the learner met a word while reading: the word

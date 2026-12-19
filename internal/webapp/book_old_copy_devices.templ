@@ -1,0 +1,20 @@
+package webapp
+
+import "github.com/justin-hayes/mouseion/internal/domain"
+
+// BookOldCopyDeviceNotice tells the learner which Devices are reading an older
+// copy of the Book and how to get the current file onto them (spec #4295). It
+// sits above the Read span explanation in What you've read. The notice clears
+// by itself once the Device reports the current file.
+templ BookOldCopyDeviceNotice(devices bookOldCopyDevicesView) {
+	if devices.Failed {
+		<p id="book-detail-old-copy-devices" role="alert">The Devices reading an older copy could not be loaded. The rest of this Book is unaffected; reload the page to try again.</p>
+	} else if len(devices.Devices) > 0 {
+		<div id="book-detail-old-copy-devices" class="book-progress__old-copy" data-old-copy-devices>
+			for _, device := range devices.Devices {
+				<p data-old-copy-device>{ device.Name } is reading an older copy of this Book. Its reading since <time datetime={ device.LastReportAt.In(domain.StudyLocation()).Format("2006-01-02") }>{ localDate(device.LastReportAt) }</time> isn't counting ({ oldCopyReadSpansLabel(device.ReadSpans) }).</p>
+			}
+			<p data-old-copy-instructions>Download the Book again from the Reading feed, or in KOReader reset the book if it keeps reading the old copy (older plugins). See <a href="/devices#preparing-epubs">Preparing EPUBs</a> to replace the Book on a Device.</p>
+		</div>
+	}
+}
