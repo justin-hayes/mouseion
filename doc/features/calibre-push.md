@@ -153,7 +153,15 @@ error.
   guide (anchor `#calibre-plugin`) has the plugin download link with its version
   and the steps (install the zip through Preferences, Plugins, Load plugin from
   file; restart Calibre; enter the address, username and password; Test
-  connection). Revoking stops that library's pushes and changes nothing else.
+  connection). The card also links to the **Preparing EPUBs** guide. Revoking
+  stops that library's pushes and changes nothing else.
+- The **Preparing EPUBs** setup guide (`#preparing-epubs`) explains that
+  Mouseion analyses a book's main text and Study quotes only main text read,
+  and gives the Calibre steps for checking the EPUB version, upgrading EPUB 2
+  to EPUB 3, setting the main text and back matter semantics, pushing again,
+  and downloading the new file from the Reading feed. Its Pitfalls disclosure
+  covers re-polishing, an added `isbn:` identifier, KOReader's old file, and
+  words whose text a push leaves out.
 - The **Devices** page also has a **Reading feed (OPDS)** setup guide with the address
   (`http://<host>/opds`) and the KOReader steps for adding it as an OPDS
   catalog with a Device's username and password and syncing it (Sync catalog,

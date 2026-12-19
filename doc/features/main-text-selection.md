@@ -34,7 +34,7 @@ decision and its rationale are recorded in
 - Persisting the selection decision as part of the extracted-unit snapshot; the
   snapshot stays complete and immutable, while a matched convention's Ancillary
   declarations are recorded on its units at extraction (ADR 0203 §3).
-- EPUB 2 `guide` support in this version.
+- EPUB 2 `guide` support. Calibre's Upgrade book internals carries `<guide>` entries into EPUB 3 landmarks (`text` → `bodymatter`), and in a survey of stored EPUB 2 Books no `<guide>` declared a useful main-text start (#4292, #4293).
 - Rewriting existing analyses (see Rollout).
 
 ## Structure inputs
