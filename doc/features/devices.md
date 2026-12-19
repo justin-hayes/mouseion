@@ -114,6 +114,17 @@ embedded in the server so it always matches the version the server expects.
    and reports that it connected, that Mouseion refused the credential, or that
    Mouseion could not be reached.
 
+When an EPUB's file was replaced in place on the Device, the plugin refreshes
+the saved Document digest when the document opens, so a replaced book needs no
+reset. The refresh happens when the saved digest differs and the file is
+readable and a digest is computed: the plugin saves the fresh digest and
+flushes the document settings, so KOReader's progress sync (which reads the
+saved digest only in its default Binary checksum mode; Filename mode hashes the
+file name instead) and Mouseion reports queued after the refresh name the file
+actually on the Device. When the saved digest cannot be read or no digest can
+be computed, the saved digest is left alone. A failed flush leaves the fresh
+value in memory for this session but does not persist it for the next open.
+
 ### Pushed files
 
 The KOReader plugin never uploads Book files, so it has no size check. The
@@ -545,6 +556,29 @@ detail says how many, such as "3 reading stretches couldn't be placed: no
 analysis yet (3)"; the job does not rewrite those rows, and the first published
 analysis places them. Encounters are worked out from the placed pieces of these
 spans; see [Encounters](#encounters).
+
+Book detail also names each Device that is reading an older copy of the Book. A
+Device is named when its latest report linked to the Book is newer than the
+moment the Book's current Library file became current, under a Document digest
+the Book's current content revision does not accept. Position reports (any
+source, including statistics) and Read spans count as reports, the newest of
+either being the Device's latest report, and the report's Document digest must
+be linked to the Book. The Book needs a current pushed Library file; a classical
+Book's generated Library file is never named, and no current analysis is required
+to name a Device. The notice is worked out on every read with no stored state,
+so it clears by itself once the Device reports the current file. A Device whose
+latest report predates the current file or reports a digest the revision accepts
+(an unchanged Library file's, ADR 0149) is not named; revoked Devices are listed
+like others. The notice sits above the existing Read span explanation, one line
+per Device, such as "Palma is reading an older copy of this Book. Its reading
+since February 1, 2026 isn't counting (2 reading stretches)." The count is the
+Device's Read spans from that same old copy (the digest of its latest report)
+unplaced as another file in the current analysis; while the Book has no current
+analysis it is 0, and one span reads "1 reading stretch". One shared line tells
+the learner to download the Book again from the Reading feed; in KOReader, reset
+the book if it keeps reading the old copy, linking to the Preparing EPUBs guide's
+section on replacing a Book on a Device (`/devices#preparing-epubs`). Long Device
+names wrap at compact widths; the existing another file explanation stays.
 
 ## Encounters
 

@@ -236,7 +236,10 @@ error.
   **Currently reading**, **Started**, **On hold**, **To Read** or **Read** from
   the worked-out reading state, and serves that file unchanged.
 - The **Book detail** page shows "Pushed from <Calibre library> on <date>" for a
-  pushed Book.
+  pushed Book, and names each Device whose latest report came after the current
+  Library file became current under a digest the current revision does not
+  accept, with how many of its Read spans from that copy aren't counting and a
+  link to how to replace the Book on it.
 
 ## The shared contract fixtures
 
