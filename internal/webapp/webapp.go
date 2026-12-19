@@ -199,6 +199,9 @@ type StoreDependencies struct {
 	// ReadSpans reads the Book's Read spans that could not be placed in its
 	// current analysis, by reason, on Book detail.
 	ReadSpans BookReadSpansStore
+	// OlderCopyDevices reads the Devices reading an older copy of the Book, on
+	// Book detail.
+	OlderCopyDevices BookOlderCopyDevicesStore
 	// ReadingShare reads what the learner read of the Book's selected units, on
 	// Book detail.
 	ReadingShare BookReadingShareStore

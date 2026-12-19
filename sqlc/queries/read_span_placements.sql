@@ -129,3 +129,74 @@ SELECT p.reason, count(*)::bigint AS count
                   AND placed.analysis_run_id = ca.analysis_run_id)))
  GROUP BY p.reason
  ORDER BY p.reason;
+
+-- name: BookOlderCopyDevices :many
+-- Devices reading an older copy of the Book (spec #4295): each Device whose
+-- latest report linked to the Book came after the Book's current pushed Library
+-- file became current under a Document digest the Book's current content
+-- revision does not accept. Reports are the Book's Position reports (any
+-- source) and its linked Read spans. Each row gives the Device's name, its
+-- latest report time and how many of its Read spans from that report's digest
+-- are unplaced as another file in the current analysis (0 without a current
+-- analysis). A Book with no current pushed Library file or a generated one
+-- names no Device; revoked Devices are listed like others.
+WITH current AS (
+  SELECT lf.owner_id, lf.book_id, lf.content_revision_id,
+         COALESCE(lf.became_current_at, lf.received_at) AS became_current_at
+    FROM library_files lf
+   WHERE lf.owner_id = sqlc.arg('owner')::uuid
+     AND lf.book_id = sqlc.arg('book')::uuid
+     AND lf.state = 'current'
+     AND lf.provenance = 'pushed'
+),
+report AS (
+  SELECT r.device_id, r.document_digest, r.recorded_at AS reported_at,
+         EXISTS (
+           SELECT 1 FROM source_content_revision_document_digests d
+            WHERE d.owner_id = c.owner_id AND d.revision_id = c.content_revision_id
+              AND d.document_digest = r.document_digest
+         ) AS accepted
+    FROM current c
+    JOIN reading_position_reports r ON r.owner_id = c.owner_id AND r.book_id = c.book_id
+    JOIN document_links k ON k.owner_id = r.owner_id AND k.document_digest = r.document_digest AND k.book_id = c.book_id
+  UNION ALL
+  SELECT s.device_id, s.document_digest, s.received_at AS reported_at,
+         EXISTS (
+           SELECT 1 FROM source_content_revision_document_digests d
+            WHERE d.owner_id = c.owner_id AND d.revision_id = c.content_revision_id
+              AND d.document_digest = s.document_digest
+         ) AS accepted
+    FROM current c
+    JOIN read_spans s ON s.owner_id = c.owner_id
+    JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest AND k.book_id = c.book_id
+),
+latest AS (
+  SELECT DISTINCT ON (device_id)
+         device_id, document_digest, reported_at, accepted
+    FROM report
+   ORDER BY device_id, reported_at DESC, accepted DESC, document_digest DESC
+),
+another AS (
+  SELECT s.device_id, s.document_digest, count(*)::bigint AS unplaced
+    FROM current c
+    JOIN current_analysis_identity ca ON ca.owner_id = c.owner_id AND ca.book_id = c.book_id
+    JOIN read_span_placements p ON p.analysis_run_id = ca.analysis_run_id AND p.reason = 'another_file'
+    JOIN read_spans s ON s.id = p.read_span_id AND s.owner_id = c.owner_id
+    JOIN document_links k ON k.owner_id = s.owner_id AND k.document_digest = s.document_digest AND k.book_id = c.book_id
+   WHERE NOT EXISTS (
+           SELECT 1 FROM read_span_placements placed
+            WHERE placed.read_span_id = p.read_span_id
+              AND placed.reason IS NULL
+              AND placed.analysis_run_id = ca.analysis_run_id)
+   GROUP BY s.device_id, s.document_digest
+)
+SELECT dv.id::text AS device_id,
+       dv.name::text AS device_name,
+       l.reported_at::timestamptz AS last_report_at,
+       COALESCE(a.unplaced, 0)::bigint AS unplaced_read_spans
+  FROM latest l
+  JOIN current c ON l.reported_at > c.became_current_at
+  JOIN devices dv ON dv.owner_id = c.owner_id AND dv.id = l.device_id
+  LEFT JOIN another a ON a.device_id = l.device_id AND a.document_digest = l.document_digest
+ WHERE NOT l.accepted
+ ORDER BY l.reported_at DESC, dv.id;

@@ -90,11 +90,13 @@ func (s *Store) readSpanLocked(owner, id string) (fixtureReadSpan, bool) {
 
 // SeededReadSpan is a Read span a browser scenario seeds. A Pending span has no
 // placement at all; otherwise Reason is why it is unplaced, and empty means it
-// is placed in the Book's current analysis.
+// is placed in the Book's current analysis. Received is when the server
+// received it; zero leaves it unset.
 type SeededReadSpan struct {
-	Span    domain.ReadSpan
-	Reason  domain.ReadSpanUnplacedReason
-	Pending bool
+	Span     domain.ReadSpan
+	Reason   domain.ReadSpanUnplacedReason
+	Pending  bool
+	Received time.Time
 }
 
 // SeedBookReadSpans links the Document digest to the Book and stores the Read
@@ -115,7 +117,7 @@ func (s *Store) SeedBookReadSpans(owner, bookID, digest, deviceName string, span
 		span := seeded.Span
 		span.Digest = digest
 		id := s.nextReadSpanID()
-		s.readSpans = append(s.readSpans, fixtureReadSpan{id: id, owner: owner, deviceID: deviceID, span: span})
+		s.readSpans = append(s.readSpans, fixtureReadSpan{id: id, owner: owner, deviceID: deviceID, span: span, received: seeded.Received})
 		if seeded.Pending {
 			continue
 		}

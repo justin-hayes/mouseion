@@ -668,6 +668,26 @@ func (s *PostgresStore) BookReadSpans(ctx context.Context, owner, bookID string)
 	return spans, nil
 }
 
+// BookOlderCopyDevices lists the owner's Devices whose latest report linked to
+// the Book came after its current pushed Library file became current under a
+// Document digest the Book's current content revision does not accept, newest
+// report first, with how many of each Device's Read spans from that digest are
+// unplaced as another file in the Book's current analysis (spec #4295).
+func (s *PostgresStore) BookOlderCopyDevices(ctx context.Context, owner, bookID string) ([]domain.OlderCopyDevice, error) {
+	rows, err := s.queries().BookOlderCopyDevices(ctx, sqlcgen.BookOlderCopyDevicesParams{Owner: owner, Book: bookID})
+	if err != nil {
+		return nil, err
+	}
+	devices := make([]domain.OlderCopyDevice, 0, len(rows))
+	for _, row := range rows {
+		devices = append(devices, domain.OlderCopyDevice{
+			DeviceID: row.DeviceID, DeviceName: row.DeviceName,
+			LastReportAt: row.LastReportAt, UnplacedReadSpans: int(row.UnplacedReadSpans),
+		})
+	}
+	return devices, nil
+}
+
 // ReadSpanPlacementTarget is a Book with Read spans still to place. Revision
 // says how many, when the newest arrived and the analysis they wait for, so a
 // span that arrives later is a different target from one already queued.

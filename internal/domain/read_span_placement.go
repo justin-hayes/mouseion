@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 // ReadSpanUnplacedReason is why a Read span has no placement in the Book's
 // current analysis.
 type ReadSpanUnplacedReason string
@@ -37,4 +39,16 @@ type ReadSpanUnplacedCount struct {
 // counted.
 type BookReadSpans struct {
 	Unplaced []ReadSpanUnplacedCount
+}
+
+// OlderCopyDevice is one Device whose latest report linked to a Book came
+// after the Book's current pushed Library file became current, under a
+// Document digest the Book's current content revision does not accept. It
+// names the Device, when it last reported and how many of its Read spans from
+// that digest are unplaced as another file in the Book's current analysis.
+type OlderCopyDevice struct {
+	DeviceID          string
+	DeviceName        string
+	LastReportAt      time.Time
+	UnplacedReadSpans int
 }
