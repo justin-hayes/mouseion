@@ -28,7 +28,7 @@ describe("refreshing a replaced file's Document digest", function()
         }
         if not options.no_document then
             ui.document = {
-                file = FILE,
+                file = options.file or FILE,
                 _document = {
                     getTextFromPositions = function()
                         return state.range
@@ -50,6 +50,10 @@ describe("refreshing a replaced file's Document digest", function()
             end,
             flush = function()
                 state.flushes = state.flushes + 1
+                if options.flush_fails then
+                    return nil
+                end
+                return true
             end,
         }
         --- Shows the given positions on the screen.
@@ -135,9 +139,59 @@ describe("refreshing a replaced file's Document digest", function()
 
         assert.same({ { key = "partial_md5_checksum", value = FRESH } }, state.saves)
         assert.equals(1, state.flushes)
+        assert.equals(0, #stubs.warnings)
         assert.same({ "Mouseion: Document digest refreshed " .. SAVED .. " -> " .. FRESH }, stubs.infos)
         assert.is_nil(stubs.infos[1]:find(TITLE, 1, true))
         assert.is_nil(stubs.infos[1]:find(FILE, 1, true))
+    end)
+
+    it("does not log a malformed saved digest, and still saves and flushes the fresh one", function()
+        local malformed = TITLE .. "\n" .. FILE .. "\nsecond line"
+        local ui, state = reader({ digest = malformed })
+        install(ui)
+        stubs.md5_by_path[FILE] = FRESH
+
+        plugin:onReadSettings(ui.doc_settings)
+
+        assert.same({ { key = "partial_md5_checksum", value = FRESH } }, state.saves)
+        assert.equals(1, state.flushes)
+        assert.equals(1, #stubs.infos)
+        assert.is_truthy(stubs.infos[1]:find(FRESH, 1, true))
+        assert.is_nil(stubs.infos[1]:find(TITLE, 1, true))
+        assert.is_nil(stubs.infos[1]:find(FILE, 1, true))
+        assert.is_nil(stubs.infos[1]:find("\n", 1, true))
+        assert.is_nil(stubs.infos[1]:find("second line", 1, true))
+    end)
+
+    it("warns without the success line when the flush fails", function()
+        local ui, state = reader({ digest = SAVED, flush_fails = true })
+        install(ui)
+        stubs.md5_by_path[FILE] = FRESH
+
+        plugin:onReadSettings(ui.doc_settings)
+
+        assert.same({ { key = "partial_md5_checksum", value = FRESH } }, state.saves)
+        assert.equals(1, state.flushes)
+        assert.equals(0, #stubs.infos)
+        assert.equals(1, #stubs.warnings)
+        assert.is_truthy(stubs.warnings[1]:find(SAVED, 1, true))
+        assert.is_truthy(stubs.warnings[1]:find(FRESH, 1, true))
+        assert.is_nil(stubs.warnings[1]:find(TITLE, 1, true))
+        assert.is_nil(stubs.warnings[1]:find(FILE, 1, true))
+    end)
+
+    it("does not write for a document that is not an EPUB", function()
+        local pdf = "/books/faust.pdf"
+        local ui, state = reader({ digest = SAVED, file = pdf })
+        install(ui)
+        stubs.md5_by_path[pdf] = FRESH
+
+        plugin:onReadSettings(ui.doc_settings)
+
+        assert.equals(0, #state.saves)
+        assert.equals(0, state.flushes)
+        assert.equals(0, #stubs.infos)
+        assert.equals(0, #stubs.warnings)
     end)
 
     it("queues the next Read span with the fresh digest", function()
