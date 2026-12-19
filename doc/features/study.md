@@ -139,8 +139,7 @@ notices. Each section is absent when it has nothing to show.
 Today no longer carries these settings and sections: the idle Today page keeps
 only the unavailable-language page, its notices for reviews waiting for
 sentences to be prepared or for a new sentence after a correction and for words
-held, its offers and Undo receipts, and the No new words today control; the
-focused Study session keeps only its offers and Undo receipts above the card.
+held, its offers and Undo receipts, and the No new words today control.
 
 The setting forms are plain forms that work without
 JavaScript and return to the details page with a message naming the saved
