@@ -40,7 +40,7 @@ func (s *PostgresStore) recomputeStudyDayPlanForSettingTx(ctx context.Context, q
 	if err != nil {
 		return fmt.Errorf("lock study day plan of day: %w", err)
 	}
-	plan, err := studyDayPlanWithItemsTx(ctx, q, locked)
+	plan, err := studyDayPlanWithItemsTx(ctx, q, studyDayPlanRow(locked))
 	if err != nil {
 		return err
 	}
@@ -51,7 +51,7 @@ func (s *PostgresStore) recomputeStudyDayPlanForSettingTx(ctx context.Context, q
 	}
 	status := domain.StudyStatusOf(statuses, language)
 	var candidates []domain.StudyItem
-	if status == domain.StudyStatusAcquiring && !plan.NoNewWordsToday {
+	if status == domain.StudyStatusAcquiring {
 		progress, err := txStore.ListStudyProgress(ctx, owner, language)
 		if err != nil {
 			return err
@@ -68,7 +68,7 @@ func (s *PostgresStore) recomputeStudyDayPlanForSettingTx(ctx context.Context, q
 	return applyStudyDayPlanAmendmentTx(ctx, q, owner, plan.ID, plan.Items, updated.Items)
 }
 
-func studyDayPlanWithItemsTx(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.StudyDayPlan) (domain.StudyDayPlan, error) {
+func studyDayPlanWithItemsTx(ctx context.Context, q *sqlcgen.Queries, row studyDayPlanRow) (domain.StudyDayPlan, error) {
 	plan := studyDayPlanFromRow(row)
 	rows, err := q.ListStudyDayPlanItems(ctx, sqlcgen.ListStudyDayPlanItemsParams{Owner: row.OwnerID, Plan: row.ID})
 	if err != nil {

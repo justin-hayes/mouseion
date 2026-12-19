@@ -44,7 +44,7 @@ func TestStudyTodayDoesNotShowTheNewWordsPerDayForm(t *testing.T) {
 
 // The session header and the idle Today page carry tomorrow's forecast line
 // without the retired No new words today control or its Undo (ADR 0204 §2).
-func TestStudySessionHeaderShowsForecastWithoutNoNewWordsToday(t *testing.T) {
+func TestStudySessionHeaderShowsForecastWithoutIntakeControl(t *testing.T) {
 	t.Parallel()
 	session := studySessionCardView()
 	session.Remaining = 1

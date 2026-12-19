@@ -85,13 +85,12 @@ func StudyNewWordProgressExcluded(p StudyProgress, now time.Time) bool {
 }
 
 // StudyDayPlanNewWordsTopUpAllowed reports whether the plan may be topped up
-// with new words at now (ADR 0193 §6): the plan has not started, No new words
-// today is not set, the language is Acquiring and the setting is above zero.
-// The plan's flag and status live with the plan and its language; a caller that
-// only has the plan's items and the candidate list still uses this guard before
-// loading candidates.
+// with new words at now (ADR 0193 §6): the plan has not started, the language
+// is Acquiring and the setting is above zero. The plan's status lives with its
+// language; a caller that only has the plan's items and the candidate list
+// still uses this guard before loading candidates.
 func StudyDayPlanNewWordsTopUpAllowed(plan StudyDayPlan, status StudyStatus, setting StudyNewWordsPerDay) bool {
-	return plan.StartedAt.IsZero() && !plan.NoNewWordsToday && status == StudyStatusAcquiring && setting > 0
+	return plan.StartedAt.IsZero() && status == StudyStatusAcquiring && setting > 0
 }
 
 // PlannedNewWords is how many new-word entries hold a slot in the plan under

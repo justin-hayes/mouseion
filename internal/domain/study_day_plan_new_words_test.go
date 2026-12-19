@@ -265,16 +265,13 @@ func TestStudyDayPlanNewWordsTopUpAllowedChecksTheGuards(t *testing.T) {
 	t.Parallel()
 	now := berlin(11, 25, 9, 0)
 	plan := StudyDayPlan{Language: "de"}
-	assert.True(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusAcquiring, 5))
+	assert.True(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusAcquiring, 10))
 
-	plan.NoNewWordsToday = true
-	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusAcquiring, 5), "No new words today skips the top-up")
-	plan.NoNewWordsToday = false
 	plan.StartedAt = now
-	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusAcquiring, 5), "a started plan skips the top-up")
+	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusAcquiring, 10), "a started plan skips the top-up")
 	plan.StartedAt = time.Time{}
-	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusMaintaining, 5), "Maintaining skips the top-up")
-	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusPaused, 5), "Paused skips the top-up")
+	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusMaintaining, 10), "Maintaining skips the top-up")
+	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusPaused, 10), "Paused skips the top-up")
 	assert.False(t, StudyDayPlanNewWordsTopUpAllowed(plan, StudyStatusAcquiring, 0), "a zero setting skips the top-up")
 }
 

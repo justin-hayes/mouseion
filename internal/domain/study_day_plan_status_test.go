@@ -150,12 +150,6 @@ func TestRecomputeStudyDayPlanForStatusMaintainingToAcquiringRestoresAndFillsNew
 	// tombstone was skipped because its word is no longer ready.
 	assert.Equal(t, 3, activeNew)
 	assert.Equal(t, 5, totalNewWords, "n5 is a new row; no existing identity is duplicated")
-
-	flagged := plan
-	flagged.NoNewWordsToday = true
-	unchanged, err := RecomputeStudyDayPlanForStatus(flagged, StudyStatusMaintaining, StudyStatusAcquiring, 4, candidates, nil, now)
-	require.NoError(t, err)
-	assert.Equal(t, flagged, unchanged, "No new words today adds and restores none")
 }
 
 func TestRecomputeStudyDayPlanForStatusPausingRemovesUnshownNewWordsAndProduction(t *testing.T) {
