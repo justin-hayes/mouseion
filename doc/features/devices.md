@@ -114,6 +114,17 @@ embedded in the server so it always matches the version the server expects.
    and reports that it connected, that Mouseion refused the credential, or that
    Mouseion could not be reached.
 
+When an EPUB's file was replaced in place on the Device, the plugin refreshes
+the saved Document digest when the document opens, so a replaced book needs no
+reset. The refresh happens when the saved digest differs and the file is
+readable and a digest is computed: the plugin saves the fresh digest and
+flushes the document settings, so KOReader's progress sync (which reads the
+saved digest only in its default Binary checksum mode; Filename mode hashes the
+file name instead) and Mouseion reports queued after the refresh name the file
+actually on the Device. When the saved digest cannot be read or no digest can
+be computed, the saved digest is left alone. A failed flush leaves the fresh
+value in memory for this session but does not persist it for the next open.
+
 ### Pushed files
 
 The KOReader plugin never uploads Book files, so it has no size check. The
