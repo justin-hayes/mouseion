@@ -25,6 +25,11 @@ func TestIdentifyMainText(t *testing.T) {
 			want:  MainTextSelection{SelectedUnitIDs: []string{"unit-0", "unit-1", "unit-2"}, ExcludedUnitIDs: []string{}},
 		},
 		{
+			name:  "two bodymatter landmarks on one unit fall back to whole snapshot",
+			units: mainTextUnits([]string{"bodymatter", "bodymatter", "chapter"}, nil, nil),
+			want:  MainTextSelection{SelectedUnitIDs: []string{"unit-0", "unit-1", "unit-2"}, ExcludedUnitIDs: []string{}},
+		},
+		{
 			name:  "backmatter on body start is an empty run",
 			units: mainTextUnits([]string{"bodymatter", "index"}, nil, nil),
 			want:  MainTextSelection{SelectedUnitIDs: []string{"unit-0", "unit-1", "unit-2"}, ExcludedUnitIDs: []string{}},

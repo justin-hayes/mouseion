@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"time"
 )
 
@@ -45,7 +46,17 @@ type CalibrePushBook struct {
 	// Cover is the normalized cover the push carried, or nil. It is stored in
 	// the push's transaction.
 	Cover *PushedCover
+	// RequireCurrentLibraryFile accepts the push only while File.SHA256 is still
+	// the Book's current Library file, revalidated under the push's transaction
+	// lock (ADR 0205 §2). It carries a push that relies on the same-bytes
+	// exemption so a preparation promoting another file first cannot make it
+	// install undecided bytes.
+	RequireCurrentLibraryFile bool
 }
+
+// ErrCurrentLibraryFileChanged reports that a push relying on the same-bytes
+// exemption found the Book's current Library file changed before its write.
+var ErrCurrentLibraryFileChanged = errors.New("domain: current Library file changed")
 
 // CalibrePushOutcome is what a push did, as the plugin is told.
 type CalibrePushOutcome string

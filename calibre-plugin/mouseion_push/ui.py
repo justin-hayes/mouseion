@@ -1,6 +1,8 @@
 """Calibre-facing pieces: the toolbar action and the settings widget."""
 
-from calibre.gui2 import Dispatcher, error_dialog, info_dialog
+import html
+
+from calibre.gui2 import Dispatcher, error_dialog
 from calibre.gui2.actions import InterfaceAction
 from calibre.gui2.threaded_jobs import ThreadedJob
 from calibre.utils.config import JSONConfig
@@ -12,6 +14,8 @@ from qt.core import (
     QLineEdit,
     QMenu,
     QPushButton,
+    QScrollArea,
+    QTextBrowser,
     QThread,
     QVBoxLayout,
     QWidget,
@@ -19,7 +23,19 @@ from qt.core import (
 )
 
 from .connection import check_connection
-from .push import BookToSend, describe_check, run_check, run_push, run_send, split_held, summarize
+from .push import (
+    GUIDE_LABEL,
+    RESULTS,
+    BookToSend,
+    SendResult,
+    describe_check,
+    guide_url,
+    run_check,
+    run_push,
+    run_send,
+    split_held,
+    summarize,
+)
 from .settings import Preferences, Settings, system_keyring
 
 
@@ -42,8 +58,9 @@ class MouseionPushAction(InterfaceAction):
         menu.addAction(SEND_LABEL, self.send)
         menu.addAction(CHECK_LABEL, self.check)
         self.qaction.setMenu(menu)
+        self.qaction.triggered.connect(self.send)
 
-    def _selection(self, purpose):
+    def _selection(self, purpose, with_covers=True):
         settings = preferences().load()
         if not settings.complete:
             return (
@@ -63,7 +80,7 @@ class MouseionPushAction(InterfaceAction):
                 None,
                 error_dialog(self.gui, "No books selected", f"Select the books to {purpose} first.", show=True),
             )
-        return settings, self._books(ids), None
+        return settings, self._books(ids, with_covers), None
 
     def send(self):
         settings, books, error = self._selection("send")
@@ -85,7 +102,7 @@ class MouseionPushAction(InterfaceAction):
         self.gui.status_bar.show_message(f"Sending {len(books)} book(s) to Mouseion", 3000)
 
     def check(self):
-        settings, books, error = self._selection("check")
+        settings, books, error = self._selection("check", with_covers=False)
         if error is not None:
             return error
         job = ThreadedJob(
@@ -100,29 +117,29 @@ class MouseionPushAction(InterfaceAction):
         self.gui.job_manager.run_threaded_job(job)
         self.gui.status_bar.show_message(f"Checking {len(books)} book(s) with Mouseion", 3000)
 
-    def _books(self, ids):
+    def _books(self, ids, with_covers=True):
         db = self.gui.current_db.new_api
         books = []
         for book_id in ids:
             mi = db.get_metadata(book_id, get_cover=False)
             path = db.format_abspath(book_id, "EPUB")
-            books.append(
-                BookToSend(mi.uuid, mi.title, list(mi.authors or []), list(mi.languages or []), path, db.cover(book_id))
-            )
+            cover = db.cover(book_id) if with_covers else None
+            books.append(BookToSend(mi.uuid, mi.title, list(mi.authors or []), list(mi.languages or []), path, cover))
         return books
 
     def _done(self, job):
         if job.failed:
             return self.gui.job_exception(job, dialog_title="Sending to Mouseion failed")
         result = job.result
-        if not result.held:
-            return info_dialog(self.gui, SEND_LABEL, summarize(result.outcomes), show=True)
         address = result.settings.address if result.settings is not None else ""
+        if not result.held:
+            guide = _problem_guide(result.outcomes, address)
+            return show_report(self.gui, SEND_LABEL, summarize(result.outcomes), guide)
         choices = self._ask_main_text(result.held, address)
         confirmed, skipped = split_held(result.held, choices)
         earlier = result.outcomes + skipped
         if not confirmed:
-            return info_dialog(self.gui, SEND_LABEL, summarize(earlier), show=True)
+            return show_report(self.gui, SEND_LABEL, summarize(earlier), _problem_guide(earlier, address))
         job = ThreadedJob(
             "mouseion_send_confirmed",
             f"Sending {len(confirmed)} book(s) to Mouseion",
@@ -139,21 +156,29 @@ class MouseionPushAction(InterfaceAction):
     def _ask_main_text(self, held, address):
         dialog = QDialog(self.gui)
         dialog.setWindowTitle("Books without a Main text decision")
-        layout = QVBoxLayout(dialog)
+        outer = QVBoxLayout(dialog)
+        scroll = QScrollArea(dialog)
+        scroll.setWidgetResizable(True)
+        content = QWidget(scroll)
+        rows = QVBoxLayout(content)
         boxes = []
         for book, answer in held:
-            layout.addWidget(QLabel("\n".join(describe_check(book.title, answer))))
+            report = QLabel("\n".join(describe_check(book.title, answer)))
+            report.setWordWrap(True)
+            rows.addWidget(report)
             box = QCheckBox("The whole book is Main text")
             box.setChecked(False)
-            layout.addWidget(box)
+            rows.addWidget(box)
             boxes.append(box)
-        layout.addWidget(QLabel(f"How to prepare an EPUB: {address.rstrip('/')}/devices#preparing-epubs"))
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
+        outer.addWidget(_guide_link_label(address))
         push_button = QPushButton("Push checked books")
         cancel_button = QPushButton("Cancel")
         push_button.clicked.connect(dialog.accept)
         cancel_button.clicked.connect(dialog.reject)
-        layout.addWidget(push_button)
-        layout.addWidget(cancel_button)
+        outer.addWidget(push_button)
+        outer.addWidget(cancel_button)
         if not dialog.exec():
             return [False] * len(held)
         return [box.isChecked() for box in boxes]
@@ -161,12 +186,66 @@ class MouseionPushAction(InterfaceAction):
     def _confirmed_done(self, job):
         if job.failed:
             return self.gui.job_exception(job, dialog_title="Sending to Mouseion failed")
-        return info_dialog(self.gui, SEND_LABEL, summarize(job.result), show=True)
+        result = job.result
+        address = result.settings.address if result.settings is not None else ""
+        return show_report(self.gui, SEND_LABEL, summarize(result.outcomes), _problem_guide(result.outcomes, address))
 
     def _done_check(self, job):
         if job.failed:
             return self.gui.job_exception(job, dialog_title="Checking with Mouseion failed")
-        info_dialog(self.gui, CHECK_LABEL, job.result, show=True)
+        return show_report(self.gui, CHECK_LABEL, job.result)
+
+
+def _problem_guide(outcomes, address) -> str | None:
+    if any(outcome.kind not in RESULTS for outcome in outcomes):
+        return guide_url(address)
+    return None
+
+
+def _anchor_html(url: str) -> str:
+    label = html.escape(f"{GUIDE_LABEL} {url}")
+    target = html.escape(url, quote=True)
+    return f'<a href="{target}">{label}</a>'
+
+
+def _guide_link_label(address: str) -> QLabel:
+    label = QLabel(_anchor_html(guide_url(address)))
+    label.setWordWrap(True)
+    label.setOpenExternalLinks(True)
+    return label
+
+
+def _report_html(text: str, guide_url: str | None = None) -> str:
+    prefix = GUIDE_LABEL + " "
+    rendered = []
+    saw_guide = False
+    for line in text.splitlines():
+        if line.startswith(prefix):
+            rendered.append(_anchor_html(line[len(prefix) :]))
+            saw_guide = True
+        else:
+            rendered.append(html.escape(line))
+    if guide_url and not saw_guide:
+        if rendered and rendered[-1] != "":
+            rendered.append("")
+        rendered.append(_anchor_html(guide_url))
+    return "<br>".join(rendered)
+
+
+def show_report(parent, title: str, text: str, guide_url: str | None = None):
+    """Show a scrollable report dialog; links to the Preparing EPUBs guide open externally."""
+    dialog = QDialog(parent)
+    dialog.setWindowTitle(title)
+    layout = QVBoxLayout(dialog)
+    browser = QTextBrowser(dialog)
+    browser.setOpenExternalLinks(True)
+    browser.setHtml(_report_html(text, guide_url))
+    layout.addWidget(browser)
+    close_button = QPushButton("Close")
+    close_button.clicked.connect(dialog.accept)
+    layout.addWidget(close_button)
+    dialog.exec()
+    return None
 
 
 def _send_job(
@@ -187,17 +266,18 @@ def _send_confirmed_job(  # noqa: PLR0913 - Calibre's ThreadedJob passes the job
     abort=None,
     log=None,  # noqa: ARG001 - Calibre's ThreadedJob API supplies this log
 ):
-    return earlier + run_push(settings, confirmed, notifications=notifications, abort=abort)
+    outcomes = earlier + run_push(settings, confirmed, notifications=notifications, abort=abort)
+    return SendResult(outcomes, [], settings)
 
 
 def _check_job(
     settings,
     books,
-    notifications=None,  # noqa: ARG001 - Calibre's ThreadedJob API supplies this
-    abort=None,  # noqa: ARG001 - Calibre's ThreadedJob API supplies this
+    notifications=None,
+    abort=None,
     log=None,  # noqa: ARG001 - Calibre's ThreadedJob API supplies this log
 ):
-    return run_check(settings, books)
+    return run_check(settings, books, abort=abort, notifications=notifications)
 
 
 class ConnectionTest(QThread):

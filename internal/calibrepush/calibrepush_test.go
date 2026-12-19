@@ -59,9 +59,15 @@ type fakeStore struct {
 	currentSHAErr      error
 	currentOwner       string
 	currentUUID        string
+	// exemptionChanged makes a push that requires the current Library file
+	// fail the way the store does when preparation promoted another file.
+	exemptionChanged bool
 }
 
 func (s *fakeStore) PushCalibreBook(_ context.Context, push domain.CalibrePushBook) (domain.CalibrePushResult, error) {
+	if push.RequireCurrentLibraryFile && s.exemptionChanged {
+		return domain.CalibrePushResult{}, domain.ErrCurrentLibraryFileChanged
+	}
 	s.pushes = append(s.pushes, push)
 	return s.result, s.pushErr
 }
@@ -163,9 +169,9 @@ func decidedEPUBWithMimetypeLast(t *testing.T) []byte {
 	for _, file := range reader.File {
 		rc, err := file.Open()
 		require.NoError(t, err)
+		testutil.Cleanup(t, "close "+file.Name, rc.Close)
 		data, err := io.ReadAll(rc)
 		require.NoError(t, err)
-		require.NoError(t, rc.Close())
 		if file.Name == "mimetype" {
 			mimetype = data
 			continue
@@ -333,10 +339,11 @@ func TestACheckReportsTheMainTextDecisionAndWritesNothing(t *testing.T) {
 	var report map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &report))
 	assert.Equal(t, map[string]any{
-		"epub_version":       "3.0",
-		"extractable":        true,
-		"main_text_decision": "declared",
-		"main_text_source":   "landmarks",
+		"epub_version":                 "3.0",
+		"extractable":                  true,
+		"main_text_decision":           "declared",
+		"main_text_source":             "landmarks",
+		"same_as_current_library_file": false,
 		"units": []any{
 			map[string]any{"title": "Vorwort", "characters": float64(26), "main_text": false},
 			map[string]any{"title": "Kapitel eins", "characters": float64(38), "main_text": true},
@@ -350,6 +357,35 @@ func TestACheckReportsTheMainTextDecisionAndWritesNothing(t *testing.T) {
 	listed, err := f.objects.List(t.Context(), objectstore.ListRequest{Prefix: objectstore.PrefixLibraryFiles})
 	require.NoError(t, err)
 	assert.Empty(t, listed.Objects, "a check keeps no file and no cover")
+}
+
+func TestACheckReportsWhenTheBytesAreTheCurrentLibraryFile(t *testing.T) {
+	f := newUnitFixture(t)
+	epub := undecidedEPUB(t)
+	sum := sha256.Sum256(epub)
+	f.store.currentSHA = hex.EncodeToString(sum[:])
+	f.store.currentFound = true
+
+	w := f.check(t, metadataPart(t, nil), part{"epub", epub})
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var report map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &report))
+	assert.Equal(t, true, report["same_as_current_library_file"], "the same bytes need no decision, without claiming one")
+	assert.Equal(t, "none", report["main_text_decision"])
+	assert.Equal(t, "epub2", report["undeclared_reason"])
+	assert.Empty(t, f.store.pushes)
+	assert.Zero(t, f.preparer.prepared)
+}
+
+func TestACheckAnswersServerErrorWhenTheCurrentFileLookupFails(t *testing.T) {
+	f := newUnitFixture(t)
+	f.store.currentSHAErr = errors.New("db down")
+
+	w := f.check(t, metadataPart(t, nil), part{"epub", undecidedEPUB(t)})
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+	assert.Empty(t, f.store.pushes)
 }
 
 func TestACheckAppliesThePushMalformedAndRefusalRules(t *testing.T) {
@@ -476,7 +512,11 @@ func TestAPushOfTheCurrentBytesSkipsTheMainTextGuard(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.Len(t, f.store.pushes, 1)
 	assert.Nil(t, f.store.pushes[0].File.MainTextConfirmedAt, "the same bytes need no decision and record nothing new")
+	assert.True(t, f.store.pushes[0].RequireCurrentLibraryFile, "the store revalidates the exemption under its write lock")
 	assert.Equal(t, unitUUID, f.store.currentUUID, "the guard looks up the Book by the lower-case Calibre UUID")
+	listed, err := f.objects.List(t.Context(), objectstore.ListRequest{Prefix: objectstore.PrefixLibraryFiles})
+	require.NoError(t, err)
+	assert.Empty(t, listed.Objects, "an exempt push needs no new object copy")
 }
 
 func TestAPushOfTheCurrentUnextractableBytesIsExempt(t *testing.T) {
@@ -491,6 +531,40 @@ func TestAPushOfTheCurrentUnextractableBytesIsExempt(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.Len(t, f.store.pushes, 1)
 	assert.Nil(t, f.store.pushes[0].File.MainTextConfirmedAt)
+	assert.True(t, f.store.pushes[0].RequireCurrentLibraryFile)
+}
+
+func TestAStaleSameBytesExemptionIsRefusedIfTheFileIsStillUndecided(t *testing.T) {
+	f := newUnitFixture(t)
+	epub := undecidedEPUB(t)
+	sum := sha256.Sum256(epub)
+	f.store.currentSHA = hex.EncodeToString(sum[:])
+	f.store.currentFound = true
+	f.store.exemptionChanged = true
+
+	w := f.send(t, metadataPart(t, nil), part{"epub", epub})
+
+	assert.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
+	assert.Equal(t, "main_text_undeclared", decodeAnswer(t, w)["reason"])
+	assert.Empty(t, f.store.pushes)
+	listed, err := f.objects.List(t.Context(), objectstore.ListRequest{Prefix: objectstore.PrefixLibraryFiles})
+	require.NoError(t, err)
+	assert.Empty(t, listed.Objects, "a refused push keeps no file")
+}
+
+func TestAStaleSameBytesExemptionProceedsWhenTheFileHasADecision(t *testing.T) {
+	f := newUnitFixture(t)
+	epub := decidedEPUB(t)
+	sum := sha256.Sum256(epub)
+	f.store.currentSHA = hex.EncodeToString(sum[:])
+	f.store.currentFound = true
+	f.store.exemptionChanged = true
+
+	w := f.send(t, metadataPart(t, nil), part{"epub", epub})
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Len(t, f.store.pushes, 1)
+	assert.False(t, f.store.pushes[0].RequireCurrentLibraryFile, "the retry is decided as a new file")
 }
 
 func TestAPushAnswersServerErrorWhenTheCurrentFileLookupFails(t *testing.T) {

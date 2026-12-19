@@ -140,12 +140,20 @@ class _QVBoxLayout:
 class _QLabel:
     def __init__(self, text=""):
         self._text = text
+        self.word_wrap = False
+        self.open_external_links = False
 
     def text(self):
         return self._text
 
     def setText(self, text):
         self._text = text
+
+    def setWordWrap(self, value):
+        self.word_wrap = bool(value)
+
+    def setOpenExternalLinks(self, value):
+        self.open_external_links = bool(value)
 
 
 class _QCheckBox(_QLabel):
@@ -168,6 +176,36 @@ class _QLineEdit(_QLabel):
 
     def setEchoMode(self, mode):
         self.echo_mode = mode
+
+
+class _QScrollArea(_QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.widget = None
+        self.widget_resizable = False
+
+    def setWidgetResizable(self, value):
+        self.widget_resizable = bool(value)
+
+    def setWidget(self, widget):
+        self.widget = widget
+
+
+class _QTextBrowser(_QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.html = ""
+        self.open_external_links = False
+        self.plain_text = ""
+
+    def setHtml(self, value):
+        self.html = value
+
+    def setPlainText(self, value):
+        self.plain_text = value
+
+    def setOpenExternalLinks(self, value):
+        self.open_external_links = bool(value)
 
 
 class _QPushButton(_QLabel):
@@ -236,12 +274,23 @@ _qt_core = _module(
     QLineEdit=_QLineEdit,
     QMenu=_QMenu,
     QPushButton=_QPushButton,
+    QScrollArea=_QScrollArea,
+    QTextBrowser=_QTextBrowser,
     QThread=_QThread,
     QVBoxLayout=_QVBoxLayout,
     QWidget=_QWidget,
     pyqtSignal=_pyqtSignal,
 )
 _module("qt", core=_qt_core)
+
+
+@pytest.fixture(autouse=True)
+def _reset_plugin_session_state():
+    from mouseion_push import push
+
+    push._UNSUPPORTED_CHECK_ADDRESSES.clear()
+    yield
+    push._UNSUPPORTED_CHECK_ADDRESSES.clear()
 
 
 @pytest.fixture

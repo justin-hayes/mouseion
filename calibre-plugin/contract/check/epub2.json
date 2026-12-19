@@ -21,6 +21,7 @@
     "main_text_decision": "none",
     "main_text_source": "whole_snapshot",
     "undeclared_reason": "epub2",
+    "same_as_current_library_file": false,
     "units": [
       {
         "title": "Vorspiel",

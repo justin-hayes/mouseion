@@ -207,6 +207,20 @@ SELECT lf.sha256
    AND ba.value = sqlc.arg('uuid')
    AND lf.state = 'current';
 
+-- name: LockCurrentPushedLibraryFileSHA256 :one
+-- The SHA-256 of the Book's current Library file, with the row locked until the
+-- transaction commits, so a push relying on the same-bytes exemption revalidates
+-- it against the state it writes (ADR 0205 §2).
+SELECT lf.sha256
+  FROM book_aliases ba
+  JOIN library_files lf
+    ON lf.owner_id = ba.owner_id AND lf.book_id = ba.book_id
+ WHERE ba.owner_id = sqlc.arg('owner')
+   AND ba.alias_type = 'calibre_book'
+   AND ba.value = sqlc.arg('uuid')
+   AND lf.state = 'current'
+ FOR UPDATE OF lf;
+
 -- name: GetBookLibraryFileStateBySHA256 :one
 -- Whether the Book's current or pending Library file is the SHA-256, and which.
 SELECT state

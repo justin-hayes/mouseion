@@ -16,12 +16,13 @@
   },
   "status": 200,
   "answer": {
-    "epub_version": "",
+    "epub_version": "3.0",
     "extractable": false,
     "extraction_failure": "no_identifier",
     "main_text_decision": "none",
     "main_text_source": "whole_snapshot",
     "undeclared_reason": "not_extractable",
+    "same_as_current_library_file": false,
     "units": []
   }
 }

@@ -19,6 +19,7 @@ func TestCheckPushDecides(t *testing.T) {
 		return fixtureFile{"OPS/" + text + ".xhtml", fmt.Sprintf(`<html xmlns="http://www.w3.org/1999/xhtml"><body><p>%s.</p></body></html>`, text)}
 	}
 	epub2Guide := `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier>fixture</dc:identifier><dc:title>Fixture</dc:title></metadata><manifest><item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="doc"/></spine><guide><reference type="text" title="Start" href="doc.xhtml"/></guide></package>`
+	epub2WithLandmarks := `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier>fixture</dc:identifier><dc:title>Fixture</dc:title></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="doc"/></spine></package>`
 	noIdentifierOPF := `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>No Id</dc:title></metadata><manifest><item id="doc" href="doc.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="doc"/></spine></package>`
 	noReadablePackage := validPackage(`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`, `<itemref idref="nav"/>`)
 	navOnly := fixtureFile{"OPS/nav.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><nav><ol><li><a href="doc.xhtml">Doc</a></li></ol></nav></body></html>`}
@@ -34,6 +35,11 @@ func TestCheckPushDecides(t *testing.T) {
 			want: PushCheck{EPUBVersion: "3.0", Extractable: true, MainTextDecision: "declared", MainTextSource: "landmarks"},
 		},
 		{
+			name: "epub3 edge cases landmarks",
+			data: fixtureDirectory(t, "testfixtures/epub3-edge-cases"),
+			want: PushCheck{EPUBVersion: "3.0", Extractable: true, MainTextDecision: "declared", MainTextSource: "landmarks"},
+		},
+		{
 			name: "epub3 Gutenberg packaging",
 			data: fixtureDirectory(t, "testfixtures/epub3-gutenberg"),
 			want: PushCheck{EPUBVersion: "3.0", Extractable: true, MainTextDecision: "recognised", MainTextSource: "distributor"},
@@ -41,6 +47,19 @@ func TestCheckPushDecides(t *testing.T) {
 		{
 			name: "epub2 without a guide",
 			data: fixtureDirectory(t, "testfixtures/faust-excerpt"),
+			want: PushCheck{EPUBVersion: "2.0", Extractable: true, MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "epub2"},
+		},
+		{
+			name: "epub2 clean",
+			data: fixtureDirectory(t, "testfixtures/epub2-clean"),
+			want: PushCheck{EPUBVersion: "2.0", Extractable: true, MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "epub2"},
+		},
+		{
+			name: "epub2 ignores landmarks",
+			data: epubFixture(t, epub2WithLandmarks,
+				chapter("doc"),
+				fixtureFile{"OPS/nav.xhtml", navLandmarks(`<a epub:type="bodymatter" href="doc.xhtml">Start</a>`)},
+			),
 			want: PushCheck{EPUBVersion: "2.0", Extractable: true, MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "epub2"},
 		},
 		{
@@ -63,6 +82,21 @@ func TestCheckPushDecides(t *testing.T) {
 				fixtureFile{"OPS/nav.xhtml", navLandmarks(
 					`<a epub:type="bodymatter" href="one.xhtml">Start</a>`,
 					`<a epub:type="bodymatter" href="two.xhtml">Again</a>`,
+				)},
+			),
+			want: PushCheck{EPUBVersion: "3.0", Extractable: true, MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "ambiguous_bodymatter"},
+		},
+		{
+			name: "epub3 with two bodymatter landmarks on one unit",
+			data: epubFixture(t,
+				validPackage(
+					`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/>`,
+					`<itemref idref="one"/>`,
+				),
+				chapter("one"),
+				fixtureFile{"OPS/nav.xhtml", navLandmarks(
+					`<a epub:type="bodymatter" href="one.xhtml#start">Start</a>`,
+					`<a epub:type="bodymatter" href="one.xhtml#again">Again</a>`,
 				)},
 			),
 			want: PushCheck{EPUBVersion: "3.0", Extractable: true, MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "ambiguous_bodymatter"},
@@ -113,17 +147,17 @@ func TestCheckPushDecides(t *testing.T) {
 		{
 			name: "package without identifier",
 			data: epubFixture(t, noIdentifierOPF, chapter("doc")),
-			want: PushCheck{Extractable: false, ExtractionFailure: "no_identifier", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
+			want: PushCheck{EPUBVersion: "3.0", Extractable: false, ExtractionFailure: "no_identifier", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
 		},
 		{
 			name: "spine without readable content",
 			data: epubFixture(t, noReadablePackage, navOnly),
-			want: PushCheck{Extractable: false, ExtractionFailure: "no_readable_text", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
+			want: PushCheck{EPUBVersion: "3.0", Extractable: false, ExtractionFailure: "no_readable_text", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
 		},
 		{
 			name: "unextractable EPUB",
 			data: fixtureDirectory(t, "testfixtures/invalid-missing-spine-reference"),
-			want: PushCheck{Extractable: false, ExtractionFailure: "malformed", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
+			want: PushCheck{EPUBVersion: "3.0", Extractable: false, ExtractionFailure: "malformed", MainTextDecision: "none", MainTextSource: "whole_snapshot", UndeclaredReason: "not_extractable"},
 		},
 	}
 
@@ -215,10 +249,26 @@ func TestCheckPushListsUnits(t *testing.T) {
 		}, check.Units)
 		extraction, err := ExtractV2(data)
 		require.NoError(t, err)
+		titles := make([]string, len(extraction.Book.ExtractedUnits.Units))
+		characters := make([]int, len(extraction.Book.ExtractedUnits.Units))
 		for i, unit := range extraction.Book.ExtractedUnits.Units {
-			assert.Equal(t, unit.Title, check.Units[i].Title)
-			assert.Equal(t, len([]rune(unit.Text)), check.Units[i].Characters)
+			titles[i] = unit.Title
+			characters[i] = len([]rune(unit.Text))
 		}
+		assert.Equal(t, []string{"Vorwort", "Kapitel eins", "Kapitel zwei", "Bibliographie"}, titles)
+		assert.Equal(t, []int{26, 38, 38, 35}, characters)
+	})
+
+	t.Run("EPUB 3 edge cases use the navigation labels as titles", func(t *testing.T) {
+		data := fixtureDirectory(t, "testfixtures/epub3-edge-cases")
+
+		check := CheckPush(data)
+
+		assert.Equal(t, []PushCheckUnit{
+			{Title: "Shared label", Characters: 31, MainText: true},
+			{Title: "No heading", Characters: 18, MainText: true},
+			{Title: "Works", Characters: 28, MainText: false},
+		}, check.Units)
 	})
 
 	t.Run("EPUB 2 excerpt analyses the whole snapshot", func(t *testing.T) {
@@ -229,13 +279,26 @@ func TestCheckPushListsUnits(t *testing.T) {
 		require.Len(t, check.Units, 5)
 		extraction, err := ExtractV2(data)
 		require.NoError(t, err)
+		expected := make([]PushCheckUnit, len(extraction.Book.ExtractedUnits.Units))
 		for i, unit := range extraction.Book.ExtractedUnits.Units {
-			assert.Equal(t, PushCheckUnit{
+			expected[i] = PushCheckUnit{
 				Title:      unit.Title,
 				Characters: len([]rune(unit.Text)),
 				MainText:   true,
-			}, check.Units[i])
+			}
 		}
+		assert.Equal(t, expected, check.Units)
+	})
+
+	t.Run("EPUB 2 clean fixture analyses the whole snapshot", func(t *testing.T) {
+		data := fixtureDirectory(t, "testfixtures/epub2-clean")
+
+		check := CheckPush(data)
+
+		assert.Equal(t, []PushCheckUnit{
+			{Title: "First", Characters: 13, MainText: true},
+			{Title: "Second", Characters: 14, MainText: true},
+		}, check.Units)
 	})
 
 	t.Run("extraction failure has an empty list", func(t *testing.T) {

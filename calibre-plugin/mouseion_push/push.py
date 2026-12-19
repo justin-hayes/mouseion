@@ -25,6 +25,7 @@ UNAUTHORIZED = "unauthorized"
 ERROR = "error"
 SKIPPED = "skipped"
 UNREADABLE = "unreadable"
+FILE_TOO_LARGE = "file_too_large"
 
 RESULTS = {
     "added": "added",
@@ -65,6 +66,31 @@ RECOGNISED_SOURCES = {
     "distributor": "Project Gutenberg",
     "markup_convention": "Markup convention",
 }
+GUIDE_LABEL = "How to prepare an EPUB:"
+
+# Mouseion addresses that answered the check endpoint with 404 in this Calibre
+# session, so later checks and Send jobs skip the check for the session.
+_UNSUPPORTED_CHECK_ADDRESSES: set[str] = set()
+
+
+def _session_address(address: str) -> str:
+    return address.rstrip("/")
+
+
+def guide_url(address: str) -> str:
+    return _session_address(address) + "/devices#preparing-epubs"
+
+
+def guide_line(address: str) -> str:
+    return f"{GUIDE_LABEL} {guide_url(address)}"
+
+
+def _check_supported(settings: Settings) -> bool:
+    return _session_address(settings.address) not in _UNSUPPORTED_CHECK_ADDRESSES
+
+
+def _remember_check_unsupported(settings: Settings) -> None:
+    _UNSUPPORTED_CHECK_ADDRESSES.add(_session_address(settings.address))
 
 
 @dataclass(frozen=True)
@@ -77,6 +103,9 @@ class BookToSend:
     epub_path: str | Path | None
     cover: bytes | None = None
     main_text_confirmed: bool = False
+    # The EPUB bytes read when the book was checked in this job, so a later
+    # confirmation sends the exact bytes the learner confirmed (ADR 0205 §5).
+    epub_bytes: bytes | None = None
 
     def __post_init__(self):
         # Calibre's format_abspath returns a str; hold every path as a Path.
@@ -113,13 +142,16 @@ def build_metadata(book: BookToSend) -> dict:
     return metadata
 
 
-def encode_multipart(metadata: dict, epub_path, cover: bytes | None) -> tuple[bytes, str]:
+def encode_multipart(
+    metadata: dict, epub_path, cover: bytes | None, epub_bytes: bytes | None = None
+) -> tuple[bytes, str]:
     """The metadata part, then the library's EPUB byte for byte, then the cover."""
     boundary = uuid.uuid4().hex
     crlf = b"\r\n"
+    epub = epub_bytes if epub_bytes is not None else Path(epub_path).read_bytes()
     parts = [
         (b'name="metadata"', b"application/json", json.dumps(metadata).encode()),
-        (b'name="epub"; filename="book.epub"', b"application/epub+zip", Path(epub_path).read_bytes()),
+        (b'name="epub"; filename="book.epub"', b"application/epub+zip", epub),
     ]
     if cover:
         parts.append((b'name="cover"; filename="cover.jpg"', b"image/jpeg", cover))
@@ -158,6 +190,11 @@ def describe_check(title: str, answer: dict) -> list[str]:
     if "reason" in answer:
         reason = answer["reason"]
         return [f"{title}: refused ({REFUSALS.get(reason, reason)})"]
+    if answer.get("same_as_current_library_file"):
+        lines = [f"{title}: same as the current Library file — no decision needed"]
+        if answer.get("epub_version"):
+            lines.append(f"EPUB version: {answer['epub_version']}")
+        return lines
     decision = answer.get("main_text_decision")
     if decision == "declared":
         line = f"{title}: Main text marked (landmarks)"
@@ -166,12 +203,12 @@ def describe_check(title: str, answer: dict) -> list[str]:
         line = f"{title}: recognised ({RECOGNISED_SOURCES.get(source, source)})"
     else:
         reason = answer.get("undeclared_reason", "")
-        if reason == "not_extractable":
-            text = EXTRACTION_FAILURES.get(answer.get("extraction_failure", ""), CHECK_REASONS[reason])
-        else:
-            text = CHECK_REASONS.get(reason, reason)
+        text = _extraction_failure_text(answer) if reason == "not_extractable" else CHECK_REASONS.get(reason, reason)
         line = f"{title}: no Main text decision — {text}"
-    return [line, *describe_units(answer.get("units", []))]
+    lines = [line]
+    if answer.get("epub_version"):
+        lines.append(f"EPUB version: {answer['epub_version']}")
+    return [*lines, *describe_units(answer.get("units", []))]
 
 
 def interpret(title: str, status: int, answer: dict) -> Outcome:
@@ -224,11 +261,29 @@ def _post_with_retries(request, urlopen, sleep):
     return 0, {}, failure
 
 
+def _load_epub(book: BookToSend) -> tuple[bytes | None, str]:
+    """Load one book's EPUB bytes within the size limit, or report why not."""
+    if book.epub_bytes is not None:
+        if len(book.epub_bytes) > MAX_EPUB_BYTES:
+            return None, FILE_TOO_LARGE
+        return book.epub_bytes, ""
+    try:
+        path = Path(book.epub_path)
+        if path.stat().st_size > MAX_EPUB_BYTES:
+            return None, FILE_TOO_LARGE
+        return path.read_bytes(), ""
+    except OSError as error:
+        return None, f"Could not read the EPUB: {error}"
+
+
 def send_book(settings, book, urlopen=urllib.request.urlopen, sleep=_sleep) -> Outcome:
     """Send one book, retrying network errors and gateway errors with a growing backoff."""
-    if Path(book.epub_path).stat().st_size > MAX_EPUB_BYTES:
-        return Outcome(book.title, "file_too_large")
-    body, content_type = encode_multipart(build_metadata(book), book.epub_path, book.cover)
+    epub, failure = _load_epub(book)
+    if failure == FILE_TOO_LARGE:
+        return Outcome(book.title, FILE_TOO_LARGE)
+    if failure:
+        return Outcome(book.title, ERROR, failure)
+    body, content_type = encode_multipart(build_metadata(book), book.epub_path, book.cover, epub)
     status, answer, failure = _post_with_retries(_request(settings, BOOKS_PATH, body, content_type), urlopen, sleep)
     if status == 0:
         return Outcome(book.title, ERROR, failure)
@@ -239,42 +294,65 @@ def send_book(settings, book, urlopen=urllib.request.urlopen, sleep=_sleep) -> O
 
 def check_book(settings, book, urlopen=urllib.request.urlopen, sleep=_sleep) -> dict:
     """Check one book with Mouseion without pushing it."""
-    if Path(book.epub_path).stat().st_size > MAX_EPUB_BYTES:
-        return {"reason": "file_too_large"}
-    body, content_type = encode_multipart(build_metadata(book), book.epub_path, None)
+    epub, read_failure = _load_epub(book)
+    if read_failure:
+        return {"reason" if read_failure == FILE_TOO_LARGE else "error": read_failure}
+    body, content_type = encode_multipart(build_metadata(book), book.epub_path, None, epub)
     status, answer, failure = _post_with_retries(_request(settings, CHECK_PATH, body, content_type), urlopen, sleep)
     if status == 0:
         return {"error": failure}
     if status == 404:
+        _remember_check_unsupported(settings)
         return {"status": 404}
     if status == 401:
-        return {"error": "Mouseion rejected the username or password."}
+        return {"status": 401, "error": "Mouseion rejected the username or password."}
     if status in (200, 413, 422) and isinstance(answer, dict):
         return answer
     return {"error": f"Mouseion answered with an unexpected response ({status})."}
 
 
-def run_check(settings, books, check=None) -> str:
+class _LoopControl:
+    def __init__(self):
+        self.stopped = False
+
+    def cancel(self):
+        self.stopped = True
+
+
+def _walk_books(books, abort, notifications):
+    """Yield (control, book, cancelled) per book, sharing abort and progress policy."""
+    control = _LoopControl()
+    for index, book in enumerate(books):
+        cancelled = control.stopped or (abort is not None and abort.is_set())
+        if cancelled:
+            control.stopped = True
+        yield control, book, cancelled
+        if notifications is not None and not cancelled:
+            notifications.put(((index + 1) / len(books), book.title))
+
+
+def run_check(settings, books, check=None, abort=None, notifications=None) -> str:
     """The check job: report each book's Main text decision, never pushing."""
     check = check or check_book
     blocks = []
-    for book in books:
-        if book.epub_path is None:
+    for _, book, cancelled in _walk_books(books, abort, notifications):
+        if cancelled:
+            blocks.append(f"{book.title}: not checked (cancelled)")
+        elif book.epub_path is None:
             blocks.append(f"{book.title}: no EPUB format")
+        elif not _check_supported(settings):
+            blocks.append("\n".join(describe_check(book.title, {"status": 404})))
         else:
-            blocks.append("\n".join(describe_check(book.title, check(settings, book))))
-    link = f"How to prepare an EPUB: {settings.address.rstrip('/')}/devices#preparing-epubs"
-    return "\n\n".join([*blocks, link])
+            answer = check(settings, book)
+            if answer.get("status") == 404:
+                _remember_check_unsupported(settings)
+            blocks.append("\n".join(describe_check(book.title, answer)))
+    return "\n\n".join([*blocks, guide_line(settings.address)])
 
 
 def _extraction_failure_text(answer: dict) -> str:
-    """Reason text for a file Mouseion can't extract.
-
-    The per-code table is added with extraction-failure reporting; without it,
-    or for an unknown code, the generic reason stands.
-    """
-    failures = globals().get("EXTRACTION_FAILURES") or {}
-    return failures.get(answer.get("extraction_failure"), CHECK_REASONS["not_extractable"])
+    """Reason text for a file Mouseion can't extract."""
+    return EXTRACTION_FAILURES.get(answer.get("extraction_failure"), CHECK_REASONS["not_extractable"])
 
 
 def split_held(held, choices):
@@ -291,36 +369,51 @@ def split_held(held, choices):
 
 def _classify_check(title: str, answer: dict) -> tuple[str, Outcome | None]:
     """What a Push check answer asks the Send job to do: send, report or hold."""
+    outcome = None
     if answer.get("status") == 404:
-        return "unsupported", None
-    if answer.get("reason"):
-        return "report", Outcome(title, answer["reason"])
-    decision = answer.get("main_text_decision")
-    if decision in ("declared", "recognised"):
-        return "send", None
-    if decision == "none":
+        action = "unsupported"
+    elif answer.get("reason"):
+        action, outcome = "report", Outcome(title, answer["reason"])
+    elif answer.get("error"):
+        kind = UNAUTHORIZED if answer.get("status") == 401 else ERROR
+        action, outcome = "report", Outcome(title, kind, answer["error"])
+    elif answer.get("same_as_current_library_file") or answer.get("main_text_decision") in ("declared", "recognised"):
+        action = "send"
+    elif answer.get("main_text_decision") == "none":
         if answer.get("undeclared_reason") == "not_extractable":
-            return "report", Outcome(title, UNREADABLE, _extraction_failure_text(answer))
-        return "held", None
-    error = answer.get("error") or "Mouseion answered with an unexpected check response."
-    return "report", Outcome(title, ERROR, error)
+            action, outcome = "report", Outcome(title, UNREADABLE, _extraction_failure_text(answer))
+        else:
+            action = "held"
+    else:
+        action, outcome = "report", Outcome(title, ERROR, "Mouseion answered with an unexpected check response.")
+    return action, outcome
 
 
-def _send_one_book(settings, book, check, send, check_unsupported):
-    """Check and send one book; returns outcomes, a held entry, whether to stop and whether checks are unsupported."""
+def _send_one_book(settings, book, check, send):
+    """Check and send one book; returns outcomes, a held entry and whether to stop the batch."""
     if book.epub_path is None:
-        return [Outcome(book.title, NO_EPUB)], None, False, check_unsupported
-    if not check_unsupported and settings.check_before_send:
-        answer = check(settings, book)
-        action, outcome = _classify_check(book.title, answer)
-        if action == "report":
-            return [outcome], None, False, check_unsupported
-        if action == "held":
-            return [], (book, answer), False, check_unsupported
-        if action == "unsupported":
-            check_unsupported = True
-    outcome = send(settings, book)
-    return [outcome], None, outcome.kind == UNAUTHORIZED, check_unsupported
+        return [Outcome(book.title, NO_EPUB)], None, False
+    if not settings.check_before_send or not _check_supported(settings):
+        outcome = send(settings, book)
+        return [outcome], None, outcome.kind == UNAUTHORIZED
+    epub, failure = _load_epub(book)
+    if failure:
+        if failure == FILE_TOO_LARGE:
+            outcome = Outcome(book.title, FILE_TOO_LARGE)
+        else:
+            outcome = Outcome(book.title, ERROR, failure)
+        return [outcome], None, False
+    checked = replace(book, epub_bytes=epub)
+    answer = check(settings, checked)
+    action, outcome = _classify_check(book.title, answer)
+    if action == "held":
+        return [], (checked, answer), False
+    if action == "report":
+        return [outcome], None, outcome.kind == UNAUTHORIZED
+    if action == "unsupported":
+        _remember_check_unsupported(settings)
+    outcome = send(settings, checked)
+    return [outcome], None, outcome.kind == UNAUTHORIZED
 
 
 def run_send(  # noqa: PLR0913 - run_push's injectable collaborators plus the check
@@ -329,29 +422,24 @@ def run_send(  # noqa: PLR0913 - run_push's injectable collaborators plus the ch
     """Check each book first, pushing decided books and holding those without a Main text decision."""
     outcomes = []
     held = []
-    stopped = False
-    check_unsupported = False
-    for index, book in enumerate(books):
-        if stopped or (abort is not None and abort.is_set()):
-            stopped = True
+    for control, book, cancelled in _walk_books(books, abort, notifications):
+        if cancelled:
             outcomes.append(Outcome(book.title, CANCELLED))
             continue
-        sent, entry, stopped, check_unsupported = _send_one_book(settings, book, check, send, check_unsupported)
+        sent, entry, stop = _send_one_book(settings, book, check, send)
         outcomes.extend(sent)
         if entry is not None:
             held.append(entry)
-        if notifications is not None:
-            notifications.put(((index + 1) / len(books), book.title))
+        if stop:
+            control.cancel()
     return SendResult(outcomes, held, settings)
 
 
 def run_push(settings, books, notifications=None, abort=None, send=send_book):
     """The background job: send each book in turn, reporting progress, stopping on abort or bad credentials."""
     outcomes = []
-    stopped = False
-    for index, book in enumerate(books):
-        if stopped or (abort is not None and abort.is_set()):
-            stopped = True
+    for control, book, cancelled in _walk_books(books, abort, notifications):
+        if cancelled:
             outcomes.append(Outcome(book.title, CANCELLED))
             continue
         if book.epub_path is None:
@@ -359,9 +447,8 @@ def run_push(settings, books, notifications=None, abort=None, send=send_book):
         else:
             outcome = send(settings, book)
             outcomes.append(outcome)
-            stopped = outcome.kind == UNAUTHORIZED
-        if notifications is not None:
-            notifications.put(((index + 1) / len(books), book.title))
+            if outcome.kind == UNAUTHORIZED:
+                control.cancel()
     return outcomes
 
 

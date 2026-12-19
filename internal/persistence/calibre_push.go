@@ -42,6 +42,17 @@ func (s *PostgresStore) PushCalibreBook(ctx context.Context, push domain.Calibre
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, $2))`, owner+":"+uuid, calibrePushLockSalt); err != nil {
 		return domain.CalibrePushResult{}, err
 	}
+	if push.RequireCurrentLibraryFile {
+		current, err := q.LockCurrentPushedLibraryFileSHA256(ctx, sqlcgen.LockCurrentPushedLibraryFileSHA256Params{Owner: owner, Uuid: uuid})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return domain.CalibrePushResult{}, domain.ErrCurrentLibraryFileChanged
+		case err != nil:
+			return domain.CalibrePushResult{}, err
+		case current != push.File.SHA256:
+			return domain.CalibrePushResult{}, domain.ErrCurrentLibraryFileChanged
+		}
+	}
 	knownBook, err := q.GetCalibreBookAliasForUpdate(ctx, sqlcgen.GetCalibreBookAliasForUpdateParams{Owner: owner, Uuid: uuid})
 	switch {
 	case err == nil:

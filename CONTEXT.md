@@ -607,9 +607,10 @@ _Avoid_: upload, import, sync.
 **Push check**:
 A write-free Mouseion report of what a Push would decide for one file (ADR 0205
 §7): its Main text decision and how it was reached, why it has none, the
-sections it would analyse and leave out, its EPUB version, and the Push
-refusals or extraction failures it would meet. The Calibre plugin's Check for
-Mouseion asks it before pushing.
+sections it would analyse and leave out, its EPUB version, whether its bytes
+are the Book's current Library file (so a re-push needs no decision), and the
+Push refusals or extraction failures it would meet. The Calibre plugin's Check
+for Mouseion asks it before pushing.
 _Avoid_: dry run, preview push, validation.
 
 **Library file**:
