@@ -163,12 +163,23 @@ func concordanceEncounterReading(ctx context.Context, db sqlcgen.DBTX, owner, la
 	return concordanceReading{}, false, nil
 }
 
+// loadConcordancePageReading is the encounter reading a page uses. A lookup
+// that omits Encounters and is not filtered by ReadByYou reads no history and
+// marks nothing; ReadByYou's membership needs the history, so it still reads it.
+func loadConcordancePageReading(ctx context.Context, db sqlcgen.DBTX, owner, language string, lookup domain.ConcordanceLookup, interpretation concordanceInterpretation) (concordanceReading, bool, bool, error) {
+	if lookup.OmitEncounters && !lookup.ReadByYou {
+		return concordanceReading{}, false, true, nil
+	}
+	reading, hasReading, err := concordanceEncounterReading(ctx, db, owner, language, interpretation, lookup)
+	return reading, hasReading, false, err
+}
+
 // loadConcordancePage fetches the page's rows and their snapshots' structure,
 // then commits the read-only transaction. Structure is loaded before the
 // commit so the page and its roles come from the same repeatable snapshot.
 func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Queries, owner, language string, lookup domain.ConcordanceLookup, interpretation concordanceInterpretation, priorityBook string) (concordanceRowPage, map[concordanceStructureKey]domain.SnapshotStructure, error) {
 	page := lookup.Page
-	reading, hasReading, err := concordanceEncounterReading(ctx, tx, owner, language, interpretation, lookup)
+	reading, hasReading, omitEncounters, err := loadConcordancePageReading(ctx, tx, owner, language, lookup, interpretation)
 	if err != nil {
 		return concordanceRowPage{}, nil, err
 	}
@@ -187,13 +198,15 @@ func loadConcordancePage(ctx context.Context, tx pgx.Tx, queries *sqlcgen.Querie
 	pageRows := trimConcordanceRows(rows, page)
 	// Every lookup marks the occurrences the learner met. A pre-paged reading
 	// already covers the whole lookup; otherwise (an unfiltered form lookup)
-	// the page identities are read now, once.
+	// the page identities are read now, once. An omitted reading skips both.
 	if hasReading {
 		pageRows.encounters = reading.stats
 		pageRows.summaryOrder = reading.order
 		pageRows.headwords = reading.headwords
-	} else if err := loadPageEncounterHistory(ctx, tx, owner, language, &pageRows); err != nil {
-		return concordanceRowPage{}, nil, err
+	} else if !omitEncounters {
+		if err := loadPageEncounterHistory(ctx, tx, owner, language, &pageRows); err != nil {
+			return concordanceRowPage{}, nil, err
+		}
 	}
 	if !lookup.OmitLookupCounts && hasReading && interpretation.match == domain.ConcordanceMatchLemma && len(reading.order) > 0 {
 		lookups, err := identityLookupCounts(ctx, tx, owner, language, reading.order)
