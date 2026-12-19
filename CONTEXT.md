@@ -1710,6 +1710,14 @@ is one of two kinds:
 
 _Avoid_: flag, suspend, bury, bug report.
 
+**Held**:
+A word an open Wrong-word report keeps out of Today: it gets no reviews, is
+not part of Today's finish line, does not fall overdue and keeps its Study
+progress. Its count in plain words ("1 word is held because you reported it")
+shows on the language's **Study details page** beside Reported words and on the
+idle Today page, not in a focused Study session.
+_Avoid_: suspended, paused, buried.
+
 **Study evidence**:
 The per-language page at `/{language}/study/evidence` showing whether Study is
 reducing the learner's dictionary use and whether Mature reviews rotate. Its

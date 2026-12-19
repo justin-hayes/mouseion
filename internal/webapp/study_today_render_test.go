@@ -45,6 +45,18 @@ func TestStudyTodayDoesNotShowTheNewWordsPerDayForm(t *testing.T) {
 	}
 }
 
+// The idle Today page keeps the reviews waiting for a new sentence after a
+// correction; only the focused Study session drops that line.
+func TestStudyTodayShowsReviewsWaitingAfterACorrection(t *testing.T) {
+	t.Parallel()
+	page := renderStudyPage(t, studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true,
+		Reintroducing: 1,
+	})
+	require.Contains(t, page, `id="study-reintroducing"`)
+	require.Contains(t, page, "1 review is waiting for a new sentence after a correction.")
+}
+
 // seedForecastDueReview seeds one mature word due today whose introducing
 // occurrence is present, so the handler's correction check leaves it in Today
 // and tomorrow's forecast.
@@ -115,4 +127,15 @@ func TestStudyHandlerPagesShowForecastAndReviewsLeftWithoutIntakeControl(t *test
 		require.NotContains(t, page, "No new words today")
 		require.NotContains(t, page, "Undo No new words today")
 	})
+}
+
+// The idle Today page still shows reviews waiting for their first sentence:
+// only the focused Study session drops that count.
+func TestStudyTodayStillShowsReviewsWaitingForTheirFirstSentence(t *testing.T) {
+	t.Parallel()
+	page := renderStudyPage(t, studyPageView{
+		Language: "de", LanguageLabel: "German", Available: true, FirstMaterial: 1,
+	})
+	require.Contains(t, page, `id="study-preparing"`)
+	require.Contains(t, page, "1 review is waiting for its sentence to be prepared.")
 }

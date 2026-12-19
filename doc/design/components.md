@@ -191,7 +191,8 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   with the answer page's address, so a reload shows the revealed card and Back
   adds no question/answer pair. Revealing in place moves focus to the revealed
   card back, which takes `tabindex="-1"`, so the answer is read and the grades
-  follow it in tab order. The script sets `aria-keyshortcuts` and reveals
+  follow it in tab order; the revealed answer takes focus without a focus ring,
+  because it is not a control. The script sets `aria-keyshortcuts` and reveals
   the `kbd` key hints, which then join the controls' accessible names; without
   it neither shows and Show answer loads `?answer=1`. A shortcut never fires
   while focus is in a text field or with a modifier held, and Space leaves a
@@ -210,10 +211,12 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   offers a plain **Back to Study overview** link to the same completion
   message; opening a finished Today later redirects silently to `/study`. A
   focused reported card keeps its **Next** completion path.
-- The status lines of a card (held words, waiting reviews, the discard's
-  Undo and the Production choice's Undo) sit above the card, and the rest of
-  Today (preparation, Reported words, withdrawn words, source notices) at the
-  foot of the session, below the card.
+- The notice area above a card holds only the actionable receipts (a discard's
+  Undo and the Production-choice Undo); the **Sources** notices stay in the
+  session footer below the card. On the language's **Study details page**, the
+  preparation counts, the reviews waiting for their first sentence and the
+  reviews waiting for a new sentence after a correction, the held-words count
+  beside **Reported words**, and the withdrawn words appear.
 - **New-word reason.** An introduction card whose word a reading tier placed
   says why under the kind heading, in the quiet `study-card__note` style
   (`data-study-reason`), before the answer: "Coming up 4× in *Der Process*" for

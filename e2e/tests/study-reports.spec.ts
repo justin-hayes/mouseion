@@ -46,14 +46,16 @@ test.describe('Study reports', () => {
     await page.getByLabel('Note (optional)').fill('The highlighted word is another word here.');
     await page.getByRole('button', { name: 'Send report' }).click();
 
-    // The next card appears, and the reported word is held.
+    // The next card appears, and the reported word is held on the details page.
     await expect(page.getByRole('heading', { level: 2, name: 'New word', exact: true })).toBeVisible();
-    await expect(page.locator('#study-held')).toContainText('1 word is held');
+    await expect(page.locator('#study-held')).toHaveCount(0);
     await page.getByRole('button', { name: 'Show answer' }).click();
     expect(await page.locator('#study-headword').innerText()).not.toBe(reported);
 
-    // Reported words lives on the language's Study details page.
+    // Reported words lives on the language's Study details page, beside the
+    // held count.
     await page.goto('/de/study/details');
+    await expect(page.locator('#study-details-held')).toContainText('1 word is held');
     await page.getByRole('link', { name: 'Reported words in German' }).click();
     await expect(page).toHaveURL(/\/de\/study\/reports$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Reported words' })).toBeVisible();
@@ -85,8 +87,8 @@ test.describe('Study reports', () => {
     await page.goto('/de/study/reports');
     await expect(page.locator('#study-reports')).toHaveCount(0);
     await expect(page.locator('#study-reports-empty')).toBeVisible();
-    await page.goto('/de/study');
-    await expect(page.locator('#study-held')).toHaveCount(0);
+    await page.goto('/de/study/details');
+    await expect(page.locator('#study-details-held')).toHaveCount(0);
   });
 
   test('reports an unsuitable context, sees the reported card once more and goes on with Next', async ({ page }) => {
