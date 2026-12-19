@@ -14,7 +14,7 @@ import (
 )
 
 // ambiguousRemedy is the spec's remedy as the page serves it, apostrophe escaped.
-const ambiguousRemedy = "reset this book&#39;s settings in KOReader (Book information → Reset settings) and open it again"
+const ambiguousRemedy = "reset this book&#39;s settings in KOReader (long-press the book file, choose Reset, and keep document settings ticked) and open it again"
 
 // carry makes the Book's current content revision carry the digest.
 func (s *unlinkedSetup) carry(t *testing.T, owner string, source domain.SourceMaterial) {
