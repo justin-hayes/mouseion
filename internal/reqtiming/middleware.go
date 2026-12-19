@@ -13,8 +13,8 @@ import (
 // Study does.
 var keptParams = []string{"answer", "run"}
 
-// Middleware times every request outside /static/ and logs it through logf
-// (log.Printf when nil). Off returns next unchanged.
+// Middleware times every request outside /static/ and /healthz and logs it
+// through logf (log.Printf when nil). Off returns next unchanged.
 func Middleware(mode Mode, logf func(format string, args ...any), next http.Handler) http.Handler {
 	if mode == Off {
 		return next
@@ -23,7 +23,7 @@ func Middleware(mode Mode, logf func(format string, args ...any), next http.Hand
 		logf = log.Printf
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/static/") {
+		if r.URL.Path == "/healthz" || strings.HasPrefix(r.URL.Path, "/static/") {
 			next.ServeHTTP(w, r)
 			return
 		}
