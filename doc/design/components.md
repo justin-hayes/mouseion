@@ -1410,7 +1410,15 @@ optional enhancements in `static/book.js`. Design:
   image whose name lists the read units with their shares and counts the
   rest. Under it the first and last unit's titles, the three units read most
   recently, every unit behind "All N sections", the sentence the Reading
-  position is anchored to, and the unplaced Read spans line.
+  position is anchored to, the old-copy Device quiet notice and the unplaced
+  Read spans line. The old-copy notice sits above the Read spans line: one line
+  per Device reading an older copy ("<Device> is reading an older copy of this
+  Book. Its reading since <date> isn't counting (<N> reading stretches).", with
+  "1 reading stretch" singular and no parenthesis for 0), then one shared
+  instruction line with the link to how to replace a book
+  (`/devices#preparing-epubs`). Long unbroken Device names wrap at 320px
+  without horizontal scrolling, and a failed read shows its alert in place
+  while the rest of the card serves.
 - **Quote cards.** A Lookup card puts the word (Literata 21px, linked to its
   Concordance when resolved) and "<Device> · <local date>" beside the passage
   in Literata with the looked-up text in a `<mark>` on `--in-study-tint`; a
@@ -1441,7 +1449,9 @@ optional enhancements in `static/book.js`. Design:
   codes stay behind Technical details. After a generated file replaced an
   earlier one, a quiet notice says "Your Device will offer to replace this
   Book's file. What you already read from the old file stays with the Book."
-  Neither notice otherwise appears.
+  Neither notice otherwise appears. The old-copy Device notice in What you've
+  read uses the same quiet notice treatment: muted text above the Read spans
+  line, no action button, and an in-place alert when its read fails.
 
 ### Study overview (Lesepult)
 
