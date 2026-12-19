@@ -570,6 +570,12 @@ func TestSeedBookReadSpans(t *testing.T) {
 		{Reason: domain.ReadSpanAnotherFile, Count: 8},
 		{Reason: domain.ReadSpanTooCoarse, Count: 4},
 	}, spans.Unplaced, "the pending span is not counted")
+
+	devices, err := store.BookOldCopyDevices(context.Background(), fixtures.OwnerID, fixtures.LemmaFlagBookID)
+	require.NoError(t, err)
+	require.Len(t, devices.Devices, 1)
+	assert.Equal(t, "Fixture Boox", devices.Devices[0].Name)
+	assert.Equal(t, 8, devices.Devices[0].AnotherFileReadSpans)
 }
 
 func TestSeedBookReadingShare(t *testing.T) {

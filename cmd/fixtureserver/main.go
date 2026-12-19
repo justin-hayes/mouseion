@@ -136,7 +136,7 @@ func newFixtureWebapp(store *fixtures.Store, deviceStore *fixtures.DeviceStore, 
 	}
 	books := fixtureBooksStore{Store: store}
 	activityShift := activityNow.Sub(storeNow)
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: activityReading{ReadingStore: books, shift: activityShift}, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: activityJobs{JobsStore: store, shift: activityShift}, Study: store, Devices: auth.NewDeviceService(deviceStore, time.Now), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore(), time.Now), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: activityReading{ReadingStore: books, shift: activityShift}, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: activityJobs{JobsStore: store, shift: activityShift}, Study: store, Devices: auth.NewDeviceService(deviceStore, time.Now), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore(), time.Now), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, OldCopyDevices: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})
@@ -881,15 +881,24 @@ func seedDeviceCompletion(store *fixtures.Store) {
 // together.
 func seedBookReadSpans(store *fixtures.Store) {
 	start := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
+	seeded := func(i int, reason domain.ReadSpanUnplacedReason) fixtures.SeededReadSpan {
+		span := fixtureReadSpan(start, i)
+		return fixtures.SeededReadSpan{Span: span, Received: span.Start, Reason: reason}
+	}
 	spans := make([]fixtures.SeededReadSpan, 0, 13)
 	for i := range 8 {
-		spans = append(spans, fixtures.SeededReadSpan{Span: fixtureReadSpan(start, i), Reason: domain.ReadSpanAnotherFile})
+		spans = append(spans, seeded(i, domain.ReadSpanAnotherFile))
 	}
 	for i := 8; i < 12; i++ {
-		spans = append(spans, fixtures.SeededReadSpan{Span: fixtureReadSpan(start, i), Reason: domain.ReadSpanTooCoarse})
+		spans = append(spans, seeded(i, domain.ReadSpanTooCoarse))
 	}
-	spans = append(spans, fixtures.SeededReadSpan{Span: fixtureReadSpan(start, 12), Pending: true})
+	pending := seeded(12, "")
+	pending.Pending = true
+	spans = append(spans, pending)
 	store.SeedBookReadSpans(fixtures.OwnerID, fixtures.LemmaFlagBookID, "22222222222222222222222222222222", "Fixture Boox", spans)
+	// The Book's current Library file became current before those reports, so
+	// Book detail names Fixture Boox as reading an older copy.
+	store.SeedBookCurrentLibraryFile(fixtures.OwnerID, fixtures.LemmaFlagBookID, start.Add(-time.Hour), false, "11111111111111111111111111111111")
 }
 
 // seedBookReadingShare gives the Book that has the Reading time and Read spans

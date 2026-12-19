@@ -206,9 +206,10 @@ templ bookPositionFigure(position *domain.ReadingPosition, now time.Time) {
 templ BookProgress(view bookDetailView) {
 	{{ share := view.ReadingShare }}
 	{{ spans := view.ReadSpans }}
+	{{ oldCopy := view.OldCopyDevices }}
 	{{ position := view.Book.ReadingPosition }}
 	{{ sentence := position != nil && position.Sentence != nil }}
-	if share.Failed || len(share.Units) > 0 || spans.Failed || spans.Total > 0 || sentence {
+	if share.Failed || len(share.Units) > 0 || spans.Failed || spans.Total > 0 || oldCopy.Failed || len(oldCopy.Devices) > 0 || sentence {
 		<section id="book-detail-reading-share" class="book-card book-progress" aria-labelledby="book-detail-reading-share-heading">
 			<div class="book-card__header">
 				<h2 id="book-detail-reading-share-heading" class="book-card__title">What you've read</h2>
@@ -263,6 +264,7 @@ templ BookProgress(view bookDetailView) {
 					<blockquote class="reading-position__sentence" lang={ bookStudyLanguage(view.Book) } data-reading-sentence>{ domain.QuoteSentence(position.Sentence.Text, domain.MaxQuoteRunes) }</blockquote>
 				</figure>
 			}
+			@BookOldCopyDeviceNotice(oldCopy)
 			if spans.Failed {
 				<p id="book-detail-read-spans" role="alert">The unplaced Read spans could not be loaded. The rest of this Book is unaffected; reload the page to try again.</p>
 			} else if spans.Total > 0 {

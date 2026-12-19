@@ -3,7 +3,9 @@ import { expect, Page, signIn, test } from '../support/test';
 // The fixture server links a Document to the lemma-flag Book and gives it twelve
 // Read spans its current analysis cannot place: eight from another file and four
 // placed only to their unit. A thirteenth span is still waiting for placement and
-// is not counted.
+// is not counted. The Book's current Library file became current before those
+// spans arrived, so the eight another-file spans also name Fixture Boox as
+// reading an older copy.
 const detail = '/books/fixture-lemma-flag-book';
 
 async function expectNoPageOverflow(page: Page, label: string) {
@@ -22,10 +24,25 @@ test('Book detail explains the Read spans it could not place', async ({ page }) 
   await expectNoPageOverflow(page, 'Read spans fit the viewport');
 });
 
+test('Book detail names the Device reading an older copy', async ({ page }) => {
+  await signIn(page);
+  await page.goto(detail);
+
+  const notice = page.locator('#book-detail-reading-share #book-detail-old-copy-devices[data-old-copy-devices]');
+  const device = notice.locator('[data-old-copy-device]');
+  await expect(device).toContainText('Fixture Boox is reading an older copy of this Book.');
+  await expect(device).toContainText("isn't counting (8 Read spans).");
+  await expect(notice.locator('[data-old-copy-instructions]')).toContainText('Download the Book again from the Reading feed');
+  await expect(notice.locator('[data-old-copy-instructions]')).toContainText('reset the book');
+  await expect(notice.locator('a[href="/devices#preparing-epubs"]')).toBeVisible();
+  await expectNoPageOverflow(page, 'Old copy notice fits the viewport');
+});
+
 test('a Book with no unplaced Read spans shows no Read spans line', async ({ page }) => {
   await signIn(page);
   await page.goto('/books/fixture-book');
 
   await expect(page.locator('#book-detail-summary')).toBeVisible();
   await expect(page.locator('#book-detail-read-spans')).toHaveCount(0);
+  await expect(page.locator('#book-detail-old-copy-devices')).toHaveCount(0);
 });
