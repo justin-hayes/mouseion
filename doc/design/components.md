@@ -137,10 +137,11 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
 
 - **Header:** **End session**, a plain link to the Study overview (icon only,
   with the same accessible name, on compact widths); **Details** to the
-  language's Study details page; the **No new words today** control or its
-  **Undo**, with tomorrow's forecast beside it (ADR 0193 §6, §9); and
-  "Reported" on a reported card with nothing left, or the reviews left today
-  ("2 reviews left today"). No figure is invented.
+  language's Study details page; tomorrow's forecast, always shown beside the
+  card-state label: "Reported" on a reported card with nothing left, or the
+  reviews left today ("2 reviews left today") (ADR 0193 §9, ADR 0204 §2). The
+  forecast and label stay together as one group when the header wraps on
+  compact widths. No figure is invented.
 - **Card:** the kind as a pill (New word, Review, Reported), the
   sentence large in Literata (`--font-serif`) with the studied word marked in
   the In-study tint and underline (a separable verb marks its verb and each
@@ -204,12 +205,11 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   answer bar for the grades bar without moving it.
 - **Finished and receipts:** Completing the last incomplete plan entry returns
   to `/study?finished=today&language=<code>` with the completion message. A
-  finished Today with an Undo receipt on the ordinary page—a discard, a
-  Production-choice Undo, or the No new words today Undo just reached—stays on
-  screen so the receipt remains actionable and offers a plain **Back to Study
-  overview** link to the same completion message; opening a finished Today
-  later redirects silently to `/study`. A focused reported card keeps its
-  **Next** completion path.
+  finished Today with an Undo receipt on the ordinary page—a discard or a
+  Production-choice Undo—stays on screen so the receipt remains actionable and
+  offers a plain **Back to Study overview** link to the same completion
+  message; opening a finished Today later redirects silently to `/study`. A
+  focused reported card keeps its **Next** completion path.
 - The status lines of a card (held words, waiting reviews, the discard's
   Undo and the Production choice's Undo) sit above the card, and the rest of
   Today (preparation, Reported words, withdrawn words, source notices) at the
@@ -272,8 +272,8 @@ practises production from a sentence Study has shown for it (ADR 0166, ADR
 ## Study pending actions
 
 Once the shortcuts script runs, submitting a Study action (a grade, Send
-report, the Reported card's Undo and Next, the discard's Undo, the
-Production choice's Undo, the No new words today control or its Undo) marks
+report, the Reported card's Undo and Next, the discard's Undo, the Production
+choice's Undo) marks
 the pressed button `aria-busy="true"`
 with a dashed-border pending style and keeps its label. The other buttons in
 the Study card or offer are disabled a task later, so the submitter's own value

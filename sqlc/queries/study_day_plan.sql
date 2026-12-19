@@ -6,22 +6,22 @@
 -- Creates the day's empty plan unless one already exists for the learner,
 -- language and Study day. A conflict returns no row, so the caller knows it
 -- lost the claim and must read the committed plan separately.
-INSERT INTO study_day_plan (owner_id, language, study_day, no_new_words_today, created_at)
+INSERT INTO study_day_plan (owner_id, language, study_day, created_at)
 VALUES (sqlc.arg('owner'), sqlc.arg('language')::text, sqlc.arg('study_day')::date,
-        sqlc.arg('no_new_words_today')::boolean, sqlc.arg('created_at')::timestamptz)
+        sqlc.arg('created_at')::timestamptz)
 ON CONFLICT (owner_id, language, study_day) DO NOTHING
-RETURNING *;
+RETURNING id, owner_id, language, study_day, answer_count, created_at, started_at;
 
 -- name: GetStudyDayPlan :one
 -- The learner's plan for one language and Study day, or no row.
-SELECT * FROM study_day_plan
+SELECT id, owner_id, language, study_day, answer_count, created_at, started_at FROM study_day_plan
  WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language')::text
    AND study_day = sqlc.arg('study_day')::date;
 
 -- name: LockStudyDayPlan :one
 -- Locks the plan row so plan mutations serialize on it. Callers lock a word's
 -- Study progress first where one is involved, then the plan.
-SELECT * FROM study_day_plan
+SELECT id, owner_id, language, study_day, answer_count, created_at, started_at FROM study_day_plan
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id')
  FOR UPDATE;
 
@@ -100,7 +100,7 @@ UPDATE study_day_plan
 -- name: LockStudyDayPlanOfDay :one
 -- Locks the learner's plan for a language and Study day, if one exists, after
 -- the word's progress row is locked. A day with no plan returns no row.
-SELECT * FROM study_day_plan
+SELECT id, owner_id, language, study_day, answer_count, created_at, started_at FROM study_day_plan
  WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language')::text
    AND study_day = sqlc.arg('study_day')::date
  FOR UPDATE;
@@ -144,7 +144,7 @@ UPDATE study_day_plan_item i
 -- name: GetStudyDayPlanByID :one
 -- One learner's plan by its ID, so a presentation can find the entry's
 -- identity before locking the word's progress row.
-SELECT * FROM study_day_plan
+SELECT id, owner_id, language, study_day, answer_count, created_at, started_at FROM study_day_plan
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id')::uuid;
 
 -- name: RemoveIneligibleStudyDayPlanProductionItems :execrows
@@ -211,12 +211,6 @@ UPDATE study_day_plan_item
        removed_reason = sqlc.arg('reason')::text
  WHERE owner_id = sqlc.arg('owner') AND plan_id = sqlc.arg('plan')::uuid AND id = sqlc.arg('item')::uuid
    AND completed_at IS NULL AND removed_at IS NULL;
-
--- name: SetStudyDayPlanNoNewWordsToday :exec
--- Records the learner's No new words today choice on the plan for a Study day.
-UPDATE study_day_plan
-   SET no_new_words_today = sqlc.arg('no_new_words_today')::boolean
- WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id')::uuid;
 
 -- name: UpdateStudyDayPlanItemPosition :execrows
 -- Moves one active unshown non-review plan entry when the rest of the session

@@ -145,7 +145,6 @@ func TestStudyOpeningFinishedPlanRedirectsSilently(t *testing.T) {
 		"stale report":      "/de/study?reported=00000000-0000-4000-8000-000000000000",
 		"stale discard":     "/de/study?discarded=00000000-0000-4000-8000-000000000000",
 		"stale choice undo": "/de/study?production-undo=stale",
-		"stale no words":    "/de/study?no-new-words-today=1",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -226,33 +225,5 @@ func TestStudyFinishedReceiptsRenderBeforeTheOverviewRedirect(t *testing.T) {
 		stale := getAs(t, s.h, "/de/study?production-undo=stale", s.cookies)
 		require.Equal(t, http.StatusSeeOther, stale.Code)
 		assert.Equal(t, "/study", stale.Header().Get("Location"))
-	})
-
-	t.Run("setting No new words today keeps its Undo reachable", func(t *testing.T) {
-		t.Parallel()
-		s := newStudyHarness(t)
-		s.seedBook("reading", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
-		opened := getAs(t, s.h, "/de/study", s.cookies)
-		require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, opened.Code)
-		s.prepare("de")
-		s.clearTodayPlan()
-		require.NoError(t, s.planner.PlanDayRollover(s.ctx))
-		require.Equal(t, 1, s.dayPlan("de", domain.StudyDay(s.clock.Now())).Remaining())
-
-		response := s.post("/study/no-new-words-today", url.Values{"language": {"de"}})
-		require.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Equal(t, "/de/study?no-new-words-today=1", response.Header().Get("Location"))
-		require.True(t, s.dayPlan("de", domain.StudyDay(s.clock.Now())).Finished(), "the setting emptied the plan")
-
-		page := getAs(t, s.h, response.Header().Get("Location"), s.cookies)
-		require.Equal(t, http.StatusOK, page.Code)
-		assert.Contains(t, page.Body.String(), `action="/study/no-new-words-today/undo"`, "the Undo stays reachable")
-		assert.Contains(t, page.Body.String(), "Undo No new words today")
-		assert.NotContains(t, page.Body.String(), `id="study-finished"`)
-		followFinishedReceiptLink(t, s, page.Body.String())
-
-		plain := getAs(t, s.h, "/de/study", s.cookies)
-		require.Equal(t, http.StatusSeeOther, plain.Code)
-		assert.Equal(t, "/study", plain.Header().Get("Location"), "opening Today later is silent")
 	})
 }

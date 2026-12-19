@@ -84,7 +84,7 @@ func (s *PostgresStore) studyDayPlanForStatusTx(ctx context.Context, q *sqlcgen.
 	}
 	claimed, err := q.ClaimStudyDayPlan(ctx, sqlcgen.ClaimStudyDayPlanParams{
 		Owner: owner, Language: language, StudyDay: day,
-		NoNewWordsToday: false, CreatedAt: now.UTC(),
+		CreatedAt: now.UTC(),
 	})
 	switch {
 	case err == nil:
@@ -125,7 +125,7 @@ func (s *PostgresStore) replanStudyDayPlanForStatusTx(ctx context.Context, q *sq
 		productionWords   []domain.StudyProductionPlanWord
 	)
 	if needNewWords {
-		setting, newWordCandidates, err = loadStatusNewWordsTx(ctx, txStore, plan.NoNewWordsToday, owner, language, progress, now)
+		setting, newWordCandidates, err = loadStatusNewWordsTx(ctx, txStore, owner, language, progress, now)
 		if err != nil {
 			return err
 		}
@@ -143,13 +143,10 @@ func (s *PostgresStore) replanStudyDayPlanForStatusTx(ctx context.Context, q *sq
 	return applyStudyDayPlanAmendmentTx(ctx, q, owner, plan.ID, plan.Items, updated.Items)
 }
 
-func loadStatusNewWordsTx(ctx context.Context, txStore *PostgresStore, noNewWords bool, owner, language string, progress []domain.StudyProgress, now time.Time) (domain.StudyNewWordsPerDay, []domain.StudyItem, error) {
+func loadStatusNewWordsTx(ctx context.Context, txStore *PostgresStore, owner, language string, progress []domain.StudyProgress, now time.Time) (domain.StudyNewWordsPerDay, []domain.StudyItem, error) {
 	setting, err := txStore.StudyNewWordsPerDay(ctx, owner, language)
 	if err != nil {
 		return 0, nil, err
-	}
-	if noNewWords {
-		return setting, nil, nil
 	}
 	candidates, err := txStore.readyNewWordCandidates(ctx, owner, language, progress, now)
 	if err != nil {

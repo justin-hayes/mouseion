@@ -112,13 +112,11 @@ type studyCurrentMaterialStore interface {
 	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
 }
 
-// studyNewWordsPerDayStore reads and records a language's New words a day
-// setting, its No new words today choice and tomorrow's forecast (ADR 0193 §3,
-// §6, §9).
+// studyNewWordsPerDayStore reads a language's New words a day setting and
+// tomorrow's forecast (ADR 0193 §3, §9).
 type studyNewWordsPerDayStore interface {
 	StudyNewWordsPerDay(ctx context.Context, owner, language string) (domain.StudyNewWordsPerDay, error)
 	SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
-	SetNoNewWordsToday(ctx context.Context, owner, language string, disabled bool, now time.Time) error
 	StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error)
 }
 
@@ -191,10 +189,6 @@ type studyPageView struct {
 	// planned Production entry for a Mature word (ADR 0166, ADR 0193 §3). At
 	// most one of Card, Production and Reported is set.
 	Production *studyProductionCardView
-	// New words a day lives on the language's Study details page.
-	// NoNewWordsToday is today's plan's No new words today choice, shown by the
-	// session header's set/undo control (ADR 0193 §6, §9).
-	NoNewWordsToday bool
 	// Forecast is tomorrow's forecast line count: recognition and Production
 	// reviews due on the next Study day (ADR 0193 §9).
 	Forecast int
@@ -205,9 +199,8 @@ type studyPageView struct {
 	// same-day repeats included; zero once the plan is finished for the day.
 	Remaining int
 	// FinishedReceiptOnly is true when a finished Today is shown only for an
-	// Undo receipt—a discard or Production-choice Undo, or the No new words
-	// today Undo the setting just reached—so the ordinary page links on to
-	// the overview with today's completion message (ADR 0195 §1).
+	// Undo receipt—a discard or Production-choice Undo—so the ordinary page
+	// links on to the overview with today's completion message (ADR 0195 §1).
 	FinishedReceiptOnly bool
 	// Reintroducing is how many due reviews wait for new Study material after a
 	// correction; Withdrawn names the words a correction left with no valid
@@ -369,8 +362,8 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		view.FinishedReceiptOnly = studyFinishedReceiptOnly(r, view)
-		if view.Remaining == 0 && !studyFinishedViewKept(r, view) {
+		view.FinishedReceiptOnly = studyFinishedReceiptOnly(view)
+		if view.Remaining == 0 && !studyFinishedViewKept(view) {
 			redirect(w, r, "/study")
 			return
 		}
@@ -382,33 +375,21 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 // studyFinishedViewKept reports whether a finished Today still has something
 // actionable to show before the overview redirect: a card or offer, a
 // validated receipt for a just-reported card, a discard or Production-choice
-// Undo, a card waiting for its first material or re-introduction, or the No
-// new words today Undo the setting just reached (ADR 0195 §1). A held word is
-// not actionable here: with nothing left to serve, opening Study redirects to
-// the overview and its held notice is shown on Today while work remains.
-// Naked or stale receipt parameters keep nothing.
-func studyFinishedViewKept(r *http.Request, view studyPageView) bool {
-	if view.Card != nil || view.Production != nil ||
+// Undo, a card waiting for its first material or re-introduction (ADR 0195 §1).
+// A held word is not actionable here: with nothing left to serve, opening
+// Study redirects to the overview and its held notice is shown on Today while
+// work remains. Naked or stale receipt parameters keep nothing.
+func studyFinishedViewKept(view studyPageView) bool {
+	return view.Card != nil || view.Production != nil ||
 		view.Reported != nil || view.Discarded != nil || view.ProductionChoiceUndo != nil ||
-		view.FirstMaterial > 0 || view.Reintroducing > 0 {
-		return true
-	}
-	return studyNoNewWordsTodayUndoShown(r, view)
-}
-
-// studyNoNewWordsTodayUndoShown reports whether Today shows the Undo offer the
-// No new words today setting just returned to (ADR 0193 §6, ADR 0195 §1).
-func studyNoNewWordsTodayUndoShown(r *http.Request, view studyPageView) bool {
-	return view.NoNewWordsToday && r.URL.Query().Get(studyNoNewWordsTodayParam) == "1"
+		view.FirstMaterial > 0 || view.Reintroducing > 0
 }
 
 // studyFinishedReceiptOnly reports whether a finished Today shows only an Undo
-// receipt—a discard or Production-choice Undo, or the No new words today Undo
-// just reached—so its ordinary page offers the way on to the overview's
-// completion message (ADR 0195 §1).
-func studyFinishedReceiptOnly(r *http.Request, view studyPageView) bool {
-	return view.Remaining == 0 && (view.Discarded != nil || view.ProductionChoiceUndo != nil ||
-		studyNoNewWordsTodayUndoShown(r, view))
+// receipt—a discard or Production-choice Undo—so its ordinary page offers the
+// way on to the overview's completion message (ADR 0195 §1).
+func studyFinishedReceiptOnly(view studyPageView) bool {
+	return view.Remaining == 0 && (view.Discarded != nil || view.ProductionChoiceUndo != nil)
 }
 
 // pageSourceNotices are the notices of a source-evidence language's Study page,
@@ -590,15 +571,6 @@ func (h *Handler) setStudyNewWordsPerDayValue(ctx context.Context, store studyNe
 	return store.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
 }
 
-// setStudyNoNewWordsTodayValue sets or undoes No new words today through the
-// Study service when there is one, else through the store.
-func (h *Handler) setStudyNoNewWordsTodayValue(ctx context.Context, store studyNewWordsPerDayStore, owner, language string, disabled bool, now time.Time) error {
-	if h.services.Study != nil {
-		return h.services.Study.SetNoNewWordsToday(ctx, owner, language, disabled, now)
-	}
-	return store.SetNoNewWordsToday(ctx, owner, language, disabled, now)
-}
-
 // ensureStudyDayPlan makes or reads the language's daily plan for the Study
 // day containing now. A handler built without a Study service has no plan to
 // make; its empty plan is finished and serves the legacy batch behaviour.
@@ -625,7 +597,6 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err != nil {
 		return err
 	}
-	view.NoNewWordsToday = plan.NoNewWordsToday
 	view.Forecast, err = h.studyReviewForecast(ctx, store, owner, view.Language, now)
 	if err != nil {
 		return err

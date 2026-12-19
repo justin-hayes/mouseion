@@ -1,0 +1,43 @@
+-- No new words today is retired (ADR 0204 §1, §5; spec #4280; ticket #4287).
+-- Nothing reads or writes study_day_plan.no_new_words_today since #4286, so
+-- this structural migration drops the column with no archive and nothing
+-- replaces it. Existing plans, their entries and every other Study table and
+-- column are untouched; the stored flag values are discarded, and a plan that
+-- had the flag set keeps its already-removed new words.
+--
+-- Owner: the release operator, through the normal startup migration pass.
+-- Impact: drops one column, public.study_day_plan.no_new_words_today. It
+-- rewrites no rows and holds ACCESS EXCLUSIVE on that table for the short DDL.
+--
+-- Compatibility boundary: the previous application version still reads and
+-- writes this column, so stop it before this migration runs; no old and new
+-- application versions may run against the schema at the same time.
+--
+-- Idempotency and retry: golang-migrate records the version, so the migration
+-- runs once. It runs as one transaction; a failed run leaves the schema
+-- unchanged apart from golang-migrate's dirty version, and a failure after the
+-- DDL commits can leave version 171 dirty with the column already dropped. To
+-- tell an unapplied 171 from a dirty 171, read schema_migrations: version 170
+-- with dirty = false means 171 never ran, so restart; version 171 with
+-- dirty = true means the run failed, either before the DDL applied or after it
+-- committed but before the clean mark. Check information_schema.columns for
+-- public.study_day_plan.no_new_words_today before forcing: if the column is
+-- still present, fix the reported cause, `migrate force 170` (the migration
+-- before 171), and restart so 171 runs; if the column is already absent,
+-- record 171 clean with `migrate force 171`. See doc/operations.md ("Start the
+-- rest of the stack"). The DROP COLUMN is plain, not IF EXISTS, relying on
+-- golang-migrate applying the version once.
+--
+-- Failure detection: a malformed statement makes the migration abort; a
+-- wrong-but-valid shape would surface when a query names the dropped column.
+-- After the migration, information_schema.columns has no no_new_words_today
+-- column on public.study_day_plan.
+--
+-- Rollback and recovery: forward-only in production (ADR 0038, ADR 0070). The
+-- down migration re-adds the column as boolean DEFAULT false NOT NULL at its
+-- 000158 shape as a development convenience; the prior flag values are not
+-- restored. A production rollback restores the pre-migration database backup
+-- instead, never relies on the down migration.
+--
+-- Destructive structural DDL only; no backfill.
+ALTER TABLE public.study_day_plan DROP COLUMN no_new_words_today;

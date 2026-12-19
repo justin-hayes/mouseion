@@ -91,8 +91,8 @@ func retiredFixtureState(t *testing.T, store *fixtures.Store) string {
 }
 
 // retiredStudyFormCases are the retired Checklist Confirm, Coming-up, Priming,
-// Primer and Screening form endpoints. Every obsolete field is ignored, never a
-// 400.
+// Primer, Screening and No new words today form endpoints. Every obsolete field
+// is ignored, never a 400.
 func retiredStudyFormCases(language, destination string) []struct {
 	name, path string
 	form       url.Values
@@ -126,6 +126,8 @@ func retiredStudyFormCases(language, destination string) []struct {
 		{"old Primer Already-known undo", "/study/primer/already-known/undo", form(url.Values{"session": {"old-session"}}), destination},
 		{"old Primer discard", "/study/primer/discards", form(nil), destination},
 		{"old Screening post", "/study/screening", form(nil), destination},
+		{"No new words today", "/study/no-new-words-today", form(nil), destination},
+		{"No new words today undo", "/study/no-new-words-today/undo", form(nil), destination},
 	}
 }
 
@@ -148,6 +150,34 @@ func TestRetiredStudyFormEndpointsRedirectToStudyAndRecordNothing(t *testing.T) 
 	}
 
 	assert.Equal(t, before, retiredFixtureState(t, store), "retired form posts record nothing")
+}
+
+// TestRetiredStudyIntakeFormsLeaveTodaysPlanUnchanged posts each retired
+// No new words today address with a valid CSRF token over a fixture plan: each
+// redirects to the language's Study page and leaves today's plan with the same
+// items (ADR 0204 §3).
+func TestRetiredStudyIntakeFormsLeaveTodaysPlanUnchanged(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	seedReadyBatch(t, store)
+	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+	day := domain.StudyDay(clock.Now())
+	before, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", day)
+	require.NoError(t, err)
+	require.NotEmpty(t, before.Items, "the fixture plan holds planned new words")
+
+	for _, path := range []string{"/study/no-new-words-today", "/study/no-new-words-today/undo"} {
+		t.Run(path, func(t *testing.T) {
+			response := readingTestRequest(t, h, path, url.Values{
+				"csrf_token": {csrf}, "language": {"de"},
+			}, cookies)
+			require.Equal(t, http.StatusSeeOther, response.Code)
+			assert.Equal(t, "/de/study", response.Header().Get("Location"))
+			after, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", day)
+			require.NoError(t, err)
+			assert.Equal(t, before.Items, after.Items, "today's plan entries are unchanged")
+		})
+	}
 }
 
 // TestRetiredStudyPageWithoutAShellViewGoesToReading covers a retired prefixed

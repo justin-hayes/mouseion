@@ -138,11 +138,13 @@ func (s *PostgresStore) StudyNewWordsPerDay(ctx context.Context, owner, language
 }
 
 // SetStudyNewWordsPerDay records the language's New words a day setting and
-// amends today's plan in the same transaction (ADR 0193 §6, §9): raising it
-// adds ready candidates, lowering it removes unshown new-word entries from the
-// end, and both re-spread the rest of the session. A language with no setting
-// row gets one with the Acquiring status, and an existing row keeps its status;
-// a day with no plan has nothing to amend.
+// amends today's plan in the same transaction (ADR 0193 §6, §9; ADR 0204 §4):
+// raising it restores eligible setting tombstones and adds ready candidates,
+// lowering it removes unshown new-word entries from the end, and both re-spread
+// the rest of the session. Saving the same or a lower setting leaves legacy
+// setting tombstones removed. A language with no setting row gets one with the
+// Acquiring status, and an existing row keeps its status; a day with no plan
+// has nothing to amend.
 func (s *PostgresStore) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
 	if !value.Valid() {
 		return fmt.Errorf("set Study new words per day: invalid value %d", value)
@@ -150,12 +152,20 @@ func (s *PostgresStore) SetStudyNewWordsPerDay(ctx context.Context, owner, langu
 	language = canonicalization.NormalizeLanguage(language)
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
+		previous := domain.DefaultStudyNewWordsPerDay
+		prior, err := q.GetStudyNewWordsPerDay(ctx, sqlcgen.GetStudyNewWordsPerDayParams{Owner: owner, Language: language})
+		switch {
+		case err == nil:
+			previous = domain.StudyNewWordsPerDay(prior)
+		case !errors.Is(err, pgx.ErrNoRows):
+			return fmt.Errorf("get Study new words per day: %w", err)
+		}
 		if err := q.UpsertStudyNewWordsPerDay(ctx, sqlcgen.UpsertStudyNewWordsPerDayParams{
 			Owner: owner, Language: language, NewWordsPerDay: int(value), UpdatedAt: now,
 		}); err != nil {
 			return fmt.Errorf("set Study new words per day: %w", err)
 		}
-		return s.recomputeStudyDayPlanForSettingTx(ctx, q, tx, owner, language, value, now)
+		return s.recomputeStudyDayPlanForSettingTx(ctx, q, tx, owner, language, previous, value, now)
 	})
 }
 

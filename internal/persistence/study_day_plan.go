@@ -38,7 +38,7 @@ func (s *PostgresStore) EnsureStudyDayPlan(ctx context.Context, owner, language 
 		q := sqlcgen.New(tx)
 		row, err := q.ClaimStudyDayPlan(ctx, sqlcgen.ClaimStudyDayPlanParams{
 			Owner: owner, Language: language, StudyDay: day,
-			NoNewWordsToday: false, CreatedAt: now.UTC(),
+			CreatedAt: now.UTC(),
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -492,9 +492,9 @@ func (s *PostgresStore) ShowStudyDayPlanItem(ctx context.Context, owner, planID,
 func studyDayPlanFromRow(row sqlcgen.StudyDayPlan) domain.StudyDayPlan {
 	plan := domain.StudyDayPlan{
 		ID: row.ID, OwnerID: row.OwnerID, Language: row.Language,
-		StudyDay:        row.StudyDay.Time.Format(time.DateOnly),
-		NoNewWordsToday: row.NoNewWordsToday, AnswerCount: row.AnswerCount,
-		CreatedAt: row.CreatedAt, StartedAt: timestampTime(row.StartedAt),
+		StudyDay:    row.StudyDay.Time.Format(time.DateOnly),
+		AnswerCount: row.AnswerCount,
+		CreatedAt:   row.CreatedAt, StartedAt: timestampTime(row.StartedAt),
 	}
 	return plan
 }
@@ -542,14 +542,15 @@ func nullableIntPtr(value pgtype.Int4) *int {
 
 // TopUpStudyDayPlanNewWords tops today's plan up to New words a day from
 // candidates whose material has since become ready, until the day's first card
-// has been shown (ADR 0193 §6). It counts active and completed new-word entries
-// (not removed rows), restores a removed new-word row whose candidate is
-// eligible again and adds new entries in reading-driven order, then re-spreads
-// the unseen entries with anchors and history fixed. The plan row serializes
+// has been shown (ADR 0193 §6; ADR 0204 §4). It counts active, completed,
+// §7-removed and setting-tombstoned new-word entries, restores a
+// status-tombstoned row whose candidate is eligible again, adds new entries in
+// reading-driven order, then re-spreads the unseen entries with anchors and
+// history fixed. The plan row serializes
 // concurrent loads; the plan is re-read under its lock. It locks only the plan
 // row because it writes no progress row, so the progress-before-plan order has
-// no inversion. A started plan, No new words today, a non-Acquiring language
-// or a zero setting changes nothing.
+// no inversion. A started plan, a non-Acquiring language or a zero setting
+// changes nothing.
 //
 //nolint:funlen,gocognit // one transaction reads the snapshot, plans, and writes the changed rows.
 func (s *PostgresStore) TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
@@ -576,7 +577,7 @@ func (s *PostgresStore) TopUpStudyDayPlanNewWords(ctx context.Context, owner, pl
 		}
 		plan := studyDayPlanWithItems(locked, itemRows)
 		result = plan
-		if !plan.StartedAt.IsZero() || plan.NoNewWordsToday {
+		if !plan.StartedAt.IsZero() {
 			return nil
 		}
 		txStore := s.txStore(tx)
