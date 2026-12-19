@@ -19,7 +19,7 @@ whether the word in that sentence has the meaning the learner learned. The
 request sends the **learned meaning**, a value derived from the learner's own
 study record, so it is an assessed payload kind, `fluency-agreement`, and the
 gate refuses it for every language without its own record
-(`TestLearnedMeaningAgreementAssessmentIsRecordedForGermanOnly`).
+(`TestLearnedMeaningAgreementAssessmentRecordedLanguages`).
 
 French is refused today, and nothing is affected yet: the local install has no
 French Book or Study progress. This record is made ahead of need, so French
@@ -80,13 +80,14 @@ _Not recorded._ If approved: approved for personal use of the locally produced
 Study surface, for French, with the provider (`openai-compatible`), prompt
 contract (`fluency-agreement-v3`) and field set pinned as above.
 
-**Recording it** adds a French `ProviderAssessment` record of kind
-`LearnedMeaningAgreementPayload` to `ProviderAssessments()` in
+**Recording it** adds `frenchLearnedMeaningAgreementAssessment` (kind
+`LearnedMeaningAgreementPayload`, language `fr`) to `ProviderAssessments()` in
 `internal/enrichment/provider_assessment.go`, with the ticket on which the
 disposition is recorded, and moves `fr` in
-`TestLearnedMeaningAgreementAssessmentIsRecordedForGermanOnly` from the refused
-languages to a recorded assertion, as for German. A changed prompt, provider
-or field set fails closed again until it is re-recorded.
+`TestLearnedMeaningAgreementAssessmentRecordedLanguages` from
+`learnedMeaningAgreementRefusedLanguages` to
+`learnedMeaningAgreementRecordedLanguages`, as for German. A changed prompt,
+provider or field set fails closed again until it is re-recorded.
 
 **Runtime effect once recorded.** No migration, backfill or invalidation. The
 next day rollover, and the next time French Today is opened, queue a Review
