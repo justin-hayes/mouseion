@@ -1177,5 +1177,157 @@ These commands run against `MOUSEION_DATABASE_URL`.
   maintenance command replaces it. See
   [Reading Collection Browsing](features/collection-browsing.md#upgrading-existing-accounts).
 
+### One-off cleanup: orphan sources from Calibre re-pushes
+
+Before [#4291](https://github.com/justin-hayes/mouseion/issues/4291), a Calibre
+re-push that changed the first EPUB `dc:identifier` could leave an extra
+Source material, its Content revision and its extracted snapshot on the Book.
+The current Library file could still point to the old revision even though it
+contained the new EPUB. For [#4296](https://github.com/justin-hayes/mouseion/issues/4296),
+the instance operator owns the cleanup and reviews each Book and source with
+the learner as needed. Run this only after deploying the fix for #4291.
+
+**Inventory.** In `psql` against the instance database, list all sources for
+Books with more than one, with their current revision, snapshot and Analysis
+evidence:
+
+```sql
+WITH multiple_sources AS (
+    SELECT owner_id, book_id
+    FROM public.source_materials
+    WHERE book_id IS NOT NULL
+    GROUP BY owner_id, book_id
+    HAVING count(*) > 1
+)
+SELECT s.owner_id, s.book_id, b.book_title, s.id AS source_id,
+       s.source_identifier, s.media_type, s.created_at,
+       s.current_content_revision_id, s.current_snapshot_id,
+       s.id::text = b.source_id AS book_current_source,
+       EXISTS (
+           SELECT FROM public.analysis_runs r
+           WHERE r.owner_id = s.owner_id AND r.source_material_id = s.id
+       ) AS has_analysis_run
+FROM multiple_sources m
+JOIN public.source_materials s USING (owner_id, book_id)
+JOIN public.my_books_evidence b
+  ON b.book_owner_id = s.owner_id::text AND b.book_id = s.book_id::text
+ORDER BY s.owner_id, s.book_id, s.created_at, s.id;
+```
+
+Separately, find Library files whose Document digest is absent from the
+revision they point to. Pending files have no revision and are excluded:
+
+```sql
+SELECT f.owner_id, f.book_id, f.id AS file_id, f.provenance, f.received_at,
+       f.sha256, f.document_digest, f.content_revision_id, r.source_material_id
+FROM public.library_files f
+JOIN public.source_content_revisions r
+  ON r.owner_id = f.owner_id AND r.revision_id = f.content_revision_id
+WHERE NOT EXISTS (
+    SELECT FROM public.source_content_revision_document_digests d
+    WHERE d.owner_id = f.owner_id AND d.revision_id = f.content_revision_id
+      AND d.document_digest = f.document_digest
+)
+ORDER BY f.owner_id, f.book_id, f.id;
+```
+
+A second source or a digest mismatch alone does not establish that #4291
+caused it. Compare the retained and suspect sources' identifiers and timestamps
+with the Calibre re-push. To find all Library files referencing a suspect source,
+replace the mismatch query's `WHERE NOT EXISTS (...)` with a filter on the
+reviewed `r.owner_id` and `r.source_material_id`. To corroborate a suspect
+source, inspect the owner's `processing_history` rows with
+`operation = 'epub.import'` and `details->>'source_material_id'` equal to its ID.
+Where available, compare
+`details->>'catalog_digest'` (`sha256:` plus the uploaded file's SHA-256) and
+`details->>'document_digest'` with the affected file or the learner's EPUB.
+Keep legitimate sources and leave ambiguous cases for further investigation.
+
+**Repair the Library file first.** For a confirmed affected Book with a
+mismatched file or a Library file that still references the orphan, have the
+learner re-push the intended EPUB from the same Calibre Book, then let
+Preparation finish. Check the push targets the same Mouseion Book and uses
+different EPUB bytes from its current Library file: a byte-identical push
+skips acquisition. For the same intended edition, re-export the EPUB with
+unchanged Main text. Verify the replacement is current, points to a revision
+of the source being kept, and no longer appears in the digest mismatch query.
+This lets normal acquisition verify and record the file's digest and prepare
+its content. Do not copy the digest into the old revision's accepted set or
+point the file at the orphan. If the repair cannot be verified, stop on that
+Book and leave its sources in place.
+
+**Delete one confirmed orphan at a time.** Stop all Mouseion servers and
+workers using the database, and take a restorable PostgreSQL and object-store
+backup before deleting. Re-check the inventory on the stopped instance. In
+`psql`, replace the four UUID placeholders with the reviewed IDs. Leave
+`ROLLBACK` in place for the first run. If it returns the expected source and
+`DELETE 1` with no error, rerun with the same IDs and `COMMIT` in place of
+`ROLLBACK`. The Book's current source must still be the one selected for
+retention. The statement protects sources with Analysis evidence or a Library
+file reference and skips Books with an unresolved digest mismatch.
+
+```sql
+\set ON_ERROR_STOP on
+\set owner_id 'OWNER_UUID'
+\set book_id 'BOOK_UUID'
+\set keep_id 'CURRENT_SOURCE_UUID'
+\set orphan_id 'ORPHAN_SOURCE_UUID'
+
+BEGIN;
+DELETE FROM public.source_materials s
+WHERE s.owner_id = :'owner_id'::uuid AND s.book_id = :'book_id'::uuid
+  AND s.id = :'orphan_id'::uuid AND s.id <> :'keep_id'::uuid
+  AND s.media_type = 'application/epub+zip'
+  AND EXISTS (
+      SELECT FROM public.my_books_evidence b
+      WHERE b.book_owner_id = s.owner_id::text AND b.book_id = s.book_id::text
+        AND b.source_id = :'keep_id'
+  )
+  AND NOT EXISTS (
+      SELECT FROM public.analysis_jobs j
+      WHERE j.owner_id = s.owner_id AND j.source_material_id = s.id
+  )
+  AND NOT EXISTS (
+      SELECT FROM public.analysis_runs r
+      WHERE r.owner_id = s.owner_id AND r.source_material_id = s.id
+  )
+  AND NOT EXISTS (
+      SELECT FROM public.corpora c
+      WHERE c.owner_id = s.owner_id AND c.source_material_id = s.id
+  )
+  AND NOT EXISTS (
+      SELECT FROM public.library_files f
+      JOIN public.source_content_revisions r
+        ON r.owner_id = f.owner_id AND r.revision_id = f.content_revision_id
+      WHERE r.owner_id = s.owner_id AND r.source_material_id = s.id
+  )
+  AND NOT EXISTS (
+      SELECT FROM public.library_files f
+      WHERE f.owner_id = s.owner_id AND f.book_id = s.book_id
+        AND f.content_revision_id IS NOT NULL
+        AND NOT EXISTS (
+            SELECT FROM public.source_content_revision_document_digests d
+            WHERE d.owner_id = f.owner_id AND d.revision_id = f.content_revision_id
+              AND d.document_digest = f.document_digest
+        )
+  )
+RETURNING s.owner_id, s.book_id, s.id, s.source_identifier;
+SET CONSTRAINTS ALL IMMEDIATE;
+ROLLBACK;
+```
+
+The foreign keys cascade from the source to its revisions and digest sets,
+and to its snapshots and extracted units. The [object cleanup
+sweep](#object-cleanup-sweep) handles unreferenced objects after restart; do
+not delete objects by hand.
+
+Record the reviewed IDs and committed results. A failed transaction leaves the
+rows intact; roll it back if the session remains open and re-check before
+retrying. A committed deletion is idempotent: the same IDs return `DELETE 0`
+because the orphan is gone. If `DELETE 0` is unexpected, investigate before
+retrying. Re-run both inventories before restarting Mouseion. If a committed
+deletion was wrong, stop all writers and recover from the pre-deletion database
+and object-store backup together; there is no undo SQL.
+
 Dated one-time cutover records are kept in
 [`archive/operations/`](archive/operations/).
