@@ -1,0 +1,47 @@
+{
+  "setup": [],
+  "request": {
+    "metadata": {
+      "uuid": "11111111-2222-3333-4444-555555555555",
+      "title": "Faust",
+      "authors": [
+        "Johann Wolfgang von Goethe",
+        "A. Translator"
+      ],
+      "languages": [
+        "deu"
+      ]
+    },
+    "epub": "gutenberg"
+  },
+  "status": 200,
+  "answer": {
+    "epub_version": "3.0",
+    "extractable": true,
+    "main_text_decision": "recognised",
+    "main_text_source": "distributor",
+    "same_as_current_library_file": false,
+    "units": [
+      {
+        "title": "Anfang",
+        "characters": 185,
+        "main_text": true
+      },
+      {
+        "title": "Kapitel",
+        "characters": 20,
+        "main_text": true
+      },
+      {
+        "title": "Lizenz",
+        "characters": 131,
+        "main_text": true
+      },
+      {
+        "title": "illustration",
+        "characters": 4,
+        "main_text": false
+      }
+    ]
+  }
+}

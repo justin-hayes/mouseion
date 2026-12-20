@@ -14,12 +14,12 @@ INSERT INTO book_aliases(owner_id, book_id, alias_type, namespace, value)
 VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'calibre_book', sqlc.arg('namespace'), sqlc.arg('uuid'));
 
 -- name: InsertPendingLibraryFile :one
-INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id)
-VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'pending', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'), sqlc.arg('calibre_library'))
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, calibre_library_id, main_text_confirmed_at)
+VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'pending', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'), sqlc.arg('calibre_library'), sqlc.narg('main_text_confirmed_at')::timestamptz)
 RETURNING id::text AS id;
 
 -- name: GetPendingLibraryFile :one
-SELECT id::text AS id, book_id::text AS book_id, sha256, document_digest, size_bytes, received_at, calibre_library_id::text AS calibre_library_id
+SELECT id::text AS id, book_id::text AS book_id, sha256, document_digest, size_bytes, received_at, calibre_library_id::text AS calibre_library_id, main_text_confirmed_at
   FROM library_files
  WHERE owner_id = sqlc.arg('owner') AND book_id = sqlc.arg('book') AND state = 'pending';
 
@@ -39,9 +39,9 @@ RETURNING sha256;
 -- name: InsertCurrentLibraryFile :exec
 -- Records an imported file as the Book's current Library file when a newer
 -- push replaced its pending row during the import.
-INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, calibre_library_id, content_revision_id)
+INSERT INTO library_files(owner_id, book_id, state, sha256, document_digest, size_bytes, received_at, became_current_at, calibre_library_id, content_revision_id, main_text_confirmed_at)
 VALUES (sqlc.arg('owner'), sqlc.arg('book'), 'current', sqlc.arg('sha256'), sqlc.arg('document_digest'), sqlc.arg('size_bytes'),
-        sqlc.arg('received_at'), now(), sqlc.arg('calibre_library'), sqlc.arg('revision'));
+        sqlc.arg('received_at'), now(), sqlc.arg('calibre_library'), sqlc.arg('revision'), sqlc.narg('main_text_confirmed_at')::timestamptz);
 
 -- name: InsertGeneratedCurrentLibraryFile :one
 -- Records a generated classical file as the Book's current Library file for the
@@ -194,6 +194,32 @@ SELECT calibre_library_id::text AS calibre_library_id
 UPDATE calibre_libraries
    SET last_push_at = now()
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
+
+-- name: GetCurrentPushedLibraryFileSHA256 :one
+-- The SHA-256 of the Book's current Library file, resolved by its Calibre-book
+-- alias (ADR 0205 §2). A new or changed push compares its bytes with this one.
+SELECT lf.sha256
+  FROM book_aliases ba
+  JOIN library_files lf
+    ON lf.owner_id = ba.owner_id AND lf.book_id = ba.book_id
+ WHERE ba.owner_id = sqlc.arg('owner')
+   AND ba.alias_type = 'calibre_book'
+   AND ba.value = sqlc.arg('uuid')
+   AND lf.state = 'current';
+
+-- name: LockCurrentPushedLibraryFileSHA256 :one
+-- The SHA-256 of the Book's current Library file, with the row locked until the
+-- transaction commits, so a push relying on the same-bytes exemption revalidates
+-- it against the state it writes (ADR 0205 §2).
+SELECT lf.sha256
+  FROM book_aliases ba
+  JOIN library_files lf
+    ON lf.owner_id = ba.owner_id AND lf.book_id = ba.book_id
+ WHERE ba.owner_id = sqlc.arg('owner')
+   AND ba.alias_type = 'calibre_book'
+   AND ba.value = sqlc.arg('uuid')
+   AND lf.state = 'current'
+ FOR UPDATE OF lf;
 
 -- name: GetBookLibraryFileStateBySHA256 :one
 -- Whether the Book's current or pending Library file is the SHA-256, and which.

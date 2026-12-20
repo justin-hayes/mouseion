@@ -7,6 +7,8 @@ package calibrepush
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -16,6 +18,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/auth"
@@ -55,6 +58,12 @@ const (
 	reasonLanguageEnglish  = "language_english"
 	reasonLanguageNotReady = "language_not_ready"
 	reasonLanguageUnknown  = "language_unknown"
+	// reasonMainTextUndeclared refuses a new file with no Main text decision
+	// (ADR 0205 §2).
+	reasonMainTextUndeclared = "main_text_undeclared"
+	// reasonNotExtractable refuses a new file Mouseion cannot extract at all,
+	// whatever its confirmation says.
+	reasonNotExtractable = "not_extractable"
 )
 
 var calibreUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -63,6 +72,7 @@ var calibreUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 type Store interface {
 	PushCalibreBook(context.Context, domain.CalibrePushBook) (domain.CalibrePushResult, error)
 	GetBookDetail(context.Context, string, string) (domain.MyBook, error)
+	CurrentPushedLibraryFileSHA256(context.Context, string, string) (string, bool, error)
 }
 
 // Preparer submits a Book's preparation: the reading-intent seam.
@@ -84,6 +94,8 @@ type Service struct {
 	Files        libraryFileStore
 	// MaxEPUBBytes overrides the EPUB size limit; zero keeps MaxEPUBBytes.
 	MaxEPUBBytes int64
+	// Clock supplies the push time when a confirmed push records it.
+	Clock func() time.Time
 }
 
 func (s *Service) epubLimit() int64 {
@@ -94,11 +106,12 @@ func (s *Service) epubLimit() int64 {
 }
 
 type metadata struct {
-	UUID          string   `json:"uuid"`
-	Title         string   `json:"title"`
-	Authors       []string `json:"authors"`
-	Languages     []string `json:"languages"`
-	PluginVersion string   `json:"plugin_version"`
+	UUID              string   `json:"uuid"`
+	Title             string   `json:"title"`
+	Authors           []string `json:"authors"`
+	Languages         []string `json:"languages"`
+	PluginVersion     string   `json:"plugin_version"`
+	MainTextConfirmed bool     `json:"main_text_confirmed"`
 }
 
 type pushed struct {
@@ -114,57 +127,158 @@ type answer struct {
 	Error  string `json:"error,omitempty"`
 }
 
+type acceptedPush struct {
+	identity auth.CalibreIdentity
+	meta     metadata
+	file     pushed
+	cover    *domain.PushedCover
+	language string
+}
+
 // ServeHTTP handles POST /calibre/v1/books. The caller wraps it in
 // webauth.RequireCalibre.
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	identity, ok := webauth.CalibreFromContext(r.Context())
+	accepted, ok := s.acceptRequest(w, r, true)
 	if !ok {
-		respond(w, http.StatusUnauthorized, answer{Error: "unauthorized"})
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, s.epubLimit()+maxBodyMargin)
-	meta, file, cover, status, refusal := s.receive(r)
-	switch {
-	case refusal != "":
-		if refusal == reasonFileTooLarge {
-			drain(r)
-			respond(w, http.StatusRequestEntityTooLarge, answer{Reason: refusal})
-			return
-		}
-		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
-		return
-	case status != 0:
-		respond(w, status, answer{Error: "bad request"})
-		return
-	}
-	language, refusal, err := s.language(r.Context(), meta.Languages)
+	result, refusal, err := s.recordPush(r.Context(), accepted.identity, accepted.meta, accepted.language, accepted.file, accepted.cover)
 	switch {
 	case err != nil:
-		log.Printf("calibre push: language readiness: %v", err)
+		if errors.Is(err, errKeepFile) {
+			log.Printf("calibre push: keep Library file: %v", err)
+		} else {
+			log.Printf("calibre push: record push: %v", err)
+		}
 		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
 		return
 	case refusal != "":
 		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
-		return
-	}
-	result, err := s.keepAndRecord(r.Context(), identity, meta, language, file, cover)
-	if errors.Is(err, errKeepFile) {
-		log.Printf("calibre push: keep Library file: %v", err)
-		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
-		return
-	}
-	if err != nil {
-		log.Printf("calibre push: create Book: %v", err)
-		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
 		return
 	}
 	detached := context.WithoutCancel(r.Context())
 	// A new Book needs preparation, and a Book with a new file does too. Any
 	// other repeat push of its own file creates no content revision and no job.
 	if result.Outcome == domain.CalibrePushAdded || result.Outcome == domain.CalibrePushNewFile {
-		s.prepare(detached, identity.OwnerID, result.BookID)
+		s.prepare(detached, accepted.identity.OwnerID, result.BookID)
 	}
 	respond(w, http.StatusOK, answer{Result: string(result.Outcome), BookID: result.BookID})
+}
+
+// ServeCheck handles POST /calibre/v1/books/check: the write-free Push check
+// (ADR 0205 §7). It applies the push's body limit, container check and language
+// checks, ignoring any cover part, then reports the file's Main text decision
+// and whether its bytes equal the Book's current Library file without creating
+// a Book, keeping a file or submitting a job.
+func (s *Service) ServeCheck(w http.ResponseWriter, r *http.Request) {
+	accepted, ok := s.acceptRequest(w, r, false)
+	if !ok {
+		return
+	}
+	report, err := s.checkPush(r.Context(), accepted.identity.OwnerID, accepted.meta.UUID, accepted.file.content)
+	if err != nil {
+		log.Printf("calibre check: current Library file: %v", err)
+		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
+		return
+	}
+	respond(w, http.StatusOK, report)
+}
+
+// acceptRequest applies the request handling the push and the Push check share:
+// authentication, the body bound, multipart parsing (keeping or discarding the
+// cover), the malformed-request and refusal responses, and the language checks.
+// It returns ok=false once it has answered the request itself.
+func (s *Service) acceptRequest(w http.ResponseWriter, r *http.Request, keepCover bool) (accepted acceptedPush, ok bool) {
+	identity, ok := webauth.CalibreFromContext(r.Context())
+	if !ok {
+		respond(w, http.StatusUnauthorized, answer{Error: "unauthorized"})
+		return acceptedPush{}, false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, s.epubLimit()+maxBodyMargin)
+	meta, file, cover, status, refusal := s.receive(r, keepCover)
+	switch {
+	case refusal != "":
+		if refusal == reasonFileTooLarge {
+			drain(r)
+			respond(w, http.StatusRequestEntityTooLarge, answer{Reason: refusal})
+			return acceptedPush{}, false
+		}
+		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
+		return acceptedPush{}, false
+	case status != 0:
+		respond(w, status, answer{Error: "bad request"})
+		return acceptedPush{}, false
+	}
+	language, refusal, err := s.language(r.Context(), meta.Languages)
+	switch {
+	case err != nil:
+		log.Printf("calibre push: language readiness: %v", err)
+		respond(w, http.StatusInternalServerError, answer{Error: "server error"})
+		return acceptedPush{}, false
+	case refusal != "":
+		respond(w, http.StatusUnprocessableEntity, answer{Reason: refusal})
+		return acceptedPush{}, false
+	}
+	return acceptedPush{identity: identity, meta: meta, file: file, cover: cover, language: language}, true
+}
+
+// recordPush applies the Main text guard (ADR 0205 §2) and records the push. A
+// push whose bytes equal the Book's current Library file relies on the
+// same-bytes exemption, which the store revalidates under its write lock; if
+// the current file changed first, the file is decided as a new one instead.
+func (s *Service) recordPush(ctx context.Context, identity auth.CalibreIdentity, meta metadata, language string, file pushed, cover *domain.PushedCover) (domain.CalibrePushResult, string, error) {
+	currentSHA, found, err := s.Store.CurrentPushedLibraryFileSHA256(ctx, identity.OwnerID, strings.ToLower(meta.UUID))
+	if err != nil {
+		return domain.CalibrePushResult{}, "", err
+	}
+	if found && currentSHA == sha256Hex(file.content) {
+		result, err := s.keepAndRecord(ctx, identity, meta, language, file, cover, nil, true)
+		if !errors.Is(err, domain.ErrCurrentLibraryFileChanged) {
+			return result, "", err
+		}
+	}
+	confirmedAt, refusal, err := s.mainTextGuard(file.content, meta.MainTextConfirmed)
+	if err != nil || refusal != "" {
+		return domain.CalibrePushResult{}, refusal, err
+	}
+	result, err := s.keepAndRecord(ctx, identity, meta, language, file, cover, confirmedAt, false)
+	return result, "", err
+}
+
+// mainTextGuard decides whether a file that is new for its Book may be pushed
+// (ADR 0205 §§1–5): a file Mouseion cannot extract is refused first, whatever
+// the confirmation says, and then an extractable file without a Main text
+// decision is refused unless confirmed. It returns the refusal reason, or ""
+// when the push may proceed, and the confirmation time to record when the file
+// was confirmed.
+func (s *Service) mainTextGuard(content []byte, confirmed bool) (confirmedAt *time.Time, refusal string, err error) {
+	report := epub.CheckPush(content)
+	if !report.Extractable {
+		return nil, reasonNotExtractable, nil
+	}
+	if report.MainTextDecision == epub.MainTextDecisionNone && !confirmed {
+		return nil, reasonMainTextUndeclared, nil
+	}
+	if confirmed {
+		if s.Clock == nil {
+			return nil, "", errors.New("calibrepush: Clock is required to record a Main text confirmation")
+		}
+		now := s.Clock().UTC()
+		return &now, "", nil
+	}
+	return nil, "", nil
+}
+
+// checkPush reports what a push would decide for the file and whether its
+// bytes are the Book's current Library file (ADR 0205 §2, §7).
+func (s *Service) checkPush(ctx context.Context, ownerID, calibreUUID string, content []byte) (epub.PushCheck, error) {
+	report := epub.CheckPush(content)
+	currentSHA, found, err := s.Store.CurrentPushedLibraryFileSHA256(ctx, ownerID, strings.ToLower(calibreUUID))
+	if err != nil {
+		return epub.PushCheck{}, err
+	}
+	report.SameAsCurrentLibraryFile = found && currentSHA == sha256Hex(content)
+	return report, nil
 }
 
 var errKeepFile = errors.New("keep Library file")
@@ -172,11 +286,16 @@ var errKeepFile = errors.New("keep Library file")
 // keepAndRecord keeps the pushed file as an object and records the push that
 // references it. An object is written before the row committing the reference
 // (ADR 0199 §5); a failed push leaves at most an orphan for the sweep, never a
-// dangling reference.
-func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdentity, meta metadata, language string, file pushed, cover *domain.PushedCover) (domain.CalibrePushResult, error) {
-	sha, err := s.Files.Put(ctx, file.content)
-	if err != nil {
-		return domain.CalibrePushResult{}, errors.Join(errKeepFile, err)
+// dangling reference. A push relying on the same-current-file exemption skips
+// the object write because the Book's current file already names those bytes.
+func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdentity, meta metadata, language string, file pushed, cover *domain.PushedCover, confirmedAt *time.Time, requireCurrent bool) (domain.CalibrePushResult, error) {
+	sha := sha256Hex(file.content)
+	if !requireCurrent {
+		put, err := s.Files.Put(ctx, file.content)
+		if err != nil {
+			return domain.CalibrePushResult{}, errors.Join(errKeepFile, err)
+		}
+		sha = put
 	}
 	return s.Store.PushCalibreBook(ctx, domain.CalibrePushBook{
 		OwnerID:          identity.OwnerID,
@@ -186,8 +305,18 @@ func (s *Service) keepAndRecord(ctx context.Context, identity auth.CalibreIdenti
 		Author:           strings.Join(meta.Authors, authorSeparator),
 		Language:         language,
 		Cover:            cover,
-		File:             domain.LibraryFile{SHA256: sha, DocumentDigest: file.documentDigest, Size: file.size},
+		File: domain.LibraryFile{
+			SHA256: sha, DocumentDigest: file.documentDigest, Size: file.size,
+			MainTextConfirmedAt: confirmedAt,
+		},
+		RequireCurrentLibraryFile: requireCurrent,
 	})
+}
+
+// sha256Hex is the lower-case hex SHA-256 that names a Library file object.
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // received is what the multipart body held.
@@ -202,10 +331,10 @@ type received struct {
 }
 
 // receive reads the multipart body: the metadata part first, then the EPUB
-// into memory, and the optional cover, which is normalized and dropped when
-// unusable. It returns an HTTP status for a malformed request or a refusal
-// reason.
-func (s *Service) receive(r *http.Request) (meta metadata, file pushed, cover *domain.PushedCover, status int, refusal string) {
+// into memory, and the optional cover when keepCover is set; a discarded cover
+// or unusable cover part is drained. It returns an HTTP status for a malformed
+// request or a refusal reason.
+func (s *Service) receive(r *http.Request, keepCover bool) (meta metadata, file pushed, cover *domain.PushedCover, status int, refusal string) {
 	reader, err := r.MultipartReader()
 	if err != nil {
 		return meta, file, nil, http.StatusBadRequest, ""
@@ -217,7 +346,7 @@ func (s *Service) receive(r *http.Request) (meta metadata, file pushed, cover *d
 			break
 		}
 		if err == nil {
-			status, err = s.readPart(part, &got)
+			status, err = s.readPart(part, &got, keepCover)
 		}
 		if err != nil {
 			return got.meta, got.file, nil, bodyErrorStatus(err), bodyErrorRefusal(err)
@@ -234,7 +363,7 @@ func (s *Service) receive(r *http.Request) (meta metadata, file pushed, cover *d
 
 // readPart takes one part into got. A non-zero status rejects the request; an
 // error is a failed read of the body.
-func (s *Service) readPart(part *multipart.Part, got *received) (status int, err error) {
+func (s *Service) readPart(part *multipart.Part, got *received, keepCover bool) (status int, err error) {
 	switch part.FormName() {
 	case "metadata":
 		if got.haveMeta {
@@ -253,7 +382,7 @@ func (s *Service) readPart(part *multipart.Part, got *received) (status int, err
 		}
 		return 0, err
 	case "cover":
-		if got.coverSeen {
+		if got.coverSeen || !keepCover {
 			_, err = io.Copy(io.Discard, part)
 			return 0, err
 		}
@@ -396,7 +525,7 @@ func drain(r *http.Request) {
 	}
 }
 
-func respond(w http.ResponseWriter, status int, body answer) {
+func respond(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)

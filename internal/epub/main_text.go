@@ -94,14 +94,18 @@ type landmarkMainText struct {
 
 func identifyLandmarkMainText(units []ExtractedUnit) landmarkMainText {
 	bodyMatterStart := -1
+	bodyMatterCount := 0
 	for i, unit := range units {
-		if !hasLandmark(unit.LandmarkTypes, "bodymatter") {
-			continue
+		for _, landmark := range unit.LandmarkTypes {
+			if !strings.EqualFold(strings.TrimSpace(landmark), "bodymatter") {
+				continue
+			}
+			bodyMatterCount++
+			if bodyMatterCount > 1 {
+				return landmarkMainText{}
+			}
+			bodyMatterStart = i
 		}
-		if bodyMatterStart >= 0 {
-			return landmarkMainText{}
-		}
-		bodyMatterStart = i
 	}
 	if bodyMatterStart < 0 {
 		return landmarkMainText{}
@@ -356,11 +360,17 @@ func hasBackMatterLandmark(landmarks []string) bool {
 	return false
 }
 
-func hasLandmark(landmarks []string, wanted string) bool {
-	for _, landmark := range landmarks {
-		if strings.EqualFold(strings.TrimSpace(landmark), wanted) {
-			return true
+// landmarkCount reports how many landmark declarations carrying wanted are
+// recorded across the units. A unit can carry repeated tokens when more than
+// one landmark targets it, including different fragments of one document.
+func landmarkCount(units []ExtractedUnit, wanted string) int {
+	count := 0
+	for _, unit := range units {
+		for _, landmark := range unit.LandmarkTypes {
+			if strings.EqualFold(strings.TrimSpace(landmark), wanted) {
+				count++
+			}
 		}
 	}
-	return false
+	return count
 }

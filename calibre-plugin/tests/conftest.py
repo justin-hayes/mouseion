@@ -120,19 +120,52 @@ class _QFormLayout:
         if parent is not None:
             parent.form = self
 
-    def addRow(self, label, field):
-        self.rows.append((label, field))
+    def addRow(self, label, field=None):
+        self.rows.append((label, field) if field is not None else (label,))
+
+
+class _QVBoxLayout:
+    def __init__(self, parent=None):
+        self.widgets = []
+        if parent is not None:
+            parent.layout = self
+
+    def addWidget(self, widget):
+        self.widgets.append(widget)
+
+    def addLayout(self, layout):
+        self.widgets.append(layout)
 
 
 class _QLabel:
     def __init__(self, text=""):
         self._text = text
+        self.word_wrap = False
+        self.open_external_links = False
 
     def text(self):
         return self._text
 
     def setText(self, text):
         self._text = text
+
+    def setWordWrap(self, value):
+        self.word_wrap = bool(value)
+
+    def setOpenExternalLinks(self, value):
+        self.open_external_links = bool(value)
+
+
+class _QCheckBox(_QLabel):
+    def __init__(self, text=""):
+        super().__init__(text)
+        self._checked = False
+
+    def setChecked(self, checked):
+        self._checked = bool(checked)
+
+    def isChecked(self):
+        return self._checked
 
 
 class _QLineEdit(_QLabel):
@@ -143,6 +176,36 @@ class _QLineEdit(_QLabel):
 
     def setEchoMode(self, mode):
         self.echo_mode = mode
+
+
+class _QScrollArea(_QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.widget = None
+        self.widget_resizable = False
+
+    def setWidgetResizable(self, value):
+        self.widget_resizable = bool(value)
+
+    def setWidget(self, widget):
+        self.widget = widget
+
+
+class _QTextBrowser(_QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.html = ""
+        self.open_external_links = False
+        self.plain_text = ""
+
+    def setHtml(self, value):
+        self.html = value
+
+    def setPlainText(self, value):
+        self.plain_text = value
+
+    def setOpenExternalLinks(self, value):
+        self.open_external_links = bool(value)
 
 
 class _QPushButton(_QLabel):
@@ -156,6 +219,43 @@ class _QPushButton(_QLabel):
         self.enabled = enabled
 
 
+class _QDialog(_QWidget):
+    """Records its layout; ``exec`` lets a test drive its buttons through ``drive``."""
+
+    drive = None
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.window_title = ""
+        self.layout = None
+        self.accepted = False
+
+    def setWindowTitle(self, title):
+        self.window_title = title
+
+    def accept(self):
+        self.accepted = True
+
+    def reject(self):
+        self.accepted = False
+
+    def exec(self):
+        if _QDialog.drive is not None:
+            _QDialog.drive(self)
+        return self.accepted
+
+
+class _QMenu:
+    """Records each menu entry as (text, callback)."""
+
+    def __init__(self, parent=None):
+        self.parent = parent
+        self.actions = []
+
+    def addAction(self, text, callback=None):
+        self.actions.append((text, callback))
+
+
 _customize = _module("calibre.customize", InterfaceActionBase=_InterfaceActionBase)
 _gui2 = _module("calibre.gui2", Dispatcher=_Dispatcher, error_dialog=_error_dialog, info_dialog=_info_dialog)
 _actions = _module("calibre.gui2.actions", InterfaceAction=_InterfaceAction)
@@ -167,15 +267,30 @@ _gui2.actions = _actions
 _gui2.threaded_jobs = _threaded_jobs
 _qt_core = _module(
     "qt.core",
+    QCheckBox=_QCheckBox,
+    QDialog=_QDialog,
     QFormLayout=_QFormLayout,
     QLabel=_QLabel,
     QLineEdit=_QLineEdit,
+    QMenu=_QMenu,
     QPushButton=_QPushButton,
+    QScrollArea=_QScrollArea,
+    QTextBrowser=_QTextBrowser,
     QThread=_QThread,
+    QVBoxLayout=_QVBoxLayout,
     QWidget=_QWidget,
     pyqtSignal=_pyqtSignal,
 )
 _module("qt", core=_qt_core)
+
+
+@pytest.fixture(autouse=True)
+def _reset_plugin_session_state():
+    from mouseion_push import push
+
+    push._UNSUPPORTED_CHECK_ADDRESSES.clear()
+    yield
+    push._UNSUPPORTED_CHECK_ADDRESSES.clear()
 
 
 @pytest.fixture

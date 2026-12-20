@@ -828,10 +828,11 @@ func newServerHandler(cfg serverConfig, store *persistence.PostgresStore, webHan
 	mux.Handle(webauth.KoreaderPrefix+"/", webauth.NewKoreader(auth.NewDeviceService(store, time.Now), store, store, store, store, store, time.Now))
 	// The Calibre push surface sits beside it for the same reason: it takes a
 	// Calibre library credential in headers, never the session cookie or CSRF.
-	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store, time.Now), &calibrepush.Service{
+	calibrePush := &calibrepush.Service{
 		Store: store, Preparation: preparation, Capabilities: capabilities,
-		Files: libraryFiles,
-	}))
+		Files: libraryFiles, Clock: time.Now,
+	}
+	mux.Handle(webauth.CalibrePrefix+"/", webauth.NewCalibre(auth.NewCalibreService(store, time.Now), calibrePush, http.HandlerFunc(calibrePush.ServeCheck)))
 	// The Reading feed sits beside them: it takes Device Basic credentials and
 	// serves the paths whole, so the bare /opds is registered as well as its
 	// subtree and never redirects.

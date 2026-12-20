@@ -22,6 +22,15 @@ const mediaType = "application/epub+zip"
 
 var ErrInvalidEPUB = errors.New("epub: invalid EPUB")
 
+// Extraction failure sentinels classify why an EPUB could not be extracted.
+// Every error carrying one is also wrapped with ErrInvalidEPUB.
+var (
+	ErrNoRootfile     = errors.New("epub: container has no package rootfile")
+	ErrNoPackage      = errors.New("epub: package document unreadable")
+	ErrNoIdentifier   = errors.New("epub: package metadata has no identifier")
+	ErrNoReadableText = errors.New("epub: spine has no readable text")
+)
+
 // xhtmlEntityReplacer covers the HTML named entities most commonly emitted by
 // ebook authoring tools. Numeric references remain XML-compatible, while the
 // five XML entities are deliberately absent so valid text such as &amp; is not
@@ -98,12 +107,19 @@ type manifestItem struct {
 }
 
 type packageDoc struct {
+	Version  string `xml:"version,attr"`
 	Metadata struct {
 		Titles      []string `xml:"title"`
 		Identifiers []string `xml:"identifier"`
 	} `xml:"metadata"`
-	Manifest []manifestItem `xml:"manifest>item"`
-	Spine    []spineItem    `xml:"spine>itemref"`
+	Manifest []manifestItem   `xml:"manifest>item"`
+	Spine    []spineItem      `xml:"spine>itemref"`
+	Guide    []guideReference `xml:"guide>reference"`
+}
+
+// guideReference is one EPUB 2 guide reference in the package document.
+type guideReference struct {
+	Type string `xml:"type,attr"`
 }
 
 // spineItem is one package spine reference in reading order.
@@ -156,7 +172,7 @@ func extractContractWithConventions(data []byte, schemaVersion int, conventions 
 		return Extraction{}, err
 	}
 	if len(book.Chapters) == 0 {
-		return Extraction{}, invalid("package spine contains no readable XHTML content", nil)
+		return Extraction{}, invalidCause(ErrNoReadableText, "package spine contains no readable XHTML content", nil)
 	}
 	if err := book.ExtractedUnits.ValidateOffsets(book.FullText); err != nil {
 		return Extraction{}, invalid("validate extracted units", err)
@@ -213,12 +229,12 @@ func readPackage(files map[string]*zip.File) (packageDoc, string, error) {
 		return packageDoc{}, "", invalid("read META-INF/container.xml", err)
 	}
 	if len(c.Rootfiles) == 0 || strings.TrimSpace(c.Rootfiles[0].FullPath) == "" {
-		return packageDoc{}, "", invalid("container.xml has no package rootfile", nil)
+		return packageDoc{}, "", invalidCause(ErrNoRootfile, "container.xml has no package rootfile", nil)
 	}
 	opfPath := path.Clean(c.Rootfiles[0].FullPath)
 	var pkg packageDoc
 	if err := decodeXMLFile(files, opfPath, &pkg); err != nil {
-		return packageDoc{}, "", invalid("read package document "+opfPath, err)
+		return packageDoc{}, "", invalidCause(ErrNoPackage, "read package document "+opfPath, err)
 	}
 	return pkg, opfPath, nil
 }
@@ -235,7 +251,7 @@ func newExtractedBook(pkg packageDoc, schemaVersion int) (ExtractedBook, error) 
 		},
 	}
 	if book.SourceIdentifier == "" {
-		return ExtractedBook{}, invalid("package metadata has no identifier", nil)
+		return ExtractedBook{}, invalidCause(ErrNoIdentifier, "package metadata has no identifier", nil)
 	}
 	return book, nil
 }
@@ -262,6 +278,11 @@ func indexManifest(manifest []manifestItem) (map[string]manifestItem, error) {
 func extractSpine(book *ExtractedBook, files map[string]*zip.File, opfPath string, items map[string]manifestItem, pkg packageDoc, schemaVersion int, conventions []MarkupConvention) (domain.SnapshotStructure, MarkupConventionIdentity, error) {
 	base := path.Dir(opfPath)
 	navigationLabels, landmarkTypes := navigationMetadata(files, base, pkg.Manifest)
+	if epubVersionBelow3(pkg.Version) {
+		// Landmarks are EPUB 3 structure; an EPUB 2 package does not declare a
+		// Main text decision through a navigation document (ADR 0205 §3).
+		landmarkTypes = nil
+	}
 	extractor := spineExtractor{
 		files:            files,
 		base:             base,
@@ -785,10 +806,20 @@ func hasNavProperty(value string) bool {
 }
 
 func invalid(message string, err error) error {
-	if err == nil {
+	return invalidCause(nil, message, err)
+}
+
+func invalidCause(sentinel error, message string, err error) error {
+	switch {
+	case sentinel == nil && err == nil:
 		return fmt.Errorf("%w: %s", ErrInvalidEPUB, message)
+	case sentinel == nil:
+		return fmt.Errorf("%w: %s: %w", ErrInvalidEPUB, message, err)
+	case err == nil:
+		return fmt.Errorf("%w: %s: %w", ErrInvalidEPUB, message, sentinel)
+	default:
+		return fmt.Errorf("%w: %s: %w: %w", ErrInvalidEPUB, message, sentinel, err)
 	}
-	return fmt.Errorf("%w: %s: %w", ErrInvalidEPUB, message, err)
 }
 
 func MediaType() string { return mediaType }

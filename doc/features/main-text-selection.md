@@ -14,8 +14,10 @@ consume analyzer time without representing the work being read.
 
 Identify the Book's **main text** from declared EPUB structure so that analysis
 processes the body of the work, while never dropping body text on a guess. When
-structure cannot identify the main text, the whole snapshot is analyzed exactly
-as today. A distributor's published packaging convention can also be
+structure cannot identify the main text, an already-admitted snapshot is
+analyzed whole exactly as today; a push of a new file without a Main text
+decision is refused unless the learner confirms the whole file (ADR 0205
+§§2–4). A distributor's published packaging convention can also be
 recognised: Project Gutenberg header, licence and post-licence text is excluded
 from analysis ([ADR 0108](../adr/0108-distributor-text-excluded-from-analysis.md)).
 A recognised producer Markup convention may likewise declare readable units
@@ -48,7 +50,10 @@ extractor already excludes `linear="no"`, `nav`, non-XHTML, and empty resources,
 and discards href fragments, so every decision is made over whole readable units
 in spine order.
 
-The landmark rules read only `landmark_types`. The Project Gutenberg rule reads
+The landmark rules read only `landmark_types`. Landmarks are EPUB 3
+structure: an EPUB 2 package's navigation landmarks are ignored and its
+`<guide>` is not read (ADR 0205 §3); an EPUB 2 file is admitted for analysis
+only as recognised or confirmed. The Project Gutenberg rule reads
 `manifest_id` and the fixed marker lines in unit text; it never infers from the
 meaning of other text. The convention rule reads only `convention_ancillary`,
 which the matched convention recorded from its declared markup classes at
@@ -59,8 +64,9 @@ extraction; selection never reads the EPUB or markup classes itself.
 - **Back-matter-class token**: one of `backmatter`, `bibliography`, `index`,
   `glossary`, `colophon`. `appendix`, `notes`, and `endnotes` are deliberately
   excluded; they are frequently desired learner content.
-- **Body start `S`**: the single unit whose `landmark_types` contains
-  `bodymatter`.
+- **Body start `S`**: the single unit whose `landmark_types` contains one
+  `bodymatter` declaration. Two `bodymatter` landmarks are ambiguous even when
+  they point at fragments of the same readable document (ADR 0205 §4).
 - **Back-matter start `E`**: the first unit at or after `S` whose
   `landmark_types` contains any back-matter-class token; if none, the end of the
   unit list.
@@ -125,7 +131,7 @@ convention). If any of the following holds, there is no identified main text and
 every unit is analyzed under the default identity:
 
 - no unit carries `bodymatter`; or
-- more than one unit carries `bodymatter`; or
+- more than one `bodymatter` landmark is declared, including two on one unit; or
 - the back-matter start is the body start (an empty main-text run); or
 - nothing would remain selected after the convention and Distributor
   exclusions.

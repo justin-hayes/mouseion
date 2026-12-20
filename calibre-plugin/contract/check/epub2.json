@@ -1,0 +1,53 @@
+{
+  "setup": [],
+  "request": {
+    "metadata": {
+      "uuid": "11111111-2222-3333-4444-555555555555",
+      "title": "Faust",
+      "authors": [
+        "Johann Wolfgang von Goethe",
+        "A. Translator"
+      ],
+      "languages": [
+        "deu"
+      ]
+    },
+    "epub": "epub2"
+  },
+  "status": 200,
+  "answer": {
+    "epub_version": "2.0",
+    "extractable": true,
+    "main_text_decision": "none",
+    "main_text_source": "whole_snapshot",
+    "undeclared_reason": "epub2",
+    "same_as_current_library_file": false,
+    "units": [
+      {
+        "title": "Vorspiel",
+        "characters": 1144,
+        "main_text": true
+      },
+      {
+        "title": "excerpt-2",
+        "characters": 137,
+        "main_text": true
+      },
+      {
+        "title": "excerpt-3",
+        "characters": 697,
+        "main_text": true
+      },
+      {
+        "title": "excerpt-4",
+        "characters": 59,
+        "main_text": true
+      },
+      {
+        "title": "excerpt-5",
+        "characters": 279,
+        "main_text": true
+      }
+    ]
+  }
+}

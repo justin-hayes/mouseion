@@ -101,11 +101,11 @@ func newPushFixture(t *testing.T, capabilities analyzer.CapabilityProvider) *pus
 	files := libraryfile.NewStore(objects)
 	push := &calibrepush.Service{
 		Store: store, Preparation: preparation, Capabilities: capabilities,
-		Files: files,
+		Files: files, Clock: time.Now,
 	}
 	return &pushFixture{
-		store: store, handler: webauth.NewCalibre(libraries, push), jobs: jobs, files: files, objects: objects, service: push,
-		epub:  testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "faust-excerpt")),
+		store: store, handler: webauth.NewCalibre(libraries, push, http.HandlerFunc(push.ServeCheck)), jobs: jobs, files: files, objects: objects, service: push,
+		epub:  decidedEPUB(t),
 		alice: alice, bob: bob, aliceShelf: aliceShelf, bobShelf: bobShelf, libraryAuth: libraries,
 	}
 }
@@ -119,6 +119,16 @@ type pushRequest struct {
 }
 
 func (f *pushFixture) push(t *testing.T, credential auth.CalibreCredential, request pushRequest) *httptest.ResponseRecorder {
+	t.Helper()
+	return f.post(t, webauth.CalibrePrefix+"/books", credential, request)
+}
+
+func (f *pushFixture) check(t *testing.T, credential auth.CalibreCredential, request pushRequest) *httptest.ResponseRecorder {
+	t.Helper()
+	return f.post(t, webauth.CalibrePrefix+"/books/check", credential, request)
+}
+
+func (f *pushFixture) post(t *testing.T, target string, credential auth.CalibreCredential, request pushRequest) *httptest.ResponseRecorder {
 	t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
@@ -151,7 +161,7 @@ func (f *pushFixture) push(t *testing.T, credential auth.CalibreCredential, requ
 		require.NoError(t, err)
 	}
 	require.NoError(t, writer.Close())
-	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, webauth.CalibrePrefix+"/books", &body)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, target, &body)
 	r.Header.Set("Content-Type", writer.FormDataContentType())
 	r.Header.Set("X-Auth-User", credential.Library.Username)
 	r.Header.Set("X-Auth-Key", credential.Password)
@@ -300,6 +310,70 @@ func TestPushAuthentication(t *testing.T) {
 	assert.Empty(t, books)
 }
 
+func TestCheckEndpointWritesNothing(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	declared := testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", "epub3-main-text"))
+
+	response := f.check(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: declared, cover: []byte("not an image")})
+
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	assert.Equal(t, "no-store", response.Header().Get("Cache-Control"))
+	assert.Equal(t, "application/json", response.Header().Get("Content-Type"))
+	var report epub.PushCheck
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &report))
+	assert.Equal(t, epub.PushCheck{
+		EPUBVersion:      "3.0",
+		Extractable:      true,
+		MainTextDecision: "declared",
+		MainTextSource:   "landmarks",
+		Units: []epub.PushCheckUnit{
+			{Title: "Vorwort", Characters: 26, MainText: false},
+			{Title: "Kapitel eins", Characters: 38, MainText: true},
+			{Title: "Kapitel zwei", Characters: 38, MainText: true},
+			{Title: "Bibliographie", Characters: 35, MainText: false},
+		},
+	}, report)
+
+	books, err := f.store.ListMyBooks(ctx, f.alice.ID)
+	require.NoError(t, err)
+	assert.Empty(t, books, "a check creates no Book")
+	assert.Empty(t, f.jobs.submitted, "a check enqueues no job")
+	assert.Empty(t, f.storedFiles(t), "a check keeps no file or cover")
+	assert.Equal(t, map[string]int{"books": 0, "book_aliases": 0, "library_files": 0, "book_push_provenance": 0},
+		f.rowCounts(t, "books", "book_aliases", "library_files", "book_push_provenance"))
+	libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
+	require.NoError(t, err)
+	assert.Nil(t, libraries[0].LastPushAt)
+}
+
+func TestCheckReportsTheCurrentLibraryFilesBytesWithoutWrites(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	confirmed := goodMetadata(uuidOne)
+	confirmed["main_text_confirmed"] = true
+	pushed := f.push(t, f.aliceShelf, pushRequest{metadata: confirmed, epub: undecidedEPUB(t)})
+	require.Equal(t, http.StatusOK, pushed.Code, pushed.Body.String())
+	bookID := decode(t, pushed).BookID
+	f.prepare(t, bookID)
+	beforeFiles := f.libraryFiles(t, bookID)
+	beforeObjects := f.storedFiles(t)
+	beforeJobs := len(f.jobs.submitted)
+
+	response := f.check(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: undecidedEPUB(t)})
+
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	var report epub.PushCheck
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &report))
+	assert.True(t, report.SameAsCurrentLibraryFile)
+	assert.Equal(t, "none", report.MainTextDecision)
+	assert.Equal(t, "epub2", report.UndeclaredReason)
+	assert.Equal(t, beforeFiles, f.libraryFiles(t, bookID), "the check changes no Library file")
+	assert.Equal(t, beforeObjects, f.storedFiles(t))
+	assert.Len(t, f.jobs.submitted, beforeJobs)
+}
+
 func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
@@ -356,11 +430,8 @@ func TestRefusedAndMalformedPushesCreateNothing(t *testing.T) {
 	libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
 	require.NoError(t, err)
 	assert.Nil(t, libraries[0].LastPushAt)
-	for _, table := range []string{"books", "book_aliases", "library_files", "book_push_provenance"} {
-		var rows int
-		require.NoError(t, f.store.Pool().QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&rows), table)
-		assert.Zero(t, rows, table)
-	}
+	assert.Equal(t, map[string]int{"books": 0, "book_aliases": 0, "library_files": 0, "book_push_provenance": 0},
+		f.rowCounts(t, "books", "book_aliases", "library_files", "book_push_provenance"))
 }
 
 func zipOf(t *testing.T, entries [][2]string) []byte {
@@ -395,7 +466,7 @@ func TestAnEPUBOverTheSizeLimitIsRefusedAndCreatesNothing(t *testing.T) {
 func TestAnEPUBWhoseMimetypeEntryIsNotFirstIsAccepted(t *testing.T) {
 	t.Parallel()
 	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
-	late := zipOf(t, [][2]string{{"META-INF/container.xml", "<container/>"}, {"mimetype", "application/epub+zip\n"}})
+	late := decidedEPUBWithMimetypeLast(t)
 
 	response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: late})
 
@@ -522,17 +593,42 @@ func (f *pushFixture) storedFiles(t *testing.T) []string {
 // does, so the Book is in Reading with a current Library file.
 func (f *pushFixture) prepare(t *testing.T, bookID string) {
 	t.Helper()
-	ctx := context.Background()
-	pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, bookID)
+	pending, err := f.store.GetPendingLibraryFile(context.Background(), f.alice.ID, bookID)
 	require.NoError(t, err)
-	content, err := f.files.Read(ctx, pending.SHA256)
+	f.complete(t, bookID, pending)
+}
+
+// importLibraryFile imports file as the acquisition worker does and returns
+// the content revision it created, without touching the Library file row.
+func (f *pushFixture) importLibraryFile(t *testing.T, bookID string, file domain.LibraryFile) string {
+	t.Helper()
+	ctx := context.Background()
+	content, err := f.files.Read(ctx, file.SHA256)
 	require.NoError(t, err)
 	imported, err := epub.ImportBytes(ctx, epub.NewService(f.store, time.Now), f.alice.ID, "de", bookID, epub.LocalFile{
-		Content: content, Size: pending.Size, Digest: "sha256:" + pending.SHA256, DocumentDigest: pending.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile,
+		Content: content, Size: file.Size, Digest: "sha256:" + file.SHA256, DocumentDigest: file.DocumentDigest, DocumentDigestOrigin: domain.DocumentDigestOriginLibraryFile,
 	})
 	require.NoError(t, err)
-	_, err = f.store.CompleteLibraryFile(ctx, f.alice.ID, bookID, pending, imported.Source.ContentRevisionID)
+	return imported.Source.ContentRevisionID
+}
+
+// complete imports file and makes it the Book's current Library file.
+func (f *pushFixture) complete(t *testing.T, bookID string, file domain.LibraryFile) {
+	t.Helper()
+	revisionID := f.importLibraryFile(t, bookID, file)
+	_, err := f.store.CompleteLibraryFile(context.Background(), f.alice.ID, bookID, file, revisionID)
 	require.NoError(t, err)
+}
+
+// mainTextConfirmedAt reads the recorded Main text confirmation time of the
+// Book's Library file in the given state, or nil when the column is NULL.
+func (f *pushFixture) mainTextConfirmedAt(t *testing.T, bookID, state string) *time.Time {
+	t.Helper()
+	var at *time.Time
+	require.NoError(t, f.store.Pool().QueryRow(context.Background(),
+		`SELECT main_text_confirmed_at FROM library_files WHERE owner_id = $1 AND book_id = $2 AND state = $3`,
+		f.alice.ID, bookID, state).Scan(&at))
+	return at
 }
 
 func TestAPushOfNewBytesForAKnownBookIsItsPendingFileAndPreparesIt(t *testing.T) {
@@ -561,7 +657,7 @@ func TestASecondNewFileReplacesThePendingOneAndLeavesItsObjectForTheSweep(t *tes
 	first := f.pushOK(t, f.aliceShelf, goodMetadata(uuidOne))
 	f.prepare(t, first.BookID)
 	second := f.otherEPUB(t, "epub3-main-text")
-	third := f.otherEPUB(t, "epub3-reimport")
+	third := f.otherEPUB(t, "epub3-gutenberg")
 	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: second}).Code)
 
 	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: third})
@@ -582,7 +678,7 @@ func TestAReplacedPendingFileAnotherLearnerReferencesStaysInTheBucket(t *testing
 	require.Equal(t, http.StatusOK, f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: shared}).Code)
 	require.Equal(t, http.StatusOK, f.push(t, f.bobShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: shared}).Code)
 
-	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.otherEPUB(t, "epub3-reimport")})
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.otherEPUB(t, "epub3-gutenberg")})
 
 	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
 	assert.Equal(t, "new_file", decode(t, again).Result)
@@ -741,6 +837,18 @@ func (f *pushFixture) counts(t *testing.T) (revisions, files int) {
 	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT count(*) FROM source_content_revisions`).Scan(&revisions))
 	require.NoError(t, f.store.Pool().QueryRow(ctx, `SELECT count(*) FROM library_files`).Scan(&files))
 	return revisions, files
+}
+
+// rowCounts returns the row count of each named table.
+func (f *pushFixture) rowCounts(t *testing.T, tables ...string) map[string]int {
+	t.Helper()
+	counts := make(map[string]int, len(tables))
+	for _, table := range tables {
+		var rows int
+		require.NoError(t, f.store.Pool().QueryRow(context.Background(), "SELECT count(*) FROM "+table).Scan(&rows), table)
+		counts[table] = rows
+	}
+	return counts
 }
 
 func TestARepeatPushUpdatesMetadataFromCalibreWithoutARevisionOrAJob(t *testing.T) {
@@ -1044,4 +1152,274 @@ func TestARefusedFileTooLargeIsAnsweredToAClientStillSendingIt(t *testing.T) {
 	var answer pushAnswer
 	require.NoError(t, json.NewDecoder(response.Body).Decode(&answer))
 	assert.Equal(t, "file_too_large", answer.Reason)
+}
+
+func TestPushRefusesAnUnextractableNewFile(t *testing.T) {
+	t.Parallel()
+	for name, confirmed := range map[string]bool{"without confirmation": false, "with confirmation": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+			ctx := context.Background()
+			metadata := goodMetadata(uuidTwo)
+			if confirmed {
+				metadata["main_text_confirmed"] = true
+			}
+
+			response := f.push(t, f.aliceShelf, pushRequest{metadata: metadata, epub: f.contractEPUB(t, "no_identifier")})
+
+			assert.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
+			assert.Equal(t, "not_extractable", decode(t, response).Reason)
+			books, err := f.store.ListMyBooks(ctx, f.alice.ID)
+			require.NoError(t, err)
+			assert.Empty(t, books)
+			assert.Equal(t, map[string]int{"book_aliases": 0, "library_files": 0},
+				f.rowCounts(t, "book_aliases", "library_files"))
+			assert.Empty(t, f.storedFiles(t), "a refused push keeps no file")
+			assert.Empty(t, f.jobs.submitted, "a refused push submits no preparation")
+			libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
+			require.NoError(t, err)
+			assert.Nil(t, libraries[0].LastPushAt)
+		})
+	}
+
+	t.Run("an existing Book's different file", func(t *testing.T) {
+		t.Parallel()
+		f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+		ctx := context.Background()
+		first := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+		require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+		bookID := decode(t, first).BookID
+		f.prepare(t, bookID)
+		beforeFiles := f.libraryFiles(t, bookID)
+		beforeBook, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
+		require.NoError(t, err)
+		beforeObjects := f.storedFiles(t)
+		beforeJobs := len(f.jobs.submitted)
+		changed := goodMetadata(uuidOne)
+		changed["title"] = "Faust, altered"
+		changed["main_text_confirmed"] = true
+
+		response := f.push(t, f.aliceShelf, pushRequest{metadata: changed, epub: f.contractEPUB(t, "no_identifier")})
+
+		assert.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
+		assert.Equal(t, "not_extractable", decode(t, response).Reason)
+		assert.Equal(t, beforeFiles, f.libraryFiles(t, bookID), "the current file is unchanged and no pending file is added")
+		afterBook, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
+		require.NoError(t, err)
+		assert.Equal(t, beforeBook.Book.Title, afterBook.Book.Title)
+		assert.Equal(t, beforeObjects, f.storedFiles(t))
+		assert.Len(t, f.jobs.submitted, beforeJobs)
+	})
+}
+
+func TestPushRefusesAnUndecidedNewFile(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+
+	t.Run("a new Book", func(t *testing.T) {
+		response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: undecidedEPUB(t)})
+
+		assert.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
+		assert.Equal(t, "main_text_undeclared", decode(t, response).Reason)
+		books, err := f.store.ListMyBooks(ctx, f.alice.ID)
+		require.NoError(t, err)
+		assert.Empty(t, books)
+		assert.Equal(t, map[string]int{"book_aliases": 0, "library_files": 0},
+			f.rowCounts(t, "book_aliases", "library_files"))
+		assert.Empty(t, f.storedFiles(t), "a refused push keeps no file")
+		assert.Empty(t, f.jobs.submitted, "a refused push submits no preparation")
+		libraries, err := f.store.ListCalibreLibraries(ctx, f.alice.ID)
+		require.NoError(t, err)
+		assert.Nil(t, libraries[0].LastPushAt)
+	})
+
+	t.Run("an existing Book's different file", func(t *testing.T) {
+		first := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub, cover: pushCoverImage(t, 1200, 1800)})
+		require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+		bookID := decode(t, first).BookID
+		f.prepare(t, bookID)
+		beforeFiles := f.libraryFiles(t, bookID)
+		beforeBook, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
+		require.NoError(t, err)
+		beforeCover, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+		require.NoError(t, err)
+		beforeObjects := f.storedFiles(t)
+		beforeJobs := len(f.jobs.submitted)
+		changed := goodMetadata(uuidOne)
+		changed["title"] = "Faust, altered"
+		changed["authors"] = []string{"Someone Else"}
+
+		response := f.push(t, f.aliceShelf, pushRequest{metadata: changed, epub: undecidedEPUB(t), cover: pushCoverImage(t, 300, 300)})
+
+		assert.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
+		assert.Equal(t, "main_text_undeclared", decode(t, response).Reason)
+		assert.Equal(t, beforeFiles, f.libraryFiles(t, bookID), "the current file is unchanged and no pending file is added")
+		afterBook, err := f.store.GetBookDetail(ctx, f.alice.ID, bookID)
+		require.NoError(t, err)
+		assert.Equal(t, beforeBook.Book.Title, afterBook.Book.Title)
+		assert.Equal(t, beforeBook.Book.Author, afterBook.Book.Author)
+		afterCover, err := f.store.GetBookCoverResource(ctx, f.alice.ID, bookID)
+		require.NoError(t, err)
+		assert.Equal(t, beforeCover.ContentHash, afterCover.ContentHash)
+		assert.Equal(t, beforeObjects, f.storedFiles(t))
+		assert.Len(t, f.jobs.submitted, beforeJobs)
+	})
+}
+
+func TestPushAcceptsAConfirmedFileAndRecordsIt(t *testing.T) {
+	t.Parallel()
+	t.Run("the pending file keeps the confirmation when it becomes current", func(t *testing.T) {
+		t.Parallel()
+		f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+		ctx := context.Background()
+		confirmed := goodMetadata(uuidOne)
+		confirmed["main_text_confirmed"] = true
+		response := f.push(t, f.aliceShelf, pushRequest{metadata: confirmed, epub: undecidedEPUB(t)})
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		answer := decode(t, response)
+		assert.Equal(t, "added", answer.Result)
+		pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, answer.BookID)
+		require.NoError(t, err)
+		require.NotNil(t, pending.MainTextConfirmedAt)
+		recorded := *pending.MainTextConfirmedAt
+		assert.WithinDuration(t, time.Now(), recorded, time.Minute)
+		pendingAt := f.mainTextConfirmedAt(t, answer.BookID, "pending")
+		require.NotNil(t, pendingAt)
+		assert.True(t, pendingAt.Equal(recorded))
+
+		f.prepare(t, answer.BookID)
+
+		currentAt := f.mainTextConfirmedAt(t, answer.BookID, "current")
+		require.NotNil(t, currentAt)
+		assert.True(t, currentAt.Equal(recorded), "the promoted current row keeps the confirmation")
+	})
+
+	t.Run("the fallback current insert keeps the confirmation when a newer push replaced the pending row", func(t *testing.T) {
+		t.Parallel()
+		f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+		ctx := context.Background()
+		secondConfirmed := goodMetadata(uuidTwo)
+		secondConfirmed["main_text_confirmed"] = true
+		response := f.push(t, f.aliceShelf, pushRequest{metadata: secondConfirmed, epub: undecidedEPUB(t)})
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		bookID := decode(t, response).BookID
+		firstPending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, bookID)
+		require.NoError(t, err)
+		require.NotNil(t, firstPending.MainTextConfirmedAt)
+		recorded := *firstPending.MainTextConfirmedAt
+		replacement := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidTwo), epub: f.epub})
+		require.Equal(t, http.StatusOK, replacement.Code, replacement.Body.String())
+
+		revisionID := f.importLibraryFile(t, bookID, firstPending)
+		_, err = f.store.CompleteLibraryFile(ctx, f.alice.ID, bookID, firstPending, revisionID)
+		require.NoError(t, err)
+
+		currentAt := f.mainTextConfirmedAt(t, bookID, "current")
+		require.NotNil(t, currentAt)
+		assert.True(t, currentAt.Equal(recorded), "the directly inserted current row keeps the confirmation")
+	})
+}
+
+func TestPushOfTheCurrentBytesNeedsNoDecision(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	confirmed := goodMetadata(uuidOne)
+	confirmed["main_text_confirmed"] = true
+	first := f.push(t, f.aliceShelf, pushRequest{metadata: confirmed, epub: undecidedEPUB(t)})
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+	bookID := decode(t, first).BookID
+	f.prepare(t, bookID)
+	revisions, files := f.counts(t)
+	beforeFiles := f.libraryFiles(t, bookID)
+	beforeConfirmed := f.mainTextConfirmedAt(t, bookID, "current")
+	require.NotNil(t, beforeConfirmed)
+	beforeObjects := f.storedFiles(t)
+	beforeJobs := len(f.jobs.submitted)
+
+	again := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: undecidedEPUB(t)})
+
+	require.Equal(t, http.StatusOK, again.Code, again.Body.String())
+	assert.Equal(t, "unchanged", decode(t, again).Result)
+	afterRevisions, afterFiles := f.counts(t)
+	assert.Equal(t, revisions, afterRevisions, "no new content revision")
+	assert.Equal(t, files, afterFiles, "no new Library file")
+	assert.Equal(t, beforeFiles, f.libraryFiles(t, bookID))
+	afterConfirmed := f.mainTextConfirmedAt(t, bookID, "current")
+	require.NotNil(t, afterConfirmed)
+	assert.True(t, afterConfirmed.Equal(*beforeConfirmed), "the recorded confirmation is unchanged")
+	assert.Equal(t, beforeObjects, f.storedFiles(t))
+	assert.Len(t, f.jobs.submitted, beforeJobs)
+}
+
+func TestAPushRelyingOnTheSameBytesExemptionIsRevalidatedUnderTheWriteLock(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+	ctx := context.Background()
+	first := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(uuidOne), epub: f.epub})
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+	bookID := decode(t, first).BookID
+	f.prepare(t, bookID)
+	beforeFiles := f.libraryFiles(t, bookID)
+	beforeObjects := f.storedFiles(t)
+	other := f.otherEPUB(t, "epub3-gutenberg")
+	push := domain.CalibrePushBook{
+		OwnerID: f.alice.ID, CalibreLibraryID: f.aliceShelf.Library.ID, CalibreUUID: uuidOne,
+		Title: "Faust", Author: "Johann Wolfgang von Goethe & A. Translator", Language: "de",
+		File: domain.LibraryFile{
+			SHA256: sha256Hex(other), DocumentDigest: download.PartialMD5Of(other), Size: int64(len(other)),
+		},
+		RequireCurrentLibraryFile: true,
+	}
+
+	t.Run("a different current file refuses the exemption", func(t *testing.T) {
+		_, err := f.store.PushCalibreBook(ctx, push)
+
+		require.ErrorIs(t, err, domain.ErrCurrentLibraryFileChanged)
+		assert.Equal(t, beforeFiles, f.libraryFiles(t, bookID))
+		assert.Equal(t, beforeObjects, f.storedFiles(t))
+		assert.Equal(t, map[string]int{"book_aliases": 1, "library_files": 1},
+			f.rowCounts(t, "book_aliases", "library_files"))
+	})
+
+	t.Run("the same current file still accepts the exemption", func(t *testing.T) {
+		push.File.SHA256 = sha256Hex(f.epub)
+		push.File.DocumentDigest = download.PartialMD5Of(f.epub)
+		push.File.Size = int64(len(f.epub))
+
+		result, err := f.store.PushCalibreBook(ctx, push)
+
+		require.NoError(t, err)
+		assert.Equal(t, domain.CalibrePushUnchanged, result.Outcome)
+		assert.Equal(t, beforeFiles, f.libraryFiles(t, bookID))
+	})
+}
+
+func TestPushAcceptsDeclaredAndRecognisedFilesWithoutConfirmation(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		fixture string
+		uuid    string
+	}{
+		"declared":   {fixture: "epub3-edge-cases", uuid: uuidOne},
+		"recognised": {fixture: "epub3-gutenberg", uuid: uuidTwo},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newPushFixture(t, analyzertest.ReadyDepparseCapabilityProvider())
+			ctx := context.Background()
+			content := testutil.ZipEPUBDirectory(t, filepath.Join("..", "epub", "testfixtures", tc.fixture))
+
+			response := f.push(t, f.aliceShelf, pushRequest{metadata: goodMetadata(tc.uuid), epub: content})
+
+			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+			answer := decode(t, response)
+			assert.Equal(t, "added", answer.Result)
+			pending, err := f.store.GetPendingLibraryFile(ctx, f.alice.ID, answer.BookID)
+			require.NoError(t, err)
+			assert.Nil(t, pending.MainTextConfirmedAt)
+			assert.Nil(t, f.mainTextConfirmedAt(t, answer.BookID, "pending"))
+		})
+	}
 }
