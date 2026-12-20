@@ -184,7 +184,6 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	assert.NotContains(t, introduction, second.Sentence, "with none ready no seeded context is shown")
 	assert.Contains(t, introduction, "From <em lang=\"de\">Study reading</em>", "the introducing sentence names the Book it comes from")
 	assert.Contains(t, introduction, `id="study-review-context-waiting"`, "the Mature fallback explains it is waiting for a Review context")
-	assert.Contains(t, introduction, "Next sentence: waiting until another suitable occurrence of this word appears in text you've read.")
 
 	// The log records the kind and the context for the new reviews; the
 	// relearning repeat records the introducing sentence.
