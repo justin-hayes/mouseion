@@ -445,6 +445,11 @@ as it stands, with unfinished entries kept as history.
   Rotation applies in every Study status and in the source-evidence languages,
   whose contexts carry their cited senses. When no Review context is ready the
   review uses the introducing sentence; a review never waits for preparation.
+  A Mature review on its introducing sentence says under the kind heading, in
+  the quiet card note style, that its next sentence is waiting until another
+  suitable occurrence of the word appears in text the learner has read. It does
+  not claim the word is exhausted or that preparation failed, and the card
+  still uses the introducing sentence.
 - **How a Review context is chosen.** Preparation prefers, in order: a form met
   in an Encounter that Study has not shown, the sentence of the latest such
   Encounter first; a form in Upcoming text that Study has not shown; any form

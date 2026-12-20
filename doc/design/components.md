@@ -230,7 +230,12 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   Gloss changed the Learned meaning says "Updated: this word's sentence changed,
   and so did its meaning." until the learner answers. The two are mutually
   exclusive: a refresh never shows the Corrected mark, and when both would
-  apply the Corrected mark takes precedence.
+  apply the Corrected mark takes precedence. A Mature review that falls back to
+  its introducing sentence because no Review context is ready says "Next
+  sentence: waiting until another suitable occurrence of this word appears in
+  text you've read." It does not claim exhaustion or a failed preparation, and
+  a Review context card, an immature review, an Idiom and a relearning repeat
+  show none.
 
 ## Production card
 

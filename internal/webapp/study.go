@@ -333,6 +333,11 @@ type studyCardView struct {
 	// introducing material, or a prepared Review context.
 	ContextKind string
 	ContextID   string
+	// WaitingForReviewContext marks a Mature word's review that fell back to
+	// its introducing sentence because no Review context is ready yet. The card
+	// says the next sentence is waiting for another suitable occurrence in Read
+	// text, without claiming exhaustion or a failed preparation.
+	WaitingForReviewContext bool
 	// PlanKind marks a card served from the day's daily plan, so its answer
 	// completes that plan entry (ADR 0193 §5). It is empty for a card outside
 	// the plan.
@@ -1436,7 +1441,9 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 		Idiom:          card.Progress.IsIdiom(),
 		DiscardLabel:   studyDiscardLabel(language, card.Progress),
 		DiscardName:    discardName, DiscardPartOfSpeech: discardPartOfSpeech,
-		ContextKind: string(contextKind), ContextID: contextID,
+		ContextKind:             string(contextKind),
+		ContextID:               contextID,
+		WaitingForReviewContext: card.Context == nil && domain.StudyReviewRotates(card.Progress),
 	}
 }
 

@@ -201,6 +201,9 @@ templ StudyCard(csrf string, view studyPageView) {
 			if view.Card.Corrected {
 				<p id="study-corrected" class="study-status study-card__note">Corrected: a new sentence for a word already in study.</p>
 			}
+			if view.Card.WaitingForReviewContext {
+				<p id="study-review-context-waiting" class="study-status study-card__note">Next sentence: waiting until another suitable occurrence of this word appears in text you've read.</p>
+			}
 			if view.Card.Reason != nil {
 				@studyCardReasonView(view.Card.Reason)
 			}
