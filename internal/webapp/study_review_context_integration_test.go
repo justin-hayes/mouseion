@@ -146,6 +146,7 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	assert.Contains(t, page, word.LearnedMeaning, "the card shows the Learned meaning as its Gloss")
 	assert.NotContains(t, page, second.Gloss, "the context's stored Gloss is evidence, not shown")
 	assert.Contains(t, page, "From <em lang=\"de\">Study reading</em>", "the answer names the source Book")
+	assert.NotContains(t, page, `id="study-review-context-waiting"`, "a Review context card shows no waiting note")
 
 	// Again on a Mature review leaves the word relearning: its same-day repeat
 	// keeps the introducing sentence, and the second context is still unused.
@@ -159,6 +160,7 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	assert.Contains(t, repeatPage, `name="context_kind" value="introducing"`)
 	assert.NotContains(t, repeatPage, first.Sentence)
 	assert.NotContains(t, repeatPage, second.Sentence)
+	assert.NotContains(t, repeatPage, `id="study-review-context-waiting"`, "a relearning repeat is not waiting for a Review context")
 	s.gradeShown(repeat, "got-it")
 
 	// Re-maturing resumes rotation at the next context: the regular form is
@@ -181,6 +183,7 @@ func TestStudyMatureReviewRotatesThroughReviewContexts(t *testing.T) {
 	assert.NotContains(t, introduction, first.Sentence, "with none ready no seeded context is shown")
 	assert.NotContains(t, introduction, second.Sentence, "with none ready no seeded context is shown")
 	assert.Contains(t, introduction, "From <em lang=\"de\">Study reading</em>", "the introducing sentence names the Book it comes from")
+	assert.Contains(t, introduction, `id="study-review-context-waiting"`, "the Mature fallback explains it is waiting for a Review context")
 
 	// The log records the kind and the context for the new reviews; the
 	// relearning repeat records the introducing sentence.
