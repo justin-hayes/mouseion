@@ -1239,6 +1239,14 @@ graded review displayed. An Encounter is classified at its Read span's time and 
 its own time. Only Encounters and resolved Lookups of words in the language's
 analysed Books count; Idioms are not counted.
 
+Below the tables, a table lists the language's **Marked known** and
+**Unmarked** events, newest first: each row names the word and its part of
+speech, reads "Marked known", "Unmarked", or "Marked known (was Discarded)" for
+a mark that replaced a Discard, and shows when it happened (ADR 0206 §11). An
+undone mark or unmark is not listed, because Undo deletes its events. Marking a
+word known does not change its state in the tables above: Marked known is not
+Mature. The table is absent when the language has no such events.
+
 A language with no Device data yet says that the page fills from Device reading
 and links to Devices.
 

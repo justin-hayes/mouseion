@@ -1361,6 +1361,10 @@ type Querier interface {
 	// cost follows the Books that hold the Idiom, not the Corpus. words are the distinct, lower-case component
 	// words. The sentence's unit and source locate it for the speaker-label rule.
 	ListStudyIdiomSentences(ctx context.Context, arg ListStudyIdiomSentencesParams) ([]ListStudyIdiomSentencesRow, error)
+	// Every remaining mark and unmark event of the learner's words in the study
+	// language, oldest first (ADR 0206 §11). Undo deletes its batch's events, so an
+	// undone action is not listed.
+	ListStudyKnownMarkEvents(ctx context.Context, arg ListStudyKnownMarkEventsParams) ([]ListStudyKnownMarkEventsRow, error)
 	// The events of one Mark or Unmark batch, oldest first, for the Undo offer and
 	// Undo itself (ADR 0206 §8, §11). A batch that is missing or another learner's
 	// returns no rows.
