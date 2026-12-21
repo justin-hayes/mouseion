@@ -292,10 +292,16 @@ func TestStudyKnownMarkOfferOnStudyPage(t *testing.T) {
 			batch    domain.StudyKnownMarkBatch
 			undoable bool
 		}{
-			{"unmark", domain.StudyKnownMarkBatch{ID: "batch-1", Language: "de", Action: domain.StudyKnownMarkActionUnmark, Count: 1}, true},
-			{"empty mark", domain.StudyKnownMarkBatch{ID: "batch-1", Language: "de", Action: domain.StudyKnownMarkActionMark}, true},
-			{"stale", domain.StudyKnownMarkBatch{ID: "batch-1", Language: "de", Action: domain.StudyKnownMarkActionMark, Count: 1,
-				Items: []domain.StudyItem{domain.WordItem("de", "haus", "NOUN", "")}}, false},
+			{name: "unmark", batch: domain.StudyKnownMarkBatch{
+				ID: "batch-1", Language: "de", Action: domain.StudyKnownMarkActionUnmark, Count: 1,
+			}, undoable: true},
+			{name: "empty mark", batch: domain.StudyKnownMarkBatch{
+				ID: "batch-1", Language: "de", Action: domain.StudyKnownMarkActionMark,
+			}, undoable: true},
+			{name: "stale", batch: domain.StudyKnownMarkBatch{
+				ID: "batch-1", Language: "de", Action: domain.StudyKnownMarkActionMark, Count: 1,
+				Items: []domain.StudyItem{domain.WordItem("de", "haus", "NOUN", "")},
+			}, undoable: false},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
