@@ -431,6 +431,41 @@ function fakeSource({ id = 'elsewhere', hxTarget = null, focusResults = null } =
   };
 }
 
+test('install restores the Book list pager after later swap listeners change the layout', async () => {
+  const scrolled = [];
+  const doc = listenerDoc();
+  const win = listenerWindow();
+  win.scrollBy = (x, y) => scrolled.push([x, y]);
+  const heading = {
+    focused: false,
+    focus(options) {
+      this.focused = true;
+      this.focusOptions = options;
+    },
+  };
+  let navTop = 200;
+  const nav = {
+    getAttribute: (name) => (name === 'aria-label' ? 'Word pages' : null),
+    getBoundingClientRect: () => ({ top: navTop }),
+  };
+  doc.getElementById = (id) => (id === 'vocabulary-results-heading' ? heading : null);
+  doc.querySelectorAll = (selector) => (selector === 'nav[aria-label]' ? [nav] : []);
+  install(doc, win);
+  const usedPager = fakeNav('Word pages', 300);
+  const ctx = {
+    target: { id: 'vocabulary-browse-results' },
+    sourceElement: { closest: (selector) => (selector === 'nav[aria-label]' ? usedPager : null) },
+  };
+  doc.listeners.get('htmx:before:swap')[0]({ detail: { ctx } });
+  doc.listeners.get('htmx:after:swap')[0]({ detail: { ctx } });
+  navTop = 252;
+  assert.deepEqual(scrolled, [], 'the pager waits for other swap listeners to settle the layout');
+  await Promise.resolve();
+  assert.deepEqual(scrolled, [[0, -48]]);
+  assert.equal(heading.focused, true);
+  assert.deepEqual(heading.focusOptions, { preventScroll: true });
+});
+
 test('restoreRegionFocus focuses every region that asked for it after a swap', () => {
   const goal = fakeFocusRegion('primary-goal-section', 'goal-heading');
   const library = fakeFocusRegion('library-results', 'library-books-heading');
