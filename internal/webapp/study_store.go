@@ -247,8 +247,10 @@ type StudyDiscardUndoStore interface {
 // (ADR 0206). MarkStudyWordsKnown holds each word as Marked known, keeping a
 // word in study's progress, removes its active entries from today's Daily plan
 // with reason marked_known, and records one mark event under a fresh batch ID.
-// A word already held is skipped, so Count is the number of words marked.
-// UnmarkStudyWords deletes each Marked known row, moves a word in study's due
+// A word already held is skipped, so Count is the number of words marked;
+// Items names the marked words, and a batch of more than one counts the
+// Discarded words it skipped. UnmarkStudyWords deletes each Marked known row,
+// moves a word in study's due
 // date later by the time it was held, and records one unmark event under a
 // fresh batch ID with its held-since time and due shift. A word not marked is
 // skipped, so Count is the number of words unmarked. StudyKnownMarkBatchUndoable

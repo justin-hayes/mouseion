@@ -57,11 +57,16 @@ type bookWordRow struct {
 	State bookWordState
 }
 
+// bookKnownMarkBulkFormID is the id of the list's bulk Mark as known and Unmark
+// form. Every row checkbox names it with the form attribute, so the table can
+// hold the per-row forms without nesting them inside another form.
+const bookKnownMarkBulkFormID = "book-known-mark-bulk"
+
 // bookWordsView is the list of a Book's words on its detail page.
 type bookWordsView struct {
 	BookID   string
 	Language string
-	// CSRF guards the Restore and Mark as known forms.
+	// CSRF guards the Restore, Mark as known and bulk action forms.
 	CSRF   string
 	Prefix string
 	// State is the applied Study state filter as its query value, empty for
@@ -125,6 +130,23 @@ func (v bookWordsView) unmarkLabel(row domain.VocabularyBrowseRow) string {
 func (v bookWordsView) markKnownBack(row domain.VocabularyBrowseRow) string {
 	return bookWordsURL(v.BookID, v.Filter(), v.Query.Page, v.Page.CorpusRevision,
 		browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator), v.Carry)
+}
+
+// bulkBack is the word list's address at its current filters, page, evidence
+// revision and carried parameters, without a row focus, so a bulk action
+// returns to the list the checkboxes came from.
+func (v bookWordsView) bulkBack() string {
+	return bookWordsURL(v.BookID, v.Filter(), v.Query.Page, v.Page.CorpusRevision, "", v.Carry)
+}
+
+// selectLabel names the row's checkbox for the bulk action, with its part of
+// speech so homographs stay apart.
+func (v bookWordsView) selectLabel(row domain.VocabularyBrowseRow) string {
+	label := "Select " + vocabularyBrowseRowLemma(v.Language, row)
+	if row.UPOS != "" {
+		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
+	}
+	return label
 }
 
 // Filter is the list's applied filters.

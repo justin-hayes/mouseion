@@ -60,9 +60,11 @@ test('Book detail hosts the analysis actions and lists the Book words by Study s
   // A word the learner looked up while reading is marked with how often; the others are not.
   await expect(table.locator('[data-looked-up]')).toHaveText(['looked up 3×']);
   await expect(table.getByRole('row').filter({ hasText: 'lesen' }).locator('[data-looked-up]')).toBeVisible();
-  // The list holds its GET filter and a Mark as known form for each eligible row.
-  await expect(words.locator('form')).toHaveCount(4);
-  await expect(words.locator('form[method="post"]')).toHaveCount(3);
+  // The list holds its GET filter, its bulk form and a Mark as known form for each eligible row.
+  await expect(words.locator('form')).toHaveCount(5);
+  await expect(words.locator('form[method="post"]')).toHaveCount(4);
+  await expect(words.locator('form.book-words__bulk')).toHaveCount(1);
+  await expect(table.locator('input[data-book-word-select]')).toHaveCount(3);
   await expect(table.locator('form.book-word-mark-known')).toHaveCount(3);
   await expect(table.locator('form.book-word-mark-known button')).toHaveCount(3);
   // Each row's only other control is its compact-screen disclosure.

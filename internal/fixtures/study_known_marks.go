@@ -45,6 +45,8 @@ func (s *Store) MarkStudyWordsKnown(_ context.Context, owner, language string, w
 	batchID := fmt.Sprintf("fixture-study-known-mark-batch-%d", s.studyKnownMarkBatchSeq)
 	single := len(words) == 1
 	marked := 0
+	skippedDiscarded := 0
+	items := make([]domain.StudyItem, 0, len(words))
 	for _, word := range words {
 		if word.IsIdiom() || strings.TrimSpace(word.CanonicalLemma) == "" || strings.TrimSpace(string(word.UPOS)) == "" {
 			continue
@@ -61,6 +63,9 @@ func (s *Store) MarkStudyWordsKnown(_ context.Context, owner, language string, w
 		heldSince := now
 		if existingIndex >= 0 {
 			if !single || !fixtureDiscardIsDiscarded(s.studyDiscards[existingIndex]) {
+				if !single && fixtureDiscardIsDiscarded(s.studyDiscards[existingIndex]) {
+					skippedDiscarded++
+				}
 				continue
 			}
 			replaced = true
@@ -89,10 +94,12 @@ func (s *Store) MarkStudyWordsKnown(_ context.Context, owner, language string, w
 			OwnerID: owner, BatchID: batchID, Language: language, StudyItem: identity,
 			Action: domain.StudyKnownMarkActionMark, ReplacedDiscard: replaced, HeldSince: heldSince, OccurredAt: now, RecordedAt: now,
 		})
+		items = append(items, identity)
 		marked++
 	}
 	return domain.StudyKnownMarkBatch{
-		ID: batchID, Language: language, Action: domain.StudyKnownMarkActionMark, Count: marked, RecordedAt: now,
+		ID: batchID, Language: language, Action: domain.StudyKnownMarkActionMark, Count: marked,
+		Items: items, SkippedDiscarded: skippedDiscarded, RecordedAt: now,
 	}, nil
 }
 
@@ -111,6 +118,7 @@ func (s *Store) UnmarkStudyWords(_ context.Context, owner, language string, word
 	s.studyKnownMarkBatchSeq++
 	batchID := fmt.Sprintf("fixture-study-known-mark-batch-%d", s.studyKnownMarkBatchSeq)
 	unmarked := 0
+	items := make([]domain.StudyItem, 0, len(words))
 	for _, word := range words {
 		if word.IsIdiom() || strings.TrimSpace(word.CanonicalLemma) == "" || strings.TrimSpace(string(word.UPOS)) == "" {
 			continue
@@ -145,10 +153,12 @@ func (s *Store) UnmarkStudyWords(_ context.Context, owner, language string, word
 			Action: domain.StudyKnownMarkActionUnmark, HeldSince: discard.DiscardedAt.UTC(),
 			DueShift: dueShift, OccurredAt: now, RecordedAt: now,
 		})
+		items = append(items, identity)
 		unmarked++
 	}
 	return domain.StudyKnownMarkBatch{
-		ID: batchID, Language: language, Action: domain.StudyKnownMarkActionUnmark, Count: unmarked, RecordedAt: now,
+		ID: batchID, Language: language, Action: domain.StudyKnownMarkActionUnmark, Count: unmarked,
+		Items: items, RecordedAt: now,
 	}, nil
 }
 
@@ -226,10 +236,11 @@ func (s *Store) studyKnownMarkBatchEventsLocked(owner, batchID string) []fixture
 func fixtureStudyKnownMarkBatch(events []fixtureStudyKnownMarkEvent) domain.StudyKnownMarkBatch {
 	batch := domain.StudyKnownMarkBatch{
 		ID: events[0].BatchID, Language: events[0].Language, Action: events[0].Action,
-		Count: len(events), RecordedAt: events[0].RecordedAt,
+		Count: len(events), Items: make([]domain.StudyItem, 0, len(events)), RecordedAt: events[0].RecordedAt,
 	}
-	for _, event := range events[1:] {
-		if event.RecordedAt.Before(batch.RecordedAt) {
+	for i, event := range events {
+		batch.Items = append(batch.Items, event.StudyItem)
+		if i > 0 && event.RecordedAt.Before(batch.RecordedAt) {
 			batch.RecordedAt = event.RecordedAt
 		}
 	}

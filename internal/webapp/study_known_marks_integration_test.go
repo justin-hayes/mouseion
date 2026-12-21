@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,6 +24,14 @@ func (s *studyHarness) knownMarkForm(word domain.StudyItem, back string) url.Val
 		"word":     {browseRowKey(word.UPOS, word.CanonicalLemma, word.LexicalDiscriminator)},
 		"back":     {back},
 	}
+}
+
+func (s *studyHarness) knownMarkBulkForm(words []domain.StudyItem, back string) url.Values {
+	keys := make([]string, 0, len(words))
+	for _, word := range words {
+		keys = append(keys, browseRowKey(word.UPOS, word.CanonicalLemma, word.LexicalDiscriminator))
+	}
+	return url.Values{"language": {"de"}, "word": keys, "back": {back}}
 }
 
 var bookMatureFigurePattern = regexp.MustCompile(`data-comprehension-mature>([^<]+)</dd>`)
@@ -247,6 +256,123 @@ func TestStudyMarkingADiscardedWordKnownReplacesItsDiscard(t *testing.T) {
 	assert.True(t, discardAt.Equal(stored[0].DiscardedAt), "the hold starts at the Discard")
 	assert.True(t, markAt.Equal(stored[0].DispositionAt))
 	s.requireOneMarkEventReplacingDiscard(discardAt)
+}
+
+// Marking a mixed page of a Book's words known marks every non-Discarded word
+// in one batch, skips the Discarded word with a count in the notice, and one
+// Undo restores every marked word's prior state while leaving the Discard
+// unchanged (ADR 0206 §6, §8).
+func TestStudyBulkMarkingWordsKnownSkipsADiscardedWordAndUndoesTheBatch(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	lemmas := []string{"haus", "buch", "lesen", "gehen", "tisch", "fenster"}
+	upos := map[string]domain.UPOS{"haus": "NOUN", "buch": "NOUN", "lesen": "VERB", "gehen": "VERB", "tisch": "NOUN", "fenster": "NOUN"}
+	seeded := make([]testutil.CorpusWord, 0, len(lemmas))
+	for i, lemma := range lemmas {
+		seeded = append(seeded, testutil.CorpusWord{Lemma: lemma, UPOS: upos[lemma], Occurrences: len(lemmas) - i})
+	}
+	book := s.seedBook("reading", seeded...)
+	// New words a day holds five of the six words, so one stays Not yet
+	// introduced while others become Mature, In study and Discarded.
+	require.NoError(t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, "de", 5, s.clock.Now()))
+	s.page()
+	s.prepare("de")
+	s.clearTodayPlan()
+	s.introduceAllGotIt()
+	introduced := map[string]bool{}
+	for _, progress := range s.progress() {
+		introduced[progress.CanonicalLemma] = true
+	}
+	var inStudyWords []string
+	notIntroduced := ""
+	for _, lemma := range lemmas {
+		if introduced[lemma] {
+			inStudyWords = append(inStudyWords, lemma)
+			continue
+		}
+		notIntroduced = lemma
+	}
+	require.Len(t, inStudyWords, 5)
+	require.NotEmpty(t, notIntroduced)
+	matureLemma, inStudyLemma, discardedLemma := inStudyWords[0], inStudyWords[1], inStudyWords[2]
+	s.makeMatureIn("de", matureLemma, 30)
+	discardedWord := s.word(discardedLemma)
+	discardAt := s.clock.Now()
+	discard, err := s.store.DiscardStudyItem(s.ctx, s.owner.ID, domain.StudyDiscardRecord{
+		ProgressID: discardedWord.ID, MaterialID: discardedWord.MaterialID, ExpectedReps: discardedWord.Memory.Reps, DiscardedAt: discardAt,
+	})
+	require.NoError(t, err)
+	require.Equal(t, domain.StudyDiscardDiscarded, discard.Disposition)
+	bookID := book.ID
+	detail := bookDetailURL(bookID)
+	before := getAs(t, s.h, detail, s.cookies).Body.String()
+	assert.Contains(t, renderedBookWordRow(t, before, matureLemma), `data-study-state>Mature</span>`)
+	assert.Contains(t, renderedBookWordRow(t, before, inStudyLemma), `data-study-state>In study</span>`)
+	assert.Contains(t, renderedBookWordRow(t, before, notIntroduced), `data-study-state>Not yet introduced</span>`)
+	assert.Contains(t, renderedBookWordRow(t, before, discardedLemma), `data-study-state>Discarded</span>`)
+
+	words := []domain.StudyItem{
+		domain.WordItem("de", matureLemma, upos[matureLemma], ""),
+		domain.WordItem("de", inStudyLemma, upos[inStudyLemma], ""),
+		domain.WordItem("de", notIntroduced, upos[notIntroduced], ""),
+		domain.WordItem("de", discardedLemma, upos[discardedLemma], ""),
+	}
+	response := s.post("/study/known-marks", s.knownMarkBulkForm(words, detail))
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	location, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, bookDetailURL(bookID), location.Path)
+	assert.Equal(t, "Marked 3 words known. 1 Discarded words skipped", location.Query().Get("message"))
+	batchID := location.Query().Get("known_batch")
+	require.NotEmpty(t, batchID)
+
+	stored := s.discards()
+	require.Len(t, stored, 4)
+	byLemma := map[string]domain.StudyDiscard{}
+	for _, row := range stored {
+		byLemma[row.CanonicalLemma] = row
+	}
+	for _, lemma := range []string{matureLemma, inStudyLemma, notIntroduced} {
+		row, ok := byLemma[lemma]
+		require.True(t, ok, lemma)
+		assert.Equal(t, domain.StudyDiscardMarkedKnown, row.Disposition, lemma)
+	}
+	skipped, ok := byLemma[discardedLemma]
+	require.True(t, ok, "the Discarded word keeps its row")
+	assert.Equal(t, discard.ID, skipped.ID, "the Discarded word is unchanged")
+	assert.Equal(t, domain.StudyDiscardDiscarded, skipped.Disposition)
+	assert.True(t, discardAt.Equal(skipped.DiscardedAt))
+	page := getAs(t, s.h, location.RequestURI(), s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, "Marked 3 words known. 1 Discarded words skipped")
+	assert.Contains(t, body, `id="book-known-mark-undo"`)
+	for _, lemma := range []string{matureLemma, inStudyLemma, notIntroduced} {
+		assert.Contains(t, renderedBookWordRow(t, body, lemma), `data-study-state>Marked known</span>`, lemma)
+	}
+	assert.Contains(t, renderedBookWordRow(t, body, discardedLemma), `data-study-state>Discarded</span>`)
+
+	undo := s.post("/study/known-marks/batches/"+batchID+"/undo", url.Values{"language": {"de"}, "back": {detail}})
+	require.Equal(t, http.StatusSeeOther, undo.Code, undo.Body.String())
+	undoLocation, err := url.Parse(undo.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, bookDetailURL(bookID), undoLocation.Path)
+	assert.Equal(t, "Undone.", undoLocation.Query().Get("message"))
+	after := s.discards()
+	require.Len(t, after, 1, "Undo removes the marks and leaves the Discard")
+	assert.Equal(t, discard.ID, after[0].ID)
+	assert.Equal(t, domain.StudyDiscardDiscarded, after[0].Disposition)
+	assert.True(t, discardAt.Equal(after[0].DiscardedAt))
+	var events int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT count(*) FROM study_known_mark_event WHERE owner_id=$1`, s.owner.ID).Scan(&events))
+	assert.Zero(t, events, "Undo deletes the batch's events")
+
+	restored := getAs(t, s.h, detail, s.cookies).Body.String()
+	assert.Contains(t, renderedBookWordRow(t, restored, matureLemma), `data-study-state>Mature</span>`)
+	assert.Contains(t, renderedBookWordRow(t, restored, inStudyLemma), `data-study-state>In study</span>`)
+	assert.Contains(t, renderedBookWordRow(t, restored, notIntroduced), `data-study-state>Not yet introduced</span>`)
+	assert.Contains(t, renderedBookWordRow(t, restored, discardedLemma), `data-study-state>Discarded</span>`)
 }
 
 // Marking a word in today's Daily plan known from Words in this book returns

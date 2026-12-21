@@ -43,12 +43,20 @@ func TestBookWordsRowControlsByStudyState(t *testing.T) {
 		view.Rows = append(view.Rows, bookWordRow{VocabularyBrowseRow: row, State: bookWordStateOf(row)})
 	}
 	html := renderUpcomingBookWords(t, view)
+	assert.Contains(t, html, `<form id="book-known-mark-bulk" class="book-words__bulk" method="post" action="/study/known-marks">`)
+	assert.Contains(t, html, `formaction="/study/known-marks/unmark"`)
+	assert.Contains(t, html, `data-book-select-page hidden`)
+	assert.Contains(t, html, `name="back" value="/books/book-1?page=2&amp;q=a&amp;rev=rev-1&amp;state=in-study"`, "the bulk form returns to the list without a row focus")
+	assert.Contains(t, html, `type="checkbox" name="word" value="VERB:essen" form="book-known-mark-bulk" data-book-word-select`)
+	assert.Contains(t, html, `Select essen (verb)`)
+	assert.Equal(t, 5, strings.Count(html, `data-book-word-select`), "one checkbox per word row")
 
 	for _, lemma := range []string{"essen", "laufen", "lesen"} {
 		row := renderedBookWordRow(t, html, lemma)
 		assert.Contains(t, row, `action="/study/known-marks"`, lemma)
 		assert.Contains(t, row, `method="post"`, lemma)
 		assert.Contains(t, row, `name="word" value="VERB:`+lemma+`"`, lemma)
+		assert.Contains(t, row, `type="checkbox" name="word" value="VERB:`+lemma+`" form="book-known-mark-bulk" data-book-word-select`, lemma)
 		assert.Contains(t, row, `aria-label="Mark as known `+lemma+` (verb)"`, lemma)
 		assert.Contains(t, row, `name="csrf_token" value="csrf-token"`, lemma)
 		assert.Contains(t, row, `name="language" value="de"`, lemma)
@@ -82,4 +90,19 @@ func TestBookWordsRowControlsByStudyState(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(marked, "<form"))
 	assert.NotContains(t, marked, `action="/study/known-marks"`)
 	assert.NotContains(t, marked, `/restore`)
+}
+
+func TestBookWordsIdiomRowHasNoCheckboxOrMarkAction(t *testing.T) {
+	t.Parallel()
+	page := domain.VocabularyBrowsePage{
+		CurrentBookID: "book-1", Total: 1, InventoryTotal: 1, ScopedInventoryTotal: 1, CorpusRevision: "rev-1",
+		Books: []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true}},
+		Rows:  []domain.VocabularyBrowseRow{{CanonicalLemma: "ins gras beissen", UPOS: "", StudyState: domain.VocabularyStudyNotIntroduced}},
+	}
+	view := upcomingBookWordsView(page)
+	html := renderUpcomingBookWords(t, view)
+	assert.Contains(t, html, "ins gras beissen")
+	assert.NotContains(t, html, `data-book-word-select`, "an Idiom row has no checkbox")
+	assert.NotContains(t, html, `book-word-mark-known`, "an Idiom row offers neither Mark as known nor Unmark")
+	assert.NotContains(t, html, `type="checkbox" name="word"`)
 }

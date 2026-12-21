@@ -18,7 +18,9 @@ import (
 // §6); a word with any other held row (already Marked known, or Discarded in a
 // batch of more than one word) is skipped. An Idiom is skipped too, as Idioms
 // cannot be marked. A word in study keeps its progress and is held. Count is
-// the number of words marked.
+// the number of words marked, Items names the words marked in order, and
+// SkippedDiscarded counts the posted Discarded words a batch of more than one
+// word skipped; a single Discarded word replaces its Discard instead.
 //
 // UnmarkStudyWords takes a batch of word identities in one study language and,
 // for each word with a Marked known row, deletes it, moves a word in study's
@@ -82,6 +84,8 @@ func studyKnownMarkScenarios() []Scenario {
 			assert.Equal(t, Language, unmarked.Language)
 			assert.Equal(t, domain.StudyKnownMarkActionUnmark, unmarked.Action)
 			assert.Equal(t, 1, unmarked.Count)
+			assert.Equal(t, []domain.StudyItem{word.StudyItem}, unmarked.Items)
+			assert.Zero(t, unmarked.SkippedDiscarded)
 			assert.False(t, unmarked.RecordedAt.IsZero())
 
 			listed, err := progress.ListStudyProgress(owner, Language)
@@ -557,6 +561,8 @@ func studyKnownMarkTwiceScenario(t *testing.T, h Harness) {
 	second, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt.Add(time.Minute))
 	require.NoError(t, err)
 	assert.Zero(t, second.Count)
+	assert.Empty(t, second.Items)
+	assert.Zero(t, second.SkippedDiscarded)
 	again, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
 	require.NoError(t, err)
 	require.Len(t, again, 1)
@@ -610,6 +616,8 @@ func studyKnownMarkReplacesDiscardScenario(t *testing.T, h Harness) {
 	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt)
 	require.NoError(t, err)
 	assert.Equal(t, 1, batch.Count)
+	assert.Equal(t, []domain.StudyItem{word.StudyItem}, batch.Items)
+	assert.Zero(t, batch.SkippedDiscarded, "a single Discarded word is replaced, not skipped")
 
 	stored, err := discards.ListStudyDiscards(owner, Language)
 	require.NoError(t, err)
@@ -643,6 +651,8 @@ func studyKnownMarkBatchSkipsDiscardScenario(t *testing.T, h Harness) {
 	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{discardedWord.StudyItem, eligible.StudyItem}, discard.DiscardedAt.Add(time.Hour))
 	require.NoError(t, err)
 	assert.Equal(t, 1, batch.Count, "only the eligible word is marked")
+	assert.Equal(t, []domain.StudyItem{eligible.StudyItem}, batch.Items)
+	assert.Equal(t, 1, batch.SkippedDiscarded, "the posted Discarded word is counted as skipped")
 
 	stored, err := discards.ListStudyDiscards(owner, Language)
 	require.NoError(t, err)

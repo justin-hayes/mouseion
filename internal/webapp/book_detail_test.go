@@ -55,11 +55,19 @@ func TestBookDetailListsWordsByStudyStateAndOffersMarkAsKnownOnEligibleWords(t *
 	_, list, found := strings.Cut(body, `id="vocabulary-workflow"`)
 	require.True(t, found)
 	list, _, _ = strings.Cut(list, `class="book-page__side"`)
-	assert.Equal(t, 4, strings.Count(list, "<form"), "the list holds its GET search form and one Mark as known form per eligible row")
-	assert.Equal(t, 3, strings.Count(list, `method="post"`))
-	assert.Equal(t, 3, strings.Count(list, `action="/study/known-marks"`))
+	assert.Equal(t, 5, strings.Count(list, "<form"), "the list holds its GET search form, its bulk form and one Mark as known form per eligible row")
+	assert.Equal(t, 4, strings.Count(list, `method="post"`))
+	assert.Equal(t, 4, strings.Count(list, `action="/study/known-marks"`))
+	assert.Contains(t, list, `id="book-known-mark-bulk"`, "the bulk form posts the checked rows of the page")
+	assert.Contains(t, list, `formaction="/study/known-marks/unmark"`, "the bulk Unmark button posts to its own route")
+	assert.Equal(t, 3, strings.Count(list, `data-book-word-select`), "each word row has a checkbox")
+	assert.Equal(t, 3, strings.Count(list, `form="book-known-mark-bulk"`))
+	assert.Contains(t, list, "data-book-select-page hidden", "the select-page checkbox is hidden until JavaScript reveals it")
 	for _, label := range []string{"Mark as known gehen (verb)", "Mark as known Haus (noun)", "Mark as known lesen (verb)"} {
 		assert.Contains(t, list, `aria-label="`+label+`"`)
+	}
+	for _, label := range []string{"Select gehen (verb)", "Select Haus (noun)", "Select lesen (verb)"} {
+		assert.Contains(t, list, label)
 	}
 	assert.NotContains(t, list, `/restore`, "nothing is discarded")
 }

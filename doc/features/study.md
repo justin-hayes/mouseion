@@ -1094,7 +1094,6 @@ still counting as understood. The learner marks such a word **Marked known** fro
 its row in a Book's **Words in this book** list.
 
 - **The action.** A **Not yet introduced**, **In study** or **Mature** word row
-- **The action.** A **Not yet introduced**, **In study** or **Mature** word row
   offers **Mark as known**; a **Marked known** row offers **Unmark**; a
   **Discarded** row offers **Restore** and **Mark as known**, and an Idiom
   offers neither. A word is at most one of Marked known and Discarded: marking
@@ -1102,6 +1101,21 @@ its row in a Book's **Words in this book** list.
   (ADR 0206 §6). The action applies to the word everywhere in the study
   language, by its vocabulary identity (another part of speech stays a
   separate word), and never makes the word Mature.
+- **Bulk marking on a page.** Each word row has a checkbox, and with JavaScript
+  a select-page checkbox checks or clears every row checkbox on the current page
+  (at most 25 words, `VocabularyBrowsePageSize`). The list offers **Mark as
+  known** and **Unmark** for the checked rows of that page only; there is no
+  confirmation and no action across pages or the whole filter. Bulk Mark as
+  known applies to the checked Not yet introduced, In study and Mature words and
+  skips Discarded rows, Marked known words and Idioms; bulk Unmark applies to
+  the checked Marked known words and skips the rest. The rows and buttons submit
+  as a plain form without JavaScript; the select-page checkbox is not rendered
+  without it. After a single or bulk action the page says what it did: a single
+  word names itself ("Marked *Haus* (noun) known everywhere in German."), a bulk
+  action counts its words ("Marked 3 words known"), and a Mark that skipped
+  Discarded words says so ("1 Discarded words skipped"). When nothing applies
+  the page says "No words to mark" (or "No words to unmark") with no batch and
+  no **Undo**; otherwise one **Undo** reverses the whole batch.
 - **Study never offers it.** A Marked known word is held: it is not a new-word
   candidate, gets no recognition or Production reviews, and no Study material or
   Review context is prepared for it. A word in study keeps its Study progress

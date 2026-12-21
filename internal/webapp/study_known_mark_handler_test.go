@@ -3,6 +3,7 @@ package webapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -16,8 +17,12 @@ import (
 )
 
 func knownMarkForm(csrf, language, word, back string) url.Values {
+	return knownMarkFormWords(csrf, language, back, word)
+}
+
+func knownMarkFormWords(csrf, language, back string, words ...string) url.Values {
 	return url.Values{
-		"csrf_token": {csrf}, "language": {language}, "word": {word}, "back": {back},
+		"csrf_token": {csrf}, "language": {language}, "word": words, "back": {back},
 	}
 }
 
@@ -72,9 +77,11 @@ func runStudyKnownMarkRefusals(t *testing.T, path string) {
 			"no separator":                   knownMarkForm(csrf, "de", "haus", back),
 			"empty lemma with discriminator": knownMarkForm(csrf, "de", "NOUN::furniture", back),
 		}
-		two := knownMarkForm(csrf, "de", "NOUN:haus", back)
-		two.Add("word", "VERB:gehen")
-		cases["two words"] = two
+		tooMany := make([]string, domain.VocabularyBrowsePageSize+1)
+		for i := range tooMany {
+			tooMany[i] = fmt.Sprintf("NOUN:wort%02d", i)
+		}
+		cases["more than a page of words"] = knownMarkFormWords(csrf, "de", back, tooMany...)
 		for name, form := range cases {
 			t.Run(name, func(t *testing.T) {
 				response := readingTestRequest(t, h, path, form, cookies)
@@ -99,6 +106,104 @@ func runStudyKnownMarkRefusals(t *testing.T, path string) {
 		assert.Equal(t, http.StatusInternalServerError, response.Code)
 		assert.Empty(t, fixtureDiscards(t, store))
 	})
+}
+
+// A bulk Mark or Unmark of one to a page of words applies in one batch: the
+// notice counts what applied, a repeated Mark says nothing applied and offers
+// no Undo, and an Idiom identity is skipped rather than marked (ADR 0206 §8).
+func TestStudyKnownMarkBulkMarksAndUnmarksWordsAndSkipsAnIdiom(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store := readingFixtureSession(t)
+	back := "/books/" + fixtures.BookID
+
+	marked := readingTestRequest(t, h, "/study/known-marks",
+		knownMarkFormWords(csrf, "de", back, "VERB:gehen", "NOUN:haus", "VERB:lesen"), cookies)
+	require.Equal(t, http.StatusSeeOther, marked.Code)
+	location, err := url.Parse(marked.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "Marked 3 words known", location.Query().Get("message"))
+	batchID := location.Query().Get("known_batch")
+	require.NotEmpty(t, batchID)
+	discards := fixtureDiscards(t, store)
+	require.Len(t, discards, 3)
+	for _, discard := range discards {
+		assert.Equal(t, domain.StudyDiscardMarkedKnown, discard.Disposition)
+	}
+
+	// Marking the same page known again changes nothing and offers no Undo.
+	again := readingTestRequest(t, h, "/study/known-marks",
+		knownMarkFormWords(csrf, "de", back, "VERB:gehen", "NOUN:haus", "VERB:lesen"), cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	againLocation, err := url.Parse(again.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "No words to mark", againLocation.Query().Get("message"))
+	assert.Empty(t, againLocation.Query().Get("known_batch"))
+	assert.Len(t, fixtureDiscards(t, store), 3)
+
+	// Unmark applies to Marked known words and skips an Idiom identity.
+	unmarked := readingTestRequest(t, h, "/study/known-marks/unmark",
+		knownMarkFormWords(csrf, "de", back, "NOUN:haus", "VERB:lesen", "IDIOM:ins gras beissen"), cookies)
+	require.Equal(t, http.StatusSeeOther, unmarked.Code)
+	unmarkedLocation, err := url.Parse(unmarked.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "Unmarked 2 words", unmarkedLocation.Query().Get("message"))
+	assert.NotEmpty(t, unmarkedLocation.Query().Get("known_batch"))
+	require.Len(t, fixtureDiscards(t, store), 1)
+	assert.Equal(t, domain.WordItem("de", "gehen", "VERB", ""), fixtureDiscards(t, store)[0].StudyItem)
+
+	// Unmarking a word that is not Marked known applies to nothing and offers no Undo.
+	none := readingTestRequest(t, h, "/study/known-marks/unmark",
+		knownMarkFormWords(csrf, "de", back, "NOUN:haus", "IDIOM:ins gras beissen"), cookies)
+	require.Equal(t, http.StatusSeeOther, none.Code)
+	noneLocation, err := url.Parse(none.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "No words to unmark", noneLocation.Query().Get("message"))
+	assert.Empty(t, noneLocation.Query().Get("known_batch"))
+	assert.Len(t, fixtureDiscards(t, store), 1)
+
+	// An Idiom posted with a markable word is skipped, and the one word keeps
+	// the singular notice.
+	h, cookies, csrf, store = readingFixtureSession(t)
+	mixed := readingTestRequest(t, h, "/study/known-marks",
+		knownMarkFormWords(csrf, "de", back, "NOUN:haus", "IDIOM:ins gras beissen"), cookies)
+	require.Equal(t, http.StatusSeeOther, mixed.Code)
+	mixedLocation, err := url.Parse(mixed.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "Marked Haus (noun) known everywhere in German.", mixedLocation.Query().Get("message"))
+	assert.NotEmpty(t, mixedLocation.Query().Get("known_batch"))
+	require.Len(t, fixtureDiscards(t, store), 1)
+	assert.Equal(t, domain.WordItem("de", "haus", "NOUN", ""), fixtureDiscards(t, store)[0].StudyItem)
+
+	// An Idiom alone is skipped and creates no batch.
+	onlyIdiom := readingTestRequest(t, h, "/study/known-marks",
+		knownMarkFormWords(csrf, "de", back, "IDIOM:ins gras beissen"), cookies)
+	require.Equal(t, http.StatusSeeOther, onlyIdiom.Code)
+	onlyIdiomLocation, err := url.Parse(onlyIdiom.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "No words to mark", onlyIdiomLocation.Query().Get("message"))
+	assert.Empty(t, onlyIdiomLocation.Query().Get("known_batch"))
+	assert.Len(t, fixtureDiscards(t, store), 1)
+}
+
+func TestStudyKnownMarkNoticeWording(t *testing.T) {
+	t.Parallel()
+	word := domain.WordItem("de", "haus", "NOUN", "")
+	assert.Equal(t, "Marked Haus (noun) known everywhere in German.",
+		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, Count: 1, Items: []domain.StudyItem{word}}))
+	assert.Equal(t, "Marked 3 words known",
+		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, Count: 3, Items: []domain.StudyItem{word, word, word}}))
+	assert.Equal(t, "Marked 3 words known. 1 Discarded words skipped",
+		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, Count: 3, Items: []domain.StudyItem{word, word, word}, SkippedDiscarded: 1}))
+	assert.Equal(t, "Marked Haus (noun) known everywhere in German. 2 Discarded words skipped",
+		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, Count: 1, Items: []domain.StudyItem{word}, SkippedDiscarded: 2}))
+	assert.Equal(t, "Unmarked Haus (noun); Study can offer it again.",
+		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionUnmark, Count: 1, Items: []domain.StudyItem{word}}))
+	assert.Equal(t, "Unmarked 2 words",
+		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionUnmark, Count: 2, Items: []domain.StudyItem{word, word}}))
+	assert.Equal(t, "No words to mark",
+		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark}))
+	assert.Equal(t, "No words to unmark",
+		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionUnmark}))
 }
 
 func TestStudyKnownMarkMarksAWordAndReturnsToTheCurrentListPosition(t *testing.T) {
