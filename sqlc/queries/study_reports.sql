@@ -144,9 +144,13 @@ UPDATE study_progress
 
 -- name: StudyActionSince :one
 -- Whether the learner took any Study action in the language after the instant:
--- a graded review, a Production grade, an Already-known answer, or another
--- report or discard. Times are the database's own clock. The report or discard
--- being undone is named so it does not count as its own follower.
+-- a graded review, a Production grade, an Already-known answer, another report
+-- or discard, or a mark or unmark event. Times are the database's own clock.
+-- The report, discard or mark batch being undone is named so it does not count
+-- as its own follower. A Discard counts from its disposition_at, when it took
+-- that disposition; a Marked known row is counted through its mark event, so
+-- a batch's own rows never close its Undo and an undone mark, whose events
+-- Undo deletes, no longer counts (ADR 0206 §8, §11).
 SELECT (
     EXISTS (SELECT 1 FROM study_review_log l
               JOIN study_progress p ON p.owner_id = l.owner_id AND p.id = l.progress_id
@@ -162,7 +166,11 @@ SELECT (
                   AND r.recorded_at > sqlc.arg('since')::timestamptz)
     OR EXISTS (SELECT 1 FROM study_discard d
                 WHERE d.owner_id = sqlc.arg('owner') AND d.language = sqlc.arg('language') AND d.id IS DISTINCT FROM sqlc.narg('discard')::uuid
-                  AND d.recorded_at > sqlc.arg('since')::timestamptz)
+                  AND d.disposition = 'discarded' AND d.disposition_at > sqlc.arg('since')::timestamptz)
+    OR EXISTS (SELECT 1 FROM study_known_mark_event e
+                WHERE e.owner_id = sqlc.arg('owner') AND e.language = sqlc.arg('language')
+                  AND e.batch_id IS DISTINCT FROM sqlc.narg('known_mark_batch')::uuid
+                  AND e.recorded_at > sqlc.arg('since')::timestamptz)
 )::boolean AS acted;
 
 -- name: SupersedeOtherCurrentStudyMaterialOfWord :execrows

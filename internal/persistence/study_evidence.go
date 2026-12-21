@@ -13,7 +13,7 @@ import (
 // StudyEvidence is the Study evidence page's language-wide read: every
 // Encounter and resolved Lookup of the learner's words in the study language,
 // with when each happened and the written form the learner met, and each word's
-// review history and the forms Study showed. It is computed on read from the
+// review history, its mark and unmark events, and the forms Study showed. It is computed on read from the
 // current analyses and the append-only Study history; nothing is stored (#3272,
 // spec #3261).
 func (s *PostgresStore) StudyEvidence(ctx context.Context, owner, language string) (domain.StudyEvidenceFacts, error) {
@@ -26,6 +26,7 @@ func (s *PostgresStore) StudyEvidence(ctx context.Context, owner, language strin
 		s.addStudyEvidenceEncounters,
 		s.addStudyEvidenceLookups,
 		s.addStudyEvidenceForms,
+		s.addStudyEvidenceKnownMarks,
 		s.addStudyEvidenceWaitingWords,
 	} {
 		if err := read(ctx, &facts, owner, language); err != nil {
@@ -477,6 +478,26 @@ func (s *PostgresStore) addStudyEvidenceAlreadyKnown(ctx context.Context, facts 
 		history.AlreadyKnown = append(history.AlreadyKnown, domain.StudyEvidenceAlreadyKnown{At: row.AnsweredAt})
 		facts.Histories[item] = history
 		facts.Forms.Add(item, row.TargetWord, row.AnsweredAt)
+	}
+	return nil
+}
+
+// addStudyEvidenceKnownMarks adds each word's remaining mark and unmark
+// events, oldest first (ADR 0206 §11). They displayed no material, so they add
+// no shown form, and the evidence page reads them outside the shared forms
+// read.
+func (s *PostgresStore) addStudyEvidenceKnownMarks(ctx context.Context, facts *domain.StudyEvidenceFacts, owner, language string) error {
+	rows, err := sqlcgen.New(s.pool).ListStudyKnownMarkEvents(ctx, sqlcgen.ListStudyKnownMarkEventsParams{Owner: owner, Language: language})
+	if err != nil {
+		return fmt.Errorf("read the learner's mark and unmark events: %w", err)
+	}
+	for _, row := range rows {
+		item := domain.WordItem(row.Language, row.CanonicalLemma, domain.UPOS(row.Upos), row.LexicalDiscriminator)
+		history := facts.Histories[item]
+		history.KnownMarks = append(history.KnownMarks, domain.StudyEvidenceKnownMark{
+			At: row.OccurredAt, Action: row.Action, ReplacedDiscard: row.ReplacedDiscard,
+		})
+		facts.Histories[item] = history
 	}
 	return nil
 }

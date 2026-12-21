@@ -89,16 +89,17 @@ to that language's Today at `/{language}/study`. A served row shows the language
 of today's daily plan in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows, leaving out
 Paused languages), or **Done** when none are, its **Study status** only when
-not Acquiring, and a **Details** link to its
-[Study details page](#study-details-page). The new-word figures leave the row,
-since today's cards left already count the daily plan's incomplete entries;
-the Study status control, the Study evidence link, Reported words and Discarded
-words are reached through Details. The retired batch figures and the "more new
+not Acquiring, a **Marked known words** link with its count beside a
+**Details** link to its [Study details page](#study-details-page). The new-word
+figures leave the row, since today's cards left already count the daily plan's
+incomplete entries; the Study status control, the Study evidence link, Reported
+words and Discarded words are reached through Details. The retired batch figures and the "more new
 words are ready" waiting line are gone, and the "being prepared" half of
 Today's line stays on Today. A language Study does not serve yet comes last, after the
 Paused group, with no count and no link to Today, marked "Study not available
-yet", and keeps its Discarded words link to the Corpus page's list, where
-Restore lives and a discard can outlive the language's Study availability.
+yet", and keeps its Discarded words and Marked known words links to the Corpus
+page's lists, where Restore and Unmark live and a discard or mark can outlive
+the language's Study availability.
 Paused languages sit in a collapsed group after the others, each row still
 showing its count and Study status label. The rows order themselves (see Study
 order below). When the due counts cannot be read, the
@@ -115,9 +116,10 @@ language matches one of its own served rows, using that row's English label:
 `<Label>: today's study is complete.` or `<Label>: no reported words left.`.
 The language never comes from raw query
 text. Opening a language's Study page when its plan has nothing left to serve
-redirects silently to `/study`; actionable offers (a reported card, a discard
-or Production-choice Undo) still render so the learner can act before the
-overview redirect. End session is a plain link to `/study` and adds no message.
+redirects silently to `/study`; actionable offers (a reported card, a discard,
+Mark as known or Production-choice Undo) still render so the learner can act
+before the overview redirect. End session is a plain link to `/study` and adds
+no message.
 
 ### Study details page
 
@@ -125,8 +127,8 @@ Each language Study serves has one **Study details page** at
 `/{language}/study/details`, reached as **Details** from its Study overview row
 and beside **End session** in Today's session header, with a **Back to Study**
 link. It holds the language's **Study status** control, its **New words a day**
-setting, Reported words, a link to the language's Discarded words on the Corpus
-page (with the count), and Study evidence.
+setting, Reported words, links to the language's Discarded words and Marked
+known words on the Corpus page (each with the count), and Study evidence.
 
 It also shows what Study is preparing and what has left it: how many words are
 **held** because the learner reported them, beside the **Reported words** link;
@@ -561,11 +563,16 @@ as it stands, with unfinished entries kept as history.
 - **More menu.** Once the answer is shown, a word card's secondary actions
   gather in one **More** disclosure beneath the grades, in this order:
   **Practise producing** or **Don't practise producing** (word items only,
-  when offered), **Discard** *word* (part of speech) everywhere, then
-  **Report** *word* (part of speech), whose nested disclosure offers **Wrong
-  word** and **Unsuitable context**. Before the answer is shown the menu is
-  not offered. The grade row holds only **Again** and **Got it**. An Idiom's menu offers Discard and
-  Report only, and withholds Report while the language's idiom switch is off.
+  when offered), **Discard** *word* (part of speech) everywhere, **Mark**
+  *word* (part of speech) **as known everywhere**, then **Report** *word*
+  (part of speech), whose nested disclosure offers **Wrong word** and
+  **Unsuitable context**. Mark as known takes effect at once with no
+  confirmation and no keyboard key, and applies to the word everywhere; the
+  next card offers **Marked** *word* **known · Undo** while no later Study
+  action followed the mark (see [Marked known](#marked-known)). Before the
+  answer is shown the menu is not offered. The grade row holds only **Again**
+  and **Got it**. An Idiom's menu offers Discard and Report only, and withholds
+  Report while the language's idiom switch is off.
   The menu is a native disclosure that works without JavaScript, the shortcuts
   script opens and closes it with `m`, and every action's effect and Undo
   offer are unchanged.
@@ -600,8 +607,8 @@ Completing the last incomplete entry redirects the answer directly to the
 Study overview with today's completion message (`/study?finished=today&language=<code>`).
 There is no Done page: Today's finished state and its links are gone. Opening
 a language's Study page when its plan has nothing left to serve returns
-silently to `/study`; a valid reported card, discard Undo or Production-choice
-Undo still renders first so the learner can act.
+silently to `/study`; a valid reported card, discard Undo, Mark as known Undo
+or Production-choice Undo still renders first so the learner can act.
 A finished receipt-only Today page offers a plain **Back to Study overview**
 link to the overview's today completion message while keeping its Undo
 reachable. A held word's notice is not an actionable offer: with the plan
@@ -743,7 +750,7 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   or at once when no other card is left; without JavaScript, Show answer
   reaches the same still-valid sentence. The card's grade row holds only Again
   and Got it (Already known is retired, ADR 0202); once its answer is shown its More menu offers Don't practise
-  producing, then Discard, then Report (see below).
+  producing, then Discard, then Mark as known, then Report (see below).
 - **Which sentence.** The one used least recently for production, a never-used
   sentence first of all; among equally recent sentences it avoids the sentence
   shown in the word's latest recognition review when another is equally recent.
@@ -803,8 +810,14 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   removes every active entry of its identity from today's daily plan with
   reason `discarded`; it keeps Study progress and Production progress and log,
   and a same-day Undo restores the plan entries in place.
+- **Mark as known.** Once the answer is shown, the Production card's More menu
+  also offers **Mark as known** *word* (part of speech) everywhere, after
+  Discard: the same mark by vocabulary identity as a recognition card's
+  (ADR 0206 §10), with its Undo on the next card. It keeps Study progress and
+  Production progress and log, and removes today's active plan entries of the
+  word's identity with reason `marked_known`.
 - **Report.** Once the answer is shown, the Production card's More menu also
-  offers **Report** *word* (part of speech), after Discard. The report applies to
+  offers **Report** *word* (part of speech), after Mark as known. The report applies to
   the sentence the card showed, its Study material or a used Review context:
   **Wrong word** holds the word and its active daily-plan entries leave as
   `held`; **Unsuitable context** on a Review context retires that context while
@@ -1080,9 +1093,107 @@ on one of its reviews in Today, and on its Production card.
   in the total.
 - **Restoring.** The Corpus page lists the language's Discarded items, each
   with **Restore**. A Book's detail page shows Discarded beside Mature, in
-  study and not yet introduced, with **Restore**.
+  study and not yet introduced, with **Restore** and **Mark as known**. Marking
+  a Discarded word known replaces its Discard: the word becomes Marked known,
+  and its hold starts when it was Discarded (ADR 0206 §6). Conversely,
+  discarding a Marked known word replaces its mark and keeps its hold start,
+  and the Discard's Undo turns the row back to Marked known with the mark's own
+  disposition time (ADR 0206 §6).
 - Discarding is offered in Today's recognition and Production cards; it is not
   offered elsewhere.
+
+### Marked known
+
+Decided in [ADR 0206](../adr/0206-learners-can-mark-words-known.md). Some words
+the learner already knows should never take a new-word slot or a review, while
+still counting as understood. The learner marks such a word **Marked known** from
+its row in a Book's **Words in this book** list.
+
+- **The action.** A **Not yet introduced**, **In study** or **Mature** word row
+  offers **Mark as known**; a **Marked known** row offers **Unmark**; a
+  **Discarded** row offers **Restore** and **Mark as known**, and an Idiom
+  offers neither. A word is at most one of Marked known and Discarded: marking
+  a Discarded word known replaces its Discard and keeps its hold start
+  (ADR 0206 §6). The action applies to the word everywhere in the study
+  language, by its vocabulary identity (another part of speech stays a
+  separate word), and never makes the word Mature.
+- **Bulk marking on a page.** Each word row has a checkbox, and with JavaScript
+  a select-page checkbox checks or clears every row checkbox on the current page
+  (at most 25 words, `VocabularyBrowsePageSize`). The list offers **Mark as
+  known** and **Unmark** for the checked rows of that page only; there is no
+  confirmation and no action across pages or the whole filter. Bulk Mark as
+  known applies to the checked Not yet introduced, In study and Mature words and
+  skips Discarded rows, Marked known words and Idioms; bulk Unmark applies to
+  the checked Marked known words and skips the rest. The rows and buttons submit
+  as a plain form without JavaScript; the select-page checkbox is not rendered
+  without it. After a single or bulk action the page says what it did: a single
+  word names itself ("Marked *Haus* (noun) known everywhere in German."), a bulk
+  action counts its words ("Marked 3 words known"), and a Mark that skipped
+  Discarded words says so ("1 Discarded word skipped" or "2 Discarded words
+  skipped"). When nothing applies
+  the page says "No words to mark" (or "No words to unmark") with no batch and
+  no **Undo**; otherwise one **Undo** reverses the whole batch.
+- **Study never offers it.** A Marked known word is held: it is not a new-word
+  candidate, gets no recognition or Production reviews, and no Study material or
+  Review context is prepared for it. A word in study keeps its Study progress
+  and Learned meaning while held. When the word's entry is in today's Daily
+  plan, it leaves with reason `marked_known`; nothing replaces it and it does not
+  count against New words a day.
+- **From a Study card.** On a word's introduction card, recognition review and
+  Production review, the More menu offers **Mark as known** *word* (part of
+  speech) everywhere after Discard and before Report (ADR 0206 §10). It takes
+  effect at once, with no confirmation and no keyboard key; Idiom cards do not
+  offer it. A word in study keeps its Study progress and Learned meaning and is
+  held. On the word's introduction, its never-graded progress leaves and its
+  material and introduced time are saved so Undo restores it. Today's daily
+  plan entries of the word's identity leave with reason `marked_known`, and
+  the next card shows **Marked** *word* **known · Undo** while no later Study
+  action followed the mark; Undo posts to the batch Undo with the Study page
+  as back and restores the plan entry and any removed introduction progress in
+  place on the same Study day.
+- **Unmarking.** **Unmark** ends the hold. A word that was in study resumes with
+  its Study progress and Learned meaning, its due date moved later by the time
+  it was held, as Restore does. A word never introduced becomes an ordinary
+  new-word candidate again. Unmarking is recorded as an `unmark` event with the
+  held-since time and the due-date shift applied, and a word that is not marked
+  changes nothing.
+- **Coverage.** Marked known tokens count as covered in both the Mature and
+  In study figures and stay in the analyzable-token total; no surface shows a
+  separate Marked known share.
+- **In Words in this book.** Marked known is a word state beside Not yet
+  introduced, In study, Mature and Discarded; a Marked known row shows **Marked
+  known** and offers **Unmark**, and the Study state filter offers **Marked
+  known**.
+- **On the Corpus page.** Below the Discarded list, the Corpus page's **Marked
+  known words** section lists the language's Marked known words newest first by
+  when each was marked, each named by headword and part of speech. The list is
+  not paged. Each row has a checkbox and **Unmark**, and the section offers one
+  bulk **Unmark** for the checked rows: with JavaScript the select-page checkbox
+  checks the first 25 rows (without it the checkbox is not shown, and the row
+  checkboxes and **Unmark** still submit as a plain form). More than 25 posted
+  words is refused, as on Words in this book. An empty list reads "No Marked
+  known words."; a failed read says the list could not be loaded instead of
+  showing it empty. A form returns to the section, and after an Unmark the page
+  shows what it did with **Undo** while the batch remains undoable.
+- **On Study details and the overview.** The language's Study details page shows
+  a **Marked known words** link beside **Discarded words**, with the count of
+  marked words ("none" at zero, or unavailable when the list cannot be read, in
+  which case the Discarded link says unavailable too); both counts come from the
+  same list read. A served language's Study overview row shows the same
+  **Marked known words** link beside **Details**, while its Discarded words link
+  stays on Details. An unserved language's Study overview row keeps both links
+  to the Corpus page's lists, since a mark or discard can outlive the language's
+  Study availability.
+- **Undo.** After a Mark as known or Unmark, the Book detail or Corpus page
+  shows what it did with **Undo**, which reverses exactly that action: the marks
+  or unmarks, any Discard a mark replaced, the due-date shift an Unmark applied,
+  and today's Daily plan entries it removed or restored in place on the same
+  Study day.
+  Undo is offered while no later Study action in the language followed: a
+  graded review, a Production grade, a report, a discard, or another mark or
+  unmark. A mark or unmark also closes Discard's own Undo window. Undo deletes
+  the batch's mark and unmark events; an Undo on a later Study day leaves the
+  old plan as it stands.
 
 ## Fluency (retired)
 
@@ -1169,6 +1280,14 @@ graded review displayed. An Encounter is classified at its Read span's time and 
 its own time. Only Encounters and resolved Lookups of words in the language's
 analysed Books count; Idioms are not counted.
 
+Below the tables, a table lists the language's **Marked known** and
+**Unmarked** events, newest first: each row names the word and its part of
+speech, reads "Marked known", "Unmarked", or "Marked known (was Discarded)" for
+a mark that replaced a Discard, and shows when it happened (ADR 0206 §11). An
+undone mark or unmark is not listed, because Undo deletes its events. Marking a
+word known does not change its state in the tables above: Marked known is not
+Mature. The table is absent when the language has no such events.
+
 A language with no Device data yet says that the page fills from Device reading
 and links to Devices.
 
@@ -1249,9 +1368,9 @@ and introduced Idioms as items with their own Study progress
   (ADR 0156), and a Book's bucket does not take it out of the frequency count.
   A Book stays in Reading for good (ADR 0167), so its Study progress is never
   lost.
-- A Book's coverage counts Mature words, with in-study coverage shown as a
-  second figure. The same Mature coverage drives the comprehension bar,
-  Analysis Insights and Reading.
+- A Book's coverage counts Mature words and Marked known words, with in-study
+  coverage shown as a second figure. The same coverage drives the comprehension
+  bar, Analysis Insights and Reading.
 - A Wrong-word report opens a remediation screen
   (`/study/reports/{id}/remediation`, linked from the open reports list) instead
   of the Book's Lemma review, which retired. It previews and confirms a Lemma

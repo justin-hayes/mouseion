@@ -75,7 +75,7 @@ The handoff's shared blocks, as built:
 | Step progress | A preparing Book's three steps with percent and time elapsed | Waiting, running, done | Activity |
 | Key-figure strip | A Book's few real figures side by side in one bordered strip | Present figures only; 2 × 2 on compact screens | Book detail |
 | Quote card | One passage from a Book with what it is about beside it | Lookup or Highlight | Book detail |
-| Word table | A Book's words by Study state with a state filter; one-line rows that expand on compact screens | All states or one state; collapsed or expanded row | Book detail |
+| Word table | A Book's words by Study state with a state filter, row vocabulary actions and current-page bulk Mark as known and Unmark; one-line rows that expand on compact screens | All states or one state; collapsed or expanded row; Marked known state; notice and Undo receipt | Book detail |
 | Row actions menu | Hold a row's less common actions behind one 44px icon button | Closed or open; destructive items as red text | Reading rows |
 | Device card | One KOReader Device or Calibre library with its status, last contact in local time and Revoke | Active or Revoked; update notice; Revoke confirmation open or closed | Devices & sync |
 | Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
@@ -117,6 +117,18 @@ key-word column stays aligned; inline before the snippet on compact ones). Below
 loses its column: the hit is a wrapped sentence snippet with the key word
 marked, and its Study link (“Study this sentence”, a 44px button) appears when
 the row is opened.
+
+Below the hits sit the language's **Discarded** and **Marked known words**
+cards, each a dashed card with a heading and either a list or an explanation;
+a failed held-list read says both could not be loaded rather than showing them
+empty. The Discarded card lists items with **Restore**. The Marked known words
+card lists words newest first by disposition time, each row carrying a select
+checkbox (`select-checkbox`), its headword and part of speech, and an outline
+**Unmark** form; one bulk **Unmark** form heads the list with the select-page
+checkbox, revealed only with the shared `book.js` enhancement, while without
+JavaScript the row checkboxes and **Unmark** still post as a plain form. A
+returning Mark or Unmark shows a `known-mark-receipt`: success `Feedback` with
+the notice beside the shared batch **Undo** form (never inside `Feedback`).
 
 Browse is the Book detail page's word table (see Book detail below): a Lemma starts
 with field and a native Study state `select`, with a Search button that applies
@@ -165,10 +177,13 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   actions), works without JavaScript, and renders no menu when no action
   remains. Its actions come from one rule over card type and item kind, in
   fixed order: a word item's **Production choice**, then **Discard** *word*
-  (part of speech) everywhere, then **Report** *word* (part of speech); an
-  Idiom offers Discard then Report only. Each action is the existing form
-  unchanged, and an action the card withholds (such as Report while an Idiom's
-  idiom switch is off) is left out.
+  (part of speech) everywhere, then **Mark as known** *word* (part of speech)
+  everywhere, then **Report** *word* (part of speech); an Idiom offers Discard
+  then Report only. Each action is the existing form unchanged, and an action
+  the card withholds (such as Report while an Idiom's idiom switch is off, or
+  Mark as known on an Idiom) is left out. Mark as known takes effect at once
+  with no confirmation and no key, and the next card carries its Undo status
+  line while no later Study action followed.
 - **Production choice:** a word item's quiet `.study-quiet` **Practise
   producing** control naming the word and its part of speech appears first in
   the More menu when the word does not practise production, or **Don't practise
@@ -206,14 +221,15 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   answer bar for the grades bar without moving it.
 - **Finished and receipts:** Completing the last incomplete plan entry returns
   to `/study?finished=today&language=<code>` with the completion message. A
-  finished Today with an Undo receipt on the ordinary page—a discard or a
-  Production-choice Undo—stays on screen so the receipt remains actionable and
-  offers a plain **Back to Study overview** link to the same completion
-  message; opening a finished Today later redirects silently to `/study`. A
+  finished Today with an Undo receipt on the ordinary page—a discard, Mark as
+  known or Production-choice Undo—stays on screen so the receipt remains
+  actionable and offers a plain **Back to Study overview** link to the same
+  completion message; an `Undone.` redirect lands on Today's notice while work
+  remains; opening a finished Today later redirects silently to `/study`. A
   focused reported card keeps its **Next** completion path.
 - The notice area above a card holds only the actionable receipts (a discard's
-  Undo and the Production-choice Undo); the **Sources** notices stay in the
-  session footer below the card. On the language's **Study details page**, the
+  Undo, a Mark as known's Undo and the Production-choice Undo); the **Sources**
+  notices stay in the session footer below the card. On the language's **Study details page**, the
   preparation counts, the reviews waiting for their first sentence and the
   reviews waiting for a new sentence after a correction, the held-words count
   beside **Reported words**, and the withdrawn words appear.
@@ -257,7 +273,11 @@ practises production from a sentence Study has shown for it (ADR 0166, ADR
   moves to the revealed answer. The grade row holds only **Again** and **Got
   it**; Already known is retired (ADR 0202). Once the answer is
   shown the card's More menu gathers its secondary actions in order:
-  **Don't practise producing**, **Discard**, then **Report**.
+  **Don't practise producing**, **Discard**, **Mark as known**, then
+  **Report**. **Mark as known** names the word and part of speech, posts the
+  card's Study reps, Production reps, material and plan entry to
+  `/study/known-marks/card`, takes effect at once, and offers its Undo on the
+  next card while no later Study action followed.
 - **Don't practise producing.** It is a quiet `.study-quiet` button in the
   card's More menu beneath the grades naming the word and its part of speech,
   never offered for an Idiom; excluding removes the word's active Production
@@ -335,6 +355,35 @@ will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discar
 - The Discarded list is never shown as empty when its read failed: the section
   says the items could not be loaded and to reload to try again, and the rest of
   the Corpus page stays usable.
+
+## Marked known controls
+
+Mark as known, Unmark and Undo are one learner-claim workflow (ADR 0206;
+[`study.md` § Marked known](../features/study.md#marked-known)):
+
+- **Row and bulk actions.** A Not yet introduced, In study or Mature word row
+  offers **Mark as known**; a Marked known row offers **Unmark**; a Discarded
+  row offers **Restore** and **Mark as known** (which replaces the Discard).
+  Each row also has a `select-checkbox` checkbox for the current page's bulk
+  **Mark as known** and **Unmark** form, with a select-page checkbox revealed
+  only with JavaScript (at most 25 rows). The Book detail forms bind their
+  submission to the Book, language, filters, page and evidence revision shown;
+  a stale, off-page or foreign-batch submission writes nothing and explains why.
+- **Notices and receipts.** A list page shows the action's notice
+  ("Marked *Haus* (noun) known everywhere in German.", "Marked 3 words known",
+  "1 Discarded word skipped", "No words to mark") and its batch **Undo** form
+  beside it in a `known-mark-receipt`, never inside `Feedback`. A receipt only
+  shows while its batch is undoable; an unknown, foreign or stale batch shows
+  no notice, no Undo and no error. A Mark that skipped every checked Discarded
+  word reports the count and creates no batch or Undo.
+- **Card Undo.** Marking known from a revealed Study card returns to Today with
+  a `study-status` line "Marked *word* known." and an outline **Undo** form
+  whose `back` is the Study page; it posts the batch Undo. The card's Undo is
+  offered while no later Study action in the language followed.
+- **Evidence.** The Study evidence page lists the language's remaining mark and
+  unmark events newest first in a `ResponsiveTable` with Word, Part of speech,
+  Event and When columns; each event reads "Marked known", "Unmarked" or
+  "Marked known (was Discarded)" and Undo deletes the undone batch's events.
 
 ## Idiom card face
 
@@ -1436,10 +1485,19 @@ optional enhancements in `static/book.js`. Design:
   Study state (a dot in the state's colour, the word beside it). The filter is
   a plain GET form applied with Search (choosing a state alone sends nothing,
   so keyboard browsing of the options never moves focus); htmx swaps only the results, pushes the address and focuses the results
-  heading. Below 768px the table keeps its semantics through explicit ARIA
-  roles while each row becomes one line (lemma, "N×", the state dot, a 44px
-  chevron); a tap on the row, or its native disclosure without JavaScript,
-  expands it to show the state, part of speech, all-books count and Restore.
+  heading. Study state includes **Marked known** beside Not yet introduced, In
+  study, Mature and Discarded, each row has a `select-checkbox` and its row
+  control (Restore, Mark as known or Unmark; an Idiom offers none), and the list
+  has one bulk **Mark as known** / **Unmark** form for the checked rows of the
+  page with a select-page checkbox revealed only with JavaScript; both rows and
+  bulk forms carry `data-book-list-back` so `book.js` keeps their return address
+  in step with the other lists' page parameters after htmx swaps. The receipt
+  above the columns renders the action's notice beside its **Undo** form only
+  while the batch is undoable. Below 768px the table keeps its semantics
+  through explicit ARIA roles while each row becomes one line (lemma, "N×",
+  the state dot, a 44px chevron); a tap on the row, or its native disclosure
+  without JavaScript, expands it to show the state, part of speech, all-books
+  count, Restore, Mark as known or Unmark.
 - **Side column.** Reading time (short local dates with bars against the
   longest day on the page, "A day starts at 5:00 Berlin time"), Linked
   documents (digest shortened to its first and last eight characters, Device,
@@ -1487,20 +1545,25 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   incomplete daily-plan entries ("N cards left", "1 card left", "Done" with a
   check in `--mature`, or "Cards unavailable" when the count cannot be read),
   **Continue**, an outline link to that language's Today named "Continue
-  German", and the card's controls: a quiet **Details** link to its Study
-  details page. A served row carries no new-word or batch figures, no Reported
-  words, Discarded words or Study evidence link, and no Study status control.
+  German", and the card's controls: a **Marked known words** link with its
+  count (named "Marked known words in German, 2" or "…, none") to the
+  language's Corpus page's Marked known section
+  (`/de/corpus#study-known-marks-heading`), and a quiet **Details** link to its
+  Study details page. A served row carries no new-word or batch figures, no
+  Reported words, Discarded words or Study evidence link, and no Study status
+  control.
 - **Unserved language.** A language Study does not serve comes last, after the
   Paused group, with its name, "Study not available yet", and the **Discarded
   words** link (named "Discarded words in German, none" or "…, 3 items") to
   that language's Corpus page's Discarded section
-  (`/de/corpus#study-discards-heading`); it has no cards figure, Continue or
-  Details link. The link counts Study items, so an Idiom is not
-  called a word, and says "unavailable" when the count could not be read.
+  (`/de/corpus#study-discards-heading`) beside the **Marked known words** link;
+  it has no cards figure, Continue or Details link. The Discarded link counts
+  Study items, so an Idiom is not called a word, and says "unavailable" when
+  the count could not be read.
 - **Paused group.** Paused languages sit after the other served languages in
   a collapsed native `<details>` group whose summary says "N paused"; each row
-  inside keeps its cards count, status label, Continue and Details. The Study
-  tab's due chip leaves them out.
+  inside keeps its cards count, status label, Continue, Marked known link and
+  Details. The Study tab's due chip leaves them out.
 - **Done note.** When no served language has cards left (a Paused language's
   cards count) and none is unreadable, `EmptyState` "You're done for today"
   says "No reviews are due. Your next ones start with the next Study day, at

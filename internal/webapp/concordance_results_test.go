@@ -49,7 +49,7 @@ func TestConcordanceResultsRenderOneNativeList(t *testing.T) {
 	otherBook.BookTitle = "Zweiter Titel"
 	component := VocabularyConcordancePageView(domain.User{}, "", "de",
 		domain.ConcordanceLookup{Term: "Haus", Page: 1},
-		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence, continued, otherBook}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "haus"}, true, false, "", "", browseOrigin{}, nil, time.Now())
+		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence, continued, otherBook}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "haus"}, true, false, "", "", browseOrigin{}, nil, nil, time.Now())
 	var rendered bytes.Buffer
 	if err := component.Render(t.Context(), &rendered); err != nil {
 		t.Fatal(err)
@@ -142,7 +142,7 @@ func TestConcordanceSummaryAndContextKeepAuthorialSourceLines(t *testing.T) {
 	}
 	component := VocabularyConcordancePageView(domain.User{}, "", "de",
 		domain.ConcordanceLookup{Term: "Geist", Page: 1},
-		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "geist"}, true, false, "", "", browseOrigin{}, nil, time.Now())
+		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "geist"}, true, false, "", "", browseOrigin{}, nil, nil, time.Now())
 	var rendered bytes.Buffer
 	require.NoError(t, component.Render(t.Context(), &rendered))
 	body := rendered.String()
@@ -170,7 +170,7 @@ func TestConcordanceContextShowsStageDirectionAttribution(t *testing.T) {
 	}
 	component := VocabularyConcordancePageView(domain.User{}, "", "de",
 		domain.ConcordanceLookup{Term: "schlägt", Page: 1},
-		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "schlägt"}, true, false, "", "", browseOrigin{}, nil, time.Now())
+		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "schlägt"}, true, false, "", "", browseOrigin{}, nil, nil, time.Now())
 	var rendered bytes.Buffer
 	require.NoError(t, component.Render(t.Context(), &rendered))
 	require.Contains(t, rendered.String(), `<p class="concordance-attribution">Stage direction</p>`)
@@ -185,7 +185,7 @@ func TestConcordanceNoBreakProseKeepsTheShippedLayout(t *testing.T) {
 	}
 	component := VocabularyConcordancePageView(domain.User{}, "", "de",
 		domain.ConcordanceLookup{Term: "Haus", Page: 1},
-		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "haus"}, true, false, "", "", browseOrigin{}, nil, time.Now())
+		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "haus"}, true, false, "", "", browseOrigin{}, nil, nil, time.Now())
 	var rendered bytes.Buffer
 	require.NoError(t, component.Render(t.Context(), &rendered))
 	body := rendered.String()
@@ -204,7 +204,7 @@ func TestConcordanceContinuedBookKeepsItsPageLocalCount(t *testing.T) {
 		Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 2, Continued: true, Match: domain.ConcordanceMatchForm, Term: "haus",
 	}
 	component := VocabularyConcordancePageView(domain.User{}, "", "de",
-		domain.ConcordanceLookup{Term: "Haus", Page: 2}, result, true, false, "", "", browseOrigin{}, nil, time.Now())
+		domain.ConcordanceLookup{Term: "Haus", Page: 2}, result, true, false, "", "", browseOrigin{}, nil, nil, time.Now())
 	var rendered bytes.Buffer
 	if err := component.Render(t.Context(), &rendered); err != nil {
 		t.Fatal(err)
@@ -226,7 +226,7 @@ func TestConcordanceReturnFocusIsServerRendered(t *testing.T) {
 	lookup := domain.ConcordanceLookup{Term: "Haus", Page: 1}
 	result := domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{occurrence}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "haus"}
 	render := func(target string, result domain.ConcordanceResult) string {
-		component := VocabularyConcordancePageView(domain.User{}, "", "de", lookup, result, true, false, "", target, browseOrigin{}, nil, time.Now())
+		component := VocabularyConcordancePageView(domain.User{}, "", "de", lookup, result, true, false, "", target, browseOrigin{}, nil, nil, time.Now())
 		var rendered bytes.Buffer
 		if err := component.Render(t.Context(), &rendered); err != nil {
 			t.Fatal(err)
@@ -681,7 +681,7 @@ func TestConcordanceWithholdsStudyForSpeakerLabelSentences(t *testing.T) {
 
 	component := VocabularyConcordancePageView(domain.User{}, "", "de",
 		domain.ConcordanceLookup{Term: "fällt", Page: 1},
-		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{labeled, otherWord, direction}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "fällt"}, true, false, "", "", browseOrigin{}, nil, time.Now())
+		domain.ConcordanceResult{Occurrences: []domain.ConcordanceResultOccurrence{labeled, otherWord, direction}, Page: 1, Match: domain.ConcordanceMatchForm, Term: "fällt"}, true, false, "", "", browseOrigin{}, nil, nil, time.Now())
 	var rendered bytes.Buffer
 	require.NoError(t, component.Render(t.Context(), &rendered))
 	body := rendered.String()
@@ -823,7 +823,7 @@ func TestConcordanceReadByYouEmptyStateSaysNoSentencesYouReadMatch(t *testing.T)
 	lookup := domain.ConcordanceLookup{Language: "de", Term: "Haus", Match: domain.ConcordanceMatchLemma, Page: 1, ReadByYou: true}
 	result := domain.ConcordanceResult{Page: 1, Match: domain.ConcordanceMatchLemma, Term: "haus"}
 	render := func(lookup domain.ConcordanceLookup) string {
-		component := VocabularyConcordancePageView(domain.User{}, "", "de", lookup, result, true, false, "", "", browseOrigin{}, nil, time.Now())
+		component := VocabularyConcordancePageView(domain.User{}, "", "de", lookup, result, true, false, "", "", browseOrigin{}, nil, nil, time.Now())
 		var rendered bytes.Buffer
 		if err := component.Render(t.Context(), &rendered); err != nil {
 			t.Fatal(err)

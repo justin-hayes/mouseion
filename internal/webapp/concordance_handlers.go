@@ -50,9 +50,9 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 		loadError(language, err)
 		return
 	}
-	discards := h.corpusDiscards(queryCtx, u.ID, language)
+	discards, knownMarks := h.corpusHeldLists(r, queryCtx, u.ID, language)
 	invite := func(status int, message string) {
-		renderStatus(w, r, status, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, domain.ConcordanceResult{}, false, false, message, "", origin, discards, h.now()))
+		renderStatus(w, r, status, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, domain.ConcordanceResult{}, false, false, message, "", origin, discards, knownMarks, h.now()))
 	}
 	if status, message, rejected := concordanceRequestRejection(request, lookup, language); rejected {
 		if lookup.Match == domain.ConcordanceMatchConstruction {
@@ -92,22 +92,29 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 	h.markUnsearchedBookUpdates(queryCtx, u.ID, &result)
 	// A parallels page is anchored to its origin Book, not to the reading.
 	readingChanged := lookup.Match != domain.ConcordanceMatchConstruction && lookup.Priority != currentPriority
-	render(w, r, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, result, true, readingChanged, "", request.focusTarget, origin, discards, h.now()))
+	render(w, r, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, result, true, readingChanged, "", request.focusTarget, origin, discards, knownMarks, h.now()))
 }
 
-// corpusDiscards reads the language's Discarded items for the Corpus page. A
-// failed read is logged and marks the list as not loaded, so the page says so
-// instead of showing it empty: it is never a reason to fail the page.
-func (h *Handler) corpusDiscards(ctx context.Context, owner, language string) *studyDiscardsView {
+// corpusHeldLists reads the language's held rows once for the Corpus page and
+// derives both its Discarded items and its Marked known words from that one
+// read, so the two lists never reflect different moments (ADR 0206 §9). A
+// failed read is logged and marks both lists as not loaded, so the page says
+// so instead of showing them empty: it is never a reason to fail the page.
+// The Marked known list carries the one-time notice and Undo offer the
+// redirect named.
+func (h *Handler) corpusHeldLists(r *http.Request, ctx context.Context, owner, language string) (*studyDiscardsView, *studyKnownMarksView) {
 	if language == "" {
-		return nil
+		return nil, nil
 	}
-	rows, err := h.studyDiscardRows(ctx, owner, language)
+	held, err := h.services.Store.Study.ListStudyDiscards(ctx, owner, language)
 	if err != nil {
-		log.Printf("mouseion: read Discarded items for the Corpus page: %v", err)
-		return &studyDiscardsView{LoadFailed: true}
+		log.Printf("mouseion: read held items for the Corpus page: %v", err)
+		return &studyDiscardsView{LoadFailed: true}, &studyKnownMarksView{LoadFailed: true}
 	}
-	return &studyDiscardsView{Rows: rows}
+	discards := &studyDiscardsView{Rows: studyDiscardRows(language, held)}
+	marks := &studyKnownMarksView{Rows: studyKnownMarkRows(language, held)}
+	h.loadCorpusKnownMarkReceipt(r, owner, language, marks)
+	return discards, marks
 }
 
 // markUnsearchedBookUpdates flags each unsearched Book that has an Analysis

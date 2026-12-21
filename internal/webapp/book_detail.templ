@@ -16,8 +16,9 @@ import (
 // (doc/design/redesign/designs/Book.dc.html): the Book's title page with its
 // KOReader hint, a strip of key figures, then what was read, its Lookups, its
 // words and its Highlights in the main column, and Reading time, Document links
-// and Analysis in the side column. Its writes are the analysis actions, Unlink
-// and Restore on a Discarded word.
+// and Analysis in the side column. Its writes are the analysis actions, Unlink,
+// Restore on a Discarded word, Mark as known and Unmark on a word row, and the
+// word list's bulk Mark as known and Unmark.
 templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message string, pageError string) {
 	@ShellLayout(myBookDisplayTitle(view.Book), &user, csrf, NavigationReading, shellStyleReading, shellParent{Href: myBookSearchURL(view.Book), Label: "Reading"}) {
 		<nav class="book-breadcrumb" aria-label="Breadcrumb">
@@ -28,8 +29,9 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 			<span class="book-breadcrumb__current" aria-current="page">{ myBookDisplayTitle(view.Book) }</span>
 		</nav>
 		@BookMoreActions(view.Book, view.State, csrf)
-		if message != "" {
-			@Feedback(FeedbackSuccess, "", message)
+		{{ notice := bookDetailNotice(message, view.KnownMark) }}
+		if notice != "" || view.KnownMark != nil {
+			@knownMarkReceipt(csrf, notice, view.KnownMark, "book-known-mark")
 		}
 		if pageError != "" {
 			@Feedback(FeedbackError, "Action needed", pageError)
@@ -325,10 +327,13 @@ templ BookDetailActions(book domain.MyBook, state domain.BookState, csrf string,
 }
 
 // BookWords is the table of a Book's words with their Study state, filtered
-// by canonical-lemma prefix and Study state. Its only edit is Restore on a
-// Discarded word (ADR 0146 §8); other fixes start from a Wrong-word report.
+// by canonical-lemma prefix and Study state. Its edits are Restore and Mark as
+// known on a Discarded word (ADR 0146 §8, ADR 0206 §6 §7), Mark as known on a
+// Not yet introduced, In study or Mature word, Unmark on a Marked known word,
+// and bulk Mark as known or Unmark for the checked rows of the current page
+// (ADR 0206 §8); other fixes start from a Wrong-word report.
 templ BookWords(view bookWordsView) {
-	<section id="vocabulary-workflow" class="book-card book-words" aria-labelledby="reading-browse-heading" data-book-list="words" hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
+	<section id="vocabulary-workflow" class="book-card book-words" aria-labelledby="reading-browse-heading" data-book-list="words" data-select-page-region hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
 		<div class="book-words__header">
 			<div class="book-words__heading">
 				<h2 id="reading-browse-heading" class="book-card__title">Words in this book</h2>
@@ -376,7 +381,7 @@ templ BookWords(view bookWordsView) {
 				}
 			case bookWordsStateMalformed:
 				@bookWordsRecovery(view) {
-					@Feedback(FeedbackWarning, "That Study state is not available", fmt.Sprintf("The list filters by Not yet introduced, In study, Mature or Discarded, and %q is none of them. No results were substituted.", view.State))
+					@Feedback(FeedbackWarning, "That Study state is not available", fmt.Sprintf("The list filters by Not yet introduced, In study, Mature, Marked known or Discarded, and %q is none of them. No results were substituted.", view.State))
 					<a role="button" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
 				}
 			case bookWordsUpcomingMalformed:
@@ -467,6 +472,7 @@ templ bookWordsResults(view bookWordsView) {
 				}
 				@bookWordsEmpty(view)
 				if page.Total > 0 {
+					@bookWordsBulkForm(view)
 					@bookWordsTable(view)
 					@BookWordsPager(view)
 				}
@@ -511,6 +517,26 @@ templ bookWordsEmpty(view bookWordsView) {
 	}
 }
 
+// bookWordsBulkForm is the list's bulk Mark as known and Unmark form (ADR 0206
+// §8). Each row checkbox names this form with its form attribute, so the table
+// keeps its own per-row forms without nesting forms. Both buttons and the row
+// checkboxes work without JavaScript; the select-page checkbox ships hidden
+// and static/book.js reveals it and selects the page's rows.
+templ bookWordsBulkForm(view bookWordsView) {
+	<form id={ bookKnownMarkBulkFormID } class="book-words__bulk" method="post" action="/study/known-marks">
+		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="scope" value="page"/>
+		<input type="hidden" name="back" value={ view.bulkBack() } data-book-list-back/>
+		<label class="book-words__select-page" data-book-select-page hidden>
+			<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
+			<span>Select all on this page</span>
+		</label>
+		<button class="button button--outline" type="submit">Mark as known</button>
+		<button class="button button--outline" type="submit" formaction="/study/known-marks/unmark">Unmark</button>
+	</form>
+}
+
 // bookWordsTable is one page of the word list as a table. On compact screens
 // each row is one line (lemma, count, state dot) that expands on tap to show
 // its part of speech, counts, state and actions; the disclosure in its last
@@ -536,6 +562,12 @@ templ bookWordsTable(view bookWordsView) {
 					{{ lemma := vocabularyBrowseRowLemma(view.Language, row.VocabularyBrowseRow) }}
 					<tr id={ browseRowElementID(key) } role="row" class="book-word" data-book-word tabindex="-1" autofocus?={ view.FocusRowFound && view.FocusRow == key }>
 						<th scope="row" role="rowheader" class="book-word__lemma" lang={ view.Language }>
+							if row.UPOS != "" {
+								<label class="book-word__select">
+									<input type="checkbox" class="select-checkbox" name="word" value={ key } form={ bookKnownMarkBulkFormID } data-book-word-select/>
+									<span class="sr-only" lang="en">{ view.selectLabel(row.VocabularyBrowseRow) }</span>
+								</label>
+							}
 							<a class="vocabulary-lemma-link" href={ templ.SafeURL(view.rowOrigin(row.VocabularyBrowseRow).Apply(vocabularyConcordanceURL(view.Language, row.CanonicalLemma, row.UPOS))) }>{ lemma }</a>
 							<span class="book-word__notes" lang="en">
 								if row.BareLemmaWithNumberedSibling {
@@ -562,7 +594,15 @@ templ bookWordsTable(view bookWordsView) {
 						<td role="cell" class="book-word__state">
 							<span class={ "book-word__dot book-word__dot--" + bookWordStateClass(row.State) } aria-hidden="true"></span>
 							<span class="book-word__state-label" data-study-state>{ string(row.State) }</span>
-							@bookWordRestore(view, row)
+							if row.UPOS != "" {
+								@bookWordRestore(view, row)
+								switch row.State {
+									case bookWordNotIntroduced, bookWordInStudy, bookWordMature, bookWordDiscarded:
+										@bookWordMarkKnown(view, row)
+									case bookWordMarkedKnown:
+										@bookWordUnmark(view, row)
+								}
+							}
 						</td>
 						<td role="cell" class="book-words__toggle-cell">
 							<details class="book-word__toggle" data-book-word-toggle>
@@ -636,6 +676,8 @@ func bookWordStateClass(state bookWordState) string {
 		return "in-study"
 	case bookWordDiscarded:
 		return "discarded"
+	case bookWordMarkedKnown:
+		return "marked-known"
 	case bookWordNotIntroduced:
 		return "not-introduced"
 	}
@@ -656,11 +698,38 @@ func bookDetailAuthor(book domain.MyBook) string {
 	return strings.TrimSpace(book.Book.Author)
 }
 
-// bookWordRestore is the Restore control of a Discarded word, the only
-// vocabulary edit on Book detail (ADR 0146 §8). It posts to the same route as
-// the Corpus page's Restore and names the word.
+// bookWordRestore is the Restore control of a Discarded word (ADR 0146 §8). It
+// posts to the same route as the Corpus page's Restore and names the word.
 templ bookWordRestore(view bookWordsView, row bookWordRow) {
 	if row.State == bookWordDiscarded && row.DiscardID != "" {
 		@studyRestoreForm("book-word-restore", view.CSRF, view.Language, row.DiscardID, view.restoreLabel(row.VocabularyBrowseRow), bookDetailURL(view.BookID))
 	}
+}
+
+// bookWordMarkKnown is the Mark as known control of a Not yet introduced, In
+// study, Mature or Discarded word (ADR 0206 §6, §7). It posts the row's
+// identity to /study/known-marks and names the word on its accessible name.
+templ bookWordMarkKnown(view bookWordsView, row bookWordRow) {
+	<form class="book-word-mark-known" method="post" action="/study/known-marks">
+		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
+		<input type="hidden" name="scope" value="row"/>
+		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
+		<button class="button button--outline" type="submit" aria-label={ view.markKnownLabel(row.VocabularyBrowseRow) }>Mark as known</button>
+	</form>
+}
+
+// bookWordUnmark is the Unmark control of a Marked known word (ADR 0206 §5,
+// §7). It has the same shape as Mark as known, posting the row's identity to
+// /study/known-marks/unmark and naming the word on its accessible name.
+templ bookWordUnmark(view bookWordsView, row bookWordRow) {
+	<form class="book-word-unmark" method="post" action="/study/known-marks/unmark">
+		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
+		<input type="hidden" name="scope" value="row"/>
+		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
+		<button class="button button--outline" type="submit" aria-label={ view.unmarkLabel(row.VocabularyBrowseRow) }>Unmark</button>
+	</form>
 }

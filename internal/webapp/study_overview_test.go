@@ -101,15 +101,19 @@ func TestStudyOverviewCardShowsTheStatusLabelOnlyWhenNotAcquiring(t *testing.T) 
 	}
 }
 
-func TestStudyOverviewServedRowLeavesDiscardedWordsToDetails(t *testing.T) {
+// A served language's overview row links to its Marked known words beside
+// Details (ADR 0206 §9, #4328) and leaves Discarded words to Study details.
+func TestStudyOverviewServedRowLinksMarkedKnownWordsAndLeavesDiscardedWordsToDetails(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
-		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive, Discarded: 2},
+		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive, Discarded: 2, KnownMarked: 2},
 	})
 	_, rows := overviewRowsFromPage(t, page)
 	assert.NotContains(t, rows["de"], `href="/de/corpus#study-discards-heading"`, "Discarded words lives on Study details")
-	assert.NotContains(t, rows["de"], `aria-label="Discarded words in German`)
 	assert.NotContains(t, rows["de"], "Discarded words")
+	assert.Contains(t, rows["de"], `href="/de/corpus#study-known-marks-heading"`)
+	assert.Contains(t, rows["de"], `aria-label="Marked known words in German, 2"`)
+	assert.Contains(t, rows["de"], `Marked known words<span class="metadata">2</span>`)
 }
 
 func TestStudyOverviewDiscardedFigure(t *testing.T) {
@@ -130,6 +134,33 @@ func TestStudyOverviewDiscardedFigure(t *testing.T) {
 			require.Equal(t, tc.want, studyDiscardedLinkFigure(tc.count, tc.unavailable))
 		})
 	}
+}
+
+func TestStudyOverviewKnownMarksFigure(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		count       int
+		unavailable bool
+		want        string
+	}{
+		"nothing marked known":    {want: "none"},
+		"one word":                {count: 1, want: "1"},
+		"several words":           {count: 2, want: "2"},
+		"the count is unreadable": {unavailable: true, want: "unavailable"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, studyKnownMarksLinkFigure(tc.count, tc.unavailable))
+		})
+	}
+}
+
+func TestStudyOverviewKnownMarksLinkLabel(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "Marked known words in German, none", studyKnownMarksLinkLabel("German", 0, false))
+	assert.Equal(t, "Marked known words in German, 2", studyKnownMarksLinkLabel("German", 2, false))
+	assert.Equal(t, "Marked known words in German, unavailable", studyKnownMarksLinkLabel("German", 0, true))
 }
 
 // TestStudyOverviewRowShowsNoChecklistLink holds that the overview row shows
@@ -270,7 +301,9 @@ func TestStudyOverviewDiscardedCountIsUnavailableWhenTheListCannotBeRead(t *test
 	h.studyOverviewDiscarded(t.Context(), discardListFailure{}, fixtures.OwnerID, &row)
 
 	require.True(t, row.DiscardsUnavailable)
+	require.True(t, row.KnownMarksUnavailable)
 	require.Zero(t, row.Discarded)
+	require.Zero(t, row.KnownMarked)
 }
 
 func TestStudyOverviewUnservedLanguageStillLinksToItsDiscardedWords(t *testing.T) {
@@ -287,6 +320,35 @@ func TestStudyOverviewUnservedLanguageStillLinksToItsDiscardedWords(t *testing.T
 		t.Parallel()
 		require.Contains(t, page, `Discarded words<span class="metadata">2 items</span>`)
 	})
+}
+
+func TestStudyOverviewUnservedLanguageStillLinksToItsMarkedKnownWords(t *testing.T) {
+	t.Parallel()
+	page := renderStudyOverview(t, []studyOverviewRow{
+		{Language: "xx", Label: "Xx", Group: domain.StudyOverviewUnserved, KnownMarked: 2},
+	})
+
+	t.Run("to the Corpus page's Marked known section", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `href="/xx/corpus#study-known-marks-heading"`)
+	})
+	t.Run("with the count", func(t *testing.T) {
+		t.Parallel()
+		require.Contains(t, page, `aria-label="Marked known words in Xx, 2"`)
+		require.Contains(t, page, `Marked known words<span class="metadata">2</span>`)
+	})
+}
+
+func TestStudyOverviewUnservedLanguageLinksSayWhenTheListCannotBeRead(t *testing.T) {
+	t.Parallel()
+	page := renderStudyOverview(t, []studyOverviewRow{
+		{Language: "xx", Label: "Xx", Group: domain.StudyOverviewUnserved, DiscardsUnavailable: true, KnownMarksUnavailable: true},
+	})
+
+	require.Contains(t, page, `aria-label="Discarded words in Xx, unavailable"`)
+	require.Contains(t, page, `Discarded words<span class="metadata">unavailable</span>`)
+	require.Contains(t, page, `aria-label="Marked known words in Xx, unavailable"`)
+	require.Contains(t, page, `Marked known words<span class="metadata">unavailable</span>`)
 }
 
 func TestStudyOverviewAllDone(t *testing.T) {

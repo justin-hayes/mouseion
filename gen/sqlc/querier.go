@@ -318,7 +318,16 @@ type Querier interface {
 	// Deletes the Book's statistics report of the digest for the Reading day, the
 	// one a fuller day's visits replace.
 	DeleteStatisticsPositionReport(ctx context.Context, arg DeleteStatisticsPositionReportParams) error
-	DeleteStudyDiscard(ctx context.Context, arg DeleteStudyDiscardParams) (int64, error)
+	// Deletes a Discard row, never a Marked known one (ADR 0206 §6, §11), and
+	// returns the row deleted, so a Restore or Undo acts only on the Discard that
+	// stood when it ran. A row that is no longer a Discard returns no row.
+	DeleteStudyDiscard(ctx context.Context, arg DeleteStudyDiscardParams) (StudyDiscard, error)
+	// Undo deletes the batch's events as Discard's Undo deletes the discard (ADR
+	// 0206 §8, §11), so an undone action no longer counts as a later Study action.
+	DeleteStudyKnownMarkEventsByBatch(ctx context.Context, arg DeleteStudyKnownMarkEventsByBatchParams) (int64, error)
+	// Unmarks a word known: deletes its Marked known row, never a Discard row
+	// (ADR 0206 §5, §6). A word that is not Marked known returns no row.
+	DeleteStudyKnownMarkOfIdentity(ctx context.Context, arg DeleteStudyKnownMarkOfIdentityParams) (StudyDiscard, error)
 	// Undo of a choice that replaced none deletes the row (ADR 0192 §4, §5).
 	DeleteStudyProductionChoice(ctx context.Context, arg DeleteStudyProductionChoiceParams) (int64, error)
 	// Discards an in-flight replacement that can never be used: its preparation
@@ -603,6 +612,7 @@ type Querier interface {
 	// One learner's plan by its ID, so a presentation can find the entry's
 	// identity before locking the word's progress row.
 	GetStudyDayPlanByID(ctx context.Context, arg GetStudyDayPlanByIDParams) (StudyDayPlan, error)
+	// The learner's Discard row, never a Marked known row (ADR 0206 §11).
 	GetStudyDiscard(ctx context.Context, arg GetStudyDiscardParams) (StudyDiscard, error)
 	// The discard that removed the never-graded progress introduced with the
 	// material, so a repeated tap finds it after the progress is gone.
@@ -759,6 +769,22 @@ type Querier interface {
 	// Records the discard of an item. Discarding an item already discarded keeps
 	// the discard that stands.
 	InsertStudyDiscard(ctx context.Context, arg InsertStudyDiscardParams) (StudyDiscard, error)
+	// Holds a word as Marked known (ADR 0206 §11). An identity that already has a
+	// held row (Discarded or Marked known) keeps it and returns no row. A card's
+	// introduction mark saves its removed never-graded progress's material and
+	// introduced time on the row so Undo restores them (ADR 0206 §10); both are
+	// null when the mark removed no progress. disposition_at is the database's
+	// time; discarded_at is the start of the hold.
+	InsertStudyKnownMark(ctx context.Context, arg InsertStudyKnownMarkParams) (StudyDiscard, error)
+	// Records one word's mark event in the action's batch (ADR 0206 §11), with the
+	// Daily plan entries the mark removed and, for a mark that replaced a Discard,
+	// the Discard's own disposition time, so Undo reverses exactly this mark.
+	InsertStudyKnownMarkEvent(ctx context.Context, arg InsertStudyKnownMarkEventParams) (StudyKnownMarkEvent, error)
+	// Records one word's unmark event in the action's batch (ADR 0206 §5, §11).
+	// due_shift is the shift applied to a studied word's due date, null when the
+	// word had no Study progress. The deleted row's disposition time and saved
+	// introduction progress are kept so Undo puts the row back as it was.
+	InsertStudyKnownUnmarkEvent(ctx context.Context, arg InsertStudyKnownUnmarkEventParams) (StudyKnownMarkEvent, error)
 	// Creates a word's Production progress at its first grade. A word that is not
 	// the learner's, or that already has Production progress, returns no row.
 	InsertStudyProduction(ctx context.Context, arg InsertStudyProductionParams) (StudyProductionProgress, error)
@@ -1077,9 +1103,10 @@ type Querier interface {
 	// mature_days), and in_study_tokens also counts words introduced but not yet
 	// Mature. Only word items count and a withdrawn word counts as neither. A word
 	// the learner discarded (ADR 0146 §6) counts as neither and its occurrences
-	// leave total_tokens; an Occurrence exclusion does not, so it stays in the
-	// total. A Book without ready counts for its current analysis produces no
-	// row, so it never shows a stale or scanned figure.
+	// leave total_tokens; a Marked known word counts as covered in both figures and
+	// stays in total_tokens (ADR 0206 §3); an Occurrence exclusion does not, so it
+	// stays in the total. A Book without ready counts for its current analysis
+	// produces no row, so it never shows a stale or scanned figure.
 	ListMyBooksCoverage(ctx context.Context, arg ListMyBooksCoverageParams) ([]ListMyBooksCoverageRow, error)
 	ListOccurrenceLemmaCorrections(ctx context.Context, arg ListOccurrenceLemmaCorrectionsParams) ([]ListOccurrenceLemmaCorrectionsRow, error)
 	ListOpenStudyReports(ctx context.Context, arg ListOpenStudyReportsParams) ([]StudyReport, error)
@@ -1268,6 +1295,8 @@ type Querier interface {
 	ListStudyCurrentAnalyses(ctx context.Context, arg ListStudyCurrentAnalysesParams) ([]ListStudyCurrentAnalysesRow, error)
 	// A plan's entries in position order.
 	ListStudyDayPlanItems(ctx context.Context, arg ListStudyDayPlanItemsParams) ([]StudyDayPlanItem, error)
+	// Every held row in the language, both Discards and Marked known rows, oldest
+	// first. Callers that mean Discarded filter with domain.StudyDiscardsOnly.
 	ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsParams) ([]StudyDiscard, error)
 	// Every Already-known answer of the learner's words in the study language, with
 	// the word's identity and the target surface of the material it answered.
@@ -1337,6 +1366,14 @@ type Querier interface {
 	// cost follows the Books that hold the Idiom, not the Corpus. words are the distinct, lower-case component
 	// words. The sentence's unit and source locate it for the speaker-label rule.
 	ListStudyIdiomSentences(ctx context.Context, arg ListStudyIdiomSentencesParams) ([]ListStudyIdiomSentencesRow, error)
+	// Every remaining mark and unmark event of the learner's words in the study
+	// language, oldest first (ADR 0206 §11). Undo deletes its batch's events, so an
+	// undone action is not listed.
+	ListStudyKnownMarkEvents(ctx context.Context, arg ListStudyKnownMarkEventsParams) ([]ListStudyKnownMarkEventsRow, error)
+	// The events of one Mark or Unmark batch, oldest first, for the Undo offer and
+	// Undo itself (ADR 0206 §8, §11). A batch that is missing or another learner's
+	// returns no rows.
+	ListStudyKnownMarkEventsByBatch(ctx context.Context, arg ListStudyKnownMarkEventsByBatchParams) ([]StudyKnownMarkEvent, error)
 	// The latest recognition or Production review in each study language, in one
 	// read across languages (ADR 0195 §4). Both logs count; a language with no
 	// review is absent.
@@ -1641,6 +1678,18 @@ type Querier interface {
 	// the word's progress row is locked. A day with no plan returns no row.
 	LockStudyDayPlanOfDay(ctx context.Context, arg LockStudyDayPlanOfDayParams) (StudyDayPlan, error)
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
+	// The item's held row, whichever disposition it has (ADR 0206 §6, §11): a
+	// repeat Discard returns it, and a Marked known one is replaced.
+	LockStudyDiscardOfIdentity(ctx context.Context, arg LockStudyDiscardOfIdentityParams) (StudyDiscard, error)
+	// Marked known words (ADR 0206, spec #4320). A Marked known word is a word-only
+	// study_discard row; its events are recorded in study_known_mark_event.
+	// Serializes the learner's Study actions and Undo checks in one language
+	// (ADR 0206 §8): a mark, unmark, card mark, grade, Production grade, report,
+	// discard, Restore, Undo or Production choice takes this transaction lock
+	// before any row lock, so a known-mark or discard Undo's later-action check and
+	// reversal see no later Study action in between, and bulk actions never wait on
+	// each other's rows.
+	LockStudyKnownMarkScope(ctx context.Context, arg LockStudyKnownMarkScopeParams) error
 	// Locks the language's setting row before a status change, so concurrent
 	// changes serialize and read the previous status; no row means Acquiring.
 	LockStudyLanguageSettingStatus(ctx context.Context, arg LockStudyLanguageSettingStatusParams) (string, error)
@@ -1674,6 +1723,11 @@ type Querier interface {
 	// Records that the server applied the report to the Book its digest was linked
 	// to, so a later link applies it no more. A report is applied at most once.
 	MarkBookStatusReportApplied(ctx context.Context, report string) error
+	// Marking a single Discarded word known replaces its Discard (ADR 0206 §6):
+	// the row keeps discarded_at as the hold start and its saved progress, and
+	// takes disposition marked_known at the database's time. A row that is no
+	// longer a Discard returns no row.
+	MarkStudyDiscardKnown(ctx context.Context, arg MarkStudyDiscardKnownParams) (StudyDiscard, error)
 	// A source-evidence word the dictionary has no entry for, with the pin of the
 	// dictionary that was asked (ADR 0138 §2).
 	MarkStudyMaterialNoDictionaryEntry(ctx context.Context, arg MarkStudyMaterialNoDictionaryEntryParams) (int64, error)
@@ -1750,6 +1804,11 @@ type Querier interface {
 	// (pushed or not) keeps everything and takes the plugin's title or authors only
 	// where kosync sent none.
 	RegisterKosyncDocument(ctx context.Context, arg RegisterKosyncDocumentParams) error
+	// Undo of an unmark puts the Marked known row back as the unmark found it: its
+	// hold start, its own disposition time and its saved introduction progress
+	// (ADR 0206 §5, §8). Saved progress whose material is gone is not kept, as
+	// the row could not name it. An identity held again since counts zero rows.
+	ReinsertStudyKnownMark(ctx context.Context, arg ReinsertStudyKnownMarkParams) (int64, error)
 	// An Analysis update re-published the word's introducing occurrence in a new
 	// run: the material keeps its sentence, Gloss and translation and names the
 	// occurrence where it now is.
@@ -1776,6 +1835,11 @@ type Querier interface {
 	// is not the one it was recorded against. An omission for any other reason, or
 	// one made against the current pin, is left alone.
 	ReopenStudyMaterialNoDictionaryEntry(ctx context.Context, arg ReopenStudyMaterialNoDictionaryEntryParams) (int64, error)
+	// Discarding a Marked known word replaces its mark (ADR 0206 §6): the row
+	// keeps discarded_at as the hold start and its saved progress, takes
+	// disposition discarded at the database's time, and keeps the mark's own
+	// disposition time in replaced_mark_at so the Discard's Undo turns it back.
+	ReplaceStudyKnownMarkWithDiscard(ctx context.Context, arg ReplaceStudyKnownMarkWithDiscardParams) (StudyDiscard, error)
 	// Starts a Study item's material as pending. A word that already has current
 	// material returns no row.
 	ReserveStudyMaterial(ctx context.Context, arg ReserveStudyMaterialParams) (string, error)
@@ -1809,6 +1873,14 @@ type Querier interface {
 	// plan, for a same-day undo (§7). Entries completed or removed for another
 	// reason stay as they are.
 	RestoreStudyDayPlanItemsForIdentity(ctx context.Context, arg RestoreStudyDayPlanItemsForIdentityParams) (int64, error)
+	// Undo of a mark that replaced a Discard puts the row back to Discarded with
+	// the Discard's own disposition time, keeping discarded_at and its saved
+	// progress (ADR 0206 §6, §8). A row that is no longer Marked known is left as
+	// it stands and counts zero rows.
+	RestoreStudyDiscardFromKnownMark(ctx context.Context, arg RestoreStudyDiscardFromKnownMarkParams) (int64, error)
+	// Undo of a Discard that replaced a Marked known row turns the row back to
+	// Marked known with the mark's own disposition time (ADR 0206 §6, §8).
+	RestoreStudyKnownMarkFromDiscard(ctx context.Context, arg RestoreStudyKnownMarkFromDiscardParams) (int64, error)
 	// Undo of a choice that replaced another writes the previous choice and its
 	// chosen_at back, keeping created_at and strictly advancing updated_at.
 	RestoreStudyProductionChoice(ctx context.Context, arg RestoreStudyProductionChoiceParams) (StudyProductionChoice, error)
@@ -1868,9 +1940,13 @@ type Querier interface {
 	// later call changes nothing.
 	StartStudyDayPlan(ctx context.Context, arg StartStudyDayPlanParams) error
 	// Whether the learner took any Study action in the language after the instant:
-	// a graded review, a Production grade, an Already-known answer, or another
-	// report or discard. Times are the database's own clock. The report or discard
-	// being undone is named so it does not count as its own follower.
+	// a graded review, a Production grade, an Already-known answer, another report
+	// or discard, or a mark or unmark event. Times are the database's own clock.
+	// The report, discard or mark batch being undone is named so it does not count
+	// as its own follower. A Discard counts from its disposition_at, when it took
+	// that disposition; a Marked known row is counted through its mark event, so
+	// a batch's own rows never close its Undo and an undone mark, whose events
+	// Undo deletes, no longer counts (ADR 0206 §8, §11).
 	StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error)
 	// Whether the material the word is reviewed in has been replaced, so a grade of
 	// its card is stale.

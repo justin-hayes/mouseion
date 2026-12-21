@@ -71,3 +71,35 @@ func TestVocabularyBrowseShowsDiscardedWordsOfTheOwnerOnly(t *testing.T) {
 	require.NoError(t, store.RestoreStudyDiscard(ctx, alice.ID, ids["heim"], time.Now()))
 	assert.Equal(t, domain.VocabularyStudyInStudy, rows(alice.ID)["heim"].StudyState)
 }
+
+// A Marked known word is shown as Marked known in Browse and carries no Restore
+// id (ADR 0206 §7, §11).
+func TestVocabularyBrowseShowsAMarkedKnownWordAsMarkedKnown(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	alice, err := store.CreateUser(ctx, "marked-known-browse")
+	require.NoError(t, err)
+	_, source := createConcordanceBook(t, ctx, store, alice.ID, "Marked known", "marked-known", []domain.ExtractedUnit{
+		concordanceUnit(0, "marked", "Haus Heim", 0, 9),
+	})
+	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
+		UnitID: "epub-unit-v1:0:marked", Ordinal: 0, Text: "Haus Heim", Start: 0, End: 9,
+		Tokens: []concordanceToken{{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 0, End: 4}, {Surface: "Heim", Lemma: "heim", Upos: "NOUN", Start: 5, End: 9}},
+	}})
+	seedCoverageStudyWord(t, ctx, store, alice.ID, "de", "haus", "NOUN", true)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, discarded_at, disposition) VALUES ($1, 'word', 'de', 'haus', 'NOUN', now(), 'marked_known')`, alice.ID)
+	require.NoError(t, err)
+	buildBrowseProjectionsForOwner(t, ctx, store, alice.ID)
+
+	page, err := store.ListVocabularyBrowsePage(ctx, alice.ID, "de", domain.VocabularyBrowseQuery{Page: 1})
+	require.NoError(t, err)
+	require.Len(t, page.Rows, 2)
+	byLemma := map[string]domain.VocabularyBrowseRow{}
+	for _, row := range page.Rows {
+		byLemma[row.CanonicalLemma] = row
+	}
+	assert.Equal(t, domain.VocabularyStudyMarkedKnown, byLemma["haus"].StudyState)
+	assert.Empty(t, byLemma["haus"].DiscardID)
+	assert.Equal(t, domain.VocabularyStudyNotIntroduced, byLemma["heim"].StudyState)
+}

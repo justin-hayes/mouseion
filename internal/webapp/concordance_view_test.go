@@ -40,7 +40,7 @@ func TestCorpusPageRendersTheStudyLanguageNameInEnglish(t *testing.T) {
 		var output bytes.Buffer
 		lookup := domain.ConcordanceLookup{Language: "fr", Term: "maison", Page: 1}
 		result := domain.ConcordanceResult{Match: domain.ConcordanceMatchForm, Term: "maison"}
-		require.NoError(t, VocabularyConcordancePageView(domain.User{}, "", "fr", lookup, result, true, false, "", "", browseOrigin{}, nil, time.Now()).Render(t.Context(), &output))
+		require.NoError(t, VocabularyConcordancePageView(domain.User{}, "", "fr", lookup, result, true, false, "", "", browseOrigin{}, nil, nil, time.Now()).Render(t.Context(), &output))
 		require.Contains(t, output.String(), "in your French Books")
 		require.NotContains(t, output.String(), "in your fr Books")
 	})
@@ -175,7 +175,7 @@ func renderCorpus(t *testing.T, lookup domain.ConcordanceLookup, result domain.C
 	t.Helper()
 	lookup.Language = "de"
 	var out bytes.Buffer
-	require.NoError(t, VocabularyConcordancePageView(domain.User{}, "", "de", lookup, result, true, false, "", "", browseOrigin{}, nil, time.Now()).Render(t.Context(), &out))
+	require.NoError(t, VocabularyConcordancePageView(domain.User{}, "", "de", lookup, result, true, false, "", "", browseOrigin{}, nil, nil, time.Now()).Render(t.Context(), &out))
 	return out.String()
 }
 

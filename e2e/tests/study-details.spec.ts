@@ -17,6 +17,7 @@ test.describe('Study details page', () => {
     await expect(page.getByRole('combobox', { name: 'New words a day' })).toHaveValue('10');
     await expect(page.getByRole('link', { name: 'Reported words in German' })).toHaveAttribute('href', '/de/study/reports');
     await expect(page.getByRole('link', { name: /^Discarded words in German, / })).toHaveAttribute('href', '/de/corpus#study-discards-heading');
+    await expect(page.getByRole('link', { name: /^Marked known words in German, / })).toHaveAttribute('href', '/de/corpus#study-known-marks-heading');
     await expect(page.getByRole('link', { name: 'Study evidence for German' })).toHaveAttribute('href', '/de/study/evidence');
 
     await page.goto('/de/study');

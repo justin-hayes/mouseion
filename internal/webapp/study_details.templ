@@ -3,9 +3,10 @@ package webapp
 import "github.com/justin-hayes/mouseion/internal/domain"
 
 // StudyDetailsPage holds one language's Study settings and links: its Study
-// status control, New words a day, Reported words, Discarded words and Study
-// evidence, and what Study is preparing and what has left it (ADR 0195 §2).
-// Opening it prepares nothing and records nothing.
+// status control, New words a day, Reported words, Discarded words, Marked
+// known words and Study evidence, and what Study is preparing and what has left
+// it (ADR 0195 §2, ADR 0206 §9). Opening it prepares nothing and records
+// nothing.
 templ StudyDetailsPage(user domain.User, csrf string, view studyDetailsView) {
 	@ShellLayout("Study details", &user, csrf, NavigationStudy) {
 		@PageHeader("Study details", "Settings and links for "+view.LanguageLabel+".", nil)
@@ -30,6 +31,9 @@ templ StudyDetailsPage(user domain.User, csrf string, view studyDetailsView) {
 					</li>
 					<li>
 						@studyOverviewDiscardedLink(view.Language, view.LanguageLabel, view.Discarded, view.DiscardsUnavailable)
+					</li>
+					<li>
+						@studyOverviewKnownMarksLink(view.Language, view.LanguageLabel, view.KnownMarked, view.KnownMarksUnavailable)
 					</li>
 					<li>
 						<a class="study-overview__evidence" href={ templ.SafeURL(studyLanguagePath(pageKindStudyEvidence, view.Language)) } aria-label={ "Study evidence for " + view.LanguageLabel }>Study evidence</a>

@@ -1014,6 +1014,29 @@ type StudyDiscard struct {
 	ProgressIntroducedAt pgtype.Timestamptz
 	DiscardedAt          time.Time
 	RecordedAt           time.Time
+	Disposition          string
+	DispositionAt        time.Time
+	ReplacedMarkAt       pgtype.Timestamptz
+}
+
+type StudyKnownMarkEvent struct {
+	ID                   string
+	OwnerID              string
+	BatchID              string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	Action               string
+	ReplacedDiscard      bool
+	HeldSince            time.Time
+	DueShift             pgtype.Interval
+	OccurredAt           time.Time
+	RecordedAt           time.Time
+	RemovedPlanItemIds   []string
+	PriorDispositionAt   pgtype.Timestamptz
+	ProgressMaterialID   pgtype.UUID
+	ProgressIntroducedAt pgtype.Timestamptz
 }
 
 type StudyLanguageSetting struct {

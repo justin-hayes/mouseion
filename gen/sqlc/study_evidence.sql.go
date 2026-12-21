@@ -468,6 +468,59 @@ func (q *Queries) ListStudyEvidenceReviews(ctx context.Context, arg ListStudyEvi
 	return items, nil
 }
 
+const listStudyKnownMarkEvents = `-- name: ListStudyKnownMarkEvents :many
+SELECT language, canonical_lemma, upos, lexical_discriminator, action, replaced_discard, occurred_at
+  FROM study_known_mark_event
+ WHERE owner_id = $1::uuid AND language = $2::text
+ ORDER BY occurred_at, recorded_at, id
+`
+
+type ListStudyKnownMarkEventsParams struct {
+	Owner    string
+	Language string
+}
+
+type ListStudyKnownMarkEventsRow struct {
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	Action               string
+	ReplacedDiscard      bool
+	OccurredAt           time.Time
+}
+
+// Every remaining mark and unmark event of the learner's words in the study
+// language, oldest first (ADR 0206 §11). Undo deletes its batch's events, so an
+// undone action is not listed.
+func (q *Queries) ListStudyKnownMarkEvents(ctx context.Context, arg ListStudyKnownMarkEventsParams) ([]ListStudyKnownMarkEventsRow, error) {
+	rows, err := q.db.Query(ctx, listStudyKnownMarkEvents, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudyKnownMarkEventsRow{}
+	for rows.Next() {
+		var i ListStudyKnownMarkEventsRow
+		if err := rows.Scan(
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+			&i.Action,
+			&i.ReplacedDiscard,
+			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyWordEvidenceForms = `-- name: ListStudyWordEvidenceForms :many
 WITH word AS (
   SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator

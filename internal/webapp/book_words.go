@@ -38,8 +38,9 @@ const (
 	bookWordsUpcomingMalformed bookWordsProblem = "upcoming_malformed"
 )
 
-// bookWordState is where a word stands in Study (ADR 0136 §3). Mature is the
-// only state that counts as knowing the word.
+// bookWordState is where a word stands in Study (ADR 0136 §3). Mature and
+// Marked known are the claims of knowledge: Mature is earned by reviews and
+// Marked known is the learner's own claim (ADR 0206 §1).
 type bookWordState string
 
 const (
@@ -47,6 +48,7 @@ const (
 	bookWordInStudy       bookWordState = "In study"
 	bookWordNotIntroduced bookWordState = "Not yet introduced"
 	bookWordDiscarded     bookWordState = "Discarded"
+	bookWordMarkedKnown   bookWordState = "Marked known"
 )
 
 // bookWordRow is one word of the Book with its Study state.
@@ -55,11 +57,16 @@ type bookWordRow struct {
 	State bookWordState
 }
 
-// bookWordsView is the read-only list of a Book's words on its detail page.
+// bookKnownMarkBulkFormID is the id of the list's bulk Mark as known and Unmark
+// form. Every row checkbox names it with the form attribute, so the table can
+// hold the per-row forms without nesting them inside another form.
+const bookKnownMarkBulkFormID = "book-known-mark-bulk"
+
+// bookWordsView is the list of a Book's words on its detail page.
 type bookWordsView struct {
 	BookID   string
 	Language string
-	// CSRF guards the Restore form of a Discarded word.
+	// CSRF guards the Restore, Mark as known and bulk action forms.
 	CSRF   string
 	Prefix string
 	// State is the applied Study state filter as its query value, empty for
@@ -91,6 +98,51 @@ type bookWordsView struct {
 // so homographs stay apart.
 func (v bookWordsView) restoreLabel(row domain.VocabularyBrowseRow) string {
 	label := "Restore " + vocabularyBrowseRowLemma(v.Language, row)
+	if row.UPOS != "" {
+		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
+	}
+	return label
+}
+
+// markKnownLabel names the word on its Mark as known control, with its part of
+// speech so homographs stay apart.
+func (v bookWordsView) markKnownLabel(row domain.VocabularyBrowseRow) string {
+	label := "Mark as known " + vocabularyBrowseRowLemma(v.Language, row)
+	if row.UPOS != "" {
+		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
+	}
+	return label
+}
+
+// unmarkLabel names the word on its Unmark control, with its part of speech so
+// homographs stay apart.
+func (v bookWordsView) unmarkLabel(row domain.VocabularyBrowseRow) string {
+	label := "Unmark " + vocabularyBrowseRowLemma(v.Language, row)
+	if row.UPOS != "" {
+		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
+	}
+	return label
+}
+
+// markKnownBack is the word list's address at its current filters, page and
+// evidence revision, focusing the row the mark came from, so the response lands
+// on the same list position.
+func (v bookWordsView) markKnownBack(row domain.VocabularyBrowseRow) string {
+	return bookWordsURL(v.BookID, v.Filter(), v.Query.Page, v.Page.CorpusRevision,
+		browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator), v.Carry)
+}
+
+// bulkBack is the word list's address at its current filters, page, evidence
+// revision and carried parameters, without a row focus, so a bulk action
+// returns to the list the checkboxes came from.
+func (v bookWordsView) bulkBack() string {
+	return bookWordsURL(v.BookID, v.Filter(), v.Query.Page, v.Page.CorpusRevision, "", v.Carry)
+}
+
+// selectLabel names the row's checkbox for the bulk action, with its part of
+// speech so homographs stay apart.
+func (v bookWordsView) selectLabel(row domain.VocabularyBrowseRow) string {
+	label := "Select " + vocabularyBrowseRowLemma(v.Language, row)
 	if row.UPOS != "" {
 		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
 	}
@@ -131,6 +183,8 @@ func bookWordStateOf(row domain.VocabularyBrowseRow) bookWordState {
 		return bookWordNotIntroduced
 	case domain.VocabularyStudyDiscarded:
 		return bookWordDiscarded
+	case domain.VocabularyStudyMarkedKnown:
+		return bookWordMarkedKnown
 	}
 	return bookWordNotIntroduced
 }
@@ -149,6 +203,7 @@ var bookWordStateOptions = []bookWordStateOption{
 	{Value: string(domain.VocabularyStudyNotIntroduced), Label: string(bookWordNotIntroduced)},
 	{Value: string(domain.VocabularyStudyInStudy), Label: string(bookWordInStudy)},
 	{Value: string(domain.VocabularyStudyMature), Label: string(bookWordMature)},
+	{Value: string(domain.VocabularyStudyMarkedKnown), Label: string(bookWordMarkedKnown)},
 	{Value: string(domain.VocabularyStudyDiscarded), Label: string(bookWordDiscarded)},
 }
 
@@ -334,20 +389,61 @@ func bookAnalysisExportURL(bookID string) string {
 
 // bookActionRedirect answers a Book action with its message or error. A form
 // posted from the Book's own detail page names it in return_to and returns
-// there; any other form returns to Reading, so return_to is never an open
-// redirect.
+// there; a word-list action names its list position in back; any other form
+// returns to Reading, so neither field is an open redirect. An existing query
+// on the target is kept, with the message replacing one of the same name.
 func bookActionRedirect(w http.ResponseWriter, r *http.Request, bookID, key, text string) {
-	redirect(w, r, bookActionPath(r, bookID)+"?"+key+"="+url.QueryEscape(text))
+	bookActionRedirectWith(w, r, bookID, url.Values{key: {text}})
 }
 
-// bookActionPath is where a Book action returns: the Book's detail page or
-// Activity when the form came from it, otherwise Reading.
+// bookActionRedirectWith is bookActionRedirect with every value in added kept
+// in the target's query, replacing one of the same name.
+func bookActionRedirectWith(w http.ResponseWriter, r *http.Request, bookID string, added url.Values) {
+	location := bookActionPath(r, bookID)
+	parsed, err := url.Parse(location)
+	if err != nil {
+		redirect(w, r, location+"?"+added.Encode())
+		return
+	}
+	query := parsed.Query()
+	for key, values := range added {
+		for _, value := range values {
+			query.Set(key, value)
+		}
+	}
+	parsed.RawQuery = query.Encode()
+	redirect(w, r, parsed.String())
+}
+
+// bookActionPath is where a Book action returns: the Book detail word list
+// named in back, the Book's detail page or Activity when the form came from
+// it, otherwise Reading.
 func bookActionPath(r *http.Request, bookID string) string {
-	switch returnTo := r.FormValue("return_to"); returnTo {
-	case bookDetailURL(bookID), activityPath:
+	if back, ok := safeBookDetailBack(r.FormValue("back")); ok {
+		return back
+	}
+	if back, ok := safeCorpusKnownMarkBack(r.FormValue("back")); ok {
+		return back
+	}
+	if returnTo := r.FormValue("return_to"); returnTo == activityPath || (bookID != "" && returnTo == bookDetailURL(bookID)) {
 		return returnTo
 	}
 	return readingPagePath(r.Context())
+}
+
+// safeBookDetailBack reads a Book detail word-list address: a local /books/{id}
+// path with an optional query and nothing else, so a back field is never an
+// open redirect or a link to another page.
+func safeBookDetailBack(raw string) (string, bool) {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.IsAbs() || parsed.Host != "" || parsed.User != nil || parsed.Fragment != "" {
+		return "", false
+	}
+	id, ok := strings.CutPrefix(parsed.Path, "/books/")
+	if !ok || id == "" || strings.ContainsAny(id, "/?#\\") {
+		return "", false
+	}
+	return parsed.String(), true
 }
 
 // bookWordsFilter is the word list's applied filters: the canonical-lemma

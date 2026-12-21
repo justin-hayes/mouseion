@@ -3,7 +3,7 @@
 // Node's built-in runner. Minimal hand-rolled fakes stand in for the DOM.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { install, toggleRow, openSideWhenWide, syncCarriedParams } = require('../book.js');
+const { install, toggleRow, openSideWhenWide, syncCarriedParams, revealSelectPage, selectPageRows } = require('../book.js');
 
 const visible = () => ({ display: 'block' });
 
@@ -150,10 +150,14 @@ function fakeCarriedInput(form, name, value) {
   return input;
 }
 
-function fakeRegion(list, links, forms = []) {
+function fakeRegion(list, links, forms = [], backs = []) {
   return {
     dataset: { bookList: list },
-    querySelectorAll: (selector) => (selector.startsWith('a[href]') ? links : forms),
+    querySelectorAll: (selector) => {
+      if (selector.startsWith('a[href]')) return links;
+      if (selector === 'input[data-book-list-back]') return backs;
+      return forms;
+    },
   };
 }
 
@@ -202,6 +206,19 @@ test("syncCarriedParams replaces the carried inputs of a list's GET forms", () =
   assert.equal(elsewhere.children.length, 1);
 });
 
+test("syncCarriedParams keeps a posting form's return address on the other lists' current pages", () => {
+  const rowBack = { value: '/books/b1?lookups=1&page=2&q=ha&row=NOUN%3Ahaus&rev=r1' };
+  const bulkBack = { value: '/books/b1?highlights=3&page=2&q=ha&rev=r1' };
+  const elsewhere = { value: '/de/corpus#study-known-marks-heading' };
+  const doc = fakeDoc([fakeRegion('words', [], [], [rowBack, bulkBack, elsewhere])]);
+
+  assert.equal(syncCarriedParams(doc, bookLocation('?q=ha&page=2&rev=r1&lookups=4&highlights=2')), 2);
+
+  assert.equal(rowBack.value, '/books/b1?page=2&q=ha&row=NOUN%3Ahaus&rev=r1&lookups=4&highlights=2');
+  assert.equal(bulkBack.value, '/books/b1?page=2&q=ha&rev=r1&lookups=4&highlights=2');
+  assert.equal(elsewhere.value, '/de/corpus#study-known-marks-heading', 'a return address on another page is left alone');
+});
+
 test('syncCarriedParams appends the carried inputs to a form without a submit button', () => {
   const form = fakeForm('/books/b1', []);
   form.dropSubmit();
@@ -225,4 +242,107 @@ test('install syncs the carried parameters after an htmx swap or history restore
   link.setAttribute('href', '/books/b1');
   listeners['htmx:after:history:restore']();
   assert.equal(link.getAttribute('href'), '/books/b1?q=ho');
+});
+
+function fakeSelectPage(boxes, limit) {
+  const region = {
+    dataset: limit === undefined ? {} : { selectPageLimit: String(limit) },
+    querySelectorAll: (selector) => (selector === 'input[data-book-word-select]' ? boxes : []),
+  };
+  const input = {
+    checked: true,
+    closest: (selector) => (selector === '[data-select-page-region]' ? region : null),
+  };
+  return input;
+}
+
+test('selectPageRows checks and clears every row checkbox of the word list', () => {
+  const boxes = [{ checked: false }, { checked: false }];
+  const input = fakeSelectPage(boxes);
+  assert.equal(selectPageRows(input, true), 2);
+  assert.deepEqual(
+    boxes.map((box) => box.checked),
+    [true, true],
+  );
+  input.checked = false;
+  assert.equal(selectPageRows(input, false), 2);
+  assert.deepEqual(
+    boxes.map((box) => box.checked),
+    [false, false],
+  );
+});
+
+test('selectPageRows checks only the first rows when the region sets a limit', () => {
+  const boxes = Array.from({ length: 30 }, () => ({ checked: false }));
+  const input = fakeSelectPage(boxes, 25);
+  assert.equal(selectPageRows(input, true), 25);
+  assert.deepEqual(
+    boxes.slice(0, 25).map((box) => box.checked),
+    Array.from({ length: 25 }, () => true),
+  );
+  assert.deepEqual(
+    boxes.slice(25).map((box) => box.checked),
+    [false, false, false, false, false],
+  );
+  input.checked = false;
+  assert.equal(selectPageRows(input, false), 25);
+  assert.deepEqual(
+    boxes.map((box) => box.checked),
+    Array.from({ length: 30 }, () => false),
+  );
+});
+
+test('selectPageRows ignores targets outside the word list', () => {
+  assert.equal(selectPageRows(null, true), 0);
+  assert.equal(selectPageRows({ closest: () => null }, true), 0);
+  assert.equal(selectPageRows({ closest: () => ({}) }, true), 0);
+});
+
+test('revealSelectPage unhides every select-page control', () => {
+  const labels = [{ hidden: true }, { hidden: true }];
+  const doc = { querySelectorAll: (selector) => (selector === '[data-book-select-page]' ? labels : []) };
+  assert.equal(revealSelectPage(doc), 2);
+  assert.deepEqual(
+    labels.map((label) => label.hidden),
+    [false, false],
+  );
+  assert.equal(revealSelectPage({ getElementById: () => null }), 0);
+});
+
+test('install reveals the select-page control and selects the page rows on change', () => {
+  const listeners = {};
+  const labels = [{ hidden: true }];
+  const boxes = [{ checked: false }, { checked: false }];
+  const region = { querySelectorAll: (selector) => (selector === 'input[data-book-word-select]' ? boxes : []) };
+  const selectPage = {
+    checked: true,
+    closest: (selector) => (selector === '[data-select-page-region]' ? region : null),
+  };
+  const classes = new Set();
+  const doc = {
+    documentElement: { classList: { add: (name) => classes.add(name) } },
+    querySelectorAll: (selector) => (selector === '[data-book-select-page]' ? labels : []),
+    addEventListener: (name, fn) => {
+      listeners[name] = fn;
+    },
+  };
+  install(doc, visible);
+  assert.equal(classes.has('has-book-bulk'), true);
+  assert.equal(labels[0].hidden, false);
+  listeners.change({
+    target: {
+      matches: (selector) => selector === '[data-book-select-page-checkbox]',
+      checked: true,
+      closest: selectPage.closest,
+    },
+  });
+  assert.deepEqual(
+    boxes.map((box) => box.checked),
+    [true, true],
+  );
+  listeners.change({ target: { matches: () => false, checked: false } });
+  assert.deepEqual(
+    boxes.map((box) => box.checked),
+    [true, true],
+  );
 });

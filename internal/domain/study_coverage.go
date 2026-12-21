@@ -26,6 +26,26 @@ func NewStudyCoverageIndex(progress []StudyProgress) StudyCoverageIndex {
 	return index
 }
 
+// WithMarkedKnown adds the learner's Marked known words to the index as Mature
+// (ADR 0206 §3): their tokens count in both coverage figures exactly as a
+// Mature word's do. An Idiom is ignored, as it never changes word-token coverage.
+func (i StudyCoverageIndex) WithMarkedKnown(items []StudyItem) StudyCoverageIndex {
+	if i.mature == nil {
+		i.mature = map[StudyItem]bool{}
+	}
+	if i.inStudy == nil {
+		i.inStudy = map[StudyItem]bool{}
+	}
+	for _, item := range items {
+		if item.IsIdiom() {
+			continue
+		}
+		i.inStudy[item] = true
+		i.mature[item] = true
+	}
+	return i
+}
+
 // Classify reports whether the occurrence's effective identity is in study and
 // whether it is Mature. Mature implies in study.
 func (i StudyCoverageIndex) Classify(lemma LemmaOccurrence) (inStudy, mature bool) {

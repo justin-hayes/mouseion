@@ -21,22 +21,26 @@ const (
 	StudyCardActionProductionChoice StudyCardAction = iota
 	// StudyCardActionDiscard is Discard the item everywhere (ADR 0146).
 	StudyCardActionDiscard
+	// StudyCardActionMarkKnown is Mark as known everywhere, offered for word
+	// items only (ADR 0206 §10).
+	StudyCardActionMarkKnown
 	// StudyCardActionReport is a Study report: Wrong word or Unsuitable
 	// context (ADR 0135, ADR 0137).
 	StudyCardActionReport
 )
 
 // StudyCardActions is the one rule that lists a card's secondary actions in
-// their fixed order: production choice (word items only), Discard, Report. It
-// depends only on the card type and the item kind; the webapp suppresses an
-// action the card withholds, such as Report while the language's idiom switch
-// is off. Card types and pairs not mapped yet return no actions.
+// their fixed order: production choice (word items only), Discard, Mark as
+// known (word items only), Report. It depends only on the card type and the
+// item kind; the webapp suppresses an action the card withholds, such as
+// Report while the language's idiom switch is off. Card types and pairs not
+// mapped yet return no actions.
 func StudyCardActions(cardType StudyCardType, itemKind StudyItemKind) []StudyCardAction {
 	switch cardType {
 	case StudyCardRecognition:
 		switch itemKind {
 		case StudyItemWord:
-			return []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard, StudyCardActionReport}
+			return []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard, StudyCardActionMarkKnown, StudyCardActionReport}
 		case StudyItemIdiom:
 			return []StudyCardAction{StudyCardActionDiscard, StudyCardActionReport}
 		default:
@@ -44,7 +48,7 @@ func StudyCardActions(cardType StudyCardType, itemKind StudyItemKind) []StudyCar
 		}
 	case StudyCardProduction:
 		if itemKind == StudyItemWord {
-			return []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard, StudyCardActionReport}
+			return []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard, StudyCardActionMarkKnown, StudyCardActionReport}
 		}
 	}
 	return nil

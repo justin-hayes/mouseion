@@ -1,9 +1,12 @@
 package webapp
 
 import (
+	"cmp"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -28,6 +31,16 @@ type studyEvidenceView struct {
 	// WaitingWords is how many new words wait for a sentence in Read text.
 	// The line is hidden at zero (spec #3349).
 	WaitingWords int
+	// KnownMarks are the language's remaining mark and unmark events, newest
+	// first (ADR 0206 §11). The table is hidden without any.
+	KnownMarks []studyEvidenceKnownMarkRow
+}
+
+// studyEvidenceKnownMarkRow is one mark or unmark event: the word, what
+// happened and when.
+type studyEvidenceKnownMarkRow struct {
+	Headword, PartOfSpeech, Label string
+	At                            time.Time
 }
 
 // studyEvidenceRow is one table row's slice of the evidence: how often the
@@ -78,6 +91,7 @@ func (h *Handler) studyEvidence(w http.ResponseWriter, r *http.Request) {
 		view.HasEvents = facts.HasData()
 		view.HasReviews = facts.HasReviewData()
 		view.WaitingWords = facts.WaitingWords
+		view.KnownMarks = studyEvidenceKnownMarkRows(language, facts.Histories)
 		tallies := facts.Tallies()
 		for _, row := range domain.StudyEvidenceRows() {
 			tally := tallies[row]
@@ -100,6 +114,49 @@ func (h *Handler) studyEvidence(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	render(w, r, StudyEvidencePage(user(r), h.csrf(w, r), view))
+}
+
+// studyEvidenceKnownMarkRows lists every word's mark and unmark events, newest
+// first; events at the same moment keep a stable order by word.
+func studyEvidenceKnownMarkRows(language string, histories map[domain.StudyItem]domain.StudyEvidenceHistory) []studyEvidenceKnownMarkRow {
+	type event struct {
+		item domain.StudyItem
+		mark domain.StudyEvidenceKnownMark
+	}
+	var events []event
+	for item, history := range histories {
+		for _, mark := range history.KnownMarks {
+			events = append(events, event{item: item, mark: mark})
+		}
+	}
+	slices.SortStableFunc(events, func(a, b event) int {
+		return cmp.Or(
+			b.mark.At.Compare(a.mark.At),
+			cmp.Compare(a.item.CanonicalLemma, b.item.CanonicalLemma),
+			cmp.Compare(a.item.UPOS, b.item.UPOS),
+			cmp.Compare(a.item.LexicalDiscriminator, b.item.LexicalDiscriminator),
+		)
+	})
+	rows := make([]studyEvidenceKnownMarkRow, 0, len(events))
+	for _, event := range events {
+		headword, partOfSpeech := studyDiscardName(language, event.item)
+		rows = append(rows, studyEvidenceKnownMarkRow{
+			Headword: headword, PartOfSpeech: partOfSpeech, Label: studyEvidenceKnownMarkLabel(event.mark), At: event.mark.At,
+		})
+	}
+	return rows
+}
+
+// studyEvidenceKnownMarkLabel names one mark or unmark event (ADR 0206 §11).
+func studyEvidenceKnownMarkLabel(mark domain.StudyEvidenceKnownMark) string {
+	switch {
+	case mark.Action == domain.StudyKnownMarkActionUnmark:
+		return "Unmarked"
+	case mark.ReplacedDiscard:
+		return "Marked known (was Discarded)"
+	default:
+		return "Marked known"
+	}
 }
 
 // studyEvidenceLabel names one row in the page's terms.

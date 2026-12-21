@@ -107,6 +107,17 @@ type StudyEvidenceAlreadyKnown struct {
 	At time.Time
 }
 
+// StudyEvidenceKnownMark is one Marked known or Unmarked event in a word's
+// history (ADR 0206 §11): its action (StudyKnownMarkActionMark or
+// StudyKnownMarkActionUnmark), when it happened, and whether a mark replaced a
+// Discard. It does not change the word's Study state: Marked known is not
+// Mature (ADR 0206 §1).
+type StudyEvidenceKnownMark struct {
+	At              time.Time
+	Action          string
+	ReplacedDiscard bool
+}
+
 // StudyEvidenceForms indexes the forms Study has shown by the word whose
 // material showed them and their case-folded written form, remembering the
 // earliest moment each was shown. It is an index, not a list of events, so the
@@ -182,6 +193,9 @@ func (f StudyEvidenceForms) Shown(identity StudyItem, surface string, moment tim
 type StudyEvidenceHistory struct {
 	Reviews      []StudyEvidenceReview
 	AlreadyKnown []StudyEvidenceAlreadyKnown
+	// KnownMarks are the word's remaining mark and unmark events, oldest
+	// first. An undone mark or unmark leaves none.
+	KnownMarks []StudyEvidenceKnownMark
 }
 
 // StudyEvidenceFacts is the language-wide evidence the page reads: every

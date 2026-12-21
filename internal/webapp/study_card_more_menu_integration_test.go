@@ -67,11 +67,13 @@ func TestStudyRecognitionCardMoreMenuIsHiddenBeforeAnswerAndOrderedAfter(t *test
 		`<summary class="study-more__summary" data-study-key="m">More <kbd class="study-key">M</kbd></summary>`,
 		`id="study-practise-producing"`,
 		`id="study-discard"`,
+		`id="study-mark-known"`,
 		`<details class="study-report" id="study-report">`,
 		`<summary class="study-quiet">Report `+word+` (noun)</summary>`,
 	)
 	require.Contains(t, back, `<span>Practise producing <strong lang="de">`+word+`</strong> (noun)</span>`)
 	require.Contains(t, back, `<span>Never study <strong lang="de">`+word+`</strong> (noun)<span class="sr-only"> everywhere</span>`)
+	require.Contains(t, back, `<span>Mark <strong lang="de">`+word+`</strong> (noun) as known everywhere</span>`)
 
 	// Each subtest builds its own harness: a parallel subtest runs after this
 	// function returns, by when the parent harness's request deadline may

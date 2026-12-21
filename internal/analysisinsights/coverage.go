@@ -62,22 +62,44 @@ func (s *Service) Coverage(ctx context.Context, owner, corpusID string) (domain.
 		if _, ok := indexes[lemma.Language]; ok {
 			continue
 		}
-		progress, err := s.store.ListStudyProgress(ctx, owner, lemma.Language)
+		index, languageDiscarded, err := s.studyStateForLanguage(ctx, owner, lemma.Language)
 		if err != nil {
-			return domain.AnalysisCoverage{}, fmt.Errorf("list study progress for %s: %w", lemma.Language, err)
+			return domain.AnalysisCoverage{}, err
 		}
-		indexes[lemma.Language] = domain.NewStudyCoverageIndex(progress)
-		discards, err := s.store.ListStudyDiscards(ctx, owner, lemma.Language)
-		if err != nil {
-			return domain.AnalysisCoverage{}, fmt.Errorf("list study discards for %s: %w", lemma.Language, err)
-		}
-		for _, discard := range discards {
-			if discard.ItemKind == domain.StudyItemWord {
-				discarded[discard.StudyItem] = true
-			}
+		indexes[lemma.Language] = index
+		for item := range languageDiscarded {
+			discarded[item] = true
 		}
 	}
 	return coverageWithStudy(withoutDiscarded(projected.AnalysisCorpusVocabulary, discarded), indexes), nil
+}
+
+// studyStateForLanguage reads a language's Study progress and held rows: the
+// coverage index, where a Marked known word counts as Mature (ADR 0206 §3), and
+// the words whose Discarded rows leave the coverage total.
+func (s *Service) studyStateForLanguage(ctx context.Context, owner, language string) (domain.StudyCoverageIndex, map[domain.StudyItem]bool, error) {
+	progress, err := s.store.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return domain.StudyCoverageIndex{}, nil, fmt.Errorf("list study progress for %s: %w", language, err)
+	}
+	discards, err := s.store.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return domain.StudyCoverageIndex{}, nil, fmt.Errorf("list study discards for %s: %w", language, err)
+	}
+	markedKnown := make([]domain.StudyItem, 0, len(discards))
+	discarded := make(map[domain.StudyItem]bool)
+	for _, discard := range discards {
+		if discard.ItemKind != domain.StudyItemWord {
+			continue
+		}
+		switch discard.Disposition {
+		case domain.StudyDiscardMarkedKnown:
+			markedKnown = append(markedKnown, discard.StudyItem)
+		case "", domain.StudyDiscardDiscarded:
+			discarded[discard.StudyItem] = true
+		}
+	}
+	return domain.NewStudyCoverageIndex(progress).WithMarkedKnown(markedKnown), discarded, nil
 }
 
 // withoutDiscarded removes the discarded words from the Book's vocabulary and

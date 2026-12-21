@@ -175,6 +175,9 @@ func (s *PostgresStore) RecordStudyGrade(ctx context.Context, owner string, reco
 	}
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
+		if err := lockStudyActionScopeForProgressTx(ctx, q, owner, record.ProgressID); err != nil {
+			return err
+		}
 		row, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: record.ProgressID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound

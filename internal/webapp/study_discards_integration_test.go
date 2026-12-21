@@ -64,3 +64,41 @@ func TestStudyDiscardingANewWordLeavesTodayPlanAndIsNeverOfferedAgain(t *testing
 	assert.NotEqual(t, card.ID, s.currentCard().ID)
 	_ = page
 }
+
+// A Marked known row is held, not Discarded (ADR 0206 §11): the word is never
+// offered and leaves today's plan, and no Discard surface counts, lists or
+// restores it.
+func TestStudyMarkedKnownWordIsHeldAndNotShownAsDiscarded(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.exec(`INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, discarded_at, disposition) VALUES ($1, 'word', 'de', 'haus', 'NOUN', $2, 'marked_known')`, s.owner.ID, s.clock.Now())
+
+	assert.Equal(t, []string{"buch"}, s.nextBatch(t), "a held Marked known word is never offered")
+	assert.Equal(t, "buch", s.currentCard().CanonicalLemma, "Today serves the other planned word")
+
+	// Not counted in the Study overview's Discarded figure.
+	assert.Contains(t, s.detailsPage("de"), `aria-label="Discarded words in German, none"`)
+
+	// Not listed in the Corpus page's Discarded list.
+	corpus := getAs(t, s.h, "/de/corpus", s.cookies).Body.String()
+	assert.Contains(t, corpus, "Nothing is discarded.")
+	assert.NotContains(t, corpus, `id="study-discard-`)
+
+	// Shown as Marked known, not Discarded, in Words in this book (ADR 0206 §7).
+	books, err := s.store.ListMyBooks(s.ctx, s.owner.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, books)
+	book := getAs(t, s.h, bookDetailURL(books[0].ID), s.cookies).Body.String()
+	assert.Contains(t, book, `data-study-state>Marked known`)
+	assert.NotContains(t, book, `data-study-state>Not yet introduced`)
+	assert.NotContains(t, book, `data-study-state>Discarded`)
+	assert.NotContains(t, book, `/restore`)
+
+	// The row is still held, and Restore refuses it.
+	discards := s.discards()
+	require.Len(t, discards, 1)
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, discards[0].Disposition)
+	assert.Equal(t, http.StatusNotFound, s.post("/study/discards/"+discards[0].ID+"/restore", url.Values{"language": {"de"}}).Code)
+	assert.Len(t, s.discards(), 1)
+}

@@ -40,6 +40,10 @@ const (
 	// VocabularyStudyDiscarded is a word the learner discarded (ADR 0146). It
 	// wins over any Study progress the discard holds and is never Mature.
 	VocabularyStudyDiscarded VocabularyStudyState = "discarded"
+	// VocabularyStudyMarkedKnown is a word the learner marked known (ADR 0206).
+	// It is held out of Study and counts as covered in coverage like a Mature
+	// word, while never becoming Mature by the mark.
+	VocabularyStudyMarkedKnown VocabularyStudyState = "marked-known"
 )
 
 // VocabularyBrowseRow is one currently evidenced effective identity in a

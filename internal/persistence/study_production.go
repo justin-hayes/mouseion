@@ -47,7 +47,11 @@ func (s *PostgresStore) RecordStudyProductionGrade(ctx context.Context, owner st
 		return err
 	}
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		return recordStudyProductionGradeTx(ctx, sqlcgen.New(tx), owner, record, day)
+		q := sqlcgen.New(tx)
+		if err := lockStudyActionScopeForProgressTx(ctx, q, owner, record.ProgressID); err != nil {
+			return err
+		}
+		return recordStudyProductionGradeTx(ctx, q, owner, record, day)
 	})
 }
 

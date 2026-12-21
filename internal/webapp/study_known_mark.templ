@@ -1,0 +1,147 @@
+package webapp
+
+import (
+	"fmt"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// studyKnownMarkForm is the Mark as known control of a word's recognition card
+// More menu, on an introduction or a review (ADR 0206 §10). It names the word
+// and part of speech and says it applies everywhere; it takes effect at once
+// with Undo on the next card and has no confirmation or keyboard key. The same
+// fields as Discard let the store validate the card the learner saw.
+templ studyKnownMarkForm(csrf string, view studyPageView) {
+	<form class="study-card__known-mark" method="post" action="/study/known-marks/card">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
+		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
+		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
+		@studyPlanFields(view)
+		<button id="study-mark-known" class="study-quiet" type="submit"><span>Mark <strong lang={ view.Language }>{ view.Card.MarkKnownName }</strong> ({ view.Card.MarkKnownPartOfSpeech }) as known everywhere</span></button>
+	</form>
+}
+
+// StudyKnownMarkOffer is the Undo of a Mark as known, on the card after it
+// (ADR 0206 §10). It names the marked word and goes once the learner takes
+// another Study action; its Undo posts to the batch route with the Study page
+// as back.
+templ StudyKnownMarkOffer(csrf string, view studyPageView) {
+	<form id="study-known-mark" class="study-status" role="status" method="post" action={ "/study/known-marks/batches/" + view.KnownMark.BatchID + "/undo" }>
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="back" value={ studyLanguagePath(pageKindStudy, view.Language) }/>
+		<span>Marked <strong lang={ view.Language }>{ view.KnownMark.Name }</strong> known.</span>
+		<button id="study-known-mark-undo" class="button button--outline" type="submit">Undo</button>
+	</form>
+}
+
+// studyProductionMarkKnownForm is the Mark as known control of a Production
+// card's More menu (ADR 0206 §10). It posts the Production card's Study
+// progress, Study and Production rep counts, material, source and plan entry
+// so the shared route validates the Production card it came from.
+templ studyProductionMarkKnownForm(csrf string, view studyPageView) {
+	<form class="study-card__known-mark" method="post" action="/study/known-marks/card">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
+		<input type="hidden" name="reps" value={ fmt.Sprint(view.Production.StudyReps) }/>
+		<input type="hidden" name="production_reps" value={ fmt.Sprint(view.Production.Reps) }/>
+		<input type="hidden" name="material" value={ view.Production.MaterialID }/>
+		<input type="hidden" name="source" value="production"/>
+		if view.Production.PlanKind != "" {
+			<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
+		}
+		<button id="study-mark-known" class="study-quiet" type="submit"><span>Mark <strong lang={ view.Language }>{ view.Production.MarkKnownName }</strong> ({ view.Production.MarkKnownPartOfSpeech }) as known everywhere</span></button>
+	</form>
+}
+
+// studyKnownMarksSection lists the language's Marked known words on the Corpus
+// page (ADR 0206 §9), newest first. Each row offers Unmark and a checkbox for
+// one bulk Unmark form; the select-page checkbox ships hidden and static/book.js
+// reveals it and checks the first page's rows. The list is not paged, so the
+// script selects at most VocabularyBrowsePageSize (25) rows, which the bulk
+// route also accepts. A list that could not be read says so and how to retry;
+// it is never shown as empty.
+templ studyKnownMarksSection(csrf, language string, marks *studyKnownMarksView) {
+	<section id="study-known-marks" aria-labelledby="study-known-marks-heading" data-select-page-region data-select-page-limit={ fmt.Sprint(domain.VocabularyBrowsePageSize) }>
+		<h2 id="study-known-marks-heading">Marked known words</h2>
+		if marks != nil && marks.LoadFailed {
+			<p id="study-known-marks-error" role="alert">Marked known words could not be loaded. Nothing was changed. Reload the page to try again.</p>
+		} else if marks == nil || len(marks.Rows) == 0 {
+			<p id="study-known-marks-empty">No Marked known words.</p>
+		} else {
+			<form id={ studyKnownMarkBulkFormID } class="study-known-marks__bulk" method="post" action="/study/known-marks/unmark">
+				<input type="hidden" name="csrf_token" value={ csrf }/>
+				<input type="hidden" name="language" value={ language }/>
+				<input type="hidden" name="back" value={ studyKnownMarksBack(language) }/>
+				<label class="study-known-marks__select-page" data-book-select-page hidden>
+					<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
+					<span>Select all on this page</span>
+				</label>
+				<button class="button button--outline" type="submit">Unmark</button>
+			</form>
+			<ul class="study-known-marks">
+				for _, row := range marks.Rows {
+					<li class="study-known-mark-entry" id={ "study-known-mark-" + row.ID }>
+						<label class="study-known-marks__select">
+							<input type="checkbox" class="select-checkbox" name="word" value={ row.Word } form={ studyKnownMarkBulkFormID } data-book-word-select/>
+							<span class="sr-only" lang="en">{ row.SelectLabel }</span>
+						</label>
+						<span lang={ language }><strong>{ row.Headword }</strong></span>
+						if row.PartOfSpeech != "" {
+							<span>({ row.PartOfSpeech })</span>
+						}
+						<form class="study-known-mark__unmark" method="post" action="/study/known-marks/unmark">
+							<input type="hidden" name="csrf_token" value={ csrf }/>
+							<input type="hidden" name="language" value={ language }/>
+							<input type="hidden" name="word" value={ row.Word }/>
+							<input type="hidden" name="back" value={ studyKnownMarksBack(language) }/>
+							<button class="button button--outline" type="submit" aria-label={ row.UnmarkLabel }>Unmark</button>
+						</form>
+					</li>
+				}
+			</ul>
+		}
+	</section>
+}
+
+// knownMarkReceipt is the result of a Mark or Unmark on a list page (ADR 0206
+// §8, §9): the notice as success feedback and, while the batch is undoable,
+// its Undo form beside it, never inside the feedback. prefix names the page's
+// form and button ids, so Book detail and the Corpus page each keep their own.
+templ knownMarkReceipt(csrf, notice string, offer *bookKnownMarkOffer, prefix string) {
+	<div id={ prefix + "-receipt" } class="known-mark-receipt">
+		if notice != "" {
+			@Feedback(FeedbackSuccess, "", notice)
+		}
+		if offer != nil {
+			@knownMarkBatchUndoForm(csrf, *offer, prefix)
+		}
+	</div>
+}
+
+// knownMarkBatchUndoForm is the Undo of the Mark or Unmark batch a page was returned
+// from (ADR 0206 §8, §9). prefix names the page's form and button ids, so Book
+// detail and the Corpus page each keep their own. It posts to the batch route
+// with the page address Undo returns to.
+templ knownMarkBatchUndoForm(csrf string, offer bookKnownMarkOffer, prefix string) {
+	<form id={ prefix + "-undo" } class="known-mark-undo" method="post" action={ "/study/known-marks/batches/" + offer.BatchID + "/undo" }>
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ offer.Language }/>
+		<input type="hidden" name="back" value={ offer.Back }/>
+		<button id={ prefix + "-undo-button" } class="button button--outline" type="submit">Undo</button>
+	</form>
+}
+
+// KnownMarkRefusedPage says why a Mark as known or Unmark form changed
+// nothing and leads back to the list it came from (ADR 0206 §8): an empty or
+// oversized selection, a list that changed since it was loaded, or a form that
+// did not come from a word list.
+templ KnownMarkRefusedPage(user domain.User, csrf string, refusal knownMarkRefusal) {
+	@ShellLayout("Nothing was changed", &user, csrf, refusal.navigation) {
+		@PageHeader("Nothing was changed", refusal.message, nil)
+		<p><a id="known-mark-refused-back" class="button" href={ templ.SafeURL(refusal.back) }>Back to the list</a></p>
+	}
+}

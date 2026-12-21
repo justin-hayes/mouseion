@@ -48,6 +48,9 @@ func (s *PostgresStore) SetStudyProductionChoice(ctx context.Context, owner, lan
 	var change domain.StudyProductionChoiceChange
 	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
+		if err := lockStudyActionScopeTx(ctx, q, owner, language); err != nil {
+			return err
+		}
 		progress, err := lockStudyProductionChoiceProgress(ctx, q, owner, language, progressID)
 		if err != nil {
 			return err
@@ -151,6 +154,7 @@ func (s *PostgresStore) StudyProductionChoiceUndoable(ctx context.Context, owner
 	}
 	acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{
 		Owner: owner, Language: language, Since: record.UpdatedAt, Report: nullableUUIDArg(""), Discard: nullableUUIDArg(""),
+		KnownMarkBatch: nullableUUIDArg(""),
 	})
 	if err != nil {
 		return domain.StudyProductionChoiceRecord{}, false, fmt.Errorf("study action since: %w", err)
@@ -181,6 +185,9 @@ func (s *PostgresStore) UndoStudyProductionChoice(ctx context.Context, owner, la
 	language = canonicalization.NormalizeLanguage(language)
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
+		if err := lockStudyActionScopeTx(ctx, q, owner, language); err != nil {
+			return err
+		}
 		current, err := lockStudyProductionChoiceForUndo(ctx, q, owner, language, receipt)
 		if err != nil {
 			return err
@@ -240,6 +247,7 @@ func lockStudyProductionChoiceForUndo(ctx context.Context, q *sqlcgen.Queries, o
 func checkStudyProductionChoiceUndoFollowed(ctx context.Context, q *sqlcgen.Queries, owner, language string, current domain.StudyProductionChoiceRecord) error {
 	acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{
 		Owner: owner, Language: language, Since: current.UpdatedAt, Report: nullableUUIDArg(""), Discard: nullableUUIDArg(""),
+		KnownMarkBatch: nullableUUIDArg(""),
 	})
 	if err != nil {
 		return fmt.Errorf("study action since: %w", err)

@@ -327,8 +327,8 @@ func (w *MaterialWorker) recordReady(ctx context.Context, owner, id string, evid
 }
 
 // materialToPrepare reads the job's record and reports whether it still needs
-// preparing: a missing or settled record needs nothing, and a refresh of a word
-// held since it was reserved is discarded instead.
+// preparing: a missing or settled record needs nothing, and a word held since
+// it was reserved is not prepared.
 func (w *MaterialWorker) materialToPrepare(ctx context.Context, owner, id string) (domain.StudyMaterial, bool, error) {
 	material, err := w.Store.GetStudyMaterial(ctx, owner, id)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -340,25 +340,28 @@ func (w *MaterialWorker) materialToPrepare(ctx context.Context, owner, id string
 	if material.State != domain.StudyMaterialPending {
 		return domain.StudyMaterial{}, false, nil
 	}
-	discarded, err := w.discardHeldRefresh(ctx, owner, material)
-	if discarded || err != nil {
+	held, err := w.skipHeldMaterial(ctx, owner, material)
+	if held || err != nil {
 		return domain.StudyMaterial{}, false, err
 	}
 	return material, true, nil
 }
 
-// discardHeldRefresh discards a refresh whose word became held after it was
-// reserved (issue #3390): a held word's material is left as the report or
-// discard found it, and no provider is asked for it. The earlier material stays
-// current; once the hold ends, the next plan starts the refresh again if the
-// sentence still differs. Ordinary material is never discarded here.
-func (w *MaterialWorker) discardHeldRefresh(ctx context.Context, owner string, material domain.StudyMaterial) (bool, error) {
-	if !material.IsRefresh() {
-		return false, nil
-	}
+// skipHeldMaterial reports whether the record's word became held after it was
+// reserved, by a report, a Discard or a Mark as known: no provider is asked
+// for a held word (ADR 0146 §4, ADR 0206 §4). A held refresh is discarded
+// (issue #3390): the earlier material stays current, and once the hold ends
+// the next plan starts the refresh again if the sentence still differs.
+// Ordinary material, a new word's or a re-introduction's, stays pending with
+// no outcome recorded, and its job ends; once the hold ends, opening Study
+// enqueues the pending record again.
+func (w *MaterialWorker) skipHeldMaterial(ctx context.Context, owner string, material domain.StudyMaterial) (bool, error) {
 	held, err := w.Store.StudyItemHeld(ctx, owner, material.StudyItem)
 	if err != nil || !held {
 		return false, err
+	}
+	if !material.IsRefresh() {
+		return true, nil
 	}
 	if err := w.Settle.DeleteStudyRefresh(ctx, owner, material.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return false, err

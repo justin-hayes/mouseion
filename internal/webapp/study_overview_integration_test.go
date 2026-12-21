@@ -59,6 +59,8 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	assert.NotContains(t, rows["de"], `study-overview__new-words`)
 	assert.Contains(t, rows["de"], `href="/de/study"`)
 	assert.Contains(t, rows["de"], `href="/de/study/details"`)
+	assert.Contains(t, rows["de"], `href="/de/corpus#study-known-marks-heading"`, "a served row links its Marked known words")
+	assert.Contains(t, rows["de"], `aria-label="Marked known words in German, none"`)
 	assert.NotContains(t, rows["de"], `action="/study/status"`)
 	assert.NotContains(t, rows["de"], `href="/de/study/evidence"`)
 	assert.NotContains(t, rows["de"], `href="/de/study/reports"`)
@@ -69,6 +71,8 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	assert.NotContains(t, rows["fr"], "review due")
 	assert.Contains(t, rows["xx"], "Study not available yet")
 	assert.Contains(t, rows["xx"], `href="/xx/corpus#study-discards-heading"`, "an unserved language keeps its Discarded words recovery link")
+	assert.Contains(t, rows["xx"], `href="/xx/corpus#study-known-marks-heading"`, "and its Marked known words link")
+	assert.Contains(t, rows["xx"], `Marked known words<span class="metadata">none</span>`)
 	assert.NotContains(t, rows["xx"], `href="/xx/study/details"`, "an unserved language has no Details page")
 	assert.NotContains(t, rows["xx"], `aria-label="Continue Xx"`, "and no action into Today")
 	assert.NotContains(t, rows["xx"], "Study status:")
@@ -78,8 +82,8 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 }
 
 // Each served status row shows its language, Study status label only when not
-// Acquiring, cards left or Done, Continue, Details and no removed fields; a
-// language with nothing due says Done.
+// Acquiring, cards left or Done, Continue, Marked known words, Details and no
+// removed fields; a language with nothing due says Done.
 func TestStudyOverviewRowShowsOnlyNextStepsForEachStatus(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -96,6 +100,8 @@ func TestStudyOverviewRowShowsOnlyNextStepsForEachStatus(t *testing.T) {
 			assert.Contains(t, row, `class="button button--outline study-overview__link" href="/de/study"`)
 			assert.Contains(t, row, `href="/de/study/details"`)
 			assert.Contains(t, row, `>Details</a>`)
+			assert.Contains(t, row, `href="/de/corpus#study-known-marks-heading"`)
+			assert.Contains(t, row, `aria-label="Marked known words in German, none"`)
 			if status == domain.StudyStatusAcquiring {
 				assert.NotContains(t, row, "Study status:")
 			} else {

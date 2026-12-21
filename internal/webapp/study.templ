@@ -41,8 +41,14 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 			if view.Held > 0 {
 				<p id="study-held" class="study-status">{ studyHeldText(view.Held) }</p>
 			}
+			if view.Notice != "" {
+				<p id="study-notice" class="study-status" role="status">{ view.Notice }</p>
+			}
 			if view.Discarded != nil {
 				@StudyDiscardedOffer(csrf, view)
+			}
+			if view.KnownMark != nil {
+				@StudyKnownMarkOffer(csrf, view)
 			}
 			if view.ProductionChoiceUndo != nil {
 				@StudyProductionChoiceUndo(csrf, view)

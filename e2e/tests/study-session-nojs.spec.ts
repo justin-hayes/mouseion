@@ -30,7 +30,8 @@ test('the Study session reveals and grades a blended review, new word and Produc
   const moreActions = more.locator('.study-more__actions > *');
   await expect(moreActions.nth(0).locator('#study-practise-producing')).toBeVisible();
   await expect(moreActions.nth(1).locator('#study-discard')).toBeVisible();
-  await expect(moreActions.nth(2).locator('summary')).toBeVisible();
+  await expect(moreActions.nth(2).locator('#study-mark-known')).toBeVisible();
+  await expect(moreActions.nth(3).locator('summary')).toBeVisible();
   await page.locator('#study-report > summary').click();
   await expect(page.getByRole('button', { name: 'Send report' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0);

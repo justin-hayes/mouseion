@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -23,20 +22,16 @@ type studyDiscardsView struct {
 }
 
 // studyDiscardRows lists the language's Discarded items, oldest first, for the
-// Corpus page. A failed read is returned to the
-// caller, which shows the list as not loaded: Concordance never fails because
-// of it.
-func (h *Handler) studyDiscardRows(ctx context.Context, owner, language string) ([]studyDiscardRow, error) {
-	discards, err := h.services.Store.Study.ListStudyDiscards(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
+// Corpus page, from the language's held rows: Marked known rows are left out
+// (ADR 0206 §11).
+func studyDiscardRows(language string, held []domain.StudyDiscard) []studyDiscardRow {
+	discards := domain.StudyDiscardsOnly(held)
 	rows := make([]studyDiscardRow, 0, len(discards))
 	for _, discard := range discards {
 		headword, partOfSpeech := studyDiscardName(language, discard.StudyItem)
 		rows = append(rows, studyDiscardRow{ID: discard.ID, Headword: headword, PartOfSpeech: partOfSpeech, RestoreLabel: "Restore " + headword + " (" + partOfSpeech + ")"})
 	}
-	return rows, nil
+	return rows
 }
 
 // restoreStudyDiscard deletes a Discarded item's discard so Study may offer it
@@ -56,7 +51,7 @@ func (h *Handler) restoreStudyDiscard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	found := false
-	for _, discard := range discards {
+	for _, discard := range domain.StudyDiscardsOnly(discards) {
 		found = found || discard.ID == id
 	}
 	if !found {

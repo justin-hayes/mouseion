@@ -1,6 +1,8 @@
 package webapp
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -10,7 +12,8 @@ import (
 )
 
 // bookDetailView is the Book detail page: the Book, the analysis actions it
-// hosts, and the read-only list of its words by Study state.
+// hosts, and the list of its words by Study state with its Restore, Mark as
+// known, Unmark and bulk action forms.
 type bookDetailView struct {
 	Book          domain.MyBook
 	Language      string
@@ -49,11 +52,79 @@ type bookDetailView struct {
 	// State is the Book's state from the one classifier, read once per render
 	// so every part of the page agrees on it.
 	State domain.BookState
+	// KnownMark is the Mark or Unmark batch whose Undo the page still offers
+	// (ADR 0206 §8); nil when there is none or it is no longer undoable.
+	KnownMark *bookKnownMarkOffer
+}
+
+// bookKnownMarkOffer is the Undo offer of a Mark or Unmark batch on a Book's
+// detail page (ADR 0206 §8): the batch, its notice and the list address Undo
+// returns to.
+type bookKnownMarkOffer struct {
+	BatchID  string
+	Language string
+	Notice   string
+	Back     string
+}
+
+// knownMarkBatchNotice names a batch when the page has no other notice.
+func knownMarkBatchNotice(batch domain.StudyKnownMarkBatch) string {
+	noun := "words"
+	if batch.Count == 1 {
+		noun = "word"
+	}
+	if batch.Action == domain.StudyKnownMarkActionUnmark {
+		return fmt.Sprintf("Unmarked %d %s.", batch.Count, noun)
+	}
+	return fmt.Sprintf("Marked %d %s known.", batch.Count, noun)
+}
+
+// bookDetailNotice is the notice the page shows above its columns: the
+// action's own message when present, else the Undo batch's.
+func bookDetailNotice(message string, offer *bookKnownMarkOffer) string {
+	if message != "" || offer == nil {
+		return message
+	}
+	return offer.Notice
+}
+
+// bookDetailBack is the Book detail page's current list address without the
+// one-time notice and batch parameters, so Undo returns to the list as it was.
+func bookDetailBack(r *http.Request) string {
+	query := r.URL.Query()
+	query.Del(knownBatchParam)
+	query.Del("message")
+	query.Del("error")
+	back := r.URL.Path
+	if encoded := query.Encode(); encoded != "" {
+		back += "?" + encoded
+	}
+	return back
+}
+
+// loadKnownMarkOffer reads the batch a Book detail page was asked to offer
+// Undo of. It is absent unless the batch is the learner's, in the Book's study
+// language, and no later Study action followed it (ADR 0206 §8).
+func (h *Handler) loadKnownMarkOffer(ctx context.Context, owner, batchID, language string) (bookKnownMarkOffer, bool, error) {
+	batchID = strings.TrimSpace(batchID)
+	if batchID == "" {
+		return bookKnownMarkOffer{}, false, nil
+	}
+	batch, undoable, err := h.services.Store.Study.StudyKnownMarkBatchUndoable(ctx, owner, batchID)
+	if err != nil {
+		return bookKnownMarkOffer{}, false, err
+	}
+	if !undoable || batch.ID == "" || batch.Language != language {
+		return bookKnownMarkOffer{}, false, nil
+	}
+	return bookKnownMarkOffer{
+		BatchID: batch.ID, Language: batch.Language, Notice: knownMarkBatchNotice(batch),
+	}, true, nil
 }
 
 // bookDetailPage serves a Book's detail page (ADR 0136 §5). It replaces the
-// Reading working desk: the Book's analysis actions are the only writes on the
-// page, and the word list edits nothing.
+// Reading working desk: its analysis actions and its word list's Restore, Mark
+// as known, Unmark and bulk actions are the page's writes.
 func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	owner := user(r)
 	detail, ok := h.bookDetailWithChapter(w, r, owner.ID, r.PathValue("id"))
@@ -114,7 +185,16 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	view.Lookups.Carry = bookDetailCarry(query, bookWordsParams, bookHighlightsParams, bookReadingDaysParams)
 	view.Highlights.Carry = bookDetailCarry(query, bookWordsParams, bookLookupsParams, bookReadingDaysParams)
 	view.ReadingTime.Carry = bookDetailCarry(query, bookWordsParams, bookLookupsParams, bookHighlightsParams)
-	renderStatus(w, r, status, BookDetailPage(owner, csrf, view, query.Get("message"), query.Get("error")))
+	offer, offered, err := h.loadKnownMarkOffer(r.Context(), owner.ID, query.Get(knownBatchParam), language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if offered {
+		offer.Back = bookDetailBack(r)
+		view.KnownMark = &offer
+	}
+	renderStatus(w, r, status, BookDetailPage(owner, csrf, view, knownMarkReceiptNotice(query, offered), query.Get("error")))
 }
 
 // bookDetailWordKeys are the word-list state a retired working-desk address

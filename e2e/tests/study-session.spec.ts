@@ -79,10 +79,11 @@ test('the Study session serves a blended review, new word and Production card wi
   await expect(more).toHaveAttribute('open', '');
   await expect(moreSummary).toBeFocused();
   const moreActions = more.locator('.study-more__actions > *');
-    await expect(moreActions).toHaveCount(3);
+    await expect(moreActions).toHaveCount(4);
     await expect(moreActions.nth(0).locator('#study-practise-producing')).toBeVisible();
     await expect(moreActions.nth(1).locator('#study-discard')).toBeVisible();
-    await expect(moreActions.nth(2).locator('summary')).toBeVisible();
+    await expect(moreActions.nth(2).locator('#study-mark-known')).toBeVisible();
+    await expect(moreActions.nth(3).locator('summary')).toBeVisible();
   await expect(more.locator('#study-report > summary')).toContainText('Report Buch (noun)');
   await page.keyboard.press('m');
   await expect(more).not.toHaveAttribute('open', '');

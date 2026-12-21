@@ -39,6 +39,7 @@ func studySessionCardView() studyPageView {
 			ShowAnswer: true, Headword: "Krieg", Gloss: "war", Translation: "The men fell in the war.", PartOfSpeech: "Noun",
 			ProgressID: "p-1", MaterialID: "m-1", Introduction: true,
 			DiscardLabel: "Discard Krieg (noun) everywhere", DiscardName: "Krieg", DiscardPartOfSpeech: "noun",
+			MarkKnownLabel: "Mark Krieg (noun) as known everywhere", MarkKnownName: "Krieg", MarkKnownPartOfSpeech: "noun",
 		},
 	}
 }

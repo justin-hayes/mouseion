@@ -10,7 +10,9 @@ import (
 // 0204 §4). Under Acquiring it fills the plan from the ready candidates in the
 // order given, or lowers it by removing active unshown new-word entries from
 // the end; shown, completed and §7-removed entries count towards the setting
-// and never move. Filling (restoring tombstones and adding candidates) happens
+// and never move, except a word marked known, which counts against nothing
+// and is never refilled by saving the same or a lower setting (ADR 0206 §4).
+// Filling (restoring tombstones and adding candidates) happens
 // only when the setting was raised from previous, or when the plan has no
 // setting tombstones; saving the same or a lower setting leaves legacy setting
 // tombstones removed. A restored row keeps its place rather than being
@@ -28,10 +30,14 @@ func RecomputeStudyDayPlanForSetting(plan StudyDayPlan, candidates []StudyItem, 
 	switch {
 	case count > target:
 		changed = removeActiveUnshownNewWordsUntil(&items, target, now)
-	case count < target:
-		if setting > previous || !hasSettingTombstone(items) {
-			changed = addNewWordCandidates(&items, candidates, target, plan.Language)
-		}
+	case count < target && setting > previous:
+		// A raised setting fills every slot it names; a word marked known
+		// holds none (ADR 0206 §4).
+		changed = addNewWordCandidates(&items, candidates, target, plan.Language, countSettingNewWords)
+	case count < target && !hasSettingTombstone(items):
+		// Saving the same or a lower setting never replaces a word marked
+		// known: its entry still keeps its slot from being refilled.
+		changed = addNewWordCandidates(&items, candidates, target, plan.Language, countFilledNewWordSlots)
 	}
 	return applyStudyDayPlanNewWordAmendment(plan, items, changed)
 }
@@ -63,12 +69,28 @@ func sortedStudyDayPlanItems(items []StudyDayPlanItem) []StudyDayPlanItem {
 // under the setting for a setting recomputation: active, shown, Again and
 // completed entries alike, and entries removed for another reason than the
 // setting or Study status. A setting or status tombstone frees its slot, so
-// raising the setting or a status change can refill or restore it; a §7
-// removal still occupies its slot, so it is never replaced by another new word.
+// raising the setting or a status change can refill or restore it. A word
+// marked known does not count against New words a day (ADR 0206 §4), so a
+// lowered setting keeps that many words besides it. Any other §7 removal still
+// occupies its slot, so it is never replaced by another new word.
 func countSettingNewWords(items []StudyDayPlanItem) int {
 	count := 0
 	for _, item := range items {
-		if item.Kind == StudyDayPlanNewWord && item.RemovedReason != StudyDayPlanRemovedSetting && item.RemovedReason != StudyDayPlanRemovedStatus {
+		if item.Kind == StudyDayPlanNewWord && item.RemovedReason != StudyDayPlanRemovedSetting &&
+			item.RemovedReason != StudyDayPlanRemovedStatus && item.RemovedReason != StudyDayPlanRemovedMarkedKnown {
+			count++
+		}
+	}
+	return count
+}
+
+// countFilledNewWordSlots counts the new-word entries whose slots no
+// replacement may take: those countSettingNewWords counts and a word marked
+// known, which nothing replaces (ADR 0206 §4).
+func countFilledNewWordSlots(items []StudyDayPlanItem) int {
+	count := countSettingNewWords(items)
+	for _, item := range items {
+		if item.Kind == StudyDayPlanNewWord && item.RemovedReason == StudyDayPlanRemovedMarkedKnown {
 			count++
 		}
 	}
@@ -129,9 +151,10 @@ func removeActiveUnshownNewWordsUntil(items *[]StudyDayPlanItem, target int, now
 // ready candidates in the order given. A candidate already in the plan is
 // restored when it is an unshown setting or status tombstone, and otherwise
 // skipped so no plan identity appears twice; a new identity is appended as a
-// new-word entry for the spread to place.
-func addNewWordCandidates(items *[]StudyDayPlanItem, candidates []StudyItem, target int, language string) bool {
-	count := countSettingNewWords(*items)
+// new-word entry for the spread to place. counted is how the slots already
+// taken are counted.
+func addNewWordCandidates(items *[]StudyDayPlanItem, candidates []StudyItem, target int, language string, counted func([]StudyDayPlanItem) int) bool {
+	count := counted(*items)
 	nextPosition := maxStudyDayPlanPosition(*items) + 1
 	changed := false
 	for _, candidate := range candidates {

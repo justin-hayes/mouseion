@@ -18,10 +18,23 @@ func TestBookWordStateNamesTheStoreStudyState(t *testing.T) {
 	assert.Equal(t, bookWordInStudy, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyInStudy}))
 	assert.Equal(t, bookWordNotIntroduced, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyNotIntroduced}))
 	assert.Equal(t, bookWordDiscarded, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyDiscarded}))
+	assert.Equal(t, bookWordMarkedKnown, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyMarkedKnown}))
 	assert.Equal(t, bookWordNotIntroduced, bookWordStateOf(domain.VocabularyBrowseRow{}))
 }
 
-func TestBookDetailListsWordsByStudyStateAndOffersNoWordEditsWithoutADiscard(t *testing.T) {
+func TestKnownMarkBatchNoticeNamesWhatWasDone(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "Marked 1 word known.", knownMarkBatchNotice(domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, Count: 1}))
+	assert.Equal(t, "Marked 2 words known.", knownMarkBatchNotice(domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, Count: 2}))
+	assert.Equal(t, "Unmarked 1 word.", knownMarkBatchNotice(domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionUnmark, Count: 1}))
+	assert.Equal(t, "Unmarked 2 words.", knownMarkBatchNotice(domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionUnmark, Count: 2}))
+	offer := &bookKnownMarkOffer{Notice: "Marked 1 word known."}
+	assert.Equal(t, "Marked 1 word known.", bookDetailNotice("", offer))
+	assert.Equal(t, "Marked Haus (noun) known everywhere in German.", bookDetailNotice("Marked Haus (noun) known everywhere in German.", offer))
+	assert.Empty(t, bookDetailNotice("", nil))
+}
+
+func TestBookDetailListsWordsByStudyStateAndOffersMarkAsKnownOnEligibleWords(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
@@ -42,8 +55,21 @@ func TestBookDetailListsWordsByStudyStateAndOffersNoWordEditsWithoutADiscard(t *
 	_, list, found := strings.Cut(body, `id="vocabulary-workflow"`)
 	require.True(t, found)
 	list, _, _ = strings.Cut(list, `class="book-page__side"`)
-	assert.Equal(t, 1, strings.Count(list, "<form"), "the word list holds only its GET search form while nothing is discarded")
-	assert.NotContains(t, list, `method="post"`)
+	assert.Equal(t, 5, strings.Count(list, "<form"), "the list holds its GET search form, its bulk form and one Mark as known form per eligible row")
+	assert.Equal(t, 4, strings.Count(list, `method="post"`))
+	assert.Equal(t, 4, strings.Count(list, `action="/study/known-marks"`))
+	assert.Contains(t, list, `id="book-known-mark-bulk"`, "the bulk form posts the checked rows of the page")
+	assert.Contains(t, list, `formaction="/study/known-marks/unmark"`, "the bulk Unmark button posts to its own route")
+	assert.Equal(t, 3, strings.Count(list, `data-book-word-select`), "each word row has a checkbox")
+	assert.Equal(t, 3, strings.Count(list, `form="book-known-mark-bulk"`))
+	assert.Contains(t, list, "data-book-select-page hidden", "the select-page checkbox is hidden until JavaScript reveals it")
+	for _, label := range []string{"Mark as known gehen (verb)", "Mark as known Haus (noun)", "Mark as known lesen (verb)"} {
+		assert.Contains(t, list, `aria-label="`+label+`"`)
+	}
+	for _, label := range []string{"Select gehen (verb)", "Select Haus (noun)", "Select lesen (verb)"} {
+		assert.Contains(t, list, label)
+	}
+	assert.NotContains(t, list, `/restore`, "nothing is discarded")
 }
 
 func TestBookDetailRefusesAStaleRevisionAndAPageOutOfRange(t *testing.T) {
