@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 	"github.com/stretchr/testify/assert"
@@ -246,4 +247,85 @@ func TestStudyMarkingADiscardedWordKnownReplacesItsDiscard(t *testing.T) {
 	assert.True(t, discardAt.Equal(stored[0].DiscardedAt), "the hold starts at the Discard")
 	assert.True(t, markAt.Equal(stored[0].DispositionAt))
 	s.requireOneMarkEventReplacingDiscard(discardAt)
+}
+
+// requireOneUnmarkEvent checks the learner has one unmark event recording the
+// held-since time, the moment of the unmark and the due shift applied.
+func (s *studyHarness) requireOneUnmarkEvent(heldSince, occurredAt time.Time, dueShift time.Duration) {
+	s.t.Helper()
+	var count int
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_known_mark_event WHERE owner_id=$1 AND action='unmark'`, s.owner.ID).Scan(&count))
+	require.Equal(s.t, 1, count)
+	var batchID string
+	var recordedHeldSince, recordedOccurredAt time.Time
+	var replaced bool
+	var shift pgtype.Interval
+	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `
+SELECT batch_id::text, held_since, replaced_discard, due_shift, occurred_at
+  FROM study_known_mark_event WHERE owner_id=$1 AND action='unmark'`, s.owner.ID).Scan(&batchID, &recordedHeldSince, &replaced, &shift, &recordedOccurredAt))
+	assert.NotEmpty(s.t, batchID)
+	assert.True(s.t, heldSince.Equal(recordedHeldSince), "held since %v, want %v", recordedHeldSince, heldSince)
+	assert.True(s.t, occurredAt.Equal(recordedOccurredAt), "occurred at %v, want %v", recordedOccurredAt, occurredAt)
+	assert.False(s.t, replaced)
+	assert.True(s.t, shift.Valid, "a studied word's unmark records the shift applied")
+	assert.Equal(s.t, dueShift.Microseconds(), shift.Microseconds)
+}
+
+// Unmarking an In study word from Words in this book lifts the hold, moves its
+// due date later by the time it was held, makes it due again at that new time,
+// shows In study on the row and records one unmark event (ADR 0206 §5, §7).
+func TestStudyUnmarkingAnInStudyWordFromWordsInThisBookShiftsItsDueAndResumesIt(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.introduceAllGotIt()
+	target := s.word("haus")
+	// Keep the other word out of Today so the unmarked word is the one served
+	// when its moved due date arrives.
+	s.setReviewDue("buch", berlinTime(t, 30, 9), s.clock.Now())
+	books, err := s.store.ListMyBooks(s.ctx, s.owner.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, books)
+	back := bookDetailURL(books[0].ID)
+
+	markedAt := s.clock.Now()
+	marked := s.post("/study/known-marks", s.knownMarkForm(target.StudyItem, back))
+	require.Equal(t, http.StatusSeeOther, marked.Code, marked.Body.String())
+	assert.True(t, s.progressByID(target.ID).Held)
+
+	s.clock.Advance(30 * time.Hour)
+	unmarkedAt := s.clock.Now()
+	response := s.post("/study/known-marks/unmark", s.knownMarkForm(target.StudyItem, back))
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	location, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, back, location.Path)
+	headword := lemmadisplay.Format("de", target.CanonicalLemma, target.UPOS)
+	notice := fmt.Sprintf("Unmarked %s (noun); Study can offer it again.", headword)
+	assert.Equal(t, notice, location.Query().Get("message"))
+
+	progress := s.progressByID(target.ID)
+	assert.False(t, progress.Held, "unmarking lifts the hold")
+	wantDue := target.Memory.Due.Add(unmarkedAt.Sub(markedAt))
+	assert.True(t, wantDue.Equal(progress.Memory.Due), "due %v, want %v", progress.Memory.Due, wantDue)
+	assert.Equal(t, target.MaterialID, progress.MaterialID, "the material is kept")
+	assert.Equal(t, target.LearnedMeaning, progress.LearnedMeaning, "the Learned meaning is kept")
+	assert.Empty(t, s.discards(), "the Marked known row is deleted")
+
+	page := getAs(t, s.h, location.RequestURI(), s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	row := renderedBookWordRow(t, page.Body.String(), target.CanonicalLemma)
+	assert.Contains(t, row, `data-study-state>In study</span>`)
+	assert.Contains(t, row, `action="/study/known-marks"`)
+	assert.Contains(t, row, `aria-label="Mark as known `+headword+` (noun)"`)
+	s.requireOneUnmarkEvent(markedAt, unmarkedAt, unmarkedAt.Sub(markedAt))
+
+	// The moved due date falls on the next Study day, so the word is not served
+	// on the day it would have been due before the shift, and is served again
+	// when its new due date arrives.
+	s.clearTodayPlan()
+	assert.False(t, pageHasCard(s.page()), "the word is not served on the day it would have been due before the shift")
+	s.clock.Set(wantDue)
+	s.clearTodayPlan()
+	assert.Equal(t, target.ID, s.currentCard().ID, "the word is served again when its moved due date arrives")
 }

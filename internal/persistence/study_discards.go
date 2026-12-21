@@ -153,18 +153,21 @@ func (s *PostgresStore) RestoreStudyDiscard(ctx context.Context, owner, id strin
 		if !hasProgress {
 			return nil
 		}
-		return moveRestoredStudyDue(ctx, q, owner, kept, studyDiscardFromRow(row), now)
+		_, err = moveRestoredStudyDue(ctx, q, owner, kept, studyDiscardFromRow(row), now)
+		return err
 	})
 }
 
 // moveRestoredStudyDue moves the due time of an item that kept its Study
-// progress while discarded later by the time it was discarded.
-func moveRestoredStudyDue(ctx context.Context, q *sqlcgen.Queries, owner string, kept sqlcgen.StudyProgress, discard domain.StudyDiscard, now time.Time) error {
-	due := domain.StudyHeldDue(studyProgressFromRow(kept).Memory.Due, discard.DiscardedAt, now)
+// progress while held later by the time it was held, and returns the shift
+// applied.
+func moveRestoredStudyDue(ctx context.Context, q *sqlcgen.Queries, owner string, kept sqlcgen.StudyProgress, discard domain.StudyDiscard, now time.Time) (time.Duration, error) {
+	original := studyProgressFromRow(kept).Memory.Due
+	due := domain.StudyHeldDue(original, discard.DiscardedAt, now)
 	if err := q.UpdateStudyProgressDue(ctx, sqlcgen.UpdateStudyProgressDueParams{Owner: owner, ID: kept.ID, Due: due.UTC()}); err != nil {
-		return fmt.Errorf("move study due: %w", err)
+		return 0, fmt.Errorf("move study due: %w", err)
 	}
-	return nil
+	return due.Sub(original), nil
 }
 
 func studyDiscardFromRow(row sqlcgen.StudyDiscard) domain.StudyDiscard {

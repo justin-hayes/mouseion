@@ -174,6 +174,7 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	StudyReports() StudyReportStore
 	StudyDiscards() StudyDiscardStore
 	StudyKnownMarks() StudyKnownMarkStore
+	StudyKnownMarkEvents(owner, language string) ([]StudyKnownMarkEvent, error)
 	Positions() PositionStore
 	Kosync() KosyncProgressStore
 	Unlinked() UnlinkedDocumentStore

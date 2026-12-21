@@ -14,14 +14,15 @@ import (
 )
 
 // fixtureStudyKnownMarkEvent is one recorded mark or unmark event, kept for the
-// Undo window and Study evidence (ADR 0206 §11).
+// Undo window and Study evidence (ADR 0206 §11). DueShift is nil when the event
+// applied no due-date shift.
 type fixtureStudyKnownMarkEvent struct {
 	OwnerID, BatchID, Language string
 	StudyItem                  domain.StudyItem
 	Action                     string
 	ReplacedDiscard            bool
 	HeldSince                  time.Time
-	DueShift                   time.Duration
+	DueShift                   *time.Duration
 	OccurredAt                 time.Time
 	RecordedAt                 time.Time
 }
@@ -92,4 +93,70 @@ func (s *Store) MarkStudyWordsKnown(_ context.Context, owner, language string, w
 	return domain.StudyKnownMarkBatch{
 		ID: batchID, Language: language, Action: domain.StudyKnownMarkActionMark, Count: marked, RecordedAt: now,
 	}, nil
+}
+
+// UnmarkStudyWords ends the hold on each Marked known word (ADR 0206 §5, §7):
+// a word with a Marked known row loses it, a word in study has its due date
+// moved later by the time it was held, and one unmark event per word is
+// recorded under a fresh batch ID with the held-since time and the due shift
+// applied. A word without a Marked known row (including a Discarded word) is
+// skipped, and a word whose Marked known row kept removed introduction progress
+// gains no progress back, so it is a new-word candidate again.
+func (s *Store) UnmarkStudyWords(_ context.Context, owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	now = now.UTC()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.studyKnownMarkBatchSeq++
+	batchID := fmt.Sprintf("fixture-study-known-mark-batch-%d", s.studyKnownMarkBatchSeq)
+	unmarked := 0
+	for _, word := range words {
+		if word.IsIdiom() || strings.TrimSpace(word.CanonicalLemma) == "" || strings.TrimSpace(string(word.UPOS)) == "" {
+			continue
+		}
+		identity := domain.WordItem(language, word.CanonicalLemma, word.UPOS, word.LexicalDiscriminator)
+		index := s.markedKnownDiscardIndexLocked(owner, identity)
+		if index < 0 {
+			continue
+		}
+		discard := s.studyDiscards[index]
+		if unmarked == 0 {
+			// Note the action before storing its events, as MarkStudyWordsKnown
+			// does, so the batch's Undo window excludes its own action.
+			s.noteStudyActionLocked(owner, language)
+		}
+		s.studyDiscards = append(s.studyDiscards[:index], s.studyDiscards[index+1:]...)
+		var dueShift *time.Duration
+		for i := range s.studyProgress {
+			progress := &s.studyProgress[i]
+			if progress.OwnerID != owner || progress.StudyItem != identity {
+				continue
+			}
+			originalDue := progress.Memory.Due
+			progress.Memory.Due = domain.StudyHeldDue(originalDue, discard.DiscardedAt, now).UTC()
+			progress.UpdatedAt = now
+			shift := progress.Memory.Due.Sub(originalDue)
+			dueShift = &shift
+		}
+		s.studyKnownMarkEvents = append(s.studyKnownMarkEvents, fixtureStudyKnownMarkEvent{
+			OwnerID: owner, BatchID: batchID, Language: language, StudyItem: identity,
+			Action: domain.StudyKnownMarkActionUnmark, HeldSince: discard.DiscardedAt.UTC(),
+			DueShift: dueShift, OccurredAt: now, RecordedAt: now,
+		})
+		unmarked++
+	}
+	return domain.StudyKnownMarkBatch{
+		ID: batchID, Language: language, Action: domain.StudyKnownMarkActionUnmark, Count: unmarked, RecordedAt: now,
+	}, nil
+}
+
+// markedKnownDiscardIndexLocked is the index of the word's Marked known row,
+// or -1. The caller holds s.mu.
+func (s *Store) markedKnownDiscardIndexLocked(owner string, identity domain.StudyItem) int {
+	for i, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.StudyItem == identity && discard.Disposition == domain.StudyDiscardMarkedKnown {
+			return i
+		}
+	}
+	return -1
 }
