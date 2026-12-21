@@ -18,10 +18,11 @@ func TestBookWordStateNamesTheStoreStudyState(t *testing.T) {
 	assert.Equal(t, bookWordInStudy, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyInStudy}))
 	assert.Equal(t, bookWordNotIntroduced, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyNotIntroduced}))
 	assert.Equal(t, bookWordDiscarded, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyDiscarded}))
+	assert.Equal(t, bookWordMarkedKnown, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyMarkedKnown}))
 	assert.Equal(t, bookWordNotIntroduced, bookWordStateOf(domain.VocabularyBrowseRow{}))
 }
 
-func TestBookDetailListsWordsByStudyStateAndOffersNoWordEditsWithoutADiscard(t *testing.T) {
+func TestBookDetailListsWordsByStudyStateAndOffersMarkAsKnownOnEligibleWords(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)
 	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
@@ -42,8 +43,13 @@ func TestBookDetailListsWordsByStudyStateAndOffersNoWordEditsWithoutADiscard(t *
 	_, list, found := strings.Cut(body, `id="vocabulary-workflow"`)
 	require.True(t, found)
 	list, _, _ = strings.Cut(list, `class="book-page__side"`)
-	assert.Equal(t, 1, strings.Count(list, "<form"), "the word list holds only its GET search form while nothing is discarded")
-	assert.NotContains(t, list, `method="post"`)
+	assert.Equal(t, 4, strings.Count(list, "<form"), "the list holds its GET search form and one Mark as known form per eligible row")
+	assert.Equal(t, 3, strings.Count(list, `method="post"`))
+	assert.Equal(t, 3, strings.Count(list, `action="/study/known-marks"`))
+	for _, label := range []string{"Mark as known gehen (verb)", "Mark as known Haus (noun)", "Mark as known lesen (verb)"} {
+		assert.Contains(t, list, `aria-label="`+label+`"`)
+	}
+	assert.NotContains(t, list, `/restore`, "nothing is discarded")
 }
 
 func TestBookDetailRefusesAStaleRevisionAndAPageOutOfRange(t *testing.T) {

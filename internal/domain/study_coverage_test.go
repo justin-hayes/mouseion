@@ -32,3 +32,20 @@ func TestStudyCoverageIndexClassifiesWordsByFullIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestStudyCoverageIndexWithMarkedKnownTreatsWordsAsMature(t *testing.T) {
+	marked := WordItem("de", "Haus", "NOUN", "")
+	idiom := IdiomItem("de", "Bank")
+	index := NewStudyCoverageIndex(nil).WithMarkedKnown([]StudyItem{marked, idiom})
+	inStudy, mature := index.Classify(LemmaOccurrence{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN"})
+	assert.True(t, inStudy)
+	assert.True(t, mature)
+	inStudy, mature = index.Classify(LemmaOccurrence{Language: "de", CanonicalLemma: "Bank", UPOS: "NOUN"})
+	assert.False(t, inStudy, "an Idiom never changes word-token coverage")
+	assert.False(t, mature)
+
+	zero := StudyCoverageIndex{}.WithMarkedKnown([]StudyItem{marked})
+	inStudy, mature = zero.Classify(LemmaOccurrence{Language: "de", CanonicalLemma: "Haus", UPOS: "NOUN"})
+	assert.True(t, inStudy)
+	assert.True(t, mature)
+}

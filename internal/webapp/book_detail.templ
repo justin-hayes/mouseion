@@ -16,8 +16,8 @@ import (
 // (doc/design/redesign/designs/Book.dc.html): the Book's title page with its
 // KOReader hint, a strip of key figures, then what was read, its Lookups, its
 // words and its Highlights in the main column, and Reading time, Document links
-// and Analysis in the side column. Its writes are the analysis actions, Unlink
-// and Restore on a Discarded word.
+// and Analysis in the side column. Its writes are the analysis actions, Unlink,
+// Restore on a Discarded word and Mark as known on a word row.
 templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message string, pageError string) {
 	@ShellLayout(myBookDisplayTitle(view.Book), &user, csrf, NavigationReading, shellStyleReading, shellParent{Href: myBookSearchURL(view.Book), Label: "Reading"}) {
 		<nav class="book-breadcrumb" aria-label="Breadcrumb">
@@ -325,8 +325,9 @@ templ BookDetailActions(book domain.MyBook, state domain.BookState, csrf string,
 }
 
 // BookWords is the table of a Book's words with their Study state, filtered
-// by canonical-lemma prefix and Study state. Its only edit is Restore on a
-// Discarded word (ADR 0146 §8); other fixes start from a Wrong-word report.
+// by canonical-lemma prefix and Study state. Its edits are Restore on a
+// Discarded word (ADR 0146 §8) and Mark as known on a Not yet introduced, In
+// study or Mature word (ADR 0206 §7); other fixes start from a Wrong-word report.
 templ BookWords(view bookWordsView) {
 	<section id="vocabulary-workflow" class="book-card book-words" aria-labelledby="reading-browse-heading" data-book-list="words" hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
 		<div class="book-words__header">
@@ -376,7 +377,7 @@ templ BookWords(view bookWordsView) {
 				}
 			case bookWordsStateMalformed:
 				@bookWordsRecovery(view) {
-					@Feedback(FeedbackWarning, "That Study state is not available", fmt.Sprintf("The list filters by Not yet introduced, In study, Mature or Discarded, and %q is none of them. No results were substituted.", view.State))
+					@Feedback(FeedbackWarning, "That Study state is not available", fmt.Sprintf("The list filters by Not yet introduced, In study, Mature, Marked known or Discarded, and %q is none of them. No results were substituted.", view.State))
 					<a role="button" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
 				}
 			case bookWordsUpcomingMalformed:
@@ -563,6 +564,10 @@ templ bookWordsTable(view bookWordsView) {
 							<span class={ "book-word__dot book-word__dot--" + bookWordStateClass(row.State) } aria-hidden="true"></span>
 							<span class="book-word__state-label" data-study-state>{ string(row.State) }</span>
 							@bookWordRestore(view, row)
+							switch row.State {
+								case bookWordNotIntroduced, bookWordInStudy, bookWordMature:
+									@bookWordMarkKnown(view, row)
+							}
 						</td>
 						<td role="cell" class="book-words__toggle-cell">
 							<details class="book-word__toggle" data-book-word-toggle>
@@ -636,6 +641,8 @@ func bookWordStateClass(state bookWordState) string {
 		return "in-study"
 	case bookWordDiscarded:
 		return "discarded"
+	case bookWordMarkedKnown:
+		return "marked-known"
 	case bookWordNotIntroduced:
 		return "not-introduced"
 	}
@@ -656,11 +663,23 @@ func bookDetailAuthor(book domain.MyBook) string {
 	return strings.TrimSpace(book.Book.Author)
 }
 
-// bookWordRestore is the Restore control of a Discarded word, the only
-// vocabulary edit on Book detail (ADR 0146 §8). It posts to the same route as
-// the Corpus page's Restore and names the word.
+// bookWordRestore is the Restore control of a Discarded word (ADR 0146 §8). It
+// posts to the same route as the Corpus page's Restore and names the word.
 templ bookWordRestore(view bookWordsView, row bookWordRow) {
 	if row.State == bookWordDiscarded && row.DiscardID != "" {
 		@studyRestoreForm("book-word-restore", view.CSRF, view.Language, row.DiscardID, view.restoreLabel(row.VocabularyBrowseRow), bookDetailURL(view.BookID))
 	}
+}
+
+// bookWordMarkKnown is the Mark as known control of a Not yet introduced, In
+// study or Mature word (ADR 0206 §7). It posts the row's identity to
+// /study/known-marks and names the word on its accessible name.
+templ bookWordMarkKnown(view bookWordsView, row bookWordRow) {
+	<form class="book-word-mark-known" method="post" action="/study/known-marks">
+		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
+		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) }/>
+		<button class="button button--outline" type="submit" aria-label={ view.markKnownLabel(row.VocabularyBrowseRow) }>Mark as known</button>
+	</form>
 }

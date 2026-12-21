@@ -26,6 +26,7 @@ type studyWiringStore interface {
 	StudyReportStore
 	StudyDiscardStore
 	StudyDiscardUndoStore
+	StudyKnownMarkStore
 	StudyMaterialPlacementStore
 	StudyEvidenceStore
 	// studyFrequencyFormsStore is the Frequency forms and Book Lookups seam
@@ -240,4 +241,13 @@ type StudyDiscardStore interface {
 type StudyDiscardUndoStore interface {
 	UndoStudyDiscard(ctx context.Context, owner, id string, now time.Time) error
 	StudyDiscardUndoable(ctx context.Context, owner, id string) (domain.StudyDiscard, bool, error)
+}
+
+// StudyKnownMarkStore is the Marked known word part of the Study store
+// (ADR 0206). MarkStudyWordsKnown holds each word as Marked known, keeping a
+// word in study's progress, removes its active entries from today's Daily plan
+// with reason marked_known, and records one mark event under a fresh batch ID.
+// A word already held is skipped, so Count is the number of words marked.
+type StudyKnownMarkStore interface {
+	MarkStudyWordsKnown(ctx context.Context, owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
 }

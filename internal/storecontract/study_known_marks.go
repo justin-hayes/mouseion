@@ -1,0 +1,181 @@
+package storecontract
+
+import (
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// StudyKnownMarkStore is the Marked known word surface under test (ADR 0206).
+// MarkStudyWordsKnown takes a batch of word identities in one study language
+// and, for each word with no held row, inserts a Marked known row, removes the
+// word's active entries from today's Daily plan with reason marked_known, and
+// records one mark event under a fresh batch ID. A word with a held row
+// (already Marked known, or Discarded in this slice) is skipped; an Idiom is
+// skipped too, as Idioms cannot be marked. A word in study keeps its progress
+// and is held. Count is the number of words marked.
+type StudyKnownMarkStore interface {
+	MarkStudyWordsKnown(owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
+}
+
+func studyKnownMarkScenarios() []Scenario {
+	return []Scenario{
+		{Name: "marking a word in study known holds it and keeps its progress", Run: func(t *testing.T, h Harness) {
+			owner, marks, progress := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyProgress()
+			word := gradedStudyWord(t, h, owner, studyNoun("haus"))
+			actionAt := studyReportDay.Add(time.Hour)
+
+			batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt)
+			require.NoError(t, err)
+			assert.NotEmpty(t, batch.ID)
+			assert.Equal(t, Language, batch.Language)
+			assert.Equal(t, domain.StudyKnownMarkActionMark, batch.Action)
+			assert.Equal(t, 1, batch.Count)
+			assert.False(t, batch.RecordedAt.IsZero())
+
+			listed, err := progress.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.True(t, listed[0].Held, "a Marked known word is held")
+			assert.Equal(t, word.StudyItem, listed[0].StudyItem)
+			assert.Equal(t, word.MaterialID, listed[0].MaterialID, "the material is kept")
+			assert.Equal(t, word.LearnedMeaning, listed[0].LearnedMeaning, "the Learned meaning is kept")
+			assert.True(t, word.IntroducedAt.Equal(listed[0].IntroducedAt))
+			requireSameMemory(t, word.Memory, listed[0].Memory)
+			err = progress.RecordStudyGrade(owner, domain.StudyGradeRecord{
+				ProgressID: word.ID, ExpectedReps: word.Memory.Reps, Grade: domain.StudyGradeGotIt,
+				ReviewedAt: actionAt, StudyDay: "2026-11-25", After: word.Memory,
+			})
+			require.ErrorIs(t, err, domain.ErrStudyStale, "a held word is not graded")
+			logs, err := progress.ListStudyReviewLog(owner, word.ID)
+			require.NoError(t, err)
+			assert.Len(t, logs, 1, "a mark writes no review-log row")
+
+			stored, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, stored, 1)
+			assert.Equal(t, domain.StudyDiscardMarkedKnown, stored[0].Disposition)
+			assert.Equal(t, word.StudyItem, stored[0].StudyItem)
+		}},
+		{Name: "marking a planned new word known removes today's entry with marked_known and never offers it", Run: func(t *testing.T, h Harness) {
+			owner, marks, planStore := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDayPlan()
+			now := studyReportDay
+			require.NoError(t, h.StudyLanguageSettings().SetStudyNewWordsPerDay(owner, Language, 5, now))
+			for _, lemma := range []string{"haus", "buch", "tisch", "kind", "hund", "katze"} {
+				readyNewWordCandidate(t, h, owner, studyNoun(lemma))
+			}
+			plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+			require.NoError(t, err)
+			planned := planNewWordEntries(plan)
+			require.Len(t, planned, 5)
+			marked := planned[0].Item
+			actionAt := now.Add(time.Hour)
+
+			batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{marked}, actionAt)
+			require.NoError(t, err)
+			assert.Equal(t, 1, batch.Count)
+
+			stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+			require.NoError(t, err)
+			removed := planEntry(t, stored, marked.CanonicalLemma)
+			assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, removed.RemovedReason)
+			assert.True(t, actionAt.Equal(removed.RemovedAt))
+			assert.Equal(t, planned[0].Position, removed.Position, "the removed entry keeps its position")
+			assert.Equal(t, len(planned)-1, stored.Remaining())
+			assert.Len(t, planNewWordEntries(stored), len(planned), "nothing replaces the entry")
+
+			topped, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, actionAt.Add(time.Minute))
+			require.NoError(t, err)
+			require.Len(t, planNewWordEntries(topped), len(planned), "top-up adds no replacement")
+			assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, planEntry(t, topped, marked.CanonicalLemma).RemovedReason)
+
+			nextPlan, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(24*time.Hour))
+			require.NoError(t, err)
+			for _, item := range nextPlan.Items {
+				assert.NotEqual(t, marked, item.Item, "a Marked known word is never planned again")
+			}
+			discards, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			stream, err := h.Study().GetStudyStream(owner, Language)
+			require.NoError(t, err)
+			for _, offered := range domain.WithoutStudyProgress(stream.Ordered(nil), nil, domain.StudyUnofferedIdentities(nil, discards)) {
+				assert.NotEqual(t, marked, offered.StudyItem, "a Marked known word is never offered")
+			}
+		}},
+		{Name: "marking the same word known twice changes nothing the second time", Run: func(t *testing.T, h Harness) {
+			owner, marks := h.Seeds().Owner(), h.StudyKnownMarks()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			actionAt := studyReportDay.Add(time.Hour)
+
+			first, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt)
+			require.NoError(t, err)
+			assert.Equal(t, 1, first.Count)
+			stored, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, stored, 1)
+
+			second, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt.Add(time.Minute))
+			require.NoError(t, err)
+			assert.Zero(t, second.Count)
+			again, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, again, 1)
+			assert.Equal(t, stored[0].ID, again[0].ID)
+			assert.True(t, stored[0].DiscardedAt.Equal(again[0].DiscardedAt))
+			assert.True(t, stored[0].DispositionAt.Equal(again[0].DispositionAt))
+		}},
+		{Name: "marks belong to their learner and study language", Run: func(t *testing.T, h Harness) {
+			owner, other, marks, discards := h.Seeds().Owner(), h.Seeds().OtherOwner(), h.StudyKnownMarks(), h.StudyDiscards()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			actionAt := studyReportDay.Add(time.Hour)
+
+			batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt)
+			require.NoError(t, err)
+			assert.Equal(t, 1, batch.Count)
+
+			mine, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, mine, 1)
+			assert.Equal(t, owner, mine[0].OwnerID)
+			theirs, err := discards.ListStudyDiscards(other, Language)
+			require.NoError(t, err)
+			assert.Empty(t, theirs, "another learner is unaffected")
+			theirProgress, err := h.StudyProgress().ListStudyProgress(other, Language)
+			require.NoError(t, err)
+			assert.Empty(t, theirProgress)
+			elsewhere, err := discards.ListStudyDiscards(owner, "it")
+			require.NoError(t, err)
+			assert.Empty(t, elsewhere, "marks are scoped to their study language")
+
+			otherBatch, err := marks.MarkStudyWordsKnown(other, Language, []domain.StudyItem{word.StudyItem}, actionAt.Add(time.Minute))
+			require.NoError(t, err)
+			assert.Equal(t, 1, otherBatch.Count)
+			theirs, err = discards.ListStudyDiscards(other, Language)
+			require.NoError(t, err)
+			require.Len(t, theirs, 1)
+			assert.Equal(t, other, theirs[0].OwnerID)
+		}},
+		{Name: "a Discarded word and an Idiom are skipped by a mark in this slice", Run: func(t *testing.T, h Harness) {
+			owner, marks, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDiscards()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+
+			batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, studyReportDay.Add(2*time.Hour))
+			require.NoError(t, err)
+			assert.Zero(t, batch.Count, "a Discarded word is skipped in this slice")
+			idiomBatch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{domain.IdiomItem(Language, "ins gras beissen")}, studyReportDay.Add(2*time.Hour))
+			require.NoError(t, err)
+			assert.Zero(t, idiomBatch.Count, "an Idiom cannot be marked")
+
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, stored, 1)
+			assert.Equal(t, discard.ID, stored[0].ID)
+			assert.Equal(t, domain.StudyDiscardDiscarded, stored[0].Disposition)
+		}},
+	}
+}

@@ -1,0 +1,69 @@
+package fixtures
+
+// Contract status: contractual. Marked known words (ADR 0206) must match the
+// internal/storecontract scenarios shared with PostgreSQL (ADR 0088).
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// fixtureStudyKnownMarkEvent is one recorded mark or unmark event, kept for the
+// Undo window and Study evidence (ADR 0206 §11).
+type fixtureStudyKnownMarkEvent struct {
+	OwnerID, BatchID, Language string
+	StudyItem                  domain.StudyItem
+	Action                     string
+	ReplacedDiscard            bool
+	HeldSince                  time.Time
+	DueShift                   time.Duration
+	OccurredAt                 time.Time
+	RecordedAt                 time.Time
+}
+
+// MarkStudyWordsKnown holds each word the learner marks known (ADR 0206 §3, §4,
+// §7). A word with no held row gains a Marked known study_discard row, keeps
+// its Study progress, loses its active plan entries for today with reason
+// marked_known, and records one mark event under a fresh batch ID. A held word
+// (already Marked known, or Discarded in this slice) is skipped.
+func (s *Store) MarkStudyWordsKnown(_ context.Context, owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error) {
+	language = canonicalization.NormalizeLanguage(language)
+	now = now.UTC()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.studyKnownMarkBatchSeq++
+	batchID := fmt.Sprintf("fixture-study-known-mark-batch-%d", s.studyKnownMarkBatchSeq)
+	marked := 0
+	for _, word := range words {
+		if word.IsIdiom() || strings.TrimSpace(word.CanonicalLemma) == "" || strings.TrimSpace(string(word.UPOS)) == "" {
+			continue
+		}
+		identity := domain.WordItem(language, word.CanonicalLemma, word.UPOS, word.LexicalDiscriminator)
+		if s.studyDiscardedLocked(owner, identity) {
+			continue
+		}
+		s.storeStudyDiscardLocked(domain.StudyDiscard{
+			ID: fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1), OwnerID: owner, StudyItem: identity,
+			DiscardedAt: now, Disposition: domain.StudyDiscardMarkedKnown, DispositionAt: now,
+		})
+		if err := s.removeStudyDayPlanItemsForIdentityLocked(owner, language, identity, domain.StudyDayPlanRemovedMarkedKnown, now); err != nil {
+			return domain.StudyKnownMarkBatch{}, err
+		}
+		s.studyKnownMarkEvents = append(s.studyKnownMarkEvents, fixtureStudyKnownMarkEvent{
+			OwnerID: owner, BatchID: batchID, Language: language, StudyItem: identity,
+			Action: domain.StudyKnownMarkActionMark, HeldSince: now, OccurredAt: now, RecordedAt: now,
+		})
+		marked++
+	}
+	if marked > 0 {
+		s.noteStudyActionLocked(owner, language)
+	}
+	return domain.StudyKnownMarkBatch{
+		ID: batchID, Language: language, Action: domain.StudyKnownMarkActionMark, Count: marked, RecordedAt: now,
+	}, nil
+}

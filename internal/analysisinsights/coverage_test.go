@@ -274,6 +274,40 @@ func TestCoverageLeavesDiscardedWordsOutOfTheTotal(t *testing.T) {
 	assert.Equal(t, int64(120), got.MatureTokenCount)
 }
 
+// A Marked known word counts as covered in both figures and stays in the total
+// (ADR 0206 §3), so marking a word moves the Vocabulary coverage band.
+func TestCoverageCountsMarkedKnownWordsAsMature(t *testing.T) {
+	statistics := &domain.AnalysisStatistics{AnalyzableTokenCount: 100, DistinctLemmaCount: 3}
+	store := &memoryStore{
+		input: domain.AnalysisCorpusVocabulary{SourceMaterialID: "book", Statistics: statistics, Lemmas: []domain.LemmaOccurrence{
+			{Language: "de", CanonicalLemma: "known", UPOS: "NOUN", OccurrenceCount: 96},
+			{Language: "de", CanonicalLemma: "learning", UPOS: "NOUN", OccurrenceCount: 2},
+			{Language: "de", CanonicalLemma: "unknown", UPOS: "NOUN", OccurrenceCount: 2},
+		}},
+		progress: []domain.StudyProgress{learningWord("alice", "de", "learning", "NOUN")},
+	}
+	before, err := NewService(store).Coverage(context.Background(), "alice", "corpus")
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), before.MatureTokenCount)
+	assert.Equal(t, domain.CoverageBandBelow95, domain.CoverageBandFor(before.MatureTokenCount, before.AnalyzableTokenCount))
+
+	store.discards = []domain.StudyDiscard{
+		{OwnerID: "alice", StudyItem: domain.WordItem("de", "known", "NOUN", ""), Disposition: domain.StudyDiscardMarkedKnown},
+		{OwnerID: "bob", StudyItem: domain.WordItem("de", "unknown", "NOUN", ""), Disposition: domain.StudyDiscardMarkedKnown},
+	}
+	got, err := NewService(store).Coverage(context.Background(), "alice", "corpus")
+	require.NoError(t, err)
+	assert.Equal(t, int64(100), got.AnalyzableTokenCount, "Marked known tokens stay in the total")
+	assert.Equal(t, int64(96), got.MatureTokenCount, "Marked known counts as Mature")
+	assert.Equal(t, int64(1), got.MatureLemmaCount)
+	assert.Equal(t, int64(98), got.InStudyTokenCount, "Marked known counts in the in-study figure too")
+	assert.Equal(t, int64(2), got.InStudyLemmaCount)
+	assert.Equal(t, int64(4), got.UnknownTokenCount, "another owner's mark changes nothing")
+	assert.Equal(t, domain.CoverageBand95To97, domain.CoverageBandFor(got.MatureTokenCount, got.AnalyzableTokenCount))
+	assert.NotEqual(t, domain.CoverageBandFor(before.MatureTokenCount, before.AnalyzableTokenCount),
+		domain.CoverageBandFor(got.MatureTokenCount, got.AnalyzableTokenCount), "the mark changes the band")
+}
+
 func TestCoverageIgnoresADiscardedIdiom(t *testing.T) {
 	statistics := &domain.AnalysisStatistics{AnalyzableTokenCount: 10, DistinctLemmaCount: 1}
 	store := &memoryStore{

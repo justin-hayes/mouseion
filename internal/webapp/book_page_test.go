@@ -390,6 +390,14 @@ func TestBookWordsStateFilterIsARealFilter(t *testing.T) {
 	assert.Equal(t, domain.VocabularyStudyInStudy, view.Query.StudyState)
 	assert.True(t, view.Filtered())
 
+	marked, problem, status := parseBookWordsRequest(url.Values{"state": {"marked-known"}}, "de", "book", bookWordsComingUpOffered)
+	assert.Equal(t, bookWordsReady, problem)
+	assert.Equal(t, http.StatusOK, status)
+	assert.Equal(t, domain.VocabularyStudyMarkedKnown, marked.Query.StudyState)
+	assert.Equal(t, "Marked known", bookWordStateLabel("marked-known"))
+	require.Len(t, bookWordStateOptions, 6)
+	assert.Equal(t, bookWordStateOption{Value: "marked-known", Label: "Marked known"}, bookWordStateOptions[4], "Marked known follows Mature in the filter")
+
 	for _, malformed := range []string{"known", " mature", "Mature"} {
 		_, problem, status = parseBookWordsRequest(url.Values{"state": {malformed}}, "de", "book", bookWordsComingUpOffered)
 		assert.Equal(t, bookWordsStateMalformed, problem, malformed)
@@ -414,6 +422,7 @@ func TestBookDetailRefusesAnUnknownStudyStateWithAWayBack(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, response.Code)
 	body := response.Body.String()
 	assert.Contains(t, body, "That Study state is not available")
+	assert.Contains(t, body, "Not yet introduced, In study, Mature, Marked known or Discarded")
 	assert.Contains(t, body, `href="/books/`+fixtures.BookID+`?q=ha">Show all states</a>`)
 	assert.NotContains(t, body, `id="vocabulary-browse-results"`, "no results are substituted")
 }

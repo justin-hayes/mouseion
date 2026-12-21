@@ -200,22 +200,24 @@ func TestMyBooksCoverageMatchesSharedSelectionProjection(t *testing.T) {
 	assert.Equal(t, analyzable, restored.Items[0].CoverageTotalTokens)
 	assert.Equal(t, wantMature, restored.Items[0].CoverageMatureTokens)
 
-	// A Marked known row is held, not a Discard: it subtracts nothing from the
-	// total or either figure (ADR 0206 §11).
+	// Marking haus and the in-study baum known counts their tokens as Mature
+	// and keeps them in the total (ADR 0206 §3, §11).
 	for _, lemma := range []string{"haus", "baum"} {
 		_, err = store.Pool().Exec(ctx, `INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, discarded_at, disposition) VALUES ($1, 'word', 'de', $2, 'NOUN', now(), 'marked_known')`, owner.ID, lemma)
 		require.NoError(t, err)
 	}
+	markedMature := wantMature + discardedInStudy
 	markedKnown, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", false, 0, 25)
 	require.NoError(t, err)
 	require.Len(t, markedKnown.Items, 1)
-	assert.Equal(t, analyzable, markedKnown.Items[0].CoverageTotalTokens)
-	assert.Equal(t, wantMature, markedKnown.Items[0].CoverageMatureTokens)
+	assert.Equal(t, analyzable, markedKnown.Items[0].CoverageTotalTokens, "Marked known tokens stay in the total")
+	assert.Equal(t, markedMature, markedKnown.Items[0].CoverageMatureTokens, "Marked known tokens count as Mature")
 	assert.Equal(t, wantInStudy, markedKnown.Items[0].CoverageInStudyTokens)
 	markedInsights, err := analysisinsights.NewService(store).Coverage(ctx, owner.ID, corpusID)
 	require.NoError(t, err)
 	assert.Equal(t, analyzable, markedInsights.AnalyzableTokenCount, "Analysis Insights agrees with My Books")
-	assert.Equal(t, wantMature, markedInsights.MatureTokenCount)
+	assert.Equal(t, markedMature, markedInsights.MatureTokenCount)
+	assert.Equal(t, wantInStudy, markedInsights.InStudyTokenCount)
 	_, err = store.Pool().Exec(ctx, `DELETE FROM study_discard WHERE owner_id=$1`, owner.ID)
 	require.NoError(t, err)
 

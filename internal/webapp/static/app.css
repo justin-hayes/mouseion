@@ -8138,6 +8138,10 @@
   .book-word__dot--discarded {
     border-style: dashed;
   }
+  .book-word__dot--marked-known {
+    border-color: var(--ink-blue);
+    background: var(--ink-blue);
+  }
   .book-word__state form {
     display: inline-block;
     margin: 0 0 0 var(--space-2);

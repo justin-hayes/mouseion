@@ -173,6 +173,7 @@ type Harness interface { //nolint:interfacebloat // the harness exposes one acce
 	StudyCorrections() StudyCorrectionsStore
 	StudyReports() StudyReportStore
 	StudyDiscards() StudyDiscardStore
+	StudyKnownMarks() StudyKnownMarkStore
 	Positions() PositionStore
 	Kosync() KosyncProgressStore
 	Unlinked() UnlinkedDocumentStore
@@ -452,6 +453,7 @@ func Scenarios() []Scenario {
 	scenarios = append(scenarios, studyCorrectionsScenarios()...)
 	scenarios = append(scenarios, studyReportScenarios()...)
 	scenarios = append(scenarios, studyDiscardScenarios()...)
+	scenarios = append(scenarios, studyKnownMarkScenarios()...)
 	scenarios = append(scenarios, studyEligibilityScenarios()...)
 	scenarios = append(scenarios, studyFrequencyFormsScenarios()...)
 	scenarios = append(scenarios, studyReviewContextScenarios()...)

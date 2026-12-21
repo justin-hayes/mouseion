@@ -60,10 +60,11 @@ test('Book detail hosts the analysis actions and lists the Book words by Study s
   // A word the learner looked up while reading is marked with how often; the others are not.
   await expect(table.locator('[data-looked-up]')).toHaveText(['looked up 3×']);
   await expect(table.getByRole('row').filter({ hasText: 'lesen' }).locator('[data-looked-up]')).toBeVisible();
-  // The list edits nothing: its only form is the GET prefix and Study state filter.
-  await expect(words.locator('form')).toHaveCount(1);
-  await expect(words.locator('form[method="post"]')).toHaveCount(0);
-  await expect(table.getByRole('button')).toHaveCount(0);
+  // The list holds its GET filter and a Mark as known form for each eligible row.
+  await expect(words.locator('form')).toHaveCount(4);
+  await expect(words.locator('form[method="post"]')).toHaveCount(3);
+  await expect(table.locator('form.book-word-mark-known')).toHaveCount(3);
+  await expect(table.locator('form.book-word-mark-known button')).toHaveCount(3);
   // Each row's only other control is its compact-screen disclosure.
   await expect(table.locator('summary')).toHaveCount(3);
 
@@ -217,14 +218,15 @@ test('Word list works without JavaScript for prefix, paging and page recovery', 
 test('Word list keeps the page and controls while exploring a word on page two', async ({ page }) => {
   await signIn(page);
   await page.goto(`${detail}?q=paging`);
-  await page.locator('#vocabulary-workflow form').evaluate(element => element.setAttribute('data-stable-search', 'yes'));
+  const filter = page.locator('#vocabulary-workflow form[data-book-words-filter]');
+  await filter.evaluate(element => element.setAttribute('data-stable-search', 'yes'));
   await page.getByRole('navigation', { name: 'Word pages' }).getByRole('link', { name: 'Next' }).click();
   await expect(page).toHaveURL(/page=2/);
   await expect(page.getByText('Page 2 of 2')).toBeVisible();
-  await expect(page.locator('#vocabulary-workflow form')).toHaveAttribute('data-stable-search', 'yes');
+  await expect(filter).toHaveAttribute('data-stable-search', 'yes');
   const row = page.getByRole('row').filter({ hasText: 'paging25' });
   await expect(row.getByRole('link', { name: 'paging25' })).toBeVisible();
-  await expect(row.getByRole('button')).toHaveCount(0);
+  await expect(row.locator('form.book-word-mark-known button')).toHaveCount(1);
 });
 
 test('Word list pagination focuses the new results without moving the pager', async ({ page }) => {

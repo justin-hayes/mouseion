@@ -21,21 +21,25 @@ func TestVocabularyBrowseFiltersByStudyStateBeforePaging(t *testing.T) {
 	alice, err := store.CreateUser(ctx, "state-filter-alice")
 	require.NoError(t, err)
 	book, source := createConcordanceBook(t, ctx, store, alice.ID, "State filter", "state-filter", []domain.ExtractedUnit{
-		concordanceUnit(0, "states", "Haus Heim Hof Hut", 0, 17),
+		concordanceUnit(0, "states", "Haus Heim Hof Hut Baum", 0, 22),
 	})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{{
-		UnitID: "epub-unit-v1:0:states", Ordinal: 0, Text: "Haus Heim Hof Hut", Start: 0, End: 17,
+		UnitID: "epub-unit-v1:0:states", Ordinal: 0, Text: "Haus Heim Hof Hut Baum", Start: 0, End: 22,
 		Tokens: []concordanceToken{
 			{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Start: 0, End: 4},
 			{Surface: "Heim", Lemma: "heim", Upos: "NOUN", Start: 5, End: 9},
 			{Surface: "Hof", Lemma: "hof", Upos: "NOUN", Start: 10, End: 13},
 			{Surface: "Hut", Lemma: "hut", Upos: "NOUN", Start: 14, End: 17},
+			{Surface: "Baum", Lemma: "baum", Upos: "NOUN", Start: 18, End: 22},
 		},
 	}})
-	// haus is Mature, heim in study, hof discarded, hut not yet introduced.
+	// haus is Mature, heim in study, hof discarded, hut not yet introduced and
+	// baum Marked known.
 	seedCoverageStudyWord(t, ctx, store, alice.ID, "de", "haus", "NOUN", true)
 	seedCoverageStudyWord(t, ctx, store, alice.ID, "de", "heim", "NOUN", false)
 	_, err = store.Pool().Exec(ctx, `INSERT INTO study_discard (owner_id, language, canonical_lemma, upos, discarded_at) VALUES ($1,'de','hof','NOUN',now())`, alice.ID)
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, discarded_at, disposition) VALUES ($1,'word','de','baum','NOUN',now(),'marked_known')`, alice.ID)
 	require.NoError(t, err)
 	buildBrowseProjectionsForOwner(t, ctx, store, alice.ID)
 
@@ -55,12 +59,13 @@ func TestVocabularyBrowseFiltersByStudyStateBeforePaging(t *testing.T) {
 	}
 
 	all := list("", "")
-	assert.Equal(t, int64(4), all.Total)
+	assert.Equal(t, int64(5), all.Total)
 	for state, want := range map[domain.VocabularyStudyState]string{
 		domain.VocabularyStudyMature:        "haus",
 		domain.VocabularyStudyInStudy:       "heim",
 		domain.VocabularyStudyDiscarded:     "hof",
 		domain.VocabularyStudyNotIntroduced: "hut",
+		domain.VocabularyStudyMarkedKnown:   "baum",
 	} {
 		page := list(state, "")
 		assert.Equal(t, []string{want}, lemmas(page), state)
@@ -71,5 +76,5 @@ func TestVocabularyBrowseFiltersByStudyStateBeforePaging(t *testing.T) {
 
 	assert.Empty(t, lemmas(list(domain.VocabularyStudyMature, "he")), "prefix and state combine")
 	assert.Equal(t, []string{"heim"}, lemmas(list(domain.VocabularyStudyInStudy, "he")))
-	assert.Equal(t, int64(4), list("unknown", "").Total, "an unknown state filters nothing")
+	assert.Equal(t, int64(5), list("unknown", "").Total, "an unknown state filters nothing")
 }
