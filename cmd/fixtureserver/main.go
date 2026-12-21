@@ -449,11 +449,12 @@ func seedProductionIfRequested(store *fixtures.Store) {
 }
 
 // seedStudySessionIfRequested gives German a blended Today session when the
-// Study session browser specs ask for it (MOUSEION_FIXTURE_STUDY_SESSION): one
-// due recognition review (buch), the default planned new words (haus and hund)
-// and one in-band Mature first Production attempt (wald). The embedded German
-// table puts buch above the Production band, so buch is only a review; wald is
-// stated in band (ADR 0192 §2). Every other spec keeps its usual Study state.
+// Study session and card known-mark browser specs ask for it
+// (MOUSEION_FIXTURE_STUDY_SESSION): one due recognition review (buch), the
+// default planned new words (haus and hund) and one in-band Mature first
+// Production attempt (wald). The embedded German table puts buch above the
+// Production band, so buch is only a review; wald is stated in band (ADR 0192
+// §2). Every other spec keeps its usual Study state.
 func seedStudySessionIfRequested(store *fixtures.Store) {
 	if os.Getenv("MOUSEION_FIXTURE_STUDY_SESSION") != "1" {
 		return
