@@ -70,6 +70,7 @@ func (s *Store) MarkStudyWordsKnown(_ context.Context, owner, language string, w
 			// Note the action before storing its rows, as DiscardStudyItem does,
 			// so a row's Undo window excludes its own action.
 			s.noteStudyActionLocked(owner, language)
+			s.noteStudyKnownMarkBatchActionLocked(batchID)
 		}
 		if replaced {
 			existing := &s.studyDiscards[existingIndex]
@@ -124,6 +125,7 @@ func (s *Store) UnmarkStudyWords(_ context.Context, owner, language string, word
 			// Note the action before storing its events, as MarkStudyWordsKnown
 			// does, so the batch's Undo window excludes its own action.
 			s.noteStudyActionLocked(owner, language)
+			s.noteStudyKnownMarkBatchActionLocked(batchID)
 		}
 		s.studyDiscards = append(s.studyDiscards[:index], s.studyDiscards[index+1:]...)
 		var dueShift *time.Duration
@@ -148,6 +150,147 @@ func (s *Store) UnmarkStudyWords(_ context.Context, owner, language string, word
 	return domain.StudyKnownMarkBatch{
 		ID: batchID, Language: language, Action: domain.StudyKnownMarkActionUnmark, Count: unmarked, RecordedAt: now,
 	}, nil
+}
+
+// StudyKnownMarkBatchUndoable returns the learner's mark or unmark batch when
+// Undo is still offered: the batch's events exist for the learner and no other
+// Study action in the language followed it. The caller does not hold s.mu.
+func (s *Store) StudyKnownMarkBatchUndoable(_ context.Context, owner, batchID string) (domain.StudyKnownMarkBatch, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	events := s.studyKnownMarkBatchEventsLocked(owner, batchID)
+	if len(events) == 0 {
+		return domain.StudyKnownMarkBatch{}, false, nil
+	}
+	batch := fixtureStudyKnownMarkBatch(events)
+	return batch, !s.studyActionSince(owner, batch.Language, s.studyKnownMarkBatchActions[batchID]), nil
+}
+
+// UndoStudyKnownMarkBatch reverses exactly one mark or unmark batch (ADR 0206
+// §8): it restores a mark's prior state or re-holds an unmarked word with its
+// due-date shift reversed, restores or removes today's plan entries with
+// reason marked_known on the same Study day only, and deletes the batch's
+// events. It is domain.ErrStudyStale once another Study action followed the
+// batch, and domain.ErrNotFound when the batch is missing or foreign.
+func (s *Store) UndoStudyKnownMarkBatch(_ context.Context, owner, batchID string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	events := s.studyKnownMarkBatchEventsLocked(owner, batchID)
+	if len(events) == 0 {
+		return errNotFound
+	}
+	batch := fixtureStudyKnownMarkBatch(events)
+	if s.studyActionSince(owner, batch.Language, s.studyKnownMarkBatchActions[batchID]) {
+		return domain.ErrStudyStale
+	}
+	now = now.UTC()
+	for _, event := range events {
+		if err := s.undoStudyKnownMarkEventLocked(owner, event, now); err != nil {
+			return err
+		}
+	}
+	remaining := make([]fixtureStudyKnownMarkEvent, 0, len(s.studyKnownMarkEvents)-len(events))
+	for _, event := range s.studyKnownMarkEvents {
+		if event.OwnerID != owner || event.BatchID != batchID {
+			remaining = append(remaining, event)
+		}
+	}
+	s.studyKnownMarkEvents = remaining
+	delete(s.studyKnownMarkBatchActions, batchID)
+	return nil
+}
+
+// noteStudyKnownMarkBatchActionLocked records how many Study actions there
+// were after this batch's own action, so its Undo excludes itself. The caller
+// holds s.mu.
+func (s *Store) noteStudyKnownMarkBatchActionLocked(batchID string) {
+	if s.studyKnownMarkBatchActions == nil {
+		s.studyKnownMarkBatchActions = map[string]int{}
+	}
+	s.studyKnownMarkBatchActions[batchID] = len(s.studyActions)
+}
+
+// studyKnownMarkBatchEventsLocked returns the learner's events in one batch.
+// The caller holds s.mu.
+func (s *Store) studyKnownMarkBatchEventsLocked(owner, batchID string) []fixtureStudyKnownMarkEvent {
+	var events []fixtureStudyKnownMarkEvent
+	for _, event := range s.studyKnownMarkEvents {
+		if event.OwnerID == owner && event.BatchID == batchID {
+			events = append(events, event)
+		}
+	}
+	return events
+}
+
+// fixtureStudyKnownMarkBatch describes one batch from its events.
+func fixtureStudyKnownMarkBatch(events []fixtureStudyKnownMarkEvent) domain.StudyKnownMarkBatch {
+	batch := domain.StudyKnownMarkBatch{
+		ID: events[0].BatchID, Language: events[0].Language, Action: events[0].Action,
+		Count: len(events), RecordedAt: events[0].RecordedAt,
+	}
+	for _, event := range events[1:] {
+		if event.RecordedAt.Before(batch.RecordedAt) {
+			batch.RecordedAt = event.RecordedAt
+		}
+	}
+	return batch
+}
+
+// undoStudyKnownMarkEventLocked reverses one event's held row and plan effect.
+// The caller holds s.mu.
+func (s *Store) undoStudyKnownMarkEventLocked(owner string, event fixtureStudyKnownMarkEvent, now time.Time) error {
+	switch event.Action {
+	case domain.StudyKnownMarkActionMark:
+		return s.undoStudyKnownMarkLocked(owner, event, now)
+	case domain.StudyKnownMarkActionUnmark:
+		return s.undoStudyKnownUnmarkLocked(owner, event, now)
+	default:
+		return fmt.Errorf("undo study known mark: unknown action %q", event.Action)
+	}
+}
+
+// undoStudyKnownMarkLocked drops a mark's held row or restores a Discard it
+// replaced, and restores today's plan entries the mark removed in place. The
+// caller holds s.mu.
+func (s *Store) undoStudyKnownMarkLocked(owner string, event fixtureStudyKnownMarkEvent, now time.Time) error {
+	identity := event.StudyItem
+	for i := range s.studyDiscards {
+		discard := &s.studyDiscards[i]
+		if discard.OwnerID != owner || discard.StudyItem != identity || discard.Disposition != domain.StudyDiscardMarkedKnown {
+			continue
+		}
+		if event.ReplacedDiscard {
+			discard.Disposition = domain.StudyDiscardDiscarded
+			discard.DispositionAt = event.HeldSince.UTC()
+		} else {
+			s.studyDiscards = append(s.studyDiscards[:i], s.studyDiscards[i+1:]...)
+		}
+		break
+	}
+	return s.restoreStudyDayPlanItemsForIdentityLocked(owner, event.Language, identity, domain.StudyDayPlanRemovedMarkedKnown, event.OccurredAt, now)
+}
+
+// undoStudyKnownUnmarkLocked re-inserts the Marked known row with its
+// held-since time, moves a studied word's due date back by the recorded shift,
+// and removes today's active plan entries with reason marked_known. The caller
+// holds s.mu.
+func (s *Store) undoStudyKnownUnmarkLocked(owner string, event fixtureStudyKnownMarkEvent, now time.Time) error {
+	identity := event.StudyItem
+	s.storeStudyDiscardLocked(domain.StudyDiscard{
+		ID: fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1), OwnerID: owner, StudyItem: identity,
+		DiscardedAt: event.HeldSince.UTC(), Disposition: domain.StudyDiscardMarkedKnown, DispositionAt: event.HeldSince.UTC(),
+	})
+	if event.DueShift != nil {
+		for i := range s.studyProgress {
+			progress := &s.studyProgress[i]
+			if progress.OwnerID != owner || progress.StudyItem != identity {
+				continue
+			}
+			progress.Memory.Due = progress.Memory.Due.Add(-*event.DueShift).UTC()
+			progress.UpdatedAt = now
+		}
+	}
+	return s.removeStudyDayPlanItemsForIdentityLocked(owner, event.Language, identity, domain.StudyDayPlanRemovedMarkedKnown, now)
 }
 
 // markedKnownDiscardIndexLocked is the index of the word's Marked known row,

@@ -319,6 +319,9 @@ type Querier interface {
 	// one a fuller day's visits replace.
 	DeleteStatisticsPositionReport(ctx context.Context, arg DeleteStatisticsPositionReportParams) error
 	DeleteStudyDiscard(ctx context.Context, arg DeleteStudyDiscardParams) (int64, error)
+	// Undo deletes the batch's events as Discard's Undo deletes the discard (ADR
+	// 0206 §8, §11).
+	DeleteStudyKnownMarkEventsByBatch(ctx context.Context, arg DeleteStudyKnownMarkEventsByBatchParams) (int64, error)
 	// Unmarks a word known: deletes its Marked known row, never a Discard row
 	// (ADR 0206 §5, §6). A word that is not Marked known returns no row.
 	DeleteStudyKnownMarkOfIdentity(ctx context.Context, arg DeleteStudyKnownMarkOfIdentityParams) (StudyDiscard, error)
@@ -1355,6 +1358,10 @@ type Querier interface {
 	// cost follows the Books that hold the Idiom, not the Corpus. words are the distinct, lower-case component
 	// words. The sentence's unit and source locate it for the speaker-label rule.
 	ListStudyIdiomSentences(ctx context.Context, arg ListStudyIdiomSentencesParams) ([]ListStudyIdiomSentencesRow, error)
+	// The events of one Mark or Unmark batch, oldest first, for the Undo offer and
+	// Undo itself (ADR 0206 §8, §11). A batch that is missing or another learner's
+	// returns no rows.
+	ListStudyKnownMarkEventsByBatch(ctx context.Context, arg ListStudyKnownMarkEventsByBatchParams) ([]StudyKnownMarkEvent, error)
 	// The latest recognition or Production review in each study language, in one
 	// read across languages (ADR 0195 §4). Both logs count; a language with no
 	// review is absent.
@@ -1662,6 +1669,9 @@ type Querier interface {
 	// The item's held row, whichever disposition it has (ADR 0206 §6, §11):
 	// Discard ignores a held item, including a Marked known one.
 	LockStudyDiscardOfIdentity(ctx context.Context, arg LockStudyDiscardOfIdentityParams) (StudyDiscard, error)
+	// The events of one batch, locked so Undo reverses them in the transaction that
+	// checks no later Study action followed (ADR 0206 §8).
+	LockStudyKnownMarkEventsByBatch(ctx context.Context, arg LockStudyKnownMarkEventsByBatchParams) ([]StudyKnownMarkEvent, error)
 	// Locks the language's setting row before a status change, so concurrent
 	// changes serialize and read the previous status; no row means Acquiring.
 	LockStudyLanguageSettingStatus(ctx context.Context, arg LockStudyLanguageSettingStatusParams) (string, error)
@@ -1775,6 +1785,10 @@ type Querier interface {
 	// (pushed or not) keeps everything and takes the plugin's title or authors only
 	// where kosync sent none.
 	RegisterKosyncDocument(ctx context.Context, arg RegisterKosyncDocumentParams) error
+	// Undo of an unmark puts the Marked known row back with its held_since as the
+	// start of the hold and the disposition time (ADR 0206 §5, §8). An identity
+	// already held keeps its held row.
+	ReinsertStudyKnownMark(ctx context.Context, arg ReinsertStudyKnownMarkParams) error
 	// An Analysis update re-published the word's introducing occurrence in a new
 	// run: the material keeps its sentence, Gloss and translation and names the
 	// occurrence where it now is.
@@ -1834,6 +1848,10 @@ type Querier interface {
 	// plan, for a same-day undo (§7). Entries completed or removed for another
 	// reason stay as they are.
 	RestoreStudyDayPlanItemsForIdentity(ctx context.Context, arg RestoreStudyDayPlanItemsForIdentityParams) (int64, error)
+	// Undo of a mark that replaced a Discard puts the row back to Discarded with
+	// the mark's held_since as when it took that disposition, keeping discarded_at
+	// and its saved progress (ADR 0206 §6, §8).
+	RestoreStudyDiscardFromKnownMark(ctx context.Context, arg RestoreStudyDiscardFromKnownMarkParams) error
 	// Undo of a choice that replaced another writes the previous choice and its
 	// chosen_at back, keeping created_at and strictly advancing updated_at.
 	RestoreStudyProductionChoice(ctx context.Context, arg RestoreStudyProductionChoiceParams) (StudyProductionChoice, error)
@@ -1893,11 +1911,11 @@ type Querier interface {
 	// later call changes nothing.
 	StartStudyDayPlan(ctx context.Context, arg StartStudyDayPlanParams) error
 	// Whether the learner took any Study action in the language after the instant:
-	// a graded review, a Production grade, an Already-known answer, or another
-	// report or discard. Times are the database's own clock. The report or discard
-	// being undone is named so it does not count as its own follower. A held row's
-	// disposition_at is when it took its current disposition, so a Marked known row
-	// counts from then (ADR 0206 §11).
+	// a graded review, a Production grade, an Already-known answer, another report
+	// or discard, or a mark or unmark event. Times are the database's own clock.
+	// The report, discard or mark batch being undone is named so it does not count
+	// as its own follower. A held row's disposition_at is when it took its current
+	// disposition, so a Marked known row counts from then (ADR 0206 §11).
 	StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error)
 	// Whether the material the word is reviewed in has been replaced, so a grade of
 	// its card is stale.

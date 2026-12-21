@@ -19,6 +19,14 @@ func (h *contractHarness) UnmarkStudyWords(owner, language string, words []domai
 	return h.store.UnmarkStudyWords(context.Background(), owner, language, words, now)
 }
 
+func (h *contractHarness) StudyKnownMarkBatchUndoable(owner, batchID string) (domain.StudyKnownMarkBatch, bool, error) {
+	return h.store.StudyKnownMarkBatchUndoable(context.Background(), owner, batchID)
+}
+
+func (h *contractHarness) UndoStudyKnownMarkBatch(owner, batchID string, now time.Time) error {
+	return h.store.UndoStudyKnownMarkBatch(context.Background(), owner, batchID, now)
+}
+
 func (h *contractHarness) StudyKnownMarkEvents(owner, language string) ([]storecontract.StudyKnownMarkEvent, error) {
 	h.store.mu.Lock()
 	defer h.store.mu.Unlock()

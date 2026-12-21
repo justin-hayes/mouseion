@@ -251,8 +251,12 @@ type StudyDiscardUndoStore interface {
 // UnmarkStudyWords deletes each Marked known row, moves a word in study's due
 // date later by the time it was held, and records one unmark event under a
 // fresh batch ID with its held-since time and due shift. A word not marked is
-// skipped, so Count is the number of words unmarked.
+// skipped, so Count is the number of words unmarked. StudyKnownMarkBatchUndoable
+// returns a batch while Undo is offered; UndoStudyKnownMarkBatch reverses it and
+// deletes its events.
 type StudyKnownMarkStore interface {
 	MarkStudyWordsKnown(ctx context.Context, owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
 	UnmarkStudyWords(ctx context.Context, owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
+	StudyKnownMarkBatchUndoable(ctx context.Context, owner, batchID string) (domain.StudyKnownMarkBatch, bool, error)
+	UndoStudyKnownMarkBatch(ctx context.Context, owner, batchID string, now time.Time) error
 }

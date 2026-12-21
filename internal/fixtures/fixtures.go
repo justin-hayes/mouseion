@@ -161,9 +161,12 @@ type Store struct {
 	// discard was made, so Undo can tell whether another action followed.
 	studyDiscardSeq map[string]int
 	// studyKnownMarkEvents are the mark and unmark events in order of arrival,
-	// and studyKnownMarkBatchSeq numbers their batch IDs, which are never reused.
-	studyKnownMarkEvents   []fixtureStudyKnownMarkEvent
-	studyKnownMarkBatchSeq int
+	// studyKnownMarkBatchSeq numbers their batch IDs, which are never reused,
+	// and studyKnownMarkBatchActions records how many Study actions there were
+	// when each batch was made, so Undo excludes the batch's own action.
+	studyKnownMarkEvents       []fixtureStudyKnownMarkEvent
+	studyKnownMarkBatchSeq     int
+	studyKnownMarkBatchActions map[string]int
 	// studyProgressSeq numbers Study progress IDs, which are never reused.
 	studyProgressSeq int
 	// studySuperseded holds the IDs of Study material a correction replaced.

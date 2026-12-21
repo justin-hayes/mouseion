@@ -110,7 +110,7 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBook(t *testing.T) {
 	assert.Contains(t, body, notice)
 	row := renderedBookWordRow(t, body, card.CanonicalLemma)
 	assert.Contains(t, row, `data-study-state>Marked known</span>`)
-	assert.NotContains(t, row, `<form`, "a Marked known row offers no edit in this slice")
+	assert.Contains(t, row, `action="/study/known-marks/unmark"`, "a Marked known row offers Unmark")
 
 	filtered := getAs(t, s.h, bookDetailURL(bookID)+"?state=marked-known", s.cookies)
 	require.Equal(t, http.StatusOK, filtered.Code)
@@ -232,7 +232,7 @@ func TestStudyMarkingADiscardedWordKnownReplacesItsDiscard(t *testing.T) {
 	assert.Contains(t, row, `data-study-state>Marked known</span>`)
 	assert.NotContains(t, row, `data-study-state>Discarded`)
 	assert.NotContains(t, row, `/restore`)
-	assert.NotContains(t, row, `<form`, "a Marked known row offers no edit in this slice")
+	assert.Contains(t, row, `action="/study/known-marks/unmark"`, "a Marked known row offers Unmark")
 	wantMature := fmt.Sprintf("%.1f%%", float64(occurrences)/float64(total)*100)
 	assert.Equal(t, wantMature, bookMatureFigure(t, body), "Marked known tokens count as covered")
 	assert.Contains(t, body, readingCoverageCount(occurrences)+" of "+readingCoverageCount(total)+" occurrences", "the tokens stay in the total")
@@ -247,6 +247,114 @@ func TestStudyMarkingADiscardedWordKnownReplacesItsDiscard(t *testing.T) {
 	assert.True(t, discardAt.Equal(stored[0].DiscardedAt), "the hold starts at the Discard")
 	assert.True(t, markAt.Equal(stored[0].DispositionAt))
 	s.requireOneMarkEventReplacingDiscard(discardAt)
+}
+
+// Marking a word in today's Daily plan known from Words in this book returns
+// to the list with the notice and Undo, and Undo reverses the mark, restoring
+// the plan entry in its original place and Today's card (ADR 0206 §8).
+func TestStudyMarkingAPlannedWordKnownFromWordsInThisBookCanBeUndone(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.page()
+	require.Len(t, s.dayPlan("de", domain.StudyDay(s.clock.Now())).Items, 2)
+	card := s.currentCard()
+	original := planItemForLemma(t, s.dayPlan("de", domain.StudyDay(s.clock.Now())), card.CanonicalLemma)
+	books, err := s.store.ListMyBooks(s.ctx, s.owner.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, books)
+	bookID := books[0].ID
+	back := bookDetailURL(bookID) + "?q=" + url.QueryEscape(card.CanonicalLemma)
+
+	response := s.post("/study/known-marks", s.knownMarkForm(card.StudyItem, back))
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	location, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	batchID := location.Query().Get("known_batch")
+	require.NotEmpty(t, batchID, "the redirect names the batch whose Undo the page offers")
+	headword := lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)
+	notice := fmt.Sprintf("Marked %s (noun) known everywhere in German.", headword)
+	assert.Equal(t, notice, location.Query().Get("message"))
+	assert.Equal(t, 1, s.dayPlan("de", domain.StudyDay(s.clock.Now())).Remaining())
+
+	redirectPage := getAs(t, s.h, location.RequestURI(), s.cookies)
+	require.Equal(t, http.StatusOK, redirectPage.Code)
+	body := redirectPage.Body.String()
+	assert.Contains(t, body, notice)
+	assert.Contains(t, body, `id="book-known-mark-undo"`)
+	assert.Contains(t, body, `action="/study/known-marks/batches/`+batchID+`/undo"`)
+	assert.Contains(t, body, `>Undo</button>`)
+	assert.Contains(t, body, `name="back" value="/books/`+bookID+`?q=`+card.CanonicalLemma)
+
+	undo := s.post("/study/known-marks/batches/"+batchID+"/undo", url.Values{
+		"language": {"de"}, "back": {back},
+	})
+	require.Equal(t, http.StatusSeeOther, undo.Code, undo.Body.String())
+	undoLocation, err := url.Parse(undo.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, bookDetailURL(bookID), undoLocation.Path)
+	assert.Equal(t, card.CanonicalLemma, undoLocation.Query().Get("q"), "the list position is preserved")
+	assert.Equal(t, "Undone.", undoLocation.Query().Get("message"))
+	assert.Empty(t, undoLocation.Query().Get("known_batch"))
+
+	restored := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	entry := planItemForLemma(t, restored, card.CanonicalLemma)
+	assert.True(t, entry.RemovedAt.IsZero(), "same-day Undo clears removed_at")
+	assert.Empty(t, entry.RemovedReason)
+	assert.True(t, entry.Active())
+	assert.Equal(t, original.Position, entry.Position, "the entry is back in its place")
+	assert.Equal(t, 2, restored.Remaining())
+	assert.Empty(t, s.discards(), "the Marked known row is deleted")
+	assert.Equal(t, 2, todayRemaining(t, s.page()), "N left returns")
+	assert.Equal(t, card.ID, s.currentCard().ID, "the restored entry is served again")
+	var events int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
+		`SELECT count(*) FROM study_known_mark_event WHERE owner_id=$1`, s.owner.ID).Scan(&events))
+	assert.Zero(t, events, "Undo deletes the batch's events")
+
+	undonePage := getAs(t, s.h, undoLocation.RequestURI(), s.cookies)
+	require.Equal(t, http.StatusOK, undonePage.Code)
+	assert.Contains(t, undonePage.Body.String(), "Undone.")
+	assert.NotContains(t, undonePage.Body.String(), `id="book-known-mark-undo"`)
+}
+
+// A graded review after a mark closes its Undo window: the Book detail page
+// offers no Undo and posting the Undo is refused (ADR 0206 §8).
+func TestStudyMarkingAPlannedWordKnownUndoIsGoneAfterAGradedReview(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.page()
+	card := s.currentCard()
+	books, err := s.store.ListMyBooks(s.ctx, s.owner.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, books)
+	bookID := books[0].ID
+	response := s.post("/study/known-marks", s.knownMarkForm(card.StudyItem, bookDetailURL(bookID)))
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	location, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	batchID := location.Query().Get("known_batch")
+	require.NotEmpty(t, batchID)
+	offered := getAs(t, s.h, location.RequestURI(), s.cookies)
+	require.Equal(t, http.StatusOK, offered.Code)
+	require.Contains(t, offered.Body.String(), `/study/known-marks/batches/`+batchID+`/undo`)
+
+	other := s.currentCard()
+	require.NotEqual(t, card.ID, other.ID)
+	s.grade(other, "got-it")
+
+	after := getAs(t, s.h, bookDetailURL(bookID)+"?known_batch="+url.QueryEscape(batchID), s.cookies)
+	require.Equal(t, http.StatusOK, after.Code)
+	body := after.Body.String()
+	assert.NotContains(t, body, `id="book-known-mark-undo"`)
+	assert.NotContains(t, body, `/study/known-marks/batches/`+batchID+`/undo`)
+
+	undo := s.post("/study/known-marks/batches/"+batchID+"/undo", url.Values{
+		"language": {"de"}, "back": {bookDetailURL(bookID)},
+	})
+	assert.Equal(t, http.StatusConflict, undo.Code)
+	assert.Len(t, s.discards(), 1, "the mark stands")
 }
 
 // requireOneUnmarkEvent checks the learner has one unmark event recording the

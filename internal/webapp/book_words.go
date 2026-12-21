@@ -371,14 +371,24 @@ func bookAnalysisExportURL(bookID string) string {
 // returns to Reading, so neither field is an open redirect. An existing query
 // on the target is kept, with the message replacing one of the same name.
 func bookActionRedirect(w http.ResponseWriter, r *http.Request, bookID, key, text string) {
+	bookActionRedirectWith(w, r, bookID, url.Values{key: {text}})
+}
+
+// bookActionRedirectWith is bookActionRedirect with every value in added kept
+// in the target's query, replacing one of the same name.
+func bookActionRedirectWith(w http.ResponseWriter, r *http.Request, bookID string, added url.Values) {
 	location := bookActionPath(r, bookID)
 	parsed, err := url.Parse(location)
 	if err != nil {
-		redirect(w, r, location+"?"+key+"="+url.QueryEscape(text))
+		redirect(w, r, location+"?"+added.Encode())
 		return
 	}
 	query := parsed.Query()
-	query.Set(key, text)
+	for key, values := range added {
+		for _, value := range values {
+			query.Set(key, value)
+		}
+	}
 	parsed.RawQuery = query.Encode()
 	redirect(w, r, parsed.String())
 }

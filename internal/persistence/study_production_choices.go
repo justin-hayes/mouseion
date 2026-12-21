@@ -151,6 +151,7 @@ func (s *PostgresStore) StudyProductionChoiceUndoable(ctx context.Context, owner
 	}
 	acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{
 		Owner: owner, Language: language, Since: record.UpdatedAt, Report: nullableUUIDArg(""), Discard: nullableUUIDArg(""),
+		KnownMarkBatch: nullableUUIDArg(""),
 	})
 	if err != nil {
 		return domain.StudyProductionChoiceRecord{}, false, fmt.Errorf("study action since: %w", err)
@@ -240,6 +241,7 @@ func lockStudyProductionChoiceForUndo(ctx context.Context, q *sqlcgen.Queries, o
 func checkStudyProductionChoiceUndoFollowed(ctx context.Context, q *sqlcgen.Queries, owner, language string, current domain.StudyProductionChoiceRecord) error {
 	acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{
 		Owner: owner, Language: language, Since: current.UpdatedAt, Report: nullableUUIDArg(""), Discard: nullableUUIDArg(""),
+		KnownMarkBatch: nullableUUIDArg(""),
 	})
 	if err != nil {
 		return fmt.Errorf("study action since: %w", err)

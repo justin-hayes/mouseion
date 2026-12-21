@@ -53,3 +53,47 @@ VALUES (sqlc.arg('owner')::uuid, sqlc.arg('batch_id')::uuid, sqlc.arg('language'
         sqlc.arg('canonical_lemma')::text, sqlc.arg('upos')::text, sqlc.arg('lexical_discriminator')::text,
         'unmark', false, sqlc.arg('held_since')::timestamptz, sqlc.narg('due_shift')::interval, sqlc.arg('occurred_at')::timestamptz)
 RETURNING *;
+
+-- name: ListStudyKnownMarkEventsByBatch :many
+-- The events of one Mark or Unmark batch, oldest first, for the Undo offer and
+-- Undo itself (ADR 0206 §8, §11). A batch that is missing or another learner's
+-- returns no rows.
+SELECT * FROM study_known_mark_event
+ WHERE owner_id = sqlc.arg('owner')::uuid AND batch_id = sqlc.arg('batch_id')::uuid
+ ORDER BY occurred_at, id;
+
+-- name: LockStudyKnownMarkEventsByBatch :many
+-- The events of one batch, locked so Undo reverses them in the transaction that
+-- checks no later Study action followed (ADR 0206 §8).
+SELECT * FROM study_known_mark_event
+ WHERE owner_id = sqlc.arg('owner')::uuid AND batch_id = sqlc.arg('batch_id')::uuid
+ ORDER BY occurred_at, id
+ FOR UPDATE;
+
+-- name: DeleteStudyKnownMarkEventsByBatch :execrows
+-- Undo deletes the batch's events as Discard's Undo deletes the discard (ADR
+-- 0206 §8, §11).
+DELETE FROM study_known_mark_event
+ WHERE owner_id = sqlc.arg('owner')::uuid AND batch_id = sqlc.arg('batch_id')::uuid;
+
+-- name: RestoreStudyDiscardFromKnownMark :exec
+-- Undo of a mark that replaced a Discard puts the row back to Discarded with
+-- the mark's held_since as when it took that disposition, keeping discarded_at
+-- and its saved progress (ADR 0206 §6, §8).
+UPDATE study_discard
+   SET disposition = 'discarded', disposition_at = sqlc.arg('disposition_at')::timestamptz
+ WHERE owner_id = sqlc.arg('owner')::uuid AND item_kind = 'word' AND language = sqlc.arg('language')::text
+   AND canonical_lemma = sqlc.arg('canonical_lemma')::text AND upos = sqlc.arg('upos')::text
+   AND lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+   AND disposition = 'marked_known';
+
+-- name: ReinsertStudyKnownMark :exec
+-- Undo of an unmark puts the Marked known row back with its held_since as the
+-- start of the hold and the disposition time (ADR 0206 §5, §8). An identity
+-- already held keeps its held row.
+INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
+                           discarded_at, disposition, disposition_at)
+VALUES (sqlc.arg('owner')::uuid, 'word', sqlc.arg('language')::text, sqlc.arg('canonical_lemma')::text,
+        sqlc.arg('upos')::text, sqlc.arg('lexical_discriminator')::text,
+        sqlc.arg('held_since')::timestamptz, 'marked_known', sqlc.arg('held_since')::timestamptz)
+ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING;

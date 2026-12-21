@@ -207,7 +207,7 @@ func (s *PostgresStore) UndoStudyDiscard(ctx context.Context, owner, id string, 
 		if err != nil {
 			return fmt.Errorf("lock study discard: %w", err)
 		}
-		acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{Owner: owner, Language: locked.Language, Since: locked.RecordedAt, Discard: uuidArg(id)})
+		acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{Owner: owner, Language: locked.Language, Since: locked.RecordedAt, Discard: uuidArg(id), KnownMarkBatch: nullableUUIDArg("")})
 		if err != nil {
 			return fmt.Errorf("study action since: %w", err)
 		}
@@ -256,7 +256,7 @@ func (s *PostgresStore) StudyDiscardUndoable(ctx context.Context, owner, id stri
 	if err != nil {
 		return domain.StudyDiscard{}, false, fmt.Errorf("get study discard: %w", err)
 	}
-	acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{Owner: owner, Language: row.Language, Since: row.RecordedAt, Discard: uuidArg(id)})
+	acted, err := q.StudyActionSince(ctx, sqlcgen.StudyActionSinceParams{Owner: owner, Language: row.Language, Since: row.RecordedAt, Discard: uuidArg(id), KnownMarkBatch: nullableUUIDArg("")})
 	if err != nil {
 		return domain.StudyDiscard{}, false, fmt.Errorf("study action since: %w", err)
 	}
