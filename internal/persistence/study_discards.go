@@ -51,6 +51,18 @@ func discardStudyItem(ctx context.Context, q *sqlcgen.Queries, owner string, rec
 	if progress.Withdrawn || progress.Memory.Reps != record.ExpectedReps || (record.MaterialID != "" && progress.MaterialID != record.MaterialID) {
 		return domain.StudyDiscard{}, domain.ErrStudyStale
 	}
+	// A held item (a repeat Discard or a Marked known word, ADR 0206 §6) is
+	// ignored as it stands, before its progress or daily plan can change.
+	existing, err := q.LockStudyDiscardOfIdentity(ctx, sqlcgen.LockStudyDiscardOfIdentityParams{
+		Owner: owner, ItemKind: progress.ItemKind.String(), Language: progress.Language,
+		CanonicalLemma: progress.CanonicalLemma, Upos: string(progress.UPOS), LexicalDiscriminator: progress.LexicalDiscriminator,
+	})
+	if err == nil {
+		return studyDiscardFromRow(existing), nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudyDiscard{}, fmt.Errorf("lock study discard of identity: %w", err)
+	}
 	params := sqlcgen.InsertStudyDiscardParams{
 		Owner: owner, ItemKind: progress.ItemKind.String(), Language: progress.Language, CanonicalLemma: progress.CanonicalLemma,
 		Upos: string(progress.UPOS), LexicalDiscriminator: progress.LexicalDiscriminator, DiscardedAt: record.DiscardedAt.UTC(),

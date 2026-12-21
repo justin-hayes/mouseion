@@ -1080,7 +1080,9 @@ on one of its reviews in Today, and on its Production card.
   in the total.
 - **Restoring.** The Corpus page lists the language's Discarded items, each
   with **Restore**. A Book's detail page shows Discarded beside Mature, in
-  study and not yet introduced, with **Restore**.
+  study and not yet introduced, with **Restore** and **Mark as known**. Marking
+  a Discarded word known replaces its Discard: the word becomes Marked known,
+  and its hold starts when it was Discarded (ADR 0206 §6).
 - Discarding is offered in Today's recognition and Production cards; it is not
   offered elsewhere.
 
@@ -1092,10 +1094,12 @@ still counting as understood. The learner marks such a word **Marked known** fro
 its row in a Book's **Words in this book** list.
 
 - **The action.** A **Not yet introduced**, **In study** or **Mature** word row
-  offers **Mark as known**; a **Discarded** row offers **Restore**, and an Idiom
-  offers neither. The action applies to the word everywhere in the study
-  language, by its vocabulary identity (another part of speech stays a separate
-  word), and never makes the word Mature.
+  offers **Mark as known**; a **Discarded** row offers **Restore** and **Mark
+  as known**, and an Idiom offers neither. A word is at most one of Marked
+  known and Discarded: marking a Discarded word known replaces its Discard and
+  keeps its hold start (ADR 0206 §6). The action applies to the word everywhere
+  in the study language, by its vocabulary identity (another part of speech
+  stays a separate word), and never makes the word Mature.
 - **Study never offers it.** A Marked known word is held: it is not a new-word
   candidate, gets no recognition or Production reviews, and no Study material or
   Review context is prepared for it. A word in study keeps its Study progress

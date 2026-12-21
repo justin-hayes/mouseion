@@ -325,9 +325,10 @@ templ BookDetailActions(book domain.MyBook, state domain.BookState, csrf string,
 }
 
 // BookWords is the table of a Book's words with their Study state, filtered
-// by canonical-lemma prefix and Study state. Its edits are Restore on a
-// Discarded word (ADR 0146 §8) and Mark as known on a Not yet introduced, In
-// study or Mature word (ADR 0206 §7); other fixes start from a Wrong-word report.
+// by canonical-lemma prefix and Study state. Its edits are Restore and Mark as
+// known on a Discarded word (ADR 0146 §8, ADR 0206 §6 §7) and Mark as known on
+// a Not yet introduced, In study or Mature word; other fixes start from a
+// Wrong-word report.
 templ BookWords(view bookWordsView) {
 	<section id="vocabulary-workflow" class="book-card book-words" aria-labelledby="reading-browse-heading" data-book-list="words" hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
 		<div class="book-words__header">
@@ -565,7 +566,7 @@ templ bookWordsTable(view bookWordsView) {
 							<span class="book-word__state-label" data-study-state>{ string(row.State) }</span>
 							@bookWordRestore(view, row)
 							switch row.State {
-								case bookWordNotIntroduced, bookWordInStudy, bookWordMature:
+								case bookWordNotIntroduced, bookWordInStudy, bookWordMature, bookWordDiscarded:
 									@bookWordMarkKnown(view, row)
 							}
 						</td>
@@ -672,8 +673,8 @@ templ bookWordRestore(view bookWordsView, row bookWordRow) {
 }
 
 // bookWordMarkKnown is the Mark as known control of a Not yet introduced, In
-// study or Mature word (ADR 0206 §7). It posts the row's identity to
-// /study/known-marks and names the word on its accessible name.
+// study, Mature or Discarded word (ADR 0206 §6, §7). It posts the row's
+// identity to /study/known-marks and names the word on its accessible name.
 templ bookWordMarkKnown(view bookWordsView, row bookWordRow) {
 	<form class="book-word-mark-known" method="post" action="/study/known-marks">
 		<input type="hidden" name="csrf_token" value={ view.CSRF }/>

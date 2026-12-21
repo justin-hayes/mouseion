@@ -12,11 +12,23 @@ VALUES (sqlc.arg('owner')::uuid, 'word', sqlc.arg('language')::text, sqlc.arg('c
 ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING
 RETURNING *;
 
+-- name: MarkStudyDiscardKnown :one
+-- Marking a single Discarded word known replaces its Discard (ADR 0206 §6):
+-- the row keeps discarded_at as the hold start and its saved progress, and
+-- takes disposition marked_known at the action's time.
+UPDATE study_discard
+   SET disposition = 'marked_known', disposition_at = sqlc.arg('disposition_at')::timestamptz
+ WHERE owner_id = sqlc.arg('owner') AND item_kind = 'word' AND language = sqlc.arg('language')::text
+   AND canonical_lemma = sqlc.arg('canonical_lemma')::text AND upos = sqlc.arg('upos')::text
+   AND lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+   AND disposition = 'discarded'
+RETURNING *;
+
 -- name: InsertStudyKnownMarkEvent :one
 -- Records one word's mark event in the action's batch (ADR 0206 §11).
 INSERT INTO study_known_mark_event (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator,
                                     action, replaced_discard, held_since, due_shift, occurred_at)
 VALUES (sqlc.arg('owner')::uuid, sqlc.arg('batch_id')::uuid, sqlc.arg('language')::text,
         sqlc.arg('canonical_lemma')::text, sqlc.arg('upos')::text, sqlc.arg('lexical_discriminator')::text,
-        'mark', false, sqlc.arg('held_since')::timestamptz, NULL, sqlc.arg('occurred_at')::timestamptz)
+        'mark', sqlc.arg('replaced_discard')::boolean, sqlc.arg('held_since')::timestamptz, NULL, sqlc.arg('occurred_at')::timestamptz)
 RETURNING *;

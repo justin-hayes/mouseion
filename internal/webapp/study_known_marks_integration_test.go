@@ -35,6 +35,16 @@ func bookMatureFigure(t *testing.T, body string) string {
 
 func (s *studyHarness) requireOneMarkEvent(heldSince time.Time) {
 	s.t.Helper()
+	s.requireOneMarkEventReplacing(heldSince, false)
+}
+
+func (s *studyHarness) requireOneMarkEventReplacingDiscard(heldSince time.Time) {
+	s.t.Helper()
+	s.requireOneMarkEventReplacing(heldSince, true)
+}
+
+func (s *studyHarness) requireOneMarkEventReplacing(heldSince time.Time, wantReplaced bool) {
+	s.t.Helper()
 	var count int
 	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_known_mark_event WHERE owner_id=$1`, s.owner.ID).Scan(&count))
 	require.Equal(s.t, 1, count)
@@ -47,7 +57,7 @@ SELECT action, batch_id::text, held_since, replaced_discard, due_shift IS NULL
 	assert.Equal(s.t, domain.StudyKnownMarkActionMark, action)
 	assert.NotEmpty(s.t, batchID)
 	assert.True(s.t, heldSince.Equal(recordedHeldSince), "held since %v, want %v", recordedHeldSince, heldSince)
-	assert.False(s.t, replaced)
+	assert.Equal(s.t, wantReplaced, replaced)
 	assert.True(s.t, dueShiftNull)
 }
 
@@ -162,4 +172,78 @@ func TestStudyMarkingAnInStudyWordKnownFromWordsInThisBookGetsNoReviews(t *testi
 		assert.NotEqual(t, target.StudyItem, item.Item)
 	}
 	s.requireOneMarkEvent(markedAt)
+}
+
+// Discarding an In study word on its review, waiting a known duration, and
+// marking it known from Words in this book replaces its Discard: the row
+// shows Marked known and not Discarded, its coverage tokens count as covered
+// and stay in the total, the Corpus and overview count no Discard, and the
+// mark event records the replacement and the Discard's hold start
+// (ADR 0206 §3, §5, §6, §7).
+func TestStudyMarkingADiscardedWordKnownReplacesItsDiscard(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.introduceAllGotIt()
+	s.clock.Set(berlinTime(t, 26, 9))
+
+	card := s.currentCard()
+	counts := map[string]int64{"haus": 3, "buch": 2}
+	occurrences, ok := counts[card.CanonicalLemma]
+	require.True(t, ok, "the review is one of the Book's words")
+	const total = int64(5)
+
+	discardAt := s.clock.Now()
+	response := s.post("/study/discards", s.discardForm(card))
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	discards := s.discards()
+	require.Len(t, discards, 1)
+	assert.Equal(t, domain.StudyDiscardDiscarded, discards[0].Disposition)
+	assert.True(t, discardAt.Equal(discards[0].DiscardedAt))
+
+	books, err := s.store.ListMyBooks(s.ctx, s.owner.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, books)
+	bookID := books[0].ID
+	detail := bookDetailURL(bookID)
+
+	discarded := getAs(t, s.h, detail, s.cookies).Body.String()
+	assert.Contains(t, discarded, `data-study-state>Discarded</span>`)
+	assert.Contains(t, discarded, `action="/study/discards/`+discards[0].ID+`/restore"`)
+	assert.Equal(t, "0.0%", bookMatureFigure(t, discarded))
+	assert.Contains(t, discarded, "0 of "+readingCoverageCount(total-occurrences)+" occurrences", "a Discarded word leaves the total")
+
+	// Wait a known duration; the Discard stays the start of the hold.
+	s.clock.Set(discardAt.Add(3 * time.Hour))
+	markAt := s.clock.Now()
+	response = s.post("/study/known-marks", s.knownMarkForm(card.StudyItem, detail))
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	location, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	headword := lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)
+	notice := fmt.Sprintf("Marked %s (noun) known everywhere in German.", headword)
+	assert.Equal(t, notice, location.Query().Get("message"), "the notice wording is unchanged")
+
+	after := getAs(t, s.h, detail, s.cookies)
+	require.Equal(t, http.StatusOK, after.Code)
+	body := after.Body.String()
+	row := renderedBookWordRow(t, body, card.CanonicalLemma)
+	assert.Contains(t, row, `data-study-state>Marked known</span>`)
+	assert.NotContains(t, row, `data-study-state>Discarded`)
+	assert.NotContains(t, row, `/restore`)
+	assert.NotContains(t, row, `<form`, "a Marked known row offers no edit in this slice")
+	wantMature := fmt.Sprintf("%.1f%%", float64(occurrences)/float64(total)*100)
+	assert.Equal(t, wantMature, bookMatureFigure(t, body), "Marked known tokens count as covered")
+	assert.Contains(t, body, readingCoverageCount(occurrences)+" of "+readingCoverageCount(total)+" occurrences", "the tokens stay in the total")
+
+	assert.Contains(t, s.detailsPage("de"), `aria-label="Discarded words in German, none"`)
+	assert.Contains(t, getAs(t, s.h, "/de/corpus", s.cookies).Body.String(), "Nothing is discarded.")
+
+	stored := s.discards()
+	require.Len(t, stored, 1)
+	assert.Equal(t, discards[0].ID, stored[0].ID, "the Discard row is replaced in place")
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, stored[0].Disposition)
+	assert.True(t, discardAt.Equal(stored[0].DiscardedAt), "the hold starts at the Discard")
+	assert.True(t, markAt.Equal(stored[0].DispositionAt))
+	s.requireOneMarkEventReplacingDiscard(discardAt)
 }
