@@ -35,11 +35,12 @@ test('Show answer renders the single-face Production card and focuses its answer
   await page.locator('#study-more > summary').click();
   await expect(more).toHaveAttribute('open', '');
   const moreActions = more.locator('.study-more__actions > *');
-  await expect(moreActions).toHaveCount(3);
+  await expect(moreActions).toHaveCount(4);
   await expect(moreActions.nth(0).locator('#study-dont-practise-producing')).toBeVisible();
   await expect(moreActions.nth(1).locator('#study-discard')).toBeVisible();
-  await expect(moreActions.nth(2)).toHaveAttribute('id', 'study-report');
-  await expect(moreActions.nth(2).locator('summary')).toBeVisible();
+  await expect(moreActions.nth(2).locator('#study-mark-known')).toBeVisible();
+  await expect(moreActions.nth(3)).toHaveAttribute('id', 'study-report');
+  await expect(moreActions.nth(3).locator('summary')).toBeVisible();
   const report = more.locator('#study-report');
   await expect(report.locator('summary')).toHaveText('Report Haus (noun)');
   await report.locator('summary').click();

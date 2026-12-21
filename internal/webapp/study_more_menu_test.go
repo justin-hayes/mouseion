@@ -25,19 +25,20 @@ func TestStudyMoreMenuActionsKeepsRuleOrderAndDropsWithheldActions(t *testing.T)
 			menu: studyMoreMenuView{
 				CardType: domain.StudyCardRecognition, ItemKind: domain.StudyItemWord,
 				ProductionChoice: choice, DiscardLabel: "Discard Krieg (noun) everywhere",
+				MarkKnownLabel: "Mark Krieg (noun) as known everywhere",
 			},
-			want: []domain.StudyCardAction{domain.StudyCardActionProductionChoice, domain.StudyCardActionDiscard, domain.StudyCardActionReport},
+			want: []domain.StudyCardAction{domain.StudyCardActionProductionChoice, domain.StudyCardActionDiscard, domain.StudyCardActionMarkKnown, domain.StudyCardActionReport},
 		},
 		{
 			name: "no Production choice",
 			menu: studyMoreMenuView{
 				CardType: domain.StudyCardRecognition, ItemKind: domain.StudyItemWord,
-				DiscardLabel: "Discard Krieg (noun) everywhere",
+				DiscardLabel: "Discard Krieg (noun) everywhere", MarkKnownLabel: "Mark Krieg (noun) as known everywhere",
 			},
-			want: []domain.StudyCardAction{domain.StudyCardActionDiscard, domain.StudyCardActionReport},
+			want: []domain.StudyCardAction{domain.StudyCardActionDiscard, domain.StudyCardActionMarkKnown, domain.StudyCardActionReport},
 		},
 		{
-			name: "a held item has no Discard",
+			name: "a held item has no Discard or Mark as known",
 			menu: studyMoreMenuView{
 				CardType: domain.StudyCardRecognition, ItemKind: domain.StudyItemWord,
 				ProductionChoice: choice,
@@ -60,12 +61,13 @@ func TestStudyMoreMenuActionsKeepsRuleOrderAndDropsWithheldActions(t *testing.T)
 			want: []domain.StudyCardAction{},
 		},
 		{
-			name: "a Production word keeps production choice, Discard and Report",
+			name: "a Production word keeps production choice, Discard, Mark as known and Report",
 			menu: studyMoreMenuView{
 				CardType: domain.StudyCardProduction, ItemKind: domain.StudyItemWord,
 				ProductionChoice: choice, DiscardLabel: "Discard Krieg (noun) everywhere",
+				MarkKnownLabel: "Mark Krieg (noun) as known everywhere",
 			},
-			want: []domain.StudyCardAction{domain.StudyCardActionProductionChoice, domain.StudyCardActionDiscard, domain.StudyCardActionReport},
+			want: []domain.StudyCardAction{domain.StudyCardActionProductionChoice, domain.StudyCardActionDiscard, domain.StudyCardActionMarkKnown, domain.StudyCardActionReport},
 		},
 	}
 	for _, tc := range cases {
@@ -134,7 +136,7 @@ func TestStudyCardMoreMenuOrdersItsActions(t *testing.T) {
 		)
 	})
 
-	t.Run("a word card orders production choice, Discard and Report", func(t *testing.T) {
+	t.Run("a word card orders production choice, Discard, Mark as known and Report", func(t *testing.T) {
 		t.Parallel()
 		view := studySessionCardView()
 		view.Card.ProductionChoice = &productionChoiceActionView{
@@ -148,23 +150,27 @@ func TestStudyCardMoreMenuOrdersItsActions(t *testing.T) {
 			`<summary class="study-more__summary" data-study-key="m">More <kbd class="study-key">M</kbd></summary>`,
 			`id="study-practise-producing"`,
 			`id="study-discard"`,
+			`id="study-mark-known"`,
 			`<details class="study-report" id="study-report">`,
 			`<summary class="study-quiet">Report Krieg (noun)</summary>`,
 		)
 		require.Contains(t, page, `<span>Practise producing <strong lang="de">Krieg</strong> (noun)</span>`)
 		require.Contains(t, page, `<span>Never study <strong lang="de">Krieg</strong> (noun)<span class="sr-only"> everywhere</span>`)
+		require.Contains(t, page, `<span>Mark <strong lang="de">Krieg</strong> (noun) as known everywhere</span>`)
 		require.Contains(t, page, `action="/study/production/choices"`)
 		require.Contains(t, page, `action="/study/discards"`)
+		require.Contains(t, page, `action="/study/known-marks/card"`)
 		require.Contains(t, page, `action="/study/reports"`)
 	})
 
-	t.Run("an Idiom card orders Discard and Report with no production choice", func(t *testing.T) {
+	t.Run("an Idiom card orders Discard and Report with no production choice or Mark as known", func(t *testing.T) {
 		t.Parallel()
 		view := studySessionCardView()
 		view.Card.Idiom = true
 		view.Card.Headword = "ins Gras beißen"
 		view.Card.DiscardLabel = "Discard ins Gras beißen (idiom) everywhere"
 		view.Card.DiscardName, view.Card.DiscardPartOfSpeech = "ins Gras beißen", "idiom"
+		view.Card.MarkKnownLabel, view.Card.MarkKnownName, view.Card.MarkKnownPartOfSpeech = "", "", ""
 		page := renderStudyPage(t, view)
 		requirePageOrder(t, page,
 			`id="study-more"`,
@@ -173,17 +179,20 @@ func TestStudyCardMoreMenuOrdersItsActions(t *testing.T) {
 		)
 		assert.NotContains(t, page, `id="study-practise-producing"`)
 		assert.NotContains(t, page, `id="study-dont-practise-producing"`)
+		assert.NotContains(t, page, `id="study-mark-known"`)
 		require.NotContains(t, page, `value="wrong_word"`, "an Idiom's Report offers Unsuitable context only")
 	})
 
-	t.Run("a held item's menu has no Discard", func(t *testing.T) {
+	t.Run("a held item's menu has no Discard or Mark as known", func(t *testing.T) {
 		t.Parallel()
 		view := studySessionCardView()
 		view.Card.DiscardLabel, view.Card.DiscardName, view.Card.DiscardPartOfSpeech = "", "", ""
+		view.Card.MarkKnownLabel, view.Card.MarkKnownName, view.Card.MarkKnownPartOfSpeech = "", "", ""
 		page := renderStudyPage(t, view)
 		require.Contains(t, page, `id="study-more"`)
 		require.Contains(t, page, `id="study-report"`)
 		assert.NotContains(t, page, `id="study-discard"`)
+		assert.NotContains(t, page, `id="study-mark-known"`)
 	})
 
 	t.Run("NoReport withholds Report from the menu", func(t *testing.T) {
@@ -198,6 +207,7 @@ func TestStudyCardMoreMenuOrdersItsActions(t *testing.T) {
 		require.Contains(t, page, `id="study-more"`)
 		require.Contains(t, page, `id="study-practise-producing"`)
 		require.Contains(t, page, `id="study-discard"`)
+		require.Contains(t, page, `id="study-mark-known"`)
 		assert.NotContains(t, page, `id="study-report"`)
 	})
 
@@ -205,6 +215,7 @@ func TestStudyCardMoreMenuOrdersItsActions(t *testing.T) {
 		t.Parallel()
 		view := studySessionCardView()
 		view.Card.DiscardLabel, view.Card.DiscardName, view.Card.DiscardPartOfSpeech = "", "", ""
+		view.Card.MarkKnownLabel, view.Card.MarkKnownName, view.Card.MarkKnownPartOfSpeech = "", "", ""
 		view.Card.NoReport = true
 		page := renderStudyPage(t, view)
 		assert.NotContains(t, page, `id="study-more"`)
@@ -220,7 +231,7 @@ func TestStudyCardMoreMenuOrdersItsActions(t *testing.T) {
 
 // TestStudyCardMoreMenuServesOverHTTP checks the fixture server's recognition
 // card over HTTP: the menu is inside the hidden answer region before Show
-// answer and serves the three action forms after it.
+// answer and serves the four action forms after it.
 func TestStudyCardMoreMenuServesOverHTTP(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _, _ := studyFixtureSession(t)
@@ -238,6 +249,7 @@ func TestStudyCardMoreMenuServesOverHTTP(t *testing.T) {
 		`data-study-key="m"`,
 		`action="/study/production/choices"`,
 		`action="/study/discards"`,
+		`action="/study/known-marks/card"`,
 		`action="/study/reports"`,
 	)
 	require.Contains(t, back, "Report ")

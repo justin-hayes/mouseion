@@ -20,6 +20,16 @@ import (
 // cannot be marked. A word in study keeps its progress and is held. Count is
 // the number of words marked.
 //
+// MarkStudyCardKnown marks the word whose card, an introduction or a review,
+// the learner was shown (ADR 0206 §10). A card answered or replaced since is
+// domain.ErrStudyStale and an unknown card is domain.ErrNotFound; a word
+// already held is ignored with no row written. When the card is the word's
+// introduction, its never-graded progress is removed and its material and
+// introduced time are saved on the Marked known row so Undo restores them; a
+// word with graded reviews keeps its progress and is held. Today's active plan
+// entries leave with reason marked_known and one mark event is recorded under a
+// fresh batch ID.
+//
 // UnmarkStudyWords takes a batch of word identities in one study language and,
 // for each word with a Marked known row, deletes it, moves a word in study's
 // due date later by the time it was held, and records one unmark event under a
@@ -40,6 +50,7 @@ import (
 // missing or another learner's.
 type StudyKnownMarkStore interface {
 	MarkStudyWordsKnown(owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
+	MarkStudyCardKnown(owner string, record domain.StudyKnownMarkRecord) (domain.StudyKnownMarkBatch, error)
 	UnmarkStudyWords(owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
 	StudyKnownMarkBatchUndoable(owner, batchID string) (domain.StudyKnownMarkBatch, bool, error)
 	UndoStudyKnownMarkBatch(owner, batchID string, now time.Time) error
@@ -67,6 +78,8 @@ func studyKnownMarkScenarios() []Scenario {
 		{Name: "marking a single Discarded word known replaces its Discard and keeps its hold start", Run: studyKnownMarkReplacesDiscardScenario},
 		{Name: "a mark of several words skips a Discarded word", Run: studyKnownMarkBatchSkipsDiscardScenario},
 		{Name: "discarding a Marked known word changes nothing", Run: studyKnownMarkDiscardIgnoresMarkedScenario},
+		{Name: "marking an introduction card known removes its progress and today's entry, and undo restores them in place", Run: studyKnownMarkCardIntroductionScenario},
+		{Name: "marking a stale, unknown, Idiom or held card changes nothing", Run: studyKnownMarkCardRefusalsScenario},
 		{Name: "unmarking a word in study moves its due date later by the time held and lifts the hold", Run: func(t *testing.T, h Harness) {
 			owner, marks, progress := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyProgress()
 			word := gradedStudyWord(t, h, owner, studyNoun("haus"))
@@ -658,6 +671,149 @@ func studyKnownMarkBatchSkipsDiscardScenario(t *testing.T, h Harness) {
 	assert.True(t, discard.DispositionAt.Equal(kept.DispositionAt))
 	assert.Equal(t, discard.MaterialID, kept.MaterialID)
 	assert.Equal(t, domain.StudyDiscardMarkedKnown, byItem[eligible.StudyItem].Disposition)
+}
+
+func studyKnownMarkCardIntroductionScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, marks, planStore, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDayPlan(), h.StudyDiscards()
+	now := studyReportDay
+	require.NoError(t, h.StudyLanguageSettings().SetStudyNewWordsPerDay(owner, Language, 5, now))
+	word := studyNoun("haus")
+	readyNewWordCandidate(t, h, owner, word)
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 1)
+	original := plan.Items[0]
+	card, err := planStore.PresentStudyDayPlanNewWord(owner, plan.ID, original.ID, now.Add(time.Minute))
+	require.NoError(t, err)
+	progress := card.Progress
+	require.Equal(t, int64(0), progress.Memory.Reps, "an introduction is never-graded progress")
+
+	markedAt := now.Add(time.Hour)
+	marked, err := marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		ProgressID: progress.ID, MaterialID: progress.MaterialID, ExpectedReps: progress.Memory.Reps, MarkedAt: markedAt,
+	})
+	require.NoError(t, err)
+	assert.NotEmpty(t, marked.ID)
+	assert.Equal(t, domain.StudyKnownMarkActionMark, marked.Action)
+	assert.Equal(t, 1, marked.Count)
+	assert.Equal(t, Language, marked.Language)
+	assert.Equal(t, []domain.StudyItem{word}, marked.Items)
+	assert.False(t, marked.RecordedAt.IsZero())
+
+	listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, listed, "the introduction's never-graded progress is removed")
+	stored, err := discards.ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, stored[0].Disposition)
+	assert.Equal(t, word, stored[0].StudyItem)
+	assert.Equal(t, progress.MaterialID, stored[0].MaterialID, "the removed progress's material is saved for Undo")
+	assert.True(t, progress.IntroducedAt.Equal(stored[0].IntroducedAt), "the introduced time is saved for Undo")
+	assert.True(t, markedAt.Equal(stored[0].DiscardedAt))
+	assert.True(t, markedAt.Equal(stored[0].DispositionAt))
+	removed := planEntry(t, mustStudyDayPlan(t, planStore, owner, now), "haus")
+	assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, removed.RemovedReason)
+	assert.True(t, markedAt.Equal(removed.RemovedAt))
+	assert.Equal(t, original.Position, removed.Position)
+	events, err := h.StudyKnownMarkEvents(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, marked.ID, events[0].BatchID)
+	assert.Equal(t, word, events[0].StudyItem)
+	assert.Equal(t, domain.StudyKnownMarkActionMark, events[0].Action)
+
+	batch, undoable, err := marks.StudyKnownMarkBatchUndoable(owner, marked.ID)
+	require.NoError(t, err)
+	assert.True(t, undoable)
+	assert.Equal(t, []domain.StudyItem{word}, batch.Items)
+	require.NoError(t, marks.UndoStudyKnownMarkBatch(owner, marked.ID, markedAt.Add(time.Minute)))
+
+	listed, err = h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, listed, 1, "Undo restores the removed introduction progress")
+	assert.Equal(t, progress.StudyItem, listed[0].StudyItem)
+	assert.Equal(t, progress.MaterialID, listed[0].MaterialID)
+	assert.Equal(t, progress.LearnedMeaning, listed[0].LearnedMeaning)
+	assert.True(t, progress.IntroducedAt.Equal(listed[0].IntroducedAt), "introduced %v, want %v", listed[0].IntroducedAt, progress.IntroducedAt)
+	assert.Equal(t, domain.StudyStateNew, listed[0].Memory.State)
+	assert.Equal(t, int64(0), listed[0].Memory.Reps)
+	assert.False(t, listed[0].Held)
+	stored, err = discards.ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, stored, "Undo deletes the Marked known row")
+	restored := planEntry(t, mustStudyDayPlan(t, planStore, owner, now), "haus")
+	assert.True(t, restored.RemovedAt.IsZero(), "same-day Undo clears removed_at")
+	assert.Empty(t, restored.RemovedReason)
+	assert.True(t, restored.Active())
+	assert.Equal(t, original.Position, restored.Position, "the entry is restored in its place")
+	events, err = h.StudyKnownMarkEvents(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, events, "Undo deletes the batch's events")
+}
+
+func studyKnownMarkCardRefusalsScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, marks, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDiscards()
+	word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+	idiom := introducedStudyWord(t, h, owner, domain.IdiomItem(Language, "ins gras beissen"))
+	markedAt := studyReportDay.Add(time.Hour)
+
+	_, err := marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps + 1, MarkedAt: markedAt,
+	})
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a card answered since it was shown is stale")
+	_, err = marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		ProgressID: word.ID, MaterialID: "another-material", ExpectedReps: word.Memory.Reps, MarkedAt: markedAt,
+	})
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a replaced material is stale")
+	_, err = marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		ProgressID: "not-a-uuid", MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, MarkedAt: markedAt,
+	})
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	_, err = marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		ProgressID: "00000000-0000-4000-8000-000000000001", MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, MarkedAt: markedAt,
+	})
+	require.ErrorIs(t, err, domain.ErrNotFound, "an unknown card is not found")
+	_, err = marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		ProgressID: idiom.ID, MaterialID: idiom.MaterialID, ExpectedReps: idiom.Memory.Reps, MarkedAt: markedAt,
+	})
+	require.ErrorIs(t, err, domain.ErrStudyStale, "an Idiom card offers no mark")
+	stored, err := discards.ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, stored, "a refused card writes nothing")
+	listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	assert.Len(t, listed, 2, "refused cards keep their progress")
+
+	marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, markedAt)
+	require.NoError(t, err)
+	require.Equal(t, 1, marked.Count)
+	stored, err = discards.ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	heldID := stored[0].ID
+	held, err := marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, MarkedAt: markedAt.Add(time.Minute),
+	})
+	require.NoError(t, err)
+	assert.Empty(t, held.ID, "a held card is ignored")
+	assert.Zero(t, held.Count)
+	stored, err = discards.ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	assert.Equal(t, heldID, stored[0].ID, "the held row stands")
+	events, err := h.StudyKnownMarkEvents(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, events, 1, "a skipped card writes no event")
+}
+
+func mustStudyDayPlan(t *testing.T, store StudyDayPlanStore, owner string, now time.Time) domain.StudyDayPlan {
+	t.Helper()
+	plan, err := store.GetStudyDayPlan(owner, Language, domain.StudyDay(now))
+	require.NoError(t, err)
+	return plan
 }
 
 func studyKnownMarkDiscardIgnoresMarkedScenario(t *testing.T, h Harness) {

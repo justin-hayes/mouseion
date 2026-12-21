@@ -81,10 +81,12 @@ func (q *Queries) DeleteStudyKnownMarkOfIdentity(ctx context.Context, arg Delete
 const insertStudyKnownMark = `-- name: InsertStudyKnownMark :one
 
 INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
-                           discarded_at, disposition, disposition_at)
+                           discarded_at, disposition, disposition_at,
+                           progress_material_id, progress_introduced_at)
 VALUES ($1::uuid, 'word', $2::text, $3::text,
         $4::text, $5::text,
-        $6::timestamptz, 'marked_known', now())
+        $6::timestamptz, 'marked_known', $7::timestamptz,
+        $8::uuid, $9::timestamptz)
 ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING
 RETURNING id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at
 `
@@ -96,12 +98,18 @@ type InsertStudyKnownMarkParams struct {
 	Upos                 string
 	LexicalDiscriminator string
 	DiscardedAt          time.Time
+	DispositionAt        time.Time
+	ProgressMaterialID   pgtype.UUID
+	ProgressIntroducedAt pgtype.Timestamptz
 }
 
 // Marked known words (ADR 0206, spec #4320). A Marked known word is a word-only
 // study_discard row; its events are recorded in study_known_mark_event.
 // Holds a word as Marked known (ADR 0206 §11). An identity that already has a
-// held row (Discarded or Marked known) keeps it and returns no row.
+// held row (Discarded or Marked known) keeps it and returns no row. A card's
+// introduction mark saves its removed never-graded progress's material and
+// introduced time on the row so Undo restores it (ADR 0206 §10); both are
+// null when the mark removed no progress.
 func (q *Queries) InsertStudyKnownMark(ctx context.Context, arg InsertStudyKnownMarkParams) (StudyDiscard, error) {
 	row := q.db.QueryRow(ctx, insertStudyKnownMark,
 		arg.Owner,
@@ -110,6 +118,9 @@ func (q *Queries) InsertStudyKnownMark(ctx context.Context, arg InsertStudyKnown
 		arg.Upos,
 		arg.LexicalDiscriminator,
 		arg.DiscardedAt,
+		arg.DispositionAt,
+		arg.ProgressMaterialID,
+		arg.ProgressIntroducedAt,
 	)
 	var i StudyDiscard
 	err := row.Scan(

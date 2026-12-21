@@ -561,11 +561,16 @@ as it stands, with unfinished entries kept as history.
 - **More menu.** Once the answer is shown, a word card's secondary actions
   gather in one **More** disclosure beneath the grades, in this order:
   **Practise producing** or **Don't practise producing** (word items only,
-  when offered), **Discard** *word* (part of speech) everywhere, then
-  **Report** *word* (part of speech), whose nested disclosure offers **Wrong
-  word** and **Unsuitable context**. Before the answer is shown the menu is
-  not offered. The grade row holds only **Again** and **Got it**. An Idiom's menu offers Discard and
-  Report only, and withholds Report while the language's idiom switch is off.
+  when offered), **Discard** *word* (part of speech) everywhere, **Mark**
+  *word* (part of speech) **as known everywhere**, then **Report** *word*
+  (part of speech), whose nested disclosure offers **Wrong word** and
+  **Unsuitable context**. Mark as known takes effect at once with no
+  confirmation and no keyboard key, and applies to the word everywhere; the
+  next card offers **Marked** *word* **known · Undo** while no later Study
+  action followed the mark (see [Marked known](#marked-known)). Before the
+  answer is shown the menu is not offered. The grade row holds only **Again**
+  and **Got it**. An Idiom's menu offers Discard and Report only, and withholds
+  Report while the language's idiom switch is off.
   The menu is a native disclosure that works without JavaScript, the shortcuts
   script opens and closes it with `m`, and every action's effect and Undo
   offer are unchanged.
@@ -743,7 +748,7 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   or at once when no other card is left; without JavaScript, Show answer
   reaches the same still-valid sentence. The card's grade row holds only Again
   and Got it (Already known is retired, ADR 0202); once its answer is shown its More menu offers Don't practise
-  producing, then Discard, then Report (see below).
+  producing, then Discard, then Mark as known, then Report (see below).
 - **Which sentence.** The one used least recently for production, a never-used
   sentence first of all; among equally recent sentences it avoids the sentence
   shown in the word's latest recognition review when another is equally recent.
@@ -803,8 +808,14 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   removes every active entry of its identity from today's daily plan with
   reason `discarded`; it keeps Study progress and Production progress and log,
   and a same-day Undo restores the plan entries in place.
+- **Mark as known.** Once the answer is shown, the Production card's More menu
+  also offers **Mark as known** *word* (part of speech) everywhere, after
+  Discard: the same mark by vocabulary identity as a recognition card's
+  (ADR 0206 §10), with its Undo on the next card. It keeps Study progress and
+  Production progress and log, and removes today's active plan entries of the
+  word's identity with reason `marked_known`.
 - **Report.** Once the answer is shown, the Production card's More menu also
-  offers **Report** *word* (part of speech), after Discard. The report applies to
+  offers **Report** *word* (part of speech), after Mark as known. The report applies to
   the sentence the card showed, its Study material or a used Review context:
   **Wrong word** holds the word and its active daily-plan entries leave as
   `held`; **Unsuitable context** on a Review context retires that context while
@@ -1108,6 +1119,18 @@ its row in a Book's **Words in this book** list.
   and Learned meaning while held. When the word's entry is in today's Daily
   plan, it leaves with reason `marked_known`; nothing replaces it and it does not
   count against New words a day.
+- **From a Study card.** On a word's introduction card, recognition review and
+  Production review, the More menu offers **Mark as known** *word* (part of
+  speech) everywhere after Discard and before Report (ADR 0206 §10). It takes
+  effect at once, with no confirmation and no keyboard key; Idiom cards do not
+  offer it. A word in study keeps its Study progress and Learned meaning and is
+  held. On the word's introduction, its never-graded progress leaves and its
+  material and introduced time are saved so Undo restores it. Today's daily
+  plan entries of the word's identity leave with reason `marked_known`, and
+  the next card shows **Marked** *word* **known · Undo** while no later Study
+  action followed the mark; Undo posts to the batch Undo with the Study page
+  as back and restores the plan entry and any removed introduction progress in
+  place on the same Study day.
 - **Unmarking.** **Unmark** ends the hold. A word that was in study resumes with
   its Study progress and Learned meaning, its due date moved later by the time
   it was held, as Restore does. A word never introduced becomes an ordinary

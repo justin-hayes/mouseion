@@ -3,12 +3,17 @@
 
 -- name: InsertStudyKnownMark :one
 -- Holds a word as Marked known (ADR 0206 §11). An identity that already has a
--- held row (Discarded or Marked known) keeps it and returns no row.
+-- held row (Discarded or Marked known) keeps it and returns no row. A card's
+-- introduction mark saves its removed never-graded progress's material and
+-- introduced time on the row so Undo restores it (ADR 0206 §10); both are
+-- null when the mark removed no progress.
 INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
-                           discarded_at, disposition, disposition_at)
+                           discarded_at, disposition, disposition_at,
+                           progress_material_id, progress_introduced_at)
 VALUES (sqlc.arg('owner')::uuid, 'word', sqlc.arg('language')::text, sqlc.arg('canonical_lemma')::text,
         sqlc.arg('upos')::text, sqlc.arg('lexical_discriminator')::text,
-        sqlc.arg('discarded_at')::timestamptz, 'marked_known', now())
+        sqlc.arg('discarded_at')::timestamptz, 'marked_known', sqlc.arg('disposition_at')::timestamptz,
+        sqlc.narg('progress_material_id')::uuid, sqlc.narg('progress_introduced_at')::timestamptz)
 ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING
 RETURNING *;
 

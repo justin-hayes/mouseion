@@ -32,6 +32,7 @@ func TestStudyCardOffersDiscardBesideReport(t *testing.T) {
 		t.Parallel()
 		view := studySessionCardView()
 		view.Card.DiscardLabel, view.Card.DiscardName, view.Card.DiscardPartOfSpeech = "", "", ""
+		view.Card.MarkKnownLabel, view.Card.MarkKnownName, view.Card.MarkKnownPartOfSpeech = "", "", ""
 		assert.NotContains(t, renderStudyPage(t, view), `id="study-discard"`)
 	})
 	t.Run("a page with no card due offers none", func(t *testing.T) {

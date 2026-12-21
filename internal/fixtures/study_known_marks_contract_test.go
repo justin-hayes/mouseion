@@ -15,6 +15,10 @@ func (h *contractHarness) MarkStudyWordsKnown(owner, language string, words []do
 	return h.store.MarkStudyWordsKnown(context.Background(), owner, language, words, now)
 }
 
+func (h *contractHarness) MarkStudyCardKnown(owner string, record domain.StudyKnownMarkRecord) (domain.StudyKnownMarkBatch, error) {
+	return h.store.MarkStudyCardKnown(context.Background(), owner, record)
+}
+
 func (h *contractHarness) UnmarkStudyWords(owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error) {
 	return h.store.UnmarkStudyWords(context.Background(), owner, language, words, now)
 }

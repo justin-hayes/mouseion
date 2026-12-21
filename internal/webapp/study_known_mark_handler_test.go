@@ -31,6 +31,10 @@ func (s knownMarkErrorStore) MarkStudyWordsKnown(context.Context, string, string
 	return domain.StudyKnownMarkBatch{}, s.err
 }
 
+func (s knownMarkErrorStore) MarkStudyCardKnown(context.Context, string, domain.StudyKnownMarkRecord) (domain.StudyKnownMarkBatch, error) {
+	return domain.StudyKnownMarkBatch{}, s.err
+}
+
 func (s knownMarkErrorStore) UnmarkStudyWords(context.Context, string, string, []domain.StudyItem, time.Time) (domain.StudyKnownMarkBatch, error) {
 	return domain.StudyKnownMarkBatch{}, s.err
 }
