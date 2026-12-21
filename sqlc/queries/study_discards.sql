@@ -50,6 +50,15 @@ SELECT * FROM study_discard
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND disposition = 'discarded'
  FOR UPDATE;
 
+-- name: LockStudyDiscardOfIdentity :one
+-- The item's held row, whichever disposition it has (ADR 0206 §6, §11):
+-- Discard ignores a held item, including a Marked known one.
+SELECT * FROM study_discard
+ WHERE owner_id = sqlc.arg('owner') AND item_kind = sqlc.arg('item_kind')::text AND language = sqlc.arg('language')::text
+   AND canonical_lemma = sqlc.arg('canonical_lemma')::text AND upos = sqlc.arg('upos')::text
+   AND lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+ FOR UPDATE;
+
 -- name: RestoreDiscardedStudyWord :one
 -- Undo of a discard that removed a never-graded word's progress: the word
 -- returns to its batch from the ready, current material it was introduced

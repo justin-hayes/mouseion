@@ -67,7 +67,7 @@ INSERT INTO study_known_mark_event (owner_id, batch_id, language, canonical_lemm
                                     action, replaced_discard, held_since, due_shift, occurred_at)
 VALUES ($1::uuid, $2::uuid, $3::text,
         $4::text, $5::text, $6::text,
-        'mark', false, $7::timestamptz, NULL, $8::timestamptz)
+        'mark', $7::boolean, $8::timestamptz, NULL, $9::timestamptz)
 RETURNING id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, action, replaced_discard, held_since, due_shift, occurred_at, recorded_at
 `
 
@@ -78,6 +78,7 @@ type InsertStudyKnownMarkEventParams struct {
 	CanonicalLemma       string
 	Upos                 string
 	LexicalDiscriminator string
+	ReplacedDiscard      bool
 	HeldSince            time.Time
 	OccurredAt           time.Time
 }
@@ -91,6 +92,7 @@ func (q *Queries) InsertStudyKnownMarkEvent(ctx context.Context, arg InsertStudy
 		arg.CanonicalLemma,
 		arg.Upos,
 		arg.LexicalDiscriminator,
+		arg.ReplacedDiscard,
 		arg.HeldSince,
 		arg.OccurredAt,
 	)
@@ -109,6 +111,56 @@ func (q *Queries) InsertStudyKnownMarkEvent(ctx context.Context, arg InsertStudy
 		&i.DueShift,
 		&i.OccurredAt,
 		&i.RecordedAt,
+	)
+	return i, err
+}
+
+const markStudyDiscardKnown = `-- name: MarkStudyDiscardKnown :one
+UPDATE study_discard
+   SET disposition = 'marked_known', disposition_at = $1::timestamptz
+ WHERE owner_id = $2 AND item_kind = 'word' AND language = $3::text
+   AND canonical_lemma = $4::text AND upos = $5::text
+   AND lexical_discriminator = $6::text
+   AND disposition = 'discarded'
+RETURNING id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at
+`
+
+type MarkStudyDiscardKnownParams struct {
+	DispositionAt        time.Time
+	Owner                string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// Marking a single Discarded word known replaces its Discard (ADR 0206 §6):
+// the row keeps discarded_at as the hold start and its saved progress, and
+// takes disposition marked_known at the action's time.
+func (q *Queries) MarkStudyDiscardKnown(ctx context.Context, arg MarkStudyDiscardKnownParams) (StudyDiscard, error) {
+	row := q.db.QueryRow(ctx, markStudyDiscardKnown,
+		arg.DispositionAt,
+		arg.Owner,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	var i StudyDiscard
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.ItemKind,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.ProgressMaterialID,
+		&i.ProgressIntroducedAt,
+		&i.DiscardedAt,
+		&i.RecordedAt,
+		&i.Disposition,
+		&i.DispositionAt,
 	)
 	return i, err
 }

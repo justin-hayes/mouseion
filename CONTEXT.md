@@ -1057,9 +1057,9 @@ The page for one Book in Reading, in the Book's own study language, at
 `/books/{id}`. It hosts the Book's analysis actions (retry, Analysis update and
 Source structure update), shows its Book language, and lists the Book's words
 as Mature, in study, not yet introduced, Marked known or Discarded, each linking
-to its Concordance. Restore on a Discarded word and Mark as known on a Not yet
-introduced, In study or Mature word are its vocabulary edits: other fixes start
-only from a Study report.
+to its Concordance. Restore and Mark as known on a Discarded word, and Mark as
+known on a Not yet introduced, In study or Mature word are its vocabulary
+edits: other fixes start only from a Study report.
 _Avoid_: working desk (the retired Reading surface), Reading page.
 
 **Reading history**:

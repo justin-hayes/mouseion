@@ -1652,6 +1652,9 @@ type Querier interface {
 	// the word's progress row is locked. A day with no plan returns no row.
 	LockStudyDayPlanOfDay(ctx context.Context, arg LockStudyDayPlanOfDayParams) (StudyDayPlan, error)
 	LockStudyDiscard(ctx context.Context, arg LockStudyDiscardParams) (StudyDiscard, error)
+	// The item's held row, whichever disposition it has (ADR 0206 §6, §11):
+	// Discard ignores a held item, including a Marked known one.
+	LockStudyDiscardOfIdentity(ctx context.Context, arg LockStudyDiscardOfIdentityParams) (StudyDiscard, error)
 	// Locks the language's setting row before a status change, so concurrent
 	// changes serialize and read the previous status; no row means Acquiring.
 	LockStudyLanguageSettingStatus(ctx context.Context, arg LockStudyLanguageSettingStatusParams) (string, error)
@@ -1685,6 +1688,10 @@ type Querier interface {
 	// Records that the server applied the report to the Book its digest was linked
 	// to, so a later link applies it no more. A report is applied at most once.
 	MarkBookStatusReportApplied(ctx context.Context, report string) error
+	// Marking a single Discarded word known replaces its Discard (ADR 0206 §6):
+	// the row keeps discarded_at as the hold start and its saved progress, and
+	// takes disposition marked_known at the action's time.
+	MarkStudyDiscardKnown(ctx context.Context, arg MarkStudyDiscardKnownParams) (StudyDiscard, error)
 	// A source-evidence word the dictionary has no entry for, with the pin of the
 	// dictionary that was asked (ADR 0138 §2).
 	MarkStudyMaterialNoDictionaryEntry(ctx context.Context, arg MarkStudyMaterialNoDictionaryEntryParams) (int64, error)

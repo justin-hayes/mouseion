@@ -234,6 +234,53 @@ func (q *Queries) LockStudyDiscard(ctx context.Context, arg LockStudyDiscardPara
 	return i, err
 }
 
+const lockStudyDiscardOfIdentity = `-- name: LockStudyDiscardOfIdentity :one
+SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at FROM study_discard
+ WHERE owner_id = $1 AND item_kind = $2::text AND language = $3::text
+   AND canonical_lemma = $4::text AND upos = $5::text
+   AND lexical_discriminator = $6::text
+ FOR UPDATE
+`
+
+type LockStudyDiscardOfIdentityParams struct {
+	Owner                string
+	ItemKind             string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// The item's held row, whichever disposition it has (ADR 0206 §6, §11):
+// Discard ignores a held item, including a Marked known one.
+func (q *Queries) LockStudyDiscardOfIdentity(ctx context.Context, arg LockStudyDiscardOfIdentityParams) (StudyDiscard, error) {
+	row := q.db.QueryRow(ctx, lockStudyDiscardOfIdentity,
+		arg.Owner,
+		arg.ItemKind,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	var i StudyDiscard
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.ItemKind,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.ProgressMaterialID,
+		&i.ProgressIntroducedAt,
+		&i.DiscardedAt,
+		&i.RecordedAt,
+		&i.Disposition,
+		&i.DispositionAt,
+	)
+	return i, err
+}
+
 const lockStudyProgressOfIdentity = `-- name: LockStudyProgressOfIdentity :one
 SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, material_id, introduced_at, learned_meaning, state, due, stability, difficulty, scheduled_days, reps, lapses, remaining_steps, last_review, withdrawn_at, created_at, updated_at, corrected_at, withdrawn_reason, learned_sense_ids, learned_entry_ids, learned_dictionary_pin, item_kind, meaning_refreshed_at FROM study_progress
  WHERE owner_id = $1 AND item_kind = $2::text AND language = $3::text

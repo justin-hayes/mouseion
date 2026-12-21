@@ -57,11 +57,11 @@ type bookWordRow struct {
 	State bookWordState
 }
 
-// bookWordsView is the read-only list of a Book's words on its detail page.
+// bookWordsView is the list of a Book's words on its detail page.
 type bookWordsView struct {
 	BookID   string
 	Language string
-	// CSRF guards the Restore form of a Discarded word.
+	// CSRF guards the Restore and Mark as known forms.
 	CSRF   string
 	Prefix string
 	// State is the applied Study state filter as its query value, empty for
