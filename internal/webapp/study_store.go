@@ -258,6 +258,7 @@ type StudyDiscardUndoStore interface {
 // deletes its events.
 type StudyKnownMarkStore interface {
 	MarkStudyWordsKnown(ctx context.Context, owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
+	MarkStudyCardKnown(ctx context.Context, owner string, record domain.StudyKnownMarkRecord) (domain.StudyKnownMarkBatch, error)
 	UnmarkStudyWords(ctx context.Context, owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
 	StudyKnownMarkBatchUndoable(ctx context.Context, owner, batchID string) (domain.StudyKnownMarkBatch, bool, error)
 	UndoStudyKnownMarkBatch(ctx context.Context, owner, batchID string, now time.Time) error

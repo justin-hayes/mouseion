@@ -66,6 +66,7 @@ func TestStudyCardRendersTheProductionChoiceControl(t *testing.T) {
 		t.Parallel()
 		view := studySessionCardView()
 		view.Card.DiscardLabel, view.Card.DiscardName, view.Card.DiscardPartOfSpeech = "", "", ""
+		view.Card.MarkKnownLabel, view.Card.MarkKnownName, view.Card.MarkKnownPartOfSpeech = "", "", ""
 		view.Card.NoReport = true
 		view.Card.ProductionChoice = &productionChoiceActionView{
 			ProgressID: "p-1", Choice: string(domain.StudyProductionInclude),

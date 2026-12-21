@@ -18,6 +18,9 @@ type studyMoreMenuView struct {
 	ProductionChoice *productionChoiceActionView
 	// DiscardLabel withholds Discard when empty, as on an item already held.
 	DiscardLabel string
+	// MarkKnownLabel withholds Mark as known when empty: on a held word or an
+	// Idiom (ADR 0206 §10).
+	MarkKnownLabel string
 	// NoReport withholds Report, as for an Idiom while the idiom switch is off.
 	NoReport bool
 	// ReportLabel names the Report action: "Report <word> (<part of speech>)".
@@ -34,6 +37,8 @@ func (m studyMoreMenuView) Actions() []domain.StudyCardAction {
 		case action == domain.StudyCardActionProductionChoice && m.ProductionChoice == nil:
 			continue
 		case action == domain.StudyCardActionDiscard && m.DiscardLabel == "":
+			continue
+		case action == domain.StudyCardActionMarkKnown && m.MarkKnownLabel == "":
 			continue
 		case action == domain.StudyCardActionReport && m.NoReport:
 			continue
@@ -54,6 +59,7 @@ func (c studyCardView) moreMenu() studyMoreMenuView {
 		ItemKind:         kind,
 		ProductionChoice: c.ProductionChoice,
 		DiscardLabel:     c.DiscardLabel,
+		MarkKnownLabel:   c.MarkKnownLabel,
 		NoReport:         c.NoReport,
 		ReportLabel:      studyReportActionLabel(c.Headword, c.PartOfSpeech, c.Idiom),
 	}
