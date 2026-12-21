@@ -45,11 +45,6 @@ type studyProductionCardView struct {
 	// the item on the Never study control; both are empty where Discard is not
 	// offered.
 	DiscardLabel, DiscardName, DiscardPartOfSpeech string
-	// MarkKnownLabel is the Mark as known control's label, "Mark <word> (<part
-	// of speech>) as known everywhere", and is empty where it is not offered:
-	// on the card of a held word. MarkKnownName and MarkKnownPartOfSpeech name
-	// the item on the Mark as known control.
-	MarkKnownLabel, MarkKnownName, MarkKnownPartOfSpeech string
 	// ProductionChoice is the answer side's Don't practise producing control
 	// (ADR 0192 §4).
 	ProductionChoice *productionChoiceActionView
@@ -69,7 +64,6 @@ func (c studyProductionCardView) moreMenu() studyMoreMenuView {
 		ItemKind:         domain.StudyItemWord,
 		ProductionChoice: c.ProductionChoice,
 		DiscardLabel:     c.DiscardLabel,
-		MarkKnownLabel:   c.MarkKnownLabel,
 		ReportLabel:      studyReportActionLabel(c.Headword, c.PartOfSpeech, false),
 	}
 }
@@ -81,7 +75,6 @@ func newStudyProductionCardView(language string, candidate domain.StudyProductio
 	face := newCardFace(language, candidate.Progress, sentence.Sentence, sentence.TargetWord, sentence.SentenceTranslation, sentence.SentenceTranslationTargets, showAnswer)
 	face.Gloss = sentence.Gloss
 	discardName, discardPartOfSpeech := studyDiscardParts(language, candidate.Progress)
-	markKnownName, markKnownPartOfSpeech := studyMarkKnownParts(language, candidate.Progress)
 	return &studyProductionCardView{
 		cardFace: face, ProgressID: candidate.Progress.ID, MaterialID: candidate.Progress.MaterialID,
 		Reps:        candidate.Production.Memory.Reps,
@@ -89,8 +82,6 @@ func newStudyProductionCardView(language string, candidate domain.StudyProductio
 		StudyReps:    candidate.Progress.Memory.Reps,
 		DiscardLabel: studyDiscardLabel(language, candidate.Progress),
 		DiscardName:  discardName, DiscardPartOfSpeech: discardPartOfSpeech,
-		MarkKnownLabel: studyMarkKnownLabel(language, candidate.Progress),
-		MarkKnownName:  markKnownName, MarkKnownPartOfSpeech: markKnownPartOfSpeech,
 	}
 }
 

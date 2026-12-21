@@ -750,7 +750,7 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   or at once when no other card is left; without JavaScript, Show answer
   reaches the same still-valid sentence. The card's grade row holds only Again
   and Got it (Already known is retired, ADR 0202); once its answer is shown its More menu offers Don't practise
-  producing, then Discard, then Mark as known, then Report (see below).
+  producing, then Discard, then Report (see below).
 - **Which sentence.** The one used least recently for production, a never-used
   sentence first of all; among equally recent sentences it avoids the sentence
   shown in the word's latest recognition review when another is equally recent.
@@ -810,14 +810,8 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   removes every active entry of its identity from today's daily plan with
   reason `discarded`; it keeps Study progress and Production progress and log,
   and a same-day Undo restores the plan entries in place.
-- **Mark as known.** Once the answer is shown, the Production card's More menu
-  also offers **Mark as known** *word* (part of speech) everywhere, after
-  Discard: the same mark by vocabulary identity as a recognition card's
-  (ADR 0206 §10), with its Undo on the next card. It keeps Study progress and
-  Production progress and log, and removes today's active plan entries of the
-  word's identity with reason `marked_known`.
 - **Report.** Once the answer is shown, the Production card's More menu also
-  offers **Report** *word* (part of speech), after Mark as known. The report applies to
+  offers **Report** *word* (part of speech), after Discard. The report applies to
   the sentence the card showed, its Study material or a used Review context:
   **Wrong word** holds the word and its active daily-plan entries leave as
   `held`; **Unsuitable context** on a Review context retires that context while
@@ -830,7 +824,7 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   progress, coverage or evidence page, and never removes Production progress
   or its log: a word that stops practising, including one whose recognition
   review lapses its maturity, resumes with its progress when included again.
-- **Not offered.** Already known (retired, ADR 0202); it was never a Production answer.
+- **Not offered.** Already known (retired, ADR 0202); it was never a Production answer. Mark as known is not offered on a Production card (ADR 0207 §1).
 - **Production progress.** Each word's production has its own FSRS memory,
   created by its first attempt: the first graded Production card for an
   eligible word with no Production progress. Either grade creates that separate
@@ -1139,9 +1133,10 @@ its row in a Book's **Words in this book** list.
   and Learned meaning while held. When the word's entry is in today's Daily
   plan, it leaves with reason `marked_known`; nothing replaces it and it does not
   count against New words a day.
-- **From a Study card.** On a word's introduction card, recognition review and
-  Production review, the More menu offers **Mark as known** *word* (part of
-  speech) everywhere after Discard and before Report (ADR 0206 §10). It takes
+- **From a Study card.** On a word's introduction card and recognition review,
+  the More menu offers **Mark as known** *word* (part of speech) everywhere
+  after Discard and before Report (ADR 0206 §10). Production cards do not offer
+  it (ADR 0207 §1). It takes
   effect at once, with no confirmation and no keyboard key; Idiom cards do not
   offer it. A word in study keeps its Study progress and Learned meaning and is
   held. On the word's introduction, its never-graded progress leaves and its

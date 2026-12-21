@@ -37,26 +37,6 @@ templ StudyKnownMarkOffer(csrf string, view studyPageView) {
 	</form>
 }
 
-// studyProductionMarkKnownForm is the Mark as known control of a Production
-// card's More menu (ADR 0206 §10). It posts the Production card's Study
-// progress, Study and Production rep counts, material, source and plan entry
-// so the shared route validates the Production card it came from.
-templ studyProductionMarkKnownForm(csrf string, view studyPageView) {
-	<form class="study-card__known-mark" method="post" action="/study/known-marks/card">
-		<input type="hidden" name="csrf_token" value={ csrf }/>
-		<input type="hidden" name="language" value={ view.Language }/>
-		<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
-		<input type="hidden" name="reps" value={ fmt.Sprint(view.Production.StudyReps) }/>
-		<input type="hidden" name="production_reps" value={ fmt.Sprint(view.Production.Reps) }/>
-		<input type="hidden" name="material" value={ view.Production.MaterialID }/>
-		<input type="hidden" name="source" value="production"/>
-		if view.Production.PlanKind != "" {
-			<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
-		}
-		<button id="study-mark-known" class="study-quiet" type="submit"><span>Mark <strong lang={ view.Language }>{ view.Production.MarkKnownName }</strong> ({ view.Production.MarkKnownPartOfSpeech }) as known everywhere</span></button>
-	</form>
-}
-
 // studyKnownMarksSection lists the language's Marked known words on the Corpus
 // page (ADR 0206 §9), newest first. Each row offers Unmark and a checkbox for
 // one bulk Unmark form; the select-page checkbox ships hidden and static/book.js

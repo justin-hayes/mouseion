@@ -273,11 +273,8 @@ practises production from a sentence Study has shown for it (ADR 0166, ADR
   moves to the revealed answer. The grade row holds only **Again** and **Got
   it**; Already known is retired (ADR 0202). Once the answer is
   shown the card's More menu gathers its secondary actions in order:
-  **Don't practise producing**, **Discard**, **Mark as known**, then
-  **Report**. **Mark as known** names the word and part of speech, posts the
-  card's Study reps, Production reps, material and plan entry to
-  `/study/known-marks/card`, takes effect at once, and offers its Undo on the
-  next card while no later Study action followed.
+  **Don't practise producing**, **Discard**, then **Report**. A Production
+  card does not offer Mark as known (ADR 0207 §1).
 - **Don't practise producing.** It is a quiet `.study-quiet` button in the
   card's More menu beneath the grades naming the word and its part of speech,
   never offered for an Idiom; excluding removes the word's active Production
@@ -288,7 +285,7 @@ practises production from a sentence Study has shown for it (ADR 0166, ADR
   card and revealed answer. **Discard** follows it in the menu as the shared
   discard control, naming the word and part of speech and holding the word
   everywhere with Undo on the next card, keeping its Study and Production
-  progress. **Report** follows it as the shared Report disclosure, applying to
+  progress. **Report** follows Discard as the shared Report disclosure, applying to
   the sentence the card showed (the Study material or a used Review context):
   Wrong word holds the word and removes its active plan entries as `held`, while
   Unsuitable context retires the shown Review context or re-introduces the word
