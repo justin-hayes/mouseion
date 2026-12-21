@@ -29,6 +29,15 @@ SELECT e.item_kind, e.language, e.canonical_lemma, e.upos, e.lexical_discriminat
  WHERE e.owner_id = sqlc.arg('owner')::uuid AND e.language = sqlc.arg('language')::text
  ORDER BY e.answered_at, e.created_at, e.id;
 
+-- name: ListStudyKnownMarkEvents :many
+-- Every remaining mark and unmark event of the learner's words in the study
+-- language, oldest first (ADR 0206 §11). Undo deletes its batch's events, so an
+-- undone action is not listed.
+SELECT language, canonical_lemma, upos, lexical_discriminator, action, replaced_discard, occurred_at
+  FROM study_known_mark_event
+ WHERE owner_id = sqlc.arg('owner')::uuid AND language = sqlc.arg('language')::text
+ ORDER BY occurred_at, recorded_at, id;
+
 -- name: ListStudyEvidenceReviewContexts :many
 -- Every form a used Review context showed the learner: a graded review whose
 -- context kind is review-context contributes that context's written form,

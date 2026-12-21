@@ -5,7 +5,10 @@ package fixtures
 
 import (
 	"context"
+	"maps"
+	"slices"
 
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
@@ -33,17 +36,46 @@ func (s *Store) SeedStudyEvidence(owner, language string, facts domain.StudyEvid
 	s.studyEvidence = append(s.studyEvidence, seeded)
 }
 
-// StudyEvidence returns the learner's seeded evidence for the study language.
-// A learner with none gets an empty reading, so the page shows its empty state.
+// StudyEvidence returns the learner's seeded evidence for the study language,
+// with the mark and unmark events the store wrote in it added to each word's
+// history, oldest first, as the PostgreSQL store reads them (ADR 0206 §11). A
+// learner with none gets an empty reading, so the page shows its empty state.
 func (s *Store) StudyEvidence(_ context.Context, owner, language string) (domain.StudyEvidenceFacts, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	facts := domain.StudyEvidenceFacts{Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{}}
 	for _, seeded := range s.studyEvidence {
 		if seeded.owner == owner && seeded.language == language {
-			return seeded.facts, nil
+			histories := facts.Histories
+			facts = seeded.facts
+			facts.Histories = histories
+			maps.Copy(facts.Histories, seeded.facts.Histories)
+			break
 		}
 	}
-	return domain.StudyEvidenceFacts{Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{}}, nil
+	s.addStudyEvidenceKnownMarksLocked(&facts, owner, canonicalization.NormalizeLanguage(language))
+	return facts, nil
+}
+
+// addStudyEvidenceKnownMarksLocked adds the learner's mark and unmark events
+// in the language, oldest first. Undo deleted its batch's events, so an undone
+// action adds none. The caller holds s.mu.
+func (s *Store) addStudyEvidenceKnownMarksLocked(facts *domain.StudyEvidenceFacts, owner, language string) {
+	events := make([]fixtureStudyKnownMarkEvent, 0, len(s.studyKnownMarkEvents))
+	for _, event := range s.studyKnownMarkEvents {
+		if event.OwnerID == owner && event.Language == language {
+			events = append(events, event)
+		}
+	}
+	slices.SortStableFunc(events, func(a, b fixtureStudyKnownMarkEvent) int { return a.OccurredAt.Compare(b.OccurredAt) })
+	for _, event := range events {
+		history := facts.Histories[event.StudyItem]
+		// Copy before appending so a read never writes into a seeded slice.
+		history.KnownMarks = append(slices.Clip(history.KnownMarks), domain.StudyEvidenceKnownMark{
+			At: event.OccurredAt, Action: event.Action, ReplacedDiscard: event.ReplacedDiscard,
+		})
+		facts.Histories[event.StudyItem] = history
+	}
 }
 
 // StudyEvidenceForms is the forms Study has shown the learner in a language,

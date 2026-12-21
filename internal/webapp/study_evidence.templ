@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"strconv"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
@@ -86,6 +87,36 @@ templ StudyEvidencePage(user domain.User, csrf string, view studyEvidenceView) {
 				</p>
 			}
 		}
+		if len(view.KnownMarks) > 0 {
+			@studyEvidenceKnownMarks(view.KnownMarks)
+		}
+	}
+}
+
+// studyEvidenceKnownMarks lists the words the learner marked known or
+// unmarked, newest first, with when (ADR 0206 §11). An undone action is not
+// listed.
+templ studyEvidenceKnownMarks(rows []studyEvidenceKnownMarkRow) {
+	@ResponsiveTable("Marked known and Unmarked words") {
+		<caption class="sr-only">Words you marked known or unmarked, newest first</caption>
+		<thead>
+			<tr>
+				<th scope="col">Word</th>
+				<th scope="col">Part of speech</th>
+				<th scope="col">Event</th>
+				<th scope="col">When</th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, row := range rows {
+				<tr data-study-known-mark>
+					<th scope="row">{ row.Headword }</th>
+					<td>{ row.PartOfSpeech }</td>
+					<td>{ row.Label }</td>
+					<td><time datetime={ row.At.UTC().Format(time.RFC3339) }>{ localDateTime(row.At) }</time></td>
+				</tr>
+			}
+		</tbody>
 	}
 }
 
