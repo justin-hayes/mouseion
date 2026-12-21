@@ -9,15 +9,17 @@ import (
 )
 
 // studyDetailsView is one language's Study details page: its Study status
-// control, New words a day setting, links to Reported words, Discarded words
-// and Study evidence, and what Study is preparing and what has left it
-// (ADR 0195 §2).
+// control, New words a day setting, links to Reported words, Discarded words,
+// Marked known words and Study evidence, and what Study is preparing and what
+// has left it (ADR 0195 §2, ADR 0206 §9).
 type studyDetailsView struct {
 	Language, LanguageLabel string
 	Status                  domain.StudyStatus
 	NewWordsPerDay          domain.StudyNewWordsPerDay
 	Discarded               int
 	DiscardsUnavailable     bool
+	KnownMarked             int
+	KnownMarksUnavailable   bool
 	// Counts and IdiomCounts are the preparation counts, absent when all zero.
 	Counts      domain.StudyMaterialCounts
 	IdiomCounts domain.StudyMaterialCounts
@@ -103,19 +105,21 @@ func (h *Handler) studyDetails(w http.ResponseWriter, r *http.Request) {
 	view := studyDetailsView{
 		Language: language, LanguageLabel: label,
 		Status: status, NewWordsPerDay: setting,
-		Discarded:           row.Discarded,
-		DiscardsUnavailable: row.DiscardsUnavailable,
-		Counts:              counts,
-		IdiomCounts:         idiomCounts,
-		WaitingForSentence:  corrections.WaitingForSentence,
-		NoSuitableContext:   corrections.NoSuitableContext,
-		Withdrawn:           corrections.Withdrawn,
-		Reintroducing:       corrections.Reintroducing,
-		WaitingWords:        facts.WaitingWords,
-		FirstMaterial:       corrections.FirstMaterial,
-		Held:                held,
-		SourceNotices:       sourceNotices,
-		Notice:              studyDetailsNotice(r.URL.Query(), label, status, setting),
+		Discarded:             row.Discarded,
+		DiscardsUnavailable:   row.DiscardsUnavailable,
+		KnownMarked:           row.KnownMarked,
+		KnownMarksUnavailable: row.KnownMarksUnavailable,
+		Counts:                counts,
+		IdiomCounts:           idiomCounts,
+		WaitingForSentence:    corrections.WaitingForSentence,
+		NoSuitableContext:     corrections.NoSuitableContext,
+		Withdrawn:             corrections.Withdrawn,
+		Reintroducing:         corrections.Reintroducing,
+		WaitingWords:          facts.WaitingWords,
+		FirstMaterial:         corrections.FirstMaterial,
+		Held:                  held,
+		SourceNotices:         sourceNotices,
+		Notice:                studyDetailsNotice(r.URL.Query(), label, status, setting),
 	}
 	render(w, r, StudyDetailsPage(user(r), h.csrf(w, r), view))
 }

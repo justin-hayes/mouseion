@@ -92,13 +92,14 @@ Paused languages), or **Done** when none are, its **Study status** only when
 not Acquiring, and a **Details** link to its
 [Study details page](#study-details-page). The new-word figures leave the row,
 since today's cards left already count the daily plan's incomplete entries;
-the Study status control, the Study evidence link, Reported words and Discarded
-words are reached through Details. The retired batch figures and the "more new
+the Study status control, the Study evidence link, Reported words, Discarded
+words and Marked known words are reached through Details. The retired batch figures and the "more new
 words are ready" waiting line are gone, and the "being prepared" half of
 Today's line stays on Today. A language Study does not serve yet comes last, after the
 Paused group, with no count and no link to Today, marked "Study not available
-yet", and keeps its Discarded words link to the Corpus page's list, where
-Restore lives and a discard can outlive the language's Study availability.
+yet", and keeps its Discarded words and Marked known words links to the Corpus
+page's lists, where Restore and Unmark live and a discard or mark can outlive
+the language's Study availability.
 Paused languages sit in a collapsed group after the others, each row still
 showing its count and Study status label. The rows order themselves (see Study
 order below). When the due counts cannot be read, the
@@ -125,8 +126,8 @@ Each language Study serves has one **Study details page** at
 `/{language}/study/details`, reached as **Details** from its Study overview row
 and beside **End session** in Today's session header, with a **Back to Study**
 link. It holds the language's **Study status** control, its **New words a day**
-setting, Reported words, a link to the language's Discarded words on the Corpus
-page (with the count), and Study evidence.
+setting, Reported words, links to the language's Discarded words and Marked
+known words on the Corpus page (each with the count), and Study evidence.
 
 It also shows what Study is preparing and what has left it: how many words are
 **held** because the learner reported them, beside the **Reported words** link;
@@ -1169,6 +1170,14 @@ its row in a Book's **Words in this book** list.
   known words."; a failed read says the list could not be loaded instead of
   showing it empty. A form returns to the section, and after an Unmark the page
   shows what it did with **Undo** while the batch remains undoable.
+- **On Study details and the overview.** The language's Study details page shows
+  a **Marked known words** link beside **Discarded words**, with the count of
+  marked words ("none" at zero, or unavailable when the list cannot be read, in
+  which case the Discarded link says unavailable too); both counts come from the
+  same list read. An unserved language's Study overview row keeps the same two
+  links to the Corpus page's lists, since a mark or discard can outlive the
+  language's Study availability; served overview rows reach them through
+  Details.
 - **Undo.** After a Mark as known or Unmark, the Book detail or Corpus page
   shows what it did with **Undo**, which reverses exactly that action: the marks
   or unmarks, any Discard a mark replaced, the due-date shift an Unmark applied,

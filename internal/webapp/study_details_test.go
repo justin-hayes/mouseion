@@ -32,8 +32,8 @@ func TestStudyDetailsPageRendersSettingsAndLinks(t *testing.T) {
 	page := renderStudyDetailsPage(t, studyDetailsView{
 		Language: "de", LanguageLabel: "German",
 		Status: domain.StudyStatusPaused, NewWordsPerDay: 20,
-		Discarded: 3,
-		Notice:    "German is now Paused.",
+		Discarded: 3, KnownMarked: 2,
+		Notice: "German is now Paused.",
 	})
 
 	assert.Contains(t, page, `href="/de/study"`, "back link to the language's Study page")
@@ -54,6 +54,9 @@ func TestStudyDetailsPageRendersSettingsAndLinks(t *testing.T) {
 	assert.Contains(t, page, `href="/de/corpus#study-discards-heading"`)
 	assert.Contains(t, page, `aria-label="Discarded words in German, 3 items"`)
 	assert.Contains(t, page, `Discarded words<span class="metadata">3 items</span>`)
+	assert.Contains(t, page, `href="/de/corpus#study-known-marks-heading"`)
+	assert.Contains(t, page, `aria-label="Marked known words in German, 2"`)
+	assert.Contains(t, page, `Marked known words<span class="metadata">2</span>`)
 	assert.Contains(t, page, `href="/de/study/evidence"`)
 	assert.Contains(t, page, `aria-label="Study evidence for German"`)
 }
@@ -71,6 +74,7 @@ func TestStudyDetailsPageOmitsTheChecklistLinkForEveryLanguage(t *testing.T) {
 			assert.NotContains(t, page, `class="study-overview__checklist"`)
 			assert.NotContains(t, page, "common words to check")
 			assert.Contains(t, page, `aria-label="Discarded words in Latin, none"`)
+			assert.Contains(t, page, `aria-label="Marked known words in Latin, none"`)
 		})
 	}
 }

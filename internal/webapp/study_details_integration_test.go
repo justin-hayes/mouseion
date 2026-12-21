@@ -52,6 +52,8 @@ func TestStudyDetailsPageShowsSettingsAndLinksForEachStudyStatus(t *testing.T) {
 			assert.Contains(t, page, `href="/de/study/reports"`)
 			assert.Contains(t, page, `href="/de/corpus#study-discards-heading"`)
 			assert.Contains(t, page, `aria-label="Discarded words in German, 1 item"`)
+			assert.Contains(t, page, `href="/de/corpus#study-known-marks-heading"`)
+			assert.Contains(t, page, `aria-label="Marked known words in German, none"`)
 			assert.Contains(t, page, `aria-label="Study evidence for German"`)
 			assert.Contains(t, page, `href="/de/study/evidence"`)
 
@@ -74,6 +76,35 @@ func TestStudyDetailsPageShowsSettingsAndLinksForEachStudyStatus(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The Study details page shows the Marked known words count beside the
+// Discarded words link, pointing to the Corpus page's Marked known section,
+// and counts marked words apart from Discarded items from the same read
+// (ADR 0206 §9).
+func TestStudyDetailsPageShowsTheMarkedKnownCount(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	back := "/de/study/details"
+	for _, word := range []domain.StudyItem{
+		domain.WordItem("de", "haus", "NOUN", ""),
+		domain.WordItem("de", "buch", "NOUN", ""),
+	} {
+		response := s.post("/study/known-marks", s.knownMarkForm(word, back))
+		require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	}
+
+	page := s.detailsPage("de")
+	assert.Contains(t, page, `href="/de/corpus#study-known-marks-heading"`)
+	assert.Contains(t, page, `aria-label="Marked known words in German, 2"`)
+	assert.Contains(t, page, `Marked known words<span class="metadata">2</span>`)
+	assert.Contains(t, page, `aria-label="Discarded words in German, none"`, "marked words are not counted as Discarded")
+	assert.Contains(t, page, `Discarded words<span class="metadata">none</span>`)
+
+	corpus := getAs(t, s.h, "/de/corpus", s.cookies)
+	require.Equal(t, http.StatusOK, corpus.Code)
+	assert.Contains(t, corpus.Body.String(), `id="study-known-marks-heading">Marked known words</h2>`, "the link reaches the Corpus page's Marked known section")
 }
 
 // A listed language Study does not serve has no Study details page, and its

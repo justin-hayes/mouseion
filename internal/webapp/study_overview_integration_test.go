@@ -63,12 +63,15 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	assert.NotContains(t, rows["de"], `href="/de/study/evidence"`)
 	assert.NotContains(t, rows["de"], `href="/de/study/reports"`)
 	assert.NotContains(t, rows["de"], `href="/de/corpus#study-discards-heading"`)
+	assert.NotContains(t, rows["de"], `href="/de/corpus#study-known-marks-heading"`)
 	assert.Contains(t, rows["it"], "1 card left")
 	assert.Contains(t, rows["it"], `href="/it/study"`)
 	assert.Contains(t, rows["fr"], "Done", "a language with nothing due today is Done")
 	assert.NotContains(t, rows["fr"], "review due")
 	assert.Contains(t, rows["xx"], "Study not available yet")
 	assert.Contains(t, rows["xx"], `href="/xx/corpus#study-discards-heading"`, "an unserved language keeps its Discarded words recovery link")
+	assert.Contains(t, rows["xx"], `href="/xx/corpus#study-known-marks-heading"`, "and its Marked known words link")
+	assert.Contains(t, rows["xx"], `Marked known words<span class="metadata">none</span>`)
 	assert.NotContains(t, rows["xx"], `href="/xx/study/details"`, "an unserved language has no Details page")
 	assert.NotContains(t, rows["xx"], `aria-label="Continue Xx"`, "and no action into Today")
 	assert.NotContains(t, rows["xx"], "Study status:")
@@ -108,6 +111,7 @@ func TestStudyOverviewRowShowsOnlyNextStepsForEachStatus(t *testing.T) {
 			assert.NotContains(t, row, `href="/de/study/evidence"`)
 			assert.NotContains(t, row, `href="/de/study/reports"`)
 			assert.NotContains(t, row, `href="/de/corpus#study-discards-heading"`)
+			assert.NotContains(t, row, `href="/de/corpus#study-known-marks-heading"`)
 		})
 	}
 
