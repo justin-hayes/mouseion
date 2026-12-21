@@ -1171,9 +1171,9 @@ its row in a Book's **Words in this book** list.
   shows what it did with **Undo** while the batch remains undoable.
 - **Undo.** After a Mark as known or Unmark, the Book detail or Corpus page
   shows what it did with **Undo**, which reverses exactly that action: the marks
-  or unmarks,
-  any Discard a mark replaced, the due-date shift an Unmark applied, and today's
-  Daily plan entries it removed or restored in place on the same Study day.
+  or unmarks, any Discard a mark replaced, the due-date shift an Unmark applied,
+  and today's Daily plan entries it removed or restored in place on the same
+  Study day.
   Undo is offered while no later Study action in the language followed: a
   graded review, a Production grade, a report, a discard, or another mark or
   unmark. A mark or unmark also closes Discard's own Undo window. Undo deletes

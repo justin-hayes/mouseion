@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -26,22 +27,24 @@ func TestStudyKnownMarkRowsFilterOrderAndNameRows(t *testing.T) {
 		{ID: "d-1", StudyItem: domain.WordItem("de", "weg", "VERB", ""), Disposition: domain.StudyDiscardDiscarded, DispositionAt: newer},
 		{ID: "m-old", StudyItem: domain.WordItem("de", "haus", "NOUN", ""), Disposition: domain.StudyDiscardMarkedKnown, DispositionAt: older},
 		{ID: "m-new", StudyItem: domain.WordItem("de", "lesen", "VERB", "sense"), Disposition: domain.StudyDiscardMarkedKnown, DispositionAt: newer},
+		{ID: "m-tie", StudyItem: domain.WordItem("de", "buch", "NOUN", ""), Disposition: domain.StudyDiscardMarkedKnown, DispositionAt: newer},
 	}}
 	h := &Handler{services: Services{Store: StoreDependencies{Study: study}}}
 
 	rows, err := h.studyKnownMarkRows(t.Context(), "owner", "de")
 	require.NoError(t, err)
-	require.Len(t, rows, 2)
+	require.Len(t, rows, 3)
 	haus := lemmadisplay.Format("de", "haus", "NOUN")
 	lesen := lemmadisplay.Format("de", "lesen", "VERB")
 	assert.Equal(t, studyKnownMarkRow{
 		ID: "m-new", Headword: lesen, PartOfSpeech: "verb", Word: "VERB:lesen:sense",
 		UnmarkLabel: "Unmark " + lesen + " (verb)", SelectLabel: "Select " + lesen + " (verb)",
-	}, rows[0], "newest first")
+	}, rows[0], "newest first; an equal disposition time breaks the tie on id")
+	assert.Equal(t, "m-tie", rows[1].ID)
 	assert.Equal(t, studyKnownMarkRow{
 		ID: "m-old", Headword: haus, PartOfSpeech: "noun", Word: "NOUN:haus",
 		UnmarkLabel: "Unmark " + haus + " (noun)", SelectLabel: "Select " + haus + " (noun)",
-	}, rows[1])
+	}, rows[2])
 
 	t.Run("an empty list has no rows", func(t *testing.T) {
 		empty := &Handler{services: Services{Store: StoreDependencies{Study: discardListStore{}}}}
@@ -173,6 +176,14 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	assert.Contains(t, body, `id="study-known-mark-undo-button"`)
 	assert.Contains(t, body, `name="back" value="/de/corpus#study-known-marks-heading"`)
 
+	// The batch alone names what it did when the page has no message, and a
+	// query on the Corpus page is kept on the Undo back address.
+	onlyBatch := performReadingRequest(t, h, http.MethodGet, "/de/corpus?term=haus&known_batch="+url.QueryEscape(batchID), nil, cookies)
+	require.Equal(t, http.StatusOK, onlyBatch.Code)
+	assert.Contains(t, onlyBatch.Body.String(), "Marked 1 word known.")
+	assert.Contains(t, onlyBatch.Body.String(), `id="study-known-mark-undo"`)
+	assert.Contains(t, onlyBatch.Body.String(), `name="back" value="/de/corpus?term=haus#study-known-marks-heading"`)
+
 	unmarked := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
 	require.Equal(t, http.StatusSeeOther, unmarked.Code)
 	unmarkedLocation, err := url.Parse(unmarked.Header().Get("Location"))
@@ -243,4 +254,41 @@ func TestStudyCorpusKnownMarkOfferHidesAFailedRead(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Code)
 	assert.NotContains(t, response.Body.String(), `id="study-known-mark-undo"`)
 	assert.NotContains(t, response.Body.String(), "could not be loaded")
+}
+
+// A Corpus page with no study language has no Marked known list or offer.
+func TestStudyCorpusKnownMarksPageWithoutALanguage(t *testing.T) {
+	t.Parallel()
+	h := &Handler{services: Services{Store: StoreDependencies{Study: discardListStore{}}}}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/corpus?known_batch=batch-1", nil)
+	assert.Nil(t, h.corpusKnownMarksPage(request, t.Context(), "owner", ""))
+}
+
+// A Marked known back field accepts only a Corpus page address with at most
+// the section anchor, never another page, a host or another fragment.
+func TestSafeCorpusKnownMarkBackAllowsOnlyCorpusAddresses(t *testing.T) {
+	t.Parallel()
+	for _, allowed := range []string{
+		"/de/corpus#study-known-marks-heading",
+		"/de/corpus",
+		"/de/corpus?term=haus#study-known-marks-heading",
+		"/de/corpus/concordance?term=haus#study-known-marks-heading",
+	} {
+		back, ok := safeCorpusKnownMarkBack(allowed)
+		assert.True(t, ok, allowed)
+		assert.Equal(t, allowed, back)
+	}
+	for _, refused := range []string{
+		"https://evil.test/de/corpus",
+		"//evil.test/de/corpus",
+		"/de/corpus#other",
+		"/books/b1",
+		"/de/corpus/other",
+		"/de/other/corpus",
+		"/../corpus",
+		"",
+	} {
+		_, ok := safeCorpusKnownMarkBack(refused)
+		assert.False(t, ok, refused)
+	}
 }

@@ -97,10 +97,7 @@ func corpusKnownMarkBack(r *http.Request, language string) string {
 	query := r.URL.Query()
 	query.Del(knownBatchParam)
 	query.Del("message")
-	back := r.URL.Path
-	if _, ok := safeCorpusKnownMarkBack(back); !ok {
-		back = studyLanguagePath(pageKindCorpus, language)
-	}
+	back := studyLanguagePath(pageKindCorpus, language)
 	if encoded := query.Encode(); encoded != "" {
 		back += "?" + encoded
 	}
