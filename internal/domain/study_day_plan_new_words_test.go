@@ -329,30 +329,42 @@ func TestTopUpStudyDayPlanNewWordsRestoresStatusTombstoneAndFreesItsSlot(t *test
 	assert.Equal(t, 2, updated.PlannedNewWords())
 }
 
-func TestTopUpStudyDayPlanNewWordsKeepsSettingTombstoneInItsSlot(t *testing.T) {
-	t.Parallel()
+func assertTopUpKeepsRemovedNewWordSlot(t *testing.T, reason StudyDayPlanRemovalReason, kept string) {
+	t.Helper()
 	word := func(lemma string) StudyItem { return WordItem("de", lemma, "NOUN", "") }
 	now := berlin(11, 25, 9, 0)
 	plan := StudyDayPlan{Language: "de", Items: []StudyDayPlanItem{
 		{ID: "active", Position: 0, Kind: StudyDayPlanNewWord, Item: word("a")},
-		{ID: "tombstone", Position: 1 << 32, Kind: StudyDayPlanNewWord, Item: word("b"), RemovedAt: now, RemovedReason: StudyDayPlanRemovedSetting},
+		{ID: "tombstone", Position: 1 << 32, Kind: StudyDayPlanNewWord, Item: word("b"), RemovedAt: now, RemovedReason: reason},
 	}}
-	assert.Equal(t, 2, plan.PlannedNewWords(), "a setting tombstone keeps its slot")
+	assert.Equal(t, 2, plan.PlannedNewWords(), kept)
 	ordered := []StudyCandidate{{StudyItem: word("a")}, {StudyItem: word("b")}, {StudyItem: word("c")}}
 	eligible := map[StudyItem]bool{word("a"): true, word("b"): true, word("c"): true}
 
 	unchanged, changed, err := TopUpStudyDayPlanNewWords(plan, ordered, eligible, 2)
 	require.NoError(t, err)
-	assert.False(t, changed, "a setting tombstone covering the setting leaves top-up with nothing to add")
+	assert.False(t, changed, "nothing replaces "+kept)
 	assert.Equal(t, plan, unchanged)
 
 	raised, changed, err := TopUpStudyDayPlanNewWords(plan, ordered, eligible, 3)
 	require.NoError(t, err)
 	require.True(t, changed)
-	assert.Equal(t, StudyDayPlanRemovedSetting, planItemByLemma(raised, "b").RemovedReason, "top-up never restores a setting tombstone")
+	assert.Equal(t, reason, planItemByLemma(raised, "b").RemovedReason, "top-up never restores "+kept)
 	assert.False(t, planItemByLemma(raised, "b").Active())
 	assert.True(t, planItemByLemma(raised, "c").Active(), "only the free slot fills")
 	assert.Equal(t, 3, raised.PlannedNewWords())
+}
+
+func TestTopUpStudyDayPlanNewWordsKeepsSettingTombstoneInItsSlot(t *testing.T) {
+	t.Parallel()
+	assertTopUpKeepsRemovedNewWordSlot(t, StudyDayPlanRemovedSetting, "a setting tombstone")
+}
+
+// A word marked known keeps its slot against a top-up so nothing replaces it,
+// and a top-up fills only slots beyond it (ADR 0206 §4).
+func TestTopUpStudyDayPlanNewWordsKeepsMarkedKnownTombstoneInItsSlot(t *testing.T) {
+	t.Parallel()
+	assertTopUpKeepsRemovedNewWordSlot(t, StudyDayPlanRemovedMarkedKnown, "a marked-known tombstone")
 }
 
 func TestTopUpStudyDayPlanNewWordsAddsNothingWhenSettingTombstonesCoverTheSetting(t *testing.T) {

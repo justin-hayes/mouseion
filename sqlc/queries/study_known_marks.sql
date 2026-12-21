@@ -2,10 +2,12 @@
 -- study_discard row; its events are recorded in study_known_mark_event.
 
 -- name: LockStudyKnownMarkScope :exec
--- Serializes the learner's Mark, Unmark and Undo writes in one language
--- (ADR 0206 §8): each takes this transaction lock before any row lock, so an
--- Undo's later-action check and its reversal see no other mark or unmark
--- in between, and two bulk actions never wait on each other's rows.
+-- Serializes the learner's Study actions and Undo checks in one language
+-- (ADR 0206 §8): a mark, unmark, card mark, grade, Production grade, report,
+-- discard, Restore, Undo or Production choice takes this transaction lock
+-- before any row lock, so a known-mark or discard Undo's later-action check and
+-- reversal see no later Study action in between, and bulk actions never wait on
+-- each other's rows.
 SELECT pg_advisory_xact_lock(hashtextextended('study_known_mark:' || sqlc.arg('owner')::text || ':' || sqlc.arg('language')::text, 0));
 
 -- name: InsertStudyKnownMark :one

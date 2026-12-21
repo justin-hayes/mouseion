@@ -32,7 +32,7 @@ async function expectNoPageOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
-test('a card shows only the language, status when not Acquiring, cards or Done, Continue and Details', async ({ page }) => {
+test('a card shows only the language, status when not Acquiring, cards or Done, Continue, Marked known words and Details', async ({ page }) => {
   await signIn(page);
   await acquireAll(page);
   const de = card(page, 'de');
@@ -40,6 +40,7 @@ test('a card shows only the language, status when not Acquiring, cards or Done, 
   await expect(de.locator('.study-overview__status-label')).toHaveCount(0);
   await expect(de.locator('.study-overview__due')).toHaveText(/\b(Done|\d+ cards? left|Cards unavailable)\b/);
   await expect(de.getByRole('link', { name: 'Continue German' })).toHaveAttribute('href', '/de/study');
+  await expect(de.getByRole('link', { name: /^Marked known words in German, / })).toHaveAttribute('href', '/de/corpus#study-known-marks-heading');
   await expect(de.getByRole('link', { name: 'Details', exact: true })).toHaveAttribute('href', '/de/study/details');
   await expect(de.locator('.study-overview__new-words')).toHaveCount(0);
   await expect(de.locator('.study-overview__evidence')).toHaveCount(0);
@@ -82,6 +83,7 @@ test('a Paused language sits in the collapsed group with its status label', asyn
   await expect(de.locator('.study-overview__status-label')).toHaveText('Study status: Paused');
   await expect(de.locator('.study-overview__due')).toHaveText(/\b(Done|\d+ cards? left|Cards unavailable)\b/);
   await expect(de.getByRole('link', { name: 'Continue German' })).toHaveAttribute('href', '/de/study');
+  await expect(de.getByRole('link', { name: /^Marked known words in German, / })).toHaveAttribute('href', '/de/corpus#study-known-marks-heading');
   await expect(de.getByRole('link', { name: 'Details', exact: true })).toHaveAttribute('href', '/de/study/details');
 });
 
@@ -125,7 +127,11 @@ test('the compact card keeps 44px targets and fits the screen', async ({ page })
   await signIn(page);
   await acquireAll(page);
   const de = card(page, 'de');
-  for (const control of [de.getByRole('link', { name: 'Continue German' }), de.getByRole('link', { name: 'Details', exact: true })]) {
+  for (const control of [
+    de.getByRole('link', { name: 'Continue German' }),
+    de.getByRole('link', { name: /^Marked known words in German, / }),
+    de.getByRole('link', { name: 'Details', exact: true }),
+  ]) {
     const box = await control.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
   }
@@ -144,6 +150,7 @@ test('the overview keeps readable contrast in this colour scheme', async ({ page
     de.locator('.study-overview__due'),
     de.locator('.study-overview__status-label'),
     de.locator('.study-overview__link'),
+    de.locator('.study-overview__known-marks'),
     de.locator('.study-overview__details'),
     page.locator('.study-overview__more'),
   ];

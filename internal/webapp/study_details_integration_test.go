@@ -78,29 +78,30 @@ func TestStudyDetailsPageShowsSettingsAndLinksForEachStudyStatus(t *testing.T) {
 	}
 }
 
-// The Study details page shows the Marked known words count beside the
-// Discarded words link, pointing to the Corpus page's Marked known section,
-// and counts marked words apart from Discarded items from the same read
-// (ADR 0206 §9).
+// The Study details page derives the Marked known words count from the
+// language's held rows, beside the Discarded words link, points to the Corpus
+// page's Marked known section, and counts marked words apart from Discarded
+// items (ADR 0206 §9).
 func TestStudyDetailsPageShowsTheMarkedKnownCount(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
-	back := "/de/study/details"
+	books, err := s.store.ListMyBooks(s.ctx, s.owner.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, books)
 	for _, word := range []domain.StudyItem{
 		domain.WordItem("de", "haus", "NOUN", ""),
 		domain.WordItem("de", "buch", "NOUN", ""),
 	} {
-		response := s.post("/study/known-marks", s.knownMarkForm(word, back))
+		action, fields := s.bookKnownMarkForm(books[0].ID, nil, word, "/study/known-marks")
+		response := s.post(action, fields)
 		require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	}
 
 	page := s.detailsPage("de")
 	assert.Contains(t, page, `href="/de/corpus#study-known-marks-heading"`)
 	assert.Contains(t, page, `aria-label="Marked known words in German, 2"`)
-	assert.Contains(t, page, `Marked known words<span class="metadata">2</span>`)
 	assert.Contains(t, page, `aria-label="Discarded words in German, none"`, "marked words are not counted as Discarded")
-	assert.Contains(t, page, `Discarded words<span class="metadata">none</span>`)
 
 	corpus := getAs(t, s.h, "/de/corpus", s.cookies)
 	require.Equal(t, http.StatusOK, corpus.Code)

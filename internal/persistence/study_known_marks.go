@@ -15,13 +15,15 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// Every Mark, Unmark and Undo transaction takes its locks in one order: the
-// learner's language-wide known-mark lock, then each word's Study progress in
-// the order domain.StudyKnownMarkWords sorts them, then the held rows, then
-// the Daily plan. A grade takes one word's progress and then the plan, and a
-// Discard its word's progress, held row and plan, so no two of them wait on
-// each other in a cycle, and the language-wide lock keeps an Undo's
-// later-action check and its reversal free of any other mark or unmark.
+// Every Study action and known-mark Undo transaction takes its locks in one
+// order: the learner's language-wide Study action lock, then each word's
+// Study progress in the order domain.StudyKnownMarkWords sorts them, then the
+// held rows, then the Daily plan. A grade takes the Study action lock, then one
+// word's progress and then the plan; a Discard takes it, then the word's
+// progress, held row and plan; a report takes it, then the word's progress,
+// report and plan. No two wait on each other in a cycle, and the language-wide
+// lock keeps an Undo's later-action check and its reversal free of any other
+// Study action.
 
 // MarkStudyWordsKnown holds each word the learner marks known (ADR 0206 §3, §4,
 // §7): in one transaction it inserts a Marked known study_discard row for each
@@ -33,6 +35,8 @@ import (
 // checked, and counts it in SkippedDiscarded. A word already Marked known is
 // skipped, and Count is the number of words marked. A word in study keeps its
 // Study progress.
+//
+//nolint:gocognit // each word's row, event and plan removal commit in one transaction with the batch's skip count.
 func (s *PostgresStore) MarkStudyWordsKnown(ctx context.Context, owner, language string, words []domain.StudyItem, scope domain.StudyKnownMarkScope, now time.Time) (domain.StudyKnownMarkBatch, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	now = now.UTC()
@@ -137,15 +141,43 @@ func insertStudyKnownMarkEventTx(ctx context.Context, q *sqlcgen.Queries, owner,
 	return event, nil
 }
 
-// lockStudyKnownMarkWordsTx takes the learner's language-wide known-mark lock
-// and then each word's Study progress, in the order items are sorted, before
-// any held row or plan is touched.
+// lockStudyActionScopeTx takes the learner's language-wide Study action lock.
+// Every Study write and every Undo whose later-action check it guards takes
+// this lock before any row lock, so no later Study action commits between a
+// known-mark or discard Undo's check and its reversal, and bulk actions never
+// wait on each other's rows (ADR 0206 §8).
+func lockStudyActionScopeTx(ctx context.Context, q *sqlcgen.Queries, owner, language string) error {
+	if err := q.LockStudyKnownMarkScope(ctx, sqlcgen.LockStudyKnownMarkScopeParams{
+		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
+	}); err != nil {
+		return fmt.Errorf("lock study action scope: %w", err)
+	}
+	return nil
+}
+
+// lockStudyActionScopeForProgressTx takes the learner's language-wide Study
+// action lock for the language of the named progress row, when the row exists.
+// A missing row has no language to lock, and the caller's own read reports it.
+func lockStudyActionScopeForProgressTx(ctx context.Context, q *sqlcgen.Queries, owner, progressID string) error {
+	row, err := q.GetStudyProgress(ctx, sqlcgen.GetStudyProgressParams{Owner: owner, ID: progressID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read study progress language: %w", err)
+	}
+	return lockStudyActionScopeTx(ctx, q, owner, row.Language)
+}
+
+// lockStudyKnownMarkWordsTx takes the learner's language-wide Study action
+// lock and then each word's Study progress, in the order items are sorted,
+// before any held row or plan is touched.
 func lockStudyKnownMarkWordsTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, items []domain.StudyItem) error {
-	if err := q.LockStudyKnownMarkScope(ctx, sqlcgen.LockStudyKnownMarkScopeParams{Owner: owner, Language: language}); err != nil {
-		return fmt.Errorf("lock study known marks: %w", err)
+	if err := lockStudyActionScopeTx(ctx, q, owner, language); err != nil {
+		return err
 	}
 	for _, item := range items {
-		if _, err := lockStudyProgressOfWordTx(ctx, q, owner, item); err != nil {
+		if _, _, err := lockStudyProgressOfWordTx(ctx, q, owner, item); err != nil {
 			return err
 		}
 	}
@@ -154,18 +186,18 @@ func lockStudyKnownMarkWordsTx(ctx context.Context, q *sqlcgen.Queries, owner, l
 
 // lockStudyProgressOfWordTx locks the word's Study progress, reporting whether
 // it has any.
-func lockStudyProgressOfWordTx(ctx context.Context, q *sqlcgen.Queries, owner string, item domain.StudyItem) (*sqlcgen.StudyProgress, error) {
+func lockStudyProgressOfWordTx(ctx context.Context, q *sqlcgen.Queries, owner string, item domain.StudyItem) (sqlcgen.StudyProgress, bool, error) {
 	row, err := q.LockStudyProgressOfIdentity(ctx, sqlcgen.LockStudyProgressOfIdentityParams{
 		Owner: owner, ItemKind: domain.StudyItemWord.String(), Language: item.Language,
 		CanonicalLemma: item.CanonicalLemma, Upos: string(item.UPOS), LexicalDiscriminator: item.LexicalDiscriminator,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+		return sqlcgen.StudyProgress{}, false, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("lock study progress for known mark: %w", err)
+		return sqlcgen.StudyProgress{}, false, fmt.Errorf("lock study progress for known mark: %w", err)
 	}
-	return &row, nil
+	return row, true, nil
 }
 
 // MarkStudyCardKnown holds the word whose card, an introduction or a review,
@@ -187,8 +219,8 @@ func (s *PostgresStore) MarkStudyCardKnown(ctx context.Context, owner string, re
 	var batch domain.StudyKnownMarkBatch
 	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
-		if err := q.LockStudyKnownMarkScope(ctx, sqlcgen.LockStudyKnownMarkScopeParams{Owner: owner, Language: record.Language}); err != nil {
-			return fmt.Errorf("lock study known marks: %w", err)
+		if err := lockStudyActionScopeTx(ctx, q, owner, record.Language); err != nil {
+			return err
 		}
 		var err error
 		batch, err = markStudyCardKnown(ctx, q, owner, record)
@@ -200,6 +232,7 @@ func (s *PostgresStore) MarkStudyCardKnown(ctx context.Context, owner string, re
 	return batch, nil
 }
 
+//nolint:gocognit // the card's held check, saved introduction progress, row and event commit together.
 func markStudyCardKnown(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyKnownMarkRecord) (domain.StudyKnownMarkBatch, error) {
 	row, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: record.ProgressID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -304,7 +337,7 @@ func (s *PostgresStore) UnmarkStudyWords(ctx context.Context, owner, language st
 // unmarkStudyWordTx unmarks one word in the batch, reporting false for a word
 // that is not Marked known.
 func unmarkStudyWordTx(ctx context.Context, q *sqlcgen.Queries, owner, batchID string, item domain.StudyItem, now time.Time) (sqlcgen.StudyKnownMarkEvent, bool, error) {
-	kept, err := lockStudyProgressOfWordTx(ctx, q, owner, item)
+	kept, keptOK, err := lockStudyProgressOfWordTx(ctx, q, owner, item)
 	if err != nil {
 		return sqlcgen.StudyKnownMarkEvent{}, false, err
 	}
@@ -319,8 +352,8 @@ func unmarkStudyWordTx(ctx context.Context, q *sqlcgen.Queries, owner, batchID s
 		return sqlcgen.StudyKnownMarkEvent{}, false, fmt.Errorf("delete study known mark: %w", err)
 	}
 	var dueShift pgtype.Interval
-	if kept != nil {
-		shift, err := moveRestoredStudyDue(ctx, q, owner, *kept, studyDiscardFromRow(row), now)
+	if keptOK {
+		shift, err := moveRestoredStudyDue(ctx, q, owner, kept, studyDiscardFromRow(row), now)
 		if err != nil {
 			return sqlcgen.StudyKnownMarkEvent{}, false, err
 		}
@@ -388,6 +421,8 @@ func studyKnownMarkActionSince(ctx context.Context, q *sqlcgen.Queries, owner st
 // whose held row is not what the batch left is domain.ErrStudyStale, as is a
 // batch another Study action of the learner in the language followed.
 // domain.ErrNotFound means the batch is missing or foreign.
+//
+//nolint:gocognit // the locked later-action check, exact reversal and event deletion commit together.
 func (s *PostgresStore) UndoStudyKnownMarkBatch(ctx context.Context, owner, batchID string, now time.Time) error {
 	if !validUUID(batchID) {
 		return ErrNotFound
@@ -470,6 +505,8 @@ func undoStudyKnownMarkEvent(ctx context.Context, q *sqlcgen.Queries, owner stri
 // restores the introduction progress its row saved, and restores in place the
 // plan entries the mark removed. A word that is no longer Marked known is
 // domain.ErrStudyStale.
+//
+//nolint:nestif // a mark either puts its replaced Discard back or drops its row and restores saved introduction progress.
 func undoStudyKnownMark(ctx context.Context, q *sqlcgen.Queries, owner string, item domain.StudyItem, event sqlcgen.StudyKnownMarkEvent, now time.Time) error {
 	if event.ReplacedDiscard {
 		dispositionAt := event.HeldSince.UTC()
@@ -526,14 +563,14 @@ func undoStudyKnownUnmark(ctx context.Context, q *sqlcgen.Queries, owner string,
 		return domain.ErrStudyStale
 	}
 	if event.DueShift.Valid {
-		kept, err := lockStudyProgressOfWordTx(ctx, q, owner, item)
+		kept, keptOK, err := lockStudyProgressOfWordTx(ctx, q, owner, item)
 		if err != nil {
 			return err
 		}
-		if kept == nil {
+		if !keptOK {
 			return domain.ErrStudyStale
 		}
-		due := studyProgressFromRow(*kept).Memory.Due.Add(-studyDueShift(event.DueShift)).UTC()
+		due := studyProgressFromRow(kept).Memory.Due.Add(-studyDueShift(event.DueShift)).UTC()
 		if err := q.UpdateStudyProgressDue(ctx, sqlcgen.UpdateStudyProgressDueParams{Owner: owner, ID: kept.ID, Due: due}); err != nil {
 			return fmt.Errorf("move study due: %w", err)
 		}

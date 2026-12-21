@@ -336,10 +336,12 @@ type LockStudyKnownMarkScopeParams struct {
 
 // Marked known words (ADR 0206, spec #4320). A Marked known word is a word-only
 // study_discard row; its events are recorded in study_known_mark_event.
-// Serializes the learner's Mark, Unmark and Undo writes in one language
-// (ADR 0206 §8): each takes this transaction lock before any row lock, so an
-// Undo's later-action check and its reversal see no other mark or unmark
-// in between, and two bulk actions never wait on each other's rows.
+// Serializes the learner's Study actions and Undo checks in one language
+// (ADR 0206 §8): a mark, unmark, card mark, grade, Production grade, report,
+// discard, Restore, Undo or Production choice takes this transaction lock
+// before any row lock, so a known-mark or discard Undo's later-action check and
+// reversal see no later Study action in between, and bulk actions never wait on
+// each other's rows.
 func (q *Queries) LockStudyKnownMarkScope(ctx context.Context, arg LockStudyKnownMarkScopeParams) error {
 	_, err := q.db.Exec(ctx, lockStudyKnownMarkScope, arg.Owner, arg.Language)
 	return err

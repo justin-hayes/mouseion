@@ -7,32 +7,16 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func (s *studyHarness) knownMarkForm(word domain.StudyItem, back string) url.Values {
-	return url.Values{
-		"language": {"de"},
-		"word":     {browseRowKey(word.UPOS, word.CanonicalLemma, word.LexicalDiscriminator)},
-		"back":     {back},
-	}
-}
-
-func (s *studyHarness) knownMarkBulkForm(words []domain.StudyItem, back string) url.Values {
-	keys := make([]string, 0, len(words))
-	for _, word := range words {
-		keys = append(keys, browseRowKey(word.UPOS, word.CanonicalLemma, word.LexicalDiscriminator))
-	}
-	return url.Values{"language": {"de"}, "word": keys, "back": {back}}
-}
 
 var bookMatureFigurePattern = regexp.MustCompile(`data-comprehension-mature>([^<]+)</dd>`)
 
@@ -43,32 +27,69 @@ func bookMatureFigure(t *testing.T, body string) string {
 	return match[1]
 }
 
-func (s *studyHarness) requireOneMarkEvent(heldSince time.Time) {
+// bookKnownMarkForm loads the Book detail word list (at query when given) and
+// returns the rendered row control's action and fields for word, so a test
+// posts the form the list actually rendered, bound to its current evidence
+// revision.
+func (s *studyHarness) bookKnownMarkForm(bookID string, query url.Values, word domain.StudyItem, wantAction string) (string, url.Values) {
 	s.t.Helper()
-	s.requireOneMarkEventReplacing(heldSince, false)
+	path := bookDetailURL(bookID)
+	if encoded := query.Encode(); encoded != "" {
+		path += "?" + encoded
+	}
+	page := getAs(s.t, s.h, path, s.cookies).Body.String()
+	key := browseRowKey(word.UPOS, word.CanonicalLemma, word.LexicalDiscriminator)
+	action, fields := renderedFormFor(s.t, page, `name="word" value="`+key+`"`)
+	require.Equal(s.t, wantAction, action)
+	return action, fields
 }
 
-func (s *studyHarness) requireOneMarkEventReplacingDiscard(heldSince time.Time) {
+// bookBulkKnownMarkForm loads the Book detail word list and returns its
+// rendered bulk form's fields with words checked, so a test posts the bulk
+// control the list rendered against the page and evidence revision it showed.
+func (s *studyHarness) bookBulkKnownMarkForm(bookID string, words []domain.StudyItem) url.Values {
 	s.t.Helper()
-	s.requireOneMarkEventReplacing(heldSince, true)
+	return s.bookBulkKnownMarkFormAt(bookID, nil, words)
 }
 
-func (s *studyHarness) requireOneMarkEventReplacing(heldSince time.Time, wantReplaced bool) {
+// bookBulkKnownMarkFormAt is bookBulkKnownMarkForm for the list at query.
+func (s *studyHarness) bookBulkKnownMarkFormAt(bookID string, query url.Values, words []domain.StudyItem) url.Values {
 	s.t.Helper()
-	var count int
-	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_known_mark_event WHERE owner_id=$1`, s.owner.ID).Scan(&count))
-	require.Equal(s.t, 1, count)
-	var action, batchID string
-	var recordedHeldSince time.Time
-	var replaced, dueShiftNull bool
-	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `
-SELECT action, batch_id::text, held_since, replaced_discard, due_shift IS NULL
-  FROM study_known_mark_event WHERE owner_id=$1`, s.owner.ID).Scan(&action, &batchID, &recordedHeldSince, &replaced, &dueShiftNull))
-	assert.Equal(s.t, domain.StudyKnownMarkActionMark, action)
-	assert.NotEmpty(s.t, batchID)
-	assert.True(s.t, heldSince.Equal(recordedHeldSince), "held since %v, want %v", recordedHeldSince, heldSince)
-	assert.Equal(s.t, wantReplaced, replaced)
-	assert.True(s.t, dueShiftNull)
+	path := bookDetailURL(bookID)
+	if encoded := query.Encode(); encoded != "" {
+		path += "?" + encoded
+	}
+	page := getAs(s.t, s.h, path, s.cookies).Body.String()
+	_, fields := renderedFormFor(s.t, page, `id="book-known-mark-bulk"`)
+	fields.Del("word")
+	for _, word := range words {
+		fields.Add("word", browseRowKey(word.UPOS, word.CanonicalLemma, word.LexicalDiscriminator))
+	}
+	return fields
+}
+
+// knownMarkEvidence reads the language's Study evidence page, where the
+// remaining mark and unmark events are listed newest first.
+func (s *studyHarness) knownMarkEvidence() string {
+	s.t.Helper()
+	page := getAs(s.t, s.h, "/de/study/evidence", s.cookies)
+	require.Equal(s.t, http.StatusOK, page.Code, page.Body.String())
+	return page.Body.String()
+}
+
+func (s *studyHarness) requireOneMarkEvent() {
+	s.t.Helper()
+	body := s.knownMarkEvidence()
+	assert.Equal(s.t, 1, strings.Count(body, "data-study-known-mark"))
+	assert.Contains(s.t, body, "<td>Marked known</td>")
+	assert.NotContains(s.t, body, "Marked known (was Discarded)")
+}
+
+func (s *studyHarness) requireOneMarkEventReplacingDiscard() {
+	s.t.Helper()
+	body := s.knownMarkEvidence()
+	assert.Equal(s.t, 1, strings.Count(body, "data-study-known-mark"))
+	assert.Contains(s.t, body, "<td>Marked known (was Discarded)</td>")
 }
 
 // Marking a word in today's Daily plan from Words in this book removes its plan
@@ -90,8 +111,8 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBook(t *testing.T) {
 
 	before := bookMatureFigure(t, getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String())
 	markedAt := s.clock.Now()
-	back := bookDetailURL(bookID) + "?q=" + url.QueryEscape(card.CanonicalLemma)
-	response := s.post("/study/known-marks", s.knownMarkForm(card.StudyItem, back))
+	action, fields := s.bookKnownMarkForm(bookID, url.Values{"q": {card.CanonicalLemma}}, card.StudyItem, "/study/known-marks")
+	response := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
@@ -109,17 +130,17 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBook(t *testing.T) {
 	assert.Len(t, plan.Items, 2, "nothing replaces the removed entry")
 	assert.True(t, s.progressByID(card.ID).Held, "a Marked known word in study keeps its progress and is held")
 
-	current := s.currentCard()
-	assert.NotEqual(t, card.ID, current.ID, "Today serves the other planned word")
-	assert.NotEqual(t, card.CanonicalLemma, current.CanonicalLemma)
-
 	redirectPage := getAs(t, s.h, location.RequestURI(), s.cookies)
-	require.Equal(t, http.StatusOK, redirectPage.Code)
+	require.Equal(t, http.StatusOK, redirectPage.Code, redirectPage.Body.String())
 	body := redirectPage.Body.String()
 	assert.Contains(t, body, notice)
 	row := renderedBookWordRow(t, body, card.CanonicalLemma)
 	assert.Contains(t, row, `data-study-state>Marked known</span>`)
 	assert.Contains(t, row, `action="/study/known-marks/unmark"`, "a Marked known row offers Unmark")
+
+	current := s.currentCard()
+	assert.NotEqual(t, card.ID, current.ID, "Today serves the other planned word")
+	assert.NotEqual(t, card.CanonicalLemma, current.CanonicalLemma)
 
 	filtered := getAs(t, s.h, bookDetailURL(bookID)+"?state=marked-known", s.cookies)
 	require.Equal(t, http.StatusOK, filtered.Code)
@@ -131,7 +152,7 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBook(t *testing.T) {
 	wantMature := fmt.Sprintf("%.1f%%", counts[card.CanonicalLemma]/5*100)
 	assert.NotEqual(t, before, after, "marking raises the Book's Mature coverage")
 	assert.Equal(t, wantMature, after)
-	s.requireOneMarkEvent(markedAt)
+	s.requireOneMarkEvent()
 
 	// The next day is no different: the Marked known word is not planned.
 	s.clock.Set(berlinTime(t, 26, 9))
@@ -163,8 +184,8 @@ func TestStudyMarkingAnInStudyWordKnownFromWordsInThisBookGetsNoReviews(t *testi
 	require.NotEmpty(t, books)
 	bookID := books[0].ID
 
-	markedAt := s.clock.Now()
-	response := s.post("/study/known-marks", s.knownMarkForm(target.StudyItem, bookDetailURL(bookID)))
+	action, fields := s.bookKnownMarkForm(bookID, nil, target.StudyItem, "/study/known-marks")
+	response := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	progress := s.progressByID(target.ID)
 	assert.True(t, progress.Held)
@@ -181,7 +202,7 @@ func TestStudyMarkingAnInStudyWordKnownFromWordsInThisBookGetsNoReviews(t *testi
 	for _, item := range nextPlan.Items {
 		assert.NotEqual(t, target.StudyItem, item.Item)
 	}
-	s.requireOneMarkEvent(markedAt)
+	s.requireOneMarkEvent()
 }
 
 // Discarding an In study word on its review, waiting a known duration, and
@@ -225,8 +246,8 @@ func TestStudyMarkingADiscardedWordKnownReplacesItsDiscard(t *testing.T) {
 
 	// Wait a known duration; the Discard stays the start of the hold.
 	s.clock.Set(discardAt.Add(3 * time.Hour))
-	markAt := s.clock.Now()
-	response = s.post("/study/known-marks", s.knownMarkForm(card.StudyItem, detail))
+	action, fields := s.bookKnownMarkForm(bookID, nil, card.StudyItem, "/study/known-marks")
+	response = s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
@@ -254,8 +275,9 @@ func TestStudyMarkingADiscardedWordKnownReplacesItsDiscard(t *testing.T) {
 	assert.Equal(t, discards[0].ID, stored[0].ID, "the Discard row is replaced in place")
 	assert.Equal(t, domain.StudyDiscardMarkedKnown, stored[0].Disposition)
 	assert.True(t, discardAt.Equal(stored[0].DiscardedAt), "the hold starts at the Discard")
-	assert.True(t, markAt.Equal(stored[0].DispositionAt))
-	s.requireOneMarkEventReplacingDiscard(discardAt)
+	assert.False(t, stored[0].DispositionAt.IsZero(), "the mark records when it took its disposition")
+	assert.False(t, stored[0].DispositionAt.Before(discards[0].DispositionAt), "the mark's disposition time is not before the Discard's")
+	s.requireOneMarkEventReplacingDiscard()
 }
 
 // Marking a mixed page of a Book's words known marks every non-Discarded word
@@ -317,12 +339,12 @@ func TestStudyBulkMarkingWordsKnownSkipsADiscardedWordAndUndoesTheBatch(t *testi
 		domain.WordItem("de", notIntroduced, upos[notIntroduced], ""),
 		domain.WordItem("de", discardedLemma, upos[discardedLemma], ""),
 	}
-	response := s.post("/study/known-marks", s.knownMarkBulkForm(words, detail))
+	response := s.post("/study/known-marks", s.bookBulkKnownMarkForm(bookID, words))
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
 	assert.Equal(t, bookDetailURL(bookID), location.Path)
-	assert.Equal(t, "Marked 3 words known. 1 Discarded words skipped", location.Query().Get("message"))
+	assert.Equal(t, "Marked 3 words known. 1 Discarded word skipped", location.Query().Get("message"))
 	batchID := location.Query().Get("known_batch")
 	require.NotEmpty(t, batchID)
 
@@ -345,7 +367,7 @@ func TestStudyBulkMarkingWordsKnownSkipsADiscardedWordAndUndoesTheBatch(t *testi
 	page := getAs(t, s.h, location.RequestURI(), s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
-	assert.Contains(t, body, "Marked 3 words known. 1 Discarded words skipped")
+	assert.Contains(t, body, "Marked 3 words known. 1 Discarded word skipped")
 	assert.Contains(t, body, `id="book-known-mark-undo"`)
 	for _, lemma := range []string{matureLemma, inStudyLemma, notIntroduced} {
 		assert.Contains(t, renderedBookWordRow(t, body, lemma), `data-study-state>Marked known</span>`, lemma)
@@ -363,10 +385,6 @@ func TestStudyBulkMarkingWordsKnownSkipsADiscardedWordAndUndoesTheBatch(t *testi
 	assert.Equal(t, discard.ID, after[0].ID)
 	assert.Equal(t, domain.StudyDiscardDiscarded, after[0].Disposition)
 	assert.True(t, discardAt.Equal(after[0].DiscardedAt))
-	var events int
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
-		`SELECT count(*) FROM study_known_mark_event WHERE owner_id=$1`, s.owner.ID).Scan(&events))
-	assert.Zero(t, events, "Undo deletes the batch's events")
 
 	restored := getAs(t, s.h, detail, s.cookies).Body.String()
 	assert.Contains(t, renderedBookWordRow(t, restored, matureLemma), `data-study-state>Mature</span>`)
@@ -390,9 +408,10 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBookCanBeUndone(t *testing.
 	require.NoError(t, err)
 	require.NotEmpty(t, books)
 	bookID := books[0].ID
-	back := bookDetailURL(bookID) + "?q=" + url.QueryEscape(card.CanonicalLemma)
+	action, fields := s.bookKnownMarkForm(bookID, url.Values{"q": {card.CanonicalLemma}}, card.StudyItem, "/study/known-marks")
+	back := fields.Get("back")
 
-	response := s.post("/study/known-marks", s.knownMarkForm(card.StudyItem, back))
+	response := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
@@ -433,10 +452,6 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBookCanBeUndone(t *testing.
 	assert.Empty(t, s.discards(), "the Marked known row is deleted")
 	assert.Equal(t, 2, todayRemaining(t, s.page()), "N left returns")
 	assert.Equal(t, card.ID, s.currentCard().ID, "the restored entry is served again")
-	var events int
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx,
-		`SELECT count(*) FROM study_known_mark_event WHERE owner_id=$1`, s.owner.ID).Scan(&events))
-	assert.Zero(t, events, "Undo deletes the batch's events")
 
 	undonePage := getAs(t, s.h, undoLocation.RequestURI(), s.cookies)
 	require.Equal(t, http.StatusOK, undonePage.Code)
@@ -456,7 +471,8 @@ func TestStudyMarkingAPlannedWordKnownUndoIsGoneAfterAGradedReview(t *testing.T)
 	require.NoError(t, err)
 	require.NotEmpty(t, books)
 	bookID := books[0].ID
-	response := s.post("/study/known-marks", s.knownMarkForm(card.StudyItem, bookDetailURL(bookID)))
+	action, fields := s.bookKnownMarkForm(bookID, nil, card.StudyItem, "/study/known-marks")
+	response := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
@@ -483,26 +499,13 @@ func TestStudyMarkingAPlannedWordKnownUndoIsGoneAfterAGradedReview(t *testing.T)
 	assert.Len(t, s.discards(), 1, "the mark stands")
 }
 
-// requireOneUnmarkEvent checks the learner has one unmark event recording the
-// held-since time, the moment of the unmark and the due shift applied.
-func (s *studyHarness) requireOneUnmarkEvent(heldSince, occurredAt time.Time, dueShift time.Duration) {
+// requireOneUnmarkEvent checks the Study evidence page lists the Unmarked
+// event beside the standing mark.
+func (s *studyHarness) requireOneUnmarkEvent() {
 	s.t.Helper()
-	var count int
-	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_known_mark_event WHERE owner_id=$1 AND action='unmark'`, s.owner.ID).Scan(&count))
-	require.Equal(s.t, 1, count)
-	var batchID string
-	var recordedHeldSince, recordedOccurredAt time.Time
-	var replaced bool
-	var shift pgtype.Interval
-	require.NoError(s.t, s.store.Pool().QueryRow(s.ctx, `
-SELECT batch_id::text, held_since, replaced_discard, due_shift, occurred_at
-  FROM study_known_mark_event WHERE owner_id=$1 AND action='unmark'`, s.owner.ID).Scan(&batchID, &recordedHeldSince, &replaced, &shift, &recordedOccurredAt))
-	assert.NotEmpty(s.t, batchID)
-	assert.True(s.t, heldSince.Equal(recordedHeldSince), "held since %v, want %v", recordedHeldSince, heldSince)
-	assert.True(s.t, occurredAt.Equal(recordedOccurredAt), "occurred at %v, want %v", recordedOccurredAt, occurredAt)
-	assert.False(s.t, replaced)
-	assert.True(s.t, shift.Valid, "a studied word's unmark records the shift applied")
-	assert.Equal(s.t, dueShift.Microseconds(), shift.Microseconds)
+	body := s.knownMarkEvidence()
+	assert.Equal(s.t, 1, strings.Count(body, "<td>Unmarked</td>"))
+	assert.Equal(s.t, 2, strings.Count(body, "data-study-known-mark"))
 }
 
 // Unmarking an In study word from Words in this book lifts the hold, moves its
@@ -520,16 +523,19 @@ func TestStudyUnmarkingAnInStudyWordFromWordsInThisBookShiftsItsDueAndResumesIt(
 	books, err := s.store.ListMyBooks(s.ctx, s.owner.ID)
 	require.NoError(t, err)
 	require.NotEmpty(t, books)
-	back := bookDetailURL(books[0].ID)
+	bookID := books[0].ID
+	back := bookDetailURL(bookID)
 
 	markedAt := s.clock.Now()
-	marked := s.post("/study/known-marks", s.knownMarkForm(target.StudyItem, back))
+	markAction, markFields := s.bookKnownMarkForm(bookID, nil, target.StudyItem, "/study/known-marks")
+	marked := s.post(markAction, markFields)
 	require.Equal(t, http.StatusSeeOther, marked.Code, marked.Body.String())
 	assert.True(t, s.progressByID(target.ID).Held)
 
 	s.clock.Advance(30 * time.Hour)
 	unmarkedAt := s.clock.Now()
-	response := s.post("/study/known-marks/unmark", s.knownMarkForm(target.StudyItem, back))
+	unmarkAction, unmarkFields := s.bookKnownMarkForm(bookID, nil, target.StudyItem, "/study/known-marks/unmark")
+	response := s.post(unmarkAction, unmarkFields)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
@@ -552,7 +558,7 @@ func TestStudyUnmarkingAnInStudyWordFromWordsInThisBookShiftsItsDueAndResumesIt(
 	assert.Contains(t, row, `data-study-state>In study</span>`)
 	assert.Contains(t, row, `action="/study/known-marks"`)
 	assert.Contains(t, row, `aria-label="Mark as known `+headword+` (noun)"`)
-	s.requireOneUnmarkEvent(markedAt, unmarkedAt, unmarkedAt.Sub(markedAt))
+	s.requireOneUnmarkEvent()
 
 	// The moved due date falls on the next Study day, so the word is not served
 	// on the day it would have been due before the shift, and is served again

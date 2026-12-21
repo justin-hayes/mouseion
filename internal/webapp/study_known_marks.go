@@ -160,7 +160,10 @@ func (h *Handler) bookKnownMarkPageCheck(r *http.Request, language, back string,
 	if err != nil {
 		return &knownMarkRefusal{http.StatusBadRequest, "This form did not come from a word list. Nothing was changed.", studyKnownMarksBack(language), NavigationCorpus}
 	}
-	bookID, _ := url.PathUnescape(strings.TrimPrefix(parsed.Path, "/books/"))
+	bookID, unescapeErr := url.PathUnescape(strings.TrimPrefix(parsed.Path, "/books/"))
+	if unescapeErr != nil || bookID == "" {
+		return &knownMarkRefusal{http.StatusBadRequest, "This form did not come from a word list. Nothing was changed.", studyKnownMarksBack(language), NavigationCorpus}
+	}
 	owner := user(r).ID
 	detail, err := h.services.Store.MyBooks.GetBookDetail(r.Context(), owner, bookID)
 	if errors.Is(err, domain.ErrNotFound) {

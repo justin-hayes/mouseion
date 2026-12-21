@@ -45,6 +45,8 @@ func studyKnownMarkActionKey(batchID string) string { return "known-mark-batch:"
 // keeping its hold start and saved progress (ADR 0206 §6); a page's bulk Mark
 // skips Discarded words, even one alone, and counts them. A word already
 // Marked known is skipped.
+//
+//nolint:gocognit // each word's held row, event and plan removal apply together with the batch's skip count.
 func (s *Store) MarkStudyWordsKnown(_ context.Context, owner, language string, words []domain.StudyItem, scope domain.StudyKnownMarkScope, now time.Time) (domain.StudyKnownMarkBatch, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	now = now.UTC()

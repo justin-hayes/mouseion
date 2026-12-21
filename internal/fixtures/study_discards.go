@@ -57,8 +57,6 @@ func fixtureDiscardIsDiscarded(discard domain.StudyDiscard) bool {
 // shown. A card answered or replaced since is domain.ErrStudyStale. A word with
 // no graded review has its Study progress removed, keeping what Undo needs; a
 // repeat of that discard returns it.
-//
-//nolint:gocognit // the discard, its progress removal and the plan amendment commit together.
 func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

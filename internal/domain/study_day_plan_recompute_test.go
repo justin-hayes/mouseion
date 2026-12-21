@@ -289,6 +289,67 @@ func TestRecomputeStudyDayPlanForSettingDoesNotReplaceAnOtherwiseRemovedNewWord(
 	assert.Equal(t, int64(4)<<32, discarded.Position, "the removed entry stays history in its place")
 }
 
+// A word marked known does not count against New words a day when the setting
+// changes, so lowering keeps that many active words besides it; saving the
+// same setting never replaces it, and raising fills every slot around it
+// (ADR 0206 §4).
+func TestRecomputeStudyDayPlanForSettingDoesNotCountAMarkedKnownNewWord(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	items := []StudyDayPlanItem{
+		{ID: "r1", Position: 0, Kind: StudyDayPlanReview, Item: WordItem("de", "r1", "NOUN", "")},
+	}
+	candidates := make([]StudyItem, 0, 15)
+	for i := 1; i <= 15; i++ {
+		lemma := "n" + strconv.Itoa(i)
+		if i <= 10 {
+			item := recomputeNewWord(lemma, int64(i)<<32)
+			if i == 10 {
+				item.RemovedAt, item.RemovedReason = now, StudyDayPlanRemovedMarkedKnown
+			}
+			items = append(items, item)
+		}
+		candidates = append(candidates, WordItem("de", lemma, "NOUN", ""))
+	}
+	plan := StudyDayPlan{Language: "de", Items: items}
+
+	lowered, err := RecomputeStudyDayPlanForSetting(plan, candidates, 10, 5, StudyStatusAcquiring, now)
+	require.NoError(t, err)
+	active := 0
+	markedKnown := 0
+	for _, item := range planNewWordItemsForTest(lowered) {
+		if item.Active() {
+			active++
+		}
+		if item.RemovedReason == StudyDayPlanRemovedMarkedKnown {
+			markedKnown++
+		}
+	}
+	assert.Equal(t, 5, active, "five active new words remain besides the marked-out one")
+	assert.Equal(t, 1, markedKnown, "the marked-out entry stays a tombstone")
+	assert.Equal(t, 5, countSettingNewWords(lowered.Items))
+
+	same, err := RecomputeStudyDayPlanForSetting(lowered, candidates, 5, 5, StudyStatusAcquiring, now)
+	require.NoError(t, err)
+	assert.Equal(t, lowered, same, "saving the same setting never replaces the marked-known word")
+
+	raised, err := RecomputeStudyDayPlanForSetting(lowered, candidates, 5, 10, StudyStatusAcquiring, now)
+	require.NoError(t, err)
+	activeAfterRaise := 0
+	identities := map[StudyItem]bool{}
+	for _, item := range planNewWordItemsForTest(raised) {
+		if item.Active() {
+			activeAfterRaise++
+		}
+		assert.False(t, identities[item.Item], "raising creates no duplicate identity")
+		identities[item.Item] = true
+		if item.Item.CanonicalLemma == "n10" {
+			assert.Equal(t, StudyDayPlanRemovedMarkedKnown, item.RemovedReason, "the marked-out word is never restored")
+		}
+	}
+	assert.Equal(t, 10, activeAfterRaise, "raising fills every slot it names around the marked-out word")
+}
+
 func TestRecomputeStudyDayPlanForSettingRaisesAfterAStatusCycleAndLowerSetting(t *testing.T) {
 	t.Parallel()
 	now := berlin(11, 25, 9, 0)

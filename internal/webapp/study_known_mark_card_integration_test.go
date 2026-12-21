@@ -62,7 +62,7 @@ func TestStudyMarkingAnIntroductionCardKnownOffersUndoAndRestoresItInPlace(t *te
 	assert.Equal(t, card.StudyItem, discards[0].StudyItem)
 	assert.Equal(t, card.MaterialID, discards[0].MaterialID, "the removed progress's material is saved")
 	assert.True(t, card.IntroducedAt.Equal(discards[0].IntroducedAt), "the introduced time is saved")
-	s.requireOneMarkEvent(s.clock.Now())
+	s.requireOneMarkEvent()
 
 	next := getAs(t, s.h, location.RequestURI(), s.cookies).Body.String()
 	require.Contains(t, next, `id="study-known-mark"`)
@@ -80,6 +80,9 @@ func TestStudyMarkingAnIntroductionCardKnownOffersUndoAndRestoresItInPlace(t *te
 	require.NoError(t, err)
 	assert.Equal(t, "/de/study", undoLocation.Path)
 	assert.Equal(t, "Undone.", undoLocation.Query().Get("message"))
+	today := getAs(t, s.h, undoLocation.RequestURI(), s.cookies)
+	require.Equal(t, http.StatusOK, today.Code)
+	assert.Contains(t, today.Body.String(), `<p id="study-notice" class="study-status" role="status">Undone.</p>`, "the redirected Today shows the Undo notice")
 
 	restoredPlan := s.dayPlan("de", domain.StudyDay(now))
 	restored := planItemForLemma(t, restoredPlan, card.CanonicalLemma)
@@ -202,6 +205,8 @@ func TestStudyMarkingAProductionReviewKnownKeepsProgressAndHoldsIt(t *testing.T)
 	logsBefore := s.productionLog(word.ID)
 	require.NotEmpty(t, logsBefore)
 
+	shown := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	require.Contains(t, shown, `id="study-production-heading"`, "Today shows the Production card")
 	back := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	require.Contains(t, back, `id="study-production-heading"`)
 	planBefore := s.dayPlan("de", domain.StudyDay(s.clock.Now()))

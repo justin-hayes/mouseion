@@ -843,6 +843,8 @@ func mustStudyDayPlan(t *testing.T, store StudyDayPlanStore, owner string, now t
 // Marked known word replaces its mark in place, the word staying held from
 // when its hold began with its progress untouched, and the Discard's Undo
 // turns the row back to Marked known with the mark's own times.
+//
+//nolint:gocognit // one scenario exercises Discard replacing a mark and its Undo for fresh and graded words.
 func studyKnownMarkDiscardReplacesMarkScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, marks, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDiscards()
