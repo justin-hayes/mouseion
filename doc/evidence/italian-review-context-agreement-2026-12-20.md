@@ -2,7 +2,7 @@
 
 Issue: [#3608](https://github.com/justin-hayes/mouseion/issues/3608), the Italian measurement of [spec #4267](https://github.com/justin-hayes/mouseion/issues/4267), following [#3595's German measurement](german-review-context-alignment-width-2026-12-09.md) and [#3596's German v3 review](german-review-context-alignment-width-v3-2026-12-09.md). It measures the first real Italian Review contexts prepared after #3607 recorded Italian's learned-meaning agreement assessment.
 
-The learner is Justin's Italian (`it`) account, whose two Italian Books are *Nel mare ci sono i coccodrilli (Italian Edition)* and *Seta*. It holds 2567 Italian words in study, 2454 of them Mature by the query in Exhaustion. The snapshot was read read-only from the local install's `mouseion-db-1` on 2026-12-20 at about 10:03 UTC (the count query below returned 82). It held 82 `study_review_context` rows (earliest 2026-12-19 16:34:09Z, newest 2026-12-20 06:19:47Z), 65 `study_review_context_scan` rows, and a Corpus last changed at 2026-12-17 06:22:55Z. Every SQL statement is read-only; no stored row was written. Raw provider answers are not persisted, so `sentence_translation_targets` is the validated value `ValidateSentenceTranslationTargets` stored, not separate raw and stored values. The quoted sentences are committed under the same source-rights review as any other review excerpt ([`doc/reviews/README.md`](../reviews/README.md#sample-mode)).
+The learner is Justin's Italian (`it`) account, whose two Italian Books are *Nel mare ci sono i coccodrilli (Italian Edition)* and *Seta*. It holds 2567 Italian words in study, 2454 of them Mature by the query in Exhaustion. The snapshot was read read-only from the Production local install's `mouseion-db-1` on 2026-12-20 at about 10:03 UTC (the count query below returned 82). It held 82 `study_review_context` rows (earliest 2026-12-19 16:34:09Z, newest 2026-12-20 06:19:47Z), 65 `study_review_context_scan` rows, and a Corpus last changed at 2026-12-17 06:22:55Z. Every SQL statement is read-only; no stored row was written. Raw provider answers are not persisted, so `sentence_translation_targets` is the validated value `ValidateSentenceTranslationTargets` stored, not separate raw and stored values. The quoted sentences are committed under the same source-rights review as any other review excerpt ([`doc/reviews/README.md`](../reviews/README.md#sample-mode)).
 
 Precondition check:
 
@@ -98,7 +98,17 @@ JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
 WHERE p.language = 'it' AND c.reason = 'same-meaning';
 ```
 
-Returned `52 | 0`: no `same-meaning` context has empty `sentence_translation_targets`, and all 52 stored exactly one target excerpt. Because `ValidateSentenceTranslationTargets` discards invalid, duplicate or whole-sentence alignments all-or-nothing (`internal/enrichment/target_alignment.go`), a non-empty stored target means the provider's raw alignment was not discarded here; the raw alignment itself is not persisted.
+Returned `52 | 0`: no `same-meaning` context has empty `sentence_translation_targets`. Each of the 52 stores exactly one target excerpt:
+
+```sql
+SELECT count(*) AS same_meaning,
+       count(*) FILTER (WHERE jsonb_array_length(c.sentence_translation_targets) <> 1) AS not_one_target
+FROM study_review_context c
+JOIN study_progress p ON p.owner_id=c.owner_id AND p.id=c.progress_id
+WHERE p.language='it' AND c.reason='same-meaning';
+```
+
+Returned `52 | 0`. Because `ValidateSentenceTranslationTargets` discards invalid, duplicate or whole-sentence alignments all-or-nothing (`internal/enrichment/target_alignment.go`), a non-empty stored target means the provider's raw alignment was not discarded here; the raw alignment itself is not persisted.
 
 All `same-meaning` rows inspected:
 
@@ -144,7 +154,7 @@ JOIN study_progress p ON p.owner_id=c.owner_id AND p.id=c.progress_id
 WHERE p.language='it' AND c.reason='same-meaning';
 ```
 
-Returned `52 | 0 | 0 | 0`: no `same-meaning` target is an elided form (`l'`, `dell'`, `c'è`) or an articulated-preposition token, and no row has `form_split = true`. One target is a clitic attached to a verb: **presentare**, sentence "... e il mio cognome e **presentandomi**.", stored `target_word = presentando`, with the analyzer's multiword written form `presentandomi` covering the verb and clitic tokens:
+Returned `52 | 0 | 0 | 0`: no `same-meaning` target is an elided form (`l'`, `dell'`, `c'è`) or an articulated-preposition token. The `articulated` count is the articulated-preposition evidence; no row has `form_split = true`, but `form_split` is the separable-verb split marker, not evidence about articulated prepositions. One target is a clitic attached to a verb: **presentare**, sentence "... e il mio cognome e **presentandomi**.", stored `target_word = presentando`, with the analyzer's multiword written form `presentandomi` covering the verb and clitic tokens:
 
 ```sql
 SELECT p.canonical_lemma, c.target_word, c.form_split, mw.written_form,
@@ -271,7 +281,7 @@ WHERE p.language='it' AND (p.withdrawn_at IS NOT NULL OR p.scheduled_days < 21)
 ORDER BY p.canonical_lemma;
 ```
 
-Returned `a` (withdrawn, scan 2026-12-11), `dovuto` (below Maturity, scan 2026-12-16), `fa` (withdrawn, scan 2026-12-11), `seconda` (withdrawn, scan 2026-12-15) and `tratta` (below Maturity, scan 2026-12-15); only `dovuto` and `tratta` have a last lapse (2026-12-17 06:16:39Z and 2026-12-15 21:31:52Z).
+Returned `a` (withdrawn, scan 2026-12-11), `dovuto` (below Mature, scan 2026-12-16), `fa` (withdrawn, scan 2026-12-11), `seconda` (withdrawn, scan 2026-12-15) and `tratta` (below Mature, scan 2026-12-15); only `dovuto` and `tratta` have a last lapse (2026-12-17 06:16:39Z and 2026-12-15 21:31:52Z).
 
 Under `ReviewContextScan.Exhausts` (a scan stands only while `exhausted_at - 35 minutes` is later than the Corpus change time and later than the word's last lapse), the Corpus change time and scan status are:
 
