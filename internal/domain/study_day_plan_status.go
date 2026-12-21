@@ -207,7 +207,9 @@ func restoreStatusNewWords(items *[]StudyDayPlanItem, candidates []StudyItem, se
 // restoreStatusProductionItems restores eligible status-tombstoned Production
 // entries that were in the plan. A word must still practise production with a
 // usable Production cue; a Production review needs its Production progress and
-// a first attempt still has none. No entry is inserted here.
+// a first attempt still has none. A recognition-only-held (Marked known) word's
+// previously removed Production entry stays removed and is reconsidered only on
+// a fresh daily plan (ADR 0207 §§3-4). No entry is inserted here.
 //
 //nolint:gocognit // one pass checks each entry's kind and the word's current eligibility.
 func restoreStatusProductionItems(items *[]StudyDayPlanItem, words []StudyProductionPlanWord) bool {
@@ -225,7 +227,7 @@ func restoreStatusProductionItems(items *[]StudyDayPlanItem, words []StudyProduc
 			continue
 		}
 		word, ok := byIdentity[studyStatusKey(item.Item)]
-		if !ok || !word.HasUsableSentence || !StudyProductionEligible(word.Progress, word.Eligibility) {
+		if !ok || word.Progress.RecognitionOnlyHold || !word.HasUsableSentence || !StudyProductionEligible(word.Progress, word.Eligibility) {
 			continue
 		}
 		if item.Kind == StudyDayPlanProductionReview && word.Production.ID == "" {

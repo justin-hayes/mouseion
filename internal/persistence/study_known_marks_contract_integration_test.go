@@ -3,14 +3,12 @@
 package persistence_test
 
 import (
-	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/storecontract"
-	"github.com/stretchr/testify/require"
 )
 
 func (h *postgresHarness) StudyKnownMarks() storecontract.StudyKnownMarkStore { return h }
@@ -33,19 +31,6 @@ func (h *postgresHarness) StudyKnownMarkBatchUndoable(owner, batchID string) (do
 
 func (h *postgresHarness) UndoStudyKnownMarkBatch(owner, batchID string, now time.Time) error {
 	return h.store.UndoStudyKnownMarkBatch(h.ctx, owner, batchID, now)
-}
-
-func (h *postgresHarness) SeedStudyKnownMarkRemovedPlanItemID(t *testing.T, owner, batchID string, identity domain.StudyItem, itemID string) {
-	t.Helper()
-	language := canonicalization.NormalizeLanguage(identity.Language)
-	tag, err := h.store.Pool().Exec(h.ctx, `
-UPDATE study_known_mark_event
-   SET removed_plan_item_ids = array_append(removed_plan_item_ids, $6::uuid)
- WHERE owner_id = $1::uuid AND batch_id = $2::uuid AND action = 'mark'
-   AND language = $3 AND canonical_lemma = $4 AND upos = $5
-   AND lexical_discriminator = $7`, owner, batchID, language, identity.CanonicalLemma, string(identity.UPOS), itemID, identity.LexicalDiscriminator)
-	require.NoError(t, err)
-	require.EqualValues(t, 1, tag.RowsAffected(), "the mark event was found for the older receipt")
 }
 
 func (h *postgresHarness) StudyKnownMarkEvents(owner, language string) ([]storecontract.StudyKnownMarkEvent, error) {

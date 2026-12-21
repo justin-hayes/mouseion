@@ -120,7 +120,7 @@ INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos,
                            progress_material_id, progress_introduced_at)
 VALUES ($1::uuid, 'word', $2::text, $3::text,
         $4::text, $5::text,
-        $6::timestamptz, 'marked_known', now(),
+        $6::timestamptz, 'marked_known', clock_timestamp(),
         $7::uuid, $8::timestamptz)
 ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING
 RETURNING id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at, replaced_mark_at
@@ -142,7 +142,8 @@ type InsertStudyKnownMarkParams struct {
 // introduction mark saves its removed never-graded progress's material and
 // introduced time on the row so Undo restores them (ADR 0206 §10); both are
 // null when the mark removed no progress. disposition_at is the database's
-// time; discarded_at is the start of the hold.
+// write time under the Study action lock; discarded_at is the start of the
+// hold.
 func (q *Queries) InsertStudyKnownMark(ctx context.Context, arg InsertStudyKnownMarkParams) (StudyDiscard, error) {
 	row := q.db.QueryRow(ctx, insertStudyKnownMark,
 		arg.Owner,
@@ -177,11 +178,11 @@ func (q *Queries) InsertStudyKnownMark(ctx context.Context, arg InsertStudyKnown
 const insertStudyKnownMarkEvent = `-- name: InsertStudyKnownMarkEvent :one
 INSERT INTO study_known_mark_event (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator,
                                     action, replaced_discard, held_since, due_shift, occurred_at,
-                                    removed_plan_item_ids, prior_disposition_at)
+                                    removed_plan_item_ids, prior_disposition_at, recorded_at)
 VALUES ($1::uuid, $2::uuid, $3::text,
         $4::text, $5::text, $6::text,
         'mark', $7::boolean, $8::timestamptz, NULL, $9::timestamptz,
-        $10::uuid[], $11::timestamptz)
+        $10::uuid[], $11::timestamptz, clock_timestamp())
 RETURNING id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, action, replaced_discard, held_since, due_shift, occurred_at, recorded_at, removed_plan_item_ids, prior_disposition_at, progress_material_id, progress_introduced_at
 `
 
@@ -202,6 +203,9 @@ type InsertStudyKnownMarkEventParams struct {
 // Records one word's mark event in the action's batch (ADR 0206 §11), with the
 // Daily plan entries the mark removed and, for a mark that replaced a Discard,
 // the Discard's own disposition time, so Undo reverses exactly this mark.
+// recorded_at is stamped at write time under the Study action lock, not at
+// transaction start (now()), so a concurrent action that acquires the lock after
+// the mark is ordered after it for the Undo later-action check (ADR 0206 §8).
 func (q *Queries) InsertStudyKnownMarkEvent(ctx context.Context, arg InsertStudyKnownMarkEventParams) (StudyKnownMarkEvent, error) {
 	row := q.db.QueryRow(ctx, insertStudyKnownMarkEvent,
 		arg.Owner,
@@ -242,11 +246,11 @@ func (q *Queries) InsertStudyKnownMarkEvent(ctx context.Context, arg InsertStudy
 const insertStudyKnownUnmarkEvent = `-- name: InsertStudyKnownUnmarkEvent :one
 INSERT INTO study_known_mark_event (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator,
                                     action, replaced_discard, held_since, due_shift, occurred_at,
-                                    prior_disposition_at, progress_material_id, progress_introduced_at)
+                                    prior_disposition_at, progress_material_id, progress_introduced_at, recorded_at)
 VALUES ($1::uuid, $2::uuid, $3::text,
         $4::text, $5::text, $6::text,
         'unmark', false, $7::timestamptz, $8::interval, $9::timestamptz,
-        $10::timestamptz, $11::uuid, $12::timestamptz)
+        $10::timestamptz, $11::uuid, $12::timestamptz, clock_timestamp())
 RETURNING id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, action, replaced_discard, held_since, due_shift, occurred_at, recorded_at, removed_plan_item_ids, prior_disposition_at, progress_material_id, progress_introduced_at
 `
 
@@ -269,6 +273,7 @@ type InsertStudyKnownUnmarkEventParams struct {
 // due_shift is the shift applied to a studied word's due date, null when the
 // word had no Study progress. The deleted row's disposition time and saved
 // introduction progress are kept so Undo puts the row back as it was.
+// recorded_at is stamped at write time under the Study action lock (ADR 0206 §8).
 func (q *Queries) InsertStudyKnownUnmarkEvent(ctx context.Context, arg InsertStudyKnownUnmarkEventParams) (StudyKnownMarkEvent, error) {
 	row := q.db.QueryRow(ctx, insertStudyKnownUnmarkEvent,
 		arg.Owner,
@@ -384,7 +389,7 @@ func (q *Queries) LockStudyKnownMarkScope(ctx context.Context, arg LockStudyKnow
 
 const markStudyDiscardKnown = `-- name: MarkStudyDiscardKnown :one
 UPDATE study_discard
-   SET disposition = 'marked_known', disposition_at = now(), replaced_mark_at = NULL
+   SET disposition = 'marked_known', disposition_at = clock_timestamp(), replaced_mark_at = NULL
  WHERE owner_id = $1::uuid AND id = $2::uuid AND disposition = 'discarded'
 RETURNING id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at, replaced_mark_at
 `
@@ -396,8 +401,8 @@ type MarkStudyDiscardKnownParams struct {
 
 // Marking a single Discarded word known replaces its Discard (ADR 0206 §6):
 // the row keeps discarded_at as the hold start and its saved progress, and
-// takes disposition marked_known at the database's time. A row that is no
-// longer a Discard returns no row.
+// takes disposition marked_known at the database's write time under the Study
+// action lock. A row that is no longer a Discard returns no row.
 func (q *Queries) MarkStudyDiscardKnown(ctx context.Context, arg MarkStudyDiscardKnownParams) (StudyDiscard, error) {
 	row := q.db.QueryRow(ctx, markStudyDiscardKnown, arg.Owner, arg.ID)
 	var i StudyDiscard

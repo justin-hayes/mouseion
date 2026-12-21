@@ -177,11 +177,14 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   actions), works without JavaScript, and renders no menu when no action
   remains. Its actions come from one rule over card type and item kind, in
   fixed order: a word item's **Production choice**, then **Discard** *word*
-  (part of speech) everywhere, then **Mark as known for recognition** *word*
-  (part of speech) everywhere, then **Report** *word* (part of speech); an Idiom
-  offers Discard then Report only. Each action is the existing form unchanged,
-  and an action the card withholds (such as Report while an Idiom's idiom
-  switch is off, or Mark as known for recognition on an Idiom) is left out.
+  (part of speech) everywhere, then, on recognition cards only, **Mark as
+  known for recognition** *word* (part of speech) everywhere, then **Report**
+  *word* (part of speech); an Idiom offers Discard then Report only. A
+  Production card's menu follows the Production card section below and
+  excludes Mark as known for recognition (ADR 0207 §1). Each action is the
+  existing form unchanged, and an action the card withholds (such as Report
+  while an Idiom's idiom switch is off, or Mark as known for recognition on an
+  Idiom or Production card) is left out.
   Mark as known for recognition takes effect at once with no confirmation and
   no key, and the next card carries its Undo status line while no later Study
   action followed.

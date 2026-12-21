@@ -13,18 +13,22 @@ import (
 // removes only recognition entries and leaves an eligible Production entry and
 // its progress alone, mark and unmark Undo touch recognition only, a Discard
 // replacing a mark stops both tracks and its same-day Undo restores the mark
-// and the entries that Discard itself removed, marking a Discarded word keeps
-// today's removed Production entry removed and allows an eligible Production
-// entry in the next plan, and an older receipt naming Production entries never
-// reopens them.
+// and the entries that Discard itself removed, a later Discard whose undo
+// cannot reopen an earlier Discard's tombstones even when the Discard and its
+// replacement mark share an action timestamp, a Production grade closes the
+// mark's Undo, marking a Discarded word keeps today's removed Production entry
+// removed and allows an eligible Production entry in the next plan, and an
+// older receipt naming Production entries never reopens them (store-specific
+// tests cover the old-receipt requirement without a testing interface).
 func studyKnownMarkProductionScenarios() []Scenario {
 	return []Scenario{
 		{Name: "marking a word known keeps an eligible Production entry, and its Undo leaves Production alone", Run: studyKnownMarkKeepsProductionEntryScenario},
 		{Name: "undoing an unmark removes only today's recognition entry and leaves Production alone", Run: studyKnownMarkUnmarkUndoLeavesProductionScenario},
 		{Name: "discarding a Marked known word stops both tracks and its Undo restores the mark and the Production entry", Run: studyKnownMarkDiscardReplacementPlanScenario},
 		{Name: "undoing a later Discard that replaced a mark restores no entry an earlier Discard removed", Run: studyKnownMarkDiscardReplacementEarlierTombstoneScenario},
+		{Name: "undoing a later Discard on a colliding mark never reopens an earlier Discard's tombstones", Run: studyKnownMarkDiscardReplacementCollisionScenario},
+		{Name: "a Production grade after a mark closes the mark's Undo and keeps Production progress", Run: studyKnownMarkProductionGradeClosesUndoScenario},
 		{Name: "marking a Discarded word known keeps today's removed Production entry and plans it next day", Run: studyKnownMarkReplacesDiscardProductionScenario},
-		{Name: "undoing an older mark receipt never reopens a Production entry", Run: studyKnownMarkOldReceiptScenario},
 	}
 }
 
@@ -382,26 +386,13 @@ func hasReviewEntryForLemma(plan domain.StudyDayPlan, lemma string) bool {
 	return false
 }
 
-// studyKnownMarkReceiptSeeder is the adapter capability the older-receipt
-// contract needs: it adds a Production plan-entry ID to an existing mark event's
-// saved removed_plan_item_ids, as a receipt written before the recognition-only
-// rule could hold.
-type studyKnownMarkReceiptSeeder interface {
-	SeedStudyKnownMarkRemovedPlanItemID(t *testing.T, owner, batchID string, identity domain.StudyItem, itemID string)
-}
-
-func seedStudyKnownMarkRemovedPlanItemID(t *testing.T, h Harness, owner, batchID string, identity domain.StudyItem, itemID string) {
+// studyKnownMarkDiscardReplacementCollisionScenario checks that a later Discard
+// which replaced a mark and removed no active entry restores no earlier
+// Discard's tombstones when the first Discard and its replacement mark share an
+// action timestamp (ADR 0207 §3).
+func studyKnownMarkDiscardReplacementCollisionScenario(t *testing.T, h Harness) {
 	t.Helper()
-	seeder, ok := h.Seeds().(studyKnownMarkReceiptSeeder)
-	if !ok {
-		t.Fatalf("store adapter %T cannot seed an older mark receipt", h.Seeds())
-	}
-	seeder.SeedStudyKnownMarkRemovedPlanItemID(t, owner, batchID, identity, itemID)
-}
-
-func studyKnownMarkOldReceiptScenario(t *testing.T, h Harness) {
-	t.Helper()
-	owner, marks, planStore, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDayPlan(), h.StudyDiscards()
+	owner, marks, digests, planStore := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDiscards(), h.StudyDayPlan()
 	now := studyReportDay
 	word := dueMatureProductionWord(t, h, owner, true)
 	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
@@ -409,28 +400,93 @@ func studyKnownMarkOldReceiptScenario(t *testing.T, h Harness) {
 	reviewEntry := planEntryOfKind(t, plan, domain.StudyDayPlanReview)
 	productionEntry := planEntryOfKind(t, plan, domain.StudyDayPlanProductionReview)
 
-	actionAt := now.Add(time.Hour)
-	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, actionAt)
+	sharedAt := now.Add(time.Hour)
+	firstDiscard, err := digests.DiscardStudyItem(owner, domain.StudyDiscardRecord{
+		ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, DiscardedAt: sharedAt,
+	})
 	require.NoError(t, err)
-	require.Equal(t, 1, batch.Count)
+	require.Equal(t, domain.StudyDiscardDiscarded, firstDiscard.Disposition)
+	discarded := mustStudyDayPlan(t, planStore, owner, now)
+	for _, id := range []string{reviewEntry.ID, productionEntry.ID} {
+		entry := planEntryByID(t, discarded, id)
+		require.NotNil(t, entry)
+		assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, entry.RemovedReason)
+		assert.True(t, sharedAt.Equal(entry.RemovedAt), "the first Discard removes the entry at its action time")
+	}
 
-	// An older receipt had removed both entries with marked_known; today's
-	// Production entry is already removed and its ID is in the saved receipt.
-	require.NoError(t, planStore.RemoveStudyDayPlanItem(owner, plan.ID, productionEntry.ID, domain.StudyDayPlanRemovedMarkedKnown, actionAt))
-	seedStudyKnownMarkRemovedPlanItemID(t, h, owner, batch.ID, word.StudyItem, productionEntry.ID)
-	beforeUndo := mustStudyDayPlan(t, planStore, owner, now)
-	require.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, planEntryByID(t, beforeUndo, productionEntry.ID).RemovedReason)
+	marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, sharedAt)
+	require.NoError(t, err)
+	require.Equal(t, 1, marked.Count, "the mark replacing the Discard shares its action timestamp")
+	rows, err := digests.ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, firstDiscard.ID, rows[0].ID)
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, rows[0].Disposition)
+	assert.True(t, sharedAt.Equal(rows[0].DiscardedAt), "the held word keeps the first Discard's hold start")
 
-	require.NoError(t, marks.UndoStudyKnownMarkBatch(owner, batch.ID, actionAt.Add(10*time.Minute)))
-	after := mustStudyDayPlan(t, planStore, owner, now)
-	recognition := planEntryByID(t, after, reviewEntry.ID)
-	require.NotNil(t, recognition)
-	assert.True(t, recognition.Active(), "the recognition entry in the receipt is restored")
-	production := planEntryByID(t, after, productionEntry.ID)
-	require.NotNil(t, production)
-	assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, production.RemovedReason, "an older receipt never reopens a Production entry")
-	assert.True(t, actionAt.Equal(production.RemovedAt), "the removed Production entry keeps its removal time")
+	laterAt := sharedAt.Add(time.Hour)
+	secondDiscard, err := digests.DiscardStudyItem(owner, domain.StudyDiscardRecord{
+		ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, DiscardedAt: laterAt,
+	})
+	require.NoError(t, err)
+	require.Equal(t, firstDiscard.ID, secondDiscard.ID)
+	require.Equal(t, domain.StudyDiscardDiscarded, secondDiscard.Disposition)
+	require.True(t, sharedAt.Equal(secondDiscard.DiscardedAt), "the hold start stays the first Discard's")
+
+	require.NoError(t, digests.UndoStudyDiscard(owner, secondDiscard.ID, laterAt.Add(10*time.Minute)))
+	restored, err := digests.ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, restored, 1)
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, restored[0].Disposition, "the second Discard's Undo restores the mark")
+	today := mustStudyDayPlan(t, planStore, owner, now)
+	for _, id := range []string{reviewEntry.ID, productionEntry.ID} {
+		entry := planEntryByID(t, today, id)
+		require.NotNil(t, entry)
+		assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, entry.RemovedReason, "the earlier Discard's tombstone stays removed")
+		assert.True(t, sharedAt.Equal(entry.RemovedAt), "it keeps the earlier Discard's action time")
+	}
+	events, err := h.StudyKnownMarkEvents(owner, Language)
+	require.NoError(t, err)
+	assert.Len(t, events, 1, "the mark event stays and no new mark event is written")
+}
+
+// studyKnownMarkProductionGradeClosesUndoScenario checks that a Production
+// grade after a mark makes the mark's Undo stale and keeps Production progress
+// and its log (ADR 0207 §§1–2).
+func studyKnownMarkProductionGradeClosesUndoScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, marks, production, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyProduction(), h.StudyDiscards()
+	word := dueMatureProductionWord(t, h, owner, true)
+	markedAt := studyReportDay.Add(time.Hour)
+	marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, markedAt)
+	require.NoError(t, err)
+	require.Equal(t, 1, marked.Count)
+	batch, undoable, err := marks.StudyKnownMarkBatchUndoable(owner, marked.ID)
+	require.NoError(t, err)
+	require.True(t, undoable)
+	require.Equal(t, marked.ID, batch.ID)
+
+	gradeAt := markedAt.Add(time.Minute)
+	require.NoError(t, production.RecordStudyProductionGrade(owner, domain.StudyProductionGradeRecord{
+		ProgressID: word.ID, ExpectedReps: 1, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: gradeAt, StudyDay: domain.StudyDay(gradeAt), After: productionAfter(gradeAt, 2),
+	}))
+	rowsBefore, logsBefore := snapshotProduction(t, h, owner)
+	require.Len(t, rowsBefore, 1)
+	require.Len(t, logsBefore[rowsBefore[0].ID], 2, "the mark keeps the earlier Production grade and records the new one")
+
+	_, undoable, err = marks.StudyKnownMarkBatchUndoable(owner, marked.ID)
+	require.NoError(t, err)
+	require.False(t, undoable, "a Production grade closes the mark's Undo")
+	require.ErrorIs(t, marks.UndoStudyKnownMarkBatch(owner, marked.ID, gradeAt.Add(time.Hour)), domain.ErrStudyStale)
+
 	stored, err := discards.ListStudyDiscards(owner, Language)
 	require.NoError(t, err)
-	assert.Empty(t, stored, "the Undo deletes the Marked known row")
+	require.Len(t, stored, 1, "the mark stands after the refused Undo")
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, stored[0].Disposition)
+	assert.Equal(t, word.StudyItem, stored[0].StudyItem)
+	events, err := h.StudyKnownMarkEvents(owner, Language)
+	require.NoError(t, err)
+	assert.Len(t, events, 1, "the mark event stays")
+	requireProductionUnchanged(t, h, owner, rowsBefore, logsBefore)
 }

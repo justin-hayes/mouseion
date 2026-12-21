@@ -12,10 +12,14 @@
 -- recognition and preparation holding the word.
 -- recognition_only_hold is true only while the word is Marked known and no
 -- open Wrong-word report holds it (ADR 0207 §1–2): an uncomplicated Marked
--- known hold keeps Production eligible.
+-- known hold keeps Production eligible. Both hold flags are read in this one
+-- statement, so they cannot disagree.
 -- context_reported_at is when its latest Unsuitable-context report that retires
 -- a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 -- is none.
+-- With id empty the query lists one language's words; with id set it returns
+-- that one progress row and language is ignored, so the individual read gets
+-- the same hold projection in one round trip.
 SELECT sqlc.embed(p), (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
        (m.omission_reason IS NOT DISTINCT FROM 'known_vocabulary_backfill'
         OR m.omission_reason IS NOT DISTINCT FROM 'screening')::boolean AS awaiting_first_material,
@@ -39,7 +43,9 @@ SELECT sqlc.embed(p), (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
                     AND r.kind = 'unsuitable_context' AND r.end_reason IS DISTINCT FROM 'undone'), 'epoch'::timestamptz)::timestamptz AS context_reported_at
   FROM study_progress p
   JOIN study_material m ON m.owner_id = p.owner_id AND m.id = p.material_id
- WHERE p.owner_id = sqlc.arg('owner') AND p.language = sqlc.arg('language')
+ WHERE p.owner_id = sqlc.arg('owner')
+   AND ((sqlc.arg('id')::text <> '' AND p.id = sqlc.arg('id')::uuid)
+        OR (sqlc.arg('id')::text = '' AND p.language = sqlc.arg('language')::text))
  ORDER BY p.introduced_at, p.canonical_lemma, p.upos, p.lexical_discriminator, p.item_kind;
 
 -- name: StudyWordsInStudy :many
@@ -163,10 +169,13 @@ UPDATE study_progress
 -- the context itself. A context is written only when it belongs to the word,
 -- agrees with its Learned meaning and is unused: marking it used is the same
 -- append. No row means the context was already used or was not the word's.
-INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after, context_kind, review_context_id)
+-- created_at is stamped at write time under the Study action lock, not at
+-- transaction start (now()), so a concurrent grade that acquires the lock after
+-- a mark is ordered after it for the Undo later-action check (ADR 0206 §8).
+INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after, context_kind, review_context_id, created_at)
 SELECT sqlc.arg('owner'), sqlc.arg('progress'), sqlc.arg('material'), sqlc.arg('grade'), sqlc.arg('reviewed_at'),
        sqlc.arg('study_day')::date, sqlc.arg('state_before')::jsonb, sqlc.arg('state_after')::jsonb,
-       sqlc.arg('context_kind'), sqlc.narg('review_context')::uuid
+       sqlc.arg('context_kind'), sqlc.narg('review_context')::uuid, clock_timestamp()
  WHERE sqlc.narg('review_context')::uuid IS NULL
     OR EXISTS (SELECT 1 FROM study_review_context c
                 WHERE c.owner_id = sqlc.arg('owner') AND c.id = sqlc.narg('review_context')::uuid
@@ -324,19 +333,6 @@ SELECT reviews.language, max(reviews.reviewed_at)::timestamptz AS last_studied
 SELECT * FROM study_progress
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
 
--- name: IsStudyItemRecognitionOnlyHold :one
--- Whether the Word has an uncomplicated Marked known hold (ADR 0207 §1–2): a
--- Marked known row and no open Wrong-word report, so Production stays open
--- while recognition remains held. It is read for the individual progress read
--- that a material or Review-context job takes.
-SELECT (EXISTS (SELECT 1 FROM study_discard d
-                 WHERE d.owner_id = sqlc.arg('owner') AND d.item_kind = sqlc.arg('item_kind') AND d.language = sqlc.arg('language') AND d.canonical_lemma = sqlc.arg('canonical_lemma')
-                   AND d.upos = sqlc.arg('upos') AND d.lexical_discriminator = sqlc.arg('lexical_discriminator')
-                   AND d.disposition = 'marked_known')
-        AND NOT EXISTS (SELECT 1 FROM study_report r
-                 WHERE r.owner_id = sqlc.arg('owner') AND r.item_kind = sqlc.arg('item_kind') AND r.language = sqlc.arg('language') AND r.canonical_lemma = sqlc.arg('canonical_lemma')
-                   AND r.upos = sqlc.arg('upos') AND r.lexical_discriminator = sqlc.arg('lexical_discriminator')
-                   AND r.kind = 'wrong_word' AND r.ended_at IS NULL))::boolean AS recognition_only_hold;
 
 -- name: GetStudyCorpusChangedAt :one
 -- The newest change to the Corpus of the study language: a Book of the

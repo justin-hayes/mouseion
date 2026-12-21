@@ -13,10 +13,10 @@ import (
 )
 
 const appendStudyReviewLog = `-- name: AppendStudyReviewLog :execrows
-INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after, context_kind, review_context_id)
+INSERT INTO study_review_log (owner_id, progress_id, material_id, grade, reviewed_at, study_day, state_before, state_after, context_kind, review_context_id, created_at)
 SELECT $1, $2, $3, $4, $5,
        $6::date, $7::jsonb, $8::jsonb,
-       $9, $10::uuid
+       $9, $10::uuid, clock_timestamp()
  WHERE $10::uuid IS NULL
     OR EXISTS (SELECT 1 FROM study_review_context c
                 WHERE c.owner_id = $1 AND c.id = $10::uuid
@@ -42,6 +42,9 @@ type AppendStudyReviewLogParams struct {
 // the context itself. A context is written only when it belongs to the word,
 // agrees with its Learned meaning and is unused: marking it used is the same
 // append. No row means the context was already used or was not the word's.
+// created_at is stamped at write time under the Study action lock, not at
+// transaction start (now()), so a concurrent grade that acquires the lock after
+// a mark is ordered after it for the Undo later-action check (ADR 0206 §8).
 func (q *Queries) AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) (int64, error) {
 	result, err := q.db.Exec(ctx, appendStudyReviewLog,
 		arg.Owner,
@@ -370,44 +373,6 @@ func (q *Queries) IntroduceStudyWord(ctx context.Context, arg IntroduceStudyWord
 	return i, err
 }
 
-const isStudyItemRecognitionOnlyHold = `-- name: IsStudyItemRecognitionOnlyHold :one
-SELECT (EXISTS (SELECT 1 FROM study_discard d
-                 WHERE d.owner_id = $1 AND d.item_kind = $2 AND d.language = $3 AND d.canonical_lemma = $4
-                   AND d.upos = $5 AND d.lexical_discriminator = $6
-                   AND d.disposition = 'marked_known')
-        AND NOT EXISTS (SELECT 1 FROM study_report r
-                 WHERE r.owner_id = $1 AND r.item_kind = $2 AND r.language = $3 AND r.canonical_lemma = $4
-                   AND r.upos = $5 AND r.lexical_discriminator = $6
-                   AND r.kind = 'wrong_word' AND r.ended_at IS NULL))::boolean AS recognition_only_hold
-`
-
-type IsStudyItemRecognitionOnlyHoldParams struct {
-	Owner                string
-	ItemKind             string
-	Language             string
-	CanonicalLemma       string
-	Upos                 string
-	LexicalDiscriminator string
-}
-
-// Whether the Word has an uncomplicated Marked known hold (ADR 0207 §1–2): a
-// Marked known row and no open Wrong-word report, so Production stays open
-// while recognition remains held. It is read for the individual progress read
-// that a material or Review-context job takes.
-func (q *Queries) IsStudyItemRecognitionOnlyHold(ctx context.Context, arg IsStudyItemRecognitionOnlyHoldParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isStudyItemRecognitionOnlyHold,
-		arg.Owner,
-		arg.ItemKind,
-		arg.Language,
-		arg.CanonicalLemma,
-		arg.Upos,
-		arg.LexicalDiscriminator,
-	)
-	var recognition_only_hold bool
-	err := row.Scan(&recognition_only_hold)
-	return recognition_only_hold, err
-}
-
 const listStudyLanguageLastStudied = `-- name: ListStudyLanguageLastStudied :many
 SELECT reviews.language, max(reviews.reviewed_at)::timestamptz AS last_studied
   FROM (
@@ -518,12 +483,15 @@ SELECT p.id, p.owner_id, p.language, p.canonical_lemma, p.upos, p.lexical_discri
                     AND r.kind = 'unsuitable_context' AND r.end_reason IS DISTINCT FROM 'undone'), 'epoch'::timestamptz)::timestamptz AS context_reported_at
   FROM study_progress p
   JOIN study_material m ON m.owner_id = p.owner_id AND m.id = p.material_id
- WHERE p.owner_id = $1 AND p.language = $2
+ WHERE p.owner_id = $1
+   AND (($2::text <> '' AND p.id = $2::uuid)
+        OR ($2::text = '' AND p.language = $3::text))
  ORDER BY p.introduced_at, p.canonical_lemma, p.upos, p.lexical_discriminator, p.item_kind
 `
 
 type ListStudyProgressParams struct {
 	Owner    string
+	ID       string
 	Language string
 }
 
@@ -548,12 +516,16 @@ type ListStudyProgressRow struct {
 // recognition and preparation holding the word.
 // recognition_only_hold is true only while the word is Marked known and no
 // open Wrong-word report holds it (ADR 0207 §1–2): an uncomplicated Marked
-// known hold keeps Production eligible.
+// known hold keeps Production eligible. Both hold flags are read in this one
+// statement, so they cannot disagree.
 // context_reported_at is when its latest Unsuitable-context report that retires
 // a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 // is none.
+// With id empty the query lists one language's words; with id set it returns
+// that one progress row and language is ignored, so the individual read gets
+// the same hold projection in one round trip.
 func (q *Queries) ListStudyProgress(ctx context.Context, arg ListStudyProgressParams) ([]ListStudyProgressRow, error) {
-	rows, err := q.db.Query(ctx, listStudyProgress, arg.Owner, arg.Language)
+	rows, err := q.db.Query(ctx, listStudyProgress, arg.Owner, arg.ID, arg.Language)
 	if err != nil {
 		return nil, err
 	}

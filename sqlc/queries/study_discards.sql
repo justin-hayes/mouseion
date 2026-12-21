@@ -9,7 +9,7 @@ INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos,
 VALUES (sqlc.arg('owner'), sqlc.arg('item_kind')::text, sqlc.arg('language')::text, sqlc.arg('canonical_lemma')::text,
         sqlc.arg('upos')::text, sqlc.arg('lexical_discriminator')::text,
         sqlc.narg('progress_material_id')::uuid, sqlc.narg('progress_introduced_at')::timestamptz, sqlc.arg('discarded_at')::timestamptz,
-        'discarded', now())
+        'discarded', clock_timestamp())
 ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator)
 DO UPDATE SET discarded_at = study_discard.discarded_at
 RETURNING *;
@@ -36,10 +36,11 @@ RETURNING *;
 -- name: ReplaceStudyKnownMarkWithDiscard :one
 -- Discarding a Marked known word replaces its mark (ADR 0206 §6): the row
 -- keeps discarded_at as the hold start and its saved progress, takes
--- disposition discarded at the database's time, and keeps the mark's own
--- disposition time in replaced_mark_at so the Discard's Undo turns it back.
+-- disposition discarded at the database's write time under the Study action
+-- lock, and keeps the mark's own disposition time in replaced_mark_at so the
+-- Discard's Undo turns it back.
 UPDATE study_discard
-   SET disposition = 'discarded', disposition_at = now(), replaced_mark_at = disposition_at
+   SET disposition = 'discarded', disposition_at = clock_timestamp(), replaced_mark_at = disposition_at
  WHERE owner_id = sqlc.arg('owner')::uuid AND id = sqlc.arg('id')::uuid AND disposition = 'marked_known'
 RETURNING *;
 
