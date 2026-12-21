@@ -57,6 +57,82 @@ that server has one mutable store. Use one spec file per invocation and restart
 the external server between invocations. If source or embedded assets change,
 rebuild and restart the external server before capturing the updated UI.
 
+## Interactive browser investigation
+
+Use the bundled Playwright CLI when a ticket calls for inspecting rendered UI,
+reproducing an interaction, or debugging a browser test. It is optional and
+uses the locked `@playwright/test` dependency's `npx playwright cli` through
+the mise-managed Node; do not add a separate browser automation package.
+
+1. If needed, run `make tools` from the repository root, then install the
+   locked npm dependencies and Chromium from `e2e/`:
+
+   ```sh
+   ../bin/mise exec -- npm ci --ignore-scripts
+   ../bin/mise exec -- npx --no-install playwright install chromium
+   ```
+
+2. In a separate terminal at the repository root, start a dedicated fixture
+   server for this task on an unused loopback port. `8099` is only an example:
+   pick a port no other process is using and use that same port consistently
+   for the rest of the task. Keep this process separate from the acceptance
+   runner:
+
+   ```sh
+   mkdir -p "$HOME/.cache/gotmp"
+   GOTMPDIR="$HOME/.cache/gotmp" MOUSEION_FIXTURE_ADDR=127.0.0.1:8099 go run ./cmd/fixtureserver
+   ```
+
+   Use the fixture sign-in page with the fixture credentials above
+   (`fixture-learner` / `fixture-password`, testing data only) to browse
+   authenticated fixture states. The fixture server is deterministic and
+   in-memory, with canned states that are illustrative rather than
+   production-parity evidence (ADR 0033, ADR 0088): a fixture state can show
+   how the UI renders but cannot establish that a production job reached it.
+   Use an isolated dev stack only when the behavior depends on real services,
+   and verify real job transitions through the integration path.
+
+3. From `e2e/`, pick a session name unique to the task (`reading-focus` below
+   is only an example), keep browser state and CLI output in task-specific
+   scratch, and open a named headless session with Chromium. The locked CLI
+   defaults to headless, so do not pass `--headed`:
+
+   ```sh
+   export PLAYWRIGHT_CLI_SESSION=reading-focus
+   export PLAYWRIGHT_MCP_OUTPUT_DIR="$HOME/.cache/scratch/mouseion-playwright-cli/$PLAYWRIGHT_CLI_SESSION"
+   mkdir -p "$PLAYWRIGHT_MCP_OUTPUT_DIR"
+   ../bin/mise exec -- npx --no-install playwright cli open http://127.0.0.1:8099 --browser=chromium
+   ../bin/mise exec -- npx --no-install playwright cli resize 375 667
+   ../bin/mise exec -- npx --no-install playwright cli snapshot
+   ```
+
+   Use `playwright cli --help` for commands such as `find`, `press`, and
+   `screenshot`. Browser state and fixture data reset independently: close and
+   reopen the browser session to clear sign-in and browser storage; restart the
+   fixture process to reset fixture data.
+
+4. Clean up only what this task owns. Close only your own named session with
+   `../bin/mise exec -- npx --no-install playwright cli close` (do not use
+   `close-all` or `kill-all`) and stop only the fixture process you started.
+   Share a selected screenshot or trace only when it helps review a visual
+   change or explain a finding, and keep exploratory artifacts out of Git.
+
+When browser behavior is an acceptance criterion, use the existing focused
+Playwright spec in `e2e/tests/` where possible and add an assertion if the
+behavior is uncovered. Run that spec with its runner-managed fixture rather
+than the task's fixture process; for example, from `e2e/`:
+
+```sh
+../bin/mise exec -- npx --no-install playwright test tests/keyboard-focus.spec.ts --project=compact-light
+```
+
+In the handoff, report the page or state you observed, the viewport if
+relevant, and the focused test result separately from interactive findings.
+Pilot this on the next two frontend tickets that need browser investigation;
+note which UI question or test failure the CLI helped resolve.
+
+## Browser setup and CI
+
 WebKit requires its browser binary and Linux runtime libraries. Locally,
 `make browser-smoke` downloads the browsers with `npx playwright install chromium
 webkit`; the system libraries for WebKit on a supported Linux host come from

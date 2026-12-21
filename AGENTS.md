@@ -82,6 +82,9 @@ SonarQube Cloud's gate stays the authority.
 `config verify` before it lints; `golangci-lint run --fast-only ./...` is
 optional fast feedback, not a replacement for the final full-tree run.
 
+For rendered UI investigation or browser-test debugging, see the
+[interactive Playwright CLI workflow](e2e/README.md#interactive-browser-investigation).
+
 ## Generated artifacts
 
 Regenerate rather than hand-edit. `internal/webapp/*_templ.go` (templ), `gen/{go,python}` (protobuf), and `gen/sqlc` (sqlc, via `make sqlc`) are committed and CI asserts they're current. After regenerating, review the diff to confirm it matches the source change. Migrations are embedded in the server binary via `migrations/embed.go`. Run `make templ` after any `.templ` change and commit both files; Go-compiling `make` targets also regenerate when the pinned templ resolves through `go tool`. Keep templates split by feature (`internal/webapp/*.templ`) instead of growing one file.
