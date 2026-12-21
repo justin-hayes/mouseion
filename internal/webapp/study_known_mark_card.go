@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -51,7 +50,10 @@ func (h *Handler) markStudyCardKnown(w http.ResponseWriter, r *http.Request) {
 	source := strings.TrimSpace(r.FormValue("source"))
 	switch source {
 	case studyDiscardSourceProduction:
-		h.markStudyProductionCardKnown(w, r, language, back)
+		// A stale form from an old Production card is ignored: Production
+		// cards no longer offer Mark as known (ADR 0207 §1). Its fields are
+		// not parsed or validated, and nothing is written.
+		redirect(w, r, back)
 		return
 	case "", studyDiscardSourceRecognition:
 	default:
@@ -122,85 +124,6 @@ func (h *Handler) storeStudyCardKnownMark(w http.ResponseWriter, r *http.Request
 	default:
 		fail(w, err)
 	}
-}
-
-// markStudyProductionCardKnown records the learner's Mark as known of the word
-// whose Production card they were shown (ADR 0206 §10). It is the same mark by
-// vocabulary identity as a recognition card's, bound to the Production card
-// shown instead of a due recognition card: the Production card's Study
-// progress, Study and Production rep counts and material, its Production
-// eligibility, and its active Production plan entry, shown today. A stale,
-// unknown, unshown or no-longer-offered form returns to Today without writing.
-func (h *Handler) markStudyProductionCardKnown(w http.ResponseWriter, r *http.Request, language, back string) {
-	fields, fieldsOK := parseStudyDiscardFormFields(r)
-	planKind := domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind")))
-	productionReps, productionRepsErr := strconv.ParseInt(r.FormValue("production_reps"), 10, 64)
-	// A Production word is Mature with Study reps, and the store treats an
-	// empty material as a wildcard; both must be present on its mark, with
-	// the Production rep count the card showed.
-	if !fieldsOK || fields.Reps <= 0 || fields.MaterialID == "" || productionRepsErr != nil || productionReps < 0 {
-		http.Error(w, "invalid mark", http.StatusBadRequest)
-		return
-	}
-	if planKind != domain.StudyDayPlanProductionReview && planKind != domain.StudyDayPlanFirstProduction {
-		redirect(w, r, back)
-		return
-	}
-	owner, now := user(r).ID, h.now()
-	shown, err := h.studyProductionKnownMarkCardShown(r, owner, language, fields, planKind, productionReps)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !shown {
-		redirect(w, r, back)
-		return
-	}
-	h.storeStudyCardKnownMark(w, r, back, domain.StudyKnownMarkRecord{
-		ProgressID: fields.ProgressID, Language: language, MaterialID: fields.MaterialID, ExpectedReps: fields.Reps, MarkedAt: now,
-	})
-}
-
-// studyProductionKnownMarkCardShown reports whether the Production card a Mark
-// as known names is the one Today showed: the word's progress, Study reps and
-// material match, it offers the control and is Production eligible, its
-// Production rep count is the one the card showed, and its active plan entry of
-// the kind was shown today.
-func (h *Handler) studyProductionKnownMarkCardShown(r *http.Request, owner, language string, fields studyDiscardFormFields, planKind domain.StudyDayPlanItemKind, productionReps int64) (bool, error) {
-	store, now := h.services.Store.Study, h.now()
-	current, err := h.loadStudyProgressByID(r, store, owner, language, fields.ProgressID)
-	if err != nil {
-		return false, err
-	}
-	if current == nil || current.Memory.Reps != fields.Reps || current.MaterialID != fields.MaterialID || studyMarkKnownLabel(language, *current) == "" {
-		return false, nil
-	}
-	eligible, err := h.studyProductionEligibility(r.Context(), store, owner, language, current.StudyItem)
-	if err != nil || !domain.StudyProductionEligible(*current, eligible) {
-		return false, err
-	}
-	production, err := store.ListStudyProduction(r.Context(), owner, language)
-	if err != nil {
-		return false, err
-	}
-	shownReps := int64(0)
-	for _, progress := range production {
-		if progress.ProgressID == current.ID {
-			shownReps = progress.Memory.Reps
-		}
-	}
-	if shownReps != productionReps {
-		return false, nil
-	}
-	plan, err := store.GetStudyDayPlan(r.Context(), owner, language, domain.StudyDay(now))
-	if errors.Is(err, domain.ErrNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	entry, found := activeStudyDayPlanProduction(plan, *current, planKind)
-	return found && !entry.ShownAt.IsZero(), nil
 }
 
 // redirectAfterKnownCardMark sends the learner to the next card with the batch

@@ -61,13 +61,13 @@ func TestStudyMoreMenuActionsKeepsRuleOrderAndDropsWithheldActions(t *testing.T)
 			want: []domain.StudyCardAction{},
 		},
 		{
-			name: "a Production word keeps production choice, Discard, Mark as known and Report",
+			name: "a Production word keeps production choice, Discard and Report without Mark as known",
 			menu: studyMoreMenuView{
 				CardType: domain.StudyCardProduction, ItemKind: domain.StudyItemWord,
 				ProductionChoice: choice, DiscardLabel: "Discard Krieg (noun) everywhere",
 				MarkKnownLabel: "Mark Krieg (noun) as known everywhere",
 			},
-			want: []domain.StudyCardAction{domain.StudyCardActionProductionChoice, domain.StudyCardActionDiscard, domain.StudyCardActionMarkKnown, domain.StudyCardActionReport},
+			want: []domain.StudyCardAction{domain.StudyCardActionProductionChoice, domain.StudyCardActionDiscard, domain.StudyCardActionReport},
 		},
 	}
 	for _, tc := range cases {
