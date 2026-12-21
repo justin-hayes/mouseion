@@ -57,6 +57,11 @@ type studyOverviewRow struct {
 	// stays and says so instead of claiming none.
 	Discarded           int
 	DiscardsUnavailable bool
+	// KnownMarked is how many words the learner marked known in the language.
+	// KnownMarksUnavailable is true when that count could not be read: the
+	// link stays and says so instead of claiming none.
+	KnownMarked           int
+	KnownMarksUnavailable bool
 }
 
 // studyOverview serves /study: every study language with its incomplete plan
@@ -227,17 +232,21 @@ func studyOverviewHeroAction(_ *studyOverviewHeroView) string {
 	return "Continue"
 }
 
-// studyOverviewDiscarded fills in how many items the learner discarded in the
-// language. A failed read is a degraded capability, not a failed page: the
-// link stays and says the count is unavailable.
+// studyOverviewDiscarded fills in how many items the learner discarded and how
+// many words they marked known in the language, from one ListStudyDiscards
+// read: both dispositions share the study_discard table (ADR 0206 §9, §11). A
+// failed read is a degraded capability, not a failed page: both links stay and
+// say their count is unavailable.
 func (h *Handler) studyOverviewDiscarded(ctx context.Context, store studyOverviewStore, owner string, row *studyOverviewRow) {
 	discards, err := store.ListStudyDiscards(ctx, owner, row.Language)
 	if err != nil {
-		log.Printf("mouseion: count Discarded items for the Study overview: %v", err)
+		log.Printf("mouseion: count Discarded and Marked known items for the Study overview: %v", err)
 		row.DiscardsUnavailable = true
+		row.KnownMarksUnavailable = true
 		return
 	}
 	row.Discarded = len(domain.StudyDiscardsOnly(discards))
+	row.KnownMarked = len(domain.StudyKnownMarksOnly(discards))
 }
 
 // studyOverviewGroups splits ordered rows into the groups the page shows.
@@ -300,6 +309,25 @@ func studyDiscardedLinkFigure(discarded int, unavailable bool) string {
 // its accessible name.
 func studyDiscardedLinkLabel(label string, discarded int, unavailable bool) string {
 	return "Discarded words in " + label + ", " + studyDiscardedLinkFigure(discarded, unavailable)
+}
+
+// studyKnownMarksLinkFigure is the Marked known words link's figure: "none"
+// when no word is marked, the plain count otherwise, or that the count could
+// not be read. Marked known is words only (ADR 0206 §2).
+func studyKnownMarksLinkFigure(markedKnown int, unavailable bool) string {
+	if unavailable {
+		return "unavailable"
+	}
+	if markedKnown == 0 {
+		return "none"
+	}
+	return strconv.Itoa(markedKnown)
+}
+
+// studyKnownMarksLinkLabel names the Marked known words link, figure included,
+// as its accessible name.
+func studyKnownMarksLinkLabel(label string, markedKnown int, unavailable bool) string {
+	return "Marked known words in " + label + ", " + studyKnownMarksLinkFigure(markedKnown, unavailable)
 }
 
 // studyOverviewLabel is the language's name as the picker spells it, without

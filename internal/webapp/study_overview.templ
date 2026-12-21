@@ -86,7 +86,7 @@ templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
 // studyOverviewItem is one language's card: its language, its Study status
 // label when not Acquiring, the incomplete entries of today's plan or Done, the
 // action into Today, and Details. An unserved language says Study is not
-// available yet and keeps its Discarded words link.
+// available yet and keeps its Discarded words and Marked known words links.
 templ studyOverviewItem(row studyOverviewRow) {
 	<li class="study-overview__row" id={ studyOverviewRowID(row.Language) } data-language={ row.Language }>
 		<div class="study-overview__head">
@@ -112,6 +112,7 @@ templ studyOverviewItem(row studyOverviewRow) {
 				<p class="study-overview__due">Study not available yet</p>
 				<div class="study-overview__more-actions">
 					@studyOverviewDiscardedLink(row.Language, row.Label, row.Discarded, row.DiscardsUnavailable)
+					@studyOverviewKnownMarksLink(row.Language, row.Label, row.KnownMarked, row.KnownMarksUnavailable)
 				</div>
 			}
 		</div>
@@ -165,4 +166,13 @@ templ studyStatusControl(csrf, language, label string, status domain.StudyStatus
 // details page: a discard can outlive a language's Study availability.
 templ studyOverviewDiscardedLink(language, label string, discarded int, unavailable bool) {
 	<a class="study-overview__discarded" href={ templ.SafeURL(studyLanguagePath(pageKindCorpus, language) + "#study-discards-heading") } aria-label={ studyDiscardedLinkLabel(label, discarded, unavailable) }>Discarded words<span class="metadata">{ studyDiscardedLinkFigure(discarded, unavailable) }</span></a>
+}
+
+// studyOverviewKnownMarksLink is a language's Marked known words link to the
+// Corpus page's list, where Unmark lives (ADR 0206 §9). Its figure says "none"
+// when no word is marked, the count otherwise. It sits beside the Discarded
+// words link on an unserved language's overview row and on the Study details
+// page.
+templ studyOverviewKnownMarksLink(language, label string, markedKnown int, unavailable bool) {
+	<a class="study-overview__known-marks" href={ templ.SafeURL(studyLanguagePath(pageKindCorpus, language) + "#" + studyKnownMarksFragment) } aria-label={ studyKnownMarksLinkLabel(label, markedKnown, unavailable) }>Marked known words<span class="metadata">{ studyKnownMarksLinkFigure(markedKnown, unavailable) }</span></a>
 }
