@@ -80,3 +80,16 @@ func StudyDiscardsOnly(discards []StudyDiscard) []StudyDiscard {
 	}
 	return discarded
 }
+
+// StudyKnownMarksOnly keeps the rows that are Marked known, dropping Discards
+// (ADR 0206 §9, §11). A zero-value Disposition reads as Discarded, so a row
+// built without it is never misread as Marked known.
+func StudyKnownMarksOnly(discards []StudyDiscard) []StudyDiscard {
+	marked := make([]StudyDiscard, 0, len(discards))
+	for _, discard := range discards {
+		if discard.Disposition == StudyDiscardMarkedKnown {
+			marked = append(marked, discard)
+		}
+	}
+	return marked
+}

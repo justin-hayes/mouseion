@@ -227,12 +227,15 @@ test('install syncs the carried parameters after an htmx swap or history restore
   assert.equal(link.getAttribute('href'), '/books/b1?q=ho');
 });
 
-function fakeSelectPage(boxes) {
+function fakeSelectPage(boxes, limit) {
+  const region = {
+    dataset: limit === undefined ? {} : { selectPageLimit: String(limit) },
+    querySelectorAll: (selector) => (selector === 'input[data-book-word-select]' ? boxes : []),
+  };
   const input = {
     checked: true,
-    closest: (selector) => (selector === '[data-book-list="words"]' ? region : null),
+    closest: (selector) => (selector === '[data-select-page-region]' ? region : null),
   };
-  const region = { querySelectorAll: (selector) => (selector === 'input[data-book-word-select]' ? boxes : []) };
   return input;
 }
 
@@ -249,6 +252,26 @@ test('selectPageRows checks and clears every row checkbox of the word list', () 
   assert.deepEqual(
     boxes.map((box) => box.checked),
     [false, false],
+  );
+});
+
+test('selectPageRows checks only the first rows when the region sets a limit', () => {
+  const boxes = Array.from({ length: 30 }, () => ({ checked: false }));
+  const input = fakeSelectPage(boxes, 25);
+  assert.equal(selectPageRows(input, true), 25);
+  assert.deepEqual(
+    boxes.slice(0, 25).map((box) => box.checked),
+    Array.from({ length: 25 }, () => true),
+  );
+  assert.deepEqual(
+    boxes.slice(25).map((box) => box.checked),
+    [false, false, false, false, false],
+  );
+  input.checked = false;
+  assert.equal(selectPageRows(input, false), 25);
+  assert.deepEqual(
+    boxes.map((box) => box.checked),
+    Array.from({ length: 30 }, () => false),
   );
 });
 
@@ -276,7 +299,7 @@ test('install reveals the select-page control and selects the page rows on chang
   const region = { querySelectorAll: (selector) => (selector === 'input[data-book-word-select]' ? boxes : []) };
   const selectPage = {
     checked: true,
-    closest: (selector) => (selector === '[data-book-list="words"]' ? region : null),
+    closest: (selector) => (selector === '[data-select-page-region]' ? region : null),
   };
   const classes = new Set();
   const doc = {

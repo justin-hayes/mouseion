@@ -32,7 +32,7 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 		if notice != "" || view.KnownMark != nil {
 			@Feedback(FeedbackSuccess, "", notice) {
 				if view.KnownMark != nil {
-					@bookKnownMarkUndoForm(csrf, *view.KnownMark)
+					@knownMarkBatchUndoForm(csrf, *view.KnownMark, "book-known-mark")
 				}
 			}
 		}
@@ -64,18 +64,6 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 		</div>
 		<script src="/static/book.js" defer></script>
 	}
-}
-
-// bookKnownMarkUndoForm is the Undo of the Mark or Unmark batch the page was
-// returned from (ADR 0206 §8). It posts to the batch route with the list
-// address the page came from, so Undo returns there.
-templ bookKnownMarkUndoForm(csrf string, offer bookKnownMarkOffer) {
-	<form id="book-known-mark-undo" class="book-known-mark-undo" method="post" action={ "/study/known-marks/batches/" + offer.BatchID + "/undo" }>
-		<input type="hidden" name="csrf_token" value={ csrf }/>
-		<input type="hidden" name="language" value={ offer.Language }/>
-		<input type="hidden" name="back" value={ offer.Back }/>
-		<button id="book-known-mark-undo-button" class="button button--outline" type="submit">Undo</button>
-	</form>
 }
 
 // BookMoreActions is the compact header's "More actions" disclosure: the
@@ -348,7 +336,7 @@ templ BookDetailActions(book domain.MyBook, state domain.BookState, csrf string,
 // and bulk Mark as known or Unmark for the checked rows of the current page
 // (ADR 0206 §8); other fixes start from a Wrong-word report.
 templ BookWords(view bookWordsView) {
-	<section id="vocabulary-workflow" class="book-card book-words" aria-labelledby="reading-browse-heading" data-book-list="words" hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
+	<section id="vocabulary-workflow" class="book-card book-words" aria-labelledby="reading-browse-heading" data-book-list="words" data-select-page-region hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
 		<div class="book-words__header">
 			<div class="book-words__heading">
 				<h2 id="reading-browse-heading" class="book-card__title">Words in this book</h2>

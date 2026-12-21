@@ -47,12 +47,33 @@ test('bulk Mark as known, Undo, the Marked known filter and Unmark one row', asy
   await expect(page.locator('.feedback--success')).toContainText('Unmarked Haus (noun); Study can offer it again.');
   await expect(page.locator('#vocabulary-workflow [data-study-state]')).toHaveText(['Marked known', 'Marked known']);
 
-  // Unmark the remaining two marked words so the fixture starts the next test clean.
-  const marked = page.locator('#vocabulary-workflow');
-  await marked.getByRole('checkbox', { name: 'Select all on this page' }).check();
-  await marked.getByRole('button', { name: 'Unmark', exact: true }).click();
-  await expect(marked.locator('[data-study-state]')).toHaveCount(0);
-  await expect(marked).toContainText('No words in this Book are Marked known.');
+  // The Corpus page lists the language's Marked known words and Unmarks them.
+  await page.goto('/de/corpus');
+  const knownMarks = page.locator('#study-known-marks');
+  await expect(knownMarks.getByRole('heading', { name: 'Marked known words' })).toBeVisible();
+  await expect(knownMarks.locator('.study-known-mark-entry')).toHaveCount(2);
+  await knownMarks.locator('.study-known-mark-entry form.study-known-mark__unmark button').first().click();
+  await expect(page).toHaveURL(/known_batch=/);
+  await expect(page.locator('.feedback--success')).toContainText('Unmarked ');
+  const corpusUndo = page.locator('#study-known-mark-undo-button');
+  await expect(corpusUndo).toBeVisible();
+  await expect(knownMarks.locator('.study-known-mark-entry')).toHaveCount(1);
+  await corpusUndo.click();
+  await expect(page).toHaveURL(url => !url.searchParams.has('known_batch'));
+  await expect(page.locator('.feedback--success')).toContainText('Undone.');
+  await expect(knownMarks.locator('.study-known-mark-entry')).toHaveCount(2);
+
+  // Unmark the remaining two marked words from the Corpus page so the fixture
+  // starts the next test clean.
+  const corpusSelectPage = knownMarks.getByRole('checkbox', { name: 'Select all on this page' });
+  await expect(corpusSelectPage).toBeVisible();
+  await corpusSelectPage.check();
+  for (const box of await knownMarks.locator('input[data-book-word-select]').all()) await expect(box).toBeChecked();
+  await knownMarks.getByRole('button', { name: 'Unmark', exact: true }).click();
+  await expect(page).toHaveURL(/known_batch=/);
+  await expect(page.locator('.feedback--success')).toContainText('Unmarked 2 words');
+  await expect(knownMarks.locator('.study-known-mark-entry')).toHaveCount(0);
+  await expect(page.locator('#study-known-marks-empty')).toContainText('No Marked known words.');
 });
 
 test.describe('without JavaScript', () => {
@@ -85,5 +106,12 @@ test.describe('without JavaScript', () => {
       'Mature',
       'In study',
     ]);
+
+    // The Corpus page lists the empty Marked known words list with no select-page
+    // control without JavaScript.
+    await page.goto('/de/corpus');
+    await expect(page.locator('#study-known-marks')).toBeVisible();
+    await expect(page.locator('#study-known-marks-empty')).toContainText('No Marked known words.');
+    await expect(page.locator('#study-known-marks [data-book-select-page]')).toBeHidden();
   });
 });

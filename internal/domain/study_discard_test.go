@@ -47,3 +47,17 @@ func TestStudyDiscardsOnly(t *testing.T) {
 		assert.Empty(t, StudyDiscardsOnly([]StudyDiscard{markedKnown}))
 	})
 }
+
+func TestStudyKnownMarksOnly(t *testing.T) {
+	discarded := StudyDiscard{ID: "d-1", Disposition: StudyDiscardDiscarded}
+	markedKnown := StudyDiscard{ID: "m-1", Disposition: StudyDiscardMarkedKnown}
+	legacy := StudyDiscard{ID: "legacy"}
+
+	t.Run("keeps marked known rows and drops discarded rows", func(t *testing.T) {
+		require.Equal(t, []StudyDiscard{markedKnown}, StudyKnownMarksOnly([]StudyDiscard{discarded, markedKnown, legacy}))
+	})
+	t.Run("is empty without marked known rows", func(t *testing.T) {
+		assert.Empty(t, StudyKnownMarksOnly(nil))
+		assert.Empty(t, StudyKnownMarksOnly([]StudyDiscard{discarded, legacy}))
+	})
+}

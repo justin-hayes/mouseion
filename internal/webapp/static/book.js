@@ -103,7 +103,9 @@
   }
 
   // The select-page checkbox ships hidden and works only with JavaScript: it
-  // checks or clears every row checkbox of the current page's word list.
+  // checks or clears every row checkbox of the current page's word list, or as
+  // many as the region's data-select-page-limit allows (the Corpus page's
+  // unpaged Marked known words list selects its first 25 rows).
   function revealSelectPage(doc) {
     const labels = doc.querySelectorAll?.('[data-book-select-page]') ?? [];
     let revealed = 0;
@@ -115,11 +117,13 @@
   }
 
   function selectPageRows(input, checked) {
-    const region = input?.closest?.('[data-book-list="words"]');
+    const region = input?.closest?.('[data-select-page-region]');
     if (!region?.querySelectorAll) return 0;
-    const boxes = region.querySelectorAll('input[data-book-word-select]');
-    for (const box of boxes) box.checked = checked;
-    return boxes.length;
+    const boxes = Array.from(region.querySelectorAll('input[data-book-word-select]'));
+    const limit = Number.parseInt(region.dataset?.selectPageLimit ?? '', 10);
+    const rows = Number.isInteger(limit) && limit > 0 ? boxes.slice(0, limit) : boxes;
+    for (const box of rows) box.checked = checked;
+    return rows.length;
   }
 
   function install(doc, style, loc) {

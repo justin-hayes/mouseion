@@ -1158,10 +1158,22 @@ its row in a Book's **Words in this book** list.
   introduced, In study, Mature and Discarded; a Marked known row shows **Marked
   known** and offers **Unmark**, and the Study state filter offers **Marked
   known**.
-- **Undo.** After a Mark as known or Unmark, the Book detail page shows what it
-  did with **Undo**, which reverses exactly that action: the marks or unmarks,
-  any Discard a mark replaced, the due-date shift an Unmark applied, and today's
-  Daily plan entries it removed or restored in place on the same Study day.
+- **On the Corpus page.** Below the Discarded list, the Corpus page's **Marked
+  known words** section lists the language's Marked known words newest first by
+  when each was marked, each named by headword and part of speech. The list is
+  not paged. Each row has a checkbox and **Unmark**, and the section offers one
+  bulk **Unmark** for the checked rows: with JavaScript the select-page checkbox
+  checks the first 25 rows (without it the checkbox is not shown, and the row
+  checkboxes and **Unmark** still submit as a plain form). More than 25 posted
+  words is refused, as on Words in this book. An empty list reads "No Marked
+  known words."; a failed read says the list could not be loaded instead of
+  showing it empty. A form returns to the section, and after an Unmark the page
+  shows what it did with **Undo** while the batch remains undoable.
+- **Undo.** After a Mark as known or Unmark, the Book detail or Corpus page
+  shows what it did with **Undo**, which reverses exactly that action: the marks
+  or unmarks, any Discard a mark replaced, the due-date shift an Unmark applied,
+  and today's Daily plan entries it removed or restored in place on the same
+  Study day.
   Undo is offered while no later Study action in the language followed: a
   graded review, a Production grade, a report, a discard, or another mark or
   unmark. A mark or unmark also closes Discard's own Undo window. Undo deletes
