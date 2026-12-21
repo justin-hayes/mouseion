@@ -74,6 +74,19 @@ VALUES (sqlc.arg('owner')::uuid, sqlc.arg('batch_id')::uuid, sqlc.arg('language'
         sqlc.arg('prior_disposition_at')::timestamptz, sqlc.narg('progress_material_id')::uuid, sqlc.narg('progress_introduced_at')::timestamptz)
 RETURNING *;
 
+-- name: GetLatestStudyKnownMarkOccurredAt :one
+-- The time of the word's latest mark event (ADR 0207 §3, §4). A Discard's
+-- Undo reads it so it restores only the plan entries that Discard itself
+-- removed after the mark, never an earlier Discard's tombstones the mark kept
+-- removed. A word with no mark event returns no row.
+SELECT occurred_at FROM study_known_mark_event
+ WHERE owner_id = sqlc.arg('owner')::uuid AND language = sqlc.arg('language')::text
+   AND canonical_lemma = sqlc.arg('canonical_lemma')::text AND upos = sqlc.arg('upos')::text
+   AND lexical_discriminator = sqlc.arg('lexical_discriminator')::text
+   AND action = 'mark'
+ ORDER BY occurred_at DESC, id DESC
+ LIMIT 1;
+
 -- name: ListStudyKnownMarkEventsByBatch :many
 -- The events of one Mark or Unmark batch, oldest first, for the Undo offer and
 -- Undo itself (ADR 0206 §8, §11). A batch that is missing or another learner's

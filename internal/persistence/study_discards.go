@@ -292,7 +292,8 @@ func (s *PostgresStore) UndoStudyDiscard(ctx context.Context, owner, id string, 
 // replacedMarkDiscardPlanActionTx returns the action time of the Discard that
 // replaced a Marked known row, read from the plan entries it removed in today's
 // plan for the identity: those removed for reason discarded at or after the
-// preserved hold start. It is false when the Discard removed no active entry.
+// mark, and never an earlier Discard's tombstones the mark kept removed. It is
+// false when the Discard removed no active entry.
 func replacedMarkDiscardPlanActionTx(ctx context.Context, q *sqlcgen.Queries, owner string, row sqlcgen.StudyDiscard, identity domain.StudyItem, now time.Time) (time.Time, bool, error) {
 	day, err := studyDayDate(domain.StudyDay(now))
 	if err != nil {
@@ -309,9 +310,20 @@ func replacedMarkDiscardPlanActionTx(ctx context.Context, q *sqlcgen.Queries, ow
 	if err != nil {
 		return time.Time{}, false, err
 	}
+	lowerBound := row.DiscardedAt
+	markOccurredAt, err := q.GetLatestStudyKnownMarkOccurredAt(ctx, sqlcgen.GetLatestStudyKnownMarkOccurredAtParams{
+		Owner: owner, Language: row.Language, CanonicalLemma: row.CanonicalLemma,
+		Upos: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
+	})
+	switch {
+	case err == nil && markOccurredAt.After(lowerBound):
+		lowerBound = markOccurredAt
+	case err != nil && !errors.Is(err, pgx.ErrNoRows):
+		return time.Time{}, false, fmt.Errorf("read latest study known mark: %w", err)
+	}
 	var actionAt time.Time
 	for _, item := range plan.Items {
-		if item.RemovedAt.IsZero() || item.RemovedReason != domain.StudyDayPlanRemovedDiscarded || !planItemHasIdentity(item, identity) || item.RemovedAt.Before(row.DiscardedAt) {
+		if item.RemovedAt.IsZero() || item.RemovedReason != domain.StudyDayPlanRemovedDiscarded || !planItemHasIdentity(item, identity) || item.RemovedAt.Before(lowerBound) {
 			continue
 		}
 		if item.RemovedAt.After(actionAt) {

@@ -529,6 +529,11 @@ type Querier interface {
 	// it, so the caller can leave a reread alone. Ordering is the order Reading
 	// history reads the latest completion.
 	GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (GetLatestDeviceCompletionRow, error)
+	// The time of the word's latest mark event (ADR 0207 §3, §4). A Discard's
+	// Undo reads it so it restores only the plan entries that Discard itself
+	// removed after the mark, never an earlier Discard's tombstones the mark kept
+	// removed. A word with no mark event returns no row.
+	GetLatestStudyKnownMarkOccurredAt(ctx context.Context, arg GetLatestStudyKnownMarkOccurredAtParams) (time.Time, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
 	// The Reading position loads here, in the same query, so a Book costs no
 	// extra read for it.

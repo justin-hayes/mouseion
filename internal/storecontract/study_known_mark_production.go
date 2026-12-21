@@ -22,6 +22,7 @@ func studyKnownMarkProductionScenarios() []Scenario {
 		{Name: "marking a word known keeps an eligible Production entry, and its Undo leaves Production alone", Run: studyKnownMarkKeepsProductionEntryScenario},
 		{Name: "undoing an unmark removes only today's recognition entry and leaves Production alone", Run: studyKnownMarkUnmarkUndoLeavesProductionScenario},
 		{Name: "discarding a Marked known word stops both tracks and its Undo restores the mark and the Production entry", Run: studyKnownMarkDiscardReplacementPlanScenario},
+		{Name: "undoing a later Discard that replaced a mark restores no entry an earlier Discard removed", Run: studyKnownMarkDiscardReplacementEarlierTombstoneScenario},
 		{Name: "marking a Discarded word known keeps today's removed Production entry and plans it next day", Run: studyKnownMarkReplacesDiscardProductionScenario},
 		{Name: "undoing an older mark receipt never reopens a Production entry", Run: studyKnownMarkOldReceiptScenario},
 	}
@@ -276,6 +277,54 @@ func studyKnownMarkDiscardReplacementPlanScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	assert.Len(t, events, 1, "Undo of the Discard records no new mark event")
 	requireProductionUnchanged(t, h, owner, rowsBefore, logsBefore)
+}
+
+func studyKnownMarkDiscardReplacementEarlierTombstoneScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, marks, digests, planStore := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDiscards(), h.StudyDayPlan()
+	now := studyReportDay
+	word := dueMatureProductionWord(t, h, owner, true)
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	reviewEntry := planEntryOfKind(t, plan, domain.StudyDayPlanReview)
+	productionEntry := planEntryOfKind(t, plan, domain.StudyDayPlanProductionReview)
+
+	firstDiscardAt := now.Add(time.Hour)
+	firstDiscard, err := digests.DiscardStudyItem(owner, domain.StudyDiscardRecord{
+		ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, DiscardedAt: firstDiscardAt,
+	})
+	require.NoError(t, err)
+	require.Equal(t, domain.StudyDiscardDiscarded, firstDiscard.Disposition)
+
+	markAt := firstDiscardAt.Add(time.Hour)
+	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, markAt)
+	require.NoError(t, err)
+	require.Equal(t, 1, batch.Count)
+
+	secondDiscardAt := markAt.Add(time.Hour)
+	secondDiscard, err := digests.DiscardStudyItem(owner, domain.StudyDiscardRecord{
+		ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, DiscardedAt: secondDiscardAt,
+	})
+	require.NoError(t, err)
+	require.Equal(t, firstDiscard.ID, secondDiscard.ID)
+	require.Equal(t, domain.StudyDiscardDiscarded, secondDiscard.Disposition)
+	require.True(t, firstDiscardAt.Equal(secondDiscard.DiscardedAt), "the hold start stays the first Discard's")
+
+	require.NoError(t, digests.UndoStudyDiscard(owner, secondDiscard.ID, secondDiscardAt.Add(10*time.Minute)))
+	rows, err := digests.ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, rows[0].Disposition, "the second Discard's Undo restores the mark")
+	today := mustStudyDayPlan(t, planStore, owner, now)
+	for _, id := range []string{reviewEntry.ID, productionEntry.ID} {
+		entry := planEntryByID(t, today, id)
+		require.NotNil(t, entry)
+		assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, entry.RemovedReason, "the earlier Discard's tombstone stays removed")
+		assert.True(t, firstDiscardAt.Equal(entry.RemovedAt))
+	}
+	events, err := h.StudyKnownMarkEvents(owner, Language)
+	require.NoError(t, err)
+	assert.Len(t, events, 1, "the mark event stays and no new mark event is written")
 }
 
 func studyKnownMarkReplacesDiscardProductionScenario(t *testing.T, h Harness) {
