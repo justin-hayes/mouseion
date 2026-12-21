@@ -261,44 +261,25 @@ func (s discardListStore) ListStudyDiscards(context.Context, string, string) ([]
 // The Corpus page's rows name each Discarded item and its Restore control.
 func TestStudyDiscardRowsNameEachDiscardedItem(t *testing.T) {
 	t.Parallel()
-	study := discardListStore{discards: []domain.StudyDiscard{
+	rows := studyDiscardRows("de", []domain.StudyDiscard{
 		{ID: "d-1", StudyItem: domain.WordItem("de", "haus", "NOUN", "")},
 		{ID: "d-2", StudyItem: domain.IdiomItem("de", "ins gras beissen")},
-	}}
-	h := &Handler{services: Services{Store: StoreDependencies{Study: study}}}
-
-	rows, err := h.studyDiscardRows(t.Context(), "owner", "de")
-	require.NoError(t, err)
+	})
 	require.Len(t, rows, 2)
 	assert.Equal(t, studyDiscardRow{ID: "d-1", Headword: lemmadisplay.Format("de", "haus", "NOUN"), PartOfSpeech: "noun", RestoreLabel: "Restore " + lemmadisplay.Format("de", "haus", "NOUN") + " (noun)"}, rows[0])
 	assert.Equal(t, studyDiscardRow{ID: "d-2", Headword: "ins gras beissen", PartOfSpeech: "idiom", RestoreLabel: "Restore ins gras beissen (idiom)"}, rows[1])
 
-	t.Run("an empty list has no rows", func(t *testing.T) {
-		empty := &Handler{services: Services{Store: StoreDependencies{Study: discardListStore{}}}}
-		rows, err := empty.studyDiscardRows(t.Context(), "owner", "de")
-		require.NoError(t, err)
-		assert.Empty(t, rows)
-	})
-	t.Run("a failed read", func(t *testing.T) {
-		failure := errors.New("database unavailable")
-		failed := &Handler{services: Services{Store: StoreDependencies{Study: discardListStore{err: failure}}}}
-		_, err := failed.studyDiscardRows(t.Context(), "owner", "de")
-		require.ErrorIs(t, err, failure)
-	})
+	assert.Empty(t, studyDiscardRows("de", nil), "an empty list has no rows")
 }
 
 // A Marked known row is not a Discarded item: the Corpus list skips it
 // (ADR 0206 §11).
 func TestStudyDiscardRowsSkipMarkedKnownRows(t *testing.T) {
 	t.Parallel()
-	study := discardListStore{discards: []domain.StudyDiscard{
+	rows := studyDiscardRows("de", []domain.StudyDiscard{
 		{ID: "d-1", StudyItem: domain.WordItem("de", "haus", "NOUN", ""), Disposition: domain.StudyDiscardDiscarded},
 		{ID: "m-1", StudyItem: domain.WordItem("de", "buch", "NOUN", ""), Disposition: domain.StudyDiscardMarkedKnown},
-	}}
-	h := &Handler{services: Services{Store: StoreDependencies{Study: study}}}
-
-	rows, err := h.studyDiscardRows(t.Context(), "owner", "de")
-	require.NoError(t, err)
+	})
 	require.Len(t, rows, 1)
 	assert.Equal(t, "d-1", rows[0].ID)
 }

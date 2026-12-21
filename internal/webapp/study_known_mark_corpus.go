@@ -1,7 +1,6 @@
 package webapp
 
 import (
-	"context"
 	"log"
 	"net/http"
 	"net/url"
@@ -39,17 +38,11 @@ type studyKnownMarksView struct {
 }
 
 // studyKnownMarkRows lists the language's Marked known words, newest first by
-// disposition time, for the Corpus page. ListStudyDiscards returns both
-// Discarded and Marked known rows oldest first; this filters to Marked known
-// and sorts by disposition time, breaking a tie on the row id so the order is
-// deterministic. A failed read is returned to the caller, which shows the list
-// as not loaded: Concordance never fails because of it.
-func (h *Handler) studyKnownMarkRows(ctx context.Context, owner, language string) ([]studyKnownMarkRow, error) {
-	discards, err := h.services.Store.Study.ListStudyDiscards(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	marked := domain.StudyKnownMarksOnly(discards)
+// disposition time, for the Corpus page, from the language's held rows: this
+// filters to Marked known and sorts by disposition time, breaking a tie on the
+// row id so the order is deterministic.
+func studyKnownMarkRows(language string, held []domain.StudyDiscard) []studyKnownMarkRow {
+	marked := domain.StudyKnownMarksOnly(held)
 	slices.SortFunc(marked, func(a, b domain.StudyDiscard) int {
 		if order := b.DispositionAt.Compare(a.DispositionAt); order != 0 {
 			return order
@@ -66,22 +59,7 @@ func (h *Handler) studyKnownMarkRows(ctx context.Context, owner, language string
 			SelectLabel: "Select " + headword + " (" + partOfSpeech + ")",
 		})
 	}
-	return rows, nil
-}
-
-// corpusKnownMarks reads the language's Marked known words for the Corpus page.
-// A failed read is logged and marks the list as not loaded, so the page says so
-// instead of showing it empty: it is never a reason to fail the page.
-func (h *Handler) corpusKnownMarks(ctx context.Context, owner, language string) *studyKnownMarksView {
-	if language == "" {
-		return nil
-	}
-	rows, err := h.studyKnownMarkRows(ctx, owner, language)
-	if err != nil {
-		log.Printf("mouseion: read Marked known items for the Corpus page: %v", err)
-		return &studyKnownMarksView{LoadFailed: true}
-	}
-	return &studyKnownMarksView{Rows: rows}
+	return rows
 }
 
 // studyKnownMarksBack is the Corpus page address the Marked known words
@@ -126,23 +104,19 @@ func safeCorpusKnownMarkBack(raw string) (string, bool) {
 	return parsed.String(), true
 }
 
-// corpusKnownMarksPage is the Corpus page's Marked known list with the one-time
-// notice and Undo offer the redirect named. An unknown, foreign or no-longer
-// undoable batch offers no Undo and no error. A failed offer read is logged and
-// offers no Undo, as a failed list read marks the list not loaded: it is never
-// a reason to fail the Corpus page.
-func (h *Handler) corpusKnownMarksPage(r *http.Request, ctx context.Context, owner, language string) *studyKnownMarksView {
-	view := h.corpusKnownMarks(ctx, owner, language)
-	if view == nil {
-		return nil
-	}
+// loadCorpusKnownMarkReceipt adds the one-time notice and Undo offer the
+// redirect named to the Corpus page's Marked known list. A notice that came
+// with a batch is shown only while the batch's receipt is valid; an unknown,
+// foreign or no-longer undoable batch shows no notice, no Undo and no error. A
+// failed offer read is logged and offers no Undo: it is never a reason to fail
+// the Corpus page.
+func (h *Handler) loadCorpusKnownMarkReceipt(r *http.Request, owner, language string, view *studyKnownMarksView) {
 	query := r.URL.Query()
-	view.Notice = query.Get("message")
 	offer, offered, err := h.loadKnownMarkOffer(r.Context(), owner, query.Get(knownBatchParam), language)
 	if err != nil {
 		log.Printf("mouseion: read Marked known Undo offer for the Corpus page: %v", err)
-		return view
 	}
+	view.Notice = knownMarkReceiptNotice(query, offered)
 	if offered {
 		offer.Back = corpusKnownMarkBack(r, language)
 		view.Offer = &offer
@@ -150,5 +124,4 @@ func (h *Handler) corpusKnownMarksPage(r *http.Request, ctx context.Context, own
 			view.Notice = offer.Notice
 		}
 	}
-	return view
 }

@@ -225,6 +225,10 @@ type studyPageView struct {
 	// KnownMark is the Undo offer of the mark the learner has just made from a
 	// card, shown above the next card (ADR 0206 §10).
 	KnownMark *studyKnownMarkView
+	// Notice is the one-time notice of an Undo the learner has just made from
+	// Today ("Undone.", ADR 0206 §8); empty otherwise. Only that notice is
+	// shown: any other message text in the address is ignored.
+	Notice string
 	// ProductionChoiceUndo is the Undo offer of the "Don't practise producing"
 	// choice the learner has just made, shown above the next card.
 	ProductionChoiceUndo *studyProductionChoiceUndoView
@@ -495,6 +499,9 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 	}
 	if err := h.loadKnownCardMarkOffer(r, owner, view); err != nil {
 		return err
+	}
+	if r.URL.Query().Get("message") == studyUndoneNotice {
+		view.Notice = studyUndoneNotice
 	}
 	if err := h.loadStudyView(r, store, owner, view); err != nil {
 		return err

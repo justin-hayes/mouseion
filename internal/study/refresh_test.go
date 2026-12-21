@@ -156,11 +156,24 @@ func TestWorkPreparesNothingForAMissingRecordAndRetriesAFailedRead(t *testing.T)
 	assert.Empty(t, enricher.requests, "no provider is asked")
 }
 
-func TestWorkNeverDiscardsOrdinaryMaterialForAHold(t *testing.T) {
+// Ordinary material of a word held, discarded or marked known after it was
+// reserved stays pending: no provider is asked and nothing is recorded, so the
+// record is enqueued again once the hold ends (ADR 0206 §4).
+func TestWorkLeavesOrdinaryMaterialOfAHeldWordPendingWithoutAProvider(t *testing.T) {
 	store := &fakeStore{occurrences: []domain.ConcordanceResultOccurrence{occurrence(otherBook, goodText, 1)}, held: true}
 	enricher := &fakeEnricher{meaning: resolved()}
 	require.NoError(t, work(newWorker(store, enricher)))
 	assert.Empty(t, store.deleted, "only a refresh is discarded for a hold")
+	assert.Empty(t, enricher.requests, "no provider is asked for a held word")
+	assert.Nil(t, store.ready)
+	assert.Empty(t, store.unpreparable, "a held word records no outcome")
+}
+
+func TestWorkRetriesOrdinaryMaterialWhoseHoldCannotBeRead(t *testing.T) {
+	store := &fakeStore{occurrences: []domain.ConcordanceResultOccurrence{occurrence(otherBook, goodText, 1)}, heldErr: errors.New("hold unavailable")}
+	enricher := &fakeEnricher{meaning: resolved()}
+	require.Error(t, work(newWorker(store, enricher)), "River retries the job")
+	assert.Empty(t, enricher.requests)
 }
 
 func TestRefreshAllowedSkipsARetiredSentence(t *testing.T) {

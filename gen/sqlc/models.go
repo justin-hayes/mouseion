@@ -1016,6 +1016,7 @@ type StudyDiscard struct {
 	RecordedAt           time.Time
 	Disposition          string
 	DispositionAt        time.Time
+	ReplacedMarkAt       pgtype.Timestamptz
 }
 
 type StudyKnownMarkEvent struct {
@@ -1032,6 +1033,10 @@ type StudyKnownMarkEvent struct {
 	DueShift             pgtype.Interval
 	OccurredAt           time.Time
 	RecordedAt           time.Time
+	RemovedPlanItemIds   []string
+	PriorDispositionAt   pgtype.Timestamptz
+	ProgressMaterialID   pgtype.UUID
+	ProgressIntroducedAt pgtype.Timestamptz
 }
 
 type StudyLanguageSetting struct {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"testing"
 	"time"
 
@@ -16,8 +15,36 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// knownMarkBookBack is the fixture Book's word list at its served evidence
+// revision, the list a Mark as known or Unmark form is bound to.
+var knownMarkBookBack = "/books/" + fixtures.BookID + "?rev=fixture-current-reading-vocabulary-v1"
+
+// knownMarkForm is a row's own Mark as known or Unmark form for one word.
 func knownMarkForm(csrf, language, word, back string) url.Values {
-	return knownMarkFormWords(csrf, language, back, word)
+	form := knownMarkFormWords(csrf, language, back, word)
+	form.Set("scope", "row")
+	return form
+}
+
+// discardFixtureWord puts the word in study as Mature and discards it, so the
+// Book's word list shows it Discarded.
+func discardFixtureWord(t *testing.T, store *fixtures.Store, lemma string, upos domain.UPOS, now time.Time) domain.StudyDiscard {
+	t.Helper()
+	identity := domain.WordItem("de", lemma, upos, "")
+	id := store.SeedMatureStudyWord(fixtures.OwnerID, identity, domain.StudyMaterialReadyContent{
+		Sentence: "Das " + lemma + " ist da.", TargetWord: lemma, Gloss: lemma, SentenceTranslation: "It is there.",
+	}, now)
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	var reps int64
+	for _, word := range progress {
+		if word.ID == id {
+			reps = word.Memory.Reps
+		}
+	}
+	discard, err := store.DiscardStudyItem(t.Context(), fixtures.OwnerID, domain.StudyDiscardRecord{ProgressID: id, ExpectedReps: reps, DiscardedAt: now})
+	require.NoError(t, err)
+	return discard
 }
 
 func knownMarkFormWords(csrf, language, back string, words ...string) url.Values {
@@ -32,7 +59,7 @@ type knownMarkErrorStore struct {
 	err error
 }
 
-func (s knownMarkErrorStore) MarkStudyWordsKnown(context.Context, string, string, []domain.StudyItem, time.Time) (domain.StudyKnownMarkBatch, error) {
+func (s knownMarkErrorStore) MarkStudyWordsKnown(context.Context, string, string, []domain.StudyItem, domain.StudyKnownMarkScope, time.Time) (domain.StudyKnownMarkBatch, error) {
 	return domain.StudyKnownMarkBatch{}, s.err
 }
 
@@ -63,7 +90,7 @@ func TestStudyUnmarkRefusesAForgedMalformedOrUnknownRequest(t *testing.T) {
 
 func runStudyKnownMarkRefusals(t *testing.T, path string) {
 	t.Helper()
-	back := "/books/" + fixtures.BookID
+	back := knownMarkBookBack
 	t.Run("a forged token is refused", func(t *testing.T) {
 		h, cookies, _, store := readingFixtureSession(t)
 		response := readingTestRequest(t, h, path, knownMarkForm("forged", "de", "NOUN:haus", back), cookies)
@@ -86,13 +113,32 @@ func runStudyKnownMarkRefusals(t *testing.T, path string) {
 			tooMany[i] = fmt.Sprintf("NOUN:wort%02d", i)
 		}
 		cases["more than a page of words"] = knownMarkFormWords(csrf, "de", back, tooMany...)
+		cases["a row's control with two words"] = url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "back": {back}, "scope": {"row"}, "word": {"NOUN:haus", "VERB:lesen"},
+		}
 		for name, form := range cases {
 			t.Run(name, func(t *testing.T) {
 				response := readingTestRequest(t, h, path, form, cookies)
 				assert.Equal(t, http.StatusBadRequest, response.Code, name)
+				assert.Contains(t, response.Body.String(), "Nothing was changed", "the refusal explains itself")
+				assert.Contains(t, response.Body.String(), `id="known-mark-refused-back"`, "and leads back to the list")
 			})
 		}
 		assert.Empty(t, fixtureDiscards(t, store))
+	})
+	t.Run("an empty or oversized selection says what to do", func(t *testing.T) {
+		h, cookies, csrf, _ := readingFixtureSession(t)
+		empty := readingTestRequest(t, h, path, url.Values{"csrf_token": {csrf}, "language": {"de"}, "back": {back}, "scope": {"page"}}, cookies)
+		require.Equal(t, http.StatusBadRequest, empty.Code)
+		assert.Contains(t, empty.Body.String(), "Select at least one word.")
+		assert.Contains(t, empty.Body.String(), `href="/books/`+fixtures.BookID+`?rev=fixture-current-reading-vocabulary-v1"`)
+		tooMany := make([]string, domain.VocabularyBrowsePageSize+1)
+		for i := range tooMany {
+			tooMany[i] = fmt.Sprintf("NOUN:wort%02d", i)
+		}
+		oversized := readingTestRequest(t, h, path, knownMarkFormWords(csrf, "de", back, tooMany...), cookies)
+		require.Equal(t, http.StatusBadRequest, oversized.Code)
+		assert.Contains(t, oversized.Body.String(), "Select at most 25 words")
 	})
 	t.Run("an unserved language is not found", func(t *testing.T) {
 		h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
@@ -118,7 +164,8 @@ func runStudyKnownMarkRefusals(t *testing.T, path string) {
 func TestStudyKnownMarkBulkMarksAndUnmarksWordsAndSkipsAnIdiom(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
-	back := "/books/" + fixtures.BookID
+	back := knownMarkBookBack
+	corpusBack := "/de/corpus#study-known-marks-heading"
 
 	marked := readingTestRequest(t, h, "/study/known-marks",
 		knownMarkFormWords(csrf, "de", back, "VERB:gehen", "NOUN:haus", "VERB:lesen"), cookies)
@@ -144,9 +191,10 @@ func TestStudyKnownMarkBulkMarksAndUnmarksWordsAndSkipsAnIdiom(t *testing.T) {
 	assert.Empty(t, againLocation.Query().Get("known_batch"))
 	assert.Len(t, fixtureDiscards(t, store), 3)
 
-	// Unmark applies to Marked known words and skips an Idiom identity.
+	// Unmark from the Corpus page applies to Marked known words and skips an
+	// Idiom identity.
 	unmarked := readingTestRequest(t, h, "/study/known-marks/unmark",
-		knownMarkFormWords(csrf, "de", back, "NOUN:haus", "VERB:lesen", "IDIOM:ins gras beissen"), cookies)
+		knownMarkFormWords(csrf, "de", corpusBack, "NOUN:haus", "VERB:lesen", "IDIOM:ins gras beissen"), cookies)
 	require.Equal(t, http.StatusSeeOther, unmarked.Code)
 	unmarkedLocation, err := url.Parse(unmarked.Header().Get("Location"))
 	require.NoError(t, err)
@@ -157,7 +205,7 @@ func TestStudyKnownMarkBulkMarksAndUnmarksWordsAndSkipsAnIdiom(t *testing.T) {
 
 	// Unmarking a word that is not Marked known applies to nothing and offers no Undo.
 	none := readingTestRequest(t, h, "/study/known-marks/unmark",
-		knownMarkFormWords(csrf, "de", back, "NOUN:haus", "IDIOM:ins gras beissen"), cookies)
+		knownMarkFormWords(csrf, "de", corpusBack, "NOUN:haus", "IDIOM:ins gras beissen"), cookies)
 	require.Equal(t, http.StatusSeeOther, none.Code)
 	noneLocation, err := url.Parse(none.Header().Get("Location"))
 	require.NoError(t, err)
@@ -165,28 +213,14 @@ func TestStudyKnownMarkBulkMarksAndUnmarksWordsAndSkipsAnIdiom(t *testing.T) {
 	assert.Empty(t, noneLocation.Query().Get("known_batch"))
 	assert.Len(t, fixtureDiscards(t, store), 1)
 
-	// An Idiom posted with a markable word is skipped, and the one word keeps
-	// the singular notice.
+	// A word the Book's list does not show, such as an Idiom, refuses the
+	// whole submission: nothing is marked.
 	h, cookies, csrf, store = readingFixtureSession(t)
 	mixed := readingTestRequest(t, h, "/study/known-marks",
 		knownMarkFormWords(csrf, "de", back, "NOUN:haus", "IDIOM:ins gras beissen"), cookies)
-	require.Equal(t, http.StatusSeeOther, mixed.Code)
-	mixedLocation, err := url.Parse(mixed.Header().Get("Location"))
-	require.NoError(t, err)
-	assert.Equal(t, "Marked Haus (noun) known everywhere in German.", mixedLocation.Query().Get("message"))
-	assert.NotEmpty(t, mixedLocation.Query().Get("known_batch"))
-	require.Len(t, fixtureDiscards(t, store), 1)
-	assert.Equal(t, domain.WordItem("de", "haus", "NOUN", ""), fixtureDiscards(t, store)[0].StudyItem)
-
-	// An Idiom alone is skipped and creates no batch.
-	onlyIdiom := readingTestRequest(t, h, "/study/known-marks",
-		knownMarkFormWords(csrf, "de", back, "IDIOM:ins gras beissen"), cookies)
-	require.Equal(t, http.StatusSeeOther, onlyIdiom.Code)
-	onlyIdiomLocation, err := url.Parse(onlyIdiom.Header().Get("Location"))
-	require.NoError(t, err)
-	assert.Equal(t, "No words to mark", onlyIdiomLocation.Query().Get("message"))
-	assert.Empty(t, onlyIdiomLocation.Query().Get("known_batch"))
-	assert.Len(t, fixtureDiscards(t, store), 1)
+	require.Equal(t, http.StatusConflict, mixed.Code)
+	assert.Contains(t, mixed.Body.String(), "A selected word is not on this page of the list any more.")
+	assert.Empty(t, fixtureDiscards(t, store))
 }
 
 func TestStudyKnownMarkNoticeWording(t *testing.T) {
@@ -196,7 +230,7 @@ func TestStudyKnownMarkNoticeWording(t *testing.T) {
 		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, Count: 1, Items: []domain.StudyItem{word}}))
 	assert.Equal(t, "Marked 3 words known",
 		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, Count: 3, Items: []domain.StudyItem{word, word, word}}))
-	assert.Equal(t, "Marked 3 words known. 1 Discarded words skipped",
+	assert.Equal(t, "Marked 3 words known. 1 Discarded word skipped",
 		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, Count: 3, Items: []domain.StudyItem{word, word, word}, SkippedDiscarded: 1}))
 	assert.Equal(t, "Marked Haus (noun) known everywhere in German. 2 Discarded words skipped",
 		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, Count: 1, Items: []domain.StudyItem{word}, SkippedDiscarded: 2}))
@@ -208,6 +242,9 @@ func TestStudyKnownMarkNoticeWording(t *testing.T) {
 		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark}))
 	assert.Equal(t, "No words to unmark",
 		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionUnmark}))
+	assert.Equal(t, "No words to mark. 2 Discarded words skipped",
+		studyKnownMarkNotice("de", domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, SkippedDiscarded: 2}),
+		"an all-Discarded selection still reports what it skipped")
 }
 
 func TestStudyKnownMarkMarksAWordAndReturnsToTheCurrentListPosition(t *testing.T) {
@@ -362,7 +399,7 @@ func TestStudyKnownMarkUndoReversesTheBatchAndReturnsToTheList(t *testing.T) {
 func TestStudyKnownMarkUndoRefusesAForgedForeignOrStaleBatch(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
-	back := "/books/" + fixtures.BookID
+	back := knownMarkBookBack
 	mark := func(word string) string {
 		t.Helper()
 		response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", word, back), cookies)
@@ -388,12 +425,12 @@ func TestStudyKnownMarkUndoRefusesAForgedForeignOrStaleBatch(t *testing.T) {
 		}
 	})
 	t.Run("another learner's batch", func(t *testing.T) {
-		foreign, err := store.MarkStudyWordsKnown(t.Context(), "other-learner", "de", []domain.StudyItem{domain.WordItem("de", "buch", "NOUN", "")}, clock.Now())
+		foreign, err := store.MarkStudyWordsKnown(t.Context(), "other-learner", "de", []domain.StudyItem{domain.WordItem("de", "buch", "NOUN", "")}, domain.StudyKnownMarkRow, clock.Now())
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusNotFound, readingTestRequest(t, h, "/study/known-marks/batches/"+foreign.ID+"/undo", knownMarkUndoForm(csrf, "de", back), cookies).Code)
 	})
 	t.Run("a batch another Study action followed", func(t *testing.T) {
-		_ = mark("NOUN:lesen")
+		_ = mark("VERB:lesen")
 		assert.Equal(t, http.StatusConflict, readingTestRequest(t, h, path, knownMarkUndoForm(csrf, "de", back), cookies).Code)
 		// The Book detail page silently offers no Undo for the closed batch.
 		closed := performReadingRequest(t, h, http.MethodGet, "/books/"+fixtures.BookID+"?known_batch="+url.QueryEscape(first), nil, cookies)
@@ -451,7 +488,7 @@ func TestStudyKnownMarkUndoReportsFailures(t *testing.T) {
 	})
 }
 
-func TestStudyKnownMarkBackIsNeverAnOpenRedirect(t *testing.T) {
+func TestStudyKnownMarkRefusesABackThatIsNotAWordList(t *testing.T) {
 	t.Parallel()
 	for _, back := range []string{
 		"https://evil.test/books/" + fixtures.BookID,
@@ -459,18 +496,106 @@ func TestStudyKnownMarkBackIsNeverAnOpenRedirect(t *testing.T) {
 		"/books/" + fixtures.BookID + "/extra",
 		"/books/" + fixtures.BookID + "#fragment",
 		"/activity",
+		"",
+		"/de/corpus#study-known-marks-heading",
 	} {
 		t.Run(back, func(t *testing.T) {
 			h, cookies, csrf, store := readingFixtureSession(t)
 			response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
-			require.Equal(t, http.StatusSeeOther, response.Code)
-			location, err := url.Parse(response.Header().Get("Location"))
-			require.NoError(t, err)
-			assert.Empty(t, location.Host)
-			assert.NotContains(t, response.Header().Get("Location"), "evil.test")
-			assert.False(t, strings.HasPrefix(location.Path, "/books/"+fixtures.BookID+"/"))
-			assert.Equal(t, "Marked Haus (noun) known everywhere in German.", location.Query().Get("message"))
-			assert.Len(t, fixtureDiscards(t, store), 1)
+			require.Equal(t, http.StatusBadRequest, response.Code, "a Mark is bound to a Book's word list")
+			assert.Empty(t, response.Header().Get("Location"))
+			assert.NotContains(t, response.Body.String(), "evil.test")
+			assert.Empty(t, fixtureDiscards(t, store))
 		})
 	}
+	t.Run("a Corpus Unmark of another language", func(t *testing.T) {
+		h, cookies, csrf, store := readingFixtureSession(t)
+		response := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", "/it/corpus#study-known-marks-heading"), cookies)
+		require.Equal(t, http.StatusBadRequest, response.Code)
+		assert.Empty(t, fixtureDiscards(t, store))
+	})
+}
+
+// A Book list's Mark as known or Unmark is bound to the page and evidence
+// revision it came from (ADR 0206 §8): a stale revision, a word on another
+// page or filter, another learner's or missing Book, or a Book in another
+// language refuses the whole submission, mixed valid and invalid words
+// included, and nothing is written.
+func TestStudyKnownMarkIsBoundToTheBookListPageAndRevision(t *testing.T) {
+	t.Parallel()
+	book := "/books/" + fixtures.BookID
+	cases := map[string]struct {
+		back   string
+		words  []string
+		status int
+		says   string
+	}{
+		"a stale revision":              {book + "?rev=fixture-stale-revision", []string{"NOUN:haus"}, http.StatusConflict, "This word list changed since the page was loaded."},
+		"an older revision":             {book + "?rev=fixture-current-reading-vocabulary-v0", []string{"NOUN:haus"}, http.StatusConflict, "This word list changed since the page was loaded."},
+		"no revision":                   {book, []string{"NOUN:haus"}, http.StatusConflict, "This word list changed since the page was loaded."},
+		"a word another filter hides":   {book + "?q=ha&rev=fixture-current-reading-vocabulary-v1", []string{"NOUN:haus", "VERB:lesen"}, http.StatusConflict, "A selected word is not on this page"},
+		"a word the Book does not have": {knownMarkBookBack, []string{"NOUN:haus", "NOUN:nirgendwo"}, http.StatusConflict, "A selected word is not on this page"},
+		"a page past the list":          {book + "?page=9&rev=fixture-current-reading-vocabulary-v1", []string{"NOUN:haus"}, http.StatusConflict, "This word list changed"},
+		"a missing Book":                {"/books/missing-book?rev=fixture-current-reading-vocabulary-v1", []string{"NOUN:haus"}, http.StatusNotFound, "This Book is not in your library."},
+		"a malformed list address":      {book + "?state=bogus&rev=fixture-current-reading-vocabulary-v1", []string{"NOUN:haus"}, http.StatusBadRequest, "address is not valid."},
+	}
+	for name, tc := range cases {
+		for _, path := range []string{"/study/known-marks", "/study/known-marks/unmark"} {
+			t.Run(name+" "+path, func(t *testing.T) {
+				t.Parallel()
+				h, cookies, csrf, store := readingFixtureSession(t)
+				response := readingTestRequest(t, h, path, knownMarkFormWords(csrf, "de", tc.back, tc.words...), cookies)
+				require.Equal(t, tc.status, response.Code)
+				assert.Contains(t, response.Body.String(), tc.says)
+				assert.Contains(t, response.Body.String(), `id="known-mark-refused-back"`)
+				assert.Empty(t, fixtureDiscards(t, store), "nothing is written")
+			})
+		}
+	}
+	t.Run("a Book in another language", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
+			services.StudyAvailable = func(string) bool { return true }
+		})
+		response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "it", "NOUN:haus", knownMarkBookBack), cookies)
+		require.Equal(t, http.StatusBadRequest, response.Code)
+		assert.Contains(t, response.Body.String(), "belongs to a Book in another language")
+		assert.Empty(t, fixtureDiscards(t, store))
+	})
+}
+
+// Only a row's own Mark as known replaces a Discard (ADR 0206 §6, §8): the
+// bulk control skips a Discarded word even when it is the only one checked,
+// reports the skip, and records no batch and offers no Undo.
+func TestStudyKnownMarkBulkSkipsALoneDiscardedWordAndTheRowControlReplacesIt(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store := readingFixtureSession(t)
+	discard := discardFixtureWord(t, store, "haus", "NOUN", time.Now().Add(-time.Hour))
+
+	bulk := knownMarkFormWords(csrf, "de", knownMarkBookBack, "NOUN:haus")
+	bulk.Set("scope", "page")
+	for name, form := range map[string]url.Values{"the bulk control": bulk, "a form naming no scope": knownMarkFormWords(csrf, "de", knownMarkBookBack, "NOUN:haus")} {
+		response := readingTestRequest(t, h, "/study/known-marks", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code, name)
+		location, err := url.Parse(response.Header().Get("Location"))
+		require.NoError(t, err)
+		assert.Equal(t, "No words to mark. 1 Discarded word skipped", location.Query().Get("message"), name)
+		assert.Empty(t, location.Query().Get("known_batch"), name+" creates no batch and offers no Undo")
+		page := performReadingRequest(t, h, http.MethodGet, location.RequestURI(), nil, cookies)
+		require.Equal(t, http.StatusOK, page.Code)
+		assert.Contains(t, page.Body.String(), "No words to mark. 1 Discarded word skipped", "the skip is reported even though nothing applied")
+		discards := fixtureDiscards(t, store)
+		require.Len(t, discards, 1)
+		assert.Equal(t, domain.StudyDiscardDiscarded, discards[0].Disposition, name+" leaves the Discard")
+	}
+
+	row := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", knownMarkBookBack), cookies)
+	require.Equal(t, http.StatusSeeOther, row.Code)
+	location, err := url.Parse(row.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.NotEmpty(t, location.Query().Get("known_batch"))
+	discards := fixtureDiscards(t, store)
+	require.Len(t, discards, 1)
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, discards[0].Disposition, "the row's own Mark replaces the Discard")
+	assert.Equal(t, discard.ID, discards[0].ID)
 }

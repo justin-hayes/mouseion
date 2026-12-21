@@ -17,7 +17,8 @@ import (
 // KOReader hint, a strip of key figures, then what was read, its Lookups, its
 // words and its Highlights in the main column, and Reading time, Document links
 // and Analysis in the side column. Its writes are the analysis actions, Unlink,
-// Restore on a Discarded word and Mark as known on a word row.
+// Restore on a Discarded word, Mark as known and Unmark on a word row, and the
+// word list's bulk Mark as known and Unmark.
 templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message string, pageError string) {
 	@ShellLayout(myBookDisplayTitle(view.Book), &user, csrf, NavigationReading, shellStyleReading, shellParent{Href: myBookSearchURL(view.Book), Label: "Reading"}) {
 		<nav class="book-breadcrumb" aria-label="Breadcrumb">
@@ -30,11 +31,7 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 		@BookMoreActions(view.Book, view.State, csrf)
 		{{ notice := bookDetailNotice(message, view.KnownMark) }}
 		if notice != "" || view.KnownMark != nil {
-			@Feedback(FeedbackSuccess, "", notice) {
-				if view.KnownMark != nil {
-					@knownMarkBatchUndoForm(csrf, *view.KnownMark, "book-known-mark")
-				}
-			}
+			@knownMarkReceipt(csrf, notice, view.KnownMark, "book-known-mark")
 		}
 		if pageError != "" {
 			@Feedback(FeedbackError, "Action needed", pageError)
@@ -529,9 +526,10 @@ templ bookWordsBulkForm(view bookWordsView) {
 	<form id={ bookKnownMarkBulkFormID } class="book-words__bulk" method="post" action="/study/known-marks">
 		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
 		<input type="hidden" name="language" value={ view.Language }/>
-		<input type="hidden" name="back" value={ view.bulkBack() }/>
+		<input type="hidden" name="scope" value="page"/>
+		<input type="hidden" name="back" value={ view.bulkBack() } data-book-list-back/>
 		<label class="book-words__select-page" data-book-select-page hidden>
-			<input type="checkbox" data-book-select-page-checkbox/>
+			<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
 			<span>Select all on this page</span>
 		</label>
 		<button class="button button--outline" type="submit">Mark as known</button>
@@ -566,7 +564,7 @@ templ bookWordsTable(view bookWordsView) {
 						<th scope="row" role="rowheader" class="book-word__lemma" lang={ view.Language }>
 							if row.UPOS != "" {
 								<label class="book-word__select">
-									<input type="checkbox" name="word" value={ key } form={ bookKnownMarkBulkFormID } data-book-word-select/>
+									<input type="checkbox" class="select-checkbox" name="word" value={ key } form={ bookKnownMarkBulkFormID } data-book-word-select/>
 									<span class="sr-only" lang="en">{ view.selectLabel(row.VocabularyBrowseRow) }</span>
 								</label>
 							}
@@ -716,7 +714,8 @@ templ bookWordMarkKnown(view bookWordsView, row bookWordRow) {
 		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
-		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) }/>
+		<input type="hidden" name="scope" value="row"/>
+		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
 		<button class="button button--outline" type="submit" aria-label={ view.markKnownLabel(row.VocabularyBrowseRow) }>Mark as known</button>
 	</form>
 }
@@ -729,7 +728,8 @@ templ bookWordUnmark(view bookWordsView, row bookWordRow) {
 		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
-		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) }/>
+		<input type="hidden" name="scope" value="row"/>
+		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
 		<button class="button button--outline" type="submit" aria-label={ view.unmarkLabel(row.VocabularyBrowseRow) }>Unmark</button>
 	</form>
 }

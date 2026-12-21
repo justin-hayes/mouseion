@@ -46,8 +46,9 @@ func TestBookWordsRowControlsByStudyState(t *testing.T) {
 	assert.Contains(t, html, `<form id="book-known-mark-bulk" class="book-words__bulk" method="post" action="/study/known-marks">`)
 	assert.Contains(t, html, `formaction="/study/known-marks/unmark"`)
 	assert.Contains(t, html, `data-book-select-page hidden`)
-	assert.Contains(t, html, `name="back" value="/books/book-1?page=2&amp;q=a&amp;rev=rev-1&amp;state=in-study"`, "the bulk form returns to the list without a row focus")
-	assert.Contains(t, html, `type="checkbox" name="word" value="VERB:essen" form="book-known-mark-bulk" data-book-word-select`)
+	assert.Contains(t, html, `name="back" value="/books/book-1?page=2&amp;q=a&amp;rev=rev-1&amp;state=in-study" data-book-list-back`, "the bulk form returns to the list without a row focus, kept in step with the other lists")
+	assert.Contains(t, html, `<input type="hidden" name="scope" value="page">`, "the bulk form's Mark skips Discarded words")
+	assert.Contains(t, html, `type="checkbox" class="select-checkbox" name="word" value="VERB:essen" form="book-known-mark-bulk" data-book-word-select`)
 	assert.Contains(t, html, `Select essen (verb)`)
 	assert.Equal(t, 5, strings.Count(html, `data-book-word-select`), "one checkbox per word row")
 
@@ -56,11 +57,12 @@ func TestBookWordsRowControlsByStudyState(t *testing.T) {
 		assert.Contains(t, row, `action="/study/known-marks"`, lemma)
 		assert.Contains(t, row, `method="post"`, lemma)
 		assert.Contains(t, row, `name="word" value="VERB:`+lemma+`"`, lemma)
-		assert.Contains(t, row, `type="checkbox" name="word" value="VERB:`+lemma+`" form="book-known-mark-bulk" data-book-word-select`, lemma)
+		assert.Contains(t, row, `type="checkbox" class="select-checkbox" name="word" value="VERB:`+lemma+`" form="book-known-mark-bulk" data-book-word-select`, lemma)
 		assert.Contains(t, row, `aria-label="Mark as known `+lemma+` (verb)"`, lemma)
 		assert.Contains(t, row, `name="csrf_token" value="csrf-token"`, lemma)
 		assert.Contains(t, row, `name="language" value="de"`, lemma)
 		assert.Contains(t, row, `name="back" value="/books/book-1?page=2&amp;q=a&amp;rev=rev-1&amp;row=VERB%3A`+lemma+`&amp;state=in-study"`, lemma)
+		assert.Contains(t, row, `<input type="hidden" name="scope" value="row">`, lemma)
 		assert.Equal(t, 1, strings.Count(row, "<form"), lemma)
 		assert.NotContains(t, row, `/restore`, lemma)
 	}
@@ -75,6 +77,7 @@ func TestBookWordsRowControlsByStudyState(t *testing.T) {
 	assert.Contains(t, discarded, `aria-label="Mark as known weg (verb)"`)
 	assert.Contains(t, discarded, `name="csrf_token" value="csrf-token"`)
 	assert.Contains(t, discarded, `name="language" value="de"`)
+	assert.Contains(t, discarded, `<input type="hidden" name="scope" value="row">`, "a row's own Mark may replace the Discard")
 	assert.Equal(t, 2, strings.Count(discarded, "<form"), "Restore and Mark as known sit side by side")
 
 	marked := renderedBookWordRow(t, html, "klug")
@@ -104,5 +107,4 @@ func TestBookWordsIdiomRowHasNoCheckboxOrMarkAction(t *testing.T) {
 	assert.Contains(t, html, "ins gras beissen")
 	assert.NotContains(t, html, `data-book-word-select`, "an Idiom row has no checkbox")
 	assert.NotContains(t, html, `book-word-mark-known`, "an Idiom row offers neither Mark as known nor Unmark")
-	assert.NotContains(t, html, `type="checkbox" name="word"`)
 }

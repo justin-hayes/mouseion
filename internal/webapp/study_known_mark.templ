@@ -39,14 +39,15 @@ templ StudyKnownMarkOffer(csrf string, view studyPageView) {
 
 // studyProductionMarkKnownForm is the Mark as known control of a Production
 // card's More menu (ADR 0206 §10). It posts the Production card's Study
-// progress, Study rep count, material, source and plan entry so the shared
-// route validates the Production card it came from.
+// progress, Study and Production rep counts, material, source and plan entry
+// so the shared route validates the Production card it came from.
 templ studyProductionMarkKnownForm(csrf string, view studyPageView) {
 	<form class="study-card__known-mark" method="post" action="/study/known-marks/card">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Production.StudyReps) }/>
+		<input type="hidden" name="production_reps" value={ fmt.Sprint(view.Production.Reps) }/>
 		<input type="hidden" name="material" value={ view.Production.MaterialID }/>
 		<input type="hidden" name="source" value="production"/>
 		if view.Production.PlanKind != "" {
@@ -76,7 +77,7 @@ templ studyKnownMarksSection(csrf, language string, marks *studyKnownMarksView) 
 				<input type="hidden" name="language" value={ language }/>
 				<input type="hidden" name="back" value={ studyKnownMarksBack(language) }/>
 				<label class="study-known-marks__select-page" data-book-select-page hidden>
-					<input type="checkbox" data-book-select-page-checkbox/>
+					<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
 					<span>Select all on this page</span>
 				</label>
 				<button class="button button--outline" type="submit">Unmark</button>
@@ -85,7 +86,7 @@ templ studyKnownMarksSection(csrf, language string, marks *studyKnownMarksView) 
 				for _, row := range marks.Rows {
 					<li class="study-known-mark-entry" id={ "study-known-mark-" + row.ID }>
 						<label class="study-known-marks__select">
-							<input type="checkbox" name="word" value={ row.Word } form={ studyKnownMarkBulkFormID } data-book-word-select/>
+							<input type="checkbox" class="select-checkbox" name="word" value={ row.Word } form={ studyKnownMarkBulkFormID } data-book-word-select/>
 							<span class="sr-only" lang="en">{ row.SelectLabel }</span>
 						</label>
 						<span lang={ language }><strong>{ row.Headword }</strong></span>
@@ -106,6 +107,21 @@ templ studyKnownMarksSection(csrf, language string, marks *studyKnownMarksView) 
 	</section>
 }
 
+// knownMarkReceipt is the result of a Mark or Unmark on a list page (ADR 0206
+// §8, §9): the notice as success feedback and, while the batch is undoable,
+// its Undo form beside it, never inside the feedback. prefix names the page's
+// form and button ids, so Book detail and the Corpus page each keep their own.
+templ knownMarkReceipt(csrf, notice string, offer *bookKnownMarkOffer, prefix string) {
+	<div id={ prefix + "-receipt" } class="known-mark-receipt">
+		if notice != "" {
+			@Feedback(FeedbackSuccess, "", notice)
+		}
+		if offer != nil {
+			@knownMarkBatchUndoForm(csrf, *offer, prefix)
+		}
+	</div>
+}
+
 // knownMarkBatchUndoForm is the Undo of the Mark or Unmark batch a page was returned
 // from (ADR 0206 §8, §9). prefix names the page's form and button ids, so Book
 // detail and the Corpus page each keep their own. It posts to the batch route
@@ -117,4 +133,15 @@ templ knownMarkBatchUndoForm(csrf string, offer bookKnownMarkOffer, prefix strin
 		<input type="hidden" name="back" value={ offer.Back }/>
 		<button id={ prefix + "-undo-button" } class="button button--outline" type="submit">Undo</button>
 	</form>
+}
+
+// KnownMarkRefusedPage says why a Mark as known or Unmark form changed
+// nothing and leads back to the list it came from (ADR 0206 §8): an empty or
+// oversized selection, a list that changed since it was loaded, or a form that
+// did not come from a word list.
+templ KnownMarkRefusedPage(user domain.User, csrf string, refusal knownMarkRefusal) {
+	@ShellLayout("Nothing was changed", &user, csrf, refusal.navigation) {
+		@PageHeader("Nothing was changed", refusal.message, nil)
+		<p><a id="known-mark-refused-back" class="button" href={ templ.SafeURL(refusal.back) }>Back to the list</a></p>
+	}
 }

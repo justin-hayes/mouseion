@@ -13,8 +13,8 @@ import (
 
 func (h *postgresHarness) StudyKnownMarks() storecontract.StudyKnownMarkStore { return h }
 
-func (h *postgresHarness) MarkStudyWordsKnown(owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error) {
-	return h.store.MarkStudyWordsKnown(h.ctx, owner, language, words, now)
+func (h *postgresHarness) MarkStudyWordsKnown(owner, language string, words []domain.StudyItem, scope domain.StudyKnownMarkScope, now time.Time) (domain.StudyKnownMarkBatch, error) {
+	return h.store.MarkStudyWordsKnown(h.ctx, owner, language, words, scope, now)
 }
 
 func (h *postgresHarness) MarkStudyCardKnown(owner string, record domain.StudyKnownMarkRecord) (domain.StudyKnownMarkBatch, error) {

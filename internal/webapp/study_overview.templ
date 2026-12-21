@@ -85,8 +85,9 @@ templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
 
 // studyOverviewItem is one language's card: its language, its Study status
 // label when not Acquiring, the incomplete entries of today's plan or Done, the
-// action into Today, and Details. An unserved language says Study is not
-// available yet and keeps its Discarded words and Marked known words links.
+// action into Today, its Marked known words link and Details. An unserved
+// language says Study is not available yet and keeps its Discarded words and
+// Marked known words links.
 templ studyOverviewItem(row studyOverviewRow) {
 	<li class="study-overview__row" id={ studyOverviewRowID(row.Language) } data-language={ row.Language }>
 		<div class="study-overview__head">
@@ -119,6 +120,7 @@ templ studyOverviewItem(row studyOverviewRow) {
 		if row.Available {
 			<div class="study-overview__controls">
 				<div class="study-overview__more-actions">
+					@studyOverviewKnownMarksLink(row.Language, row.Label, row.KnownMarked, row.KnownMarksUnavailable)
 					<a class="button--quiet study-overview__details" href={ templ.SafeURL(studyLanguagePath(pageKindStudyDetails, row.Language)) }>Details</a>
 				</div>
 			</div>
@@ -170,9 +172,9 @@ templ studyOverviewDiscardedLink(language, label string, discarded int, unavaila
 
 // studyOverviewKnownMarksLink is a language's Marked known words link to the
 // Corpus page's list, where Unmark lives (ADR 0206 §9). Its figure says "none"
-// when no word is marked, the count otherwise. It sits beside the Discarded
-// words link on an unserved language's overview row and on the Study details
-// page.
+// when no word is marked, the count otherwise. It is on every overview row,
+// beside Details on a served language's row and beside the Discarded words
+// link on an unserved one, and on the Study details page.
 templ studyOverviewKnownMarksLink(language, label string, markedKnown int, unavailable bool) {
 	<a class="study-overview__known-marks" href={ templ.SafeURL(studyLanguagePath(pageKindCorpus, language) + "#" + studyKnownMarksFragment) } aria-label={ studyKnownMarksLinkLabel(label, markedKnown, unavailable) }>Marked known words<span class="metadata">{ studyKnownMarksLinkFigure(markedKnown, unavailable) }</span></a>
 }

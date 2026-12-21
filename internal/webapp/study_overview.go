@@ -99,12 +99,12 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		if row.Available {
 			row.Due, row.DueUnavailable = plan.Due[option.Language], plan.DueErr != nil
 			row.Status = entry.Status
-		} else {
-			// An unserved language keeps its Discarded words link: a discard can
-			// outlive the language's Study availability, and Restore lives on the
-			// Corpus page.
-			h.studyOverviewDiscarded(r.Context(), h.services.Store.Study, owner, &row)
 		}
+		// Every row links to its Marked known words (ADR 0206 §9), and an
+		// unserved language keeps its Discarded words link too: a discard can
+		// outlive the language's Study availability, and Restore lives on the
+		// Corpus page.
+		h.studyOverviewDiscarded(r.Context(), h.services.Store.Study, owner, &row)
 		rows = append(rows, row)
 	}
 	hero := studyOverviewHero(plan)

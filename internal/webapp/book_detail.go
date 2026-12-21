@@ -194,7 +194,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		offer.Back = bookDetailBack(r)
 		view.KnownMark = &offer
 	}
-	renderStatus(w, r, status, BookDetailPage(owner, csrf, view, query.Get("message"), query.Get("error")))
+	renderStatus(w, r, status, BookDetailPage(owner, csrf, view, knownMarkReceiptNotice(query, offered), query.Get("error")))
 }
 
 // bookDetailWordKeys are the word-list state a retired working-desk address
