@@ -17,8 +17,30 @@ import (
 // (already Marked known, or Discarded in this slice) is skipped; an Idiom is
 // skipped too, as Idioms cannot be marked. A word in study keeps its progress
 // and is held. Count is the number of words marked.
+//
+// UnmarkStudyWords takes a batch of word identities in one study language and,
+// for each word with a Marked known row, deletes it, moves a word in study's
+// due date later by the time it was held, and records one unmark event under a
+// fresh batch ID with the held-since time and the due shift applied. A word
+// without a Marked known row is skipped, a Discard row is never deleted, and a
+// word that removed its never-graded progress gains no progress back. Count is
+// the number of words unmarked.
 type StudyKnownMarkStore interface {
 	MarkStudyWordsKnown(owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
+	UnmarkStudyWords(owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
+}
+
+// StudyKnownMarkEvent is one recorded mark or unmark event as the store
+// contract observes it (ADR 0206 §11). DueShift is nil when the event applied
+// no due-date shift.
+type StudyKnownMarkEvent struct {
+	BatchID, Language string
+	StudyItem         domain.StudyItem
+	Action            string
+	ReplacedDiscard   bool
+	HeldSince         time.Time
+	DueShift          *time.Duration
+	OccurredAt        time.Time
 }
 
 func studyKnownMarkScenarios() []Scenario {
@@ -176,6 +198,131 @@ func studyKnownMarkScenarios() []Scenario {
 			require.Len(t, stored, 1)
 			assert.Equal(t, discard.ID, stored[0].ID)
 			assert.Equal(t, domain.StudyDiscardDiscarded, stored[0].Disposition)
+		}},
+		{Name: "unmarking a word in study moves its due date later by the time held and lifts the hold", Run: func(t *testing.T, h Harness) {
+			owner, marks, progress := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyProgress()
+			word := gradedStudyWord(t, h, owner, studyNoun("haus"))
+			markedAt := studyReportDay.Add(time.Hour)
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, markedAt)
+			require.NoError(t, err)
+			require.Equal(t, 1, marked.Count)
+
+			unmarked, err := marks.UnmarkStudyWords(owner, Language, []domain.StudyItem{word.StudyItem}, markedAt.Add(30*time.Hour))
+			require.NoError(t, err)
+			assert.NotEmpty(t, unmarked.ID)
+			assert.NotEqual(t, marked.ID, unmarked.ID)
+			assert.Equal(t, Language, unmarked.Language)
+			assert.Equal(t, domain.StudyKnownMarkActionUnmark, unmarked.Action)
+			assert.Equal(t, 1, unmarked.Count)
+			assert.False(t, unmarked.RecordedAt.IsZero())
+
+			listed, err := progress.ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.False(t, listed[0].Held, "unmarking lifts the hold")
+			assert.Equal(t, word.MaterialID, listed[0].MaterialID, "the material is kept")
+			assert.Equal(t, word.LearnedMeaning, listed[0].LearnedMeaning, "the Learned meaning is kept")
+			wantDue := word.Memory.Due.Add(30 * time.Hour)
+			assert.True(t, wantDue.Equal(listed[0].Memory.Due), "due %v, want %v", listed[0].Memory.Due, wantDue)
+			wantMemory := word.Memory
+			wantMemory.Due = wantDue
+			requireSameMemory(t, wantMemory, listed[0].Memory)
+			stored, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, stored, "the Marked known row is deleted")
+		}},
+		{Name: "unmarking a never-introduced word makes it a candidate again", Run: func(t *testing.T, h Harness) {
+			owner, marks, planStore := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDayPlan()
+			word := studyNoun("haus")
+			now := studyReportDay
+			require.NoError(t, h.StudyLanguageSettings().SetStudyNewWordsPerDay(owner, Language, 5, now))
+			readyNewWordCandidate(t, h, owner, word)
+			plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+			require.NoError(t, err)
+			require.Len(t, planNewWordEntries(plan), 1)
+
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word}, now.Add(time.Hour))
+			require.NoError(t, err)
+			require.Equal(t, 1, marked.Count)
+			unmarked, err := marks.UnmarkStudyWords(owner, Language, []domain.StudyItem{word}, now.Add(2*time.Hour))
+			require.NoError(t, err)
+			assert.Equal(t, 1, unmarked.Count)
+
+			stored, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, stored, "the Marked known row is deleted")
+			listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, listed, "a never-introduced word gains no progress")
+			next, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(24*time.Hour))
+			require.NoError(t, err)
+			entries := planNewWordEntries(next)
+			require.Len(t, entries, 1, "the word is a new-word candidate again")
+			assert.Equal(t, word, entries[0].Item)
+		}},
+		{Name: "unmarking a word that is not marked is a no-op", Run: func(t *testing.T, h Harness) {
+			owner, marks, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDiscards()
+			unmarked := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			discardedWord := introducedStudyWord(t, h, owner, studyNoun("buch"))
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(discardedWord))
+			require.NoError(t, err)
+
+			batch, err := marks.UnmarkStudyWords(owner, Language, []domain.StudyItem{
+				unmarked.StudyItem, discardedWord.StudyItem, domain.IdiomItem(Language, "ins gras beissen"),
+			}, studyReportDay.Add(2*time.Hour))
+			require.NoError(t, err)
+			assert.Zero(t, batch.Count)
+			assert.Equal(t, domain.StudyKnownMarkActionUnmark, batch.Action)
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, stored, 1)
+			assert.Equal(t, discard.ID, stored[0].ID)
+			assert.Equal(t, domain.StudyDiscardDiscarded, stored[0].Disposition, "a Discard row is never deleted")
+			events, err := h.StudyKnownMarkEvents(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, events, "a skipped word writes no event")
+			listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.False(t, listed[0].Held)
+			assert.True(t, unmarked.Memory.Due.Equal(listed[0].Memory.Due), "an unmarked word keeps its due date")
+		}},
+		{Name: "an unmark event records held_since and due_shift", Run: func(t *testing.T, h Harness) {
+			owner, marks := h.Seeds().Owner(), h.StudyKnownMarks()
+			studied := gradedStudyWord(t, h, owner, studyNoun("haus"))
+			candidate := studyNoun("buch")
+			readyNewWordCandidate(t, h, owner, candidate)
+			markedAt := studyReportDay.Add(time.Hour)
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{studied.StudyItem, candidate}, markedAt)
+			require.NoError(t, err)
+			require.Equal(t, 2, marked.Count)
+
+			unmarkedAt := markedAt.Add(30 * time.Hour)
+			unmarked, err := marks.UnmarkStudyWords(owner, Language, []domain.StudyItem{studied.StudyItem, candidate}, unmarkedAt)
+			require.NoError(t, err)
+			require.Equal(t, 2, unmarked.Count)
+			events, err := h.StudyKnownMarkEvents(owner, Language)
+			require.NoError(t, err)
+			byItem := map[domain.StudyItem]StudyKnownMarkEvent{}
+			for _, event := range events {
+				if event.Action != domain.StudyKnownMarkActionUnmark {
+					continue
+				}
+				byItem[event.StudyItem] = event
+				assert.Equal(t, unmarked.ID, event.BatchID, "events share the batch ID")
+				assert.Equal(t, Language, event.Language)
+				assert.False(t, event.ReplacedDiscard)
+				assert.True(t, markedAt.Equal(event.HeldSince), "held since %v, want %v", event.HeldSince, markedAt)
+				assert.True(t, unmarkedAt.Equal(event.OccurredAt), "occurred at %v, want %v", event.OccurredAt, unmarkedAt)
+			}
+			require.Len(t, byItem, 2)
+			studiedEvent, ok := byItem[studied.StudyItem]
+			require.True(t, ok)
+			require.NotNil(t, studiedEvent.DueShift, "a studied word's unmark records the shift applied")
+			assert.Equal(t, 30*time.Hour, *studiedEvent.DueShift)
+			candidateEvent, ok := byItem[candidate]
+			require.True(t, ok)
+			assert.Nil(t, candidateEvent.DueShift, "a word with no progress records no shift")
 		}},
 	}
 }

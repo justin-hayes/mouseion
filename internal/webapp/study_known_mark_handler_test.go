@@ -31,6 +31,10 @@ func (s knownMarkErrorStore) MarkStudyWordsKnown(context.Context, string, string
 	return domain.StudyKnownMarkBatch{}, s.err
 }
 
+func (s knownMarkErrorStore) UnmarkStudyWords(context.Context, string, string, []domain.StudyItem, time.Time) (domain.StudyKnownMarkBatch, error) {
+	return domain.StudyKnownMarkBatch{}, s.err
+}
+
 func fixtureDiscards(t *testing.T, store *fixtures.Store) []domain.StudyDiscard {
 	t.Helper()
 	discards, err := store.ListStudyDiscards(context.Background(), fixtures.OwnerID, "de")
@@ -40,10 +44,20 @@ func fixtureDiscards(t *testing.T, store *fixtures.Store) []domain.StudyDiscard 
 
 func TestStudyKnownMarkRefusesAForgedMalformedOrUnknownRequest(t *testing.T) {
 	t.Parallel()
+	runStudyKnownMarkRefusals(t, "/study/known-marks")
+}
+
+func TestStudyUnmarkRefusesAForgedMalformedOrUnknownRequest(t *testing.T) {
+	t.Parallel()
+	runStudyKnownMarkRefusals(t, "/study/known-marks/unmark")
+}
+
+func runStudyKnownMarkRefusals(t *testing.T, path string) {
+	t.Helper()
 	back := "/books/" + fixtures.BookID
 	t.Run("a forged token is refused", func(t *testing.T) {
 		h, cookies, _, store := readingFixtureSession(t)
-		response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm("forged", "de", "NOUN:haus", back), cookies)
+		response := readingTestRequest(t, h, path, knownMarkForm("forged", "de", "NOUN:haus", back), cookies)
 		assert.Equal(t, http.StatusForbidden, response.Code)
 		assert.Empty(t, fixtureDiscards(t, store))
 	})
@@ -63,7 +77,7 @@ func TestStudyKnownMarkRefusesAForgedMalformedOrUnknownRequest(t *testing.T) {
 		cases["two words"] = two
 		for name, form := range cases {
 			t.Run(name, func(t *testing.T) {
-				response := readingTestRequest(t, h, "/study/known-marks", form, cookies)
+				response := readingTestRequest(t, h, path, form, cookies)
 				assert.Equal(t, http.StatusBadRequest, response.Code, name)
 			})
 		}
@@ -73,7 +87,7 @@ func TestStudyKnownMarkRefusesAForgedMalformedOrUnknownRequest(t *testing.T) {
 		h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
 			services.StudyAvailable = func(language string) bool { return language == "de" }
 		})
-		response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "it", "NOUN:haus", back), cookies)
+		response := readingTestRequest(t, h, path, knownMarkForm(csrf, "it", "NOUN:haus", back), cookies)
 		assert.Equal(t, http.StatusNotFound, response.Code)
 		assert.Empty(t, fixtureDiscards(t, store))
 	})
@@ -81,7 +95,7 @@ func TestStudyKnownMarkRefusesAForgedMalformedOrUnknownRequest(t *testing.T) {
 		h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
 			services.Store.Study = knownMarkErrorStore{StudyStore: services.Store.Study, err: errors.New("database down")}
 		})
-		response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
+		response := readingTestRequest(t, h, path, knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
 		assert.Equal(t, http.StatusInternalServerError, response.Code)
 		assert.Empty(t, fixtureDiscards(t, store))
 	})
@@ -114,7 +128,8 @@ func TestStudyKnownMarkMarksAWordAndReturnsToTheCurrentListPosition(t *testing.T
 	row := renderedBookWordRow(t, body, "haus")
 	assert.Contains(t, row, `data-study-state>Marked known</span>`)
 	assert.Contains(t, row, `book-word__dot--marked-known`)
-	assert.NotContains(t, row, `<form`)
+	assert.Contains(t, row, `action="/study/known-marks/unmark"`)
+	assert.Contains(t, row, `aria-label="Unmark Haus (noun)"`)
 
 	filtered := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?state=marked-known", nil, cookies)
 	require.Equal(t, http.StatusOK, filtered.Code)
@@ -127,6 +142,41 @@ func TestStudyKnownMarkMarksAWordAndReturnsToTheCurrentListPosition(t *testing.T
 	again := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
 	require.Equal(t, http.StatusSeeOther, again.Code)
 	assert.Len(t, fixtureDiscards(t, store), 1)
+}
+
+func TestStudyKnownUnmarkUnmarksAWordAndReturnsToTheCurrentListPosition(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store := readingFixtureSession(t)
+	back := "/books/" + fixtures.BookID + "?q=ha&rev=fixture-current-reading-vocabulary-v1&row=NOUN%3Ahaus"
+	marked := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
+	require.Equal(t, http.StatusSeeOther, marked.Code)
+	require.Len(t, fixtureDiscards(t, store), 1)
+
+	response := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	location, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "/books/"+fixtures.BookID, location.Path)
+	query := location.Query()
+	assert.Equal(t, "ha", query.Get("q"))
+	assert.Equal(t, "fixture-current-reading-vocabulary-v1", query.Get("rev"))
+	assert.Equal(t, "NOUN:haus", query.Get("row"))
+	assert.Equal(t, "Unmarked Haus (noun); Study can offer it again.", query.Get("message"))
+	assert.Empty(t, fixtureDiscards(t, store), "the Marked known row is deleted")
+
+	page := performReadingRequest(t, h, http.MethodGet, location.RequestURI(), nil, cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	body := page.Body.String()
+	assert.Contains(t, body, "Unmarked Haus (noun); Study can offer it again.")
+	row := renderedBookWordRow(t, body, "haus")
+	assert.Contains(t, row, `data-study-state>Mature</span>`)
+	assert.Contains(t, row, `action="/study/known-marks"`)
+	assert.NotContains(t, row, `/study/known-marks/unmark`)
+
+	// A repeated Unmark changes nothing more.
+	again := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Empty(t, fixtureDiscards(t, store))
 }
 
 func TestStudyKnownMarkBackIsNeverAnOpenRedirect(t *testing.T) {

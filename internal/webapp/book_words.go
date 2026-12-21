@@ -109,6 +109,16 @@ func (v bookWordsView) markKnownLabel(row domain.VocabularyBrowseRow) string {
 	return label
 }
 
+// unmarkLabel names the word on its Unmark control, with its part of speech so
+// homographs stay apart.
+func (v bookWordsView) unmarkLabel(row domain.VocabularyBrowseRow) string {
+	label := "Unmark " + vocabularyBrowseRowLemma(v.Language, row)
+	if row.UPOS != "" {
+		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
+	}
+	return label
+}
+
 // markKnownBack is the word list's address at its current filters, page and
 // evidence revision, focusing the row the mark came from, so the response lands
 // on the same list position.

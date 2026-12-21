@@ -8,7 +8,55 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const deleteStudyKnownMarkOfIdentity = `-- name: DeleteStudyKnownMarkOfIdentity :one
+DELETE FROM study_discard
+ WHERE owner_id = $1::uuid AND item_kind = 'word' AND language = $2::text
+   AND canonical_lemma = $3::text AND upos = $4::text
+   AND lexical_discriminator = $5::text
+   AND disposition = 'marked_known'
+RETURNING id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at
+`
+
+type DeleteStudyKnownMarkOfIdentityParams struct {
+	Owner                string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// Unmarks a word known: deletes its Marked known row, never a Discard row
+// (ADR 0206 §5, §6). A word that is not Marked known returns no row.
+func (q *Queries) DeleteStudyKnownMarkOfIdentity(ctx context.Context, arg DeleteStudyKnownMarkOfIdentityParams) (StudyDiscard, error) {
+	row := q.db.QueryRow(ctx, deleteStudyKnownMarkOfIdentity,
+		arg.Owner,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	var i StudyDiscard
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.ItemKind,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.ProgressMaterialID,
+		&i.ProgressIntroducedAt,
+		&i.DiscardedAt,
+		&i.RecordedAt,
+		&i.Disposition,
+		&i.DispositionAt,
+	)
+	return i, err
+}
 
 const insertStudyKnownMark = `-- name: InsertStudyKnownMark :one
 
@@ -92,6 +140,61 @@ func (q *Queries) InsertStudyKnownMarkEvent(ctx context.Context, arg InsertStudy
 		arg.Upos,
 		arg.LexicalDiscriminator,
 		arg.HeldSince,
+		arg.OccurredAt,
+	)
+	var i StudyKnownMarkEvent
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.BatchID,
+		&i.Language,
+		&i.CanonicalLemma,
+		&i.Upos,
+		&i.LexicalDiscriminator,
+		&i.Action,
+		&i.ReplacedDiscard,
+		&i.HeldSince,
+		&i.DueShift,
+		&i.OccurredAt,
+		&i.RecordedAt,
+	)
+	return i, err
+}
+
+const insertStudyKnownUnmarkEvent = `-- name: InsertStudyKnownUnmarkEvent :one
+INSERT INTO study_known_mark_event (owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator,
+                                    action, replaced_discard, held_since, due_shift, occurred_at)
+VALUES ($1::uuid, $2::uuid, $3::text,
+        $4::text, $5::text, $6::text,
+        'unmark', false, $7::timestamptz, $8::interval, $9::timestamptz)
+RETURNING id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, action, replaced_discard, held_since, due_shift, occurred_at, recorded_at
+`
+
+type InsertStudyKnownUnmarkEventParams struct {
+	Owner                string
+	BatchID              string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	HeldSince            time.Time
+	DueShift             pgtype.Interval
+	OccurredAt           time.Time
+}
+
+// Records one word's unmark event in the action's batch (ADR 0206 §5, §11).
+// due_shift is the shift applied to a studied word's due date, null when the
+// word had no Study progress.
+func (q *Queries) InsertStudyKnownUnmarkEvent(ctx context.Context, arg InsertStudyKnownUnmarkEventParams) (StudyKnownMarkEvent, error) {
+	row := q.db.QueryRow(ctx, insertStudyKnownUnmarkEvent,
+		arg.Owner,
+		arg.BatchID,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+		arg.HeldSince,
+		arg.DueShift,
 		arg.OccurredAt,
 	)
 	var i StudyKnownMarkEvent

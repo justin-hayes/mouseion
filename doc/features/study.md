@@ -1092,22 +1092,30 @@ still counting as understood. The learner marks such a word **Marked known** fro
 its row in a Book's **Words in this book** list.
 
 - **The action.** A **Not yet introduced**, **In study** or **Mature** word row
-  offers **Mark as known**; a **Discarded** row offers **Restore**, and an Idiom
-  offers neither. The action applies to the word everywhere in the study
-  language, by its vocabulary identity (another part of speech stays a separate
-  word), and never makes the word Mature.
+  offers **Mark as known**; a **Marked known** row offers **Unmark**; a
+  **Discarded** row offers **Restore**, and an Idiom offers neither. The action
+  applies to the word everywhere in the study language, by its vocabulary
+  identity (another part of speech stays a separate word), and never makes the
+  word Mature.
 - **Study never offers it.** A Marked known word is held: it is not a new-word
   candidate, gets no recognition or Production reviews, and no Study material or
   Review context is prepared for it. A word in study keeps its Study progress
   and Learned meaning while held. When the word's entry is in today's Daily
   plan, it leaves with reason `marked_known`; nothing replaces it and it does not
   count against New words a day.
+- **Unmarking.** **Unmark** ends the hold. A word that was in study resumes with
+  its Study progress and Learned meaning, its due date moved later by the time
+  it was held, as Restore does. A word never introduced becomes an ordinary
+  new-word candidate again. Unmarking is recorded as an `unmark` event with the
+  held-since time and the due-date shift applied, and a word that is not marked
+  changes nothing.
 - **Coverage.** Marked known tokens count as covered in both the Mature and
   In study figures and stay in the analyzable-token total; no surface shows a
   separate Marked known share.
 - **In Words in this book.** Marked known is a word state beside Not yet
   introduced, In study, Mature and Discarded; a Marked known row shows **Marked
-  known**, and the Study state filter offers **Marked known**.
+  known** and offers **Unmark**, and the Study state filter offers **Marked
+  known**.
 
 ## Fluency (retired)
 

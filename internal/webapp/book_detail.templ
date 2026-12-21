@@ -567,6 +567,8 @@ templ bookWordsTable(view bookWordsView) {
 							switch row.State {
 								case bookWordNotIntroduced, bookWordInStudy, bookWordMature:
 									@bookWordMarkKnown(view, row)
+								case bookWordMarkedKnown:
+									@bookWordUnmark(view, row)
 							}
 						</td>
 						<td role="cell" class="book-words__toggle-cell">
@@ -681,5 +683,18 @@ templ bookWordMarkKnown(view bookWordsView, row bookWordRow) {
 		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
 		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) }/>
 		<button class="button button--outline" type="submit" aria-label={ view.markKnownLabel(row.VocabularyBrowseRow) }>Mark as known</button>
+	</form>
+}
+
+// bookWordUnmark is the Unmark control of a Marked known word (ADR 0206 §5,
+// §7). It has the same shape as Mark as known, posting the row's identity to
+// /study/known-marks/unmark and naming the word on its accessible name.
+templ bookWordUnmark(view bookWordsView, row bookWordRow) {
+	<form class="book-word-unmark" method="post" action="/study/known-marks/unmark">
+		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
+		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) }/>
+		<button class="button button--outline" type="submit" aria-label={ view.unmarkLabel(row.VocabularyBrowseRow) }>Unmark</button>
 	</form>
 }

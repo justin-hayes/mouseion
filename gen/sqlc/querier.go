@@ -319,6 +319,9 @@ type Querier interface {
 	// one a fuller day's visits replace.
 	DeleteStatisticsPositionReport(ctx context.Context, arg DeleteStatisticsPositionReportParams) error
 	DeleteStudyDiscard(ctx context.Context, arg DeleteStudyDiscardParams) (int64, error)
+	// Unmarks a word known: deletes its Marked known row, never a Discard row
+	// (ADR 0206 §5, §6). A word that is not Marked known returns no row.
+	DeleteStudyKnownMarkOfIdentity(ctx context.Context, arg DeleteStudyKnownMarkOfIdentityParams) (StudyDiscard, error)
 	// Undo of a choice that replaced none deletes the row (ADR 0192 §4, §5).
 	DeleteStudyProductionChoice(ctx context.Context, arg DeleteStudyProductionChoiceParams) (int64, error)
 	// Discards an in-flight replacement that can never be used: its preparation
@@ -767,6 +770,10 @@ type Querier interface {
 	InsertStudyKnownMark(ctx context.Context, arg InsertStudyKnownMarkParams) (StudyDiscard, error)
 	// Records one word's mark event in the action's batch (ADR 0206 §11).
 	InsertStudyKnownMarkEvent(ctx context.Context, arg InsertStudyKnownMarkEventParams) (StudyKnownMarkEvent, error)
+	// Records one word's unmark event in the action's batch (ADR 0206 §5, §11).
+	// due_shift is the shift applied to a studied word's due date, null when the
+	// word had no Study progress.
+	InsertStudyKnownUnmarkEvent(ctx context.Context, arg InsertStudyKnownUnmarkEventParams) (StudyKnownMarkEvent, error)
 	// Creates a word's Production progress at its first grade. A word that is not
 	// the learner's, or that already has Production progress, returns no row.
 	InsertStudyProduction(ctx context.Context, arg InsertStudyProductionParams) (StudyProductionProgress, error)

@@ -248,6 +248,11 @@ type StudyDiscardUndoStore interface {
 // word in study's progress, removes its active entries from today's Daily plan
 // with reason marked_known, and records one mark event under a fresh batch ID.
 // A word already held is skipped, so Count is the number of words marked.
+// UnmarkStudyWords deletes each Marked known row, moves a word in study's due
+// date later by the time it was held, and records one unmark event under a
+// fresh batch ID with its held-since time and due shift. A word not marked is
+// skipped, so Count is the number of words unmarked.
 type StudyKnownMarkStore interface {
 	MarkStudyWordsKnown(ctx context.Context, owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
+	UnmarkStudyWords(ctx context.Context, owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
 }
