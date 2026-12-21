@@ -1,8 +1,9 @@
 // Book detail enhancements. Everything here is optional: without JavaScript
-// each compact word row opens with its own disclosure, and every list's links
-// already carry the other lists' parameters. The word filter applies only with
-// Search, so moving through the Study state options never moves focus or sends
-// a request.
+// each compact word row opens with its own disclosure, the bulk form's row
+// checkboxes and both action buttons still post, every list's links already
+// carry the other lists' parameters, and the select-page checkbox is absent.
+// The word filter applies only with Search, so moving through the Study state
+// options never moves focus or sends a request.
 ((browserDocument, computedStyle, browserLocation) => {
   // On compact screens a word row is one line that expands on tap. A tap on
   // the row outside its links and controls toggles the row's disclosure, so
@@ -101,14 +102,42 @@
     return synced;
   }
 
+  // The select-page checkbox ships hidden and works only with JavaScript: it
+  // checks or clears every row checkbox of the current page's word list.
+  function revealSelectPage(doc) {
+    const labels = doc.querySelectorAll?.('[data-book-select-page]') ?? [];
+    let revealed = 0;
+    for (const label of labels) {
+      label.hidden = false;
+      revealed++;
+    }
+    return revealed;
+  }
+
+  function selectPageRows(input, checked) {
+    const region = input?.closest?.('[data-book-list="words"]');
+    if (!region?.querySelectorAll) return 0;
+    const boxes = region.querySelectorAll('input[data-book-word-select]');
+    for (const box of boxes) box.checked = checked;
+    return boxes.length;
+  }
+
   function install(doc, style, loc) {
+    doc.documentElement?.classList?.add('has-book-bulk');
     doc.addEventListener('click', (evt) => {
       toggleRow(evt, style);
     });
+    doc.addEventListener('change', (evt) => {
+      const target = evt.target;
+      if (!target?.matches?.('[data-book-select-page-checkbox]')) return;
+      selectPageRows(target, target.checked);
+    });
+    revealSelectPage(doc);
     if (loc) {
       for (const type of ['htmx:after:swap', 'htmx:after:history:restore']) {
         doc.addEventListener(type, () => {
           syncCarriedParams(doc, loc);
+          revealSelectPage(doc);
         });
       }
     }
@@ -117,7 +146,14 @@
 
   if (browserDocument) install(browserDocument, computedStyle, browserLocation);
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { install: install, toggleRow: toggleRow, openSideWhenWide: openSideWhenWide, syncCarriedParams: syncCarriedParams };
+    module.exports = {
+      install: install,
+      toggleRow: toggleRow,
+      openSideWhenWide: openSideWhenWide,
+      syncCarriedParams: syncCarriedParams,
+      revealSelectPage: revealSelectPage,
+      selectPageRows: selectPageRows,
+    };
   }
 })(
   typeof document === 'undefined' ? null : document,

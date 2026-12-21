@@ -343,9 +343,10 @@ templ BookDetailActions(book domain.MyBook, state domain.BookState, csrf string,
 
 // BookWords is the table of a Book's words with their Study state, filtered
 // by canonical-lemma prefix and Study state. Its edits are Restore and Mark as
-// known on a Discarded word (ADR 0146 §8, ADR 0206 §6 §7) and Mark as known on
-// a Not yet introduced, In study or Mature word; other fixes start from a
-// Wrong-word report.
+// known on a Discarded word (ADR 0146 §8, ADR 0206 §6 §7), Mark as known on a
+// Not yet introduced, In study or Mature word, Unmark on a Marked known word,
+// and bulk Mark as known or Unmark for the checked rows of the current page
+// (ADR 0206 §8); other fixes start from a Wrong-word report.
 templ BookWords(view bookWordsView) {
 	<section id="vocabulary-workflow" class="book-card book-words" aria-labelledby="reading-browse-heading" data-book-list="words" hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
 		<div class="book-words__header">
@@ -486,6 +487,7 @@ templ bookWordsResults(view bookWordsView) {
 				}
 				@bookWordsEmpty(view)
 				if page.Total > 0 {
+					@bookWordsBulkForm(view)
 					@bookWordsTable(view)
 					@BookWordsPager(view)
 				}
@@ -530,6 +532,25 @@ templ bookWordsEmpty(view bookWordsView) {
 	}
 }
 
+// bookWordsBulkForm is the list's bulk Mark as known and Unmark form (ADR 0206
+// §8). Each row checkbox names this form with its form attribute, so the table
+// keeps its own per-row forms without nesting forms. Both buttons and the row
+// checkboxes work without JavaScript; the select-page checkbox ships hidden
+// and static/book.js reveals it and selects the page's rows.
+templ bookWordsBulkForm(view bookWordsView) {
+	<form id={ bookKnownMarkBulkFormID } class="book-words__bulk" method="post" action="/study/known-marks">
+		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="back" value={ view.bulkBack() }/>
+		<label class="book-words__select-page" data-book-select-page hidden>
+			<input type="checkbox" data-book-select-page-checkbox/>
+			<span>Select all on this page</span>
+		</label>
+		<button class="button button--outline" type="submit">Mark as known</button>
+		<button class="button button--outline" type="submit" formaction="/study/known-marks/unmark">Unmark</button>
+	</form>
+}
+
 // bookWordsTable is one page of the word list as a table. On compact screens
 // each row is one line (lemma, count, state dot) that expands on tap to show
 // its part of speech, counts, state and actions; the disclosure in its last
@@ -555,6 +576,12 @@ templ bookWordsTable(view bookWordsView) {
 					{{ lemma := vocabularyBrowseRowLemma(view.Language, row.VocabularyBrowseRow) }}
 					<tr id={ browseRowElementID(key) } role="row" class="book-word" data-book-word tabindex="-1" autofocus?={ view.FocusRowFound && view.FocusRow == key }>
 						<th scope="row" role="rowheader" class="book-word__lemma" lang={ view.Language }>
+							if row.UPOS != "" {
+								<label class="book-word__select">
+									<input type="checkbox" name="word" value={ key } form={ bookKnownMarkBulkFormID } data-book-word-select/>
+									<span class="sr-only" lang="en">{ view.selectLabel(row.VocabularyBrowseRow) }</span>
+								</label>
+							}
 							<a class="vocabulary-lemma-link" href={ templ.SafeURL(view.rowOrigin(row.VocabularyBrowseRow).Apply(vocabularyConcordanceURL(view.Language, row.CanonicalLemma, row.UPOS))) }>{ lemma }</a>
 							<span class="book-word__notes" lang="en">
 								if row.BareLemmaWithNumberedSibling {
@@ -581,12 +608,14 @@ templ bookWordsTable(view bookWordsView) {
 						<td role="cell" class="book-word__state">
 							<span class={ "book-word__dot book-word__dot--" + bookWordStateClass(row.State) } aria-hidden="true"></span>
 							<span class="book-word__state-label" data-study-state>{ string(row.State) }</span>
-							@bookWordRestore(view, row)
-							switch row.State {
-								case bookWordNotIntroduced, bookWordInStudy, bookWordMature, bookWordDiscarded:
-									@bookWordMarkKnown(view, row)
-								case bookWordMarkedKnown:
-									@bookWordUnmark(view, row)
+							if row.UPOS != "" {
+								@bookWordRestore(view, row)
+								switch row.State {
+									case bookWordNotIntroduced, bookWordInStudy, bookWordMature, bookWordDiscarded:
+										@bookWordMarkKnown(view, row)
+									case bookWordMarkedKnown:
+										@bookWordUnmark(view, row)
+								}
 							}
 						</td>
 						<td role="cell" class="book-words__toggle-cell">

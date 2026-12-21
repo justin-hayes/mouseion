@@ -8006,6 +8006,35 @@
     font-size: 0.875rem;
     font-weight: 600;
   }
+  .book-words__bulk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0 28px var(--space-3);
+  }
+  .book-words__select-page {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .book-words__select-page[hidden] {
+    display: none;
+  }
+  .book-words__select-page input[type="checkbox"] {
+    width: 1.25rem;
+    height: 1.25rem;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--ink-blue);
+  }
   .book-words__notice {
     margin: 0;
     padding: 0 28px var(--space-4);
@@ -8079,11 +8108,30 @@
     text-align: left;
     overflow-wrap: anywhere;
   }
+  .book-word__select {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    margin-inline-end: var(--space-1);
+    vertical-align: middle;
+    cursor: pointer;
+  }
+  .book-word__select input[type="checkbox"] {
+    width: 1.25rem;
+    height: 1.25rem;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--ink-blue);
+  }
   .book-word__lemma a {
     display: inline-flex;
     min-width: 44px;
     min-height: 44px;
     align-items: center;
+    vertical-align: middle;
     color: var(--ink);
     text-decoration: none;
   }
@@ -8397,8 +8445,11 @@
     .book-words__field :is(input, select) {
       font-size: 0.9375rem;
     }
-    .book-words__notice, .book-words__summary {
+    .book-words__notice, .book-words__summary, .book-words__bulk {
       padding-inline: 18px;
+    }
+    .has-book-bulk .book-words__bulk {
+      min-height: calc(44px * 2 + var(--space-2) + var(--space-3));
     }
     .book-words__table-region {
       position: relative;

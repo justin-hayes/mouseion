@@ -23,8 +23,10 @@ import (
 // word whose held row is a Discard replaces that Discard in place, keeping its
 // hold start and saved progress (ADR 0206 §6); a word with any other held row
 // (already Marked known, or Discarded in a batch of more than one word) is
-// skipped, and Count is the number of words marked. A word in study keeps its
-// Study progress.
+// skipped, and Count is the number of words marked. Items names the marked
+// words in recorded order, and SkippedDiscarded counts the posted Discarded
+// words a batch of more than one word skipped. A word in study keeps its Study
+// progress.
 //
 //nolint:gocognit // the hold, plan removal and event commit together.
 func (s *PostgresStore) MarkStudyWordsKnown(ctx context.Context, owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error) {
@@ -68,16 +70,13 @@ func (s *PostgresStore) MarkStudyWordsKnown(ctx context.Context, owner, language
 				}
 			}
 			if !replaced {
-				_, err = q.InsertStudyKnownMark(ctx, sqlcgen.InsertStudyKnownMarkParams{
-					Owner: owner, Language: item.Language, CanonicalLemma: item.CanonicalLemma,
-					Upos: string(item.UPOS), LexicalDiscriminator: item.LexicalDiscriminator,
-					DiscardedAt: now,
-				})
-				if errors.Is(err, pgx.ErrNoRows) {
-					continue
-				}
+				inserted, skipped, err := insertKnownMarkOrSkip(ctx, q, owner, item, now, single)
 				if err != nil {
-					return fmt.Errorf("insert study known mark: %w", err)
+					return err
+				}
+				if !inserted {
+					batch.SkippedDiscarded += skipped
+					continue
 				}
 			}
 			if err := removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, item.Language, item, domain.StudyDayPlanRemovedMarkedKnown, now); err != nil {
@@ -94,6 +93,7 @@ func (s *PostgresStore) MarkStudyWordsKnown(ctx context.Context, owner, language
 			if batch.Count == 0 {
 				batch.RecordedAt = event.RecordedAt
 			}
+			batch.Items = append(batch.Items, item)
 			batch.Count++
 		}
 		return nil
@@ -102,6 +102,41 @@ func (s *PostgresStore) MarkStudyWordsKnown(ctx context.Context, owner, language
 		return domain.StudyKnownMarkBatch{}, err
 	}
 	return batch, nil
+}
+
+// insertKnownMarkOrSkip inserts one word's Marked known row, or reports why a
+// held row made the mark skip it. A held Discard in a batch of more than one
+// word is counted as one skipped Discarded word for the batch's notice
+// (ADR 0206 §8).
+func insertKnownMarkOrSkip(ctx context.Context, q *sqlcgen.Queries, owner string, item domain.StudyItem, now time.Time, single bool) (inserted bool, skippedDiscarded int, err error) {
+	_, err = q.InsertStudyKnownMark(ctx, sqlcgen.InsertStudyKnownMarkParams{
+		Owner: owner, Language: item.Language, CanonicalLemma: item.CanonicalLemma,
+		Upos: string(item.UPOS), LexicalDiscriminator: item.LexicalDiscriminator,
+		DiscardedAt: now,
+	})
+	if err == nil {
+		return true, 0, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return false, 0, fmt.Errorf("insert study known mark: %w", err)
+	}
+	if single {
+		return false, 0, nil
+	}
+	existing, err := q.LockStudyDiscardOfIdentity(ctx, sqlcgen.LockStudyDiscardOfIdentityParams{
+		Owner: owner, ItemKind: domain.StudyItemWord.String(), Language: item.Language,
+		CanonicalLemma: item.CanonicalLemma, Upos: string(item.UPOS), LexicalDiscriminator: item.LexicalDiscriminator,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, 0, nil
+	}
+	if err != nil {
+		return false, 0, fmt.Errorf("lock skipped study discard: %w", err)
+	}
+	if existing.Disposition == string(domain.StudyDiscardDiscarded) {
+		return false, 1, nil
+	}
+	return false, 0, nil
 }
 
 // UnmarkStudyWords ends the hold on each Marked known word (ADR 0206 §5, §7):
@@ -164,6 +199,7 @@ func (s *PostgresStore) UnmarkStudyWords(ctx context.Context, owner, language st
 			if batch.Count == 0 {
 				batch.RecordedAt = event.RecordedAt
 			}
+			batch.Items = append(batch.Items, item)
 			batch.Count++
 		}
 		return nil
@@ -252,10 +288,11 @@ func (s *PostgresStore) UndoStudyKnownMarkBatch(ctx context.Context, owner, batc
 func studyKnownMarkBatchFromEvents(events []sqlcgen.StudyKnownMarkEvent) domain.StudyKnownMarkBatch {
 	batch := domain.StudyKnownMarkBatch{
 		ID: events[0].BatchID, Language: events[0].Language, Action: events[0].Action,
-		Count: len(events), RecordedAt: events[0].RecordedAt,
+		Count: len(events), Items: make([]domain.StudyItem, 0, len(events)), RecordedAt: events[0].RecordedAt,
 	}
-	for _, event := range events[1:] {
-		if event.RecordedAt.Before(batch.RecordedAt) {
+	for i, event := range events {
+		batch.Items = append(batch.Items, domain.WordItem(event.Language, event.CanonicalLemma, domain.UPOS(event.Upos), event.LexicalDiscriminator))
+		if i > 0 && event.RecordedAt.Before(batch.RecordedAt) {
 			batch.RecordedAt = event.RecordedAt
 		}
 	}

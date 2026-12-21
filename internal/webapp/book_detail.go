@@ -12,7 +12,8 @@ import (
 )
 
 // bookDetailView is the Book detail page: the Book, the analysis actions it
-// hosts, and the read-only list of its words by Study state.
+// hosts, and the list of its words by Study state with its Restore, Mark as
+// known, Unmark and bulk action forms.
 type bookDetailView struct {
 	Book          domain.MyBook
 	Language      string
@@ -122,8 +123,8 @@ func (h *Handler) loadKnownMarkOffer(ctx context.Context, owner, batchID, langua
 }
 
 // bookDetailPage serves a Book's detail page (ADR 0136 §5). It replaces the
-// Reading working desk: the Book's analysis actions are the only writes on the
-// page, and the word list edits nothing.
+// Reading working desk: its analysis actions and its word list's Restore, Mark
+// as known, Unmark and bulk actions are the page's writes.
 func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	owner := user(r)
 	detail, ok := h.bookDetailWithChapter(w, r, owner.ID, r.PathValue("id"))

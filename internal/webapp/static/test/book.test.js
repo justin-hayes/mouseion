@@ -3,7 +3,7 @@
 // Node's built-in runner. Minimal hand-rolled fakes stand in for the DOM.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { install, toggleRow, openSideWhenWide, syncCarriedParams } = require('../book.js');
+const { install, toggleRow, openSideWhenWide, syncCarriedParams, revealSelectPage, selectPageRows } = require('../book.js');
 
 const visible = () => ({ display: 'block' });
 
@@ -225,4 +225,84 @@ test('install syncs the carried parameters after an htmx swap or history restore
   link.setAttribute('href', '/books/b1');
   listeners['htmx:after:history:restore']();
   assert.equal(link.getAttribute('href'), '/books/b1?q=ho');
+});
+
+function fakeSelectPage(boxes) {
+  const input = {
+    checked: true,
+    closest: (selector) => (selector === '[data-book-list="words"]' ? region : null),
+  };
+  const region = { querySelectorAll: (selector) => (selector === 'input[data-book-word-select]' ? boxes : []) };
+  return input;
+}
+
+test('selectPageRows checks and clears every row checkbox of the word list', () => {
+  const boxes = [{ checked: false }, { checked: false }];
+  const input = fakeSelectPage(boxes);
+  assert.equal(selectPageRows(input, true), 2);
+  assert.deepEqual(
+    boxes.map((box) => box.checked),
+    [true, true],
+  );
+  input.checked = false;
+  assert.equal(selectPageRows(input, false), 2);
+  assert.deepEqual(
+    boxes.map((box) => box.checked),
+    [false, false],
+  );
+});
+
+test('selectPageRows ignores targets outside the word list', () => {
+  assert.equal(selectPageRows(null, true), 0);
+  assert.equal(selectPageRows({ closest: () => null }, true), 0);
+  assert.equal(selectPageRows({ closest: () => ({}) }, true), 0);
+});
+
+test('revealSelectPage unhides every select-page control', () => {
+  const labels = [{ hidden: true }, { hidden: true }];
+  const doc = { querySelectorAll: (selector) => (selector === '[data-book-select-page]' ? labels : []) };
+  assert.equal(revealSelectPage(doc), 2);
+  assert.deepEqual(
+    labels.map((label) => label.hidden),
+    [false, false],
+  );
+  assert.equal(revealSelectPage({ getElementById: () => null }), 0);
+});
+
+test('install reveals the select-page control and selects the page rows on change', () => {
+  const listeners = {};
+  const labels = [{ hidden: true }];
+  const boxes = [{ checked: false }, { checked: false }];
+  const region = { querySelectorAll: (selector) => (selector === 'input[data-book-word-select]' ? boxes : []) };
+  const selectPage = {
+    checked: true,
+    closest: (selector) => (selector === '[data-book-list="words"]' ? region : null),
+  };
+  const classes = new Set();
+  const doc = {
+    documentElement: { classList: { add: (name) => classes.add(name) } },
+    querySelectorAll: (selector) => (selector === '[data-book-select-page]' ? labels : []),
+    addEventListener: (name, fn) => {
+      listeners[name] = fn;
+    },
+  };
+  install(doc, visible);
+  assert.equal(classes.has('has-book-bulk'), true);
+  assert.equal(labels[0].hidden, false);
+  listeners.change({
+    target: {
+      matches: (selector) => selector === '[data-book-select-page-checkbox]',
+      checked: true,
+      closest: selectPage.closest,
+    },
+  });
+  assert.deepEqual(
+    boxes.map((box) => box.checked),
+    [true, true],
+  );
+  listeners.change({ target: { matches: () => false, checked: false } });
+  assert.deepEqual(
+    boxes.map((box) => box.checked),
+    [true, true],
+  );
 });
