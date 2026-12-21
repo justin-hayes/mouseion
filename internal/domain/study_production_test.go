@@ -244,16 +244,29 @@ func TestStudyProductionEligibleKeepsAnUncomplicatedMarkedKnownHoldOpen(t *testi
 	recognitionOnly := productionEligibleWord()
 	recognitionOnly.Held = true
 	recognitionOnly.RecognitionOnlyHold = true
-	assert.True(t, StudyProductionEligible(recognitionOnly, productionInBand()), "a recognition-only Marked known hold stays eligible by band")
-	assert.True(t, StudyProductionEligible(recognitionOnly, StudyProductionEligibility{Choice: StudyProductionInclude}), "and with an include choice")
-	assert.False(t, StudyProductionEligible(recognitionOnly, StudyProductionEligibility{Choice: StudyProductionExclude}), "an exclude choice still stops Production")
-	recognitionOnly.Memory.ScheduledDays = MatureDays - 1
-	assert.False(t, StudyProductionEligible(recognitionOnly, StudyProductionEligibility{Choice: StudyProductionInclude}), "the mark never makes an immature word Production-eligible")
-
+	immature := recognitionOnly
+	immature.Memory.ScheduledDays = MatureDays - 1
 	blocked := productionEligibleWord()
 	blocked.Held = true
-	assert.False(t, StudyProductionEligible(blocked, productionInBand()), "a Discard or open Wrong-word hold still blocks Production by band")
-	assert.False(t, StudyProductionEligible(blocked, StudyProductionEligibility{Choice: StudyProductionInclude}), "and with an include choice")
+	cases := []struct {
+		name        string
+		word        StudyProgress
+		eligibility StudyProductionEligibility
+		eligible    bool
+	}{
+		{"recognition-only Marked known hold stays eligible by band", recognitionOnly, productionInBand(), true},
+		{"recognition-only Marked known hold stays eligible with an include choice", recognitionOnly, StudyProductionEligibility{Choice: StudyProductionInclude}, true},
+		{"exclude choice still stops a recognition-only Marked known hold", recognitionOnly, StudyProductionEligibility{Choice: StudyProductionExclude}, false},
+		{"recognition-only hold never makes an immature word Production-eligible", immature, StudyProductionEligibility{Choice: StudyProductionInclude}, false},
+		{"Discard or open Wrong-word hold stays ineligible by band", blocked, productionInBand(), false},
+		{"Discard or open Wrong-word hold stays ineligible with an include choice", blocked, StudyProductionEligibility{Choice: StudyProductionInclude}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.eligible, StudyProductionEligible(tc.word, tc.eligibility))
+		})
+	}
 }
 
 func TestStudyProductionChoiceOverridesTheBandAfterTheStateGuard(t *testing.T) {

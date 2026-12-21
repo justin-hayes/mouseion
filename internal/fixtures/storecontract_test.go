@@ -394,21 +394,6 @@ func (h *contractHarness) SeedIntroducedStudyWord(t *testing.T, owner string, _ 
 	return domain.StudyProgress{}
 }
 
-func (h *contractHarness) SeedStudyKnownMarkRemovedPlanItemID(t *testing.T, owner, batchID string, identity domain.StudyItem, itemID string) {
-	t.Helper()
-	h.store.mu.Lock()
-	defer h.store.mu.Unlock()
-	for i := range h.store.studyKnownMarkEvents {
-		event := &h.store.studyKnownMarkEvents[i]
-		if event.OwnerID != owner || event.BatchID != batchID || event.StudyItem != identity || event.Action != domain.StudyKnownMarkActionMark {
-			continue
-		}
-		event.RemovedPlanItemIDs = append(event.RemovedPlanItemIDs, itemID)
-		return
-	}
-	require.FailNow(t, "mark event not found for seeding an older receipt")
-}
-
 func (h *contractHarness) NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error) {
 	return h.store.NextStudyCard(context.Background(), owner, language, now)
 }
