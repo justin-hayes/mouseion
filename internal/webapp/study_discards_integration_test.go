@@ -85,12 +85,13 @@ func TestStudyMarkedKnownWordIsHeldAndNotShownAsDiscarded(t *testing.T) {
 	assert.Contains(t, corpus, "Nothing is discarded.")
 	assert.NotContains(t, corpus, `id="study-discard-`)
 
-	// Not shown as Discarded with Restore in Words in this book.
+	// Shown as Marked known, not Discarded, in Words in this book (ADR 0206 §7).
 	books, err := s.store.ListMyBooks(s.ctx, s.owner.ID)
 	require.NoError(t, err)
 	require.NotEmpty(t, books)
 	book := getAs(t, s.h, bookDetailURL(books[0].ID), s.cookies).Body.String()
-	assert.Contains(t, book, `data-study-state>Not yet introduced`)
+	assert.Contains(t, book, `data-study-state>Marked known`)
+	assert.NotContains(t, book, `data-study-state>Not yet introduced`)
 	assert.NotContains(t, book, `data-study-state>Discarded`)
 	assert.NotContains(t, book, `/restore`)
 

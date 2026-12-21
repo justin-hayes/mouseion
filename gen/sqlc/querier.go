@@ -760,6 +760,13 @@ type Querier interface {
 	// Records the discard of an item. Discarding an item already discarded keeps
 	// the discard that stands.
 	InsertStudyDiscard(ctx context.Context, arg InsertStudyDiscardParams) (StudyDiscard, error)
+	// Marked known words (ADR 0206, spec #4320). A Marked known word is a word-only
+	// study_discard row; its events are recorded in study_known_mark_event.
+	// Holds a word as Marked known (ADR 0206 §11). An identity that already has a
+	// held row (Discarded or Marked known) keeps it and returns no row.
+	InsertStudyKnownMark(ctx context.Context, arg InsertStudyKnownMarkParams) (StudyDiscard, error)
+	// Records one word's mark event in the action's batch (ADR 0206 §11).
+	InsertStudyKnownMarkEvent(ctx context.Context, arg InsertStudyKnownMarkEventParams) (StudyKnownMarkEvent, error)
 	// Creates a word's Production progress at its first grade. A word that is not
 	// the learner's, or that already has Production progress, returns no row.
 	InsertStudyProduction(ctx context.Context, arg InsertStudyProductionParams) (StudyProductionProgress, error)
@@ -1078,8 +1085,8 @@ type Querier interface {
 	// mature_days), and in_study_tokens also counts words introduced but not yet
 	// Mature. Only word items count and a withdrawn word counts as neither. A word
 	// the learner discarded (ADR 0146 §6) counts as neither and its occurrences
-	// leave total_tokens; a Marked known word is held, not Discarded, so it
-	// subtracts nothing (ADR 0206 §11); an Occurrence exclusion does not, so it
+	// leave total_tokens; a Marked known word counts as covered in both figures and
+	// stays in total_tokens (ADR 0206 §3); an Occurrence exclusion does not, so it
 	// stays in the total. A Book without ready counts for its current analysis
 	// produces no row, so it never shows a stale or scanned figure.
 	ListMyBooksCoverage(ctx context.Context, arg ListMyBooksCoverageParams) ([]ListMyBooksCoverageRow, error)

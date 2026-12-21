@@ -6,7 +6,7 @@ test('Coming up narrows and reorders the fixture word list with results-only swa
   await signIn(page);
   await page.goto(detail);
 
-  const form = page.locator('#vocabulary-workflow form');
+  const form = page.locator('#vocabulary-workflow form[data-book-words-filter]');
   await form.evaluate(element => element.setAttribute('data-stable-search', 'yes'));
   const box = page.getByRole('checkbox', { name: 'Coming up' });
   await expect(box).toBeVisible();
@@ -18,7 +18,7 @@ test('Coming up narrows and reorders the fixture word list with results-only swa
   await box.check();
   await page.locator('#vocabulary-workflow').getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page).toHaveURL(/\/books\/fixture-book\?.*upcoming=1/);
-  await expect(page.locator('#vocabulary-workflow form')).toHaveAttribute('data-stable-search', 'yes');
+  await expect(page.locator('#vocabulary-workflow form[data-book-words-filter]')).toHaveAttribute('data-stable-search', 'yes');
   const heading = page.locator('#vocabulary-results-heading');
   await expect(heading).toBeFocused();
   await expect(heading).toHaveText('2 words in this Book · coming up');

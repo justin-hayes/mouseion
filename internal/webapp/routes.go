@@ -92,6 +92,7 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/discards", h.user(http.HandlerFunc(h.discardStudyCard)))
 	h.mux.Handle("POST /study/discards/{id}/restore", h.user(http.HandlerFunc(h.restoreStudyDiscard)))
 	h.mux.Handle("POST /study/discards/{id}/undo", h.user(http.HandlerFunc(h.undoStudyDiscard)))
+	h.mux.Handle("POST /study/known-marks", h.user(http.HandlerFunc(h.markStudyKnown)))
 	h.perLanguage(pageKindCorpus, h.corpusConcordancePage)
 	h.perLanguage(pageKindConcordance, h.corpusConcordancePage)
 	h.perLanguage(pageKindSentenceStudy, h.corpusSentenceStudyPage)

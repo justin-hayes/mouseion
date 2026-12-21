@@ -55,7 +55,10 @@ Study, with the Book's confirmed Lemma corrections applied. The second figure,
 **In study**, adds the occurrences of words that are in Study but not yet
 Mature. A word the learner discarded leaves the Book's coverage: its
 occurrences are taken out of the total and count as neither Mature, in study nor
-unknown ([ADR 0146](../adr/0146-learners-can-discard-study-items.md)).
+unknown ([ADR 0146](../adr/0146-learners-can-discard-study-items.md)). Words the
+learner marked known count as covered in both the Mature and In study figures
+and stay in the total, as Mature words do; no surface shows a separate Marked
+known share ([ADR 0206](../adr/0206-learners-can-mark-words-known.md)).
 
 The counts are the Book's effective vocabulary counts. While they are being
 rebuilt, coverage is withheld rather than derived from raw corpus counts, and
@@ -102,8 +105,10 @@ coverage (95%, 97% or 99%) and how many more words reach it, and says nothing at
 The calculation distinguishes:
 
 - Mature words (Mature in Study);
+- Marked known words, which count as covered in both figures without becoming
+  Mature in Study;
 - words in study that are not yet Mature;
-- unknown words, which is every word that is not Mature;
+- unknown words, which is every word that is not Mature or Marked known;
 - the unknown words not yet in study, which are the candidates for the
   investment thresholds.
 

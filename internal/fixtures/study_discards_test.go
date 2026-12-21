@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestFixtureMarkDiscardedVocabularyRowsSkipsMarkedKnown(t *testing.T) {
+func TestFixtureMarkDiscardedVocabularyRowsShowsMarkedKnown(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()
 	store.studyDiscards = append(store.studyDiscards,
@@ -22,8 +22,8 @@ func TestFixtureMarkDiscardedVocabularyRowsSkipsMarkedKnown(t *testing.T) {
 	require.Len(t, page.Rows, 3)
 	assert.Equal(t, domain.VocabularyStudyDiscarded, page.Rows[1].StudyState)
 	assert.Equal(t, "fixture-discard", page.Rows[1].DiscardID)
-	assert.Equal(t, domain.VocabularyStudyInStudy, page.Rows[2].StudyState, "a Marked known row leaves the progress state")
-	assert.Empty(t, page.Rows[2].DiscardID)
+	assert.Equal(t, domain.VocabularyStudyMarkedKnown, page.Rows[2].StudyState)
+	assert.Empty(t, page.Rows[2].DiscardID, "a Marked known row carries no Restore id")
 }
 
 func TestFixtureDiscardStudyItemCarriesItsDisposition(t *testing.T) {

@@ -23,18 +23,24 @@ func (s *Store) studyDiscardedLocked(owner string, identity domain.StudyItem) bo
 	return false
 }
 
-// markDiscardedVocabularyRows shows the learner's discarded words as Discarded
-// in a Book's word list, each carrying the id its Restore addresses. A Marked
-// known row is held, not Discarded, so it leaves the word's progress state
-// (ADR 0206 §11).
+// markDiscardedVocabularyRows shows the learner's discarded and Marked known
+// words in a Book's word list: a Discarded word carries the id its Restore
+// addresses, and a Marked known word shows Marked known with no Restore id
+// (ADR 0206 §7, §11).
 func (s *Store) markDiscardedVocabularyRows(owner, language string, rows []domain.VocabularyBrowseRow) []domain.VocabularyBrowseRow {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	marked := append([]domain.VocabularyBrowseRow(nil), rows...)
 	for i, row := range marked {
 		for _, discard := range s.studyDiscards {
-			if discard.OwnerID == owner && discard.StudyItem == domain.WordItem(language, row.CanonicalLemma, row.UPOS, row.LexicalDiscriminator) && fixtureDiscardIsDiscarded(discard) {
+			if discard.OwnerID != owner || discard.StudyItem != domain.WordItem(language, row.CanonicalLemma, row.UPOS, row.LexicalDiscriminator) {
+				continue
+			}
+			switch {
+			case fixtureDiscardIsDiscarded(discard):
 				marked[i].StudyState, marked[i].DiscardID = domain.VocabularyStudyDiscarded, discard.ID
+			case discard.Disposition == domain.StudyDiscardMarkedKnown:
+				marked[i].StudyState, marked[i].DiscardID = domain.VocabularyStudyMarkedKnown, ""
 			}
 		}
 	}

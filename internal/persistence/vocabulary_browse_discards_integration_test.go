@@ -72,9 +72,9 @@ func TestVocabularyBrowseShowsDiscardedWordsOfTheOwnerOnly(t *testing.T) {
 	assert.Equal(t, domain.VocabularyStudyInStudy, rows(alice.ID)["heim"].StudyState)
 }
 
-// A Marked known word is held, not Discarded: Browse shows its progress state
-// and carries no Restore id (ADR 0206 §11).
-func TestVocabularyBrowseShowsAMarkedKnownWordAsItsProgressState(t *testing.T) {
+// A Marked known word is shown as Marked known in Browse and carries no Restore
+// id (ADR 0206 §7, §11).
+func TestVocabularyBrowseShowsAMarkedKnownWordAsMarkedKnown(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
@@ -99,7 +99,7 @@ func TestVocabularyBrowseShowsAMarkedKnownWordAsItsProgressState(t *testing.T) {
 	for _, row := range page.Rows {
 		byLemma[row.CanonicalLemma] = row
 	}
-	assert.Equal(t, domain.VocabularyStudyMature, byLemma["haus"].StudyState)
+	assert.Equal(t, domain.VocabularyStudyMarkedKnown, byLemma["haus"].StudyState)
 	assert.Empty(t, byLemma["haus"].DiscardID)
 	assert.Equal(t, domain.VocabularyStudyNotIntroduced, byLemma["heim"].StudyState)
 }

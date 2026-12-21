@@ -612,17 +612,9 @@ WITH ready AS (
       AND co.analysis_run_id = r.analysis_run_id
 ), counted AS (
     SELECT ready.book_id, c.occurrence_count,
-           EXISTS (
-               SELECT 1 FROM study_discard d
-               WHERE d.owner_id = c.owner_id AND d.item_kind = 'word'
-                 AND d.language = c.language
-                 AND d.canonical_lemma = btrim(c.canonical_lemma)
-                 AND d.upos = upper(btrim(c.upos))
-                 AND d.lexical_discriminator = btrim(c.lexical_discriminator)
-                 AND d.disposition = 'discarded'
-           ) AS discarded,
-           sp.id IS NOT NULL AS in_study,
-           COALESCE(sp.state = 'review' AND sp.scheduled_days >= $3::bigint, false) AS is_mature
+           held.discarded,
+           (sp.id IS NOT NULL OR held.marked_known) AS in_study,
+           (COALESCE(sp.state = 'review' AND sp.scheduled_days >= $3::bigint, false) OR held.marked_known) AS is_mature
     FROM ready
     JOIN vocabulary_browse_counts c ON c.owner_id = ready.owner_id AND c.book_id = ready.book_id
       AND c.analysis_run_id = ready.analysis_run_id AND c.corpus_id = ready.corpus_id
@@ -632,6 +624,27 @@ WITH ready AS (
       AND sp.upos = upper(btrim(c.upos))
       AND sp.lexical_discriminator = btrim(c.lexical_discriminator)
       AND sp.withdrawn_at IS NULL
+    CROSS JOIN LATERAL (
+        SELECT
+            EXISTS (
+                SELECT 1 FROM study_discard d
+                WHERE d.owner_id = c.owner_id AND d.item_kind = 'word'
+                  AND d.language = c.language
+                  AND d.canonical_lemma = btrim(c.canonical_lemma)
+                  AND d.upos = upper(btrim(c.upos))
+                  AND d.lexical_discriminator = btrim(c.lexical_discriminator)
+                  AND d.disposition = 'discarded'
+            ) AS discarded,
+            EXISTS (
+                SELECT 1 FROM study_discard d
+                WHERE d.owner_id = c.owner_id AND d.item_kind = 'word'
+                  AND d.language = c.language
+                  AND d.canonical_lemma = btrim(c.canonical_lemma)
+                  AND d.upos = upper(btrim(c.upos))
+                  AND d.lexical_discriminator = btrim(c.lexical_discriminator)
+                  AND d.disposition = 'marked_known'
+            ) AS marked_known
+    ) held
 )
 SELECT ready.book_id::text AS book_id,
        (ready.total_tokens - COALESCE((SELECT sum(counted.occurrence_count) FROM counted
@@ -662,8 +675,8 @@ type ListMyBooksCoverageRow struct {
 // mature_days), and in_study_tokens also counts words introduced but not yet
 // Mature. Only word items count and a withdrawn word counts as neither. A word
 // the learner discarded (ADR 0146 §6) counts as neither and its occurrences
-// leave total_tokens; a Marked known word is held, not Discarded, so it
-// subtracts nothing (ADR 0206 §11); an Occurrence exclusion does not, so it
+// leave total_tokens; a Marked known word counts as covered in both figures and
+// stays in total_tokens (ADR 0206 §3); an Occurrence exclusion does not, so it
 // stays in the total. A Book without ready counts for its current analysis
 // produces no row, so it never shows a stale or scanned figure.
 func (q *Queries) ListMyBooksCoverage(ctx context.Context, arg ListMyBooksCoverageParams) ([]ListMyBooksCoverageRow, error) {
