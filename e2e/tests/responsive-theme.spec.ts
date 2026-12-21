@@ -317,14 +317,30 @@ test.describe('responsive and theme regression coverage', () => {
     if (await addFirstResult.count()) await addFirstResult.click();
 
     const browseControls = page.locator('.book-words__filter input[type="search"], .book-words__filter select, .book-words__filter button, #vocabulary-browse-results td button, #vocabulary-browse-results tbody th a, #vocabulary-browse-results tbody summary');
-    const browseBoxes = await browseControls.evaluateAll((nodes) => nodes.map((node) => {
-      const box = node.getBoundingClientRect();
-      return { width: box.width, height: box.height, text: node.textContent?.trim() };
-    }));
+    // A compact row hides its state forms until its disclosure opens, so only
+    // rendered controls are measured here; the row's own controls are measured
+    // open below.
+    const browseBoxes = await browseControls.evaluateAll((nodes) => nodes
+      .filter((node) => node.getClientRects().length > 0)
+      .map((node) => {
+        const box = node.getBoundingClientRect();
+        return { width: box.width, height: box.height, text: node.textContent?.trim() };
+      }));
+    expect(browseBoxes.length).toBeGreaterThan(0);
     for (const box of browseBoxes) {
       expect(box.width, box.text).toBeGreaterThanOrEqual(44);
       expect(box.height, box.text).toBeGreaterThanOrEqual(44);
     }
+
+    const markableRow = page.locator('tr[data-book-word]').filter({ has: page.locator('form.book-word-mark-known') }).first();
+    await expect(markableRow).toHaveCount(1);
+    await markableRow.locator('summary').first().click();
+    const markKnown = markableRow.locator('form.book-word-mark-known button');
+    await expect(markKnown).toBeVisible();
+    const markKnownBox = await markKnown.boundingBox();
+    expect(markKnownBox).not.toBeNull();
+    expect(markKnownBox!.width).toBeGreaterThanOrEqual(44);
+    expect(markKnownBox!.height).toBeGreaterThanOrEqual(44);
 
     await page.goto('/books/fixture-book?q=paging');
     const browsePageLinks = page.getByRole('navigation', { name: 'Word pages' }).getByRole('link');
