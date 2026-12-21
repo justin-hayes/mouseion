@@ -61,11 +61,17 @@ type Querier interface {
 	// word's Study material always, and the Review context a Review-context
 	// sentence came from. A context is written only when it belongs to the word.
 	// No row means the Production progress is not the learner's.
+	// created_at is stamped at write time under the Study action lock, not at
+	// transaction start (now()), so a concurrent grade that acquires the lock after
+	// a mark is ordered after it for the Undo later-action check (ADR 0206 §8).
 	AppendStudyProductionReviewLog(ctx context.Context, arg AppendStudyProductionReviewLogParams) (int64, error)
 	// The review log records the kind of card shown and, for a Review-context card,
 	// the context itself. A context is written only when it belongs to the word,
 	// agrees with its Learned meaning and is unused: marking it used is the same
 	// append. No row means the context was already used or was not the word's.
+	// created_at is stamped at write time under the Study action lock, not at
+	// transaction start (now()), so a concurrent grade that acquires the lock after
+	// a mark is ordered after it for the Undo later-action check (ADR 0206 §8).
 	AppendStudyReviewLog(ctx context.Context, arg AppendStudyReviewLogParams) (int64, error)
 	BookCoverObjectKeyReferenced(ctx context.Context, objectKey string) (bool, error)
 	// Book identity and My Books evidence queries. The read models select from
@@ -779,16 +785,21 @@ type Querier interface {
 	// introduction mark saves its removed never-graded progress's material and
 	// introduced time on the row so Undo restores them (ADR 0206 §10); both are
 	// null when the mark removed no progress. disposition_at is the database's
-	// time; discarded_at is the start of the hold.
+	// write time under the Study action lock; discarded_at is the start of the
+	// hold.
 	InsertStudyKnownMark(ctx context.Context, arg InsertStudyKnownMarkParams) (StudyDiscard, error)
 	// Records one word's mark event in the action's batch (ADR 0206 §11), with the
 	// Daily plan entries the mark removed and, for a mark that replaced a Discard,
 	// the Discard's own disposition time, so Undo reverses exactly this mark.
+	// recorded_at is stamped at write time under the Study action lock, not at
+	// transaction start (now()), so a concurrent action that acquires the lock after
+	// the mark is ordered after it for the Undo later-action check (ADR 0206 §8).
 	InsertStudyKnownMarkEvent(ctx context.Context, arg InsertStudyKnownMarkEventParams) (StudyKnownMarkEvent, error)
 	// Records one word's unmark event in the action's batch (ADR 0206 §5, §11).
 	// due_shift is the shift applied to a studied word's due date, null when the
 	// word had no Study progress. The deleted row's disposition time and saved
 	// introduction progress are kept so Undo puts the row back as it was.
+	// recorded_at is stamped at write time under the Study action lock (ADR 0206 §8).
 	InsertStudyKnownUnmarkEvent(ctx context.Context, arg InsertStudyKnownUnmarkEventParams) (StudyKnownMarkEvent, error)
 	// Creates a word's Production progress at its first grade. A word that is not
 	// the learner's, or that already has Production progress, returns no row.
@@ -810,11 +821,6 @@ type Querier interface {
 	// Whether the Word or Idiom is held by an open Wrong-word report or discarded (ADR 0146
 	// §5), for the grade that must not land on a held word.
 	IsStudyItemHeld(ctx context.Context, arg IsStudyItemHeldParams) (bool, error)
-	// Whether the Word has an uncomplicated Marked known hold (ADR 0207 §1–2): a
-	// Marked known row and no open Wrong-word report, so Production stays open
-	// while recognition remains held. It is read for the individual progress read
-	// that a material or Review-context job takes.
-	IsStudyItemRecognitionOnlyHold(ctx context.Context, arg IsStudyItemRecognitionOnlyHoldParams) (bool, error)
 	// Whether the learner dismissed the pushed Document, so a push never links it.
 	KosyncDocumentDismissed(ctx context.Context, arg KosyncDocumentDismissedParams) (bool, error)
 	// The newest attempt of a run, which status resolves against the live River
@@ -1441,10 +1447,14 @@ type Querier interface {
 	// recognition and preparation holding the word.
 	// recognition_only_hold is true only while the word is Marked known and no
 	// open Wrong-word report holds it (ADR 0207 §1–2): an uncomplicated Marked
-	// known hold keeps Production eligible.
+	// known hold keeps Production eligible. Both hold flags are read in this one
+	// statement, so they cannot disagree.
 	// context_reported_at is when its latest Unsuitable-context report that retires
 	// a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 	// is none.
+	// With id empty the query lists one language's words; with id set it returns
+	// that one progress row and language is ignored, so the individual read gets
+	// the same hold projection in one round trip.
 	ListStudyProgress(ctx context.Context, arg ListStudyProgressParams) ([]ListStudyProgressRow, error)
 	// The vocabulary identities of the learner's Study progress rows named by ID.
 	ListStudyProgressIdentities(ctx context.Context, arg ListStudyProgressIdentitiesParams) ([]ListStudyProgressIdentitiesRow, error)
@@ -1739,8 +1749,8 @@ type Querier interface {
 	MarkBookStatusReportApplied(ctx context.Context, report string) error
 	// Marking a single Discarded word known replaces its Discard (ADR 0206 §6):
 	// the row keeps discarded_at as the hold start and its saved progress, and
-	// takes disposition marked_known at the database's time. A row that is no
-	// longer a Discard returns no row.
+	// takes disposition marked_known at the database's write time under the Study
+	// action lock. A row that is no longer a Discard returns no row.
 	MarkStudyDiscardKnown(ctx context.Context, arg MarkStudyDiscardKnownParams) (StudyDiscard, error)
 	// A source-evidence word the dictionary has no entry for, with the pin of the
 	// dictionary that was asked (ADR 0138 §2).
@@ -1851,8 +1861,9 @@ type Querier interface {
 	ReopenStudyMaterialNoDictionaryEntry(ctx context.Context, arg ReopenStudyMaterialNoDictionaryEntryParams) (int64, error)
 	// Discarding a Marked known word replaces its mark (ADR 0206 §6): the row
 	// keeps discarded_at as the hold start and its saved progress, takes
-	// disposition discarded at the database's time, and keeps the mark's own
-	// disposition time in replaced_mark_at so the Discard's Undo turns it back.
+	// disposition discarded at the database's write time under the Study action
+	// lock, and keeps the mark's own disposition time in replaced_mark_at so the
+	// Discard's Undo turns it back.
 	ReplaceStudyKnownMarkWithDiscard(ctx context.Context, arg ReplaceStudyKnownMarkWithDiscardParams) (StudyDiscard, error)
 	// Starts a Study item's material as pending. A word that already has current
 	// material returns no row.

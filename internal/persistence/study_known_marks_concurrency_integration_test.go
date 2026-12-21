@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -305,4 +306,64 @@ func TestOverlappingKnownMarkWritesDoNotDeadlock(t *testing.T) {
 		assert.Equal(t, domain.StudyDiscardMarkedKnown, dispositions[lemma], lemma)
 	}
 	assert.Equal(t, domain.StudyDiscardDiscarded, dispositions["fuenf"])
+}
+
+// A Production grade whose transaction started before a mark but acquires the
+// language action lock after the mark still counts as a later Study action:
+// its review log is stamped at write time under the lock, not at transaction
+// start, so the mark's Undo is refused and the grade is retained (ADR 0206 §8).
+func TestProductionGradeStartedBeforeMarkStillClosesMarkUndo(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "known-mark-grade-before-mark")
+	require.NoError(t, err)
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	due := now.Add(-time.Hour)
+	last := now.Add(-48 * time.Hour)
+	seedStudyDueWord(t, ctx, store, owner.ID, "de", "haus", "word", "review", due, &last)
+	seedStudyDueWord(t, ctx, store, owner.ID, "de", "buch", "word", "review", due, &last)
+	buch := seededProgress(t, ctx, store, owner.ID, "buch")
+
+	// Start the grade transaction first, so its transaction-start now() is
+	// earlier than the mark's write time.
+	gradeTx, err := store.Pool().Begin(ctx)
+	require.NoError(t, err)
+	cleanupIntegrationTx(t, gradeTx)
+
+	haus := domain.WordItem("de", "haus", "NOUN", "")
+	marked, err := store.MarkStudyWordsKnown(ctx, owner.ID, "de", []domain.StudyItem{haus}, domain.StudyKnownMarkRow, now)
+	require.NoError(t, err)
+	require.Equal(t, 1, marked.Count)
+
+	// The grade acquires the language action lock after the mark committed and
+	// writes through the same production path the store uses.
+	q := sqlcgen.New(gradeTx)
+	require.NoError(t, lockStudyActionScopeForProgressTx(ctx, q, owner.ID, buch.ID))
+	day, err := studyDayDate(domain.StudyDay(now))
+	require.NoError(t, err)
+	require.NoError(t, recordStudyProductionGradeTx(ctx, q, owner.ID, domain.StudyProductionGradeRecord{
+		ProgressID: buch.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: now.Add(30 * time.Minute), StudyDay: domain.StudyDay(now),
+		After: domain.StudyMemory{
+			State: domain.StudyStateReview, Due: now.Add(24 * time.Hour), Stability: 5,
+			Difficulty: 5, ScheduledDays: 1, Reps: 1, LastReview: now.Add(30 * time.Minute),
+		},
+	}, day))
+	require.NoError(t, gradeTx.Commit(ctx))
+
+	_, undoable, err := store.StudyKnownMarkBatchUndoable(ctx, owner.ID, marked.ID)
+	require.NoError(t, err)
+	assert.False(t, undoable, "the Production grade closed the mark's Undo even though its transaction started earlier")
+	require.ErrorIs(t, store.UndoStudyKnownMarkBatch(ctx, owner.ID, marked.ID, now.Add(time.Hour)), domain.ErrStudyStale)
+
+	stored, err := store.ListStudyDiscards(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, stored, 1, "the mark stands after the refused Undo")
+	production, err := store.ListStudyProduction(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, production, 1, "the Production grade is retained")
+	logs, err := store.ListStudyProductionReviewLog(ctx, owner.ID, production[0].ID)
+	require.NoError(t, err)
+	assert.Len(t, logs, 1)
 }

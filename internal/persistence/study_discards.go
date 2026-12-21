@@ -291,9 +291,11 @@ func (s *PostgresStore) UndoStudyDiscard(ctx context.Context, owner, id string, 
 
 // replacedMarkDiscardPlanActionTx returns the action time of the Discard that
 // replaced a Marked known row, read from the plan entries it removed in today's
-// plan for the identity: those removed for reason discarded at or after the
-// mark, and never an earlier Discard's tombstones the mark kept removed. It is
-// false when the Discard removed no active entry.
+// plan for the identity: those removed for reason discarded strictly after the
+// latest mark occurrence and the hold start, and never an earlier Discard's
+// tombstones the mark kept removed (even when a Discard and the replacement
+// mark share an action timestamp). It is false when the Discard removed no
+// active entry.
 func replacedMarkDiscardPlanActionTx(ctx context.Context, q *sqlcgen.Queries, owner string, row sqlcgen.StudyDiscard, identity domain.StudyItem, now time.Time) (time.Time, bool, error) {
 	day, err := studyDayDate(domain.StudyDay(now))
 	if err != nil {
@@ -323,7 +325,7 @@ func replacedMarkDiscardPlanActionTx(ctx context.Context, q *sqlcgen.Queries, ow
 	}
 	var actionAt time.Time
 	for _, item := range plan.Items {
-		if item.RemovedAt.IsZero() || item.RemovedReason != domain.StudyDayPlanRemovedDiscarded || !planItemHasIdentity(item, identity) || item.RemovedAt.Before(lowerBound) {
+		if item.RemovedAt.IsZero() || item.RemovedReason != domain.StudyDayPlanRemovedDiscarded || !planItemHasIdentity(item, identity) || !item.RemovedAt.After(lowerBound) {
 			continue
 		}
 		if item.RemovedAt.After(actionAt) {

@@ -409,3 +409,87 @@ func TestRecomputeStudyDayPlanForStatusRestoresSettingTombstonesFromTheLoader(t 
 	assert.Equal(t, 1, added, "one more ready candidate fills the remaining slot")
 	assert.Len(t, planNewWordItemsForTest(restored), 3, "no duplicate identity is created")
 }
+
+func statusMarkedKnownRecord(lemma, progressID, productionID string) StudyProgress {
+	word := statusProductionWord(lemma, progressID, productionID, true, StudyProductionInclude, 0, true)
+	word.Progress.Held = true
+	word.Progress.RecognitionOnlyHold = true
+	return word.Progress
+}
+
+// Pausing removed an unshown Production entry, a recognition review's Discard
+// and a replacement Mark leave the word recognition-only held, and resuming the
+// same day must not reopen the removed Production entry (ADR 0207 §§3-4).
+func TestRecomputeStudyDayPlanForStatusPauseResumeDoesNotReopenMarkedKnownProduction(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	items := []StudyDayPlanItem{
+		statusPlanReview("r1", 0),
+		statusPlanProduction("p1", "marked", 1<<32, StudyDayPlanProductionReview),
+		statusPlanProduction("p2", "unmarked", 2<<32, StudyDayPlanProductionReview),
+	}
+	items[0].Item = WordItem("de", "marked", "NOUN", "")
+	plan := StudyDayPlan{Language: "de", Items: items}
+	paused, err := RecomputeStudyDayPlanForStatus(plan, StudyStatusAcquiring, StudyStatusPaused, 10, nil, nil, now)
+	require.NoError(t, err)
+	pausedByID := statusPlanByID(paused)
+	require.Equal(t, StudyDayPlanRemovedStatus, pausedByID["p1"].RemovedReason)
+	require.True(t, pausedByID["r1"].Active())
+
+	// Discard from the recognition review removed r1, then a Mark replaced the
+	// Discard (recognition-only hold). The word's unshown Production entry stays
+	// a status tombstone through the same-day resume.
+	paused.Items[0].RemovedAt, paused.Items[0].RemovedReason = now.Add(time.Minute), StudyDayPlanRemovedDiscarded
+	marked := StudyProductionPlanWord{
+		Progress:          statusMarkedKnownRecord("marked", "w1", "prod1"),
+		Production:        ProductionProgress{ID: "prod1", ProgressID: "w1"},
+		Eligibility:       StudyProductionEligibility{Choice: StudyProductionInclude},
+		HasUsableSentence: true,
+	}
+	unmarked := statusProductionWord("unmarked", "w2", "prod2", true, StudyProductionInclude, 0, true)
+	for _, target := range []StudyStatus{StudyStatusMaintaining, StudyStatusAcquiring} {
+		updated, err := RecomputeStudyDayPlanForStatus(paused, StudyStatusPaused, target, 10, nil, []StudyProductionPlanWord{marked, unmarked}, now)
+		require.NoError(t, err)
+		byID := statusPlanByID(updated)
+		assert.Equal(t, StudyDayPlanRemovedStatus, byID["p1"].RemovedReason, "the Marked known word's removed Production entry stays removed")
+		assert.True(t, byID["p1"].RemovedAt.Equal(now.UTC()))
+		assert.True(t, byID["p2"].Active(), "an eligible unmarked Production entry still restores")
+	}
+}
+
+// An existing recognition-only Marked known word over a status-tombstoned
+// Production entry keeps that entry removed on a same-day status recompute
+// (ADR 0207 §4).
+func TestRecomputeStudyDayPlanForStatusDoesNotReopenPreExistingMarkedKnownProduction(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	statusAt := now.Add(time.Minute)
+	items := []StudyDayPlanItem{
+		statusPlanReview("r1", 0),
+		statusPlanProduction("p1", "marked", 1<<32, StudyDayPlanFirstProduction),
+		statusPlanProduction("p2", "unmarked", 2<<32, StudyDayPlanFirstProduction),
+	}
+	items[1].RemovedAt, items[1].RemovedReason = statusAt, StudyDayPlanRemovedStatus
+	items[2].RemovedAt, items[2].RemovedReason = statusAt, StudyDayPlanRemovedStatus
+	plan := StudyDayPlan{Language: "de", Items: items}
+	marked := StudyProductionPlanWord{
+		Progress:          statusMarkedKnownRecord("marked", "w1", ""),
+		Eligibility:       StudyProductionEligibility{Choice: StudyProductionInclude},
+		HasUsableSentence: true,
+	}
+	unmarked := statusProductionWord("unmarked", "w2", "", true, StudyProductionInclude, 0, true)
+	for _, target := range []StudyStatus{StudyStatusMaintaining, StudyStatusAcquiring} {
+		updated, err := RecomputeStudyDayPlanForStatus(plan, StudyStatusPaused, target, 10, nil, []StudyProductionPlanWord{marked, unmarked}, now)
+		require.NoError(t, err)
+		byID := statusPlanByID(updated)
+		assert.Equal(t, StudyDayPlanRemovedStatus, byID["p1"].RemovedReason, "the pre-existing mark's tombstone stays removed")
+		assert.True(t, byID["p2"].Active(), "the unmarked first attempt restores")
+		markedEntries := 0
+		for _, item := range updated.Items {
+			if item.Item.CanonicalLemma == "marked" && item.Kind == StudyDayPlanFirstProduction {
+				markedEntries++
+			}
+		}
+		assert.Equal(t, 1, markedEntries, "the fill adds no second first-production entry for the word")
+	}
+}
