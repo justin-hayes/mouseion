@@ -25,13 +25,9 @@ func planEntriesForLemma(plan domain.StudyDayPlan, lemma string) []domain.StudyD
 	return entries
 }
 
-func planHasReviewEntryForLemma(plan domain.StudyDayPlan) bool {
-	for _, item := range plan.Items {
-		if item.Kind == domain.StudyDayPlanReview && item.Item.CanonicalLemma == "haus" {
-			return true
-		}
-	}
-	return false
+func planHasReviewEntryForLemma(plan domain.StudyDayPlan, lemma string) bool {
+	_, ok := planItemForLemmaKind(plan, lemma, domain.StudyDayPlanReview)
+	return ok
 }
 
 // markProductionSnapshot is the Production and Study state a mark must leave
@@ -71,10 +67,11 @@ func (snap markProductionSnapshot) requireProductionUnchanged(t *testing.T, s *s
 
 // seedShownProductionUnderMark seeds a Mature word with a recognition review
 // and a due Production review in today's plan, serving its Production card
-// before any mark and returning the word and both entries. A second word's
-// earlier review is graded first so the Production card is served while the
-// word's own recognition entry is still active.
-func (s *studyHarness) seedShownProductionUnderMark() (domain.StudyProgress, domain.StudyDayPlanItem, domain.StudyDayPlanItem) {
+// before any mark and returning the word, both entries and the Production
+// grade form the shown card rendered. A second word's earlier review is graded
+// first so the Production card is served while the word's own recognition entry
+// is still active.
+func (s *studyHarness) seedShownProductionUnderMark() (domain.StudyProgress, domain.StudyDayPlanItem, domain.StudyDayPlanItem, url.Values) {
 	s.t.Helper()
 	now := s.clock.Now()
 	word := s.seedProductionWordFor("haus", "a building", "Here stands the house in the sentence.")
@@ -93,12 +90,13 @@ func (s *studyHarness) seedShownProductionUnderMark() (domain.StudyProgress, dom
 	shown := getAs(s.t, s.h, "/de/study", s.cookies).Body.String()
 	require.Contains(s.t, shown, `id="study-production-heading"`)
 	require.Equal(s.t, word.ID, pageProgressID(s.t, shown), "the Production card is served while the recognition entry is active")
+	gradeForm := productionGradeForm(s.t, shown, "got-it")
 	plan := s.dayPlan("de", domain.StudyDay(now))
 	reviewEntry := homeReviewEntry(s.t, plan, "haus")
 	productionEntry, ok := planItemForLemmaKind(plan, "haus", domain.StudyDayPlanProductionReview)
 	require.True(s.t, ok, "the word's Production review is planned")
 	require.False(s.t, productionEntry.ShownAt.IsZero(), "the Production entry is shown before the mark")
-	return s.progressByID(word.ID), productionEntry, reviewEntry
+	return s.progressByID(word.ID), productionEntry, reviewEntry, gradeForm
 }
 
 // verifyMarkPreservesProductionAndGrades asserts the common outcome of a mark
@@ -106,8 +104,10 @@ func (s *studyHarness) seedShownProductionUnderMark() (domain.StudyProgress, dom
 // entry leaves with marked_known, the Production entry stays active at its
 // shown state, a same-day recompute neither removes nor duplicates it, Today
 // grades the Production card writing only Production state, and that grade
-// closes the mark's Undo window.
-func (s *studyHarness) verifyMarkPreservesProductionAndGrades(t *testing.T, word domain.StudyProgress, productionEntry, reviewEntry domain.StudyDayPlanItem, batchID string, markAt time.Time, snap markProductionSnapshot) {
+// closes the mark's Undo window. gradeForm is the form a card rendered before
+// the mark; when nil (a mark from a recognition card, where no Production card
+// was shown before the mark), the form Today renders afterwards is submitted.
+func (s *studyHarness) verifyMarkPreservesProductionAndGrades(t *testing.T, word domain.StudyProgress, productionEntry, reviewEntry domain.StudyDayPlanItem, batchID string, markAt time.Time, snap markProductionSnapshot, gradeForm url.Values) {
 	t.Helper()
 	studyDay := domain.StudyDay(markAt)
 	plan := s.dayPlan("de", studyDay)
@@ -146,8 +146,10 @@ func (s *studyHarness) verifyMarkPreservesProductionAndGrades(t *testing.T, word
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	require.Contains(t, page, `id="study-production-heading"`, "Today still serves the Production card")
 	require.Equal(t, word.ID, pageProgressID(t, page))
-	form := productionGradeForm(t, page, "got-it")
-	response := s.post("/study/production/grades", form)
+	if gradeForm == nil {
+		gradeForm = productionGradeForm(t, page, "got-it")
+	}
+	response := s.post("/study/production/grades", gradeForm)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 
 	productionAfter, ok := s.productionProgress(word.ID)
@@ -181,7 +183,7 @@ func TestStudyMarkKnownPreservesTodaysProduction(t *testing.T) {
 	t.Run("a single Book mark preserves and grades today's shown Production card", func(t *testing.T) {
 		t.Parallel()
 		s := newProductionHarness(t)
-		word, productionEntry, reviewEntry := s.seedShownProductionUnderMark()
+		word, productionEntry, reviewEntry, gradeForm := s.seedShownProductionUnderMark()
 		bookID := firstBookID(t, s)
 		snap := snapshotMarkProduction(t, s, word)
 		markAt := s.clock.Now()
@@ -190,13 +192,13 @@ func TestStudyMarkKnownPreservesTodaysProduction(t *testing.T) {
 		batchID := location.Query().Get("known_batch")
 		require.NotEmpty(t, batchID)
 		assert.Equal(t, bookDetailURL(bookID), location.Path)
-		s.verifyMarkPreservesProductionAndGrades(t, word, productionEntry, reviewEntry, batchID, markAt, snap)
+		s.verifyMarkPreservesProductionAndGrades(t, word, productionEntry, reviewEntry, batchID, markAt, snap, gradeForm)
 	})
 
 	t.Run("a bulk Book mark preserves and grades today's shown Production card", func(t *testing.T) {
 		t.Parallel()
 		s := newProductionHarness(t)
-		word, productionEntry, reviewEntry := s.seedShownProductionUnderMark()
+		word, productionEntry, reviewEntry, gradeForm := s.seedShownProductionUnderMark()
 		bookID := firstBookID(t, s)
 		snap := snapshotMarkProduction(t, s, word)
 		markAt := s.clock.Now()
@@ -207,7 +209,7 @@ func TestStudyMarkKnownPreservesTodaysProduction(t *testing.T) {
 		require.NoError(t, err)
 		batchID := location.Query().Get("known_batch")
 		require.NotEmpty(t, batchID)
-		s.verifyMarkPreservesProductionAndGrades(t, word, productionEntry, reviewEntry, batchID, markAt, snap)
+		s.verifyMarkPreservesProductionAndGrades(t, word, productionEntry, reviewEntry, batchID, markAt, snap, gradeForm)
 	})
 
 	t.Run("a recognition-review mark preserves the Production entry and Today then grades it", func(t *testing.T) {
@@ -238,14 +240,19 @@ func TestStudyMarkKnownPreservesTodaysProduction(t *testing.T) {
 		require.NoError(t, err)
 		batchID := location.Query().Get("known_batch")
 		require.NotEmpty(t, batchID)
-		s.verifyMarkPreservesProductionAndGrades(t, word, productionEntry, reviewEntry, batchID, markAt, snap)
+		// The recognition card, not the Production card, was open before this
+		// mark; Today serves the Production card afterwards.
+		s.verifyMarkPreservesProductionAndGrades(t, word, productionEntry, reviewEntry, batchID, markAt, snap, nil)
 	})
 }
 
 // TestStudyMarkedKnownProductionOnNextStudyDay covers the next day's plan for
 // a Marked known word: an eligible Mature word gets its due Production review
 // or first attempt, its recognition review is omitted, and every other
-// Production prerequisite still withholds the card (ADR 0207 §§1–2).
+// Production prerequisite still withholds the card (ADR 0207 §§1–2). The
+// withholding cases are checked at this Study web seam because spec #4335's
+// Testing Decisions and ticket #4339 acceptance require them here; the pure
+// eligibility rules are covered at the domain seam in study_production_test.go.
 func TestStudyMarkedKnownProductionOnNextStudyDay(t *testing.T) {
 	t.Parallel()
 
@@ -267,7 +274,7 @@ func TestStudyMarkedKnownProductionOnNextStudyDay(t *testing.T) {
 		entry, ok := planItemForLemmaKind(plan, "haus", domain.StudyDayPlanProductionReview)
 		require.True(t, ok, "the due Production review is planned next day")
 		assert.True(t, entry.Active())
-		assert.False(t, planHasReviewEntryForLemma(plan), "the recognition review is omitted")
+		assert.False(t, planHasReviewEntryForLemma(plan, word.CanonicalLemma), "the recognition review is omitted")
 		require.Contains(t, page, `id="study-production-heading"`)
 		require.Equal(t, word.ID, pageProgressID(t, page))
 		require.Contains(t, page, "Haus")
@@ -290,7 +297,7 @@ func TestStudyMarkedKnownProductionOnNextStudyDay(t *testing.T) {
 		entry, ok := planItemForLemmaKind(plan, "haus", domain.StudyDayPlanFirstProduction)
 		require.True(t, ok, "the Mature marked word gets its first Production attempt")
 		assert.True(t, entry.Active())
-		assert.False(t, planHasReviewEntryForLemma(plan), "the recognition review is omitted")
+		assert.False(t, planHasReviewEntryForLemma(plan, word.CanonicalLemma), "the recognition review is omitted")
 		require.Contains(t, page, `id="study-production-heading"`)
 		require.Equal(t, word.ID, pageProgressID(t, page))
 	})
@@ -312,7 +319,7 @@ func TestStudyMarkedKnownProductionOnNextStudyDay(t *testing.T) {
 		require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, getAs(t, s.h, "/de/study", s.cookies).Code)
 		plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 		assert.Empty(t, planProductionItems(plan), "an immature marked word gets no Production entry")
-		assert.False(t, planHasReviewEntryForLemma(plan), "nor a recognition review")
+		assert.False(t, planHasReviewEntryForLemma(plan, word.CanonicalLemma), "nor a recognition review")
 	})
 
 	t.Run("an open Wrong-word report layered over a mark blocks Production", func(t *testing.T) {
@@ -335,7 +342,7 @@ func TestStudyMarkedKnownProductionOnNextStudyDay(t *testing.T) {
 		require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, getAs(t, s.h, "/de/study", s.cookies).Code)
 		plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 		assert.Empty(t, planProductionItems(plan), "the open Wrong-word report still blocks Production")
-		assert.False(t, planHasReviewEntryForLemma(plan))
+		assert.False(t, planHasReviewEntryForLemma(plan, word.CanonicalLemma))
 	})
 
 	t.Run("a word with no usable Production sentence gets no Production card", func(t *testing.T) {
@@ -354,7 +361,7 @@ func TestStudyMarkedKnownProductionOnNextStudyDay(t *testing.T) {
 		require.Contains(t, []int{http.StatusOK, http.StatusSeeOther}, getAs(t, s.h, "/de/study", s.cookies).Code)
 		plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 		assert.Empty(t, planProductionItems(plan), "without a usable sentence Production skips the card")
-		assert.False(t, planHasReviewEntryForLemma(plan))
+		assert.False(t, planHasReviewEntryForLemma(plan, word.CanonicalLemma))
 	})
 }
 
@@ -368,7 +375,7 @@ func TestStudyMarkKnownUndoLeavesProductionAlone(t *testing.T) {
 	t.Run("Undo of a mark restores only its recognition entry", func(t *testing.T) {
 		t.Parallel()
 		s := newProductionHarness(t)
-		word, productionEntry, reviewEntry := s.seedShownProductionUnderMark()
+		word, productionEntry, reviewEntry, _ := s.seedShownProductionUnderMark()
 		bookID := firstBookID(t, s)
 		snap := snapshotMarkProduction(t, s, word)
 		markAt := s.clock.Now()
@@ -613,7 +620,7 @@ func TestStudyMarkedKnownProductionDiscardTransitions(t *testing.T) {
 		nextEntry, ok := planItemForLemmaKind(nextPlan, "haus", domain.StudyDayPlanProductionReview)
 		require.True(t, ok, "the next plan allows the Discarded-then-marked word's Production entry")
 		assert.True(t, nextEntry.Active())
-		assert.False(t, planHasReviewEntryForLemma(nextPlan), "its recognition review stays omitted")
+		assert.False(t, planHasReviewEntryForLemma(nextPlan, word.CanonicalLemma), "its recognition review stays omitted")
 		require.Contains(t, nextPage, `id="study-production-heading"`)
 		require.Equal(t, word.ID, pageProgressID(t, nextPage))
 	})
@@ -621,7 +628,9 @@ func TestStudyMarkedKnownProductionDiscardTransitions(t *testing.T) {
 
 // TestStudyMarkedKnownSkipsReviewContextPreparation verifies that an otherwise
 // eligible Marked known word gets no new recognition Review contexts while
-// Production can use a previously used one (ADR 0207 §§1–2).
+// Production can use a previously used one (ADR 0207 §§1–2). Spec #4335's
+// Testing Decisions require this preparation assertion at the Study service
+// web seam.
 func TestStudyMarkedKnownSkipsReviewContextPreparation(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), reviewContexts: true})

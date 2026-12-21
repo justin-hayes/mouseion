@@ -14,7 +14,7 @@ async function markWordKnownAndUndo(page: import('@playwright/test').Page) {
 
   const mark = page.locator('#study-mark-known');
   await expect(mark).toBeVisible();
-  await expect(mark).toContainText('Mark Buch (noun)');
+  await expect(mark).toContainText('Mark Buch (noun) as known for recognition everywhere');
   await expect(mark.locator('kbd')).toHaveCount(0);
   await expect(page.locator('#study-mark-known .study-key')).toHaveCount(0);
   await expect(mark).not.toHaveAttribute('aria-keyshortcuts', /.*/);
