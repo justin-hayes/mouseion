@@ -47,6 +47,11 @@ func (s *Store) MarkStudyWordsKnown(_ context.Context, owner, language string, w
 		if s.studyDiscardedLocked(owner, identity) {
 			continue
 		}
+		if marked == 0 {
+			// Note the action before storing its rows, as DiscardStudyItem does,
+			// so a row's Undo window excludes its own action.
+			s.noteStudyActionLocked(owner, language)
+		}
 		s.storeStudyDiscardLocked(domain.StudyDiscard{
 			ID: fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1), OwnerID: owner, StudyItem: identity,
 			DiscardedAt: now, Disposition: domain.StudyDiscardMarkedKnown, DispositionAt: now,
@@ -59,9 +64,6 @@ func (s *Store) MarkStudyWordsKnown(_ context.Context, owner, language string, w
 			Action: domain.StudyKnownMarkActionMark, HeldSince: now, OccurredAt: now, RecordedAt: now,
 		})
 		marked++
-	}
-	if marked > 0 {
-		s.noteStudyActionLocked(owner, language)
 	}
 	return domain.StudyKnownMarkBatch{
 		ID: batchID, Language: language, Action: domain.StudyKnownMarkActionMark, Count: marked, RecordedAt: now,
