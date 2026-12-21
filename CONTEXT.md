@@ -1057,11 +1057,11 @@ The page for one Book in Reading, in the Book's own study language, at
 `/books/{id}`. It hosts the Book's analysis actions (retry, Analysis update and
 Source structure update), shows its Book language, and lists the Book's words
 as Mature, in study, not yet introduced, Marked known or Discarded, each linking
-to its Concordance. Restore and Mark as known on a Discarded word, Mark as
-known on a Not yet introduced, In study or Mature word, Unmark on a Marked
-known word, and the list's bulk Mark as known and Unmark for the checked rows of
-the current page are its vocabulary edits: other fixes start only from a Study
-report.
+to its Concordance. Restore and Mark as known for recognition on a Discarded
+word, Mark as known for recognition on a Not yet introduced, In study or Mature
+word, Unmark on a Marked known word, and the list's bulk Mark as known for
+recognition and Unmark for the checked rows of the current page are its
+vocabulary edits: other fixes start only from a Study report.
 _Avoid_: working desk (the retired Reading surface), Reading page.
 
 **Reading history**:
@@ -1230,9 +1230,10 @@ _Avoid_: look-up word, vocabulary builder word, saved word.
 **Study**:
 The learner's in-Mouseion review of vocabulary from their reading, on one card
 surface: Today's daily plan of reviews and planned new words blended together.
-A word the learner already knows can be Marked known instead of studied. A
-Mature word's review rotates through Review
-contexts. It is one continuous stream per study language, drawn from the Corpus,
+A word the learner already knows can be Marked known instead of practising
+recognition; a Mature word that otherwise qualifies can still practise
+Production ([ADR 0207](doc/adr/0207-marked-known-holds-recognition-only.md)). A
+Mature word's review rotates through Review contexts. It is one continuous stream per study language, drawn from the Corpus,
 and it is the only way the learner studies vocabulary. New words come in three
 reading tiers: words coming up in the Current reading, then in another Started
 Book, and only then by frequency across the Books in Reading (ADR 0156, ADR 0194

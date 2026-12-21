@@ -25,7 +25,7 @@ func TestStudyMoreMenuActionsKeepsRuleOrderAndDropsWithheldActions(t *testing.T)
 			menu: studyMoreMenuView{
 				CardType: domain.StudyCardRecognition, ItemKind: domain.StudyItemWord,
 				ProductionChoice: choice, DiscardLabel: "Discard Krieg (noun) everywhere",
-				MarkKnownLabel: "Mark Krieg (noun) as known everywhere",
+				MarkKnownLabel: "Mark Krieg (noun) as known for recognition everywhere",
 			},
 			want: []domain.StudyCardAction{domain.StudyCardActionProductionChoice, domain.StudyCardActionDiscard, domain.StudyCardActionMarkKnown, domain.StudyCardActionReport},
 		},
@@ -33,7 +33,7 @@ func TestStudyMoreMenuActionsKeepsRuleOrderAndDropsWithheldActions(t *testing.T)
 			name: "no Production choice",
 			menu: studyMoreMenuView{
 				CardType: domain.StudyCardRecognition, ItemKind: domain.StudyItemWord,
-				DiscardLabel: "Discard Krieg (noun) everywhere", MarkKnownLabel: "Mark Krieg (noun) as known everywhere",
+				DiscardLabel: "Discard Krieg (noun) everywhere", MarkKnownLabel: "Mark Krieg (noun) as known for recognition everywhere",
 			},
 			want: []domain.StudyCardAction{domain.StudyCardActionDiscard, domain.StudyCardActionMarkKnown, domain.StudyCardActionReport},
 		},
@@ -65,7 +65,7 @@ func TestStudyMoreMenuActionsKeepsRuleOrderAndDropsWithheldActions(t *testing.T)
 			menu: studyMoreMenuView{
 				CardType: domain.StudyCardProduction, ItemKind: domain.StudyItemWord,
 				ProductionChoice: choice, DiscardLabel: "Discard Krieg (noun) everywhere",
-				MarkKnownLabel: "Mark Krieg (noun) as known everywhere",
+				MarkKnownLabel: "Mark Krieg (noun) as known for recognition everywhere",
 			},
 			want: []domain.StudyCardAction{domain.StudyCardActionProductionChoice, domain.StudyCardActionDiscard, domain.StudyCardActionReport},
 		},
@@ -156,7 +156,7 @@ func TestStudyCardMoreMenuOrdersItsActions(t *testing.T) {
 		)
 		require.Contains(t, page, `<span>Practise producing <strong lang="de">Krieg</strong> (noun)</span>`)
 		require.Contains(t, page, `<span>Never study <strong lang="de">Krieg</strong> (noun)<span class="sr-only"> everywhere</span>`)
-		require.Contains(t, page, `<span>Mark <strong lang="de">Krieg</strong> (noun) as known everywhere</span>`)
+		require.Contains(t, page, `<span>Mark <strong lang="de">Krieg</strong> (noun) as known for recognition everywhere</span>`)
 		require.Contains(t, page, `action="/study/production/choices"`)
 		require.Contains(t, page, `action="/study/discards"`)
 		require.Contains(t, page, `action="/study/known-marks/card"`)

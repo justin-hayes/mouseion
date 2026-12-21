@@ -47,74 +47,146 @@ func seededProgress(t *testing.T, ctx context.Context, store *PostgresStore, own
 // committing between its check and its reversal (ADR 0206 §8).
 func TestUndoKnownMarkSerializesWithAConcurrentLaterGrade(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
-	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
-	owner, err := store.CreateUser(ctx, "known-mark-undo-lock")
-	require.NoError(t, err)
-	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
-	due := now.Add(-time.Hour)
-	last := now.Add(-48 * time.Hour)
-	seedStudyDueWord(t, ctx, store, owner.ID, "de", "haus", "word", "review", due, &last)
-	seedStudyDueWord(t, ctx, store, owner.ID, "de", "buch", "word", "review", due, &last)
-	hausProgress := seededProgress(t, ctx, store, owner.ID, "haus")
-	buch := seededProgress(t, ctx, store, owner.ID, "buch")
+	t.Run("a concurrent recognition grade commits after the Undo", func(t *testing.T) {
+		t.Parallel()
+		ctx := context.Background()
+		store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+		owner, err := store.CreateUser(ctx, "known-mark-undo-lock")
+		require.NoError(t, err)
+		now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+		due := now.Add(-time.Hour)
+		last := now.Add(-48 * time.Hour)
+		seedStudyDueWord(t, ctx, store, owner.ID, "de", "haus", "word", "review", due, &last)
+		seedStudyDueWord(t, ctx, store, owner.ID, "de", "buch", "word", "review", due, &last)
+		hausProgress := seededProgress(t, ctx, store, owner.ID, "haus")
+		buch := seededProgress(t, ctx, store, owner.ID, "buch")
 
-	haus := domain.WordItem("de", "haus", "NOUN", "")
-	marked, err := store.MarkStudyWordsKnown(ctx, owner.ID, "de", []domain.StudyItem{haus}, domain.StudyKnownMarkRow, now)
-	require.NoError(t, err)
-	require.Equal(t, 1, marked.Count)
+		haus := domain.WordItem("de", "haus", "NOUN", "")
+		marked, err := store.MarkStudyWordsKnown(ctx, owner.ID, "de", []domain.StudyItem{haus}, domain.StudyKnownMarkRow, now)
+		require.NoError(t, err)
+		require.Equal(t, 1, marked.Count)
 
-	hold, err := store.Pool().Begin(ctx)
-	require.NoError(t, err)
-	cleanupIntegrationTx(t, hold)
-	_, err = hold.Exec(ctx, `SELECT 1 FROM study_progress WHERE owner_id=$1 AND id=$2 FOR UPDATE`, owner.ID, hausProgress.ID)
-	require.NoError(t, err)
+		hold, err := store.Pool().Begin(ctx)
+		require.NoError(t, err)
+		cleanupIntegrationTx(t, hold)
+		_, err = hold.Exec(ctx, `SELECT 1 FROM study_progress WHERE owner_id=$1 AND id=$2 FOR UPDATE`, owner.ID, hausProgress.ID)
+		require.NoError(t, err)
 
-	undoDone := make(chan error, 1)
-	go func() {
-		undoDone <- store.UndoStudyKnownMarkBatch(ctx, owner.ID, marked.ID, now.Add(time.Hour))
-	}()
-	waitForKnownMarkLockWaiter(t, ctx, store, 1)
+		undoDone := make(chan error, 1)
+		go func() {
+			undoDone <- store.UndoStudyKnownMarkBatch(ctx, owner.ID, marked.ID, now.Add(time.Hour))
+		}()
+		waitForKnownMarkLockWaiter(t, ctx, store, 1)
 
-	after := buch.Memory
-	after.State = domain.StudyStateReview
-	after.Due = now.Add(24 * time.Hour)
-	after.LastReview = now.Add(30 * time.Minute)
-	after.Reps++
-	after.ScheduledDays = 1
-	gradeDone := make(chan error, 1)
-	go func() {
-		gradeDone <- store.RecordStudyGrade(ctx, owner.ID, domain.StudyGradeRecord{
-			ProgressID: buch.ID, ExpectedReps: buch.Memory.Reps, MaterialID: buch.MaterialID,
-			Grade: domain.StudyGradeGotIt, ReviewedAt: now.Add(30 * time.Minute), StudyDay: domain.StudyDay(now), After: after,
-		})
-	}()
-	waitForKnownMarkLockWaiter(t, ctx, store, 2)
-	select {
-	case gradeErr := <-gradeDone:
-		t.Fatalf("the grade finished between the Undo's check and reversal: %v", gradeErr)
-	default:
-	}
+		after := buch.Memory
+		after.State = domain.StudyStateReview
+		after.Due = now.Add(24 * time.Hour)
+		after.LastReview = now.Add(30 * time.Minute)
+		after.Reps++
+		after.ScheduledDays = 1
+		gradeDone := make(chan error, 1)
+		go func() {
+			gradeDone <- store.RecordStudyGrade(ctx, owner.ID, domain.StudyGradeRecord{
+				ProgressID: buch.ID, ExpectedReps: buch.Memory.Reps, MaterialID: buch.MaterialID,
+				Grade: domain.StudyGradeGotIt, ReviewedAt: now.Add(30 * time.Minute), StudyDay: domain.StudyDay(now), After: after,
+			})
+		}()
+		waitForKnownMarkLockWaiter(t, ctx, store, 2)
+		select {
+		case gradeErr := <-gradeDone:
+			t.Fatalf("the grade finished between the Undo's check and reversal: %v", gradeErr)
+		default:
+		}
 
-	require.NoError(t, hold.Rollback(ctx))
-	select {
-	case undoErr := <-undoDone:
-		require.NoError(t, undoErr, "the Undo saw no later action and reversed the mark")
-	case <-time.After(10 * time.Second):
-		t.Fatal("Undo did not finish after the progress lock was released")
-	}
-	select {
-	case gradeErr := <-gradeDone:
-		require.NoError(t, gradeErr, "the grade waited for the Undo and then committed")
-	case <-time.After(10 * time.Second):
-		t.Fatal("the grade did not finish after the Undo released the action lock")
-	}
-	stored, err := store.ListStudyDiscards(ctx, owner.ID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, stored, "the Undo removed the mark")
-	logs, err := store.ListStudyReviewLog(ctx, owner.ID, buch.ID)
-	require.NoError(t, err)
-	assert.Len(t, logs, 1, "the grade committed after the Undo")
+		require.NoError(t, hold.Rollback(ctx))
+		select {
+		case undoErr := <-undoDone:
+			require.NoError(t, undoErr, "the Undo saw no later action and reversed the mark")
+		case <-time.After(10 * time.Second):
+			t.Fatal("Undo did not finish after the progress lock was released")
+		}
+		select {
+		case gradeErr := <-gradeDone:
+			require.NoError(t, gradeErr, "the grade waited for the Undo and then committed")
+		case <-time.After(10 * time.Second):
+			t.Fatal("the grade did not finish after the Undo released the action lock")
+		}
+		stored, err := store.ListStudyDiscards(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		assert.Empty(t, stored, "the Undo removed the mark")
+		logs, err := store.ListStudyReviewLog(ctx, owner.ID, buch.ID)
+		require.NoError(t, err)
+		assert.Len(t, logs, 1, "the grade committed after the Undo")
+	})
+
+	t.Run("a concurrent Production grade is retained and a later-action Undo is refused", func(t *testing.T) {
+		t.Parallel()
+		ctx := context.Background()
+		store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+		owner, err := store.CreateUser(ctx, "known-mark-undo-production-lock")
+		require.NoError(t, err)
+		now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+		due := now.Add(-time.Hour)
+		last := now.Add(-48 * time.Hour)
+		seedStudyDueWord(t, ctx, store, owner.ID, "de", "haus", "word", "review", due, &last)
+		seedStudyDueWord(t, ctx, store, owner.ID, "de", "buch", "word", "review", due, &last)
+		buch := seededProgress(t, ctx, store, owner.ID, "buch")
+
+		haus := domain.WordItem("de", "haus", "NOUN", "")
+		marked, err := store.MarkStudyWordsKnown(ctx, owner.ID, "de", []domain.StudyItem{haus}, domain.StudyKnownMarkRow, now)
+		require.NoError(t, err)
+		require.Equal(t, 1, marked.Count)
+
+		// Hold buch's progress row so the Production grade acquires the action
+		// lock first, then waits; the Undo waits behind it on the action lock.
+		hold, err := store.Pool().Begin(ctx)
+		require.NoError(t, err)
+		cleanupIntegrationTx(t, hold)
+		_, err = hold.Exec(ctx, `SELECT 1 FROM study_progress WHERE owner_id=$1 AND id=$2 FOR UPDATE`, owner.ID, buch.ID)
+		require.NoError(t, err)
+
+		productionDone := make(chan error, 1)
+		go func() {
+			productionDone <- store.RecordStudyProductionGrade(ctx, owner.ID, domain.StudyProductionGradeRecord{
+				ProgressID: buch.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
+				ReviewedAt: now.Add(30 * time.Minute), StudyDay: domain.StudyDay(now),
+				After: domain.StudyMemory{
+					State: domain.StudyStateReview, Due: now.Add(24 * time.Hour), Stability: 5,
+					Difficulty: 5, ScheduledDays: 1, Reps: 1, LastReview: now.Add(30 * time.Minute),
+				},
+			})
+		}()
+		waitForKnownMarkLockWaiter(t, ctx, store, 1)
+
+		undoDone := make(chan error, 1)
+		go func() {
+			undoDone <- store.UndoStudyKnownMarkBatch(ctx, owner.ID, marked.ID, now.Add(time.Hour))
+		}()
+		waitForKnownMarkLockWaiter(t, ctx, store, 2)
+		require.NoError(t, hold.Rollback(ctx))
+
+		select {
+		case productionErr := <-productionDone:
+			require.NoError(t, productionErr, "the Production grade committed first and is retained")
+		case <-time.After(10 * time.Second):
+			t.Fatal("the Production grade did not finish after the progress lock was released")
+		}
+		select {
+		case undoErr := <-undoDone:
+			require.ErrorIs(t, undoErr, domain.ErrStudyStale, "the Production grade is a later Study action, so the Undo is refused")
+		case <-time.After(10 * time.Second):
+			t.Fatal("the Undo did not finish after the Production grade released the action lock")
+		}
+		stored, err := store.ListStudyDiscards(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		require.Len(t, stored, 1, "the mark stands after the refused Undo")
+		production, err := store.ListStudyProduction(ctx, owner.ID, "de")
+		require.NoError(t, err)
+		require.Len(t, production, 1, "the Production grade is retained")
+		logs, err := store.ListStudyProductionReviewLog(ctx, owner.ID, production[0].ID)
+		require.NoError(t, err)
+		assert.Len(t, logs, 1)
+	})
 }
 
 // A concurrent Restore and Mark of one Discarded word cannot delete the new

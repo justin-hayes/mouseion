@@ -194,15 +194,17 @@ type StudyProductionCandidate struct {
 
 // StudyProductionEligible reports whether the word practises production
 // (ADR 0192 §3): it first meets ADR 0166 §4's conditions - in study and Mature,
-// not held, withdrawn, discarded or re-introducing, not an Idiom - and then
-// either the learner's latest choice is include (whatever its frequency, even
-// a language without frequency data), or it has no choice and its language
-// frequency is in the Production band. An exclude choice, or an invalid one,
-// never practises production. Usable sentences are a separate card-serving
-// prerequisite, checked by the caller. A word that stops being eligible keeps
-// its Production progress.
+// not held by the production-blocking holds (a Discard or an open Wrong-word
+// report; an uncomplicated Marked known hold keeps Production open, ADR 0207
+// §2), withdrawn, re-introducing, not an Idiom - and then either the learner's
+// latest choice is include (whatever its frequency, even a language without
+// frequency data), or it has no choice and its language frequency is in the
+// Production band. An exclude choice, or an invalid one, never practises
+// production. Usable sentences are a separate card-serving prerequisite,
+// checked by the caller. A word that stops being eligible keeps its Production
+// progress.
 func StudyProductionEligible(p StudyProgress, eligibility StudyProductionEligibility) bool {
-	if !IsStudyMature(p) || p.IsIdiom() || p.Held || p.Reintroducing {
+	if !IsStudyMature(p) || p.IsIdiom() || (p.Held && !p.RecognitionOnlyHold) || p.Reintroducing {
 		return false
 	}
 	switch eligibility.Choice {

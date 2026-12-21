@@ -79,6 +79,41 @@ func (q *Queries) DeleteStudyKnownMarkOfIdentity(ctx context.Context, arg Delete
 	return i, err
 }
 
+const getLatestStudyKnownMarkOccurredAt = `-- name: GetLatestStudyKnownMarkOccurredAt :one
+SELECT occurred_at FROM study_known_mark_event
+ WHERE owner_id = $1::uuid AND language = $2::text
+   AND canonical_lemma = $3::text AND upos = $4::text
+   AND lexical_discriminator = $5::text
+   AND action = 'mark'
+ ORDER BY occurred_at DESC, id DESC
+ LIMIT 1
+`
+
+type GetLatestStudyKnownMarkOccurredAtParams struct {
+	Owner                string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// The time of the word's latest mark event (ADR 0207 §3, §4). A Discard's
+// Undo reads it so it restores only the plan entries that Discard itself
+// removed after the mark, never an earlier Discard's tombstones the mark kept
+// removed. A word with no mark event returns no row.
+func (q *Queries) GetLatestStudyKnownMarkOccurredAt(ctx context.Context, arg GetLatestStudyKnownMarkOccurredAtParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, getLatestStudyKnownMarkOccurredAt,
+		arg.Owner,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	var occurred_at time.Time
+	err := row.Scan(&occurred_at)
+	return occurred_at, err
+}
+
 const insertStudyKnownMark = `-- name: InsertStudyKnownMark :one
 INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
                            discarded_at, disposition, disposition_at,

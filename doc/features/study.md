@@ -117,7 +117,7 @@ language matches one of its own served rows, using that row's English label:
 The language never comes from raw query
 text. Opening a language's Study page when its plan has nothing left to serve
 redirects silently to `/study`; actionable offers (a reported card, a discard,
-Mark as known or Production-choice Undo) still render so the learner can act
+Mark as known for recognition or Production-choice Undo) still render so the learner can act
 before the overview redirect. End session is a plain link to `/study` and adds
 no message.
 
@@ -563,12 +563,12 @@ as it stands, with unfinished entries kept as history.
 - **More menu.** Once the answer is shown, a word card's secondary actions
   gather in one **More** disclosure beneath the grades, in this order:
   **Practise producing** or **Don't practise producing** (word items only,
-  when offered), **Discard** *word* (part of speech) everywhere, **Mark**
-  *word* (part of speech) **as known everywhere**, then **Report** *word*
-  (part of speech), whose nested disclosure offers **Wrong word** and
-  **Unsuitable context**. Mark as known takes effect at once with no
-  confirmation and no keyboard key, and applies to the word everywhere; the
-  next card offers **Marked** *word* **known · Undo** while no later Study
+  when offered), **Discard** *word* (part of speech) everywhere, **Mark as
+  known for recognition** *word* (part of speech) everywhere, then **Report**
+  *word* (part of speech), whose nested disclosure offers **Wrong word** and
+  **Unsuitable context**. Mark as known for recognition takes effect at once
+  with no confirmation and no keyboard key, and applies to the word everywhere;
+  the next card offers **Marked** *word* **known · Undo** while no later Study
   action followed the mark (see [Marked known](#marked-known)). Before the
   answer is shown the menu is not offered. The grade row holds only **Again**
   and **Got it**. An Idiom's menu offers Discard and Report only, and withholds
@@ -607,7 +607,7 @@ Completing the last incomplete entry redirects the answer directly to the
 Study overview with today's completion message (`/study?finished=today&language=<code>`).
 There is no Done page: Today's finished state and its links are gone. Opening
 a language's Study page when its plan has nothing left to serve returns
-silently to `/study`; a valid reported card, discard Undo, Mark as known Undo
+silently to `/study`; a valid reported card, discard Undo, Mark as known for recognition Undo
 or Production-choice Undo still renders first so the learner can act.
 A finished receipt-only Today page offers a plain **Back to Study overview**
 link to the overview's today completion message while keeping its Undo
@@ -756,7 +756,9 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   shown in the word's latest recognition review when another is equally recent.
   A sentence without a translation is never used.
 - **Which words.** A word practises production when it is Mature, is a word
-  not an Idiom, is not held, withdrawn, re-introducing or Discarded, and
+  not an Idiom, is not held by a Discard or an open Wrong-word report (an
+  uncomplicated Marked known hold keeps Production open, ADR 0207), is not
+  withdrawn, re-introducing or Discarded, and
   either its latest **Production choice** is *include* or it has no choice and
   is in the **Production band** (ADR 0192 §2, §3): its language frequency —
   wordfreq's Zipf evidence for its canonical lemma and its distinct Corpus
@@ -824,7 +826,7 @@ Decided in [ADR 0166](../adr/0166-production-cards-in-keep-going.md) and
   progress, coverage or evidence page, and never removes Production progress
   or its log: a word that stops practising, including one whose recognition
   review lapses its maturity, resumes with its progress when included again.
-- **Not offered.** Already known (retired, ADR 0202); it was never a Production answer. Mark as known is not offered on a Production card (ADR 0207 §1).
+- **Not offered.** Already known (retired, ADR 0202); it was never a Production answer. Mark as known for recognition is not offered on a Production card (ADR 0207 §1); **Don't practise producing**, **Discard** and **Report** remain available there, including on a recognition-only Marked known word.
 - **Production progress.** Each word's production has its own FSRS memory,
   created by its first attempt: the first graded Production card for an
   eligible word with no Production progress. Either grade creates that separate
@@ -1087,71 +1089,87 @@ on one of its reviews in Today, and on its Production card.
   in the total.
 - **Restoring.** The Corpus page lists the language's Discarded items, each
   with **Restore**. A Book's detail page shows Discarded beside Mature, in
-  study and not yet introduced, with **Restore** and **Mark as known**. Marking
-  a Discarded word known replaces its Discard: the word becomes Marked known,
-  and its hold starts when it was Discarded (ADR 0206 §6). Conversely,
-  discarding a Marked known word replaces its mark and keeps its hold start,
-  and the Discard's Undo turns the row back to Marked known with the mark's own
-  disposition time (ADR 0206 §6).
+  study and not yet introduced, with **Restore** and **Mark as known for
+  recognition**. Marking a Discarded word known replaces its Discard: the word
+  becomes Marked known, and its hold starts when it was Discarded (ADR 0206
+  §6); a Production entry already removed from today's plan stays removed.
+  Conversely, discarding a Marked known word replaces its mark and keeps its
+  hold start, stops both recognition and Production, removes the word's active
+  plan entries with reason `discarded` at the Discard's action time, and the
+  Discard's same-day Undo restores the Marked known row and the entries that
+  Discard itself removed (ADR 0207 §3).
 - Discarding is offered in Today's recognition and Production cards; it is not
   offered elsewhere.
 
 ### Marked known
 
-Decided in [ADR 0206](../adr/0206-learners-can-mark-words-known.md). Some words
-the learner already knows should never take a new-word slot or a review, while
-still counting as understood. The learner marks such a word **Marked known** from
-its row in a Book's **Words in this book** list.
+Decided in [ADR 0206](../adr/0206-learners-can-mark-words-known.md) and
+clarified by [ADR 0207](../adr/0207-marked-known-holds-recognition-only.md).
+Some words the learner already knows should not take a new-word slot or a
+recognition review, while still counting as understood. The learner marks such a
+word **Marked known** from its row in a Book's **Words in this book** list or a
+recognition card.
 
 - **The action.** A **Not yet introduced**, **In study** or **Mature** word row
-  offers **Mark as known**; a **Marked known** row offers **Unmark**; a
-  **Discarded** row offers **Restore** and **Mark as known**, and an Idiom
-  offers neither. A word is at most one of Marked known and Discarded: marking
-  a Discarded word known replaces its Discard and keeps its hold start
-  (ADR 0206 §6). The action applies to the word everywhere in the study
-  language, by its vocabulary identity (another part of speech stays a
-  separate word), and never makes the word Mature.
+  offers **Mark as known for recognition**; a **Marked known** row offers
+  **Unmark**; a **Discarded** row offers **Restore** and **Mark as known for
+  recognition**, and an Idiom offers neither. A word is at most one of Marked
+  known and Discarded: marking a Discarded word known replaces its Discard and
+  keeps its hold start (ADR 0206 §6). The action applies to the word everywhere
+  in the study language, by its vocabulary identity (another part of speech
+  stays a separate word), and never makes the word Mature.
 - **Bulk marking on a page.** Each word row has a checkbox, and with JavaScript
   a select-page checkbox checks or clears every row checkbox on the current page
   (at most 25 words, `VocabularyBrowsePageSize`). The list offers **Mark as
-  known** and **Unmark** for the checked rows of that page only; there is no
-  confirmation and no action across pages or the whole filter. Bulk Mark as
-  known applies to the checked Not yet introduced, In study and Mature words and
-  skips Discarded rows, Marked known words and Idioms; bulk Unmark applies to
-  the checked Marked known words and skips the rest. The rows and buttons submit
-  as a plain form without JavaScript; the select-page checkbox is not rendered
-  without it. After a single or bulk action the page says what it did: a single
-  word names itself ("Marked *Haus* (noun) known everywhere in German."), a bulk
-  action counts its words ("Marked 3 words known"), and a Mark that skipped
-  Discarded words says so ("1 Discarded word skipped" or "2 Discarded words
-  skipped"). When nothing applies
-  the page says "No words to mark" (or "No words to unmark") with no batch and
-  no **Undo**; otherwise one **Undo** reverses the whole batch.
-- **Study never offers it.** A Marked known word is held: it is not a new-word
-  candidate, gets no recognition or Production reviews, and no Study material or
-  Review context is prepared for it. A word in study keeps its Study progress
-  and Learned meaning while held. When the word's entry is in today's Daily
-  plan, it leaves with reason `marked_known`; nothing replaces it and it does not
-  count against New words a day.
+  known for recognition** and **Unmark** for the checked rows of that page only;
+  there is no confirmation and no action across pages or the whole filter. Bulk
+  Mark as known for recognition applies to the checked Not yet introduced, In
+  study and Mature words and skips Discarded rows, Marked known words and
+  Idioms; bulk Unmark applies to the checked Marked known words and skips the
+  rest. The rows and buttons submit as a plain form without JavaScript; the
+  select-page checkbox is not rendered without it. After a single or bulk action
+  the page says what it did: a single word names itself ("Marked *Haus* (noun)
+  known everywhere in German."), a bulk action counts its words ("Marked 3
+  words known"), and a Mark that skipped Discarded words says so ("1 Discarded
+  word skipped" or "2 Discarded words skipped"). When nothing applies the page
+  says "No words to mark" (or "No words to unmark") with no batch and no
+  **Undo**; otherwise one **Undo** reverses the whole batch.
+- **The mark holds recognition only.** A Marked known word is held for
+  recognition: it is not a new-word candidate, gets no recognition reviews, and
+  no Study material or Review context is prepared for it. A word in study keeps
+  its Study progress and Learned meaning while held. When a recognition or
+  new-word entry of the word is active in today's Daily plan, it leaves with
+  reason `marked_known`; nothing replaces it and it does not count against New
+  words a day. An active **Production** entry stays in place, even if it has
+  already been shown, and an otherwise eligible Mature word can still get its
+  first Production attempt or its usual Production reviews, using its existing
+  introducing sentence or a previously used Review context; if neither provides
+  a usable sentence the card is skipped. The mark is not proof of maturity, does
+  not override a Production choice, and changes no Production progress, review
+  history, choice or due date; a word marked before it becomes Mature does not
+  start Production while the mark is active. A Production card for a
+  recognition-only held word still offers **Don't practise producing**,
+  **Discard** and **Report**.
 - **From a Study card.** On a word's introduction card and recognition review,
-  the More menu offers **Mark as known** *word* (part of speech) everywhere
-  after Discard and before Report (ADR 0206 §10). Production cards do not offer
-  it (ADR 0207 §1). It takes
-  effect at once, with no confirmation and no keyboard key; Idiom cards do not
-  offer it. A word in study keeps its Study progress and Learned meaning and is
-  held. On the word's introduction, its never-graded progress leaves and its
-  material and introduced time are saved so Undo restores it. Today's daily
-  plan entries of the word's identity leave with reason `marked_known`, and
-  the next card shows **Marked** *word* **known · Undo** while no later Study
-  action followed the mark; Undo posts to the batch Undo with the Study page
-  as back and restores the plan entry and any removed introduction progress in
-  place on the same Study day.
-- **Unmarking.** **Unmark** ends the hold. A word that was in study resumes with
-  its Study progress and Learned meaning, its due date moved later by the time
-  it was held, as Restore does. A word never introduced becomes an ordinary
-  new-word candidate again. Unmarking is recorded as an `unmark` event with the
-  held-since time and the due-date shift applied, and a word that is not marked
-  changes nothing.
+  the More menu offers **Mark as known for recognition** *word* (part of
+  speech) everywhere after Discard and before Report (ADR 0206 §10, ADR 0207
+  §1). Production cards do not offer it. It takes effect at once, with no
+  confirmation and no keyboard key; Idiom cards do not offer it. A word in study
+  keeps its Study progress and Learned meaning and is held for recognition. On
+  the word's introduction, its never-graded progress leaves and its material
+  and introduced time are saved so Undo restores it. Today's active recognition
+  and new-word plan entries leave with reason `marked_known`, Production entries
+  stay, and the next card shows **Marked** *word* **known · Undo** while no
+  later Study action followed the mark; Undo posts to the batch Undo with the
+  Study page as back and restores the recognition plan entry and any removed
+  introduction progress in place on the same Study day.
+- **Unmarking.** **Unmark** ends the recognition hold. A word that was in study
+  resumes with its Study progress and Learned meaning, its recognition due date
+  moved later by the time it was held, as Restore does. A word never introduced
+  becomes an ordinary new-word candidate again. Unmarking leaves Production
+  progress, history and schedule untouched. Unmarking is recorded as an `unmark`
+  event with the held-since time and the due-date shift applied, and a word that
+  is not marked changes nothing.
 - **Coverage.** Marked known tokens count as covered in both the Mature and
   In study figures and stay in the analyzable-token total; no surface shows a
   separate Marked known share.
@@ -1179,11 +1197,14 @@ its row in a Book's **Words in this book** list.
   stays on Details. An unserved language's Study overview row keeps both links
   to the Corpus page's lists, since a mark or discard can outlive the language's
   Study availability.
-- **Undo.** After a Mark as known or Unmark, the Book detail or Corpus page
-  shows what it did with **Undo**, which reverses exactly that action: the marks
-  or unmarks, any Discard a mark replaced, the due-date shift an Unmark applied,
-  and today's Daily plan entries it removed or restored in place on the same
-  Study day.
+- **Undo.** After a Mark as known for recognition or Unmark, the Book detail or
+  Corpus page shows what it did with **Undo**, which reverses exactly that
+  action's recognition effect: the marks or unmarks, any Discard a mark
+  replaced, the due-date shift an Unmark applied, and today's recognition Daily
+  plan entries it removed or restored in place on the same Study day. Undo of a
+  mark restores only entries the receipt names whose plan kind is recognition,
+  so an older receipt never reopens a Production entry; Production entries and
+  Production progress, history and schedule are left alone.
   Undo is offered while no later Study action in the language followed: a
   graded review, a Production grade, a report, a discard, or another mark or
   unmark. A mark or unmark also closes Discard's own Undo window. Undo deletes

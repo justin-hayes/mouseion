@@ -207,7 +207,7 @@ func TestStudyProductionCardMoreMenuOrdersProductionChoiceThenDiscard(t *testing
 		require.Contains(t, page, `<span>Never study <strong lang="de">Haus</strong> (noun)<span class="sr-only"> everywhere</span></span>`)
 		assert.NotContains(t, page, `id="study-mark-known"`)
 		assert.NotContains(t, page, `action="/study/known-marks/card"`)
-		assert.NotContains(t, page, `<span>Mark <strong lang="de">Haus</strong> (noun) as known everywhere</span>`)
+		assert.NotContains(t, page, `<span>Mark <strong lang="de">Haus</strong> (noun) as known for recognition everywhere</span>`)
 		require.Contains(t, page, `<details class="study-report" id="study-report">`)
 		require.Contains(t, page, `<summary class="study-quiet">Report Haus (noun)</summary>`)
 		require.Contains(t, page, `action="/study/reports"`)

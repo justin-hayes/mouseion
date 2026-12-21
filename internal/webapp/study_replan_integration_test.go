@@ -287,6 +287,9 @@ func TestStudyNewWordsPerDayUnderMaintainingOrPausedLeavesPlanAlone(t *testing.T
 	}
 }
 
+// TestStudyForecastLineCountsDueProductionReviews proves tomorrow's forecast
+// counts an eligible Marked known word's due Production review while a mark
+// removes its recognition review count (ADR 0207 §2).
 func TestStudyForecastLineCountsDueProductionReviews(t *testing.T) {
 	t.Parallel()
 	s := newPlanProductionHarness(t, []string{"haus", "buch"}, map[string]float64{"haus": 4.2, "buch": 4.2})
@@ -308,4 +311,15 @@ func TestStudyForecastLineCountsDueProductionReviews(t *testing.T) {
 	s.setStatus(domain.StudyStatusPaused)
 	paused := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	assert.Contains(t, paused, "About 1 review tomorrow", "a Paused language forecasts recognition reviews only")
+
+	// Marking the recognition-only word known removes its recognition review
+	// from the forecast while the due Production review stays counted.
+	s.setStatus(domain.StudyStatusMaintaining)
+	_, err := s.store.MarkStudyWordsKnown(s.ctx, s.owner.ID, "de", []domain.StudyItem{domain.WordItem("de", "woche", "NOUN", "")}, domain.StudyKnownMarkRow, now.Add(time.Minute))
+	require.NoError(t, err)
+	marked := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Contains(t, marked, "About 1 review tomorrow", "the mark removes the recognition count but keeps the due Production review count")
+	forecast, err := s.store.StudyReviewForecast(s.ctx, s.owner.ID, "de", now.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, 1, forecast, "the due Production review remains forecast")
 }

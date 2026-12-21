@@ -48,7 +48,7 @@ func TestStudyProductionCardMoreMenuIsHiddenBeforeAnswerAndOrderedAfter(t *testi
 	require.Contains(t, back, `<summary class="study-quiet">Report Haus (noun)</summary>`)
 	assert.NotContains(t, back, `id="study-mark-known"`)
 	assert.NotContains(t, back, `action="/study/known-marks/card"`)
-	assert.NotContains(t, back, "as known everywhere")
+	assert.NotContains(t, back, "as known for recognition everywhere")
 	assert.NotContains(t, back, "Already known")
 
 	t.Run("the rendered Discard form carries the word's Study state and plan entry", func(t *testing.T) {

@@ -63,9 +63,10 @@ func TestBookDetailListsWordsByStudyStateAndOffersMarkAsKnownOnEligibleWords(t *
 	assert.Equal(t, 3, strings.Count(list, `data-book-word-select`), "each word row has a checkbox")
 	assert.Equal(t, 3, strings.Count(list, `form="book-known-mark-bulk"`))
 	assert.Contains(t, list, "data-book-select-page hidden", "the select-page checkbox is hidden until JavaScript reveals it")
-	for _, label := range []string{"Mark as known gehen (verb)", "Mark as known Haus (noun)", "Mark as known lesen (verb)"} {
+	for _, label := range []string{"Mark as known for recognition gehen (verb)", "Mark as known for recognition Haus (noun)", "Mark as known for recognition lesen (verb)"} {
 		assert.Contains(t, list, `aria-label="`+label+`"`)
 	}
+	assert.Contains(t, list, `>Mark as known for recognition</button>`, "the bulk and row buttons name the recognition-only action")
 	for _, label := range []string{"Select gehen (verb)", "Select Haus (noun)", "Select lesen (verb)"} {
 		assert.Contains(t, list, label)
 	}

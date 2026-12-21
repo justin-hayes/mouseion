@@ -73,7 +73,7 @@ func TestStudyRecognitionCardMoreMenuIsHiddenBeforeAnswerAndOrderedAfter(t *test
 	)
 	require.Contains(t, back, `<span>Practise producing <strong lang="de">`+word+`</strong> (noun)</span>`)
 	require.Contains(t, back, `<span>Never study <strong lang="de">`+word+`</strong> (noun)<span class="sr-only"> everywhere</span>`)
-	require.Contains(t, back, `<span>Mark <strong lang="de">`+word+`</strong> (noun) as known everywhere</span>`)
+	require.Contains(t, back, `<span>Mark <strong lang="de">`+word+`</strong> (noun) as known for recognition everywhere</span>`)
 
 	// Each subtest builds its own harness: a parallel subtest runs after this
 	// function returns, by when the parent harness's request deadline may

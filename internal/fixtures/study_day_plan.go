@@ -627,6 +627,12 @@ func studyDayPlanItemIsProduction(item domain.StudyDayPlanItem) bool {
 	return item.Kind == domain.StudyDayPlanProductionReview || item.Kind == domain.StudyDayPlanFirstProduction
 }
 
+// studyDayPlanItemIsRecognition reports whether the entry is recognition work:
+// a recognition review or a new-word introduction (ADR 0207 §1).
+func studyDayPlanItemIsRecognition(item domain.StudyDayPlanItem) bool {
+	return item.Kind == domain.StudyDayPlanReview || item.Kind == domain.StudyDayPlanNewWord
+}
+
 func planItemIdentity(item domain.StudyItem) domain.StudyItem {
 	item.Language = ""
 	return item
@@ -680,15 +686,6 @@ func (s *Store) removeStudyDayPlanItemsForIdentityLocked(owner, language string,
 	return err
 }
 
-// removeStudyDayPlanItemsForIdentityReturningLocked is
-// removeStudyDayPlanItemsForIdentityLocked that names the entries it removed,
-// so the action's Undo restores exactly those (ADR 0206 §4, §8). The caller
-// holds s.mu.
-func (s *Store) removeStudyDayPlanItemsForIdentityReturningLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) ([]string, error) {
-	return s.removeStudyDayPlanItemsForIdentityMatchingLocked(owner, language, identity, reason, actionAt,
-		func(domain.StudyDayPlanItem) bool { return true })
-}
-
 // removeStudyDayPlanProductionItemsForIdentityLocked removes only the word's
 // active Production entries from the plan for the Study day containing actionAt,
 // leaving recognition and new-word entries active (ADR 0157 §12). The caller
@@ -699,6 +696,22 @@ func (s *Store) removeStudyDayPlanProductionItemsForIdentityLocked(owner, langua
 			return item.Kind == domain.StudyDayPlanProductionReview || item.Kind == domain.StudyDayPlanFirstProduction
 		})
 	return err
+}
+
+// removeStudyDayPlanRecognitionItemsForIdentityLocked removes only the word's
+// active recognition and new-word entries from the plan for the Study day
+// containing actionAt, leaving Production entries active (ADR 0207 §1).
+func (s *Store) removeStudyDayPlanRecognitionItemsForIdentityLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
+	_, err := s.removeStudyDayPlanItemsForIdentityMatchingLocked(owner, language, identity, reason, actionAt, studyDayPlanItemIsRecognition)
+	return err
+}
+
+// removeStudyDayPlanRecognitionItemsForIdentityReturningLocked is
+// removeStudyDayPlanRecognitionItemsForIdentityLocked that names the
+// recognition entries it removed, so the action's Undo restores exactly those
+// (ADR 0207 §1, §3). The caller holds s.mu.
+func (s *Store) removeStudyDayPlanRecognitionItemsForIdentityReturningLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) ([]string, error) {
+	return s.removeStudyDayPlanItemsForIdentityMatchingLocked(owner, language, identity, reason, actionAt, studyDayPlanItemIsRecognition)
 }
 
 // removeStudyDayPlanItemsForIdentityMatchingLocked marks the word's active
@@ -733,9 +746,11 @@ func (s *Store) removeStudyDayPlanItemsForIdentityMatchingLocked(owner, language
 }
 
 // restoreStudyDayPlanItemsByIDLocked clears the removal of exactly the named
-// entries an action removed for reason, in the plan for the Study day
-// containing actionAt (ADR 0206 §4, §8). Each entry comes back in place at the
-// position it kept and nothing else moves; an entry completed or removed for
+// recognition entries an action removed for reason, in the plan for the Study
+// day containing actionAt (ADR 0206 §4, §8; ADR 0207 §3–4). Each entry comes
+// back in place at the position it kept and nothing else moves; saved IDs of
+// Production entries - including those an older mark receipt named before the
+// recognition-only rule - are ignored; an entry completed or removed for
 // another reason since, and every later Study day, are left as they stand. The
 // caller holds s.mu.
 func (s *Store) restoreStudyDayPlanItemsByIDLocked(owner, language string, ids []string, reason domain.StudyDayPlanRemovalReason, actionAt, now time.Time) {
@@ -751,7 +766,7 @@ func (s *Store) restoreStudyDayPlanItemsByIDLocked(owner, language string, ids [
 		}
 		for j := range plan.Items {
 			item := &plan.Items[j]
-			if slices.Contains(ids, item.ID) && !item.RemovedAt.IsZero() && item.RemovedReason == reason && item.CompletedAt.IsZero() {
+			if slices.Contains(ids, item.ID) && studyDayPlanItemIsRecognition(*item) && !item.RemovedAt.IsZero() && item.RemovedReason == reason && item.CompletedAt.IsZero() {
 				item.RemovedAt, item.RemovedReason = time.Time{}, ""
 			}
 		}
@@ -759,9 +774,11 @@ func (s *Store) restoreStudyDayPlanItemsByIDLocked(owner, language string, ids [
 }
 
 // restoreStudyDayPlanItemsForIdentityLocked clears the removal of the word's
-// entries removed for reason in the plan for the Study day containing actionAt,
-// only on that same Study day, then re-spreads the active unshown entries (ADR
-// 0193 §4, §7). The caller holds s.mu.
+// entries removed for reason at actionAt in the plan for the Study day
+// containing actionAt, only on that same Study day, then re-spreads the active
+// unshown entries (ADR 0193 §4, §7). Only entries this action removed come
+// back: a tombstone from an earlier action, even on the same day, stays
+// removed. The caller holds s.mu.
 func (s *Store) restoreStudyDayPlanItemsForIdentityLocked(owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt, now time.Time) error {
 	if !domain.SameStudyDay(actionAt, now) {
 		return nil
@@ -776,7 +793,7 @@ func (s *Store) restoreStudyDayPlanItemsForIdentityLocked(owner, language string
 		changed := false
 		for j := range plan.Items {
 			item := &plan.Items[j]
-			if item.RemovedAt.IsZero() || item.RemovedReason != reason || !item.CompletedAt.IsZero() || !studyDayPlanItemHasIdentity(*item, identity) {
+			if item.RemovedAt.IsZero() || !item.RemovedAt.Equal(actionAt) || item.RemovedReason != reason || !item.CompletedAt.IsZero() || !studyDayPlanItemHasIdentity(*item, identity) {
 				continue
 			}
 			item.RemovedAt, item.RemovedReason = time.Time{}, ""

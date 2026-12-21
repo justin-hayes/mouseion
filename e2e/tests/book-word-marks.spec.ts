@@ -34,7 +34,7 @@ test('row and bulk Mark as known, Undo, stale receipts, the Marked known filter 
   for (const box of await rowBoxes.all()) await expect(box).toBeChecked();
 
   // Mark all three words on the page in one batch, then Undo the batch.
-  await words.getByRole('button', { name: 'Mark as known', exact: true }).click();
+  await words.getByRole('button', { name: 'Mark as known for recognition', exact: true }).click();
   await expect(page).toHaveURL(/known_batch=/);
   await expect(page.locator('.feedback--success')).toContainText('Marked 3 words known');
   const markedURL = page.url();
@@ -55,7 +55,7 @@ test('row and bulk Mark as known, Undo, stale receipts, the Marked known filter 
   const freshWords = page.locator('#vocabulary-workflow');
   const freshTable = freshWords.getByRole('table', { name: 'Words by Study state' });
   await freshWords.getByRole('checkbox', { name: 'Select all on this page' }).check();
-  await freshWords.getByRole('button', { name: 'Mark as known', exact: true }).click();
+  await freshWords.getByRole('button', { name: 'Mark as known for recognition', exact: true }).click();
   await expect(page).toHaveURL(/known_batch=/);
   await expect(page.locator('.feedback--success')).toContainText('Marked 3 words known');
   await page.goto(`${detail}?state=marked-known`);
@@ -109,7 +109,7 @@ test.describe('without JavaScript', () => {
     await expect(table.locator('input[data-book-word-select]')).toHaveCount(3);
     await table.getByRole('checkbox', { name: 'Select Haus (noun)' }).check();
     await table.getByRole('checkbox', { name: 'Select lesen (verb)' }).check();
-    await words.getByRole('button', { name: 'Mark as known', exact: true }).click();
+    await words.getByRole('button', { name: 'Mark as known for recognition', exact: true }).click();
     await expect(page).toHaveURL(/known_batch=/);
     await expect(page.locator('.feedback--success')).toContainText('Marked 2 words known');
     await expect(page.locator('#vocabulary-workflow [data-study-state]')).toHaveText([

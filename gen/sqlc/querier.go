@@ -529,6 +529,11 @@ type Querier interface {
 	// it, so the caller can leave a reread alone. Ordering is the order Reading
 	// history reads the latest completion.
 	GetLatestDeviceCompletion(ctx context.Context, arg GetLatestDeviceCompletionParams) (GetLatestDeviceCompletionRow, error)
+	// The time of the word's latest mark event (ADR 0207 §3, §4). A Discard's
+	// Undo reads it so it restores only the plan entries that Discard itself
+	// removed after the mark, never an earlier Discard's tombstones the mark kept
+	// removed. A word with no mark event returns no row.
+	GetLatestStudyKnownMarkOccurredAt(ctx context.Context, arg GetLatestStudyKnownMarkOccurredAtParams) (time.Time, error)
 	GetMyBookCompletionSummary(ctx context.Context, arg GetMyBookCompletionSummaryParams) (GetMyBookCompletionSummaryRow, error)
 	// The Reading position loads here, in the same query, so a Book costs no
 	// extra read for it.
@@ -805,6 +810,11 @@ type Querier interface {
 	// Whether the Word or Idiom is held by an open Wrong-word report or discarded (ADR 0146
 	// §5), for the grade that must not land on a held word.
 	IsStudyItemHeld(ctx context.Context, arg IsStudyItemHeldParams) (bool, error)
+	// Whether the Word has an uncomplicated Marked known hold (ADR 0207 §1–2): a
+	// Marked known row and no open Wrong-word report, so Production stays open
+	// while recognition remains held. It is read for the individual progress read
+	// that a material or Review-context job takes.
+	IsStudyItemRecognitionOnlyHold(ctx context.Context, arg IsStudyItemRecognitionOnlyHoldParams) (bool, error)
 	// Whether the learner dismissed the pushed Document, so a push never links it.
 	KosyncDocumentDismissed(ctx context.Context, arg KosyncDocumentDismissedParams) (bool, error)
 	// The newest attempt of a run, which status resolves against the live River
@@ -1426,8 +1436,12 @@ type Querier interface {
 	// Known vocabulary (migration 000081) or on a Screening page (ADR 0179 §8),
 	// still points at the placeholder its first Study material replaces: it is not
 	// a correction.
-	// held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
-	// discarded (ADR 0146 §5).
+	// held is true while the word has an open Wrong-word report (ADR 0135 §2),
+	// is discarded (ADR 0146 §5) or is Marked known (ADR 0206 §11); it keeps
+	// recognition and preparation holding the word.
+	// recognition_only_hold is true only while the word is Marked known and no
+	// open Wrong-word report holds it (ADR 0207 §1–2): an uncomplicated Marked
+	// known hold keeps Production eligible.
 	// context_reported_at is when its latest Unsuitable-context report that retires
 	// a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 	// is none.

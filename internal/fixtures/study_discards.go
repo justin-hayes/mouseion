@@ -73,7 +73,7 @@ func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.
 		return domain.StudyDiscard{}, domain.ErrStudyStale
 	}
 	if index := s.studyHeldRowIndexLocked(owner, progress.StudyItem); index >= 0 {
-		return s.replaceStudyKnownMarkWithDiscardLocked(index, record.DiscardedAt), nil
+		return s.replaceStudyKnownMarkWithDiscardLocked(index, record.DiscardedAt)
 	}
 	discard := domain.StudyDiscard{
 		ID: fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1), OwnerID: owner, StudyItem: progress.StudyItem,
@@ -95,19 +95,24 @@ func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.
 
 // replaceStudyKnownMarkWithDiscardLocked answers a Discard of a held word: a
 // repeat Discard is the Discard that stands, and a Marked known word's mark is
-// replaced in place (ADR 0206 §6), keeping its hold start, progress and plan
-// as the mark left them, with the mark's time kept so the Discard's Undo turns
-// it back. The caller holds s.mu.
-func (s *Store) replaceStudyKnownMarkWithDiscardLocked(index int, discardedAt time.Time) domain.StudyDiscard {
+// replaced in place (ADR 0206 §6), keeping its hold start and saved progress,
+// with the mark's time kept so the Discard's Undo turns it back. The Discard
+// stops both tracks at its own action time: every active entry of the identity
+// leaves today's plan with reason discarded (ADR 0207 §3). The caller holds
+// s.mu.
+func (s *Store) replaceStudyKnownMarkWithDiscardLocked(index int, discardedAt time.Time) (domain.StudyDiscard, error) {
 	existing := &s.studyDiscards[index]
 	if fixtureDiscardIsDiscarded(*existing) {
-		return *existing
+		return *existing, nil
 	}
 	existing.ReplacedMarkAt = existing.DispositionAt
 	existing.Disposition, existing.DispositionAt = domain.StudyDiscardDiscarded, discardedAt.UTC()
 	s.noteStudyActionKeyedLocked(existing.OwnerID, existing.Language, studyDiscardActionKey(existing.ID))
 	s.studyDiscardSeq[existing.ID] = len(s.studyActions)
-	return *existing
+	if err := s.removeStudyDayPlanItemsForIdentityLocked(existing.OwnerID, existing.Language, existing.StudyItem, domain.StudyDayPlanRemovedDiscarded, discardedAt.UTC()); err != nil {
+		return domain.StudyDiscard{}, err
+	}
+	return *existing, nil
 }
 
 // studyDiscardActionKey names a discard's Study action, so its Undo can
@@ -181,9 +186,13 @@ func (s *Store) UndoStudyDiscard(_ context.Context, owner, id string, now time.T
 	}
 	s.withdrawStudyActionLocked(studyDiscardActionKey(id))
 	if !discard.ReplacedMarkAt.IsZero() {
+		actionAt := discard.DispositionAt.UTC()
 		restored := &s.studyDiscards[index]
 		restored.Disposition, restored.DispositionAt, restored.ReplacedMarkAt = domain.StudyDiscardMarkedKnown, discard.ReplacedMarkAt, time.Time{}
-		return nil
+		// The Discard's Undo restores in place only the entries that Discard
+		// itself removed on the same Study day, keyed to its own action time,
+		// never the preserved older recognition hold start (ADR 0207 §3).
+		return s.restoreStudyDayPlanItemsForIdentityLocked(owner, discard.Language, discard.StudyItem, domain.StudyDayPlanRemovedDiscarded, actionAt, now)
 	}
 	s.studyDiscards = append(s.studyDiscards[:index], s.studyDiscards[index+1:]...)
 	if err := s.restoreStudyDayPlanItemsForIdentityLocked(owner, discard.Language, discard.StudyItem, domain.StudyDayPlanRemovedDiscarded, discard.DiscardedAt, now); err != nil {

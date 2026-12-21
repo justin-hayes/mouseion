@@ -30,6 +30,7 @@ func (s *Store) listStudyProgressLocked(owner, language string) []domain.StudyPr
 		}
 		item.Reintroducing = s.studySuperseded[item.MaterialID]
 		item.Held = s.studyHeldLocked(owner, item.StudyItem)
+		item.RecognitionOnlyHold = s.studyRecognitionOnlyHoldLocked(owner, item.StudyItem)
 		item.ContextReportedAt = s.contextReportedAtLocked(owner, item.ID)
 		progress = append(progress, item)
 	}
@@ -392,6 +393,7 @@ func (s *Store) GetStudyProgress(_ context.Context, owner, id string) (domain.St
 	for _, item := range s.studyProgress {
 		if item.OwnerID == owner && item.ID == id {
 			item.Held = s.studyHeldLocked(owner, item.StudyItem)
+			item.RecognitionOnlyHold = s.studyRecognitionOnlyHoldLocked(owner, item.StudyItem)
 			return item, nil
 		}
 	}

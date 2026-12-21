@@ -69,6 +69,12 @@ func discardStudyItem(ctx context.Context, q *sqlcgen.Queries, owner string, rec
 		if err != nil {
 			return domain.StudyDiscard{}, fmt.Errorf("replace study known mark with discard: %w", err)
 		}
+		// The Discard stops both tracks at its own action time, removing every
+		// active entry of the identity with reason discarded (ADR 0207 §3). The
+		// preserved Marked known hold start is not the Discard's action time.
+		if err := removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedDiscarded, record.DiscardedAt.UTC()); err != nil {
+			return domain.StudyDiscard{}, err
+		}
 		return studyDiscardFromRow(replaced), nil
 	}
 	if err == nil {
@@ -258,7 +264,18 @@ func (s *PostgresStore) UndoStudyDiscard(ctx context.Context, owner, id string, 
 			if _, err := q.RestoreStudyKnownMarkFromDiscard(ctx, sqlcgen.RestoreStudyKnownMarkFromDiscardParams{Owner: owner, ID: id}); err != nil {
 				return fmt.Errorf("restore study known mark from discard: %w", err)
 			}
-			return nil
+			// The Discard stopped both tracks at its own action time and its Undo
+			// restores in place only the plan entries it removed on the same
+			// Study day, never those an earlier Discard removed before the mark
+			// replaced it (ADR 0207 §3). The action time is the removal time
+			// stamped on today's plan entries, not the preserved older hold
+			// start.
+			identity := studyItemOfPlanIdentity(locked.ItemKind, locked.Language, locked.CanonicalLemma, locked.Upos, locked.LexicalDiscriminator)
+			actionAt, found, err := replacedMarkDiscardPlanActionTx(ctx, q, owner, locked, identity, now)
+			if err != nil || !found {
+				return err
+			}
+			return restoreStudyDayPlanItemsForIdentityTx(ctx, q, owner, locked.Language, identity, domain.StudyDayPlanRemovedDiscarded, actionAt, now)
 		}
 		if _, err := q.DeleteStudyDiscard(ctx, sqlcgen.DeleteStudyDiscardParams{Owner: owner, ID: id}); err != nil {
 			return fmt.Errorf("delete study discard: %w", err)
@@ -270,6 +287,50 @@ func (s *PostgresStore) UndoStudyDiscard(ctx context.Context, owner, id string, 
 			studyItemOfPlanIdentity(locked.ItemKind, locked.Language, locked.CanonicalLemma, locked.Upos, locked.LexicalDiscriminator),
 			domain.StudyDayPlanRemovedDiscarded, locked.DiscardedAt, now)
 	})
+}
+
+// replacedMarkDiscardPlanActionTx returns the action time of the Discard that
+// replaced a Marked known row, read from the plan entries it removed in today's
+// plan for the identity: those removed for reason discarded at or after the
+// mark, and never an earlier Discard's tombstones the mark kept removed. It is
+// false when the Discard removed no active entry.
+func replacedMarkDiscardPlanActionTx(ctx context.Context, q *sqlcgen.Queries, owner string, row sqlcgen.StudyDiscard, identity domain.StudyItem, now time.Time) (time.Time, bool, error) {
+	day, err := studyDayDate(domain.StudyDay(now))
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	locked, err := q.LockStudyDayPlanOfDay(ctx, sqlcgen.LockStudyDayPlanOfDayParams{Owner: owner, Language: row.Language, StudyDay: day})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("lock study day plan of day: %w", err)
+	}
+	plan, err := studyDayPlanWithItemsTx(ctx, q, locked)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	lowerBound := row.DiscardedAt
+	markOccurredAt, err := q.GetLatestStudyKnownMarkOccurredAt(ctx, sqlcgen.GetLatestStudyKnownMarkOccurredAtParams{
+		Owner: owner, Language: row.Language, CanonicalLemma: row.CanonicalLemma,
+		Upos: row.Upos, LexicalDiscriminator: row.LexicalDiscriminator,
+	})
+	switch {
+	case err == nil && markOccurredAt.After(lowerBound):
+		lowerBound = markOccurredAt
+	case err != nil && !errors.Is(err, pgx.ErrNoRows):
+		return time.Time{}, false, fmt.Errorf("read latest study known mark: %w", err)
+	}
+	var actionAt time.Time
+	for _, item := range plan.Items {
+		if item.RemovedAt.IsZero() || item.RemovedReason != domain.StudyDayPlanRemovedDiscarded || !planItemHasIdentity(item, identity) || item.RemovedAt.Before(lowerBound) {
+			continue
+		}
+		if item.RemovedAt.After(actionAt) {
+			actionAt = item.RemovedAt
+		}
+	}
+	return actionAt, !actionAt.IsZero(), nil
 }
 
 // restoreDiscardedStudyWord puts the word a discard removed back into its batch

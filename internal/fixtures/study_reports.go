@@ -56,8 +56,9 @@ func (s *Store) studyActionSince(owner, language string, n int) bool {
 	return false
 }
 
-// studyHeldLocked reports whether the word has an open Wrong-word report or is
-// discarded (ADR 0146 §5). The caller holds s.mu.
+// studyHeldLocked reports whether the word has an open Wrong-word report, a
+// Discard or a Marked known row (ADR 0146 §5, ADR 0206 §11). The caller holds
+// s.mu.
 func (s *Store) studyHeldLocked(owner string, identity domain.StudyItem) bool {
 	if s.studyDiscardedLocked(owner, identity) {
 		return true
@@ -68,6 +69,28 @@ func (s *Store) studyHeldLocked(owner string, identity domain.StudyItem) bool {
 		}
 	}
 	return false
+}
+
+// studyRecognitionOnlyHoldLocked reports whether the word's only hold is an
+// uncomplicated Marked known claim (ADR 0207 §1–2): a Marked known row and no
+// open Wrong-word report. The caller holds s.mu.
+func (s *Store) studyRecognitionOnlyHoldLocked(owner string, identity domain.StudyItem) bool {
+	marked := false
+	for _, discard := range s.studyDiscards {
+		if discard.OwnerID == owner && discard.StudyItem == identity && discard.Disposition == domain.StudyDiscardMarkedKnown {
+			marked = true
+			break
+		}
+	}
+	if !marked {
+		return false
+	}
+	for _, report := range s.studyReports {
+		if report.OwnerID == owner && report.StudyItem == identity && report.Held() {
+			return false
+		}
+	}
+	return true
 }
 
 // CreateStudyReport records a Study report of the word's current Study
