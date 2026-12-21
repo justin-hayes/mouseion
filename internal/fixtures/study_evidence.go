@@ -43,18 +43,26 @@ func (s *Store) SeedStudyEvidence(owner, language string, facts domain.StudyEvid
 func (s *Store) StudyEvidence(_ context.Context, owner, language string) (domain.StudyEvidenceFacts, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	facts := domain.StudyEvidenceFacts{Histories: map[domain.StudyItem]domain.StudyEvidenceHistory{}}
-	for _, seeded := range s.studyEvidence {
-		if seeded.owner == owner && seeded.language == language {
-			histories := facts.Histories
-			facts = seeded.facts
-			facts.Histories = histories
-			maps.Copy(facts.Histories, seeded.facts.Histories)
-			break
-		}
-	}
+	facts := s.seededStudyEvidenceLocked(owner, language)
 	s.addStudyEvidenceKnownMarksLocked(&facts, owner, canonicalization.NormalizeLanguage(language))
 	return facts, nil
+}
+
+// seededStudyEvidenceLocked is the learner's seeded evidence for the language,
+// with its own histories map so a read never writes into the seed, or an empty
+// reading without a seed. The caller holds s.mu.
+func (s *Store) seededStudyEvidenceLocked(owner, language string) domain.StudyEvidenceFacts {
+	histories := map[domain.StudyItem]domain.StudyEvidenceHistory{}
+	for _, seeded := range s.studyEvidence {
+		if seeded.owner != owner || seeded.language != language {
+			continue
+		}
+		facts := seeded.facts
+		maps.Copy(histories, seeded.facts.Histories)
+		facts.Histories = histories
+		return facts
+	}
+	return domain.StudyEvidenceFacts{Histories: histories}
 }
 
 // addStudyEvidenceKnownMarksLocked adds the learner's mark and unmark events
