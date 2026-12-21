@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -11,28 +12,25 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// The Corpus page's Marked known rows come from ListStudyDiscards filtered to
+// The Corpus page's Marked known rows come from the held rows filtered to
 // Marked known, newest first by disposition time, each named by headword and
 // part of speech with the key its Unmark form posts (ADR 0206 §9).
 func TestStudyKnownMarkRowsFilterOrderAndNameRows(t *testing.T) {
 	t.Parallel()
 	older := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 	newer := older.Add(time.Hour)
-	study := discardListStore{discards: []domain.StudyDiscard{
+	rows := studyKnownMarkRows("de", []domain.StudyDiscard{
 		{ID: "d-1", StudyItem: domain.WordItem("de", "weg", "VERB", ""), Disposition: domain.StudyDiscardDiscarded, DispositionAt: newer},
 		{ID: "m-old", StudyItem: domain.WordItem("de", "haus", "NOUN", ""), Disposition: domain.StudyDiscardMarkedKnown, DispositionAt: older},
 		{ID: "m-new", StudyItem: domain.WordItem("de", "lesen", "VERB", "sense"), Disposition: domain.StudyDiscardMarkedKnown, DispositionAt: newer},
 		{ID: "m-tie", StudyItem: domain.WordItem("de", "buch", "NOUN", ""), Disposition: domain.StudyDiscardMarkedKnown, DispositionAt: newer},
-	}}
-	h := &Handler{services: Services{Store: StoreDependencies{Study: study}}}
-
-	rows, err := h.studyKnownMarkRows(t.Context(), "owner", "de")
-	require.NoError(t, err)
+	})
 	require.Len(t, rows, 3)
 	haus := lemmadisplay.Format("de", "haus", "NOUN")
 	lesen := lemmadisplay.Format("de", "lesen", "VERB")
@@ -45,41 +43,51 @@ func TestStudyKnownMarkRowsFilterOrderAndNameRows(t *testing.T) {
 		ID: "m-old", Headword: haus, PartOfSpeech: "noun", Word: "NOUN:haus",
 		UnmarkLabel: "Unmark " + haus + " (noun)", SelectLabel: "Select " + haus + " (noun)",
 	}, rows[2])
-
-	t.Run("an empty list has no rows", func(t *testing.T) {
-		empty := &Handler{services: Services{Store: StoreDependencies{Study: discardListStore{}}}}
-		rows, err := empty.studyKnownMarkRows(t.Context(), "owner", "de")
-		require.NoError(t, err)
-		assert.Empty(t, rows)
-	})
-	t.Run("a failed read", func(t *testing.T) {
-		failure := errors.New("database unavailable")
-		failed := &Handler{services: Services{Store: StoreDependencies{Study: discardListStore{err: failure}}}}
-		_, err := failed.studyKnownMarkRows(t.Context(), "owner", "de")
-		require.ErrorIs(t, err, failure)
-	})
+	assert.Empty(t, studyKnownMarkRows("de", nil), "an empty list has no rows")
 }
 
-// The Corpus page loads the Marked known list as unknown rather than empty
-// when its read fails, and has no list without a study language.
-func TestCorpusKnownMarksMarksTheListNotLoadedOnFailure(t *testing.T) {
-	t.Parallel()
-	failure := errors.New("database unavailable")
-	failed := &Handler{services: Services{Store: StoreDependencies{Study: discardListStore{err: failure}}}}
-	assert.Nil(t, failed.corpusKnownMarks(t.Context(), "owner", ""))
-	view := failed.corpusKnownMarks(t.Context(), "owner", "de")
-	require.NotNil(t, view)
-	assert.True(t, view.LoadFailed)
-	assert.Empty(t, view.Rows)
+// countingDiscardListStore counts the held-row reads a page makes.
+type countingDiscardListStore struct {
+	discardListStore
+	reads *int
+}
 
-	ok := &Handler{services: Services{Store: StoreDependencies{Study: discardListStore{discards: []domain.StudyDiscard{
+func (s countingDiscardListStore) ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error) {
+	*s.reads++
+	return s.discardListStore.ListStudyDiscards(ctx, owner, language)
+}
+
+// The Corpus page reads the held rows once and derives its Discarded and
+// Marked known lists from that read; a failed read marks both lists not
+// loaded rather than empty, and a page with no study language has neither.
+func TestCorpusHeldListsReadOnceAndMarkBothNotLoadedOnFailure(t *testing.T) {
+	t.Parallel()
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/corpus", nil)
+	reads := 0
+	ok := &Handler{services: Services{Store: StoreDependencies{Study: countingDiscardListStore{reads: &reads, discardListStore: discardListStore{discards: []domain.StudyDiscard{
+		{ID: "d-1", StudyItem: domain.WordItem("de", "weg", "VERB", ""), Disposition: domain.StudyDiscardDiscarded},
 		{ID: "m-1", StudyItem: domain.WordItem("de", "haus", "NOUN", ""), Disposition: domain.StudyDiscardMarkedKnown},
-	}}}}}
-	loaded := ok.corpusKnownMarks(t.Context(), "owner", "de")
-	require.NotNil(t, loaded)
-	assert.False(t, loaded.LoadFailed)
-	require.Len(t, loaded.Rows, 1)
-	assert.Equal(t, "m-1", loaded.Rows[0].ID)
+	}}}}}}
+	discards, marks := ok.corpusHeldLists(request, t.Context(), "owner", "de")
+	assert.Equal(t, 1, reads, "one read serves both lists")
+	require.NotNil(t, discards)
+	require.NotNil(t, marks)
+	require.Len(t, discards.Rows, 1)
+	assert.Equal(t, "d-1", discards.Rows[0].ID)
+	require.Len(t, marks.Rows, 1)
+	assert.Equal(t, "m-1", marks.Rows[0].ID)
+
+	failed := &Handler{services: Services{Store: StoreDependencies{Study: discardListStore{err: errors.New("database unavailable")}}}}
+	discards, marks = failed.corpusHeldLists(request, t.Context(), "owner", "de")
+	require.NotNil(t, discards)
+	require.NotNil(t, marks)
+	assert.True(t, discards.LoadFailed)
+	assert.True(t, marks.LoadFailed)
+	assert.Empty(t, marks.Rows)
+
+	discards, marks = failed.corpusHeldLists(request, t.Context(), "owner", "")
+	assert.Nil(t, discards)
+	assert.Nil(t, marks)
 }
 
 // renderedKnownMarksSection renders the Corpus page's Marked known list.
@@ -150,23 +158,18 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	back := "/de/corpus#study-known-marks-heading"
-	mark := func(word string) *url.URL {
+	// The Corpus page offers only Unmark: a word is marked from a Book's list,
+	// so the marks are made through the store.
+	mark := func(lemma, upos string) string {
 		t.Helper()
-		response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", word, back), cookies)
-		require.Equal(t, http.StatusSeeOther, response.Code)
-		location, err := url.Parse(response.Header().Get("Location"))
+		batch, err := store.MarkStudyWordsKnown(t.Context(), fixtures.OwnerID, "de", []domain.StudyItem{domain.WordItem("de", lemma, domain.UPOS(upos), "")}, domain.StudyKnownMarkRow, time.Now())
 		require.NoError(t, err)
-		return location
+		require.Equal(t, 1, batch.Count)
+		return batch.ID
 	}
 
-	marked := mark("NOUN:haus")
-	assert.Equal(t, "/de/corpus", marked.Path)
-	assert.Equal(t, "study-known-marks-heading", marked.Fragment)
-	assert.Equal(t, "Marked Haus (noun) known everywhere in German.", marked.Query().Get("message"))
-	batchID := marked.Query().Get("known_batch")
-	require.NotEmpty(t, batchID)
-
-	page := performReadingRequest(t, h, http.MethodGet, marked.RequestURI(), nil, cookies)
+	batchID := mark("haus", "NOUN")
+	page := performReadingRequest(t, h, http.MethodGet, "/de/corpus?"+url.Values{"message": {"Marked Haus (noun) known everywhere in German."}, "known_batch": {batchID}}.Encode(), nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	assert.Contains(t, body, "Marked Haus (noun) known everywhere in German.")
@@ -224,21 +227,20 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 		assert.NotContains(t, page.Body.String(), "could not be loaded")
 	})
 	t.Run("another learner's batch offers nothing", func(t *testing.T) {
-		foreign, err := store.MarkStudyWordsKnown(t.Context(), "other-learner", "de", []domain.StudyItem{domain.WordItem("de", "buch", "NOUN", "")}, time.Now())
+		foreign, err := store.MarkStudyWordsKnown(t.Context(), "other-learner", "de", []domain.StudyItem{domain.WordItem("de", "buch", "NOUN", "")}, domain.StudyKnownMarkRow, time.Now())
 		require.NoError(t, err)
 		page := performReadingRequest(t, h, http.MethodGet, "/de/corpus?known_batch="+url.QueryEscape(foreign.ID), nil, cookies)
 		require.Equal(t, http.StatusOK, page.Code)
 		assert.NotContains(t, page.Body.String(), `id="study-known-mark-undo"`)
 		assert.NotContains(t, page.Body.String(), "could not be loaded")
 	})
-	t.Run("a stale batch offers nothing", func(t *testing.T) {
-		stale := mark("VERB:lesen")
-		staleID := stale.Query().Get("known_batch")
-		require.NotEmpty(t, staleID)
-		mark("NOUN:buch")
-		page := performReadingRequest(t, h, http.MethodGet, "/de/corpus?known_batch="+url.QueryEscape(staleID), nil, cookies)
+	t.Run("a stale receipt shows neither its notice nor Undo", func(t *testing.T) {
+		staleID := mark("lesen", "VERB")
+		mark("buch", "NOUN")
+		page := performReadingRequest(t, h, http.MethodGet, "/de/corpus?"+url.Values{"message": {"Marked lesen (verb) known everywhere in German."}, "known_batch": {staleID}}.Encode(), nil, cookies)
 		require.Equal(t, http.StatusOK, page.Code)
 		assert.NotContains(t, page.Body.String(), `id="study-known-mark-undo"`)
+		assert.NotContains(t, page.Body.String(), "Marked lesen (verb) known everywhere", "a no-longer-undoable receipt shows no notice")
 		assert.NotContains(t, page.Body.String(), "could not be loaded")
 	})
 }
@@ -254,14 +256,6 @@ func TestStudyCorpusKnownMarkOfferHidesAFailedRead(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Code)
 	assert.NotContains(t, response.Body.String(), `id="study-known-mark-undo"`)
 	assert.NotContains(t, response.Body.String(), "could not be loaded")
-}
-
-// A Corpus page with no study language has no Marked known list or offer.
-func TestStudyCorpusKnownMarksPageWithoutALanguage(t *testing.T) {
-	t.Parallel()
-	h := &Handler{services: Services{Store: StoreDependencies{Study: discardListStore{}}}}
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/corpus?known_batch=batch-1", nil)
-	assert.Nil(t, h.corpusKnownMarksPage(request, t.Context(), "owner", ""))
 }
 
 // A Marked known back field accepts only a Corpus page address with at most

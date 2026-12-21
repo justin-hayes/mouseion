@@ -11,8 +11,8 @@ import (
 
 func (h *contractHarness) StudyKnownMarks() storecontract.StudyKnownMarkStore { return h }
 
-func (h *contractHarness) MarkStudyWordsKnown(owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error) {
-	return h.store.MarkStudyWordsKnown(context.Background(), owner, language, words, now)
+func (h *contractHarness) MarkStudyWordsKnown(owner, language string, words []domain.StudyItem, scope domain.StudyKnownMarkScope, now time.Time) (domain.StudyKnownMarkBatch, error) {
+	return h.store.MarkStudyWordsKnown(context.Background(), owner, language, words, scope, now)
 }
 
 func (h *contractHarness) MarkStudyCardKnown(owner string, record domain.StudyKnownMarkRecord) (domain.StudyKnownMarkBatch, error) {

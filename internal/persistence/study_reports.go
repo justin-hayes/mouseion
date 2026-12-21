@@ -44,8 +44,12 @@ func (s *PostgresStore) CreateStudyReport(ctx context.Context, owner string, rec
 	}
 	var report domain.StudyReport
 	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		if err := lockStudyActionScopeForProgressTx(ctx, q, owner, record.ProgressID); err != nil {
+			return err
+		}
 		var err error
-		report, err = createStudyReport(ctx, sqlcgen.New(tx), owner, record, note)
+		report, err = createStudyReport(ctx, q, owner, record, note)
 		return err
 	})
 	if err != nil {
@@ -762,6 +766,8 @@ func restoreReportedMaterial(ctx context.Context, q *sqlcgen.Queries, owner stri
 
 // changeStudyReport runs a change to an open report and its word in one
 // transaction, locking the word before the report as a grade does.
+//
+//nolint:gocognit // the report read, its word and language locks and its change commit in one transaction.
 func (s *PostgresStore) changeStudyReport(ctx context.Context, owner, id string, change func(context.Context, *sqlcgen.Queries, domain.StudyReport, domain.StudyProgress) error) error {
 	if !validUUID(id) {
 		return ErrNotFound
@@ -774,6 +780,9 @@ func (s *PostgresStore) changeStudyReport(ctx context.Context, owner, id string,
 		}
 		if err != nil {
 			return fmt.Errorf("get study report: %w", err)
+		}
+		if err := lockStudyActionScopeTx(ctx, q, owner, row.Language); err != nil {
+			return err
 		}
 		// The word's progress row is gone when it was removed after the report.
 		var progress domain.StudyProgress

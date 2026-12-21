@@ -150,10 +150,14 @@ function fakeCarriedInput(form, name, value) {
   return input;
 }
 
-function fakeRegion(list, links, forms = []) {
+function fakeRegion(list, links, forms = [], backs = []) {
   return {
     dataset: { bookList: list },
-    querySelectorAll: (selector) => (selector.startsWith('a[href]') ? links : forms),
+    querySelectorAll: (selector) => {
+      if (selector.startsWith('a[href]')) return links;
+      if (selector === 'input[data-book-list-back]') return backs;
+      return forms;
+    },
   };
 }
 
@@ -200,6 +204,19 @@ test("syncCarriedParams replaces the carried inputs of a list's GET forms", () =
   ]);
   assert.ok(form.children.at(-1).submit, 'the carried inputs come before the submit button');
   assert.equal(elsewhere.children.length, 1);
+});
+
+test("syncCarriedParams keeps a posting form's return address on the other lists' current pages", () => {
+  const rowBack = { value: '/books/b1?lookups=1&page=2&q=ha&row=NOUN%3Ahaus&rev=r1' };
+  const bulkBack = { value: '/books/b1?highlights=3&page=2&q=ha&rev=r1' };
+  const elsewhere = { value: '/de/corpus#study-known-marks-heading' };
+  const doc = fakeDoc([fakeRegion('words', [], [], [rowBack, bulkBack, elsewhere])]);
+
+  assert.equal(syncCarriedParams(doc, bookLocation('?q=ha&page=2&rev=r1&lookups=4&highlights=2')), 2);
+
+  assert.equal(rowBack.value, '/books/b1?page=2&q=ha&row=NOUN%3Ahaus&rev=r1&lookups=4&highlights=2');
+  assert.equal(bulkBack.value, '/books/b1?page=2&q=ha&rev=r1&lookups=4&highlights=2');
+  assert.equal(elsewhere.value, '/de/corpus#study-known-marks-heading', 'a return address on another page is left alone');
 });
 
 test('syncCarriedParams appends the carried inputs to a form without a submit button', () => {

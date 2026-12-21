@@ -247,17 +247,18 @@ type StudyDiscardUndoStore interface {
 // (ADR 0206). MarkStudyWordsKnown holds each word as Marked known, keeping a
 // word in study's progress, removes its active entries from today's Daily plan
 // with reason marked_known, and records one mark event under a fresh batch ID.
-// A word already held is skipped, so Count is the number of words marked;
-// Items names the marked words, and a batch of more than one counts the
-// Discarded words it skipped. UnmarkStudyWords deletes each Marked known row,
-// moves a word in study's due
-// date later by the time it was held, and records one unmark event under a
-// fresh batch ID with its held-since time and due shift. A word not marked is
-// skipped, so Count is the number of words unmarked. StudyKnownMarkBatchUndoable
-// returns a batch while Undo is offered; UndoStudyKnownMarkBatch reverses it and
-// deletes its events.
+// Only a row's own Mark (scope StudyKnownMarkRow) of one Discarded word
+// replaces its Discard; any other held word is skipped, so Count is the number
+// of words marked, Items names them, and SkippedDiscarded counts the Discarded
+// words skipped. UnmarkStudyWords deletes each Marked known row, moves a word
+// in study's due date later by the time it was held, and records one unmark
+// event under a fresh batch ID with its held-since time and due shift. A word
+// not marked is skipped, so Count is the number of words unmarked.
+// MarkStudyCardKnown marks the word of a card shown in the record's language.
+// StudyKnownMarkBatchUndoable returns a batch while Undo is offered;
+// UndoStudyKnownMarkBatch reverses exactly it and deletes its events.
 type StudyKnownMarkStore interface {
-	MarkStudyWordsKnown(ctx context.Context, owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
+	MarkStudyWordsKnown(ctx context.Context, owner, language string, words []domain.StudyItem, scope domain.StudyKnownMarkScope, now time.Time) (domain.StudyKnownMarkBatch, error)
 	MarkStudyCardKnown(ctx context.Context, owner string, record domain.StudyKnownMarkRecord) (domain.StudyKnownMarkBatch, error)
 	UnmarkStudyWords(ctx context.Context, owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
 	StudyKnownMarkBatchUndoable(ctx context.Context, owner, batchID string) (domain.StudyKnownMarkBatch, bool, error)

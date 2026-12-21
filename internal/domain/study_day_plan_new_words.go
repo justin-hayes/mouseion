@@ -94,10 +94,13 @@ func StudyDayPlanNewWordsTopUpAllowed(plan StudyDayPlan, status StudyStatus, set
 }
 
 // PlannedNewWords is how many new-word entries hold a slot in the plan under
-// New words a day: active and completed entries both count, so does an entry
-// removed for a §7 reason, which keeps its slot and is never replaced, and so
-// does a setting tombstone, which keeps its slot and stays removed (ADR 0193
-// §3, §6, §7; ADR 0204 §4). A status tombstone frees its slot.
+// New words a day for a top-up: active and completed entries both count, so
+// does an entry removed for a §7 reason, which keeps its slot and is never
+// replaced, and so does a setting tombstone, which keeps its slot and stays
+// removed (ADR 0193 §3, §6, §7; ADR 0204 §4). A status tombstone frees its
+// slot. A word marked known is counted here only so nothing replaces it; an
+// explicit setting change does not count it (ADR 0206 §4,
+// RecomputeStudyDayPlanForSetting).
 func (p StudyDayPlan) PlannedNewWords() int {
 	count := 0
 	for _, item := range p.Items {

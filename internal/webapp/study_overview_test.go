@@ -101,18 +101,19 @@ func TestStudyOverviewCardShowsTheStatusLabelOnlyWhenNotAcquiring(t *testing.T) 
 	}
 }
 
-func TestStudyOverviewServedRowLeavesDiscardedWordsToDetails(t *testing.T) {
+// A served language's overview row links to its Marked known words beside
+// Details (ADR 0206 §9, #4328) and leaves Discarded words to Study details.
+func TestStudyOverviewServedRowLinksMarkedKnownWordsAndLeavesDiscardedWordsToDetails(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
 		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive, Discarded: 2, KnownMarked: 2},
 	})
 	_, rows := overviewRowsFromPage(t, page)
 	assert.NotContains(t, rows["de"], `href="/de/corpus#study-discards-heading"`, "Discarded words lives on Study details")
-	assert.NotContains(t, rows["de"], `aria-label="Discarded words in German`)
 	assert.NotContains(t, rows["de"], "Discarded words")
-	assert.NotContains(t, rows["de"], `href="/de/corpus#study-known-marks-heading"`, "Marked known words lives on Study details")
-	assert.NotContains(t, rows["de"], `aria-label="Marked known words in German`)
-	assert.NotContains(t, rows["de"], "Marked known words")
+	assert.Contains(t, rows["de"], `href="/de/corpus#study-known-marks-heading"`)
+	assert.Contains(t, rows["de"], `aria-label="Marked known words in German, 2"`)
+	assert.Contains(t, rows["de"], `Marked known words<span class="metadata">2</span>`)
 }
 
 func TestStudyOverviewDiscardedFigure(t *testing.T) {

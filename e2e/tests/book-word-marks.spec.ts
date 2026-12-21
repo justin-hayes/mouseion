@@ -6,13 +6,28 @@ function isCompact(projectName: string) {
   return projectName.startsWith('compact');
 }
 
-test('bulk Mark as known, Undo, the Marked known filter and Unmark one row', async ({ page }) => {
+test('row and bulk Mark as known, Undo, stale receipts, the Marked known filter and Unmark one row', async ({ page }) => {
   await signIn(page);
   await page.goto(detail);
   const words = page.locator('#vocabulary-workflow');
   const table = words.getByRole('table', { name: 'Words by Study state' });
   const selectPage = words.getByRole('checkbox', { name: 'Select all on this page' });
   await expect(selectPage).toBeVisible();
+
+  // A row's own Mark as known marks that word alone and offers Undo.
+  let hausRow = page.getByRole('row').filter({ hasText: 'Haus' });
+  if (isCompact(test.info().project.name)) await hausRow.locator('details[data-book-word-toggle] > summary').click();
+  await hausRow.locator('form.book-word-mark-known button').click();
+  await expect(page).toHaveURL(/known_batch=/);
+  await expect(page.locator('.feedback--success')).toContainText('Marked Haus (noun) known everywhere in German.');
+  hausRow = page.getByRole('row').filter({ hasText: 'Haus' });
+  await expect(hausRow.locator('[data-study-state]')).toHaveText('Marked known');
+  await expect(page.getByRole('row').filter({ hasText: 'lesen' }).locator('[data-study-state]')).toHaveText('In study');
+  await page.locator('#book-known-mark-undo-button').click();
+  await expect(page).toHaveURL(url => !url.searchParams.has('known_batch'));
+  hausRow = page.getByRole('row').filter({ hasText: 'Haus' });
+  await expect(hausRow.locator('[data-study-state]')).toHaveText('Mature');
+
   await selectPage.check();
   const rowBoxes = table.locator('input[data-book-word-select]');
   await expect(rowBoxes).toHaveCount(3);
@@ -22,12 +37,18 @@ test('bulk Mark as known, Undo, the Marked known filter and Unmark one row', asy
   await words.getByRole('button', { name: 'Mark as known', exact: true }).click();
   await expect(page).toHaveURL(/known_batch=/);
   await expect(page.locator('.feedback--success')).toContainText('Marked 3 words known');
+  const markedURL = page.url();
   const undo = page.locator('#book-known-mark-undo-button');
   await expect(undo).toBeVisible();
   await undo.click();
   await expect(page).toHaveURL(url => !url.searchParams.has('known_batch'));
   await expect(page.locator('.feedback--success')).toContainText('Undone.');
   await expect(table.locator('[data-study-state]')).toHaveText(['Not yet introduced', 'Mature', 'In study']);
+
+  // A stale receipt address shows neither its old notice nor its Undo.
+  await page.goto(markedURL);
+  await expect(page.locator('.feedback--success')).toHaveCount(0);
+  await expect(page.locator('#book-known-mark-undo-button')).toHaveCount(0);
 
   // Mark the page again, filter to Marked known, and Unmark one row.
   await page.goto(detail);

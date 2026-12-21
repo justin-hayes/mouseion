@@ -611,16 +611,6 @@ body.corpus-shell .study-known-marks__select-page[hidden] {
   display: none;
 }
 
-body.corpus-shell .study-known-marks__select-page input[type="checkbox"],
-body.corpus-shell .study-known-marks__select input[type="checkbox"] {
-  width: 1.25rem;
-  height: 1.25rem;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--ink-blue);
-}
-
 body.corpus-shell .study-known-marks__select {
   display: inline-flex;
   width: 44px;

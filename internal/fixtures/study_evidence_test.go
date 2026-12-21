@@ -57,14 +57,14 @@ func TestStudyEvidenceListsTheMarksAndUnmarksTheStoreWrote(t *testing.T) {
 	unmarked := marked.Add(time.Hour)
 	remarked := unmarked.Add(time.Hour)
 
-	_, err := store.MarkStudyWordsKnown(ctx, OwnerID, "de", words, marked)
+	_, err := store.MarkStudyWordsKnown(ctx, OwnerID, "de", words, domain.StudyKnownMarkPage, marked)
 	require.NoError(t, err)
 	_, err = store.UnmarkStudyWords(ctx, OwnerID, "de", words, unmarked)
 	require.NoError(t, err)
-	last, err := store.MarkStudyWordsKnown(ctx, OwnerID, "de", words, remarked)
+	last, err := store.MarkStudyWordsKnown(ctx, OwnerID, "de", words, domain.StudyKnownMarkPage, remarked)
 	require.NoError(t, err)
 	require.NoError(t, store.UndoStudyKnownMarkBatch(ctx, OwnerID, last.ID, remarked.Add(time.Minute)))
-	_, err = store.MarkStudyWordsKnown(ctx, "another-owner", "de", words, marked)
+	_, err = store.MarkStudyWordsKnown(ctx, "another-owner", "de", words, domain.StudyKnownMarkPage, marked)
 	require.NoError(t, err)
 
 	facts, err := store.StudyEvidence(ctx, OwnerID, "de")

@@ -1125,7 +1125,7 @@ SELECT (
                   AND r.recorded_at > $3::timestamptz)
     OR EXISTS (SELECT 1 FROM study_discard d
                 WHERE d.owner_id = $1 AND d.language = $2 AND d.id IS DISTINCT FROM $5::uuid
-                  AND d.disposition_at > $3::timestamptz)
+                  AND d.disposition = 'discarded' AND d.disposition_at > $3::timestamptz)
     OR EXISTS (SELECT 1 FROM study_known_mark_event e
                 WHERE e.owner_id = $1 AND e.language = $2
                   AND e.batch_id IS DISTINCT FROM $6::uuid
@@ -1146,8 +1146,10 @@ type StudyActionSinceParams struct {
 // a graded review, a Production grade, an Already-known answer, another report
 // or discard, or a mark or unmark event. Times are the database's own clock.
 // The report, discard or mark batch being undone is named so it does not count
-// as its own follower. A held row's disposition_at is when it took its current
-// disposition, so a Marked known row counts from then (ADR 0206 §11).
+// as its own follower. A Discard counts from its disposition_at, when it took
+// that disposition; a Marked known row is counted through its mark event, so
+// a batch's own rows never close its Undo and an undone mark, whose events
+// Undo deletes, no longer counts (ADR 0206 §8, §11).
 func (q *Queries) StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error) {
 	row := q.db.QueryRow(ctx, studyActionSince,
 		arg.Owner,

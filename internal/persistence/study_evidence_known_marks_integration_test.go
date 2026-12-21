@@ -31,15 +31,15 @@ func TestStudyEvidenceListsTheMarksAndUnmarksUndoLeft(t *testing.T) {
 	unmarked := marked.Add(time.Hour)
 	remarked := unmarked.Add(time.Hour)
 
-	_, err = store.MarkStudyWordsKnown(ctx, owner.ID, "de", words, marked)
+	_, err = store.MarkStudyWordsKnown(ctx, owner.ID, "de", words, domain.StudyKnownMarkPage, marked)
 	require.NoError(t, err)
 	_, err = store.UnmarkStudyWords(ctx, owner.ID, "de", words, unmarked)
 	require.NoError(t, err)
-	last, err := store.MarkStudyWordsKnown(ctx, owner.ID, "de", words, remarked)
+	last, err := store.MarkStudyWordsKnown(ctx, owner.ID, "de", words, domain.StudyKnownMarkPage, remarked)
 	require.NoError(t, err)
 	require.Equal(t, 1, last.Count)
 	require.NoError(t, store.UndoStudyKnownMarkBatch(ctx, owner.ID, last.ID, remarked.Add(time.Minute)))
-	_, err = store.MarkStudyWordsKnown(ctx, other.ID, "de", words, marked)
+	_, err = store.MarkStudyWordsKnown(ctx, other.ID, "de", words, domain.StudyKnownMarkPage, marked)
 	require.NoError(t, err)
 
 	facts, err := store.StudyEvidence(ctx, owner.ID, "de")
@@ -73,7 +73,7 @@ func TestStudyEvidenceRecordsThatAMarkReplacedADiscard(t *testing.T) {
 INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, discarded_at)
 VALUES ($1, 'word', 'de', 'haus', 'NOUN', '', $2)`, owner.ID, discardedAt)
 	require.NoError(t, err)
-	_, err = store.MarkStudyWordsKnown(ctx, owner.ID, "de", []domain.StudyItem{haus}, discardedAt.Add(time.Hour))
+	_, err = store.MarkStudyWordsKnown(ctx, owner.ID, "de", []domain.StudyItem{haus}, domain.StudyKnownMarkRow, discardedAt.Add(time.Hour))
 	require.NoError(t, err)
 
 	facts, err := store.StudyEvidence(ctx, owner.ID, "de")

@@ -51,7 +51,7 @@ import (
 // Study action followed the batch, and domain.ErrNotFound when the batch is
 // missing or another learner's.
 type StudyKnownMarkStore interface {
-	MarkStudyWordsKnown(owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
+	MarkStudyWordsKnown(owner, language string, words []domain.StudyItem, scope domain.StudyKnownMarkScope, now time.Time) (domain.StudyKnownMarkBatch, error)
 	MarkStudyCardKnown(owner string, record domain.StudyKnownMarkRecord) (domain.StudyKnownMarkBatch, error)
 	UnmarkStudyWords(owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
 	StudyKnownMarkBatchUndoable(owner, batchID string) (domain.StudyKnownMarkBatch, bool, error)
@@ -79,14 +79,14 @@ func studyKnownMarkScenarios() []Scenario {
 		{Name: "marks belong to their learner and study language", Run: studyKnownMarkOwnerAndLanguageScenario},
 		{Name: "marking a single Discarded word known replaces its Discard and keeps its hold start", Run: studyKnownMarkReplacesDiscardScenario},
 		{Name: "a mark of several words skips a Discarded word", Run: studyKnownMarkBatchSkipsDiscardScenario},
-		{Name: "discarding a Marked known word changes nothing", Run: studyKnownMarkDiscardIgnoresMarkedScenario},
+		{Name: "discarding a Marked known word replaces its mark, and the Discard's Undo turns it back", Run: studyKnownMarkDiscardReplacesMarkScenario},
 		{Name: "marking an introduction card known removes its progress and today's entry, and undo restores them in place", Run: studyKnownMarkCardIntroductionScenario},
 		{Name: "marking a stale, unknown, Idiom or held card changes nothing", Run: studyKnownMarkCardRefusalsScenario},
 		{Name: "unmarking a word in study moves its due date later by the time held and lifts the hold", Run: func(t *testing.T, h Harness) {
 			owner, marks, progress := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyProgress()
 			word := gradedStudyWord(t, h, owner, studyNoun("haus"))
 			markedAt := studyReportDay.Add(time.Hour)
-			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, markedAt)
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, markedAt)
 			require.NoError(t, err)
 			require.Equal(t, 1, marked.Count)
 
@@ -126,7 +126,7 @@ func studyKnownMarkScenarios() []Scenario {
 			require.NoError(t, err)
 			require.Len(t, planNewWordEntries(plan), 1)
 
-			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word}, now.Add(time.Hour))
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word}, domain.StudyKnownMarkRow, now.Add(time.Hour))
 			require.NoError(t, err)
 			require.Equal(t, 1, marked.Count)
 			unmarked, err := marks.UnmarkStudyWords(owner, Language, []domain.StudyItem{word}, now.Add(2*time.Hour))
@@ -184,7 +184,7 @@ func studyKnownMarkScenarios() []Scenario {
 			original := planEntry(t, plan, "haus")
 			actionAt := now.Add(time.Hour)
 
-			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt)
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, actionAt)
 			require.NoError(t, err)
 			require.Equal(t, 1, marked.Count)
 			stored, err := planStore.GetStudyDayPlan(owner, Language, domain.StudyDay(now))
@@ -246,7 +246,7 @@ func studyKnownMarkScenarios() []Scenario {
 			require.NoError(t, err)
 			actionAt := discard.DiscardedAt.Add(5 * time.Hour)
 
-			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt)
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, actionAt)
 			require.NoError(t, err)
 			require.Equal(t, 1, marked.Count)
 			batch, undoable, err := marks.StudyKnownMarkBatchUndoable(owner, marked.ID)
@@ -262,7 +262,7 @@ func studyKnownMarkScenarios() []Scenario {
 			assert.Equal(t, discard.ID, stored[0].ID, "the Discard row is restored in place")
 			assert.Equal(t, domain.StudyDiscardDiscarded, stored[0].Disposition)
 			assert.True(t, discard.DiscardedAt.Equal(stored[0].DiscardedAt), "the hold start is kept")
-			assert.True(t, discard.DiscardedAt.Equal(stored[0].DispositionAt), "the restored Discard is dispositioned at its hold start")
+			assert.True(t, discard.DispositionAt.Equal(stored[0].DispositionAt), "the restored Discard keeps its own disposition time")
 			assert.Equal(t, discard.MaterialID, stored[0].MaterialID, "saved progress material is kept")
 			assert.True(t, discard.IntroducedAt.Equal(stored[0].IntroducedAt), "saved introduced time is kept")
 			assert.Len(t, domain.StudyDiscardsOnly(stored), 1)
@@ -281,10 +281,16 @@ func studyKnownMarkScenarios() []Scenario {
 			candidate := studyNoun("buch")
 			readyNewWordCandidate(t, h, owner, candidate)
 			markedAt := now.Add(time.Hour)
-			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{studied.StudyItem, candidate}, markedAt)
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{studied.StudyItem, candidate}, domain.StudyKnownMarkPage, markedAt)
 			require.NoError(t, err)
 			require.Equal(t, 2, marked.Count)
 
+			markedRows, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			markedAtOf := map[domain.StudyItem]time.Time{}
+			for _, row := range markedRows {
+				markedAtOf[row.StudyItem] = row.DispositionAt
+			}
 			unmarkedAt := markedAt.Add(30 * time.Hour)
 			unmarked, err := marks.UnmarkStudyWords(owner, Language, []domain.StudyItem{studied.StudyItem, candidate}, unmarkedAt)
 			require.NoError(t, err)
@@ -322,7 +328,7 @@ func studyKnownMarkScenarios() []Scenario {
 				require.True(t, ok, "the word is re-held")
 				assert.Equal(t, domain.StudyDiscardMarkedKnown, row.Disposition)
 				assert.True(t, markedAt.Equal(row.DiscardedAt), "held since %v, want %v", row.DiscardedAt, markedAt)
-				assert.True(t, markedAt.Equal(row.DispositionAt), "dispositioned at its hold start")
+				assert.True(t, markedAtOf[identity].Equal(row.DispositionAt), "the mark keeps its own disposition time")
 			}
 			listed, err = h.StudyProgress().ListStudyProgress(owner, Language)
 			require.NoError(t, err)
@@ -348,7 +354,7 @@ func studyKnownMarkScenarios() []Scenario {
 			owner, marks := h.Seeds().Owner(), h.StudyKnownMarks()
 			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
 			other := introducedStudyWord(t, h, owner, studyNoun("hund"))
-			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, studyReportDay.Add(time.Hour))
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, studyReportDay.Add(time.Hour))
 			require.NoError(t, err)
 			require.Equal(t, 1, marked.Count)
 			_, undoable, err := marks.StudyKnownMarkBatchUndoable(owner, marked.ID)
@@ -374,7 +380,7 @@ func studyKnownMarkScenarios() []Scenario {
 			owner, marks, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDiscards()
 			markedWord := introducedStudyWord(t, h, owner, studyNoun("haus"))
 			other := introducedStudyWord(t, h, owner, studyNoun("hund"))
-			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{markedWord.StudyItem}, studyReportDay.Add(time.Hour))
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{markedWord.StudyItem}, domain.StudyKnownMarkRow, studyReportDay.Add(time.Hour))
 			require.NoError(t, err)
 			require.Equal(t, 1, marked.Count)
 
@@ -391,10 +397,10 @@ func studyKnownMarkScenarios() []Scenario {
 			owner, marks := h.Seeds().Owner(), h.StudyKnownMarks()
 			firstWord := introducedStudyWord(t, h, owner, studyNoun("haus"))
 			secondWord := introducedStudyWord(t, h, owner, studyNoun("buch"))
-			first, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{firstWord.StudyItem}, studyReportDay.Add(time.Hour))
+			first, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{firstWord.StudyItem}, domain.StudyKnownMarkRow, studyReportDay.Add(time.Hour))
 			require.NoError(t, err)
 			require.Equal(t, 1, first.Count)
-			second, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{secondWord.StudyItem}, studyReportDay.Add(2*time.Hour))
+			second, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{secondWord.StudyItem}, domain.StudyKnownMarkRow, studyReportDay.Add(2*time.Hour))
 			require.NoError(t, err)
 			require.Equal(t, 1, second.Count)
 
@@ -421,7 +427,7 @@ func studyKnownMarkScenarios() []Scenario {
 			require.NoError(t, err)
 			require.True(t, undoable)
 
-			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{other.StudyItem}, studyReportDay.Add(2*time.Hour))
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{other.StudyItem}, domain.StudyKnownMarkRow, studyReportDay.Add(2*time.Hour))
 			require.NoError(t, err)
 			require.Equal(t, 1, marked.Count)
 			_, undoable, err = discards.StudyDiscardUndoable(owner, discard.ID)
@@ -438,7 +444,7 @@ func studyKnownMarkScenarios() []Scenario {
 			candidate := studyNoun("buch")
 			readyNewWordCandidate(t, h, owner, candidate)
 			markedAt := studyReportDay.Add(time.Hour)
-			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{studied.StudyItem, candidate}, markedAt)
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{studied.StudyItem, candidate}, domain.StudyKnownMarkPage, markedAt)
 			require.NoError(t, err)
 			require.Equal(t, 2, marked.Count)
 
@@ -478,7 +484,7 @@ func studyKnownMarkInStudyScenario(t *testing.T, h Harness) {
 	word := gradedStudyWord(t, h, owner, studyNoun("haus"))
 	actionAt := studyReportDay.Add(time.Hour)
 
-	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt)
+	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, actionAt)
 	require.NoError(t, err)
 	assert.NotEmpty(t, batch.ID)
 	assert.Equal(t, Language, batch.Language)
@@ -526,7 +532,7 @@ func studyKnownMarkPlannedNewWordScenario(t *testing.T, h Harness) {
 	marked := planned[0].Item
 	actionAt := now.Add(time.Hour)
 
-	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{marked}, actionAt)
+	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{marked}, domain.StudyKnownMarkRow, actionAt)
 	require.NoError(t, err)
 	assert.Equal(t, 1, batch.Count)
 
@@ -564,14 +570,14 @@ func studyKnownMarkTwiceScenario(t *testing.T, h Harness) {
 	word := introducedStudyWord(t, h, owner, studyNoun("haus"))
 	actionAt := studyReportDay.Add(time.Hour)
 
-	first, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt)
+	first, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, actionAt)
 	require.NoError(t, err)
 	assert.Equal(t, 1, first.Count)
 	stored, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
 	require.NoError(t, err)
 	require.Len(t, stored, 1)
 
-	second, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt.Add(time.Minute))
+	second, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, actionAt.Add(time.Minute))
 	require.NoError(t, err)
 	assert.Zero(t, second.Count)
 	assert.Empty(t, second.Items)
@@ -590,7 +596,7 @@ func studyKnownMarkOwnerAndLanguageScenario(t *testing.T, h Harness) {
 	word := introducedStudyWord(t, h, owner, studyNoun("haus"))
 	actionAt := studyReportDay.Add(time.Hour)
 
-	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt)
+	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, actionAt)
 	require.NoError(t, err)
 	assert.Equal(t, 1, batch.Count)
 
@@ -608,7 +614,7 @@ func studyKnownMarkOwnerAndLanguageScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	assert.Empty(t, elsewhere, "marks are scoped to their study language")
 
-	otherBatch, err := marks.MarkStudyWordsKnown(other, Language, []domain.StudyItem{word.StudyItem}, actionAt.Add(time.Minute))
+	otherBatch, err := marks.MarkStudyWordsKnown(other, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, actionAt.Add(time.Minute))
 	require.NoError(t, err)
 	assert.Equal(t, 1, otherBatch.Count)
 	theirs, err = discards.ListStudyDiscards(other, Language)
@@ -626,7 +632,7 @@ func studyKnownMarkReplacesDiscardScenario(t *testing.T, h Harness) {
 	require.Equal(t, domain.StudyDiscardDiscarded, discard.Disposition)
 	actionAt := discard.DiscardedAt.Add(5 * time.Hour)
 
-	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt)
+	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, actionAt)
 	require.NoError(t, err)
 	assert.Equal(t, 1, batch.Count)
 	assert.Equal(t, []domain.StudyItem{word.StudyItem}, batch.Items)
@@ -638,14 +644,14 @@ func studyKnownMarkReplacesDiscardScenario(t *testing.T, h Harness) {
 	assert.Equal(t, discard.ID, stored[0].ID, "the Discard row is replaced in place")
 	assert.Equal(t, domain.StudyDiscardMarkedKnown, stored[0].Disposition)
 	assert.True(t, discard.DiscardedAt.Equal(stored[0].DiscardedAt), "the hold starts at the Discard")
-	assert.True(t, actionAt.Equal(stored[0].DispositionAt))
+	assert.False(t, stored[0].DispositionAt.Before(discard.DispositionAt), "the row takes its new disposition after the Discard's")
 	assert.Equal(t, word.StudyItem, stored[0].StudyItem)
 	assert.True(t, discard.RemovedProgress())
 	assert.Equal(t, discard.MaterialID, stored[0].MaterialID, "the saved progress material stays")
 	assert.True(t, discard.IntroducedAt.Equal(stored[0].IntroducedAt), "the saved progress time stays")
 	assert.Empty(t, domain.StudyDiscardsOnly(stored), "the replaced Discard is not in a Discarded list or count")
 
-	idiomBatch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{domain.IdiomItem(Language, "ins gras beissen")}, actionAt)
+	idiomBatch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{domain.IdiomItem(Language, "ins gras beissen")}, domain.StudyKnownMarkRow, actionAt)
 	require.NoError(t, err)
 	assert.Zero(t, idiomBatch.Count, "an Idiom cannot be marked")
 	afterIdiom, err := discards.ListStudyDiscards(owner, Language)
@@ -661,7 +667,7 @@ func studyKnownMarkBatchSkipsDiscardScenario(t *testing.T, h Harness) {
 	discard, err := discards.DiscardStudyItem(owner, discardRecord(discardedWord))
 	require.NoError(t, err)
 
-	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{discardedWord.StudyItem, eligible.StudyItem}, discard.DiscardedAt.Add(time.Hour))
+	batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{discardedWord.StudyItem, eligible.StudyItem}, domain.StudyKnownMarkPage, discard.DiscardedAt.Add(time.Hour))
 	require.NoError(t, err)
 	assert.Equal(t, 1, batch.Count, "only the eligible word is marked")
 	assert.Equal(t, []domain.StudyItem{eligible.StudyItem}, batch.Items)
@@ -701,6 +707,7 @@ func studyKnownMarkCardIntroductionScenario(t *testing.T, h Harness) {
 
 	markedAt := now.Add(time.Hour)
 	marked, err := marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		Language:   Language,
 		ProgressID: progress.ID, MaterialID: progress.MaterialID, ExpectedReps: progress.Memory.Reps, MarkedAt: markedAt,
 	})
 	require.NoError(t, err)
@@ -722,7 +729,7 @@ func studyKnownMarkCardIntroductionScenario(t *testing.T, h Harness) {
 	assert.Equal(t, progress.MaterialID, stored[0].MaterialID, "the removed progress's material is saved for Undo")
 	assert.True(t, progress.IntroducedAt.Equal(stored[0].IntroducedAt), "the introduced time is saved for Undo")
 	assert.True(t, markedAt.Equal(stored[0].DiscardedAt))
-	assert.True(t, markedAt.Equal(stored[0].DispositionAt))
+	assert.False(t, stored[0].DispositionAt.IsZero(), "the row records when it took its disposition")
 	removed := planEntry(t, mustStudyDayPlan(t, planStore, owner, now), "haus")
 	assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, removed.RemovedReason)
 	assert.True(t, markedAt.Equal(removed.RemovedAt))
@@ -771,22 +778,27 @@ func studyKnownMarkCardRefusalsScenario(t *testing.T, h Harness) {
 	markedAt := studyReportDay.Add(time.Hour)
 
 	_, err := marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		Language:   Language,
 		ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps + 1, MarkedAt: markedAt,
 	})
 	require.ErrorIs(t, err, domain.ErrStudyStale, "a card answered since it was shown is stale")
 	_, err = marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		Language:   Language,
 		ProgressID: word.ID, MaterialID: "another-material", ExpectedReps: word.Memory.Reps, MarkedAt: markedAt,
 	})
 	require.ErrorIs(t, err, domain.ErrStudyStale, "a replaced material is stale")
 	_, err = marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		Language:   Language,
 		ProgressID: "not-a-uuid", MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, MarkedAt: markedAt,
 	})
 	require.ErrorIs(t, err, domain.ErrNotFound)
 	_, err = marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		Language:   Language,
 		ProgressID: "00000000-0000-4000-8000-000000000001", MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, MarkedAt: markedAt,
 	})
 	require.ErrorIs(t, err, domain.ErrNotFound, "an unknown card is not found")
 	_, err = marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		Language:   Language,
 		ProgressID: idiom.ID, MaterialID: idiom.MaterialID, ExpectedReps: idiom.Memory.Reps, MarkedAt: markedAt,
 	})
 	require.ErrorIs(t, err, domain.ErrStudyStale, "an Idiom card offers no mark")
@@ -797,7 +809,7 @@ func studyKnownMarkCardRefusalsScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	assert.Len(t, listed, 2, "refused cards keep their progress")
 
-	marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, markedAt)
+	marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, markedAt)
 	require.NoError(t, err)
 	require.Equal(t, 1, marked.Count)
 	stored, err = discards.ListStudyDiscards(owner, Language)
@@ -805,6 +817,7 @@ func studyKnownMarkCardRefusalsScenario(t *testing.T, h Harness) {
 	require.Len(t, stored, 1)
 	heldID := stored[0].ID
 	held, err := marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		Language:   Language,
 		ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, MarkedAt: markedAt.Add(time.Minute),
 	})
 	require.NoError(t, err)
@@ -826,20 +839,30 @@ func mustStudyDayPlan(t *testing.T, store StudyDayPlanStore, owner string, now t
 	return plan
 }
 
-func studyKnownMarkDiscardIgnoresMarkedScenario(t *testing.T, h Harness) {
+// studyKnownMarkDiscardReplacesMarkScenario pins ADR 0206 §6: discarding a
+// Marked known word replaces its mark in place, the word staying held from
+// when its hold began with its progress untouched, and the Discard's Undo
+// turns the row back to Marked known with the mark's own times.
+//
+//nolint:gocognit // one scenario exercises Discard replacing a mark and its Undo for fresh and graded words.
+func studyKnownMarkDiscardReplacesMarkScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, marks, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDiscards()
 	fresh := introducedStudyWord(t, h, owner, studyNoun("haus"))
 	graded := gradedStudyWord(t, h, owner, studyNoun("buch"))
 	markedAt := studyReportDay.Add(time.Hour)
 	for _, word := range []domain.StudyProgress{fresh, graded} {
-		batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, markedAt)
+		batch, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, domain.StudyKnownMarkRow, markedAt)
 		require.NoError(t, err)
 		require.Equal(t, 1, batch.Count)
 	}
 	before, err := discards.ListStudyDiscards(owner, Language)
 	require.NoError(t, err)
 	require.Len(t, before, 2)
+	beforeByID := map[string]domain.StudyDiscard{}
+	for _, row := range before {
+		beforeByID[row.ID] = row
+	}
 	progressBefore, err := h.StudyProgress().ListStudyProgress(owner, Language)
 	require.NoError(t, err)
 	require.Len(t, progressBefore, 2)
@@ -849,29 +872,26 @@ func studyKnownMarkDiscardIgnoresMarkedScenario(t *testing.T, h Harness) {
 		record.DiscardedAt = markedAt.Add(time.Hour)
 		discard, err := discards.DiscardStudyItem(owner, record)
 		require.NoError(t, err)
+		prior, ok := beforeByID[discard.ID]
+		require.True(t, ok, "the Marked known row is replaced in place, not a new row")
 		assert.Equal(t, word.StudyItem, discard.StudyItem)
-		assert.Equal(t, domain.StudyDiscardMarkedKnown, discard.Disposition, "the held Marked known row is returned as it stands")
-	}
+		assert.Equal(t, domain.StudyDiscardDiscarded, discard.Disposition, "the Discard replaces the mark")
+		assert.True(t, prior.DiscardedAt.Equal(discard.DiscardedAt), "the word stays held from when its hold began")
 
+		repeat, err := discards.DiscardStudyItem(owner, record)
+		require.NoError(t, err)
+		assert.Equal(t, discard.ID, repeat.ID, "a repeat Discard is the Discard that stands")
+		assert.Equal(t, domain.StudyDiscardDiscarded, repeat.Disposition)
+	}
 	after, err := discards.ListStudyDiscards(owner, Language)
 	require.NoError(t, err)
 	require.Len(t, after, 2)
-	beforeByID := map[string]domain.StudyDiscard{}
-	for _, row := range before {
-		beforeByID[row.ID] = row
-	}
 	for _, row := range after {
-		prior, ok := beforeByID[row.ID]
-		require.True(t, ok, "no Marked known row is replaced")
-		assert.Equal(t, domain.StudyDiscardMarkedKnown, row.Disposition)
-		assert.True(t, prior.DiscardedAt.Equal(row.DiscardedAt))
-		assert.True(t, prior.DispositionAt.Equal(row.DispositionAt))
-		assert.Equal(t, prior.MaterialID, row.MaterialID)
-		assert.True(t, prior.IntroducedAt.Equal(row.IntroducedAt))
+		assert.Equal(t, domain.StudyDiscardDiscarded, row.Disposition)
 	}
 	progressAfter, err := h.StudyProgress().ListStudyProgress(owner, Language)
 	require.NoError(t, err)
-	require.Len(t, progressAfter, 2, "a Marked known word keeps its progress")
+	require.Len(t, progressAfter, 2, "replacing a mark keeps the word's progress as the mark left it")
 	for _, want := range progressBefore {
 		var got domain.StudyProgress
 		for _, candidate := range progressAfter {
@@ -881,9 +901,30 @@ func studyKnownMarkDiscardIgnoresMarkedScenario(t *testing.T, h Harness) {
 		}
 		require.NotEmpty(t, got.ID, "progress %s stays", want.ID)
 		assert.True(t, got.Held)
-		assert.Equal(t, want.MaterialID, got.MaterialID)
-		assert.Equal(t, want.LearnedMeaning, got.LearnedMeaning)
-		assert.True(t, want.IntroducedAt.Equal(got.IntroducedAt))
 		requireSameMemory(t, want.Memory, got.Memory)
+	}
+
+	// The last Discard is still undoable, and its Undo turns the row back to
+	// Marked known with the mark's own times.
+	last := beforeByID[after[0].ID]
+	for _, row := range after {
+		if row.StudyItem == graded.StudyItem {
+			last = beforeByID[row.ID]
+		}
+	}
+	_, undoable, err := discards.StudyDiscardUndoable(owner, last.ID)
+	require.NoError(t, err)
+	require.True(t, undoable)
+	require.NoError(t, discards.UndoStudyDiscard(owner, last.ID, markedAt.Add(2*time.Hour)))
+	restored, err := discards.ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, restored, 2)
+	for _, row := range restored {
+		if row.ID != last.ID {
+			continue
+		}
+		assert.Equal(t, domain.StudyDiscardMarkedKnown, row.Disposition, "the Discard's Undo turns it back to Marked known")
+		assert.True(t, last.DiscardedAt.Equal(row.DiscardedAt))
+		assert.True(t, last.DispositionAt.Equal(row.DispositionAt), "the mark keeps its own disposition time")
 	}
 }

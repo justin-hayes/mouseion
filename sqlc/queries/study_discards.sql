@@ -25,9 +25,31 @@ SELECT * FROM study_discard
 SELECT * FROM study_discard
  WHERE owner_id = sqlc.arg('owner') AND progress_material_id = sqlc.arg('material') AND disposition = 'discarded';
 
--- name: DeleteStudyDiscard :execrows
+-- name: DeleteStudyDiscard :one
+-- Deletes a Discard row, never a Marked known one (ADR 0206 §6, §11), and
+-- returns the row deleted, so a Restore or Undo acts only on the Discard that
+-- stood when it ran. A row that is no longer a Discard returns no row.
 DELETE FROM study_discard
- WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND disposition = 'discarded'
+RETURNING *;
+
+-- name: ReplaceStudyKnownMarkWithDiscard :one
+-- Discarding a Marked known word replaces its mark (ADR 0206 §6): the row
+-- keeps discarded_at as the hold start and its saved progress, takes
+-- disposition discarded at the database's time, and keeps the mark's own
+-- disposition time in replaced_mark_at so the Discard's Undo turns it back.
+UPDATE study_discard
+   SET disposition = 'discarded', disposition_at = now(), replaced_mark_at = disposition_at
+ WHERE owner_id = sqlc.arg('owner')::uuid AND id = sqlc.arg('id')::uuid AND disposition = 'marked_known'
+RETURNING *;
+
+-- name: RestoreStudyKnownMarkFromDiscard :execrows
+-- Undo of a Discard that replaced a Marked known row turns the row back to
+-- Marked known with the mark's own disposition time (ADR 0206 §6, §8).
+UPDATE study_discard
+   SET disposition = 'marked_known', disposition_at = replaced_mark_at, replaced_mark_at = NULL
+ WHERE owner_id = sqlc.arg('owner')::uuid AND id = sqlc.arg('id')::uuid AND disposition = 'discarded'
+   AND replaced_mark_at IS NOT NULL;
 
 -- name: ListStudyDiscards :many
 -- Every held row in the language, both Discards and Marked known rows, oldest
@@ -51,8 +73,8 @@ SELECT * FROM study_discard
  FOR UPDATE;
 
 -- name: LockStudyDiscardOfIdentity :one
--- The item's held row, whichever disposition it has (ADR 0206 §6, §11):
--- Discard ignores a held item, including a Marked known one.
+-- The item's held row, whichever disposition it has (ADR 0206 §6, §11): a
+-- repeat Discard returns it, and a Marked known one is replaced.
 SELECT * FROM study_discard
  WHERE owner_id = sqlc.arg('owner') AND item_kind = sqlc.arg('item_kind')::text AND language = sqlc.arg('language')::text
    AND canonical_lemma = sqlc.arg('canonical_lemma')::text AND upos = sqlc.arg('upos')::text

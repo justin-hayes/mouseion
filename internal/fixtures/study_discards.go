@@ -57,8 +57,6 @@ func fixtureDiscardIsDiscarded(discard domain.StudyDiscard) bool {
 // shown. A card answered or replaced since is domain.ErrStudyStale. A word with
 // no graded review has its Study progress removed, keeping what Undo needs; a
 // repeat of that discard returns it.
-//
-//nolint:gocognit // the discard, its progress removal and the plan amendment commit together.
 func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -74,17 +72,15 @@ func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.
 	if progress.Withdrawn || progress.Memory.Reps != record.ExpectedReps || (record.MaterialID != "" && progress.MaterialID != record.MaterialID) {
 		return domain.StudyDiscard{}, domain.ErrStudyStale
 	}
-	for _, discard := range s.studyDiscards {
-		if discard.OwnerID == owner && discard.StudyItem == progress.StudyItem {
-			return discard, nil
-		}
+	if index := s.studyHeldRowIndexLocked(owner, progress.StudyItem); index >= 0 {
+		return s.replaceStudyKnownMarkWithDiscardLocked(index, record.DiscardedAt), nil
 	}
 	discard := domain.StudyDiscard{
 		ID: fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1), OwnerID: owner, StudyItem: progress.StudyItem,
 		DiscardedAt: record.DiscardedAt.UTC(),
 		Disposition: domain.StudyDiscardDiscarded, DispositionAt: record.DiscardedAt.UTC(),
 	}
-	s.noteStudyActionLocked(owner, progress.Language)
+	s.noteStudyActionKeyedLocked(owner, progress.Language, studyDiscardActionKey(discard.ID))
 	if progress.Memory.Reps == 0 {
 		// A word never graded has no Study progress worth keeping.
 		discard.MaterialID, discard.IntroducedAt = progress.MaterialID, progress.IntroducedAt
@@ -96,6 +92,27 @@ func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.
 	}
 	return discard, nil
 }
+
+// replaceStudyKnownMarkWithDiscardLocked answers a Discard of a held word: a
+// repeat Discard is the Discard that stands, and a Marked known word's mark is
+// replaced in place (ADR 0206 §6), keeping its hold start, progress and plan
+// as the mark left them, with the mark's time kept so the Discard's Undo turns
+// it back. The caller holds s.mu.
+func (s *Store) replaceStudyKnownMarkWithDiscardLocked(index int, discardedAt time.Time) domain.StudyDiscard {
+	existing := &s.studyDiscards[index]
+	if fixtureDiscardIsDiscarded(*existing) {
+		return *existing
+	}
+	existing.ReplacedMarkAt = existing.DispositionAt
+	existing.Disposition, existing.DispositionAt = domain.StudyDiscardDiscarded, discardedAt.UTC()
+	s.noteStudyActionKeyedLocked(existing.OwnerID, existing.Language, studyDiscardActionKey(existing.ID))
+	s.studyDiscardSeq[existing.ID] = len(s.studyActions)
+	return *existing
+}
+
+// studyDiscardActionKey names a discard's Study action, so its Undo can
+// withdraw it.
+func studyDiscardActionKey(id string) string { return "discard:" + id }
 
 // storeStudyDiscardLocked keeps the discard and how many Study actions there
 // were when it was made, so Undo can tell whether another action followed. The
@@ -147,7 +164,10 @@ func (s *Store) RestoreStudyDiscard(_ context.Context, owner, id string, now tim
 // never-graded progress it removed returns to its batch as it was introduced.
 // It is domain.ErrStudyStale once another Study action of the learner in the
 // language followed the discard. When the word's material is no longer ready
-// and current the discard is still lifted.
+// and current the discard is still lifted. A Discard that replaced a Marked
+// known word turns back to Marked known with the mark's own time (ADR 0206
+// §6). The undone discard's action is withdrawn, so it no longer closes an
+// earlier Undo.
 func (s *Store) UndoStudyDiscard(_ context.Context, owner, id string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -158,6 +178,12 @@ func (s *Store) UndoStudyDiscard(_ context.Context, owner, id string, now time.T
 	discard := s.studyDiscards[index]
 	if s.studyActionSince(owner, discard.Language, s.studyDiscardSeq[id]) {
 		return domain.ErrStudyStale
+	}
+	s.withdrawStudyActionLocked(studyDiscardActionKey(id))
+	if !discard.ReplacedMarkAt.IsZero() {
+		restored := &s.studyDiscards[index]
+		restored.Disposition, restored.DispositionAt, restored.ReplacedMarkAt = domain.StudyDiscardMarkedKnown, discard.ReplacedMarkAt, time.Time{}
+		return nil
 	}
 	s.studyDiscards = append(s.studyDiscards[:index], s.studyDiscards[index+1:]...)
 	if err := s.restoreStudyDayPlanItemsForIdentityLocked(owner, discard.Language, discard.StudyItem, domain.StudyDayPlanRemovedDiscarded, discard.DiscardedAt, now); err != nil {

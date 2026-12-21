@@ -28,6 +28,7 @@ async function markWordKnownAndUndo(page: import('@playwright/test').Page) {
 
   await page.locator('#study-known-mark-undo').click();
   await expect(page).toHaveURL(url => url.pathname === '/de/study' && !url.searchParams.has('known_batch'));
+  await expect(page.locator('#study-notice')).toHaveText('Undone.');
   await expect(page.locator('#study-known-mark')).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 2, name: 'Production', exact: true })).toBeVisible();
   await expect(page.locator('#study-production-sentence')).toContainText('Haus');

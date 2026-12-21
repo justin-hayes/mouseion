@@ -1057,9 +1057,11 @@ The page for one Book in Reading, in the Book's own study language, at
 `/books/{id}`. It hosts the Book's analysis actions (retry, Analysis update and
 Source structure update), shows its Book language, and lists the Book's words
 as Mature, in study, not yet introduced, Marked known or Discarded, each linking
-to its Concordance. Restore and Mark as known on a Discarded word, and Mark as
-known on a Not yet introduced, In study or Mature word are its vocabulary
-edits: other fixes start only from a Study report.
+to its Concordance. Restore and Mark as known on a Discarded word, Mark as
+known on a Not yet introduced, In study or Mature word, Unmark on a Marked
+known word, and the list's bulk Mark as known and Unmark for the checked rows of
+the current page are its vocabulary edits: other fixes start only from a Study
+report.
 _Avoid_: working desk (the retired Reading surface), Reading page.
 
 **Reading history**:
@@ -1550,20 +1552,22 @@ latest recognition or Production review in the language), then by name, and
 unserved languages are by name. Each served row shows the
 language, its **Study status** only when not Acquiring, the incomplete entries
 of today's daily plan (labelled **Cards**) or **Done**, one **Continue** link
-to its Today, and a **Details** link to its **Study details page**. A language
+to its Today, a **Marked known words** link with its count to the language's
+Corpus page, and a **Details** link to its **Study details page**. A language
 Study does not serve is last with "Study not
-available yet" and its Discarded words link. Opening it makes today's **daily
-plan** for every served language that has none, while preparing nothing and
-changing no Last study language. It has no active study language, and each
-language's Today stays its own page. The Study destination in the navigation
-opens it.
+available yet" and its Discarded words and Marked known words links. Opening it
+makes today's **daily plan** for every served language that has none, while
+preparing nothing and changing no Last study language. It has no active study
+language, and each language's Today stays its own page. The Study destination
+in the navigation opens it.
 _Avoid_: hub, dashboard, shared Today, Today (for the overview).
 
 **Study details page**:
 The per-language page under Study, at `/{language}/study/details`, for a
 language Study serves (ADR 0195 §2). It holds the language's **Study status**
-control, **New words a day** setting, Reported words, a link to its Discarded
-words on the Corpus page, and Study evidence, and links back to Study. Each served overview row
+control, **New words a day** setting, Reported words, links to its Discarded
+words and Marked known words on the Corpus page, and Study evidence, and links
+back to Study. Each served overview row
 links to it as **Details**, and Today's session header links beside **End
 session**. Opening it prepares nothing and records nothing: it makes no daily
 plan, reconciles no reports, queues no preparation and leaves the Last study

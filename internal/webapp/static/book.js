@@ -83,11 +83,13 @@
     }
   }
 
-  // Every link and GET form of a paged list carries the other lists'
-  // parameters, rendered from the address the page loaded at. After htmx pages
-  // one list in place and pushes the new address, the other lists' links and
-  // forms would carry the old one, so they take the carried parameters from
-  // the current address instead. Links and forms to other pages are left alone.
+  // Every link, GET form and posting form's return address of a paged list
+  // carries the other lists' parameters, rendered from the address the page
+  // loaded at. After htmx pages one list in place and pushes the new address,
+  // the other lists' links and forms would carry the old one, so they take the
+  // carried parameters from the current address instead: a Mark as known or
+  // Unmark returns to the other lists' pages the learner sees. Links and forms
+  // to other pages are left alone.
   function syncCarriedParams(doc, loc) {
     const current = new URLSearchParams(loc.search);
     let synced = 0;
@@ -95,9 +97,11 @@
       const keys = carriedParams(region.dataset.bookList);
       const links = Array.from(region.querySelectorAll('a[href]:not([href^="#"])')).filter((link) => onThisPage(link.getAttribute('href'), loc));
       const forms = Array.from(region.querySelectorAll('form[method="get"]')).filter((form) => onThisPage(form.getAttribute('action'), loc));
+      const backs = Array.from(region.querySelectorAll('input[data-book-list-back]')).filter((input) => onThisPage(input.value, loc));
       for (const link of links) syncLink(link, keys, current, loc);
       for (const form of forms) syncForm(doc, form, keys, current);
-      synced += links.length + forms.length;
+      for (const input of backs) input.value = carryInto(input.value, keys, current, loc.href);
+      synced += links.length + forms.length + backs.length;
     }
     return synced;
   }

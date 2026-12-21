@@ -32,6 +32,10 @@ type StudyDiscard struct {
 	DiscardedAt   time.Time
 	Disposition   StudyDiscardDisposition
 	DispositionAt time.Time
+	// ReplacedMarkAt is the disposition time of the Marked known row a
+	// Discard replaced (ADR 0206 §6), so the Discard's Undo turns the row back
+	// to Marked known; zero for every other row.
+	ReplacedMarkAt time.Time
 }
 
 // RemovedProgress reports whether the discard removed the item's never-graded

@@ -89,11 +89,11 @@ to that language's Today at `/{language}/study`. A served row shows the language
 of today's daily plan in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows, leaving out
 Paused languages), or **Done** when none are, its **Study status** only when
-not Acquiring, and a **Details** link to its
-[Study details page](#study-details-page). The new-word figures leave the row,
-since today's cards left already count the daily plan's incomplete entries;
-the Study status control, the Study evidence link, Reported words, Discarded
-words and Marked known words are reached through Details. The retired batch figures and the "more new
+not Acquiring, a **Marked known words** link with its count beside a
+**Details** link to its [Study details page](#study-details-page). The new-word
+figures leave the row, since today's cards left already count the daily plan's
+incomplete entries; the Study status control, the Study evidence link, Reported
+words and Discarded words are reached through Details. The retired batch figures and the "more new
 words are ready" waiting line are gone, and the "being prepared" half of
 Today's line stays on Today. A language Study does not serve yet comes last, after the
 Paused group, with no count and no link to Today, marked "Study not available
@@ -116,9 +116,10 @@ language matches one of its own served rows, using that row's English label:
 `<Label>: today's study is complete.` or `<Label>: no reported words left.`.
 The language never comes from raw query
 text. Opening a language's Study page when its plan has nothing left to serve
-redirects silently to `/study`; actionable offers (a reported card, a discard
-or Production-choice Undo) still render so the learner can act before the
-overview redirect. End session is a plain link to `/study` and adds no message.
+redirects silently to `/study`; actionable offers (a reported card, a discard,
+Mark as known or Production-choice Undo) still render so the learner can act
+before the overview redirect. End session is a plain link to `/study` and adds
+no message.
 
 ### Study details page
 
@@ -606,8 +607,8 @@ Completing the last incomplete entry redirects the answer directly to the
 Study overview with today's completion message (`/study?finished=today&language=<code>`).
 There is no Done page: Today's finished state and its links are gone. Opening
 a language's Study page when its plan has nothing left to serve returns
-silently to `/study`; a valid reported card, discard Undo or Production-choice
-Undo still renders first so the learner can act.
+silently to `/study`; a valid reported card, discard Undo, Mark as known Undo
+or Production-choice Undo still renders first so the learner can act.
 A finished receipt-only Today page offers a plain **Back to Study overview**
 link to the overview's today completion message while keeping its Undo
 reachable. A held word's notice is not an actionable offer: with the plan
@@ -1094,7 +1095,10 @@ on one of its reviews in Today, and on its Production card.
   with **Restore**. A Book's detail page shows Discarded beside Mature, in
   study and not yet introduced, with **Restore** and **Mark as known**. Marking
   a Discarded word known replaces its Discard: the word becomes Marked known,
-  and its hold starts when it was Discarded (ADR 0206 §6).
+  and its hold starts when it was Discarded (ADR 0206 §6). Conversely,
+  discarding a Marked known word replaces its mark and keeps its hold start,
+  and the Discard's Undo turns the row back to Marked known with the mark's own
+  disposition time (ADR 0206 §6).
 - Discarding is offered in Today's recognition and Production cards; it is not
   offered elsewhere.
 
@@ -1125,7 +1129,8 @@ its row in a Book's **Words in this book** list.
   without it. After a single or bulk action the page says what it did: a single
   word names itself ("Marked *Haus* (noun) known everywhere in German."), a bulk
   action counts its words ("Marked 3 words known"), and a Mark that skipped
-  Discarded words says so ("1 Discarded words skipped"). When nothing applies
+  Discarded words says so ("1 Discarded word skipped" or "2 Discarded words
+  skipped"). When nothing applies
   the page says "No words to mark" (or "No words to unmark") with no batch and
   no **Undo**; otherwise one **Undo** reverses the whole batch.
 - **Study never offers it.** A Marked known word is held: it is not a new-word
@@ -1174,10 +1179,11 @@ its row in a Book's **Words in this book** list.
   a **Marked known words** link beside **Discarded words**, with the count of
   marked words ("none" at zero, or unavailable when the list cannot be read, in
   which case the Discarded link says unavailable too); both counts come from the
-  same list read. An unserved language's Study overview row keeps the same two
-  links to the Corpus page's lists, since a mark or discard can outlive the
-  language's Study availability; served overview rows reach them through
-  Details.
+  same list read. A served language's Study overview row shows the same
+  **Marked known words** link beside **Details**, while its Discarded words link
+  stays on Details. An unserved language's Study overview row keeps both links
+  to the Corpus page's lists, since a mark or discard can outlive the language's
+  Study availability.
 - **Undo.** After a Mark as known or Unmark, the Book detail or Corpus page
   shows what it did with **Undo**, which reverses exactly that action: the marks
   or unmarks, any Discard a mark replaced, the due-date shift an Unmark applied,
@@ -1362,9 +1368,9 @@ and introduced Idioms as items with their own Study progress
   (ADR 0156), and a Book's bucket does not take it out of the frequency count.
   A Book stays in Reading for good (ADR 0167), so its Study progress is never
   lost.
-- A Book's coverage counts Mature words, with in-study coverage shown as a
-  second figure. The same Mature coverage drives the comprehension bar,
-  Analysis Insights and Reading.
+- A Book's coverage counts Mature words and Marked known words, with in-study
+  coverage shown as a second figure. The same coverage drives the comprehension
+  bar, Analysis Insights and Reading.
 - A Wrong-word report opens a remediation screen
   (`/study/reports/{id}/remediation`, linked from the open reports list) instead
   of the Book's Lemma review, which retired. It previews and confirms a Lemma

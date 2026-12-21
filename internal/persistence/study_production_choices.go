@@ -48,6 +48,9 @@ func (s *PostgresStore) SetStudyProductionChoice(ctx context.Context, owner, lan
 	var change domain.StudyProductionChoiceChange
 	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
+		if err := lockStudyActionScopeTx(ctx, q, owner, language); err != nil {
+			return err
+		}
 		progress, err := lockStudyProductionChoiceProgress(ctx, q, owner, language, progressID)
 		if err != nil {
 			return err
@@ -182,6 +185,9 @@ func (s *PostgresStore) UndoStudyProductionChoice(ctx context.Context, owner, la
 	language = canonicalization.NormalizeLanguage(language)
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
+		if err := lockStudyActionScopeTx(ctx, q, owner, language); err != nil {
+			return err
+		}
 		current, err := lockStudyProductionChoiceForUndo(ctx, q, owner, language, receipt)
 		if err != nil {
 			return err

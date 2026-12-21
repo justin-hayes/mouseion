@@ -332,6 +332,13 @@ test.describe('responsive and theme regression coverage', () => {
       expect(box.height, box.text).toBeGreaterThanOrEqual(44);
     }
 
+    const selectPageBox = await page.locator('[data-book-select-page]').boundingBox();
+    expect(selectPageBox).not.toBeNull();
+    expect(selectPageBox!.height).toBeGreaterThanOrEqual(44);
+    const rowSelectBox = await page.locator('label.book-word__select').first().boundingBox();
+    expect(rowSelectBox).not.toBeNull();
+    expect(rowSelectBox!.width).toBeGreaterThanOrEqual(44);
+    expect(rowSelectBox!.height).toBeGreaterThanOrEqual(44);
     const markableRow = page.locator('tr[data-book-word]').filter({ has: page.locator('form.book-word-mark-known') }).first();
     await expect(markableRow).toHaveCount(1);
     await markableRow.locator('summary').first().click();

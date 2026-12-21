@@ -123,11 +123,7 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 				@studyDiscardsSection(csrf, language, discards)
 				if knownMarks != nil && (knownMarks.Notice != "" || knownMarks.Offer != nil) {
 					<div id="study-known-mark-notice">
-						@Feedback(FeedbackSuccess, "", knownMarks.Notice) {
-							if knownMarks.Offer != nil {
-								@knownMarkBatchUndoForm(csrf, *knownMarks.Offer, "study-known-mark")
-							}
-						}
+						@knownMarkReceipt(csrf, knownMarks.Notice, knownMarks.Offer, "study-known-mark")
 					</div>
 				}
 				@studyKnownMarksSection(csrf, language, knownMarks)

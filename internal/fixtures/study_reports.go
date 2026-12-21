@@ -13,20 +13,43 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// studyAction is one Study action of a learner in a study language.
-type studyAction struct{ owner, language string }
+// studyAction is one Study action of a learner in a study language. key names
+// the discard or mark batch it was, so its Undo can withdraw it; undone marks
+// an action whose Undo deleted its evidence, which then no longer counts, as
+// PostgreSQL deletes the discard or mark events StudyActionSince reads.
+type studyAction struct {
+	owner, language, key string
+	undone               bool
+}
 
 // noteStudyActionLocked records a Study action, so Undo can refuse once one
 // followed a report. The caller holds s.mu.
 func (s *Store) noteStudyActionLocked(owner, language string) {
-	s.studyActions = append(s.studyActions, studyAction{owner: owner, language: canonicalization.NormalizeLanguage(language)})
+	s.noteStudyActionKeyedLocked(owner, language, "")
+}
+
+// noteStudyActionKeyedLocked records a Study action an Undo can withdraw by
+// key. The caller holds s.mu.
+func (s *Store) noteStudyActionKeyedLocked(owner, language, key string) {
+	s.studyActions = append(s.studyActions, studyAction{owner: owner, language: canonicalization.NormalizeLanguage(language), key: key})
+}
+
+// withdrawStudyActionLocked marks the actions recorded under key undone, so
+// an undone discard or mark no longer closes an earlier Undo. The caller holds
+// s.mu.
+func (s *Store) withdrawStudyActionLocked(key string) {
+	for i := range s.studyActions {
+		if s.studyActions[i].key == key {
+			s.studyActions[i].undone = true
+		}
+	}
 }
 
 // studyActionSince reports whether the learner took a Study action in the
-// language after the first n actions.
+// language after the first n actions that was not undone since.
 func (s *Store) studyActionSince(owner, language string, n int) bool {
 	for _, action := range s.studyActions[min(n, len(s.studyActions)):] {
-		if action.owner == owner && action.language == language {
+		if action.owner == owner && action.language == language && !action.undone {
 			return true
 		}
 	}
