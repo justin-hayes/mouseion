@@ -103,13 +103,21 @@ the mise-managed Node; do not add a separate browser automation package.
    mkdir -p "$PLAYWRIGHT_MCP_OUTPUT_DIR"
    ../bin/mise exec -- npx --no-install playwright cli open http://127.0.0.1:8099 --browser=chromium
    ../bin/mise exec -- npx --no-install playwright cli resize 375 667
-   ../bin/mise exec -- npx --no-install playwright cli snapshot
+   ../bin/mise exec -- npx --no-install playwright cli snapshot --filename="$PLAYWRIGHT_MCP_OUTPUT_DIR/compact-signin.yml"
    ```
 
-   Use `playwright cli --help` for commands such as `find`, `press`, and
-   `screenshot`. Browser state and fixture data reset independently: close and
-   reopen the browser session to clear sign-in and browser storage; restart the
-   fixture process to reset fixture data.
+   Confirm the compact snapshot file is in the scratch directory after the
+   resize: `snapshot` without `--filename` returns the snapshot inline instead
+   of writing a file, so pass an absolute path under
+   `$PLAYWRIGHT_MCP_OUTPUT_DIR`. Use
+   `../bin/mise exec -- npx --no-install playwright cli --help` for commands
+   such as `find`, `press`, and `screenshot`. To step through focus or
+   navigation, for example `press Tab` then `snapshot` to see where focus
+   moved. To inspect a failing browser test, see the failure-artifact section
+   below: failed runs retain traces and screenshots under `playwright-report/`
+   and `test-results/`. Browser state and fixture data reset independently:
+   close and reopen the browser session to clear sign-in and browser storage;
+   restart the fixture process to reset fixture data.
 
 4. Clean up only what this task owns. Close only your own named session with
    `../bin/mise exec -- npx --no-install playwright cli close` (do not use
@@ -126,10 +134,15 @@ than the task's fixture process; for example, from `e2e/`:
 ../bin/mise exec -- npx --no-install playwright test tests/keyboard-focus.spec.ts --project=compact-light
 ```
 
-In the handoff, report the page or state you observed, the viewport if
-relevant, and the focused test result separately from interactive findings.
-Pilot this on the next two frontend tickets that need browser investigation;
-note which UI question or test failure the CLI helped resolve.
+The runner starts its own fixture by default: do not set
+`MOUSEION_REUSE_FIXTURE` for this command, because an inherited
+`MOUSEION_REUSE_FIXTURE=1` switches to external-fixture mode or fails.
+
+In the handoff, report the browser question, the page or state you observed,
+the concrete finding or diagnosis (or that the CLI did not resolve it), the
+viewport when relevant, and the focused test result separately from the
+interactive findings. Pilot this on the next two frontend tickets that need
+browser investigation; a screenshot alone is not a benefit.
 
 ## Browser setup and CI
 
