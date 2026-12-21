@@ -413,7 +413,7 @@ _Avoid_: stale analysis, outdated evidence, re-import, migration.
 **Vocabulary coverage band**:
 A neutral label of a trustworthy analyzed To Read Book by its Mature
 coverage, the share of its analyzable tokens whose effective vocabulary identity
-is Mature in Study: at least 99%, at least 97% but below 99%, at least
+is Mature in Study or Marked known: at least 99%, at least 97% but below 99%, at least
 95% but below 97%, or below 95%. Coverage counts word tokens by effective vocabulary identity, so
 confirmed Lemma corrections apply, excluded occurrences remain in the
 analyzable-token total, Discarded words leave it, and an Idiom changes nothing. A lighter second figure
@@ -1227,8 +1227,8 @@ _Avoid_: look-up word, vocabulary builder word, saved word.
 **Study**:
 The learner's in-Mouseion review of vocabulary from their reading, on one card
 surface: Today's daily plan of reviews and planned new words blended together.
-It is the one place a learner says they already know a word, as Study introduces
-it in its sentence (ADR 0197). A Mature word's review rotates through Review
+A word the learner already knows can be Marked known instead of studied. A
+Mature word's review rotates through Review
 contexts. It is one continuous stream per study language, drawn from the Corpus,
 and it is the only way the learner studies vocabulary. New words come in three
 reading tiers: words coming up in the Current reading, then in another Started
@@ -1272,8 +1272,9 @@ learner includes it. New words are ordered by the reading tiers, then by frequen
 across all of its Books, Read Books included (ADR 0156); a Book's bucket does
 not take it out of the frequency count.
 The **Corpus page**, at `/{language}/corpus`, is the destination for the language
-as a whole; it holds Concordance and the language's Discarded items, where the
-learner restores them.
+as a whole; it holds Concordance, the language's Discarded items, where the
+learner restores them, and its Marked known words, where the learner unmarks
+them.
 _Avoid_: library, analysed library, collection.
 
 **Boost** (retired):
@@ -1294,14 +1295,15 @@ _Avoid_: readiness, goal, threshold (alone).
 An answer the learner could give when Study introduced a word: the word entered
 study already Mature. Retired by ADR 0202: it let a learner claim knowledge
 without the early reviews that would catch a false claim, and Got it already
-brings a known word to Mature through reviews. No way to claim knowledge
-remains; a word becomes Mature only through graded reviews, and Discard stays
-the answer for a word the learner does not want to study. Words answered
+brings a known word to Mature through reviews. A word becomes Mature only
+through graded reviews; Marked known is the later, separate claim of knowledge
+for a word the learner does not want to study. Words answered
 Already known before then, on introduction or on the retired Checklist, keep
 their Mature progress, due dates and Already-known events, and their Study
 evidence still shows the answer (ADR 0202, ADR 0197 §3). It was an answer, not
 a status.
-_Avoid_: Known (a retired fact), skip, ignore, mark as known.
+_Avoid_: Known (a retired fact), skip, ignore, Marked known (a status, not an
+answer).
 
 **Checklist** (retired):
 The Study surface, apart from Today, where a learner answered Already known for
@@ -1363,6 +1365,22 @@ separate item. Discards made on retired Checklist pages stand (ADR 0197 §3).
 _Avoid_: ignored, suppressed, skipped, suspended, buried, dismissed (a Study
 report's ending), Already known (a retired claim of knowledge), Occurrence exclusion
 (one occurrence only).
+
+**Marked known**:
+A word the learner has said they know, in one study language across the whole
+Corpus, so that Study spends no time on it ([ADR
+0206](doc/adr/0206-learners-can-mark-words-known.md)). It is a claim of
+knowledge that no review checks, and it is not Mature: coverage counts its tokens as covered, as
+it does a Mature word's. Study never offers it, as a new word or a review,
+until the learner unmarks it. A word that was in study keeps its Study
+progress but gets no reviews, so unmarking resumes where it was; a word never
+introduced becomes an ordinary candidate again. A word is never both Marked
+known and Discarded: either replaces the other. Only words are marked, by
+vocabulary identity, never Idioms. The learner marks words from a Book's
+Words in this book list or from a Study card, and unmarks them there or on the
+Corpus page.
+_Avoid_: Known (a retired fact), Already known (a retired answer), familiar,
+ignored, Mature (earned only through reviews).
 
 **Study day**:
 The learner's day for Study. It begins at a fixed early-morning hour rather
@@ -1653,8 +1671,9 @@ _Avoid_: stop production, remove from production, exclude card.
 **Mature**:
 A word in study whose current review interval is at least 21 days. A lapse
 that shortens the interval below that ends maturity until the word earns it
-again. It is the one claim of knowledge: coverage counts Mature words.
-_Avoid_: known, mastered, graduated.
+again. It is the claim of knowledge that reviews earn; coverage counts Mature
+and Marked known words.
+_Avoid_: known, mastered, graduated, Marked known (a claim no review checks).
 
 **Study material**:
 What Today needs in order to introduce a word and carry its learning and
