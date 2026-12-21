@@ -196,6 +196,7 @@ func TestStudyProductionCardMoreMenuOrdersProductionChoiceThenDiscard(t *testing
 			`<summary class="study-more__summary" data-study-key="m">More <kbd class="study-key">M</kbd></summary>`,
 			`id="study-dont-practise-producing"`,
 			`id="study-discard"`,
+			`id="study-mark-known"`,
 			`<details class="study-report" id="study-report">`,
 		)
 		require.Contains(t, page, `action="/study/discards"`)
@@ -205,6 +206,8 @@ func TestStudyProductionCardMoreMenuOrdersProductionChoiceThenDiscard(t *testing
 		require.Contains(t, page, `<input type="hidden" name="source" value="production">`)
 		require.Contains(t, page, `<input type="hidden" name="plan_kind" value="first-production">`)
 		require.Contains(t, page, `<span>Never study <strong lang="de">Haus</strong> (noun)<span class="sr-only"> everywhere</span></span>`)
+		require.Contains(t, page, `action="/study/known-marks/card"`)
+		require.Contains(t, page, `<span>Mark <strong lang="de">Haus</strong> (noun) as known everywhere</span>`)
 		require.Contains(t, page, `<details class="study-report" id="study-report">`)
 		require.Contains(t, page, `<summary class="study-quiet">Report Haus (noun)</summary>`)
 		require.Contains(t, page, `action="/study/reports"`)
@@ -220,7 +223,7 @@ func TestStudyProductionCardMoreMenuOrdersProductionChoiceThenDiscard(t *testing
 		assert.NotContains(t, page, "Already known")
 	})
 
-	t.Run("a held word's menu withholds Discard", func(t *testing.T) {
+	t.Run("a held word's menu withholds Discard and Mark as known", func(t *testing.T) {
 		t.Parallel()
 		progress := productionCardWord()
 		progress.Held = true
@@ -228,6 +231,7 @@ func TestStudyProductionCardMoreMenuOrdersProductionChoiceThenDiscard(t *testing
 		require.Contains(t, page, `id="study-more"`)
 		require.Contains(t, page, `id="study-dont-practise-producing"`)
 		assert.NotContains(t, page, `id="study-discard"`)
+		assert.NotContains(t, page, `id="study-mark-known"`)
 	})
 }
 

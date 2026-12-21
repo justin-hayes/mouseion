@@ -42,9 +42,11 @@ func TestStudyProductionCardMoreMenuIsHiddenBeforeAnswerAndOrderedAfter(t *testi
 		`<summary class="study-more__summary" data-study-key="m">More <kbd class="study-key">M</kbd></summary>`,
 		`id="study-dont-practise-producing"`,
 		`id="study-discard"`,
+		`id="study-mark-known"`,
 		`id="study-report"`,
 	)
 	require.Contains(t, back, `<span>Never study <strong lang="de">Haus</strong> (noun)<span class="sr-only"> everywhere</span></span>`)
+	require.Contains(t, back, `<span>Mark <strong lang="de">Haus</strong> (noun) as known everywhere</span>`)
 	require.Contains(t, back, `<summary class="study-quiet">Report Haus (noun)</summary>`)
 	assert.NotContains(t, back, "Already known")
 

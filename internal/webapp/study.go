@@ -222,6 +222,9 @@ type studyPageView struct {
 	// Discarded is the Undo offer of the discard the learner has just made,
 	// shown above the next card.
 	Discarded *studyDiscardedView
+	// KnownMark is the Undo offer of the mark the learner has just made from a
+	// card, shown above the next card (ADR 0206 §10).
+	KnownMark *studyKnownMarkView
 	// ProductionChoiceUndo is the Undo offer of the "Don't practise producing"
 	// choice the learner has just made, shown above the next card.
 	ProductionChoiceUndo *studyProductionChoiceUndoView
@@ -310,6 +313,10 @@ type studyCardView struct {
 	// DiscardName and DiscardPartOfSpeech name the item on the Never study
 	// control; both are empty where Discard is not offered.
 	DiscardName, DiscardPartOfSpeech string
+	// MarkKnownLabel is the Mark as known control's label, "Mark <word> (<part
+	// of speech>) as known everywhere", and is empty where it is not offered:
+	// on the card of a held word or an Idiom.
+	MarkKnownLabel, MarkKnownName, MarkKnownPartOfSpeech string
 	// ProductionChoice is the recognition card's Production choice control, or
 	// nil where the item is an Idiom or already practises production.
 	ProductionChoice *productionChoiceActionView
@@ -386,7 +393,7 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 // work remains. Naked or stale receipt parameters keep nothing.
 func studyFinishedViewKept(view studyPageView) bool {
 	return view.Card != nil || view.Production != nil ||
-		view.Reported != nil || view.Discarded != nil || view.ProductionChoiceUndo != nil ||
+		view.Reported != nil || view.Discarded != nil || view.KnownMark != nil || view.ProductionChoiceUndo != nil ||
 		view.FirstMaterial > 0 || view.Reintroducing > 0
 }
 
@@ -394,7 +401,7 @@ func studyFinishedViewKept(view studyPageView) bool {
 // receipt—a discard or Production-choice Undo—so its ordinary page offers the
 // way on to the overview's completion message (ADR 0195 §1).
 func studyFinishedReceiptOnly(view studyPageView) bool {
-	return view.Remaining == 0 && (view.Discarded != nil || view.ProductionChoiceUndo != nil)
+	return view.Remaining == 0 && (view.Discarded != nil || view.KnownMark != nil || view.ProductionChoiceUndo != nil)
 }
 
 // pageSourceNotices are the notices of a source-evidence language's Study page,
@@ -484,6 +491,9 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 		return err
 	}
 	if err := h.loadDiscardedOffer(r, owner, view); err != nil {
+		return err
+	}
+	if err := h.loadKnownCardMarkOffer(r, owner, view); err != nil {
 		return err
 	}
 	if err := h.loadStudyView(r, store, owner, view); err != nil {
@@ -1415,6 +1425,7 @@ func (h *Handler) newWordMaterialCounts(r *http.Request, store studyNewWordCount
 func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *studyCardView {
 	memory := card.Progress.Memory
 	discardName, discardPartOfSpeech := studyDiscardParts(language, card.Progress)
+	markKnownName, markKnownPartOfSpeech := studyMarkKnownParts(language, card.Progress)
 	sentence, target, translation := card.Material.Sentence, card.Material.TargetWord, card.Material.SentenceTranslation
 	face := newCardFace(language, card.Progress, sentence, target, translation, card.Material.SentenceTranslationTargets, showAnswer)
 	contextKind, contextID := domain.ReviewContextIntroducing, ""
@@ -1441,6 +1452,8 @@ func newStudyCardView(language string, card domain.StudyCard, showAnswer bool) *
 		Idiom:          card.Progress.IsIdiom(),
 		DiscardLabel:   studyDiscardLabel(language, card.Progress),
 		DiscardName:    discardName, DiscardPartOfSpeech: discardPartOfSpeech,
+		MarkKnownLabel: studyMarkKnownLabel(language, card.Progress),
+		MarkKnownName:  markKnownName, MarkKnownPartOfSpeech: markKnownPartOfSpeech,
 		ContextKind:             string(contextKind),
 		ContextID:               contextID,
 		WaitingForReviewContext: card.Context == nil && domain.StudyReviewRotates(card.Progress),

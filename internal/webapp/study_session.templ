@@ -14,6 +14,9 @@ templ StudySession(csrf string, view studyPageView) {
 				if view.Discarded != nil {
 					@StudyDiscardedOffer(csrf, view)
 				}
+				if view.KnownMark != nil {
+					@StudyKnownMarkOffer(csrf, view)
+				}
 				if view.ProductionChoiceUndo != nil {
 					@StudyProductionChoiceUndo(csrf, view)
 				}
@@ -36,7 +39,7 @@ templ StudySession(csrf string, view studyPageView) {
 }
 
 func studySessionHasNotices(view studyPageView) bool {
-	return view.Discarded != nil ||
+	return view.Discarded != nil || view.KnownMark != nil ||
 		view.ProductionChoiceUndo != nil
 }
 

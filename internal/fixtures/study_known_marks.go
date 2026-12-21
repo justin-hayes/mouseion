@@ -103,6 +103,59 @@ func (s *Store) MarkStudyWordsKnown(_ context.Context, owner, language string, w
 	}, nil
 }
 
+// MarkStudyCardKnown marks the word whose card, an introduction or a review,
+// the learner marked known (ADR 0206 §10). A card answered or replaced since
+// it was shown is domain.ErrStudyStale, an unknown card is errNotFound, and a
+// word already held is ignored with no row written. When the card is the
+// word's introduction, its never-graded progress is removed and its material
+// and introduced time are saved on the Marked known row so Undo restores them.
+// Today's active plan entries leave with reason marked_known and one mark
+// event is recorded under a fresh batch ID.
+func (s *Store) MarkStudyCardKnown(_ context.Context, owner string, record domain.StudyKnownMarkRecord) (domain.StudyKnownMarkBatch, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	progress := s.progressByIDLocked(owner, record.ProgressID)
+	if progress == nil {
+		return domain.StudyKnownMarkBatch{}, errNotFound
+	}
+	if progress.IsIdiom() || progress.Withdrawn || progress.Memory.Reps != record.ExpectedReps ||
+		(record.MaterialID != "" && progress.MaterialID != record.MaterialID) {
+		return domain.StudyKnownMarkBatch{}, domain.ErrStudyStale
+	}
+	if s.studyDiscardedLocked(owner, progress.StudyItem) {
+		return domain.StudyKnownMarkBatch{Language: progress.Language, Action: domain.StudyKnownMarkActionMark}, nil
+	}
+	markedAt := record.MarkedAt.UTC()
+	s.studyKnownMarkBatchSeq++
+	batchID := fmt.Sprintf("fixture-study-known-mark-batch-%d", s.studyKnownMarkBatchSeq)
+	// Note the action before storing its row and event, as DiscardStudyItem
+	// does, so the batch's Undo window excludes its own action.
+	s.noteStudyActionLocked(owner, progress.Language)
+	s.noteStudyKnownMarkBatchActionLocked(batchID)
+	discard := domain.StudyDiscard{
+		ID: fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1), OwnerID: owner, StudyItem: progress.StudyItem,
+		DiscardedAt: markedAt, Disposition: domain.StudyDiscardMarkedKnown, DispositionAt: markedAt,
+	}
+	if progress.Memory.Reps == 0 {
+		// A word never graded on its introduction has no Study progress worth
+		// keeping; Undo restores it from the saved material and time.
+		discard.MaterialID, discard.IntroducedAt = progress.MaterialID, progress.IntroducedAt
+		s.removeStudyProgressLocked(owner, progress.ID)
+	}
+	s.storeStudyDiscardLocked(discard)
+	if err := s.removeStudyDayPlanItemsForIdentityLocked(owner, progress.Language, progress.StudyItem, domain.StudyDayPlanRemovedMarkedKnown, markedAt); err != nil {
+		return domain.StudyKnownMarkBatch{}, err
+	}
+	s.studyKnownMarkEvents = append(s.studyKnownMarkEvents, fixtureStudyKnownMarkEvent{
+		OwnerID: owner, BatchID: batchID, Language: progress.Language, StudyItem: progress.StudyItem,
+		Action: domain.StudyKnownMarkActionMark, HeldSince: markedAt, OccurredAt: markedAt, RecordedAt: markedAt,
+	})
+	return domain.StudyKnownMarkBatch{
+		ID: batchID, Language: progress.Language, Action: domain.StudyKnownMarkActionMark,
+		Count: 1, Items: []domain.StudyItem{progress.StudyItem}, RecordedAt: markedAt,
+	}, nil
+}
+
 // UnmarkStudyWords ends the hold on each Marked known word (ADR 0206 §5, §7):
 // a word with a Marked known row loses it, a word in study has its due date
 // moved later by the time it was held, and one unmark event per word is
@@ -234,13 +287,16 @@ func (s *Store) studyKnownMarkBatchEventsLocked(owner, batchID string) []fixture
 
 // fixtureStudyKnownMarkBatch describes one batch from its events.
 func fixtureStudyKnownMarkBatch(events []fixtureStudyKnownMarkEvent) domain.StudyKnownMarkBatch {
+	items := make([]domain.StudyItem, 0, len(events))
+	for _, event := range events {
+		items = append(items, event.StudyItem)
+	}
 	batch := domain.StudyKnownMarkBatch{
 		ID: events[0].BatchID, Language: events[0].Language, Action: events[0].Action,
-		Count: len(events), Items: make([]domain.StudyItem, 0, len(events)), RecordedAt: events[0].RecordedAt,
+		Count: len(events), Items: items, RecordedAt: events[0].RecordedAt,
 	}
-	for i, event := range events {
-		batch.Items = append(batch.Items, event.StudyItem)
-		if i > 0 && event.RecordedAt.Before(batch.RecordedAt) {
+	for _, event := range events[1:] {
+		if event.RecordedAt.Before(batch.RecordedAt) {
 			batch.RecordedAt = event.RecordedAt
 		}
 	}
@@ -261,10 +317,12 @@ func (s *Store) undoStudyKnownMarkEventLocked(owner string, event fixtureStudyKn
 }
 
 // undoStudyKnownMarkLocked drops a mark's held row or restores a Discard it
-// replaced, and restores today's plan entries the mark removed in place. The
-// caller holds s.mu.
+// replaced, restores the introduction progress its row saved, and restores
+// today's plan entries the mark removed in place. The caller holds s.mu.
 func (s *Store) undoStudyKnownMarkLocked(owner string, event fixtureStudyKnownMarkEvent, now time.Time) error {
 	identity := event.StudyItem
+	var saved domain.StudyDiscard
+	removed := false
 	for i := range s.studyDiscards {
 		discard := &s.studyDiscards[i]
 		if discard.OwnerID != owner || discard.StudyItem != identity || discard.Disposition != domain.StudyDiscardMarkedKnown {
@@ -274,11 +332,33 @@ func (s *Store) undoStudyKnownMarkLocked(owner string, event fixtureStudyKnownMa
 			discard.Disposition = domain.StudyDiscardDiscarded
 			discard.DispositionAt = event.HeldSince.UTC()
 		} else {
+			saved = *discard
+			removed = true
 			s.studyDiscards = append(s.studyDiscards[:i], s.studyDiscards[i+1:]...)
 		}
 		break
 	}
+	if removed && saved.RemovedProgress() {
+		s.restoreMarkedKnownProgressLocked(owner, event.Language, saved)
+	}
 	return s.restoreStudyDayPlanItemsForIdentityLocked(owner, event.Language, identity, domain.StudyDayPlanRemovedMarkedKnown, event.OccurredAt, now)
+}
+
+// restoreMarkedKnownProgressLocked puts a word whose introduction progress a
+// card mark removed back into its batch from the ready, current material and
+// introduced time its Marked known row saved, as UndoStudyDiscard does for a
+// discard. The caller holds s.mu and has deleted the held row.
+func (s *Store) restoreMarkedKnownProgressLocked(owner, language string, saved domain.StudyDiscard) {
+	material, ok := s.currentReadyMaterialLocked(owner, language, saved.MaterialID)
+	if !ok || s.progressIndexLocked(owner, material.StudyItem) >= 0 || s.studyHeldLocked(owner, material.StudyItem) {
+		return
+	}
+	s.studyProgress = append(s.studyProgress, domain.StudyProgress{
+		ID: s.nextStudyProgressIDLocked(), OwnerID: owner, StudyItem: material.StudyItem,
+		MaterialID: material.ID, IntroducedAt: saved.IntroducedAt.UTC(), LearnedMeaning: material.Gloss, LearnedCitations: material.Cited.Clone(),
+		Memory:    domain.NewStudyMemory(saved.IntroducedAt),
+		CreatedAt: saved.IntroducedAt.UTC(), UpdatedAt: saved.IntroducedAt.UTC(),
+	})
 }
 
 // undoStudyKnownUnmarkLocked re-inserts the Marked known row with its

@@ -146,6 +146,11 @@ func (h *Handler) undoStudyKnownMarkBatch(w http.ResponseWriter, r *http.Request
 		}
 		return
 	}
+	back := strings.TrimSpace(r.FormValue("back"))
+	if back == studyLanguagePath(pageKindStudy, batch.Language) {
+		redirect(w, r, studyBackWith(back, url.Values{"message": {"Undone."}}.Encode()))
+		return
+	}
 	bookActionRedirect(w, r, "", "message", "Undone.")
 }
 

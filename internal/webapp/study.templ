@@ -44,6 +44,9 @@ templ studyTodayPage(user domain.User, csrf string, view studyPageView) {
 			if view.Discarded != nil {
 				@StudyDiscardedOffer(csrf, view)
 			}
+			if view.KnownMark != nil {
+				@StudyKnownMarkOffer(csrf, view)
+			}
 			if view.ProductionChoiceUndo != nil {
 				@StudyProductionChoiceUndo(csrf, view)
 			}

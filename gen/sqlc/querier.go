@@ -769,7 +769,10 @@ type Querier interface {
 	// Marked known words (ADR 0206, spec #4320). A Marked known word is a word-only
 	// study_discard row; its events are recorded in study_known_mark_event.
 	// Holds a word as Marked known (ADR 0206 §11). An identity that already has a
-	// held row (Discarded or Marked known) keeps it and returns no row.
+	// held row (Discarded or Marked known) keeps it and returns no row. A card's
+	// introduction mark saves its removed never-graded progress's material and
+	// introduced time on the row so Undo restores it (ADR 0206 §10); both are
+	// null when the mark removed no progress.
 	InsertStudyKnownMark(ctx context.Context, arg InsertStudyKnownMarkParams) (StudyDiscard, error)
 	// Records one word's mark event in the action's batch (ADR 0206 §11).
 	InsertStudyKnownMarkEvent(ctx context.Context, arg InsertStudyKnownMarkEventParams) (StudyKnownMarkEvent, error)
