@@ -125,12 +125,11 @@ func (s *PostgresStore) UnmarkStudyWords(ctx context.Context, owner, language st
 			}
 			var dueShift pgtype.Interval
 			if hasProgress {
-				originalDue := studyProgressFromRow(kept).Memory.Due
-				due := domain.StudyHeldDue(originalDue, row.DiscardedAt, now)
-				if err := q.UpdateStudyProgressDue(ctx, sqlcgen.UpdateStudyProgressDueParams{Owner: owner, ID: kept.ID, Due: due.UTC()}); err != nil {
-					return fmt.Errorf("move study due: %w", err)
+				shift, err := moveRestoredStudyDue(ctx, q, owner, kept, studyDiscardFromRow(row), now)
+				if err != nil {
+					return err
 				}
-				dueShift = pgtype.Interval{Microseconds: due.Sub(originalDue).Microseconds(), Valid: true}
+				dueShift = pgtype.Interval{Microseconds: shift.Microseconds(), Valid: true}
 			}
 			event, err := q.InsertStudyKnownUnmarkEvent(ctx, sqlcgen.InsertStudyKnownUnmarkEventParams{
 				Owner: owner, BatchID: batchID, Language: item.Language, CanonicalLemma: item.CanonicalLemma,
