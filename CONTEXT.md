@@ -1370,18 +1370,13 @@ report's ending), Already known (a retired claim of knowledge), Occurrence exclu
 (one occurrence only).
 
 **Marked known**:
-A word the learner has said they know, in one study language across the whole
-Corpus, so that Study spends no time on it ([ADR
-0206](doc/adr/0206-learners-can-mark-words-known.md)). It is a claim of
-knowledge that no review checks, and it is not Mature: coverage counts its tokens as covered, as
-it does a Mature word's. Study never offers it, as a new word or a review,
-until the learner unmarks it. A word that was in study keeps its Study
-progress but gets no reviews, so unmarking resumes where it was; a word never
-introduced becomes an ordinary candidate again. A word is never both Marked
-known and Discarded: either replaces the other. Only words are marked, by
-vocabulary identity, never Idioms. The learner marks words from a Book's
-Words in this book list or from a Study card, and unmarks them there or on the
-Corpus page.
+A word the learner says they can recognise, in one study language across the
+whole Corpus. Study skips its introduction and recognition reviews until the
+learner unmarks it. The claim counts toward reading coverage without making
+the word Mature. A word that otherwise qualifies for Production can still
+practise it ([ADR 0207](doc/adr/0207-marked-known-holds-recognition-only.md)).
+A word is never both Marked known and Discarded: either replaces the other.
+Only words can be marked, by vocabulary identity, never Idioms.
 _Avoid_: Known (a retired fact), Already known (a retired answer), familiar,
 ignored, Mature (earned only through reviews).
 
