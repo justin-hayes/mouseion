@@ -422,6 +422,9 @@ func bookActionPath(r *http.Request, bookID string) string {
 	if back, ok := safeBookDetailBack(r.FormValue("back")); ok {
 		return back
 	}
+	if back, ok := safeCorpusKnownMarkBack(r.FormValue("back")); ok {
+		return back
+	}
 	if returnTo := r.FormValue("return_to"); returnTo == activityPath || (bookID != "" && returnTo == bookDetailURL(bookID)) {
 		return returnTo
 	}
