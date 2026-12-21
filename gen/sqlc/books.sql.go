@@ -619,6 +619,7 @@ WITH ready AS (
                  AND d.canonical_lemma = btrim(c.canonical_lemma)
                  AND d.upos = upper(btrim(c.upos))
                  AND d.lexical_discriminator = btrim(c.lexical_discriminator)
+                 AND d.disposition = 'discarded'
            ) AS discarded,
            sp.id IS NOT NULL AS in_study,
            COALESCE(sp.state = 'review' AND sp.scheduled_days >= $3::bigint, false) AS is_mature
@@ -661,9 +662,10 @@ type ListMyBooksCoverageRow struct {
 // mature_days), and in_study_tokens also counts words introduced but not yet
 // Mature. Only word items count and a withdrawn word counts as neither. A word
 // the learner discarded (ADR 0146 §6) counts as neither and its occurrences
-// leave total_tokens; an Occurrence exclusion does not, so it stays in the
-// total. A Book without ready counts for its current analysis produces no
-// row, so it never shows a stale or scanned figure.
+// leave total_tokens; a Marked known word is held, not Discarded, so it
+// subtracts nothing (ADR 0206 §11); an Occurrence exclusion does not, so it
+// stays in the total. A Book without ready counts for its current analysis
+// produces no row, so it never shows a stale or scanned figure.
 func (q *Queries) ListMyBooksCoverage(ctx context.Context, arg ListMyBooksCoverageParams) ([]ListMyBooksCoverageRow, error) {
 	rows, err := q.db.Query(ctx, listMyBooksCoverage, arg.Owner, arg.BookIds, arg.MatureDays)
 	if err != nil {

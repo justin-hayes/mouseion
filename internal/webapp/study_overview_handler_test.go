@@ -50,6 +50,23 @@ func TestStudyOverviewCountsTheDiscardedItems(t *testing.T) {
 	}
 }
 
+// A Marked known row is held, not Discarded: the overview counts only
+// Discards (ADR 0206 §11).
+func TestStudyOverviewDiscardedCountsOnlyDiscardedRows(t *testing.T) {
+	t.Parallel()
+	h := &Handler{}
+	store := overviewDiscardStore{discards: []domain.StudyDiscard{
+		{ID: "d-1", Disposition: domain.StudyDiscardDiscarded},
+		{ID: "m-1", Disposition: domain.StudyDiscardMarkedKnown},
+	}}
+	row := studyOverviewRow{Language: "de"}
+
+	h.studyOverviewDiscarded(t.Context(), store, "owner", &row)
+
+	require.Equal(t, 1, row.Discarded)
+	require.False(t, row.DiscardsUnavailable)
+}
+
 // overviewReadingStore is the library the hero card names its Current reading
 // from, and lets a test fail either read.
 type overviewReadingStore struct {

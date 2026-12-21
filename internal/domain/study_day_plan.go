@@ -32,6 +32,7 @@ type StudyDayPlanRemovalReason string
 
 const (
 	StudyDayPlanRemovedDiscarded    StudyDayPlanRemovalReason = "discarded"
+	StudyDayPlanRemovedMarkedKnown  StudyDayPlanRemovalReason = "marked_known"
 	StudyDayPlanRemovedHeld         StudyDayPlanRemovalReason = "held"
 	StudyDayPlanRemovedWithdrawn    StudyDayPlanRemovalReason = "withdrawn"
 	StudyDayPlanRemovedReintroduced StudyDayPlanRemovalReason = "reintroduced"

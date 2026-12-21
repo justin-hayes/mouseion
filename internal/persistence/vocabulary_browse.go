@@ -224,7 +224,9 @@ WITH all_books AS (
  ), annotated AS MATERIALIZED (
   -- The learner state is Study progress (ADR 0136 §5): a word is Mature, in
   -- study, not yet introduced, or Discarded (ADR 0146 §8; a discard wins over the
-  -- progress it holds, and carries the id Restore addresses). Mature means a day-scale schedule of at least
+  -- progress it holds, and carries the id Restore addresses). A Marked known
+  -- row is held, not Discarded, so it shows its progress state here (ADR 0206
+  -- §11). Mature means a day-scale schedule of at least
   -- domain.MatureDays ($9); a withdrawn word counts as neither. Inlining
   -- repeats correlated lookups and can exceed the Browse deadline.
   SELECT g.lemma,g.upos,g.discriminator,g.headword,g.bare_with_numbered_sibling,g.occurrences,g.books,g.corrected,
@@ -247,7 +249,8 @@ WITH all_books AS (
   LEFT JOIN LATERAL (SELECT sd.id::text AS id FROM study_discard sd
     WHERE sd.owner_id=$1 AND sd.language=$2 AND sd.item_kind='word'
       AND sd.canonical_lemma=btrim(g.lemma) AND sd.upos=upper(btrim(g.upos))
-      AND sd.lexical_discriminator=btrim(g.discriminator)) d ON true
+      AND sd.lexical_discriminator=btrim(g.discriminator)
+      AND sd.disposition='discarded') d ON true
   WHERE g.in_scope
 ), eligible AS (
   SELECT a.lemma,a.upos,a.discriminator,a.headword,a.bare_with_numbered_sibling,a.occurrences,a.across_books_occurrences,a.books,a.corrected,a.study_state,a.discard_id

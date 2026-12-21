@@ -146,7 +146,9 @@ UPDATE study_progress
 -- Whether the learner took any Study action in the language after the instant:
 -- a graded review, a Production grade, an Already-known answer, or another
 -- report or discard. Times are the database's own clock. The report or discard
--- being undone is named so it does not count as its own follower.
+-- being undone is named so it does not count as its own follower. A held row's
+-- disposition_at is when it took its current disposition, so a Marked known row
+-- counts from then (ADR 0206 §11).
 SELECT (
     EXISTS (SELECT 1 FROM study_review_log l
               JOIN study_progress p ON p.owner_id = l.owner_id AND p.id = l.progress_id
@@ -162,7 +164,7 @@ SELECT (
                   AND r.recorded_at > sqlc.arg('since')::timestamptz)
     OR EXISTS (SELECT 1 FROM study_discard d
                 WHERE d.owner_id = sqlc.arg('owner') AND d.language = sqlc.arg('language') AND d.id IS DISTINCT FROM sqlc.narg('discard')::uuid
-                  AND d.recorded_at > sqlc.arg('since')::timestamptz)
+                  AND d.disposition_at > sqlc.arg('since')::timestamptz)
 )::boolean AS acted;
 
 -- name: SupersedeOtherCurrentStudyMaterialOfWord :execrows

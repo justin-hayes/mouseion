@@ -31,8 +31,8 @@ func (q *Queries) DeleteStudyDiscard(ctx context.Context, arg DeleteStudyDiscard
 }
 
 const getStudyDiscard = `-- name: GetStudyDiscard :one
-SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at FROM study_discard
- WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at FROM study_discard
+ WHERE owner_id = $1 AND id = $2 AND disposition = 'discarded'
 `
 
 type GetStudyDiscardParams struct {
@@ -40,6 +40,7 @@ type GetStudyDiscardParams struct {
 	ID    string
 }
 
+// The learner's Discard row, never a Marked known row (ADR 0206 §11).
 func (q *Queries) GetStudyDiscard(ctx context.Context, arg GetStudyDiscardParams) (StudyDiscard, error) {
 	row := q.db.QueryRow(ctx, getStudyDiscard, arg.Owner, arg.ID)
 	var i StudyDiscard
@@ -55,13 +56,15 @@ func (q *Queries) GetStudyDiscard(ctx context.Context, arg GetStudyDiscardParams
 		&i.ProgressIntroducedAt,
 		&i.DiscardedAt,
 		&i.RecordedAt,
+		&i.Disposition,
+		&i.DispositionAt,
 	)
 	return i, err
 }
 
 const getStudyDiscardOfMaterial = `-- name: GetStudyDiscardOfMaterial :one
-SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at FROM study_discard
- WHERE owner_id = $1 AND progress_material_id = $2
+SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at FROM study_discard
+ WHERE owner_id = $1 AND progress_material_id = $2 AND disposition = 'discarded'
 `
 
 type GetStudyDiscardOfMaterialParams struct {
@@ -86,6 +89,8 @@ func (q *Queries) GetStudyDiscardOfMaterial(ctx context.Context, arg GetStudyDis
 		&i.ProgressIntroducedAt,
 		&i.DiscardedAt,
 		&i.RecordedAt,
+		&i.Disposition,
+		&i.DispositionAt,
 	)
 	return i, err
 }
@@ -93,13 +98,14 @@ func (q *Queries) GetStudyDiscardOfMaterial(ctx context.Context, arg GetStudyDis
 const insertStudyDiscard = `-- name: InsertStudyDiscard :one
 
 INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
-                           progress_material_id, progress_introduced_at, discarded_at)
+                           progress_material_id, progress_introduced_at, discarded_at, disposition, disposition_at)
 VALUES ($1, $2::text, $3::text, $4::text,
         $5::text, $6::text,
-        $7::uuid, $8::timestamptz, $9::timestamptz)
+        $7::uuid, $8::timestamptz, $9::timestamptz,
+        'discarded', now())
 ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator)
 DO UPDATE SET discarded_at = study_discard.discarded_at
-RETURNING id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at
+RETURNING id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at
 `
 
 type InsertStudyDiscardParams struct {
@@ -143,12 +149,14 @@ func (q *Queries) InsertStudyDiscard(ctx context.Context, arg InsertStudyDiscard
 		&i.ProgressIntroducedAt,
 		&i.DiscardedAt,
 		&i.RecordedAt,
+		&i.Disposition,
+		&i.DispositionAt,
 	)
 	return i, err
 }
 
 const listStudyDiscards = `-- name: ListStudyDiscards :many
-SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at FROM study_discard
+SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at FROM study_discard
  WHERE owner_id = $1 AND language = $2
  ORDER BY discarded_at, id
 `
@@ -158,6 +166,8 @@ type ListStudyDiscardsParams struct {
 	Language string
 }
 
+// Every held row in the language, both Discards and Marked known rows, oldest
+// first. Callers that mean Discarded filter with domain.StudyDiscardsOnly.
 func (q *Queries) ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsParams) ([]StudyDiscard, error) {
 	rows, err := q.db.Query(ctx, listStudyDiscards, arg.Owner, arg.Language)
 	if err != nil {
@@ -179,6 +189,8 @@ func (q *Queries) ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsPa
 			&i.ProgressIntroducedAt,
 			&i.DiscardedAt,
 			&i.RecordedAt,
+			&i.Disposition,
+			&i.DispositionAt,
 		); err != nil {
 			return nil, err
 		}
@@ -191,8 +203,8 @@ func (q *Queries) ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsPa
 }
 
 const lockStudyDiscard = `-- name: LockStudyDiscard :one
-SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at FROM study_discard
- WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at FROM study_discard
+ WHERE owner_id = $1 AND id = $2 AND disposition = 'discarded'
  FOR UPDATE
 `
 
@@ -216,6 +228,8 @@ func (q *Queries) LockStudyDiscard(ctx context.Context, arg LockStudyDiscardPara
 		&i.ProgressIntroducedAt,
 		&i.DiscardedAt,
 		&i.RecordedAt,
+		&i.Disposition,
+		&i.DispositionAt,
 	)
 	return i, err
 }

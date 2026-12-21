@@ -76,7 +76,12 @@ func TestStudyBoostDropMigration(t *testing.T) {
 		sentence_ordinal::text, token_ordinal::text, sentence, target_word, gloss, sentence_translation)
 		FROM study_material ORDER BY id`
 	materialBefore := collect(t, materialQuery)
-	discardBefore := collect(t, `SELECT d::text FROM study_discard d ORDER BY d.id`)
+	// The columns are named rather than taken as `d::text`, so a later additive
+	// column does not change what "survives" means.
+	const discardQuery = `SELECT concat_ws('|', id::text, owner_id::text, item_kind, language, canonical_lemma, upos, lexical_discriminator,
+		COALESCE(progress_material_id::text, ''), COALESCE(progress_introduced_at::text, ''), discarded_at::text, recorded_at::text)
+		FROM study_discard ORDER BY id`
+	discardBefore := collect(t, discardQuery)
 
 	migrateApplicationMigrationsToLatest(t, databaseURL)
 
@@ -99,7 +104,7 @@ func TestStudyBoostDropMigration(t *testing.T) {
 		require.True(t, fingerprintNull)
 	})
 	t.Run("Discards survive", func(t *testing.T) {
-		assert.Equal(t, discardBefore, collect(t, `SELECT d::text FROM study_discard d ORDER BY d.id`))
+		assert.Equal(t, discardBefore, collect(t, discardQuery))
 	})
 	t.Run("the down script restores the empty tables", func(t *testing.T) {
 		down, err := migrations.FS.ReadFile("000131_drop_study_boosts.down.sql")

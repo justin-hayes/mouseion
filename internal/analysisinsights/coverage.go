@@ -71,7 +71,7 @@ func (s *Service) Coverage(ctx context.Context, owner, corpusID string) (domain.
 		if err != nil {
 			return domain.AnalysisCoverage{}, fmt.Errorf("list study discards for %s: %w", lemma.Language, err)
 		}
-		for _, discard := range discards {
+		for _, discard := range domain.StudyDiscardsOnly(discards) {
 			if discard.ItemKind == domain.StudyItemWord {
 				discarded[discard.StudyItem] = true
 			}
