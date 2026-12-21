@@ -1,6 +1,8 @@
 # ADR 0206: Learners can mark words known
 
-Status: **Accepted** · Date: 2026-12-21 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4320](https://github.com/justin-hayes/mouseion/issues/4320)** · Date: 2026-12-21 · Author: Justin + OpenCode
+
+Specified in [#4320](https://github.com/justin-hayes/mouseion/issues/4320).
 
 Supersedes [ADR 0202](0202-already-known-is-retired.md) §1's sentence "No way
 to claim knowledge remains" and the matching Consequence. Amends
