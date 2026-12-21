@@ -93,6 +93,17 @@ func TestCoverageEndToEndOwnerIsolationAndLegacyReanalysis(t *testing.T) {
 	assert.Equal(t, int64(30), got.UnknownConcentration.OccurrenceCount)
 	require.Len(t, got.Projections, 3)
 	assert.Equal(t, int64(100), got.Projections[0].ProjectedTokenCount)
+
+	// A Marked known row is held, not a Discard: it takes nothing out of the
+	// coverage total (ADR 0206 §11).
+	_, err = store.Pool().Exec(ctx, `INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, discarded_at, disposition) VALUES ($1, 'word', 'de', 'zwei', 'VERB', now(), 'marked_known')`, alice.ID)
+	require.NoError(t, err)
+	markedKnown, err := service.Coverage(ctx, alice.ID, corpus.ID)
+	require.NoError(t, err)
+	assert.Equal(t, int64(100), markedKnown.AnalyzableTokenCount)
+	assert.Equal(t, int64(70), markedKnown.MatureTokenCount)
+	assert.Equal(t, int64(30), markedKnown.UnknownTokenCount)
+
 	_, err = service.Coverage(ctx, bob.ID, corpus.ID)
 	assert.Error(t, err, "bob read Alice's analysis insights")
 }

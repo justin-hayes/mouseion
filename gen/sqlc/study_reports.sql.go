@@ -1125,7 +1125,7 @@ SELECT (
                   AND r.recorded_at > $3::timestamptz)
     OR EXISTS (SELECT 1 FROM study_discard d
                 WHERE d.owner_id = $1 AND d.language = $2 AND d.id IS DISTINCT FROM $5::uuid
-                  AND d.recorded_at > $3::timestamptz)
+                  AND d.disposition_at > $3::timestamptz)
 )::boolean AS acted
 `
 
@@ -1140,7 +1140,9 @@ type StudyActionSinceParams struct {
 // Whether the learner took any Study action in the language after the instant:
 // a graded review, a Production grade, an Already-known answer, or another
 // report or discard. Times are the database's own clock. The report or discard
-// being undone is named so it does not count as its own follower.
+// being undone is named so it does not count as its own follower. A held row's
+// disposition_at is when it took its current disposition, so a Marked known row
+// counts from then (ADR 0206 §11).
 func (q *Queries) StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error) {
 	row := q.db.QueryRow(ctx, studyActionSince,
 		arg.Owner,

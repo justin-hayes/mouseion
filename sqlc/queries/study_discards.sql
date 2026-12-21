@@ -5,29 +5,33 @@
 -- Records the discard of an item. Discarding an item already discarded keeps
 -- the discard that stands.
 INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
-                           progress_material_id, progress_introduced_at, discarded_at)
+                           progress_material_id, progress_introduced_at, discarded_at, disposition, disposition_at)
 VALUES (sqlc.arg('owner'), sqlc.arg('item_kind')::text, sqlc.arg('language')::text, sqlc.arg('canonical_lemma')::text,
         sqlc.arg('upos')::text, sqlc.arg('lexical_discriminator')::text,
-        sqlc.narg('progress_material_id')::uuid, sqlc.narg('progress_introduced_at')::timestamptz, sqlc.arg('discarded_at')::timestamptz)
+        sqlc.narg('progress_material_id')::uuid, sqlc.narg('progress_introduced_at')::timestamptz, sqlc.arg('discarded_at')::timestamptz,
+        'discarded', now())
 ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator)
 DO UPDATE SET discarded_at = study_discard.discarded_at
 RETURNING *;
 
 -- name: GetStudyDiscard :one
+-- The learner's Discard row, never a Marked known row (ADR 0206 §11).
 SELECT * FROM study_discard
- WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND disposition = 'discarded';
 
 -- name: GetStudyDiscardOfMaterial :one
 -- The discard that removed the never-graded progress introduced with the
 -- material, so a repeated tap finds it after the progress is gone.
 SELECT * FROM study_discard
- WHERE owner_id = sqlc.arg('owner') AND progress_material_id = sqlc.arg('material');
+ WHERE owner_id = sqlc.arg('owner') AND progress_material_id = sqlc.arg('material') AND disposition = 'discarded';
 
 -- name: DeleteStudyDiscard :execrows
 DELETE FROM study_discard
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
 
 -- name: ListStudyDiscards :many
+-- Every held row in the language, both Discards and Marked known rows, oldest
+-- first. Callers that mean Discarded filter with domain.StudyDiscardsOnly.
 SELECT * FROM study_discard
  WHERE owner_id = sqlc.arg('owner') AND language = sqlc.arg('language')
  ORDER BY discarded_at, id;
@@ -43,7 +47,7 @@ SELECT * FROM study_progress
 
 -- name: LockStudyDiscard :one
 SELECT * FROM study_discard
- WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id')
+ WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND disposition = 'discarded'
  FOR UPDATE;
 
 -- name: RestoreDiscardedStudyWord :one

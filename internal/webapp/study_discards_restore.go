@@ -31,6 +31,7 @@ func (h *Handler) studyDiscardRows(ctx context.Context, owner, language string) 
 	if err != nil {
 		return nil, err
 	}
+	discards = domain.StudyDiscardsOnly(discards)
 	rows := make([]studyDiscardRow, 0, len(discards))
 	for _, discard := range discards {
 		headword, partOfSpeech := studyDiscardName(language, discard.StudyItem)
@@ -56,7 +57,7 @@ func (h *Handler) restoreStudyDiscard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	found := false
-	for _, discard := range discards {
+	for _, discard := range domain.StudyDiscardsOnly(discards) {
 		found = found || discard.ID == id
 	}
 	if !found {

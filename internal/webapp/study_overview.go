@@ -237,7 +237,7 @@ func (h *Handler) studyOverviewDiscarded(ctx context.Context, store studyOvervie
 		row.DiscardsUnavailable = true
 		return
 	}
-	row.Discarded = len(discards)
+	row.Discarded = len(domain.StudyDiscardsOnly(discards))
 }
 
 // studyOverviewGroups splits ordered rows into the groups the page shows.

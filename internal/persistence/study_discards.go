@@ -160,6 +160,7 @@ func studyDiscardFromRow(row sqlcgen.StudyDiscard) domain.StudyDiscard {
 		ID: row.ID, OwnerID: row.OwnerID,
 		ItemKind: studyItemKind(row.ItemKind), Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos), LexicalDiscriminator: row.LexicalDiscriminator,
 		DiscardedAt: row.DiscardedAt,
+		Disposition: domain.StudyDiscardDisposition(row.Disposition), DispositionAt: row.DispositionAt,
 	}
 	if row.ProgressMaterialID.Valid {
 		discard.MaterialID = uuidString(row.ProgressMaterialID)

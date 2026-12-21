@@ -24,19 +24,27 @@ func (s *Store) studyDiscardedLocked(owner string, identity domain.StudyItem) bo
 }
 
 // markDiscardedVocabularyRows shows the learner's discarded words as Discarded
-// in a Book's word list, each carrying the id its Restore addresses.
+// in a Book's word list, each carrying the id its Restore addresses. A Marked
+// known row is held, not Discarded, so it leaves the word's progress state
+// (ADR 0206 §11).
 func (s *Store) markDiscardedVocabularyRows(owner, language string, rows []domain.VocabularyBrowseRow) []domain.VocabularyBrowseRow {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	marked := append([]domain.VocabularyBrowseRow(nil), rows...)
 	for i, row := range marked {
 		for _, discard := range s.studyDiscards {
-			if discard.OwnerID == owner && discard.StudyItem == domain.WordItem(language, row.CanonicalLemma, row.UPOS, row.LexicalDiscriminator) {
+			if discard.OwnerID == owner && discard.StudyItem == domain.WordItem(language, row.CanonicalLemma, row.UPOS, row.LexicalDiscriminator) && fixtureDiscardIsDiscarded(discard) {
 				marked[i].StudyState, marked[i].DiscardID = domain.VocabularyStudyDiscarded, discard.ID
 			}
 		}
 	}
 	return marked
+}
+
+// fixtureDiscardIsDiscarded reports whether the fixture row is a Discard rather
+// than a Marked known word. A zero-value disposition reads as Discarded.
+func fixtureDiscardIsDiscarded(discard domain.StudyDiscard) bool {
+	return discard.Disposition == "" || discard.Disposition == domain.StudyDiscardDiscarded
 }
 
 // DiscardStudyItem records the discard of the item whose card the learner was
@@ -68,6 +76,7 @@ func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.
 	discard := domain.StudyDiscard{
 		ID: fmt.Sprintf("fixture-study-discard-%d", len(s.studyDiscardSeq)+1), OwnerID: owner, StudyItem: progress.StudyItem,
 		DiscardedAt: record.DiscardedAt.UTC(),
+		Disposition: domain.StudyDiscardDiscarded, DispositionAt: record.DiscardedAt.UTC(),
 	}
 	s.noteStudyActionLocked(owner, progress.Language)
 	if progress.Memory.Reps == 0 {
@@ -113,7 +122,7 @@ func (s *Store) RestoreStudyDiscard(_ context.Context, owner, id string, now tim
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, discard := range s.studyDiscards {
-		if discard.OwnerID != owner || discard.ID != id {
+		if discard.OwnerID != owner || discard.ID != id || !fixtureDiscardIsDiscarded(discard) {
 			continue
 		}
 		s.studyDiscards = append(s.studyDiscards[:i], s.studyDiscards[i+1:]...)
@@ -179,7 +188,7 @@ func (s *Store) StudyDiscardUndoable(_ context.Context, owner, id string) (domai
 
 func (s *Store) studyDiscardIndexLocked(owner, id string) int {
 	for i, discard := range s.studyDiscards {
-		if discard.OwnerID == owner && discard.ID == id {
+		if discard.OwnerID == owner && discard.ID == id && fixtureDiscardIsDiscarded(discard) {
 			return i
 		}
 	}

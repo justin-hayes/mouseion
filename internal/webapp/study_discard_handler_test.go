@@ -286,3 +286,19 @@ func TestStudyDiscardRowsNameEachDiscardedItem(t *testing.T) {
 		require.ErrorIs(t, err, failure)
 	})
 }
+
+// A Marked known row is not a Discarded item: the Corpus list skips it
+// (ADR 0206 §11).
+func TestStudyDiscardRowsSkipMarkedKnownRows(t *testing.T) {
+	t.Parallel()
+	study := discardListStore{discards: []domain.StudyDiscard{
+		{ID: "d-1", StudyItem: domain.WordItem("de", "haus", "NOUN", ""), Disposition: domain.StudyDiscardDiscarded},
+		{ID: "m-1", StudyItem: domain.WordItem("de", "buch", "NOUN", ""), Disposition: domain.StudyDiscardMarkedKnown},
+	}}
+	h := &Handler{services: Services{Store: StoreDependencies{Study: study}}}
+
+	rows, err := h.studyDiscardRows(t.Context(), "owner", "de")
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "d-1", rows[0].ID)
+}

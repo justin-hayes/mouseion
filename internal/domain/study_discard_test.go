@@ -33,3 +33,17 @@ func TestStudyDiscardRemovedProgress(t *testing.T) {
 		assert.True(t, StudyDiscard{MaterialID: "material"}.RemovedProgress())
 	})
 }
+
+func TestStudyDiscardsOnly(t *testing.T) {
+	discarded := StudyDiscard{ID: "d-1", Disposition: StudyDiscardDiscarded}
+	markedKnown := StudyDiscard{ID: "m-1", Disposition: StudyDiscardMarkedKnown}
+	legacy := StudyDiscard{ID: "legacy"}
+
+	t.Run("keeps discarded rows and drops marked known rows", func(t *testing.T) {
+		require.Equal(t, []StudyDiscard{discarded, legacy}, StudyDiscardsOnly([]StudyDiscard{discarded, markedKnown, legacy}))
+	})
+	t.Run("is empty without discards", func(t *testing.T) {
+		assert.Empty(t, StudyDiscardsOnly(nil))
+		assert.Empty(t, StudyDiscardsOnly([]StudyDiscard{markedKnown}))
+	})
+}

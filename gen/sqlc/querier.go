@@ -603,6 +603,7 @@ type Querier interface {
 	// One learner's plan by its ID, so a presentation can find the entry's
 	// identity before locking the word's progress row.
 	GetStudyDayPlanByID(ctx context.Context, arg GetStudyDayPlanByIDParams) (StudyDayPlan, error)
+	// The learner's Discard row, never a Marked known row (ADR 0206 §11).
 	GetStudyDiscard(ctx context.Context, arg GetStudyDiscardParams) (StudyDiscard, error)
 	// The discard that removed the never-graded progress introduced with the
 	// material, so a repeated tap finds it after the progress is gone.
@@ -1077,9 +1078,10 @@ type Querier interface {
 	// mature_days), and in_study_tokens also counts words introduced but not yet
 	// Mature. Only word items count and a withdrawn word counts as neither. A word
 	// the learner discarded (ADR 0146 §6) counts as neither and its occurrences
-	// leave total_tokens; an Occurrence exclusion does not, so it stays in the
-	// total. A Book without ready counts for its current analysis produces no
-	// row, so it never shows a stale or scanned figure.
+	// leave total_tokens; a Marked known word is held, not Discarded, so it
+	// subtracts nothing (ADR 0206 §11); an Occurrence exclusion does not, so it
+	// stays in the total. A Book without ready counts for its current analysis
+	// produces no row, so it never shows a stale or scanned figure.
 	ListMyBooksCoverage(ctx context.Context, arg ListMyBooksCoverageParams) ([]ListMyBooksCoverageRow, error)
 	ListOccurrenceLemmaCorrections(ctx context.Context, arg ListOccurrenceLemmaCorrectionsParams) ([]ListOccurrenceLemmaCorrectionsRow, error)
 	ListOpenStudyReports(ctx context.Context, arg ListOpenStudyReportsParams) ([]StudyReport, error)
@@ -1268,6 +1270,8 @@ type Querier interface {
 	ListStudyCurrentAnalyses(ctx context.Context, arg ListStudyCurrentAnalysesParams) ([]ListStudyCurrentAnalysesRow, error)
 	// A plan's entries in position order.
 	ListStudyDayPlanItems(ctx context.Context, arg ListStudyDayPlanItemsParams) ([]StudyDayPlanItem, error)
+	// Every held row in the language, both Discards and Marked known rows, oldest
+	// first. Callers that mean Discarded filter with domain.StudyDiscardsOnly.
 	ListStudyDiscards(ctx context.Context, arg ListStudyDiscardsParams) ([]StudyDiscard, error)
 	// Every Already-known answer of the learner's words in the study language, with
 	// the word's identity and the target surface of the material it answered.
@@ -1870,7 +1874,9 @@ type Querier interface {
 	// Whether the learner took any Study action in the language after the instant:
 	// a graded review, a Production grade, an Already-known answer, or another
 	// report or discard. Times are the database's own clock. The report or discard
-	// being undone is named so it does not count as its own follower.
+	// being undone is named so it does not count as its own follower. A held row's
+	// disposition_at is when it took its current disposition, so a Marked known row
+	// counts from then (ADR 0206 §11).
 	StudyActionSince(ctx context.Context, arg StudyActionSinceParams) (bool, error)
 	// Whether the material the word is reviewed in has been replaced, so a grade of
 	// its card is stale.

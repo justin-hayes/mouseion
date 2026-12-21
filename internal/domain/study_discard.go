@@ -2,11 +2,24 @@ package domain
 
 import "time"
 
+// StudyDiscardDisposition says whether a study_discard row is a Discard or a
+// Marked known word (ADR 0206 §11).
+type StudyDiscardDisposition string
+
+const (
+	StudyDiscardDiscarded   StudyDiscardDisposition = "discarded"
+	StudyDiscardMarkedKnown StudyDiscardDisposition = "marked_known"
+)
+
 // StudyDiscard is a learner's answer that Study never offers an item (ADR
 // 0146). It is keyed by the item's identity like Study progress, claims no
 // knowledge and never makes the item Mature; restoring the item deletes it.
 // A discarded item is held out of everything Study would offer: it is not
 // prepared and not offered in a New-word batch.
+//
+// Disposition is Discarded or MarkedKnown (ADR 0206 §11); a Marked known row
+// is held the same way, and DispositionAt is when the row took that
+// disposition.
 type StudyDiscard struct {
 	ID, OwnerID string
 	StudyItem
@@ -14,9 +27,11 @@ type StudyDiscard struct {
 	// discard removed: the material the word was introduced with and when it
 	// was introduced. Undo puts the word back into its batch from them. They
 	// are empty when the discard removed no progress.
-	MaterialID   string
-	IntroducedAt time.Time
-	DiscardedAt  time.Time
+	MaterialID    string
+	IntroducedAt  time.Time
+	DiscardedAt   time.Time
+	Disposition   StudyDiscardDisposition
+	DispositionAt time.Time
 }
 
 // RemovedProgress reports whether the discard removed the item's never-graded
@@ -48,6 +63,20 @@ func StudyDiscardedIdentities(discards []StudyDiscard) []StudyItem {
 	discarded := make([]StudyItem, 0, len(discards))
 	for _, discard := range discards {
 		discarded = append(discarded, discard.StudyItem)
+	}
+	return discarded
+}
+
+// StudyDiscardsOnly keeps the rows that are Discards, dropping Marked known
+// rows (ADR 0206 §11). Every reader that means Discarded uses it; readers that
+// mean held read every row. A zero-value Disposition reads as Discarded so a
+// row built without it is never misread as Marked known.
+func StudyDiscardsOnly(discards []StudyDiscard) []StudyDiscard {
+	discarded := make([]StudyDiscard, 0, len(discards))
+	for _, discard := range discards {
+		if discard.Disposition == "" || discard.Disposition == StudyDiscardDiscarded {
+			discarded = append(discarded, discard)
+		}
 	}
 	return discarded
 }

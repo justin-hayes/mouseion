@@ -200,6 +200,25 @@ func TestMyBooksCoverageMatchesSharedSelectionProjection(t *testing.T) {
 	assert.Equal(t, analyzable, restored.Items[0].CoverageTotalTokens)
 	assert.Equal(t, wantMature, restored.Items[0].CoverageMatureTokens)
 
+	// A Marked known row is held, not a Discard: it subtracts nothing from the
+	// total or either figure (ADR 0206 §11).
+	for _, lemma := range []string{"haus", "baum"} {
+		_, err = store.Pool().Exec(ctx, `INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, discarded_at, disposition) VALUES ($1, 'word', 'de', $2, 'NOUN', now(), 'marked_known')`, owner.ID, lemma)
+		require.NoError(t, err)
+	}
+	markedKnown, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", false, 0, 25)
+	require.NoError(t, err)
+	require.Len(t, markedKnown.Items, 1)
+	assert.Equal(t, analyzable, markedKnown.Items[0].CoverageTotalTokens)
+	assert.Equal(t, wantMature, markedKnown.Items[0].CoverageMatureTokens)
+	assert.Equal(t, wantInStudy, markedKnown.Items[0].CoverageInStudyTokens)
+	markedInsights, err := analysisinsights.NewService(store).Coverage(ctx, owner.ID, corpusID)
+	require.NoError(t, err)
+	assert.Equal(t, analyzable, markedInsights.AnalyzableTokenCount, "Analysis Insights agrees with My Books")
+	assert.Equal(t, wantMature, markedInsights.MatureTokenCount)
+	_, err = store.Pool().Exec(ctx, `DELETE FROM study_discard WHERE owner_id=$1`, owner.ID)
+	require.NoError(t, err)
+
 	_, err = store.Pool().Exec(ctx, `DELETE FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, book.ID)
 	require.NoError(t, err)
 	unready, err := store.ListMyBooksBrowse(ctx, owner.ID, "", "de", "", false, 0, 25)
