@@ -370,6 +370,44 @@ func (q *Queries) IntroduceStudyWord(ctx context.Context, arg IntroduceStudyWord
 	return i, err
 }
 
+const isStudyItemRecognitionOnlyHold = `-- name: IsStudyItemRecognitionOnlyHold :one
+SELECT (EXISTS (SELECT 1 FROM study_discard d
+                 WHERE d.owner_id = $1 AND d.item_kind = $2 AND d.language = $3 AND d.canonical_lemma = $4
+                   AND d.upos = $5 AND d.lexical_discriminator = $6
+                   AND d.disposition = 'marked_known')
+        AND NOT EXISTS (SELECT 1 FROM study_report r
+                 WHERE r.owner_id = $1 AND r.item_kind = $2 AND r.language = $3 AND r.canonical_lemma = $4
+                   AND r.upos = $5 AND r.lexical_discriminator = $6
+                   AND r.kind = 'wrong_word' AND r.ended_at IS NULL))::boolean AS recognition_only_hold
+`
+
+type IsStudyItemRecognitionOnlyHoldParams struct {
+	Owner                string
+	ItemKind             string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// Whether the Word has an uncomplicated Marked known hold (ADR 0207 §1–2): a
+// Marked known row and no open Wrong-word report, so Production stays open
+// while recognition remains held. It is read for the individual progress read
+// that a material or Review-context job takes.
+func (q *Queries) IsStudyItemRecognitionOnlyHold(ctx context.Context, arg IsStudyItemRecognitionOnlyHoldParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isStudyItemRecognitionOnlyHold,
+		arg.Owner,
+		arg.ItemKind,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	var recognition_only_hold bool
+	err := row.Scan(&recognition_only_hold)
+	return recognition_only_hold, err
+}
+
 const listStudyLanguageLastStudied = `-- name: ListStudyLanguageLastStudied :many
 SELECT reviews.language, max(reviews.reviewed_at)::timestamptz AS last_studied
   FROM (
@@ -467,6 +505,14 @@ SELECT p.id, p.owner_id, p.language, p.canonical_lemma, p.upos, p.lexical_discri
         OR EXISTS (SELECT 1 FROM study_discard d
                   WHERE d.owner_id = p.owner_id AND d.item_kind = p.item_kind AND d.language = p.language AND d.canonical_lemma = p.canonical_lemma
                     AND d.upos = p.upos AND d.lexical_discriminator = p.lexical_discriminator))::boolean AS held,
+       (EXISTS (SELECT 1 FROM study_discard d
+                 WHERE d.owner_id = p.owner_id AND d.item_kind = p.item_kind AND d.language = p.language AND d.canonical_lemma = p.canonical_lemma
+                   AND d.upos = p.upos AND d.lexical_discriminator = p.lexical_discriminator
+                   AND d.disposition = 'marked_known')
+        AND NOT EXISTS (SELECT 1 FROM study_report r
+                 WHERE r.owner_id = p.owner_id AND r.item_kind = p.item_kind AND r.language = p.language AND r.canonical_lemma = p.canonical_lemma
+                   AND r.upos = p.upos AND r.lexical_discriminator = p.lexical_discriminator
+                   AND r.kind = 'wrong_word' AND r.ended_at IS NULL))::boolean AS recognition_only_hold,
        COALESCE((SELECT max(r.created_at) FROM study_report r
                   WHERE r.owner_id = p.owner_id AND r.progress_id = p.id
                     AND r.kind = 'unsuitable_context' AND r.end_reason IS DISTINCT FROM 'undone'), 'epoch'::timestamptz)::timestamptz AS context_reported_at
@@ -486,6 +532,7 @@ type ListStudyProgressRow struct {
 	Reintroducing         bool
 	AwaitingFirstMaterial bool
 	Held                  bool
+	RecognitionOnlyHold   bool
 	ContextReportedAt     time.Time
 }
 
@@ -496,8 +543,12 @@ type ListStudyProgressRow struct {
 // Known vocabulary (migration 000081) or on a Screening page (ADR 0179 §8),
 // still points at the placeholder its first Study material replaces: it is not
 // a correction.
-// held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
-// discarded (ADR 0146 §5).
+// held is true while the word has an open Wrong-word report (ADR 0135 §2),
+// is discarded (ADR 0146 §5) or is Marked known (ADR 0206 §11); it keeps
+// recognition and preparation holding the word.
+// recognition_only_hold is true only while the word is Marked known and no
+// open Wrong-word report holds it (ADR 0207 §1–2): an uncomplicated Marked
+// known hold keeps Production eligible.
 // context_reported_at is when its latest Unsuitable-context report that retires
 // a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 // is none.
@@ -542,6 +593,7 @@ func (q *Queries) ListStudyProgress(ctx context.Context, arg ListStudyProgressPa
 			&i.Reintroducing,
 			&i.AwaitingFirstMaterial,
 			&i.Held,
+			&i.RecognitionOnlyHold,
 			&i.ContextReportedAt,
 		); err != nil {
 			return nil, err

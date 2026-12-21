@@ -28,6 +28,7 @@ func (s *PostgresStore) ListStudyProgress(ctx context.Context, owner, language s
 		item.Reintroducing = row.Reintroducing
 		item.AwaitingFirstMaterial = row.AwaitingFirstMaterial
 		item.Held = row.Held
+		item.RecognitionOnlyHold = row.RecognitionOnlyHold
 		if row.ContextReportedAt.Unix() != 0 {
 			item.ContextReportedAt = row.ContextReportedAt
 		}
@@ -371,6 +372,16 @@ func (s *PostgresStore) GetStudyProgress(ctx context.Context, owner, id string) 
 		return domain.StudyProgress{}, fmt.Errorf("check study hold: %w", err)
 	}
 	item.Held = held
+	// RecognitionOnlyHold is read here too, so a material or Review-context
+	// job that takes the individual read agrees with the list read (ADR 0207
+	// §2).
+	recognitionOnly, err := sqlcgen.New(s.pool).IsStudyItemRecognitionOnlyHold(ctx, sqlcgen.IsStudyItemRecognitionOnlyHoldParams{
+		Owner: owner, ItemKind: item.ItemKind.String(), Language: item.Language, CanonicalLemma: item.CanonicalLemma, Upos: string(item.UPOS), LexicalDiscriminator: item.LexicalDiscriminator,
+	})
+	if err != nil {
+		return domain.StudyProgress{}, fmt.Errorf("check study recognition-only hold: %w", err)
+	}
+	item.RecognitionOnlyHold = recognitionOnly
 	return item, nil
 }
 

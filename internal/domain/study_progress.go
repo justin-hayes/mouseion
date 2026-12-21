@@ -88,12 +88,18 @@ type StudyProgress struct {
 	// by a correction, StudyWithdrawnNoSuitableContext when every context was
 	// reported as unsuitable.
 	WithdrawnReason string
-	// Held marks a word with an open Wrong-word report (ADR 0135 §2) or a
-	// discard (ADR 0146 §5). It is derived from the open reports and discards,
-	// never stored on the word: a held word gets no reviews, is not
-	// part of Today's finish line and does not fall overdue. Its progress is
-	// kept.
+	// Held marks a word with an open Wrong-word report (ADR 0135 §2), a
+	// discard (ADR 0146 §5) or a Marked known claim (ADR 0206 §11). It is
+	// derived from the open reports and held rows, never stored on the word:
+	// a held word gets no recognition reviews, is not part of Today's
+	// finish line and does not fall overdue. Its progress is kept.
 	Held bool
+	// RecognitionOnlyHold marks a held word whose only hold is an uncomplicated
+	// Marked known claim (ADR 0207 §1): true only when the word is Marked known
+	// and no open Wrong-word report or Discard holds it. Production stays open
+	// for such a word (StudyProductionEligible), while recognition keeps using
+	// Held.
+	RecognitionOnlyHold bool
 	// ContextReportedAt is when the learner last reported the word's context as
 	// unsuitable (ADR 0135 §3), zero when they never did. It is derived from the
 	// open Unsuitable-context reports. The reported review is ungraded and the

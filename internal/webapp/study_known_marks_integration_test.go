@@ -557,7 +557,7 @@ func TestStudyUnmarkingAnInStudyWordFromWordsInThisBookShiftsItsDueAndResumesIt(
 	row := renderedBookWordRow(t, page.Body.String(), target.CanonicalLemma)
 	assert.Contains(t, row, `data-study-state>In study</span>`)
 	assert.Contains(t, row, `action="/study/known-marks"`)
-	assert.Contains(t, row, `aria-label="Mark as known `+headword+` (noun)"`)
+	assert.Contains(t, row, `aria-label="Mark as known for recognition `+headword+` (noun)"`)
 	s.requireOneUnmarkEvent()
 
 	// The moved due date falls on the next Study day, so the word is not served

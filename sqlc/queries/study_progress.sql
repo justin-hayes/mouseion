@@ -7,8 +7,12 @@
 -- Known vocabulary (migration 000081) or on a Screening page (ADR 0179 §8),
 -- still points at the placeholder its first Study material replaces: it is not
 -- a correction.
--- held is true while the word has an open Wrong-word report (ADR 0135 §2) or is
--- discarded (ADR 0146 §5).
+-- held is true while the word has an open Wrong-word report (ADR 0135 §2),
+-- is discarded (ADR 0146 §5) or is Marked known (ADR 0206 §11); it keeps
+-- recognition and preparation holding the word.
+-- recognition_only_hold is true only while the word is Marked known and no
+-- open Wrong-word report holds it (ADR 0207 §1–2): an uncomplicated Marked
+-- known hold keeps Production eligible.
 -- context_reported_at is when its latest Unsuitable-context report that retires
 -- a context (not ended as undone) was made (ADR 0135 §3), the epoch when there
 -- is none.
@@ -22,6 +26,14 @@ SELECT sqlc.embed(p), (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
         OR EXISTS (SELECT 1 FROM study_discard d
                   WHERE d.owner_id = p.owner_id AND d.item_kind = p.item_kind AND d.language = p.language AND d.canonical_lemma = p.canonical_lemma
                     AND d.upos = p.upos AND d.lexical_discriminator = p.lexical_discriminator))::boolean AS held,
+       (EXISTS (SELECT 1 FROM study_discard d
+                 WHERE d.owner_id = p.owner_id AND d.item_kind = p.item_kind AND d.language = p.language AND d.canonical_lemma = p.canonical_lemma
+                   AND d.upos = p.upos AND d.lexical_discriminator = p.lexical_discriminator
+                   AND d.disposition = 'marked_known')
+        AND NOT EXISTS (SELECT 1 FROM study_report r
+                 WHERE r.owner_id = p.owner_id AND r.item_kind = p.item_kind AND r.language = p.language AND r.canonical_lemma = p.canonical_lemma
+                   AND r.upos = p.upos AND r.lexical_discriminator = p.lexical_discriminator
+                   AND r.kind = 'wrong_word' AND r.ended_at IS NULL))::boolean AS recognition_only_hold,
        COALESCE((SELECT max(r.created_at) FROM study_report r
                   WHERE r.owner_id = p.owner_id AND r.progress_id = p.id
                     AND r.kind = 'unsuitable_context' AND r.end_reason IS DISTINCT FROM 'undone'), 'epoch'::timestamptz)::timestamptz AS context_reported_at
@@ -311,6 +323,20 @@ SELECT reviews.language, max(reviews.reviewed_at)::timestamptz AS last_studied
 -- name: GetStudyProgress :one
 SELECT * FROM study_progress
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id');
+
+-- name: IsStudyItemRecognitionOnlyHold :one
+-- Whether the Word has an uncomplicated Marked known hold (ADR 0207 §1–2): a
+-- Marked known row and no open Wrong-word report, so Production stays open
+-- while recognition remains held. It is read for the individual progress read
+-- that a material or Review-context job takes.
+SELECT (EXISTS (SELECT 1 FROM study_discard d
+                 WHERE d.owner_id = sqlc.arg('owner') AND d.item_kind = sqlc.arg('item_kind') AND d.language = sqlc.arg('language') AND d.canonical_lemma = sqlc.arg('canonical_lemma')
+                   AND d.upos = sqlc.arg('upos') AND d.lexical_discriminator = sqlc.arg('lexical_discriminator')
+                   AND d.disposition = 'marked_known')
+        AND NOT EXISTS (SELECT 1 FROM study_report r
+                 WHERE r.owner_id = sqlc.arg('owner') AND r.item_kind = sqlc.arg('item_kind') AND r.language = sqlc.arg('language') AND r.canonical_lemma = sqlc.arg('canonical_lemma')
+                   AND r.upos = sqlc.arg('upos') AND r.lexical_discriminator = sqlc.arg('lexical_discriminator')
+                   AND r.kind = 'wrong_word' AND r.ended_at IS NULL))::boolean AS recognition_only_hold;
 
 -- name: GetStudyCorpusChangedAt :one
 -- The newest change to the Corpus of the study language: a Book of the

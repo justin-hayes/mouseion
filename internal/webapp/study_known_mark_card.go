@@ -11,20 +11,21 @@ import (
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
-// studyMarkKnownLabel is the label of the Mark as known control of a word's
-// card, an introduction or a review: "Mark <headword> (<part of speech>) as
-// known everywhere". It is empty for a card that does not offer it: a held
-// word or an Idiom (ADR 0206 §10).
+// studyMarkKnownLabel is the label of the Mark as known for recognition
+// control of a word's card, an introduction or a review: "Mark <headword>
+// (<part of speech>) as known for recognition everywhere". It is empty for a
+// card that does not offer it: a held word or an Idiom (ADR 0206 §10, ADR 0207
+// §1).
 func studyMarkKnownLabel(language string, progress domain.StudyProgress) string {
 	if progress.Held || progress.IsIdiom() {
 		return ""
 	}
 	headword, partOfSpeech := studyDiscardName(language, progress.StudyItem)
-	return "Mark " + headword + " (" + partOfSpeech + ") as known everywhere"
+	return "Mark " + headword + " (" + partOfSpeech + ") as known for recognition everywhere"
 }
 
-// studyMarkKnownParts are the headword and part of speech the Mark as known
-// control names; both are empty where it is not offered.
+// studyMarkKnownParts are the headword and part of speech the Mark as known for
+// recognition control names; both are empty where it is not offered.
 func studyMarkKnownParts(language string, progress domain.StudyProgress) (headword, partOfSpeech string) {
 	if studyMarkKnownLabel(language, progress) == "" {
 		return "", ""

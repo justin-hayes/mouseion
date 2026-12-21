@@ -18,8 +18,8 @@ type studyMoreMenuView struct {
 	ProductionChoice *productionChoiceActionView
 	// DiscardLabel withholds Discard when empty, as on an item already held.
 	DiscardLabel string
-	// MarkKnownLabel withholds Mark as known when empty: on a held word or an
-	// Idiom (ADR 0206 §10).
+	// MarkKnownLabel withholds Mark as known for recognition when empty: on a
+	// held word or an Idiom (ADR 0206 §10, ADR 0207 §1).
 	MarkKnownLabel string
 	// NoReport withholds Report, as for an Idiom while the idiom switch is off.
 	NoReport bool

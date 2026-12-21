@@ -14,9 +14,11 @@ import (
 // card, an introduction or a review: it names the item and its part of speech
 // (an Idiom is named by its headword and "idiom") and says the discard is
 // everywhere, in every Book. It is empty for a card that does not offer
-// Discard.
+// Discard: an item held by an open Wrong-word report or a Discard. A word
+// held only by a Marked known claim keeps Discard and Report on its Production
+// card (ADR 0207 §§1, 3).
 func studyDiscardLabel(language string, progress domain.StudyProgress) string {
-	if progress.Held {
+	if progress.Held && !progress.RecognitionOnlyHold {
 		return ""
 	}
 	headword, partOfSpeech := studyDiscardName(language, progress.StudyItem)

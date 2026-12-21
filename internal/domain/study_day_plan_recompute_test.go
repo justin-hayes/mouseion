@@ -231,6 +231,31 @@ func TestStudyProductionForecastCountsEligibleDueProductionReviews(t *testing.T)
 		"Paused forecasts recognition reviews only")
 }
 
+func TestStudyProductionForecastIncludesARecognitionOnlyHeldWord(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 21, 0)
+	tomorrowStart := NextStudyDayStart(now)
+	marked := reviewWord("marked", StudyStateReview, tomorrowStart.Add(time.Hour), berlin(11, 20, 9, 0))
+	marked.Language = "de"
+	marked.Memory.ScheduledDays = MatureDays
+	marked.Held = true
+	marked.RecognitionOnlyHold = true
+	blocked := reviewWord("blocked", StudyStateReview, tomorrowStart.Add(time.Hour), berlin(11, 20, 9, 0))
+	blocked.Language = "de"
+	blocked.Memory.ScheduledDays = MatureDays
+	blocked.Held = true
+	production := []ProductionProgress{
+		{ID: "prod-marked", ProgressID: marked.ID, Memory: StudyMemory{State: StudyStateReview, Due: tomorrowStart.Add(time.Hour), LastReview: berlin(11, 20, 9, 0), Reps: 1}},
+		{ID: "prod-blocked", ProgressID: blocked.ID, Memory: StudyMemory{State: StudyStateReview, Due: tomorrowStart.Add(time.Hour), LastReview: berlin(11, 20, 9, 0), Reps: 1}},
+	}
+	choices := map[StudyItem]StudyProductionChoice{marked.StudyItem: StudyProductionInclude, blocked.StudyItem: StudyProductionInclude}
+	progress := []StudyProgress{marked, blocked}
+	assert.Equal(t, 0, StudyForecast(progress, now), "recognition omits a held word, mark or not")
+	assert.Equal(t, 1, StudyProductionForecast(progress, production, choices, nil, nil, StudyStatusAcquiring, now),
+		"only the uncomplicated Marked known hold keeps its due Production review")
+	assert.Equal(t, 1, StudyTomorrowReviewForecast(progress, production, choices, nil, nil, StudyStatusAcquiring, now))
+}
+
 func TestStudyProductionForecastUsesTheFrequencyBandAndDSTBoundary(t *testing.T) {
 	t.Parallel()
 	// Europe/Berlin starts daylight saving on 29 March 2026; the next Study day

@@ -104,10 +104,10 @@ func (v bookWordsView) restoreLabel(row domain.VocabularyBrowseRow) string {
 	return label
 }
 
-// markKnownLabel names the word on its Mark as known control, with its part of
-// speech so homographs stay apart.
+// markKnownLabel names the word on its Mark as known for recognition control,
+// with its part of speech so homographs stay apart.
 func (v bookWordsView) markKnownLabel(row domain.VocabularyBrowseRow) string {
-	label := "Mark as known " + vocabularyBrowseRowLemma(v.Language, row)
+	label := "Mark as known for recognition " + vocabularyBrowseRowLemma(v.Language, row)
 	if row.UPOS != "" {
 		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
 	}

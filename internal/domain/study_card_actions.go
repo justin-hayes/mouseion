@@ -21,7 +21,8 @@ const (
 	StudyCardActionProductionChoice StudyCardAction = iota
 	// StudyCardActionDiscard is Discard the item everywhere (ADR 0146).
 	StudyCardActionDiscard
-	// StudyCardActionMarkKnown is Mark as known everywhere, offered for
+	// StudyCardActionMarkKnown is Mark as known for recognition everywhere,
+	// offered for
 	// recognition word cards only (ADR 0206 §10, ADR 0207 §1).
 	StudyCardActionMarkKnown
 	// StudyCardActionReport is a Study report: Wrong word or Unsuitable

@@ -517,11 +517,12 @@ templ bookWordsEmpty(view bookWordsView) {
 	}
 }
 
-// bookWordsBulkForm is the list's bulk Mark as known and Unmark form (ADR 0206
-// §8). Each row checkbox names this form with its form attribute, so the table
-// keeps its own per-row forms without nesting forms. Both buttons and the row
-// checkboxes work without JavaScript; the select-page checkbox ships hidden
-// and static/book.js reveals it and selects the page's rows.
+// bookWordsBulkForm is the list's bulk Mark as known for recognition and Unmark
+// form (ADR 0206 §8). Each row checkbox names this form with its form
+// attribute, so the table keeps its own per-row forms without nesting forms.
+// Both buttons and the row checkboxes work without JavaScript; the select-page
+// checkbox ships hidden and static/book.js reveals it and selects the page's
+// rows.
 templ bookWordsBulkForm(view bookWordsView) {
 	<form id={ bookKnownMarkBulkFormID } class="book-words__bulk" method="post" action="/study/known-marks">
 		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
@@ -532,7 +533,7 @@ templ bookWordsBulkForm(view bookWordsView) {
 			<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
 			<span>Select all on this page</span>
 		</label>
-		<button class="button button--outline" type="submit">Mark as known</button>
+		<button class="button button--outline" type="submit">Mark as known for recognition</button>
 		<button class="button button--outline" type="submit" formaction="/study/known-marks/unmark">Unmark</button>
 	</form>
 }
@@ -706,9 +707,10 @@ templ bookWordRestore(view bookWordsView, row bookWordRow) {
 	}
 }
 
-// bookWordMarkKnown is the Mark as known control of a Not yet introduced, In
-// study, Mature or Discarded word (ADR 0206 §6, §7). It posts the row's
-// identity to /study/known-marks and names the word on its accessible name.
+// bookWordMarkKnown is the Mark as known for recognition control of a Not yet
+// introduced, In study, Mature or Discarded word (ADR 0206 §6, §7, ADR 0207
+// §1). It posts the row's identity to /study/known-marks and names the word on
+// its accessible name.
 templ bookWordMarkKnown(view bookWordsView, row bookWordRow) {
 	<form class="book-word-mark-known" method="post" action="/study/known-marks">
 		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
@@ -716,7 +718,7 @@ templ bookWordMarkKnown(view bookWordsView, row bookWordRow) {
 		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
 		<input type="hidden" name="scope" value="row"/>
 		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
-		<button class="button button--outline" type="submit" aria-label={ view.markKnownLabel(row.VocabularyBrowseRow) }>Mark as known</button>
+		<button class="button button--outline" type="submit" aria-label={ view.markKnownLabel(row.VocabularyBrowseRow) }>Mark as known for recognition</button>
 	</form>
 }
 
