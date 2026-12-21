@@ -27,9 +27,22 @@ import (
 // without a Marked known row is skipped, a Discard row is never deleted, and a
 // word that removed its never-graded progress gains no progress back. Count is
 // the number of words unmarked.
+//
+// StudyKnownMarkBatchUndoable returns a batch and whether Undo is still
+// offered: its events exist for the learner and no Study action followed the
+// batch in its language, ignoring the batch itself. UndoStudyKnownMarkBatch
+// reverses exactly the batch in one transaction: a mark deletes its Marked
+// known row or puts a replaced Discard back, an unmark re-holds the word and
+// moves its due date back by the recorded shift, today's plan entries are
+// restored or removed with reason marked_known on the same Study day only,
+// and the batch's events are deleted. It is domain.ErrStudyStale once another
+// Study action followed the batch, and domain.ErrNotFound when the batch is
+// missing or another learner's.
 type StudyKnownMarkStore interface {
 	MarkStudyWordsKnown(owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
 	UnmarkStudyWords(owner, language string, words []domain.StudyItem, now time.Time) (domain.StudyKnownMarkBatch, error)
+	StudyKnownMarkBatchUndoable(owner, batchID string) (domain.StudyKnownMarkBatch, bool, error)
+	UndoStudyKnownMarkBatch(owner, batchID string, now time.Time) error
 }
 
 // StudyKnownMarkEvent is one recorded mark or unmark event as the store
@@ -141,6 +154,266 @@ func studyKnownMarkScenarios() []Scenario {
 			require.Len(t, listed, 1)
 			assert.False(t, listed[0].Held)
 			assert.True(t, unmarked.Memory.Due.Equal(listed[0].Memory.Due), "an unmarked word keeps its due date")
+		}},
+		{Name: "undoing a mark restores the prior state, today's plan entry in place, and deletes its events", Run: func(t *testing.T, h Harness) {
+			owner, other, marks, planStore := h.Seeds().Owner(), h.Seeds().OtherOwner(), h.StudyKnownMarks(), h.StudyDayPlan()
+			now := studyReportDay
+			progress := dueReviewProgress(t, h, owner, now, "haus")
+			require.Len(t, progress, 1)
+			word := progress[0]
+			plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+			require.NoError(t, err)
+			require.Len(t, plan.Items, 1)
+			original := planEntry(t, plan, "haus")
+			actionAt := now.Add(time.Hour)
+
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt)
+			require.NoError(t, err)
+			require.Equal(t, 1, marked.Count)
+			stored, err := planStore.GetStudyDayPlan(owner, Language, domain.StudyDay(now))
+			require.NoError(t, err)
+			removed := planEntry(t, stored, "haus")
+			assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, removed.RemovedReason)
+			assert.Equal(t, original.Position, removed.Position)
+			assert.Equal(t, 0, stored.Remaining())
+
+			batch, undoable, err := marks.StudyKnownMarkBatchUndoable(owner, marked.ID)
+			require.NoError(t, err)
+			assert.True(t, undoable)
+			assert.Equal(t, marked.ID, batch.ID)
+			assert.Equal(t, Language, batch.Language)
+			assert.Equal(t, domain.StudyKnownMarkActionMark, batch.Action)
+			assert.Equal(t, 1, batch.Count)
+			assert.False(t, batch.RecordedAt.IsZero())
+
+			foreign, undoable, err := marks.StudyKnownMarkBatchUndoable(other, marked.ID)
+			require.NoError(t, err)
+			assert.False(t, undoable)
+			assert.Empty(t, foreign.ID)
+			unknown, undoable, err := marks.StudyKnownMarkBatchUndoable(owner, "00000000-0000-4000-8000-000000000001")
+			require.NoError(t, err)
+			assert.False(t, undoable)
+			assert.Empty(t, unknown.ID)
+			require.ErrorIs(t, marks.UndoStudyKnownMarkBatch(other, marked.ID, actionAt.Add(time.Minute)), domain.ErrNotFound)
+			require.ErrorIs(t, marks.UndoStudyKnownMarkBatch(owner, "not-a-uuid", actionAt.Add(time.Minute)), domain.ErrNotFound)
+
+			require.NoError(t, marks.UndoStudyKnownMarkBatch(owner, marked.ID, actionAt.Add(time.Minute)))
+			restored, err := planStore.GetStudyDayPlan(owner, Language, domain.StudyDay(now))
+			require.NoError(t, err)
+			entry := planEntry(t, restored, "haus")
+			assert.True(t, entry.RemovedAt.IsZero(), "same-day undo clears removed_at")
+			assert.Empty(t, entry.RemovedReason)
+			assert.True(t, entry.Active())
+			assert.Equal(t, original.Position, entry.Position, "the entry is restored in its place")
+			assert.Equal(t, 1, restored.Remaining())
+			discards, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, discards, "the Marked known row is deleted")
+			listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.False(t, listed[0].Held, "undoing the mark lifts the hold")
+			requireSameMemory(t, word.Memory, listed[0].Memory)
+			events, err := h.StudyKnownMarkEvents(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, events, "Undo deletes the batch's events")
+			_, undoable, err = marks.StudyKnownMarkBatchUndoable(owner, marked.ID)
+			require.NoError(t, err)
+			assert.False(t, undoable)
+			assert.ErrorIs(t, marks.UndoStudyKnownMarkBatch(owner, marked.ID, actionAt.Add(2*time.Minute)), domain.ErrNotFound, "a second Undo finds nothing")
+		}},
+		{Name: "undoing a mark that replaced a Discard restores the Discard with its hold start", Run: func(t *testing.T, h Harness) {
+			owner, marks, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDiscards()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(word))
+			require.NoError(t, err)
+			actionAt := discard.DiscardedAt.Add(5 * time.Hour)
+
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, actionAt)
+			require.NoError(t, err)
+			require.Equal(t, 1, marked.Count)
+			batch, undoable, err := marks.StudyKnownMarkBatchUndoable(owner, marked.ID)
+			require.NoError(t, err)
+			assert.True(t, undoable)
+			assert.Equal(t, marked.ID, batch.ID)
+			assert.Equal(t, domain.StudyKnownMarkActionMark, batch.Action)
+
+			require.NoError(t, marks.UndoStudyKnownMarkBatch(owner, marked.ID, actionAt.Add(time.Minute)))
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, stored, 1)
+			assert.Equal(t, discard.ID, stored[0].ID, "the Discard row is restored in place")
+			assert.Equal(t, domain.StudyDiscardDiscarded, stored[0].Disposition)
+			assert.True(t, discard.DiscardedAt.Equal(stored[0].DiscardedAt), "the hold start is kept")
+			assert.True(t, discard.DiscardedAt.Equal(stored[0].DispositionAt), "the restored Discard is dispositioned at its hold start")
+			assert.Equal(t, discard.MaterialID, stored[0].MaterialID, "saved progress material is kept")
+			assert.True(t, discard.IntroducedAt.Equal(stored[0].IntroducedAt), "saved introduced time is kept")
+			assert.Len(t, domain.StudyDiscardsOnly(stored), 1)
+			listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, listed, "the Discard's removed progress stays removed")
+			events, err := h.StudyKnownMarkEvents(owner, Language)
+			require.NoError(t, err)
+			assert.Empty(t, events)
+		}},
+		{Name: "undoing an unmark re-holds the word, restores its due date, and removes today's active plan entry", Run: func(t *testing.T, h Harness) {
+			owner, marks, planStore, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDayPlan(), h.StudyDiscards()
+			now := studyReportDay
+			require.NoError(t, h.StudyLanguageSettings().SetStudyNewWordsPerDay(owner, Language, 5, now))
+			studied := gradedStudyWord(t, h, owner, studyNoun("haus"))
+			candidate := studyNoun("buch")
+			readyNewWordCandidate(t, h, owner, candidate)
+			markedAt := now.Add(time.Hour)
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{studied.StudyItem, candidate}, markedAt)
+			require.NoError(t, err)
+			require.Equal(t, 2, marked.Count)
+
+			unmarkedAt := markedAt.Add(30 * time.Hour)
+			unmarked, err := marks.UnmarkStudyWords(owner, Language, []domain.StudyItem{studied.StudyItem, candidate}, unmarkedAt)
+			require.NoError(t, err)
+			require.Equal(t, 2, unmarked.Count)
+			listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1, "the never-introduced word gains no progress")
+			assert.True(t, studied.Memory.Due.Add(30*time.Hour).Equal(listed[0].Memory.Due), "unmark moved the due date later")
+
+			plan, err := planStore.EnsureStudyDayPlan(owner, Language, unmarkedAt)
+			require.NoError(t, err)
+			planned := planNewWordEntries(plan)
+			require.Len(t, planned, 1)
+			assert.Equal(t, candidate, planned[0].Item)
+			undoAt := unmarkedAt.Add(time.Minute)
+
+			batch, undoable, err := marks.StudyKnownMarkBatchUndoable(owner, unmarked.ID)
+			require.NoError(t, err)
+			assert.True(t, undoable)
+			assert.Equal(t, unmarked.ID, batch.ID)
+			assert.Equal(t, domain.StudyKnownMarkActionUnmark, batch.Action)
+			assert.Equal(t, 2, batch.Count)
+			assert.False(t, batch.RecordedAt.IsZero())
+
+			require.NoError(t, marks.UndoStudyKnownMarkBatch(owner, unmarked.ID, undoAt))
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, stored, 2, "both words are re-held")
+			byItem := map[domain.StudyItem]domain.StudyDiscard{}
+			for _, row := range stored {
+				byItem[row.StudyItem] = row
+			}
+			for _, identity := range []domain.StudyItem{studied.StudyItem, candidate} {
+				row, ok := byItem[identity]
+				require.True(t, ok, "the word is re-held")
+				assert.Equal(t, domain.StudyDiscardMarkedKnown, row.Disposition)
+				assert.True(t, markedAt.Equal(row.DiscardedAt), "held since %v, want %v", row.DiscardedAt, markedAt)
+				assert.True(t, markedAt.Equal(row.DispositionAt), "dispositioned at its hold start")
+			}
+			listed, err = h.StudyProgress().ListStudyProgress(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.True(t, listed[0].Held, "undoing the unmark re-holds the studied word")
+			requireSameMemory(t, studied.Memory, listed[0].Memory)
+			restored, err := planStore.GetStudyDayPlan(owner, Language, domain.StudyDay(unmarkedAt))
+			require.NoError(t, err)
+			removed := planEntry(t, restored, candidate.CanonicalLemma)
+			assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, removed.RemovedReason)
+			assert.True(t, undoAt.Equal(removed.RemovedAt))
+			assert.Equal(t, planned[0].Position, removed.Position)
+			assert.Equal(t, 0, restored.Remaining(), "the active entry is removed")
+			events, err := h.StudyKnownMarkEvents(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, events, 2, "the unmark batch's events are deleted; the mark's remain")
+			for _, event := range events {
+				assert.Equal(t, marked.ID, event.BatchID)
+				assert.Equal(t, domain.StudyKnownMarkActionMark, event.Action)
+			}
+		}},
+		{Name: "a graded review after a mark makes the batch not undoable", Run: func(t *testing.T, h Harness) {
+			owner, marks := h.Seeds().Owner(), h.StudyKnownMarks()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			other := introducedStudyWord(t, h, owner, studyNoun("hund"))
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{word.StudyItem}, studyReportDay.Add(time.Hour))
+			require.NoError(t, err)
+			require.Equal(t, 1, marked.Count)
+			_, undoable, err := marks.StudyKnownMarkBatchUndoable(owner, marked.ID)
+			require.NoError(t, err)
+			require.True(t, undoable)
+
+			require.NoError(t, h.StudyProgress().RecordStudyGrade(owner, domain.StudyGradeRecord{
+				ProgressID: other.ID, ExpectedReps: other.Memory.Reps, Grade: domain.StudyGradeGotIt,
+				ReviewedAt: studyReportDay.Add(2 * time.Hour), StudyDay: "2026-11-25", After: other.Memory,
+			}))
+			_, undoable, err = marks.StudyKnownMarkBatchUndoable(owner, marked.ID)
+			require.NoError(t, err)
+			assert.False(t, undoable, "a graded review closes the Undo window")
+			require.ErrorIs(t, marks.UndoStudyKnownMarkBatch(owner, marked.ID, studyReportDay.Add(3*time.Hour)), domain.ErrStudyStale)
+			stored, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, stored, 1, "the mark stands")
+			events, err := h.StudyKnownMarkEvents(owner, Language)
+			require.NoError(t, err)
+			assert.Len(t, events, 1, "a refused Undo keeps the batch's events")
+		}},
+		{Name: "a discard after a mark makes the batch not undoable", Run: func(t *testing.T, h Harness) {
+			owner, marks, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDiscards()
+			markedWord := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			other := introducedStudyWord(t, h, owner, studyNoun("hund"))
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{markedWord.StudyItem}, studyReportDay.Add(time.Hour))
+			require.NoError(t, err)
+			require.Equal(t, 1, marked.Count)
+
+			record := discardRecord(other)
+			record.DiscardedAt = studyReportDay.Add(2 * time.Hour)
+			_, err = discards.DiscardStudyItem(owner, record)
+			require.NoError(t, err)
+			_, undoable, err := marks.StudyKnownMarkBatchUndoable(owner, marked.ID)
+			require.NoError(t, err)
+			assert.False(t, undoable, "a discard closes the Undo window")
+			require.ErrorIs(t, marks.UndoStudyKnownMarkBatch(owner, marked.ID, studyReportDay.Add(3*time.Hour)), domain.ErrStudyStale)
+		}},
+		{Name: "another mark after a batch makes only the earlier batch not undoable", Run: func(t *testing.T, h Harness) {
+			owner, marks := h.Seeds().Owner(), h.StudyKnownMarks()
+			firstWord := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			secondWord := introducedStudyWord(t, h, owner, studyNoun("buch"))
+			first, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{firstWord.StudyItem}, studyReportDay.Add(time.Hour))
+			require.NoError(t, err)
+			require.Equal(t, 1, first.Count)
+			second, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{secondWord.StudyItem}, studyReportDay.Add(2*time.Hour))
+			require.NoError(t, err)
+			require.Equal(t, 1, second.Count)
+
+			_, undoable, err := marks.StudyKnownMarkBatchUndoable(owner, first.ID)
+			require.NoError(t, err)
+			assert.False(t, undoable, "the earlier batch is closed by the later mark")
+			_, undoable, err = marks.StudyKnownMarkBatchUndoable(owner, second.ID)
+			require.NoError(t, err)
+			assert.True(t, undoable, "the later batch is not closed by itself")
+			require.ErrorIs(t, marks.UndoStudyKnownMarkBatch(owner, first.ID, studyReportDay.Add(3*time.Hour)), domain.ErrStudyStale)
+			require.NoError(t, marks.UndoStudyKnownMarkBatch(owner, second.ID, studyReportDay.Add(3*time.Hour)))
+			stored, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, stored, 1)
+			assert.Equal(t, firstWord.StudyItem, stored[0].StudyItem)
+		}},
+		{Name: "a mark after a discard closes the discard's Undo", Run: func(t *testing.T, h Harness) {
+			owner, marks, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDiscards()
+			discardedWord := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			other := introducedStudyWord(t, h, owner, studyNoun("buch"))
+			discard, err := discards.DiscardStudyItem(owner, discardRecord(discardedWord))
+			require.NoError(t, err)
+			_, undoable, err := discards.StudyDiscardUndoable(owner, discard.ID)
+			require.NoError(t, err)
+			require.True(t, undoable)
+
+			marked, err := marks.MarkStudyWordsKnown(owner, Language, []domain.StudyItem{other.StudyItem}, studyReportDay.Add(2*time.Hour))
+			require.NoError(t, err)
+			require.Equal(t, 1, marked.Count)
+			_, undoable, err = discards.StudyDiscardUndoable(owner, discard.ID)
+			require.NoError(t, err)
+			assert.False(t, undoable, "a mark closes the discard's Undo window")
+			require.ErrorIs(t, discards.UndoStudyDiscard(owner, discard.ID, studyReportDay.Add(3*time.Hour)), domain.ErrStudyStale)
+			stored, err := discards.ListStudyDiscards(owner, Language)
+			require.NoError(t, err)
+			require.Len(t, stored, 2, "the Discard and the Mark stand")
 		}},
 		{Name: "an unmark event records held_since and due_shift", Run: func(t *testing.T, h Harness) {
 			owner, marks := h.Seeds().Owner(), h.StudyKnownMarks()

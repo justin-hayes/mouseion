@@ -12,6 +12,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteStudyKnownMarkEventsByBatch = `-- name: DeleteStudyKnownMarkEventsByBatch :execrows
+DELETE FROM study_known_mark_event
+ WHERE owner_id = $1::uuid AND batch_id = $2::uuid
+`
+
+type DeleteStudyKnownMarkEventsByBatchParams struct {
+	Owner   string
+	BatchID string
+}
+
+// Undo deletes the batch's events as Discard's Undo deletes the discard (ADR
+// 0206 §8, §11).
+func (q *Queries) DeleteStudyKnownMarkEventsByBatch(ctx context.Context, arg DeleteStudyKnownMarkEventsByBatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStudyKnownMarkEventsByBatch, arg.Owner, arg.BatchID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteStudyKnownMarkOfIdentity = `-- name: DeleteStudyKnownMarkOfIdentity :one
 DELETE FROM study_discard
  WHERE owner_id = $1::uuid AND item_kind = 'word' AND language = $2::text
@@ -218,6 +238,102 @@ func (q *Queries) InsertStudyKnownUnmarkEvent(ctx context.Context, arg InsertStu
 	return i, err
 }
 
+const listStudyKnownMarkEventsByBatch = `-- name: ListStudyKnownMarkEventsByBatch :many
+SELECT id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, action, replaced_discard, held_since, due_shift, occurred_at, recorded_at FROM study_known_mark_event
+ WHERE owner_id = $1::uuid AND batch_id = $2::uuid
+ ORDER BY occurred_at, id
+`
+
+type ListStudyKnownMarkEventsByBatchParams struct {
+	Owner   string
+	BatchID string
+}
+
+// The events of one Mark or Unmark batch, oldest first, for the Undo offer and
+// Undo itself (ADR 0206 §8, §11). A batch that is missing or another learner's
+// returns no rows.
+func (q *Queries) ListStudyKnownMarkEventsByBatch(ctx context.Context, arg ListStudyKnownMarkEventsByBatchParams) ([]StudyKnownMarkEvent, error) {
+	rows, err := q.db.Query(ctx, listStudyKnownMarkEventsByBatch, arg.Owner, arg.BatchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StudyKnownMarkEvent{}
+	for rows.Next() {
+		var i StudyKnownMarkEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.BatchID,
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+			&i.Action,
+			&i.ReplacedDiscard,
+			&i.HeldSince,
+			&i.DueShift,
+			&i.OccurredAt,
+			&i.RecordedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockStudyKnownMarkEventsByBatch = `-- name: LockStudyKnownMarkEventsByBatch :many
+SELECT id, owner_id, batch_id, language, canonical_lemma, upos, lexical_discriminator, action, replaced_discard, held_since, due_shift, occurred_at, recorded_at FROM study_known_mark_event
+ WHERE owner_id = $1::uuid AND batch_id = $2::uuid
+ ORDER BY occurred_at, id
+ FOR UPDATE
+`
+
+type LockStudyKnownMarkEventsByBatchParams struct {
+	Owner   string
+	BatchID string
+}
+
+// The events of one batch, locked so Undo reverses them in the transaction that
+// checks no later Study action followed (ADR 0206 §8).
+func (q *Queries) LockStudyKnownMarkEventsByBatch(ctx context.Context, arg LockStudyKnownMarkEventsByBatchParams) ([]StudyKnownMarkEvent, error) {
+	rows, err := q.db.Query(ctx, lockStudyKnownMarkEventsByBatch, arg.Owner, arg.BatchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StudyKnownMarkEvent{}
+	for rows.Next() {
+		var i StudyKnownMarkEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.BatchID,
+			&i.Language,
+			&i.CanonicalLemma,
+			&i.Upos,
+			&i.LexicalDiscriminator,
+			&i.Action,
+			&i.ReplacedDiscard,
+			&i.HeldSince,
+			&i.DueShift,
+			&i.OccurredAt,
+			&i.RecordedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markStudyDiscardKnown = `-- name: MarkStudyDiscardKnown :one
 UPDATE study_discard
    SET disposition = 'marked_known', disposition_at = $1::timestamptz
@@ -266,4 +382,70 @@ func (q *Queries) MarkStudyDiscardKnown(ctx context.Context, arg MarkStudyDiscar
 		&i.DispositionAt,
 	)
 	return i, err
+}
+
+const reinsertStudyKnownMark = `-- name: ReinsertStudyKnownMark :exec
+INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator,
+                           discarded_at, disposition, disposition_at)
+VALUES ($1::uuid, 'word', $2::text, $3::text,
+        $4::text, $5::text,
+        $6::timestamptz, 'marked_known', $6::timestamptz)
+ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator) DO NOTHING
+`
+
+type ReinsertStudyKnownMarkParams struct {
+	Owner                string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+	HeldSince            time.Time
+}
+
+// Undo of an unmark puts the Marked known row back with its held_since as the
+// start of the hold and the disposition time (ADR 0206 §5, §8). An identity
+// already held keeps its held row.
+func (q *Queries) ReinsertStudyKnownMark(ctx context.Context, arg ReinsertStudyKnownMarkParams) error {
+	_, err := q.db.Exec(ctx, reinsertStudyKnownMark,
+		arg.Owner,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+		arg.HeldSince,
+	)
+	return err
+}
+
+const restoreStudyDiscardFromKnownMark = `-- name: RestoreStudyDiscardFromKnownMark :exec
+UPDATE study_discard
+   SET disposition = 'discarded', disposition_at = $1::timestamptz
+ WHERE owner_id = $2::uuid AND item_kind = 'word' AND language = $3::text
+   AND canonical_lemma = $4::text AND upos = $5::text
+   AND lexical_discriminator = $6::text
+   AND disposition = 'marked_known'
+`
+
+type RestoreStudyDiscardFromKnownMarkParams struct {
+	DispositionAt        time.Time
+	Owner                string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// Undo of a mark that replaced a Discard puts the row back to Discarded with
+// the mark's held_since as when it took that disposition, keeping discarded_at
+// and its saved progress (ADR 0206 §6, §8).
+func (q *Queries) RestoreStudyDiscardFromKnownMark(ctx context.Context, arg RestoreStudyDiscardFromKnownMarkParams) error {
+	_, err := q.db.Exec(ctx, restoreStudyDiscardFromKnownMark,
+		arg.DispositionAt,
+		arg.Owner,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	return err
 }

@@ -22,6 +22,18 @@ func TestBookWordStateNamesTheStoreStudyState(t *testing.T) {
 	assert.Equal(t, bookWordNotIntroduced, bookWordStateOf(domain.VocabularyBrowseRow{}))
 }
 
+func TestKnownMarkBatchNoticeNamesWhatWasDone(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "Marked 1 word known.", knownMarkBatchNotice(domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, Count: 1}))
+	assert.Equal(t, "Marked 2 words known.", knownMarkBatchNotice(domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionMark, Count: 2}))
+	assert.Equal(t, "Unmarked 1 word.", knownMarkBatchNotice(domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionUnmark, Count: 1}))
+	assert.Equal(t, "Unmarked 2 words.", knownMarkBatchNotice(domain.StudyKnownMarkBatch{Action: domain.StudyKnownMarkActionUnmark, Count: 2}))
+	offer := &bookKnownMarkOffer{Notice: "Marked 1 word known."}
+	assert.Equal(t, "Marked 1 word known.", bookDetailNotice("", offer))
+	assert.Equal(t, "Marked Haus (noun) known everywhere in German.", bookDetailNotice("Marked Haus (noun) known everywhere in German.", offer))
+	assert.Empty(t, bookDetailNotice("", nil))
+}
+
 func TestBookDetailListsWordsByStudyStateAndOffersMarkAsKnownOnEligibleWords(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSession(t)

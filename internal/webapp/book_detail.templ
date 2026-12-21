@@ -28,8 +28,13 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 			<span class="book-breadcrumb__current" aria-current="page">{ myBookDisplayTitle(view.Book) }</span>
 		</nav>
 		@BookMoreActions(view.Book, view.State, csrf)
-		if message != "" {
-			@Feedback(FeedbackSuccess, "", message)
+		{{ notice := bookDetailNotice(message, view.KnownMark) }}
+		if notice != "" || view.KnownMark != nil {
+			@Feedback(FeedbackSuccess, "", notice) {
+				if view.KnownMark != nil {
+					@bookKnownMarkUndoForm(csrf, *view.KnownMark)
+				}
+			}
 		}
 		if pageError != "" {
 			@Feedback(FeedbackError, "Action needed", pageError)
@@ -59,6 +64,18 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 		</div>
 		<script src="/static/book.js" defer></script>
 	}
+}
+
+// bookKnownMarkUndoForm is the Undo of the Mark or Unmark batch the page was
+// returned from (ADR 0206 §8). It posts to the batch route with the list
+// address the page came from, so Undo returns there.
+templ bookKnownMarkUndoForm(csrf string, offer bookKnownMarkOffer) {
+	<form id="book-known-mark-undo" class="book-known-mark-undo" method="post" action={ "/study/known-marks/batches/" + offer.BatchID + "/undo" }>
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ offer.Language }/>
+		<input type="hidden" name="back" value={ offer.Back }/>
+		<button id="book-known-mark-undo-button" class="button button--outline" type="submit">Undo</button>
+	</form>
 }
 
 // BookMoreActions is the compact header's "More actions" disclosure: the
