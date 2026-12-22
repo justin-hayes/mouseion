@@ -153,7 +153,7 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
   await expectNoPageOverflow(page, '320px vocabulary');
   const filter = page.locator('[data-vocabulary-filter]');
   await expect(filter).toBeVisible();
-  for (const control of await filter.locator('input, select, button').all()) {
+  for (const control of await filter.locator('input:not([type="hidden"]), select, button').all()) {
     const box = (await control.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(321);

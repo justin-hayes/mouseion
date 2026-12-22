@@ -217,6 +217,8 @@ func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, status)
 		require.Contains(t, html, "That part of speech is not available")
 		require.Contains(t, html, "is none of them")
+		require.Contains(t, html, "&#34;bad&#34; is none of them")
+		require.NotContains(t, html, "NOUN, bad")
 		require.Contains(t, html, `href="/de/corpus/vocabulary?q=ha&amp;state=mature">Show all parts of speech</a>`)
 		require.NotContains(t, html, "data-book-word")
 		require.NotContains(t, html, `id="vocabulary-results-heading"`)

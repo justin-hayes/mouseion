@@ -197,6 +197,22 @@ func vocabularyQueryText(values url.Values, key string) string {
 	return strings.Join(values[key], ", ")
 }
 
+// vocabularyInvalidPOSQueryText names only the submitted part-of-speech
+// values that are not valid, so a mixed list explains its offending value
+// without calling a valid sibling invalid too.
+func vocabularyInvalidPOSQueryText(values url.Values) string {
+	invalid := make([]string, 0, len(values["pos"]))
+	for _, value := range values["pos"] {
+		if !vocabularyUPOSAllowed(value) {
+			invalid = append(invalid, value)
+		}
+	}
+	if len(invalid) > 0 {
+		return strings.Join(invalid, ", ")
+	}
+	return vocabularyQueryText(values, "pos")
+}
+
 // vocabularyPageURL is another page of the same Vocabulary list at the loaded
 // evidence revision.
 func vocabularyPageURL(page int, view vocabularyView) string {
@@ -349,7 +365,7 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 		Language:       language,
 		RequestedPage:  vocabularyQueryText(values, "page"),
 		RequestedState: vocabularyQueryText(values, "state"),
-		RequestedPOS:   vocabularyQueryText(values, "pos"),
+		RequestedPOS:   vocabularyInvalidPOSQueryText(values),
 	}
 	address, problem, status := parseVocabularyAddress(values)
 	view.Address = address
