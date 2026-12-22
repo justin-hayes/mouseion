@@ -144,15 +144,15 @@ func TestVocabularyViewStatesRenderOwnMessages(t *testing.T) {
 	t.Run("counts unavailable", func(t *testing.T) {
 		store := vocabularyStateStore{Store: fixtures.NewStore(), page: domain.VocabularyBrowsePage{
 			Books: readyBook, AnalyzedBooks: 1, Total: 1, Rows: []domain.VocabularyBrowseRow{row},
-			BrowseCountsUnavailable: true,
+			BrowseCountsUnavailable: true, CorpusRevision: "rev-1",
 		}}
-		status, html := renderVocabularyState(t, browseTestServices(store), "/de/corpus/vocabulary")
+		status, html := renderVocabularyState(t, browseTestServices(store), "/de/corpus/vocabulary?page=2&rev=rev-1")
 		require.Equal(t, http.StatusOK, status)
 		require.Contains(t, html, `id="vocabulary-counts-status"`)
 		require.Contains(t, html, "Vocabulary counts unavailable.")
 		require.Contains(t, html, "Counts could not be rebuilt after repeated attempts.")
 		require.Contains(t, html, "restart Mouseion")
-		require.Contains(t, html, `href="/de/corpus/vocabulary"`)
+		require.Contains(t, html, `href="/de/corpus/vocabulary?page=2"`)
 		require.NotContains(t, html, "data-book-word", "rows are withheld")
 		require.NotContains(t, html, `id="vocabulary-results-heading"`)
 	})
@@ -212,6 +212,22 @@ func TestVocabularyViewStatesRenderOwnMessages(t *testing.T) {
 		require.Contains(t, html, `>First page</a>`)
 		require.Contains(t, html, `href="/de/corpus/vocabulary"`, "first page drops the revision")
 	})
+}
+
+func TestVocabularySwapAttributesReplaceTheWorkflowAndRecoverOnErrors(t *testing.T) {
+	t.Parallel()
+	href := "/de/corpus/vocabulary?page=2&rev=rev-1"
+	attributes := vocabularySwapAttributes(href)
+	for key, want := range map[string]string{
+		"hx-get": href, "hx-target": "#vocabulary-workflow", "hx-select": "#vocabulary-workflow",
+		"hx-swap": "outerHTML", "hx-push-url": "true", "hx-sync": "#vocabulary-workflow:replace",
+		"hx-config": "timeout:9s", "hx-indicator": "#vocabulary-pending",
+		"hx-status:409": "target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false",
+		"hx-status:4xx": "target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false",
+		"hx-status:5xx": "target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false",
+	} {
+		assert.Equal(t, want, attributes[key], key)
+	}
 }
 
 func TestVocabularyListPageRendersColumnsPagerAndConcordanceLinks(t *testing.T) {
