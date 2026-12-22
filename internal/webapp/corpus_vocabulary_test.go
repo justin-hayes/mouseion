@@ -474,6 +474,45 @@ func TestVocabularyBookSelectorRendersOptionsSummaryAndHiddenInputs(t *testing.T
 	})
 }
 
+func TestVocabularyBookOptionAnalysisRequiresCurrentCompletedAnalysis(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		option domain.MyBook
+	}{
+		{
+			name:   "a current completed analysis is enabled",
+			option: analyzedVocabularyBook("book-1", "Alpha Book"),
+		},
+		{
+			name: "a published analysis with no completed run is not a current completed analysis",
+			option: domain.MyBook{
+				Book: domain.Book{ID: "book-2", Title: "Beta Book", LanguageTag: "de", OwnerID: "owner-1"},
+				Acquired: &domain.SourceMaterialSummary{Signals: domain.AnalysisSignals{
+					Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunNone,
+				}},
+			},
+		},
+		{
+			name: "an analysis in effect without acquired content is not a vocabulary analysis",
+			option: domain.MyBook{
+				Book: domain.Book{ID: "book-3", Title: "Gamma Book", LanguageTag: "de", OwnerID: "owner-1"},
+				Acquired: &domain.SourceMaterialSummary{Signals: domain.AnalysisSignals{
+					Content: domain.ContentNotAcquired, Published: domain.PublishedCurrent, LatestRun: domain.RunCompleted,
+				}},
+			},
+		},
+		{
+			name:   "a Book without an analysis is not analyzed",
+			option: domain.MyBook{Book: domain.Book{ID: "book-4", Title: "Delta Book", LanguageTag: "de", OwnerID: "owner-1"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.name == "a current completed analysis is enabled", vocabularyBookHasCurrentAnalysis(tc.option))
+		})
+	}
+}
+
 func TestVocabularySelectedBooksColumnsAndCounts(t *testing.T) {
 	t.Parallel()
 	view := vocabularyView{
