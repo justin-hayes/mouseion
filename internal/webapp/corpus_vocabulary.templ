@@ -102,6 +102,9 @@ templ vocabularyBookSelector(view vocabularyView) {
 								<span class="vocabulary-books__status">Not analyzed yet</span>
 							}
 						</label>
+						if !analyzed && vocabularyBookSelected(view.Address, id) {
+							<input type="hidden" name="book" value={ id }/>
+						}
 					}
 				</fieldset>
 				@vocabularyBookSelectionInputs(view.Address)
@@ -128,9 +131,7 @@ templ vocabularyResults(view vocabularyView) {
 		@vocabularyWithheld(view, "No Books in this study language yet. Add or sync a Book in this language to list its words here.")
 	} else {
 		@vocabularyBookSelector(view)
-		if len(view.Address.Books) > 0 && page.AnalyzedBooks == 0 {
-			@vocabularySelectedBooksUnanalyzed(view)
-		} else if page.AnalyzedBooks == 0 {
+		if page.AnalyzedBooks == 0 && len(view.Address.Books) == 0 {
 			@vocabularyWithheld(view, "No analyzed Books in this study language yet. Analyze a Book to list its words here.")
 		} else if page.BrowseCountsUnavailable {
 			@vocabularyRecovery(view) {
@@ -146,6 +147,8 @@ templ vocabularyResults(view vocabularyView) {
 					<p><a class="vocabulary-action-link" href={ templ.SafeURL(vocabularyRefreshURL(view)) }>Refresh status</a></p>
 				</div>
 			}
+		} else if len(view.Address.Books) > 0 && page.AnalyzedBooks == 0 {
+			@vocabularySelectedBooksUnanalyzed(view)
 		} else {
 			<div id="vocabulary-results" class="vocabulary-results">
 				<h2 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1">{ vocabularySummary(view) }</h2>

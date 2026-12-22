@@ -472,6 +472,55 @@ func TestVocabularyBookSelectorRendersOptionsSummaryAndHiddenInputs(t *testing.T
 		assert.Contains(t, html, `<summary class="vocabulary-books__summary">All Books</summary>`)
 		assert.NotContains(t, html, `name="book" value="book-1" checked`)
 	})
+	t.Run("a selected unanalyzed Book stays selected when Apply submits the form", func(t *testing.T) {
+		selected := view
+		selected.Address = vocabularyAddress{Books: []string{"book-2"}, Page: 2, Revision: "rev-1"}
+		html := renderVocabularyView(t, selected)
+		selector := html
+		if start := strings.Index(selector, `<details class="vocabulary-books">`); start >= 0 {
+			selector = selector[start:]
+			if end := strings.Index(selector, "</details>"); end >= 0 {
+				selector = selector[:end+len("</details>")]
+			}
+		}
+		assert.Contains(t, selector, `name="book" value="book-2" checked disabled`)
+		assert.Contains(t, selector, `<input type="hidden" name="book" value="book-2">`, "a disabled selected Book is still submitted")
+	})
+}
+
+func TestVocabularySelectedBooksUnanalyzedYieldsToCountsStates(t *testing.T) {
+	t.Parallel()
+	base := vocabularyView{
+		Language:    "de",
+		Address:     vocabularyAddress{Books: []string{"book-2"}},
+		BookOptions: []domain.MyBook{{Book: domain.Book{ID: "book-2", Title: "Beta Book", LanguageTag: "de"}}},
+		Page: domain.VocabularyBrowsePage{
+			Language: "de", CorpusRevision: "rev-1",
+			Books: []domain.VocabularyBrowseBook{{ID: "book-2", Title: "Beta Book"}},
+		},
+	}
+	for _, tc := range []struct {
+		name     string
+		updating bool
+		unavail  bool
+		want     string
+	}{
+		{name: "counts unavailable", unavail: true, want: "Vocabulary counts unavailable."},
+		{name: "counts updating", updating: true, want: "Updating vocabulary counts."},
+		{name: "ready counts", want: "The selected Books are not analyzed yet"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			view := base
+			view.Page.BrowseCountsUpdating = tc.updating
+			view.Page.BrowseCountsUnavailable = tc.unavail
+			html := renderVocabularyView(t, view)
+			assert.Contains(t, html, tc.want)
+			if tc.updating || tc.unavail {
+				assert.NotContains(t, html, "The selected Books are not analyzed yet")
+				assert.Contains(t, html, `id="vocabulary-counts-status"`)
+			}
+		})
+	}
 }
 
 func TestVocabularyBookOptionAnalysisRequiresCurrentCompletedAnalysis(t *testing.T) {

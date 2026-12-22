@@ -158,8 +158,9 @@ GET form of the learner's Books in the language (case-insensitive title then
 id) as checkboxes, an **Apply** button and an **All Books** link that clears
 the selection. Its summary reads "All Books", the selected Book's title when
 one is selected, or "N Books". Books without a current completed analysis stay
-listed, disabled and labelled "Not analyzed yet"; the form carries the other
-applied parameters except `page`, `rev` and `upcoming`, so changing Books
+listed, disabled and labelled "Not analyzed yet", and a selected unanalyzed
+Book stays in the selection when Apply submits the form; the form carries the
+other applied parameters except `page`, `rev` and `upcoming`, so changing Books
 starts at page 1 and drops Coming up. A `book` id that is not one of those
 options (another learner's Book, another language's Book, empty or malformed)
 returns 404 with **Show all Books**, and selecting only unanalyzed Books says
