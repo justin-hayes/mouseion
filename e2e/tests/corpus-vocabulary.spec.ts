@@ -111,6 +111,60 @@ test('Vocabulary pages in place with focus and opens a word in Concordance', asy
   await expect(page.locator('#concordance-summary')).toContainText('Forms of haus');
 });
 
+test('Vocabulary limits the list to selected Books by keyboard', async ({ page }) => {
+  await openVocabulary(page);
+  const selector = page.locator('details.vocabulary-books');
+  const summary = selector.locator('summary');
+  await expect(summary).toHaveText('All Books');
+
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  await expect(selector).toHaveAttribute('open', '');
+  const unanalyzed = selector.getByRole('checkbox', { name: /Noch nicht analysiert/ });
+  await expect(unanalyzed).toBeDisabled();
+  await expect(selector.getByText('Not analyzed yet').first()).toBeVisible();
+
+  const routeMatch = selector.getByRole('checkbox', { name: 'Route match: familiar German' });
+  await routeMatch.focus();
+  await page.keyboard.press('Space');
+  await expect(routeMatch).toBeChecked();
+  const apply = selector.getByRole('button', { name: 'Apply' });
+  await apply.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match$/);
+  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+  const replaced = page.locator('details.vocabulary-books');
+  await expect(replaced.locator('summary')).toHaveText('Route match: familiar German');
+  const selectedTable = page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' });
+  await expect(selectedTable.getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state']);
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words in your German books');
+  const firstRow = selectedTable.locator('tr[data-book-word]').first();
+  await expect(firstRow.locator('[data-occurrences]')).toContainText('In selected Books: 5');
+  await expect(firstRow.locator('[data-occurrences-all]')).toContainText('All Books: 8');
+  await expect(firstRow.locator('[data-books]')).toContainText('Books: 2');
+
+  await replaced.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  const fixtureBook = replaced.getByRole('checkbox', { name: 'Der lange Weg nach Hause' });
+  await fixtureBook.focus();
+  await page.keyboard.press('Space');
+  await replaced.getByRole('button', { name: 'Apply' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&book=fixture-route-match$/);
+  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+  const twoBooks = page.locator('details.vocabulary-books');
+  await expect(twoBooks.locator('summary')).toHaveText('2 Books');
+
+  await twoBooks.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await twoBooks.getByRole('link', { name: 'All Books' }).click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
+  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+  const allBooks = page.locator('details.vocabulary-books');
+  await expect(allBooks.locator('summary')).toHaveText('All Books');
+  await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'Occurrences', 'Books', 'Study state']);
+});
+
 test('Vocabulary filters combine, update the address and focus the results heading', async ({ page }) => {
   await openVocabulary(page);
   const filter = page.locator('[data-vocabulary-filter]');
@@ -168,6 +222,20 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await pager.getByRole('link', { name: 'Previous' }).click();
     await expect(page.getByText('Page 1 of 2')).toBeVisible();
     await expect(page.locator('tr[data-book-word]')).toHaveCount(25);
+
+    const selector = page.locator('details.vocabulary-books');
+    await selector.locator('summary').click();
+    const routeMatch = selector.getByRole('checkbox', { name: 'Route match: familiar German' });
+    await routeMatch.check();
+    await selector.getByRole('button', { name: 'Apply' }).click();
+    await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match$/);
+    await expect(page.locator('details.vocabulary-books summary')).toHaveText('Route match: familiar German');
+    await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state']);
+    await expect(page.locator('tr[data-book-word]')).toHaveCount(3);
+    await page.locator('details.vocabulary-books summary').click();
+    await page.locator('details.vocabulary-books').getByRole('link', { name: 'All Books' }).click();
+    await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
+    await expect(page.locator('details.vocabulary-books summary')).toHaveText('All Books');
 
     const filter = page.locator('[data-vocabulary-filter]');
     await filter.getByLabel('Lemma starts with').fill('ha');
@@ -263,6 +331,21 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(321);
   }
+
+  const selector = page.locator('details.vocabulary-books');
+  await selector.locator('summary').click();
+  await expect(selector).toHaveAttribute('open', '');
+  await expectNoPageOverflow(page, '320px Books selector');
+  for (const control of [
+    selector.getByRole('checkbox', { name: 'Der lange Weg nach Hause' }),
+    selector.getByRole('button', { name: 'Apply' }),
+    selector.getByRole('link', { name: 'All Books' }),
+  ]) {
+    const box = (await control.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(321);
+  }
+  await selector.locator('summary').click();
 
   const views = page.getByRole('navigation', { name: 'Corpus views' });
   for (const link of await views.getByRole('link').all()) {

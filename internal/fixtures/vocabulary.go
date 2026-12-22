@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -47,31 +48,159 @@ func (s *Store) vocabularyBrowseScenario() string {
 	return s.browseScenario
 }
 
+// ListVocabularyBrowseBooks returns the learner's Books in one study language
+// for the Vocabulary Book selector, including Books without a current completed
+// analysis, ordered case-insensitively by title and then Book id.
+func (s *Store) ListVocabularyBrowseBooks(_ context.Context, owner, language string) ([]domain.MyBook, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	books, err := s.myBooksForOwner(owner)
+	if err != nil {
+		return nil, err
+	}
+	wanted := normalizeFixtureLanguage(language)
+	if wanted == "" {
+		return nil, nil
+	}
+	scenario := s.browseScenario
+	options := make([]domain.MyBook, 0, len(books))
+	for _, book := range books {
+		if normalizeFixtureLanguage(book.Book.LanguageTag) != wanted {
+			continue
+		}
+		if scenario == VocabularyBrowseScenarioNoAnalysis {
+			book = fixtureBookWithoutCurrentAnalysis(book)
+		}
+		options = append(options, book)
+	}
+	sort.SliceStable(options, func(i, j int) bool {
+		left, right := strings.ToLower(options[i].Book.Title), strings.ToLower(options[j].Book.Title)
+		if left != right {
+			return left < right
+		}
+		return options[i].Book.ID < options[j].Book.ID
+	})
+	return options, nil
+}
+
+// fixtureBookWithoutCurrentAnalysis strips a fixture Book's acquired analysis
+// evidence for the No analysis scenario, without mutating the stored Book.
+func fixtureBookWithoutCurrentAnalysis(book domain.MyBook) domain.MyBook {
+	if book.Acquired == nil {
+		return book
+	}
+	acquired := *book.Acquired
+	acquired.Signals = notAnalyzedSignals
+	book.Acquired = &acquired
+	return book
+}
+
 // ListVocabularyBrowsePage provides representative browser-smoke rows for the
 // default Current reading. It is fixture content, not simulated NLP output.
 func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language string, query domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
 	if query.Page < 1 {
 		query.Page = 1
 	}
-	page := domain.VocabularyBrowsePage{Page: query.Page}
+	page := domain.VocabularyBrowsePage{Page: query.Page, SelectedBooks: query.BookIDs}
 	page.CurrentBookID = query.CurrentBookID
-	if query.CurrentBookID != "" && query.CurrentBookID != BookID {
+	scenario := s.vocabularyBrowseScenario()
+	if query.CurrentBookID != "" {
+		return s.fixtureBookVocabularyBrowsePage(ctx, owner, language, query, page, scenario)
+	}
+	return s.libraryVocabularyBrowsePage(ctx, owner, language, query, page, scenario)
+}
+
+// fixtureBookVocabularyBrowsePage serves the Book detail word list for the
+// single fixture Book; another current Book keeps its empty page.
+func (s *Store) fixtureBookVocabularyBrowsePage(ctx context.Context, owner, language string, query domain.VocabularyBrowseQuery, page domain.VocabularyBrowsePage, scenario string) (domain.VocabularyBrowsePage, error) {
+	if query.CurrentBookID != BookID {
 		return page, nil
 	}
 	page.Books = []domain.VocabularyBrowseBook{{ID: BookID, Title: "Der lange Weg nach Hause", HasCurrentAnalysis: true, HasVocabularyEvidence: true}}
 	page.AnalyzedBooks = 1
 	page.CorpusRevision = "fixture-current-reading-vocabulary-v1"
-	scenario := s.vocabularyBrowseScenario()
 	if fixtureVocabularyBrowseScenario(&page, scenario) {
 		return page, nil
 	}
 	if query.Prefix == "paging" {
 		return fixtureVocabularyBrowsePaging(page, query), nil
 	}
-	rows := fixtureVocabularyBrowseRows()
-	if query.CurrentBookID == "" {
-		rows = fixtureVocabularyBrowseAllRows()
+	return s.fixtureVocabularyBrowsePageRows(ctx, owner, language, query, fixtureVocabularyBrowseRows(), page), nil
+}
+
+// libraryVocabularyBrowsePage serves the all-Books or selected-Books Corpus
+// Vocabulary list, describing the scope's Books and their analysis status.
+func (s *Store) libraryVocabularyBrowsePage(ctx context.Context, owner, language string, query domain.VocabularyBrowseQuery, page domain.VocabularyBrowsePage, scenario string) (domain.VocabularyBrowsePage, error) {
+	options, err := s.ListVocabularyBrowseBooks(ctx, owner, language)
+	if err != nil {
+		return page, err
 	}
+	scope := fixtureVocabularyBrowseScope(options, query.BookIDs)
+	page.Books, page.AnalyzedBooks = fixtureVocabularyBrowseBookStatuses(scope)
+	page.BooksWithoutCurrentAnalysis = int64(len(page.Books)) - page.AnalyzedBooks
+	page.CorpusRevision = "fixture-current-reading-vocabulary-v1"
+	if fixtureVocabularyBrowseScenario(&page, scenario) {
+		return page, nil
+	}
+	if query.Prefix == "paging" {
+		return fixtureVocabularyBrowsePaging(page, query), nil
+	}
+	rows := fixtureVocabularyBrowseRowsFor(query.BookIDs, page.AnalyzedBooks)
+	return s.fixtureVocabularyBrowsePageRows(ctx, owner, language, query, rows, page), nil
+}
+
+// fixtureVocabularyBrowseScope narrows the title-ordered options to the
+// selected Book ids, preserving their order.
+func fixtureVocabularyBrowseScope(options []domain.MyBook, selected []string) []domain.MyBook {
+	if len(selected) == 0 {
+		return options
+	}
+	wanted := make(map[string]struct{}, len(selected))
+	for _, id := range selected {
+		wanted[id] = struct{}{}
+	}
+	scope := make([]domain.MyBook, 0, len(selected))
+	for _, option := range options {
+		if _, ok := wanted[option.Book.ID]; ok {
+			scope = append(scope, option)
+		}
+	}
+	return scope
+}
+
+// fixtureVocabularyBrowseBookStatuses describes each scoped Book and counts
+// the analyzed ones.
+func fixtureVocabularyBrowseBookStatuses(scope []domain.MyBook) ([]domain.VocabularyBrowseBook, int64) {
+	books := make([]domain.VocabularyBrowseBook, 0, len(scope))
+	var analyzed int64
+	for _, option := range scope {
+		hasAnalysis := fixtureBookHasCurrentAnalysis(option)
+		books = append(books, domain.VocabularyBrowseBook{
+			ID: option.Book.ID, Title: option.Book.Title, HasCurrentAnalysis: hasAnalysis, HasVocabularyEvidence: hasAnalysis,
+		})
+		if hasAnalysis {
+			analyzed++
+		}
+	}
+	return books, analyzed
+}
+
+// fixtureVocabularyBrowseRowsFor picks the fixture rows for the scope: the
+// multi-page default for all Books, the representative rows for a selection
+// with an analyzed Book, and none when every selected Book is unanalyzed.
+func fixtureVocabularyBrowseRowsFor(selected []string, analyzed int64) []domain.VocabularyBrowseRow {
+	if len(selected) == 0 {
+		return fixtureVocabularyBrowseAllRows()
+	}
+	if analyzed == 0 {
+		return nil
+	}
+	return fixtureVocabularyBrowseRows()
+}
+
+// fixtureVocabularyBrowsePageRows applies the fixture filters, paging and
+// reading marks to the selected rows.
+func (s *Store) fixtureVocabularyBrowsePageRows(ctx context.Context, owner, language string, query domain.VocabularyBrowseQuery, rows []domain.VocabularyBrowseRow, page domain.VocabularyBrowsePage) domain.VocabularyBrowsePage {
 	total, inventoryTotal, scopedInventoryTotal, filtered := fixtureVocabularyBrowseFilteredRows(s.markDiscardedVocabularyRows(owner, language, rows), query)
 	page.Total, page.InventoryTotal, page.ScopedInventoryTotal = total, inventoryTotal, scopedInventoryTotal
 	pageSize := int(domain.VocabularyBrowsePageSize)
@@ -83,7 +212,14 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 	end := min(start+pageSize, len(filtered))
 	page.Rows = filtered[start:end]
 	s.markEncounteredWords(ctx, owner, language, &page)
-	return page, nil
+	return page
+}
+
+// fixtureBookHasCurrentAnalysis reports whether the fixture Book's evidence
+// classifies as a current completed analysis.
+func fixtureBookHasCurrentAnalysis(book domain.MyBook) bool {
+	classification := book.Classification()
+	return classification.AnalysisInEffect() && classification.Evidence == domain.BookAnalyzed
 }
 
 // fixtureVocabularyBrowseAllRows is the all-Books fixture: the representative
@@ -120,11 +256,15 @@ func (s *Store) markEncounteredWords(ctx context.Context, owner, language string
 func fixtureVocabularyBrowseScenario(page *domain.VocabularyBrowsePage, scenario string) bool {
 	switch scenario {
 	case VocabularyBrowseScenarioNoAnalysis:
-		page.Books[0].HasCurrentAnalysis, page.Books[0].HasVocabularyEvidence = false, false
-		page.BooksWithoutCurrentAnalysis = 1
+		for i := range page.Books {
+			page.Books[i].HasCurrentAnalysis, page.Books[i].HasVocabularyEvidence = false, false
+		}
+		page.BooksWithoutCurrentAnalysis = int64(len(page.Books))
 		page.AnalyzedBooks = 0
 	case VocabularyBrowseScenarioNoVocabulary:
-		page.Books[0].HasVocabularyEvidence = false
+		for i := range page.Books {
+			page.Books[i].HasVocabularyEvidence = false
+		}
 	case VocabularyBrowseScenarioCountsUpdating:
 		page.BrowseCountsUpdating = true
 	case VocabularyBrowseScenarioCountsUnavailable:

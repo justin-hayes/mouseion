@@ -788,6 +788,11 @@ button.book-words__apply {
   color: var(--muted);
 }
 
+.book-word__all-books,
+.book-word__books {
+  color: var(--muted);
+}
+
 .book-word__count-label,
 .book-word__times {
   display: none;
@@ -1296,6 +1301,27 @@ button.book-words__apply {
   }
 
   .book-word__all .book-word__count-label {
+    display: inline;
+  }
+
+  .book-word:has(details[open]) > .book-word__all-books {
+    grid-row: 3;
+    grid-column: 2 / -1;
+    padding-bottom: var(--space-3);
+    text-align: left;
+    font-size: 0.8125rem;
+  }
+
+  .book-word:has(details[open]) > .book-word__books {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    padding-bottom: var(--space-3);
+    text-align: left;
+    font-size: 0.8125rem;
+  }
+
+  .book-word__all-books .book-word__count-label,
+  .book-word__books .book-word__count-label {
     display: inline;
   }
 

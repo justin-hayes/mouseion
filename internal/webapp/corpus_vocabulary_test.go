@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,18 +62,93 @@ func TestVocabularyAddressCanonicalization(t *testing.T) {
 	})
 }
 
+func TestVocabularyAddressBookCanonicalization(t *testing.T) {
+	t.Parallel()
+
+	t.Run("repeated Books are deduplicated and sorted ascending", func(t *testing.T) {
+		address, problem, status := parseVocabularyAddress(url.Values{"book": {"book-b", "book-a", "book-b", "book-c"}})
+		require.Equal(t, vocabularyReady, problem)
+		require.Equal(t, http.StatusOK, status)
+		require.Equal(t, []string{"book-a", "book-b", "book-c"}, address.Books)
+		require.Equal(t, "/de/corpus/vocabulary?book=book-a&book=book-b&book=book-c", vocabularyURL("de", address))
+	})
+	t.Run("no Book parameter selects all Books", func(t *testing.T) {
+		address, problem, status := parseVocabularyAddress(url.Values{})
+		require.Equal(t, vocabularyReady, problem)
+		require.Equal(t, http.StatusOK, status)
+		assert.Empty(t, address.Books)
+	})
+	t.Run("an empty Book value is kept for validation to refuse as 404", func(t *testing.T) {
+		address, problem, status := parseVocabularyAddress(url.Values{"book": {""}, "page": {"2"}, "rev": {"r"}})
+		require.Equal(t, vocabularyReady, problem)
+		require.Equal(t, http.StatusOK, status)
+		assert.Equal(t, []string{""}, address.Books)
+		require.Equal(t, "/de/corpus/vocabulary?page=2&rev=r", vocabularyURL("de", address), "built links omit an empty book parameter")
+	})
+}
+
+func TestVocabularySelectedBooksValidation(t *testing.T) {
+	t.Parallel()
+	options := []domain.MyBook{
+		{Book: domain.Book{ID: "book-1"}},
+		{Book: domain.Book{ID: "book-2"}},
+	}
+	for _, tc := range []struct {
+		name   string
+		books  []string
+		want   vocabularyProblem
+		status int
+	}{
+		{name: "no selection is all Books", status: http.StatusOK},
+		{name: "each selected Book is a language option", books: []string{"book-1", "book-2"}, status: http.StatusOK},
+		{name: "another learner's or language's Book is refused", books: []string{"book-1", "book-3"}, want: vocabularyBooksUnavailable, status: http.StatusNotFound},
+		{name: "an empty Book id is refused", books: []string{""}, want: vocabularyBooksUnavailable, status: http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			problem, status := validateVocabularyBooks(vocabularyAddress{Books: tc.books}, options)
+			assert.Equal(t, tc.want, problem)
+			assert.Equal(t, tc.status, status)
+		})
+	}
+}
+
+func TestVocabularyBooksSummaryAndClearURL(t *testing.T) {
+	t.Parallel()
+	options := []domain.MyBook{
+		{Book: domain.Book{ID: "book-1", Title: "Alpha Book"}},
+		{Book: domain.Book{ID: "book-2", Title: "Beta Book"}},
+	}
+	view := vocabularyView{
+		Language:    "de",
+		Address:     vocabularyAddress{Books: []string{"book-1", "book-2"}, Page: 2, Revision: "old"},
+		BookOptions: options,
+		Page:        domain.VocabularyBrowsePage{Books: []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Alpha Book"}, {ID: "book-2", Title: "Beta Book"}}},
+	}
+	assert.Equal(t, "2 Books", vocabularyBooksSummary(view))
+	assert.Equal(t, "/de/corpus/vocabulary", vocabularyClearBooksURL(view))
+	sorted := view
+	sorted.Address = vocabularyAddress{Books: []string{"book-1", "book-2"}, Page: 2, Revision: "old", Sort: "lemma"}
+	assert.Equal(t, "/de/corpus/vocabulary?sort=lemma", vocabularyClearBooksURL(sorted), "clearing Books keeps the chosen sort")
+	view.Address.Books = []string{"book-1"}
+	assert.Equal(t, "Alpha Book", vocabularyBooksSummary(view))
+	view.Address = vocabularyAddress{Page: 1}
+	assert.Equal(t, "All Books", vocabularyBooksSummary(view))
+}
+
 func TestVocabularyViewURLs(t *testing.T) {
 	t.Parallel()
 	view := vocabularyView{
 		Language: "de",
-		Address:  vocabularyAddress{Page: 2, Revision: "old"},
+		Address:  vocabularyAddress{Books: []string{"book-1", "book-2"}, Page: 2, Revision: "old"},
 		Page:     domain.VocabularyBrowsePage{Page: 2, Total: 51, CorpusRevision: "loaded"},
 	}
-	require.Equal(t, "/de/corpus/vocabulary?page=3&rev=loaded", vocabularyPageURL(3, view), "paging carries the loaded revision")
-	require.Equal(t, "/de/corpus/vocabulary?rev=loaded", vocabularyPageURL(1, view), "page 1 is omitted from built links")
-	require.Equal(t, "/de/corpus/vocabulary?page=2", vocabularyRefreshURL(view), "refresh keeps the page and drops the revision")
-	require.Equal(t, "/de/corpus/vocabulary", vocabularyFirstPageURL(view), "first page drops page and revision")
-	require.Equal(t, "/de/corpus/vocabulary", vocabularyClearFiltersURL(view), "clear filters resets to the first unfiltered page")
+	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&page=3&rev=loaded", vocabularyPageURL(3, view), "paging keeps the Books and carries the loaded revision")
+	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&rev=loaded", vocabularyPageURL(1, view), "page 1 is omitted from built links")
+	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&page=2", vocabularyRefreshURL(view), "refresh keeps the Books and page and drops the revision")
+	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2", vocabularyFirstPageURL(view), "first page drops page and revision and keeps the Books")
+	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2", vocabularyClearFiltersURL(view), "clear filters keeps the selected Books")
+	require.Equal(t, "/de/corpus/vocabulary", vocabularyClearBooksURL(view), "clearing Books drops page and revision")
+	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&sort=lemma", vocabularySortURL("lemma", view), "changing sort keeps the selected Books and drops page and revision")
 }
 
 func TestVocabularySummaryAndSubtitle(t *testing.T) {
@@ -319,4 +395,293 @@ func TestVocabularyListPageShowsNoWordsState(t *testing.T) {
 	assert.NotContains(t, html, "Page 1 of")
 	assert.NotContains(t, html, "data-book-word")
 	assert.Contains(t, html, "0 words in your German books")
+}
+
+// analyzedVocabularyBook builds a Book option whose evidence classifies as a
+// current completed analysis.
+func analyzedVocabularyBook(id, title string) domain.MyBook {
+	return domain.MyBook{
+		Book: domain.Book{ID: id, Title: title, LanguageTag: "de", OwnerID: "owner-1"},
+		Acquired: &domain.SourceMaterialSummary{Signals: domain.AnalysisSignals{
+			Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunCompleted,
+		}},
+	}
+}
+
+func TestVocabularyBookSelectorRendersOptionsSummaryAndHiddenInputs(t *testing.T) {
+	t.Parallel()
+	analyzed := analyzedVocabularyBook("book-1", "Alpha Book")
+	unanalyzed := domain.MyBook{Book: domain.Book{ID: "book-2", Title: "Beta Book", LanguageTag: "de", OwnerID: "owner-1"}}
+	page := domain.VocabularyBrowsePage{
+		Language: "de", AnalyzedBooks: 1, Total: 1, CorpusRevision: "rev-1",
+		Books: []domain.VocabularyBrowseBook{
+			{ID: "book-1", Title: "Alpha Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true},
+		},
+		Rows: []domain.VocabularyBrowseRow{{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, AcrossBooksOccurrenceCount: 3, BookCount: 1}},
+	}
+	view := vocabularyView{
+		Language:    "de",
+		Address:     vocabularyAddress{Books: []string{"book-1"}, Page: 2, Revision: "rev-1"},
+		BookOptions: []domain.MyBook{analyzed, unanalyzed},
+		Page:        page,
+		Rows:        []vocabularyRow{{VocabularyBrowseRow: page.Rows[0], State: bookWordNotIntroduced}},
+	}
+	html := renderVocabularyView(t, view)
+	selector := html
+	if start := strings.Index(selector, `<details class="vocabulary-books">`); start >= 0 {
+		selector = selector[start:]
+		if end := strings.Index(selector, "</details>"); end >= 0 {
+			selector = selector[:end+len("</details>")]
+		}
+	} else {
+		t.Fatalf("the Book selector is missing")
+	}
+	for _, want := range []string{
+		`<summary class="vocabulary-books__summary">Alpha Book</summary>`,
+		`name="book" value="book-1" checked`,
+		`name="book" value="book-2" disabled`,
+		`<span class="vocabulary-books__title">Beta Book</span>`,
+		`Not analyzed yet`,
+		`>Apply</button>`,
+		`>All Books</a>`,
+		`href="/de/corpus/vocabulary"`,
+		`<legend>Books</legend>`,
+	} {
+		assert.Contains(t, selector, want)
+	}
+	assert.Less(t, strings.Index(selector, "Alpha Book"), strings.Index(selector, "Beta Book"), "options stay in title order")
+	assert.NotContains(t, selector, `name="page"`, "the selector form starts a changed selection at page 1")
+	assert.NotContains(t, selector, `name="rev"`, "the selector form drops the stale revision")
+	assert.NotContains(t, selector, `name="upcoming"`, "the selector form drops Coming up")
+
+	t.Run("two selected Books summarise by count", func(t *testing.T) {
+		selected := view
+		selected.Address.Books = []string{"book-1", "book-2"}
+		html := renderVocabularyView(t, selected)
+		assert.Contains(t, html, `<summary class="vocabulary-books__summary">2 Books</summary>`)
+		assert.Contains(t, html, `aria-label="Vocabulary"`)
+	})
+	t.Run("no selected Books summarise as all Books", func(t *testing.T) {
+		all := view
+		all.Address.Books = nil
+		all.Address.Page = 1
+		all.Address.Revision = ""
+		html := renderVocabularyView(t, all)
+		assert.Contains(t, html, `<summary class="vocabulary-books__summary">All Books</summary>`)
+		assert.NotContains(t, html, `name="book" value="book-1" checked`)
+	})
+	t.Run("a selected unanalyzed Book stays selected when Apply submits the form", func(t *testing.T) {
+		selected := view
+		selected.Address = vocabularyAddress{Books: []string{"book-2"}, Page: 2, Revision: "rev-1"}
+		html := renderVocabularyView(t, selected)
+		selector := html
+		if start := strings.Index(selector, `<details class="vocabulary-books">`); start >= 0 {
+			selector = selector[start:]
+			if end := strings.Index(selector, "</details>"); end >= 0 {
+				selector = selector[:end+len("</details>")]
+			}
+		}
+		assert.Contains(t, selector, `name="book" value="book-2" checked disabled`)
+		assert.Contains(t, selector, `<input type="hidden" name="book" value="book-2">`, "a disabled selected Book is still submitted")
+	})
+	t.Run("a non-default sort is carried as a hidden input", func(t *testing.T) {
+		sorted := view
+		sorted.Address.Sort = "lemma"
+		html := renderVocabularyView(t, sorted)
+		selector := html
+		if start := strings.Index(selector, `<details class="vocabulary-books">`); start >= 0 {
+			selector = selector[start:]
+			if end := strings.Index(selector, "</details>"); end >= 0 {
+				selector = selector[:end+len("</details>")]
+			}
+		}
+		assert.Contains(t, selector, `<input type="hidden" name="sort" value="lemma">`)
+		assert.NotContains(t, selector, `name="page"`)
+		assert.NotContains(t, selector, `name="rev"`)
+	})
+}
+
+func TestVocabularySelectedBooksUnanalyzedYieldsToCountsStates(t *testing.T) {
+	t.Parallel()
+	base := vocabularyView{
+		Language:    "de",
+		Address:     vocabularyAddress{Books: []string{"book-2"}},
+		BookOptions: []domain.MyBook{{Book: domain.Book{ID: "book-2", Title: "Beta Book", LanguageTag: "de"}}},
+		Page: domain.VocabularyBrowsePage{
+			Language: "de", CorpusRevision: "rev-1",
+			Books: []domain.VocabularyBrowseBook{{ID: "book-2", Title: "Beta Book"}},
+		},
+	}
+	for _, tc := range []struct {
+		name     string
+		updating bool
+		unavail  bool
+		want     string
+	}{
+		{name: "counts unavailable", unavail: true, want: "Vocabulary counts unavailable."},
+		{name: "counts updating", updating: true, want: "Updating vocabulary counts."},
+		{name: "ready counts", want: "The selected Books are not analyzed yet"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			view := base
+			view.Page.BrowseCountsUpdating = tc.updating
+			view.Page.BrowseCountsUnavailable = tc.unavail
+			html := renderVocabularyView(t, view)
+			assert.Contains(t, html, tc.want)
+			if tc.updating || tc.unavail {
+				assert.NotContains(t, html, "The selected Books are not analyzed yet")
+				assert.Contains(t, html, `id="vocabulary-counts-status"`)
+			}
+		})
+	}
+}
+
+func TestVocabularyBookOptionAnalysisRequiresCurrentCompletedAnalysis(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		option domain.MyBook
+	}{
+		{
+			name:   "a current completed analysis is enabled",
+			option: analyzedVocabularyBook("book-1", "Alpha Book"),
+		},
+		{
+			name: "a published analysis with no completed run is not a current completed analysis",
+			option: domain.MyBook{
+				Book: domain.Book{ID: "book-2", Title: "Beta Book", LanguageTag: "de", OwnerID: "owner-1"},
+				Acquired: &domain.SourceMaterialSummary{Signals: domain.AnalysisSignals{
+					Content: domain.ContentCurrentEPUB, Published: domain.PublishedCurrent, LatestRun: domain.RunNone,
+				}},
+			},
+		},
+		{
+			name: "an analysis in effect without acquired content is not a vocabulary analysis",
+			option: domain.MyBook{
+				Book: domain.Book{ID: "book-3", Title: "Gamma Book", LanguageTag: "de", OwnerID: "owner-1"},
+				Acquired: &domain.SourceMaterialSummary{Signals: domain.AnalysisSignals{
+					Content: domain.ContentNotAcquired, Published: domain.PublishedCurrent, LatestRun: domain.RunCompleted,
+				}},
+			},
+		},
+		{
+			name:   "a Book without an analysis is not analyzed",
+			option: domain.MyBook{Book: domain.Book{ID: "book-4", Title: "Delta Book", LanguageTag: "de", OwnerID: "owner-1"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.name == "a current completed analysis is enabled", vocabularyBookHasCurrentAnalysis(tc.option))
+		})
+	}
+}
+
+func TestVocabularySelectedBooksColumnsAndCounts(t *testing.T) {
+	t.Parallel()
+	view := vocabularyView{
+		Language: "de",
+		Address:  vocabularyAddress{Books: []string{"book-1", "book-2"}},
+		BookOptions: []domain.MyBook{
+			analyzedVocabularyBook("book-1", "Alpha Book"),
+			analyzedVocabularyBook("book-2", "Beta Book"),
+		},
+		Page: domain.VocabularyBrowsePage{
+			Language: "de", AnalyzedBooks: 2, Total: 1, CorpusRevision: "rev-1",
+			Books: []domain.VocabularyBrowseBook{
+				{ID: "book-1", Title: "Alpha Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true},
+				{ID: "book-2", Title: "Beta Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true},
+			},
+			Rows: []domain.VocabularyBrowseRow{{
+				CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 4, AcrossBooksOccurrenceCount: 9, BookCount: 2,
+			}},
+		},
+		Rows: []vocabularyRow{{
+			domain.VocabularyBrowseRow{
+				CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 4, AcrossBooksOccurrenceCount: 9, BookCount: 2,
+			}, bookWordNotIntroduced,
+		}},
+	}
+	html := renderVocabularyView(t, view)
+	for _, want := range []string{
+		`<th scope="col" role="columnheader">Lemma</th>`,
+		`<th scope="col" role="columnheader">Part of speech</th>`,
+		`<th scope="col" role="columnheader" class="book-words__number">In selected Books</th>`,
+		`<th scope="col" role="columnheader" class="book-words__number">All Books</th>`,
+		`<th scope="col" role="columnheader" class="book-words__number">Books</th>`,
+		`<th scope="col" role="columnheader">Study state</th>`,
+		`In selected Books: </span>4<`,
+		`All Books: </span>9<`,
+		`Books: </span>2<`,
+	} {
+		assert.Contains(t, html, want)
+	}
+	assert.NotContains(t, html, `<th scope="col" role="columnheader" class="book-words__number">Occurrences</th>`)
+}
+
+func TestVocabularySelectedBooksUnanalyzedShowsMessageAndShowAllBooks(t *testing.T) {
+	t.Parallel()
+	view := vocabularyView{
+		Language:    "de",
+		Address:     vocabularyAddress{Books: []string{"book-2"}, Page: 2, Revision: "rev-1"},
+		BookOptions: []domain.MyBook{{Book: domain.Book{ID: "book-2", Title: "Beta Book", LanguageTag: "de"}}},
+		Page: domain.VocabularyBrowsePage{
+			Language: "de", CorpusRevision: "rev-1",
+			Books: []domain.VocabularyBrowseBook{{ID: "book-2", Title: "Beta Book"}},
+			Rows:  []domain.VocabularyBrowseRow{{CanonicalLemma: "haus", UPOS: "NOUN"}},
+		},
+	}
+	html := renderVocabularyView(t, view)
+	assert.Contains(t, html, "The selected Books are not analyzed yet")
+	assert.Contains(t, html, `>Show all Books</a>`)
+	assert.Contains(t, html, `href="/de/corpus/vocabulary"`)
+	assert.NotContains(t, html, "data-book-word")
+	assert.NotContains(t, html, `id="vocabulary-results-heading"`)
+	assert.Contains(t, html, "Beta Book")
+	assert.Contains(t, html, "Not analyzed yet")
+}
+
+type vocabularyBooksFailStore struct {
+	*fixtures.Store
+	err  error
+	wait bool
+}
+
+func (s vocabularyBooksFailStore) ListVocabularyBrowseBooks(ctx context.Context, _, _ string) ([]domain.MyBook, error) {
+	if s.wait {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return nil, s.err
+}
+
+func TestVocabularyOptionsReadFailureAndTimeoutOfferRetry(t *testing.T) {
+	t.Parallel()
+	t.Run("failed Book options read", func(t *testing.T) {
+		store := vocabularyBooksFailStore{Store: fixtures.NewStore(), err: errors.New("database unavailable")}
+		status, html := renderVocabularyState(t, browseTestServices(store), "/de/corpus/vocabulary?book=book-1&page=2&rev=rev-1")
+		require.Equal(t, http.StatusInternalServerError, status)
+		require.Contains(t, html, "Words could not be loaded")
+		require.Contains(t, html, `name="book" value="book-1"`)
+		require.Contains(t, html, `name="page" value="2"`)
+		require.Contains(t, html, `name="rev" value="rev-1"`)
+	})
+	t.Run("timed out Book options read", func(t *testing.T) {
+		store := vocabularyBooksFailStore{Store: fixtures.NewStore(), wait: true}
+		services := browseTestServices(store)
+		services.InteractiveReadTimeout = 20 * time.Millisecond
+		status, html := renderVocabularyState(t, services, "/de/corpus/vocabulary?book=book-1")
+		require.Equal(t, http.StatusGatewayTimeout, status)
+		require.Contains(t, html, "Words could not be loaded")
+		require.Contains(t, html, `name="book" value="book-1"`)
+	})
+}
+
+func TestVocabularyUnknownSelectedBookReturns404WithShowAllBooks(t *testing.T) {
+	t.Parallel()
+	store := vocabularyStateStore{Store: fixtures.NewStore()}
+	status, html := renderVocabularyState(t, browseTestServices(store), "/de/corpus/vocabulary?book=foreign-book&page=2&rev=rev-1")
+	require.Equal(t, http.StatusNotFound, status)
+	assert.Contains(t, html, "Show all Books")
+	assert.Contains(t, html, `href="/de/corpus/vocabulary"`)
+	assert.NotContains(t, html, "data-book-word")
+	assert.NotContains(t, html, `id="vocabulary-results-heading"`)
 }

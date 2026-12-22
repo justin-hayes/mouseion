@@ -611,10 +611,10 @@ func TestVocabularyBrowsePagesTheFixtureAndClampsPages(t *testing.T) {
 	}
 }
 
-// TestVocabularyBrowseServesAllBooksWhenNoCurrentBookIsNamed holds the two
-// fixture scopes: without a current Book the all-Books read serves the seeded
-// rows and scenarios, while another current Book yields an empty page that
-// still names that Book.
+// TestVocabularyBrowseServesAllBooksWhenNoCurrentBookIsNamed holds the
+// fixture scopes: without a current Book the all-Books read lists the
+// language's Books and seeded rows, a selection scopes the Books and rows,
+// and another current Book yields an empty page that still names that Book.
 func TestVocabularyBrowseServesAllBooksWhenNoCurrentBookIsNamed(t *testing.T) {
 	store := NewStore()
 	ctx := t.Context()
@@ -623,20 +623,52 @@ func TestVocabularyBrowseServesAllBooksWhenNoCurrentBookIsNamed(t *testing.T) {
 	unscoped, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", query)
 	require.NoError(t, err)
 	assert.Empty(t, unscoped.CurrentBookID)
-	require.Len(t, unscoped.Books, 1)
-	assert.Equal(t, BookID, unscoped.Books[0].ID)
-	assert.Equal(t, int64(1), unscoped.AnalyzedBooks)
+	require.NotEmpty(t, unscoped.Books)
+	analyzed := 0
+	for _, book := range unscoped.Books {
+		if book.ID == BookID {
+			assert.True(t, book.HasCurrentAnalysis)
+		}
+		if book.ID == "fixture-not-analyzed" {
+			assert.False(t, book.HasCurrentAnalysis)
+		}
+		if book.HasCurrentAnalysis {
+			analyzed++
+		}
+	}
+	assert.Equal(t, int64(analyzed), unscoped.AnalyzedBooks)
+	assert.Equal(t, int64(len(unscoped.Books)-analyzed), unscoped.BooksWithoutCurrentAnalysis)
 	assert.Equal(t, int64(26), unscoped.Total)
 	require.Len(t, unscoped.Rows, 25)
 
 	require.NoError(t, store.SetVocabularyBrowseScenario(VocabularyBrowseScenarioNoAnalysis))
 	scenario, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", query)
 	require.NoError(t, err)
-	require.Len(t, scenario.Books, 1)
-	assert.False(t, scenario.Books[0].HasCurrentAnalysis)
+	require.NotEmpty(t, scenario.Books)
+	for _, book := range scenario.Books {
+		assert.False(t, book.HasCurrentAnalysis)
+	}
 	assert.Zero(t, scenario.AnalyzedBooks)
 	assert.Empty(t, scenario.Rows)
 	require.NoError(t, store.SetVocabularyBrowseScenario(VocabularyBrowseScenarioDefault))
+
+	selected, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{
+		Language: "de", BookIDs: []string{BookID, routeMatchBookID}, Page: 1,
+	})
+	require.NoError(t, err)
+	require.Len(t, selected.Books, 2)
+	assert.Equal(t, int64(2), selected.AnalyzedBooks)
+	assert.Equal(t, int64(3), selected.Total)
+	require.Len(t, selected.Rows, 3)
+
+	unanalyzed, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{
+		Language: "de", BookIDs: []string{"fixture-not-analyzed"}, Page: 1,
+	})
+	require.NoError(t, err)
+	require.Len(t, unanalyzed.Books, 1)
+	assert.False(t, unanalyzed.Books[0].HasCurrentAnalysis)
+	assert.Zero(t, unanalyzed.AnalyzedBooks)
+	assert.Empty(t, unanalyzed.Rows)
 
 	query.CurrentBookID = routeMatchBookID
 	other, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", query)
