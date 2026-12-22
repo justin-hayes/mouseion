@@ -3,7 +3,6 @@ package webapp
 import (
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -81,10 +80,8 @@ func safeStudyDiscardReturnTo(raw, language string) string {
 	if len(raw) > len("/books/") && strings.HasPrefix(raw, "/books/") && !strings.ContainsAny(raw[len("/books/"):], "/?#\\") {
 		return raw
 	}
-	parsed, err := url.Parse(raw)
-	if err == nil && !parsed.IsAbs() && parsed.Host == "" && parsed.User == nil && parsed.RawPath == "" &&
-		parsed.Fragment == "" && parsed.Path == "/"+language+"/corpus/vocabulary" {
-		return parsed.String()
+	if back, ok := safeVocabularyBack(raw, language); ok {
+		return back
 	}
 	return studyLanguagePath(pageKindCorpusHeld, language) + "#" + studyDiscardsFragment
 }

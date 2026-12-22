@@ -1,5 +1,9 @@
 import { expect, Page, signIn, test } from '../support/test';
 
+function isCompact(projectName: string) {
+  return projectName.startsWith('compact');
+}
+
 async function expectNoPageOverflow(page: Page, label = 'page') {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), label).toBe(true);
 }
@@ -35,6 +39,25 @@ test('the Corpus view switch moves between Vocabulary and Concordance', async ({
   await views.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
   await expect(page.locator('#vocabulary-results-heading')).toBeVisible();
+});
+
+test('Vocabulary row marks a word known and Undoes it', async ({ page }) => {
+  await openVocabulary(page);
+  let haus = page.getByRole('row').filter({ hasText: 'Haus' });
+  await expect(haus.locator('[data-study-state]')).toHaveText('Mature');
+  if (isCompact(test.info().project.name)) await haus.locator('details[data-book-word-toggle] > summary').click();
+  await haus.locator('form.book-word-mark-known button').click();
+  await expect(page).toHaveURL(/known_batch=/);
+  await expect(page.locator('.feedback--success')).toContainText('Marked Haus (noun) known everywhere in German.');
+  haus = page.getByRole('row').filter({ hasText: 'Haus' });
+  await expect(haus.locator('[data-study-state]')).toHaveText('Marked known');
+  await expect(haus).toBeFocused();
+  const undo = page.locator('#vocabulary-known-mark-undo-button');
+  await expect(undo).toBeVisible();
+  await undo.click();
+  await expect(page).toHaveURL(url => !url.searchParams.has('known_batch'));
+  await expect(page.locator('.feedback--success')).toContainText('Undone.');
+  await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Mature');
 });
 
 test('Vocabulary pages in place with focus and opens a word in Concordance', async ({ page }) => {
@@ -115,6 +138,43 @@ test('Vocabulary limits the list to selected Books by keyboard', async ({ page }
   await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'Occurrences', 'Books', 'Study state']);
 });
 
+test('Vocabulary filters combine, update the address and focus the results heading', async ({ page }) => {
+  await openVocabulary(page);
+  const filter = page.locator('[data-vocabulary-filter]');
+  await filter.getByLabel('Lemma starts with').fill('ha');
+  await filter.getByLabel('Study state').selectOption('mature');
+  await filter.getByRole('checkbox', { name: 'Noun', exact: true }).check();
+  await filter.getByRole('button', { name: 'Search', exact: true }).click();
+
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?/);
+  let url = new URL(page.url());
+  expect(url.searchParams.get('q')).toBe('ha');
+  expect(url.searchParams.get('state')).toBe('mature');
+  expect(url.searchParams.getAll('pos')).toEqual(['NOUN']);
+  const heading = page.locator('#vocabulary-results-heading');
+  await expect(heading).toBeFocused();
+  await expect(heading).toHaveText('1 word in your German books · noun · Mature · starting with “ha”');
+  await expect(page.locator('tr[data-book-word]')).toHaveCount(1);
+  await expect(page.locator('tr[data-book-word] a')).toHaveText('Haus');
+
+  const applied = page.locator('[data-vocabulary-filter]');
+  await expect(applied.getByLabel('Lemma starts with')).toHaveValue('ha');
+  await expect(applied.getByLabel('Study state')).toHaveValue('mature');
+  await expect(applied.getByRole('checkbox', { name: 'Noun', exact: true })).toBeChecked();
+
+  await applied.getByLabel('Lemma starts with').fill('zz');
+  await applied.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/q=zz/);
+  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('0 words in your German books · noun · Mature · starting with “zz”');
+  await expect(page.getByText('No words match these filters.')).toBeVisible();
+  const clear = page.getByRole('link', { name: 'Clear filters', exact: true });
+  await expect(clear).toHaveAttribute('href', '/de/corpus/vocabulary');
+  await clear.click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
+  await expect(page.locator('tr[data-book-word]')).toHaveCount(25);
+});
+
 test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
   const page = await context.newPage();
@@ -150,12 +210,38 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
     await expect(page.locator('details.vocabulary-books summary')).toHaveText('All Books');
 
+    const filter = page.locator('[data-vocabulary-filter]');
+    await filter.getByLabel('Lemma starts with').fill('ha');
+    await filter.getByLabel('Study state').selectOption('mature');
+    await filter.getByRole('checkbox', { name: 'Noun', exact: true }).check();
+    await filter.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?/);
+    const filteredURL = new URL(page.url());
+    expect(filteredURL.searchParams.get('q')).toBe('ha');
+    expect(filteredURL.searchParams.get('state')).toBe('mature');
+    expect(filteredURL.searchParams.getAll('pos')).toEqual(['NOUN']);
+    await expect(page.locator('#vocabulary-results-heading')).toHaveText('1 word in your German books · noun · Mature · starting with “ha”');
+    await expect(page.locator('tr[data-book-word]')).toHaveCount(1);
+    await expect(page.locator('tr[data-book-word] a')).toHaveText('Haus');
+
     const views = page.getByRole('navigation', { name: 'Corpus views' });
     await views.getByRole('link', { name: 'Concordance', exact: true }).click();
     await expect(page).toHaveURL(/\/de\/corpus\/concordance$/);
     await expect(page.locator('#concordance-term')).toBeVisible();
     await views.getByRole('link', { name: 'Vocabulary', exact: true }).click();
     await expect(page.locator('#vocabulary-results-heading')).toBeVisible();
+
+    const hausRow = page.getByRole('row').filter({ hasText: 'Haus' });
+    await expect(hausRow.locator('[data-study-state]')).toHaveText('Mature');
+    if (isCompact(test.info().project.name)) await hausRow.locator('details[data-book-word-toggle] > summary').click();
+    await hausRow.locator('form.book-word-mark-known button').click();
+    await expect(page).toHaveURL(/known_batch=/);
+    await expect(page.locator('.feedback--success')).toContainText('Marked Haus (noun) known everywhere in German.');
+    await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Marked known');
+    await page.locator('#vocabulary-known-mark-undo-button').click();
+    await expect(page).toHaveURL(url => !url.searchParams.has('known_batch'));
+    await expect(page.locator('.feedback--success')).toContainText('Undone.');
+    await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Mature');
     await expectNoPageOverflow(page, 'no-script vocabulary');
   } finally {
     await context.close();
@@ -195,6 +281,13 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
   await page.goto('/de/corpus/vocabulary');
   await expect(page.locator('#vocabulary-results-heading')).toBeVisible();
   await expectNoPageOverflow(page, '320px vocabulary');
+  const filter = page.locator('[data-vocabulary-filter]');
+  await expect(filter).toBeVisible();
+  for (const control of await filter.locator('input:not([type="hidden"]), select, button').all()) {
+    const box = (await control.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(321);
+  }
 
   const selector = page.locator('details.vocabulary-books');
   await selector.locator('summary').click();
@@ -239,4 +332,14 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
   await expect(page.getByText('Page 2 of 2')).toBeVisible();
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
   await expectNoPageOverflow(page, '320px page 2');
+
+  await filter.getByLabel('Lemma starts with').fill('ha');
+  await filter.getByLabel('Study state').selectOption('mature');
+  await filter.getByRole('checkbox', { name: 'Noun', exact: true }).check();
+  await filter.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?/);
+  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('1 word in your German books · noun · Mature · starting with “ha”');
+  await expect(page.locator('tr[data-book-word]')).toHaveCount(1);
+  await expectNoPageOverflow(page, '320px filtered vocabulary');
 });

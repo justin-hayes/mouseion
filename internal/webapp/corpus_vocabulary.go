@@ -23,10 +23,41 @@ const (
 	vocabularyTimedOut         vocabularyProblem = "timed_out"
 	vocabularyChanged          vocabularyProblem = "changed"
 	vocabularyPageMalformed    vocabularyProblem = "page_malformed"
+	vocabularyStateMalformed   vocabularyProblem = "state_malformed"
+	vocabularyPOSMalformed     vocabularyProblem = "pos_malformed"
 	vocabularySortMalformed    vocabularyProblem = "sort_malformed"
 	vocabularyPageOutOfRange   vocabularyProblem = "page_out_of_range"
 	vocabularyBooksUnavailable vocabularyProblem = "books_unavailable"
 )
+
+// vocabularyPOSOrder is the canonical order of the Vocabulary part-of-speech
+// filter values; all four together mean no part-of-speech filter.
+var vocabularyPOSOrder = []string{"NOUN", "VERB", "ADJ", "ADV"}
+
+func vocabularyUPOSAllowed(value string) bool {
+	return slices.Contains(vocabularyPOSOrder, value)
+}
+
+// canonicalVocabularyUPOS keeps valid parts of speech in canonical order,
+// dropping duplicates; all four mean no filter.
+func canonicalVocabularyUPOS(values []string) []string {
+	seen := make(map[string]bool, len(values))
+	for _, value := range values {
+		if vocabularyUPOSAllowed(value) {
+			seen[value] = true
+		}
+	}
+	result := make([]string, 0, len(vocabularyPOSOrder))
+	for _, upos := range vocabularyPOSOrder {
+		if seen[upos] {
+			result = append(result, upos)
+		}
+	}
+	if len(result) == 0 || len(result) == len(vocabularyPOSOrder) {
+		return nil
+	}
+	return result
+}
 
 const (
 	vocabularySortOccurrences = "occurrences"
@@ -36,12 +67,17 @@ const (
 
 // vocabularyAddress is the canonical address state of the Corpus Vocabulary
 // view. Later tickets extend this one struct and its parser and builder with
-// the filters (q, state, pos), sort, upcoming, and row focus rather than
-// adding a second parser or link builder.
+// the filters (q, state, pos), Book selection, sort, upcoming, the Vocabulary
+// origin and row focus rather than adding a second parser or link builder.
+// Row is the optional row focus a row action or Concordance return restores.
 type vocabularyAddress struct {
 	Books    []string
 	Page     int
 	Revision string
+	Row      string
+	Prefix   string
+	State    string
+	POS      []string
 	// Sort is the chosen order: books or lemma; empty is the default
 	// occurrences order and stays out of built links.
 	Sort string
@@ -90,6 +126,18 @@ func vocabularyAddressValues(address vocabularyAddress) url.Values {
 	}
 	if address.Revision != "" {
 		values.Set("rev", address.Revision)
+	}
+	if address.Row != "" {
+		values.Set("row", address.Row)
+	}
+	if prefix := strings.TrimSpace(address.Prefix); prefix != "" {
+		values.Set("q", prefix)
+	}
+	if address.State != "" {
+		values.Set("state", address.State)
+	}
+	for _, upos := range canonicalVocabularyUPOS(address.POS) {
+		values.Add("pos", upos)
 	}
 	if address.Sort != "" && address.Sort != vocabularySortOccurrences {
 		values.Set("sort", address.Sort)
@@ -176,6 +224,45 @@ func parseVocabularyPage(raw string) (int, bool) {
 	return page, true
 }
 
+// parseVocabularyPageQuery reads the single-valued page parameter.
+func parseVocabularyPageQuery(values url.Values) (int, bool) {
+	if len(values["page"]) > 1 {
+		return 1, false
+	}
+	return parseVocabularyPage(values.Get("page"))
+}
+
+// parseVocabularyStateQuery reads the exact Study state filter value.
+func parseVocabularyStateQuery(values url.Values) (string, bool) {
+	if len(values["state"]) > 1 {
+		return "", false
+	}
+	state, ok := bookWordStateFilterOf(values.Get("state"))
+	if !ok {
+		return "", false
+	}
+	return string(state), true
+}
+
+// parseVocabularyPOSQuery reads the repeatable part-of-speech filter values.
+// Every submitted value must be one of the four exact values; duplicates drop
+// and all four together mean no filter.
+func parseVocabularyPOSQuery(values url.Values) ([]string, bool) {
+	raw, present := values["pos"]
+	if !present {
+		return nil, true
+	}
+	if len(raw) == 0 {
+		return nil, false
+	}
+	for _, value := range raw {
+		if !vocabularyUPOSAllowed(value) {
+			return nil, false
+		}
+	}
+	return canonicalVocabularyUPOS(raw), true
+}
+
 // parseVocabularySort reads the one sort parameter: absent is the default
 // occurrences order, occurrences is the same default, and books or lemma are
 // the alternate orders. Any other value is malformed.
@@ -198,25 +285,44 @@ func parseVocabularySort(values url.Values) (string, bool) {
 }
 
 // parseVocabularyAddress reads the Vocabulary address from the query. It
-// validates only syntax here; evidence checks happen after the read. Later
-// tickets add the remaining syntax checks in the order decisions.md fixes:
-// page, state, pos, sort, upcoming.
+// validates only syntax here; evidence checks happen after the read. Syntax
+// checks run in the order decisions.md fixes: page, state, pos, sort,
+// upcoming. Valid other fields stay in the returned address so recovery links
+// keep them beside the offending parameter.
 func parseVocabularyAddress(values url.Values) (vocabularyAddress, vocabularyProblem, int) {
 	address := vocabularyAddress{
 		Books:    vocabularyCanonicalBooks(values["book"]),
 		Page:     1,
 		Revision: values.Get("rev"),
+		Row:      values.Get("row"),
+		Prefix:   strings.TrimSpace(values.Get("q")),
 	}
-	page, ok := parseVocabularyPage(values.Get("page"))
-	if !ok {
+	page, pageOK := parseVocabularyPageQuery(values)
+	if pageOK {
+		address.Page = page
+	}
+	state, stateOK := parseVocabularyStateQuery(values)
+	if stateOK {
+		address.State = state
+	}
+	pos, posOK := parseVocabularyPOSQuery(values)
+	if posOK {
+		address.POS = pos
+	}
+	sort, sortOK := parseVocabularySort(values)
+	if sortOK {
+		address.Sort = sort
+	}
+	switch {
+	case !pageOK:
 		return address, vocabularyPageMalformed, http.StatusBadRequest
-	}
-	address.Page = page
-	sort, ok := parseVocabularySort(values)
-	if !ok {
+	case !stateOK:
+		return address, vocabularyStateMalformed, http.StatusBadRequest
+	case !posOK:
+		return address, vocabularyPOSMalformed, http.StatusBadRequest
+	case !sortOK:
 		return address, vocabularySortMalformed, http.StatusBadRequest
 	}
-	address.Sort = sort
 	return address, vocabularyReady, http.StatusOK
 }
 
@@ -323,12 +429,42 @@ func vocabularyAddressFormInputs(address vocabularyAddress, omit ...string) []vo
 	return inputs
 }
 
+// vocabularyQuery is the Browse query a Vocabulary address reads. Later
+// tickets extend it here with the Book selection and Coming up, so the page
+// check and paging read the same query as the view.
+func vocabularyQuery(language string, address vocabularyAddress) domain.VocabularyBrowseQuery {
+	return domain.VocabularyBrowseQuery{
+		Language: language, Prefix: address.Prefix, StudyState: domain.VocabularyStudyState(address.State),
+		UPOS: address.POS, BookIDs: address.Books, Sort: vocabularyAddressSort(address), Page: address.Page, Revision: address.Revision,
+	}
+}
+
+// vocabularyQueryText is the raw submitted value(s) of one parameter, shown in
+// a malformed-link explanation.
+func vocabularyQueryText(values url.Values, key string) string {
+	return strings.Join(values[key], ", ")
+}
+
+// vocabularyInvalidPOSQueryText names only the submitted part-of-speech
+// values that are not valid, so a mixed list explains its offending value
+// without calling a valid sibling invalid too.
+func vocabularyInvalidPOSQueryText(values url.Values) string {
+	invalid := make([]string, 0, len(values["pos"]))
+	for _, value := range values["pos"] {
+		if !vocabularyUPOSAllowed(value) {
+			invalid = append(invalid, value)
+		}
+	}
+	return strings.Join(invalid, ", ")
+}
+
 // vocabularyPageURL is another page of the same Vocabulary list at the loaded
-// evidence revision.
+// evidence revision. It drops any row focus, as Book detail's pager does.
 func vocabularyPageURL(page int, view vocabularyView) string {
 	address := view.Address
 	address.Page = page
 	address.Revision = view.Page.CorpusRevision
+	address.Row = ""
 	return vocabularyURL(view.Language, address)
 }
 
@@ -349,19 +485,65 @@ func vocabularyFirstPageURL(view vocabularyView) string {
 	return vocabularyURL(view.Language, address)
 }
 
+// vocabularyAllStatesURL drops only the Study state filter, resets the page and
+// drops the revision, keeping every other filter.
+func vocabularyAllStatesURL(view vocabularyView) string {
+	address := view.Address
+	address.State = ""
+	address.Page = 1
+	address.Revision = ""
+	return vocabularyURL(view.Language, address)
+}
+
+// vocabularyAllPOSURL drops only the part-of-speech filter, resets the page and
+// drops the revision, keeping every other filter.
+func vocabularyAllPOSURL(view vocabularyView) string {
+	address := view.Address
+	address.POS = nil
+	address.Page = 1
+	address.Revision = ""
+	return vocabularyURL(view.Language, address)
+}
+
+// vocabularyPOSSelected reports whether a part-of-speech checkbox is checked.
+func vocabularyPOSSelected(address vocabularyAddress, upos string) bool {
+	return slices.Contains(canonicalVocabularyUPOS(address.POS), upos)
+}
+
+// vocabularyFilterCarry keeps the other views' parameters in the Vocabulary
+// filter form, except the form's own filters, page and revision. Later tickets
+// add sort, Book selection and Coming up to the address and they are carried
+// automatically.
+func vocabularyFilterCarry(address vocabularyAddress) url.Values {
+	values := vocabularyAddressValues(address)
+	for _, own := range []string{"page", "pos", "q", "rev", "state"} {
+		values.Del(own)
+	}
+	return values
+}
+
 // vocabularyClearFiltersURL drops the filters, resets the page and revision,
-// and keeps the selected Books and sort. No filter exists yet, so today it is
-// the first page of the same list; later filter tickets extend it here.
+// and keeps the selected Books and sort that later tickets add.
 func vocabularyClearFiltersURL(view vocabularyView) string {
-	return vocabularyFirstPageURL(view)
+	address := view.Address
+	address.Prefix = ""
+	address.State = ""
+	address.POS = nil
+	address.Page = 1
+	address.Revision = ""
+	return vocabularyURL(view.Language, address)
 }
 
 // vocabularyView is the state of the Corpus Vocabulary page.
 type vocabularyView struct {
-	Language      string
-	Address       vocabularyAddress
-	RequestedPage string
-	RequestedSort string
+	Language string
+	Address  vocabularyAddress
+	// RequestedPage, RequestedState, RequestedPOS and RequestedSort are the
+	// raw query values, for malformed-link explanations.
+	RequestedPage  string
+	RequestedState string
+	RequestedPOS   string
+	RequestedSort  string
 	// BookOptions are the learner's Books in this language for the selector,
 	// including Books without a current completed analysis.
 	BookOptions []domain.MyBook
@@ -369,12 +551,62 @@ type vocabularyView struct {
 	Page        domain.VocabularyBrowsePage
 	Rows        []vocabularyRow
 	Problem     vocabularyProblem
+	// Notice and Offer are the Mark or Unmark batch receipt the redirect
+	// named: the notice as success feedback and, while the batch is undoable,
+	// its Undo form. They render in every view state so Undo is never lost.
+	Notice string
+	Offer  *bookKnownMarkOffer
+	// FocusRow is the row a row action or Concordance return asks to focus,
+	// and FocusRowFound reports whether the loaded page still has it. A
+	// missing row focuses the results heading instead.
+	FocusRow      string
+	FocusRowFound bool
 }
 
 // vocabularyRow is one word in the Vocabulary list with its Study state.
 type vocabularyRow struct {
 	domain.VocabularyBrowseRow
 	State bookWordState
+}
+
+// restoreLabel names the word on its Restore control, with its part of speech
+// so homographs stay apart.
+func (v vocabularyView) restoreLabel(row domain.VocabularyBrowseRow) string {
+	return vocabularyRowRestoreLabel(v.Language, row)
+}
+
+// markKnownLabel names the word on its Mark as known for recognition control,
+// with its part of speech so homographs stay apart.
+func (v vocabularyView) markKnownLabel(row domain.VocabularyBrowseRow) string {
+	return vocabularyRowMarkKnownLabel(v.Language, row)
+}
+
+// unmarkLabel names the word on its Unmark control, with its part of speech so
+// homographs stay apart.
+func (v vocabularyView) unmarkLabel(row domain.VocabularyBrowseRow) string {
+	return vocabularyRowUnmarkLabel(v.Language, row)
+}
+
+// markKnownBack is the Vocabulary address at its current filters, page and
+// loaded evidence revision, focusing the row the action came from. Restore's
+// return_to uses the same address.
+func (v vocabularyView) markKnownBack(row domain.VocabularyBrowseRow) string {
+	address := v.Address
+	address.Revision = v.Page.CorpusRevision
+	address.Row = browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator)
+	return vocabularyURL(v.Language, address)
+}
+
+// FocusRowMissing is true only when an action or return named a row the page
+// lacks.
+func (v vocabularyView) FocusRowMissing() bool {
+	return v.FocusRow != "" && !v.FocusRowFound
+}
+
+// vocabularyHeadingFocused gives the results heading focus when the row a
+// learner came from is gone. A found row focuses that row instead.
+func vocabularyHeadingFocused(view vocabularyView) bool {
+	return view.FocusRowMissing()
 }
 
 // vocabularySubtitle says what the Vocabulary view is for, naming the study
@@ -386,7 +618,8 @@ func vocabularySubtitle(studyLanguage string) string {
 	return "Every word in your " + englishLanguageName(studyLanguage) + " books."
 }
 
-// vocabularySummary is the results heading: how many words the list holds.
+// vocabularySummary is the results heading: how many words the list holds,
+// then each applied filter in the order parts of speech, Study state, prefix.
 func vocabularySummary(view vocabularyView) string {
 	noun := "words"
 	if view.Page.Total == 1 {
@@ -395,6 +628,19 @@ func vocabularySummary(view vocabularyView) string {
 	summary := readingCoverageCount(view.Page.Total) + " " + noun
 	if view.Language != "" {
 		summary += " in your " + englishLanguageName(view.Language) + " books"
+	}
+	if pos := canonicalVocabularyUPOS(view.Address.POS); len(pos) > 0 {
+		names := make([]string, 0, len(pos))
+		for _, upos := range pos {
+			names = append(names, concordancePartOfSpeechName(domain.UPOS(upos)))
+		}
+		summary += " · " + strings.Join(names, ", ")
+	}
+	if view.Address.State != "" {
+		summary += " · " + bookWordStateLabel(view.Address.State)
+	}
+	if prefix := strings.TrimSpace(view.Address.Prefix); prefix != "" {
+		summary += " · starting with “" + prefix + "”"
 	}
 	return summary
 }
@@ -417,17 +663,24 @@ func vocabularyPageCheck(address vocabularyAddress, page domain.VocabularyBrowse
 // the read defaults an empty sort to lemma order.
 func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner, language string) (vocabularyView, int) {
 	values := r.URL.Query()
-	view := vocabularyView{Language: language, RequestedPage: values.Get("page"), RequestedSort: requestedVocabularySort(values)}
+	view := vocabularyView{
+		Language:       language,
+		RequestedPage:  vocabularyQueryText(values, "page"),
+		RequestedState: vocabularyQueryText(values, "state"),
+		RequestedPOS:   vocabularyInvalidPOSQueryText(values),
+		RequestedSort:  requestedVocabularySort(values),
+	}
 	address, problem, status := parseVocabularyAddress(values)
 	view.Address = address
+	view.Query = vocabularyQuery(language, address)
 	if problem != vocabularyReady {
 		view.Problem = problem
 		return view, status
 	}
 	// The list is an interactive request, not a durable background job. Bound
-	// the Book options and complete list read so an unusually broad corpus can
-	// never leave the learner waiting indefinitely or turn a partial read into
-	// a successful page.
+	// the Book options read so an unusually broad corpus can never leave the
+	// learner waiting indefinitely or turn a partial read into a successful
+	// page.
 	readCtx, cancel := context.WithTimeout(ctx, h.interactiveReadTimeout())
 	defer cancel()
 	options, err := h.services.Store.Reading.ListVocabularyBrowseBooks(readCtx, owner, language)
@@ -445,22 +698,12 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 		view.Problem = problem
 		return view, status
 	}
-	query := domain.VocabularyBrowseQuery{
-		Language: language, Sort: vocabularyAddressSort(address), Page: address.Page, Revision: address.Revision,
-		BookIDs: address.Books,
-	}
-	view.Query = query
-	page, err := h.services.Store.Reading.ListVocabularyBrowsePage(readCtx, owner, language, query)
-	if err != nil {
-		log.Printf("mouseion: load Vocabulary list: %v", err)
-		if vocabularyBrowseErrorStatus(err, readCtx) == http.StatusGatewayTimeout {
-			view.Problem = vocabularyTimedOut
-			return view, http.StatusGatewayTimeout
-		}
-		view.Problem = vocabularyFailed
-		return view, http.StatusInternalServerError
-	}
+	page, problem, status := h.loadVocabularyAddress(ctx, owner, language, address)
 	view.Page = page
+	if problem != vocabularyReady {
+		view.Problem = problem
+		return view, status
+	}
 	if problem, status := vocabularyPageCheck(address, page); problem != vocabularyReady {
 		view.Problem = problem
 		return view, status
@@ -469,7 +712,26 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 	for _, row := range page.Rows {
 		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: bookWordStateOf(row)})
 	}
+	view.FocusRow = address.Row
+	view.FocusRowFound = bookWordsHasRow(page.Rows, view.FocusRow)
 	return view, http.StatusOK
+}
+
+// loadVocabularyAddress reads the Vocabulary page the parsed address names.
+// The page check and the view read through it, so a later filter, Book
+// validation or sort extends one read.
+func (h *Handler) loadVocabularyAddress(ctx context.Context, owner, language string, address vocabularyAddress) (domain.VocabularyBrowsePage, vocabularyProblem, int) {
+	readCtx, cancel := context.WithTimeout(ctx, h.interactiveReadTimeout())
+	defer cancel()
+	page, err := h.services.Store.Reading.ListVocabularyBrowsePage(readCtx, owner, language, vocabularyQuery(language, address))
+	if err != nil {
+		log.Printf("mouseion: load Vocabulary list: %v", err)
+		if vocabularyBrowseErrorStatus(err, readCtx) == http.StatusGatewayTimeout {
+			return domain.VocabularyBrowsePage{}, vocabularyTimedOut, http.StatusGatewayTimeout
+		}
+		return domain.VocabularyBrowsePage{}, vocabularyFailed, http.StatusInternalServerError
+	}
+	return page, vocabularyReady, http.StatusOK
 }
 
 // corpusVocabularyPage serves the Corpus Vocabulary view: every word in the
@@ -478,7 +740,46 @@ func (h *Handler) corpusVocabularyPage(w http.ResponseWriter, r *http.Request) {
 	owner := user(r)
 	language, _ := activeStudyLanguageForContext(r.Context())
 	view, status := h.loadVocabularyView(r.Context(), r, owner.ID, language)
+	h.loadVocabularyKnownMarkReceipt(r, owner.ID, language, &view)
 	renderStatus(w, r, status, VocabularyListPageView(owner, h.csrf(w, r), view))
+}
+
+// vocabularyBack is the Vocabulary page's current address without the
+// one-time notice, batch or error parameters, so Undo returns to the list as
+// it was shown.
+func vocabularyBack(r *http.Request, language string) string {
+	query := r.URL.Query()
+	query.Del(knownBatchParam)
+	query.Del("message")
+	query.Del("error")
+	back := studyLanguagePath(pageKindVocabulary, language)
+	if encoded := query.Encode(); encoded != "" {
+		back += "?" + encoded
+	}
+	return back
+}
+
+// loadVocabularyKnownMarkReceipt adds the one-time notice and Undo offer the
+// redirect named to the Vocabulary page. A notice that came with a batch is
+// shown only while the batch's receipt is valid; an unknown, foreign or
+// no-longer-undoable batch shows no notice, no Undo and no error. A failed
+// offer read is logged and offers no Undo: it never hides the page or its own
+// error status.
+func (h *Handler) loadVocabularyKnownMarkReceipt(r *http.Request, owner, language string, view *vocabularyView) {
+	query := r.URL.Query()
+	offer, offered, err := h.loadKnownMarkOffer(r.Context(), owner, query.Get(knownBatchParam), language)
+	if err != nil {
+		log.Printf("mouseion: read Vocabulary Undo offer: %v", err)
+		return
+	}
+	view.Notice = knownMarkReceiptNotice(query, offered)
+	if offered {
+		offer.Back = vocabularyBack(r, language)
+		view.Offer = &offer
+		if view.Notice == "" {
+			view.Notice = offer.Notice
+		}
+	}
 }
 
 // vocabularySwapAttributes are the htmx attributes that replace the whole

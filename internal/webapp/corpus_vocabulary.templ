@@ -15,13 +15,18 @@ templ VocabularyListPageView(user domain.User, csrf string, view vocabularyView)
 		@VocabularyPageHeader(view.Language, pageKindVocabulary, vocabularySubtitle(view.Language))
 		<p id="vocabulary-pending" class="htmx-indicator" role="status">Loading words. The previous results remain visible until the request completes.</p>
 		<section id="vocabulary-workflow" class="book-card book-words vocabulary-view" aria-label="Vocabulary" hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
-			@vocabularyWorkflowBody(view)
+			if view.Notice != "" || view.Offer != nil {
+				<div id="vocabulary-known-mark-notice">
+					@knownMarkReceipt(csrf, view.Notice, view.Offer, "vocabulary-known-mark")
+				</div>
+			}
+			@vocabularyWorkflowBody(view, csrf)
 		</section>
 		<script src="/static/book.js" defer></script>
 	}
 }
 
-templ vocabularyWorkflowBody(view vocabularyView) {
+templ vocabularyWorkflowBody(view vocabularyView, csrf string) {
 	switch view.Problem {
 		case vocabularyFailed, vocabularyTimedOut:
 			@vocabularyRecovery(view) {
@@ -43,6 +48,16 @@ templ vocabularyWorkflowBody(view vocabularyView) {
 				@Feedback(FeedbackWarning, "That page is not available", fmt.Sprintf("Pages are numbered from 1, and %q is not a page number. No results were substituted.", view.RequestedPage))
 				<a role="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>First page</a>
 			}
+		case vocabularyStateMalformed:
+			@vocabularyRecovery(view) {
+				@Feedback(FeedbackWarning, "That Study state is not available", fmt.Sprintf("The list filters by Not yet introduced, In study, Mature, Marked known or Discarded, and %q is none of them. No results were substituted.", view.RequestedState))
+				<a role="button" href={ templ.SafeURL(vocabularyAllStatesURL(view)) }>Show all states</a>
+			}
+		case vocabularyPOSMalformed:
+			@vocabularyRecovery(view) {
+				@Feedback(FeedbackWarning, "That part of speech is not available", fmt.Sprintf("The list filters by noun, verb, adjective or adverb, and %q is none of them. No results were substituted.", view.RequestedPOS))
+				<a role="button" href={ templ.SafeURL(vocabularyAllPOSURL(view)) }>Show all parts of speech</a>
+			}
 		case vocabularySortMalformed:
 			@vocabularyRecovery(view) {
 				@Feedback(FeedbackWarning, "That order is not available", fmt.Sprintf("The list sorts by Most frequent, In most Books or A–Z, and %q is none of them. No results were substituted.", view.RequestedSort))
@@ -59,7 +74,7 @@ templ vocabularyWorkflowBody(view vocabularyView) {
 				<a role="button" href={ templ.SafeURL(vocabularyClearBooksURL(view)) }>Show all Books</a>
 			}
 		default:
-			@vocabularyResults(view)
+			@vocabularyResults(view, csrf)
 	}
 }
 
@@ -70,7 +85,7 @@ templ vocabularyRecovery(view vocabularyView) {
 }
 
 // vocabularyAddressInputs keeps the Vocabulary address fields in a GET form so
-// Retry re-reads the same position, Book selection and order.
+// Retry re-reads the same filters, Book selection, order and position.
 templ vocabularyAddressInputs(address vocabularyAddress) {
 	for _, input := range vocabularyAddressFormInputs(address) {
 		<input type="hidden" name={ input.Name } value={ input.Value }/>
@@ -131,8 +146,46 @@ templ vocabularySelectedBooksUnanalyzed(view vocabularyView) {
 	}
 }
 
-templ vocabularyResults(view vocabularyView) {
+// vocabularyFilterForm applies the lemma prefix, Study state and part of
+// speech together. It is a plain GET form, so it works without JavaScript; with
+// htmx it replaces the whole view region, pushes the address and keeps the
+// entry page at 1.
+templ vocabularyFilterForm(view vocabularyView) {
+	{{ action := studyLanguagePath(pageKindVocabulary, view.Language) }}
+	<form method="get" action={ templ.SafeURL(action) } class="book-words__filter vocabulary-filter" data-vocabulary-filter { vocabularySwapAttributes(action)... }>
+		<label class="book-words__field" for="vocabulary-prefix">
+			Lemma starts with
+			<input id="vocabulary-prefix" type="search" name="q" value={ view.Address.Prefix } autocomplete="off" spellcheck="false"/>
+		</label>
+		<label class="book-words__field" for="vocabulary-state">
+			Study state
+			<select id="vocabulary-state" name="state">
+				for _, option := range bookWordStateOptions {
+					<option value={ option.Value } selected?={ option.Value == view.Address.State }>{ option.Label }</option>
+				}
+			</select>
+		</label>
+		<fieldset class="book-words__field vocabulary-filter__pos">
+			<legend>Part of speech</legend>
+			<div class="vocabulary-filter__checks">
+				for _, upos := range vocabularyPOSOrder {
+					<label class="book-words__field--checkbox vocabulary-filter__check" for={ "vocabulary-pos-" + upos }>
+						<input id={ "vocabulary-pos-" + upos } type="checkbox" name="pos" value={ upos } checked?={ vocabularyPOSSelected(view.Address, upos) }/>
+						<span>{ capitalized(concordancePartOfSpeechName(domain.UPOS(upos))) }</span>
+					</label>
+				}
+			</div>
+		</fieldset>
+		@bookDetailCarryInputs(vocabularyFilterCarry(view.Address))
+		<button class="book-words__apply" type="submit">Search</button>
+	</form>
+}
+
+templ vocabularyResults(view vocabularyView, csrf string) {
 	{{ page := view.Page }}
+	if len(page.Books) > 0 && page.AnalyzedBooks > 0 {
+		@vocabularyFilterForm(view)
+	}
 	if len(page.Books) == 0 {
 		@vocabularyWithheld(view, "No Books in this study language yet. Add or sync a Book in this language to list its words here.")
 	} else {
@@ -157,11 +210,14 @@ templ vocabularyResults(view vocabularyView) {
 			@vocabularySelectedBooksUnanalyzed(view)
 		} else {
 			<div id="vocabulary-results" class="vocabulary-results">
-				<h2 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1">{ vocabularySummary(view) }</h2>
+				<h2 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1" autofocus?={ vocabularyHeadingFocused(view) }>{ vocabularySummary(view) }</h2>
+				if view.FocusRowMissing() {
+					<p id="vocabulary-focus-row-missing" class="book-words__notice" role="status">The word you came from is no longer on this page. Your filters and page are restored; no other word was substituted.</p>
+				}
 				@vocabularySortLinks(view)
 				@vocabularyEmpty(view)
 				if page.Total > 0 {
-					@vocabularyTable(view)
+					@vocabularyTable(view, csrf)
 					@VocabularyPager(view)
 				}
 				<div id="vocabulary-recovery" aria-live="polite" tabindex="-1"></div>
@@ -212,8 +268,10 @@ templ vocabularyEmpty(view vocabularyView) {
 
 // vocabularyTable lists one page of words across Books. On compact screens each
 // row collapses to the lemma, occurrence count, state dot and disclosure as the
-// Book word list does; it has no row actions yet.
-templ vocabularyTable(view vocabularyView) {
+// Book word list does. Each word row offers the Book word list's Restore, Mark
+// as known for recognition and Unmark controls with the same labels, routes and
+// list-position return (ADR 0208 §3; ADR 0206 §7; ADR 0207 §1; ADR 0146 §8).
+templ vocabularyTable(view vocabularyView, csrf string) {
 	{{ selected := len(view.Address.Books) > 0 }}
 	<div class="book-words__table-region" role="region" aria-labelledby="vocabulary-words-caption" tabindex="0">
 		<table class="book-words__table vocabulary-words__table" role="table">
@@ -237,7 +295,7 @@ templ vocabularyTable(view vocabularyView) {
 				for _, row := range view.Rows {
 					{{ key := browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }}
 					{{ lemma := vocabularyBrowseRowLemma(view.Language, row.VocabularyBrowseRow) }}
-					<tr id={ browseRowElementID(key) } role="row" class="book-word" data-book-word tabindex="-1">
+					<tr id={ browseRowElementID(key) } role="row" class="book-word" data-book-word tabindex="-1" autofocus?={ view.FocusRowFound && view.FocusRow == key }>
 						<th scope="row" role="rowheader" class="book-word__lemma" lang={ view.Language }>
 							<a class="vocabulary-lemma-link" href={ templ.SafeURL(vocabularyConcordanceURL(view.Language, row.CanonicalLemma, row.UPOS)) }>{ lemma }</a>
 							<span class="book-word__notes" lang="en">
@@ -268,6 +326,17 @@ templ vocabularyTable(view vocabularyView) {
 						<td role="cell" class="book-word__state">
 							<span class={ "book-word__dot book-word__dot--" + bookWordStateClass(row.State) } aria-hidden="true"></span>
 							<span class="book-word__state-label" data-study-state>{ string(row.State) }</span>
+							if row.UPOS != "" {
+								if row.State == bookWordDiscarded && row.DiscardID != "" {
+									@studyRestoreForm("book-word-restore", csrf, view.Language, row.DiscardID, view.restoreLabel(row.VocabularyBrowseRow), view.markKnownBack(row.VocabularyBrowseRow))
+								}
+								switch row.State {
+									case bookWordNotIntroduced, bookWordInStudy, bookWordMature, bookWordDiscarded:
+										@vocabularyWordMarkKnown(view, row, csrf)
+									case bookWordMarkedKnown:
+										@vocabularyWordUnmark(view, row, csrf)
+								}
+							}
 						</td>
 						<td role="cell" class="book-words__toggle-cell">
 							<details class="book-word__toggle" data-book-word-toggle>
@@ -279,6 +348,35 @@ templ vocabularyTable(view vocabularyView) {
 			</tbody>
 		</table>
 	</div>
+}
+
+// vocabularyWordMarkKnown is the Mark as known for recognition control of a
+// Not yet introduced, In study, Mature or Discarded word in the Vocabulary
+// list (ADR 0206 §6, §7; ADR 0207 §1). It posts the row's identity to
+// /study/known-marks and returns to the same list position.
+templ vocabularyWordMarkKnown(view vocabularyView, row vocabularyRow, csrf string) {
+	<form class="book-word-mark-known" method="post" action="/study/known-marks">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
+		<input type="hidden" name="scope" value="row"/>
+		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
+		<button class="button button--outline" type="submit" aria-label={ view.markKnownLabel(row.VocabularyBrowseRow) }>Mark as known for recognition</button>
+	</form>
+}
+
+// vocabularyWordUnmark is the Unmark control of a Marked known word in the
+// Vocabulary list (ADR 0206 §5, §7). It posts the row's identity to
+// /study/known-marks/unmark and returns to the same list position.
+templ vocabularyWordUnmark(view vocabularyView, row vocabularyRow, csrf string) {
+	<form class="book-word-unmark" method="post" action="/study/known-marks/unmark">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
+		<input type="hidden" name="scope" value="row"/>
+		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
+		<button class="button button--outline" type="submit" aria-label={ view.unmarkLabel(row.VocabularyBrowseRow) }>Unmark</button>
+	</form>
 }
 
 templ VocabularyPager(view vocabularyView) {

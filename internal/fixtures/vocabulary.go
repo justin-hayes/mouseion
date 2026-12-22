@@ -321,10 +321,28 @@ func fixtureVocabularyBrowseFilteredRows(rows []domain.VocabularyBrowseRow, quer
 	inventoryTotal = int64(len(rows))
 	rows = fixtureVocabularyBrowsePrefixRows(rows, query.Prefix)
 	rows = fixtureVocabularyBrowseStateRows(rows, query.StudyState)
+	rows = fixtureVocabularyBrowseUPOSRows(rows, query.UPOS)
 	if query.Upcoming {
 		rows = fixtureVocabularyBrowseUpcomingRows(rows)
 	}
 	return int64(len(rows)), inventoryTotal, inventoryTotal, rows
+}
+
+func fixtureVocabularyBrowseUPOSRows(rows []domain.VocabularyBrowseRow, upos []string) []domain.VocabularyBrowseRow {
+	if len(upos) == 0 {
+		return rows
+	}
+	allowed := make(map[string]bool, len(upos))
+	for _, value := range upos {
+		allowed[value] = true
+	}
+	filtered := make([]domain.VocabularyBrowseRow, 0, len(rows))
+	for _, row := range rows {
+		if allowed[string(row.UPOS)] {
+			filtered = append(filtered, row)
+		}
+	}
+	return filtered
 }
 
 func fixtureVocabularyBrowsePrefixRows(rows []domain.VocabularyBrowseRow, raw string) []domain.VocabularyBrowseRow {

@@ -1,0 +1,441 @@
+package webapp
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func renderedVocabularyRow(t *testing.T, page, lemma string) string {
+	t.Helper()
+	escaped := url.QueryEscape(lemma)
+	for _, row := range strings.Split(page, "<tr ")[1:] {
+		row, _, _ = strings.Cut(row, "</tr>")
+		if strings.Contains(row, "term="+escaped+"&amp;upos=") || strings.Contains(row, "term="+escaped+"\"") {
+			return row
+		}
+	}
+	require.Failf(t, "row not rendered", "no row for %s in %s", lemma, page)
+	return ""
+}
+
+// Vocabulary rows offer the Book word list's controls for each Study state
+// with the same labels, accessible names, routes and return addresses at the
+// Vocabulary list's page and loaded evidence revision (ADR 0208 §3; ADR 0206
+// §7; ADR 0207 §1; ADR 0146 §8).
+func TestVocabularyRowControlsByStudyState(t *testing.T) {
+	t.Parallel()
+	rows := []domain.VocabularyBrowseRow{
+		{CanonicalLemma: "essen", UPOS: "VERB", StudyState: domain.VocabularyStudyNotIntroduced},
+		{CanonicalLemma: "laufen", UPOS: "VERB", StudyState: domain.VocabularyStudyInStudy},
+		{CanonicalLemma: "lesen", UPOS: "VERB", StudyState: domain.VocabularyStudyMature},
+		{CanonicalLemma: "weg", UPOS: "VERB", StudyState: domain.VocabularyStudyDiscarded, DiscardID: "discard-7"},
+		{CanonicalLemma: "klug", UPOS: "VERB", StudyState: domain.VocabularyStudyMarkedKnown},
+		{CanonicalLemma: "ins gras beissen", UPOS: "", StudyState: domain.VocabularyStudyNotIntroduced},
+	}
+	page := domain.VocabularyBrowsePage{
+		Language: "de", Total: int64(len(rows)),
+		Books:         []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true}},
+		AnalyzedBooks: 1, CorpusRevision: "rev-1", Rows: rows,
+	}
+	view := vocabularyView{
+		Language: "de",
+		Address:  vocabularyAddress{Page: 2, Revision: "old"},
+		Page:     page,
+	}
+	for _, row := range rows {
+		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: bookWordStateOf(row)})
+	}
+	var output bytes.Buffer
+	require.NoError(t, VocabularyListPageView(domain.User{Username: "learner"}, "csrf-token", view).Render(context.Background(), &output))
+	html := output.String()
+
+	for _, lemma := range []string{"essen", "laufen", "lesen"} {
+		row := renderedVocabularyRow(t, html, lemma)
+		assert.Contains(t, row, `action="/study/known-marks"`, lemma)
+		assert.Contains(t, row, `method="post"`, lemma)
+		assert.Contains(t, row, `name="word" value="VERB:`+lemma+`"`, lemma)
+		assert.Contains(t, row, `aria-label="Mark as known for recognition `+lemma+` (verb)"`, lemma)
+		assert.Contains(t, row, `>Mark as known for recognition</button>`, lemma)
+		assert.Contains(t, row, `name="csrf_token" value="csrf-token"`, lemma)
+		assert.Contains(t, row, `name="language" value="de"`, lemma)
+		assert.Contains(t, row, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3A`+lemma+`" data-book-list-back`, lemma)
+		assert.Contains(t, row, `<input type="hidden" name="scope" value="row">`, lemma)
+		assert.Equal(t, 1, strings.Count(row, "<form"), lemma)
+		assert.NotContains(t, row, `/restore`, lemma)
+	}
+
+	discarded := renderedVocabularyRow(t, html, "weg")
+	assert.Contains(t, discarded, `data-study-state>Discarded</span>`)
+	assert.Contains(t, discarded, `action="/study/discards/discard-7/restore"`)
+	assert.Contains(t, discarded, `name="return_to" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aweg"`)
+	assert.Contains(t, discarded, `aria-label="Restore weg (verb)"`)
+	assert.Contains(t, discarded, `action="/study/known-marks"`)
+	assert.Contains(t, discarded, `name="word" value="VERB:weg"`)
+	assert.Contains(t, discarded, `aria-label="Mark as known for recognition weg (verb)"`)
+	assert.Contains(t, discarded, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aweg" data-book-list-back`)
+	assert.Contains(t, discarded, `<input type="hidden" name="scope" value="row">`)
+	assert.Equal(t, 2, strings.Count(discarded, "<form"), "Restore and Mark as known sit side by side")
+
+	marked := renderedVocabularyRow(t, html, "klug")
+	assert.Contains(t, marked, `data-study-state>Marked known</span>`)
+	assert.Contains(t, marked, `book-word__dot--marked-known`)
+	assert.Contains(t, marked, `action="/study/known-marks/unmark"`)
+	assert.Contains(t, marked, `name="word" value="VERB:klug"`)
+	assert.Contains(t, marked, `aria-label="Unmark klug (verb)"`)
+	assert.Contains(t, marked, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aklug" data-book-list-back`)
+	assert.Equal(t, 1, strings.Count(marked, "<form"))
+	assert.NotContains(t, marked, `action="/study/known-marks"`)
+	assert.NotContains(t, marked, `/restore`)
+
+	idiom := renderedVocabularyRow(t, html, "ins gras beissen")
+	assert.Contains(t, idiom, "ins gras beissen")
+	assert.Equal(t, 0, strings.Count(idiom, "<form"), "an Idiom row offers neither Restore nor a mark control")
+	assert.NotContains(t, idiom, `book-word-mark-known`)
+}
+
+// The Vocabulary address carries an optional row focus, omitted from built
+// links when empty (decisions G2).
+func TestVocabularyAddressCarriesRowFocus(t *testing.T) {
+	t.Parallel()
+	t.Run("an empty address has no row", func(t *testing.T) {
+		address, problem, status := parseVocabularyAddress(nil)
+		require.Equal(t, vocabularyReady, problem)
+		require.Equal(t, 200, status)
+		assert.Empty(t, address.Row)
+	})
+	t.Run("a row focus round trips in the canonical address", func(t *testing.T) {
+		address, problem, status := parseVocabularyAddress(map[string][]string{
+			"page": {"2"}, "rev": {"r"}, "row": {"NOUN:haus"},
+		})
+		require.Equal(t, vocabularyReady, problem)
+		require.Equal(t, http.StatusOK, status)
+		assert.Equal(t, vocabularyAddress{Page: 2, Revision: "r", Row: "NOUN:haus"}, address)
+		assert.Equal(t, "/de/corpus/vocabulary?page=2&rev=r&row=NOUN%3Ahaus", vocabularyURL("de", address))
+	})
+	t.Run("a first page row focus omits page and revision", func(t *testing.T) {
+		address, problem, _ := parseVocabularyAddress(map[string][]string{"row": {"NOUN:haus"}, "rev": {""}, "page": {"1"}})
+		require.Equal(t, vocabularyReady, problem)
+		assert.Equal(t, "/de/corpus/vocabulary?row=NOUN%3Ahaus", vocabularyURL("de", address))
+	})
+}
+
+// markKnownBack is the Vocabulary list address at its current page and loaded
+// evidence revision, focusing the row, never the stale request revision.
+func TestVocabularyMarkKnownBackUsesTheLoadedRevision(t *testing.T) {
+	t.Parallel()
+	view := vocabularyView{
+		Language: "de",
+		Address:  vocabularyAddress{Page: 2, Revision: "old"},
+		Query:    domain.VocabularyBrowseQuery{Page: 2},
+		Page:     domain.VocabularyBrowsePage{CorpusRevision: "loaded"},
+	}
+	row := domain.VocabularyBrowseRow{CanonicalLemma: "haus", UPOS: "NOUN"}
+	assert.Equal(t, "/de/corpus/vocabulary?page=2&rev=loaded&row=NOUN%3Ahaus", view.markKnownBack(row))
+}
+
+func renderVocabularyView(t *testing.T, view vocabularyView) string {
+	t.Helper()
+	var output bytes.Buffer
+	require.NoError(t, VocabularyListPageView(domain.User{Username: "learner"}, "csrf", view).Render(context.Background(), &output))
+	return output.String()
+}
+
+// A returning row action focuses its row; when the row is gone the Book word
+// list's missing-row message shows and the results heading takes focus
+// (decisions G5–G6).
+func TestVocabularyFocusRowOnReturn(t *testing.T) {
+	t.Parallel()
+	page := domain.VocabularyBrowsePage{
+		Language: "de", Total: 1, AnalyzedBooks: 1, CorpusRevision: "rev-1",
+		Books: []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true}},
+		Rows:  []domain.VocabularyBrowseRow{{CanonicalLemma: "haus", UPOS: "NOUN", StudyState: domain.VocabularyStudyMature}},
+	}
+	base := vocabularyView{
+		Language: "de", Address: vocabularyAddress{Page: 1, Revision: "rev-1", Row: "NOUN:haus"}, Page: page,
+		Rows: []vocabularyRow{{VocabularyBrowseRow: page.Rows[0], State: bookWordMature}},
+	}
+
+	t.Run("a present row takes focus and the heading does not", func(t *testing.T) {
+		view := base
+		view.FocusRow = "NOUN:haus"
+		view.FocusRowFound = true
+		html := renderVocabularyView(t, view)
+		assert.Contains(t, renderedVocabularyRow(t, html, "haus"), `autofocus`)
+		assert.NotRegexp(t, `id="vocabulary-results-heading"[^>]* autofocus`, html)
+		assert.NotContains(t, html, `id="vocabulary-focus-row-missing"`)
+	})
+	t.Run("a missing row shows the shared message and focuses the heading", func(t *testing.T) {
+		view := base
+		view.FocusRow = "NOUN:weg"
+		view.FocusRowFound = false
+		html := renderVocabularyView(t, view)
+		assert.Regexp(t, `id="vocabulary-results-heading"[^>]* autofocus`, html)
+		assert.Contains(t, html, `id="vocabulary-focus-row-missing"`)
+		assert.Contains(t, html, "The word you came from is no longer on this page. Your filters and page are restored; no other word was substituted.")
+		assert.NotContains(t, renderedVocabularyRow(t, html, "haus"), `autofocus`)
+	})
+}
+
+// Every Vocabulary state renders the action's notice and Undo receipt, so an
+// Undo is never lost on a 409, 404, withheld or failed page (decisions G6).
+func TestVocabularyKnownMarkReceiptRendersInEveryState(t *testing.T) {
+	t.Parallel()
+	const notice = "Marked Haus (noun) known everywhere in German."
+
+	markedStore := func(t *testing.T) (*fixtures.Store, string) {
+		t.Helper()
+		store := fixtures.NewStore()
+		batch, err := store.MarkStudyWordsKnown(t.Context(), fixtures.OwnerID, "de", []domain.StudyItem{
+			domain.WordItem("de", "haus", "NOUN", ""),
+		}, domain.StudyKnownMarkRow, time.Now())
+		require.NoError(t, err)
+		require.Equal(t, 1, batch.Count)
+		return store, batch.ID
+	}
+	receiptPath := func(path, batchID, message string) string {
+		query := url.Values{"known_batch": {batchID}}
+		if message != "" {
+			query.Set("message", message)
+		}
+		if strings.Contains(path, "?") {
+			return path + "&" + query.Encode()
+		}
+		return path + "?" + query.Encode()
+	}
+	requireReceipt := func(t *testing.T, body, batchID, message string) {
+		t.Helper()
+		assert.Contains(t, body, message)
+		assert.Contains(t, body, `id="vocabulary-known-mark-undo"`)
+		assert.Contains(t, body, `action="/study/known-marks/batches/`+batchID+`/undo"`)
+		assert.Contains(t, body, `name="back" value="/de/corpus/vocabulary`)
+	}
+
+	t.Run("a normal page", func(t *testing.T) {
+		store, batchID := markedStore(t)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+		response := getAs(t, h, receiptPath("/de/corpus/vocabulary", batchID, notice), cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		requireReceipt(t, response.Body.String(), batchID, notice)
+	})
+	t.Run("a batch alone names its notice", func(t *testing.T) {
+		store, batchID := markedStore(t)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+		response := getAs(t, h, receiptPath("/de/corpus/vocabulary", batchID, ""), cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		requireReceipt(t, response.Body.String(), batchID, "Marked 1 word known.")
+	})
+	t.Run("a malformed page returns 400 with the receipt", func(t *testing.T) {
+		store, batchID := markedStore(t)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+		response := getAs(t, h, receiptPath("/de/corpus/vocabulary?page=abc", batchID, notice), cookies)
+		require.Equal(t, http.StatusBadRequest, response.Code)
+		require.Contains(t, response.Body.String(), "That page is not available")
+		requireReceipt(t, response.Body.String(), batchID, notice)
+	})
+	t.Run("a stale revision returns 409 with the receipt", func(t *testing.T) {
+		store, batchID := markedStore(t)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+		response := getAs(t, h, receiptPath("/de/corpus/vocabulary?rev=stale", batchID, notice), cookies)
+		require.Equal(t, http.StatusConflict, response.Code)
+		require.Contains(t, response.Body.String(), "Current evidence changed")
+		requireReceipt(t, response.Body.String(), batchID, notice)
+	})
+	t.Run("a page past the end returns 404 with the receipt", func(t *testing.T) {
+		store, batchID := markedStore(t)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+		response := getAs(t, h, receiptPath("/de/corpus/vocabulary?page=9&rev=fixture-current-reading-vocabulary-v1", batchID, notice), cookies)
+		require.Equal(t, http.StatusNotFound, response.Code)
+		require.Contains(t, response.Body.String(), "That page is not available")
+		requireReceipt(t, response.Body.String(), batchID, notice)
+	})
+	for _, scenario := range []string{fixtures.VocabularyBrowseScenarioCountsUpdating, fixtures.VocabularyBrowseScenarioCountsUnavailable} {
+		t.Run("withheld counts "+scenario, func(t *testing.T) {
+			store, batchID := markedStore(t)
+			require.NoError(t, store.SetVocabularyBrowseScenario(scenario))
+			h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+			response := getAs(t, h, receiptPath("/de/corpus/vocabulary", batchID, notice), cookies)
+			require.Equal(t, http.StatusOK, response.Code)
+			require.Contains(t, response.Body.String(), "vocabulary-counts-status")
+			requireReceipt(t, response.Body.String(), batchID, notice)
+		})
+	}
+	t.Run("a failed read returns 500 with the receipt", func(t *testing.T) {
+		var batchID string
+		h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+			if store, ok := services.Store.Reading.(*fixtures.Store); ok {
+				batch, err := store.MarkStudyWordsKnown(t.Context(), fixtures.OwnerID, "de", []domain.StudyItem{
+					domain.WordItem("de", "haus", "NOUN", ""),
+				}, domain.StudyKnownMarkRow, time.Now())
+				require.NoError(t, err)
+				batchID = batch.ID
+			}
+			services.Store.Reading = failingVocabularyBrowseRead{ReadingStore: services.Store.Reading, err: errors.New("database unavailable")}
+		})
+		require.NotEmpty(t, batchID)
+		response := getAs(t, h, receiptPath("/de/corpus/vocabulary", batchID, notice), cookies)
+		require.Equal(t, http.StatusInternalServerError, response.Code)
+		require.Contains(t, response.Body.String(), "Words could not be loaded")
+		requireReceipt(t, response.Body.String(), batchID, notice)
+	})
+	t.Run("a stale receipt shows neither its notice nor Undo", func(t *testing.T) {
+		store, batchID := markedStore(t)
+		h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+		require.NoError(t, store.UndoStudyKnownMarkBatch(t.Context(), fixtures.OwnerID, batchID, time.Now().Add(time.Minute)))
+		response := getAs(t, h, receiptPath("/de/corpus/vocabulary", batchID, notice), cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		assert.NotContains(t, response.Body.String(), `id="vocabulary-known-mark-undo"`)
+		assert.NotContains(t, response.Body.String(), notice)
+	})
+	t.Run("a failed receipt read hides the Undo without failing the page", func(t *testing.T) {
+		h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+			services.Store.Study = knownMarkUndoStore{StudyStore: services.Store.Study, undoableErr: errors.New("database down")}
+		})
+		response := getAs(t, h, "/de/corpus/vocabulary?known_batch=batch-1&message="+url.QueryEscape(notice), cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		assert.NotContains(t, response.Body.String(), `id="vocabulary-known-mark-undo"`)
+		assert.NotContains(t, response.Body.String(), notice)
+		assert.NotContains(t, response.Body.String(), "could not be loaded")
+	})
+}
+
+type failingVocabularyBrowseRead struct {
+	ReadingStore
+	err error
+}
+
+func (s failingVocabularyBrowseRead) ListVocabularyBrowsePage(context.Context, string, string, domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
+	return domain.VocabularyBrowsePage{}, s.err
+}
+
+// safeVocabularyBack accepts only the local Vocabulary address for the
+// submitted language, with an optional query and no fragment, encoded path,
+// traversal or trailing slash (decisions G7).
+func TestSafeVocabularyBackAllowsOnlyTheSubmittedLanguagesVocabularyAddress(t *testing.T) {
+	t.Parallel()
+	for _, allowed := range []string{
+		"/de/corpus/vocabulary",
+		"/de/corpus/vocabulary?page=2",
+		"/de/corpus/vocabulary?page=2&rev=r&row=NOUN%3Ahaus",
+		"/de/corpus/vocabulary?q=ha&state=in-study",
+	} {
+		back, ok := safeVocabularyBack(allowed, "de")
+		assert.True(t, ok, allowed)
+		assert.Equal(t, allowed, back)
+	}
+	for _, refused := range []string{
+		"",
+		"://bad",
+		"https://evil.test/de/corpus/vocabulary",
+		"//evil.test/de/corpus/vocabulary",
+		"//user@/de/corpus/vocabulary",
+		"foo:/de/corpus/vocabulary",
+		"/it/corpus/vocabulary",
+		"/de/corpus",
+		"/de/corpus/vocabulary/",
+		"/de/corpus/vocabulary#study-known-marks-heading",
+		"/de/corpus/%76ocabulary",
+		"/de/corpus/vocabulary/../vocabulary",
+		"/de/corpus/held",
+		"de/corpus/vocabulary",
+	} {
+		_, ok := safeVocabularyBack(refused, "de")
+		assert.False(t, ok, refused)
+	}
+	_, ok := safeVocabularyBack("/de/corpus/vocabulary", "")
+	assert.False(t, ok, "an empty submitted language names no Vocabulary page")
+}
+
+// vocabularyBack drops the one-time receipt parameters and keeps the list
+// position the Undo returns to.
+func TestVocabularyBackDropsReceiptParametersAndKeepsTheListPosition(t *testing.T) {
+	t.Parallel()
+	withPosition := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
+		"/de/corpus/vocabulary?known_batch=b&message=Marked&error=oops&page=2&rev=r&row=NOUN%3Ahaus", http.NoBody)
+	assert.Equal(t, "/de/corpus/vocabulary?page=2&rev=r&row=NOUN%3Ahaus", vocabularyBack(withPosition, "de"))
+	onlyReceipt := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/de/corpus/vocabulary?known_batch=b&message=Marked", http.NoBody)
+	assert.Equal(t, "/de/corpus/vocabulary", vocabularyBack(onlyReceipt, "de"))
+}
+
+// Paging drops the row focus a returning action carried, so moving to another
+// page never reports the old row as missing or focuses the results heading.
+func TestVocabularyPagingDropsRowFocus(t *testing.T) {
+	t.Parallel()
+	view := vocabularyView{
+		Language: "de",
+		Address:  vocabularyAddress{Page: 2, Revision: "old", Row: "NOUN:haus"},
+		Page:     domain.VocabularyBrowsePage{CorpusRevision: "loaded"},
+	}
+	assert.Equal(t, "/de/corpus/vocabulary?page=3&rev=loaded", vocabularyPageURL(3, view))
+}
+
+// A Vocabulary back form returns to its Vocabulary address through
+// bookActionPath, as Book detail and held page backs already do.
+func TestBookActionPathAcceptsAVocabularyBack(t *testing.T) {
+	t.Parallel()
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/known-marks", strings.NewReader(url.Values{
+		"language": {"de"}, "back": {"/de/corpus/vocabulary?page=2&rev=r"},
+	}.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	assert.Equal(t, "/de/corpus/vocabulary?page=2&rev=r", bookActionPath(request, ""))
+}
+
+// The Vocabulary submission page check refuses an unparseable address before
+// reading and a failed page read with 503, writing nothing.
+func TestVocabularyKnownMarkPageCheckParseAndLoadRefusals(t *testing.T) {
+	t.Parallel()
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/known-marks", http.NoBody)
+	h := &Handler{services: Services{Store: StoreDependencies{Reading: failingVocabularyBrowseRead{
+		ReadingStore: &fixtures.Store{}, err: errors.New("database unavailable"),
+	}}}}
+	t.Run("an unparseable address", func(t *testing.T) {
+		refusal := h.vocabularyKnownMarkPageCheck(request, "de", "://bad", []string{"NOUN:haus"})
+		require.NotNil(t, refusal)
+		assert.Equal(t, http.StatusBadRequest, refusal.status)
+		assert.Contains(t, refusal.message, "did not come from a word list")
+		assert.Equal(t, NavigationCorpus, refusal.navigation)
+	})
+	t.Run("a malformed filter address keeps the other filters", func(t *testing.T) {
+		refusal := h.vocabularyKnownMarkPageCheck(request, "de", "/de/corpus/vocabulary?q=wort&page=abc", []string{"NOUN:haus"})
+		require.NotNil(t, refusal)
+		assert.Equal(t, http.StatusBadRequest, refusal.status)
+		assert.Contains(t, refusal.message, "address is not valid")
+		assert.Equal(t, "/de/corpus/vocabulary?q=wort", refusal.back)
+	})
+	t.Run("a failed page read", func(t *testing.T) {
+		refusal := h.vocabularyKnownMarkPageCheck(request, "de", "/de/corpus/vocabulary", []string{"NOUN:haus"})
+		require.NotNil(t, refusal)
+		assert.Equal(t, http.StatusServiceUnavailable, refusal.status)
+		assert.Contains(t, refusal.message, "could not be loaded to check the selection")
+		assert.Equal(t, "/de/corpus/vocabulary", refusal.back)
+		assert.Equal(t, NavigationCorpus, refusal.navigation)
+	})
+}
+
+// TestVocabularyKnownMarkReceiptFromHandler covers the handler path itself:
+// the receipt is read from the request's query on a normal GET.
+func TestVocabularyKnownMarkReceiptFromHandler(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore()
+	batch, err := store.MarkStudyWordsKnown(t.Context(), fixtures.OwnerID, "de", []domain.StudyItem{
+		domain.WordItem("de", "haus", "NOUN", ""),
+	}, domain.StudyKnownMarkRow, time.Now())
+	require.NoError(t, err)
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
+	response := getAs(t, h, "/de/corpus/vocabulary?message="+url.QueryEscape("Undone."), cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	assert.Contains(t, response.Body.String(), "Undone.")
+	assert.NotContains(t, response.Body.String(), `id="vocabulary-known-mark-undo"`)
+	assert.NotEmpty(t, batch.ID)
+}
