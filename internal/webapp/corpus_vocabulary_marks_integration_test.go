@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -203,6 +204,247 @@ func TestVocabularyRowMarks(t *testing.T) {
 		restoredRow := renderedVocabularyRow(t, restored.Body.String(), "wort01")
 		assert.Contains(t, restoredRow, `data-study-state>Discarded</span>`)
 		assert.Contains(t, restoredRow, `action="/study/discards/`+discardID+`/restore"`)
+	})
+}
+
+// Bulk Mark on a Vocabulary page applies to every selected eligible word in one
+// batch, skips and counts Discarded words, and one Undo reverses exactly that
+// batch, leaving earlier marks and Discards in place (ADR 0208 §3; ADR 0206
+// §§6, 8; decisions G8).
+func TestVocabularyBulkMarks(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	words := []testutil.CorpusWord{
+		{Lemma: "wort00", UPOS: "NOUN", Occurrences: 1},
+		{Lemma: "wort01", UPOS: "NOUN", Occurrences: 1},
+		{Lemma: "wort02", UPOS: "NOUN", Occurrences: 1},
+		{Lemma: "wort03", UPOS: "NOUN", Occurrences: 1},
+		{Lemma: "wort04", UPOS: "NOUN", Occurrences: 1},
+	}
+	s.seedBook("reading", words...)
+	now := s.clock.Now()
+	s.seedStudyProgressWord(t, "wort01", "learning", now, now)
+	s.seedStudyProgressWord(t, "wort02", "review", now, now)
+	s.exec(`UPDATE study_progress SET scheduled_days=$2 WHERE owner_id=$1 AND canonical_lemma='wort02'`, s.owner.ID, domain.MatureDays)
+	discardedID := s.seedHeldRow("word", "wort03", "NOUN", "discarded", now)
+	markedID := s.seedHeldRow("word", "wort04", "NOUN", "marked_known", now)
+
+	page := getAs(t, s.h, "/de/corpus/vocabulary", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
+	_, bulk := renderedFormFor(t, page.Body.String(), `id="book-known-mark-bulk"`)
+	require.Equal(t, "page", bulk.Get("scope"))
+	require.Equal(t, "de", bulk.Get("language"))
+	back, err := url.Parse(bulk.Get("back"))
+	require.NoError(t, err)
+	require.Equal(t, "/de/corpus/vocabulary", back.Path)
+	rev := back.Query().Get("rev")
+	require.NotEmpty(t, rev)
+	for _, lemma := range []string{"wort00", "wort01", "wort02", "wort03", "wort04"} {
+		bulk.Add("word", "NOUN:"+lemma)
+	}
+
+	marked := s.post("/study/known-marks", bulk)
+	require.Equal(t, http.StatusSeeOther, marked.Code, marked.Body.String())
+	location, err := url.Parse(marked.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "/de/corpus/vocabulary", location.Path)
+	assert.Empty(t, location.Query().Get("page"))
+	assert.Empty(t, location.Query().Get("row"))
+	assert.Equal(t, rev, location.Query().Get("rev"))
+	assert.Equal(t, "Marked 3 words known. 1 Discarded word skipped", location.Query().Get("message"))
+	batchID := location.Query().Get("known_batch")
+	require.NotEmpty(t, batchID)
+
+	byLemma := map[string]domain.StudyDiscard{}
+	for _, discard := range s.discards() {
+		byLemma[discard.CanonicalLemma] = discard
+	}
+	require.Len(t, byLemma, 5)
+	for _, lemma := range []string{"wort00", "wort01", "wort02", "wort04"} {
+		assert.Equal(t, domain.StudyDiscardMarkedKnown, byLemma[lemma].Disposition, lemma)
+	}
+	assert.Equal(t, domain.StudyDiscardDiscarded, byLemma["wort03"].Disposition)
+	assert.Equal(t, discardedID, byLemma["wort03"].ID, "the skipped Discard keeps its row")
+	assert.Equal(t, markedID, byLemma["wort04"].ID, "an existing Mark is left in place")
+
+	returned := getAs(t, s.h, location.RequestURI(), s.cookies)
+	require.Equal(t, http.StatusOK, returned.Code, returned.Body.String())
+	returnedBody := returned.Body.String()
+	assert.Contains(t, returnedBody, "Marked 3 words known. 1 Discarded word skipped")
+	for _, lemma := range []string{"wort00", "wort01", "wort02", "wort04"} {
+		assert.Contains(t, renderedVocabularyRow(t, returnedBody, lemma), `data-study-state>Marked known</span>`, lemma)
+	}
+	assert.Contains(t, renderedVocabularyRow(t, returnedBody, "wort03"), `data-study-state>Discarded</span>`)
+
+	undoAction, undoFields := renderedFormFor(t, returnedBody, `id="vocabulary-known-mark-undo"`)
+	require.Equal(t, "/study/known-marks/batches/"+batchID+"/undo", undoAction)
+	undone := s.post(undoAction, undoFields)
+	require.Equal(t, http.StatusSeeOther, undone.Code, undone.Body.String())
+	undoLocation, err := url.Parse(undone.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "/de/corpus/vocabulary", undoLocation.Path)
+	assert.Equal(t, rev, undoLocation.Query().Get("rev"))
+	assert.Equal(t, "Undone.", undoLocation.Query().Get("message"))
+	assert.Empty(t, undoLocation.Query().Get("known_batch"))
+
+	byLemma = map[string]domain.StudyDiscard{}
+	for _, discard := range s.discards() {
+		byLemma[discard.CanonicalLemma] = discard
+	}
+	require.Len(t, byLemma, 2, "Undo removes only the three words this batch marked")
+	assert.Equal(t, domain.StudyDiscardDiscarded, byLemma["wort03"].Disposition)
+	assert.Equal(t, discardedID, byLemma["wort03"].ID)
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, byLemma["wort04"].Disposition)
+	assert.Equal(t, markedID, byLemma["wort04"].ID)
+
+	restored := getAs(t, s.h, undoLocation.RequestURI(), s.cookies)
+	require.Equal(t, http.StatusOK, restored.Code, restored.Body.String())
+	restoredBody := restored.Body.String()
+	assert.Contains(t, restoredBody, "Undone.")
+	assert.Contains(t, renderedVocabularyRow(t, restoredBody, "wort00"), `data-study-state>Not yet introduced</span>`)
+	assert.Contains(t, renderedVocabularyRow(t, restoredBody, "wort01"), `data-study-state>In study</span>`)
+	assert.Contains(t, renderedVocabularyRow(t, restoredBody, "wort02"), `data-study-state>Mature</span>`)
+	assert.Contains(t, renderedVocabularyRow(t, restoredBody, "wort03"), `data-study-state>Discarded</span>`)
+	assert.Contains(t, renderedVocabularyRow(t, restoredBody, "wort04"), `data-study-state>Marked known</span>`)
+}
+
+// Bulk Unmark on a Vocabulary page applies to the selected Marked known words
+// in one batch and one Undo restores them, leaving other words unchanged
+// (ADR 0208 §3; ADR 0206 §8).
+func TestVocabularyBulkUnmark(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.seedBook("reading",
+		testutil.CorpusWord{Lemma: "wort00", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "wort01", UPOS: "NOUN", Occurrences: 1},
+		testutil.CorpusWord{Lemma: "wort02", UPOS: "NOUN", Occurrences: 1},
+	)
+	now := s.clock.Now()
+	s.seedHeldRow("word", "wort01", "NOUN", "marked_known", now)
+	s.seedHeldRow("word", "wort02", "NOUN", "marked_known", now)
+
+	page := getAs(t, s.h, "/de/corpus/vocabulary", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
+	_, bulk := renderedFormFor(t, page.Body.String(), `id="book-known-mark-bulk"`)
+	back, err := url.Parse(bulk.Get("back"))
+	require.NoError(t, err)
+	rev := back.Query().Get("rev")
+	require.NotEmpty(t, rev)
+	for _, lemma := range []string{"wort00", "wort01", "wort02"} {
+		bulk.Add("word", "NOUN:"+lemma)
+	}
+
+	unmarked := s.post("/study/known-marks/unmark", bulk)
+	require.Equal(t, http.StatusSeeOther, unmarked.Code, unmarked.Body.String())
+	location, err := url.Parse(unmarked.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "/de/corpus/vocabulary", location.Path)
+	assert.Equal(t, rev, location.Query().Get("rev"))
+	assert.Equal(t, "Unmarked 2 words", location.Query().Get("message"))
+	batchID := location.Query().Get("known_batch")
+	require.NotEmpty(t, batchID)
+	assert.Empty(t, s.discards())
+
+	returned := getAs(t, s.h, location.RequestURI(), s.cookies)
+	require.Equal(t, http.StatusOK, returned.Code, returned.Body.String())
+	returnedBody := returned.Body.String()
+	assert.Contains(t, returnedBody, "Unmarked 2 words")
+	for _, lemma := range []string{"wort00", "wort01", "wort02"} {
+		assert.Contains(t, renderedVocabularyRow(t, returnedBody, lemma), `data-study-state>Not yet introduced</span>`, lemma)
+	}
+
+	undoAction, undoFields := renderedFormFor(t, returnedBody, `id="vocabulary-known-mark-undo"`)
+	require.Equal(t, "/study/known-marks/batches/"+batchID+"/undo", undoAction)
+	undone := s.post(undoAction, undoFields)
+	require.Equal(t, http.StatusSeeOther, undone.Code, undone.Body.String())
+	undoLocation, err := url.Parse(undone.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "Undone.", undoLocation.Query().Get("message"))
+
+	byLemma := map[string]domain.StudyDiscard{}
+	for _, discard := range s.discards() {
+		byLemma[discard.CanonicalLemma] = discard
+	}
+	require.Len(t, byLemma, 2)
+	for _, lemma := range []string{"wort01", "wort02"} {
+		assert.Equal(t, domain.StudyDiscardMarkedKnown, byLemma[lemma].Disposition, lemma)
+	}
+	restored := getAs(t, s.h, undoLocation.RequestURI(), s.cookies)
+	require.Equal(t, http.StatusOK, restored.Code, restored.Body.String())
+	for _, lemma := range []string{"wort01", "wort02"} {
+		assert.Contains(t, renderedVocabularyRow(t, restored.Body.String(), lemma), `data-study-state>Marked known</span>`, lemma)
+	}
+}
+
+// A Vocabulary bulk Mark submission that names no word, more than one page,
+// a stale revision, or a word from another page changes nothing (ADR 0208 §3;
+// ADR 0206 §8; decisions G8).
+func TestVocabularyBulkMarkRefusals(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	seedVocabularyMarkWords(s)
+
+	bulkForm := func(t *testing.T, path string) url.Values {
+		t.Helper()
+		page := getAs(t, s.h, path, s.cookies)
+		require.Equal(t, http.StatusOK, page.Code, page.Body.String())
+		_, fields := renderedFormFor(t, page.Body.String(), `id="book-known-mark-bulk"`)
+		require.Equal(t, "page", fields.Get("scope"))
+		return fields
+	}
+
+	t.Run("no word", func(t *testing.T) {
+		fields := bulkForm(t, "/de/corpus/vocabulary?q=wort")
+		back := fields.Get("back")
+		response := s.post("/study/known-marks", fields)
+		require.Equal(t, http.StatusBadRequest, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Select at least one word. Nothing was changed.")
+		assert.Contains(t, body, `id="known-mark-refused-back"`)
+		assert.Contains(t, body, `href="`+strings.ReplaceAll(back, "&", "&amp;")+`"`)
+		assert.Empty(t, s.discards())
+	})
+
+	t.Run("26 words", func(t *testing.T) {
+		fields := bulkForm(t, "/de/corpus/vocabulary?q=wort")
+		for i := range domain.VocabularyBrowsePageSize + 1 {
+			fields.Add("word", fmt.Sprintf("NOUN:wort%02d", i))
+		}
+		response := s.post("/study/known-marks", fields)
+		require.Equal(t, http.StatusBadRequest, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, fmt.Sprintf("Select at most %d words, one page of the list. Nothing was changed.", domain.VocabularyBrowsePageSize))
+		assert.Contains(t, body, `id="known-mark-refused-back"`)
+		assert.Empty(t, s.discards())
+	})
+
+	t.Run("a stale revision", func(t *testing.T) {
+		fields := bulkForm(t, "/de/corpus/vocabulary?q=wort")
+		back, err := url.Parse(fields.Get("back"))
+		require.NoError(t, err)
+		query := back.Query()
+		query.Set("rev", "stale-revision")
+		back.RawQuery = query.Encode()
+		fields.Set("back", back.String())
+		fields.Add("word", "NOUN:wort00")
+		response := s.post("/study/known-marks", fields)
+		require.Equal(t, http.StatusConflict, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "This word list changed since the page was loaded. Nothing was changed.")
+		assert.Contains(t, body, `href="/de/corpus/vocabulary?q=wort"`, "the recovery drops the stale revision and page")
+		assert.Empty(t, s.discards())
+	})
+
+	t.Run("one word from another page", func(t *testing.T) {
+		fields := bulkForm(t, "/de/corpus/vocabulary?page=2&q=wort")
+		fields.Add("word", "NOUN:wort26")
+		fields.Add("word", "NOUN:wort00")
+		response := s.post("/study/known-marks", fields)
+		require.Equal(t, http.StatusConflict, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "A selected word is not on this page of the list any more. Nothing was changed.")
+		assert.Contains(t, body, `href="/de/corpus/vocabulary?q=wort"`)
+		assert.Empty(t, s.discards())
 	})
 }
 

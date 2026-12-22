@@ -105,6 +105,63 @@ func TestVocabularyRowControlsByStudyState(t *testing.T) {
 	assert.NotContains(t, idiom, `book-word-mark-known`)
 }
 
+// The Vocabulary list offers the Book word list's current-page bulk Mark as
+// known for recognition and Unmark form, row checkboxes and select-page
+// checkbox, with the same attributes and return address at the loaded
+// revision (ADR 0208 §3; ADR 0206 §8; decisions G8).
+func TestVocabularyBulkFormAndRowCheckboxes(t *testing.T) {
+	t.Parallel()
+	rows := []domain.VocabularyBrowseRow{
+		{CanonicalLemma: "essen", UPOS: "VERB", StudyState: domain.VocabularyStudyNotIntroduced},
+		{CanonicalLemma: "klug", UPOS: "VERB", StudyState: domain.VocabularyStudyMarkedKnown},
+		{CanonicalLemma: "ins gras beissen", UPOS: "", StudyState: domain.VocabularyStudyNotIntroduced},
+	}
+	page := domain.VocabularyBrowsePage{
+		Language: "de", Total: int64(len(rows)),
+		Books:         []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true}},
+		AnalyzedBooks: 1, CorpusRevision: "rev-1", Rows: rows,
+	}
+	view := vocabularyView{
+		Language: "de",
+		Address:  vocabularyAddress{Page: 2, Revision: "old"},
+		Page:     page,
+	}
+	for _, row := range rows {
+		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: bookWordStateOf(row)})
+	}
+	html := renderVocabularyView(t, view)
+
+	assert.Contains(t, html, `<section id="vocabulary-workflow"`)
+	assert.Contains(t, html, `data-select-page-region`)
+	assert.Contains(t, html, `<form id="book-known-mark-bulk" class="book-words__bulk" method="post" action="/study/known-marks">`)
+	assert.Contains(t, html, `>Mark as known for recognition</button>`)
+	assert.Contains(t, html, `formaction="/study/known-marks/unmark"`)
+	assert.Contains(t, html, `data-book-select-page hidden`)
+	assert.Contains(t, html, `data-book-select-page-checkbox`)
+	assert.Contains(t, html, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1" data-book-list-back`)
+	assert.Contains(t, html, `<input type="hidden" name="scope" value="page">`)
+	assert.Contains(t, html, `type="checkbox" class="select-checkbox" name="word" value="VERB:essen" form="book-known-mark-bulk" data-book-word-select`)
+	assert.Contains(t, html, `Select essen (verb)`)
+	assert.Contains(t, html, `type="checkbox" class="select-checkbox" name="word" value="VERB:klug" form="book-known-mark-bulk" data-book-word-select`)
+	assert.Equal(t, 2, strings.Count(html, `data-book-word-select`), "one checkbox per word row; an Idiom row has none")
+	idiom := renderedVocabularyRow(t, html, "ins gras beissen")
+	assert.NotContains(t, idiom, `data-book-word-select`)
+}
+
+// bulkBack returns to the loaded Vocabulary list at its filters, page and
+// loaded revision with no row focus, so a bulk action lands where the
+// checkboxes were (ADR 0206 §8; decisions G8).
+func TestVocabularyBulkBackUsesTheLoadedRevisionWithoutRowFocus(t *testing.T) {
+	t.Parallel()
+	view := vocabularyView{
+		Language: "de",
+		Address:  vocabularyAddress{Page: 2, Revision: "old", Row: "NOUN:haus"},
+		Query:    domain.VocabularyBrowseQuery{Page: 2},
+		Page:     domain.VocabularyBrowsePage{CorpusRevision: "loaded"},
+	}
+	assert.Equal(t, "/de/corpus/vocabulary?page=2&rev=loaded", view.bulkBack())
+}
+
 // The Vocabulary address carries an optional row focus, omitted from built
 // links when empty (decisions G2).
 func TestVocabularyAddressCarriesRowFocus(t *testing.T) {

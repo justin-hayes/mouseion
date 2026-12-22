@@ -60,6 +60,33 @@ test('Vocabulary row marks a word known and Undoes it', async ({ page }) => {
   await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Mature');
 });
 
+test('Vocabulary bulk marks the checked page and Undoes it', async ({ page }) => {
+  await openVocabulary(page);
+  const words = page.locator('#vocabulary-workflow');
+  const table = words.getByRole('table', { name: 'Words across Books' });
+  const selectPage = words.getByRole('checkbox', { name: 'Select all on this page' });
+  await expect(selectPage).toBeVisible();
+  await selectPage.check();
+  const rowBoxes = table.locator('input[data-book-word-select]');
+  await expect(rowBoxes).toHaveCount(25);
+  for (const box of await rowBoxes.all()) await expect(box).toBeChecked();
+
+  await words.getByRole('button', { name: 'Mark as known for recognition', exact: true }).click();
+  await expect(page).toHaveURL(/known_batch=/);
+  await expect(page.locator('.feedback--success')).toContainText('Marked 25 words known');
+  await expect(page.locator('#vocabulary-workflow tr[data-book-word] [data-study-state]')).toHaveText(
+    Array.from({ length: 25 }, () => 'Marked known'),
+  );
+
+  const undo = page.locator('#vocabulary-known-mark-undo-button');
+  await expect(undo).toBeVisible();
+  await undo.click();
+  await expect(page).toHaveURL(url => !url.searchParams.has('known_batch'));
+  await expect(page.locator('.feedback--success')).toContainText('Undone.');
+  await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Mature');
+  await expect(page.locator('#vocabulary-workflow tr[data-book-word] [data-study-state]')).toHaveCount(25);
+});
+
 test('Vocabulary pages in place with focus and opens a word in Concordance', async ({ page }) => {
   await openVocabulary(page);
   const pager = page.getByRole('navigation', { name: 'Word pages' });
@@ -238,6 +265,22 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await expect(page).toHaveURL(/known_batch=/);
     await expect(page.locator('.feedback--success')).toContainText('Marked Haus (noun) known everywhere in German.');
     await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Marked known');
+    await page.locator('#vocabulary-known-mark-undo-button').click();
+    await expect(page).toHaveURL(url => !url.searchParams.has('known_batch'));
+    await expect(page.locator('.feedback--success')).toContainText('Undone.');
+    await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Mature');
+
+    const bulk = page.locator('#vocabulary-workflow');
+    const table = bulk.getByRole('table', { name: 'Words across Books' });
+    await expect(bulk.locator('[data-book-select-page]')).toBeHidden();
+    await expect(table.locator('input[data-book-word-select]')).toHaveCount(25);
+    await table.getByRole('checkbox', { name: 'Select Haus (noun)' }).check();
+    await table.getByRole('checkbox', { name: 'Select lesen (verb)' }).check();
+    await bulk.getByRole('button', { name: 'Mark as known for recognition', exact: true }).click();
+    await expect(page).toHaveURL(/known_batch=/);
+    await expect(page.locator('.feedback--success')).toContainText('Marked 2 words known');
+    await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Marked known');
+    await expect(page.getByRole('row').filter({ hasText: 'lesen' }).locator('[data-study-state]')).toHaveText('Marked known');
     await page.locator('#vocabulary-known-mark-undo-button').click();
     await expect(page).toHaveURL(url => !url.searchParams.has('known_batch'));
     await expect(page.locator('.feedback--success')).toContainText('Undone.');
