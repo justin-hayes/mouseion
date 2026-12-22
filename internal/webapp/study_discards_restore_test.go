@@ -15,6 +15,7 @@ func TestSafeStudyDiscardReturnTo(t *testing.T) {
 		raw, language, want string
 	}{
 		"a Book detail page":            {"/books/book-1", "de", "/books/book-1"},
+		"an empty Book id":              {"/books/", "de", "/de/corpus/held#study-discards-heading"},
 		"the language's Vocabulary":     {"/de/corpus/vocabulary", "de", "/de/corpus/vocabulary"},
 		"Vocabulary with filters":       {"/de/corpus/vocabulary?book=book-1&page=2", "de", "/de/corpus/vocabulary?book=book-1&page=2"},
 		"another language's Vocabulary": {"/it/corpus/vocabulary", "de", "/de/corpus/held#study-discards-heading"},
@@ -22,6 +23,9 @@ func TestSafeStudyDiscardReturnTo(t *testing.T) {
 		"a Book address with a query":   {"/books/book-1?x=1", "de", "/de/corpus/held#study-discards-heading"},
 		"another page":                  {"/de/corpus", "de", "/de/corpus/held#study-discards-heading"},
 		"an absolute address":           {"https://evil.test/de/corpus/vocabulary", "de", "/de/corpus/held#study-discards-heading"},
+		"a scheme-only address":         {"foo:/de/corpus/vocabulary", "de", "/de/corpus/held#study-discards-heading"},
+		"a host without a scheme":       {"//evil.test/de/corpus/vocabulary", "de", "/de/corpus/held#study-discards-heading"},
+		"a user without a host":         {"//user@/de/corpus/vocabulary", "de", "/de/corpus/held#study-discards-heading"},
 		"a percent-encoded path":        {"/de/corpus/%76ocabulary", "de", "/de/corpus/held#study-discards-heading"},
 		"a fragment":                    {"/de/corpus/vocabulary#x", "de", "/de/corpus/held#study-discards-heading"},
 		"empty":                         {"", "de", "/de/corpus/held#study-discards-heading"},
