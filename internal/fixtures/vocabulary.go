@@ -114,14 +114,14 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 			}
 			return s.libraryVocabularyBrowsePage(ctx, owner, language, query, page, scenario)
 		}
-		return s.fixtureBookVocabularyBrowsePage(ctx, owner, language, query, page, scenario)
+		return s.fixtureBookVocabularyBrowsePage(owner, language, query, page, scenario)
 	}
 	return s.libraryVocabularyBrowsePage(ctx, owner, language, query, page, scenario)
 }
 
 // fixtureBookVocabularyBrowsePage serves the Book detail word list for the
 // single fixture Book; another current Book keeps its empty page.
-func (s *Store) fixtureBookVocabularyBrowsePage(ctx context.Context, owner, language string, query domain.VocabularyBrowseQuery, page domain.VocabularyBrowsePage, scenario string) (domain.VocabularyBrowsePage, error) {
+func (s *Store) fixtureBookVocabularyBrowsePage(owner, language string, query domain.VocabularyBrowseQuery, page domain.VocabularyBrowsePage, scenario string) (domain.VocabularyBrowsePage, error) {
 	if query.CurrentBookID != BookID {
 		return page, nil
 	}
@@ -134,7 +134,7 @@ func (s *Store) fixtureBookVocabularyBrowsePage(ctx context.Context, owner, lang
 	if query.Prefix == "paging" {
 		return fixtureVocabularyBrowsePaging(page, query), nil
 	}
-	return s.fixtureVocabularyBrowsePageRows(ctx, owner, language, query, fixtureVocabularyBrowseRows(), page), nil
+	return s.fixtureVocabularyBrowsePageRows(owner, language, query, fixtureVocabularyBrowseRows(), page), nil
 }
 
 // libraryVocabularyBrowsePage serves the all-Books or selected-Books Corpus
@@ -155,7 +155,7 @@ func (s *Store) libraryVocabularyBrowsePage(ctx context.Context, owner, language
 		return fixtureVocabularyBrowsePaging(page, query), nil
 	}
 	rows := fixtureVocabularyBrowseRowsFor(query.BookIDs, page.AnalyzedBooks)
-	return s.fixtureVocabularyBrowsePageRows(ctx, owner, language, query, rows, page), nil
+	return s.fixtureVocabularyBrowsePageRows(owner, language, query, rows, page), nil
 }
 
 // fixtureVocabularyBrowseScope narrows the title-ordered options to the
@@ -209,7 +209,7 @@ func fixtureVocabularyBrowseRowsFor(selected []string, analyzed int64) []domain.
 
 // fixtureVocabularyBrowsePageRows applies the fixture filters, paging and
 // reading marks to the selected rows.
-func (s *Store) fixtureVocabularyBrowsePageRows(ctx context.Context, owner, language string, query domain.VocabularyBrowseQuery, rows []domain.VocabularyBrowseRow, page domain.VocabularyBrowsePage) domain.VocabularyBrowsePage {
+func (s *Store) fixtureVocabularyBrowsePageRows(owner, language string, query domain.VocabularyBrowseQuery, rows []domain.VocabularyBrowseRow, page domain.VocabularyBrowsePage) domain.VocabularyBrowsePage {
 	total, inventoryTotal, scopedInventoryTotal, filtered := fixtureVocabularyBrowseFilteredRows(s.markDiscardedVocabularyRows(owner, language, rows), query)
 	page.Total, page.InventoryTotal, page.ScopedInventoryTotal = total, inventoryTotal, scopedInventoryTotal
 	pageSize := int(domain.VocabularyBrowsePageSize)
@@ -220,8 +220,40 @@ func (s *Store) fixtureVocabularyBrowsePageRows(ctx context.Context, owner, lang
 	start := min((page.Page-1)*pageSize, len(filtered))
 	end := min(start+pageSize, len(filtered))
 	page.Rows = filtered[start:end]
-	s.markEncounteredWords(ctx, owner, language, &page)
+	bookIDs := fixtureVocabularyMarkBookIDs(query, page)
+	fixtureApplyLookedUpBookScope(bookIDs, &page)
+	s.markEncounteredWords(owner, language, bookIDs, &page)
 	return page
+}
+
+// fixtureVocabularyMarkBookIDs is the Books whose reading marks the fixture
+// Vocabulary rows show: the one Book whose word list is open, the selected
+// Books, or with no selection every analyzed Book in the scope.
+func fixtureVocabularyMarkBookIDs(query domain.VocabularyBrowseQuery, page domain.VocabularyBrowsePage) []string {
+	if query.CurrentBookID != "" {
+		return []string{query.CurrentBookID}
+	}
+	if len(query.BookIDs) > 0 {
+		return query.BookIDs
+	}
+	books := make([]string, 0, len(page.Books))
+	for _, book := range page.Books {
+		if book.HasCurrentAnalysis {
+			books = append(books, book.ID)
+		}
+	}
+	return books
+}
+
+// fixtureApplyLookedUpBookScope keeps the fixture's seeded Lookup mark only
+// when the fixture Book whose word list carries it is in scope.
+func fixtureApplyLookedUpBookScope(bookIDs []string, page *domain.VocabularyBrowsePage) {
+	if slices.Contains(bookIDs, BookID) {
+		return
+	}
+	for i := range page.Rows {
+		page.Rows[i].LookedUpCount = 0
+	}
 }
 
 // fixtureBookHasCurrentAnalysis reports whether the fixture Book's evidence
@@ -245,13 +277,10 @@ func fixtureVocabularyBrowseAllRows() []domain.VocabularyBrowseRow {
 	return rows
 }
 
-// markEncounteredWords sets the seeded Encounter count of each row, as the
-// Postgres reader marks a page.
-func (s *Store) markEncounteredWords(ctx context.Context, owner, language string, page *domain.VocabularyBrowsePage) {
-	counts, err := s.BookEncounters(ctx, owner, language, page.CurrentBookID)
-	if err != nil {
-		return
-	}
+// markEncounteredWords sets the seeded Encounter count of each row from the
+// asked-for Books' Reading, as the Postgres reader marks a page.
+func (s *Store) markEncounteredWords(owner, language string, bookIDs []string, page *domain.VocabularyBrowsePage) {
+	counts := s.encounterCountsForBooks(owner, language, bookIDs)
 	for i := range page.Rows {
 		row := &page.Rows[i]
 		row.EncounterCount = counts[domain.LookupIdentity{

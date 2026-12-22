@@ -85,13 +85,33 @@ func (s *PostgresStore) ListVocabularyBrowsePage(ctx context.Context, owner, lan
 	if queryParams.Upcoming {
 		result.Rows, result.Total = pageUpcomingBrowseRows(result.Rows, upcoming, canonicalization.NormalizeLanguage(language), queryParams.Page)
 	}
-	if err := markLookedUpWords(ctx, s.pool, owner, language, queryParams.CurrentBookID, &result); err != nil {
+	markBooks := vocabularyMarkBookIDs(queryParams, result)
+	if err := markLookedUpWords(ctx, s.pool, owner, language, markBooks, &result); err != nil {
 		return domain.VocabularyBrowsePage{}, err
 	}
-	if err := markEncounteredWords(ctx, s.pool, owner, language, queryParams.CurrentBookID, &result); err != nil {
+	if err := markEncounteredWords(ctx, s.pool, owner, language, markBooks, &result); err != nil {
 		return domain.VocabularyBrowsePage{}, err
 	}
 	return result, nil
+}
+
+// vocabularyMarkBookIDs is the Books whose reading marks the page shows: the
+// Book whose word list is open, the selected Books, or with no selection every
+// analyzed Book in the language from the page's analyzed Books.
+func vocabularyMarkBookIDs(queryParams domain.VocabularyBrowseQuery, page domain.VocabularyBrowsePage) []string {
+	if queryParams.CurrentBookID != "" {
+		return []string{queryParams.CurrentBookID}
+	}
+	if len(queryParams.BookIDs) > 0 {
+		return queryParams.BookIDs
+	}
+	books := make([]string, 0, len(page.Books))
+	for _, book := range page.Books {
+		if book.HasCurrentAnalysis {
+			books = append(books, book.ID)
+		}
+	}
+	return books
 }
 
 func normalizeVocabularyBrowseQuery(queryParams domain.VocabularyBrowseQuery) domain.VocabularyBrowseQuery {

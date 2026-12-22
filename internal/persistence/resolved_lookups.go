@@ -18,9 +18,15 @@ import (
 // Occurrence exclusions as the word list does. An unresolved Lookup, a stale
 // resolution and a word with no identity or in another language is skipped.
 func forEachResolvedLookup(ctx context.Context, db sqlcgen.DBTX, owner, language string, visit func(sqlcgen.ListResolvedLookupOccurrencesRow, domain.LookupIdentity) error) error {
+	return forEachResolvedLookupInBooks(ctx, db, owner, language, nil, visit)
+}
+
+// forEachResolvedLookupInBooks is forEachResolvedLookup over the asked-for
+// Books; an empty books visits every Book.
+func forEachResolvedLookupInBooks(ctx context.Context, db sqlcgen.DBTX, owner, language string, books []string, visit func(sqlcgen.ListResolvedLookupOccurrencesRow, domain.LookupIdentity) error) error {
 	q := sqlcgen.New(db)
 	rows, err := q.ListResolvedLookupOccurrences(ctx, sqlcgen.ListResolvedLookupOccurrencesParams{
-		Owner: owner, Language: language,
+		Owner: owner, Language: language, Books: books,
 	})
 	if err != nil {
 		return fmt.Errorf("read the learner's resolved Lookups: %w", err)
