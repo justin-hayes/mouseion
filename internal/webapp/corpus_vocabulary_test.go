@@ -33,6 +33,19 @@ func TestVocabularyAddressCanonicalization(t *testing.T) {
 		require.Equal(t, vocabularyAddress{Page: 2, Revision: " old "}, address)
 		require.Equal(t, "/de/corpus/vocabulary?page=2&rev=+old+", vocabularyURL("de", address))
 	})
+	t.Run("a page containing a zero is a decimal page", func(t *testing.T) {
+		address, problem, status := parseVocabularyAddress(url.Values{"page": {"20"}})
+		require.Equal(t, vocabularyReady, problem)
+		require.Equal(t, http.StatusOK, status)
+		require.Equal(t, 20, address.Page)
+	})
+	t.Run("an explicit first page is the default", func(t *testing.T) {
+		address, problem, status := parseVocabularyAddress(url.Values{"page": {"1"}})
+		require.Equal(t, vocabularyReady, problem)
+		require.Equal(t, http.StatusOK, status)
+		require.Equal(t, vocabularyAddress{Page: 1}, address)
+		require.Equal(t, "/de/corpus/vocabulary", vocabularyURL("de", address))
+	})
 	for _, raw := range []string{"abc", "0", "-1", " 2", "2 ", "1.5", "+2", "99999999999999999999"} {
 		t.Run("malformed page "+raw, func(t *testing.T) {
 			_, problem, status := parseVocabularyAddress(url.Values{"page": {raw}, "rev": {"stale"}})
@@ -211,6 +224,15 @@ func TestVocabularyViewStatesRenderOwnMessages(t *testing.T) {
 		require.Contains(t, html, `Pages are numbered from 1, and &#34;abc&#34; is not a page number. No results were substituted.`)
 		require.Contains(t, html, `>First page</a>`)
 		require.Contains(t, html, `href="/de/corpus/vocabulary"`, "first page drops the revision")
+	})
+	t.Run("the last page is in range", func(t *testing.T) {
+		store := vocabularyStateStore{Store: fixtures.NewStore(), page: domain.VocabularyBrowsePage{
+			Books: readyBook, AnalyzedBooks: 1, Total: 51, Page: 3, CorpusRevision: "revision-1",
+		}}
+		status, html := renderVocabularyState(t, browseTestServices(store), "/de/corpus/vocabulary?page=3&rev=revision-1")
+		require.Equal(t, http.StatusOK, status)
+		require.Contains(t, html, "Page 3 of 3")
+		require.Contains(t, html, `id="vocabulary-results-heading"`)
 	})
 }
 
