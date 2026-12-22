@@ -75,7 +75,9 @@ Before handoff:
   checks, generation freshness, the tools' tests, and the vulnerability scan), so
   a green run predicts a green CI. Add every new CI check to its prerequisites.
   The integration and browser suites are opt-in:
-  `make preflight PREFLIGHT_INTEGRATION=1 PREFLIGHT_BROWSER=1`.
+  `make preflight PREFLIGHT_INTEGRATION=1` adds `make test-integration` and
+  `make sqlc-vet`, and `PREFLIGHT_BROWSER=1` adds `make browser-smoke`; plain
+  `make preflight` does not run `make sqlc-vet` because it needs a database.
 - When the change adds Go, Python, or JavaScript code, run `make coverage-new`
   (it needs the integration-test prerequisites); on a branch cut from another
   branch, set `COVERAGE_BASE=<that branch>`. Add tests for every uncovered line

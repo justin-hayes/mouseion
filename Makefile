@@ -592,7 +592,9 @@ deadcode-only: go-tmp
 # through `check-tools`, so preflight uses that check's `-only` variant and no
 # test runs twice. The integration and browser suites are separate CI jobs that
 # need a database and browsers, so they are opt-in: PREFLIGHT_INTEGRATION=1 adds
-# `test-integration` and PREFLIGHT_BROWSER=1 adds `browser-smoke`. The final
+# `test-integration` and `sqlc-vet` (which needs a database; plain
+# `make preflight` does not run it), and PREFLIGHT_BROWSER=1 adds
+# `browser-smoke`. The final
 # `git diff --exit-code` reproduces CI's regeneration check, so run it on a
 # clean checkout (commit first); it fails on any diff, as CI does. The Commit
 # authors job is CI-only: it needs the pull request title, so run
@@ -600,7 +602,7 @@ deadcode-only: go-tmp
 # Commit.
 PREFLIGHT_INTEGRATION ?= 0
 PREFLIGHT_BROWSER ?= 0
-PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration) \
+PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration sqlc-vet) \
 	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke)
 
 preflight: tools check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfiles-only check-go-mod-tidy-only check-forbidigo-exclusions-only check-template-clock-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
