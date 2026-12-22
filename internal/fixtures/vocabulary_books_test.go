@@ -68,3 +68,31 @@ func TestVocabularyBrowseBooksKeepsReadingStateForComingUp(t *testing.T) {
 	assert.Equal(t, domain.ReadingBucketStarted, current.ReadingBucket)
 	assert.True(t, current.Classification().AnalysisInEffect(), "the fixture Book keeps its current analysis so Coming up can be offered")
 }
+
+func TestVocabularyBrowseComingUpServesTheSelectedStartedFixtureBook(t *testing.T) {
+	t.Parallel()
+	store := NewStore()
+	page, err := store.ListVocabularyBrowsePage(context.Background(), OwnerID, "de", domain.VocabularyBrowseQuery{
+		Language: "de", CurrentBookID: routeMatchBookID, ReadingBookID: routeMatchBookID,
+		BookIDs: []string{routeMatchBookID}, Upcoming: true, Sort: "occurrences", Page: 1,
+	})
+	require.NoError(t, err)
+	require.Len(t, page.Books, 1)
+	assert.Equal(t, routeMatchBookID, page.Books[0].ID)
+	assert.Equal(t, int64(1), page.AnalyzedBooks)
+	assert.Equal(t, int64(2), page.Total)
+	require.Len(t, page.Rows, 2)
+	assert.Equal(t, "lesen", page.Rows[0].CanonicalLemma)
+	assert.Equal(t, int64(3), page.Rows[0].UpcomingCount)
+	assert.Equal(t, "haus", page.Rows[1].CanonicalLemma)
+	assert.Equal(t, int64(2), page.Rows[1].UpcomingCount)
+
+	// A Current reading request that is not Coming up keeps the Book detail
+	// fixture's single-Book contract.
+	other, err := store.ListVocabularyBrowsePage(context.Background(), OwnerID, "de", domain.VocabularyBrowseQuery{
+		Language: "de", CurrentBookID: routeMatchBookID, Page: 1,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, other.Books)
+	assert.Empty(t, other.Rows)
+}

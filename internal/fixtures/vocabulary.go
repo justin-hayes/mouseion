@@ -105,6 +105,15 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 	page.CurrentBookID = query.CurrentBookID
 	scenario := s.vocabularyBrowseScenario()
 	if query.CurrentBookID != "" {
+		if query.Upcoming && query.CurrentBookID != BookID {
+			// Coming up from the Vocabulary view reads the selected Book's
+			// fixture options; other Current reading requests keep the Book
+			// detail fixture's single-Book contract.
+			if len(query.BookIDs) == 0 {
+				query.BookIDs = []string{query.CurrentBookID}
+			}
+			return s.libraryVocabularyBrowsePage(ctx, owner, language, query, page, scenario)
+		}
 		return s.fixtureBookVocabularyBrowsePage(ctx, owner, language, query, page, scenario)
 	}
 	return s.libraryVocabularyBrowsePage(ctx, owner, language, query, page, scenario)

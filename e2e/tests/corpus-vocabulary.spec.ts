@@ -205,6 +205,21 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await expect(page.locator('details.vocabulary-books summary')).toHaveText('Route match: familiar German');
     await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state']);
     await expect(page.locator('tr[data-book-word]')).toHaveCount(3);
+    const comingUp = page.getByRole('link', { name: 'Coming up', exact: true });
+    await expect(comingUp).toHaveAttribute('href', '/de/corpus/vocabulary?book=fixture-route-match&upcoming=1');
+    await comingUp.click();
+    await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match&upcoming=1$/);
+    await expect(page.locator('#vocabulary-results-heading')).toHaveText('2 words in your German books · coming up');
+    await expect(page.locator('tr[data-book-word]')).toHaveCount(2);
+    const activeComingUp = page.getByRole('link', { name: 'Coming up', exact: true });
+    await expect(activeComingUp).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByRole('group', { name: 'Sort words' })).toHaveCount(0);
+    await expect(page.locator('tr[data-book-word]').first().locator('[data-upcoming]')).toHaveText('coming up 3×');
+    await activeComingUp.click();
+    await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match$/);
+    await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words in your German books');
+    await expect(page.locator('tr[data-book-word]')).toHaveCount(3);
+    await expect(page.locator('[data-upcoming]')).toHaveCount(0);
     await page.locator('details.vocabulary-books summary').click();
     await page.locator('details.vocabulary-books').getByRole('link', { name: 'All Books' }).click();
     await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
@@ -273,6 +288,37 @@ test('choosing a sort marks it current and updates the address', async ({ page }
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
   const byDefault = page.getByRole('group', { name: 'Sort words' });
   await expect(byDefault.getByRole('link', { name: 'Most frequent', exact: true })).toHaveAttribute('aria-current', 'true');
+});
+
+test('Vocabulary Coming up turns on and off for one Started Book', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/de/corpus/vocabulary?book=fixture-route-match');
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words in your German books');
+  const comingUp = page.getByRole('link', { name: 'Coming up', exact: true });
+  await expect(comingUp).toHaveAttribute('href', '/de/corpus/vocabulary?book=fixture-route-match&upcoming=1');
+  await expect(comingUp).not.toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('group', { name: 'Sort words' })).toBeVisible();
+
+  await comingUp.click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match&upcoming=1$/);
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('2 words in your German books · coming up');
+  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+  const active = page.getByRole('link', { name: 'Coming up', exact: true });
+  await expect(active).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('group', { name: 'Sort words' })).toHaveCount(0);
+  await expect(page.locator('tr[data-book-word]')).toHaveCount(2);
+  const first = page.locator('tr[data-book-word]').first();
+  await expect(first.locator('a.vocabulary-lemma-link')).toHaveText('lesen');
+  await expect(first.locator('[data-upcoming]')).toHaveText('coming up 3×');
+  await expect(page.locator('tr[data-book-word]').filter({ hasText: 'Haus' }).locator('[data-upcoming]')).toHaveText('coming up 2×');
+
+  await active.click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match$/);
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words in your German books');
+  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+  await expect(page.locator('tr[data-book-word]')).toHaveCount(3);
+  await expect(page.locator('[data-upcoming]')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Sort words' })).toBeVisible();
 });
 
 test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({ page }) => {

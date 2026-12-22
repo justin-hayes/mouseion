@@ -18,16 +18,17 @@ import (
 type vocabularyProblem string
 
 const (
-	vocabularyReady            vocabularyProblem = ""
-	vocabularyFailed           vocabularyProblem = "failed"
-	vocabularyTimedOut         vocabularyProblem = "timed_out"
-	vocabularyChanged          vocabularyProblem = "changed"
-	vocabularyPageMalformed    vocabularyProblem = "page_malformed"
-	vocabularyStateMalformed   vocabularyProblem = "state_malformed"
-	vocabularyPOSMalformed     vocabularyProblem = "pos_malformed"
-	vocabularySortMalformed    vocabularyProblem = "sort_malformed"
-	vocabularyPageOutOfRange   vocabularyProblem = "page_out_of_range"
-	vocabularyBooksUnavailable vocabularyProblem = "books_unavailable"
+	vocabularyReady             vocabularyProblem = ""
+	vocabularyFailed            vocabularyProblem = "failed"
+	vocabularyTimedOut          vocabularyProblem = "timed_out"
+	vocabularyChanged           vocabularyProblem = "changed"
+	vocabularyPageMalformed     vocabularyProblem = "page_malformed"
+	vocabularyStateMalformed    vocabularyProblem = "state_malformed"
+	vocabularyPOSMalformed      vocabularyProblem = "pos_malformed"
+	vocabularySortMalformed     vocabularyProblem = "sort_malformed"
+	vocabularyUpcomingMalformed vocabularyProblem = "upcoming_malformed"
+	vocabularyPageOutOfRange    vocabularyProblem = "page_out_of_range"
+	vocabularyBooksUnavailable  vocabularyProblem = "books_unavailable"
 )
 
 // vocabularyPOSOrder is the canonical order of the Vocabulary part-of-speech
@@ -81,6 +82,9 @@ type vocabularyAddress struct {
 	// Sort is the chosen order: books or lemma; empty is the default
 	// occurrences order and stays out of built links.
 	Sort string
+	// Upcoming keeps only the selected Book's words coming up in its
+	// Upcoming text and replaces the sort while it is on.
+	Upcoming bool
 }
 
 // vocabularyAddressSort names the active order, defaulting to occurrences.
@@ -139,7 +143,10 @@ func vocabularyAddressValues(address vocabularyAddress) url.Values {
 	for _, upos := range canonicalVocabularyUPOS(address.POS) {
 		values.Add("pos", upos)
 	}
-	if address.Sort != "" && address.Sort != vocabularySortOccurrences {
+	if address.Upcoming {
+		values.Set("upcoming", "1")
+	}
+	if !address.Upcoming && address.Sort != "" && address.Sort != vocabularySortOccurrences {
 		values.Set("sort", address.Sort)
 	}
 	return values
@@ -284,11 +291,26 @@ func parseVocabularySort(values url.Values) (string, bool) {
 	}
 }
 
+// parseVocabularyUpcoming reads the single-valued upcoming parameter: only
+// exactly "1" is valid. Any other value, a repeated value or a missing value
+// is malformed.
+func parseVocabularyUpcoming(values url.Values) (bool, bool) {
+	raw, present := values["upcoming"]
+	if !present {
+		return false, true
+	}
+	if len(raw) != 1 || raw[0] != "1" {
+		return false, false
+	}
+	return true, true
+}
+
 // parseVocabularyAddress reads the Vocabulary address from the query. It
 // validates only syntax here; evidence checks happen after the read. Syntax
 // checks run in the order decisions.md fixes: page, state, pos, sort,
 // upcoming. Valid other fields stay in the returned address so recovery links
-// keep them beside the offending parameter.
+// keep them beside the offending parameter. A valid sort is ignored while
+// upcoming=1.
 func parseVocabularyAddress(values url.Values) (vocabularyAddress, vocabularyProblem, int) {
 	address := vocabularyAddress{
 		Books:    vocabularyCanonicalBooks(values["book"]),
@@ -313,6 +335,13 @@ func parseVocabularyAddress(values url.Values) (vocabularyAddress, vocabularyPro
 	if sortOK {
 		address.Sort = sort
 	}
+	upcoming, upcomingOK := parseVocabularyUpcoming(values)
+	if upcomingOK {
+		address.Upcoming = upcoming
+	}
+	if address.Upcoming {
+		address.Sort = ""
+	}
 	switch {
 	case !pageOK:
 		return address, vocabularyPageMalformed, http.StatusBadRequest
@@ -322,6 +351,8 @@ func parseVocabularyAddress(values url.Values) (vocabularyAddress, vocabularyPro
 		return address, vocabularyPOSMalformed, http.StatusBadRequest
 	case !sortOK:
 		return address, vocabularySortMalformed, http.StatusBadRequest
+	case !upcomingOK:
+		return address, vocabularyUpcomingMalformed, http.StatusBadRequest
 	}
 	return address, vocabularyReady, http.StatusOK
 }
@@ -356,6 +387,21 @@ func vocabularyBookHasCurrentAnalysis(book domain.MyBook) bool {
 // vocabularyBookSelected reports whether a Book id is in the applied selection.
 func vocabularyBookSelected(address vocabularyAddress, id string) bool {
 	return slices.Contains(address.Books, id)
+}
+
+// vocabularyComingUpOffered reports whether the Coming up filter may be shown:
+// exactly one Book is selected and it is Started with a current completed
+// analysis in effect.
+func vocabularyComingUpOffered(address vocabularyAddress, options []domain.MyBook) bool {
+	if len(address.Books) != 1 {
+		return false
+	}
+	for _, option := range options {
+		if option.Book.ID == address.Books[0] {
+			return bookWordsComingUpOfferOf(option) == bookWordsComingUpOffered
+		}
+	}
+	return false
 }
 
 // vocabularyBooksSummary is the Book selector's summary: all Books when none
@@ -429,14 +475,23 @@ func vocabularyAddressFormInputs(address vocabularyAddress, omit ...string) []vo
 	return inputs
 }
 
-// vocabularyQuery is the Browse query a Vocabulary address reads. Later
-// tickets extend it here with the Book selection and Coming up, so the page
-// check and paging read the same query as the view.
+// vocabularyQuery is the Browse query a Vocabulary address reads. Coming up
+// reads through the one-Book Coming up path; every other request reads the
+// selected Books with the chosen order.
 func vocabularyQuery(language string, address vocabularyAddress) domain.VocabularyBrowseQuery {
-	return domain.VocabularyBrowseQuery{
+	query := domain.VocabularyBrowseQuery{
 		Language: language, Prefix: address.Prefix, StudyState: domain.VocabularyStudyState(address.State),
 		UPOS: address.POS, BookIDs: address.Books, Sort: vocabularyAddressSort(address), Page: address.Page, Revision: address.Revision,
 	}
+	if address.Upcoming {
+		query.Upcoming = true
+		query.Sort = vocabularySortOccurrences
+		if len(address.Books) == 1 {
+			query.CurrentBookID = address.Books[0]
+			query.ReadingBookID = address.Books[0]
+		}
+	}
+	return query
 }
 
 // vocabularyQueryText is the raw submitted value(s) of one parameter, shown in
@@ -522,35 +577,73 @@ func vocabularyFilterCarry(address vocabularyAddress) url.Values {
 	return values
 }
 
-// vocabularyClearFiltersURL drops the filters, resets the page and revision,
-// and keeps the selected Books and sort that later tickets add.
+// vocabularyClearFiltersURL drops the filters and Coming up, resets the page
+// and revision, and keeps the selected Books and sort.
 func vocabularyClearFiltersURL(view vocabularyView) string {
 	address := view.Address
 	address.Prefix = ""
 	address.State = ""
 	address.POS = nil
+	address.Upcoming = false
 	address.Page = 1
 	address.Revision = ""
 	return vocabularyURL(view.Language, address)
+}
+
+// vocabularyUpcomingURL turns Coming up on or off, keeping every other
+// parameter and dropping the page and stale revision.
+func vocabularyUpcomingURL(view vocabularyView) string {
+	address := view.Address
+	address.Upcoming = !address.Upcoming
+	if address.Upcoming {
+		address.Sort = ""
+	}
+	address.Page = 1
+	address.Revision = ""
+	return vocabularyURL(view.Language, address)
+}
+
+// vocabularyUpcomingRecoveryURL drops only the offending upcoming parameter,
+// resets the page and drops the revision, keeping every other valid parameter.
+func vocabularyUpcomingRecoveryURL(view vocabularyView) string {
+	address := view.Address
+	address.Upcoming = false
+	address.Page = 1
+	address.Revision = ""
+	return vocabularyURL(view.Language, address)
+}
+
+// vocabularyUpcomingChipAttributes are the Coming up chip's swap attributes,
+// plus aria-current while the filter is on.
+func vocabularyUpcomingChipAttributes(href string, applied bool) templ.Attributes {
+	attributes := vocabularySwapAttributes(href)
+	if applied {
+		attributes["aria-current"] = "true"
+	}
+	return attributes
 }
 
 // vocabularyView is the state of the Corpus Vocabulary page.
 type vocabularyView struct {
 	Language string
 	Address  vocabularyAddress
-	// RequestedPage, RequestedState, RequestedPOS and RequestedSort are the
-	// raw query values, for malformed-link explanations.
-	RequestedPage  string
-	RequestedState string
-	RequestedPOS   string
-	RequestedSort  string
+	// RequestedPage, RequestedState, RequestedPOS, RequestedSort and
+	// RequestedUpcoming are the raw query values, for malformed-link
+	// explanations.
+	RequestedPage     string
+	RequestedState    string
+	RequestedPOS      string
+	RequestedSort     string
+	RequestedUpcoming string
 	// BookOptions are the learner's Books in this language for the selector,
 	// including Books without a current completed analysis.
 	BookOptions []domain.MyBook
-	Query       domain.VocabularyBrowseQuery
-	Page        domain.VocabularyBrowsePage
-	Rows        []vocabularyRow
-	Problem     vocabularyProblem
+	// UpcomingAvailable reports whether the selected Book may offer Coming up.
+	UpcomingAvailable bool
+	Query             domain.VocabularyBrowseQuery
+	Page              domain.VocabularyBrowsePage
+	Rows              []vocabularyRow
+	Problem           vocabularyProblem
 	// Notice and Offer are the Mark or Unmark batch receipt the redirect
 	// named: the notice as success feedback and, while the batch is undoable,
 	// its Undo form. They render in every view state so Undo is never lost.
@@ -629,6 +722,9 @@ func vocabularySummary(view vocabularyView) string {
 	if view.Language != "" {
 		summary += " in your " + englishLanguageName(view.Language) + " books"
 	}
+	if view.Address.Upcoming {
+		summary += " · coming up"
+	}
 	if pos := canonicalVocabularyUPOS(view.Address.POS); len(pos) > 0 {
 		names := make([]string, 0, len(pos))
 		for _, upos := range pos {
@@ -664,11 +760,12 @@ func vocabularyPageCheck(address vocabularyAddress, page domain.VocabularyBrowse
 func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner, language string) (vocabularyView, int) {
 	values := r.URL.Query()
 	view := vocabularyView{
-		Language:       language,
-		RequestedPage:  vocabularyQueryText(values, "page"),
-		RequestedState: vocabularyQueryText(values, "state"),
-		RequestedPOS:   vocabularyInvalidPOSQueryText(values),
-		RequestedSort:  requestedVocabularySort(values),
+		Language:          language,
+		RequestedPage:     vocabularyQueryText(values, "page"),
+		RequestedState:    vocabularyQueryText(values, "state"),
+		RequestedPOS:      vocabularyInvalidPOSQueryText(values),
+		RequestedSort:     requestedVocabularySort(values),
+		RequestedUpcoming: upcomingQueryValue(values),
 	}
 	address, problem, status := parseVocabularyAddress(values)
 	view.Address = address
@@ -697,6 +794,11 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 	if problem, status := validateVocabularyBooks(address, options); problem != vocabularyReady {
 		view.Problem = problem
 		return view, status
+	}
+	view.UpcomingAvailable = vocabularyComingUpOffered(address, options)
+	if address.Upcoming && !view.UpcomingAvailable {
+		view.Problem = vocabularyUpcomingMalformed
+		return view, http.StatusBadRequest
 	}
 	page, problem, status := h.loadVocabularyAddress(ctx, owner, language, address)
 	view.Page = page
