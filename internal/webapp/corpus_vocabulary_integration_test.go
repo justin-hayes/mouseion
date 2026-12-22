@@ -191,6 +191,19 @@ func TestVocabularyLinksHeldItems(t *testing.T) {
 		requireVocabularyHeldItemsLink(t, response.Body.String())
 	})
 
+	t.Run("no words match the filters", func(t *testing.T) {
+		base := fixtures.NewStore()
+		stub := vocabularyStubStore{Store: base, page: domain.VocabularyBrowsePage{
+			Books: readyBook, AnalyzedBooks: 1, Total: 0, CorpusRevision: "revision",
+		}}
+		h, cookies := newVocabularyFixtureSession(t, base, storeDependencies(stub), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?q=zzzz", nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "No words match these filters.")
+		requireVocabularyHeldItemsLink(t, body)
+	})
+
 	t.Run("all selected Books unanalyzed", func(t *testing.T) {
 		store := fixtures.NewStore()
 		require.NoError(t, store.SetVocabularyBrowseScenario(fixtures.VocabularyBrowseScenarioNoAnalysis))
