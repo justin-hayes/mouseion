@@ -76,6 +76,11 @@ type ReadingStore interface {
 	// study language, for Reading at /reading.
 	GetCurrentReadingAcrossLanguages(context.Context, string) (domain.CurrentReading, error)
 	ListVocabularyBrowsePage(context.Context, string, string, domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error)
+	// ListVocabularyBrowseBooks returns the learner's Books in one study
+	// language for the Vocabulary Book selector, including Books without a
+	// current completed analysis, ordered case-insensitively by title and then
+	// Book id.
+	ListVocabularyBrowseBooks(context.Context, string, string) ([]domain.MyBook, error)
 	lemmareview.Store
 }
 

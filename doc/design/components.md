@@ -177,9 +177,12 @@ parameters except `page` and `rev`. The `sort` parameter is `occurrences`
 (default, omitted), `books` or `lemma`; any other value returns 400 with a
 **Show most frequent** recovery link that keeps the other filters. The table
 has columns **Lemma**, **Part of speech**, **Occurrences**, **Books** and
-**Study state**; on compact screens each row collapses like the Book word
-list's to the lemma, occurrence count, state dot and a 44px disclosure,
-expanding to show the part of speech and Books count. Each row offers the Book
+**Study state** without a selection, and **Lemma**, **Part of speech**, **In
+selected Books**, **All Books**, **Books** and **Study state** with one,
+where "Books" counts selected Books containing the word and frequency uses the
+selected-Books count; on compact screens each row collapses like the Book word
+list's to the lemma, selected occurrence count, state dot and a 44px
+disclosure, expanding to show the part of speech and counts. Each row offers the Book
 word list's row controls with the same labels, accessible names and routes:
 **Restore** and **Mark as known for recognition** on a Discarded word, **Mark
 as known for recognition** on a Not yet introduced, In study or Mature word,
@@ -194,10 +197,10 @@ row takes focus; when the row is gone the page shows the Book word list's
 missing-row message and focuses the results heading. Restore accepts
 `/books/{id}` or the same Vocabulary address and otherwise lands on the held
 page's Discarded section. A pager ("Page N of M", Previous/Next in
-`nav[aria-label="Word pages"]`) follows the table and keeps the applied filters
-and chosen sort; Refresh status keeps filters and page with the revision
-dropped. The view has explicit messages for no Books in the language, no
-analyzed Books, no words matching filters with **Clear filters** (drops `q`,
+`nav[aria-label="Word pages"]`) follows the table and keeps applied filters,
+selected Books and chosen sort; Refresh status keeps filters, Books and page
+with the revision dropped. The view has explicit messages for no Books in the language, no
+analyzed Books, all selected Books unanalyzed, no words matching filters with **Clear filters** (drops `q`,
 `state`, `pos` and `upcoming`, resets page 1 and drops `rev`, keeping selected
 Books and sort), counts updating, counts unavailable, a failed or timed-out
 read with a Retry form preserving all parameters, changed evidence with
