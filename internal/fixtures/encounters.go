@@ -112,6 +112,28 @@ func (s *Store) concordanceLookupTotal(owner string, identity domain.LookupIdent
 	return total
 }
 
+// encounterCountsForBooks sums the seeded Reading Encounters of the owner's
+// asked-for Books in the language, keyed by effective vocabulary identity.
+func (s *Store) encounterCountsForBooks(owner, language string, bookIDs []string) map[domain.LookupIdentity]int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	wanted := make(map[string]struct{}, len(bookIDs))
+	for _, bookID := range bookIDs {
+		wanted[bookID] = struct{}{}
+	}
+	counts := make(map[domain.LookupIdentity]int64)
+	for _, encounter := range s.encounters {
+		if encounter.owner != owner || encounter.identity.Language != language {
+			continue
+		}
+		if _, ok := wanted[encounter.bookID]; !ok {
+			continue
+		}
+		counts[encounter.identity] += encounter.count
+	}
+	return counts
+}
+
 // BookEncounters is how many times the learner met each effective vocabulary
 // identity while reading the Book, from the scenario's seeded counts. It is
 // Book-scoped and display only.

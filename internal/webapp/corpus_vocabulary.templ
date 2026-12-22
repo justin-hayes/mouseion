@@ -360,6 +360,12 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 								if row.BareLemmaWithNumberedSibling {
 									<small>the source gives no homograph number</small>
 								}
+								if row.LookedUpCount > 0 {
+									<small data-looked-up>{ fmt.Sprintf("looked up %d×", row.LookedUpCount) }</small>
+								}
+								if row.EncounterCount > 0 {
+									<small data-met>{ fmt.Sprintf("met %d×", row.EncounterCount) }</small>
+								}
 								if view.Address.Upcoming && row.UpcomingCount > 0 {
 									<small data-upcoming>{ fmt.Sprintf("coming up %d×", row.UpcomingCount) }</small>
 								}

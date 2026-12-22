@@ -42,38 +42,35 @@ func identityLookupCounts(ctx context.Context, db sqlcgen.DBTX, owner, language 
 }
 
 // markLookedUpWords sets LookedUpCount on the page's rows: how many occurrences
-// of the Book's current analysis the owner's Lookups resolved to with each row's
-// effective vocabulary identity. Repeats of one occurrence count once, and a
-// Multiword occurrence counts towards each of its words that has one. Confirmed
-// corrections move a Lookup to the corrected identity and an excluded
-// occurrence, or one with no identity, counts for nothing. It reads once (plus one read per Multiword occurrence) for the
-// whole page, never per word (a Multiword occurrence reads its words once more), and leaves the page alone while its counts are not
-// ready, so a word list that is withheld shows no marks.
-func markLookedUpWords(ctx context.Context, db sqlcgen.DBTX, owner, language, bookID string, page *domain.VocabularyBrowsePage) error {
-	if bookID == "" || len(page.Rows) == 0 || page.BrowseCountsUpdating || page.BrowseCountsUnavailable {
+// of the Books' current analyses the owner's Lookups resolved to with each row's
+// effective vocabulary identity, summed over the asked-for Books. Repeats of
+// one occurrence count once, and a Multiword occurrence counts towards each of
+// its words that has one. Confirmed corrections move a Lookup to the corrected
+// identity and an excluded occurrence, or one with no identity, counts for
+// nothing. It reads once (plus one read per Multiword occurrence) for the
+// whole page, counting only the page's identities, never per word (a Multiword
+// occurrence reads its words once more), and leaves the page alone while its
+// counts are not ready, so a word list that is withheld shows no marks.
+func markLookedUpWords(ctx context.Context, db sqlcgen.DBTX, owner, language string, bookIDs []string, page *domain.VocabularyBrowsePage) error {
+	if len(bookIDs) == 0 || len(page.Rows) == 0 || page.BrowseCountsUpdating || page.BrowseCountsUnavailable {
 		return nil
 	}
-	rows, err := sqlcgen.New(db).ListResolvedLookupOccurrences(ctx, sqlcgen.ListResolvedLookupOccurrencesParams{
-		Owner: owner, Language: language, Books: []string{bookID},
+	counts := make(map[lookedUpIdentity]int64, len(page.Rows))
+	requested := make(map[lookedUpIdentity]struct{}, len(page.Rows))
+	for _, row := range page.Rows {
+		key := lookedUpIdentity{row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator}
+		requested[key] = struct{}{}
+		counts[key] = 0
+	}
+	err := forEachResolvedLookupInBooks(ctx, db, owner, language, bookIDs, func(_ sqlcgen.ListResolvedLookupOccurrencesRow, identity domain.LookupIdentity) error {
+		key := lookedUpIdentity{identity.UPOS, identity.CanonicalLemma, identity.LexicalDiscriminator}
+		if _, ok := requested[key]; ok {
+			counts[key]++
+		}
+		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("read the Lookups of Book %s by word: %w", bookID, err)
-	}
-	structure, err := bookLookupStructure(ctx, db, owner, bookID)
-	if err != nil {
-		return err
-	}
-	q := sqlcgen.New(db)
-	counts := make(map[lookedUpIdentity]int64, len(rows))
-	for _, row := range rows {
-		words, err := resolvedLookupWords(ctx, q, structure, owner, language, row)
-		if err != nil {
-			return err
-		}
-		for _, word := range words {
-			identity := word.identity
-			counts[lookedUpIdentity{identity.UPOS, identity.CanonicalLemma, identity.LexicalDiscriminator}]++
-		}
+		return fmt.Errorf("read the resolved Lookups by word: %w", err)
 	}
 	for i := range page.Rows {
 		row := &page.Rows[i]
