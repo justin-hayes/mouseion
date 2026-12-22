@@ -10,16 +10,16 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// studyKnownMarksFragment is the anchor of the Corpus page's Marked known words
+// studyKnownMarksFragment is the anchor of the held page's Marked known words
 // section (ADR 0206 §9).
 const studyKnownMarksFragment = "study-known-marks-heading"
 
-// studyKnownMarkBulkFormID is the id of the Corpus page's bulk Unmark form.
+// studyKnownMarkBulkFormID is the id of the held page's bulk Unmark form.
 // Each row checkbox names it with its form attribute, so the list keeps each
 // row's own Unmark form without nesting forms.
 const studyKnownMarkBulkFormID = "study-known-mark-bulk"
 
-// studyKnownMarkRow is one Marked known word on the Corpus page: its headword
+// studyKnownMarkRow is one Marked known word on the held page: its headword
 // and part of speech, the row key its Unmark form posts, and the labels of its
 // Unmark and checkbox controls.
 type studyKnownMarkRow struct {
@@ -27,7 +27,7 @@ type studyKnownMarkRow struct {
 	UnmarkLabel, SelectLabel         string
 }
 
-// studyKnownMarksView is the Corpus page's Marked known words list and its
+// studyKnownMarksView is the held page's Marked known words list and its
 // one-time result notice and Undo offer. LoadFailed means the read failed, so
 // the list is unknown and must not read as empty.
 type studyKnownMarksView struct {
@@ -38,7 +38,7 @@ type studyKnownMarksView struct {
 }
 
 // studyKnownMarkRows lists the language's Marked known words, newest first by
-// disposition time, for the Corpus page, from the language's held rows: this
+// disposition time, for the held page, from the language's held rows: this
 // filters to Marked known and sorts by disposition time, breaking a tie on the
 // row id so the order is deterministic.
 func studyKnownMarkRows(language string, held []domain.StudyDiscard) []studyKnownMarkRow {

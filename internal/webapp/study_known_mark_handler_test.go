@@ -191,7 +191,7 @@ func TestStudyKnownMarkBulkMarksAndUnmarksWordsAndSkipsAnIdiom(t *testing.T) {
 	assert.Empty(t, againLocation.Query().Get("known_batch"))
 	assert.Len(t, fixtureDiscards(t, store), 3)
 
-	// Unmark from the Corpus page applies to Marked known words and skips an
+	// Unmark from the held page applies to Marked known words and skips an
 	// Idiom identity.
 	unmarked := readingTestRequest(t, h, "/study/known-marks/unmark",
 		knownMarkFormWords(csrf, "de", corpusBack, "NOUN:haus", "VERB:lesen", "IDIOM:ins gras beissen"), cookies)

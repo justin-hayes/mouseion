@@ -28,7 +28,7 @@ func (s *studyHarness) markKnownFromBook(bookID string, word domain.StudyItem) *
 	return location
 }
 
-// The Corpus page lists the language's Marked known words newest first by
+// The held page lists the language's Marked known words newest first by
 // disposition time, names each by headword and part of speech, and Unmark
 // returns to the list with the Undo notice and form; Undo restores the mark.
 // Another learner sees none of these marks (ADR 0206 §8, §9).
@@ -151,7 +151,7 @@ func TestStudyCorpusListsMarkedKnownWordsNewestFirstAndUndoesAnUnmark(t *testing
 	assert.NotContains(t, old.Body.String(), "could not be loaded")
 }
 
-// The Corpus page's bulk Unmark applies to the checked Marked known words in
+// The held page's bulk Unmark applies to the checked Marked known words in
 // one batch, returns to the section with the count and Undo, and Undo restores
 // every unmarked row (ADR 0206 §8, §9).
 func TestStudyCorpusBulkUnmarkAndUndoRestoresTheBatch(t *testing.T) {

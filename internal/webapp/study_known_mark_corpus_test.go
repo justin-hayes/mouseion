@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The Corpus page's Marked known rows come from the held rows filtered to
+// The held page's Marked known rows come from the held rows filtered to
 // Marked known, newest first by disposition time, each named by headword and
 // part of speech with the key its Unmark form posts (ADR 0206 §9).
 func TestStudyKnownMarkRowsFilterOrderAndNameRows(t *testing.T) {
@@ -57,7 +57,7 @@ func (s countingDiscardListStore) ListStudyDiscards(ctx context.Context, owner, 
 	return s.discardListStore.ListStudyDiscards(ctx, owner, language)
 }
 
-// The Corpus page reads the held rows once and derives its Discarded and
+// The held page reads the held rows once and derives its Discarded and
 // Marked known lists from that read; a failed read marks both lists not
 // loaded rather than empty, and a page with no study language has neither.
 func TestCorpusHeldListsReadOnceAndMarkBothNotLoadedOnFailure(t *testing.T) {
@@ -90,7 +90,7 @@ func TestCorpusHeldListsReadOnceAndMarkBothNotLoadedOnFailure(t *testing.T) {
 	assert.Nil(t, marks)
 }
 
-// renderedKnownMarksSection renders the Corpus page's Marked known list.
+// renderedKnownMarksSection renders the held page's Marked known list.
 func renderedKnownMarksSection(t *testing.T, marks *studyKnownMarksView) string {
 	t.Helper()
 	var body bytes.Buffer
@@ -98,7 +98,7 @@ func renderedKnownMarksSection(t *testing.T, marks *studyKnownMarksView) string 
 	return body.String()
 }
 
-// The Corpus page's Marked known list names each word with Unmark and a
+// The held page's Marked known list names each word with Unmark and a
 // checkbox, offers one bulk Unmark for the first 25 checked rows, says when
 // nothing is marked known, and says when the list could not be read instead of
 // showing it as empty (ADR 0206 §9).
@@ -158,7 +158,7 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	back := "/de/corpus/held#study-known-marks-heading"
-	// The Corpus page offers only Unmark: a word is marked from a Book's list,
+	// The held page offers only Unmark: a word is marked from a Book's list,
 	// so the marks are made through the store.
 	mark := func(lemma, upos string) string {
 		t.Helper()
@@ -180,7 +180,7 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	assert.Contains(t, body, `name="back" value="/de/corpus/held#study-known-marks-heading"`)
 
 	// The batch alone names what it did when the page has no message, and a
-	// query on the Corpus page is kept on the Undo back address.
+	// query on the held page is kept on the Undo back address.
 	onlyBatch := performReadingRequest(t, h, http.MethodGet, "/de/corpus/held?term=haus&known_batch="+url.QueryEscape(batchID), nil, cookies)
 	require.Equal(t, http.StatusOK, onlyBatch.Code)
 	assert.Contains(t, onlyBatch.Body.String(), "Marked 1 word known.")
@@ -245,7 +245,7 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	})
 }
 
-// A failed Undo-batch read on the Corpus page logs and offers no Undo without
+// A failed Undo-batch read on the held page logs and offers no Undo without
 // failing the page, as the list's own failed read degrades.
 func TestStudyCorpusKnownMarkOfferHidesAFailedRead(t *testing.T) {
 	t.Parallel()

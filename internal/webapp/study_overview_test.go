@@ -312,7 +312,7 @@ func TestStudyOverviewUnservedLanguageStillLinksToItsDiscardedWords(t *testing.T
 		{Language: "xx", Label: "Xx", Group: domain.StudyOverviewUnserved, Discarded: 2},
 	})
 
-	t.Run("to the Corpus page's Discarded section", func(t *testing.T) {
+	t.Run("to the held page's Discarded section", func(t *testing.T) {
 		t.Parallel()
 		require.Contains(t, page, `href="/xx/corpus/held#study-discards-heading"`)
 	})
@@ -328,7 +328,7 @@ func TestStudyOverviewUnservedLanguageStillLinksToItsMarkedKnownWords(t *testing
 		{Language: "xx", Label: "Xx", Group: domain.StudyOverviewUnserved, KnownMarked: 2},
 	})
 
-	t.Run("to the Corpus page's Marked known section", func(t *testing.T) {
+	t.Run("to the held page's Marked known section", func(t *testing.T) {
 		t.Parallel()
 		require.Contains(t, page, `href="/xx/corpus/held#study-known-marks-heading"`)
 	})
