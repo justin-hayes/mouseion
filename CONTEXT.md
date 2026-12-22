@@ -1276,9 +1276,10 @@ learner includes it. New words are ordered by the reading tiers, then by frequen
 across all of its Books, Read Books included (ADR 0156); a Book's bucket does
 not take it out of the frequency count.
 The **Corpus page**, at `/{language}/corpus`, is the destination for the language
-as a whole; it holds Concordance, the language's Discarded items, where the
-learner restores them, and its Marked known words, where the learner unmarks
-them.
+as a whole. It has two views, **Vocabulary**, which it opens on, and
+**Concordance**. The language's complete lists of Discarded items, where the
+learner restores them, and Marked known words, where the learner unmarks them,
+have their own page beneath it.
 _Avoid_: library, analysed library, collection.
 
 **Boost** (retired):
@@ -2011,13 +2012,16 @@ assessed payload with no recorded assessment for its kind and language also
 fails closed; a payload that is not assessed does not consult the gate.
 _Avoid_: consent flag, provider allowlist.
 
-**Vocabulary Browse inventory**:
-The collection of effective vocabulary identities evidenced by one analysed
-Book, including single occurrences, each shown as Mature, in study or not yet
-introduced. It is the read-only word list of the Book detail page, and is
-distinct from the filtered Browse results. The list can be narrowed by Study
-state, lemma prefix, or the Coming up filter over the Book's Upcoming text.
-_Avoid_: prepared-deck candidates, known-vocabulary list.
+**Vocabulary**:
+The view of the Corpus page that lists the effective vocabulary identities
+evidenced in one study language's Corpus, or in the Books of it the learner
+selects, including single occurrences, each with its Study state. A word is
+listed when any selected Book contains it. It lists words, never Idioms, and
+only words with current evidence, so it is not the complete list of Discarded
+items or Marked known words. A Book's detail page summarises that Book's words
+and opens this view with the Book selected.
+_Avoid_: Browse (the retired per-Book word list), known-vocabulary list,
+prepared-deck candidates, Browse selection.
 
 **Browse selection** (retired):
 An owner- and study-language-scoped unnamed selection of effective vocabulary

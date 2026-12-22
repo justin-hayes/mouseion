@@ -1,6 +1,6 @@
 # ADR 0206: Learners can mark words known
 
-Status: **Accepted; implementation follows [#4320](https://github.com/justin-hayes/mouseion/issues/4320)** · Date: 2026-12-21 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4320](https://github.com/justin-hayes/mouseion/issues/4320); §§7–9 amended by [ADR 0208](0208-corpus-opens-on-a-vocabulary-view-across-books.md)** · Date: 2026-12-21 · Author: Justin + OpenCode
 
 Specified in [#4320](https://github.com/justin-hayes/mouseion/issues/4320).
 
