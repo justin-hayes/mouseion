@@ -374,14 +374,8 @@ func (o browseOrigin) Apply(raw string) string {
 // the Books, filters, sort, page, evidence revision and row the learner left
 // from. The page revalidates the evidence revision before showing anything.
 func (o browseOrigin) ReturnURL() string {
-	return o.returnURL(o.Language)
-}
-
-// returnURL builds the return address in the language the Concordance page is
-// rendering, so a Vocabulary origin always returns to the prefixed address.
-func (o browseOrigin) returnURL(language string) string {
 	if o.Vocabulary {
-		return vocabularyURL(language, vocabularyAddress{
+		return vocabularyURL(o.Language, vocabularyAddress{
 			Books: o.Books, Page: max(o.Page, 1), Revision: o.Revision, Row: o.Row,
 			Prefix: o.Prefix, State: o.State, POS: o.POS, Sort: o.Sort, Upcoming: o.Upcoming,
 		})

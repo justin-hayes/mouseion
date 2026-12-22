@@ -186,7 +186,8 @@ state columns, ordered by **Most frequent** (the default), **In most Books** or
 analysis is selected. Each row opens its word in Concordance carrying the
 Vocabulary origin (Books, filters, sort, page, row and revision); **Back to
 Vocabulary** returns to the same list and focuses the row, explaining a missing
-row and asking to **Refresh words** when the evidence changed. **Concordance** (`/{language}/corpus/concordance`) is the search
+row and asking to **Refresh words** when the evidence changed. **Concordance**
+(`/{language}/corpus/concordance`) is the search
 card, lemma card with Forms found, and hits. The base address
 `/{language}/corpus` currently opens Concordance until the landing switches to
 Vocabulary. **Sentence study** (`/{language}/corpus/concordance/sentence`)

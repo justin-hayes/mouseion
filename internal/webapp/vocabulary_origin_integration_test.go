@@ -209,6 +209,12 @@ func TestVocabularyOriginRoundTrip(t *testing.T) {
 		assert.Contains(t, changed.Body.String(), "Current evidence changed")
 		assert.Contains(t, changed.Body.String(), "Refresh words")
 		assert.NotContains(t, changed.Body.String(), "browse-row-")
+
+		foreign := perform(t, h, http.MethodGet, returnWithParam(t, back, "book", "another-owners-book"), nil, cookies)
+		require.Equal(t, http.StatusNotFound, foreign.Code, foreign.Body.String())
+		assert.Contains(t, foreign.Body.String(), "Those Books are not available")
+		assert.Contains(t, foreign.Body.String(), "Show all Books")
+		assert.NotContains(t, foreign.Body.String(), "data-book-word")
 	})
 
 	t.Run("Coming up keeps the origin and omits the ignored sort", func(t *testing.T) {

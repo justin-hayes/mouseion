@@ -24,7 +24,7 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 				}
 			}
 			if language != "" {
-				@concordanceOriginReturn(origin, language)
+				@concordanceOriginReturn(origin)
 				<form method="get" action={ studyLanguagePath(pageKindConcordance, lookup.Language) } hx-get={ studyLanguagePath(pageKindConcordance, lookup.Language) } hx-target="#concordance-workflow" hx-select="#concordance-workflow" hx-swap="outerHTML" hx-push-url="true" hx-sync="#concordance-workflow:replace" hx-config="timeout:9s" hx-indicator="#concordance-pending" hx-status:409="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" hx-status:4xx="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" hx-status:5xx="target:#concordance-recovery select:#concordance-recovery swap:outerHTML push:false" class="concordance-query" role="search">
 					@concordanceOriginFields(origin)
 					<div class="concordance-query-term">
@@ -997,7 +997,7 @@ templ VocabularyConcordanceErrorPageView(user domain.User, csrf, language string
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
 		@VocabularyPageHeader(language, pageKindConcordance, "")
 		<p>Active study language: { englishLanguageName(language) }.</p>
-		@concordanceOriginReturn(origin, language)
+		@concordanceOriginReturn(origin)
 		@VocabularyConcordanceErrorRecovery(lookup, timeout, origin)
 	}
 }
@@ -1039,7 +1039,7 @@ templ VocabularyConcordanceChangedPageView(user domain.User, csrf, language stri
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
 		@VocabularyPageHeader(language, pageKindConcordance, "")
 		<p>Active study language: { englishLanguageName(language) }.</p>
-		@concordanceOriginReturn(origin, language)
+		@concordanceOriginReturn(origin)
 		@VocabularyConcordanceChangedRecovery(lookup, origin)
 	}
 }
@@ -1053,9 +1053,9 @@ templ VocabularyConcordanceChangedRecovery(lookup domain.ConcordanceLookup, orig
 
 // concordanceOriginReturn offers the way back to the Browse excursion this
 // lookup came from. Reading decides whether that excursion is still valid.
-templ concordanceOriginReturn(origin browseOrigin, language string) {
+templ concordanceOriginReturn(origin browseOrigin) {
 	if origin.Active() {
-		<p class="concordance-origin"><a id="concordance-origin-return" href={ templ.SafeURL(origin.returnURL(language)) }>{ concordanceOriginReturnLabel(origin) }</a></p>
+		<p class="concordance-origin"><a id="concordance-origin-return" href={ templ.SafeURL(origin.ReturnURL()) }>{ concordanceOriginReturnLabel(origin) }</a></p>
 	}
 }
 
