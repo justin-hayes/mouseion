@@ -23,6 +23,7 @@ const (
 	vocabularyTimedOut       vocabularyProblem = "timed_out"
 	vocabularyChanged        vocabularyProblem = "changed"
 	vocabularyPageMalformed  vocabularyProblem = "page_malformed"
+	vocabularySortMalformed  vocabularyProblem = "sort_malformed"
 	vocabularyPageOutOfRange vocabularyProblem = "page_out_of_range"
 	vocabularyStateMalformed vocabularyProblem = "state_malformed"
 	vocabularyPOSMalformed   vocabularyProblem = "pos_malformed"
@@ -57,9 +58,15 @@ func canonicalVocabularyUPOS(values []string) []string {
 	return result
 }
 
+const (
+	vocabularySortOccurrences = "occurrences"
+	vocabularySortBooks       = "books"
+	vocabularySortLemma       = "lemma"
+)
+
 // vocabularyAddress is the canonical address state of the Corpus Vocabulary
 // view. Later tickets extend this one struct and its parser and builder with
-// the filters (book, sort, upcoming) and row focus rather than adding a second
+// the Book selection, upcoming, and row focus rather than adding a second
 // parser or link builder.
 type vocabularyAddress struct {
 	Page     int
@@ -67,6 +74,17 @@ type vocabularyAddress struct {
 	Prefix   string
 	State    string
 	POS      []string
+	// Sort is the chosen order: books or lemma; empty is the default
+	// occurrences order and stays out of built links.
+	Sort string
+}
+
+// vocabularyAddressSort names the active order, defaulting to occurrences.
+func vocabularyAddressSort(address vocabularyAddress) string {
+	if address.Sort == "" {
+		return vocabularySortOccurrences
+	}
+	return address.Sort
 }
 
 // vocabularyAddressValues is the one place Vocabulary address fields become
@@ -89,6 +107,9 @@ func vocabularyAddressValues(address vocabularyAddress) url.Values {
 	for _, upos := range canonicalVocabularyUPOS(address.POS) {
 		values.Add("pos", upos)
 	}
+	if address.Sort != "" && address.Sort != vocabularySortOccurrences {
+		values.Set("sort", address.Sort)
+	}
 	return values
 }
 
@@ -100,6 +121,51 @@ func vocabularyURL(language string, address vocabularyAddress) string {
 		return base + "?" + encoded
 	}
 	return base
+}
+
+// vocabularySortURL changes the order, keeps every other parameter, and
+// starts on page 1 without a stale revision.
+func vocabularySortURL(sort string, view vocabularyView) string {
+	address := view.Address
+	if sort == vocabularySortOccurrences {
+		address.Sort = ""
+	} else {
+		address.Sort = sort
+	}
+	address.Page = 1
+	address.Revision = ""
+	return vocabularyURL(view.Language, address)
+}
+
+// vocabularyDefaultSortURL is the recovery link for a malformed sort: the
+// default occurrences order with the other filters kept, page 1 and no
+// stale revision.
+func vocabularyDefaultSortURL(view vocabularyView) string {
+	address := view.Address
+	address.Sort = ""
+	address.Page = 1
+	address.Revision = ""
+	return vocabularyURL(view.Language, address)
+}
+
+// vocabularySortChipAttributes are a sort link's swap attributes, plus
+// aria-current on the order the list is in.
+func vocabularySortChipAttributes(href string, applied bool) templ.Attributes {
+	attributes := vocabularySwapAttributes(href)
+	if applied {
+		attributes["aria-current"] = "true"
+	}
+	return attributes
+}
+
+// requestedVocabularySort shows the raw sort value in a malformed-sort
+// explanation, including repeated values.
+func requestedVocabularySort(values url.Values) string {
+	raw, present := values["sort"]
+	if !present {
+		return ""
+	}
+	return strings.Join(raw, ", ")
 }
 
 // parseVocabularyPage reads one decimal page number or reports that the value
@@ -159,10 +225,31 @@ func parseVocabularyPOSQuery(values url.Values) ([]string, bool) {
 	return canonicalVocabularyUPOS(raw), true
 }
 
+// parseVocabularySort reads the one sort parameter: absent is the default
+// occurrences order, occurrences is the same default, and books or lemma are
+// the alternate orders. Any other value is malformed.
+func parseVocabularySort(values url.Values) (string, bool) {
+	raw, present := values["sort"]
+	if !present {
+		return "", true
+	}
+	if len(raw) != 1 {
+		return "", false
+	}
+	switch raw[0] {
+	case vocabularySortOccurrences:
+		return "", true
+	case vocabularySortBooks, vocabularySortLemma:
+		return raw[0], true
+	default:
+		return "", false
+	}
+}
+
 // parseVocabularyAddress reads the Vocabulary address from the query. It
-// validates only syntax here; evidence checks happen after the read. The
-// syntax checks run in the order decisions.md fixes: page, state, pos, sort,
-// upcoming. Valid other filters stay in the returned address so recovery links
+// validates only syntax here; evidence checks happen after the read. Syntax
+// checks run in the order decisions.md fixes: page, state, pos, sort,
+// upcoming. Valid other fields stay in the returned address so recovery links
 // keep them beside the offending parameter.
 func parseVocabularyAddress(values url.Values) (vocabularyAddress, vocabularyProblem, int) {
 	address := vocabularyAddress{
@@ -180,6 +267,10 @@ func parseVocabularyAddress(values url.Values) (vocabularyAddress, vocabularyPro
 	if posOK {
 		address.POS = pos
 	}
+	sort, sortOK := parseVocabularySort(values)
+	if sortOK {
+		address.Sort = sort
+	}
 	switch {
 	case !pageOK:
 		return address, vocabularyPageMalformed, http.StatusBadRequest
@@ -187,6 +278,8 @@ func parseVocabularyAddress(values url.Values) (vocabularyAddress, vocabularyPro
 		return address, vocabularyStateMalformed, http.StatusBadRequest
 	case !posOK:
 		return address, vocabularyPOSMalformed, http.StatusBadRequest
+	case !sortOK:
+		return address, vocabularySortMalformed, http.StatusBadRequest
 	}
 	return address, vocabularyReady, http.StatusOK
 }
@@ -292,6 +385,7 @@ type vocabularyView struct {
 	RequestedPage  string
 	RequestedState string
 	RequestedPOS   string
+	RequestedSort  string
 	Query          domain.VocabularyBrowseQuery
 	Page           domain.VocabularyBrowsePage
 	Rows           []vocabularyRow
@@ -310,7 +404,7 @@ func vocabularySubtitle(studyLanguage string) string {
 	if studyLanguage == "" {
 		return ""
 	}
-	return "Every word in your " + englishLanguageName(studyLanguage) + " books, most frequent first."
+	return "Every word in your " + englishLanguageName(studyLanguage) + " books."
 }
 
 // vocabularySummary is the results heading: how many words the list holds,
@@ -354,8 +448,8 @@ func vocabularyPageCheck(address vocabularyAddress, page domain.VocabularyBrowse
 }
 
 // loadVocabularyView reads one page of the all-Books Vocabulary list and
-// reports the HTTP status the page must carry. It deliberately asks for the
-// occurrences sort, because the read defaults an empty sort to lemma order.
+// reports the HTTP status the page must carry. It always names a sort because
+// the read defaults an empty sort to lemma order.
 func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner, language string) (vocabularyView, int) {
 	values := r.URL.Query()
 	view := vocabularyView{
@@ -363,6 +457,7 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 		RequestedPage:  vocabularyQueryText(values, "page"),
 		RequestedState: vocabularyQueryText(values, "state"),
 		RequestedPOS:   vocabularyInvalidPOSQueryText(values),
+		RequestedSort:  requestedVocabularySort(values),
 	}
 	address, problem, status := parseVocabularyAddress(values)
 	view.Address = address
@@ -372,7 +467,7 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 	}
 	query := domain.VocabularyBrowseQuery{
 		Language: language, Prefix: address.Prefix, StudyState: domain.VocabularyStudyState(address.State),
-		UPOS: address.POS, Sort: "occurrences", Page: address.Page, Revision: address.Revision,
+		UPOS: address.POS, Sort: vocabularyAddressSort(address), Page: address.Page, Revision: address.Revision,
 	}
 	view.Query = query
 	readCtx, cancel := context.WithTimeout(ctx, h.interactiveReadTimeout())
@@ -400,7 +495,7 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 }
 
 // corpusVocabularyPage serves the Corpus Vocabulary view: every word in the
-// study language's Books, most frequent first.
+// study language's Books, in the learner's chosen order.
 func (h *Handler) corpusVocabularyPage(w http.ResponseWriter, r *http.Request) {
 	owner := user(r)
 	language, _ := activeStudyLanguageForContext(r.Context())

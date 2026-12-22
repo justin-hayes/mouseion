@@ -116,6 +116,14 @@ body:is(.corpus-shell, .reading-shell) #vocabulary-browse-results > p {
   max-width: var(--mouseion-width-data);
 }
 
+body:is(.corpus-shell, .reading-shell) .vocabulary-sorts {
+  margin-block: 0 var(--mouseion-space-3);
+}
+
+body:is(.corpus-shell, .reading-shell) .vocabulary-sorts .corpus-forms__list {
+  flex-wrap: wrap;
+}
+
 body:is(.corpus-shell, .reading-shell) #vocabulary-browse-results .table-region table {
   min-width: 46rem;
 }
@@ -175,6 +183,13 @@ body:is(.corpus-shell, .reading-shell) .vocabulary-callout {
   body:is(.corpus-shell, .reading-shell) #vocabulary-browse-results > section[aria-label="Vocabulary pages"] {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  body:is(.corpus-shell, .reading-shell) .vocabulary-sorts .corpus-forms__list {
+    flex-wrap: wrap;
+    margin-inline: 0;
+    padding: 4px 0;
+    overflow-x: visible;
   }
 }
 
