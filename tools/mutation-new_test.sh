@@ -150,6 +150,9 @@ check() {
   run
   check "no report: exit 1" '((status == 1)) && [[ "$out" == *"no report"* ]]'
 
+  run FAKE_REPORT='{"files": [' FAKE_EXIT=130
+  check "a truncated report keeps Gremlins' code" '((status == 130)) && [[ "$out" == *"no report"* ]]'
+
   # A report left by an earlier run must not be read as this run's.
   run FAKE_REPORT="$(report 1 "$killed")"
   run

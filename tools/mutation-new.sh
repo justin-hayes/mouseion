@@ -62,7 +62,8 @@ if [[ -z $mutant ]] && ((status == 20)); then
   echo "mutation-new: no mutant in scope; nothing was tested."
   exit 0
 fi
-if [[ ! -s $report ]]; then
+# A run cut short can leave half a report.
+if [[ ! -s $report ]] || ! jq empty "$report" 2>/dev/null; then
   echo "mutation-new: Gremlins left no report (exit $status)." >&2
   exit $((status == 0 ? 1 : status))
 fi
