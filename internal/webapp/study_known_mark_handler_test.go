@@ -515,6 +515,20 @@ func TestStudyKnownMarkRefusesABackThatIsNotAWordList(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, response.Code)
 		assert.Empty(t, fixtureDiscards(t, store))
 	})
+	t.Run("a former Corpus Unmark address is refused", func(t *testing.T) {
+		for _, back := range []string{
+			"/de/corpus#study-known-marks-heading",
+			"/de/corpus/concordance?term=haus#study-known-marks-heading",
+		} {
+			h, cookies, csrf, store := readingFixtureSession(t)
+			response := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
+			require.Equal(t, http.StatusBadRequest, response.Code)
+			assert.Contains(t, response.Body.String(), "This form did not come from a word list in this language. Nothing was changed.")
+			assert.Contains(t, response.Body.String(), `id="known-mark-refused-back"`)
+			assert.Contains(t, response.Body.String(), `href="/de/corpus/held#study-known-marks-heading"`)
+			assert.Empty(t, fixtureDiscards(t, store))
+		}
+	})
 }
 
 // A Book list's Mark as known or Unmark is bound to the page and evidence
