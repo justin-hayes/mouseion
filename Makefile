@@ -622,10 +622,11 @@ sqlc: go-tmp tools
 # The list check fails before running when either test is missing, because
 # `go test -run` exits 0 when its pattern matches nothing.
 sqlc-vet: go-tmp tools
-	$(MISE_PATH) listed="$$(go test -list '^TestSQL(QueriesPassVet|VetRejectsBrokenQueries)$$' -tags='integration sqlcvet' ./internal/persistence)" || exit 1; \
+	$(MISE_PATH) selector='^TestSQL(QueriesPassVet|VetRejectsBrokenQueries)$$'; \
+	listed="$$(go test -list "$$selector" -tags='integration sqlcvet' ./internal/persistence)" || exit 1; \
 	printf '%s\n' "$$listed" | grep -qx 'TestSQLQueriesPassVet' || { printf '%s\n' "sqlc-vet: TestSQLQueriesPassVet was not listed" >&2; exit 1; }; \
 	printf '%s\n' "$$listed" | grep -qx 'TestSQLVetRejectsBrokenQueries' || { printf '%s\n' "sqlc-vet: TestSQLVetRejectsBrokenQueries was not listed" >&2; exit 1; }; \
-	go test -count=1 -tags='integration sqlcvet' -run '^TestSQL(QueriesPassVet|VetRejectsBrokenQueries)$$' ./internal/persistence
+	go test -count=1 -tags='integration sqlcvet' -run "$$selector" ./internal/persistence
 
 # Regenerate the embedded Classical catalog manifest from overrides.jsonl,
 # layers.json and the pinned upstream files. Set CLASSICAL_MANIFEST_UPSTREAM to
