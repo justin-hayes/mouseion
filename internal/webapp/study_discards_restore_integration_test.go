@@ -17,7 +17,7 @@ func TestStudyRestoringADiscardedWordFromTheCorpusPageMakesItACandidateAgain(t *
 	s := newStudyHarness(t)
 	s.prepared()
 
-	empty := getAs(t, s.h, "/de/corpus", s.cookies)
+	empty := getAs(t, s.h, "/de/corpus/held", s.cookies)
 	require.Equal(t, http.StatusOK, empty.Code)
 	assert.Contains(t, empty.Body.String(), "Nothing is discarded.")
 
@@ -27,7 +27,7 @@ func TestStudyRestoringADiscardedWordFromTheCorpusPageMakesItACandidateAgain(t *
 	require.Len(t, discards, 1)
 
 	headword := lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)
-	page := getAs(t, s.h, "/de/corpus", s.cookies).Body.String()
+	page := getAs(t, s.h, "/de/corpus/held", s.cookies).Body.String()
 	assert.Contains(t, page, `id="study-discards"`)
 	assert.Contains(t, page, headword)
 	assert.Contains(t, page, "(noun)")
@@ -36,13 +36,13 @@ func TestStudyRestoringADiscardedWordFromTheCorpusPageMakesItACandidateAgain(t *
 
 	other := createAccount(t, s.ctx, s.store, "other-learner", "other-password")
 	otherCookies, _ := loginCookies(t, s.h, other.Username, "other-password")
-	assert.NotContains(t, getAs(t, s.h, "/de/corpus", otherCookies).Body.String(), `id="study-discard-`+discards[0].ID, "discards belong to their learner")
+	assert.NotContains(t, getAs(t, s.h, "/de/corpus/held", otherCookies).Body.String(), `id="study-discard-`+discards[0].ID, "discards belong to their learner")
 
 	restore := s.post("/study/discards/"+discards[0].ID+"/restore", url.Values{"language": {"de"}})
 	require.Equal(t, http.StatusSeeOther, restore.Code)
-	assert.Equal(t, "/de/corpus", restore.Header().Get("Location"))
+	assert.Equal(t, "/de/corpus/held#study-discards-heading", restore.Header().Get("Location"))
 	assert.Empty(t, s.discards())
-	assert.Contains(t, getAs(t, s.h, "/de/corpus", s.cookies).Body.String(), "Nothing is discarded.")
+	assert.Contains(t, getAs(t, s.h, "/de/corpus/held", s.cookies).Body.String(), "Nothing is discarded.")
 
 	// A second tap finds nothing to restore, and a fresh plan offers the
 	// restored word as a new-word candidate again.

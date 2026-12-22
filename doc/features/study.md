@@ -97,9 +97,9 @@ words and Discarded words are reached through Details. The retired batch figures
 words are ready" waiting line are gone, and the "being prepared" half of
 Today's line stays on Today. A language Study does not serve yet comes last, after the
 Paused group, with no count and no link to Today, marked "Study not available
-yet", and keeps its Discarded words and Marked known words links to the Corpus
-page's lists, where Restore and Unmark live and a discard or mark can outlive
-the language's Study availability.
+yet", and keeps its Discarded words and Marked known words links to the Discarded and
+Marked known page's lists, where Restore and Unmark live and a discard or mark
+can outlive the language's Study availability.
 Paused languages sit in a collapsed group after the others, each row still
 showing its count and Study status label. The rows order themselves (see Study
 order below). When the due counts cannot be read, the
@@ -128,7 +128,8 @@ Each language Study serves has one **Study details page** at
 and beside **End session** in Today's session header, with a **Back to Study**
 link. It holds the language's **Study status** control, its **New words a day**
 setting, Reported words, links to the language's Discarded words and Marked
-known words on the Corpus page (each with the count), and Study evidence.
+known words on the Discarded and Marked known page (each with the count), and
+Study evidence.
 
 It also shows what Study is preparing and what has left it: how many words are
 **held** because the learner reported them, beside the **Reported words** link;
@@ -1087,8 +1088,9 @@ on one of its reviews in Today, and on its Production card.
 - **Coverage.** Discarded words leave a Book's analyzable-token total, so they
   count neither for nor against its coverage. Occurrence exclusions still stay
   in the total.
-- **Restoring.** The Corpus page lists the language's Discarded items, each
-  with **Restore**. A Book's detail page shows Discarded beside Mature, in
+- **Restoring.** The Discarded and Marked known page
+  (`/{language}/corpus/held`) lists the language's complete Discarded items,
+  including Idioms and words no longer in any Book, each with **Restore**. A Book's detail page shows Discarded beside Mature, in
   study and not yet introduced, with **Restore** and **Mark as known for
   recognition**. Marking a Discarded word known replaces its Discard: the word
   becomes Marked known, and its hold starts when it was Discarded (ADR 0206
@@ -1177,8 +1179,9 @@ recognition card.
   introduced, In study, Mature and Discarded; a Marked known row shows **Marked
   known** and offers **Unmark**, and the Study state filter offers **Marked
   known**.
-- **On the Corpus page.** Below the Discarded list, the Corpus page's **Marked
-  known words** section lists the language's Marked known words newest first by
+- **On the Discarded and Marked known page.** Below the Discarded list, the
+  page's **Marked known words** section lists the language's Marked known words
+  newest first by
   when each was marked, each named by headword and part of speech. The list is
   not paged. Each row has a checkbox and **Unmark**, and the section offers one
   bulk **Unmark** for the checked rows: with JavaScript the select-page checkbox
@@ -1195,10 +1198,10 @@ recognition card.
   same list read. A served language's Study overview row shows the same
   **Marked known words** link beside **Details**, while its Discarded words link
   stays on Details. An unserved language's Study overview row keeps both links
-  to the Corpus page's lists, since a mark or discard can outlive the language's
-  Study availability.
+  to the Discarded and Marked known page's lists, since a mark or discard can
+  outlive the language's Study availability.
 - **Undo.** After a Mark as known for recognition or Unmark, the Book detail or
-  Corpus page shows what it did with **Undo**, which reverses exactly that
+  Discarded and Marked known page shows what it did with **Undo**, which reverses exactly that
   action's recognition effect: the marks or unmarks, any Discard a mark
   replaced, the due-date shift an Unmark applied, and today's recognition Daily
   plan entries it removed or restored in place on the same Study day. Undo of a

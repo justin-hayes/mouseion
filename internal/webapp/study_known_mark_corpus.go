@@ -62,30 +62,30 @@ func studyKnownMarkRows(language string, held []domain.StudyDiscard) []studyKnow
 	return rows
 }
 
-// studyKnownMarksBack is the Corpus page address the Marked known words
+// studyKnownMarksBack is the held page address the Marked known words
 // section's forms return to, with its section anchor.
 func studyKnownMarksBack(language string) string {
-	return studyLanguagePath(pageKindCorpus, language) + "#" + studyKnownMarksFragment
+	return studyLanguagePath(pageKindCorpusHeld, language) + "#" + studyKnownMarksFragment
 }
 
-// corpusKnownMarkBack is the Corpus page's current address at the Marked known
+// corpusKnownMarkBack is the held page's current address at the Marked known
 // words section, without the one-time notice and batch parameters, so Undo
 // returns to the section. The query stays before the fragment.
 func corpusKnownMarkBack(r *http.Request, language string) string {
 	query := r.URL.Query()
 	query.Del(knownBatchParam)
 	query.Del("message")
-	back := studyLanguagePath(pageKindCorpus, language)
+	back := studyLanguagePath(pageKindCorpusHeld, language)
 	if encoded := query.Encode(); encoded != "" {
 		back += "?" + encoded
 	}
 	return back + "#" + studyKnownMarksFragment
 }
 
-// safeCorpusKnownMarkBack reads a Corpus page address: a local /{language}/corpus
-// or /{language}/corpus/concordance path with an optional query and at most the
-// Marked known words fragment, so a back field is never an open redirect or a
-// link to another page.
+// safeCorpusKnownMarkBack reads a held page address: a local
+// /{language}/corpus/held path with an optional query and at most the Marked
+// known words fragment, so a back field is never an open redirect or a link to
+// another page. The former Corpus and Concordance addresses are refused.
 func safeCorpusKnownMarkBack(raw string) (string, bool) {
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.IsAbs() || parsed.Host != "" || parsed.User != nil || parsed.RawPath != "" {
@@ -96,8 +96,8 @@ func safeCorpusKnownMarkBack(raw string) (string, bool) {
 	}
 	parts := strings.Split(strings.TrimPrefix(parsed.Path, "/"), "/")
 	language := parts[0]
-	validPath := len(parts) == 2 || (len(parts) == 3 && parts[2] == "concordance")
-	if !validPath || parts[1] != "corpus" || language == "" || language == "." || language == ".." ||
+	validPath := len(parts) == 3 && parts[1] == "corpus" && parts[2] == "held"
+	if !validPath || language == "" || language == "." || language == ".." ||
 		strings.ContainsAny(language, "?#\\") || !strings.HasPrefix(parsed.Path, "/") {
 		return "", false
 	}
@@ -105,16 +105,16 @@ func safeCorpusKnownMarkBack(raw string) (string, bool) {
 }
 
 // loadCorpusKnownMarkReceipt adds the one-time notice and Undo offer the
-// redirect named to the Corpus page's Marked known list. A notice that came
+// redirect named to the held page's Marked known list. A notice that came
 // with a batch is shown only while the batch's receipt is valid; an unknown,
 // foreign or no-longer undoable batch shows no notice, no Undo and no error. A
 // failed offer read is logged and offers no Undo: it is never a reason to fail
-// the Corpus page.
+// the held page.
 func (h *Handler) loadCorpusKnownMarkReceipt(r *http.Request, owner, language string, view *studyKnownMarksView) {
 	query := r.URL.Query()
 	offer, offered, err := h.loadKnownMarkOffer(r.Context(), owner, query.Get(knownBatchParam), language)
 	if err != nil {
-		log.Printf("mouseion: read Marked known Undo offer for the Corpus page: %v", err)
+		log.Printf("mouseion: read Marked known Undo offer for the held page: %v", err)
 	}
 	view.Notice = knownMarkReceiptNotice(query, offered)
 	if offered {

@@ -40,7 +40,7 @@ test('a card shows only the language, status when not Acquiring, cards or Done, 
   await expect(de.locator('.study-overview__status-label')).toHaveCount(0);
   await expect(de.locator('.study-overview__due')).toHaveText(/\b(Done|\d+ cards? left|Cards unavailable)\b/);
   await expect(de.getByRole('link', { name: 'Continue German' })).toHaveAttribute('href', '/de/study');
-  await expect(de.getByRole('link', { name: /^Marked known words in German, / })).toHaveAttribute('href', '/de/corpus#study-known-marks-heading');
+  await expect(de.getByRole('link', { name: /^Marked known words in German, / })).toHaveAttribute('href', '/de/corpus/held#study-known-marks-heading');
   await expect(de.getByRole('link', { name: 'Details', exact: true })).toHaveAttribute('href', '/de/study/details');
   await expect(de.locator('.study-overview__new-words')).toHaveCount(0);
   await expect(de.locator('.study-overview__evidence')).toHaveCount(0);
@@ -83,7 +83,7 @@ test('a Paused language sits in the collapsed group with its status label', asyn
   await expect(de.locator('.study-overview__status-label')).toHaveText('Study status: Paused');
   await expect(de.locator('.study-overview__due')).toHaveText(/\b(Done|\d+ cards? left|Cards unavailable)\b/);
   await expect(de.getByRole('link', { name: 'Continue German' })).toHaveAttribute('href', '/de/study');
-  await expect(de.getByRole('link', { name: /^Marked known words in German, / })).toHaveAttribute('href', '/de/corpus#study-known-marks-heading');
+  await expect(de.getByRole('link', { name: /^Marked known words in German, / })).toHaveAttribute('href', '/de/corpus/held#study-known-marks-heading');
   await expect(de.getByRole('link', { name: 'Details', exact: true })).toHaveAttribute('href', '/de/study/details');
 });
 

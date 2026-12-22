@@ -50,9 +50,8 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 		loadError(language, err)
 		return
 	}
-	discards, knownMarks := h.corpusHeldLists(r, queryCtx, u.ID, language)
 	invite := func(status int, message string) {
-		renderStatus(w, r, status, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, domain.ConcordanceResult{}, false, false, message, "", origin, discards, knownMarks, h.now()))
+		renderStatus(w, r, status, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, domain.ConcordanceResult{}, false, false, message, "", origin, h.now()))
 	}
 	if status, message, rejected := concordanceRequestRejection(request, lookup, language); rejected {
 		if lookup.Match == domain.ConcordanceMatchConstruction {
@@ -92,10 +91,10 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 	h.markUnsearchedBookUpdates(queryCtx, u.ID, &result)
 	// A parallels page is anchored to its origin Book, not to the reading.
 	readingChanged := lookup.Match != domain.ConcordanceMatchConstruction && lookup.Priority != currentPriority
-	render(w, r, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, result, true, readingChanged, "", request.focusTarget, origin, discards, knownMarks, h.now()))
+	render(w, r, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, result, true, readingChanged, "", request.focusTarget, origin, h.now()))
 }
 
-// corpusHeldLists reads the language's held rows once for the Corpus page and
+// corpusHeldLists reads the language's held rows once for the held page and
 // derives both its Discarded items and its Marked known words from that one
 // read, so the two lists never reflect different moments (ADR 0206 §9). A
 // failed read is logged and marks both lists as not loaded, so the page says
@@ -108,7 +107,7 @@ func (h *Handler) corpusHeldLists(r *http.Request, ctx context.Context, owner, l
 	}
 	held, err := h.services.Store.Study.ListStudyDiscards(ctx, owner, language)
 	if err != nil {
-		log.Printf("mouseion: read held items for the Corpus page: %v", err)
+		log.Printf("mouseion: read held items for the held page: %v", err)
 		return &studyDiscardsView{LoadFailed: true}, &studyKnownMarksView{LoadFailed: true}
 	}
 	discards := &studyDiscardsView{Rows: studyDiscardRows(language, held)}

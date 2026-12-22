@@ -21,7 +21,8 @@ in [`components.md`](components.md).
   `components.templ`, `status_pill.templ` and `comprehension_bar.templ`
   (shared building blocks), `onboarding.templ`, `my_books.templ` and
   `current_reading_hero.templ` (Reading), `book_*.templ` (Book detail),
-  `study*.templ` (Study), `concordance.templ` and `vocabulary.templ` (Corpus),
+  `study*.templ` (Study), `concordance.templ`, `corpus_held.templ` and
+  `vocabulary.templ` (Corpus),
   `catalog_pages.templ` and `classical_catalog.templ` (Catalog),
   `activity.templ` (Activity) and `devices*.templ` (Devices & sync). Add new
   pages to the feature file that owns them, or to a new feature file, rather

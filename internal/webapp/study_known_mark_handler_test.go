@@ -165,7 +165,7 @@ func TestStudyKnownMarkBulkMarksAndUnmarksWordsAndSkipsAnIdiom(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	back := knownMarkBookBack
-	corpusBack := "/de/corpus#study-known-marks-heading"
+	corpusBack := "/de/corpus/held#study-known-marks-heading"
 
 	marked := readingTestRequest(t, h, "/study/known-marks",
 		knownMarkFormWords(csrf, "de", back, "VERB:gehen", "NOUN:haus", "VERB:lesen"), cookies)
@@ -498,6 +498,7 @@ func TestStudyKnownMarkRefusesABackThatIsNotAWordList(t *testing.T) {
 		"/activity",
 		"",
 		"/de/corpus#study-known-marks-heading",
+		"/de/corpus/held#study-known-marks-heading",
 	} {
 		t.Run(back, func(t *testing.T) {
 			h, cookies, csrf, store := readingFixtureSession(t)
@@ -510,7 +511,7 @@ func TestStudyKnownMarkRefusesABackThatIsNotAWordList(t *testing.T) {
 	}
 	t.Run("a Corpus Unmark of another language", func(t *testing.T) {
 		h, cookies, csrf, store := readingFixtureSession(t)
-		response := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", "/it/corpus#study-known-marks-heading"), cookies)
+		response := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", "/it/corpus/held#study-known-marks-heading"), cookies)
 		require.Equal(t, http.StatusBadRequest, response.Code)
 		assert.Empty(t, fixtureDiscards(t, store))
 	})
