@@ -43,6 +43,16 @@ templ vocabularyWorkflowBody(view vocabularyView) {
 				@Feedback(FeedbackWarning, "That page is not available", fmt.Sprintf("Pages are numbered from 1, and %q is not a page number. No results were substituted.", view.RequestedPage))
 				<a role="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>First page</a>
 			}
+		case vocabularyStateMalformed:
+			@vocabularyRecovery(view) {
+				@Feedback(FeedbackWarning, "That Study state is not available", fmt.Sprintf("The list filters by Not yet introduced, In study, Mature, Marked known or Discarded, and %q is none of them. No results were substituted.", view.RequestedState))
+				<a role="button" href={ templ.SafeURL(vocabularyAllStatesURL(view)) }>Show all states</a>
+			}
+		case vocabularyPOSMalformed:
+			@vocabularyRecovery(view) {
+				@Feedback(FeedbackWarning, "That part of speech is not available", fmt.Sprintf("The list filters by noun, verb, adjective or adverb, and %q is none of them. No results were substituted.", view.RequestedPOS))
+				<a role="button" href={ templ.SafeURL(vocabularyAllPOSURL(view)) }>Show all parts of speech</a>
+			}
 		case vocabularySortMalformed:
 			@vocabularyRecovery(view) {
 				@Feedback(FeedbackWarning, "That order is not available", fmt.Sprintf("The list sorts by Most frequent, In most Books or A–Z, and %q is none of them. No results were substituted.", view.RequestedSort))
@@ -65,8 +75,17 @@ templ vocabularyRecovery(view vocabularyView) {
 }
 
 // vocabularyAddressInputs keeps the Vocabulary address fields in a GET form so
-// Retry re-reads the same position.
+// Retry re-reads the same filters and position.
 templ vocabularyAddressInputs(address vocabularyAddress) {
+	if address.Prefix != "" {
+		<input type="hidden" name="q" value={ address.Prefix }/>
+	}
+	if address.State != "" {
+		<input type="hidden" name="state" value={ address.State }/>
+	}
+	for _, upos := range canonicalVocabularyUPOS(address.POS) {
+		<input type="hidden" name="pos" value={ upos }/>
+	}
 	if address.Page > 1 {
 		<input type="hidden" name="page" value={ fmt.Sprintf("%d", address.Page) }/>
 	}
@@ -78,8 +97,46 @@ templ vocabularyAddressInputs(address vocabularyAddress) {
 	}
 }
 
+// vocabularyFilterForm applies the lemma prefix, Study state and part of
+// speech together. It is a plain GET form, so it works without JavaScript; with
+// htmx it replaces the whole view region, pushes the address and keeps the
+// entry page at 1.
+templ vocabularyFilterForm(view vocabularyView) {
+	{{ action := studyLanguagePath(pageKindVocabulary, view.Language) }}
+	<form method="get" action={ templ.SafeURL(action) } class="book-words__filter vocabulary-filter" data-vocabulary-filter { vocabularySwapAttributes(action)... }>
+		<label class="book-words__field" for="vocabulary-prefix">
+			Lemma starts with
+			<input id="vocabulary-prefix" type="search" name="q" value={ view.Address.Prefix } autocomplete="off" spellcheck="false"/>
+		</label>
+		<label class="book-words__field" for="vocabulary-state">
+			Study state
+			<select id="vocabulary-state" name="state">
+				for _, option := range bookWordStateOptions {
+					<option value={ option.Value } selected?={ option.Value == view.Address.State }>{ option.Label }</option>
+				}
+			</select>
+		</label>
+		<fieldset class="book-words__field vocabulary-filter__pos">
+			<legend>Part of speech</legend>
+			<div class="vocabulary-filter__checks">
+				for _, upos := range vocabularyPOSOrder {
+					<label class="book-words__field--checkbox vocabulary-filter__check" for={ "vocabulary-pos-" + upos }>
+						<input id={ "vocabulary-pos-" + upos } type="checkbox" name="pos" value={ upos } checked?={ vocabularyPOSSelected(view.Address, upos) }/>
+						<span>{ capitalized(concordancePartOfSpeechName(domain.UPOS(upos))) }</span>
+					</label>
+				}
+			</div>
+		</fieldset>
+		@bookDetailCarryInputs(vocabularyFilterCarry(view.Address))
+		<button class="book-words__apply" type="submit">Search</button>
+	</form>
+}
+
 templ vocabularyResults(view vocabularyView) {
 	{{ page := view.Page }}
+	if len(page.Books) > 0 && page.AnalyzedBooks > 0 {
+		@vocabularyFilterForm(view)
+	}
 	if len(page.Books) == 0 {
 		@vocabularyWithheld(view, "No Books in this study language yet. Add or sync a Book in this language to list its words here.")
 	} else if page.AnalyzedBooks == 0 {

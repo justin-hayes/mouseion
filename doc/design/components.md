@@ -75,7 +75,7 @@ The handoff's shared blocks, as built:
 | Step progress | A preparing Book's three steps with percent and time elapsed | Waiting, running, done | Activity |
 | Key-figure strip | A Book's few real figures side by side in one bordered strip | Present figures only; 2 × 2 on compact screens | Book detail |
 | Quote card | One passage from a Book with what it is about beside it | Lookup or Highlight | Book detail |
-| Word table | A Book's words by Study state with a state filter, row vocabulary actions and current-page bulk Mark as known for recognition and Unmark; one-line rows that expand on compact screens. The Corpus Vocabulary view uses the same row pattern for words across Books without row actions yet | All states or one state; collapsed or expanded row; Marked known state; notice and Undo receipt | Book detail, Corpus (Vocabulary) |
+| Word table | A Book's words by Study state with a state filter, row vocabulary actions and current-page bulk Mark as known for recognition and Unmark; one-line rows that expand on compact screens. The Corpus Vocabulary view uses the same row pattern for words across Books with a prefix, Study state and part of speech filter form and without row actions yet | All states or one state; collapsed or expanded row; Marked known state; notice and Undo receipt | Book detail, Corpus (Vocabulary) |
 | Corpus view switch | Two plain links under the Corpus heading, Vocabulary and Concordance, with `aria-current="page"` on the current one | Current view; works without JavaScript; wraps at 320px | Corpus (Vocabulary, Concordance) |
 | Corpus sort links | Three chip links above the Vocabulary table order it by Most frequent, In most Books or A–Z, with `aria-current="true"` on the active order | Active order; works without JavaScript; wraps at 320px | Corpus (Vocabulary) |
 | Row actions menu | Hold a row's less common actions behind one 44px icon button | Closed or open; destructive items as red text | Reading rows |
@@ -154,26 +154,46 @@ Undo return to the page at their section's anchor; the former `/corpus` and
 
 **Vocabulary** (`/{language}/corpus/vocabulary`, new feature file
 `corpus_vocabulary.templ`, styles in `corpus.css`) is a card holding the list
-in `#vocabulary-workflow`. htmx replaces the whole view region, controls
+in `#vocabulary-workflow`. Above the list sits one native GET filter form
+(`data-vocabulary-filter`) with **Lemma starts with** (`q`), a **Study state**
+select (All states, Not yet introduced, In study, Mature, Marked known,
+Discarded), a **Part of speech** fieldset of Noun, Verb, Adjective and Adverb
+checkboxes (`pos`) and **Search**. No checked part of speech means every part
+of speech; duplicates drop, canonical order is NOUN, VERB, ADJ, ADV, and all
+four together mean none. The form carries the view's other parameters as
+hidden inputs except `page` and `rev`, so applying a filter starts page 1 and
+drops the stale revision. htmx replaces the whole view region, controls
 included, pushes the address and focuses `#vocabulary-results-heading`
 (`tabindex="-1"`); a withheld or error state focuses `#vocabulary-recovery`.
-Every link also works as a plain link. Above the table sit the sort links
-**Most frequent**, **In most Books** and **A–Z**, reusing the Forms found chip
-pattern: the active order carries `aria-current="true"`, each is a plain link
-that also swaps `#vocabulary-workflow` with htmx, and changing the order keeps
-the other parameters except `page` and `rev`. The `sort` parameter is
-`occurrences` (default, omitted), `books` or `lemma`; any other value returns
-400 with a **Show most frequent** recovery link that keeps the other filters.
-The table has columns **Lemma**, **Part of speech**, **Occurrences**, **Books**
-and **Study state**; on compact screens each row collapses like the Book word
+Every link and the form also work without JavaScript. The results heading
+starts with `N words in your German books`, then appends each applied filter in
+order: ` · <parts of speech>` (the existing part-of-speech names in canonical
+order, comma-separated), ` · <state>` and ` · starting with “<prefix>”`. Above
+the table sit the sort links **Most frequent**, **In most Books** and **A–Z**,
+reusing the Forms found chip pattern: the active order carries
+`aria-current="true"`, each is a plain link that also swaps
+`#vocabulary-workflow` with htmx, and changing the order keeps the other
+parameters except `page` and `rev`. The `sort` parameter is `occurrences`
+(default, omitted), `books` or `lemma`; any other value returns 400 with a
+**Show most frequent** recovery link that keeps the other filters. The table
+has columns **Lemma**, **Part of speech**, **Occurrences**, **Books** and
+**Study state**; on compact screens each row collapses like the Book word
 list's to the lemma, occurrence count, state dot and a 44px disclosure,
 expanding to show the part of speech and Books count. Rows have no actions yet.
 A pager ("Page N of M", Previous/Next in `nav[aria-label="Word pages"]`)
-follows the table. The view has explicit messages for no Books in the language,
-no analyzed Books, no words matching filters, counts updating, counts
-unavailable, a failed or timed-out read, a malformed or past-end page, a
-malformed sort, and changed evidence; counts and errors reuse the Book word
-list wording, and the four withheld states keep rows out of the page.
+follows the table and keeps the applied filters and chosen sort; Refresh
+status keeps filters and page with the revision dropped. The view has explicit
+messages for no Books in the language, no analyzed Books, no words matching
+filters with **Clear filters** (drops `q`, `state`, `pos` and `upcoming`,
+resets page 1 and drops `rev`, keeping selected Books and sort), counts
+updating, counts unavailable, a failed or timed-out read with a Retry form
+preserving all parameters, changed evidence with Refresh words at first page
+keeping filters, and malformed or out-of-range pages and malformed sort;
+counts and errors reuse the Book word list wording, and the four withheld
+states keep rows out of the page. A malformed `state` returns 400 with
+**Show all states**, a malformed `pos` returns 400 with **Show all parts of
+speech**, and a malformed `page` returns 400 with **First page**; each recovery
+link keeps other valid filters, resets page 1 and drops `rev`.
 
 Browse is the Book detail page's word table (see Book detail below): a Lemma starts
 with field and a native Study state `select`, with a Search button that applies
