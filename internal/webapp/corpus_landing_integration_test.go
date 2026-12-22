@@ -43,6 +43,10 @@ func TestCorpusOpensOnVocabulary(t *testing.T) {
 			{"/de/vocabulary?term=gehen", "/de/corpus/concordance?term=gehen"},
 			{"/de/vocabulary?term=", "/de/corpus/concordance?term="},
 			{"/de/vocabulary?term=gehen&as=lemma", "/de/corpus/concordance?term=gehen&as=lemma"},
+			{"/it/vocabulary", "/it/corpus/vocabulary"},
+			{"/it/vocabulary?term=andare&as=lemma", "/it/corpus/concordance?term=andare&as=lemma"},
+			{"/it/vocabulary/concordance?term=andare", "/it/corpus/concordance?term=andare"},
+			{"/it/vocabulary/concordance/sentence?sentence=0", "/it/corpus/concordance/sentence?sentence=0"},
 			{"/fr/vocabulary", "/de/corpus/vocabulary"},
 			{"/fr/vocabulary?term=gehen", "/de/corpus/concordance?term=gehen"},
 		} {
