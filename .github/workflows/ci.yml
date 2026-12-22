@@ -668,6 +668,29 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
+      # The install runs in the first step after checkout because $GITHUB_PATH
+      # prepends and later writes land ahead of earlier ones: Set up Go below
+      # therefore stays ahead of mise's directories. A restored cache still
+      # runs install, which downloads nothing when the tools are present.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -686,6 +709,15 @@ jobs:
           # runner IPs ("too many failed login attempts").
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io
         run: make test-integration RACE=1 GO_COVERAGE=1
+
+      # Runs even when the integration tests fail, so a broken query and a
+      # failing test both report, but not when the job is cancelled.
+      - name: Vet sqlc queries
+        if: ${{ !cancelled() && needs.changes.result == 'success' }}
+        env:
+          MOUSEION_TEST_DISPOSABLE_CONTAINER: '1'
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io
+        run: make sqlc-vet
 
       - name: Upload coverage for SonarQube Cloud
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
