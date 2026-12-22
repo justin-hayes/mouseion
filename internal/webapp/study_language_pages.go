@@ -16,6 +16,7 @@ type studyLanguagePageKind string
 const (
 	pageKindCorpus        studyLanguagePageKind = "corpus"
 	pageKindVocabulary    studyLanguagePageKind = "vocabulary"
+	pageKindCorpusHeld    studyLanguagePageKind = "corpus-held"
 	pageKindConcordance   studyLanguagePageKind = "concordance"
 	pageKindSentenceStudy studyLanguagePageKind = "sentence-study"
 	pageKindStudy         studyLanguagePageKind = "study"
@@ -40,6 +41,7 @@ type studyLanguagePage struct {
 var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
 	pageKindCorpus:        {Path: "corpus", Landing: pageKindConcordance},
 	pageKindVocabulary:    {Path: "corpus/vocabulary", Landing: pageKindVocabulary},
+	pageKindCorpusHeld:    {Path: "corpus/held", Landing: pageKindConcordance},
 	pageKindConcordance:   {Path: "corpus/concordance", Landing: pageKindConcordance},
 	pageKindSentenceStudy: {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
 	pageKindStudy:         {Path: "study", Landing: pageKindStudy},

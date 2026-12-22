@@ -165,7 +165,7 @@ func TestStudyKnownMarkBulkMarksAndUnmarksWordsAndSkipsAnIdiom(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
 	back := knownMarkBookBack
-	corpusBack := "/de/corpus#study-known-marks-heading"
+	corpusBack := "/de/corpus/held#study-known-marks-heading"
 
 	marked := readingTestRequest(t, h, "/study/known-marks",
 		knownMarkFormWords(csrf, "de", back, "VERB:gehen", "NOUN:haus", "VERB:lesen"), cookies)
@@ -191,7 +191,7 @@ func TestStudyKnownMarkBulkMarksAndUnmarksWordsAndSkipsAnIdiom(t *testing.T) {
 	assert.Empty(t, againLocation.Query().Get("known_batch"))
 	assert.Len(t, fixtureDiscards(t, store), 3)
 
-	// Unmark from the Corpus page applies to Marked known words and skips an
+	// Unmark from the held page applies to Marked known words and skips an
 	// Idiom identity.
 	unmarked := readingTestRequest(t, h, "/study/known-marks/unmark",
 		knownMarkFormWords(csrf, "de", corpusBack, "NOUN:haus", "VERB:lesen", "IDIOM:ins gras beissen"), cookies)
@@ -498,6 +498,7 @@ func TestStudyKnownMarkRefusesABackThatIsNotAWordList(t *testing.T) {
 		"/activity",
 		"",
 		"/de/corpus#study-known-marks-heading",
+		"/de/corpus/held#study-known-marks-heading",
 	} {
 		t.Run(back, func(t *testing.T) {
 			h, cookies, csrf, store := readingFixtureSession(t)
@@ -510,9 +511,23 @@ func TestStudyKnownMarkRefusesABackThatIsNotAWordList(t *testing.T) {
 	}
 	t.Run("a Corpus Unmark of another language", func(t *testing.T) {
 		h, cookies, csrf, store := readingFixtureSession(t)
-		response := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", "/it/corpus#study-known-marks-heading"), cookies)
+		response := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", "/it/corpus/held#study-known-marks-heading"), cookies)
 		require.Equal(t, http.StatusBadRequest, response.Code)
 		assert.Empty(t, fixtureDiscards(t, store))
+	})
+	t.Run("a former Corpus Unmark address is refused", func(t *testing.T) {
+		for _, back := range []string{
+			"/de/corpus#study-known-marks-heading",
+			"/de/corpus/concordance?term=haus#study-known-marks-heading",
+		} {
+			h, cookies, csrf, store := readingFixtureSession(t)
+			response := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
+			require.Equal(t, http.StatusBadRequest, response.Code)
+			assert.Contains(t, response.Body.String(), "This form did not come from a word list in this language. Nothing was changed.")
+			assert.Contains(t, response.Body.String(), `id="known-mark-refused-back"`)
+			assert.Contains(t, response.Body.String(), `href="/de/corpus/held#study-known-marks-heading"`)
+			assert.Empty(t, fixtureDiscards(t, store))
+		}
 	})
 }
 

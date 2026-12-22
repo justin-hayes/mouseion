@@ -12,12 +12,12 @@ async function signIn(page: Page) {
 test.describe('Study discards', () => {
   test('discards a new word, links to it from Study details and restores it', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/corpus');
+    await page.goto('/de/corpus/held');
     await expect(page.locator('#study-discards-empty')).toContainText('Nothing is discarded');
 
     await page.goto('/de/study/details');
     const discarded = page.getByRole('link', { name: 'Discarded words in German, none' });
-    await expect(discarded).toHaveAttribute('href', '/de/corpus#study-discards-heading');
+    await expect(discarded).toHaveAttribute('href', '/de/corpus/held#study-discards-heading');
     await expect(discarded).toContainText('none');
 
     await page.goto('/de/study');
@@ -29,7 +29,7 @@ test.describe('Study discards', () => {
 
     await page.goto('/de/study/details');
     await page.getByRole('link', { name: 'Discarded words in German, 1 item' }).click();
-    await expect(page).toHaveURL(/\/de\/corpus#study-discards-heading$/);
+    await expect(page).toHaveURL(/\/de\/corpus\/held#study-discards-heading$/);
     const entry = page.locator('#study-discards .study-discard-entry');
     await expect(entry).toHaveCount(1);
 
@@ -37,7 +37,7 @@ test.describe('Study discards', () => {
     await expect(restore).toBeVisible();
     await restore.click();
 
-    await expect(page).toHaveURL(/\/de\/corpus$/);
+    await expect(page).toHaveURL(/\/de\/corpus\/held#study-discards-heading$/);
     await expect(page.locator('#study-discards-empty')).toContainText('Nothing is discarded');
     await page.goto('/de/study/details');
     await expect(page.getByRole('link', { name: 'Discarded words in German, none' })).toBeVisible();

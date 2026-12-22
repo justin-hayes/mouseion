@@ -207,7 +207,7 @@ func fixtureParallels(t *testing.T, term, subtype string) (domain.ConcordanceLoo
 func renderParallels(t *testing.T, lookup domain.ConcordanceLookup, result domain.ConcordanceResult) string {
 	t.Helper()
 	var rendered strings.Builder
-	view := VocabularyConcordancePageView(domain.User{}, "", "grc", lookup, result, true, false, "", "", browseOrigin{}, nil, nil, time.Now())
+	view := VocabularyConcordancePageView(domain.User{}, "", "grc", lookup, result, true, false, "", "", browseOrigin{}, time.Now())
 	require.NoError(t, view.Render(t.Context(), &rendered))
 	return rendered.String()
 }

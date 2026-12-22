@@ -3,18 +3,22 @@ package webapp
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// studyDiscardRow is one Discarded item on the Corpus page: its headword and
+// studyDiscardsFragment is the anchor of the held page's Discarded section.
+const studyDiscardsFragment = "study-discards-heading"
+
+// studyDiscardRow is one Discarded item on the held page: its headword and
 // part of speech, and the label of its Restore control, which names the item.
 type studyDiscardRow struct {
 	ID, Headword, PartOfSpeech, RestoreLabel string
 }
 
-// studyDiscardsView is the Corpus page's Discarded list. LoadFailed means the
+// studyDiscardsView is the held page's Discarded list. LoadFailed means the
 // read failed, so the list is unknown and must not read as empty.
 type studyDiscardsView struct {
 	Rows       []studyDiscardRow
@@ -22,7 +26,7 @@ type studyDiscardsView struct {
 }
 
 // studyDiscardRows lists the language's Discarded items, oldest first, for the
-// Corpus page, from the language's held rows: Marked known rows are left out
+// held page, from the language's held rows: Marked known rows are left out
 // (ADR 0206 §11).
 func studyDiscardRows(language string, held []domain.StudyDiscard) []studyDiscardRow {
 	discards := domain.StudyDiscardsOnly(held)
@@ -63,10 +67,24 @@ func (h *Handler) restoreStudyDiscard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Book detail posts the same form and names its own page in return_to, so
-	// the learner lands back on it; any other form lands on the Corpus page.
-	back := studyLanguagePath(pageKindCorpus, language)
-	if returnTo := r.FormValue("return_to"); len(returnTo) > len("/books/") && strings.HasPrefix(returnTo, "/books/") && !strings.ContainsAny(returnTo[len("/books/"):], "/?#\\") {
-		back = returnTo
-	}
+	// the learner lands back on it; the Vocabulary page does the same. Any
+	// other form lands on the held page's Discarded section (ADR 0208 §4).
+	back := safeStudyDiscardReturnTo(r.FormValue("return_to"), language)
 	redirect(w, r, back)
+}
+
+// safeStudyDiscardReturnTo is where Restore returns: the Book detail page or
+// the language's Vocabulary page when return_to names one, otherwise the held
+// page's Discarded section. Another language's or another page's address is
+// refused so return_to is never an open redirect.
+func safeStudyDiscardReturnTo(raw, language string) string {
+	if len(raw) > len("/books/") && strings.HasPrefix(raw, "/books/") && !strings.ContainsAny(raw[len("/books/"):], "/?#\\") {
+		return raw
+	}
+	parsed, err := url.Parse(raw)
+	if err == nil && !parsed.IsAbs() && parsed.Host == "" && parsed.User == nil && parsed.RawPath == "" &&
+		parsed.Fragment == "" && parsed.Path == "/"+language+"/corpus/vocabulary" {
+		return parsed.String()
+	}
+	return studyLanguagePath(pageKindCorpusHeld, language) + "#" + studyDiscardsFragment
 }

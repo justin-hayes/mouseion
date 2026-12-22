@@ -81,7 +81,7 @@ func TestStudyMarkedKnownWordIsHeldAndNotShownAsDiscarded(t *testing.T) {
 	assert.Contains(t, s.detailsPage("de"), `aria-label="Discarded words in German, none"`)
 
 	// Not listed in the Corpus page's Discarded list.
-	corpus := getAs(t, s.h, "/de/corpus", s.cookies).Body.String()
+	corpus := getAs(t, s.h, "/de/corpus/held", s.cookies).Body.String()
 	assert.Contains(t, corpus, "Nothing is discarded.")
 	assert.NotContains(t, corpus, `id="study-discard-`)
 

@@ -128,18 +128,28 @@ loses its column: the hit is a wrapped sentence snippet with the key word
 marked, and its Study link (“Study this sentence”, a 44px button) appears when
 the row is opened.
 
-The language's **Discarded** and **Marked known words** cards live on their own
-page at `/{language}/corpus/held`, not on Concordance; Vocabulary and Study link
-there. Each is a dashed card with a heading and either a list or an explanation;
-a failed held-list read says both could not be loaded rather than showing them
-empty. The Discarded card lists items with **Restore**. The Marked known words
-card lists words newest first by disposition time, each row carrying a select
-checkbox (`select-checkbox`), its headword and part of speech, and an outline
-**Unmark** form; one bulk **Unmark** form heads the list with the select-page
-checkbox, revealed only with the shared `book.js` enhancement, while without
-JavaScript the row checkboxes and **Unmark** still post as a plain form. A
-returning Mark or Unmark shows a `known-mark-receipt`: success `Feedback` with
-the notice beside the shared batch **Undo** form (never inside `Feedback`).
+The held lists are no longer on the Corpus page; they have their own
+**Discarded and Marked known** page (`/{language}/corpus/held`), reached from
+Vocabulary and Study.
+
+## Discarded and Marked known page
+
+The page's `h1` is "Discarded and Marked known", with a **Back to Corpus** link
+above it to `/{language}/corpus`, and Corpus is the current destination. Below
+the heading sit the language's **Discarded** and **Marked known words** cards,
+each a dashed card with a heading and either a list or an explanation; a failed
+held-list read says both could not be loaded rather than showing them empty.
+The Discarded card lists items (including Idioms and words no longer in any
+Book) with **Restore**. The Marked known words card lists words newest first by
+disposition time, each row carrying a select checkbox (`select-checkbox`), its
+headword and part of speech, and an outline **Unmark** form; one bulk
+**Unmark** form heads the list with the select-page checkbox, revealed only
+with the shared `book.js` enhancement, while without JavaScript the row
+checkboxes and **Unmark** still post as a plain form. A returning Mark or
+Unmark shows a `known-mark-receipt`: success `Feedback` with the notice beside
+the shared batch **Undo** form (never inside `Feedback`). Restore, Unmark and
+Undo return to the page at their section's anchor; the former `/corpus` and
+`/corpus/concordance` return addresses are refused with 400.
 
 **Vocabulary** (`/{language}/corpus/vocabulary`, new feature file
 `corpus_vocabulary.templ`, styles in `corpus.css`) is a card holding the list
@@ -377,12 +387,13 @@ will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discar
   discarded item, with an outline **Undo** button. Any other Study action ends
   the offer. There is no confirmation.
 - **Restore** is an outline button with an `aria-label` naming the item, in one
-  shared form. It sits on the Corpus page's **Discarded** list and on a
-  Discarded word's row on Book detail, where it returns to the Book. A Discarded
-  word shows the state **Discarded** on Book detail, never In study.
+  shared form. It sits on the Discarded and Marked known page's **Discarded**
+  list and on a Discarded word's row on Book detail, where it returns to the
+  Book. A Discarded word shows the state **Discarded** on Book detail, never In
+  study.
 - The Discarded list is never shown as empty when its read failed: the section
   says the items could not be loaded and to reload to try again, and the rest of
-  the Corpus page stays usable.
+  the page stays usable.
 
 ## Marked known controls
 
@@ -1581,16 +1592,16 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   **Continue**, an outline link to that language's Today named "Continue
   German", and the card's controls: a **Marked known words** link with its
   count (named "Marked known words in German, 2" or "…, none") to the
-  language's Corpus page's Marked known section
-  (`/de/corpus#study-known-marks-heading`), and a quiet **Details** link to its
+  language's Discarded and Marked known page's Marked known section
+  (`/de/corpus/held#study-known-marks-heading`), and a quiet **Details** link to its
   Study details page. A served row carries no new-word or batch figures, no
   Reported words, Discarded words or Study evidence link, and no Study status
   control.
 - **Unserved language.** A language Study does not serve comes last, after the
   Paused group, with its name, "Study not available yet", and the **Discarded
   words** link (named "Discarded words in German, none" or "…, 3 items") to
-  that language's Corpus page's Discarded section
-  (`/de/corpus#study-discards-heading`) beside the **Marked known words** link;
+  that language's Discarded and Marked known page's Discarded section
+  (`/de/corpus/held#study-discards-heading`) beside the **Marked known words** link;
   it has no cards figure, Continue or Details link. The Discarded link counts
   Study items, so an Idiom is not called a word, and says "unavailable" when
   the count could not be read.

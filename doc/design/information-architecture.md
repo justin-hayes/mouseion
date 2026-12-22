@@ -59,8 +59,8 @@ exposes exactly four destinations, in this order:
   the overview, on Today, and on Study reports and remediation pages;
 - **Corpus** (`/{language}/corpus`) — the language's **Vocabulary**
   (`/{language}/corpus/vocabulary`) and **Concordance**
-  (`/{language}/corpus/concordance`) views, Sentence study, and the language's
-  Discarded and Marked known items (`/{language}/corpus/held`);
+  (`/{language}/corpus/concordance`) views, Sentence study, and the
+  **Discarded and Marked known** page (`/{language}/corpus/held`);
 - **Catalog** (`/catalogs`) — the built-in, read-only Classical catalog.
 
 After the destinations come, in document and keyboard order, the **study
@@ -159,7 +159,7 @@ label only when not Acquiring, today's cards left or Done from its daily plan,
 Paused language sits in
 the collapsed Paused group after the other served languages; a language Study
 does not serve comes last with "Study not available yet" and its Discarded
-words link to its Corpus page. A finishing activity lands on the overview with
+words link to the Discarded and Marked known page. A finishing activity lands on the overview with
 its completion message. **Today** (`/{language}/study`) holds the Study
 session and the Study status lines; a finished Today redirects silently to the
 overview unless an Undo receipt remains actionable. **Study details**
@@ -187,9 +187,11 @@ card, lemma card with Forms found, and hits. The base address
 `/{language}/corpus` currently opens Concordance until the landing switches to
 Vocabulary. **Sentence study** (`/{language}/corpus/concordance/sentence`)
 studies one sentence's grammar and returns to the result or Highlight it came
-from. The language's **Discarded** and **Marked known** items live on their
-own page at `/{language}/corpus/held`, reached from Vocabulary and Study, and
-are no longer on Concordance.
+from. The **Discarded and Marked known** page (`/{language}/corpus/held`) holds
+the language's complete **Discarded** items with Restore and **Marked known
+words** with Unmark and bulk Unmark, including Idioms and words no longer in
+any Book, and returns to Corpus. It is reached from Vocabulary and Study, and
+those lists are no longer on Concordance.
 
 ### Catalog
 
@@ -269,7 +271,9 @@ Corpus (/{language}/corpus)
     Vocabulary (/{language}/corpus/vocabulary)
     Concordance (/{language}/corpus/concordance)
     Sentence study (/{language}/corpus/concordance/sentence)
-    Discarded and Marked known items (/{language}/corpus/held)
+    Discarded and Marked known (/{language}/corpus/held)
+        Discarded items with Restore
+        Marked known words with Unmark
 
 Catalog (/catalogs)
     Classical Work page (/catalogs/classical/works/{work-key})
@@ -290,7 +294,8 @@ picker submits to `/study-language`, which redirects to the chosen page.
 ### Per-language addresses
 
 Today, Study reports, Study evidence and the Corpus pages live under a
-language prefix (`/de/study`, `/de/study/evidence`, `/de/corpus`). Their
+language prefix (`/de/study`, `/de/study/evidence`, `/de/corpus`,
+`/de/corpus/held`). Their
 unprefixed forms redirect to the prefixed form in the query's valid
 `?language=`, else the Last study language. Reading is one page at `/reading`;
 its former per-language addresses are compatibility redirects whose prefix
