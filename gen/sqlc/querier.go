@@ -1822,6 +1822,9 @@ type Querier interface {
 	// lemma_mismatch for a word, which material preparation never sends again.
 	// Records one rejected occurrence. Recording it again changes nothing.
 	RecordStudyLemmaMismatch(ctx context.Context, arg RecordStudyLemmaMismatchParams) error
+	// ANALYZE has no query plan, so postgres-can-plan does not apply; sqlc/db-prepare
+	// still checks the statement.
+	// @sqlc-vet-disable postgres-can-plan
 	RefreshAnalysisCorpusStatistics(ctx context.Context) error
 	// Registers a document the KOReader plugin saw, without a push. A new row holds
 	// the plugin's title and authors and the registering Device; an existing row

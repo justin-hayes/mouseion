@@ -1,0 +1,77 @@
+//go:build integration && sqlcvet
+
+package persistence
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// sqlcVetBrokenQueries seeds one failure for each configured rule:
+// VetSeedTypeMismatch compares a uuid column with an integer (sqlc/db-prepare)
+// and VetSeedConflictTarget names a conflict target with no matching unique
+// index (postgres-can-plan).
+const sqlcVetBrokenQueries = `-- name: VetSeedTypeMismatch :many
+SELECT id FROM books WHERE id = 5;
+
+-- name: VetSeedConflictTarget :exec
+INSERT INTO books (id, title) VALUES ($1, $2) ON CONFLICT (title) DO NOTHING;
+`
+
+func TestSQLQueriesPassVet(t *testing.T) {
+	t.Parallel()
+	databaseURL, _ := testutil.Postgres(t, t.Context(), Migrate)
+	repo, err := filepath.Abs("../..")
+	require.NoError(t, err)
+
+	output, err := runSQLCVet(t, repo, databaseURL)
+	require.NoError(t, err, "sqlc vet failed:\n%s", output)
+}
+
+func TestSQLVetRejectsBrokenQueries(t *testing.T) {
+	t.Parallel()
+	databaseURL, _ := testutil.Postgres(t, t.Context(), Migrate)
+	repo, err := filepath.Abs("../..")
+	require.NoError(t, err)
+
+	temp := t.TempDir()
+	copySQLCVetInputs(t, repo, temp)
+	seed := filepath.Join(temp, "sqlc", "queries", "vet_seed.sql")
+	require.NoError(t, os.WriteFile(seed, []byte(sqlcVetBrokenQueries), 0o600))
+
+	output, err := runSQLCVet(t, temp, databaseURL)
+	require.Error(t, err, "sqlc vet accepted broken queries:\n%s", output)
+	assert.Contains(t, output, "vet_seed.sql: VetSeedTypeMismatch: sqlc/db-prepare:", "sqlc vet output:\n%s", output)
+	assert.Contains(t, output, "ERROR: operator does not exist: uuid = integer", "sqlc vet output:\n%s", output)
+	assert.Contains(t, output, "vet_seed.sql: VetSeedConflictTarget: postgres-can-plan:", "sqlc vet output:\n%s", output)
+	assert.Contains(t, output, "ERROR: there is no unique or exclusion constraint matching the ON CONFLICT specification", "sqlc vet output:\n%s", output)
+}
+
+func runSQLCVet(t *testing.T, dir, databaseURL string) (string, error) {
+	t.Helper()
+	sqlc, err := exec.LookPath("sqlc")
+	if err != nil {
+		t.Fatalf("sqlc is not on PATH; run make sqlc-vet: %v", err)
+	}
+	cmd := exec.CommandContext(t.Context(), sqlc, "vet") //nolint:gosec // sqlc is resolved from PATH, installed by the pinned mise toolchain.
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "MOUSEION_SQLC_VET_DATABASE_URL="+databaseURL)
+	output, err := cmd.CombinedOutput()
+	return string(output), err
+}
+
+func copySQLCVetInputs(t *testing.T, repo, temp string) {
+	t.Helper()
+	config, err := os.ReadFile(filepath.Join(repo, "sqlc.yaml")) //nolint:gosec // path is the repository's committed sqlc configuration.
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(temp, "sqlc.yaml"), config, 0o600)) //nolint:gosec // path is inside t.TempDir().
+	require.NoError(t, os.MkdirAll(filepath.Join(temp, "sqlc"), 0o750))
+	require.NoError(t, os.CopyFS(filepath.Join(temp, "sqlc", "queries"), os.DirFS(filepath.Join(repo, "sqlc", "queries"))))
+	require.NoError(t, os.CopyFS(filepath.Join(temp, "migrations"), os.DirFS(filepath.Join(repo, "migrations"))))
+}

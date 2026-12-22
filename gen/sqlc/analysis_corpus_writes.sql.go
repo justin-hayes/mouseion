@@ -155,6 +155,9 @@ const refreshAnalysisCorpusStatistics = `-- name: RefreshAnalysisCorpusStatistic
 ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens, corpus_multiword_tokens, corpus_named_entities
 `
 
+// ANALYZE has no query plan, so postgres-can-plan does not apply; sqlc/db-prepare
+// still checks the statement.
+// @sqlc-vet-disable postgres-can-plan
 func (q *Queries) RefreshAnalysisCorpusStatistics(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, refreshAnalysisCorpusStatistics)
 	return err

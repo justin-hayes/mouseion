@@ -111,6 +111,7 @@ rather than suppressing it.
 | `make dev` | Run the web server (needs PostgreSQL, the object store (`MOUSEION_S3_*`, Garage under Compose) and the NLP service) |
 | `make gen` | Regenerate protobuf code from `proto/` |
 | `make sqlc` | Regenerate `gen/sqlc` from `sqlc/queries/` and the migrations |
+| `make sqlc-vet` | Run `sqlc vet` over every query in `sqlc/queries/` against a migrated PostgreSQL using the integration tests' database (Docker or `MOUSEION_TEST_DATABASE_URL`); fails, naming the query and PostgreSQL's error, when a query cannot be prepared or planned |
 | `make templ` | Regenerate `internal/webapp/*_templ.go` |
 | `make classical-manifest` | Regenerate `internal/classical/manifest.jsonl` from `overrides.jsonl`, `layers.json` and the pinned upstream files named by `CLASSICAL_MANIFEST_UPSTREAM` |
 | `make verify-classical-manifest` | Reproduce the committed Classical manifest byte-for-byte; CI runs this gate |
@@ -146,6 +147,10 @@ Regenerate rather than hand-edit:
 - `internal/webapp/*_templ.go` (templ, from `internal/webapp/*.templ`),
   `gen/go` and `gen/python` (protobuf, from `proto/`), and `gen/sqlc` (sqlc)
   are committed; CI regenerates them and fails on any difference.
+- `make sqlc` stays database-free: `sqlc.yaml` sets `analyzer.database: false`
+  so regeneration never infers types from a database (which would change the
+  generated Go) and works with `MOUSEION_SQLC_VET_DATABASE_URL` unset.
+  `make sqlc-vet` checks the query layer against a migrated PostgreSQL instead.
 - `internal/classical/manifest.jsonl` is generated from the hand-maintained
   `internal/classical/overrides.jsonl` and `layers.json` plus the pinned
   upstream files. Run
@@ -271,6 +276,15 @@ build tag is not analysed.
   `make test-integration RACE=1 GO_COVERAGE=1`, the same switch a developer
   uses to reproduce a race failure locally; `GO_COVERAGE=1` also writes the
   coverage profile (see "Test coverage").
+- **sqlc query vetting** — `make sqlc-vet` runs the tests in
+  `internal/persistence` whose files carry both the `integration` and `sqlcvet`
+  build tags, so `make test-integration` and the other Go targets do not build
+  them. They run `sqlc vet` over the committed queries and migrations against a
+  migrated database from the integration harness, and prove the configured
+  rules reject broken queries. It uses the integration tests' database,
+  including `MOUSEION_TEST_DATABASE_URL` without Docker, and needs the
+  mise-installed `sqlc`. The target runs only its two tests with `-count=1` and
+  fails if either is not listed.
 - **Study preparation** — a Study integration test prepares material with the
   harness's `prepare` step, which plans through the Study service and works the
   queued planning, material and Review-context jobs in-process, with no River
