@@ -21,8 +21,9 @@ const (
 	StudyCardActionProductionChoice StudyCardAction = iota
 	// StudyCardActionDiscard is Discard the item everywhere (ADR 0146).
 	StudyCardActionDiscard
-	// StudyCardActionMarkKnown is Mark as known everywhere, offered for word
-	// items only (ADR 0206 §10).
+	// StudyCardActionMarkKnown is Mark as known for recognition everywhere,
+	// offered for
+	// recognition word cards only (ADR 0206 §10, ADR 0207 §1).
 	StudyCardActionMarkKnown
 	// StudyCardActionReport is a Study report: Wrong word or Unsuitable
 	// context (ADR 0135, ADR 0137).
@@ -31,9 +32,9 @@ const (
 
 // StudyCardActions is the one rule that lists a card's secondary actions in
 // their fixed order: production choice (word items only), Discard, Mark as
-// known (word items only), Report. It depends only on the card type and the
-// item kind; the webapp suppresses an action the card withholds, such as
-// Report while the language's idiom switch is off. Card types and pairs not
+// known (recognition word items only), Report. It depends only on the card type
+// and the item kind; the webapp suppresses an action the card withholds, such
+// as Report while the language's idiom switch is off. Card types and pairs not
 // mapped yet return no actions.
 func StudyCardActions(cardType StudyCardType, itemKind StudyItemKind) []StudyCardAction {
 	switch cardType {
@@ -48,7 +49,7 @@ func StudyCardActions(cardType StudyCardType, itemKind StudyItemKind) []StudyCar
 		}
 	case StudyCardProduction:
 		if itemKind == StudyItemWord {
-			return []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard, StudyCardActionMarkKnown, StudyCardActionReport}
+			return []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard, StudyCardActionReport}
 		}
 	}
 	return nil

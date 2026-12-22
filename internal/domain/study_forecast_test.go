@@ -44,3 +44,12 @@ func TestStudyForecastCountsAlreadyKnownFirstReviewAsAnOrdinaryReview(t *testing
 
 	assert.Equal(t, 1, StudyForecast([]StudyProgress{alreadyKnown}, now), "an Already-known answer's first review is an ordinary review in the forecast")
 }
+
+func TestStudyForecastOmitsARecognitionOnlyHeldWord(t *testing.T) {
+	now := berlin(11, 25, 21, 0)
+	marked := reviewWord("marked", StudyStateReview, berlin(11, 26, 9, 0), berlin(11, 20, 9, 0))
+	marked.Held = true
+	marked.RecognitionOnlyHold = true
+
+	assert.Equal(t, 0, StudyForecast([]StudyProgress{marked}, now), "a Marked known word gets no recognition reviews, so it is not forecast")
+}

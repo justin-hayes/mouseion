@@ -41,10 +41,13 @@ UPDATE study_production_progress
 -- word's Study material always, and the Review context a Review-context
 -- sentence came from. A context is written only when it belongs to the word.
 -- No row means the Production progress is not the learner's.
-INSERT INTO study_production_review_log (owner_id, production_id, material_id, grade, reviewed_at, study_day, state_before, state_after, context_kind, review_context_id)
+-- created_at is stamped at write time under the Study action lock, not at
+-- transaction start (now()), so a concurrent grade that acquires the lock after
+-- a mark is ordered after it for the Undo later-action check (ADR 0206 §8).
+INSERT INTO study_production_review_log (owner_id, production_id, material_id, grade, reviewed_at, study_day, state_before, state_after, context_kind, review_context_id, created_at)
 SELECT pp.owner_id, pp.id, p.material_id, sqlc.arg('grade'), sqlc.arg('reviewed_at'),
        sqlc.arg('study_day')::date, sqlc.arg('state_before')::jsonb, sqlc.arg('state_after')::jsonb,
-       sqlc.arg('context_kind'), sqlc.narg('review_context')::uuid
+       sqlc.arg('context_kind'), sqlc.narg('review_context')::uuid, clock_timestamp()
   FROM study_production_progress pp
   JOIN study_progress p ON p.owner_id = pp.owner_id AND p.id = pp.progress_id
  WHERE pp.owner_id = sqlc.arg('owner') AND pp.id = sqlc.arg('production')

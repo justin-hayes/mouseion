@@ -257,8 +257,12 @@
     });
     doc.addEventListener('htmx:after:swap', (evt) => {
       focusBookListAfterSwap(doc, evt);
-      keepBookListPagerInPlace(doc, win, bookListPager);
+      const pager = bookListPager;
       bookListPager = null;
+      // Measure after every htmx:after:swap listener has run: book.js reveals
+      // the select-page control here, which can change the bulk bar's height
+      // and move the pager beneath it.
+      if (pager) queueMicrotask(() => keepBookListPagerInPlace(doc, win, pager));
     });
     doc.addEventListener('htmx:after:history:restore', () => {
       focusVocabularyResultsAfterHistoryRestore(doc, win.location.pathname);

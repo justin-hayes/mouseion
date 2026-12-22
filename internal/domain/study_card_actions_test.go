@@ -8,8 +8,8 @@ import (
 
 // TestStudyCardActionsOrdersRecognitionCards holds the one pure rule that lists
 // a card's secondary actions: production choice (word items only), Discard,
-// Mark as known (word items only), Report, in the order every card type maps
-// them.
+// Mark as known (recognition word items only), Report, in the order every card
+// type maps them.
 func TestStudyCardActionsOrdersRecognitionCards(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -27,8 +27,8 @@ func TestStudyCardActionsOrdersRecognitionCards(t *testing.T) {
 			want: []StudyCardAction{StudyCardActionDiscard, StudyCardActionReport},
 		},
 		{
-			name: "a Production word offers production choice, discard, mark as known and report", cardType: StudyCardProduction, itemKind: StudyItemWord,
-			want: []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard, StudyCardActionMarkKnown, StudyCardActionReport},
+			name: "a Production word offers production choice, discard and report", cardType: StudyCardProduction, itemKind: StudyItemWord,
+			want: []StudyCardAction{StudyCardActionProductionChoice, StudyCardActionDiscard, StudyCardActionReport},
 		},
 		{
 			name: "a Production idiom is impossible and offers nothing", cardType: StudyCardProduction, itemKind: StudyItemIdiom,

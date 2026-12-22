@@ -6,11 +6,12 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// studyKnownMarkForm is the Mark as known control of a word's recognition card
-// More menu, on an introduction or a review (ADR 0206 §10). It names the word
-// and part of speech and says it applies everywhere; it takes effect at once
-// with Undo on the next card and has no confirmation or keyboard key. The same
-// fields as Discard let the store validate the card the learner saw.
+// studyKnownMarkForm is the Mark as known for recognition control of a word's
+// recognition card More menu, on an introduction or a review (ADR 0206 §10,
+// ADR 0207 §1). It names the word and part of speech and says it applies
+// everywhere; it takes effect at once with Undo on the next card and has no
+// confirmation or keyboard key. The same fields as Discard let the store
+// validate the card the learner saw.
 templ studyKnownMarkForm(csrf string, view studyPageView) {
 	<form class="study-card__known-mark" method="post" action="/study/known-marks/card">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
@@ -19,7 +20,7 @@ templ studyKnownMarkForm(csrf string, view studyPageView) {
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
 		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
 		@studyPlanFields(view)
-		<button id="study-mark-known" class="study-quiet" type="submit"><span>Mark <strong lang={ view.Language }>{ view.Card.MarkKnownName }</strong> ({ view.Card.MarkKnownPartOfSpeech }) as known everywhere</span></button>
+		<button id="study-mark-known" class="study-quiet" type="submit"><span>Mark <strong lang={ view.Language }>{ view.Card.MarkKnownName }</strong> ({ view.Card.MarkKnownPartOfSpeech }) as known for recognition everywhere</span></button>
 	</form>
 }
 
@@ -34,26 +35,6 @@ templ StudyKnownMarkOffer(csrf string, view studyPageView) {
 		<input type="hidden" name="back" value={ studyLanguagePath(pageKindStudy, view.Language) }/>
 		<span>Marked <strong lang={ view.Language }>{ view.KnownMark.Name }</strong> known.</span>
 		<button id="study-known-mark-undo" class="button button--outline" type="submit">Undo</button>
-	</form>
-}
-
-// studyProductionMarkKnownForm is the Mark as known control of a Production
-// card's More menu (ADR 0206 §10). It posts the Production card's Study
-// progress, Study and Production rep counts, material, source and plan entry
-// so the shared route validates the Production card it came from.
-templ studyProductionMarkKnownForm(csrf string, view studyPageView) {
-	<form class="study-card__known-mark" method="post" action="/study/known-marks/card">
-		<input type="hidden" name="csrf_token" value={ csrf }/>
-		<input type="hidden" name="language" value={ view.Language }/>
-		<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
-		<input type="hidden" name="reps" value={ fmt.Sprint(view.Production.StudyReps) }/>
-		<input type="hidden" name="production_reps" value={ fmt.Sprint(view.Production.Reps) }/>
-		<input type="hidden" name="material" value={ view.Production.MaterialID }/>
-		<input type="hidden" name="source" value="production"/>
-		if view.Production.PlanKind != "" {
-			<input type="hidden" name="plan_kind" value={ view.Production.PlanKind }/>
-		}
-		<button id="study-mark-known" class="study-quiet" type="submit"><span>Mark <strong lang={ view.Language }>{ view.Production.MarkKnownName }</strong> ({ view.Production.MarkKnownPartOfSpeech }) as known everywhere</span></button>
 	</form>
 }
 

@@ -75,7 +75,7 @@ The handoff's shared blocks, as built:
 | Step progress | A preparing Book's three steps with percent and time elapsed | Waiting, running, done | Activity |
 | Key-figure strip | A Book's few real figures side by side in one bordered strip | Present figures only; 2 × 2 on compact screens | Book detail |
 | Quote card | One passage from a Book with what it is about beside it | Lookup or Highlight | Book detail |
-| Word table | A Book's words by Study state with a state filter, row vocabulary actions and current-page bulk Mark as known and Unmark; one-line rows that expand on compact screens | All states or one state; collapsed or expanded row; Marked known state; notice and Undo receipt | Book detail |
+| Word table | A Book's words by Study state with a state filter, row vocabulary actions and current-page bulk Mark as known for recognition and Unmark; one-line rows that expand on compact screens | All states or one state; collapsed or expanded row; Marked known state; notice and Undo receipt | Book detail |
 | Row actions menu | Hold a row's less common actions behind one 44px icon button | Closed or open; destructive items as red text | Reading rows |
 | Device card | One KOReader Device or Calibre library with its status, last contact in local time and Revoke | Active or Revoked; update notice; Revoke confirmation open or closed | Devices & sync |
 | Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
@@ -177,13 +177,17 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   actions), works without JavaScript, and renders no menu when no action
   remains. Its actions come from one rule over card type and item kind, in
   fixed order: a word item's **Production choice**, then **Discard** *word*
-  (part of speech) everywhere, then **Mark as known** *word* (part of speech)
-  everywhere, then **Report** *word* (part of speech); an Idiom offers Discard
-  then Report only. Each action is the existing form unchanged, and an action
-  the card withholds (such as Report while an Idiom's idiom switch is off, or
-  Mark as known on an Idiom) is left out. Mark as known takes effect at once
-  with no confirmation and no key, and the next card carries its Undo status
-  line while no later Study action followed.
+  (part of speech) everywhere, then, on recognition cards only, **Mark as
+  known for recognition** *word* (part of speech) everywhere, then **Report**
+  *word* (part of speech); an Idiom offers Discard then Report only. A
+  Production card's menu follows the Production card section below and
+  excludes Mark as known for recognition (ADR 0207 §1). Each action is the
+  existing form unchanged, and an action the card withholds (such as Report
+  while an Idiom's idiom switch is off, or Mark as known for recognition on an
+  Idiom or Production card) is left out.
+  Mark as known for recognition takes effect at once with no confirmation and
+  no key, and the next card carries its Undo status line while no later Study
+  action followed.
 - **Production choice:** a word item's quiet `.study-quiet` **Practise
   producing** control naming the word and its part of speech appears first in
   the More menu when the word does not practise production, or **Don't practise
@@ -228,7 +232,7 @@ an Undo receipt to show keeps the ordinary page with the receipt and a
   remains; opening a finished Today later redirects silently to `/study`. A
   focused reported card keeps its **Next** completion path.
 - The notice area above a card holds only the actionable receipts (a discard's
-  Undo, a Mark as known's Undo and the Production-choice Undo); the **Sources**
+  Undo, a Mark as known for recognition's Undo and the Production-choice Undo); the **Sources**
   notices stay in the session footer below the card. On the language's **Study details page**, the
   preparation counts, the reviews waiting for their first sentence and the
   reviews waiting for a new sentence after a correction, the held-words count
@@ -273,11 +277,8 @@ practises production from a sentence Study has shown for it (ADR 0166, ADR
   moves to the revealed answer. The grade row holds only **Again** and **Got
   it**; Already known is retired (ADR 0202). Once the answer is
   shown the card's More menu gathers its secondary actions in order:
-  **Don't practise producing**, **Discard**, **Mark as known**, then
-  **Report**. **Mark as known** names the word and part of speech, posts the
-  card's Study reps, Production reps, material and plan entry to
-  `/study/known-marks/card`, takes effect at once, and offers its Undo on the
-  next card while no later Study action followed.
+  **Don't practise producing**, **Discard**, then **Report**. A Production
+  card does not offer Mark as known for recognition (ADR 0207 §1).
 - **Don't practise producing.** It is a quiet `.study-quiet` button in the
   card's More menu beneath the grades naming the word and its part of speech,
   never offered for an Idiom; excluding removes the word's active Production
@@ -288,7 +289,7 @@ practises production from a sentence Study has shown for it (ADR 0166, ADR
   card and revealed answer. **Discard** follows it in the menu as the shared
   discard control, naming the word and part of speech and holding the word
   everywhere with Undo on the next card, keeping its Study and Production
-  progress. **Report** follows it as the shared Report disclosure, applying to
+  progress. **Report** follows Discard as the shared Report disclosure, applying to
   the sentence the card showed (the Study material or a used Review context):
   Wrong word holds the word and removes its active plan entries as `held`, while
   Unsuitable context retires the shown Review context or re-introduces the word
@@ -358,17 +359,22 @@ will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discar
 
 ## Marked known controls
 
-Mark as known, Unmark and Undo are one learner-claim workflow (ADR 0206;
-[`study.md` § Marked known](../features/study.md#marked-known)):
+Mark as known for recognition, Unmark and Undo are one learner-claim workflow
+(ADR 0206, ADR 0207; [`study.md` § Marked known](../features/study.md#marked-known)):
 
 - **Row and bulk actions.** A Not yet introduced, In study or Mature word row
-  offers **Mark as known**; a Marked known row offers **Unmark**; a Discarded
-  row offers **Restore** and **Mark as known** (which replaces the Discard).
-  Each row also has a `select-checkbox` checkbox for the current page's bulk
-  **Mark as known** and **Unmark** form, with a select-page checkbox revealed
-  only with JavaScript (at most 25 rows). The Book detail forms bind their
-  submission to the Book, language, filters, page and evidence revision shown;
-  a stale, off-page or foreign-batch submission writes nothing and explains why.
+  offers **Mark as known for recognition**; a Marked known row offers
+  **Unmark**; a Discarded row offers **Restore** and **Mark as known for
+  recognition** (which replaces the Discard). Each row also has a
+  `select-checkbox` checkbox for the current page's bulk **Mark as known for
+  recognition** and **Unmark** form, with a select-page checkbox revealed only
+  with JavaScript (at most 25 rows). The Book detail forms bind their submission
+  to the Book, language, filters, page and evidence revision shown; a stale,
+  off-page or foreign-batch submission writes nothing and explains why.
+- **Recognition only.** A Marked known word is held out of recognition Study;
+  an active or eligible Production entry stays, including its Don't practise
+  producing, Discard and Report controls, and Production progress, history and
+  schedule are untouched by Mark and Unmark.
 - **Notices and receipts.** A list page shows the action's notice
   ("Marked *Haus* (noun) known everywhere in German.", "Marked 3 words known",
   "1 Discarded word skipped", "No words to mark") and its batch **Undo** form
@@ -1487,8 +1493,9 @@ optional enhancements in `static/book.js`. Design:
   so keyboard browsing of the options never moves focus); htmx swaps only the results, pushes the address and focuses the results
   heading. Study state includes **Marked known** beside Not yet introduced, In
   study, Mature and Discarded, each row has a `select-checkbox` and its row
-  control (Restore, Mark as known or Unmark; an Idiom offers none), and the list
-  has one bulk **Mark as known** / **Unmark** form for the checked rows of the
+  control (Restore, Mark as known for recognition or Unmark; an Idiom offers
+  none), and the list
+  has one bulk **Mark as known for recognition** / **Unmark** form for the checked rows of the
   page with a select-page checkbox revealed only with JavaScript; both rows and
   bulk forms carry `data-book-list-back` so `book.js` keeps their return address
   in step with the other lists' page parameters after htmx swaps. The receipt
@@ -1497,7 +1504,7 @@ optional enhancements in `static/book.js`. Design:
   through explicit ARIA roles while each row becomes one line (lemma, "N×",
   the state dot, a 44px chevron); a tap on the row, or its native disclosure
   without JavaScript, expands it to show the state, part of speech, all-books
-  count, Restore, Mark as known or Unmark.
+  count, Restore, Mark as known for recognition or Unmark.
 - **Side column.** Reading time (short local dates with bars against the
   longest day on the page, "A day starts at 5:00 Berlin time"), Linked
   documents (digest shortened to its first and last eight characters, Device,

@@ -25,11 +25,7 @@ templ studyMoreMenu(csrf string, view studyPageView, menu studyMoreMenuView) {
 						}
 					}
 					if action == domain.StudyCardActionMarkKnown {
-						if menu.CardType == domain.StudyCardProduction {
-							@studyProductionMarkKnownForm(csrf, view)
-						} else {
-							@studyKnownMarkForm(csrf, view)
-						}
+						@studyKnownMarkForm(csrf, view)
 					}
 					if action == domain.StudyCardActionReport {
 						if menu.CardType == domain.StudyCardProduction {

@@ -5,6 +5,7 @@ package webapp
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 
@@ -190,11 +191,10 @@ func TestStudyMarkingARecognitionReviewKnownKeepsProgressAndHoldsIt(t *testing.T
 	require.Contains(t, offer, `action="/study/known-marks/batches/`+batchID+`/undo"`)
 }
 
-// Marking a word known from its Production review keeps its Study and
-// Production progress and Production log and holds it: it gets no reviews or
-// grades, removes today's plan entry with marked_known and offers Undo on the
-// next Today (ADR 0206 §5, §10).
-func TestStudyMarkingAProductionReviewKnownKeepsProgressAndHoldsIt(t *testing.T) {
+// A Production review card offers no Mark as known action, and a stale form
+// from an old Production card redirects to Today without writing a mark, mark
+// event or plan change or offering Undo (ADR 0207 §1).
+func TestStudyProductionReviewOffersNoMarkAsKnownAndIgnoresStaleForm(t *testing.T) {
 	t.Parallel()
 	s := newProductionHarness(t)
 	word := s.seedProductionWord()
@@ -209,47 +209,45 @@ func TestStudyMarkingAProductionReviewKnownKeepsProgressAndHoldsIt(t *testing.T)
 	require.Contains(t, shown, `id="study-production-heading"`, "Today shows the Production card")
 	back := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
 	require.Contains(t, back, `id="study-production-heading"`)
+	assert.NotContains(t, back, `id="study-mark-known"`)
+	assert.NotContains(t, back, `action="/study/known-marks/card"`)
 	planBefore := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
 	entry, ok := planItemForLemmaKind(planBefore, "haus", domain.StudyDayPlanProductionReview)
 	require.True(t, ok, "the Production review is planned")
-	action, fields := renderedFormFor(t, back, `id="study-mark-known"`)
-	require.Equal(t, "/study/known-marks/card", action)
-	assert.Equal(t, word.ID, fields.Get("progress"))
-	assert.Equal(t, "6", fields.Get("reps"), "the form carries the Study rep count")
-	assert.Equal(t, word.MaterialID, fields.Get("material"))
-	assert.Equal(t, "production", fields.Get("source"))
-	assert.Equal(t, string(entry.Kind), fields.Get("plan_kind"))
-	response := s.post(action, fields)
+	require.False(t, entry.ShownAt.IsZero(), "the served Production card is shown")
+
+	form := url.Values{
+		"language": {"de"}, "progress": {word.ID},
+		"reps":            {strconv.FormatInt(word.Memory.Reps, 10)},
+		"material":        {word.MaterialID},
+		"production_reps": {"1"},
+		"plan_kind":       {string(entry.Kind)},
+		"source":          {"production"},
+	}
+	response := s.post("/study/known-marks/card", form)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
 	assert.Equal(t, "/de/study", location.Path)
-	batchID := location.Query().Get("known_batch")
-	require.NotEmpty(t, batchID)
+	assert.Empty(t, location.Query().Get("known_batch"), "no Undo offer")
 
 	after := s.progressByID(word.ID)
-	assert.True(t, after.Held, "the marked Production word is held")
-	assert.Equal(t, before.MaterialID, after.MaterialID, "the material is kept")
-	assert.Equal(t, before.LearnedMeaning, after.LearnedMeaning, "the Learned meaning is kept")
-	assert.Equal(t, before.Memory.Reps, after.Memory.Reps, "the Study progress is kept")
-	assert.True(t, before.Memory.Due.Equal(after.Memory.Due), "the due date is kept")
+	assert.False(t, after.Held, "the stale form does not hold the word")
+	assert.Equal(t, before.Memory.Reps, after.Memory.Reps)
+	assert.True(t, before.Memory.Due.Equal(after.Memory.Due))
+	assert.Empty(t, s.discards(), "no mark row is written")
 	assert.Empty(t, s.reviewLog(word.ID), "a mark is never a grade")
+	var events int
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_known_mark_event WHERE owner_id=$1`, s.owner.ID).Scan(&events))
+	assert.Zero(t, events, "no mark event is written")
 	productionAfter, ok := s.productionProgress(word.ID)
-	require.True(t, ok, "Production progress is kept")
+	require.True(t, ok)
 	assert.Equal(t, productionBefore, productionAfter)
-	assert.Equal(t, logsBefore, s.productionLog(word.ID), "the Production log is kept")
-	planAfter := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
-	removed := planItemByID(planAfter, entry.ID)
-	require.NotNil(t, removed)
-	assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, removed.RemovedReason)
-	discards := s.discards()
-	require.Len(t, discards, 1)
-	assert.Equal(t, domain.StudyDiscardMarkedKnown, discards[0].Disposition)
-	assert.Equal(t, word.StudyItem, discards[0].StudyItem)
+	assert.Equal(t, logsBefore, s.productionLog(word.ID))
 
-	offer := getAs(t, s.h, location.RequestURI(), s.cookies).Body.String()
-	require.Contains(t, offer, `id="study-known-mark"`)
-	headword := lemmadisplay.Format("de", word.CanonicalLemma, word.UPOS)
-	require.Contains(t, offer, "Marked <strong lang=\"de\">"+headword+"</strong> known.")
-	require.Contains(t, offer, `action="/study/known-marks/batches/`+batchID+`/undo"`)
+	planAfter := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	entryAfter := planItemByID(planAfter, entry.ID)
+	require.NotNil(t, entryAfter)
+	assert.True(t, entryAfter.Active(), "the Production plan entry stays active")
+	assert.Empty(t, entryAfter.RemovedReason)
 }

@@ -18,22 +18,29 @@ import (
 // ListStudyProgress returns every word the learner has in study in the study
 // language, oldest introduction first.
 func (s *PostgresStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
-	rows, err := s.queries().ListStudyProgress(ctx, sqlcgen.ListStudyProgressParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language)})
+	rows, err := s.queries().ListStudyProgress(ctx, sqlcgen.ListStudyProgressParams{Owner: owner, Language: canonicalization.NormalizeLanguage(language), ID: ""})
 	if err != nil {
 		return nil, fmt.Errorf("list study progress: %w", err)
 	}
 	progress := make([]domain.StudyProgress, 0, len(rows))
 	for _, row := range rows {
-		item := studyProgressFromRow(row.StudyProgress)
-		item.Reintroducing = row.Reintroducing
-		item.AwaitingFirstMaterial = row.AwaitingFirstMaterial
-		item.Held = row.Held
-		if row.ContextReportedAt.Unix() != 0 {
-			item.ContextReportedAt = row.ContextReportedAt
-		}
-		progress = append(progress, item)
+		progress = append(progress, studyProgressFromListRow(row))
 	}
 	return progress, nil
+}
+
+// studyProgressFromListRow maps one ListStudyProgress row, with both hold flags
+// read together in that statement.
+func studyProgressFromListRow(row sqlcgen.ListStudyProgressRow) domain.StudyProgress {
+	item := studyProgressFromRow(row.StudyProgress)
+	item.Reintroducing = row.Reintroducing
+	item.AwaitingFirstMaterial = row.AwaitingFirstMaterial
+	item.Held = row.Held
+	item.RecognitionOnlyHold = row.RecognitionOnlyHold
+	if row.ContextReportedAt.Unix() != 0 {
+		item.ContextReportedAt = row.ContextReportedAt
+	}
+	return item
 }
 
 // StudyWordsInStudy reports which of the given words the learner has Study
@@ -348,30 +355,22 @@ func studyProgressFromRow(row sqlcgen.StudyProgress) domain.StudyProgress {
 	}
 }
 
-// GetStudyProgress returns one word's Study progress, with whether it is held,
-// ErrNotFound when the owner has none with that ID.
+// GetStudyProgress returns one word's Study progress, with whether it is held
+// and whether its hold is recognition-only, read together in one statement so
+// the two flags agree (ADR 0207 §2). ErrNotFound when the owner has none with
+// that ID.
 func (s *PostgresStore) GetStudyProgress(ctx context.Context, owner, id string) (domain.StudyProgress, error) {
 	if !validUUID(id) {
 		return domain.StudyProgress{}, ErrNotFound
 	}
-	row, err := sqlcgen.New(s.pool).GetStudyProgress(ctx, sqlcgen.GetStudyProgressParams{Owner: owner, ID: id})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.StudyProgress{}, ErrNotFound
-	}
+	rows, err := sqlcgen.New(s.pool).ListStudyProgress(ctx, sqlcgen.ListStudyProgressParams{Owner: owner, ID: id})
 	if err != nil {
 		return domain.StudyProgress{}, fmt.Errorf("get study progress: %w", err)
 	}
-	item := studyProgressFromRow(row)
-	// Held is read here so a material job queued before a discard or a
-	// Wrong-word report prepares nothing for the item (ADR 0146 §5).
-	held, err := sqlcgen.New(s.pool).IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
-		Owner: owner, ItemKind: item.ItemKind.String(), Language: item.Language, CanonicalLemma: item.CanonicalLemma, Upos: string(item.UPOS), LexicalDiscriminator: item.LexicalDiscriminator,
-	})
-	if err != nil {
-		return domain.StudyProgress{}, fmt.Errorf("check study hold: %w", err)
+	if len(rows) == 0 {
+		return domain.StudyProgress{}, ErrNotFound
 	}
-	item.Held = held
-	return item, nil
+	return studyProgressFromListRow(rows[0]), nil
 }
 
 // StudyCorpusChangedAt is when the Corpus of the study language last changed: a

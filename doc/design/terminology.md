@@ -54,9 +54,9 @@ Owned by [ADR 0135](../adr/0135-study-reports.md).
 | **Held** | A word an open Wrong-word report keeps out of Today; counted in plain words ("1 word is held because you reported it") on the language's Study details page beside Reported words and on the idle Today page. | Suspended, Paused |
 | **Discard** | The control that removes a word or Idiom from Study everywhere, with Undo on the next card and Restore from the Corpus page or Book detail. A discard is never a grade and claims no knowledge. See [`study.md` § Discarding](../features/study.md#discarding). | Delete, Ignore, Suspend |
 | **Discarded** | The state of an item the learner discarded, shown on Book detail and in the Corpus page's list. | Removed, Known |
-| **Marked known** | A learner status on a word saying they know it: held out of Study and counted as covered without becoming Mature (ADR 0206). Marking one Discarded word replaces its Discard; Unmark ends the hold. Marked known words are listed on Book detail and the Corpus page's **Marked known words** section. | Known, Already known, Familiar |
-| **Unmark** | The action that ends a word's **Marked known** hold, restoring its due-date shift if it was in study and making a never-introduced word a candidate again. | Restore, Unknow, Remove mark |
-| **Undo** | Takes back a Study action while its offer is shown: an Unsuitable-context report (**Next** moves on and ends it), a discard, a Mark as known or Unmark, or **Don't practise producing** (any other Study action ends the hold of its offer). | Revert, Cancel report |
+| **Marked known** | A learner status on a word saying they know it: held out of recognition Study and counted as covered without becoming Mature (ADR 0206); a Mature word that otherwise qualifies can still practise Production (ADR 0207). Marking one Discarded word replaces its Discard; Unmark ends the recognition hold. Marked known words are listed on Book detail and the Corpus page's **Marked known words** section. | Known, Already known, Familiar |
+| **Unmark** | The action that ends a word's **Marked known** recognition hold, applies the recognition due-date shift by the time held if it was in study (Undo reverses it), and makes a never-introduced word a candidate again; Production schedule is untouched. | Restore, Unknow, Remove mark |
+| **Undo** | Takes back a Study action while its offer is shown: an Unsuitable-context report (**Next** moves on and ends it), a discard, a Mark as known for recognition or Unmark, or **Don't practise producing** (any other Study action ends the hold of its offer). | Revert, Cancel report |
 
 ## Production practice
 
@@ -164,7 +164,7 @@ knowledge remain independent facts.
 
 | Term | Meaning | Avoid |
 |---|---|---|
-| **Browse** | The **Words in this book** table on a Book's detail page: owner-specific effective lemma + POS identities with current analyzed evidence in that Book, including singletons, frequency-ranked, each with its Study state (**Mature**, **In study**, **Not yet introduced**, **Marked known** or **Discarded**). It filters by Study state, lemma prefix and **Coming up** (the **Upcoming text** reading ahead, ordered by upcoming count and earliest first occurrence, each row marked coming up N×). Each row offers **Restore** on a Discarded word, **Mark as known** on a Not yet introduced, In study, Mature or Discarded word, or **Unmark** on a Marked known word, and has a checkbox for the current page's bulk **Mark as known** and **Unmark** actions (with a select-page checkbox when JavaScript runs); other fixes start from a Study report. | Book prepared-deck candidates, Known-vocabulary list, cross-Book inventory |
+| **Browse** | The **Words in this book** table on a Book's detail page: owner-specific effective lemma + POS identities with current analyzed evidence in that Book, including singletons, frequency-ranked, each with its Study state (**Mature**, **In study**, **Not yet introduced**, **Marked known** or **Discarded**). It filters by Study state, lemma prefix and **Coming up** (the **Upcoming text** reading ahead, ordered by upcoming count and earliest first occurrence, each row marked coming up N×). Each row offers **Restore** on a Discarded word, **Mark as known for recognition** on a Not yet introduced, In study, Mature or Discarded word, or **Unmark** on a Marked known word, and has a checkbox for the current page's bulk **Mark as known for recognition** and **Unmark** actions (with a select-page checkbox when JavaScript runs); other fixes start from a Study report. | Book prepared-deck candidates, Known-vocabulary list, cross-Book inventory |
 | **Concordance** | Occurrence exploration with both sentence/KWIC context and a focused, morphology-first sentence study view backed by analyzer-attributed evidence; effective lookup remains distinct from observed surface and analyzer-evidence lookup. | KWIC as the whole feature, global correction |
 | **Sentence study** | The focused **Study this sentence** view reached from a Concordance occurrence: the complete sentence, a source-word-aligned morphology line with a notation key, and a named complete text alternative. | Analyzer-attributed token list, dependency chart, Gloss |
 | **Multiword token** | One written token that the analysis expands into several words, such as German *zum* (*zu* + *dem*). Learners meet it as the written form with its words beneath it; it is never a word to study or count. | Contraction, fused token |
@@ -174,9 +174,9 @@ Browse selection and Custom decks are retired; do not use them for new
 learner-facing copy. Exact surface/effective/analyzer lookup, scoped grammar
 exploration, KWIC context, and focused, morphology-first sentence study are
 available in Concordance. Browse never shows Known, Reserved or Unknown; its
-only vocabulary edits are Restore, Mark as known, Unmark and the current page's
-bulk Mark as known and Unmark (ADR 0206), while other fixes start only from a
-Wrong-word Study report.
+only vocabulary edits are Restore, Mark as known for recognition, Unmark and the
+current page's bulk Mark as known for recognition and Unmark (ADR 0206), while
+other fixes start only from a Wrong-word Study report.
 
 Finishing a Book records durable history and nothing else. It never changes
 vocabulary, and the interface must not imply verified mastery. Earlier

@@ -477,22 +477,40 @@ func TestStudyKnownMarkCardBindingThroughRouter(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, response.Code)
 		assert.Empty(t, s.discards())
 	})
-	t.Run("a stale Production card is ignored", func(t *testing.T) {
+	t.Run("a stale Production-origin form is ignored", func(t *testing.T) {
 		t.Parallel()
 		s := newProductionHarness(t)
 		word := s.seedProductionWord()
 		s.seedDueProductionReview(word, s.clock.Now().Add(-time.Hour))
 		front := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 		require.Contains(t, front, `id="study-production-heading"`)
-		answer := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
-		action, fields := renderedFormFor(t, answer, `id="study-mark-known"`)
-		require.Equal(t, "/study/known-marks/card", action)
-		require.NotEmpty(t, fields.Get("production_reps"))
-		grade := productionGradeForm(t, answer, "got-it")
-		require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", grade).Code)
-		response := s.post(action, fields)
-		assert.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Equal(t, "/de/study", response.Header().Get("Location"))
-		assert.Empty(t, s.discards(), "the stale Production card writes nothing")
+		planBefore := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		entry, ok := planItemForLemmaKind(planBefore, "haus", domain.StudyDayPlanProductionReview)
+		require.True(t, ok, "the Production review is planned")
+		require.False(t, entry.ShownAt.IsZero(), "the rendered Production card is shown")
+		form := url.Values{
+			"language": {"de"}, "progress": {word.ID},
+			"reps":            {strconv.FormatInt(word.Memory.Reps, 10)},
+			"material":        {word.MaterialID},
+			"production_reps": {"1"},
+			"plan_kind":       {string(entry.Kind)},
+			"source":          {"production"},
+		}
+		response := s.post("/study/known-marks/card", form)
+		require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+		location, err := url.Parse(response.Header().Get("Location"))
+		require.NoError(t, err)
+		assert.Equal(t, "/de/study", location.Path)
+		assert.Empty(t, location.Query().Get("known_batch"), "no Undo offer")
+		assert.Empty(t, s.discards(), "the stale Production-origin form writes nothing")
+		var events int
+		require.NoError(t, s.store.Pool().QueryRow(s.ctx, `SELECT count(*) FROM study_known_mark_event WHERE owner_id=$1`, s.owner.ID).Scan(&events))
+		assert.Zero(t, events, "no mark event is written")
+		planAfter := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		entryAfter := planItemByID(planAfter, entry.ID)
+		require.NotNil(t, entryAfter)
+		assert.True(t, entryAfter.Active(), "the card's active plan entry is unchanged")
+		assert.Empty(t, entryAfter.RemovedReason)
+		assert.True(t, entry.ShownAt.Equal(entryAfter.ShownAt), "the shown time is unchanged")
 	})
 }

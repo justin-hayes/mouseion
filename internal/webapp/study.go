@@ -317,9 +317,10 @@ type studyCardView struct {
 	// DiscardName and DiscardPartOfSpeech name the item on the Never study
 	// control; both are empty where Discard is not offered.
 	DiscardName, DiscardPartOfSpeech string
-	// MarkKnownLabel is the Mark as known control's label, "Mark <word> (<part
-	// of speech>) as known everywhere", and is empty where it is not offered:
-	// on the card of a held word or an Idiom.
+	// MarkKnownLabel is the Mark as known for recognition control's label,
+	// "Mark <word> (<part of speech>) as known for recognition everywhere",
+	// and is empty where it is not offered: on the card of a held word or an
+	// Idiom.
 	MarkKnownLabel, MarkKnownName, MarkKnownPartOfSpeech string
 	// ProductionChoice is the recognition card's Production choice control, or
 	// nil where the item is an Idiom or already practises production.

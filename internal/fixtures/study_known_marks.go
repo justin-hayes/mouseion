@@ -87,7 +87,7 @@ func (s *Store) MarkStudyWordsKnown(_ context.Context, owner, language string, w
 				DiscardedAt: now, Disposition: domain.StudyDiscardMarkedKnown, DispositionAt: now,
 			})
 		}
-		removed, err := s.removeStudyDayPlanItemsForIdentityReturningLocked(owner, language, identity, domain.StudyDayPlanRemovedMarkedKnown, now)
+		removed, err := s.removeStudyDayPlanRecognitionItemsForIdentityReturningLocked(owner, language, identity, domain.StudyDayPlanRemovedMarkedKnown, now)
 		if err != nil {
 			return domain.StudyKnownMarkBatch{}, err
 		}
@@ -155,7 +155,7 @@ func (s *Store) MarkStudyCardKnown(_ context.Context, owner string, record domai
 		s.removeStudyProgressLocked(owner, progress.ID)
 	}
 	s.storeStudyDiscardLocked(discard)
-	removed, err := s.removeStudyDayPlanItemsForIdentityReturningLocked(owner, identity.Language, identity, domain.StudyDayPlanRemovedMarkedKnown, markedAt)
+	removed, err := s.removeStudyDayPlanRecognitionItemsForIdentityReturningLocked(owner, identity.Language, identity, domain.StudyDayPlanRemovedMarkedKnown, markedAt)
 	if err != nil {
 		return domain.StudyKnownMarkBatch{}, err
 	}
@@ -409,7 +409,7 @@ func (s *Store) undoStudyKnownUnmarkLocked(owner string, event fixtureStudyKnown
 			progress.UpdatedAt = now
 		}
 	}
-	return s.removeStudyDayPlanItemsForIdentityLocked(owner, event.Language, identity, domain.StudyDayPlanRemovedMarkedKnown, now)
+	return s.removeStudyDayPlanRecognitionItemsForIdentityLocked(owner, event.Language, identity, domain.StudyDayPlanRemovedMarkedKnown, now)
 }
 
 // markedKnownDiscardIndexLocked is the index of the word's Marked known row,

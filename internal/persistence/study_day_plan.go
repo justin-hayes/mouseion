@@ -827,6 +827,12 @@ func studyDayPlanItemIsProduction(item domain.StudyDayPlanItem) bool {
 	return item.Kind == domain.StudyDayPlanProductionReview || item.Kind == domain.StudyDayPlanFirstProduction
 }
 
+// studyDayPlanItemIsRecognition reports whether the entry is recognition work:
+// a recognition review or a new-word introduction (ADR 0207 §1).
+func studyDayPlanItemIsRecognition(item domain.StudyDayPlanItem) bool {
+	return item.Kind == domain.StudyDayPlanReview || item.Kind == domain.StudyDayPlanNewWord
+}
+
 func respreadStudyDayPlanItems(items []domain.StudyDayPlanItem) ([]domain.StudyDayPlanItem, error) {
 	respread, err := domain.RespreadStudyDayPlanItems(items)
 	if err != nil {
@@ -846,14 +852,6 @@ func removeStudyDayPlanItemsForIdentityTx(ctx context.Context, q *sqlcgen.Querie
 	return err
 }
 
-// removeStudyDayPlanItemsForIdentityReturningTx is
-// removeStudyDayPlanItemsForIdentityTx that names the entries it removed, so
-// the action's Undo restores exactly those (ADR 0206 §4, §8).
-func removeStudyDayPlanItemsForIdentityReturningTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) ([]string, error) {
-	return removeStudyDayPlanItemsForIdentityMatchingTx(ctx, q, owner, language, identity, reason, actionAt,
-		func(domain.StudyDayPlanItem) bool { return true })
-}
-
 // removeStudyDayPlanProductionItemsForIdentityTx removes only the word's active
 // Production entries (production-review, first-production) from the plan for
 // the Study day containing actionAt, leaving recognition and new-word entries
@@ -863,6 +861,22 @@ func removeStudyDayPlanItemsForIdentityReturningTx(ctx context.Context, q *sqlcg
 func removeStudyDayPlanProductionItemsForIdentityTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
 	_, err := removeStudyDayPlanItemsForIdentityMatchingTx(ctx, q, owner, language, identity, reason, actionAt, studyDayPlanItemIsProduction)
 	return err
+}
+
+// removeStudyDayPlanRecognitionItemsForIdentityTx removes only the word's
+// active recognition and new-word entries from the plan for the Study day
+// containing actionAt, leaving Production entries active (ADR 0207 §1).
+func removeStudyDayPlanRecognitionItemsForIdentityTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) error {
+	_, err := removeStudyDayPlanItemsForIdentityMatchingTx(ctx, q, owner, language, identity, reason, actionAt, studyDayPlanItemIsRecognition)
+	return err
+}
+
+// removeStudyDayPlanRecognitionItemsForIdentityReturningTx is
+// removeStudyDayPlanRecognitionItemsForIdentityTx that names the recognition
+// entries it removed, so the action's Undo restores exactly those (ADR 0207
+// §1, §3).
+func removeStudyDayPlanRecognitionItemsForIdentityReturningTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt time.Time) ([]string, error) {
+	return removeStudyDayPlanItemsForIdentityMatchingTx(ctx, q, owner, language, identity, reason, actionAt, studyDayPlanItemIsRecognition)
 }
 
 // removeStudyDayPlanItemsForIdentityMatchingTx marks the word's active entries
@@ -910,11 +924,13 @@ func removeStudyDayPlanItemsForIdentityMatchingTx(ctx context.Context, q *sqlcge
 }
 
 // restoreStudyDayPlanItemsByIDTx clears the removal of exactly the named
-// entries an action removed for reason, in the plan for the Study day
-// containing actionAt, in the caller's transaction (ADR 0206 §4, §8). Each
-// entry comes back in place at the position it kept as a tombstone and nothing
-// else moves. An entry completed or removed for another reason since, and
-// every later Study day, are left as they stand.
+// recognition entries an action removed for reason, in the plan for the Study
+// day containing actionAt, in the caller's transaction (ADR 0206 §4, §8; ADR
+// 0207 §3–4). Each entry comes back in place at the position it kept as a
+// tombstone and nothing else moves. Saved IDs of Production entries - including
+// those an older mark receipt named before the recognition-only rule - are
+// ignored; so is an entry completed or removed for another reason since, and
+// every later Study day.
 func restoreStudyDayPlanItemsByIDTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, ids []string, reason domain.StudyDayPlanRemovalReason, actionAt, now time.Time) error {
 	if len(ids) == 0 || !domain.SameStudyDay(actionAt, now) {
 		return nil
@@ -939,7 +955,7 @@ func restoreStudyDayPlanItemsByIDTx(ctx context.Context, q *sqlcgen.Queries, own
 	changed := false
 	for i := range plan.Items {
 		item := &plan.Items[i]
-		if !slices.Contains(ids, item.ID) || item.RemovedAt.IsZero() || item.RemovedReason != reason || !item.CompletedAt.IsZero() {
+		if !slices.Contains(ids, item.ID) || !studyDayPlanItemIsRecognition(*item) || item.RemovedAt.IsZero() || item.RemovedReason != reason || !item.CompletedAt.IsZero() {
 			continue
 		}
 		item.RemovedAt, item.RemovedReason = time.Time{}, ""
@@ -952,10 +968,12 @@ func restoreStudyDayPlanItemsByIDTx(ctx context.Context, q *sqlcgen.Queries, own
 }
 
 // restoreStudyDayPlanItemsForIdentityTx clears the removal of the word's
-// entries removed for reason in the plan for the Study day containing actionAt,
-// re-spreads the active unshown entries, in the caller's transaction (ADR 0193
-// §4, §7). It restores nothing on a later Study day: an undo next day leaves
-// the old plan as it stands.
+// entries removed for reason at actionAt in the plan for the Study day
+// containing actionAt, re-spreading the active unshown entries, in the caller's
+// transaction (ADR 0193 §4, §7). Only entries this action removed come back: a
+// tombstone from an earlier action, even on the same day, stays removed. It
+// restores nothing on a later Study day: an undo next day leaves the old plan
+// as it stands.
 func restoreStudyDayPlanItemsForIdentityTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, reason domain.StudyDayPlanRemovalReason, actionAt, now time.Time) error {
 	if !domain.SameStudyDay(actionAt, now) {
 		return nil
@@ -980,7 +998,7 @@ func restoreStudyDayPlanItemsForIdentityTx(ctx context.Context, q *sqlcgen.Queri
 	changed := false
 	for i := range plan.Items {
 		item := &plan.Items[i]
-		if item.RemovedAt.IsZero() || item.RemovedReason != reason || !item.CompletedAt.IsZero() || !planItemHasIdentity(*item, identity) {
+		if item.RemovedAt.IsZero() || !item.RemovedAt.Equal(actionAt) || item.RemovedReason != reason || !item.CompletedAt.IsZero() || !planItemHasIdentity(*item, identity) {
 			continue
 		}
 		item.RemovedAt, item.RemovedReason = time.Time{}, ""

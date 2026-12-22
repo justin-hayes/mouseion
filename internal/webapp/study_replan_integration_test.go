@@ -287,25 +287,39 @@ func TestStudyNewWordsPerDayUnderMaintainingOrPausedLeavesPlanAlone(t *testing.T
 	}
 }
 
+// TestStudyForecastLineCountsDueProductionReviews proves tomorrow's forecast
+// counts an eligible Marked known word's due Production review while a mark
+// removes its recognition review count (ADR 0207 §2).
 func TestStudyForecastLineCountsDueProductionReviews(t *testing.T) {
 	t.Parallel()
 	s := newPlanProductionHarness(t, []string{"haus", "buch"}, map[string]float64{"haus": 4.2, "buch": 4.2})
 	words := s.seedProductionWords("haus", "buch")
-	s.seedMatureWord("de", "woche")
 	now := s.clock.Now()
 	tomorrowStart := domain.NextStudyDayStart(now)
-	s.exec(`UPDATE study_progress SET due=$2, last_review=$3, scheduled_days=30 WHERE owner_id=$1 AND canonical_lemma='woche'`,
+	// haus's recognition review and Production review are both due tomorrow.
+	// buch has no Production progress, so it is only a first attempt and is
+	// not forecast.
+	s.exec(`UPDATE study_progress SET due=$2, last_review=$3, scheduled_days=30 WHERE owner_id=$1 AND canonical_lemma='haus'`,
 		s.owner.ID, tomorrowStart.Add(time.Hour), now.Add(-48*time.Hour))
-	// buch has no Production progress, so it is only a first attempt and not
-	// forecast; haus has a due Production review tomorrow.
 	s.seedDueProductionReview(words["haus"], tomorrowStart.Add(time.Hour))
 
 	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
-	assert.Contains(t, page, "About 2 reviews tomorrow", "one recognition review and one Production review")
+	assert.Contains(t, page, "About 2 reviews tomorrow", "haus's recognition review and due Production review are both counted")
 	assert.Contains(t, page, `id="study-forecast"`)
 
 	// Pausing removes Production reviews from the forecast line.
 	s.setStatus(domain.StudyStatusPaused)
 	paused := getAs(t, s.h, "/de/study", s.cookies).Body.String()
 	assert.Contains(t, paused, "About 1 review tomorrow", "a Paused language forecasts recognition reviews only")
+
+	// Marking haus known removes its recognition review from the forecast
+	// while its due Production review stays counted.
+	s.setStatus(domain.StudyStatusMaintaining)
+	_, err := s.store.MarkStudyWordsKnown(s.ctx, s.owner.ID, "de", []domain.StudyItem{words["haus"].StudyItem}, domain.StudyKnownMarkRow, now.Add(time.Minute))
+	require.NoError(t, err)
+	marked := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	assert.Contains(t, marked, "About 1 review tomorrow", "the mark removes haus's recognition count but keeps its due Production review count")
+	forecast, err := s.store.StudyReviewForecast(s.ctx, s.owner.ID, "de", now.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, 1, forecast, "the marked word's due Production review remains forecast")
 }

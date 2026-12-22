@@ -122,7 +122,7 @@ func markStudyWordKnownTx(ctx context.Context, q *sqlcgen.Queries, owner, batchI
 // insertStudyKnownMarkEventTx removes the marked word's active entries from
 // today's plan and records its mark event naming them.
 func insertStudyKnownMarkEventTx(ctx context.Context, q *sqlcgen.Queries, owner, batchID string, item domain.StudyItem, replaced bool, heldSince time.Time, prior pgtype.Timestamptz, now time.Time) (sqlcgen.StudyKnownMarkEvent, error) {
-	removed, err := removeStudyDayPlanItemsForIdentityReturningTx(ctx, q, owner, item.Language, item, domain.StudyDayPlanRemovedMarkedKnown, now)
+	removed, err := removeStudyDayPlanRecognitionItemsForIdentityReturningTx(ctx, q, owner, item.Language, item, domain.StudyDayPlanRemovedMarkedKnown, now)
 	if err != nil {
 		return sqlcgen.StudyKnownMarkEvent{}, err
 	}
@@ -575,7 +575,7 @@ func undoStudyKnownUnmark(ctx context.Context, q *sqlcgen.Queries, owner string,
 			return fmt.Errorf("move study due: %w", err)
 		}
 	}
-	return removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, item.Language, item, domain.StudyDayPlanRemovedMarkedKnown, now)
+	return removeStudyDayPlanRecognitionItemsForIdentityTx(ctx, q, owner, item.Language, item, domain.StudyDayPlanRemovedMarkedKnown, now)
 }
 
 // studyDueShift reads the due-date shift stored in an unmark event.

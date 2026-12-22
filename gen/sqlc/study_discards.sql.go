@@ -122,7 +122,7 @@ INSERT INTO study_discard (owner_id, item_kind, language, canonical_lemma, upos,
 VALUES ($1, $2::text, $3::text, $4::text,
         $5::text, $6::text,
         $7::uuid, $8::timestamptz, $9::timestamptz,
-        'discarded', now())
+        'discarded', clock_timestamp())
 ON CONFLICT (owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator)
 DO UPDATE SET discarded_at = study_discard.discarded_at
 RETURNING id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at, replaced_mark_at
@@ -369,7 +369,7 @@ func (q *Queries) LockStudyProgressOfIdentity(ctx context.Context, arg LockStudy
 
 const replaceStudyKnownMarkWithDiscard = `-- name: ReplaceStudyKnownMarkWithDiscard :one
 UPDATE study_discard
-   SET disposition = 'discarded', disposition_at = now(), replaced_mark_at = disposition_at
+   SET disposition = 'discarded', disposition_at = clock_timestamp(), replaced_mark_at = disposition_at
  WHERE owner_id = $1::uuid AND id = $2::uuid AND disposition = 'marked_known'
 RETURNING id, owner_id, item_kind, language, canonical_lemma, upos, lexical_discriminator, progress_material_id, progress_introduced_at, discarded_at, recorded_at, disposition, disposition_at, replaced_mark_at
 `
@@ -381,8 +381,9 @@ type ReplaceStudyKnownMarkWithDiscardParams struct {
 
 // Discarding a Marked known word replaces its mark (ADR 0206 §6): the row
 // keeps discarded_at as the hold start and its saved progress, takes
-// disposition discarded at the database's time, and keeps the mark's own
-// disposition time in replaced_mark_at so the Discard's Undo turns it back.
+// disposition discarded at the database's write time under the Study action
+// lock, and keeps the mark's own disposition time in replaced_mark_at so the
+// Discard's Undo turns it back.
 func (q *Queries) ReplaceStudyKnownMarkWithDiscard(ctx context.Context, arg ReplaceStudyKnownMarkWithDiscardParams) (StudyDiscard, error) {
 	row := q.db.QueryRow(ctx, replaceStudyKnownMarkWithDiscard, arg.Owner, arg.ID)
 	var i StudyDiscard

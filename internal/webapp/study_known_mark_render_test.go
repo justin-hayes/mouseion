@@ -15,7 +15,7 @@ import (
 func TestStudyMarkKnownLabelNamesTheWordAndWithholdsWhenNotOffered(t *testing.T) {
 	t.Parallel()
 	word := domain.StudyProgress{StudyItem: domain.WordItem("de", "haus", "NOUN", "")}
-	assert.Equal(t, "Mark Haus (noun) as known everywhere", studyMarkKnownLabel("de", word))
+	assert.Equal(t, "Mark Haus (noun) as known for recognition everywhere", studyMarkKnownLabel("de", word))
 	held := word
 	held.Held = true
 	assert.Empty(t, studyMarkKnownLabel("de", held), "a held word is not offered Mark as known")
@@ -38,7 +38,7 @@ func TestStudyCardMoreMenuOffersMarkAsKnownOnWordsOnly(t *testing.T) {
 			`id="study-mark-known"`,
 			`id="study-report"`,
 		)
-		require.Contains(t, page, `id="study-mark-known" class="study-quiet" type="submit"><span>Mark <strong lang="de">Krieg</strong> (noun) as known everywhere</span>`)
+		require.Contains(t, page, `id="study-mark-known" class="study-quiet" type="submit"><span>Mark <strong lang="de">Krieg</strong> (noun) as known for recognition everywhere</span>`)
 		require.Contains(t, page, `action="/study/known-marks/card"`)
 		form := studyKnownMarkFormHTML(t, page)
 		assert.NotContains(t, form, "data-study-key", "Mark as known has no keyboard key")
@@ -84,14 +84,14 @@ func studyKnownMarkFormHTML(t *testing.T, page string) string {
 	return page[formStart : start+formEnd]
 }
 
-// TestStudyProductionCardMoreMenuOffersMarkAsKnown checks the Production card's
-// More menu: the word offers Mark as known after Discard and before Report,
-// carrying its Study progress, reps, material, Production source and plan
-// entry, with no key hint; a held word offers none.
-func TestStudyProductionCardMoreMenuOffersMarkAsKnown(t *testing.T) {
+// TestStudyProductionCardMoreMenuOmitsMarkAsKnown checks the Production card's
+// More menu: the word offers Don't practise producing, Discard and Report, with
+// no Mark as known action or form, while a held word still withholds Discard
+// and Mark as known.
+func TestStudyProductionCardMoreMenuOmitsMarkAsKnown(t *testing.T) {
 	t.Parallel()
 
-	t.Run("a Production word offers Mark as known after Discard and before Report", func(t *testing.T) {
+	t.Run("a Production word offers Don't practise producing, Discard and Report without Mark as known", func(t *testing.T) {
 		t.Parallel()
 		progress := productionCardWord()
 		progress.MaterialID = "material-1"
@@ -100,29 +100,41 @@ func TestStudyProductionCardMoreMenuOffersMarkAsKnown(t *testing.T) {
 		view.Production.PlanKind = string(domain.StudyDayPlanFirstProduction)
 		page := renderProductionView(t, view)
 		requirePageOrder(t, page,
+			`id="study-dont-practise-producing"`,
 			`id="study-discard"`,
-			`id="study-mark-known"`,
 			`<details class="study-report" id="study-report">`,
 		)
-		require.Contains(t, page, `<span>Mark <strong lang="de">Haus</strong> (noun) as known everywhere</span>`)
-		require.Contains(t, page, `action="/study/known-marks/card"`)
-		require.Contains(t, page, `<input type="hidden" name="progress" value="p-1">`)
-		require.Contains(t, page, `<input type="hidden" name="reps" value="6">`)
-		require.Contains(t, page, `<input type="hidden" name="material" value="material-1">`)
-		require.Contains(t, page, `<input type="hidden" name="source" value="production">`)
-		require.Contains(t, page, `<input type="hidden" name="plan_kind" value="first-production">`)
-		form := studyKnownMarkFormHTML(t, page)
-		assert.NotContains(t, form, "data-study-key")
-		assert.NotContains(t, form, "<kbd")
+		assert.NotContains(t, page, `id="study-mark-known"`)
+		assert.NotContains(t, page, `action="/study/known-marks/card"`)
+		assert.NotContains(t, page, "as known everywhere")
+		assert.NotContains(t, page, "as known for recognition everywhere")
 	})
 
-	t.Run("a held word offers no Mark as known", func(t *testing.T) {
+	t.Run("a held word offers no Discard or Mark as known", func(t *testing.T) {
 		t.Parallel()
 		progress := productionCardWord()
 		progress.Held = true
 		page := renderProductionView(t, productionCardView(progress, productionMaterialSentence(), true))
 		assert.NotContains(t, page, `id="study-discard"`)
 		assert.NotContains(t, page, `id="study-mark-known"`)
+		assert.NotContains(t, page, `action="/study/known-marks/card"`)
+	})
+
+	t.Run("a recognition-only held word's Production card still offers Discard and Report", func(t *testing.T) {
+		t.Parallel()
+		progress := productionCardWord()
+		progress.MaterialID = "material-1"
+		progress.Memory.Reps = 6
+		progress.Held = true
+		progress.RecognitionOnlyHold = true
+		page := renderProductionView(t, productionCardView(progress, productionMaterialSentence(), true))
+		requirePageOrder(t, page,
+			`id="study-dont-practise-producing"`,
+			`id="study-discard"`,
+			`<details class="study-report" id="study-report">`,
+		)
+		assert.NotContains(t, page, `id="study-mark-known"`)
+		assert.NotContains(t, page, `action="/study/known-marks/card"`)
 	})
 }
 
