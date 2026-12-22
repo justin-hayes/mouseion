@@ -453,9 +453,12 @@ func TestBookActionPathAcceptsAVocabularyBack(t *testing.T) {
 func TestVocabularyKnownMarkPageCheckParseAndLoadRefusals(t *testing.T) {
 	t.Parallel()
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/known-marks", http.NoBody)
-	h := &Handler{services: Services{Store: StoreDependencies{Reading: failingVocabularyBrowseRead{
-		ReadingStore: &fixtures.Store{}, err: errors.New("database unavailable"),
-	}}}}
+	h := &Handler{services: Services{Store: StoreDependencies{
+		Reading: failingVocabularyBrowseRead{
+			ReadingStore: &fixtures.Store{}, err: errors.New("database unavailable"),
+		},
+		VocabularyBooks: &fixtures.Store{},
+	}}}
 	t.Run("an unparseable address", func(t *testing.T) {
 		refusal := h.vocabularyKnownMarkPageCheck(request, "de", "://bad", []string{"NOUN:haus"})
 		require.NotNil(t, refusal)

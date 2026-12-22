@@ -117,6 +117,21 @@ WHERE e.book_owner_id = sqlc.arg('owner')
 ORDER BY lower(e.book_title), e.book_title, e.book_id
 LIMIT sqlc.arg('limit');
 
+-- name: ListVocabularyBrowseBooks :many
+-- The learner's Books in one study language for the Vocabulary Book selector,
+-- including Books without a current completed analysis, ordered
+-- case-insensitively by title and then Book id. Only the requested language's
+-- Books are read.
+SELECT sqlc.embed(e)
+     , COALESCE(f.failure_code, '')::text AS analysis_failure_code
+FROM my_books_evidence e
+LEFT JOIN latest_analysis_failure f
+  ON f.owner_id::text = e.book_owner_id
+ AND f.source_material_id::text = e.source_id
+WHERE e.book_owner_id = sqlc.arg('owner')
+  AND e.book_language_tag = sqlc.arg('language')::text
+ORDER BY lower(e.book_title), e.book_id;
+
 -- name: CountMyBooksScope :one
 SELECT count(*) FROM my_books_evidence e
 WHERE e.book_owner_id = sqlc.arg('owner')

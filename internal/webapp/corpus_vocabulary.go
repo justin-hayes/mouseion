@@ -13,6 +13,14 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
+// VocabularyBooksStore returns the learner's Books in one study language for
+// the Vocabulary Book selector and the back-check of a Vocabulary known-mark
+// submission, including Books without a current completed analysis, ordered
+// case-insensitively by title and then Book id.
+type VocabularyBooksStore interface {
+	ListVocabularyBrowseBooks(context.Context, string, string) ([]domain.MyBook, error)
+}
+
 // vocabularyProblem names why the Corpus Vocabulary view could not show its
 // list. A problem is never rendered as an empty or partial result.
 type vocabularyProblem string
@@ -886,7 +894,7 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 	// page.
 	readCtx, cancel := context.WithTimeout(ctx, h.interactiveReadTimeout())
 	defer cancel()
-	options, err := h.services.Store.Reading.ListVocabularyBrowseBooks(readCtx, owner, language)
+	options, err := h.services.Store.VocabularyBooks.ListVocabularyBrowseBooks(readCtx, owner, language)
 	if err != nil {
 		log.Printf("mouseion: load Vocabulary Books: %v", err)
 		if vocabularyBrowseErrorStatus(err, readCtx) == http.StatusGatewayTimeout {

@@ -21,6 +21,7 @@ type allStoreCapabilities interface { //nolint:interfacebloat // one fake suppli
 	MyBooksStore
 	ReadingStore
 	VocabularyStore
+	VocabularyBooksStore
 	CatalogsStore
 	CatalogueReadStore
 	JobsStore
@@ -46,6 +47,7 @@ func storeDependencies(store allStoreCapabilities) StoreDependencies {
 		MyBooks:            store,
 		Reading:            store,
 		Vocabulary:         store,
+		VocabularyBooks:    store,
 		Catalogs:           store,
 		CatalogueRead:      store,
 		Jobs:               store,

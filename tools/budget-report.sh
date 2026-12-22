@@ -8,11 +8,12 @@
 #   tools/budget-report.sh success <commit> <run-url>
 #
 # The failure body names every failing test whose logging verdict exceeded its
-# budget (internal/testutil.BudgetVerdictLog). A test that failed without such a
-# verdict did not fail its budget assertion; it is listed separately and the run
-# is called an infrastructure failure when no test failed its budget. The
-# infrastructure mode is for a job that failed before the budget step ran. The
-# script only reads the JSON log; the workflow owns the gh calls.
+# budget (internal/testutil.BudgetVerdictLog or BudgetMedianVerdictLog). A test
+# that failed without such a verdict did not fail its budget assertion; it is
+# listed separately and the run is called an infrastructure failure when no
+# test failed its budget. The infrastructure mode is for a job that failed
+# before the budget step ran. The script only reads the JSON log; the workflow
+# owns the gh calls.
 set -euo pipefail
 
 usage() {
@@ -27,11 +28,11 @@ shift
 # verdicts_in prints "test<TAB>verdict" for every logged verdict line.
 verdicts_in() {
   jq -Rr 'fromjson? | select(.Action == "output" and ((.Test // "") != "")) | "\(.Test)\t\(.Output)"' "$1" |
-    grep -E ' fastest run [^ ]+ of [0-9]+, budget [^ ]+$' || true
+    grep -E ' (fastest|median) run [^ ]+ of [0-9]+, budget [^ ]+$' || true
 }
 
 # duration_ns prints a Go duration in nanoseconds, or "invalid" when the value
-# is not one. It is only used to mark the operation whose fastest run exceeded
+# is not one. It is only used to mark the operation whose judged run exceeded
 # its budget in a test that logs several operations.
 duration_ns() {
   awk -v d="$1" 'BEGIN {
@@ -55,36 +56,35 @@ duration_ns() {
   }'
 }
 
-# format_verdict prints one operation's verdict, marking it when its fastest
-# run did not meet its budget.
+# format_verdict prints one operation's verdict, marking it when its judged
+# run (fastest or median) did not meet its budget.
 format_verdict() {
-  local what=$1 fastest=$2 budget=$3 verdict fast_ns budget_ns
-  verdict="$what: fastest run $fastest, budget $budget"
-  fast_ns=$(duration_ns "$fastest")
+  local what=$1 kind=$2 elapsed=$3 budget=$4 verdict elapsed_ns budget_ns
+  verdict="$what: $kind run $elapsed, budget $budget"
+  elapsed_ns=$(duration_ns "$elapsed")
   budget_ns=$(duration_ns "$budget")
-  if [[ "$fast_ns" =~ ^[0-9]+$ && "$budget_ns" =~ ^[0-9]+$ ]] && ((fast_ns >= budget_ns)); then
+  if [[ "$elapsed_ns" =~ ^[0-9]+$ && "$budget_ns" =~ ^[0-9]+$ ]] && ((elapsed_ns >= budget_ns)); then
     verdict+=" (exceeded)"
   fi
   printf '%s' "$verdict"
 }
 
-# print_verdict prints a stored "what|fastest|budget" entry.
+# print_verdict prints a stored "what|kind|elapsed|budget" entry.
 print_verdict() {
-  local what fastest budget
-  IFS='|' read -r what fastest budget <<<"$1"
-  format_verdict "$what" "$fastest" "$budget"
+  local what kind elapsed budget
+  IFS='|' read -r what kind elapsed budget <<<"$1"
+  format_verdict "$what" "$kind" "$elapsed" "$budget"
 }
 
-# verdict_exceeded reports whether a stored "what|fastest|budget" entry's
-# fastest run met or exceeded its budget, so the report can tell a budget
+# verdict_exceeded reports whether a stored "what|kind|elapsed|budget" entry's
+# judged run met or exceeded its budget, so the report can tell a budget
 # assertion from an unrelated failure in the same run.
 verdict_exceeded() {
-  local fastest=${1#*|} budget=${1##*|} fast_ns budget_ns
-  fastest=${fastest%%|*}
-  budget=${budget##*|}
-  fast_ns=$(duration_ns "$fastest")
+  local what kind elapsed budget elapsed_ns budget_ns
+  IFS='|' read -r what kind elapsed budget <<<"$1"
+  elapsed_ns=$(duration_ns "$elapsed")
   budget_ns=$(duration_ns "$budget")
-  [[ "$fast_ns" =~ ^[0-9]+$ && "$budget_ns" =~ ^[0-9]+$ ]] && ((fast_ns >= budget_ns))
+  [[ "$elapsed_ns" =~ ^[0-9]+$ && "$budget_ns" =~ ^[0-9]+$ ]] && ((elapsed_ns >= budget_ns))
 }
 
 failure_body() {
@@ -120,7 +120,7 @@ failure_body() {
 
   printf 'The nightly wall-clock budget tests failed on commit %s.\n\nRun: %s\n' "$commit" "$url"
 
-  local entry verdict_test output what fastest budget matched matches
+  local entry verdict_test output what kind elapsed budget matched matches
   local budget_failures=() other_failures=() other_with_verdict=0
   for test in "${specific[@]}"; do
     matched=""
@@ -133,20 +133,21 @@ failure_body() {
         continue
       fi
       # go test -json frames a t.Log line as "    file_test.go:70: <message>".
-      if [[ ! "$output" =~ ^[[:space:]]*([^[:space:]]+\.go:[0-9]+:\ )?(.*)\ fastest\ run\ ([^ ]+)\ of\ [0-9]+,\ budget\ ([^ ]+)$ ]]; then
+      if [[ ! "$output" =~ ^[[:space:]]*([^[:space:]]+\.go:[0-9]+:\ )?(.*)\ (fastest|median)\ run\ ([^ ]+)\ of\ [0-9]+,\ budget\ ([^ ]+)$ ]]; then
         continue
       fi
       what=${BASH_REMATCH[2]}
-      fastest=${BASH_REMATCH[3]}
-      budget=${BASH_REMATCH[4]}
-      matches+=("$what|$fastest|$budget")
+      kind=${BASH_REMATCH[3]}
+      elapsed=${BASH_REMATCH[4]}
+      budget=${BASH_REMATCH[5]}
+      matches+=("$what|$kind|$elapsed|$budget")
       if [[ "$test" == "$verdict_test" ]]; then
-        exact="$what|$fastest|$budget"
+        exact="$what|$kind|$elapsed|$budget"
         exact_count=$((exact_count + 1))
       elif [[ "$test" == */* && "$test" == *"${what// /_}"* ]]; then
         # The webapp helper logs one verdict per operation on the parent
         # test; the failing subtest names the operation, so prefer that one.
-        matched="$what|$fastest|$budget"
+        matched="$what|$kind|$elapsed|$budget"
       fi
     done
     # A subtest that logs exactly one verdict is the failing operation.

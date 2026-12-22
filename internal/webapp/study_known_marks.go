@@ -269,7 +269,7 @@ func (h *Handler) vocabularyBackCheck(r *http.Request, language, back string) (d
 	owner := user(r).ID
 	readCtx, cancel := context.WithTimeout(r.Context(), h.interactiveReadTimeout())
 	defer cancel()
-	options, err := h.services.Store.Reading.ListVocabularyBrowseBooks(readCtx, owner, language)
+	options, err := h.services.Store.VocabularyBooks.ListVocabularyBrowseBooks(readCtx, owner, language)
 	if err != nil {
 		return domain.VocabularyBrowsePage{}, fresh, &knownMarkRefusal{http.StatusServiceUnavailable, "The word list could not be loaded to check the selection. Nothing was changed. Go back and try again.", back, NavigationCorpus}
 	}

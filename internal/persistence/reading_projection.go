@@ -17,6 +17,62 @@ func (s *PostgresStore) ReadingProjection(ctx context.Context, owner string) (do
 	return loadReadingProjection(ctx, s.queries(), owner)
 }
 
+// readingProjectionForLanguage loads the reading facts of only the owner's
+// Books in one study language, so the Vocabulary Book selector gets each
+// Book's bucket without reading the rest of the library.
+func (s *PostgresStore) readingProjectionForLanguage(ctx context.Context, owner, language string) (domain.ReadingProjection, error) {
+	q := s.queries()
+	books, err := q.ListReadingProjectionBooksForLanguage(ctx, sqlcgen.ListReadingProjectionBooksForLanguageParams{Owner: owner, Language: language})
+	if err != nil {
+		return domain.ReadingProjection{}, fmt.Errorf("load language Books: %w", err)
+	}
+	facts := domain.ReadingFacts{Books: make([]domain.BookReadingFacts, 0, len(books))}
+	index := make(map[string]int, len(books))
+	for _, book := range books {
+		index[book.BookID] = len(facts.Books)
+		facts.Books = append(facts.Books, domain.BookReadingFacts{
+			BookID:    book.BookID,
+			Language:  book.Language,
+			Classical: book.Classical,
+		})
+	}
+	completions, err := q.ListReadingProjectionCompletionsForLanguage(ctx, sqlcgen.ListReadingProjectionCompletionsForLanguageParams{Owner: owner, Language: language})
+	if err != nil {
+		return domain.ReadingProjection{}, fmt.Errorf("load language Reading completions: %w", err)
+	}
+	for _, completion := range completions {
+		if i, ok := index[completion.BookID]; ok {
+			facts.Books[i].Completions = append(facts.Books[i].Completions, domain.ReadingCompletion{
+				CompletedAt: completion.CompletedAt,
+				Source:      domain.ReadingCompletionSource(completion.Source),
+				DeviceID:    completion.DeviceID,
+			})
+		}
+	}
+	reports, err := q.ListReadingProjectionStatusReportsForLanguage(ctx, sqlcgen.ListReadingProjectionStatusReportsForLanguageParams{Owner: owner, Language: language})
+	if err != nil {
+		return domain.ReadingProjection{}, fmt.Errorf("load language Book status reports: %w", err)
+	}
+	for _, report := range reports {
+		i, ok := index[report.BookID]
+		if !ok {
+			continue
+		}
+		statusDate := ""
+		if report.StatusDate.Valid {
+			statusDate = report.StatusDate.Time.Format(time.DateOnly)
+		}
+		facts.Books[i].StatusReports = append(facts.Books[i].StatusReports, domain.BookStatusReport{
+			Digest:     report.DocumentDigest,
+			DeviceID:   report.DeviceID,
+			Status:     domain.BookStatus(report.Status),
+			StatusDate: statusDate,
+			ObservedAt: report.ObservedAt,
+		})
+	}
+	return domain.ProjectReadingState(facts), nil
+}
+
 // loadReadingProjection is ReadingProjection over any query set, so a caller
 // inside a transaction reads the same facts it holds locks against.
 func loadReadingProjection(ctx context.Context, q *sqlcgen.Queries, owner string) (domain.ReadingProjection, error) {

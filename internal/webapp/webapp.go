@@ -76,11 +76,6 @@ type ReadingStore interface {
 	// study language, for Reading at /reading.
 	GetCurrentReadingAcrossLanguages(context.Context, string) (domain.CurrentReading, error)
 	ListVocabularyBrowsePage(context.Context, string, string, domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error)
-	// ListVocabularyBrowseBooks returns the learner's Books in one study
-	// language for the Vocabulary Book selector, including Books without a
-	// current completed analysis, ordered case-insensitively by title and then
-	// Book id.
-	ListVocabularyBrowseBooks(context.Context, string, string) ([]domain.MyBook, error)
 	lemmareview.Store
 }
 
@@ -170,15 +165,17 @@ type BookSnapshotTextStore interface {
 // application, one interface per learner surface. Production supplies one
 // persistence store to every field; overlapping method sets are intentional.
 type StoreDependencies struct {
-	Shell         ShellStore
-	MyBooks       MyBooksStore
-	Reading       ReadingStore
-	Vocabulary    VocabularyStore
-	Catalogs      CatalogsStore
-	CatalogueRead CatalogueReadStore
-	Jobs          JobsStore
-	Study         StudyStore
-	Devices       DevicesStore
+	Shell      ShellStore
+	MyBooks    MyBooksStore
+	Reading    ReadingStore
+	Vocabulary VocabularyStore
+	// VocabularyBooks supplies the Corpus Vocabulary Book selector's options.
+	VocabularyBooks VocabularyBooksStore
+	Catalogs        CatalogsStore
+	CatalogueRead   CatalogueReadStore
+	Jobs            JobsStore
+	Study           StudyStore
+	Devices         DevicesStore
 	// DeviceReadSpans tells which Devices read without sending Read spans, so
 	// the Devices page can ask to update the plugin on them.
 	DeviceReadSpans DeviceReadSpanStore

@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
@@ -21,28 +21,31 @@ import (
 // filter can ask whether one selected Book is Started with a current completed
 // analysis.
 func (s *PostgresStore) ListVocabularyBrowseBooks(ctx context.Context, owner, language string) ([]domain.MyBook, error) {
-	books, err := s.ListMyBooksWithEvidence(ctx, owner)
-	if err != nil {
-		return nil, err
-	}
 	wanted := canonicalization.NormalizeLanguage(language)
 	if wanted == "" {
 		return nil, nil
 	}
-	options := make([]domain.MyBook, 0, len(books))
-	for _, book := range books {
-		if canonicalization.NormalizeLanguage(book.Book.LanguageTag) != wanted {
-			continue
+	rows, err := s.queries().ListVocabularyBrowseBooks(ctx, sqlcgen.ListVocabularyBrowseBooksParams{Owner: owner, Language: wanted})
+	if err != nil {
+		return nil, err
+	}
+	projection, err := s.readingProjectionForLanguage(ctx, owner, wanted)
+	if err != nil {
+		return nil, err
+	}
+	buckets := make(map[string]domain.ReadingBucket, len(projection.Books))
+	for _, book := range projection.Books {
+		buckets[book.BookID] = book.Bucket
+	}
+	options := make([]domain.MyBook, 0, len(rows))
+	for _, row := range rows {
+		book, err := myBookFromEvidence(row.MyBooksEvidence, row.AnalysisFailureCode)
+		if err != nil {
+			return nil, err
 		}
+		book.ReadingBucket = buckets[book.Book.ID]
 		options = append(options, book)
 	}
-	sort.SliceStable(options, func(i, j int) bool {
-		left, right := strings.ToLower(options[i].Book.Title), strings.ToLower(options[j].Book.Title)
-		if left != right {
-			return left < right
-		}
-		return options[i].Book.ID < options[j].Book.ID
-	})
 	return options, nil
 }
 
@@ -315,7 +318,9 @@ WITH all_books AS (
              CASE WHEN $8<>'' THEN across_books_occurrences END DESC,
 	           CASE WHEN $6='books' THEN books END DESC, lemma, upos, discriminator
 	  LIMIT CASE WHEN $11 THEN NULL::bigint ELSE $14::bigint END
-	  OFFSET CASE WHEN $11 THEN 0::bigint ELSE (($7::bigint-1)*$14::bigint) END
+	  OFFSET CASE WHEN $11 THEN 0::bigint
+	              WHEN $7::bigint > 9223372036854775807/$14::bigint THEN 9223372036854775807::bigint
+	              ELSE ($7::bigint-1)*$14::bigint END
 ), summary AS (
    SELECT (SELECT count(*)::bigint FROM eligible) AS total,
           (SELECT count(*)::bigint FROM identity_totals WHERE in_scope) AS scoped_total,
