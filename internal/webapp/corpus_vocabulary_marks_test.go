@@ -369,6 +369,18 @@ func TestVocabularyBackDropsReceiptParametersAndKeepsTheListPosition(t *testing.
 	assert.Equal(t, "/de/corpus/vocabulary", vocabularyBack(onlyReceipt, "de"))
 }
 
+// Paging drops the row focus a returning action carried, so moving to another
+// page never reports the old row as missing or focuses the results heading.
+func TestVocabularyPagingDropsRowFocus(t *testing.T) {
+	t.Parallel()
+	view := vocabularyView{
+		Language: "de",
+		Address:  vocabularyAddress{Page: 2, Revision: "old", Row: "NOUN:haus"},
+		Page:     domain.VocabularyBrowsePage{CorpusRevision: "loaded"},
+	}
+	assert.Equal(t, "/de/corpus/vocabulary?page=3&rev=loaded", vocabularyPageURL(3, view))
+}
+
 // A Vocabulary back form returns to its Vocabulary address through
 // bookActionPath, as Book detail and held page backs already do.
 func TestBookActionPathAcceptsAVocabularyBack(t *testing.T) {

@@ -15,14 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func cloneFormValues(form url.Values) url.Values {
-	cloned := url.Values{}
-	for key, values := range form {
-		cloned[key] = append([]string(nil), values...)
-	}
-	return cloned
-}
-
 func seedVocabularyMarkWords(s *studyHarness) {
 	s.t.Helper()
 	words := make([]testutil.CorpusWord, 0, 27)

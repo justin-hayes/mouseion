@@ -60,7 +60,8 @@ test('Vocabulary row marks a word known and Undoes it', async ({ page }) => {
   await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Mature');
 });
 
-test('Vocabulary pages in place with focus and opens a word in Concordance', async ({ page }) => {  await openVocabulary(page);
+test('Vocabulary pages in place with focus and opens a word in Concordance', async ({ page }) => {
+  await openVocabulary(page);
   const pager = page.getByRole('navigation', { name: 'Word pages' });
   await expect(page.getByText('Page 1 of 2')).toBeVisible();
   await pager.getByRole('link', { name: 'Next' }).click();

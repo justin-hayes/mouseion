@@ -104,11 +104,12 @@ func vocabularyQuery(language string, address vocabularyAddress) domain.Vocabula
 }
 
 // vocabularyPageURL is another page of the same Vocabulary list at the loaded
-// evidence revision.
+// evidence revision. It drops any row focus, as Book detail's pager does.
 func vocabularyPageURL(page int, view vocabularyView) string {
 	address := view.Address
 	address.Page = page
 	address.Revision = view.Page.CorpusRevision
+	address.Row = ""
 	return vocabularyURL(view.Language, address)
 }
 
