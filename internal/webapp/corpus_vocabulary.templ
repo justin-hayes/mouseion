@@ -47,6 +47,11 @@ templ vocabularyWorkflowBody(view vocabularyView) {
 				@Feedback(FeedbackWarning, "That page is not available", fmt.Sprintf("Page %d is past the end of these results, which have %d. No results were substituted.", view.Address.Page, vocabularyBrowseLastPage(view.Page.Total)))
 				<a role="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>First page</a>
 			}
+		case vocabularyBooksUnavailable:
+			@vocabularyRecovery(view) {
+				@Feedback(FeedbackWarning, "Those Books are not available", "One or more selected Books are not in your library in this study language. No results were substituted.")
+				<a role="button" href={ templ.SafeURL(vocabularyClearBooksURL(view)) }>Show all Books</a>
+			}
 		default:
 			@vocabularyResults(view)
 	}
@@ -59,13 +64,61 @@ templ vocabularyRecovery(view vocabularyView) {
 }
 
 // vocabularyAddressInputs keeps the Vocabulary address fields in a GET form so
-// Retry re-reads the same position.
+// Retry re-reads the same position and Book selection.
 templ vocabularyAddressInputs(address vocabularyAddress) {
-	if address.Page > 1 {
-		<input type="hidden" name="page" value={ fmt.Sprintf("%d", address.Page) }/>
+	for _, input := range vocabularyAddressFormInputs(address) {
+		<input type="hidden" name={ input.Name } value={ input.Value }/>
 	}
-	if address.Revision != "" {
-		<input type="hidden" name="rev" value={ address.Revision }/>
+}
+
+// vocabularyBookSelectionInputs carries the view's other parameters in the
+// Book selector's GET form, omitting page, rev and upcoming so a selection
+// change starts at page 1 and drops the Coming up filter.
+templ vocabularyBookSelectionInputs(address vocabularyAddress) {
+	for _, input := range vocabularyAddressFormInputs(address, "book", "page", "rev", "upcoming") {
+		<input type="hidden" name={ input.Name } value={ input.Value }/>
+	}
+}
+
+// vocabularyBookSelector is the native disclosure of the learner's Books in
+// this study language. Books without a current completed analysis stay listed
+// but disabled, labelled "Not analyzed yet". The disclosure, checkboxes and
+// Apply work without JavaScript; htmx replaces the whole view region.
+templ vocabularyBookSelector(view vocabularyView) {
+	<details class="vocabulary-books">
+		<summary class="vocabulary-books__summary">{ vocabularyBooksSummary(view) }</summary>
+		<div class="vocabulary-books__panel">
+			{{ target := studyLanguagePath(pageKindVocabulary, view.Language) }}
+			<form method="get" action={ templ.SafeURL(target) } class="vocabulary-books__form" { vocabularySwapAttributes(target)... }>
+				<fieldset class="vocabulary-books__options">
+					<legend>Books</legend>
+					for _, option := range view.BookOptions {
+						{{ id := option.Book.ID }}
+						{{ analyzed := vocabularyBookHasCurrentAnalysis(option) }}
+						<label class="vocabulary-books__option">
+							<input type="checkbox" name="book" value={ id } checked?={ vocabularyBookSelected(view.Address, id) } disabled?={ !analyzed }/>
+							<span class="vocabulary-books__title">{ option.Book.Title }</span>
+							if !analyzed {
+								<span class="vocabulary-books__status">Not analyzed yet</span>
+							}
+						</label>
+					}
+				</fieldset>
+				@vocabularyBookSelectionInputs(view.Address)
+				<button class="button button--outline vocabulary-books__apply" type="submit">Apply</button>
+			</form>
+			{{ clearBooks := vocabularyClearBooksURL(view) }}
+			<a class="vocabulary-action-link vocabulary-books__all" href={ templ.SafeURL(clearBooks) } { vocabularySwapAttributes(clearBooks)... }>All Books</a>
+		</div>
+	</details>
+}
+
+// vocabularySelectedBooksUnanalyzed explains a selection with no analyzed
+// Book and offers the way back to every Book.
+templ vocabularySelectedBooksUnanalyzed(view vocabularyView) {
+	@vocabularyRecovery(view) {
+		@Feedback(FeedbackWarning, "The selected Books are not analyzed yet", "Analyze a selected Book to list its words here. No results were substituted.")
+		<a role="button" href={ templ.SafeURL(vocabularyClearBooksURL(view)) }>Show all Books</a>
 	}
 }
 
@@ -73,32 +126,37 @@ templ vocabularyResults(view vocabularyView) {
 	{{ page := view.Page }}
 	if len(page.Books) == 0 {
 		@vocabularyWithheld(view, "No Books in this study language yet. Add or sync a Book in this language to list its words here.")
-	} else if page.AnalyzedBooks == 0 {
-		@vocabularyWithheld(view, "No analyzed Books in this study language yet. Analyze a Book to list its words here.")
-	} else if page.BrowseCountsUnavailable {
-		@vocabularyRecovery(view) {
-			<div class="book-words__notice">
-				<p id="vocabulary-counts-status" role="alert"><strong>Vocabulary counts unavailable.</strong> Counts could not be rebuilt after repeated attempts. Refresh status only re-checks; it does not requeue failed work or rerun analysis. Ask your server operator to restart Mouseion to requeue missing durable count work.</p>
-				<p><a class="vocabulary-action-link" href={ templ.SafeURL(vocabularyRefreshURL(view)) }>Refresh status</a></p>
-			</div>
-		}
-	} else if page.BrowseCountsUpdating {
-		@vocabularyRecovery(view) {
-			<div class="book-words__notice">
-				<p id="vocabulary-counts-status" role="status" aria-live="polite"><strong>Updating vocabulary counts.</strong> Words are withheld until every currently analyzed Book in this study language has exact, ready counts. Refresh status to check again.</p>
-				<p><a class="vocabulary-action-link" href={ templ.SafeURL(vocabularyRefreshURL(view)) }>Refresh status</a></p>
-			</div>
-		}
 	} else {
-		<div id="vocabulary-results" class="vocabulary-results">
-			<h2 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1">{ vocabularySummary(view) }</h2>
-			@vocabularyEmpty(view)
-			if page.Total > 0 {
-				@vocabularyTable(view)
-				@VocabularyPager(view)
+		@vocabularyBookSelector(view)
+		if len(view.Address.Books) > 0 && page.AnalyzedBooks == 0 {
+			@vocabularySelectedBooksUnanalyzed(view)
+		} else if page.AnalyzedBooks == 0 {
+			@vocabularyWithheld(view, "No analyzed Books in this study language yet. Analyze a Book to list its words here.")
+		} else if page.BrowseCountsUnavailable {
+			@vocabularyRecovery(view) {
+				<div class="book-words__notice">
+					<p id="vocabulary-counts-status" role="alert"><strong>Vocabulary counts unavailable.</strong> Counts could not be rebuilt after repeated attempts. Refresh status only re-checks; it does not requeue failed work or rerun analysis. Ask your server operator to restart Mouseion to requeue missing durable count work.</p>
+					<p><a class="vocabulary-action-link" href={ templ.SafeURL(vocabularyRefreshURL(view)) }>Refresh status</a></p>
+				</div>
 			}
-			<div id="vocabulary-recovery" aria-live="polite" tabindex="-1"></div>
-		</div>
+		} else if page.BrowseCountsUpdating {
+			@vocabularyRecovery(view) {
+				<div class="book-words__notice">
+					<p id="vocabulary-counts-status" role="status" aria-live="polite"><strong>Updating vocabulary counts.</strong> Words are withheld until every currently analyzed Book in this study language has exact, ready counts. Refresh status to check again.</p>
+					<p><a class="vocabulary-action-link" href={ templ.SafeURL(vocabularyRefreshURL(view)) }>Refresh status</a></p>
+				</div>
+			}
+		} else {
+			<div id="vocabulary-results" class="vocabulary-results">
+				<h2 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1">{ vocabularySummary(view) }</h2>
+				@vocabularyEmpty(view)
+				if page.Total > 0 {
+					@vocabularyTable(view)
+					@VocabularyPager(view)
+				}
+				<div id="vocabulary-recovery" aria-live="polite" tabindex="-1"></div>
+			</div>
+		}
 	}
 }
 
@@ -126,6 +184,7 @@ templ vocabularyEmpty(view vocabularyView) {
 // row collapses to the lemma, occurrence count, state dot and disclosure as the
 // Book word list does; it has no row actions yet.
 templ vocabularyTable(view vocabularyView) {
+	{{ selected := len(view.Address.Books) > 0 }}
 	<div class="book-words__table-region" role="region" aria-labelledby="vocabulary-words-caption" tabindex="0">
 		<table class="book-words__table vocabulary-words__table" role="table">
 			<caption id="vocabulary-words-caption" class="sr-only">Words across Books</caption>
@@ -133,7 +192,12 @@ templ vocabularyTable(view vocabularyView) {
 				<tr role="row">
 					<th scope="col" role="columnheader">Lemma</th>
 					<th scope="col" role="columnheader">Part of speech</th>
-					<th scope="col" role="columnheader" class="book-words__number">Occurrences</th>
+					if selected {
+						<th scope="col" role="columnheader" class="book-words__number">In selected Books</th>
+						<th scope="col" role="columnheader" class="book-words__number">All Books</th>
+					} else {
+						<th scope="col" role="columnheader" class="book-words__number">Occurrences</th>
+					}
 					<th scope="col" role="columnheader" class="book-words__number">Books</th>
 					<th scope="col" role="columnheader">Study state</th>
 					<td class="book-words__toggle-cell" aria-hidden="true"></td>
@@ -153,12 +217,24 @@ templ vocabularyTable(view vocabularyView) {
 							</span>
 						</th>
 						<td role="cell" class="book-word__pos book-word__extra"><span class="book-word__pos-chip" title={ concordancePartOfSpeechName(row.UPOS) }>{ row.UPOS }</span></td>
-						<td role="cell" class="book-word__count book-words__number numeric" data-occurrences>
-							<span class="book-word__count-label">Occurrences: </span>{ readingCoverageCount(row.OccurrenceCount) }<span class="book-word__times" aria-hidden="true">×</span>
-						</td>
-						<td role="cell" class="book-word__all book-words__number book-word__extra numeric" data-books>
-							<span class="book-word__count-label">Books: </span>{ readingCoverageCount(row.BookCount) }
-						</td>
+						if selected {
+							<td role="cell" class="book-word__count book-words__number numeric" data-occurrences>
+								<span class="book-word__count-label">In selected Books: </span>{ readingCoverageCount(row.OccurrenceCount) }<span class="book-word__times" aria-hidden="true">×</span>
+							</td>
+							<td role="cell" class="book-word__all-books book-word__extra book-words__number numeric" data-occurrences-all>
+								<span class="book-word__count-label">All Books: </span>{ readingCoverageCount(row.AcrossBooksOccurrenceCount) }
+							</td>
+							<td role="cell" class="book-word__books book-word__extra book-words__number numeric" data-books>
+								<span class="book-word__count-label">Books: </span>{ readingCoverageCount(row.BookCount) }
+							</td>
+						} else {
+							<td role="cell" class="book-word__count book-words__number numeric" data-occurrences>
+								<span class="book-word__count-label">Occurrences: </span>{ readingCoverageCount(row.OccurrenceCount) }<span class="book-word__times" aria-hidden="true">×</span>
+							</td>
+							<td role="cell" class="book-word__all book-words__number book-word__extra numeric" data-books>
+								<span class="book-word__count-label">Books: </span>{ readingCoverageCount(row.BookCount) }
+							</td>
+						}
 						<td role="cell" class="book-word__state">
 							<span class={ "book-word__dot book-word__dot--" + bookWordStateClass(row.State) } aria-hidden="true"></span>
 							<span class="book-word__state-label" data-study-state>{ string(row.State) }</span>

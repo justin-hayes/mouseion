@@ -52,13 +52,14 @@ type browseScaleView struct {
 	query domain.VocabularyBrowseQuery
 }
 
-func browseScaleViews(current, other, prefix string) []browseScaleView {
+func browseScaleViews(current, other, third, prefix string) []browseScaleView {
 	return []browseScaleView{
 		{"current reading", domain.VocabularyBrowseQuery{CurrentBookID: current, Page: 1}},
 		{"library", domain.VocabularyBrowseQuery{Page: 1}},
 		{"library most frequent", domain.VocabularyBrowseQuery{Sort: "occurrences", Page: 1}},
 		{"library NOUN", domain.VocabularyBrowseQuery{UPOS: []string{"NOUN"}, Page: 1}},
 		{"one Book", domain.VocabularyBrowseQuery{BookIDs: []string{other}, Page: 1}},
+		{"three Books", domain.VocabularyBrowseQuery{BookIDs: []string{current, other, third}, Page: 1}},
 		{"prefix", domain.VocabularyBrowseQuery{Prefix: prefix, Page: 1}},
 		{"current reading coming up", domain.VocabularyBrowseQuery{CurrentBookID: current, Upcoming: true, Page: 1}},
 	}
@@ -81,7 +82,7 @@ func TestVocabularyBrowseViewsAvoidLibraryScaleRescans(t *testing.T) {
 			books := seedBrowseScaleLibrary(t, ctx, store, owner.ID, library)
 			var prefix string
 			require.NoError(t, store.Pool().QueryRow(ctx, `SELECT left(canonical_lemma,length(canonical_lemma)-2) FROM vocabulary_browse_counts WHERE owner_id=$1 ORDER BY canonical_lemma LIMIT 1`, owner.ID).Scan(&prefix))
-			for _, view := range browseScaleViews(books[0], books[1], prefix) {
+			for _, view := range browseScaleViews(books[0], books[1], books[2], prefix) {
 				t.Run(view.name, func(t *testing.T) {
 					t.Parallel()
 					rescans := explainBrowseRescans(t, ctx, store, owner.ID, library.language, view.query)

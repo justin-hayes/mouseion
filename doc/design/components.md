@@ -153,19 +153,34 @@ Undo return to the page at their section's anchor; the former `/corpus` and
 
 **Vocabulary** (`/{language}/corpus/vocabulary`, new feature file
 `corpus_vocabulary.templ`, styles in `corpus.css`) is a card holding the list
-in `#vocabulary-workflow`. htmx replaces the whole view region, controls
-included, pushes the address and focuses `#vocabulary-results-heading`
-(`tabindex="-1"`); a withheld or error state focuses `#vocabulary-recovery`.
-Every link also works as a plain link. The table has columns **Lemma**,
-**Part of speech**, **Occurrences**, **Books** and **Study state**; on compact
-screens each row collapses like the Book word list's to the lemma, occurrence
-count, state dot and a 44px disclosure, expanding to show the part of speech and
-Books count. Rows have no actions yet. A pager ("Page N of M", Previous/Next in
-`nav[aria-label="Word pages"]`) follows the table. The view has explicit
-messages for no Books in the language, no analyzed Books, no words matching
-filters, counts updating, counts unavailable, a failed or timed-out read, a
-malformed or past-end page, and changed evidence; counts and errors reuse the
-Book word list wording, and the four withheld states keep rows out of the page.
+in `#vocabulary-workflow`. Its native **Books** `<details>` disclosure holds a
+GET form of the learner's Books in the language (case-insensitive title then
+id) as checkboxes, an **Apply** button and an **All Books** link that clears
+the selection. Its summary reads "All Books", the selected Book's title when
+one is selected, or "N Books". Books without a current completed analysis stay
+listed, disabled and labelled "Not analyzed yet"; the form carries the other
+applied parameters except `page`, `rev` and `upcoming`, so changing Books
+starts at page 1 and drops Coming up. A `book` id that is not one of those
+options (another learner's Book, another language's Book, empty or malformed)
+returns 404 with **Show all Books**, and selecting only unanalyzed Books says
+"The selected Books are not analyzed yet" with **Show all Books**. htmx
+replaces the whole view region, controls included, pushes the address and
+focuses `#vocabulary-results-heading` (`tabindex="-1"`); a withheld or error
+state focuses `#vocabulary-recovery`. Every link also works as a plain link.
+The table has columns **Lemma**, **Part of speech**, **Occurrences**, **Books**
+and **Study state** without a selection, and **Lemma**, **Part of speech**,
+**In selected Books**, **All Books**, **Books** and **Study state** with a
+selection, where "Books" counts the selected Books containing the word and
+frequency uses the selected-Books count; on compact screens each row collapses
+like the Book word list's to the lemma, selected occurrence count, state dot
+and a 44px disclosure, expanding to show the part of speech and counts. Rows
+have no actions yet. A pager ("Page N of M", Previous/Next in
+`nav[aria-label="Word pages"]`) follows the table and keeps the selected
+Books. The view has explicit messages for no Books in the language, no
+analyzed Books, no words matching filters, counts updating, counts
+unavailable, a failed or timed-out read, a malformed or past-end page, and
+changed evidence; counts and errors reuse the Book word list wording, and the
+withheld states keep rows out of the page.
 
 Browse is the Book detail page's word table (see Book detail below): a Lemma starts
 with field and a native Study state `select`, with a Search button that applies

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -12,6 +13,38 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
+
+// ListVocabularyBrowseBooks returns the learner's Books in the study language
+// for the Vocabulary Book selector, including Books without a current completed
+// analysis, ordered case-insensitively by title and then Book id. Each Book
+// carries its Reading bucket and evidence classification so the Coming up
+// filter can ask whether one selected Book is Started with a current completed
+// analysis.
+func (s *PostgresStore) ListVocabularyBrowseBooks(ctx context.Context, owner, language string) ([]domain.MyBook, error) {
+	books, err := s.ListMyBooksWithEvidence(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	wanted := canonicalization.NormalizeLanguage(language)
+	if wanted == "" {
+		return nil, nil
+	}
+	options := make([]domain.MyBook, 0, len(books))
+	for _, book := range books {
+		if canonicalization.NormalizeLanguage(book.Book.LanguageTag) != wanted {
+			continue
+		}
+		options = append(options, book)
+	}
+	sort.SliceStable(options, func(i, j int) bool {
+		left, right := strings.ToLower(options[i].Book.Title), strings.ToLower(options[j].Book.Title)
+		if left != right {
+			return left < right
+		}
+		return options[i].Book.ID < options[j].Book.ID
+	})
+	return options, nil
+}
 
 // ListVocabularyBrowsePage projects current analyzer tokens through the
 // owner's occurrence decisions and annotates each identity with its Study state
