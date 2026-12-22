@@ -19,7 +19,9 @@
 -- is none.
 -- With id empty the query lists one language's words; with id set it returns
 -- that one progress row and language is ignored, so the individual read gets
--- the same hold projection in one round trip.
+-- the same hold projection in one round trip. NULLIF keeps the empty id from
+-- ever being cast to uuid: a generic plan may evaluate that cast as an index
+-- key before the guard beside it.
 SELECT sqlc.embed(p), (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
        (m.omission_reason IS NOT DISTINCT FROM 'known_vocabulary_backfill'
         OR m.omission_reason IS NOT DISTINCT FROM 'screening')::boolean AS awaiting_first_material,
@@ -44,7 +46,7 @@ SELECT sqlc.embed(p), (m.superseded_at IS NOT NULL)::boolean AS reintroducing,
   FROM study_progress p
   JOIN study_material m ON m.owner_id = p.owner_id AND m.id = p.material_id
  WHERE p.owner_id = sqlc.arg('owner')
-   AND ((sqlc.arg('id')::text <> '' AND p.id = sqlc.arg('id')::uuid)
+   AND (p.id = NULLIF(sqlc.arg('id')::text, '')::uuid
         OR (sqlc.arg('id')::text = '' AND p.language = sqlc.arg('language')::text))
  ORDER BY p.introduced_at, p.canonical_lemma, p.upos, p.lexical_discriminator, p.item_kind;
 

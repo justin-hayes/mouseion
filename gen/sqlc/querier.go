@@ -1461,7 +1461,9 @@ type Querier interface {
 	// is none.
 	// With id empty the query lists one language's words; with id set it returns
 	// that one progress row and language is ignored, so the individual read gets
-	// the same hold projection in one round trip.
+	// the same hold projection in one round trip. NULLIF keeps the empty id from
+	// ever being cast to uuid: a generic plan may evaluate that cast as an index
+	// key before the guard beside it.
 	ListStudyProgress(ctx context.Context, arg ListStudyProgressParams) ([]ListStudyProgressRow, error)
 	// The vocabulary identities of the learner's Study progress rows named by ID.
 	ListStudyProgressIdentities(ctx context.Context, arg ListStudyProgressIdentitiesParams) ([]ListStudyProgressIdentitiesRow, error)
