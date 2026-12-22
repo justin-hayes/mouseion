@@ -611,11 +611,11 @@ func TestVocabularyBrowsePagesTheFixtureAndClampsPages(t *testing.T) {
 	}
 }
 
-// TestVocabularyBrowseWithoutTheFixtureBookReturnsAnEmptyPage holds the Browse
-// guard: the canned rows only appear for the fixture Book, so an ended reading
-// and another current Book both yield an empty page that still names the
-// current Book.
-func TestVocabularyBrowseWithoutTheFixtureBookReturnsAnEmptyPage(t *testing.T) {
+// TestVocabularyBrowseServesAllBooksWhenNoCurrentBookIsNamed holds the two
+// fixture scopes: without a current Book the all-Books read serves the seeded
+// rows and scenarios, while another current Book yields an empty page that
+// still names that Book.
+func TestVocabularyBrowseServesAllBooksWhenNoCurrentBookIsNamed(t *testing.T) {
 	store := NewStore()
 	ctx := t.Context()
 	query := domain.VocabularyBrowseQuery{Language: "de", Page: 1}
@@ -623,8 +623,20 @@ func TestVocabularyBrowseWithoutTheFixtureBookReturnsAnEmptyPage(t *testing.T) {
 	unscoped, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", query)
 	require.NoError(t, err)
 	assert.Empty(t, unscoped.CurrentBookID)
-	assert.Empty(t, unscoped.Books)
-	assert.Empty(t, unscoped.Rows)
+	require.Len(t, unscoped.Books, 1)
+	assert.Equal(t, BookID, unscoped.Books[0].ID)
+	assert.Equal(t, int64(1), unscoped.AnalyzedBooks)
+	assert.Equal(t, int64(26), unscoped.Total)
+	require.Len(t, unscoped.Rows, 25)
+
+	require.NoError(t, store.SetVocabularyBrowseScenario(VocabularyBrowseScenarioNoAnalysis))
+	scenario, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", query)
+	require.NoError(t, err)
+	require.Len(t, scenario.Books, 1)
+	assert.False(t, scenario.Books[0].HasCurrentAnalysis)
+	assert.Zero(t, scenario.AnalyzedBooks)
+	assert.Empty(t, scenario.Rows)
+	require.NoError(t, store.SetVocabularyBrowseScenario(VocabularyBrowseScenarioDefault))
 
 	query.CurrentBookID = routeMatchBookID
 	other, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", query)

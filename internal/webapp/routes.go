@@ -97,6 +97,7 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/known-marks/unmark", h.user(http.HandlerFunc(h.unmarkStudyKnown)))
 	h.mux.Handle("POST /study/known-marks/batches/{batch}/undo", h.user(http.HandlerFunc(h.undoStudyKnownMarkBatch)))
 	h.perLanguage(pageKindCorpus, h.corpusConcordancePage)
+	h.perLanguage(pageKindVocabulary, h.corpusVocabularyPage)
 	h.perLanguage(pageKindConcordance, h.corpusConcordancePage)
 	h.perLanguage(pageKindSentenceStudy, h.corpusSentenceStudyPage)
 }

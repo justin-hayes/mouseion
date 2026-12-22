@@ -26,8 +26,8 @@ rather than backend jobs, preparation mechanics or a generic dashboard.
 2. read on a Device (KOReader) and have Mouseion follow the reading: the
    Current reading, Reading position, Reading time, Lookups and Highlights;
 3. study the words of their reading in Study;
-4. explore the language of their Books in Corpus (Concordance and Sentence
-   study);
+4. explore the language of their Books in Corpus (Vocabulary, Concordance and
+   Sentence study);
 5. add texts from the Classical catalog, or push their own from Calibre;
 6. connect Devices and Calibre libraries, and see what Mouseion is doing in
    the background.
@@ -57,8 +57,10 @@ exposes exactly four destinations, in this order:
 - **Study** (`/study`) — the Study overview across languages; each language's
   Today is `/{language}/study`. The tab carries the due chip and is current on
   the overview, on Today, and on Study reports and remediation pages;
-- **Corpus** (`/{language}/corpus`) — Concordance, Sentence study and the
-  language's Discarded items;
+- **Corpus** (`/{language}/corpus`) — the language's **Vocabulary**
+  (`/{language}/corpus/vocabulary`) and **Concordance**
+  (`/{language}/corpus/concordance`) views, Sentence study, and the language's
+  Discarded and Marked known items (`/{language}/corpus/held`);
 - **Catalog** (`/catalogs`) — the built-in, read-only Classical catalog.
 
 After the destinations come, in document and keyboard order, the **study
@@ -173,11 +175,21 @@ per 100 Encounters by the word's Study state when the learner met it.
 
 ### Corpus
 
-The **Corpus page** (`/{language}/corpus`) is the language as a whole:
-Concordance (search card, lemma card with Forms found, hits) and the
-language's **Discarded** items with Restore. **Sentence study**
-(`/{language}/corpus/concordance/sentence`) studies one sentence's grammar and
-returns to the result or Highlight it came from.
+The **Corpus** is the language as a whole: the analyzed Books in My Books in
+that study language. It keeps its name and has two peer views under one
+heading, switched by two links (**Vocabulary**, **Concordance**) with
+`aria-current="page"` on the current one. **Vocabulary**
+(`/{language}/corpus/vocabulary`) lists every word evidenced in the language's
+Books, most frequent first, 25 to a page, with Lemma, Part of speech,
+Occurrences, Books and Study state columns; each row opens its word in
+Concordance. **Concordance** (`/{language}/corpus/concordance`) is the search
+card, lemma card with Forms found, and hits. The base address
+`/{language}/corpus` currently opens Concordance until the landing switches to
+Vocabulary. **Sentence study** (`/{language}/corpus/concordance/sentence`)
+studies one sentence's grammar and returns to the result or Highlight it came
+from. The language's **Discarded** and **Marked known** items live on their
+own page at `/{language}/corpus/held`, reached from Vocabulary and Study, and
+are no longer on Concordance.
 
 ### Catalog
 
@@ -254,9 +266,10 @@ Study (/study)
     Study evidence (/{language}/study/evidence)
 
 Corpus (/{language}/corpus)
+    Vocabulary (/{language}/corpus/vocabulary)
     Concordance (/{language}/corpus/concordance)
     Sentence study (/{language}/corpus/concordance/sentence)
-    Discarded items with Restore
+    Discarded and Marked known items (/{language}/corpus/held)
 
 Catalog (/catalogs)
     Classical Work page (/catalogs/classical/works/{work-key})

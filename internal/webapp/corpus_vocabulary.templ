@@ -1,0 +1,193 @@
+package webapp
+
+import (
+	"fmt"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// VocabularyListPageView is the Corpus Vocabulary view: every word in the
+// study language's Books, most frequent first, with the view switch under the
+// Corpus heading. htmx replaces the whole workflow region, controls included.
+templ VocabularyListPageView(user domain.User, csrf string, view vocabularyView) {
+	@ShellLayout("Vocabulary", &user, csrf, NavigationCorpus, shellStyleCorpus) {
+		@VocabularyPageHeader(view.Language, pageKindVocabulary, vocabularySubtitle(view.Language))
+		<p id="vocabulary-pending" class="htmx-indicator" role="status">Loading words. The previous results remain visible until the request completes.</p>
+		<section id="vocabulary-workflow" class="book-card book-words vocabulary-view" aria-label="Vocabulary" hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
+			@vocabularyWorkflowBody(view)
+		</section>
+		<script src="/static/book.js" defer></script>
+	}
+}
+
+templ vocabularyWorkflowBody(view vocabularyView) {
+	switch view.Problem {
+		case vocabularyFailed, vocabularyTimedOut:
+			@vocabularyRecovery(view) {
+				@Feedback(FeedbackError, "Words could not be loaded", "Your search was not applied. Retry with this prefix or a shorter one. A failed request is not an empty result.")
+				<form method="get" action={ templ.SafeURL(studyLanguagePath(pageKindVocabulary, view.Language)) }>
+					@vocabularyAddressInputs(view.Address)
+					<button class="button" type="submit">Retry</button>
+				</form>
+				<a class="vocabulary-action-link" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>First page</a>
+				<p>The list does not report partial counts as complete.</p>
+			}
+		case vocabularyChanged:
+			@vocabularyRecovery(view) {
+				@Feedback(FeedbackWarning, "Current evidence changed", "These results were not applied because the evidence changed since the page was shown. Refresh words starts at page 1 and reads current evidence.")
+				<a role="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>Refresh words</a>
+			}
+		case vocabularyPageMalformed:
+			@vocabularyRecovery(view) {
+				@Feedback(FeedbackWarning, "That page is not available", fmt.Sprintf("Pages are numbered from 1, and %q is not a page number. No results were substituted.", view.RequestedPage))
+				<a role="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>First page</a>
+			}
+		case vocabularyPageOutOfRange:
+			@vocabularyRecovery(view) {
+				@Feedback(FeedbackWarning, "That page is not available", fmt.Sprintf("Page %d is past the end of these results, which have %d. No results were substituted.", view.Address.Page, vocabularyBrowseLastPage(view.Page.Total)))
+				<a role="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>First page</a>
+			}
+		default:
+			@vocabularyResults(view)
+	}
+}
+
+templ vocabularyRecovery(view vocabularyView) {
+	<div id="vocabulary-recovery" aria-live="polite" tabindex="-1">
+		{ children... }
+	</div>
+}
+
+// vocabularyAddressInputs keeps the Vocabulary address fields in a GET form so
+// Retry re-reads the same position.
+templ vocabularyAddressInputs(address vocabularyAddress) {
+	if address.Page > 1 {
+		<input type="hidden" name="page" value={ fmt.Sprintf("%d", address.Page) }/>
+	}
+	if address.Revision != "" {
+		<input type="hidden" name="rev" value={ address.Revision }/>
+	}
+}
+
+templ vocabularyResults(view vocabularyView) {
+	{{ page := view.Page }}
+	if len(page.Books) == 0 {
+		@vocabularyWithheld(view, "No Books in this study language yet. Add or sync a Book in this language to list its words here.")
+	} else if page.AnalyzedBooks == 0 {
+		@vocabularyWithheld(view, "No analyzed Books in this study language yet. Analyze a Book to list its words here.")
+	} else if page.BrowseCountsUnavailable {
+		@vocabularyRecovery(view) {
+			<div class="book-words__notice">
+				<p id="vocabulary-counts-status" role="alert"><strong>Vocabulary counts unavailable.</strong> Counts could not be rebuilt after repeated attempts. Refresh status only re-checks; it does not requeue failed work or rerun analysis. Ask your server operator to restart Mouseion to requeue missing durable count work.</p>
+				<p><a class="vocabulary-action-link" href={ templ.SafeURL(vocabularyRefreshURL(view)) }>Refresh status</a></p>
+			</div>
+		}
+	} else if page.BrowseCountsUpdating {
+		@vocabularyRecovery(view) {
+			<div class="book-words__notice">
+				<p id="vocabulary-counts-status" role="status" aria-live="polite"><strong>Updating vocabulary counts.</strong> Words are withheld until every currently analyzed Book in this study language has exact, ready counts. Refresh status to check again.</p>
+				<p><a class="vocabulary-action-link" href={ templ.SafeURL(vocabularyRefreshURL(view)) }>Refresh status</a></p>
+			</div>
+		}
+	} else {
+		<div id="vocabulary-results" class="vocabulary-results">
+			<h2 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1">{ vocabularySummary(view) }</h2>
+			@vocabularyEmpty(view)
+			if page.Total > 0 {
+				@vocabularyTable(view)
+				@VocabularyPager(view)
+			}
+			<div id="vocabulary-recovery" aria-live="polite" tabindex="-1"></div>
+		</div>
+	}
+}
+
+templ vocabularyWithheld(view vocabularyView, message string) {
+	@vocabularyRecovery(view) {
+		<div class="vocabulary-view__empty">
+			@EmptyStateWithIcon(EmptyIconBook, "", message) {
+				<a class="button button--outline" href={ templ.SafeURL(readingPath()) }>Open Reading</a>
+			}
+		</div>
+	}
+}
+
+templ vocabularyEmpty(view vocabularyView) {
+	if view.Page.Total == 0 {
+		<div class="vocabulary-view__empty">
+			@EmptyStateWithIcon(EmptyIconSearch, "", "No words match these filters.") {
+				<a class="button button--outline" href={ templ.SafeURL(vocabularyClearFiltersURL(view)) }>Clear filters</a>
+			}
+		</div>
+	}
+}
+
+// vocabularyTable lists one page of words across Books. On compact screens each
+// row collapses to the lemma, occurrence count, state dot and disclosure as the
+// Book word list does; it has no row actions yet.
+templ vocabularyTable(view vocabularyView) {
+	<div class="book-words__table-region" role="region" aria-labelledby="vocabulary-words-caption" tabindex="0">
+		<table class="book-words__table vocabulary-words__table" role="table">
+			<caption id="vocabulary-words-caption" class="sr-only">Words across Books</caption>
+			<thead role="rowgroup">
+				<tr role="row">
+					<th scope="col" role="columnheader">Lemma</th>
+					<th scope="col" role="columnheader">Part of speech</th>
+					<th scope="col" role="columnheader" class="book-words__number">Occurrences</th>
+					<th scope="col" role="columnheader" class="book-words__number">Books</th>
+					<th scope="col" role="columnheader">Study state</th>
+					<td class="book-words__toggle-cell" aria-hidden="true"></td>
+				</tr>
+			</thead>
+			<tbody role="rowgroup">
+				for _, row := range view.Rows {
+					{{ key := browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }}
+					{{ lemma := vocabularyBrowseRowLemma(view.Language, row.VocabularyBrowseRow) }}
+					<tr id={ browseRowElementID(key) } role="row" class="book-word" data-book-word tabindex="-1">
+						<th scope="row" role="rowheader" class="book-word__lemma" lang={ view.Language }>
+							<a class="vocabulary-lemma-link" href={ templ.SafeURL(vocabularyConcordanceURL(view.Language, row.CanonicalLemma, row.UPOS)) }>{ lemma }</a>
+							<span class="book-word__notes" lang="en">
+								if row.BareLemmaWithNumberedSibling {
+									<small>the source gives no homograph number</small>
+								}
+							</span>
+						</th>
+						<td role="cell" class="book-word__pos book-word__extra"><span class="book-word__pos-chip" title={ concordancePartOfSpeechName(row.UPOS) }>{ row.UPOS }</span></td>
+						<td role="cell" class="book-word__count book-words__number numeric" data-occurrences>
+							<span class="book-word__count-label">Occurrences: </span>{ readingCoverageCount(row.OccurrenceCount) }<span class="book-word__times" aria-hidden="true">×</span>
+						</td>
+						<td role="cell" class="book-word__all book-words__number book-word__extra numeric" data-books>
+							<span class="book-word__count-label">Books: </span>{ readingCoverageCount(row.BookCount) }
+						</td>
+						<td role="cell" class="book-word__state">
+							<span class={ "book-word__dot book-word__dot--" + bookWordStateClass(row.State) } aria-hidden="true"></span>
+							<span class="book-word__state-label" data-study-state>{ string(row.State) }</span>
+						</td>
+						<td role="cell" class="book-words__toggle-cell">
+							<details class="book-word__toggle" data-book-word-toggle>
+								<summary><span class="sr-only">Details for { lemma }</span></summary>
+							</details>
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ VocabularyPager(view vocabularyView) {
+	{{ page := view.Page }}
+	<div class="book-words__pager">
+		<p class="numeric">{ fmt.Sprintf("Page %d of %d", page.Page, vocabularyBrowseLastPage(page.Total)) }</p>
+		<nav aria-label="Word pages">
+			if page.Page > 1 {
+				{{ previous := vocabularyPageURL(page.Page-1, view) }}
+				<a class="button--outline" href={ templ.SafeURL(previous) } { vocabularySwapAttributes(previous)... }>Previous</a>
+			}
+			if page.Page*domain.VocabularyBrowsePageSize < int(page.Total) {
+				{{ next := vocabularyPageURL(page.Page+1, view) }}
+				<a class="button--outline" href={ templ.SafeURL(next) } { vocabularySwapAttributes(next)... }>Next</a>
+			}
+		</nav>
+	</div>
+}

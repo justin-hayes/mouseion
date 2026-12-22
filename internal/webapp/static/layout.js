@@ -187,6 +187,19 @@
     return focusElement(doc, 'concordance-summary');
   }
 
+  // After a successful Vocabulary swap focus the results heading; a withheld
+  // or error state has no heading and focuses the recovery region instead.
+  function focusVocabularyListAfterSwap(doc, evt) {
+    const targetID = evt.detail?.ctx?.target?.id;
+    if (targetID !== 'vocabulary-workflow' && targetID !== 'vocabulary-recovery') return false;
+    const target = doc.getElementById(targetID === 'vocabulary-workflow' ? 'vocabulary-results-heading' : 'vocabulary-recovery');
+    const fallback = targetID === 'vocabulary-workflow' ? doc.getElementById('vocabulary-recovery') : null;
+    const element = target ?? fallback;
+    if (!element) return false;
+    element.focus({ preventScroll: true });
+    return true;
+  }
+
   function focusConcordanceSummaryAfterHistoryRestore(doc, pathname) {
     if (!isConcordancePath(pathname)) return false;
     return focusElement(doc, 'concordance-summary');
@@ -270,6 +283,9 @@
     doc.addEventListener('htmx:after:swap', (evt) => {
       focusConcordanceSummaryAfterSwap(doc, evt);
     });
+    doc.addEventListener('htmx:after:swap', (evt) => {
+      focusVocabularyListAfterSwap(doc, evt);
+    });
     doc.addEventListener('htmx:after:history:restore', () => {
       focusConcordanceSummaryAfterHistoryRestore(doc, win.location.pathname);
     });
@@ -310,6 +326,7 @@
       keepBookListPagerInPlace,
       focusVocabularyResultsAfterHistoryRestore,
       focusConcordanceSummaryAfterSwap,
+      focusVocabularyListAfterSwap,
       focusConcordanceSummaryAfterHistoryRestore,
       focusConcordanceSummaryForMissingReturnTarget,
       restoreRegionFocus,

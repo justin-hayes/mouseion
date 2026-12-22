@@ -15,7 +15,7 @@ import (
 
 templ VocabularyConcordancePageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, result domain.ConcordanceResult, applied, readingChanged bool, message, focusTarget string, origin browseOrigin, discards *studyDiscardsView, knownMarks *studyKnownMarksView, now time.Time) {
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
-		@VocabularyPageHeader(corpusSubtitle(language))
+		@VocabularyPageHeader(language, pageKindConcordance, corpusSubtitle(language))
 		<p id="concordance-pending" class="htmx-indicator" role="status">Searching. The previous results remain under their previously applied lookup.</p>
 		<div id="concordance-workflow" hx-on:htmx:error="window.showConcordanceNetworkRecovery(ctx)">
 			if language == "" {
@@ -249,7 +249,7 @@ templ concordanceResultItems(occurrences []domain.ConcordanceResultOccurrence, l
 // not study context (ADR 0103).
 templ VocabularySentenceStudyUnavailablePageView(user domain.User, csrf string, back string) {
 	@ShellLayout("Sentence study unavailable", &user, csrf, NavigationCorpus, shellStyleCorpus) {
-		@VocabularyPageHeader("")
+		@VocabularyPageHeader("", "", "")
 		@EmptyState("Not available as study context", "This sentence overlaps a speaker label, so Mouseion keeps it as Concordance evidence instead of study context. The source sentence is unchanged.") {
 			<a class="button button--outline" href={ templ.SafeURL(back) }>{ sentenceStudyReturnLabel(back) }</a>
 		}
@@ -1002,7 +1002,7 @@ func codePointByteOffset(text string, offset int64) (int, bool) {
 
 templ VocabularyConcordanceErrorPageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, timeout bool, origin browseOrigin) {
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
-		@VocabularyPageHeader("")
+		@VocabularyPageHeader(language, pageKindConcordance, "")
 		<p>Active study language: { englishLanguageName(language) }.</p>
 		@concordanceOriginReturn(origin, language)
 		@VocabularyConcordanceErrorRecovery(lookup, timeout, origin)
@@ -1044,7 +1044,7 @@ templ VocabularyConcordanceErrorRecovery(lookup domain.ConcordanceLookup, timeou
 
 templ VocabularyConcordanceChangedPageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, origin browseOrigin) {
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
-		@VocabularyPageHeader("")
+		@VocabularyPageHeader(language, pageKindConcordance, "")
 		<p>Active study language: { englishLanguageName(language) }.</p>
 		@concordanceOriginReturn(origin, language)
 		@VocabularyConcordanceChangedRecovery(lookup, origin)

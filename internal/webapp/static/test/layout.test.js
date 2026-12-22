@@ -18,6 +18,7 @@ const {
   keepBookListPagerInPlace,
   focusVocabularyResultsAfterHistoryRestore,
   focusConcordanceSummaryAfterSwap,
+  focusVocabularyListAfterSwap,
   focusConcordanceSummaryAfterHistoryRestore,
   focusConcordanceSummaryForMissingReturnTarget,
   restoreRegionFocus,
@@ -343,6 +344,37 @@ test('focusConcordanceSummaryAfterSwap ignores other swaps and a missing summary
   );
 });
 
+test('focusVocabularyListAfterSwap focuses the results heading on a successful swap', () => {
+  const heading = fakeFocusable();
+  const doc = { getElementById: (id) => (id === 'vocabulary-results-heading' ? heading : null) };
+  const evt = { detail: { ctx: { target: { id: 'vocabulary-workflow' } } } };
+  assert.equal(focusVocabularyListAfterSwap(doc, evt), true);
+  assert.equal(heading.focused, true);
+  assert.deepEqual(heading.focusOptions, { preventScroll: true });
+});
+
+test('focusVocabularyListAfterSwap focuses the recovery region on a withheld state or error swap', () => {
+  const recovery = fakeFocusable();
+  const withheldDoc = { getElementById: (id) => (id === 'vocabulary-recovery' ? recovery : null) };
+  assert.equal(focusVocabularyListAfterSwap(withheldDoc, { detail: { ctx: { target: { id: 'vocabulary-workflow' } } } }), true);
+  assert.equal(recovery.focused, true);
+
+  const errorRecovery = fakeFocusable();
+  const errorDoc = { getElementById: (id) => (id === 'vocabulary-recovery' ? errorRecovery : null) };
+  assert.equal(focusVocabularyListAfterSwap(errorDoc, { detail: { ctx: { target: { id: 'vocabulary-recovery' } } } }), true);
+  assert.equal(errorRecovery.focused, true);
+});
+
+test('focusVocabularyListAfterSwap ignores other swaps and missing targets', () => {
+  const heading = fakeFocusable();
+  const doc = elementDoc('vocabulary-results-heading', heading);
+  assert.equal(focusVocabularyListAfterSwap(doc, {}), false);
+  assert.equal(focusVocabularyListAfterSwap(doc, { detail: { ctx: { target: { id: 'other' } } } }), false);
+  assert.equal(focusVocabularyListAfterSwap(elementDoc('missing', null), { detail: { ctx: { target: { id: 'vocabulary-workflow' } } } }), false);
+  assert.equal(focusVocabularyListAfterSwap(elementDoc('missing', null), { detail: { ctx: { target: { id: 'vocabulary-recovery' } } } }), false);
+  assert.equal(heading.focused, false);
+});
+
 test('focusConcordanceSummaryAfterHistoryRestore focuses the summary on a Concordance path', () => {
   const summary = fakeFocusable();
   assert.equal(focusConcordanceSummaryAfterHistoryRestore(elementDoc('concordance-summary', summary), '/de/corpus/concordance'), true);
@@ -597,7 +629,7 @@ test('install wires every listener and the globals the markup calls', () => {
   ]) {
     assert.ok(doc.listeners.has(type), `missing ${type} listener`);
   }
-  assert.equal(doc.listeners.get('htmx:after:swap').length, 3);
+  assert.equal(doc.listeners.get('htmx:after:swap').length, 4);
   assert.equal(doc.listeners.get('htmx:after:history:restore').length, 2);
   assert.ok(win.listeners.has('pageshow'));
   assert.equal(win.escapeHtml('&'), '&amp;');

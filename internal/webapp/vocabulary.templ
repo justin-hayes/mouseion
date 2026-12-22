@@ -1,15 +1,40 @@
 package webapp
 
-// VocabularyPageHeader titles the single Corpus destination. Concordance is
-// the only view left, so there is no peer-view navigation. The subtitle, when
-// given, says what the page is for.
-templ VocabularyPageHeader(subtitle string) {
+// VocabularyPageHeader titles the Corpus destination. Both peer views show the
+// two-link switch beneath the heading, with aria-current on the view in hand;
+// the subtitle, when given, says what the view is for.
+templ VocabularyPageHeader(language string, current studyLanguagePageKind, subtitle string) {
 	<header class="vocabulary-page-header">
 		<h1>Corpus</h1>
+		if current == pageKindVocabulary || current == pageKindConcordance {
+			@corpusViewSwitch(language, current)
+		}
 		if subtitle != "" {
 			<p class="vocabulary-page-header__subtitle">{ subtitle }</p>
 		}
 	</header>
+}
+
+// corpusViewSwitch is the peer-view navigation shared by Vocabulary and
+// Concordance: two links that work without JavaScript. The Concordance link
+// opens an empty search.
+templ corpusViewSwitch(language string, current studyLanguagePageKind) {
+	<nav class="corpus-tabs" aria-label="Corpus views">
+		<a
+			class="corpus-tab"
+			href={ templ.SafeURL(studyLanguagePath(pageKindVocabulary, language)) }
+			if current == pageKindVocabulary {
+				aria-current="page"
+			}
+		>Vocabulary</a>
+		<a
+			class="corpus-tab"
+			href={ templ.SafeURL(studyLanguagePath(pageKindConcordance, language)) }
+			if current == pageKindConcordance {
+				aria-current="page"
+			}
+		>Concordance</a>
+	</nav>
 }
 
 templ iconSearch() {
