@@ -6,10 +6,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,16 +26,18 @@ INSERT INTO books (id, title) VALUES ($1, $2) ON CONFLICT (title) DO NOTHING;
 
 func TestSQLQueriesPassVet(t *testing.T) {
 	t.Parallel()
+	sqlc := requireSQLC(t)
 	databaseURL, _ := testutil.Postgres(t, t.Context(), Migrate)
 	repo, err := filepath.Abs("../..")
 	require.NoError(t, err)
 
-	output, err := runSQLCVet(t, repo, databaseURL)
+	output, err := runSQLCVet(t, sqlc, repo, databaseURL)
 	require.NoError(t, err, "sqlc vet failed:\n%s", output)
 }
 
 func TestSQLVetRejectsBrokenQueries(t *testing.T) {
 	t.Parallel()
+	sqlc := requireSQLC(t)
 	databaseURL, _ := testutil.Postgres(t, t.Context(), Migrate)
 	repo, err := filepath.Abs("../..")
 	require.NoError(t, err)
@@ -45,21 +47,56 @@ func TestSQLVetRejectsBrokenQueries(t *testing.T) {
 	seed := filepath.Join(temp, "sqlc", "queries", "vet_seed.sql")
 	require.NoError(t, os.WriteFile(seed, []byte(sqlcVetBrokenQueries), 0o600))
 
-	output, err := runSQLCVet(t, temp, databaseURL)
+	output, err := runSQLCVet(t, sqlc, temp, databaseURL)
 	require.Error(t, err, "sqlc vet accepted broken queries:\n%s", output)
-	assert.Contains(t, output, "vet_seed.sql: VetSeedTypeMismatch: sqlc/db-prepare:", "sqlc vet output:\n%s", output)
-	assert.Contains(t, output, "ERROR: operator does not exist: uuid = integer", "sqlc vet output:\n%s", output)
-	assert.Contains(t, output, "vet_seed.sql: VetSeedConflictTarget: postgres-can-plan:", "sqlc vet output:\n%s", output)
-	assert.Contains(t, output, "ERROR: there is no unique or exclusion constraint matching the ON CONFLICT specification", "sqlc vet output:\n%s", output)
+
+	cases := []struct {
+		name       string
+		diagnostic string
+		sqlstate   string
+	}{
+		{
+			name:       "VetSeedTypeMismatch is reported by sqlc/db-prepare",
+			diagnostic: "vet_seed.sql: VetSeedTypeMismatch: sqlc/db-prepare:",
+			sqlstate:   "(SQLSTATE 42883)",
+		},
+		{
+			name:       "VetSeedConflictTarget is reported by postgres-can-plan",
+			diagnostic: "vet_seed.sql: VetSeedConflictTarget: postgres-can-plan:",
+			sqlstate:   "(SQLSTATE 42P10)",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			line, ok := findSQLCDiagnosticLine(output, tc.diagnostic)
+			require.True(t, ok, "sqlc vet output has no line containing %q:\n%s", tc.diagnostic, output)
+			require.Contains(t, line, tc.sqlstate, "sqlc vet output:\n%s", output)
+		})
+	}
 }
 
-func runSQLCVet(t *testing.T, dir, databaseURL string) (string, error) {
+func requireSQLC(t *testing.T) string {
 	t.Helper()
 	sqlc, err := exec.LookPath("sqlc")
 	if err != nil {
 		t.Fatalf("sqlc is not on PATH; run make sqlc-vet: %v", err)
 	}
-	cmd := exec.CommandContext(t.Context(), sqlc, "vet") //nolint:gosec // sqlc is resolved from PATH, installed by the pinned mise toolchain.
+	return sqlc
+}
+
+func findSQLCDiagnosticLine(output, diagnostic string) (string, bool) {
+	for line := range strings.SplitSeq(output, "\n") {
+		if strings.Contains(line, diagnostic) {
+			return line, true
+		}
+	}
+	return "", false
+}
+
+func runSQLCVet(t *testing.T, sqlc, dir, databaseURL string) (string, error) {
+	t.Helper()
+	// sqlc is resolved from PATH, installed by the pinned mise toolchain.
+	cmd := exec.CommandContext(t.Context(), sqlc, "vet")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "MOUSEION_SQLC_VET_DATABASE_URL="+databaseURL)
 	output, err := cmd.CombinedOutput()

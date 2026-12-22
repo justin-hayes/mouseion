@@ -111,7 +111,7 @@ rather than suppressing it.
 | `make dev` | Run the web server (needs PostgreSQL, the object store (`MOUSEION_S3_*`, Garage under Compose) and the NLP service) |
 | `make gen` | Regenerate protobuf code from `proto/` |
 | `make sqlc` | Regenerate `gen/sqlc` from `sqlc/queries/` and the migrations |
-| `make sqlc-vet` | Run `sqlc vet` over every query in `sqlc/queries/` against a migrated PostgreSQL using the integration tests' database (Docker or `MOUSEION_TEST_DATABASE_URL`); fails, naming the query and PostgreSQL's error, when a query cannot be prepared or planned. CI runs it in the "Integration tests" job, and `make preflight PREFLIGHT_INTEGRATION=1` runs it locally |
+| `make sqlc-vet` | Run `sqlc vet` over every query in `sqlc/queries/` against a migrated PostgreSQL using the integration tests' database (Docker or `MOUSEION_TEST_DATABASE_URL`); fails, naming the query and PostgreSQL's error, when a query cannot be prepared or cannot be planned without an explicit rule exemption. CI runs it in the "Integration tests" job, and `make preflight PREFLIGHT_INTEGRATION=1` runs it locally |
 | `make templ` | Regenerate `internal/webapp/*_templ.go` |
 | `make classical-manifest` | Regenerate `internal/classical/manifest.jsonl` from `overrides.jsonl`, `layers.json` and the pinned upstream files named by `CLASSICAL_MANIFEST_UPSTREAM` |
 | `make verify-classical-manifest` | Reproduce the committed Classical manifest byte-for-byte; CI runs this gate |
