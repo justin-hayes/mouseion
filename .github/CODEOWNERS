@@ -29,6 +29,7 @@
 
 # Quality gates and the process agents follow.
 /.golangci.yml                   @justin-hayes
+/.gremlins.yaml                  @justin-hayes
 /sonar-project.properties        @justin-hayes
 /sqlc.yaml                       @justin-hayes
 /Makefile                        @justin-hayes

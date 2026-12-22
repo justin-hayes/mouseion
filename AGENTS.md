@@ -39,6 +39,7 @@ make test-integration # go test -count=1 -tags=integration ./internal/...
 make test-budget      # wall-clock budget tests, sequential with no race detector or coverage
 make coverage-new     # make coverage, then preview Sonar's 80% new-code coverage gate (~4.5 min)
 make coverage-new-ci PR=<n> # the same preview against PR <n>'s CI coverage reports, in seconds (needs the .venv from make setup for diff-cover)
+make mutation-new     # mutation test the changed Go code with the unit tests and list survivors (MUTANT=<id> reruns one)
 make lint-go          # mise-installed golangci-lint over the complete Go module
 make lint             # lint-go + ruff check/format and mypy over the NLP sources/scripts and tools/*.py + Biome lint/format + the Playwright type check + the Calibre and KOReader plugin checks
 make koreader-plugin-check # pinned luacheck + busted over koreader/; builds its own LuaJIT toolchain on first use (uv from mise; needs a C compiler)
@@ -73,6 +74,9 @@ Before handoff:
   branch, set `COVERAGE_BASE=<that branch>`. Add tests for every uncovered line
   it lists until it passes. The usual misses are error returns
   (`if err != nil { return ... }`): add a test that makes the call fail.
+- When the change adds or changes Go code, run `make mutation-new` once the
+  tests pass and before review, and account for every surviving mutant
+  ([mutation testing](doc/agents/mutation-testing.md)).
 - CI runs the SonarQube Cloud analysis on every push, drafts included. When
   its coverage condition fails, `make coverage-new-ci PR=<n>` lists the
   uncovered lines from that run's reports in seconds.
@@ -103,7 +107,7 @@ See ADR 0038 and ADR 0070. Rules an agent will otherwise get wrong:
 
 ## Human-review boundary
 
-`.github/CODEOWNERS` requires human review for: `.github/` (workflows/CI and the ownership policy itself), `migrations/`, `doc/adr/`, `doc/product.md`, `internal/auth/`, `internal/webauth/`, `internal/security/`, `go.mod`/`go.sum`, `nlp/pyproject.toml`, `nlp/uv.lock`, Dockerfiles, compose files (`compose*.yml`, `compose*.yaml`, `docker-compose*.yml`, `docker-compose*.yaml`), `infra/`, `deploy/`, `.env*`, `AGENTS.md`, the quality-gate configuration (`.golangci.yml`, `tools/`, `Makefile`, `sonar-project.properties`, `sqlc.yaml`, `renovate.json5`, `e2e/playwright.config.ts`, `e2e/package.json`, `e2e/package-lock.json`, `koreader/.busted`, `koreader/.luacheckrc`, `calibre-plugin/pyproject.toml`), and the process documents (`doc/development.md`, `doc/autonomous-change-policy.md`). PRs touching these must not be auto-merged without that review. Do not modify secrets, production, rulesets, or branch protection.
+`.github/CODEOWNERS` requires human review for: `.github/` (workflows/CI and the ownership policy itself), `migrations/`, `doc/adr/`, `doc/product.md`, `internal/auth/`, `internal/webauth/`, `internal/security/`, `go.mod`/`go.sum`, `nlp/pyproject.toml`, `nlp/uv.lock`, Dockerfiles, compose files (`compose*.yml`, `compose*.yaml`, `docker-compose*.yml`, `docker-compose*.yaml`), `infra/`, `deploy/`, `.env*`, `AGENTS.md`, the quality-gate configuration (`.golangci.yml`, `.gremlins.yaml`, `tools/`, `Makefile`, `sonar-project.properties`, `sqlc.yaml`, `renovate.json5`, `e2e/playwright.config.ts`, `e2e/package.json`, `e2e/package-lock.json`, `koreader/.busted`, `koreader/.luacheckrc`, `calibre-plugin/pyproject.toml`), and the process documents (`doc/development.md`, `doc/autonomous-change-policy.md`). PRs touching these must not be auto-merged without that review. Do not modify secrets, production, rulesets, or branch protection.
 
 ## Repo conventions
 

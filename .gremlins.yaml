@@ -1,0 +1,7 @@
+unleash:
+  schemata: true
+  exclude-files:
+    - '_templ\.go$'
+    - '^gen/'
+    - '^internal/(persistence|storecontract|fixtures|testutil)/'
+    - '^cmd/fixtureserver/'

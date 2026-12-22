@@ -25,6 +25,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # doc/autonomous-change-policy.md name the same set.
 gate_patterns=(
   '/.golangci.yml'
+  '/.gremlins.yaml'
   '/Makefile'
   '/renovate.json5'
   '/sonar-project.properties'

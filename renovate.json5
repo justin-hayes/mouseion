@@ -212,7 +212,7 @@
       // mise's github: backend reads release tags (v4.3.5); without this,
       // Renovate writes the tag into mise.toml, which needs an exact version.
       matchManagers: ["mise"],
-      matchDepNames: ["github:tailwindlabs/tailwindcss"],
+      matchDepNames: ["github:tailwindlabs/tailwindcss", "github:go-gremlins/gremlins"],
       extractVersion: "^v(?<version>.+)$",
     },
     // Holds last, each with a comment naming doc/development.md, Dependency updates.

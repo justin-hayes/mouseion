@@ -157,6 +157,7 @@ gomod	go.mod	modernc.org/mathutil
 gomod	go.mod	modernc.org/memory
 gomod	go.mod	modernc.org/sqlite
 mise	mise.toml	biome
+mise	mise.toml	github:go-gremlins/gremlins
 mise	mise.toml	github:tailwindlabs/tailwindcss
 mise	mise.toml	golangci-lint
 mise	mise.toml	node

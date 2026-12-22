@@ -35,7 +35,7 @@ auth/security code (`internal/auth/`, `internal/webauth/`,
 (Dockerfiles at any depth, `compose*.yml`, `compose*.yaml`,
 `docker-compose*.yml`, `docker-compose*.yaml`, `infra/`, `deploy/`),
 environment templates (`.env*`), the agent instructions
-(`AGENTS.md`), the quality-gate configuration (`.golangci.yml`, `tools/`,
+(`AGENTS.md`), the quality-gate configuration (`.golangci.yml`, `.gremlins.yaml`, `tools/`,
 `Makefile`, `sonar-project.properties`, `sqlc.yaml`, `renovate.json5`,
 `e2e/playwright.config.ts`, `e2e/package.json`, `e2e/package-lock.json`,
 `koreader/.busted`, `koreader/.luacheckrc`,
