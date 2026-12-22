@@ -75,7 +75,7 @@ The handoff's shared blocks, as built:
 | Step progress | A preparing Book's three steps with percent and time elapsed | Waiting, running, done | Activity |
 | Key-figure strip | A Book's few real figures side by side in one bordered strip | Present figures only; 2 × 2 on compact screens | Book detail |
 | Quote card | One passage from a Book with what it is about beside it | Lookup or Highlight | Book detail |
-| Word table | A Book's words by Study state with a state filter, row vocabulary actions and current-page bulk Mark as known for recognition and Unmark; one-line rows that expand on compact screens. The Corpus Vocabulary view uses the same row pattern for words across Books with a prefix, Study state and part of speech filter form and the same Restore, Mark as known for recognition and Unmark row controls and return-to-the-same-list behavior | All states or one state; collapsed or expanded row; Marked known state; notice and Undo receipt | Book detail, Corpus (Vocabulary) |
+| Word table | A Book's words by Study state with a state filter, row vocabulary actions and current-page bulk Mark as known for recognition and Unmark; one-line rows that expand on compact screens. The Corpus Vocabulary view uses the same row pattern for words across Books with a prefix, Study state and part of speech filter form, the same Restore, Mark as known for recognition and Unmark row controls, row checkboxes and current-page bulk form, and return-to-the-same-list behavior | All states or one state; collapsed or expanded row; Marked known state; notice and Undo receipt | Book detail, Corpus (Vocabulary) |
 | Corpus view switch | Two plain links under the Corpus heading, Vocabulary and Concordance, with `aria-current="page"` on the current one | Current view; works without JavaScript; wraps at 320px | Corpus (Vocabulary, Concordance) |
 | Corpus sort links | Three chip links above the Vocabulary table order it by Most frequent, In most Books or A–Z, with `aria-current="true"` on the active order | Active order; works without JavaScript; wraps at 320px | Corpus (Vocabulary) |
 | Row actions menu | Hold a row's less common actions behind one 44px icon button | Closed or open; destructive items as red text | Reading rows |
@@ -448,16 +448,20 @@ Mark as known for recognition, Unmark and Undo are one learner-claim workflow
   **Unmark**; a Discarded row offers **Restore** and **Mark as known for
   recognition** (which replaces the Discard). Corpus Vocabulary rows offer the
   same row controls with the same labels, accessible names and routes. Each row
-  on Book detail also has a `select-checkbox` checkbox for the current page's
-  bulk **Mark as known for recognition** and **Unmark** form, with a select-page
-  checkbox revealed only with JavaScript (at most 25 rows). The Book detail
-  forms bind their submission to the Book, language, filters, page and evidence
-  revision shown, and Vocabulary row forms bind to the Vocabulary list the same
-  way, reading a local in-language Vocabulary address with no fragment; a
-  stale, off-page or foreign-batch submission writes nothing and explains why.
-  Vocabulary marks, unmarks, restores and Undos accept the Vocabulary address
-  and keep the list position; restore's `return_to` also accepts a Book detail
-  address.
+  on Book detail and in Corpus Vocabulary also has a `select-checkbox` checkbox
+  for the current page's bulk **Mark as known for recognition** and **Unmark**
+  form, with a select-page checkbox revealed only with JavaScript (at most 25
+  rows; an Idiom row has no checkbox). Bulk Mark skips Discarded words and the
+  notice says how many, and one Undo reverses exactly that batch. The Book
+  detail forms bind their submission to the Book, language, filters, page and
+  evidence revision shown, and Vocabulary row and bulk forms bind to the
+  Vocabulary list the same way, reading a local in-language Vocabulary address
+  with no fragment and validating 1 to 25 unique posted words against the
+  current page and revision; a stale, off-page or foreign-batch submission
+  writes nothing and explains why. Vocabulary bulk forms reuse the Book word
+  list's form id and select-page hooks so `book.js` works unchanged. Vocabulary
+  marks, unmarks, restores and Undos accept the Vocabulary address and keep the
+  list position; restore's `return_to` also accepts a Book detail address.
 - **Recognition only.** A Marked known word is held out of recognition Study;
   an active or eligible Production entry stays, including its Don't practise
   producing, Discard and Report controls, and Production progress, history and
@@ -1591,7 +1595,9 @@ optional enhancements in `static/book.js`. Design:
   has one bulk **Mark as known for recognition** / **Unmark** form for the checked rows of the
   page with a select-page checkbox revealed only with JavaScript; both rows and
   bulk forms carry `data-book-list-back` so `book.js` keeps their return address
-  in step with the other lists' page parameters after htmx swaps. The receipt
+  in step with the other lists' page parameters after htmx swaps. Corpus
+  Vocabulary reuses the same row checkboxes and bulk form for its current page
+  with a select-page checkbox revealed only with JavaScript. The receipt
   above the columns renders the action's notice beside its **Undo** form only
   while the batch is undoable. Below 768px the table keeps its semantics
   through explicit ARIA roles while each row becomes one line (lemma, "N×",
