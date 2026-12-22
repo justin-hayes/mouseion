@@ -268,7 +268,7 @@ func TestStudyMarkingADiscardedWordKnownReplacesItsDiscard(t *testing.T) {
 	assert.Contains(t, body, readingCoverageCount(occurrences)+" of "+readingCoverageCount(total)+" occurrences", "the tokens stay in the total")
 
 	assert.Contains(t, s.detailsPage("de"), `aria-label="Discarded words in German, none"`)
-	assert.Contains(t, getAs(t, s.h, "/de/corpus", s.cookies).Body.String(), "Nothing is discarded.")
+	assert.Contains(t, getAs(t, s.h, "/de/corpus/held", s.cookies).Body.String(), "Nothing is discarded.")
 
 	stored := s.discards()
 	require.Len(t, stored, 1)

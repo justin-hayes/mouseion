@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The Corpus page's Marked known rows come from the held rows filtered to
+// The held page's Marked known rows come from the held rows filtered to
 // Marked known, newest first by disposition time, each named by headword and
 // part of speech with the key its Unmark form posts (ADR 0206 §9).
 func TestStudyKnownMarkRowsFilterOrderAndNameRows(t *testing.T) {
@@ -57,12 +57,12 @@ func (s countingDiscardListStore) ListStudyDiscards(ctx context.Context, owner, 
 	return s.discardListStore.ListStudyDiscards(ctx, owner, language)
 }
 
-// The Corpus page reads the held rows once and derives its Discarded and
+// The held page reads the held rows once and derives its Discarded and
 // Marked known lists from that read; a failed read marks both lists not
 // loaded rather than empty, and a page with no study language has neither.
 func TestCorpusHeldListsReadOnceAndMarkBothNotLoadedOnFailure(t *testing.T) {
 	t.Parallel()
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/corpus", nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/corpus/held", nil)
 	reads := 0
 	ok := &Handler{services: Services{Store: StoreDependencies{Study: countingDiscardListStore{reads: &reads, discardListStore: discardListStore{discards: []domain.StudyDiscard{
 		{ID: "d-1", StudyItem: domain.WordItem("de", "weg", "VERB", ""), Disposition: domain.StudyDiscardDiscarded},
@@ -90,7 +90,7 @@ func TestCorpusHeldListsReadOnceAndMarkBothNotLoadedOnFailure(t *testing.T) {
 	assert.Nil(t, marks)
 }
 
-// renderedKnownMarksSection renders the Corpus page's Marked known list.
+// renderedKnownMarksSection renders the held page's Marked known list.
 func renderedKnownMarksSection(t *testing.T, marks *studyKnownMarksView) string {
 	t.Helper()
 	var body bytes.Buffer
@@ -98,7 +98,7 @@ func renderedKnownMarksSection(t *testing.T, marks *studyKnownMarksView) string 
 	return body.String()
 }
 
-// The Corpus page's Marked known list names each word with Unmark and a
+// The held page's Marked known list names each word with Unmark and a
 // checkbox, offers one bulk Unmark for the first 25 checked rows, says when
 // nothing is marked known, and says when the list could not be read instead of
 // showing it as empty (ADR 0206 §9).
@@ -123,7 +123,7 @@ func TestStudyCorpusKnownMarksListShowsRowsOrTheLoadFailure(t *testing.T) {
 		require.Contains(t, page, `aria-label="Unmark lesen (verb)"`)
 		require.Contains(t, page, `id="study-known-mark-bulk"`)
 		require.Contains(t, page, `action="/study/known-marks/unmark"`)
-		require.Contains(t, page, `name="back" value="/de/corpus#study-known-marks-heading"`)
+		require.Contains(t, page, `name="back" value="/de/corpus/held#study-known-marks-heading"`)
 		require.Contains(t, page, `name="word" value="NOUN:haus" form="study-known-mark-bulk" data-book-word-select`)
 		require.Contains(t, page, `name="word" value="VERB:lesen" form="study-known-mark-bulk" data-book-word-select`)
 		require.Contains(t, page, `data-select-page-region`)
@@ -157,8 +157,8 @@ func TestStudyCorpusKnownMarksListShowsRowsOrTheLoadFailure(t *testing.T) {
 func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
-	back := "/de/corpus#study-known-marks-heading"
-	// The Corpus page offers only Unmark: a word is marked from a Book's list,
+	back := "/de/corpus/held#study-known-marks-heading"
+	// The held page offers only Unmark: a word is marked from a Book's list,
 	// so the marks are made through the store.
 	mark := func(lemma, upos string) string {
 		t.Helper()
@@ -169,7 +169,7 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	}
 
 	batchID := mark("haus", "NOUN")
-	page := performReadingRequest(t, h, http.MethodGet, "/de/corpus?"+url.Values{"message": {"Marked Haus (noun) known everywhere in German."}, "known_batch": {batchID}}.Encode(), nil, cookies)
+	page := performReadingRequest(t, h, http.MethodGet, "/de/corpus/held?"+url.Values{"message": {"Marked Haus (noun) known everywhere in German."}, "known_batch": {batchID}}.Encode(), nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	assert.Contains(t, body, "Marked Haus (noun) known everywhere in German.")
@@ -177,21 +177,21 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	assert.Contains(t, body, `id="study-known-mark-undo"`)
 	assert.Contains(t, body, `action="/study/known-marks/batches/`+batchID+`/undo"`)
 	assert.Contains(t, body, `id="study-known-mark-undo-button"`)
-	assert.Contains(t, body, `name="back" value="/de/corpus#study-known-marks-heading"`)
+	assert.Contains(t, body, `name="back" value="/de/corpus/held#study-known-marks-heading"`)
 
 	// The batch alone names what it did when the page has no message, and a
-	// query on the Corpus page is kept on the Undo back address.
-	onlyBatch := performReadingRequest(t, h, http.MethodGet, "/de/corpus?term=haus&known_batch="+url.QueryEscape(batchID), nil, cookies)
+	// query on the held page is kept on the Undo back address.
+	onlyBatch := performReadingRequest(t, h, http.MethodGet, "/de/corpus/held?term=haus&known_batch="+url.QueryEscape(batchID), nil, cookies)
 	require.Equal(t, http.StatusOK, onlyBatch.Code)
 	assert.Contains(t, onlyBatch.Body.String(), "Marked 1 word known.")
 	assert.Contains(t, onlyBatch.Body.String(), `id="study-known-mark-undo"`)
-	assert.Contains(t, onlyBatch.Body.String(), `name="back" value="/de/corpus?term=haus#study-known-marks-heading"`)
+	assert.Contains(t, onlyBatch.Body.String(), `name="back" value="/de/corpus/held?term=haus#study-known-marks-heading"`)
 
 	unmarked := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
 	require.Equal(t, http.StatusSeeOther, unmarked.Code)
 	unmarkedLocation, err := url.Parse(unmarked.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, "/de/corpus", unmarkedLocation.Path)
+	assert.Equal(t, "/de/corpus/held", unmarkedLocation.Path)
 	assert.Equal(t, "study-known-marks-heading", unmarkedLocation.Fragment)
 	assert.Equal(t, "Unmarked Haus (noun); Study can offer it again.", unmarkedLocation.Query().Get("message"))
 	unmarkBatch := unmarkedLocation.Query().Get("known_batch")
@@ -207,7 +207,7 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, undo.Code)
 	undoLocation, err := url.Parse(undo.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, "/de/corpus", undoLocation.Path)
+	assert.Equal(t, "/de/corpus/held", undoLocation.Path)
 	assert.Equal(t, "study-known-marks-heading", undoLocation.Fragment)
 	assert.Equal(t, "Undone.", undoLocation.Query().Get("message"))
 	assert.Empty(t, undoLocation.Query().Get("known_batch"))
@@ -221,7 +221,7 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	assert.Equal(t, domain.StudyDiscardMarkedKnown, discards[0].Disposition)
 
 	t.Run("an unknown batch offers nothing", func(t *testing.T) {
-		page := performReadingRequest(t, h, http.MethodGet, "/de/corpus?known_batch=unknown", nil, cookies)
+		page := performReadingRequest(t, h, http.MethodGet, "/de/corpus/held?known_batch=unknown", nil, cookies)
 		require.Equal(t, http.StatusOK, page.Code)
 		assert.NotContains(t, page.Body.String(), `id="study-known-mark-undo"`)
 		assert.NotContains(t, page.Body.String(), "could not be loaded")
@@ -229,7 +229,7 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	t.Run("another learner's batch offers nothing", func(t *testing.T) {
 		foreign, err := store.MarkStudyWordsKnown(t.Context(), "other-learner", "de", []domain.StudyItem{domain.WordItem("de", "buch", "NOUN", "")}, domain.StudyKnownMarkRow, time.Now())
 		require.NoError(t, err)
-		page := performReadingRequest(t, h, http.MethodGet, "/de/corpus?known_batch="+url.QueryEscape(foreign.ID), nil, cookies)
+		page := performReadingRequest(t, h, http.MethodGet, "/de/corpus/held?known_batch="+url.QueryEscape(foreign.ID), nil, cookies)
 		require.Equal(t, http.StatusOK, page.Code)
 		assert.NotContains(t, page.Body.String(), `id="study-known-mark-undo"`)
 		assert.NotContains(t, page.Body.String(), "could not be loaded")
@@ -237,7 +237,7 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	t.Run("a stale receipt shows neither its notice nor Undo", func(t *testing.T) {
 		staleID := mark("lesen", "VERB")
 		mark("buch", "NOUN")
-		page := performReadingRequest(t, h, http.MethodGet, "/de/corpus?"+url.Values{"message": {"Marked lesen (verb) known everywhere in German."}, "known_batch": {staleID}}.Encode(), nil, cookies)
+		page := performReadingRequest(t, h, http.MethodGet, "/de/corpus/held?"+url.Values{"message": {"Marked lesen (verb) known everywhere in German."}, "known_batch": {staleID}}.Encode(), nil, cookies)
 		require.Equal(t, http.StatusOK, page.Code)
 		assert.NotContains(t, page.Body.String(), `id="study-known-mark-undo"`)
 		assert.NotContains(t, page.Body.String(), "Marked lesen (verb) known everywhere", "a no-longer-undoable receipt shows no notice")
@@ -245,44 +245,52 @@ func TestStudyCorpusKnownMarksShowsTheUndoOfferAndUndoesIt(t *testing.T) {
 	})
 }
 
-// A failed Undo-batch read on the Corpus page logs and offers no Undo without
+// A failed Undo-batch read on the held page logs and offers no Undo without
 // failing the page, as the list's own failed read degrades.
 func TestStudyCorpusKnownMarkOfferHidesAFailedRead(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Store.Study = knownMarkUndoStore{StudyStore: services.Store.Study, undoableErr: errors.New("database down")}
 	})
-	response := performReadingRequest(t, h, http.MethodGet, "/de/corpus?known_batch=batch-1", nil, cookies)
+	response := performReadingRequest(t, h, http.MethodGet, "/de/corpus/held?known_batch=batch-1", nil, cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	assert.NotContains(t, response.Body.String(), `id="study-known-mark-undo"`)
 	assert.NotContains(t, response.Body.String(), "could not be loaded")
 }
 
-// A Marked known back field accepts only a Corpus page address with at most
-// the section anchor, never another page, a host or another fragment.
-func TestSafeCorpusKnownMarkBackAllowsOnlyCorpusAddresses(t *testing.T) {
+// A Marked known back field accepts only a held page address with at most the
+// section anchor, never another page, a host or another fragment; the former
+// Corpus and Concordance addresses are refused (ADR 0208 §4).
+func TestSafeCorpusKnownMarkBackAllowsOnlyHeldAddresses(t *testing.T) {
 	t.Parallel()
 	for _, allowed := range []string{
-		"/de/corpus#study-known-marks-heading",
-		"/de/corpus",
-		"/de/corpus?term=haus#study-known-marks-heading",
-		"/de/corpus/concordance?term=haus#study-known-marks-heading",
+		"/de/corpus/held#study-known-marks-heading",
+		"/de/corpus/held",
+		"/de/corpus/held?term=haus#study-known-marks-heading",
 	} {
-		back, ok := safeCorpusKnownMarkBack(allowed)
+		back, ok := safeCorpusKnownMarkBack(allowed, "de")
 		assert.True(t, ok, allowed)
 		assert.Equal(t, allowed, back)
 	}
 	for _, refused := range []string{
-		"https://evil.test/de/corpus",
-		"//evil.test/de/corpus",
-		"/de/corpus#other",
+		"https://evil.test/de/corpus/held",
+		"//evil.test/de/corpus/held",
+		"/de/corpus/held#other",
 		"/books/b1",
 		"/de/corpus/other",
-		"/de/other/corpus",
-		"/../corpus",
+		"/de/other/corpus/held",
+		"/de/corpus/held/",
+		"/../corpus/held",
+		"/de/corpus#study-known-marks-heading",
+		"/de/corpus",
+		"/de/corpus?term=haus#study-known-marks-heading",
+		"/de/corpus/concordance?term=haus#study-known-marks-heading",
+		"/de/corpus/concordance",
+		"/it/corpus/held#study-known-marks-heading",
+		"/de/corpus/held?term=%ZZ#study-known-marks-heading",
 		"",
 	} {
-		_, ok := safeCorpusKnownMarkBack(refused)
+		_, ok := safeCorpusKnownMarkBack(refused, "de")
 		assert.False(t, ok, refused)
 	}
 }

@@ -165,15 +165,17 @@ type BookSnapshotTextStore interface {
 // application, one interface per learner surface. Production supplies one
 // persistence store to every field; overlapping method sets are intentional.
 type StoreDependencies struct {
-	Shell         ShellStore
-	MyBooks       MyBooksStore
-	Reading       ReadingStore
-	Vocabulary    VocabularyStore
-	Catalogs      CatalogsStore
-	CatalogueRead CatalogueReadStore
-	Jobs          JobsStore
-	Study         StudyStore
-	Devices       DevicesStore
+	Shell      ShellStore
+	MyBooks    MyBooksStore
+	Reading    ReadingStore
+	Vocabulary VocabularyStore
+	// VocabularyBooks supplies the Corpus Vocabulary Book selector's options.
+	VocabularyBooks VocabularyBooksStore
+	Catalogs        CatalogsStore
+	CatalogueRead   CatalogueReadStore
+	Jobs            JobsStore
+	Study           StudyStore
+	Devices         DevicesStore
 	// DeviceReadSpans tells which Devices read without sending Read spans, so
 	// the Devices page can ask to update the plugin on them.
 	DeviceReadSpans DeviceReadSpanStore

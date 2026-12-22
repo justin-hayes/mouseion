@@ -75,13 +75,37 @@ func (s *PostgresStore) IdentityEncounterForms(ctx context.Context, owner string
 
 // markEncounteredWords sets EncounterCount on the page's rows: how many times
 // the learner met each row's effective vocabulary identity while reading the
-// Book. It reads once for the whole page, never per word, and leaves the page
-// alone while its counts are not ready, so a withheld word list shows no marks.
-func markEncounteredWords(ctx context.Context, db sqlcgen.DBTX, owner, language, bookID string, page *domain.VocabularyBrowsePage) error {
-	if bookID == "" || len(page.Rows) == 0 || page.BrowseCountsUpdating || page.BrowseCountsUnavailable {
+// asked-for Books, summed over them. Each Book derives its Encounters
+// separately, over its own placed spans and decisions, and only the page's
+// identities are read and counted. It reads once for the whole page, never per
+// word, and leaves the page alone while its counts are not ready, so a withheld
+// word list shows no marks.
+func markEncounteredWords(ctx context.Context, db sqlcgen.DBTX, owner, language string, bookIDs []string, page *domain.VocabularyBrowsePage) error {
+	if len(bookIDs) == 0 || len(page.Rows) == 0 || page.BrowseCountsUpdating || page.BrowseCountsUnavailable {
 		return nil
 	}
-	counts, err := bookEncounterCounts(ctx, db, owner, language, bookID)
+	requested, lemmas := pageEncounterIdentities(language, page.Rows)
+	if len(requested) == 0 {
+		return nil
+	}
+	q := sqlcgen.New(db)
+	pieces, err := q.ListReadSpanEncounterPiecesForBooks(ctx, sqlcgen.ListReadSpanEncounterPiecesForBooksParams{Owner: owner, Books: bookIDs})
+	if err != nil {
+		return fmt.Errorf("read the placed Read spans of the Books: %w", err)
+	}
+	if len(pieces) == 0 {
+		return nil
+	}
+	rows, err := q.ListReadSpanEncounterOccurrences(ctx, sqlcgen.ListReadSpanEncounterOccurrencesParams{
+		Owner: owner, Books: bookIDs, Languages: []string{language}, Lemmas: lemmas,
+	})
+	if err != nil {
+		return fmt.Errorf("read the occurrences inside the Read spans of the Books: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	counts, err := markedBookEncounterCounts(ctx, db, owner, requested, pieces, rows)
 	if err != nil {
 		return err
 	}
@@ -92,6 +116,69 @@ func markEncounteredWords(ctx context.Context, db sqlcgen.DBTX, owner, language,
 		}]
 	}
 	return nil
+}
+
+// pageEncounterIdentities is the page's identities and their distinct lemmas,
+// which bound the Reads whose counts the page needs.
+func pageEncounterIdentities(language string, rows []domain.VocabularyBrowseRow) (map[domain.LookupIdentity]struct{}, []string) {
+	requested := make(map[domain.LookupIdentity]struct{}, len(rows))
+	lemmas := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if row.CanonicalLemma == "" {
+			continue
+		}
+		identity := domain.LookupIdentity{
+			Language: language, CanonicalLemma: row.CanonicalLemma, UPOS: row.UPOS, LexicalDiscriminator: row.LexicalDiscriminator,
+		}
+		requested[identity] = struct{}{}
+		if !slices.Contains(lemmas, identity.CanonicalLemma) {
+			lemmas = append(lemmas, identity.CanonicalLemma)
+		}
+	}
+	return requested, lemmas
+}
+
+// markedBookEncounterCounts derives each Book's Encounters separately from its
+// placed pieces and the matching occurrences, summing the page's identities.
+func markedBookEncounterCounts(ctx context.Context, db sqlcgen.DBTX, owner string, requested map[domain.LookupIdentity]struct{}, pieces []sqlcgen.ListReadSpanEncounterPiecesForBooksRow, rows []sqlcgen.ListReadSpanEncounterOccurrencesRow) (map[domain.LookupIdentity]int64, error) {
+	spans := encounterSpansByBook(pieces)
+	rowsByBook, bookOrder := groupEncounterRows(rows)
+	counts := make(map[domain.LookupIdentity]int64)
+	for _, bookID := range bookOrder {
+		occurrences, err := markedBookEncountersOccurrences(ctx, db, owner, bookID, rowsByBook[bookID], requested)
+		if err != nil {
+			return nil, err
+		}
+		for _, encounter := range domain.DeriveEncounters(spans[bookID], occurrences) {
+			identity := encounter.Identity
+			identity.Headword = ""
+			counts[identity]++
+		}
+	}
+	return counts, nil
+}
+
+// markedBookEncountersOccurrences applies one Book's decisions and satisfies
+// only the page's effective identities.
+func markedBookEncountersOccurrences(ctx context.Context, db sqlcgen.DBTX, owner, bookID string, rows []sqlcgen.ListReadSpanEncounterOccurrencesRow, requested map[domain.LookupIdentity]struct{}) ([]domain.EncounterOccurrence, error) {
+	structure, err := bookLookupStructure(ctx, db, owner, bookID)
+	if err != nil {
+		return nil, err
+	}
+	occurrences := make([]domain.EncounterOccurrence, 0, len(rows))
+	for _, row := range rows {
+		occurrences = appendIdentityEncounterOccurrence(occurrences, bookID, row.UnitID, row.TokenStart, row.TokenEnd, row.Surface, lookupOccurrence{
+			Unit: row.UnitID, TokenStart: row.TokenStart, TokenEnd: row.TokenEnd,
+			Language: row.Language, CanonicalLemma: row.CanonicalLemma, UPOS: domain.UPOS(row.Upos), Dependency: row.Dependency,
+			LexicalDiscriminator: row.LexicalDiscriminator, Headword: row.Headword, CorrectedLemma: row.CorrectedLemma,
+			Excluded: row.Excluded, InPersonEntity: row.InPersonEntity,
+		}, structure, func(identity domain.LookupIdentity) bool {
+			identity.Headword = ""
+			_, ok := requested[identity]
+			return ok
+		})
+	}
+	return occurrences, nil
 }
 
 // bookEncounterCounts loads the Book's placed pieces and the occurrences in

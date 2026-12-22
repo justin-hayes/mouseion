@@ -96,7 +96,9 @@ func (h *Handler) registerStudyRoutes() {
 	h.mux.Handle("POST /study/known-marks/card", h.user(http.HandlerFunc(h.markStudyCardKnown)))
 	h.mux.Handle("POST /study/known-marks/unmark", h.user(http.HandlerFunc(h.unmarkStudyKnown)))
 	h.mux.Handle("POST /study/known-marks/batches/{batch}/undo", h.user(http.HandlerFunc(h.undoStudyKnownMarkBatch)))
-	h.perLanguage(pageKindCorpus, h.corpusConcordancePage)
+	h.perLanguage(pageKindCorpus, h.corpusLandingRedirect)
+	h.perLanguage(pageKindVocabulary, h.corpusVocabularyPage)
+	h.perLanguage(pageKindCorpusHeld, h.corpusHeldPage)
 	h.perLanguage(pageKindConcordance, h.corpusConcordancePage)
 	h.perLanguage(pageKindSentenceStudy, h.corpusSentenceStudyPage)
 }
@@ -153,6 +155,7 @@ func (h *Handler) registerLanguageRoutes() {
 	for path, retired := range legacyLanguagePages {
 		h.legacyLanguage(path, retired)
 	}
+	h.mux.Handle("GET /"+legacyVocabularyPath, h.user(http.HandlerFunc(h.unprefixedVocabularyRedirect)))
 	for path := range retiredStudyAddresses {
 		h.mux.Handle("GET /"+path, h.user(http.HandlerFunc(h.retiredStudyUnprefixedPageRedirect)))
 	}

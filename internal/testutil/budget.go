@@ -3,6 +3,7 @@ package testutil
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -10,8 +11,9 @@ import (
 
 // BudgetRepetitionsEnv names the environment variable that sets how many times
 // a repeatable wall-clock budget operation runs. Every repetition is logged and
-// only the fastest is judged; an unset variable means one run, so
-// `make test-budget` behaves as before unless it is set.
+// the test judges its documented summary (for example the fastest run or the
+// median); an unset variable means one run, so `make test-budget` behaves as
+// before unless it is set.
 const BudgetRepetitionsEnv = "MOUSEION_TEST_BUDGET_REPETITIONS"
 
 // ParseBudgetRepetitions interprets a repetition count. An empty value means
@@ -49,6 +51,23 @@ func FastestRun(runs []time.Duration) time.Duration {
 	return fastest
 }
 
+// MedianRun returns the middle value of the measured runs, averaging the two
+// middle values for an even count. It sorts a copy so the caller's slice stays
+// in measurement order and panics on an empty slice, where there is no run to
+// judge.
+func MedianRun(runs []time.Duration) time.Duration {
+	if len(runs) == 0 {
+		panic("testutil.MedianRun called with no runs")
+	}
+	sorted := append([]time.Duration(nil), runs...)
+	slices.Sort(sorted)
+	middle := len(sorted) / 2
+	if len(sorted)%2 == 1 {
+		return sorted[middle]
+	}
+	return (sorted[middle-1] + sorted[middle]) / 2
+}
+
 // BudgetRunLog formats one repetition's log line for a repeatable timed
 // operation.
 func BudgetRunLog(what string, run, runs int, elapsed time.Duration) string {
@@ -65,4 +84,11 @@ func BudgetSingleRunLog(what string, elapsed time.Duration) string {
 // run and the budget so a later reader of the test log can report both.
 func BudgetVerdictLog(what string, fastest time.Duration, runs int, budget time.Duration) string {
 	return fmt.Sprintf("%s fastest run %s of %d, budget %s", what, fastest, runs, budget)
+}
+
+// BudgetMedianVerdictLog formats the per-operation verdict line for a budget
+// judged by the median run. It names the median and the budget so a later reader
+// of the test log can report both.
+func BudgetMedianVerdictLog(what string, median time.Duration, runs int, budget time.Duration) string {
+	return fmt.Sprintf("%s median run %s of %d, budget %s", what, median, runs, budget)
 }

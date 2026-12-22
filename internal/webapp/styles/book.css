@@ -665,6 +665,7 @@ button.book-words__apply {
   color: var(--muted);
   font-size: 0.875rem;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .book-words__summary:focus-visible {
@@ -785,6 +786,11 @@ button.book-words__apply {
 }
 
 .book-word__all {
+  color: var(--muted);
+}
+
+.book-word__all-books,
+.book-word__books {
   color: var(--muted);
 }
 
@@ -1296,6 +1302,27 @@ button.book-words__apply {
   }
 
   .book-word__all .book-word__count-label {
+    display: inline;
+  }
+
+  .book-word:has(details[open]) > .book-word__all-books {
+    grid-row: 3;
+    grid-column: 2 / -1;
+    padding-bottom: var(--space-3);
+    text-align: left;
+    font-size: 0.8125rem;
+  }
+
+  .book-word:has(details[open]) > .book-word__books {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    padding-bottom: var(--space-3);
+    text-align: left;
+    font-size: 0.8125rem;
+  }
+
+  .book-word__all-books .book-word__count-label,
+  .book-word__books .book-word__count-label {
     display: inline;
   }
 

@@ -49,6 +49,38 @@ func TestFastestRunPicksTheShortest(t *testing.T) {
 	assert.Equal(t, 10*time.Millisecond, fastest)
 }
 
+func TestMedianRunPicksTheMiddleValue(t *testing.T) {
+	median := testutil.MedianRun([]time.Duration{30 * time.Millisecond, 10 * time.Millisecond, 20 * time.Millisecond})
+
+	assert.Equal(t, 20*time.Millisecond, median)
+}
+
+func TestMedianRunAveragesTheTwoMiddleValuesWhenEven(t *testing.T) {
+	median := testutil.MedianRun([]time.Duration{40 * time.Millisecond, 10 * time.Millisecond, 30 * time.Millisecond, 20 * time.Millisecond})
+
+	assert.Equal(t, 25*time.Millisecond, median)
+}
+
+func TestMedianRunReturnsTheSingleRun(t *testing.T) {
+	median := testutil.MedianRun([]time.Duration{12 * time.Millisecond})
+
+	assert.Equal(t, 12*time.Millisecond, median)
+}
+
+func TestMedianRunLeavesTheMeasurementOrderAlone(t *testing.T) {
+	runs := []time.Duration{30 * time.Millisecond, 10 * time.Millisecond, 20 * time.Millisecond}
+
+	_ = testutil.MedianRun(runs)
+
+	assert.Equal(t, []time.Duration{30 * time.Millisecond, 10 * time.Millisecond, 20 * time.Millisecond}, runs)
+}
+
+func TestMedianRunPanicsWithNoRuns(t *testing.T) {
+	assert.PanicsWithValue(t, "testutil.MedianRun called with no runs", func() {
+		testutil.MedianRun(nil)
+	})
+}
+
 func TestBudgetRunLogNamesTheRunAndTheCount(t *testing.T) {
 	line := testutil.BudgetRunLog("the page", 2, 3, 12*time.Millisecond)
 
@@ -65,4 +97,10 @@ func TestBudgetVerdictLogNamesTheFastestRunAndTheBudget(t *testing.T) {
 	line := testutil.BudgetVerdictLog("the page", 12*time.Millisecond, 3, 300*time.Millisecond)
 
 	assert.Equal(t, "the page fastest run 12ms of 3, budget 300ms", line)
+}
+
+func TestBudgetMedianVerdictLogNamesTheMedianRunAndTheBudget(t *testing.T) {
+	line := testutil.BudgetMedianVerdictLog("the page", 12*time.Millisecond, 3, 300*time.Millisecond)
+
+	assert.Equal(t, "the page median run 12ms of 3, budget 300ms", line)
 }

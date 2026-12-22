@@ -4,10 +4,12 @@ package fixtures
 // to internal/storecontract parity (ADR 0088).
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -47,43 +49,357 @@ func (s *Store) vocabularyBrowseScenario() string {
 	return s.browseScenario
 }
 
+// ListVocabularyBrowseBooks returns the learner's Books in one study language
+// for the Vocabulary Book selector, including Books without a current completed
+// analysis, ordered case-insensitively by title and then Book id.
+func (s *Store) ListVocabularyBrowseBooks(_ context.Context, owner, language string) ([]domain.MyBook, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	books, err := s.myBooksForOwner(owner)
+	if err != nil {
+		return nil, err
+	}
+	wanted := normalizeFixtureLanguage(language)
+	if wanted == "" {
+		return nil, nil
+	}
+	scenario := s.browseScenario
+	options := make([]domain.MyBook, 0, len(books))
+	for _, book := range books {
+		if normalizeFixtureLanguage(book.Book.LanguageTag) != wanted {
+			continue
+		}
+		if scenario == VocabularyBrowseScenarioNoAnalysis {
+			book = fixtureBookWithoutCurrentAnalysis(book)
+		}
+		options = append(options, book)
+	}
+	sort.SliceStable(options, func(i, j int) bool {
+		left, right := strings.ToLower(options[i].Book.Title), strings.ToLower(options[j].Book.Title)
+		if left != right {
+			return left < right
+		}
+		return options[i].Book.ID < options[j].Book.ID
+	})
+	return options, nil
+}
+
+// fixtureBookWithoutCurrentAnalysis strips a fixture Book's acquired analysis
+// evidence for the No analysis scenario, without mutating the stored Book.
+func fixtureBookWithoutCurrentAnalysis(book domain.MyBook) domain.MyBook {
+	if book.Acquired == nil {
+		return book
+	}
+	acquired := *book.Acquired
+	acquired.Signals = notAnalyzedSignals
+	book.Acquired = &acquired
+	return book
+}
+
 // ListVocabularyBrowsePage provides representative browser-smoke rows for the
 // default Current reading. It is fixture content, not simulated NLP output.
 func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language string, query domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
 	if query.Page < 1 {
 		query.Page = 1
 	}
-	page := domain.VocabularyBrowsePage{Page: query.Page}
+	page := domain.VocabularyBrowsePage{Page: query.Page, SelectedBooks: query.BookIDs}
 	page.CurrentBookID = query.CurrentBookID
+	scenario := s.vocabularyBrowseScenario()
+	if query.CurrentBookID != "" {
+		if query.Upcoming && query.CurrentBookID != BookID {
+			// Coming up from the Vocabulary view reads the selected Book's
+			// fixture options; other Current reading requests keep the Book
+			// detail fixture's single-Book contract.
+			if len(query.BookIDs) == 0 {
+				query.BookIDs = []string{query.CurrentBookID}
+			}
+			return s.libraryVocabularyBrowsePage(ctx, owner, language, query, page, scenario)
+		}
+		return s.fixtureBookVocabularyBrowsePage(owner, language, query, page, scenario)
+	}
+	return s.libraryVocabularyBrowsePage(ctx, owner, language, query, page, scenario)
+}
+
+// fixtureBookVocabularyBrowsePage serves the Book detail word list for the
+// single fixture Book; another current Book keeps its empty page.
+func (s *Store) fixtureBookVocabularyBrowsePage(owner, language string, query domain.VocabularyBrowseQuery, page domain.VocabularyBrowsePage, scenario string) (domain.VocabularyBrowsePage, error) {
 	if query.CurrentBookID != BookID {
 		return page, nil
 	}
 	page.Books = []domain.VocabularyBrowseBook{{ID: BookID, Title: "Der lange Weg nach Hause", HasCurrentAnalysis: true, HasVocabularyEvidence: true}}
+	page.AnalyzedBooks = 1
 	page.CorpusRevision = "fixture-current-reading-vocabulary-v1"
-	scenario := s.vocabularyBrowseScenario()
 	if fixtureVocabularyBrowseScenario(&page, scenario) {
 		return page, nil
 	}
 	if query.Prefix == "paging" {
 		return fixtureVocabularyBrowsePaging(page, query), nil
 	}
-	page.Total, page.InventoryTotal, page.ScopedInventoryTotal, page.Rows = fixtureVocabularyBrowseFilteredRows(s.markDiscardedVocabularyRows(owner, language, fixtureVocabularyBrowseRows()), query)
-	pageSize := int64(domain.VocabularyBrowsePageSize)
-	lastPage := max(1, int((page.Total+pageSize-1)/pageSize))
+	return s.fixtureVocabularyBrowsePageRows(owner, language, query, fixtureVocabularyBrowseRows(), page, false), nil
+}
+
+// libraryVocabularyBrowsePage serves the all-Books or selected-Books Corpus
+// Vocabulary list, describing the scope's Books and their analysis status.
+func (s *Store) libraryVocabularyBrowsePage(ctx context.Context, owner, language string, query domain.VocabularyBrowseQuery, page domain.VocabularyBrowsePage, scenario string) (domain.VocabularyBrowsePage, error) {
+	options, err := s.ListVocabularyBrowseBooks(ctx, owner, language)
+	if err != nil {
+		return page, err
+	}
+	scope := fixtureVocabularyBrowseScope(options, query.BookIDs)
+	page.Books, page.AnalyzedBooks = fixtureVocabularyBrowseBookStatuses(scope)
+	page.BooksWithoutCurrentAnalysis = int64(len(page.Books)) - page.AnalyzedBooks
+	page.CorpusRevision = "fixture-current-reading-vocabulary-v1"
+	if fixtureVocabularyBrowseScenario(&page, scenario) {
+		return page, nil
+	}
+	if query.Prefix == "paging" {
+		return fixtureVocabularyBrowsePaging(page, query), nil
+	}
+	rows := fixtureVocabularyBrowseRowsForScope(
+		fixtureVocabularyAnalyzedBookIDs(options),
+		fixtureVocabularyAnalyzedBookIDs(scope),
+	)
+	return s.fixtureVocabularyBrowsePageRows(owner, language, query, rows, page, true), nil
+}
+
+// fixtureVocabularyAnalyzedBookIDs lists the analyzed Books among options.
+func fixtureVocabularyAnalyzedBookIDs(options []domain.MyBook) []string {
+	ids := make([]string, 0, len(options))
+	for _, option := range options {
+		if fixtureBookHasCurrentAnalysis(option) {
+			ids = append(ids, option.Book.ID)
+		}
+	}
+	return ids
+}
+
+// fixtureVocabularyBrowseScope narrows the title-ordered options to the
+// selected Book ids, preserving their order.
+func fixtureVocabularyBrowseScope(options []domain.MyBook, selected []string) []domain.MyBook {
+	if len(selected) == 0 {
+		return options
+	}
+	wanted := make(map[string]struct{}, len(selected))
+	for _, id := range selected {
+		wanted[id] = struct{}{}
+	}
+	scope := make([]domain.MyBook, 0, len(selected))
+	for _, option := range options {
+		if _, ok := wanted[option.Book.ID]; ok {
+			scope = append(scope, option)
+		}
+	}
+	return scope
+}
+
+// fixtureVocabularyBrowseBookStatuses describes each scoped Book and counts
+// the analyzed ones.
+func fixtureVocabularyBrowseBookStatuses(scope []domain.MyBook) ([]domain.VocabularyBrowseBook, int64) {
+	books := make([]domain.VocabularyBrowseBook, 0, len(scope))
+	var analyzed int64
+	for _, option := range scope {
+		hasAnalysis := fixtureBookHasCurrentAnalysis(option)
+		books = append(books, domain.VocabularyBrowseBook{
+			ID: option.Book.ID, Title: option.Book.Title, HasCurrentAnalysis: hasAnalysis, HasVocabularyEvidence: hasAnalysis,
+		})
+		if hasAnalysis {
+			analyzed++
+		}
+	}
+	return books, analyzed
+}
+
+// fixtureVocabularyBrowsePageRows applies the fixture filters, paging and
+// reading marks to the selected rows. The library views sort the rows by the
+// requested order before filtering, paging and Coming up's own order.
+func (s *Store) fixtureVocabularyBrowsePageRows(owner, language string, query domain.VocabularyBrowseQuery, rows []domain.VocabularyBrowseRow, page domain.VocabularyBrowsePage, sortRows bool) domain.VocabularyBrowsePage {
+	marked := s.markDiscardedVocabularyRows(owner, language, rows)
+	if sortRows {
+		marked = fixtureVocabularySortedRows(marked, query.Sort)
+	}
+	total, inventoryTotal, scopedInventoryTotal, filtered := fixtureVocabularyBrowseFilteredRows(marked, query)
+	page.Total, page.InventoryTotal, page.ScopedInventoryTotal = total, inventoryTotal, scopedInventoryTotal
+	pageSize := int(domain.VocabularyBrowsePageSize)
+	lastPage := max(1, (int(total)+pageSize-1)/pageSize)
 	if page.Page > lastPage {
 		page.Page = lastPage
 	}
-	s.markEncounteredWords(ctx, owner, language, &page)
-	return page, nil
+	start := min((page.Page-1)*pageSize, len(filtered))
+	end := min(start+pageSize, len(filtered))
+	page.Rows = filtered[start:end]
+	bookIDs := fixtureVocabularyMarkBookIDs(query, page)
+	fixtureApplyLookedUpBookScope(bookIDs, &page)
+	s.markEncounteredWords(owner, language, bookIDs, &page)
+	return page
 }
 
-// markEncounteredWords sets the seeded Encounter count of each row, as the
-// Postgres reader marks a page.
-func (s *Store) markEncounteredWords(ctx context.Context, owner, language string, page *domain.VocabularyBrowsePage) {
-	counts, err := s.BookEncounters(ctx, owner, language, page.CurrentBookID)
-	if err != nil {
+// fixtureVocabularyMarkBookIDs is the Books whose reading marks the fixture
+// Vocabulary rows show: the one Book whose word list is open, the selected
+// Books, or with no selection every analyzed Book in the scope.
+func fixtureVocabularyMarkBookIDs(query domain.VocabularyBrowseQuery, page domain.VocabularyBrowsePage) []string {
+	if query.CurrentBookID != "" {
+		return []string{query.CurrentBookID}
+	}
+	if len(query.BookIDs) > 0 {
+		return query.BookIDs
+	}
+	books := make([]string, 0, len(page.Books))
+	for _, book := range page.Books {
+		if book.HasCurrentAnalysis {
+			books = append(books, book.ID)
+		}
+	}
+	return books
+}
+
+// fixtureApplyLookedUpBookScope keeps the fixture's seeded Lookup mark only
+// when the fixture Book whose word list carries it is in scope.
+func fixtureApplyLookedUpBookScope(bookIDs []string, page *domain.VocabularyBrowsePage) {
+	if slices.Contains(bookIDs, BookID) {
 		return
 	}
+	for i := range page.Rows {
+		page.Rows[i].LookedUpCount = 0
+	}
+}
+
+// fixtureBookHasCurrentAnalysis reports whether the fixture Book's evidence
+// classifies as a current completed analysis.
+func fixtureBookHasCurrentAnalysis(book domain.MyBook) bool {
+	classification := book.Classification()
+	return classification.AnalysisInEffect() && classification.Evidence == domain.BookAnalyzed
+}
+
+// fixtureVocabularyBookWords is the per-Book vocabulary backing the library
+// views: each Book's identity occurrences, Study state and the fixture Book's
+// looked-up seed. The 23 paging words live in another analyzed Book so the
+// all-Books list pages while a single-Book selection stays small.
+type fixtureVocabularyBookWord struct {
+	CanonicalLemma string
+	UPOS           domain.UPOS
+	Occurrences    int64
+	StudyState     domain.VocabularyStudyState
+	LookedUpCount  int64
+}
+
+func fixtureVocabularyBookWords() map[string][]fixtureVocabularyBookWord {
+	paging := make([]fixtureVocabularyBookWord, 0, 23)
+	for i := range 23 {
+		paging = append(paging, fixtureVocabularyBookWord{
+			CanonicalLemma: fmt.Sprintf("paging%02d", i), UPOS: "NOUN", Occurrences: 1,
+			StudyState: domain.VocabularyStudyNotIntroduced,
+		})
+	}
+	return map[string][]fixtureVocabularyBookWord{
+		BookID: {
+			{CanonicalLemma: "gehen", UPOS: "VERB", Occurrences: 3, StudyState: domain.VocabularyStudyNotIntroduced},
+			{CanonicalLemma: "haus", UPOS: "NOUN", Occurrences: 2, StudyState: domain.VocabularyStudyMature},
+			{CanonicalLemma: "lesen", UPOS: "VERB", Occurrences: 2, StudyState: domain.VocabularyStudyInStudy, LookedUpCount: 3},
+		},
+		routeMatchBookID: {
+			{CanonicalLemma: "gehen", UPOS: "VERB", Occurrences: 5, StudyState: domain.VocabularyStudyNotIntroduced},
+			{CanonicalLemma: "haus", UPOS: "NOUN", Occurrences: 1, StudyState: domain.VocabularyStudyMature},
+			{CanonicalLemma: "lesen", UPOS: "VERB", Occurrences: 3, StudyState: domain.VocabularyStudyInStudy, LookedUpCount: 3},
+		},
+		LemmaFlagBookID: {
+			{CanonicalLemma: "lesen", UPOS: "VERB", Occurrences: 1, StudyState: domain.VocabularyStudyInStudy},
+		},
+		routeDiffersBookID: paging,
+	}
+}
+
+type fixtureVocabularyRowIdentity struct {
+	lemma, upos string
+}
+
+// fixtureVocabularyBrowseRowsForScope computes the Vocabulary rows for the
+// selected analyzed Books: "In selected Books" sums only those Books, "All
+// Books" sums every analyzed Book in the language, and "Books" counts the
+// selected Books that contain the word.
+func fixtureVocabularyBrowseRowsForScope(allBooks, selectedBooks []string) []domain.VocabularyBrowseRow {
+	bookWords := fixtureVocabularyBookWords()
+	type aggregate struct {
+		row                 domain.VocabularyBrowseRow
+		allOccurrences      int64
+		selectedOccurrences int64
+		selectedBooks       int64
+	}
+	selected := make(map[fixtureVocabularyRowIdentity]*aggregate)
+	order := make([]fixtureVocabularyRowIdentity, 0)
+	for _, bookID := range selectedBooks {
+		for _, word := range bookWords[bookID] {
+			key := fixtureVocabularyRowIdentity{lemma: word.CanonicalLemma, upos: string(word.UPOS)}
+			entry, ok := selected[key]
+			if !ok {
+				entry = &aggregate{row: domain.VocabularyBrowseRow{
+					CanonicalLemma: word.CanonicalLemma, UPOS: word.UPOS,
+					StudyState: word.StudyState, LookedUpCount: word.LookedUpCount,
+				}}
+				selected[key] = entry
+				order = append(order, key)
+			}
+			entry.selectedOccurrences += word.Occurrences
+			entry.row.LookedUpCount = max(entry.row.LookedUpCount, word.LookedUpCount)
+			entry.selectedBooks++
+		}
+	}
+	for _, bookID := range allBooks {
+		for _, word := range bookWords[bookID] {
+			entry, ok := selected[fixtureVocabularyRowIdentity{lemma: word.CanonicalLemma, upos: string(word.UPOS)}]
+			if !ok {
+				continue
+			}
+			entry.allOccurrences += word.Occurrences
+		}
+	}
+	rows := make([]domain.VocabularyBrowseRow, 0, len(order))
+	for _, key := range order {
+		entry := selected[key]
+		entry.row.OccurrenceCount = entry.selectedOccurrences
+		entry.row.AcrossBooksOccurrenceCount = entry.allOccurrences
+		entry.row.BookCount = entry.selectedBooks
+		rows = append(rows, entry.row)
+	}
+	return rows
+}
+
+// fixtureVocabularySortedRows orders rows by the requested Vocabulary sort
+// with the spec's tie order: lemma, part of speech, then discriminator.
+func fixtureVocabularySortedRows(rows []domain.VocabularyBrowseRow, order string) []domain.VocabularyBrowseRow {
+	sorted := append([]domain.VocabularyBrowseRow(nil), rows...)
+	slices.SortStableFunc(sorted, func(left, right domain.VocabularyBrowseRow) int {
+		if c := cmp.Compare(fixtureVocabularySortRank(right, order), fixtureVocabularySortRank(left, order)); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(left.CanonicalLemma, right.CanonicalLemma); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(string(left.UPOS), string(right.UPOS)); c != 0 {
+			return c
+		}
+		return cmp.Compare(left.LexicalDiscriminator, right.LexicalDiscriminator)
+	})
+	return sorted
+}
+
+// fixtureVocabularySortRank is the descending primary key of one row for the
+// chosen order; every order shares the lemma, part of speech and discriminator
+// tie order.
+func fixtureVocabularySortRank(row domain.VocabularyBrowseRow, order string) int64 {
+	switch order {
+	case "books":
+		return row.BookCount
+	case "lemma":
+		return 0
+	default:
+		return row.OccurrenceCount
+	}
+}
+
+// markEncounteredWords sets the seeded Encounter count of each row from the
+// asked-for Books' Reading, as the Postgres reader marks a page.
+func (s *Store) markEncounteredWords(owner, language string, bookIDs []string, page *domain.VocabularyBrowsePage) {
+	counts := s.encounterCountsForBooks(owner, language, bookIDs)
 	for i := range page.Rows {
 		row := &page.Rows[i]
 		row.EncounterCount = counts[domain.LookupIdentity{
@@ -97,10 +413,15 @@ func (s *Store) markEncounteredWords(ctx context.Context, owner, language string
 func fixtureVocabularyBrowseScenario(page *domain.VocabularyBrowsePage, scenario string) bool {
 	switch scenario {
 	case VocabularyBrowseScenarioNoAnalysis:
-		page.Books[0].HasCurrentAnalysis, page.Books[0].HasVocabularyEvidence = false, false
-		page.BooksWithoutCurrentAnalysis = 1
+		for i := range page.Books {
+			page.Books[i].HasCurrentAnalysis, page.Books[i].HasVocabularyEvidence = false, false
+		}
+		page.BooksWithoutCurrentAnalysis = int64(len(page.Books))
+		page.AnalyzedBooks = 0
 	case VocabularyBrowseScenarioNoVocabulary:
-		page.Books[0].HasVocabularyEvidence = false
+		for i := range page.Books {
+			page.Books[i].HasVocabularyEvidence = false
+		}
 	case VocabularyBrowseScenarioCountsUpdating:
 		page.BrowseCountsUpdating = true
 	case VocabularyBrowseScenarioCountsUnavailable:
@@ -144,9 +465,9 @@ func fixtureVocabularyBrowsePaging(page domain.VocabularyBrowsePage, query domai
 // looked up three times.
 func fixtureVocabularyBrowseRows() []domain.VocabularyBrowseRow {
 	return []domain.VocabularyBrowseRow{
-		{CanonicalLemma: "gehen", UPOS: "VERB", OccurrenceCount: 5, AcrossBooksOccurrenceCount: 8, StudyState: domain.VocabularyStudyNotIntroduced},
-		{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, AcrossBooksOccurrenceCount: 2, StudyState: domain.VocabularyStudyMature},
-		{CanonicalLemma: "lesen", UPOS: "VERB", OccurrenceCount: 3, AcrossBooksOccurrenceCount: 3, StudyState: domain.VocabularyStudyInStudy, LookedUpCount: 3},
+		{CanonicalLemma: "gehen", UPOS: "VERB", OccurrenceCount: 5, AcrossBooksOccurrenceCount: 8, BookCount: 2, StudyState: domain.VocabularyStudyNotIntroduced},
+		{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, AcrossBooksOccurrenceCount: 2, BookCount: 1, StudyState: domain.VocabularyStudyMature},
+		{CanonicalLemma: "lesen", UPOS: "VERB", OccurrenceCount: 3, AcrossBooksOccurrenceCount: 3, BookCount: 1, StudyState: domain.VocabularyStudyInStudy, LookedUpCount: 3},
 	}
 }
 
@@ -157,10 +478,28 @@ func fixtureVocabularyBrowseFilteredRows(rows []domain.VocabularyBrowseRow, quer
 	inventoryTotal = int64(len(rows))
 	rows = fixtureVocabularyBrowsePrefixRows(rows, query.Prefix)
 	rows = fixtureVocabularyBrowseStateRows(rows, query.StudyState)
+	rows = fixtureVocabularyBrowseUPOSRows(rows, query.UPOS)
 	if query.Upcoming {
 		rows = fixtureVocabularyBrowseUpcomingRows(rows)
 	}
 	return int64(len(rows)), inventoryTotal, inventoryTotal, rows
+}
+
+func fixtureVocabularyBrowseUPOSRows(rows []domain.VocabularyBrowseRow, upos []string) []domain.VocabularyBrowseRow {
+	if len(upos) == 0 {
+		return rows
+	}
+	allowed := make(map[string]bool, len(upos))
+	for _, value := range upos {
+		allowed[value] = true
+	}
+	filtered := make([]domain.VocabularyBrowseRow, 0, len(rows))
+	for _, row := range rows {
+		if allowed[string(row.UPOS)] {
+			filtered = append(filtered, row)
+		}
+	}
+	return filtered
 }
 
 func fixtureVocabularyBrowsePrefixRows(rows []domain.VocabularyBrowseRow, raw string) []domain.VocabularyBrowseRow {

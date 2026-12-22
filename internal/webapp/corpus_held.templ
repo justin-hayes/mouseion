@@ -1,0 +1,21 @@
+package webapp
+
+import "github.com/justin-hayes/mouseion/internal/domain"
+
+// CorpusHeldPageView lists the language's Discarded items and Marked known
+// words on their own page (ADR 0208 §4). Both sections keep their ids and
+// actions; a failed read says so instead of showing the list empty.
+templ CorpusHeldPageView(user domain.User, csrf, language string, discards *studyDiscardsView, knownMarks *studyKnownMarksView) {
+	@ShellLayout("Discarded and Marked known", &user, csrf, NavigationCorpus, shellStyleCorpus) {
+		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindCorpus, language)) }>Back to Corpus</a></p>
+		@PageHeader("Discarded and Marked known", "", nil)
+		@studyDiscardsSection(csrf, language, discards)
+		if knownMarks != nil && (knownMarks.Notice != "" || knownMarks.Offer != nil) {
+			<div id="study-known-mark-notice">
+				@knownMarkReceipt(csrf, knownMarks.Notice, knownMarks.Offer, "study-known-mark")
+			</div>
+		}
+		@studyKnownMarksSection(csrf, language, knownMarks)
+		<script src="/static/book.js" defer></script>
+	}
+}

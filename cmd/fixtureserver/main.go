@@ -136,7 +136,7 @@ func newFixtureWebapp(store *fixtures.Store, deviceStore *fixtures.DeviceStore, 
 	}
 	books := fixtureBooksStore{Store: store}
 	activityShift := activityNow.Sub(storeNow)
-	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: activityReading{ReadingStore: books, shift: activityShift}, Vocabulary: store, Catalogs: store, CatalogueRead: store, Jobs: activityJobs{JobsStore: store, shift: activityShift}, Study: store, Devices: auth.NewDeviceService(deviceStore, time.Now), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore(), time.Now), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, OlderCopyDevices: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
+	storeDeps := webapp.StoreDependencies{Shell: store, MyBooks: books, Reading: activityReading{ReadingStore: books, shift: activityShift}, Vocabulary: store, VocabularyBooks: store, Catalogs: store, CatalogueRead: store, Jobs: activityJobs{JobsStore: store, shift: activityShift}, Study: store, Devices: auth.NewDeviceService(deviceStore, time.Now), DeviceReadSpans: store, UnlinkedDocuments: store, AmbiguousDocuments: store, DocumentUnlinks: store, CalibreLibraries: auth.NewCalibreService(fixtures.NewCalibreLibraryStore(), time.Now), Lookups: store, Highlights: store, ReadingTime: store, ReadSpans: store, OlderCopyDevices: store, ReadingShare: store, Encounters: store, ReadingFeed: store}
 	lemmaReview := lemmareview.New(lemmareview.Config{
 		Store: books, BrowseCounts: fixtures.Analysis{Store: store},
 	})

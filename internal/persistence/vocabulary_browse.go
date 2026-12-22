@@ -8,10 +8,46 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/txcleanup"
 )
+
+// ListVocabularyBrowseBooks returns the learner's Books in the study language
+// for the Vocabulary Book selector, including Books without a current completed
+// analysis, ordered case-insensitively by title and then Book id. Each Book
+// carries its Reading bucket and evidence classification so the Coming up
+// filter can ask whether one selected Book is Started with a current completed
+// analysis.
+func (s *PostgresStore) ListVocabularyBrowseBooks(ctx context.Context, owner, language string) ([]domain.MyBook, error) {
+	wanted := canonicalization.NormalizeLanguage(language)
+	if wanted == "" {
+		return nil, nil
+	}
+	rows, err := s.queries().ListVocabularyBrowseBooks(ctx, sqlcgen.ListVocabularyBrowseBooksParams{Owner: owner, Language: wanted})
+	if err != nil {
+		return nil, err
+	}
+	projection, err := s.readingProjectionForLanguage(ctx, owner, wanted)
+	if err != nil {
+		return nil, err
+	}
+	buckets := make(map[string]domain.ReadingBucket, len(projection.Books))
+	for _, book := range projection.Books {
+		buckets[book.BookID] = book.Bucket
+	}
+	options := make([]domain.MyBook, 0, len(rows))
+	for _, row := range rows {
+		book, err := myBookFromEvidence(row.MyBooksEvidence, row.AnalysisFailureCode)
+		if err != nil {
+			return nil, err
+		}
+		book.ReadingBucket = buckets[book.Book.ID]
+		options = append(options, book)
+	}
+	return options, nil
+}
 
 // ListVocabularyBrowsePage projects current analyzer tokens through the
 // owner's occurrence decisions and annotates each identity with its Study state
@@ -52,13 +88,33 @@ func (s *PostgresStore) ListVocabularyBrowsePage(ctx context.Context, owner, lan
 	if queryParams.Upcoming {
 		result.Rows, result.Total = pageUpcomingBrowseRows(result.Rows, upcoming, canonicalization.NormalizeLanguage(language), queryParams.Page)
 	}
-	if err := markLookedUpWords(ctx, s.pool, owner, language, queryParams.CurrentBookID, &result); err != nil {
+	markBooks := vocabularyMarkBookIDs(queryParams, result)
+	if err := markLookedUpWords(ctx, s.pool, owner, language, markBooks, &result); err != nil {
 		return domain.VocabularyBrowsePage{}, err
 	}
-	if err := markEncounteredWords(ctx, s.pool, owner, language, queryParams.CurrentBookID, &result); err != nil {
+	if err := markEncounteredWords(ctx, s.pool, owner, language, markBooks, &result); err != nil {
 		return domain.VocabularyBrowsePage{}, err
 	}
 	return result, nil
+}
+
+// vocabularyMarkBookIDs is the Books whose reading marks the page shows: the
+// Book whose word list is open, the selected Books, or with no selection every
+// analyzed Book in the language from the page's analyzed Books.
+func vocabularyMarkBookIDs(queryParams domain.VocabularyBrowseQuery, page domain.VocabularyBrowsePage) []string {
+	if queryParams.CurrentBookID != "" {
+		return []string{queryParams.CurrentBookID}
+	}
+	if len(queryParams.BookIDs) > 0 {
+		return queryParams.BookIDs
+	}
+	books := make([]string, 0, len(page.Books))
+	for _, book := range page.Books {
+		if book.HasCurrentAnalysis {
+			books = append(books, book.ID)
+		}
+	}
+	return books
 }
 
 func normalizeVocabularyBrowseQuery(queryParams domain.VocabularyBrowseQuery) domain.VocabularyBrowseQuery {
@@ -262,7 +318,9 @@ WITH all_books AS (
              CASE WHEN $8<>'' THEN across_books_occurrences END DESC,
 	           CASE WHEN $6='books' THEN books END DESC, lemma, upos, discriminator
 	  LIMIT CASE WHEN $11 THEN NULL::bigint ELSE $14::bigint END
-	  OFFSET CASE WHEN $11 THEN 0::bigint ELSE (($7::bigint-1)*$14::bigint) END
+	  OFFSET CASE WHEN $11 THEN 0::bigint
+	              WHEN $7::bigint > 9223372036854775807/$14::bigint THEN 9223372036854775807::bigint
+	              ELSE ($7::bigint-1)*$14::bigint END
 ), summary AS (
    SELECT (SELECT count(*)::bigint FROM eligible) AS total,
           (SELECT count(*)::bigint FROM identity_totals WHERE in_scope) AS scoped_total,

@@ -1203,8 +1203,12 @@ type Querier interface {
 	// Each of the learner's Books with the facts the projection needs: its chosen
 	// Book language, and whether it is Classical and so has no Document digest.
 	ListReadingProjectionBooks(ctx context.Context, owner string) ([]ListReadingProjectionBooksRow, error)
+	// The learner's Books in one study language, with the facts the bucket needs.
+	ListReadingProjectionBooksForLanguage(ctx context.Context, arg ListReadingProjectionBooksForLanguageParams) ([]ListReadingProjectionBooksForLanguageRow, error)
 	// The Reading completions of the learner's Books, of every source.
 	ListReadingProjectionCompletions(ctx context.Context, owner string) ([]ListReadingProjectionCompletionsRow, error)
+	// The Reading completions of the learner's Books in one study language.
+	ListReadingProjectionCompletionsForLanguage(ctx context.Context, arg ListReadingProjectionCompletionsForLanguageParams) ([]ListReadingProjectionCompletionsForLanguageRow, error)
 	// The Reading time of the learner's Books' linked Document digests, per
 	// Reading day and Berlin calendar start date. Splitting each Reading day at the
 	// calendar midnight keeps the run-start filter exact: the morning part of a
@@ -1213,6 +1217,9 @@ type Querier interface {
 	// Every Book status report of the learner's Books' linked Document digests,
 	// from every Device, including first-run backfill reports.
 	ListReadingProjectionStatusReports(ctx context.Context, owner string) ([]ListReadingProjectionStatusReportsRow, error)
+	// Every Book status report of the learner's Books' linked Document digests in
+	// one study language, from every Device, including first-run backfill reports.
+	ListReadingProjectionStatusReportsForLanguage(ctx context.Context, arg ListReadingProjectionStatusReportsForLanguageParams) ([]ListReadingProjectionStatusReportsForLanguageRow, error)
 	ListReferenceTranslationsByPin(ctx context.Context, translationPinSha256 string) ([]ListReferenceTranslationsByPinRow, error)
 	// The occurrence each of the learner's Lookups in one study language resolved
 	// to against its Book's current analysis, with the analyzer's facts and any
@@ -1609,6 +1616,11 @@ type Querier interface {
 	// plugin's Lookups sent none of come from the statistics document seen most
 	// recently under the digest.
 	ListUnlinkedDocuments(ctx context.Context, owner string) ([]ListUnlinkedDocumentsRow, error)
+	// The learner's Books in one study language for the Vocabulary Book selector,
+	// including Books without a current completed analysis, ordered
+	// case-insensitively by title and then Book id. Only the requested language's
+	// Books are read.
+	ListVocabularyBrowseBooks(ctx context.Context, arg ListVocabularyBrowseBooksParams) ([]ListVocabularyBrowseBooksRow, error)
 	// One page of the concordance_occurrences model, read selectively (#2595).
 	// Filtering the view's output joins and sorts the whole corpus before the
 	// lemma or form filter applies. This query states the view's eligibility over

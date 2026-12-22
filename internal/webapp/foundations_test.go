@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -165,7 +166,7 @@ func TestVocabularyBrowseUsesOwnedStylesAndHasNoRetiredWorkflow(t *testing.T) {
 	}
 
 	var concordance bytes.Buffer
-	require.NoError(t, VocabularyConcordancePageView(domain.User{Username: "learner"}, "csrf", "de", domain.ConcordanceLookup{}, domain.ConcordanceResult{}, false, false, "", "", browseOrigin{}, nil, nil, time.Now()).Render(context.Background(), &concordance))
+	require.NoError(t, VocabularyConcordancePageView(domain.User{Username: "learner"}, "csrf", "de", domain.ConcordanceLookup{}, domain.ConcordanceResult{}, false, false, "", "", browseOrigin{}, time.Now()).Render(context.Background(), &concordance))
 	assert.Contains(t, concordance.String(), `class="corpus-shell"`)
 	assert.NotContains(t, concordance.String(), `href="/static/vendor/pico-2.1.1.min.css"`)
 
@@ -334,14 +335,41 @@ func TestShellLayoutExposesAccessibleApplicationShell(t *testing.T) {
 	}
 }
 
-func TestVocabularyHeaderHasNoPeerViews(t *testing.T) {
+func TestVocabularyHeaderShowsPeerViews(t *testing.T) {
 	t.Parallel()
-	var output bytes.Buffer
-	require.NoError(t, VocabularyPageHeader("").Render(context.Background(), &output))
-	html := output.String()
-	assert.Contains(t, html, `<header class="vocabulary-page-header"><h1>Corpus</h1></header>`)
-	assert.NotContains(t, html, "<nav", "Concordance is the only Vocabulary view, so no peer navigation is rendered")
-	assert.NotContains(t, html, "/corpus/import", "the retired import surface is not linked")
+	for _, test := range []struct {
+		name         string
+		current      studyLanguagePageKind
+		currentLabel string
+		otherLabel   string
+	}{
+		{name: "vocabulary", current: pageKindVocabulary, currentLabel: "Vocabulary", otherLabel: "Concordance"},
+		{name: "concordance", current: pageKindConcordance, currentLabel: "Concordance", otherLabel: "Vocabulary"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var output bytes.Buffer
+			require.NoError(t, VocabularyPageHeader("de", test.current, "").Render(context.Background(), &output))
+			html := output.String()
+			assert.Contains(t, html, `<h1>Corpus</h1>`)
+			assert.Contains(t, html, `<nav class="corpus-tabs" aria-label="Corpus views">`)
+			assert.Contains(t, html, `href="/de/corpus/vocabulary"`)
+			assert.Contains(t, html, `href="/de/corpus/concordance"`)
+			assert.Contains(t, html, test.currentLabel)
+			assert.Contains(t, html, test.otherLabel)
+			currentLink := regexp.MustCompile(`<a class="corpus-tab" href="[^"]+" aria-current="page">\s*` + test.currentLabel + `</a>`)
+			assert.True(t, currentLink.MatchString(html), "the current view carries aria-current")
+			otherLink := regexp.MustCompile(`<a class="corpus-tab" href="[^"]+">\s*` + test.otherLabel + `</a>`)
+			assert.True(t, otherLink.MatchString(html), "only the current view carries aria-current")
+			assert.NotContains(t, html, "/corpus/import", "the retired import surface is not linked")
+			heldLink := `<a class="vocabulary-action-link" href="/de/corpus/held#study-discards-heading">Discarded and Marked known</a>`
+			if test.current == pageKindVocabulary {
+				assert.Contains(t, html, heldLink, "Vocabulary links to the held page")
+				assert.Greater(t, strings.Index(html, heldLink), strings.Index(html, `aria-label="Corpus views"`), "the held link sits below the view switch")
+			} else {
+				assert.NotContains(t, html, heldLink, "Concordance does not link to the held page")
+			}
+		})
+	}
 }
 
 type studyProgressContextStore struct {

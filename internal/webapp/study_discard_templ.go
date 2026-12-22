@@ -336,7 +336,7 @@ func studyProductionDiscardForm(csrf string, view studyPageView) templ.Component
 	})
 }
 
-// studyDiscardsSection lists the language's Discarded items on the Corpus page,
+// studyDiscardsSection lists the language's Discarded items on the held page,
 // each with Restore (ADR 0146 §8). Restore is the only edit made here. A list
 // that could not be read says so and how to retry; it is never shown as empty.
 func studyDiscardsSection(csrf, language string, discards *studyDiscardsView) templ.Component {
@@ -461,7 +461,7 @@ func studyDiscardsSection(csrf, language string, discards *studyDiscardsView) te
 }
 
 // studyRestoreForm is the Restore POST of a Discarded item, shared by the
-// Corpus page's list and Book detail. returnTo, when set, names the page the
+// held page's list and Book detail. returnTo, when set, names the page the
 // restore lands back on.
 func studyRestoreForm(class, csrf, language, discardID, label, returnTo string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {

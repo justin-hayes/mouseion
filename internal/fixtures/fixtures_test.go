@@ -611,11 +611,11 @@ func TestVocabularyBrowsePagesTheFixtureAndClampsPages(t *testing.T) {
 	}
 }
 
-// TestVocabularyBrowseWithoutTheFixtureBookReturnsAnEmptyPage holds the Browse
-// guard: the canned rows only appear for the fixture Book, so an ended reading
-// and another current Book both yield an empty page that still names the
-// current Book.
-func TestVocabularyBrowseWithoutTheFixtureBookReturnsAnEmptyPage(t *testing.T) {
+// TestVocabularyBrowseServesAllBooksWhenNoCurrentBookIsNamed holds the
+// fixture scopes: without a current Book the all-Books read lists the
+// language's Books and seeded rows, a selection scopes the Books and rows,
+// and another current Book yields an empty page that still names that Book.
+func TestVocabularyBrowseServesAllBooksWhenNoCurrentBookIsNamed(t *testing.T) {
 	store := NewStore()
 	ctx := t.Context()
 	query := domain.VocabularyBrowseQuery{Language: "de", Page: 1}
@@ -623,8 +623,52 @@ func TestVocabularyBrowseWithoutTheFixtureBookReturnsAnEmptyPage(t *testing.T) {
 	unscoped, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", query)
 	require.NoError(t, err)
 	assert.Empty(t, unscoped.CurrentBookID)
-	assert.Empty(t, unscoped.Books)
-	assert.Empty(t, unscoped.Rows)
+	require.NotEmpty(t, unscoped.Books)
+	analyzed := 0
+	for _, book := range unscoped.Books {
+		if book.ID == BookID {
+			assert.True(t, book.HasCurrentAnalysis)
+		}
+		if book.ID == "fixture-not-analyzed" {
+			assert.False(t, book.HasCurrentAnalysis)
+		}
+		if book.HasCurrentAnalysis {
+			analyzed++
+		}
+	}
+	assert.Equal(t, int64(analyzed), unscoped.AnalyzedBooks)
+	assert.Equal(t, int64(len(unscoped.Books)-analyzed), unscoped.BooksWithoutCurrentAnalysis)
+	assert.Equal(t, int64(26), unscoped.Total)
+	require.Len(t, unscoped.Rows, 25)
+
+	require.NoError(t, store.SetVocabularyBrowseScenario(VocabularyBrowseScenarioNoAnalysis))
+	scenario, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", query)
+	require.NoError(t, err)
+	require.NotEmpty(t, scenario.Books)
+	for _, book := range scenario.Books {
+		assert.False(t, book.HasCurrentAnalysis)
+	}
+	assert.Zero(t, scenario.AnalyzedBooks)
+	assert.Empty(t, scenario.Rows)
+	require.NoError(t, store.SetVocabularyBrowseScenario(VocabularyBrowseScenarioDefault))
+
+	selected, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{
+		Language: "de", BookIDs: []string{BookID, routeMatchBookID}, Page: 1,
+	})
+	require.NoError(t, err)
+	require.Len(t, selected.Books, 2)
+	assert.Equal(t, int64(2), selected.AnalyzedBooks)
+	assert.Equal(t, int64(3), selected.Total)
+	require.Len(t, selected.Rows, 3)
+
+	unanalyzed, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{
+		Language: "de", BookIDs: []string{"fixture-not-analyzed"}, Page: 1,
+	})
+	require.NoError(t, err)
+	require.Len(t, unanalyzed.Books, 1)
+	assert.False(t, unanalyzed.Books[0].HasCurrentAnalysis)
+	assert.Zero(t, unanalyzed.AnalyzedBooks)
+	assert.Empty(t, unanalyzed.Rows)
 
 	query.CurrentBookID = routeMatchBookID
 	other, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", query)
@@ -632,6 +676,131 @@ func TestVocabularyBrowseWithoutTheFixtureBookReturnsAnEmptyPage(t *testing.T) {
 	assert.Equal(t, routeMatchBookID, other.CurrentBookID)
 	assert.Empty(t, other.Books)
 	assert.Empty(t, other.Rows)
+}
+
+// TestVocabularyBrowseLibraryCountsPerSelectedScope holds the library views'
+// counts: "In selected Books" sums only the selected Books, "All Books" sums
+// every analyzed Book in the language, and "Books" counts the selected Books
+// that contain the word.
+func TestVocabularyBrowseLibraryCountsPerSelectedScope(t *testing.T) {
+	store := NewStore()
+	ctx := t.Context()
+	browse := func(query domain.VocabularyBrowseQuery) domain.VocabularyBrowsePage {
+		t.Helper()
+		query.Language = "de"
+		page, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", query)
+		require.NoError(t, err)
+		return page
+	}
+	rowFor := func(page domain.VocabularyBrowsePage, lemma string) domain.VocabularyBrowseRow {
+		t.Helper()
+		for _, row := range page.Rows {
+			if row.CanonicalLemma == lemma {
+				return row
+			}
+		}
+		require.Failf(t, "row absent", "no %s row in %+v", lemma, page.Rows)
+		return domain.VocabularyBrowseRow{}
+	}
+
+	all := browse(domain.VocabularyBrowseQuery{Sort: "occurrences", Page: 1})
+	gehen := rowFor(all, "gehen")
+	assert.Equal(t, int64(8), gehen.OccurrenceCount)
+	assert.Equal(t, int64(8), gehen.AcrossBooksOccurrenceCount)
+	assert.Equal(t, int64(2), gehen.BookCount)
+	lesen := rowFor(all, "lesen")
+	assert.Equal(t, int64(6), lesen.OccurrenceCount)
+	assert.Equal(t, int64(3), lesen.BookCount)
+	haus := rowFor(all, "haus")
+	assert.Equal(t, int64(3), haus.OccurrenceCount)
+	assert.Equal(t, int64(2), haus.BookCount)
+
+	selected := browse(domain.VocabularyBrowseQuery{BookIDs: []string{routeMatchBookID}, Sort: "occurrences", Page: 1})
+	assert.Equal(t, []string{"gehen", "lesen", "haus"}, fixtureVocabularyRowLemmas(selected.Rows))
+	gehen = rowFor(selected, "gehen")
+	assert.Equal(t, int64(5), gehen.OccurrenceCount)
+	assert.Equal(t, int64(8), gehen.AcrossBooksOccurrenceCount)
+	assert.Equal(t, int64(1), gehen.BookCount, "one selected Book contains the word")
+	lesen = rowFor(selected, "lesen")
+	assert.Equal(t, int64(3), lesen.OccurrenceCount)
+	assert.Equal(t, int64(6), lesen.AcrossBooksOccurrenceCount)
+	assert.Equal(t, int64(1), lesen.BookCount)
+	haus = rowFor(selected, "haus")
+	assert.Equal(t, int64(1), haus.OccurrenceCount)
+	assert.Equal(t, int64(3), haus.AcrossBooksOccurrenceCount)
+	assert.Equal(t, int64(1), haus.BookCount)
+
+	twoBooks := browse(domain.VocabularyBrowseQuery{BookIDs: []string{BookID, routeMatchBookID}, Sort: "occurrences", Page: 1})
+	gehen = rowFor(twoBooks, "gehen")
+	assert.Equal(t, int64(8), gehen.OccurrenceCount)
+	assert.Equal(t, int64(2), gehen.BookCount)
+	lesen = rowFor(twoBooks, "lesen")
+	assert.Equal(t, int64(5), lesen.OccurrenceCount)
+	assert.Equal(t, int64(2), lesen.BookCount)
+	haus = rowFor(twoBooks, "haus")
+	assert.Equal(t, int64(3), haus.OccurrenceCount)
+	assert.Equal(t, int64(2), haus.BookCount)
+}
+
+func fixtureVocabularyRowLemmas(rows []domain.VocabularyBrowseRow) []string {
+	lemmas := make([]string, 0, len(rows))
+	for _, row := range rows {
+		lemmas = append(lemmas, row.CanonicalLemma)
+	}
+	return lemmas
+}
+
+// TestVocabularyBrowseLibraryAppliesEachSort holds the three sorts the library
+// views apply, including the shared tie order.
+func TestVocabularyBrowseLibraryAppliesEachSort(t *testing.T) {
+	t.Parallel()
+	store := NewStore()
+	ctx := t.Context()
+	browse := func(query domain.VocabularyBrowseQuery) []string {
+		t.Helper()
+		query.Language = "de"
+		page, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", query)
+		require.NoError(t, err)
+		return fixtureVocabularyRowLemmas(page.Rows)
+	}
+
+	assert.Equal(t, []string{"gehen", "lesen", "haus"}, browse(domain.VocabularyBrowseQuery{Sort: "occurrences", Page: 1})[:3])
+	assert.Equal(t, []string{"lesen", "gehen", "haus"}, browse(domain.VocabularyBrowseQuery{Sort: "books", Page: 1})[:3],
+		"most Books first, then lemma on a Books tie")
+	assert.Equal(t, []string{"gehen", "haus", "lesen"}, browse(domain.VocabularyBrowseQuery{Sort: "lemma", Page: 1})[:3])
+
+	selected := browse(domain.VocabularyBrowseQuery{BookIDs: []string{routeMatchBookID}, Sort: "books", Page: 1})
+	assert.Equal(t, []string{"gehen", "haus", "lesen"}, selected, "one selected Book ties every Books count and falls back to lemma")
+	selected = browse(domain.VocabularyBrowseQuery{BookIDs: []string{routeMatchBookID}, Sort: "lemma", Page: 1})
+	assert.Equal(t, []string{"gehen", "haus", "lesen"}, selected)
+}
+
+func TestFixtureVocabularySortedRowsSharesTieOrder(t *testing.T) {
+	t.Parallel()
+	rows := []domain.VocabularyBrowseRow{
+		{CanonicalLemma: "delta", UPOS: "VERB", LexicalDiscriminator: "b", OccurrenceCount: 2, BookCount: 1},
+		{CanonicalLemma: "delta", UPOS: "NOUN", LexicalDiscriminator: "b", OccurrenceCount: 2, BookCount: 1},
+		{CanonicalLemma: "delta", UPOS: "VERB", LexicalDiscriminator: "a", OccurrenceCount: 2, BookCount: 1},
+		{CanonicalLemma: "alpha", UPOS: "NOUN", OccurrenceCount: 2, BookCount: 2},
+	}
+	for _, tc := range []struct {
+		name, sort string
+		want       []string
+	}{
+		{name: "occurrences", sort: "occurrences", want: []string{"alpha", "delta", "delta", "delta"}},
+		{name: "books", sort: "books", want: []string{"alpha", "delta", "delta", "delta"}},
+		{name: "lemma", sort: "lemma", want: []string{"alpha", "delta", "delta", "delta"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			sorted := fixtureVocabularySortedRows(rows, tc.sort)
+			assert.Equal(t, tc.want, fixtureVocabularyRowLemmas(sorted))
+			assert.Equal(t, "NOUN", string(sorted[1].UPOS), "same lemma ties by part of speech")
+			assert.Equal(t, "VERB", string(sorted[2].UPOS), "same lemma ties by part of speech")
+			assert.Equal(t, "a", sorted[2].LexicalDiscriminator, "same lemma and part of speech tie by discriminator")
+			assert.Equal(t, "b", sorted[3].LexicalDiscriminator, "same lemma and part of speech tie by discriminator")
+		})
+	}
 }
 
 // TestFixtureGetBookResolvesUntaggedSourceAndReportsMissing holds how GetBook

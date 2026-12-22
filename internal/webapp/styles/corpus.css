@@ -7,10 +7,10 @@
 
 body.corpus-shell > #main-content > .vocabulary-page-header {
   display: grid;
-  gap: 6px;
-  margin: 0 0 var(--space-6);
+  gap: 4px;
+  margin: 0 0 var(--space-1);
   border-bottom: 0;
-  padding: var(--space-4) 0 0;
+  padding: 0;
 }
 
 body.corpus-shell .vocabulary-page-header h1 {
@@ -26,6 +26,198 @@ body.corpus-shell .vocabulary-page-header h1 {
   margin: 0;
   color: var(--muted);
   font-size: 1rem;
+}
+
+.vocabulary-page-header__held {
+  margin: 0;
+}
+
+/* Book selector in the Corpus Vocabulary view: a native disclosure of the
+   learner's Books with an Apply GET form. Everything wraps or stacks on compact
+   screens so no control creates sideways scrolling. */
+.vocabulary-books {
+  margin: 0 28px var(--space-3);
+}
+
+.vocabulary-books__summary {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.vocabulary-books__panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+  padding-bottom: var(--space-3);
+}
+
+.vocabulary-books__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+.vocabulary-books__options {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.vocabulary-books__options legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.vocabulary-books__option {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.vocabulary-books__option:has(input:disabled) {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.vocabulary-books__option input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink-blue);
+}
+
+.vocabulary-books__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vocabulary-books__status {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.vocabulary-books__apply,
+.vocabulary-books__all {
+  min-height: 44px;
+}
+
+@media (max-width: 40rem) {
+  .vocabulary-books {
+    margin: 0 18px var(--space-3);
+  }
+
+  .vocabulary-books__panel,
+  .vocabulary-books__form,
+  .vocabulary-books__options {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .vocabulary-books__option {
+    align-items: flex-start;
+  }
+
+  .vocabulary-books__option input {
+    margin-top: 3px;
+  }
+
+  .vocabulary-books__apply {
+    width: 100%;
+  }
+}
+
+/* Peer-view tabs, copied from the Devices & sync link tabs. Both links work as
+   plain links and wrap rather than creating a horizontal page scroll. */
+.corpus-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--line);
+}
+
+.corpus-tab {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  padding: 0 14px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.corpus-tab:hover {
+  color: var(--ink);
+}
+
+.corpus-tab[aria-current="page"] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.vocabulary-view__empty {
+  padding: 0 28px var(--space-4);
+}
+
+/* The Vocabulary filter's part-of-speech checkboxes share one row and wrap on
+   compact screens; each label keeps its 44px target and never scrolls the page. */
+body.corpus-shell .vocabulary-filter__pos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+body.corpus-shell .vocabulary-filter__pos legend {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+}
+
+body.corpus-shell .vocabulary-filter__checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+body.corpus-shell .vocabulary-filter__check {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 /* Search card */
@@ -635,6 +827,10 @@ body.corpus-shell .study-known-marks__select {
 
   .vocabulary-page-header__subtitle {
     display: none;
+  }
+
+  .vocabulary-view__empty {
+    padding-inline: 18px;
   }
 
   body.corpus-shell .concordance-query {

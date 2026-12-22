@@ -28,7 +28,7 @@ func (s *studyHarness) markKnownFromBook(bookID string, word domain.StudyItem) *
 	return location
 }
 
-// The Corpus page lists the language's Marked known words newest first by
+// The held page lists the language's Marked known words newest first by
 // disposition time, names each by headword and part of speech, and Unmark
 // returns to the list with the Undo notice and form; Undo restores the mark.
 // Another learner sees none of these marks (ADR 0206 §8, §9).
@@ -40,8 +40,8 @@ func TestStudyCorpusListsMarkedKnownWordsNewestFirstAndUndoesAnUnmark(t *testing
 	require.NoError(t, err)
 	require.NotEmpty(t, books)
 	bookID := books[0].ID
-	back := "/de/corpus#study-known-marks-heading"
-	empty := getAs(t, s.h, "/de/corpus", s.cookies).Body.String()
+	back := "/de/corpus/held#study-known-marks-heading"
+	empty := getAs(t, s.h, "/de/corpus/held", s.cookies).Body.String()
 	assert.Contains(t, empty, `id="study-known-marks"`)
 	assert.Contains(t, empty, `id="study-known-marks-heading">Marked known words</h2>`)
 	assert.Contains(t, empty, "No Marked known words.")
@@ -77,7 +77,7 @@ func TestStudyCorpusListsMarkedKnownWordsNewestFirstAndUndoesAnUnmark(t *testing
 	require.NotEmpty(t, hausID)
 	require.NotEmpty(t, buchID)
 
-	page := getAs(t, s.h, "/de/corpus", s.cookies)
+	page := getAs(t, s.h, "/de/corpus/held", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	hausHeadword := lemmadisplay.Format("de", haus.CanonicalLemma, haus.UPOS)
@@ -96,7 +96,7 @@ func TestStudyCorpusListsMarkedKnownWordsNewestFirstAndUndoesAnUnmark(t *testing
 	require.Equal(t, http.StatusSeeOther, unmark.Code, unmark.Body.String())
 	unmarkLocation, err := url.Parse(unmark.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, "/de/corpus", unmarkLocation.Path)
+	assert.Equal(t, "/de/corpus/held", unmarkLocation.Path)
 	assert.Equal(t, "study-known-marks-heading", unmarkLocation.Fragment)
 	assert.Equal(t, "Unmarked Buch (noun); Study can offer it again.", unmarkLocation.Query().Get("message"))
 	batchID := unmarkLocation.Query().Get("known_batch")
@@ -114,7 +114,7 @@ func TestStudyCorpusListsMarkedKnownWordsNewestFirstAndUndoesAnUnmark(t *testing
 
 	other := createAccount(t, s.ctx, s.store, "other-learner", "other-password")
 	otherCookies, _ := loginCookies(t, s.h, other.Username, "other-password")
-	otherBody := getAs(t, s.h, "/de/corpus", otherCookies).Body.String()
+	otherBody := getAs(t, s.h, "/de/corpus/held", otherCookies).Body.String()
 	assert.NotContains(t, otherBody, `id="study-known-mark-`+hausID+`"`, "marks belong to their learner")
 	assert.NotContains(t, otherBody, `id="study-known-mark-`+buchID+`"`)
 
@@ -122,7 +122,7 @@ func TestStudyCorpusListsMarkedKnownWordsNewestFirstAndUndoesAnUnmark(t *testing
 	require.Equal(t, http.StatusSeeOther, undo.Code, undo.Body.String())
 	undoLocation, err := url.Parse(undo.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, "/de/corpus", undoLocation.Path)
+	assert.Equal(t, "/de/corpus/held", undoLocation.Path)
 	assert.Equal(t, "study-known-marks-heading", undoLocation.Fragment)
 	assert.Equal(t, "Undone.", undoLocation.Query().Get("message"))
 	assert.Empty(t, undoLocation.Query().Get("known_batch"))
@@ -144,14 +144,14 @@ func TestStudyCorpusListsMarkedKnownWordsNewestFirstAndUndoesAnUnmark(t *testing
 
 	// The undone batch names no Undo offer, no error and no stale receipt
 	// notice when opened again.
-	old := getAs(t, s.h, "/de/corpus?known_batch="+url.QueryEscape(batchID)+"&message="+url.QueryEscape("Unmarked Buch (noun); Study can offer it again."), s.cookies)
+	old := getAs(t, s.h, "/de/corpus/held?known_batch="+url.QueryEscape(batchID)+"&message="+url.QueryEscape("Unmarked Buch (noun); Study can offer it again."), s.cookies)
 	require.Equal(t, http.StatusOK, old.Code)
 	assert.NotContains(t, old.Body.String(), `id="study-known-mark-undo"`)
 	assert.NotContains(t, old.Body.String(), "Unmarked Buch (noun); Study can offer it again.")
 	assert.NotContains(t, old.Body.String(), "could not be loaded")
 }
 
-// The Corpus page's bulk Unmark applies to the checked Marked known words in
+// The held page's bulk Unmark applies to the checked Marked known words in
 // one batch, returns to the section with the count and Undo, and Undo restores
 // every unmarked row (ADR 0206 §8, §9).
 func TestStudyCorpusBulkUnmarkAndUndoRestoresTheBatch(t *testing.T) {
@@ -170,7 +170,7 @@ func TestStudyCorpusBulkUnmarkAndUndoRestoresTheBatch(t *testing.T) {
 		s.markKnownFromBook(bookID, word)
 	}
 
-	page := getAs(t, s.h, "/de/corpus", s.cookies)
+	page := getAs(t, s.h, "/de/corpus/held", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	_, bulk := renderedFormFor(t, page.Body.String(), `id="study-known-mark-bulk"`)
 	bulk.Del("word")
@@ -181,7 +181,7 @@ func TestStudyCorpusBulkUnmarkAndUndoRestoresTheBatch(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, "/de/corpus", location.Path)
+	assert.Equal(t, "/de/corpus/held", location.Path)
 	assert.Equal(t, "study-known-marks-heading", location.Fragment)
 	assert.Equal(t, "Unmarked 2 words", location.Query().Get("message"))
 	batchID := location.Query().Get("known_batch")
@@ -197,7 +197,7 @@ func TestStudyCorpusBulkUnmarkAndUndoRestoresTheBatch(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, undo.Code, undo.Body.String())
 	undoLocation, err := url.Parse(undo.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, "/de/corpus", undoLocation.Path)
+	assert.Equal(t, "/de/corpus/held", undoLocation.Path)
 	assert.Equal(t, "study-known-marks-heading", undoLocation.Fragment)
 	assert.Equal(t, "Undone.", undoLocation.Query().Get("message"))
 
@@ -240,16 +240,16 @@ func TestStudyOverviewShowsMarkedKnownWordsLinkOnServedAndUnservedRows(t *testin
 	overview := getAs(t, s.h, "/study", s.cookies)
 	require.Equal(t, http.StatusOK, overview.Code)
 	body := overview.Body.String()
-	assert.Contains(t, body, `href="/de/corpus#study-known-marks-heading"`)
+	assert.Contains(t, body, `href="/de/corpus/held#study-known-marks-heading"`)
 	assert.Contains(t, body, `aria-label="Marked known words in German, 2"`)
 	assert.Contains(t, body, `Marked known words<span class="metadata">2</span>`)
 	assert.Contains(t, body, `href="/de/study/details"`, "the served row keeps its Details link")
-	assert.NotContains(t, body, `href="/de/corpus#study-discards-heading"`, "a served row leaves Discarded words to Details")
-	assert.Contains(t, body, `href="/it/corpus#study-known-marks-heading"`)
+	assert.NotContains(t, body, `href="/de/corpus/held#study-discards-heading"`, "a served row leaves Discarded words to Details")
+	assert.Contains(t, body, `href="/it/corpus/held#study-known-marks-heading"`)
 	assert.Contains(t, body, `aria-label="Marked known words in Italian, 1"`)
-	assert.Contains(t, body, `href="/it/corpus#study-discards-heading"`, "an unserved row keeps its Discarded words link")
+	assert.Contains(t, body, `href="/it/corpus/held#study-discards-heading"`, "an unserved row keeps its Discarded words link")
 
 	details := s.detailsPage("de")
-	assert.Contains(t, details, `href="/de/corpus#study-known-marks-heading"`)
+	assert.Contains(t, details, `href="/de/corpus/held#study-known-marks-heading"`)
 	assert.Contains(t, details, `aria-label="Marked known words in German, 2"`)
 }

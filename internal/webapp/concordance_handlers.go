@@ -50,9 +50,8 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 		loadError(language, err)
 		return
 	}
-	discards, knownMarks := h.corpusHeldLists(r, queryCtx, u.ID, language)
 	invite := func(status int, message string) {
-		renderStatus(w, r, status, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, domain.ConcordanceResult{}, false, false, message, "", origin, discards, knownMarks, h.now()))
+		renderStatus(w, r, status, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, domain.ConcordanceResult{}, false, false, message, "", origin, h.now()))
 	}
 	if status, message, rejected := concordanceRequestRejection(request, lookup, language); rejected {
 		if lookup.Match == domain.ConcordanceMatchConstruction {
@@ -92,10 +91,10 @@ func (h *Handler) corpusConcordancePage(w http.ResponseWriter, r *http.Request) 
 	h.markUnsearchedBookUpdates(queryCtx, u.ID, &result)
 	// A parallels page is anchored to its origin Book, not to the reading.
 	readingChanged := lookup.Match != domain.ConcordanceMatchConstruction && lookup.Priority != currentPriority
-	render(w, r, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, result, true, readingChanged, "", request.focusTarget, origin, discards, knownMarks, h.now()))
+	render(w, r, VocabularyConcordancePageView(u, h.csrf(w, r), language, lookup, result, true, readingChanged, "", request.focusTarget, origin, h.now()))
 }
 
-// corpusHeldLists reads the language's held rows once for the Corpus page and
+// corpusHeldLists reads the language's held rows once for the held page and
 // derives both its Discarded items and its Marked known words from that one
 // read, so the two lists never reflect different moments (ADR 0206 §9). A
 // failed read is logged and marks both lists as not loaded, so the page says
@@ -108,7 +107,7 @@ func (h *Handler) corpusHeldLists(r *http.Request, ctx context.Context, owner, l
 	}
 	held, err := h.services.Store.Study.ListStudyDiscards(ctx, owner, language)
 	if err != nil {
-		log.Printf("mouseion: read held items for the Corpus page: %v", err)
+		log.Printf("mouseion: read held items for the held page: %v", err)
 		return &studyDiscardsView{LoadFailed: true}, &studyKnownMarksView{LoadFailed: true}
 	}
 	discards := &studyDiscardsView{Rows: studyDiscardRows(language, held)}
@@ -249,13 +248,17 @@ type concordanceRequest struct {
 // parseConcordanceRequest reads the query into a lookup, keeping an explicitly
 // requested page only when it is a positive integer.
 func parseConcordanceRequest(r *http.Request) concordanceRequest {
-	query := r.URL.Query()
+	query, queryErr := url.ParseQuery(r.URL.RawQuery)
 	// Only the literal "you" is a valid Read by you value: an empty but present
 	// key and a padded value are malformed links, so they are not trimmed.
 	read, readPresent := query.Get("read"), query.Has("read")
 	// A query tag is an input boundary; ParseUPOS keeps every value, known or
 	// not, so an out-of-set tag reaches the lookup exactly as before.
 	upos, _ := domain.ParseUPOS(strings.TrimSpace(query.Get("upos")))
+	origin := parseBrowseOrigin(query)
+	if queryErr != nil && rawQueryHasOriginKey(r.URL.RawQuery) {
+		origin = browseOrigin{}
+	}
 	request := concordanceRequest{
 		lookup: domain.ConcordanceLookup{
 			Term: strings.TrimSpace(query.Get("term")), Match: strings.TrimSpace(query.Get("as")),
@@ -265,7 +268,7 @@ func parseConcordanceRequest(r *http.Request) concordanceRequest {
 			ReadByYou: read == concordanceReadFilterValue,
 		},
 		focusTarget: strings.TrimSpace(query.Get("focus")),
-		origin:      parseBrowseOrigin(query),
+		origin:      origin,
 		pageValid:   true,
 		readInvalid: readPresent && read != concordanceReadFilterValue,
 	}
@@ -330,6 +333,12 @@ func parseConstructionOrigin(query url.Values) *domain.ConcordanceConstructionOr
 // It returns the language to render with even when it fails, so a failure page
 // keeps the requested scope.
 func (h *Handler) loadConcordanceBrowseContext(ctx context.Context, u domain.User, requestedLanguage string, origin browseOrigin) (string, browseOrigin, error) {
+	// The URL's language is the source of truth even on the early failure path
+	// that runs before the language lists load, so a Vocabulary Back link
+	// never loses its prefix (ADR 0131).
+	if origin.Active() {
+		origin.Language = requestedLanguage
+	}
 	languages, err := h.services.Store.Shell.ListStudyLanguages(ctx, u.ID)
 	if err != nil {
 		return requestedLanguage, origin, err
@@ -342,21 +351,42 @@ func (h *Handler) loadConcordanceBrowseContext(ctx context.Context, u domain.Use
 	if !learnerLanguagePresent(languages, progressLanguages, language) {
 		language = ""
 	}
-	// The origin is only a pointer back to a Browse excursion. It must name an
-	// owned Book in the study language, or it is dropped; it never exposes
-	// another owner's Book and authorizes nothing.
-	if origin.Active() && language != "" {
-		detail, detailErr := h.services.Store.Vocabulary.GetBookDetail(ctx, u.ID, origin.BookID)
-		switch {
-		case errors.Is(detailErr, domain.ErrNotFound):
-			origin = browseOrigin{}
-		case detailErr != nil:
-			return language, origin, detailErr
-		case detail.Book.LanguageTag != language:
-			origin = browseOrigin{}
+	if origin.Active() {
+		origin.Language = language
+		validated, err := h.validateConcordanceOrigin(ctx, u.ID, language, origin)
+		if err != nil {
+			return language, origin, err
 		}
+		origin = validated
 	}
 	return language, origin, nil
+}
+
+// validateConcordanceOrigin validates the origin pointer to a Browse
+// excursion. A Book origin must name an owned Book in the study language, or
+// it is dropped; it never exposes another owner's Book and authorizes nothing.
+// A Vocabulary origin keeps its language for its return link; its Books are
+// validated when the learner returns to the Vocabulary view.
+func (h *Handler) validateConcordanceOrigin(ctx context.Context, owner, language string, origin browseOrigin) (browseOrigin, error) {
+	if origin.Vocabulary {
+		if language == "" {
+			return browseOrigin{}, nil
+		}
+		return origin, nil
+	}
+	if language == "" {
+		return origin, nil
+	}
+	detail, err := h.services.Store.Vocabulary.GetBookDetail(ctx, owner, origin.BookID)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return browseOrigin{}, nil
+	case err != nil:
+		return origin, err
+	case detail.Book.LanguageTag != language:
+		return browseOrigin{}, nil
+	}
+	return origin, nil
 }
 
 func (h *Handler) renderConcordanceFailure(w http.ResponseWriter, r *http.Request, status int, u domain.User, language string, lookup domain.ConcordanceLookup, origin browseOrigin, changed bool) {
@@ -486,28 +516,33 @@ func safeConcordanceReturnURL(candidate, language string) string {
 // lookup only.
 func safeConcordanceReturnKeys(values url.Values) bool {
 	for key := range values {
-		switch key {
-		case "term", "as", "upos", "priority", "rev", "page", "focus":
-		case "form":
-			if values.Get("as") != domain.ConcordanceMatchLemma {
-				return false
-			}
-		case "read":
-			// A construction lookup has no reading history to filter.
-			if values.Get("read") != concordanceReadFilterValue ||
-				values.Get("as") == domain.ConcordanceMatchConstruction {
-				return false
-			}
-		case "subtype", "from_run", "from_sentence", "from_anchor", "lemma", "from_lemma":
-			if values.Get("as") != domain.ConcordanceMatchConstruction {
-				return false
-			}
-		case originKeyBook, originKeyPrefix, originKeyPage, originKeyRow, originKeyRevision, originKeyState, originKeyUpcoming:
-		default:
+		if slices.Contains(originKeys, key) {
+			continue
+		}
+		if !safeConcordanceReturnLookupKey(values, key) {
 			return false
 		}
 	}
 	return true
+}
+
+// safeConcordanceReturnLookupKey reports whether one non-origin return key is
+// carried by the lookup in the same values.
+func safeConcordanceReturnLookupKey(values url.Values, key string) bool {
+	switch key {
+	case "term", "as", "upos", "priority", "rev", "page", "focus":
+		return true
+	case "form":
+		return values.Get("as") == domain.ConcordanceMatchLemma
+	case "read":
+		// A construction lookup has no reading history to filter.
+		return values.Get("read") == concordanceReadFilterValue &&
+			values.Get("as") != domain.ConcordanceMatchConstruction
+	case "subtype", "from_run", "from_sentence", "from_anchor", "lemma", "from_lemma":
+		return values.Get("as") == domain.ConcordanceMatchConstruction
+	default:
+		return false
+	}
 }
 
 // safeConstructionReturn validates a construction lookup the way the request

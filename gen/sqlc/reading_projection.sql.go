@@ -56,6 +56,51 @@ func (q *Queries) ListReadingProjectionBooks(ctx context.Context, owner string) 
 	return items, nil
 }
 
+const listReadingProjectionBooksForLanguage = `-- name: ListReadingProjectionBooksForLanguage :many
+SELECT b.id::text AS book_id,
+       COALESCE(b.language_tag, '')::text AS language,
+       EXISTS (
+         SELECT 1 FROM book_reading_units bru
+          WHERE bru.owner_id = b.owner_id AND bru.book_id = b.id
+       )::boolean AS classical
+  FROM books b
+ WHERE b.owner_id = $1::uuid
+   AND b.language_tag = $2::text
+ ORDER BY b.id
+`
+
+type ListReadingProjectionBooksForLanguageParams struct {
+	Owner    string
+	Language string
+}
+
+type ListReadingProjectionBooksForLanguageRow struct {
+	BookID    string
+	Language  string
+	Classical bool
+}
+
+// The learner's Books in one study language, with the facts the bucket needs.
+func (q *Queries) ListReadingProjectionBooksForLanguage(ctx context.Context, arg ListReadingProjectionBooksForLanguageParams) ([]ListReadingProjectionBooksForLanguageRow, error) {
+	rows, err := q.db.Query(ctx, listReadingProjectionBooksForLanguage, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReadingProjectionBooksForLanguageRow{}
+	for rows.Next() {
+		var i ListReadingProjectionBooksForLanguageRow
+		if err := rows.Scan(&i.BookID, &i.Language, &i.Classical); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReadingProjectionCompletions = `-- name: ListReadingProjectionCompletions :many
 SELECT h.book_id::text AS book_id,
        h.completed_at,
@@ -83,6 +128,56 @@ func (q *Queries) ListReadingProjectionCompletions(ctx context.Context, owner st
 	items := []ListReadingProjectionCompletionsRow{}
 	for rows.Next() {
 		var i ListReadingProjectionCompletionsRow
+		if err := rows.Scan(
+			&i.BookID,
+			&i.CompletedAt,
+			&i.Source,
+			&i.DeviceID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReadingProjectionCompletionsForLanguage = `-- name: ListReadingProjectionCompletionsForLanguage :many
+SELECT h.book_id::text AS book_id,
+       h.completed_at,
+       h.completion_source::text AS source,
+       COALESCE(h.device_id::text, '')::text AS device_id
+  FROM reading_history h
+  JOIN books b ON b.owner_id = h.owner_id AND b.id = h.book_id
+ WHERE h.owner_id = $1::uuid
+   AND b.language_tag = $2::text
+ ORDER BY h.book_id, h.completed_at, h.completion_id
+`
+
+type ListReadingProjectionCompletionsForLanguageParams struct {
+	Owner    string
+	Language string
+}
+
+type ListReadingProjectionCompletionsForLanguageRow struct {
+	BookID      string
+	CompletedAt time.Time
+	Source      string
+	DeviceID    string
+}
+
+// The Reading completions of the learner's Books in one study language.
+func (q *Queries) ListReadingProjectionCompletionsForLanguage(ctx context.Context, arg ListReadingProjectionCompletionsForLanguageParams) ([]ListReadingProjectionCompletionsForLanguageRow, error) {
+	rows, err := q.db.Query(ctx, listReadingProjectionCompletionsForLanguage, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReadingProjectionCompletionsForLanguageRow{}
+	for rows.Next() {
+		var i ListReadingProjectionCompletionsForLanguageRow
 		if err := rows.Scan(
 			&i.BookID,
 			&i.CompletedAt,
@@ -189,6 +284,64 @@ func (q *Queries) ListReadingProjectionStatusReports(ctx context.Context, owner 
 	items := []ListReadingProjectionStatusReportsRow{}
 	for rows.Next() {
 		var i ListReadingProjectionStatusReportsRow
+		if err := rows.Scan(
+			&i.BookID,
+			&i.DocumentDigest,
+			&i.DeviceID,
+			&i.Status,
+			&i.StatusDate,
+			&i.ObservedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReadingProjectionStatusReportsForLanguage = `-- name: ListReadingProjectionStatusReportsForLanguage :many
+SELECT l.book_id::text AS book_id,
+       r.document_digest,
+       r.device_id::text AS device_id,
+       r.status,
+       r.status_date,
+       r.observed_at
+  FROM book_status_reports r
+  JOIN document_links l ON l.owner_id = r.owner_id AND l.document_digest = r.document_digest
+  JOIN books b ON b.owner_id = l.owner_id AND b.id = l.book_id
+ WHERE r.owner_id = $1::uuid
+   AND b.language_tag = $2::text
+ ORDER BY l.book_id, r.status_date, r.observed_at, r.id
+`
+
+type ListReadingProjectionStatusReportsForLanguageParams struct {
+	Owner    string
+	Language string
+}
+
+type ListReadingProjectionStatusReportsForLanguageRow struct {
+	BookID         string
+	DocumentDigest string
+	DeviceID       string
+	Status         string
+	StatusDate     pgtype.Date
+	ObservedAt     time.Time
+}
+
+// Every Book status report of the learner's Books' linked Document digests in
+// one study language, from every Device, including first-run backfill reports.
+func (q *Queries) ListReadingProjectionStatusReportsForLanguage(ctx context.Context, arg ListReadingProjectionStatusReportsForLanguageParams) ([]ListReadingProjectionStatusReportsForLanguageRow, error) {
+	rows, err := q.db.Query(ctx, listReadingProjectionStatusReportsForLanguage, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReadingProjectionStatusReportsForLanguageRow{}
+	for rows.Next() {
+		var i ListReadingProjectionStatusReportsForLanguageRow
 		if err := rows.Scan(
 			&i.BookID,
 			&i.DocumentDigest,

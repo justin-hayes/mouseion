@@ -167,7 +167,7 @@ templ studyStatusControl(csrf, language, label string, status domain.StudyStatus
 // discarded. It is on an unserved language's overview row and on the Study
 // details page: a discard can outlive a language's Study availability.
 templ studyOverviewDiscardedLink(language, label string, discarded int, unavailable bool) {
-	<a class="study-overview__discarded" href={ templ.SafeURL(studyLanguagePath(pageKindCorpus, language) + "#study-discards-heading") } aria-label={ studyDiscardedLinkLabel(label, discarded, unavailable) }>Discarded words<span class="metadata">{ studyDiscardedLinkFigure(discarded, unavailable) }</span></a>
+	<a class="study-overview__discarded" href={ templ.SafeURL(studyLanguagePath(pageKindCorpusHeld, language) + "#" + studyDiscardsFragment) } aria-label={ studyDiscardedLinkLabel(label, discarded, unavailable) }>Discarded words<span class="metadata">{ studyDiscardedLinkFigure(discarded, unavailable) }</span></a>
 }
 
 // studyOverviewKnownMarksLink is a language's Marked known words link to the
@@ -176,5 +176,5 @@ templ studyOverviewDiscardedLink(language, label string, discarded int, unavaila
 // beside Details on a served language's row and beside the Discarded words
 // link on an unserved one, and on the Study details page.
 templ studyOverviewKnownMarksLink(language, label string, markedKnown int, unavailable bool) {
-	<a class="study-overview__known-marks" href={ templ.SafeURL(studyLanguagePath(pageKindCorpus, language) + "#" + studyKnownMarksFragment) } aria-label={ studyKnownMarksLinkLabel(label, markedKnown, unavailable) }>Marked known words<span class="metadata">{ studyKnownMarksLinkFigure(markedKnown, unavailable) }</span></a>
+	<a class="study-overview__known-marks" href={ templ.SafeURL(studyLanguagePath(pageKindCorpusHeld, language) + "#" + studyKnownMarksFragment) } aria-label={ studyKnownMarksLinkLabel(label, markedKnown, unavailable) }>Marked known words<span class="metadata">{ studyKnownMarksLinkFigure(markedKnown, unavailable) }</span></a>
 }
