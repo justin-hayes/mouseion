@@ -14,7 +14,7 @@ templ VocabularyListPageView(user domain.User, csrf string, view vocabularyView)
 	@ShellLayout("Vocabulary", &user, csrf, NavigationCorpus, shellStyleCorpus) {
 		@VocabularyPageHeader(view.Language, pageKindVocabulary, vocabularySubtitle(view.Language))
 		<p id="vocabulary-pending" class="htmx-indicator" role="status">Loading words. The previous results remain visible until the request completes.</p>
-		<section id="vocabulary-workflow" class="book-card book-words vocabulary-view" aria-label="Vocabulary" hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
+		<section id="vocabulary-workflow" class="book-card book-words vocabulary-view" aria-label="Vocabulary" data-select-page-region hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
 			if view.Notice != "" || view.Offer != nil {
 				<div id="vocabulary-known-mark-notice">
 					@knownMarkReceipt(csrf, view.Notice, view.Offer, "vocabulary-known-mark")
@@ -225,6 +225,7 @@ templ vocabularyResults(view vocabularyView, csrf string) {
 				}
 				@vocabularyEmpty(view)
 				if page.Total > 0 {
+					@vocabularyBulkForm(view, csrf)
 					@vocabularyTable(view, csrf)
 					@VocabularyPager(view)
 				}
@@ -293,11 +294,35 @@ templ vocabularyEmpty(view vocabularyView) {
 	}
 }
 
+// vocabularyBulkForm is the Vocabulary list's bulk Mark as known for
+// recognition and Unmark form (ADR 0208 §3; ADR 0206 §8; decisions G8). It
+// reuses the Book word list's form id, return field and select-page hooks so
+// static/book.js works unchanged; each row checkbox names this form with its
+// form attribute, so the table keeps its per-row forms without nesting forms.
+// Both buttons and the row checkboxes work without JavaScript; the select-page
+// checkbox ships hidden and static/book.js reveals it and selects the page's
+// rows.
+templ vocabularyBulkForm(view vocabularyView, csrf string) {
+	<form id={ bookKnownMarkBulkFormID } class="book-words__bulk" method="post" action="/study/known-marks">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
+		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="scope" value="page"/>
+		<input type="hidden" name="back" value={ view.bulkBack() } data-book-list-back/>
+		<label class="book-words__select-page" data-book-select-page hidden>
+			<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
+			<span>Select all on this page</span>
+		</label>
+		<button class="button button--outline" type="submit">Mark as known for recognition</button>
+		<button class="button button--outline" type="submit" formaction="/study/known-marks/unmark">Unmark</button>
+	</form>
+}
+
 // vocabularyTable lists one page of words across Books. On compact screens each
 // row collapses to the lemma, occurrence count, state dot and disclosure as the
-// Book word list does. Each word row offers the Book word list's Restore, Mark
-// as known for recognition and Unmark controls with the same labels, routes and
-// list-position return (ADR 0208 §3; ADR 0206 §7; ADR 0207 §1; ADR 0146 §8).
+// Book word list does. Each word row offers a checkbox for the page's bulk
+// action and the Book word list's Restore, Mark as known for recognition and
+// Unmark controls with the same labels, routes and list-position return
+// (ADR 0208 §3; ADR 0206 §§7–8; ADR 0207 §1; ADR 0146 §8).
 templ vocabularyTable(view vocabularyView, csrf string) {
 	{{ selected := len(view.Address.Books) > 0 }}
 	<div class="book-words__table-region" role="region" aria-labelledby="vocabulary-words-caption" tabindex="0">
@@ -324,6 +349,12 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 					{{ lemma := vocabularyBrowseRowLemma(view.Language, row.VocabularyBrowseRow) }}
 					<tr id={ browseRowElementID(key) } role="row" class="book-word" data-book-word tabindex="-1" autofocus?={ view.FocusRowFound && view.FocusRow == key }>
 						<th scope="row" role="rowheader" class="book-word__lemma" lang={ view.Language }>
+							if row.UPOS != "" {
+								<label class="book-word__select">
+									<input type="checkbox" class="select-checkbox" name="word" value={ key } form={ bookKnownMarkBulkFormID } data-book-word-select/>
+									<span class="sr-only" lang="en">{ view.selectLabel(row.VocabularyBrowseRow) }</span>
+								</label>
+							}
 							<a class="vocabulary-lemma-link" href={ templ.SafeURL(vocabularyConcordanceURL(view.Language, row.CanonicalLemma, row.UPOS)) }>{ lemma }</a>
 							<span class="book-word__notes" lang="en">
 								if row.BareLemmaWithNumberedSibling {
