@@ -90,8 +90,9 @@ func TestVocabularyListsWordsAcrossBooks(t *testing.T) {
 	require.NotEmpty(t, row, "the cross-Book lemma row is rendered")
 	assert.Contains(t, row, "Occurrences: </span>4<", "three occurrences in one Book and one in another total four")
 	assert.Contains(t, row, "Books: </span>2<", "the lemma appears in two Books")
-	assert.Contains(t, row, `href="/de/corpus/concordance?as=lemma&amp;page=1&amp;term=haus&amp;upos=NOUN"`, "the row opens exact lemma and POS in Concordance")
-	assert.NotContains(t, row, "from_", "row links carry no origin yet")
+	assert.Regexp(t, `href="/de/corpus/concordance\?as=lemma&amp;from_rev=[0-9a-f]+&amp;from_row=NOUN%3Ahaus&amp;from_vocabulary=1&amp;page=1&amp;term=haus&amp;upos=NOUN"`, row,
+		"the row opens exact lemma and POS in Concordance with its Vocabulary origin")
+	assert.NotContains(t, row, "from_book", "a Vocabulary origin never carries a Book origin marker")
 	assert.NotContains(t, body, "casa", "words in another study language are absent")
 	assert.NotContains(t, body, "geheim", "words in another learner's Books are absent")
 	assert.Equal(t, 1, strings.Count(body, "data-book-word "), "the language's one identity is listed once")

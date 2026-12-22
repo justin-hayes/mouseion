@@ -180,9 +180,14 @@ that study language. It keeps its name and has two peer views under one
 heading, switched by two links (**Vocabulary**, **Concordance**) with
 `aria-current="page"` on the current one. **Vocabulary**
 (`/{language}/corpus/vocabulary`) lists every word evidenced in the language's
-Books, most frequent first, 25 to a page, with Lemma, Part of speech,
-Occurrences, Books and Study state columns; each row opens its word in
-Concordance. **Concordance** (`/{language}/corpus/concordance`) is the search
+Books, 25 to a page, with Lemma, Part of speech, Occurrences, Books and Study
+state columns, ordered by **Most frequent** (the default), **In most Books** or
+**A–Z**, and offers **Coming up** when one Started Book with a current completed
+analysis is selected. Each row opens its word in Concordance carrying the
+Vocabulary origin (Books, filters, sort, page, row and revision); **Back to
+Vocabulary** returns to the same list and focuses the row, explaining a missing
+row and asking to **Refresh words** when the evidence changed. **Concordance**
+(`/{language}/corpus/concordance`) is the search
 card, lemma card with Forms found, and hits. The base address
 `/{language}/corpus` currently opens Concordance until the landing switches to
 Vocabulary. **Sentence study** (`/{language}/corpus/concordance/sentence`)

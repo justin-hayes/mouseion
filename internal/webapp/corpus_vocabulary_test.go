@@ -359,16 +359,16 @@ func TestVocabularyListPageRendersColumnsPagerAndConcordanceLinks(t *testing.T) 
 		`Occurrences: </span>5<`, `Books: </span>2<`,
 		`>gehen</a>`, `>Haus</a>`,
 		`Not yet introduced`, `Mature`,
-		`href="/de/corpus/concordance?as=lemma&amp;page=1&amp;term=gehen&amp;upos=VERB"`,
-		`href="/de/corpus/concordance?as=lemma&amp;page=1&amp;term=haus&amp;upos=NOUN"`,
+		`href="/de/corpus/concordance?as=lemma&amp;from_rev=rev-1&amp;from_row=VERB%3Agehen&amp;from_vocabulary=1&amp;page=1&amp;term=gehen&amp;upos=VERB"`,
+		`href="/de/corpus/concordance?as=lemma&amp;from_rev=rev-1&amp;from_row=NOUN%3Ahaus&amp;from_vocabulary=1&amp;page=1&amp;term=haus&amp;upos=NOUN"`,
 		`Page 1 of 2`, `href="/de/corpus/vocabulary?page=2&amp;rev=rev-1"`,
 		`<script src="/static/book.js" defer></script>`,
 		`aria-current="page"`,
 	} {
 		assert.Contains(t, html, want)
 	}
-	assert.NotContains(t, html, "from_book", "row links carry no origin yet")
-	assert.NotContains(t, html, "from_vocabulary", "row links carry no origin yet")
+	assert.NotContains(t, html, "from_book", "a Vocabulary origin never carries a Book origin marker")
+	assert.Contains(t, html, "from_vocabulary=1", "row links carry the Vocabulary origin")
 	assert.Contains(t, html, `href="/de/corpus/vocabulary"`, "the current view link")
 	assert.NotContains(t, html, `>Previous</a>`)
 	assert.Contains(t, html, `action="/study/known-marks"`, "each row offers Mark as known for recognition")

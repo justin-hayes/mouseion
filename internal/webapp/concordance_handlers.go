@@ -341,21 +341,42 @@ func (h *Handler) loadConcordanceBrowseContext(ctx context.Context, u domain.Use
 	if !learnerLanguagePresent(languages, progressLanguages, language) {
 		language = ""
 	}
-	// The origin is only a pointer back to a Browse excursion. It must name an
-	// owned Book in the study language, or it is dropped; it never exposes
-	// another owner's Book and authorizes nothing.
-	if origin.Active() && language != "" {
-		detail, detailErr := h.services.Store.Vocabulary.GetBookDetail(ctx, u.ID, origin.BookID)
-		switch {
-		case errors.Is(detailErr, domain.ErrNotFound):
-			origin = browseOrigin{}
-		case detailErr != nil:
-			return language, origin, detailErr
-		case detail.Book.LanguageTag != language:
-			origin = browseOrigin{}
+	if origin.Active() {
+		origin.Language = language
+		validated, err := h.validateConcordanceOrigin(ctx, u.ID, language, origin)
+		if err != nil {
+			return language, origin, err
 		}
+		origin = validated
 	}
 	return language, origin, nil
+}
+
+// validateConcordanceOrigin validates the origin pointer to a Browse
+// excursion. A Book origin must name an owned Book in the study language, or
+// it is dropped; it never exposes another owner's Book and authorizes nothing.
+// A Vocabulary origin keeps its language for its return link; its Books are
+// validated when the learner returns to the Vocabulary view.
+func (h *Handler) validateConcordanceOrigin(ctx context.Context, owner, language string, origin browseOrigin) (browseOrigin, error) {
+	if origin.Vocabulary {
+		if language == "" {
+			return browseOrigin{}, nil
+		}
+		return origin, nil
+	}
+	if language == "" {
+		return origin, nil
+	}
+	detail, err := h.services.Store.Vocabulary.GetBookDetail(ctx, owner, origin.BookID)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return browseOrigin{}, nil
+	case err != nil:
+		return origin, err
+	case detail.Book.LanguageTag != language:
+		return browseOrigin{}, nil
+	}
+	return origin, nil
 }
 
 func (h *Handler) renderConcordanceFailure(w http.ResponseWriter, r *http.Request, status int, u domain.User, language string, lookup domain.ConcordanceLookup, origin browseOrigin, changed bool) {
@@ -485,28 +506,33 @@ func safeConcordanceReturnURL(candidate, language string) string {
 // lookup only.
 func safeConcordanceReturnKeys(values url.Values) bool {
 	for key := range values {
-		switch key {
-		case "term", "as", "upos", "priority", "rev", "page", "focus":
-		case "form":
-			if values.Get("as") != domain.ConcordanceMatchLemma {
-				return false
-			}
-		case "read":
-			// A construction lookup has no reading history to filter.
-			if values.Get("read") != concordanceReadFilterValue ||
-				values.Get("as") == domain.ConcordanceMatchConstruction {
-				return false
-			}
-		case "subtype", "from_run", "from_sentence", "from_anchor", "lemma", "from_lemma":
-			if values.Get("as") != domain.ConcordanceMatchConstruction {
-				return false
-			}
-		case originKeyBook, originKeyPrefix, originKeyPage, originKeyRow, originKeyRevision, originKeyState, originKeyUpcoming:
-		default:
+		if slices.Contains(originKeys, key) {
+			continue
+		}
+		if !safeConcordanceReturnLookupKey(values, key) {
 			return false
 		}
 	}
 	return true
+}
+
+// safeConcordanceReturnLookupKey reports whether one non-origin return key is
+// carried by the lookup in the same values.
+func safeConcordanceReturnLookupKey(values url.Values, key string) bool {
+	switch key {
+	case "term", "as", "upos", "priority", "rev", "page", "focus":
+		return true
+	case "form":
+		return values.Get("as") == domain.ConcordanceMatchLemma
+	case "read":
+		// A construction lookup has no reading history to filter.
+		return values.Get("read") == concordanceReadFilterValue &&
+			values.Get("as") != domain.ConcordanceMatchConstruction
+	case "subtype", "from_run", "from_sentence", "from_anchor", "lemma", "from_lemma":
+		return values.Get("as") == domain.ConcordanceMatchConstruction
+	default:
+		return false
+	}
 }
 
 // safeConstructionReturn validates a construction lookup the way the request
