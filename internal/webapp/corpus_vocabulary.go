@@ -207,10 +207,7 @@ func vocabularyInvalidPOSQueryText(values url.Values) string {
 			invalid = append(invalid, value)
 		}
 	}
-	if len(invalid) > 0 {
-		return strings.Join(invalid, ", ")
-	}
-	return vocabularyQueryText(values, "pos")
+	return strings.Join(invalid, ", ")
 }
 
 // vocabularyPageURL is another page of the same Vocabulary list at the loaded
