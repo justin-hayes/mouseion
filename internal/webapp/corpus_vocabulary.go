@@ -587,6 +587,12 @@ func (v vocabularyView) unmarkLabel(row domain.VocabularyBrowseRow) string {
 	return vocabularyRowUnmarkLabel(v.Language, row)
 }
 
+// selectLabel names the row's checkbox for the bulk action, with its part of
+// speech so homographs stay apart.
+func (v vocabularyView) selectLabel(row domain.VocabularyBrowseRow) string {
+	return vocabularyRowSelectLabel(v.Language, row)
+}
+
 // markKnownBack is the Vocabulary address at its current filters, page and
 // loaded evidence revision, focusing the row the action came from. Restore's
 // return_to uses the same address.
@@ -594,6 +600,16 @@ func (v vocabularyView) markKnownBack(row domain.VocabularyBrowseRow) string {
 	address := v.Address
 	address.Revision = v.Page.CorpusRevision
 	address.Row = browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator)
+	return vocabularyURL(v.Language, address)
+}
+
+// bulkBack is the Vocabulary address at its current filters, page and loaded
+// evidence revision, without a row focus, so a bulk action returns to the list
+// the checkboxes came from (ADR 0206 §8; decisions G8).
+func (v vocabularyView) bulkBack() string {
+	address := v.Address
+	address.Revision = v.Page.CorpusRevision
+	address.Row = ""
 	return vocabularyURL(v.Language, address)
 }
 
