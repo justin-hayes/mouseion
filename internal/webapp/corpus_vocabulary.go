@@ -325,6 +325,7 @@ func (h *Handler) loadVocabularyKnownMarkReceipt(r *http.Request, owner, languag
 	offer, offered, err := h.loadKnownMarkOffer(r.Context(), owner, query.Get(knownBatchParam), language)
 	if err != nil {
 		log.Printf("mouseion: read Vocabulary Undo offer: %v", err)
+		return
 	}
 	view.Notice = knownMarkReceiptNotice(query, offered)
 	if offered {

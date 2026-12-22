@@ -247,7 +247,13 @@ func (h *Handler) vocabularyKnownMarkPageCheck(r *http.Request, language, back s
 // redirect or a link to another page (decisions G7).
 func safeVocabularyBack(raw, language string) (string, bool) {
 	parsed, err := url.Parse(raw)
-	if err != nil || language == "" || parsed.IsAbs() || parsed.Host != "" || parsed.User != nil ||
+	if err != nil {
+		return "", false
+	}
+	if language == "" {
+		return "", false
+	}
+	if parsed.IsAbs() || parsed.Host != "" || parsed.User != nil ||
 		parsed.Opaque != "" || parsed.RawPath != "" || parsed.Fragment != "" {
 		return "", false
 	}

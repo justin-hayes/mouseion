@@ -337,6 +337,7 @@ func TestSafeVocabularyBackAllowsOnlyTheSubmittedLanguagesVocabularyAddress(t *t
 	}
 	for _, refused := range []string{
 		"",
+		"://bad",
 		"https://evil.test/de/corpus/vocabulary",
 		"//evil.test/de/corpus/vocabulary",
 		"//user@/de/corpus/vocabulary",
@@ -355,6 +356,17 @@ func TestSafeVocabularyBackAllowsOnlyTheSubmittedLanguagesVocabularyAddress(t *t
 	}
 	_, ok := safeVocabularyBack("/de/corpus/vocabulary", "")
 	assert.False(t, ok, "an empty submitted language names no Vocabulary page")
+}
+
+// vocabularyBack drops the one-time receipt parameters and keeps the list
+// position the Undo returns to.
+func TestVocabularyBackDropsReceiptParametersAndKeepsTheListPosition(t *testing.T) {
+	t.Parallel()
+	withPosition := httptest.NewRequest(http.MethodPost,
+		"/de/corpus/vocabulary?known_batch=b&message=Marked&error=oops&page=2&rev=r&row=NOUN%3Ahaus", nil)
+	assert.Equal(t, "/de/corpus/vocabulary?page=2&rev=r&row=NOUN%3Ahaus", vocabularyBack(withPosition, "de"))
+	onlyReceipt := httptest.NewRequest(http.MethodPost, "/de/corpus/vocabulary?known_batch=b&message=Marked", nil)
+	assert.Equal(t, "/de/corpus/vocabulary", vocabularyBack(onlyReceipt, "de"))
 }
 
 // A Vocabulary back form returns to its Vocabulary address through
