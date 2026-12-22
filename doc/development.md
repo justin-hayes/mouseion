@@ -660,7 +660,9 @@ fewer than 20 new lines of code; `tools/new-code-lines.sh` counts them. Sonar
 decides which lines are new with its own diff, so the two line counts can differ
 by a few lines, and Python and JavaScript files outside the coverage reports
 (`tools`, and other tooling) count as uncovered in Sonar but are not checked
-here. A full run takes about four and a half minutes on a 16-core machine.
+here. A full run takes about four and a half minutes on a 16-core machine and
+repeats tests `make preflight` runs, so it is optional before handoff: CI
+measures the same coverage, and `make coverage-new-ci` reads it.
 
 `make coverage-new-ci PR=<n>` runs the same preview against the reports pull
 request `<n>`'s latest CI run uploaded, so the whole branch is checked in
@@ -697,7 +699,7 @@ analyses every pull request, drafts included, and every push to `main`.
   `main`, and the latest push decides it; a newer push cancels the older run.
   `ci.yml` does not run on `ready_for_review`: marking a draft ready keeps the
   last push's results instead of running every suite again on the same commit.
-  `make coverage-new` previews the coverage condition locally before a push,
+  `make coverage-new` can preview the coverage condition locally before a push,
   and `make coverage-new-ci PR=<n>` lists the uncovered lines from a pull
   request's own CI reports.
 - `main`: `.github/workflows/sonarqube.yml` runs on every push, with no change

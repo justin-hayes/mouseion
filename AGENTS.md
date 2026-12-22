@@ -66,11 +66,14 @@ Non-obvious setup:
 
 `make deadcode` runs the pinned `deadcode` (a `go.mod` tool) with `-generated -test=false` over every `main` package; `gen/` reports are ignored. To keep a function nothing reaches, add `<package path>.<Func or Type.Method> <one-line reason>` to `tools/deadcode-allowlist.txt`; an entry that no longer matches a report also fails, so delete it when the function goes. Otherwise delete the dead code. CI runs it on Go changes.
 
-For Go-only iteration, run `make lint-go` followed by `go test ./...`.
+While iterating on Go, run `make lint-go` and the tests for the packages you
+changed.
 
-Before handoff:
-- Run `make preflight` on a clean tree: it runs what CI runs for a full-change
-  pull request (lint, the JavaScript and Python tests, the unit tests, deadcode,
+Before handoff of a branch that targets `main` (a ticket branch that merges into
+an integration branch runs only its targeted checks; the integration branch
+gets the full ones):
+- Run `make preflight` once on the final clean tree, before pushing: it runs
+  what CI runs for a full-change pull request (lint, the JavaScript and Python tests, the unit tests, deadcode,
   the ADR, Dockerfile and stylesheet checks, the Classical and Study frequency
   checks, generation freshness, the tools' tests, and the vulnerability scan), so
   a green run predicts a green CI. Add every new CI check to its prerequisites.
@@ -78,17 +81,19 @@ Before handoff:
   `make preflight PREFLIGHT_INTEGRATION=1` adds `make test-integration` and
   `make sqlc-vet`, and `PREFLIGHT_BROWSER=1` adds `make browser-smoke`; plain
   `make preflight` does not run `make sqlc-vet` because it needs a database.
-- When the change adds Go, Python, or JavaScript code, run `make coverage-new`
-  (it needs the integration-test prerequisites); on a branch cut from another
-  branch, set `COVERAGE_BASE=<that branch>`. Add tests for every uncovered line
-  it lists until it passes. The usual misses are error returns
-  (`if err != nil { return ... }`): add a test that makes the call fail.
+- When the change touches database or handler code, run the integration tests
+  of the affected packages: `make test-go-integration PACKAGES="<packages>"`.
+- Leave the full integration and browser suites and new-code coverage to CI.
+  Cover new error returns (`if err != nil { return ... }`), the usual coverage
+  miss, with a test that makes the call fail.
 - When the change adds or changes Go code, run `make mutation-new` once the
   tests pass and before review, and account for every surviving mutant
   ([mutation testing](doc/agents/mutation-testing.md)).
 - CI runs the SonarQube Cloud analysis on every push, drafts included. When
   its coverage condition fails, `make coverage-new-ci PR=<n>` lists the
-  uncovered lines from that run's reports in seconds.
+  uncovered lines from that run's reports in seconds; add tests for enough of
+  them to pass. `make coverage-new` is the slow local preview, for when there is
+  no CI run to read.
 
 SonarQube Cloud's gate stays the authority.
 `make lint-go` verifies `.golangci.yml` with mise-installed golangci-lint's
