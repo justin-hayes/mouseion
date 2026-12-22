@@ -105,10 +105,23 @@ test('Vocabulary pages in place with focus and opens a word in Concordance', asy
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
 
   const haus = page.getByRole('link', { name: 'Haus', exact: true });
-  await expect(haus).toHaveAttribute('href', '/de/corpus/concordance?as=lemma&page=1&term=haus&upos=NOUN');
+  await expect(haus).toHaveAttribute(
+    'href',
+    '/de/corpus/concordance?as=lemma&from_rev=fixture-current-reading-vocabulary-v1&from_row=NOUN%3Ahaus&from_vocabulary=1&page=1&term=haus&upos=NOUN',
+  );
   await haus.click();
-  await expect(page).toHaveURL(/\/de\/corpus\/concordance\?as=lemma&page=1&term=haus&upos=NOUN$/);
+  await expect(page).toHaveURL(
+    /\/de\/corpus\/concordance\?as=lemma&from_rev=.*&from_row=NOUN%3Ahaus&from_vocabulary=1&page=1&term=haus&upos=NOUN$/,
+  );
   await expect(page.locator('#concordance-summary')).toContainText('Forms of haus');
+
+  // Back to Vocabulary restores the list and focuses the row the learner came from.
+  const back = page.getByRole('link', { name: 'Back to Vocabulary' });
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?/);
+  await expect(page.getByRole('row').filter({ hasText: 'Haus' })).toBeFocused();
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('26 words in your German books');
 });
 
 test('Vocabulary limits the list to selected Books by keyboard', async ({ page }) => {

@@ -355,7 +355,7 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 									<span class="sr-only" lang="en">{ view.selectLabel(row.VocabularyBrowseRow) }</span>
 								</label>
 							}
-							<a class="vocabulary-lemma-link" href={ templ.SafeURL(vocabularyConcordanceURL(view.Language, row.CanonicalLemma, row.UPOS)) }>{ lemma }</a>
+							<a class="vocabulary-lemma-link" href={ templ.SafeURL(view.rowOrigin(row.VocabularyBrowseRow).Apply(vocabularyConcordanceURL(view.Language, row.CanonicalLemma, row.UPOS))) }>{ lemma }</a>
 							<span class="book-word__notes" lang="en">
 								if row.BareLemmaWithNumberedSibling {
 									<small>the source gives no homograph number</small>

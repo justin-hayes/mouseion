@@ -682,6 +682,23 @@ func (v vocabularyView) selectLabel(row domain.VocabularyBrowseRow) string {
 	return vocabularyRowSelectLabel(v.Language, row)
 }
 
+// rowOrigin is the Concordance origin for one word of the Vocabulary list: the
+// selected Books, filters, sort, page, loaded evidence revision and row the
+// learner left. Book ownership is revalidated when the learner returns.
+func (v vocabularyView) rowOrigin(row domain.VocabularyBrowseRow) browseOrigin {
+	page := v.Page.Page
+	if page < 1 {
+		page = max(v.Address.Page, 1)
+	}
+	return browseOrigin{
+		Vocabulary: true, Language: v.Language, Books: v.Address.Books,
+		Prefix: v.Address.Prefix, State: v.Address.State, POS: v.Address.POS,
+		Sort: v.Address.Sort, Upcoming: v.Address.Upcoming,
+		Page: page, Revision: v.Page.CorpusRevision,
+		Row: browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator),
+	}
+}
+
 // markKnownBack is the Vocabulary address at its current filters, page and
 // loaded evidence revision, focusing the row the action came from. Restore's
 // return_to uses the same address.
