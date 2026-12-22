@@ -76,8 +76,10 @@ func TestCorpusOpensOnVocabulary(t *testing.T) {
 	t.Run("a stale language prefix falls back under the Last study language with its landing semantics", func(t *testing.T) {
 		for _, tc := range []struct{ from, to string }{
 			{"/fr/corpus", "/de/corpus/vocabulary"},
-			{"/fr/corpus?term=gehen", "/de/corpus/vocabulary"},
-			{"/fr/corpus/vocabulary?q=haus", "/de/corpus/vocabulary?q=haus"},
+			{"/fr/corpus?q=haus", "/de/corpus/vocabulary"},
+			{"/fr/corpus?term=gehen", "/de/corpus/concordance?term=gehen"},
+			{"/fr/corpus?term=", "/de/corpus/concordance?term="},
+			{"/fr/corpus/vocabulary?q=haus", "/de/corpus/vocabulary"},
 			{"/fr/corpus/held", "/de/corpus/vocabulary"},
 			{"/fr/corpus/concordance?term=gehen", "/de/corpus/concordance?term=gehen"},
 		} {

@@ -302,6 +302,28 @@ func TestVocabularyOriginRoundTrip(t *testing.T) {
 		assert.NotContains(t, restoredBody, `id="vocabulary-results-heading" class="book-words__summary" tabindex="-1" autofocus`)
 	})
 
+	t.Run("malformed query encoding drops the whole origin", func(t *testing.T) {
+		store := openWebappIntegrationStore(t, ctx)
+		owner := createUpcomingAccount(t, ctx, store, "vocabulary-origin-malformed-encoding")
+		bookID := seedVocabularyBook(t, ctx, store, "de", owner.ID, "vocabulary-origin-malformed-encoding", "Malformed Origin Book",
+			testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+		require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "de"))
+		h, cookies := newVocabularyWebapp(t, store, "vocabulary-origin-malformed-encoding")
+		for _, rawQuery := range []string{
+			"term=haus&as=lemma&upos=NOUN&page=1&from_vocabulary=1&from_q=%ZZ",
+			"term=haus&as=lemma&upos=NOUN&page=1&from_book=" + bookID + "&from_q=%ZZ",
+			"term=haus&as=lemma&upos=NOUN&page=1&from_vocabulary=1&unrelated=%ZZ",
+		} {
+			response := perform(t, h, http.MethodGet, "/de/corpus/concordance?"+rawQuery, nil, cookies)
+			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+			body := response.Body.String()
+			assert.Contains(t, concordanceHeadingText(body), "haus", rawQuery)
+			assert.NotContains(t, body, `id="concordance-origin-return"`, rawQuery)
+			assert.NotContains(t, body, "Back to Vocabulary", rawQuery)
+			assert.NotContains(t, body, "Back to book vocabulary", rawQuery)
+		}
+	})
+
 	t.Run("from_vocabulary=1 alone returns to the unfiltered Vocabulary page", func(t *testing.T) {
 		store := openWebappIntegrationStore(t, ctx)
 		owner := createUpcomingAccount(t, ctx, store, "vocabulary-origin-alone")

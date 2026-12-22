@@ -77,6 +77,25 @@ func hasOriginKeys(values url.Values) bool {
 	return slices.ContainsFunc(originKeys, values.Has)
 }
 
+// rawQueryHasOriginKey reports whether a raw query string names any origin
+// key, even when its value has malformed encoding that ParseQuery drops.
+func rawQueryHasOriginKey(rawQuery string) bool {
+	for part := range strings.SplitSeq(rawQuery, "&") {
+		if part == "" {
+			continue
+		}
+		rawKey, _, _ := strings.Cut(part, "=")
+		key, err := url.QueryUnescape(rawKey)
+		if err != nil {
+			key = rawKey
+		}
+		if slices.Contains(originKeys, key) {
+			return true
+		}
+	}
+	return false
+}
+
 // parseBrowseOrigin reads a syntactically valid origin. Any malformed or
 // partial origin is dropped whole rather than repaired or partly honored.
 func parseBrowseOrigin(values url.Values) browseOrigin {

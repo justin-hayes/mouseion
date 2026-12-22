@@ -180,6 +180,27 @@ func TestVocabularyLinksHeldItems(t *testing.T) {
 		}
 	})
 
+	t.Run("malformed query encoding returns 400 with recovery instead of widening the list", func(t *testing.T) {
+		store := fixtures.NewStore()
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		for _, tc := range []struct {
+			query, says, href string
+		}{
+			{"book=%ZZ", "Those Books are not available", `href="/de/corpus/vocabulary"`},
+			{"page=%ZZ", "That page is not available", `href="/de/corpus/vocabulary"`},
+			{"state=%ZZ", "That Study state is not available", `href="/de/corpus/vocabulary"`},
+			{"sort=%ZZ", "That order is not available", `href="/de/corpus/vocabulary"`},
+			{"upcoming=%ZZ", "The Coming up view is not available", `href="/de/corpus/vocabulary"`},
+		} {
+			response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?"+tc.query, nil, cookies)
+			require.Equal(t, http.StatusBadRequest, response.Code, tc.query)
+			body := response.Body.String()
+			assert.Contains(t, body, tc.says, tc.query)
+			assert.Contains(t, body, tc.href, tc.query)
+			assert.NotContains(t, body, "data-book-word", tc.query)
+		}
+	})
+
 	t.Run("page past the end", func(t *testing.T) {
 		base := fixtures.NewStore()
 		stub := vocabularyStubStore{Store: base, page: domain.VocabularyBrowsePage{

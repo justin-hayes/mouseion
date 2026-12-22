@@ -51,15 +51,15 @@ func TestVocabularyUpcomingAddress(t *testing.T) {
 		assert.Equal(t, "/de/corpus/vocabulary?book=book-1&upcoming=1", vocabularyURL("de", address))
 	})
 
-	t.Run("a valid sort is ignored while upcoming=1 and omitted from links", func(t *testing.T) {
+	t.Run("a valid sort is ignored as the order while upcoming=1 and kept dormant in links", func(t *testing.T) {
 		address, problem, status := parseVocabularyAddress(url.Values{
 			"book": {"book-1"}, "page": {"2"}, "rev": {"r"}, "sort": {"lemma"}, "upcoming": {"1"},
 		})
 		require.Equal(t, vocabularyReady, problem)
 		require.Equal(t, http.StatusOK, status)
 		assert.Equal(t, vocabularyAddress{Books: []string{"book-1"}, Page: 2, Revision: "r", Sort: "lemma", Upcoming: true}, address)
-		assert.Equal(t, "/de/corpus/vocabulary?book=book-1&page=2&rev=r&upcoming=1", vocabularyURL("de", address))
-		assert.NotContains(t, vocabularyURL("de", address), "sort=")
+		assert.Equal(t, "/de/corpus/vocabulary?book=book-1&page=2&rev=r&sort=lemma&upcoming=1", vocabularyURL("de", address),
+			"links that keep Coming up carry the dormant sort")
 	})
 
 	for _, tc := range []struct {
@@ -215,7 +215,7 @@ func TestVocabularyComingUpView(t *testing.T) {
 		html := renderVocabularyView(t, view)
 		assert.Contains(t, html, `class="corpus-form"`)
 		link := vocabularyAnchorForLabel(t, html, "Coming up")
-		assert.Contains(t, link, `href="/de/corpus/vocabulary?book=book-1&amp;upcoming=1"`, "turning it on drops page, rev and the ignored sort")
+		assert.Contains(t, link, `href="/de/corpus/vocabulary?book=book-1&amp;sort=lemma&amp;upcoming=1"`, "turning it on drops page and rev and carries the dormant sort")
 		assert.NotContains(t, link, `aria-current`)
 		assert.NotContains(t, html, `data-upcoming`, "filter off shows no coming up mark")
 		assert.Contains(t, html, `role="group" aria-label="Sort words"`)
@@ -229,7 +229,8 @@ func TestVocabularyComingUpView(t *testing.T) {
 		assert.NotContains(t, html, `aria-label="Sort words"`, "sort links are hidden while Coming up is on")
 		previous := vocabularyAnchorForLabel(t, html, "Previous")
 		assert.Contains(t, previous, `upcoming=1`, "paging keeps Coming up")
-		assert.NotContains(t, previous, `sort=`, "built links that keep Coming up omit sort")
+		assert.Contains(t, previous, `sort=lemma`, "paging keeps the dormant sort")
+		assert.Contains(t, html, `name="sort" value="lemma"`, "the filter form carries the dormant sort")
 		backMatch := regexp.MustCompile(`name="back" value="([^"]+)"`).FindStringSubmatch(html)
 		require.Len(t, backMatch, 2)
 		assert.NotContains(t, backMatch[1], `sort=`, "row actions that keep Coming up omit sort")
@@ -263,6 +264,10 @@ func TestVocabularyComingUpView(t *testing.T) {
 		assert.Contains(t, html, "No words coming up in this Book match these filters.")
 		assert.Contains(t, html, `href="/de/corpus/vocabulary?book=book-1">Clear filters</a>`)
 		assert.Contains(t, html, "0 words in your German books · coming up · noun · Mature · starting with “zz”")
+
+		view.Address.Sort = "lemma"
+		html = renderVocabularyView(t, view)
+		assert.Contains(t, html, `href="/de/corpus/vocabulary?book=book-1&amp;sort=lemma">Clear filters</a>`, "Clear filters keeps the chosen dormant sort")
 	})
 
 	t.Run("malformed or unoffered upcoming renders 400 with Show all words", func(t *testing.T) {
@@ -350,7 +355,8 @@ func TestVocabularyComingUpRenderingHelpers(t *testing.T) {
 		Language: "de",
 		Address:  vocabularyAddress{Books: []string{"book-1"}, Page: 2, Revision: "old", Sort: "lemma"},
 	}
-	assert.Equal(t, "/de/corpus/vocabulary?book=book-1&upcoming=1", vocabularyUpcomingURL(view))
+	assert.Equal(t, "/de/corpus/vocabulary?book=book-1&sort=lemma&upcoming=1", vocabularyUpcomingURL(view),
+		"turning Coming up on carries the chosen sort")
 	view.Address.Upcoming = true
 	view.Address.Sort = ""
 	assert.Equal(t, "/de/corpus/vocabulary?book=book-1", vocabularyUpcomingURL(view))

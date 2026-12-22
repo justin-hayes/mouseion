@@ -113,6 +113,7 @@ func runStudyKnownMarkRefusals(t *testing.T, path string) {
 			tooMany[i] = fmt.Sprintf("NOUN:wort%02d", i)
 		}
 		cases["more than a page of words"] = knownMarkFormWords(csrf, "de", back, tooMany...)
+		cases["duplicate words"] = knownMarkFormWords(csrf, "de", back, "NOUN:haus", "NOUN:haus")
 		cases["a row's control with two words"] = url.Values{
 			"csrf_token": {csrf}, "language": {"de"}, "back": {back}, "scope": {"row"}, "word": {"NOUN:haus", "VERB:lesen"},
 		}
@@ -290,6 +291,21 @@ func TestStudyKnownMarkMarksAWordAndReturnsToTheCurrentListPosition(t *testing.T
 	assert.Len(t, fixtureDiscards(t, store), 1)
 }
 
+// A submitted Book word-list back is trimmed before validation and the
+// redirect uses that normalized value instead of falling back to Reading.
+func TestStudyKnownMarkRedirectUsesTrimmedBookBack(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store := readingFixtureSession(t)
+	back := "  /books/" + fixtures.BookID + "?rev=fixture-current-reading-vocabulary-v1  "
+	response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	location, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "/books/"+fixtures.BookID, location.Path)
+	assert.Equal(t, "fixture-current-reading-vocabulary-v1", location.Query().Get("rev"))
+	require.Len(t, fixtureDiscards(t, store), 1)
+}
+
 func TestStudyKnownUnmarkUnmarksAWordAndReturnsToTheCurrentListPosition(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
@@ -440,6 +456,54 @@ func TestStudyKnownMarkUndoRefusesAForgedForeignOrStaleBatch(t *testing.T) {
 	assert.Len(t, fixtureDiscards(t, store), 2, "every refused Undo changes nothing")
 }
 
+// Undo validates its back before writing: retired Corpus addresses, another
+// language's list, malformed query encoding and other invalid addresses are
+// refused with 400 and leave the batch and Study state unchanged, while a valid
+// Vocabulary address returns there with "Undone.".
+func TestStudyKnownMarkUndoValidatesBackBeforeWriting(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store := readingFixtureSession(t)
+	mark := func(word string) string {
+		t.Helper()
+		response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", word, knownMarkBookBack), cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		location, err := url.Parse(response.Header().Get("Location"))
+		require.NoError(t, err)
+		batchID := location.Query().Get("known_batch")
+		require.NotEmpty(t, batchID)
+		return batchID
+	}
+	batchID := mark("NOUN:haus")
+	path := "/study/known-marks/batches/" + batchID + "/undo"
+	for _, back := range []string{
+		"/de/corpus#study-known-marks-heading",
+		"/de/corpus/concordance?term=haus#study-known-marks-heading",
+		"/it/corpus/vocabulary",
+		"/it/corpus/held#study-known-marks-heading",
+		"/de/corpus/vocabulary?book=%ZZ",
+		"https://evil.test/de/corpus/vocabulary",
+		"/books/" + fixtures.BookID + "/extra",
+	} {
+		t.Run(back, func(t *testing.T) {
+			response := readingTestRequest(t, h, path, knownMarkUndoForm(csrf, "de", back), cookies)
+			require.Equal(t, http.StatusBadRequest, response.Code, back)
+			body := response.Body.String()
+			assert.Contains(t, body, "did not come from a word list in this language", back)
+			assert.Contains(t, body, `id="known-mark-refused-back"`, back)
+			require.Len(t, fixtureDiscards(t, store), 1, "the refused Undo changes nothing")
+			assert.Equal(t, domain.StudyDiscardMarkedKnown, fixtureDiscards(t, store)[0].Disposition)
+		})
+	}
+	valid := "/de/corpus/vocabulary?page=1"
+	response := readingTestRequest(t, h, path, knownMarkUndoForm(csrf, "de", valid), cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	location, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "/de/corpus/vocabulary", location.Path)
+	assert.Equal(t, "Undone.", location.Query().Get("message"))
+	assert.Empty(t, fixtureDiscards(t, store))
+}
+
 // A failed Undo read or write is a server error; a race refusing the write is
 // 404 or 409 and changes nothing.
 func TestStudyKnownMarkUndoReportsFailures(t *testing.T) {
@@ -576,6 +640,20 @@ func TestStudyKnownMarkIsBoundToTheBookListPageAndRevision(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, response.Code)
 		assert.Contains(t, response.Body.String(), "belongs to a Book in another language")
 		assert.Empty(t, fixtureDiscards(t, store))
+	})
+	t.Run("a malformed query encoding in the Book address", func(t *testing.T) {
+		t.Parallel()
+		for _, back := range []string{
+			book + "?rev=fixture-current-reading-vocabulary-v1&page=%ZZ",
+			book + "?q=%ZZ&rev=fixture-current-reading-vocabulary-v1",
+		} {
+			h, cookies, csrf, store := readingFixtureSession(t)
+			response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
+			require.Equal(t, http.StatusBadRequest, response.Code, back)
+			assert.Contains(t, response.Body.String(), "address is not valid. Nothing was changed.", back)
+			assert.Contains(t, response.Body.String(), `href="`+book+`"`, back)
+			assert.Empty(t, fixtureDiscards(t, store), back)
+		}
 	})
 }
 

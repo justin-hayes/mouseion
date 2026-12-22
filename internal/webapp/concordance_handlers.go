@@ -248,13 +248,17 @@ type concordanceRequest struct {
 // parseConcordanceRequest reads the query into a lookup, keeping an explicitly
 // requested page only when it is a positive integer.
 func parseConcordanceRequest(r *http.Request) concordanceRequest {
-	query := r.URL.Query()
+	query, queryErr := url.ParseQuery(r.URL.RawQuery)
 	// Only the literal "you" is a valid Read by you value: an empty but present
 	// key and a padded value are malformed links, so they are not trimmed.
 	read, readPresent := query.Get("read"), query.Has("read")
 	// A query tag is an input boundary; ParseUPOS keeps every value, known or
 	// not, so an out-of-set tag reaches the lookup exactly as before.
 	upos, _ := domain.ParseUPOS(strings.TrimSpace(query.Get("upos")))
+	origin := parseBrowseOrigin(query)
+	if queryErr != nil && rawQueryHasOriginKey(r.URL.RawQuery) {
+		origin = browseOrigin{}
+	}
 	request := concordanceRequest{
 		lookup: domain.ConcordanceLookup{
 			Term: strings.TrimSpace(query.Get("term")), Match: strings.TrimSpace(query.Get("as")),
@@ -264,7 +268,7 @@ func parseConcordanceRequest(r *http.Request) concordanceRequest {
 			ReadByYou: read == concordanceReadFilterValue,
 		},
 		focusTarget: strings.TrimSpace(query.Get("focus")),
-		origin:      parseBrowseOrigin(query),
+		origin:      origin,
 		pageValid:   true,
 		readInvalid: readPresent && read != concordanceReadFilterValue,
 	}
@@ -329,6 +333,12 @@ func parseConstructionOrigin(query url.Values) *domain.ConcordanceConstructionOr
 // It returns the language to render with even when it fails, so a failure page
 // keeps the requested scope.
 func (h *Handler) loadConcordanceBrowseContext(ctx context.Context, u domain.User, requestedLanguage string, origin browseOrigin) (string, browseOrigin, error) {
+	// The URL's language is the source of truth even on the early failure path
+	// that runs before the language lists load, so a Vocabulary Back link
+	// never loses its prefix (ADR 0131).
+	if origin.Active() {
+		origin.Language = requestedLanguage
+	}
 	languages, err := h.services.Store.Shell.ListStudyLanguages(ctx, u.ID)
 	if err != nil {
 		return requestedLanguage, origin, err

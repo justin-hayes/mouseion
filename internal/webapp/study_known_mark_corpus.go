@@ -83,10 +83,11 @@ func corpusKnownMarkBack(r *http.Request, language string) string {
 }
 
 // safeCorpusKnownMarkBack reads a held page address: a local
-// /{language}/corpus/held path with an optional query and at most the Marked
-// known words fragment, so a back field is never an open redirect or a link to
-// another page. The former Corpus and Concordance addresses are refused.
-func safeCorpusKnownMarkBack(raw string) (string, bool) {
+// /{language}/corpus/held path in the submitted language with a readable
+// optional query and at most the Marked known words fragment, so a back field
+// is never an open redirect, a wrong-language list or a malformed query. The
+// former Corpus and Concordance addresses are refused.
+func safeCorpusKnownMarkBack(raw, language string) (string, bool) {
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.IsAbs() || parsed.Host != "" || parsed.User != nil || parsed.RawPath != "" {
 		return "", false
@@ -94,11 +95,14 @@ func safeCorpusKnownMarkBack(raw string) (string, bool) {
 	if parsed.Fragment != "" && parsed.Fragment != studyKnownMarksFragment {
 		return "", false
 	}
+	if _, err := url.ParseQuery(parsed.RawQuery); err != nil {
+		return "", false
+	}
 	parts := strings.Split(strings.TrimPrefix(parsed.Path, "/"), "/")
-	language := parts[0]
+	pathLanguage := parts[0]
 	validPath := len(parts) == 3 && parts[1] == "corpus" && parts[2] == "held"
-	if !validPath || language == "" || language == "." || language == ".." ||
-		strings.ContainsAny(language, "?#\\") || !strings.HasPrefix(parsed.Path, "/") {
+	if !validPath || pathLanguage == "" || pathLanguage != language || pathLanguage == "." || pathLanguage == ".." ||
+		strings.ContainsAny(pathLanguage, "?#\\") || !strings.HasPrefix(parsed.Path, "/") {
 		return "", false
 	}
 	return parsed.String(), true

@@ -496,3 +496,72 @@ func TestVocabularyKnownMarkReceiptFromHandler(t *testing.T) {
 	assert.NotContains(t, response.Body.String(), `id="vocabulary-known-mark-undo"`)
 	assert.NotEmpty(t, batch.ID)
 }
+
+// A Vocabulary page submission validates the same list the GET serves: the
+// selected Books must be the learner's options in the study language and
+// Coming up must be offered by the one selected Book.
+func TestVocabularyKnownMarkPageCheckValidatesListAvailability(t *testing.T) {
+	t.Parallel()
+	row := domain.VocabularyBrowseRow{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 1, BookCount: 1}
+	page := domain.VocabularyBrowsePage{
+		Language: "de", Total: 1, CorpusRevision: "rev-1", Rows: []domain.VocabularyBrowseRow{row},
+		Books:         []domain.VocabularyBrowseBook{{ID: "started", Title: "Started", HasCurrentAnalysis: true, HasVocabularyEvidence: true}},
+		AnalyzedBooks: 1,
+	}
+	options := []domain.MyBook{
+		startedAnalyzedVocabularyBook("started", "Started"),
+		startedAnalyzedVocabularyBook("started-2", "Second Started"),
+		{Book: domain.Book{ID: "to-read", Title: "To Read", LanguageTag: "de"}},
+	}
+	store := vocabularyUpcomingStore{Store: fixtures.NewStore(), options: options, page: page}
+	h := &Handler{services: browseTestServices(store)}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/known-marks", http.NoBody)
+	words := []string{"NOUN:haus"}
+
+	t.Run("the available Book and offered Coming up pass", func(t *testing.T) {
+		refusal := h.vocabularyKnownMarkPageCheck(request, "de", "/de/corpus/vocabulary?book=started&rev=rev-1", words)
+		assert.Nil(t, refusal)
+		refusal = h.vocabularyKnownMarkPageCheck(request, "de", "/de/corpus/vocabulary?book=started&rev=rev-1&upcoming=1", words)
+		assert.Nil(t, refusal)
+	})
+	t.Run("an unavailable, foreign or other-language Book is refused with 404", func(t *testing.T) {
+		for _, back := range []string{
+			"/de/corpus/vocabulary?book=started&book=missing&q=ha&page=2&rev=rev-1&row=NOUN%3Ahaus",
+			"/de/corpus/vocabulary?book=another-owners-book&rev=rev-1",
+		} {
+			refusal := h.vocabularyKnownMarkPageCheck(request, "de", back, words)
+			require.NotNil(t, refusal, back)
+			assert.Equal(t, http.StatusNotFound, refusal.status, back)
+			assert.Contains(t, refusal.message, "Those Books are not available", back)
+			assert.Contains(t, refusal.message, "Nothing was changed", back)
+			assert.NotContains(t, refusal.back, "missing", back)
+			assert.NotContains(t, refusal.back, "another-owners-book", back)
+			assert.Equal(t, NavigationCorpus, refusal.navigation, back)
+		}
+	})
+	t.Run("unoffered Coming up is refused with 400 and drops only upcoming", func(t *testing.T) {
+		refusal := h.vocabularyKnownMarkPageCheck(request, "de", "/de/corpus/vocabulary?book=started&book=started-2&sort=lemma&upcoming=1&page=2&rev=old", words)
+		require.NotNil(t, refusal)
+		assert.Equal(t, http.StatusBadRequest, refusal.status)
+		assert.Contains(t, refusal.message, "The Coming up view is not available")
+		assert.Contains(t, refusal.message, "Nothing was changed")
+		assert.Equal(t, "/de/corpus/vocabulary?book=started&book=started-2&sort=lemma", refusal.back)
+		assert.Equal(t, NavigationCorpus, refusal.navigation)
+	})
+	t.Run("a failed Book options read refuses before reading the list", func(t *testing.T) {
+		failing := &Handler{services: browseTestServices(vocabularyOptionsFailStore{Store: fixtures.NewStore(), err: errors.New("database unavailable")})}
+		refusal := failing.vocabularyKnownMarkPageCheck(request, "de", "/de/corpus/vocabulary?book=started&rev=rev-1", words)
+		require.NotNil(t, refusal)
+		assert.Equal(t, http.StatusServiceUnavailable, refusal.status)
+		assert.Contains(t, refusal.message, "could not be loaded to check the selection")
+	})
+}
+
+type vocabularyOptionsFailStore struct {
+	*fixtures.Store
+	err error
+}
+
+func (s vocabularyOptionsFailStore) ListVocabularyBrowseBooks(context.Context, string, string) ([]domain.MyBook, error) {
+	return nil, s.err
+}
