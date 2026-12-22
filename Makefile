@@ -43,7 +43,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci mutation-new lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfiles check-dockerfiles-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-template-clock check-template-clock-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
+.PHONY: setup build test test-go test-js test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci mutation-new lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc sqlc-vet dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfiles check-dockerfiles-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-template-clock check-template-clock-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
 # Extra flags for `make lint-go`; CI adds a checkstyle report for SonarQube Cloud.
@@ -592,7 +592,9 @@ deadcode-only: go-tmp
 # through `check-tools`, so preflight uses that check's `-only` variant and no
 # test runs twice. The integration and browser suites are separate CI jobs that
 # need a database and browsers, so they are opt-in: PREFLIGHT_INTEGRATION=1 adds
-# `test-integration` and PREFLIGHT_BROWSER=1 adds `browser-smoke`. The final
+# `test-integration` and `sqlc-vet` (which needs a database; plain
+# `make preflight` does not run it), and PREFLIGHT_BROWSER=1 adds
+# `browser-smoke`. The final
 # `git diff --exit-code` reproduces CI's regeneration check, so run it on a
 # clean checkout (commit first); it fails on any diff, as CI does. The Commit
 # authors job is CI-only: it needs the pull request title, so run
@@ -600,7 +602,7 @@ deadcode-only: go-tmp
 # Commit.
 PREFLIGHT_INTEGRATION ?= 0
 PREFLIGHT_BROWSER ?= 0
-PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration) \
+PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration sqlc-vet) \
 	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke)
 
 preflight: tools check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfiles-only check-go-mod-tidy-only check-forbidigo-exclusions-only check-template-clock-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
@@ -613,6 +615,18 @@ preflight: tools check-adr-only actionlint check-codeowners-only check-mise-boot
 # after regeneration.
 sqlc: go-tmp tools
 	$(MISE_PATH) $(SQLC) generate
+
+# Vet every committed query against a migrated PostgreSQL using the integration
+# tests' database (Docker or MOUSEION_TEST_DATABASE_URL). The tests carry both
+# the integration and sqlcvet build tags, so no other Go target builds them.
+# The list check fails before running when either test is missing, because
+# `go test -run` exits 0 when its pattern matches nothing.
+sqlc-vet: go-tmp tools
+	$(MISE_PATH) selector='^TestSQL(QueriesPassVet|VetRejectsBrokenQueries)$$'; \
+	listed="$$(go test -list "$$selector" -tags='integration sqlcvet' ./internal/persistence)" || exit 1; \
+	printf '%s\n' "$$listed" | grep -qx 'TestSQLQueriesPassVet' || { printf '%s\n' "sqlc-vet: TestSQLQueriesPassVet was not listed" >&2; exit 1; }; \
+	printf '%s\n' "$$listed" | grep -qx 'TestSQLVetRejectsBrokenQueries' || { printf '%s\n' "sqlc-vet: TestSQLVetRejectsBrokenQueries was not listed" >&2; exit 1; }; \
+	go test -count=1 -tags='integration sqlcvet' -run "$$selector" ./internal/persistence
 
 # Regenerate the embedded Classical catalog manifest from overrides.jsonl,
 # layers.json and the pinned upstream files. Set CLASSICAL_MANIFEST_UPSTREAM to

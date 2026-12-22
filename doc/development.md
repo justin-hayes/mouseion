@@ -93,7 +93,7 @@ rather than suppressing it.
 | `make coverage-new-ci PR=<n>` | The same preview for pull request `<n>`, against the coverage reports its latest successful CI run uploaded; lists the uncovered lines behind a failed coverage condition |
 | `make mutation-new` | Mutation tests the Go code changed since `origin/main` (`MUTATION_BASE` overrides) with the unit tests and lists the surviving mutants; `MUTANT=<id>[,<id>...]` reruns those. Feedback for the author, not a gate; neither CI nor `make preflight` runs it (see [mutation testing](agents/mutation-testing.md)) |
 | `make test-integration RACE=1` | PostgreSQL- and Garage-backed Go integration tests under the race detector; the same command CI runs (see the Tests section for the database prerequisites) |
-| `make preflight` | Runs what CI runs for a full-change pull request: `make lint`, the JavaScript and Python tests, the Go unit tests, deadcode, `make actionlint`, `make check-tools`, `make check-codeowners`, `make check-shellcheck`, the ADR, Dockerfile, module-tidiness and stylesheet checks, the Classical and Study frequency checks, generation freshness (regenerate templ, protobuf and sqlc output, then fail on any diff), `uv lock --project nlp --check`, and `make vuln`. Each tool test runs once: the check targets' `-only` variants run the check without the test `make check-tools` already ran. Add every new CI check to its prerequisites. The Commit authors and PR-title checks are CI-only because they need a pull request title. It needs a clean checkout because of the diff check. The integration and browser suites are separate jobs, added with `PREFLIGHT_INTEGRATION=1` and `PREFLIGHT_BROWSER=1` |
+| `make preflight` | Runs what CI runs for a full-change pull request: `make lint`, the JavaScript and Python tests, the Go unit tests, deadcode, `make actionlint`, `make check-tools`, `make check-codeowners`, `make check-shellcheck`, the ADR, Dockerfile, module-tidiness and stylesheet checks, the Classical and Study frequency checks, generation freshness (regenerate templ, protobuf and sqlc output, then fail on any diff), `uv lock --project nlp --check`, and `make vuln`. Each tool test runs once: the check targets' `-only` variants run the check without the test `make check-tools` already ran. Add every new CI check to its prerequisites. The Commit authors and PR-title checks are CI-only because they need a pull request title. It needs a clean checkout because of the diff check. The integration and browser suites are separate jobs, added with `PREFLIGHT_INTEGRATION=1` (which runs `make test-integration` and `make sqlc-vet`) and `PREFLIGHT_BROWSER=1` (which runs `make browser-smoke`); plain `make preflight` does not run `make sqlc-vet` because it needs a database |
 | `make lint` | golangci-lint (including `gofumpt` and `goimports` formatting) over the whole module, `make calibre-plugin-check` (pinned `ruff` and `pytest` over `calibre-plugin/`, run by uv), `make koreader-plugin-check`, `make python-complexity`, plus `ruff check`, `ruff format --check`, and `mypy` over the NLP source and scripts and `tools/*.py`. Ruff enforces flake8-bandit security rules (`S`) and the `PLR0911`/`PLR0912`/`PLR0913`/`PLR0915` size rules on `nlp/src`, `nlp/tests` and `nlp/scripts`, with the thresholds set explicitly in `nlp/pyproject.toml`; Biome, installed by `make tools` via mise, over the first-party JavaScript sources and their tests (no npm packages); and `make e2e-typecheck` type-checks the Playwright specs, support code and configuration |
 | `make python-complexity` | Pinned complexipy over `nlp/src`, `nlp/scripts`, `tools/*.py` and `calibre-plugin/mouseion_push`, failing on any function above SonarQube Cloud's cognitive-complexity limit of 15 (`python:S3776`); `make lint` runs it |
 | `make koreader-plugin-check` | Pinned `luacheck` and `busted` over the KOReader plugin in `koreader/` (the LuaJIT commit and the `luacheck`, `busted` and `dkjson` pins are in the Makefile's `KOREADER_PLUGIN_*` variables; `dkjson` is the specs' JSON). On first use it builds that toolchain with hererocks (run by uv) into a per-user cache shared by every worktree; it needs a C compiler and network access then. `make lint` runs it, and CI runs it as its own job on `koreader/` changes |
@@ -111,6 +111,7 @@ rather than suppressing it.
 | `make dev` | Run the web server (needs PostgreSQL, the object store (`MOUSEION_S3_*`, Garage under Compose) and the NLP service) |
 | `make gen` | Regenerate protobuf code from `proto/` |
 | `make sqlc` | Regenerate `gen/sqlc` from `sqlc/queries/` and the migrations |
+| `make sqlc-vet` | Run `sqlc vet` over every query in `sqlc/queries/` against a migrated PostgreSQL using the integration tests' database (Docker or `MOUSEION_TEST_DATABASE_URL`); fails, naming the query and PostgreSQL's error, when a query cannot be prepared or cannot be planned without an explicit rule exemption. CI runs it in the "Integration tests" job, and `make preflight PREFLIGHT_INTEGRATION=1` runs it locally |
 | `make templ` | Regenerate `internal/webapp/*_templ.go` |
 | `make classical-manifest` | Regenerate `internal/classical/manifest.jsonl` from `overrides.jsonl`, `layers.json` and the pinned upstream files named by `CLASSICAL_MANIFEST_UPSTREAM` |
 | `make verify-classical-manifest` | Reproduce the committed Classical manifest byte-for-byte; CI runs this gate |
@@ -146,6 +147,10 @@ Regenerate rather than hand-edit:
 - `internal/webapp/*_templ.go` (templ, from `internal/webapp/*.templ`),
   `gen/go` and `gen/python` (protobuf, from `proto/`), and `gen/sqlc` (sqlc)
   are committed; CI regenerates them and fails on any difference.
+- `make sqlc` stays database-free: `sqlc.yaml` sets `analyzer.database: false`
+  so regeneration never infers types from a database (which would change the
+  generated Go) and works with `MOUSEION_SQLC_VET_DATABASE_URL` unset.
+  `make sqlc-vet` checks the query layer against a migrated PostgreSQL instead.
 - `internal/classical/manifest.jsonl` is generated from the hand-maintained
   `internal/classical/overrides.jsonl` and `layers.json` plus the pinned
   upstream files. Run
@@ -271,6 +276,15 @@ build tag is not analysed.
   `make test-integration RACE=1 GO_COVERAGE=1`, the same switch a developer
   uses to reproduce a race failure locally; `GO_COVERAGE=1` also writes the
   coverage profile (see "Test coverage").
+- **sqlc query vetting** — `make sqlc-vet` runs the tests in
+  `internal/persistence` whose files carry both the `integration` and `sqlcvet`
+  build tags, so `make test-integration` and the other Go targets do not build
+  them. They run `sqlc vet` over the committed queries and migrations against a
+  migrated database from the integration harness, and prove the configured
+  rules reject broken queries. It uses the integration tests' database,
+  including `MOUSEION_TEST_DATABASE_URL` without Docker, and needs the
+  mise-installed `sqlc`. The target runs only its two tests with `-count=1` and
+  fails if either is not listed.
 - **Study preparation** — a Study integration test prepares material with the
   harness's `prepare` step, which plans through the Study service and works the
   queued planning, material and Review-context jobs in-process, with no River
@@ -871,10 +885,14 @@ infrastructure. The build, lint,
 vulnerability, integration, and browser-smoke jobs run in parallel; the Go
 unit-test step in "Build and test" runs under the race detector through
 `make test-go RACE=1`, and the "Integration tests" job runs through
-`make test-integration RACE=1`. The `Go vulnerability check` job runs `make vuln`
-(govulncheck) over the whole module on every Go change, so a call-reachable
-vulnerability in a dependency or in the Go standard library or toolchain fails
-the change. A finding fixed only in a newer Go release is cleared by raising the
+`make test-integration RACE=1`. It installs the mise-installed tools from the
+same cache the other jobs use, and after the integration tests it runs
+`make sqlc-vet` with the same disposable-container and image-mirror
+environment; that step still reports when the integration tests fail, unless
+the job is cancelled, so both results are visible. The `Go vulnerability check`
+job runs `make vuln` (govulncheck) over the whole module on every Go change, so
+a call-reachable vulnerability in a dependency or in the Go standard library or
+toolchain fails the change. A finding fixed only in a newer Go release is cleared by raising the
 `go` directive in `go.mod` and the `golang:` tag in the `Dockerfile` together
 (Manual bumps), not by ignoring the report. Browser smoke is split across four
 Playwright shards behind a single `Browser smoke` check. Shards run the suite in

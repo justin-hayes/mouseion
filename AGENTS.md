@@ -37,6 +37,7 @@ make build            # go build ./... + python compileall
 make test             # go test ./... + pytest (PYTHONPATH=nlp/src:gen/python)
 make test-integration # go test -count=1 -tags=integration ./internal/...
 make test-budget      # wall-clock budget tests, sequential with no race detector or coverage
+make sqlc-vet         # vet every sqlc query against a migrated PostgreSQL (uses the integration tests' database; needs Docker or MOUSEION_TEST_DATABASE_URL)
 make coverage-new     # make coverage, then preview Sonar's 80% new-code coverage gate (~4.5 min)
 make coverage-new-ci PR=<n> # the same preview against PR <n>'s CI coverage reports, in seconds (needs the .venv from make setup for diff-cover)
 make mutation-new     # mutation test the changed Go code with the unit tests and list survivors (MUTANT=<id> reruns one)
@@ -47,6 +48,12 @@ make deadcode         # fail on functions no main package reaches (tests don't c
 make browser-smoke    # Playwright against cmd/fixtureserver
 make dev              # go run ./cmd/server (needs Postgres + object store + NLP running)
 ```
+
+After changing a query in `sqlc/queries/` or a migration, run `make sqlc-vet`;
+it checks every query against a migrated PostgreSQL. On failure, fix the query.
+Exempt a query only when its statement cannot be planned, with
+`-- @sqlc-vet-disable <rule>` naming the rule and a neighbouring comment
+giving the reason; never use a bare `@sqlc-vet-disable`.
 
 Non-obvious setup:
 - Python's exact version is in `.python-version`, which uv reads; dependencies are declared in `nlp/pyproject.toml` and locked in `nlp/uv.lock`. `make setup` installs the uv that mise pins through `make tools` and runs `uv sync --project nlp --locked --no-build --group dev` into `.venv`. It installs only locked, binary-only wheels, CPU-only torch from the lock's explicit index, and never builds the NLP project. Do not run `pip` or `uv pip` against the environment. After changing a dependency, run `bin/mise exec -- uv lock --project nlp`, then `bin/mise exec -- uv lock --project nlp --check`; CI fails when the lock is stale.
@@ -68,7 +75,9 @@ Before handoff:
   checks, generation freshness, the tools' tests, and the vulnerability scan), so
   a green run predicts a green CI. Add every new CI check to its prerequisites.
   The integration and browser suites are opt-in:
-  `make preflight PREFLIGHT_INTEGRATION=1 PREFLIGHT_BROWSER=1`.
+  `make preflight PREFLIGHT_INTEGRATION=1` adds `make test-integration` and
+  `make sqlc-vet`, and `PREFLIGHT_BROWSER=1` adds `make browser-smoke`; plain
+  `make preflight` does not run `make sqlc-vet` because it needs a database.
 - When the change adds Go, Python, or JavaScript code, run `make coverage-new`
   (it needs the integration-test prerequisites); on a branch cut from another
   branch, set `COVERAGE_BASE=<that branch>`. Add tests for every uncovered line
