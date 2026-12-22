@@ -80,7 +80,7 @@ func TestVocabularySummaryAndSubtitle(t *testing.T) {
 	assert.Equal(t, "1 word in your German books", vocabularySummary(vocabularyView{Language: "de", Page: domain.VocabularyBrowsePage{Total: 1}}))
 	assert.Equal(t, "1,204 words in your German books", vocabularySummary(vocabularyView{Language: "de", Page: domain.VocabularyBrowsePage{Total: 1204}}))
 	assert.Equal(t, "3 words", vocabularySummary(vocabularyView{Page: domain.VocabularyBrowsePage{Total: 3}}))
-	assert.Equal(t, "Every word in your German books, most frequent first.", vocabularySubtitle("de"))
+	assert.Equal(t, "Every word in your German books.", vocabularySubtitle("de"))
 	assert.Empty(t, vocabularySubtitle(""))
 }
 
