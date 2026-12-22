@@ -57,7 +57,8 @@ exposes exactly four destinations, in this order:
 - **Study** (`/study`) — the Study overview across languages; each language's
   Today is `/{language}/study`. The tab carries the due chip and is current on
   the overview, on Today, and on Study reports and remediation pages;
-- **Corpus** (`/{language}/corpus`) — the language's **Vocabulary**
+- **Corpus** (`/{language}/corpus`, which opens **Vocabulary** and keeps old
+  `?term=` links on **Concordance**) — the language's **Vocabulary**
   (`/{language}/corpus/vocabulary`) and **Concordance**
   (`/{language}/corpus/concordance`) views, Sentence study, and the
   **Discarded and Marked known** page (`/{language}/corpus/held`);
@@ -181,22 +182,27 @@ heading, switched by two links (**Vocabulary**, **Concordance**) with
 `aria-current="page"` on the current one. **Vocabulary**
 (`/{language}/corpus/vocabulary`) lists every word evidenced in the language's
 Books, 25 to a page, with Lemma, Part of speech, Occurrences, Books and Study
-state columns, ordered by **Most frequent** (the default), **In most Books** or
-**A–Z**, and offers **Coming up** when one Started Book with a current completed
-analysis is selected. Each row opens its word in Concordance carrying the
+state columns, ordered by **Most frequent** (the default `occurrences` order),
+**In most Books** or **A–Z**, and offers **Coming up** (which replaces the sort
+while it is on) when one Started Book with a current completed analysis is
+selected. Each row opens its word in Concordance carrying the
 Vocabulary origin (Books, filters, sort, page, row and revision); **Back to
 Vocabulary** returns to the same list and focuses the row, explaining a missing
-row and asking to **Refresh words** when the evidence changed. **Concordance**
-(`/{language}/corpus/concordance`) is the search
+row and asking to **Refresh words** when the evidence changed. Below its view
+switch, Vocabulary links to the **Discarded and Marked known** page in every
+view state. **Concordance** (`/{language}/corpus/concordance`) is the search
 card, lemma card with Forms found, and hits. The base address
-`/{language}/corpus` currently opens Concordance until the landing switches to
-Vocabulary. **Sentence study** (`/{language}/corpus/concordance/sentence`)
+`/{language}/corpus` redirects with `303`: to Concordance, keeping its query,
+when the query has a `term` parameter; otherwise to Vocabulary with its query
+dropped. **Sentence study** (`/{language}/corpus/concordance/sentence`)
 studies one sentence's grammar and returns to the result or Highlight it came
 from. The **Discarded and Marked known** page (`/{language}/corpus/held`) holds
 the language's complete **Discarded** items with Restore and **Marked known
 words** with Unmark and bulk Unmark, including Idioms and words no longer in
 any Book, and returns to Corpus. It is reached from Vocabulary and Study, and
-those lists are no longer on Concordance.
+those lists are no longer on Concordance. Corpus, Vocabulary and held items land
+on Vocabulary when the language changes; Concordance and Sentence study land on
+Concordance, and the query is dropped.
 
 ### Catalog
 
@@ -302,7 +308,9 @@ Today, Study reports, Study evidence and the Corpus pages live under a
 language prefix (`/de/study`, `/de/study/evidence`, `/de/corpus`,
 `/de/corpus/held`). Their
 unprefixed forms redirect to the prefixed form in the query's valid
-`?language=`, else the Last study language. Reading is one page at `/reading`;
+`?language=`, else the Last study language. The retired `/vocabulary` address,
+prefixed or not, follows the same `term` rule as `/{language}/corpus` directly
+to its final address in one hop. Reading is one page at `/reading`;
 its former per-language addresses are compatibility redirects whose prefix
 becomes the language filter. The unprefixed `/study` is the Study overview, not
 a redirect. Book detail, Activity, Devices & sync, the Catalog and Reading are
@@ -311,14 +319,19 @@ not per-language pages and show no picker.
 The picker is a native `select` in a GET form. It lists the study languages by
 English name, marks a language with Study progress but no Book "(no books)" and a
 newly arrived one "(new)", and opens the same kind of page in the chosen
-language (a deep page falls back to its section's landing page). It never
-switches language by itself.
+language (a deep page falls back to its section's landing page), always
+dropping the query. Corpus, Vocabulary and the held-items page land on
+Vocabulary in the new language; Concordance and Sentence study land on
+Concordance. It never switches language by itself.
 
 ### Compatibility redirects
 
 Most redirects below are `303 See Other`. The retired Reading addresses, the
 retired Classical pages and `/` are `301 Moved Permanently`, because their
 targets never move back. `/` redirects to `/reading`.
+`/{language}/corpus` redirects `303` to `/{language}/corpus/concordance`,
+keeping its query, when the query has a `term` parameter; otherwise it redirects
+to `/{language}/corpus/vocabulary` without its query.
 
 | Former address | Now |
 | --- | --- |
@@ -326,7 +339,8 @@ targets never move back. `/` redirects to `/reading`.
 | `/library`, `/{language}/library` (My Books) | `/reading` (with the language filter when prefixed; `301`) |
 | `/reading/switch`, `/{language}/reading/switch` | `/reading` |
 | `/{language}/reading?reading={book-id}` | That Book's detail page |
-| `/vocabulary`, `/vocabulary/concordance`, `/vocabulary/concordance/sentence` (and prefixed) | The matching Corpus page |
+| `/vocabulary` (and prefixed) | The final address of `/{language}/corpus`, in one hop with the same `term` rule |
+| `/vocabulary/concordance`, `/vocabulary/concordance/sentence` (and prefixed) | The matching Concordance or Sentence study page |
 | `/jobs`, `/jobs/{id}`, `/jobs/{id}/status` | Activity; a job's Book card (`/activity?done=all#activity-book-<id>`); an htmx poll gets `HX-Redirect` |
 | `/books/{id}/analyses/{run-id}` | The Book's Reading anchor for a current To Read Book, otherwise 404 |
 | `/catalogs/classical`, `/catalogs/classical/authors/{author}` | `/catalogs?language=grc` (`301`) |

@@ -11,21 +11,28 @@ async function signIn(page: Page) {
 test('Corpus heading keeps the compact hierarchy and switches between the two views', async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 1280, height: 800 });
-  // Until the landing switch, /corpus opens Concordance; the peer switch reaches Vocabulary.
+  // /corpus opens Vocabulary; the peer switch reaches Concordance and back.
   await page.goto('/de/corpus');
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
   const header = page.locator('.vocabulary-page-header');
   const heading = header.getByRole('heading', { name: 'Corpus', exact: true });
   await expect(heading).toBeVisible();
+  await expect(header.getByRole('link', { name: 'Discarded and Marked known', exact: true })).toHaveAttribute('href', '/de/corpus/held');
   const views = header.getByRole('navigation', { name: 'Corpus views' });
   await expect(views.getByRole('link', { name: 'Vocabulary', exact: true })).toHaveAttribute('href', '/de/corpus/vocabulary');
   await expect(views.getByRole('link', { name: 'Concordance', exact: true })).toHaveAttribute('href', '/de/corpus/concordance');
-  await expect(views.getByRole('link', { name: 'Concordance', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(views.getByRole('link', { name: 'Vocabulary', exact: true })).not.toHaveAttribute('aria-current', 'page');
+  await expect(views.getByRole('link', { name: 'Vocabulary', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(views.getByRole('link', { name: 'Concordance', exact: true })).not.toHaveAttribute('aria-current', 'page');
   const desktopLayout = await header.evaluate(element => {
     const title = element.querySelector('h1')!.getBoundingClientRect();
     return { titleSize: getComputedStyle(element.querySelector('h1')!).fontSize };
   });
   expect(desktopLayout.titleSize).toBe('40px');
+
+  await views.getByRole('link', { name: 'Concordance', exact: true }).click();
+  await expect(page).toHaveURL(/\/de\/corpus\/concordance$/);
+  await expect(views.getByRole('link', { name: 'Concordance', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(views.getByRole('link', { name: 'Vocabulary', exact: true })).not.toHaveAttribute('aria-current', 'page');
 
   await views.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);

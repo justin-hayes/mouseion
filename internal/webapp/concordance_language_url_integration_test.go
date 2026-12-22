@@ -72,7 +72,9 @@ func TestCorpusPagesAreAddressedByStudyLanguage(t *testing.T) {
 		assert.NotContains(t, get("/de/corpus/concordance?term=andare").body, "Andiamo")
 	})
 	t.Run("the landing page is prefixed too", func(t *testing.T) {
-		assert.Equal(t, http.StatusOK, get("/de/corpus").code)
+		landing := get("/de/corpus")
+		assert.Equal(t, http.StatusSeeOther, landing.code)
+		assert.Equal(t, "/de/corpus/vocabulary", landing.location)
 		assert.Equal(t, "/de/corpus", get("/corpus").location)
 	})
 	t.Run("an old address redirects to the Last study language", func(t *testing.T) {
@@ -107,11 +109,11 @@ func TestCorpusPagesAreAddressedByStudyLanguage(t *testing.T) {
 	})
 	t.Run("a retired Vocabulary address redirects to Corpus in one hop", func(t *testing.T) {
 		for _, tc := range []struct{ from, to string }{
-			{"/vocabulary", "/de/corpus"},
+			{"/vocabulary", "/de/corpus/vocabulary"},
 			{"/vocabulary/concordance?term=gehen&as=lemma", "/de/corpus/concordance?as=lemma&term=gehen"},
 			{"/vocabulary/concordance?language=it&term=andare", "/it/corpus/concordance?term=andare"},
 			{"/vocabulary/concordance/sentence?language=de&sentence=0&target=1", "/de/corpus/concordance/sentence?sentence=0&target=1"},
-			{"/de/vocabulary", "/de/corpus"},
+			{"/de/vocabulary", "/de/corpus/vocabulary"},
 			{"/de/vocabulary/concordance?term=gehen&as=lemma", "/de/corpus/concordance?term=gehen&as=lemma"},
 			{"/de/vocabulary/concordance/sentence?sentence=0&target=1", "/de/corpus/concordance/sentence?sentence=0&target=1"},
 			{"/fr/vocabulary/concordance?term=gehen", "/de/corpus/concordance?term=gehen"},
@@ -143,12 +145,18 @@ func TestCorpusPagesAreAddressedByStudyLanguage(t *testing.T) {
 		assert.Contains(t, response.body, `href="/de/corpus/concordance/sentence?`)
 		assert.Contains(t, response.body, "return=%2Fde%2Fcorpus%2Fconcordance")
 	})
-	t.Run("the picker lands a deep page on the Concordance landing of the chosen language", func(t *testing.T) {
-		for _, kind := range []string{"sentence-study", "concordance", "corpus"} {
+	t.Run("the picker lands each Corpus page kind on its own landing of the chosen language", func(t *testing.T) {
+		for kind, want := range map[string]string{
+			"sentence-study": "/it/corpus/concordance",
+			"concordance":    "/it/corpus/concordance",
+			"corpus":         "/it/corpus/vocabulary",
+			"vocabulary":     "/it/corpus/vocabulary",
+			"corpus-held":    "/it/corpus/vocabulary",
+		} {
 			t.Run(kind, func(t *testing.T) {
 				response := get("/study-language?to=" + kind + "&lang=it")
 				require.Equal(t, http.StatusSeeOther, response.code)
-				require.Equal(t, "/it/corpus/concordance", response.location)
+				require.Equal(t, want, response.location)
 			})
 		}
 	})

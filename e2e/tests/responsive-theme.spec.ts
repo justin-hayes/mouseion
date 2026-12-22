@@ -238,7 +238,7 @@ test.describe('responsive and theme regression coverage', () => {
       await expect(noScriptPage.getByRole('button', { name: 'Switch language' })).toBeVisible();
       await noScriptPage.getByLabel('Study language').selectOption('it');
       await noScriptPage.getByRole('button', { name: 'Switch language' }).click();
-      await expect(noScriptPage).toHaveURL(/\/it\/corpus\/concordance$/);
+      await expect(noScriptPage).toHaveURL(/\/it\/corpus\/vocabulary$/);
       await expect(noScriptPage.getByLabel('Study language')).toHaveValue('it');
       await noScriptPage.locator('.site-header__account summary').click();
       await expect(noScriptPage.getByRole('button', { name: 'Log out' })).toBeVisible();

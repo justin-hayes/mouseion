@@ -28,6 +28,10 @@ body.corpus-shell .vocabulary-page-header h1 {
   font-size: 1rem;
 }
 
+.vocabulary-page-header__held {
+  margin: 0;
+}
+
 /* Book selector in the Corpus Vocabulary view: a native disclosure of the
    learner's Books with an Apply GET form. Everything wraps or stacks on compact
    screens so no control creates sideways scrolling. */

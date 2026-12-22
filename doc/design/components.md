@@ -95,8 +95,10 @@ subtitle naming the study language. Beneath the heading sits a
 2px ink underline on the current view, `aria-current="page"` on the current
 one, wrapping rather than scrolling sideways. Both links are plain links that
 work without JavaScript. The Concordance link opens an empty search. The base
-address `/{language}/corpus` currently opens Concordance until the landing
-switch.
+address `/{language}/corpus` redirects `303`: to Concordance keeping its query
+when the query has a `term` parameter, otherwise to Vocabulary without its
+query. On Vocabulary, a **Discarded and Marked known** link sits below the view
+switch in every view state and opens `/{language}/corpus/held`.
 
 **Concordance** (Lesepult, `doc/design/redesign/designs/Corpus.dc.html` and
 `CorpusMobile.dc.html`) has three blocks:
@@ -129,9 +131,9 @@ loses its column: the hit is a wrapped sentence snippet with the key word
 marked, and its Study link (“Study this sentence”, a 44px button) appears when
 the row is opened.
 
-The held lists are no longer on the Corpus page; they have their own
+The held lists are no longer on the Concordance page; they have their own
 **Discarded and Marked known** page (`/{language}/corpus/held`), reached from
-Vocabulary and Study.
+Vocabulary (below its view switch, in every state) and Study.
 
 ## Discarded and Marked known page
 
