@@ -7,8 +7,9 @@ import (
 )
 
 // VocabularyListPageView is the Corpus Vocabulary view: every word in the
-// study language's Books, most frequent first, with the view switch under the
-// Corpus heading. htmx replaces the whole workflow region, controls included.
+// study language's Books, in the learner's chosen order, with the view switch
+// under the Corpus heading. htmx replaces the whole workflow region, controls
+// included.
 templ VocabularyListPageView(user domain.User, csrf string, view vocabularyView) {
 	@ShellLayout("Vocabulary", &user, csrf, NavigationCorpus, shellStyleCorpus) {
 		@VocabularyPageHeader(view.Language, pageKindVocabulary, vocabularySubtitle(view.Language))

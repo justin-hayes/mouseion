@@ -239,7 +239,7 @@ func vocabularySubtitle(studyLanguage string) string {
 	if studyLanguage == "" {
 		return ""
 	}
-	return "Every word in your " + englishLanguageName(studyLanguage) + " books, most frequent first."
+	return "Every word in your " + englishLanguageName(studyLanguage) + " books."
 }
 
 // vocabularySummary is the results heading: how many words the list holds.
@@ -309,7 +309,7 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 }
 
 // corpusVocabularyPage serves the Corpus Vocabulary view: every word in the
-// study language's Books, most frequent first.
+// study language's Books, in the learner's chosen order.
 func (h *Handler) corpusVocabularyPage(w http.ResponseWriter, r *http.Request) {
 	owner := user(r)
 	language, _ := activeStudyLanguageForContext(r.Context())
