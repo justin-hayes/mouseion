@@ -12,7 +12,7 @@
 # and mutated line, which a run under --schemata does not report, so the rerun
 # turns it off. Its exit status is Gremlins' own: 0 only if every one is killed.
 #
-# MUTATION_GREMLINS replaces the Gremlins command (split on spaces), so
+# MUTATION_GREMLINS names an executable to run instead of Gremlins, so
 # tools/mutation-new_test.sh can use a fake.
 #
 # Runs on one machine take turns through a per-user lock, because each one uses
@@ -24,7 +24,8 @@ cd "$(dirname "$0")/.."
 
 base=${MUTATION_BASE:-origin/main}
 mutant=${MUTANT:-}
-read -ra gremlins <<<"${MUTATION_GREMLINS:-bin/mise exec -- gremlins}"
+gremlins=(bin/mise exec -- gremlins)
+if [[ -n ${MUTATION_GREMLINS-} ]]; then gremlins=("$MUTATION_GREMLINS"); fi
 out_dir=$PWD/.tmp/mutation
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/mouseion
 mkdir -p "$out_dir" "$cache"

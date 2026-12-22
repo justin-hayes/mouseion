@@ -24,8 +24,8 @@ make mutation-new MUTANT=<id>[,<id>...]            # rerun only these mutants
 The run takes the lines changed since the merge base, uncommitted and untracked
 files included. `.gremlins.yaml` leaves out generated code, test support,
 `cmd/fixtureserver` and the PostgreSQL store (`internal/persistence`,
-`internal/storecontract`). Only one run uses the machine at a time; a second one
-waits.
+`internal/storecontract`). A user's runs take turns, across worktrees: a second
+one waits (where `flock` is missing, they do not).
 
 A rerun prints each mutant's status, its `original` and `mutated` line, and the
 test that killed it. It exits 0 only when every listed mutant is killed. A mutant
