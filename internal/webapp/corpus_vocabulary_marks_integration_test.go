@@ -39,13 +39,14 @@ func TestVocabularyRowMarks(t *testing.T) {
 	// Mark, Undo, then Unmark and Undo on page 2 keep the same filters, page,
 	// revision and row focus (ADR 0208 §3; ADR 0206 §§7–8).
 	t.Run("mark and Undo on page 2", func(t *testing.T) {
-		rowHTML := row(t, "/de/corpus/vocabulary?page=2", "wort26")
+		rowHTML := row(t, "/de/corpus/vocabulary?page=2&q=wort", "wort26")
 		action, fields := renderedFormFor(t, rowHTML, `name="word" value="NOUN:wort26"`)
 		require.Equal(t, "/study/known-marks", action)
 		back, err := url.Parse(fields.Get("back"))
 		require.NoError(t, err)
 		require.Equal(t, "/de/corpus/vocabulary", back.Path)
 		require.Equal(t, "2", back.Query().Get("page"))
+		require.Equal(t, "wort", back.Query().Get("q"))
 		require.Equal(t, "NOUN:wort26", back.Query().Get("row"))
 		rev := back.Query().Get("rev")
 		require.NotEmpty(t, rev)
@@ -56,6 +57,7 @@ func TestVocabularyRowMarks(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "/de/corpus/vocabulary", location.Path)
 		assert.Equal(t, "2", location.Query().Get("page"))
+		assert.Equal(t, "wort", location.Query().Get("q"))
 		assert.Equal(t, rev, location.Query().Get("rev"))
 		assert.Equal(t, "NOUN:wort26", location.Query().Get("row"))
 		headword := lemmadisplay.Format("de", "wort26", "NOUN")
@@ -83,6 +85,7 @@ func TestVocabularyRowMarks(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "/de/corpus/vocabulary", undoLocation.Path)
 		assert.Equal(t, "2", undoLocation.Query().Get("page"))
+		assert.Equal(t, "wort", undoLocation.Query().Get("q"))
 		assert.Equal(t, rev, undoLocation.Query().Get("rev"))
 		assert.Equal(t, "NOUN:wort26", undoLocation.Query().Get("row"))
 		assert.Equal(t, "Undone.", undoLocation.Query().Get("message"))
@@ -97,7 +100,7 @@ func TestVocabularyRowMarks(t *testing.T) {
 	})
 
 	t.Run("unmark and Undo on page 2", func(t *testing.T) {
-		rowHTML := row(t, "/de/corpus/vocabulary?page=2", "wort26")
+		rowHTML := row(t, "/de/corpus/vocabulary?page=2&q=wort", "wort26")
 		action, fields := renderedFormFor(t, rowHTML, `name="word" value="NOUN:wort26"`)
 		marked := s.post(action, fields)
 		require.Equal(t, http.StatusSeeOther, marked.Code, marked.Body.String())
@@ -115,6 +118,7 @@ func TestVocabularyRowMarks(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "/de/corpus/vocabulary", unmarkLocation.Path)
 		assert.Equal(t, "2", unmarkLocation.Query().Get("page"))
+		assert.Equal(t, "wort", unmarkLocation.Query().Get("q"))
 		assert.Equal(t, "NOUN:wort26", unmarkLocation.Query().Get("row"))
 		headword := lemmadisplay.Format("de", "wort26", "NOUN")
 		assert.Equal(t, fmt.Sprintf("Unmarked %s (noun); Study can offer it again.", headword), unmarkLocation.Query().Get("message"))
@@ -133,6 +137,7 @@ func TestVocabularyRowMarks(t *testing.T) {
 		undoLocation, err := url.Parse(undone.Header().Get("Location"))
 		require.NoError(t, err)
 		assert.Equal(t, "2", undoLocation.Query().Get("page"))
+		assert.Equal(t, "wort", undoLocation.Query().Get("q"))
 		assert.Equal(t, "NOUN:wort26", undoLocation.Query().Get("row"))
 		assert.Equal(t, "Undone.", undoLocation.Query().Get("message"))
 		restored := getAs(t, s.h, undoLocation.RequestURI(), s.cookies)
@@ -144,13 +149,14 @@ func TestVocabularyRowMarks(t *testing.T) {
 	// same Vocabulary row and the row leaves Discarded (ADR 0146 §8).
 	t.Run("Restore a Discarded word", func(t *testing.T) {
 		discardID := s.seedHeldRow("word", "wort00", "NOUN", "discarded", s.clock.Now())
-		rowHTML := row(t, "/de/corpus/vocabulary", "wort00")
+		rowHTML := row(t, "/de/corpus/vocabulary?q=wort", "wort00")
 		assert.Contains(t, rowHTML, `data-study-state>Discarded</span>`)
 		restoreAction, restoreFields := renderedFormFor(t, rowHTML, `action="/study/discards/`+discardID+`/restore"`)
 		assert.Contains(t, rowHTML, `aria-label="Restore Wort00 (noun)"`)
 		returnTo, err := url.Parse(restoreFields.Get("return_to"))
 		require.NoError(t, err)
 		assert.Equal(t, "/de/corpus/vocabulary", returnTo.Path)
+		assert.Equal(t, "wort", returnTo.Query().Get("q"))
 		assert.Equal(t, "NOUN:wort00", returnTo.Query().Get("row"))
 		assert.NotEmpty(t, returnTo.Query().Get("rev"))
 
@@ -159,6 +165,7 @@ func TestVocabularyRowMarks(t *testing.T) {
 		restoreLocation, err := url.Parse(restored.Header().Get("Location"))
 		require.NoError(t, err)
 		assert.Equal(t, "/de/corpus/vocabulary", restoreLocation.Path)
+		assert.Equal(t, "wort", restoreLocation.Query().Get("q"))
 		assert.Equal(t, returnTo.Query().Get("rev"), restoreLocation.Query().Get("rev"))
 		assert.Equal(t, "NOUN:wort00", restoreLocation.Query().Get("row"))
 		page := getAs(t, s.h, restoreLocation.RequestURI(), s.cookies)
@@ -172,7 +179,7 @@ func TestVocabularyRowMarks(t *testing.T) {
 	// Discard state and Restore control (ADR 0206 §6, §8).
 	t.Run("mark a Discarded word and Undo", func(t *testing.T) {
 		discardID := s.seedHeldRow("word", "wort01", "NOUN", "discarded", s.clock.Now())
-		rowHTML := row(t, "/de/corpus/vocabulary", "wort01")
+		rowHTML := row(t, "/de/corpus/vocabulary?q=wort", "wort01")
 		assert.Contains(t, rowHTML, `data-study-state>Discarded</span>`)
 		action, fields := renderedFormFor(t, rowHTML, `name="word" value="NOUN:wort01"`)
 		require.Equal(t, "/study/known-marks", action)
@@ -210,7 +217,7 @@ func TestVocabularyMarkRefusals(t *testing.T) {
 
 	formAtPage2 := func(t *testing.T) url.Values {
 		t.Helper()
-		page := getAs(t, s.h, "/de/corpus/vocabulary?page=2", s.cookies)
+		page := getAs(t, s.h, "/de/corpus/vocabulary?page=2&q=wort", s.cookies)
 		require.Equal(t, http.StatusOK, page.Code, page.Body.String())
 		rowHTML := renderedVocabularyRow(t, page.Body.String(), "wort26")
 		action, fields := renderedFormFor(t, rowHTML, `name="word" value="NOUN:wort26"`)
@@ -255,6 +262,7 @@ func TestVocabularyMarkRefusals(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, response.Code)
 		assert.Contains(t, response.Body.String(), "address is not valid. Nothing was changed.")
 		assert.Contains(t, response.Body.String(), `id="known-mark-refused-back"`)
+		assert.Contains(t, response.Body.String(), `href="/de/corpus/vocabulary?q=wort"`, "the recovery keeps the other filters")
 		assert.Empty(t, s.discards())
 	})
 	t.Run("a stale revision is refused", func(t *testing.T) {
@@ -268,7 +276,7 @@ func TestVocabularyMarkRefusals(t *testing.T) {
 		response := s.post("/study/known-marks", fields)
 		require.Equal(t, http.StatusConflict, response.Code)
 		assert.Contains(t, response.Body.String(), "This word list changed since the page was loaded. Nothing was changed.")
-		assert.Contains(t, response.Body.String(), `href="/de/corpus/vocabulary"`, "the recovery drops the page, row and stale revision")
+		assert.Contains(t, response.Body.String(), `href="/de/corpus/vocabulary?q=wort"`, "the recovery drops the page, row and stale revision")
 		assert.Empty(t, s.discards())
 	})
 	t.Run("a missing revision is refused", func(t *testing.T) {
@@ -290,7 +298,7 @@ func TestVocabularyMarkRefusals(t *testing.T) {
 		response := s.post("/study/known-marks", fields)
 		require.Equal(t, http.StatusConflict, response.Code)
 		assert.Contains(t, response.Body.String(), "A selected word is not on this page of the list any more. Nothing was changed.")
-		assert.Contains(t, response.Body.String(), `href="/de/corpus/vocabulary"`)
+		assert.Contains(t, response.Body.String(), `href="/de/corpus/vocabulary?q=wort"`)
 		assert.Empty(t, s.discards())
 	})
 	t.Run("a Vocabulary refusal returns to the list with Corpus current", func(t *testing.T) {

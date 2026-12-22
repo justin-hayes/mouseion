@@ -406,6 +406,13 @@ func TestVocabularyKnownMarkPageCheckParseAndLoadRefusals(t *testing.T) {
 		assert.Contains(t, refusal.message, "did not come from a word list")
 		assert.Equal(t, NavigationCorpus, refusal.navigation)
 	})
+	t.Run("a malformed filter address keeps the other filters", func(t *testing.T) {
+		refusal := h.vocabularyKnownMarkPageCheck(request, "de", "/de/corpus/vocabulary?q=wort&page=abc", []string{"NOUN:haus"})
+		require.NotNil(t, refusal)
+		assert.Equal(t, http.StatusBadRequest, refusal.status)
+		assert.Contains(t, refusal.message, "address is not valid")
+		assert.Equal(t, "/de/corpus/vocabulary?q=wort", refusal.back)
+	})
 	t.Run("a failed page read", func(t *testing.T) {
 		refusal := h.vocabularyKnownMarkPageCheck(request, "de", "/de/corpus/vocabulary", []string{"NOUN:haus"})
 		require.NotNil(t, refusal)

@@ -229,14 +229,14 @@ func (h *Handler) vocabularyKnownMarkPageCheck(r *http.Request, language, back s
 		return &knownMarkRefusal{http.StatusBadRequest, "This form did not come from a word list. Nothing was changed.", studyKnownMarksBack(language), NavigationCorpus}
 	}
 	address, problem, _ := parseVocabularyAddress(parsed.Query())
-	if problem != vocabularyReady {
-		return &knownMarkRefusal{http.StatusBadRequest, "This word list's address is not valid. Nothing was changed.", studyLanguagePath(pageKindVocabulary, language), NavigationCorpus}
-	}
 	freshAddress := address
 	freshAddress.Page = 1
 	freshAddress.Revision = ""
 	freshAddress.Row = ""
 	fresh := vocabularyURL(language, freshAddress)
+	if problem != vocabularyReady {
+		return &knownMarkRefusal{http.StatusBadRequest, "This word list's address is not valid. Nothing was changed.", fresh, NavigationCorpus}
+	}
 	page, problem, _ := h.loadVocabularyAddress(r.Context(), user(r).ID, language, address)
 	if problem != vocabularyReady {
 		return &knownMarkRefusal{http.StatusServiceUnavailable, "The word list could not be loaded to check the selection. Nothing was changed. Go back and try again.", back, NavigationCorpus}
