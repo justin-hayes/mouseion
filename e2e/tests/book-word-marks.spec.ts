@@ -69,7 +69,7 @@ test('row and bulk Mark as known, Undo, stale receipts, the Marked known filter 
   await expect(page.locator('#vocabulary-workflow [data-study-state]')).toHaveText(['Marked known', 'Marked known']);
 
   // The Corpus page lists the language's Marked known words and Unmarks them.
-  await page.goto('/de/corpus');
+  await page.goto('/de/corpus/held');
   const knownMarks = page.locator('#study-known-marks');
   await expect(knownMarks.getByRole('heading', { name: 'Marked known words' })).toBeVisible();
   await expect(knownMarks.locator('.study-known-mark-entry')).toHaveCount(2);
@@ -130,7 +130,7 @@ test.describe('without JavaScript', () => {
 
     // The Corpus page lists the empty Marked known words list with no select-page
     // control without JavaScript.
-    await page.goto('/de/corpus');
+    await page.goto('/de/corpus/held');
     await expect(page.locator('#study-known-marks')).toBeVisible();
     await expect(page.locator('#study-known-marks-empty')).toContainText('No Marked known words.');
     await expect(page.locator('#study-known-marks [data-book-select-page]')).toBeHidden();

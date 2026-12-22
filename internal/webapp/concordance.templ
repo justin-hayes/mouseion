@@ -13,7 +13,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
-templ VocabularyConcordancePageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, result domain.ConcordanceResult, applied, readingChanged bool, message, focusTarget string, origin browseOrigin, discards *studyDiscardsView, knownMarks *studyKnownMarksView, now time.Time) {
+templ VocabularyConcordancePageView(user domain.User, csrf, language string, lookup domain.ConcordanceLookup, result domain.ConcordanceResult, applied, readingChanged bool, message, focusTarget string, origin browseOrigin, now time.Time) {
 	@ShellLayout("Concordance", &user, csrf, NavigationCorpus, shellStyleCorpus) {
 		@VocabularyPageHeader(corpusSubtitle(language))
 		<p id="concordance-pending" class="htmx-indicator" role="status">Searching. The previous results remain under their previously applied lookup.</p>
@@ -120,13 +120,6 @@ templ VocabularyConcordancePageView(user domain.User, csrf, language string, loo
 						</div>
 					</section>
 				}
-				@studyDiscardsSection(csrf, language, discards)
-				if knownMarks != nil && (knownMarks.Notice != "" || knownMarks.Offer != nil) {
-					<div id="study-known-mark-notice">
-						@knownMarkReceipt(csrf, knownMarks.Notice, knownMarks.Offer, "study-known-mark")
-					</div>
-				}
-				@studyKnownMarksSection(csrf, language, knownMarks)
 			}
 		</div>
 		<script src="/static/book.js" defer></script>

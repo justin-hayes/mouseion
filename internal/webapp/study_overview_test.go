@@ -68,7 +68,7 @@ func TestStudyOverviewCardShowsOnlyTheNextSteps(t *testing.T) {
 	assert.NotContains(t, page, `href="/de/study/reports"`, "Reported words lives on Study details")
 	assert.NotContains(t, page, `href="/de/study/evidence"`, "Study evidence lives on Study details")
 	assert.NotContains(t, page, `aria-label="Study evidence for German"`)
-	assert.NotContains(t, page, `href="/de/corpus#study-discards-heading"`, "Discarded words lives on Study details")
+	assert.NotContains(t, page, `href="/de/corpus/held#study-discards-heading"`, "Discarded words lives on Study details")
 	assert.NotRegexp(t, `(?i)\bmode\b`, page)
 	assert.NotContains(t, page, `id="study-overview-done"`, "reviews are due")
 }
@@ -109,9 +109,9 @@ func TestStudyOverviewServedRowLinksMarkedKnownWordsAndLeavesDiscardedWordsToDet
 		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive, Discarded: 2, KnownMarked: 2},
 	})
 	_, rows := overviewRowsFromPage(t, page)
-	assert.NotContains(t, rows["de"], `href="/de/corpus#study-discards-heading"`, "Discarded words lives on Study details")
+	assert.NotContains(t, rows["de"], `href="/de/corpus/held#study-discards-heading"`, "Discarded words lives on Study details")
 	assert.NotContains(t, rows["de"], "Discarded words")
-	assert.Contains(t, rows["de"], `href="/de/corpus#study-known-marks-heading"`)
+	assert.Contains(t, rows["de"], `href="/de/corpus/held#study-known-marks-heading"`)
 	assert.Contains(t, rows["de"], `aria-label="Marked known words in German, 2"`)
 	assert.Contains(t, rows["de"], `Marked known words<span class="metadata">2</span>`)
 }
@@ -312,9 +312,9 @@ func TestStudyOverviewUnservedLanguageStillLinksToItsDiscardedWords(t *testing.T
 		{Language: "xx", Label: "Xx", Group: domain.StudyOverviewUnserved, Discarded: 2},
 	})
 
-	t.Run("to the Corpus page's Discarded section", func(t *testing.T) {
+	t.Run("to the held page's Discarded section", func(t *testing.T) {
 		t.Parallel()
-		require.Contains(t, page, `href="/xx/corpus#study-discards-heading"`)
+		require.Contains(t, page, `href="/xx/corpus/held#study-discards-heading"`)
 	})
 	t.Run("with the count", func(t *testing.T) {
 		t.Parallel()
@@ -328,9 +328,9 @@ func TestStudyOverviewUnservedLanguageStillLinksToItsMarkedKnownWords(t *testing
 		{Language: "xx", Label: "Xx", Group: domain.StudyOverviewUnserved, KnownMarked: 2},
 	})
 
-	t.Run("to the Corpus page's Marked known section", func(t *testing.T) {
+	t.Run("to the held page's Marked known section", func(t *testing.T) {
 		t.Parallel()
-		require.Contains(t, page, `href="/xx/corpus#study-known-marks-heading"`)
+		require.Contains(t, page, `href="/xx/corpus/held#study-known-marks-heading"`)
 	})
 	t.Run("with the count", func(t *testing.T) {
 		t.Parallel()

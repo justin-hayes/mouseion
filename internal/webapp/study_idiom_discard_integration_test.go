@@ -51,6 +51,6 @@ func TestStudyDiscardingAnIdiomOnItsIntroductionLeavesItsMemberWordsAndIsNeverOf
 	_, inStudy = s.progressOfIdiom()
 	assert.False(t, inStudy, "the discarded Idiom is not introduced again")
 	// The Undo-less Restore on the Corpus page lists it by headword.
-	corpus := getAs(t, s.h, "/de/corpus", s.cookies).Body.String()
+	corpus := getAs(t, s.h, "/de/corpus/held", s.cookies).Body.String()
 	assert.Contains(t, corpus, "Restore mit dem haus (idiom)")
 }
