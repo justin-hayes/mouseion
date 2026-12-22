@@ -97,27 +97,45 @@ type bookWordsView struct {
 // RestoreLabel names the word on its Restore control, with its part of speech
 // so homographs stay apart.
 func (v bookWordsView) restoreLabel(row domain.VocabularyBrowseRow) string {
-	label := "Restore " + vocabularyBrowseRowLemma(v.Language, row)
-	if row.UPOS != "" {
-		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
-	}
-	return label
+	return vocabularyRowRestoreLabel(v.Language, row)
 }
 
 // markKnownLabel names the word on its Mark as known for recognition control,
 // with its part of speech so homographs stay apart.
 func (v bookWordsView) markKnownLabel(row domain.VocabularyBrowseRow) string {
-	label := "Mark as known for recognition " + vocabularyBrowseRowLemma(v.Language, row)
+	return vocabularyRowMarkKnownLabel(v.Language, row)
+}
+
+// unmarkLabel names the word on its Unmark control, with its part of speech so
+// homographs stay apart.
+func (v bookWordsView) unmarkLabel(row domain.VocabularyBrowseRow) string {
+	return vocabularyRowUnmarkLabel(v.Language, row)
+}
+
+// vocabularyRowRestoreLabel names the word on its Restore control, with its
+// part of speech so homographs stay apart.
+func vocabularyRowRestoreLabel(language string, row domain.VocabularyBrowseRow) string {
+	label := "Restore " + vocabularyBrowseRowLemma(language, row)
 	if row.UPOS != "" {
 		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
 	}
 	return label
 }
 
-// unmarkLabel names the word on its Unmark control, with its part of speech so
-// homographs stay apart.
-func (v bookWordsView) unmarkLabel(row domain.VocabularyBrowseRow) string {
-	label := "Unmark " + vocabularyBrowseRowLemma(v.Language, row)
+// vocabularyRowMarkKnownLabel names the word on its Mark as known for
+// recognition control, with its part of speech so homographs stay apart.
+func vocabularyRowMarkKnownLabel(language string, row domain.VocabularyBrowseRow) string {
+	label := "Mark as known for recognition " + vocabularyBrowseRowLemma(language, row)
+	if row.UPOS != "" {
+		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
+	}
+	return label
+}
+
+// vocabularyRowUnmarkLabel names the word on its Unmark control, with its part
+// of speech so homographs stay apart.
+func vocabularyRowUnmarkLabel(language string, row domain.VocabularyBrowseRow) string {
+	label := "Unmark " + vocabularyBrowseRowLemma(language, row)
 	if row.UPOS != "" {
 		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
 	}
@@ -142,7 +160,13 @@ func (v bookWordsView) bulkBack() string {
 // selectLabel names the row's checkbox for the bulk action, with its part of
 // speech so homographs stay apart.
 func (v bookWordsView) selectLabel(row domain.VocabularyBrowseRow) string {
-	label := "Select " + vocabularyBrowseRowLemma(v.Language, row)
+	return vocabularyRowSelectLabel(v.Language, row)
+}
+
+// vocabularyRowSelectLabel names the row's checkbox for the bulk action, with
+// its part of speech so homographs stay apart.
+func vocabularyRowSelectLabel(language string, row domain.VocabularyBrowseRow) string {
+	label := "Select " + vocabularyBrowseRowLemma(language, row)
 	if row.UPOS != "" {
 		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
 	}
@@ -416,13 +440,17 @@ func bookActionRedirectWith(w http.ResponseWriter, r *http.Request, bookID strin
 }
 
 // bookActionPath is where a Book action returns: the Book detail word list
-// named in back, the Book's detail page or Activity when the form came from
-// it, otherwise Reading.
+// named in back, the Vocabulary or held page it names, the Book's detail page
+// or Activity when the form came from it, otherwise Reading.
 func bookActionPath(r *http.Request, bookID string) string {
-	if back, ok := safeBookDetailBack(r.FormValue("back")); ok {
+	rawBack := r.FormValue("back")
+	if back, ok := safeBookDetailBack(rawBack); ok {
 		return back
 	}
-	if back, ok := safeCorpusKnownMarkBack(r.FormValue("back")); ok {
+	if back, ok := safeVocabularyBack(rawBack, r.FormValue("language")); ok {
+		return back
+	}
+	if back, ok := safeCorpusKnownMarkBack(rawBack); ok {
 		return back
 	}
 	if returnTo := r.FormValue("return_to"); returnTo == activityPath || (bookID != "" && returnTo == bookDetailURL(bookID)) {

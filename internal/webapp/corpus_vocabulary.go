@@ -66,11 +66,13 @@ const (
 
 // vocabularyAddress is the canonical address state of the Corpus Vocabulary
 // view. Later tickets extend this one struct and its parser and builder with
-// the Book selection, upcoming, and row focus rather than adding a second
-// parser or link builder.
+// the Book selection, upcoming and the Vocabulary origin rather than adding a
+// second parser or link builder. Row is the optional row focus a row action or
+// Concordance return restores.
 type vocabularyAddress struct {
 	Page     int
 	Revision string
+	Row      string
 	Prefix   string
 	State    string
 	POS      []string
@@ -97,6 +99,9 @@ func vocabularyAddressValues(address vocabularyAddress) url.Values {
 	}
 	if address.Revision != "" {
 		values.Set("rev", address.Revision)
+	}
+	if address.Row != "" {
+		values.Set("row", address.Row)
 	}
 	if prefix := strings.TrimSpace(address.Prefix); prefix != "" {
 		values.Set("q", prefix)
@@ -253,7 +258,7 @@ func parseVocabularySort(values url.Values) (string, bool) {
 // keep them beside the offending parameter.
 func parseVocabularyAddress(values url.Values) (vocabularyAddress, vocabularyProblem, int) {
 	address := vocabularyAddress{
-		Page: 1, Revision: values.Get("rev"), Prefix: strings.TrimSpace(values.Get("q")),
+		Page: 1, Revision: values.Get("rev"), Row: values.Get("row"), Prefix: strings.TrimSpace(values.Get("q")),
 	}
 	page, pageOK := parseVocabularyPageQuery(values)
 	if pageOK {
@@ -284,6 +289,16 @@ func parseVocabularyAddress(values url.Values) (vocabularyAddress, vocabularyPro
 	return address, vocabularyReady, http.StatusOK
 }
 
+// vocabularyQuery is the Browse query a Vocabulary address reads. Later
+// tickets extend it here with the Book selection and Coming up, so the page
+// check and paging read the same query as the view.
+func vocabularyQuery(language string, address vocabularyAddress) domain.VocabularyBrowseQuery {
+	return domain.VocabularyBrowseQuery{
+		Language: language, Prefix: address.Prefix, StudyState: domain.VocabularyStudyState(address.State),
+		UPOS: address.POS, Sort: vocabularyAddressSort(address), Page: address.Page, Revision: address.Revision,
+	}
+}
+
 // vocabularyQueryText is the raw submitted value(s) of one parameter, shown in
 // a malformed-link explanation.
 func vocabularyQueryText(values url.Values, key string) string {
@@ -304,11 +319,12 @@ func vocabularyInvalidPOSQueryText(values url.Values) string {
 }
 
 // vocabularyPageURL is another page of the same Vocabulary list at the loaded
-// evidence revision.
+// evidence revision. It drops any row focus, as Book detail's pager does.
 func vocabularyPageURL(page int, view vocabularyView) string {
 	address := view.Address
 	address.Page = page
 	address.Revision = view.Page.CorpusRevision
+	address.Row = ""
 	return vocabularyURL(view.Language, address)
 }
 
@@ -380,8 +396,10 @@ func vocabularyClearFiltersURL(view vocabularyView) string {
 
 // vocabularyView is the state of the Corpus Vocabulary page.
 type vocabularyView struct {
-	Language       string
-	Address        vocabularyAddress
+	Language string
+	Address  vocabularyAddress
+	// RequestedPage, RequestedState, RequestedPOS and RequestedSort are the
+	// raw query values, for malformed-link explanations.
 	RequestedPage  string
 	RequestedState string
 	RequestedPOS   string
@@ -390,12 +408,62 @@ type vocabularyView struct {
 	Page           domain.VocabularyBrowsePage
 	Rows           []vocabularyRow
 	Problem        vocabularyProblem
+	// Notice and Offer are the Mark or Unmark batch receipt the redirect
+	// named: the notice as success feedback and, while the batch is undoable,
+	// its Undo form. They render in every view state so Undo is never lost.
+	Notice string
+	Offer  *bookKnownMarkOffer
+	// FocusRow is the row a row action or Concordance return asks to focus,
+	// and FocusRowFound reports whether the loaded page still has it. A
+	// missing row focuses the results heading instead.
+	FocusRow      string
+	FocusRowFound bool
 }
 
 // vocabularyRow is one word in the Vocabulary list with its Study state.
 type vocabularyRow struct {
 	domain.VocabularyBrowseRow
 	State bookWordState
+}
+
+// restoreLabel names the word on its Restore control, with its part of speech
+// so homographs stay apart.
+func (v vocabularyView) restoreLabel(row domain.VocabularyBrowseRow) string {
+	return vocabularyRowRestoreLabel(v.Language, row)
+}
+
+// markKnownLabel names the word on its Mark as known for recognition control,
+// with its part of speech so homographs stay apart.
+func (v vocabularyView) markKnownLabel(row domain.VocabularyBrowseRow) string {
+	return vocabularyRowMarkKnownLabel(v.Language, row)
+}
+
+// unmarkLabel names the word on its Unmark control, with its part of speech so
+// homographs stay apart.
+func (v vocabularyView) unmarkLabel(row domain.VocabularyBrowseRow) string {
+	return vocabularyRowUnmarkLabel(v.Language, row)
+}
+
+// markKnownBack is the Vocabulary address at its current filters, page and
+// loaded evidence revision, focusing the row the action came from. Restore's
+// return_to uses the same address.
+func (v vocabularyView) markKnownBack(row domain.VocabularyBrowseRow) string {
+	address := v.Address
+	address.Revision = v.Page.CorpusRevision
+	address.Row = browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator)
+	return vocabularyURL(v.Language, address)
+}
+
+// FocusRowMissing is true only when an action or return named a row the page
+// lacks.
+func (v vocabularyView) FocusRowMissing() bool {
+	return v.FocusRow != "" && !v.FocusRowFound
+}
+
+// vocabularyHeadingFocused gives the results heading focus when the row a
+// learner came from is gone. A found row focuses that row instead.
+func vocabularyHeadingFocused(view vocabularyView) bool {
+	return view.FocusRowMissing()
 }
 
 // vocabularySubtitle says what the Vocabulary view is for, naming the study
@@ -461,28 +529,17 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 	}
 	address, problem, status := parseVocabularyAddress(values)
 	view.Address = address
+	view.Query = vocabularyQuery(language, address)
 	if problem != vocabularyReady {
 		view.Problem = problem
 		return view, status
 	}
-	query := domain.VocabularyBrowseQuery{
-		Language: language, Prefix: address.Prefix, StudyState: domain.VocabularyStudyState(address.State),
-		UPOS: address.POS, Sort: vocabularyAddressSort(address), Page: address.Page, Revision: address.Revision,
-	}
-	view.Query = query
-	readCtx, cancel := context.WithTimeout(ctx, h.interactiveReadTimeout())
-	defer cancel()
-	page, err := h.services.Store.Reading.ListVocabularyBrowsePage(readCtx, owner, language, query)
-	if err != nil {
-		log.Printf("mouseion: load Vocabulary list: %v", err)
-		if vocabularyBrowseErrorStatus(err, readCtx) == http.StatusGatewayTimeout {
-			view.Problem = vocabularyTimedOut
-			return view, http.StatusGatewayTimeout
-		}
-		view.Problem = vocabularyFailed
-		return view, http.StatusInternalServerError
-	}
+	page, problem, status := h.loadVocabularyAddress(ctx, owner, language, address)
 	view.Page = page
+	if problem != vocabularyReady {
+		view.Problem = problem
+		return view, status
+	}
 	if problem, status := vocabularyPageCheck(address, page); problem != vocabularyReady {
 		view.Problem = problem
 		return view, status
@@ -491,7 +548,26 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 	for _, row := range page.Rows {
 		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: bookWordStateOf(row)})
 	}
+	view.FocusRow = address.Row
+	view.FocusRowFound = bookWordsHasRow(page.Rows, view.FocusRow)
 	return view, http.StatusOK
+}
+
+// loadVocabularyAddress reads the Vocabulary page the parsed address names.
+// The page check and the view read through it, so a later filter, Book
+// validation or sort extends one read.
+func (h *Handler) loadVocabularyAddress(ctx context.Context, owner, language string, address vocabularyAddress) (domain.VocabularyBrowsePage, vocabularyProblem, int) {
+	readCtx, cancel := context.WithTimeout(ctx, h.interactiveReadTimeout())
+	defer cancel()
+	page, err := h.services.Store.Reading.ListVocabularyBrowsePage(readCtx, owner, language, vocabularyQuery(language, address))
+	if err != nil {
+		log.Printf("mouseion: load Vocabulary list: %v", err)
+		if vocabularyBrowseErrorStatus(err, readCtx) == http.StatusGatewayTimeout {
+			return domain.VocabularyBrowsePage{}, vocabularyTimedOut, http.StatusGatewayTimeout
+		}
+		return domain.VocabularyBrowsePage{}, vocabularyFailed, http.StatusInternalServerError
+	}
+	return page, vocabularyReady, http.StatusOK
 }
 
 // corpusVocabularyPage serves the Corpus Vocabulary view: every word in the
@@ -500,7 +576,46 @@ func (h *Handler) corpusVocabularyPage(w http.ResponseWriter, r *http.Request) {
 	owner := user(r)
 	language, _ := activeStudyLanguageForContext(r.Context())
 	view, status := h.loadVocabularyView(r.Context(), r, owner.ID, language)
+	h.loadVocabularyKnownMarkReceipt(r, owner.ID, language, &view)
 	renderStatus(w, r, status, VocabularyListPageView(owner, h.csrf(w, r), view))
+}
+
+// vocabularyBack is the Vocabulary page's current address without the
+// one-time notice, batch or error parameters, so Undo returns to the list as
+// it was shown.
+func vocabularyBack(r *http.Request, language string) string {
+	query := r.URL.Query()
+	query.Del(knownBatchParam)
+	query.Del("message")
+	query.Del("error")
+	back := studyLanguagePath(pageKindVocabulary, language)
+	if encoded := query.Encode(); encoded != "" {
+		back += "?" + encoded
+	}
+	return back
+}
+
+// loadVocabularyKnownMarkReceipt adds the one-time notice and Undo offer the
+// redirect named to the Vocabulary page. A notice that came with a batch is
+// shown only while the batch's receipt is valid; an unknown, foreign or
+// no-longer-undoable batch shows no notice, no Undo and no error. A failed
+// offer read is logged and offers no Undo: it never hides the page or its own
+// error status.
+func (h *Handler) loadVocabularyKnownMarkReceipt(r *http.Request, owner, language string, view *vocabularyView) {
+	query := r.URL.Query()
+	offer, offered, err := h.loadKnownMarkOffer(r.Context(), owner, query.Get(knownBatchParam), language)
+	if err != nil {
+		log.Printf("mouseion: read Vocabulary Undo offer: %v", err)
+		return
+	}
+	view.Notice = knownMarkReceiptNotice(query, offered)
+	if offered {
+		offer.Back = vocabularyBack(r, language)
+		view.Offer = &offer
+		if view.Notice == "" {
+			view.Notice = offer.Notice
+		}
+	}
 }
 
 // vocabularySwapAttributes are the htmx attributes that replace the whole
