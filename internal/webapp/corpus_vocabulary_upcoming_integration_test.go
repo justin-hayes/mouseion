@@ -265,11 +265,14 @@ func TestVocabularyComingUpReplacesSort(t *testing.T) {
 		}, vocabularyRenderedRowIDs(body), "Coming up order by count then first occurrence wins over A–Z")
 		require.Equal(t, []string{"3", "1", "1"}, vocabularyUpcomingMarks(body))
 		require.Contains(t, body, "3 words in your German books · coming up")
-		require.NotContains(t, body, `sort=`, "built links omit the ignored sort")
 		require.NotContains(t, body, `aria-label="Sort words"`, "sort links are hidden while Coming up is on")
 		link := vocabularyAnchorForLabel(t, body, "Coming up")
 		require.Contains(t, link, `aria-current="true"`)
-		require.Contains(t, link, `href="/de/corpus/vocabulary?`+strings.ReplaceAll(bookQuery, "&", "&amp;")+`"`)
+		require.Contains(t, link, `href="/de/corpus/vocabulary?`+strings.ReplaceAll(bookQuery, "&", "&amp;")+`&amp;sort=lemma"`, "turning it off restores the chosen sort")
+		backMatch := regexp.MustCompile(`name="back" value="([^"]+)"`).FindStringSubmatch(body)
+		require.Len(t, backMatch, 2)
+		require.NotContains(t, backMatch[1], "sort=", "links that keep Coming up omit sort")
+		require.Contains(t, backMatch[1], "upcoming=1")
 	})
 
 	t.Run("malformed sort still returns 400 with the default-order recovery link keeping upcoming", func(t *testing.T) {

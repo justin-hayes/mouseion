@@ -339,9 +339,6 @@ func parseVocabularyAddress(values url.Values) (vocabularyAddress, vocabularyPro
 	if upcomingOK {
 		address.Upcoming = upcoming
 	}
-	if address.Upcoming {
-		address.Sort = ""
-	}
 	switch {
 	case !pageOK:
 		return address, vocabularyPageMalformed, http.StatusBadRequest
@@ -591,13 +588,12 @@ func vocabularyClearFiltersURL(view vocabularyView) string {
 }
 
 // vocabularyUpcomingURL turns Coming up on or off, keeping every other
-// parameter and dropping the page and stale revision.
+// parameter and dropping the page and stale revision. A valid sort stays in
+// the address but built links to an upcoming=1 view omit it, so turning it off
+// restores the learner's chosen order.
 func vocabularyUpcomingURL(view vocabularyView) string {
 	address := view.Address
 	address.Upcoming = !address.Upcoming
-	if address.Upcoming {
-		address.Sort = ""
-	}
 	address.Page = 1
 	address.Revision = ""
 	return vocabularyURL(view.Language, address)

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -56,7 +57,7 @@ func TestVocabularyUpcomingAddress(t *testing.T) {
 		})
 		require.Equal(t, vocabularyReady, problem)
 		require.Equal(t, http.StatusOK, status)
-		assert.Equal(t, vocabularyAddress{Books: []string{"book-1"}, Page: 2, Revision: "r", Upcoming: true}, address)
+		assert.Equal(t, vocabularyAddress{Books: []string{"book-1"}, Page: 2, Revision: "r", Sort: "lemma", Upcoming: true}, address)
 		assert.Equal(t, "/de/corpus/vocabulary?book=book-1&page=2&rev=r&upcoming=1", vocabularyURL("de", address))
 		assert.NotContains(t, vocabularyURL("de", address), "sort=")
 	})
@@ -109,6 +110,18 @@ func TestVocabularyUpcomingAddress(t *testing.T) {
 			vocabularyUpcomingRecoveryURL(vocabularyView{Language: "de", Address: address}))
 	})
 
+	t.Run("unoffered upcoming keeps a valid sort on recovery", func(t *testing.T) {
+		address, problem, status := parseVocabularyAddress(url.Values{
+			"book": {"book-1", "book-2"}, "page": {"2"}, "rev": {"r"}, "sort": {"lemma"}, "upcoming": {"1"},
+		})
+		require.Equal(t, vocabularyReady, problem)
+		require.Equal(t, http.StatusOK, status)
+		assert.Equal(t, "lemma", address.Sort)
+		assert.True(t, address.Upcoming)
+		assert.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&sort=lemma",
+			vocabularyUpcomingRecoveryURL(vocabularyView{Language: "de", Address: address}))
+	})
+
 	t.Run("syntax checks keep page, state, pos, sort, upcoming order", func(t *testing.T) {
 		for _, tc := range []struct {
 			name   string
@@ -135,13 +148,13 @@ func TestVocabularyUpcomingQueryAndAvailability(t *testing.T) {
 	t.Run("an offered upcoming address reads through the Coming up path", func(t *testing.T) {
 		address := vocabularyAddress{
 			Books: []string{"book-1"}, Page: 2, Revision: "r", Prefix: "ha", State: "mature",
-			POS: []string{"NOUN"}, Upcoming: true,
+			POS: []string{"NOUN"}, Sort: "lemma", Upcoming: true,
 		}
 		query := vocabularyQuery("de", address)
 		assert.Equal(t, "book-1", query.CurrentBookID)
 		assert.Equal(t, "book-1", query.ReadingBookID)
 		assert.True(t, query.Upcoming)
-		assert.Equal(t, vocabularySortOccurrences, query.Sort)
+		assert.Equal(t, vocabularySortOccurrences, query.Sort, "Coming up replaces a valid sort while it is on")
 		assert.Equal(t, []string{"book-1"}, query.BookIDs)
 		assert.Equal(t, "ha", query.Prefix)
 		assert.Equal(t, domain.VocabularyStudyState("mature"), query.StudyState)
@@ -207,14 +220,19 @@ func TestVocabularyComingUpView(t *testing.T) {
 		assert.NotContains(t, html, `data-upcoming`, "filter off shows no coming up mark")
 		assert.Contains(t, html, `role="group" aria-label="Sort words"`)
 
-		view.Address = vocabularyAddress{Books: []string{"book-1"}, Page: 2, Revision: "old", Upcoming: true}
+		view.Address = vocabularyAddress{Books: []string{"book-1"}, Page: 2, Revision: "old", Sort: "lemma", Upcoming: true}
 		view.Rows[0].UpcomingCount = 2
 		html = renderVocabularyView(t, view)
 		link = vocabularyAnchorForLabel(t, html, "Coming up")
-		assert.Contains(t, link, `href="/de/corpus/vocabulary?book=book-1"`, "turning it off drops page and rev")
+		assert.Contains(t, link, `href="/de/corpus/vocabulary?book=book-1&amp;sort=lemma"`, "turning it off drops page and rev and restores the chosen sort")
 		assert.Contains(t, link, `aria-current="true"`)
 		assert.NotContains(t, html, `aria-label="Sort words"`, "sort links are hidden while Coming up is on")
-		assert.NotContains(t, html, `sort=`, "built links omit sort while Coming up is on")
+		previous := vocabularyAnchorForLabel(t, html, "Previous")
+		assert.Contains(t, previous, `upcoming=1`, "paging keeps Coming up")
+		assert.NotContains(t, previous, `sort=`, "built links that keep Coming up omit sort")
+		backMatch := regexp.MustCompile(`name="back" value="([^"]+)"`).FindStringSubmatch(html)
+		require.Len(t, backMatch, 2)
+		assert.NotContains(t, backMatch[1], `sort=`, "row actions that keep Coming up omit sort")
 		assert.Contains(t, html, `<small data-upcoming>coming up 2×</small>`)
 		assert.Contains(t, html, "2 words in your German books · coming up")
 	})
