@@ -63,6 +63,11 @@ templ vocabularyWorkflowBody(view vocabularyView, csrf string) {
 				@Feedback(FeedbackWarning, "That order is not available", fmt.Sprintf("The list sorts by Most frequent, In most Books or A–Z, and %q is none of them. No results were substituted.", view.RequestedSort))
 				<a role="button" href={ templ.SafeURL(vocabularyDefaultSortURL(view)) }>Show most frequent</a>
 			}
+		case vocabularyUpcomingMalformed:
+			@vocabularyRecovery(view) {
+				@Feedback(FeedbackWarning, "The Coming up view is not available", fmt.Sprintf("The Coming up filter applies only to a Started Book with a completed analysis, with the value 1. %q cannot be applied here. No results were substituted.", view.RequestedUpcoming))
+				<a role="button" href={ templ.SafeURL(vocabularyUpcomingRecoveryURL(view)) }>Show all words</a>
+			}
 		case vocabularyPageOutOfRange:
 			@vocabularyRecovery(view) {
 				@Feedback(FeedbackWarning, "That page is not available", fmt.Sprintf("Page %d is past the end of these results, which have %d. No results were substituted.", view.Address.Page, vocabularyBrowseLastPage(view.Page.Total)))
@@ -214,7 +219,10 @@ templ vocabularyResults(view vocabularyView, csrf string) {
 				if view.FocusRowMissing() {
 					<p id="vocabulary-focus-row-missing" class="book-words__notice" role="status">The word you came from is no longer on this page. Your filters and page are restored; no other word was substituted.</p>
 				}
-				@vocabularySortLinks(view)
+				@vocabularyComingUpFilter(view)
+				if !view.Address.Upcoming {
+					@vocabularySortLinks(view)
+				}
 				@vocabularyEmpty(view)
 				if page.Total > 0 {
 					@vocabularyBulkForm(view, csrf)
@@ -224,6 +232,21 @@ templ vocabularyResults(view vocabularyView, csrf string) {
 				<div id="vocabulary-recovery" aria-live="polite" tabindex="-1"></div>
 			</div>
 		}
+	}
+}
+
+// vocabularyComingUpFilter offers the Coming up filter when the selected Book
+// allows it. It reuses the Forms found chip pattern and toggles off when
+// followed again.
+templ vocabularyComingUpFilter(view vocabularyView) {
+	if view.UpcomingAvailable {
+		{{ href := vocabularyUpcomingURL(view) }}
+		<div class="corpus-forms vocabulary-upcoming">
+			<p class="corpus-forms__label">Filter</p>
+			<div class="corpus-forms__list" role="group" aria-label="Filter words">
+				<a class="corpus-form" href={ templ.SafeURL(href) } { vocabularyUpcomingChipAttributes(href, view.Address.Upcoming)... }>Coming up</a>
+			</div>
+		</div>
 	}
 }
 
@@ -259,8 +282,12 @@ templ vocabularyWithheld(view vocabularyView, message string) {
 
 templ vocabularyEmpty(view vocabularyView) {
 	if view.Page.Total == 0 {
+		{{ message := "No words match these filters." }}
+		if view.Address.Upcoming {
+			{{ message = "No words coming up in this Book match these filters." }}
+		}
 		<div class="vocabulary-view__empty">
-			@EmptyStateWithIcon(EmptyIconSearch, "", "No words match these filters.") {
+			@EmptyStateWithIcon(EmptyIconSearch, "", message) {
 				<a class="button button--outline" href={ templ.SafeURL(vocabularyClearFiltersURL(view)) }>Clear filters</a>
 			}
 		</div>
@@ -332,6 +359,9 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 							<span class="book-word__notes" lang="en">
 								if row.BareLemmaWithNumberedSibling {
 									<small>the source gives no homograph number</small>
+								}
+								if view.Address.Upcoming && row.UpcomingCount > 0 {
+									<small data-upcoming>{ fmt.Sprintf("coming up %d×", row.UpcomingCount) }</small>
 								}
 							</span>
 						</th>
