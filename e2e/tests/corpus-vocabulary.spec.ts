@@ -1,5 +1,9 @@
 import { expect, Page, signIn, test } from '../support/test';
 
+function isCompact(projectName: string) {
+  return projectName.startsWith('compact');
+}
+
 async function expectNoPageOverflow(page: Page, label = 'page') {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), label).toBe(true);
 }
@@ -37,8 +41,26 @@ test('the Corpus view switch moves between Vocabulary and Concordance', async ({
   await expect(page.locator('#vocabulary-results-heading')).toBeVisible();
 });
 
-test('Vocabulary pages in place with focus and opens a word in Concordance', async ({ page }) => {
+test('Vocabulary row marks a word known and Undoes it', async ({ page }) => {
   await openVocabulary(page);
+  let haus = page.getByRole('row').filter({ hasText: 'Haus' });
+  await expect(haus.locator('[data-study-state]')).toHaveText('Mature');
+  if (isCompact(test.info().project.name)) await haus.locator('details[data-book-word-toggle] > summary').click();
+  await haus.locator('form.book-word-mark-known button').click();
+  await expect(page).toHaveURL(/known_batch=/);
+  await expect(page.locator('.feedback--success')).toContainText('Marked Haus (noun) known everywhere in German.');
+  haus = page.getByRole('row').filter({ hasText: 'Haus' });
+  await expect(haus.locator('[data-study-state]')).toHaveText('Marked known');
+  await expect(haus).toBeFocused();
+  const undo = page.locator('#vocabulary-known-mark-undo-button');
+  await expect(undo).toBeVisible();
+  await undo.click();
+  await expect(page).toHaveURL(url => !url.searchParams.has('known_batch'));
+  await expect(page.locator('.feedback--success')).toContainText('Undone.');
+  await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Mature');
+});
+
+test('Vocabulary pages in place with focus and opens a word in Concordance', async ({ page }) => {  await openVocabulary(page);
   const pager = page.getByRole('navigation', { name: 'Word pages' });
   await expect(page.getByText('Page 1 of 2')).toBeVisible();
   await pager.getByRole('link', { name: 'Next' }).click();
@@ -88,6 +110,18 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await expect(page.locator('#concordance-term')).toBeVisible();
     await views.getByRole('link', { name: 'Vocabulary', exact: true }).click();
     await expect(page.locator('#vocabulary-results-heading')).toBeVisible();
+
+    const hausRow = page.getByRole('row').filter({ hasText: 'Haus' });
+    await expect(hausRow.locator('[data-study-state]')).toHaveText('Mature');
+    if (isCompact(test.info().project.name)) await hausRow.locator('details[data-book-word-toggle] > summary').click();
+    await hausRow.locator('form.book-word-mark-known button').click();
+    await expect(page).toHaveURL(/known_batch=/);
+    await expect(page.locator('.feedback--success')).toContainText('Marked Haus (noun) known everywhere in German.');
+    await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Marked known');
+    await page.locator('#vocabulary-known-mark-undo-button').click();
+    await expect(page).toHaveURL(url => !url.searchParams.has('known_batch'));
+    await expect(page.locator('.feedback--success')).toContainText('Undone.');
+    await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Mature');
     await expectNoPageOverflow(page, 'no-script vocabulary');
   } finally {
     await context.close();

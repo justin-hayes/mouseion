@@ -295,7 +295,8 @@ func TestVocabularyListPageRendersColumnsPagerAndConcordanceLinks(t *testing.T) 
 	assert.NotContains(t, html, "from_vocabulary", "row links carry no origin yet")
 	assert.Contains(t, html, `href="/de/corpus/vocabulary"`, "the current view link")
 	assert.NotContains(t, html, `>Previous</a>`)
-	assert.NotContains(t, html, "Mark as known", "rows have no actions yet")
+	assert.Contains(t, html, `action="/study/known-marks"`, "each row offers Mark as known for recognition")
+	assert.Contains(t, html, `name="back" value="/de/corpus/vocabulary?rev=rev-1&amp;row=VERB%3Agehen"`)
 }
 
 func TestVocabularyListPageShowsNoWordsState(t *testing.T) {

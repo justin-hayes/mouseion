@@ -108,17 +108,22 @@ func (h *Handler) readKnownMarkSubmission(r *http.Request, language, action stri
 	}
 	back := strings.TrimSpace(r.FormValue("back"))
 	bookBack, isBook := safeBookDetailBack(back)
-	_, isCorpus := safeCorpusKnownMarkBack(back)
+	vocabularyBack, isVocabulary := safeVocabularyBack(back, language)
+	heldBack, isHeld := safeCorpusKnownMarkBack(back)
 	switch {
-	case isBook:
-	case isCorpus && action == domain.StudyKnownMarkActionUnmark && corpusBackLanguage(back) == language:
-		corpusBack = back
+	case isBook, isVocabulary:
+	case isHeld && action == domain.StudyKnownMarkActionUnmark && corpusBackLanguage(back) == language:
 	default:
 		return knownMarkSubmission{}, &knownMarkRefusal{http.StatusBadRequest, "This form did not come from a word list in this language. Nothing was changed.", corpusBack, NavigationCorpus}
 	}
 	recovery, navigation := corpusBack, NavigationCorpus
-	if isBook {
+	switch {
+	case isBook:
 		recovery, navigation = bookBack, NavigationReading
+	case isVocabulary:
+		recovery = vocabularyBack
+	case isHeld:
+		recovery = heldBack
 	}
 	words := r.Form["word"]
 	switch {
@@ -144,6 +149,11 @@ func (h *Handler) readKnownMarkSubmission(r *http.Request, language, action stri
 	}
 	if isBook {
 		if refusal := h.bookKnownMarkPageCheck(r, language, bookBack, words); refusal != nil {
+			return knownMarkSubmission{}, refusal
+		}
+	}
+	if isVocabulary {
+		if refusal := h.vocabularyKnownMarkPageCheck(r, language, vocabularyBack, words); refusal != nil {
 			return knownMarkSubmission{}, refusal
 		}
 	}
@@ -195,6 +205,56 @@ func (h *Handler) bookKnownMarkPageCheck(r *http.Request, language, back string,
 		}
 	}
 	return nil
+}
+
+// vocabularyKnownMarkPageCheck binds a Vocabulary list's Mark as known or
+// Unmark to the list it came from (ADR 0208 §3; decisions G6): the Vocabulary
+// address still parses, its page and evidence revision still load, and every
+// posted word is a row of that page. Any mismatch refuses the whole
+// submission.
+func (h *Handler) vocabularyKnownMarkPageCheck(r *http.Request, language, back string, words []string) *knownMarkRefusal {
+	parsed, err := url.Parse(back)
+	if err != nil {
+		return &knownMarkRefusal{http.StatusBadRequest, "This form did not come from a word list. Nothing was changed.", studyKnownMarksBack(language), NavigationCorpus}
+	}
+	address, problem, _ := parseVocabularyAddress(parsed.Query())
+	if problem != vocabularyReady {
+		return &knownMarkRefusal{http.StatusBadRequest, "This word list's address is not valid. Nothing was changed.", studyLanguagePath(pageKindVocabulary, language), NavigationCorpus}
+	}
+	freshAddress := address
+	freshAddress.Page = 1
+	freshAddress.Revision = ""
+	freshAddress.Row = ""
+	fresh := vocabularyURL(language, freshAddress)
+	page, problem, _ := h.loadVocabularyAddress(r.Context(), user(r).ID, language, address)
+	if problem != vocabularyReady {
+		return &knownMarkRefusal{http.StatusServiceUnavailable, "The word list could not be loaded to check the selection. Nothing was changed. Go back and try again.", back, NavigationCorpus}
+	}
+	if problem, _ := vocabularyPageCheck(address, page); problem != vocabularyReady || address.Revision != page.CorpusRevision {
+		return &knownMarkRefusal{http.StatusConflict, "This word list changed since the page was loaded. Nothing was changed. Open the list again and choose the words there.", fresh, NavigationCorpus}
+	}
+	for _, word := range words {
+		if !bookWordsHasRow(page.Rows, word) {
+			return &knownMarkRefusal{http.StatusConflict, "A selected word is not on this page of the list any more. Nothing was changed. Open the list again and choose the words there.", fresh, NavigationCorpus}
+		}
+	}
+	return nil
+}
+
+// safeVocabularyBack reads a Corpus Vocabulary address: a local
+// /{language}/corpus/vocabulary path in the submitted language, optionally
+// queried, with no fragment or encoded path, so a back field is never an open
+// redirect or a link to another page (decisions G7).
+func safeVocabularyBack(raw, language string) (string, bool) {
+	parsed, err := url.Parse(raw)
+	if err != nil || language == "" || parsed.IsAbs() || parsed.Host != "" || parsed.User != nil ||
+		parsed.Opaque != "" || parsed.RawPath != "" || parsed.Fragment != "" {
+		return "", false
+	}
+	if parsed.Path != "/"+language+"/corpus/vocabulary" {
+		return "", false
+	}
+	return parsed.String(), true
 }
 
 // corpusBackLanguage is the study language a Corpus page address names.
