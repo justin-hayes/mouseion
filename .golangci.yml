@@ -551,6 +551,7 @@ run:
   build-tags:
     - integration
     - budget
+    - sqlcvet
   tests: true
 
 formatters:

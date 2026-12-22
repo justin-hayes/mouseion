@@ -43,7 +43,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci mutation-new lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfiles check-dockerfiles-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-template-clock check-template-clock-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
+.PHONY: setup build test test-go test-js test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci mutation-new lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc sqlc-vet dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfiles check-dockerfiles-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-template-clock check-template-clock-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
 # Extra flags for `make lint-go`; CI adds a checkstyle report for SonarQube Cloud.
@@ -613,6 +613,17 @@ preflight: tools check-adr-only actionlint check-codeowners-only check-mise-boot
 # after regeneration.
 sqlc: go-tmp tools
 	$(MISE_PATH) $(SQLC) generate
+
+# Vet every committed query against a migrated PostgreSQL using the integration
+# tests' database (Docker or MOUSEION_TEST_DATABASE_URL). The tests carry both
+# the integration and sqlcvet build tags, so no other Go target builds them.
+# The list check fails before running when either test is missing, because
+# `go test -run` exits 0 when its pattern matches nothing.
+sqlc-vet: go-tmp tools
+	$(MISE_PATH) listed="$$(go test -list '^TestSQL(QueriesPassVet|VetRejectsBrokenQueries)$$' -tags='integration sqlcvet' ./internal/persistence)" || exit 1; \
+	printf '%s\n' "$$listed" | grep -qx 'TestSQLQueriesPassVet' || { printf '%s\n' "sqlc-vet: TestSQLQueriesPassVet was not listed" >&2; exit 1; }; \
+	printf '%s\n' "$$listed" | grep -qx 'TestSQLVetRejectsBrokenQueries' || { printf '%s\n' "sqlc-vet: TestSQLVetRejectsBrokenQueries was not listed" >&2; exit 1; }; \
+	go test -count=1 -tags='integration sqlcvet' -run '^TestSQL(QueriesPassVet|VetRejectsBrokenQueries)$$' ./internal/persistence
 
 # Regenerate the embedded Classical catalog manifest from overrides.jsonl,
 # layers.json and the pinned upstream files. Set CLASSICAL_MANIFEST_UPSTREAM to

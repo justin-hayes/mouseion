@@ -11,6 +11,19 @@ sql:
   - engine: "postgresql"
     schema: "migrations/*.up.sql"
     queries: "sqlc/queries"
+    # `make sqlc-vet` connects to the migrated integration test database through
+    # this URI. `analyzer.database: false` stops `make sqlc` from inferring
+    # types from that database, which would change the generated Go; generation
+    # stays database-free and works with MOUSEION_SQLC_VET_DATABASE_URL unset.
+    database:
+      uri: ${MOUSEION_SQLC_VET_DATABASE_URL}
+    analyzer:
+      database: false
+    # `sqlc/db-prepare` makes PostgreSQL prepare every query;
+    # `postgres-can-plan` checks the EXPLAIN result defined below.
+    rules:
+      - sqlc/db-prepare
+      - postgres-can-plan
     gen:
       go:
         package: "sqlc"
@@ -111,3 +124,10 @@ sql:
             go_type: "int64"
           - column: "concordance_occurrences.book_end_offset"
             go_type: "int64"
+# The rule's reference to `postgresql.explain` is what makes sqlc run `EXPLAIN`
+# (without `ANALYZE`, so nothing executes); an EXPLAIN error is reported as the
+# failure, and a successful plan always yields an `explain` result.
+rules:
+  - name: postgres-can-plan
+    message: "PostgreSQL returned no plan"
+    rule: "!has(postgresql.explain)"

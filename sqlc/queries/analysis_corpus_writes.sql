@@ -60,5 +60,8 @@ RETURNING id::text;
 -- name: GetAnalysisCorpusIDByRun :one
 SELECT id::text FROM corpora WHERE owner_id=sqlc.arg(owner_id)::uuid AND analysis_run_id=sqlc.arg(analysis_run_id)::uuid;
 
+-- ANALYZE has no query plan, so postgres-can-plan does not apply; sqlc/db-prepare
+-- still checks the statement.
+-- @sqlc-vet-disable postgres-can-plan
 -- name: RefreshAnalysisCorpusStatistics :exec
 ANALYZE corpus_sentences, corpus_unprinted_syntax_nodes, corpus_tokens, corpus_multiword_tokens, corpus_named_entities;
