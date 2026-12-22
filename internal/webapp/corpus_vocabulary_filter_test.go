@@ -1,0 +1,261 @@
+package webapp
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"testing"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/stretchr/testify/require"
+)
+
+func TestVocabularyFilterAddresses(t *testing.T) {
+	t.Parallel()
+
+	t.Run("each filter canonicalizes into the shared address and URL", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			values  url.Values
+			want    vocabularyAddress
+			wantURL string
+		}{
+			{
+				name:    "lemma prefix is trimmed",
+				values:  url.Values{"q": {"  ha  "}},
+				want:    vocabularyAddress{Page: 1, Prefix: "ha"},
+				wantURL: "/de/corpus/vocabulary?q=ha",
+			},
+			{
+				name:    "blank lemma prefix is the default",
+				values:  url.Values{"q": {"   "}},
+				want:    vocabularyAddress{Page: 1},
+				wantURL: "/de/corpus/vocabulary",
+			},
+			{
+				name:    "an exact state is kept",
+				values:  url.Values{"state": {"in-study"}},
+				want:    vocabularyAddress{Page: 1, State: "in-study"},
+				wantURL: "/de/corpus/vocabulary?state=in-study",
+			},
+			{
+				name:    "an empty state is the default",
+				values:  url.Values{"state": {""}},
+				want:    vocabularyAddress{Page: 1},
+				wantURL: "/de/corpus/vocabulary",
+			},
+			{
+				name:    "parts of speech are deduped and ordered canonically",
+				values:  url.Values{"pos": {"VERB", "NOUN", "VERB"}},
+				want:    vocabularyAddress{Page: 1, POS: []string{"NOUN", "VERB"}},
+				wantURL: "/de/corpus/vocabulary?pos=NOUN&pos=VERB",
+			},
+			{
+				name:    "all four parts of speech are none",
+				values:  url.Values{"pos": {"ADV", "VERB", "NOUN", "ADJ"}},
+				want:    vocabularyAddress{Page: 1},
+				wantURL: "/de/corpus/vocabulary",
+			},
+			{
+				name:    "combined filters keep alphabetical keys and canonical values",
+				values:  url.Values{"page": {"2"}, "q": {"  ha  "}, "state": {"mature"}, "pos": {"ADV", "NOUN"}, "rev": {"old"}},
+				want:    vocabularyAddress{Page: 2, Revision: "old", Prefix: "ha", State: "mature", POS: []string{"NOUN", "ADV"}},
+				wantURL: "/de/corpus/vocabulary?page=2&pos=NOUN&pos=ADV&q=ha&rev=old&state=mature",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				address, problem, status := parseVocabularyAddress(tc.values)
+				require.Equal(t, vocabularyReady, problem)
+				require.Equal(t, http.StatusOK, status)
+				require.Equal(t, tc.want, address)
+				require.Equal(t, tc.wantURL, vocabularyURL("de", address))
+			})
+		}
+	})
+
+	t.Run("malformed filters are refused in page, state and pos order", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			values url.Values
+			want   vocabularyProblem
+		}{
+			{name: "malformed page wins over malformed state and pos", values: url.Values{"page": {"abc"}, "state": {"known"}, "pos": {"bad"}}, want: vocabularyPageMalformed},
+			{name: "repeated page is malformed", values: url.Values{"page": {"2", "3"}}, want: vocabularyPageMalformed},
+			{name: "malformed state wins over malformed pos", values: url.Values{"page": {"2"}, "state": {"known"}, "pos": {"bad"}}, want: vocabularyStateMalformed},
+			{name: "uppercase state is not exact", values: url.Values{"state": {"Mature"}}, want: vocabularyStateMalformed},
+			{name: "padded state is not exact", values: url.Values{"state": {" mature"}}, want: vocabularyStateMalformed},
+			{name: "repeated state is malformed", values: url.Values{"state": {"mature", "in-study"}}, want: vocabularyStateMalformed},
+			{name: "lowercase pos is not exact", values: url.Values{"pos": {"noun"}}, want: vocabularyPOSMalformed},
+			{name: "empty pos is malformed", values: url.Values{"pos": {""}}, want: vocabularyPOSMalformed},
+			{name: "empty repeated pos is malformed", values: url.Values{"pos": {"NOUN", ""}}, want: vocabularyPOSMalformed},
+			{name: "pos without a value is malformed", values: url.Values{"pos": {}}, want: vocabularyPOSMalformed},
+			{name: "unknown pos beside a valid one is malformed", values: url.Values{"pos": {"NOUN", "BOGUS"}}, want: vocabularyPOSMalformed},
+			{name: "malformed pos wins after a valid state", values: url.Values{"state": {"mature"}, "pos": {"NOUN", "BOGUS"}}, want: vocabularyPOSMalformed},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_, problem, status := parseVocabularyAddress(tc.values)
+				require.Equal(t, tc.want, problem)
+				require.Equal(t, http.StatusBadRequest, status)
+			})
+		}
+	})
+
+	t.Run("recovery links keep other valid filters and reset page and revision", func(t *testing.T) {
+		stateAddress, problem, status := parseVocabularyAddress(url.Values{
+			"page": {"2"}, "rev": {"old"}, "q": {" ha "}, "state": {"known"}, "pos": {"VERB", "NOUN"},
+		})
+		require.Equal(t, vocabularyStateMalformed, problem)
+		require.Equal(t, http.StatusBadRequest, status)
+		require.Equal(t, "/de/corpus/vocabulary?pos=NOUN&pos=VERB&q=ha",
+			vocabularyAllStatesURL(vocabularyView{Language: "de", Address: stateAddress}))
+
+		posAddress, problem, status := parseVocabularyAddress(url.Values{
+			"page": {"2"}, "rev": {"old"}, "q": {"ha"}, "state": {"mature"}, "pos": {"NOUN", "BOGUS"},
+		})
+		require.Equal(t, vocabularyPOSMalformed, problem)
+		require.Equal(t, http.StatusBadRequest, status)
+		require.Equal(t, "/de/corpus/vocabulary?q=ha&state=mature",
+			vocabularyAllPOSURL(vocabularyView{Language: "de", Address: posAddress}))
+
+		pageAddress, problem, status := parseVocabularyAddress(url.Values{
+			"page": {"abc"}, "rev": {"old"}, "q": {"ha"}, "state": {"mature"}, "pos": {"VERB"},
+		})
+		require.Equal(t, vocabularyPageMalformed, problem)
+		require.Equal(t, http.StatusBadRequest, status)
+		require.Equal(t, "/de/corpus/vocabulary?pos=VERB&q=ha&state=mature",
+			vocabularyFirstPageURL(vocabularyView{Language: "de", Address: pageAddress}))
+	})
+
+	t.Run("built links keep filters, canonicalize direct addresses and drop defaults", func(t *testing.T) {
+		require.Equal(t, "/de/corpus/vocabulary?pos=NOUN&pos=VERB&q=ha&state=in-study",
+			vocabularyURL("de", vocabularyAddress{Page: 1, Prefix: "  ha  ", State: "in-study", POS: []string{"VERB", "NOUN", "NOUN"}}))
+		require.Equal(t, "/de/corpus/vocabulary", vocabularyURL("de", vocabularyAddress{Page: 1, POS: []string{"NOUN", "VERB", "ADJ", "ADV"}}))
+		require.Equal(t, "/de/corpus/vocabulary", vocabularyURL("de", vocabularyAddress{Page: 1, Prefix: "   "}))
+	})
+
+	t.Run("paging, refresh, first page, clear filters and recovery links keep the right fields", func(t *testing.T) {
+		view := vocabularyView{
+			Language: "de",
+			Address: vocabularyAddress{
+				Page: 2, Revision: "old", Prefix: "ha", State: "mature", POS: []string{"NOUN", "VERB"},
+			},
+			Page: domain.VocabularyBrowsePage{Page: 2, Total: 51, CorpusRevision: "loaded"},
+		}
+		require.Equal(t, "/de/corpus/vocabulary?page=3&pos=NOUN&pos=VERB&q=ha&rev=loaded&state=mature", vocabularyPageURL(3, view))
+		require.Equal(t, "/de/corpus/vocabulary?pos=NOUN&pos=VERB&q=ha&rev=loaded&state=mature", vocabularyPageURL(1, view))
+		require.Equal(t, "/de/corpus/vocabulary?page=2&pos=NOUN&pos=VERB&q=ha&state=mature", vocabularyRefreshURL(view))
+		require.Equal(t, "/de/corpus/vocabulary?pos=NOUN&pos=VERB&q=ha&state=mature", vocabularyFirstPageURL(view))
+		require.Equal(t, "/de/corpus/vocabulary", vocabularyClearFiltersURL(view))
+		require.Equal(t, "/de/corpus/vocabulary?pos=NOUN&pos=VERB&q=ha", vocabularyAllStatesURL(view))
+		require.Equal(t, "/de/corpus/vocabulary?q=ha&state=mature", vocabularyAllPOSURL(view))
+	})
+
+	t.Run("the results heading names each applied filter in order", func(t *testing.T) {
+		require.Equal(t, "26 words in your German books · noun, verb · Mature · starting with “ha”",
+			vocabularySummary(vocabularyView{
+				Language: "de",
+				Address:  vocabularyAddress{Prefix: "ha", State: "mature", POS: []string{"VERB", "NOUN"}},
+				Page:     domain.VocabularyBrowsePage{Total: 26},
+			}))
+		require.Equal(t, "1 word in your German books · adverb",
+			vocabularySummary(vocabularyView{
+				Language: "de",
+				Address:  vocabularyAddress{POS: []string{"ADV"}},
+				Page:     domain.VocabularyBrowsePage{Total: 1},
+			}))
+		require.Equal(t, "3 words in your German books",
+			vocabularySummary(vocabularyView{
+				Language: "de",
+				Address:  vocabularyAddress{POS: []string{"NOUN", "VERB", "ADJ", "ADV"}},
+				Page:     domain.VocabularyBrowsePage{Total: 3},
+			}))
+	})
+}
+
+func TestVocabularyFilterFormAndRecovery(t *testing.T) {
+	t.Parallel()
+	readyBook := []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true}}
+
+	t.Run("the filter form shows applied filters and keeps them in paging links", func(t *testing.T) {
+		store := vocabularyStateStore{Store: fixtures.NewStore(), page: domain.VocabularyBrowsePage{
+			Books: readyBook, AnalyzedBooks: 1, Total: 26, Page: 2, CorpusRevision: "loaded",
+			Rows: []domain.VocabularyBrowseRow{{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, BookCount: 1, StudyState: domain.VocabularyStudyMature}},
+		}}
+		status, html := renderVocabularyState(t, browseTestServices(store),
+			"/de/corpus/vocabulary?page=2&pos=NOUN&pos=VERB&q=ha&rev=loaded&state=mature")
+		require.Equal(t, http.StatusOK, status)
+		require.Contains(t, html, `data-vocabulary-filter`)
+		require.Regexp(t, `name="q"[^>]*value="ha"`, html)
+		require.Regexp(t, `<option value="mature"[^>]*selected[^>]*>Mature</option>`, html)
+		require.Regexp(t, `id="vocabulary-pos-NOUN"[^>]*name="pos"[^>]*value="NOUN"[^>]*checked`, html)
+		require.Regexp(t, `id="vocabulary-pos-VERB"[^>]*name="pos"[^>]*value="VERB"[^>]*checked`, html)
+		require.NotRegexp(t, `id="vocabulary-pos-ADJ"[^>]*name="pos"[^>]*value="ADJ"[^>]*checked`, html)
+		require.Contains(t, html, "26 words in your German books · noun, verb · Mature · starting with “ha”")
+		require.Contains(t, html, `href="/de/corpus/vocabulary?pos=NOUN&amp;pos=VERB&amp;q=ha&amp;rev=loaded&amp;state=mature"`)
+		require.Contains(t, html, `hx-get="/de/corpus/vocabulary?pos=NOUN&amp;pos=VERB&amp;q=ha&amp;rev=loaded&amp;state=mature"`)
+		require.Contains(t, html, `hx-target="#vocabulary-workflow"`)
+		require.Contains(t, html, `hx-push-url="true"`)
+	})
+
+	t.Run("a malformed state returns 400 with Show all states keeping other filters", func(t *testing.T) {
+		store := vocabularyStateStore{Store: fixtures.NewStore()}
+		status, html := renderVocabularyState(t, browseTestServices(store),
+			"/de/corpus/vocabulary?page=2&pos=NOUN&pos=VERB&q=ha&rev=stale&state=known")
+		require.Equal(t, http.StatusBadRequest, status)
+		require.Contains(t, html, "That Study state is not available")
+		require.Contains(t, html, "is none of them")
+		require.Contains(t, html, `href="/de/corpus/vocabulary?pos=NOUN&amp;pos=VERB&amp;q=ha">Show all states</a>`)
+		require.NotContains(t, html, "data-book-word")
+		require.NotContains(t, html, `id="vocabulary-results-heading"`)
+	})
+
+	t.Run("a malformed part of speech returns 400 with Show all parts of speech keeping other filters", func(t *testing.T) {
+		store := vocabularyStateStore{Store: fixtures.NewStore()}
+		status, html := renderVocabularyState(t, browseTestServices(store),
+			"/de/corpus/vocabulary?page=2&state=mature&pos=NOUN&pos=bad&q=ha&rev=stale")
+		require.Equal(t, http.StatusBadRequest, status)
+		require.Contains(t, html, "That part of speech is not available")
+		require.Contains(t, html, "is none of them")
+		require.Contains(t, html, `href="/de/corpus/vocabulary?q=ha&amp;state=mature">Show all parts of speech</a>`)
+		require.NotContains(t, html, "data-book-word")
+		require.NotContains(t, html, `id="vocabulary-results-heading"`)
+	})
+
+	t.Run("a malformed page keeps valid filters on First page", func(t *testing.T) {
+		store := vocabularyStateStore{Store: fixtures.NewStore()}
+		status, html := renderVocabularyState(t, browseTestServices(store),
+			"/de/corpus/vocabulary?page=abc&q=ha&state=mature&pos=NOUN&rev=stale")
+		require.Equal(t, http.StatusBadRequest, status)
+		require.Contains(t, html, "That page is not available")
+		require.Contains(t, html, `href="/de/corpus/vocabulary?pos=NOUN&amp;q=ha&amp;state=mature">First page</a>`)
+		require.NotContains(t, html, "data-book-word")
+	})
+
+	t.Run("a failed read retries all filters and page with the revision", func(t *testing.T) {
+		store := vocabularyStateStore{Store: fixtures.NewStore()}
+		store.err = errors.New("database unavailable")
+		status, html := renderVocabularyState(t, browseTestServices(store),
+			"/de/corpus/vocabulary?page=2&pos=NOUN&q=ha&rev=rev-1&state=mature")
+		require.Equal(t, http.StatusInternalServerError, status)
+		require.Contains(t, html, "Words could not be loaded")
+		require.Regexp(t, `name="q" value="ha"`, html)
+		require.Regexp(t, `name="state" value="mature"`, html)
+		require.Regexp(t, `name="pos" value="NOUN"`, html)
+		require.Regexp(t, `name="page" value="2"`, html)
+		require.Regexp(t, `name="rev" value="rev-1"`, html)
+		require.Contains(t, html, `href="/de/corpus/vocabulary?pos=NOUN&amp;q=ha&amp;state=mature">First page</a>`)
+	})
+
+	t.Run("no matches keeps Clear filters dropping every filter and revision", func(t *testing.T) {
+		store := vocabularyStateStore{Store: fixtures.NewStore(), page: domain.VocabularyBrowsePage{
+			Books: readyBook, AnalyzedBooks: 1, Total: 0, CorpusRevision: "loaded",
+		}}
+		status, html := renderVocabularyState(t, browseTestServices(store),
+			"/de/corpus/vocabulary?q=zz&state=mature&pos=NOUN")
+		require.Equal(t, http.StatusOK, status)
+		require.Contains(t, html, "No words match these filters.")
+		require.Contains(t, html, `href="/de/corpus/vocabulary">Clear filters</a>`)
+		require.Contains(t, html, "0 words in your German books · noun · Mature · starting with “zz”")
+	})
+}
