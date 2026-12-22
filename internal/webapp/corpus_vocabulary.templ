@@ -42,6 +42,11 @@ templ vocabularyWorkflowBody(view vocabularyView) {
 				@Feedback(FeedbackWarning, "That page is not available", fmt.Sprintf("Pages are numbered from 1, and %q is not a page number. No results were substituted.", view.RequestedPage))
 				<a role="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>First page</a>
 			}
+		case vocabularySortMalformed:
+			@vocabularyRecovery(view) {
+				@Feedback(FeedbackWarning, "That order is not available", fmt.Sprintf("The list sorts by Most frequent, In most Books or A–Z, and %q is none of them. No results were substituted.", view.RequestedSort))
+				<a role="button" href={ templ.SafeURL(vocabularyDefaultSortURL(view)) }>Show most frequent</a>
+			}
 		case vocabularyPageOutOfRange:
 			@vocabularyRecovery(view) {
 				@Feedback(FeedbackWarning, "That page is not available", fmt.Sprintf("Page %d is past the end of these results, which have %d. No results were substituted.", view.Address.Page, vocabularyBrowseLastPage(view.Page.Total)))
@@ -63,6 +68,9 @@ templ vocabularyRecovery(view vocabularyView) {
 templ vocabularyAddressInputs(address vocabularyAddress) {
 	if address.Page > 1 {
 		<input type="hidden" name="page" value={ fmt.Sprintf("%d", address.Page) }/>
+	}
+	if address.Sort != "" && address.Sort != vocabularySortOccurrences {
+		<input type="hidden" name="sort" value={ address.Sort }/>
 	}
 	if address.Revision != "" {
 		<input type="hidden" name="rev" value={ address.Revision }/>
@@ -92,6 +100,7 @@ templ vocabularyResults(view vocabularyView) {
 	} else {
 		<div id="vocabulary-results" class="vocabulary-results">
 			<h2 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1">{ vocabularySummary(view) }</h2>
+			@vocabularySortLinks(view)
 			@vocabularyEmpty(view)
 			if page.Total > 0 {
 				@vocabularyTable(view)
@@ -100,6 +109,26 @@ templ vocabularyResults(view vocabularyView) {
 			<div id="vocabulary-recovery" aria-live="polite" tabindex="-1"></div>
 		</div>
 	}
+}
+
+// vocabularySortLinks orders the list by frequency, number of Books or lemma.
+// The links reuse the Forms found chip pattern and work as plain links or htmx
+// swaps of the whole view region.
+templ vocabularySortLinks(view vocabularyView) {
+	<div class="corpus-forms vocabulary-sorts">
+		<p class="corpus-forms__label">Sort</p>
+		<div class="corpus-forms__list" role="group" aria-label="Sort words">
+			@vocabularySortChip(view, vocabularySortOccurrences, "Most frequent")
+			@vocabularySortChip(view, vocabularySortBooks, "In most Books")
+			@vocabularySortChip(view, vocabularySortLemma, "A–Z")
+		</div>
+	</div>
+}
+
+// vocabularySortChip links one order; the active order carries aria-current.
+templ vocabularySortChip(view vocabularyView, sort, label string) {
+	{{ href := vocabularySortURL(sort, view) }}
+	<a class="corpus-form" href={ templ.SafeURL(href) } { vocabularySortChipAttributes(href, vocabularyAddressSort(view.Address) == sort)... }>{ label }</a>
 }
 
 templ vocabularyWithheld(view vocabularyView, message string) {
