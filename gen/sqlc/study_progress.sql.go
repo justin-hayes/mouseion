@@ -484,7 +484,7 @@ SELECT p.id, p.owner_id, p.language, p.canonical_lemma, p.upos, p.lexical_discri
   FROM study_progress p
   JOIN study_material m ON m.owner_id = p.owner_id AND m.id = p.material_id
  WHERE p.owner_id = $1
-   AND (($2::text <> '' AND p.id = $2::uuid)
+   AND (p.id = NULLIF($2::text, '')::uuid
         OR ($2::text = '' AND p.language = $3::text))
  ORDER BY p.introduced_at, p.canonical_lemma, p.upos, p.lexical_discriminator, p.item_kind
 `
@@ -523,7 +523,9 @@ type ListStudyProgressRow struct {
 // is none.
 // With id empty the query lists one language's words; with id set it returns
 // that one progress row and language is ignored, so the individual read gets
-// the same hold projection in one round trip.
+// the same hold projection in one round trip. NULLIF keeps the empty id from
+// ever being cast to uuid: a generic plan may evaluate that cast as an index
+// key before the guard beside it.
 func (q *Queries) ListStudyProgress(ctx context.Context, arg ListStudyProgressParams) ([]ListStudyProgressRow, error) {
 	rows, err := q.db.Query(ctx, listStudyProgress, arg.Owner, arg.ID, arg.Language)
 	if err != nil {

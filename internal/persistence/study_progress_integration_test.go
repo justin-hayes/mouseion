@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -50,6 +51,45 @@ func TestStudyWordsInStudyReadsOnlyTheAskedWords(t *testing.T) {
 		"another language's progress does not count")
 	assert.NotContains(t, inStudy, domain.IdiomItem("de", "ins gras beissen"),
 		"an Idiom is no word identity here")
+}
+
+// TestListStudyProgressUnderAReusedIndexPlan holds that listing a language
+// never casts its empty progress ID to a uuid. A reused generic plan can reach
+// the ID through an index, which evaluates the cast before any guard beside it.
+// PostgreSQL picks that plan only when one language is a small part of a
+// large enough table, so the test seeds one.
+func TestListStudyProgressUnderAReusedIndexPlan(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	config, err := pgxpool.ParseConfig(integrationDatabase(t, ctx))
+	require.NoError(t, err)
+	config.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_generic_plan"
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	store := NewStore(pool)
+	owner, err := store.CreateUser(ctx, "study-generic-plan")
+	require.NoError(t, err)
+	due := time.Date(2026, 11, 26, 9, 0, 0, 0, domain.StudyLocation())
+	_, materialID := seedStudyDueWord(t, ctx, store, owner.ID, "de", "haus", "word", "review", due, &due)
+	_, err = pool.Exec(ctx, `
+INSERT INTO study_progress (owner_id, language, canonical_lemma, upos, material_id, introduced_at, learned_meaning, due)
+SELECT $1, (ARRAY['de', 'it', 'el', 'fr', 'la', 'grc', 'es', 'pt', 'nl', 'sv'])[1 + n % 10], 'word' || n, 'NOUN', $2, $3, 'seeded', $3
+  FROM generate_series(1, 6000) AS n`, owner.ID, materialID, due)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `ANALYZE study_progress, study_material`)
+	require.NoError(t, err)
+
+	progress, err := store.ListStudyProgress(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, progress, 601)
+	for _, word := range progress {
+		require.Equal(t, "de", word.Language)
+	}
+
+	one, err := store.GetStudyProgress(ctx, owner.ID, progress[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, progress[0].ID, one.ID)
 }
 
 // TestListStudyProgressReadsAScreeningAnswerAsMatureAwaitingItsFirstMaterial
