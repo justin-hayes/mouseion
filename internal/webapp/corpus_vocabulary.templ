@@ -40,43 +40,43 @@ templ vocabularyWorkflowBody(view vocabularyView, csrf string) {
 			}
 		case vocabularyChanged:
 			@vocabularyRecovery(view) {
-				@Feedback(FeedbackWarning, "Current evidence changed", "These results were not applied because the evidence changed since the page was shown. Refresh words starts at page 1 and reads current evidence.")
-				<a role="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>Refresh words</a>
+				@Feedback(FeedbackError, "Current evidence changed", "These results were not applied because the evidence changed since the page was shown. Refresh words starts at page 1 and reads current evidence.")
+				<a class="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>Refresh words</a>
 			}
 		case vocabularyPageMalformed:
 			@vocabularyRecovery(view) {
-				@Feedback(FeedbackWarning, "That page is not available", fmt.Sprintf("Pages are numbered from 1, and %q is not a page number. No results were substituted.", view.RequestedPage))
-				<a role="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>First page</a>
+				@Feedback(FeedbackError, "That page is not available", fmt.Sprintf("Pages are numbered from 1, and %q is not a page number. No results were substituted.", view.RequestedPage))
+				<a class="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>First page</a>
 			}
 		case vocabularyStateMalformed:
 			@vocabularyRecovery(view) {
-				@Feedback(FeedbackWarning, "That Study state is not available", fmt.Sprintf("The list filters by Not yet introduced, In study, Mature, Marked known or Discarded, and %q is none of them. No results were substituted.", view.RequestedState))
-				<a role="button" href={ templ.SafeURL(vocabularyAllStatesURL(view)) }>Show all states</a>
+				@Feedback(FeedbackError, "That Study state is not available", fmt.Sprintf("The list filters by Not yet introduced, In study, Mature, Marked known or Discarded, and %q is none of them. No results were substituted.", view.RequestedState))
+				<a class="button" href={ templ.SafeURL(vocabularyAllStatesURL(view)) }>Show all states</a>
 			}
 		case vocabularyPOSMalformed:
 			@vocabularyRecovery(view) {
-				@Feedback(FeedbackWarning, "That part of speech is not available", fmt.Sprintf("The list filters by noun, verb, adjective or adverb, and %q is none of them. No results were substituted.", view.RequestedPOS))
-				<a role="button" href={ templ.SafeURL(vocabularyAllPOSURL(view)) }>Show all parts of speech</a>
+				@Feedback(FeedbackError, "That part of speech is not available", fmt.Sprintf("The list filters by noun, verb, adjective or adverb, and %q is none of them. No results were substituted.", view.RequestedPOS))
+				<a class="button" href={ templ.SafeURL(vocabularyAllPOSURL(view)) }>Show all parts of speech</a>
 			}
 		case vocabularySortMalformed:
 			@vocabularyRecovery(view) {
-				@Feedback(FeedbackWarning, "That order is not available", fmt.Sprintf("The list sorts by Most frequent, In most Books or A–Z, and %q is none of them. No results were substituted.", view.RequestedSort))
-				<a role="button" href={ templ.SafeURL(vocabularyDefaultSortURL(view)) }>Show most frequent</a>
+				@Feedback(FeedbackError, "That order is not available", fmt.Sprintf("The list sorts by Most frequent, In most Books or A–Z, and %q is none of them. No results were substituted.", view.RequestedSort))
+				<a class="button" href={ templ.SafeURL(vocabularyDefaultSortURL(view)) }>Show most frequent</a>
 			}
 		case vocabularyUpcomingMalformed:
 			@vocabularyRecovery(view) {
-				@Feedback(FeedbackWarning, "The Coming up view is not available", fmt.Sprintf("The Coming up filter applies only to a Started Book with a completed analysis, with the value 1. %q cannot be applied here. No results were substituted.", view.RequestedUpcoming))
-				<a role="button" href={ templ.SafeURL(vocabularyUpcomingRecoveryURL(view)) }>Show all words</a>
+				@Feedback(FeedbackError, "The Coming up view is not available", fmt.Sprintf("The Coming up filter applies only to a Started Book with a completed analysis, with the value 1. %q cannot be applied here. No results were substituted.", view.RequestedUpcoming))
+				<a class="button" href={ templ.SafeURL(vocabularyUpcomingRecoveryURL(view)) }>Show all words</a>
 			}
 		case vocabularyPageOutOfRange:
 			@vocabularyRecovery(view) {
-				@Feedback(FeedbackWarning, "That page is not available", fmt.Sprintf("Page %d is past the end of these results, which have %d. No results were substituted.", view.Address.Page, vocabularyBrowseLastPage(view.Page.Total)))
-				<a role="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>First page</a>
+				@Feedback(FeedbackError, "That page is not available", fmt.Sprintf("Page %d is past the end of these results, which have %d. No results were substituted.", view.Address.Page, vocabularyBrowseLastPage(view.Page.Total)))
+				<a class="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>First page</a>
 			}
 		case vocabularyBooksUnavailable:
 			@vocabularyRecovery(view) {
-				@Feedback(FeedbackWarning, "Those Books are not available", "One or more selected Books are not in your library in this study language. No results were substituted.")
-				<a role="button" href={ templ.SafeURL(vocabularyClearBooksURL(view)) }>Show all Books</a>
+				@Feedback(FeedbackError, "Those Books are not available", "One or more selected Books are not in your library in this study language. No results were substituted.")
+				<a class="button" href={ templ.SafeURL(vocabularyClearBooksURL(view)) }>Show all Books</a>
 			}
 		default:
 			@vocabularyResults(view, csrf)
@@ -137,7 +137,7 @@ templ vocabularyBookSelector(view vocabularyView) {
 				<button class="button button--outline vocabulary-books__apply" type="submit">Apply</button>
 			</form>
 			{{ clearBooks := vocabularyClearBooksURL(view) }}
-			<a class="vocabulary-action-link vocabulary-books__all" href={ templ.SafeURL(clearBooks) } { vocabularySwapAttributes(clearBooks)... }>All Books</a>
+			<a class="vocabulary-action-link vocabulary-books__all" href={ templ.SafeURL(vocabularyFocusLinkURL(clearBooks)) } { vocabularySwapAttributes(clearBooks)... }>All Books</a>
 		</div>
 	</details>
 }
@@ -147,7 +147,7 @@ templ vocabularyBookSelector(view vocabularyView) {
 templ vocabularySelectedBooksUnanalyzed(view vocabularyView) {
 	@vocabularyRecovery(view) {
 		@Feedback(FeedbackWarning, "The selected Books are not analyzed yet", "Analyze a selected Book to list its words here. No results were substituted.")
-		<a role="button" href={ templ.SafeURL(vocabularyClearBooksURL(view)) }>Show all Books</a>
+		<a class="button" href={ templ.SafeURL(vocabularyClearBooksURL(view)) }>Show all Books</a>
 	}
 }
 
@@ -267,7 +267,7 @@ templ vocabularySortLinks(view vocabularyView) {
 // vocabularySortChip links one order; the active order carries aria-current.
 templ vocabularySortChip(view vocabularyView, sort, label string) {
 	{{ href := vocabularySortURL(sort, view) }}
-	<a class="corpus-form" href={ templ.SafeURL(href) } { vocabularySortChipAttributes(href, vocabularyAddressSort(view.Address) == sort)... }>{ label }</a>
+	<a class="corpus-form" href={ templ.SafeURL(vocabularyFocusLinkURL(href)) } { vocabularySortChipAttributes(href, vocabularyAddressSort(view.Address) == sort)... }>{ label }</a>
 }
 
 templ vocabularyWithheld(view vocabularyView, message string) {
@@ -288,7 +288,7 @@ templ vocabularyEmpty(view vocabularyView) {
 		}
 		<div class="vocabulary-view__empty">
 			@EmptyStateWithIcon(EmptyIconSearch, "", message) {
-				<a class="button button--outline" href={ templ.SafeURL(vocabularyClearFiltersURL(view)) }>Clear filters</a>
+				<a class="button button--outline" href={ templ.SafeURL(vocabularyFocusLinkURL(vocabularyClearFiltersURL(view))) } { vocabularySwapAttributes(vocabularyClearFiltersURL(view))... }>Clear filters</a>
 			}
 		</div>
 	}

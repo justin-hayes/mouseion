@@ -120,7 +120,8 @@ func TestVocabularyComingUp(t *testing.T) {
 		body := none.Body.String()
 		require.Contains(t, body, "No words coming up in this Book match these filters.")
 		require.Contains(t, body, `class="empty-state"`)
-		require.Contains(t, body, `href="/de/corpus/vocabulary?book=`+url.QueryEscape(book.book.ID)+`">Clear filters</a>`)
+		require.Contains(t, body, `href="/de/corpus/vocabulary?book=`+url.QueryEscape(book.book.ID)+`"`)
+		require.Contains(t, body, `>Clear filters</a>`)
 		require.NotContains(t, body, "data-book-word")
 	})
 
@@ -140,7 +141,7 @@ func TestVocabularyComingUp(t *testing.T) {
 		stale := perform(t, h, http.MethodGet, vocabularyTarget+"&rev="+oldRev, nil, cookies)
 		assert.Equal(t, http.StatusConflict, stale.Code)
 		assert.Contains(t, stale.Body.String(), "Current evidence changed")
-		refreshMatch := regexp.MustCompile(`role="button" href="([^"]+)">Refresh words`).FindStringSubmatch(stale.Body.String())
+		refreshMatch := regexp.MustCompile(`class="button" href="([^"]+)">Refresh words`).FindStringSubmatch(stale.Body.String())
 		require.Len(t, refreshMatch, 2)
 		refresh, err := url.Parse(html.UnescapeString(refreshMatch[1]))
 		require.NoError(t, err)
@@ -273,6 +274,35 @@ func TestVocabularyComingUpReplacesSort(t *testing.T) {
 		require.Len(t, backMatch, 2)
 		require.NotContains(t, backMatch[1], "sort=", "links that keep Coming up omit sort")
 		require.Contains(t, backMatch[1], "upcoming=1")
+	})
+
+	t.Run("turning Coming up on carries the chosen sort and turning it off restores it", func(t *testing.T) {
+		page := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?"+bookQuery+"&sort=lemma", nil, cookies)
+		require.Equal(t, http.StatusOK, page.Code, page.Body.String())
+		on := vocabularyAnchorForLabel(t, page.Body.String(), "Coming up")
+		require.Contains(t, on, `href="/de/corpus/vocabulary?`+strings.ReplaceAll(bookQuery, "&", "&amp;")+`&amp;sort=lemma&amp;upcoming=1"`,
+			"the toggle-on link carries the chosen sort")
+
+		filtered := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?"+bookQuery+"&sort=lemma&upcoming=1", nil, cookies)
+		require.Equal(t, http.StatusOK, filtered.Code, filtered.Body.String())
+		body := filtered.Body.String()
+		require.Equal(t, []string{
+			browseRowElementID(browseRowKey("NOUN", "zeta", "")),
+			browseRowElementID(browseRowKey("NOUN", "beta", "")),
+			browseRowElementID(browseRowKey("NOUN", "alpha", "")),
+		}, vocabularyRenderedRowIDs(body), "Coming up order still wins over the dormant sort")
+		require.NotContains(t, body, `aria-label="Sort words"`)
+		off := vocabularyAnchorForLabel(t, body, "Coming up")
+		require.Contains(t, off, `href="/de/corpus/vocabulary?`+strings.ReplaceAll(bookQuery, "&", "&amp;")+`&amp;sort=lemma"`,
+			"turning it off restores the chosen sort")
+		assert.GreaterOrEqual(t, strings.Count(body, `name="sort" value="lemma"`), 2,
+			"the filter form and Book selector carry the dormant sort")
+
+		empty := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?"+bookQuery+"&q=zzz&sort=lemma&upcoming=1", nil, cookies)
+		require.Equal(t, http.StatusOK, empty.Code, empty.Body.String())
+		assert.Contains(t, empty.Body.String(), `href="/de/corpus/vocabulary?`+strings.ReplaceAll(bookQuery, "&", "&amp;")+`&amp;sort=lemma"`,
+			"Clear filters keeps the dormant sort")
+		assert.Contains(t, empty.Body.String(), `>Clear filters</a>`)
 	})
 
 	t.Run("malformed sort still returns 400 with the default-order recovery link keeping upcoming", func(t *testing.T) {

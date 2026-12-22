@@ -418,6 +418,18 @@ func TestVocabularyBulkMarkRefusals(t *testing.T) {
 		assert.Empty(t, s.discards())
 	})
 
+	t.Run("a duplicate word is refused", func(t *testing.T) {
+		fields := bulkForm(t, "/de/corpus/vocabulary?q=wort")
+		fields.Add("word", "NOUN:wort00")
+		fields.Add("word", "NOUN:wort00")
+		response := s.post("/study/known-marks", fields)
+		require.Equal(t, http.StatusBadRequest, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "A selected word could not be read. Nothing was changed.")
+		assert.Contains(t, body, `id="known-mark-refused-back"`)
+		assert.Empty(t, s.discards())
+	})
+
 	t.Run("a stale revision", func(t *testing.T) {
 		fields := bulkForm(t, "/de/corpus/vocabulary?q=wort")
 		back, err := url.Parse(fields.Get("back"))
@@ -507,6 +519,34 @@ func TestVocabularyMarkRefusals(t *testing.T) {
 		assert.Contains(t, response.Body.String(), `href="/de/corpus/vocabulary?q=wort"`, "the recovery keeps the other filters")
 		assert.Empty(t, s.discards())
 	})
+	t.Run("a malformed query encoding in back is refused", func(t *testing.T) {
+		for _, backValue := range []string{"/de/corpus/vocabulary?book=%ZZ", "/de/corpus/vocabulary?page=%ZZ"} {
+			fields := formAtPage2(t)
+			fields.Set("back", backValue)
+			response := s.post("/study/known-marks", fields)
+			require.Equal(t, http.StatusBadRequest, response.Code, backValue)
+			body := response.Body.String()
+			assert.Contains(t, body, "address is not valid. Nothing was changed.", backValue)
+			assert.Contains(t, body, `href="/de/corpus/vocabulary"`, backValue)
+			assert.Empty(t, s.discards(), backValue)
+		}
+	})
+	t.Run("an unavailable Book in back is refused before reading", func(t *testing.T) {
+		fields := formAtPage2(t)
+		back, err := url.Parse(fields.Get("back"))
+		require.NoError(t, err)
+		query := back.Query()
+		query.Add("book", "missing-book")
+		back.RawQuery = query.Encode()
+		fields.Set("back", back.String())
+		response := s.post("/study/known-marks", fields)
+		require.Equal(t, http.StatusNotFound, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Those Books are not available. Nothing was changed.")
+		assert.Contains(t, body, `href="/de/corpus/vocabulary?q=wort`, "Show all Books keeps the valid filters")
+		assert.NotContains(t, body, "missing-book")
+		assert.Empty(t, s.discards())
+	})
 	t.Run("a stale revision is refused", func(t *testing.T) {
 		fields := formAtPage2(t)
 		back, err := url.Parse(fields.Get("back"))
@@ -556,4 +596,24 @@ func TestVocabularyMarkRefusals(t *testing.T) {
 		assert.Contains(t, body, `href="`+strings.ReplaceAll(back, "&", "&amp;")+`"`, "the refusal links back to the Vocabulary address the form named")
 		assert.Empty(t, s.discards())
 	})
+}
+
+// A submitted Vocabulary back is trimmed before validation and the redirect uses
+// that normalized value, never a raw form field that falls back to Reading.
+func TestVocabularyMarkRedirectUsesTrimmedBack(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	seedVocabularyMarkWords(s)
+	page := getAs(t, s.h, "/de/corpus/vocabulary?q=wort", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
+	rowHTML := renderedVocabularyRow(t, page.Body.String(), "wort00")
+	action, fields := renderedFormFor(t, rowHTML, `name="word" value="NOUN:wort00"`)
+	fields.Set("back", "  "+fields.Get("back")+"  ")
+	marked := s.post(action, fields)
+	require.Equal(t, http.StatusSeeOther, marked.Code, marked.Body.String())
+	location, err := url.Parse(marked.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "/de/corpus/vocabulary", location.Path, "the trimmed Vocabulary address is used")
+	assert.Equal(t, "wort", location.Query().Get("q"))
+	require.Len(t, s.discards(), 1)
 }

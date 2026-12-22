@@ -423,7 +423,12 @@ func bookActionRedirect(w http.ResponseWriter, r *http.Request, bookID, key, tex
 // bookActionRedirectWith is bookActionRedirect with every value in added kept
 // in the target's query, replacing one of the same name.
 func bookActionRedirectWith(w http.ResponseWriter, r *http.Request, bookID string, added url.Values) {
-	location := bookActionPath(r, bookID)
+	redirectWithQuery(w, r, bookActionPath(r, bookID), added)
+}
+
+// redirectWithQuery answers with a redirect to a local list address, keeping
+// its query and fragment and adding or replacing the named query values.
+func redirectWithQuery(w http.ResponseWriter, r *http.Request, location string, added url.Values) {
 	parsed, err := url.Parse(location)
 	if err != nil {
 		redirect(w, r, location+"?"+added.Encode())
@@ -450,7 +455,7 @@ func bookActionPath(r *http.Request, bookID string) string {
 	if back, ok := safeVocabularyBack(rawBack, r.FormValue("language")); ok {
 		return back
 	}
-	if back, ok := safeCorpusKnownMarkBack(rawBack); ok {
+	if back, ok := safeCorpusKnownMarkBack(rawBack, r.FormValue("language")); ok {
 		return back
 	}
 	if returnTo := r.FormValue("return_to"); returnTo == activityPath || (bookID != "" && returnTo == bookDetailURL(bookID)) {

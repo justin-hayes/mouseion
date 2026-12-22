@@ -1,12 +1,17 @@
 package webapp
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -167,4 +172,67 @@ func TestVocabularyOriginExtendsTheConcordanceReturnAllowList(t *testing.T) {
 		"from_vocabulary": {"1"}, "from_book": {"book"},
 	}
 	assert.Equal(t, "/de/corpus/concordance", safeConcordanceReturnURL("/de/corpus/concordance?"+malformed.Encode()+"#x", "de"))
+}
+
+// A raw query that cannot be parsed drops the whole origin when any origin key
+// is present, including a malformed origin value or a malformed unrelated
+// value beside a valid origin.
+func TestVocabularyOriginDropsWholeOriginOnMalformedQueryEncoding(t *testing.T) {
+	t.Parallel()
+	for _, rawQuery := range []string{
+		"term=haus&from_vocabulary=1&from_q=%ZZ",
+		"term=haus&from_vocabulary=1&from_books=%ZZ",
+		"term=haus&from_vocabulary=1&from_state=%ZZ",
+		"term=haus&from_vocabulary=1&from_sort=%ZZ",
+		"term=haus&from_vocabulary=1&unrelated=%ZZ",
+		"term=haus&from_book=book-1&from_q=%ZZ",
+		"term=haus&from_q=%ZZ",
+	} {
+		t.Run(rawQuery, func(t *testing.T) {
+			t.Parallel()
+			request := parseConcordanceRequest(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/de/corpus/concordance?"+rawQuery, nil))
+			assert.False(t, request.origin.Active(), rawQuery)
+			assert.Empty(t, request.origin.Values(), rawQuery)
+		})
+	}
+}
+
+// failSecondStudyLanguagesShell lets the shell load once, then fails the
+// Concordance handler's own language read so the early error page renders.
+type failSecondStudyLanguagesShell struct {
+	ShellStore
+	fail  bool
+	calls int
+}
+
+func (s *failSecondStudyLanguagesShell) ListStudyLanguages(ctx context.Context, owner string) ([]domain.StudyLanguage, error) {
+	if s.fail {
+		s.calls++
+		if s.calls > 1 {
+			return nil, errors.New("database unavailable")
+		}
+	}
+	return s.ShellStore.ListStudyLanguages(ctx, owner)
+}
+
+// A Concordance error page raised before the language lists load still returns
+// to Vocabulary in the URL's language, never the Last study language or an
+// unprefixed address (ADR 0131).
+func TestConcordanceErrorPageVocabularyReturnKeepsURLanguage(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore()
+	require.NoError(t, store.SetActiveStudyLanguage(t.Context(), fixtures.OwnerID, "it"))
+	shell := &failSecondStudyLanguagesShell{}
+	h, cookies, _, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		shell.ShellStore = services.Store.Shell
+		services.Store.Shell = shell
+	})
+	shell.fail = true
+	response := getAs(t, h, "/de/corpus/concordance?term=haus&as=lemma&upos=NOUN&page=1&from_vocabulary=1", cookies)
+	require.Equal(t, http.StatusInternalServerError, response.Code, response.Body.String())
+	body := response.Body.String()
+	require.Contains(t, body, "Back to Vocabulary")
+	assert.Regexp(t, `id="concordance-origin-return" href="/de/corpus/vocabulary`, body)
+	assert.NotContains(t, body, `href="/it/corpus/vocabulary`)
+	assert.NotContains(t, body, `href="/corpus/vocabulary`)
 }

@@ -13,6 +13,14 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
+// VocabularyBooksStore returns the learner's Books in one study language for
+// the Vocabulary Book selector and the back-check of a Vocabulary known-mark
+// submission, including Books without a current completed analysis, ordered
+// case-insensitively by title and then Book id.
+type VocabularyBooksStore interface {
+	ListVocabularyBrowseBooks(context.Context, string, string) ([]domain.MyBook, error)
+}
+
 // vocabularyProblem names why the Corpus Vocabulary view could not show its
 // list. A problem is never rendered as an empty or partial result.
 type vocabularyProblem string
@@ -80,7 +88,8 @@ type vocabularyAddress struct {
 	State    string
 	POS      []string
 	// Sort is the chosen order: books or lemma; empty is the default
-	// occurrences order and stays out of built links.
+	// occurrences order and stays out of built links. While Upcoming is on it
+	// is kept as the dormant order so turning Coming up off restores it.
 	Sort string
 	// Upcoming keeps only the selected Book's words coming up in its
 	// Upcoming text and replaces the sort while it is on.
@@ -146,7 +155,7 @@ func vocabularyAddressValues(address vocabularyAddress) url.Values {
 	if address.Upcoming {
 		values.Set("upcoming", "1")
 	}
-	if !address.Upcoming && address.Sort != "" && address.Sort != vocabularySortOccurrences {
+	if address.Sort != "" && address.Sort != vocabularySortOccurrences {
 		values.Set("sort", address.Sort)
 	}
 	return values
@@ -701,21 +710,29 @@ func (v vocabularyView) rowOrigin(row domain.VocabularyBrowseRow) browseOrigin {
 
 // markKnownBack is the Vocabulary address at its current filters, page and
 // loaded evidence revision, focusing the row the action came from. Restore's
-// return_to uses the same address.
+// return_to uses the same address. A row action keeps omitting a dormant sort
+// while Coming up is on, as the row action acceptance test requires.
 func (v vocabularyView) markKnownBack(row domain.VocabularyBrowseRow) string {
 	address := v.Address
 	address.Revision = v.Page.CorpusRevision
 	address.Row = browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator)
+	if address.Upcoming {
+		address.Sort = ""
+	}
 	return vocabularyURL(v.Language, address)
 }
 
 // bulkBack is the Vocabulary address at its current filters, page and loaded
 // evidence revision, without a row focus, so a bulk action returns to the list
-// the checkboxes came from (ADR 0206 §8; decisions G8).
+// the checkboxes came from (ADR 0206 §8; decisions G8). Like a row action it
+// omits a dormant sort while Coming up is on.
 func (v vocabularyView) bulkBack() string {
 	address := v.Address
 	address.Revision = v.Page.CorpusRevision
 	address.Row = ""
+	if address.Upcoming {
+		address.Sort = ""
+	}
 	return vocabularyURL(v.Language, address)
 }
 
@@ -725,10 +742,34 @@ func (v vocabularyView) FocusRowMissing() bool {
 	return v.FocusRow != "" && !v.FocusRowFound
 }
 
-// vocabularyHeadingFocused gives the results heading focus when the row a
-// learner came from is gone. A found row focuses that row instead.
+// vocabularyHeadingFocused gives the results heading focus on a refined view
+// (a filter, sort, Book selection, Coming up or later page), or when the row a
+// learner came from is gone. A found row focuses that row instead. The server
+// renders the heading's autofocus for a plain full-page request, so filtering
+// focuses the heading without JavaScript too.
 func vocabularyHeadingFocused(view vocabularyView) bool {
-	return view.FocusRowMissing()
+	if view.FocusRow != "" {
+		return !view.FocusRowFound
+	}
+	return view.Filtered() || view.Address.Page > 1
+}
+
+// Filtered reports whether the Vocabulary address applies any filter, sort or
+// Book selection beyond the unfiltered first page.
+func (v vocabularyView) Filtered() bool {
+	return v.Address.Prefix != "" || v.Address.State != "" || len(v.Address.POS) > 0 ||
+		len(v.Address.Books) > 0 || v.Address.Sort != "" || v.Address.Upcoming
+}
+
+// vocabularyFocusLinkURL adds the results heading fragment to a link whose
+// target carries no applied parameter, so the heading takes focus after the
+// plain navigation without JavaScript. A link with a query is focused by the
+// server-rendered autofocus instead.
+func vocabularyFocusLinkURL(href string) string {
+	if strings.Contains(href, "?") {
+		return href
+	}
+	return href + "#vocabulary-results-heading"
 }
 
 // vocabularySubtitle says what the Vocabulary view is for, naming the study
@@ -783,19 +824,87 @@ func vocabularyPageCheck(address vocabularyAddress, page domain.VocabularyBrowse
 	return vocabularyReady, http.StatusOK
 }
 
+// firstMalformedQueryPair finds the first query pair whose key or value has
+// malformed percent-encoding (or names an unescaped semicolon), so a strict
+// parse failure can report and recover from the right parameter.
+func firstMalformedQueryPair(rawQuery string) (key, value string) {
+	for part := range strings.SplitSeq(rawQuery, "&") {
+		if part == "" {
+			continue
+		}
+		rawKey, rawValue, _ := strings.Cut(part, "=")
+		key, keyErr := url.QueryUnescape(rawKey)
+		value, valueErr := url.QueryUnescape(rawValue)
+		if keyErr != nil || valueErr != nil || strings.Contains(part, ";") {
+			if keyErr != nil {
+				key = rawKey
+			}
+			if valueErr != nil || strings.Contains(part, ";") {
+				value = rawValue
+			}
+			return key, value
+		}
+	}
+	return "", rawQuery
+}
+
+// malformedVocabularyQuery maps a query string whose strict parse failed to
+// the recovery state of the offending parameter. The whole query is refused
+// with 400 rather than silently widening the list or erasing a selected Book.
+func malformedVocabularyQuery(rawQuery string) (vocabularyProblem, string) {
+	key, value := firstMalformedQueryPair(rawQuery)
+	switch key {
+	case "page":
+		return vocabularyPageMalformed, value
+	case "state":
+		return vocabularyStateMalformed, value
+	case "pos":
+		return vocabularyPOSMalformed, value
+	case "sort":
+		return vocabularySortMalformed, value
+	case "upcoming":
+		return vocabularyUpcomingMalformed, value
+	default:
+		return vocabularyBooksUnavailable, ""
+	}
+}
+
+// malformedVocabularyView builds the refused view for a query whose strict
+// parse failed, keeping any readable valid filters in its recovery link.
+func malformedVocabularyView(language, rawQuery string, values url.Values) (vocabularyView, int) {
+	address, _, _ := parseVocabularyAddress(values)
+	view := vocabularyView{Language: language, Address: address, Query: vocabularyQuery(language, address)}
+	view.Problem, _ = malformedVocabularyQuery(rawQuery)
+	key, value := firstMalformedQueryPair(rawQuery)
+	switch key {
+	case "page":
+		view.RequestedPage = value
+	case "state":
+		view.RequestedState = value
+	case "pos":
+		view.RequestedPOS = value
+	case "sort":
+		view.RequestedSort = value
+	case "upcoming":
+		view.RequestedUpcoming = value
+	}
+	return view, http.StatusBadRequest
+}
+
 // loadVocabularyView reads one page of the all-Books Vocabulary list and
 // reports the HTTP status the page must carry. It always names a sort because
 // the read defaults an empty sort to lemma order.
 func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner, language string) (vocabularyView, int) {
-	values := r.URL.Query()
-	view := vocabularyView{
-		Language:          language,
-		RequestedPage:     vocabularyQueryText(values, "page"),
-		RequestedState:    vocabularyQueryText(values, "state"),
-		RequestedPOS:      vocabularyInvalidPOSQueryText(values),
-		RequestedSort:     requestedVocabularySort(values),
-		RequestedUpcoming: upcomingQueryValue(values),
+	values, queryErr := url.ParseQuery(r.URL.RawQuery)
+	if queryErr != nil {
+		return malformedVocabularyView(language, r.URL.RawQuery, values)
 	}
+	view := vocabularyView{Language: language}
+	view.RequestedPage = vocabularyQueryText(values, "page")
+	view.RequestedState = vocabularyQueryText(values, "state")
+	view.RequestedPOS = vocabularyInvalidPOSQueryText(values)
+	view.RequestedSort = requestedVocabularySort(values)
+	view.RequestedUpcoming = upcomingQueryValue(values)
 	address, problem, status := parseVocabularyAddress(values)
 	view.Address = address
 	view.Query = vocabularyQuery(language, address)
@@ -809,7 +918,7 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 	// page.
 	readCtx, cancel := context.WithTimeout(ctx, h.interactiveReadTimeout())
 	defer cancel()
-	options, err := h.services.Store.Reading.ListVocabularyBrowseBooks(readCtx, owner, language)
+	options, err := h.services.Store.VocabularyBooks.ListVocabularyBrowseBooks(readCtx, owner, language)
 	if err != nil {
 		log.Printf("mouseion: load Vocabulary Books: %v", err)
 		if vocabularyBrowseErrorStatus(err, readCtx) == http.StatusGatewayTimeout {

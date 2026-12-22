@@ -369,12 +369,28 @@ func (w *lastLanguageRecorder) Unwrap() http.ResponseWriter { return w.ResponseW
 
 // languageFallback is where a prefix the learner has nothing in recovers to: the
 // same page under the Last study language, or the unprefixed page when the
-// learner has none. A deep page (a sentence) does not survive the change of
-// language, so it goes to its surface's landing page with its query dropped,
-// as the picker does.
+// learner has none. A Corpus request with a term parameter is a Concordance
+// bookmark, so it recovers to Concordance keeping its query; every other
+// Corpus-family page (Corpus without a term, Vocabulary and held) goes to the
+// new language's Vocabulary with its query dropped. A deep page (a sentence)
+// does not survive the change of language, so it goes to its surface's landing
+// page with its query dropped, as the picker does.
 func languageFallback(view *shellView, kind studyLanguagePageKind, rest, rawQuery string) (path, query string) {
 	if view == nil || view.LastLanguage == "" {
 		return rest, rawQuery
+	}
+	if kind == pageKindCorpus {
+		query, parseErr := url.ParseQuery(rawQuery)
+		if parseErr != nil && len(query) == 0 {
+			return studyLanguagePath(pageKindVocabulary, view.LastLanguage), ""
+		}
+		if query.Has("term") {
+			return studyLanguagePath(pageKindConcordance, view.LastLanguage), rawQuery
+		}
+		return studyLanguagePath(pageKindVocabulary, view.LastLanguage), ""
+	}
+	if kind == pageKindVocabulary {
+		return studyLanguagePath(pageKindVocabulary, view.LastLanguage), ""
 	}
 	if landing := studyLanguagePages[kind].Landing; landing != kind {
 		return studyLanguagePath(landing, view.LastLanguage), ""

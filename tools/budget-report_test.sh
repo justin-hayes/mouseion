@@ -96,6 +96,28 @@ expect_contains "subtest verdict is paired with the failing subtest" \
 refute_contains "subtest failure does not list the parent" \
   '`TestConcordanceLookupStaysInteractiveOnALargeLibrary`' "$body"
 
+echo "== median verdict"
+cat >"$tmp/median.json" <<'EOF'
+{"Action":"output","Package":"example/persistence","Test":"TestVocabularyStaysInteractiveOnALargeLibrary","Output":"    vocabulary_browse_budget_test.go:163: all-Books vocabulary list median run 3s of 3, budget 2s\n"}
+{"Action":"fail","Package":"example/persistence","Test":"TestVocabularyStaysInteractiveOnALargeLibrary"}
+EOF
+body=$("$REPORT" failure "$tmp/median.json" "$SHA" "$RUN")
+expect_contains "a median budget miss is reported as a budget failure" 'Failing budget tests' "$body"
+expect_contains "a median budget miss names the operation and median verdict" \
+  'all-Books vocabulary list: median run 3s, budget 2s (exceeded)' "$body"
+refute_contains "a median budget miss is not called an infrastructure failure" \
+  'infrastructure failure, not a budget failure' "$body"
+
+cat >"$tmp/median-within.json" <<'EOF'
+{"Action":"output","Package":"example/persistence","Test":"TestVocabularyStaysInteractiveOnALargeLibrary","Output":"    vocabulary_browse_budget_test.go:163: all-Books vocabulary list median run 1s of 3, budget 2s\n"}
+{"Action":"fail","Package":"example/persistence","Test":"TestVocabularyStaysInteractiveOnALargeLibrary"}
+EOF
+body=$("$REPORT" failure "$tmp/median-within.json" "$SHA" "$RUN")
+expect_contains "a within-budget median failure reports its timing verdict" \
+  'all-Books vocabulary list: median run 1s, budget 2s, within budget; not a budget failure' "$body"
+refute_contains "a within-budget median failure is not called a budget failure" \
+  'Failing budget tests' "$body"
+
 echo "== failing test without a timing line"
 cat >"$tmp/untimed.json" <<'EOF'
 {"Action":"fail","Package":"example/webapp","Test":"TestSetup/prepares_the_library"}

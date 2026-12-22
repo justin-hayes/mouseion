@@ -61,6 +61,17 @@ func (h *Handler) restoreStudyDiscard(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	returnTo := strings.TrimSpace(r.FormValue("return_to"))
+	// A Vocabulary Restore binds to the submitted list the same way a Mark or
+	// Unmark does: an invalid, unavailable or stale Vocabulary address restores
+	// nothing. Book detail and absent or other return addresses keep their
+	// held-page fallback (ADR 0208 §4; components, Word table).
+	if _, isVocabulary := safeVocabularyBack(returnTo, language); isVocabulary {
+		if _, _, refusal := h.vocabularyBackCheck(r, language, returnTo); refusal != nil {
+			renderStatus(w, r, refusal.status, KnownMarkRefusedPage(user(r), h.csrf(w, r), *refusal))
+			return
+		}
+	}
 	if err := h.services.Store.Study.RestoreStudyDiscard(r.Context(), owner, id, h.now()); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		fail(w, err)
 		return
@@ -68,7 +79,7 @@ func (h *Handler) restoreStudyDiscard(w http.ResponseWriter, r *http.Request) {
 	// Book detail posts the same form and names its own page in return_to, so
 	// the learner lands back on it; the Vocabulary page does the same. Any
 	// other form lands on the held page's Discarded section (ADR 0208 §4).
-	back := safeStudyDiscardReturnTo(r.FormValue("return_to"), language)
+	back := safeStudyDiscardReturnTo(returnTo, language)
 	redirect(w, r, back)
 }
 

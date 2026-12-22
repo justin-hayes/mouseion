@@ -704,6 +704,83 @@ func (q *Queries) ListMyBooksCoverage(ctx context.Context, arg ListMyBooksCovera
 	return items, nil
 }
 
+const listVocabularyBrowseBooks = `-- name: ListVocabularyBrowseBooks :many
+SELECT e.book_id, e.book_owner_id, e.book_title, e.book_metadata_provenance, e.book_language_tag, e.book_created_at, e.book_updated_at, e.source_id, e.source_owner_id, e.source_language, e.source_identifier, e.source_title, e.source_media_type, e.source_content_hash, e.source_content_digest, e.source_content_revision_id, e.source_content_snapshot_id, e.source_digest_version, e.source_created_at, e.acquired, e.analysis_status, e.analysis_state, e.analysis_run_id, e.corpus_id, e.analysis_job_id, e.book_author, e.book_cover_state, e.book_cover_width, e.book_cover_height
+     , COALESCE(f.failure_code, '')::text AS analysis_failure_code
+FROM my_books_evidence e
+LEFT JOIN latest_analysis_failure f
+  ON f.owner_id::text = e.book_owner_id
+ AND f.source_material_id::text = e.source_id
+WHERE e.book_owner_id = $1
+  AND e.book_language_tag = $2::text
+ORDER BY lower(e.book_title), e.book_id
+`
+
+type ListVocabularyBrowseBooksParams struct {
+	Owner    string
+	Language string
+}
+
+type ListVocabularyBrowseBooksRow struct {
+	MyBooksEvidence     MyBooksEvidence
+	AnalysisFailureCode string
+}
+
+// The learner's Books in one study language for the Vocabulary Book selector,
+// including Books without a current completed analysis, ordered
+// case-insensitively by title and then Book id. Only the requested language's
+// Books are read.
+func (q *Queries) ListVocabularyBrowseBooks(ctx context.Context, arg ListVocabularyBrowseBooksParams) ([]ListVocabularyBrowseBooksRow, error) {
+	rows, err := q.db.Query(ctx, listVocabularyBrowseBooks, arg.Owner, arg.Language)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVocabularyBrowseBooksRow{}
+	for rows.Next() {
+		var i ListVocabularyBrowseBooksRow
+		if err := rows.Scan(
+			&i.MyBooksEvidence.BookID,
+			&i.MyBooksEvidence.BookOwnerID,
+			&i.MyBooksEvidence.BookTitle,
+			&i.MyBooksEvidence.BookMetadataProvenance,
+			&i.MyBooksEvidence.BookLanguageTag,
+			&i.MyBooksEvidence.BookCreatedAt,
+			&i.MyBooksEvidence.BookUpdatedAt,
+			&i.MyBooksEvidence.SourceID,
+			&i.MyBooksEvidence.SourceOwnerID,
+			&i.MyBooksEvidence.SourceLanguage,
+			&i.MyBooksEvidence.SourceIdentifier,
+			&i.MyBooksEvidence.SourceTitle,
+			&i.MyBooksEvidence.SourceMediaType,
+			&i.MyBooksEvidence.SourceContentHash,
+			&i.MyBooksEvidence.SourceContentDigest,
+			&i.MyBooksEvidence.SourceContentRevisionID,
+			&i.MyBooksEvidence.SourceContentSnapshotID,
+			&i.MyBooksEvidence.SourceDigestVersion,
+			&i.MyBooksEvidence.SourceCreatedAt,
+			&i.MyBooksEvidence.Acquired,
+			&i.MyBooksEvidence.AnalysisStatus,
+			&i.MyBooksEvidence.AnalysisState,
+			&i.MyBooksEvidence.AnalysisRunID,
+			&i.MyBooksEvidence.CorpusID,
+			&i.MyBooksEvidence.AnalysisJobID,
+			&i.MyBooksEvidence.BookAuthor,
+			&i.MyBooksEvidence.BookCoverState,
+			&i.MyBooksEvidence.BookCoverWidth,
+			&i.MyBooksEvidence.BookCoverHeight,
+			&i.AnalysisFailureCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const resolveLinkedSourceBook = `-- name: ResolveLinkedSourceBook :one
 SELECT (COALESCE(sm.book_id::text, b.id::text, ''))::text AS linked_book_id
 FROM source_materials sm

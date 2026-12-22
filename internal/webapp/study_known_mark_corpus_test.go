@@ -268,7 +268,7 @@ func TestSafeCorpusKnownMarkBackAllowsOnlyHeldAddresses(t *testing.T) {
 		"/de/corpus/held",
 		"/de/corpus/held?term=haus#study-known-marks-heading",
 	} {
-		back, ok := safeCorpusKnownMarkBack(allowed)
+		back, ok := safeCorpusKnownMarkBack(allowed, "de")
 		assert.True(t, ok, allowed)
 		assert.Equal(t, allowed, back)
 	}
@@ -286,9 +286,11 @@ func TestSafeCorpusKnownMarkBackAllowsOnlyHeldAddresses(t *testing.T) {
 		"/de/corpus?term=haus#study-known-marks-heading",
 		"/de/corpus/concordance?term=haus#study-known-marks-heading",
 		"/de/corpus/concordance",
+		"/it/corpus/held#study-known-marks-heading",
+		"/de/corpus/held?term=%ZZ#study-known-marks-heading",
 		"",
 	} {
-		_, ok := safeCorpusKnownMarkBack(refused)
+		_, ok := safeCorpusKnownMarkBack(refused, "de")
 		assert.False(t, ok, refused)
 	}
 }

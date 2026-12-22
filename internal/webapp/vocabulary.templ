@@ -13,7 +13,7 @@ templ VocabularyPageHeader(language string, current studyLanguagePageKind, subti
 			<p class="vocabulary-page-header__subtitle">{ subtitle }</p>
 		}
 		if current == pageKindVocabulary {
-			<p class="vocabulary-page-header__held"><a class="vocabulary-action-link" href={ templ.SafeURL(studyLanguagePath(pageKindCorpusHeld, language)) }>Discarded and Marked known</a></p>
+			<p class="vocabulary-page-header__held"><a class="vocabulary-action-link" href={ templ.SafeURL(studyLanguagePath(pageKindCorpusHeld, language) + "#" + studyDiscardsFragment) }>Discarded and Marked known</a></p>
 		}
 	</header>
 }

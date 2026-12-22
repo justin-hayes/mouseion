@@ -13,12 +13,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/analysis"
 	"github.com/justin-hayes/mouseion/internal/auth"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/justin-hayes/mouseion/internal/webauth"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -66,7 +69,7 @@ func vocabularyRowHTML(page, lemma string) string {
 
 func requireVocabularyHeldItemsLink(t *testing.T, body string) {
 	t.Helper()
-	link := `<a class="vocabulary-action-link" href="/de/corpus/held">Discarded and Marked known</a>`
+	link := `<a class="vocabulary-action-link" href="/de/corpus/held#study-discards-heading">Discarded and Marked known</a>`
 	require.Contains(t, body, link)
 	switchIndex := strings.Index(body, `aria-label="Corpus views"`)
 	require.NotEqual(t, -1, switchIndex, "the Corpus view switch is present")
@@ -177,6 +180,27 @@ func TestVocabularyLinksHeldItems(t *testing.T) {
 			response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?"+query, nil, cookies)
 			require.Equal(t, http.StatusBadRequest, response.Code, query)
 			requireVocabularyHeldItemsLink(t, response.Body.String())
+		}
+	})
+
+	t.Run("malformed query encoding returns 400 with recovery instead of widening the list", func(t *testing.T) {
+		store := fixtures.NewStore()
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		for _, tc := range []struct {
+			query, says, href string
+		}{
+			{"book=%ZZ", "Those Books are not available", `href="/de/corpus/vocabulary"`},
+			{"page=%ZZ", "That page is not available", `href="/de/corpus/vocabulary"`},
+			{"state=%ZZ", "That Study state is not available", `href="/de/corpus/vocabulary"`},
+			{"sort=%ZZ", "That order is not available", `href="/de/corpus/vocabulary"`},
+			{"upcoming=%ZZ", "The Coming up view is not available", `href="/de/corpus/vocabulary"`},
+		} {
+			response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?"+tc.query, nil, cookies)
+			require.Equal(t, http.StatusBadRequest, response.Code, tc.query)
+			body := response.Body.String()
+			assert.Contains(t, body, tc.says, tc.query)
+			assert.Contains(t, body, tc.href, tc.query)
+			assert.NotContains(t, body, "data-book-word", tc.query)
 		}
 	})
 
@@ -513,6 +537,75 @@ func TestVocabularyOrdersAndPages(t *testing.T) {
 		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?page=abc", nil, cookies)
 		assert.Equal(t, http.StatusBadRequest, response.Code)
 	})
+
+	t.Run("a huge positive page past the end returns 404 instead of overflowing the SQL offset", func(t *testing.T) {
+		for _, page := range []string{"400000000000000000", "9223372036854775807"} {
+			t.Run(page, func(t *testing.T) {
+				response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?page="+page, nil, cookies)
+				require.Equal(t, http.StatusNotFound, response.Code)
+				body := response.Body.String()
+				assert.Contains(t, body, "Page "+page+" is past the end of these results, which have 2.")
+				assert.Contains(t, body, `>First page</a>`)
+				assert.Contains(t, body, `href="/de/corpus/vocabulary"`)
+				assert.NotContains(t, body, "data-book-word")
+			})
+		}
+	})
+}
+
+// TestVocabularyWithholdsRowsWhenAnotherAnalyzedBookAwaitsRecounting holds
+// ADR 0208 §6's language-wide gate over real PostgreSQL: selecting a ready Book
+// must still withhold its rows while an unselected analyzed Book in the same
+// language awaits recounting, both while updating and after its rebuild has
+// exhausted its retries.
+func TestVocabularyWithholdsRowsWhenAnotherAnalyzedBookAwaitsRecounting(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openWebappIntegrationStore(t, ctx)
+	owner := createUpcomingAccount(t, ctx, store, "corpus-vocab-withheld")
+	selectedBook := seedVocabularyBook(t, ctx, store, "de", owner.ID, "corpus-vocab-withheld-ready", "Ready Book",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 2})
+	otherBook := seedVocabularyBook(t, ctx, store, "de", owner.ID, "corpus-vocab-withheld-other", "Other Book",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "de"))
+	h, cookies := newVocabularyWebapp(t, store, "corpus-vocab-withheld")
+	selectedAddress := "/de/corpus/vocabulary?book=" + url.QueryEscape(selectedBook)
+
+	ready := perform(t, h, http.MethodGet, selectedAddress, nil, cookies)
+	require.Equal(t, http.StatusOK, ready.Code)
+	require.NotEmpty(t, vocabularyRowHTML(ready.Body.String(), "haus"), "the selected ready Book lists its word before recounting")
+
+	_, err := store.Pool().Exec(ctx, `DELETE FROM vocabulary_browse_count_readiness WHERE owner_id=$1 AND book_id=$2`, owner.ID, otherBook)
+	require.NoError(t, err)
+	updating := perform(t, h, http.MethodGet, selectedAddress, nil, cookies)
+	require.Equal(t, http.StatusOK, updating.Code)
+	updatingBody := updating.Body.String()
+	assert.Contains(t, updatingBody, `id="vocabulary-counts-status"`)
+	assert.Contains(t, updatingBody, "Updating vocabulary counts.")
+	assert.Contains(t, updatingBody, "Words are withheld until every currently analyzed Book in this study language has exact, ready counts.")
+	assert.Contains(t, updatingBody, `href="/de/corpus/vocabulary?book=`+url.QueryEscape(selectedBook)+`"`, "Refresh status keeps the selected Book")
+	assert.NotContains(t, updatingBody, "data-book-word", "the selected Book's rows are withheld too")
+	assert.Empty(t, vocabularyRowHTML(updatingBody, "haus"))
+
+	var runID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text FROM current_analysis_identity WHERE owner_id=$1 AND book_id=$2`, owner.ID, otherBook).Scan(&runID))
+	riverClient, err := river.NewClient(riverpgxv5.New(store.Pool()), &river.Config{})
+	require.NoError(t, err)
+	testutil.StopOnCleanup(t, "River client", riverClient.Stop)
+	failedJob, err := riverClient.Insert(ctx, analysis.BrowseCountsRebuildArgs{OwnerID: owner.ID, BookID: otherBook, RunID: runID}, &river.InsertOpts{Queue: analysis.Queue, MaxAttempts: 1})
+	require.NoError(t, err)
+	_, err = store.Pool().Exec(ctx, `UPDATE river_job SET state='discarded',finalized_at=now() WHERE id=$1`, failedJob.Job.ID)
+	require.NoError(t, err)
+
+	unavailable := perform(t, h, http.MethodGet, selectedAddress, nil, cookies)
+	require.Equal(t, http.StatusOK, unavailable.Code)
+	unavailableBody := unavailable.Body.String()
+	assert.Contains(t, unavailableBody, `id="vocabulary-counts-status"`)
+	assert.Contains(t, unavailableBody, "Vocabulary counts unavailable.")
+	assert.Contains(t, unavailableBody, "restart Mouseion")
+	assert.Contains(t, unavailableBody, `href="/de/corpus/vocabulary?book=`+url.QueryEscape(selectedBook)+`"`)
+	assert.NotContains(t, unavailableBody, "data-book-word")
+	assert.Empty(t, vocabularyRowHTML(unavailableBody, "haus"))
 }
 
 type vocabularyStubStore struct {

@@ -5,6 +5,7 @@ package persistence
 import (
 	"context"
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
@@ -149,6 +150,11 @@ func TestVocabularyStaysInteractiveOnALargeLibrary(t *testing.T) {
 
 	repetitions, err := testutil.BudgetRepetitions()
 	require.NoError(t, err)
+	if os.Getenv(testutil.BudgetRepetitionsEnv) == "" {
+		// ADR 0208 §6 asks for a warm median, so the default measures at least
+		// three runs after the warm-up call above.
+		repetitions = 3
+	}
 	runs := make([]time.Duration, repetitions)
 	for i := range runs {
 		started := time.Now()
@@ -161,5 +167,5 @@ func TestVocabularyStaysInteractiveOnALargeLibrary(t *testing.T) {
 	}
 	median := testutil.MedianRun(runs)
 	t.Log(testutil.BudgetMedianVerdictLog("all-Books vocabulary list", median, repetitions, vocabularyBrowseScaleBudget))
-	assert.Less(t, median, vocabularyBrowseScaleBudget, "the all-Books Vocabulary list median took %s", median)
+	assert.LessOrEqual(t, median, vocabularyBrowseScaleBudget, "the all-Books Vocabulary list median took %s", median)
 }
