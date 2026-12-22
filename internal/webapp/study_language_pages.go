@@ -39,9 +39,9 @@ type studyLanguagePage struct {
 // Handler.perLanguage. Reading is not in it: it is one page at /reading, and
 // its retired prefixed addresses redirect there.
 var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
-	pageKindCorpus:        {Path: "corpus", Landing: pageKindConcordance},
+	pageKindCorpus:        {Path: "corpus", Landing: pageKindVocabulary},
 	pageKindVocabulary:    {Path: "corpus/vocabulary", Landing: pageKindVocabulary},
-	pageKindCorpusHeld:    {Path: "corpus/held", Landing: pageKindConcordance},
+	pageKindCorpusHeld:    {Path: "corpus/held", Landing: pageKindVocabulary},
 	pageKindConcordance:   {Path: "corpus/concordance", Landing: pageKindConcordance},
 	pageKindSentenceStudy: {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
 	pageKindStudy:         {Path: "study", Landing: pageKindStudy},
@@ -49,6 +49,11 @@ var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
 	pageKindStudyReports:  {Path: "study/reports", Landing: pageKindStudy},
 	pageKindStudyEvidence: {Path: "study/evidence", Landing: pageKindStudy},
 }
+
+// legacyVocabularyPath is the retired unprefixed Vocabulary base address. Its
+// successor follows the Corpus base address's term rule, so it is registered
+// separately from legacyLanguagePages.
+const legacyVocabularyPath = "vocabulary"
 
 // legacyLanguagePage is a retired per-language address and the page kind that
 // replaced it. dropQuery is set where the old query belonged to the retired
@@ -58,14 +63,14 @@ type legacyLanguagePage struct {
 	dropQuery bool
 }
 
-// legacyLanguagePages are retired addresses and the page kind that replaced
-// each. The Vocabulary destination became Corpus; its addresses never return,
-// so each one redirects straight to its successor in a single hop. The retired
-// Checklist, Most-common, Coming-up, Priming and Screening addresses live in
-// retiredStudyAddresses because they share one redirect handler that records
-// nothing (ADR 0197 §5).
+// legacyLanguagePages are retired addresses with a fixed successor and the
+// page kind that replaced each. The Vocabulary destination became Corpus; its
+// addresses never return, so each one redirects straight to its successor in a
+// single hop. The retired /vocabulary base address follows the Corpus term
+// rule and is registered separately. The retired Checklist, Most-common,
+// Coming-up, Priming and Screening addresses live in retiredStudyAddresses
+// because they share one redirect handler that records nothing (ADR 0197 §5).
 var legacyLanguagePages = map[string]legacyLanguagePage{
-	"vocabulary":                      {successor: pageKindCorpus},
 	"vocabulary/concordance":          {successor: pageKindConcordance},
 	"vocabulary/concordance/sentence": {successor: pageKindSentenceStudy},
 }
@@ -83,20 +88,54 @@ func (h *Handler) legacyLanguage(path string, page legacyLanguagePage) {
 func (h *Handler) legacyPrefixedPage(page legacyLanguagePage) http.Handler {
 	successor := page.successor
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		view := shellViewFromContext(r.Context())
-		language := canonicalization.NormalizeLanguage(r.PathValue("lang"))
-		rest := "/" + studyLanguagePages[successor].Path
 		rawQuery := ""
 		if !page.dropQuery {
 			rawQuery = r.URL.RawQuery
 		}
-		if view == nil || !view.hasLanguage(language) {
-			path, query := languageFallback(view, successor, rest, rawQuery)
-			redirectLocal(w, r, path, query)
-			return
-		}
-		redirectLocal(w, r, studyLanguagePath(successor, language), rawQuery)
+		h.redirectRetiredPrefixed(w, r, successor, rawQuery)
 	})
+}
+
+// legacyPrefixedVocabularyPage redirects /{language}/vocabulary to its final
+// Corpus view in one hop: Concordance with its query when the query has a term
+// parameter, otherwise Vocabulary without it (ADR 0208 §1).
+func (h *Handler) legacyPrefixedVocabularyPage() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		successor, rawQuery := corpusSuccessor(r)
+		h.redirectRetiredPrefixed(w, r, successor, rawQuery)
+	})
+}
+
+// redirectRetiredPrefixed sends a retired prefixed address to successor under
+// the request's language, or recovers an unknown prefix as languageFallback
+// does for the successor's own page.
+func (h *Handler) redirectRetiredPrefixed(w http.ResponseWriter, r *http.Request, successor studyLanguagePageKind, rawQuery string) {
+	view := shellViewFromContext(r.Context())
+	language := canonicalization.NormalizeLanguage(r.PathValue("lang"))
+	rest := "/" + studyLanguagePages[successor].Path
+	if view == nil || !view.hasLanguage(language) {
+		path, query := languageFallback(view, successor, rest, rawQuery)
+		redirectLocal(w, r, path, query)
+		return
+	}
+	redirectLocal(w, r, studyLanguagePath(successor, language), rawQuery)
+}
+
+// corpusSuccessor names the Corpus base address's destination: Concordance
+// keeping its query when the query has a term parameter (even an empty one),
+// otherwise Vocabulary with its query dropped (ADR 0208 §1).
+func corpusSuccessor(r *http.Request) (studyLanguagePageKind, string) {
+	if r.URL.Query().Has("term") {
+		return pageKindConcordance, r.URL.RawQuery
+	}
+	return pageKindVocabulary, ""
+}
+
+// corpusLandingRedirect sends /{language}/corpus to its current Corpus view.
+func (h *Handler) corpusLandingRedirect(w http.ResponseWriter, r *http.Request) {
+	language, _ := activeStudyLanguageForContext(r.Context())
+	successor, rawQuery := corpusSuccessor(r)
+	redirectLocal(w, r, studyLanguagePath(successor, language), rawQuery)
 }
 
 // studyLanguagePath is the address of a page kind: prefixed with the language
@@ -247,6 +286,10 @@ func (h *Handler) matchLanguagePage(r *http.Request) (http.Handler, bool) {
 		r.SetPathValue("lang", prefix)
 		return h.user(http.HandlerFunc(h.retiredStudyPrefixedPageRedirect)), true
 	}
+	if rest == legacyVocabularyPath {
+		r.SetPathValue("lang", prefix)
+		return h.user(h.legacyPrefixedVocabularyPage()), true
+	}
 	if retired, ok := legacyLanguagePages[rest]; ok {
 		r.SetPathValue("lang", prefix)
 		return h.user(h.legacyPrefixedPage(retired)), true
@@ -346,18 +389,26 @@ func (h *Handler) unprefixedLanguagePage(kind studyLanguagePageKind) http.Handle
 	return h.unprefixedLanguageRedirect(kind, true)
 }
 
+// unprefixedLanguage resolves an unprefixed address's language from a valid
+// ?language= parameter, else the Last study language, and returns the query
+// without that parameter. An old ?language= link keeps its language when the
+// learner has it.
+func unprefixedLanguage(r *http.Request) (language string, query url.Values) {
+	view := shellViewFromContext(r.Context())
+	language = view.lastLanguage()
+	query = r.URL.Query()
+	if queried := canonicalization.NormalizeLanguage(query.Get("language")); view.hasLanguage(queried) {
+		language = queried
+	}
+	query.Del("language")
+	return language, query
+}
+
 // unprefixedLanguageRedirect is unprefixedLanguagePage with the choice whether
-// a retired address keeps its query. An old ?language= link keeps its language
-// when the learner has it, and the parameter is stripped either way.
+// a retired address keeps its query.
 func (h *Handler) unprefixedLanguageRedirect(kind studyLanguagePageKind, keepQuery bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		view := shellViewFromContext(r.Context())
-		language := view.lastLanguage()
-		query := r.URL.Query()
-		if queried := canonicalization.NormalizeLanguage(query.Get("language")); view.hasLanguage(queried) {
-			language = queried
-		}
-		query.Del("language")
+		language, query := unprefixedLanguage(r)
 		rawQuery := query.Encode()
 		if !keepQuery {
 			rawQuery = ""
@@ -370,6 +421,22 @@ func (h *Handler) unprefixedLanguageRedirect(kind studyLanguagePageKind, keepQue
 		}
 		redirectLocal(w, r, studyLanguagePath(kind, language), rawQuery)
 	})
+}
+
+// unprefixedVocabularyRedirect resolves the retired /vocabulary address
+// straight to the final Corpus view the term rule names (ADR 0208 §1).
+func (h *Handler) unprefixedVocabularyRedirect(w http.ResponseWriter, r *http.Request) {
+	language, query := unprefixedLanguage(r)
+	successor, _ := corpusSuccessor(r)
+	rawQuery := ""
+	if successor == pageKindConcordance {
+		rawQuery = query.Encode()
+	}
+	if language == "" {
+		redirectLocal(w, r, readingPath(), "")
+		return
+	}
+	redirectLocal(w, r, studyLanguagePath(successor, language), rawQuery)
 }
 
 // redirectLocal redirects to a local path with an already encoded query. HTMX

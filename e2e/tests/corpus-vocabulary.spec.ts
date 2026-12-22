@@ -21,6 +21,7 @@ test('the Corpus view switch moves between Vocabulary and Concordance', async ({
   const views = page.getByRole('navigation', { name: 'Corpus views' });
   await expect(views.getByRole('link', { name: 'Vocabulary', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(views.getByRole('link', { name: 'Concordance', exact: true })).not.toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'Discarded and Marked known', exact: true })).toHaveAttribute('href', '/de/corpus/held');
 
   const table = page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' });
   await expect(table).toBeVisible();

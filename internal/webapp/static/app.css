@@ -5780,6 +5780,9 @@
     color: var(--muted);
     font-size: 1rem;
   }
+  .vocabulary-page-header__held {
+    margin: 0;
+  }
   .vocabulary-books {
     margin: 0 28px var(--space-3);
   }

@@ -133,6 +133,7 @@ func TestPerLanguageSurfacesWithoutAStudyLanguageRedirectToReading(t *testing.T)
 		"/corpus":                           http.StatusSeeOther,
 		"/corpus/concordance?term=haus":     http.StatusSeeOther,
 		"/vocabulary":                       http.StatusSeeOther,
+		"/vocabulary?term=haus":             http.StatusSeeOther,
 		"/vocabulary/concordance?term=haus": http.StatusSeeOther,
 	} {
 		t.Run(path, func(t *testing.T) {

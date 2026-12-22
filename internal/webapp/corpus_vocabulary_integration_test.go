@@ -64,6 +64,163 @@ func vocabularyRowHTML(page, lemma string) string {
 	return ""
 }
 
+func requireVocabularyHeldItemsLink(t *testing.T, body string) {
+	t.Helper()
+	link := `<a class="vocabulary-action-link" href="/de/corpus/held">Discarded and Marked known</a>`
+	require.Contains(t, body, link)
+	switchIndex := strings.Index(body, `aria-label="Corpus views"`)
+	require.NotEqual(t, -1, switchIndex, "the Corpus view switch is present")
+	assert.Greater(t, strings.Index(body, link), switchIndex, "the held link sits below the view switch")
+}
+
+// TestVocabularyLinksHeldItems holds ADR 0208 §4's navigation: the Vocabulary
+// view links to the Discarded and Marked known page below the view switch in
+// every view state, including withheld and error states.
+func TestVocabularyLinksHeldItems(t *testing.T) {
+	t.Parallel()
+	readyBook := []domain.VocabularyBrowseBook{{ID: fixtures.BookID, Title: "Der lange Weg nach Hause", HasCurrentAnalysis: true, HasVocabularyEvidence: true}}
+	row := domain.VocabularyBrowseRow{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, BookCount: 1}
+
+	t.Run("with rows", func(t *testing.T) {
+		store := fixtures.NewStore()
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "data-book-word")
+		requireVocabularyHeldItemsLink(t, body)
+	})
+
+	t.Run("no Books in the language", func(t *testing.T) {
+		base := fixtures.NewStore()
+		stub := vocabularyStubStore{Store: base, page: domain.VocabularyBrowsePage{}}
+		h, cookies := newVocabularyFixtureSession(t, base, storeDependencies(stub), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "No Books in this study language yet.")
+		requireVocabularyHeldItemsLink(t, body)
+	})
+
+	t.Run("no analyzed Books", func(t *testing.T) {
+		store := fixtures.NewStore()
+		require.NoError(t, store.SetVocabularyBrowseScenario(fixtures.VocabularyBrowseScenarioNoAnalysis))
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "No analyzed Books in this study language yet.")
+		requireVocabularyHeldItemsLink(t, body)
+	})
+
+	t.Run("counts updating", func(t *testing.T) {
+		store := fixtures.NewStore()
+		require.NoError(t, store.SetVocabularyBrowseScenario(fixtures.VocabularyBrowseScenarioCountsUpdating))
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Updating vocabulary counts.")
+		requireVocabularyHeldItemsLink(t, body)
+	})
+
+	t.Run("counts unavailable", func(t *testing.T) {
+		store := fixtures.NewStore()
+		require.NoError(t, store.SetVocabularyBrowseScenario(fixtures.VocabularyBrowseScenarioCountsUnavailable))
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Vocabulary counts unavailable.")
+		requireVocabularyHeldItemsLink(t, body)
+	})
+
+	t.Run("failed read", func(t *testing.T) {
+		base := fixtures.NewStore()
+		stub := vocabularyStubStore{Store: base, err: errors.New("database unavailable")}
+		h, cookies := newVocabularyFixtureSession(t, base, storeDependencies(stub), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
+		require.Equal(t, http.StatusInternalServerError, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Words could not be loaded")
+		requireVocabularyHeldItemsLink(t, body)
+	})
+
+	t.Run("timed out read", func(t *testing.T) {
+		base := fixtures.NewStore()
+		stub := vocabularyStubStore{Store: base, wait: true}
+		h, cookies := newVocabularyFixtureSession(t, base, storeDependencies(stub), 20*time.Millisecond)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
+		require.Equal(t, http.StatusGatewayTimeout, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Words could not be loaded")
+		requireVocabularyHeldItemsLink(t, body)
+	})
+
+	t.Run("changed revision", func(t *testing.T) {
+		base := fixtures.NewStore()
+		stub := vocabularyStubStore{Store: base, page: domain.VocabularyBrowsePage{
+			Books: readyBook, AnalyzedBooks: 1, Total: 1, CorpusRevision: "revision-new", Rows: []domain.VocabularyBrowseRow{row},
+		}}
+		h, cookies := newVocabularyFixtureSession(t, base, storeDependencies(stub), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?rev=revision-old", nil, cookies)
+		require.Equal(t, http.StatusConflict, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Current evidence changed")
+		requireVocabularyHeldItemsLink(t, body)
+	})
+
+	t.Run("malformed query", func(t *testing.T) {
+		store := fixtures.NewStore()
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		for _, query := range []string{"page=abc", "state=unknown", "pos=PROPN", "sort=unknown", "upcoming=2", "upcoming=1"} {
+			response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?"+query, nil, cookies)
+			require.Equal(t, http.StatusBadRequest, response.Code, query)
+			requireVocabularyHeldItemsLink(t, response.Body.String())
+		}
+	})
+
+	t.Run("page past the end", func(t *testing.T) {
+		base := fixtures.NewStore()
+		stub := vocabularyStubStore{Store: base, page: domain.VocabularyBrowsePage{
+			Books: readyBook, AnalyzedBooks: 1, Total: 1, CorpusRevision: "revision", Rows: []domain.VocabularyBrowseRow{row},
+		}}
+		h, cookies := newVocabularyFixtureSession(t, base, storeDependencies(stub), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?page=3", nil, cookies)
+		require.Equal(t, http.StatusNotFound, response.Code)
+		requireVocabularyHeldItemsLink(t, response.Body.String())
+	})
+
+	t.Run("all selected Books unanalyzed", func(t *testing.T) {
+		store := fixtures.NewStore()
+		require.NoError(t, store.SetVocabularyBrowseScenario(fixtures.VocabularyBrowseScenarioNoAnalysis))
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?book="+url.QueryEscape(fixtures.BookID), nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "The selected Books are not analyzed yet")
+		requireVocabularyHeldItemsLink(t, body)
+	})
+
+	t.Run("Books unavailable", func(t *testing.T) {
+		store := fixtures.NewStore()
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?book=missing-book", nil, cookies)
+		require.Equal(t, http.StatusNotFound, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Those Books are not available")
+		requireVocabularyHeldItemsLink(t, body)
+	})
+
+	t.Run("Concordance does not show the link", func(t *testing.T) {
+		store := fixtures.NewStore()
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/concordance", nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		assert.NotContains(t, response.Body.String(), `href="/de/corpus/held"`)
+	})
+}
+
 func TestVocabularyListsWordsAcrossBooks(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

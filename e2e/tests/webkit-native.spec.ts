@@ -150,7 +150,7 @@ test.describe('native WebKit smoke journey', () => {
 
     const destinations = [
       { name: 'Reading', href: '/reading', active: '/reading' },
-      { name: 'Corpus', href: '/de/corpus', active: '/corpus' },
+      { name: 'Corpus', href: '/de/corpus', active: '/corpus/vocabulary' },
       { name: 'Catalog', href: '/catalogs', active: '/catalogs' },
     ];
     for (const destination of destinations) {
@@ -446,7 +446,7 @@ test.describe('native WebKit smoke journey', () => {
       const vocabularyLink = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Corpus', exact: true });
       await expect(vocabularyLink).toHaveAttribute('href', '/de/corpus');
       await vocabularyLink.click();
-      await expect(page).toHaveURL(/\/corpus$/);
+      await expect(page).toHaveURL(/\/corpus\/vocabulary$/);
       await page.goto('/reading');
       await expect(page.getByLabel('Study language')).toHaveCount(0);
       await page.locator('[data-language-filter="it"]').click();
