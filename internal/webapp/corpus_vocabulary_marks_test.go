@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -182,7 +181,7 @@ func TestVocabularyFocusRowOnReturn(t *testing.T) {
 		view.FocusRow = "NOUN:weg"
 		view.FocusRowFound = false
 		html := renderVocabularyView(t, view)
-		assert.Regexp(t, regexp.MustCompile(`id="vocabulary-results-heading"[^>]* autofocus`), html)
+		assert.Regexp(t, `id="vocabulary-results-heading"[^>]* autofocus`, html)
 		assert.Contains(t, html, `id="vocabulary-focus-row-missing"`)
 		assert.Contains(t, html, "The word you came from is no longer on this page. Your filters and page are restored; no other word was substituted.")
 		assert.NotContains(t, renderedVocabularyRow(t, html, "haus"), `autofocus`)
@@ -362,10 +361,10 @@ func TestSafeVocabularyBackAllowsOnlyTheSubmittedLanguagesVocabularyAddress(t *t
 // position the Undo returns to.
 func TestVocabularyBackDropsReceiptParametersAndKeepsTheListPosition(t *testing.T) {
 	t.Parallel()
-	withPosition := httptest.NewRequest(http.MethodPost,
-		"/de/corpus/vocabulary?known_batch=b&message=Marked&error=oops&page=2&rev=r&row=NOUN%3Ahaus", nil)
+	withPosition := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
+		"/de/corpus/vocabulary?known_batch=b&message=Marked&error=oops&page=2&rev=r&row=NOUN%3Ahaus", http.NoBody)
 	assert.Equal(t, "/de/corpus/vocabulary?page=2&rev=r&row=NOUN%3Ahaus", vocabularyBack(withPosition, "de"))
-	onlyReceipt := httptest.NewRequest(http.MethodPost, "/de/corpus/vocabulary?known_batch=b&message=Marked", nil)
+	onlyReceipt := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/de/corpus/vocabulary?known_batch=b&message=Marked", http.NoBody)
 	assert.Equal(t, "/de/corpus/vocabulary", vocabularyBack(onlyReceipt, "de"))
 }
 
@@ -385,7 +384,7 @@ func TestVocabularyPagingDropsRowFocus(t *testing.T) {
 // bookActionPath, as Book detail and held page backs already do.
 func TestBookActionPathAcceptsAVocabularyBack(t *testing.T) {
 	t.Parallel()
-	request := httptest.NewRequest(http.MethodPost, "/study/known-marks", strings.NewReader(url.Values{
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/known-marks", strings.NewReader(url.Values{
 		"language": {"de"}, "back": {"/de/corpus/vocabulary?page=2&rev=r"},
 	}.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -396,7 +395,7 @@ func TestBookActionPathAcceptsAVocabularyBack(t *testing.T) {
 // reading and a failed page read with 503, writing nothing.
 func TestVocabularyKnownMarkPageCheckParseAndLoadRefusals(t *testing.T) {
 	t.Parallel()
-	request := httptest.NewRequest(http.MethodPost, "/study/known-marks", nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/study/known-marks", http.NoBody)
 	h := &Handler{services: Services{Store: StoreDependencies{Reading: failingVocabularyBrowseRead{
 		ReadingStore: &fixtures.Store{}, err: errors.New("database unavailable"),
 	}}}}

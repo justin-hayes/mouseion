@@ -125,39 +125,50 @@ func (h *Handler) readKnownMarkSubmission(r *http.Request, language, action stri
 	case isHeld:
 		recovery = heldBack
 	}
+	items, scope, refusal := readKnownMarkWords(r, language, recovery, navigation)
+	if refusal != nil {
+		return knownMarkSubmission{}, refusal
+	}
+	if isBook {
+		if refusal := h.bookKnownMarkPageCheck(r, language, bookBack, r.Form["word"]); refusal != nil {
+			return knownMarkSubmission{}, refusal
+		}
+	}
+	if isVocabulary {
+		if refusal := h.vocabularyKnownMarkPageCheck(r, language, vocabularyBack, r.Form["word"]); refusal != nil {
+			return knownMarkSubmission{}, refusal
+		}
+	}
+	return knownMarkSubmission{items: items, scope: scope}, nil
+}
+
+// readKnownMarkWords reads a Mark as known or Unmark form's words and scope,
+// refusing an empty or oversized selection, a row control naming more than one
+// word, or a malformed word.
+func readKnownMarkWords(r *http.Request, language, recovery string, navigation NavigationContext) ([]domain.StudyItem, domain.StudyKnownMarkScope, *knownMarkRefusal) {
 	words := r.Form["word"]
 	switch {
 	case len(words) == 0:
-		return knownMarkSubmission{}, &knownMarkRefusal{http.StatusBadRequest, "Select at least one word. Nothing was changed.", recovery, navigation}
+		return nil, "", &knownMarkRefusal{http.StatusBadRequest, "Select at least one word. Nothing was changed.", recovery, navigation}
 	case len(words) > domain.VocabularyBrowsePageSize:
-		return knownMarkSubmission{}, &knownMarkRefusal{http.StatusBadRequest, fmt.Sprintf("Select at most %d words, one page of the list. Nothing was changed.", domain.VocabularyBrowsePageSize), recovery, navigation}
+		return nil, "", &knownMarkRefusal{http.StatusBadRequest, fmt.Sprintf("Select at most %d words, one page of the list. Nothing was changed.", domain.VocabularyBrowsePageSize), recovery, navigation}
 	}
 	scope := domain.StudyKnownMarkPage
 	if r.FormValue(knownMarkScopeField) == string(domain.StudyKnownMarkRow) {
 		scope = domain.StudyKnownMarkRow
 	}
 	if scope == domain.StudyKnownMarkRow && len(words) != 1 {
-		return knownMarkSubmission{}, &knownMarkRefusal{http.StatusBadRequest, "A row's own control names one word. Nothing was changed.", recovery, navigation}
+		return nil, "", &knownMarkRefusal{http.StatusBadRequest, "A row's own control names one word. Nothing was changed.", recovery, navigation}
 	}
 	items := make([]domain.StudyItem, 0, len(words))
 	for _, word := range words {
 		item, ok := studyKnownMarkWord(language, word)
 		if !ok {
-			return knownMarkSubmission{}, &knownMarkRefusal{http.StatusBadRequest, "A selected word could not be read. Nothing was changed.", recovery, navigation}
+			return nil, "", &knownMarkRefusal{http.StatusBadRequest, "A selected word could not be read. Nothing was changed.", recovery, navigation}
 		}
 		items = append(items, item)
 	}
-	if isBook {
-		if refusal := h.bookKnownMarkPageCheck(r, language, bookBack, words); refusal != nil {
-			return knownMarkSubmission{}, refusal
-		}
-	}
-	if isVocabulary {
-		if refusal := h.vocabularyKnownMarkPageCheck(r, language, vocabularyBack, words); refusal != nil {
-			return knownMarkSubmission{}, refusal
-		}
-	}
-	return knownMarkSubmission{items: items, scope: scope}, nil
+	return items, scope, nil
 }
 
 // bookKnownMarkPageCheck binds a Book list's Mark as known or Unmark to the
