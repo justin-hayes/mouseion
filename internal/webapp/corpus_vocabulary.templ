@@ -302,6 +302,12 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 								if row.BareLemmaWithNumberedSibling {
 									<small>the source gives no homograph number</small>
 								}
+								if row.LookedUpCount > 0 {
+									<small data-looked-up>{ fmt.Sprintf("looked up %d×", row.LookedUpCount) }</small>
+								}
+								if row.EncounterCount > 0 {
+									<small data-met>{ fmt.Sprintf("met %d×", row.EncounterCount) }</small>
+								}
 							</span>
 						</th>
 						<td role="cell" class="book-word__pos book-word__extra"><span class="book-word__pos-chip" title={ concordancePartOfSpeechName(row.UPOS) }>{ row.UPOS }</span></td>

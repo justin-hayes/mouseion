@@ -46,14 +46,43 @@ func TestBookEncountersCountsTheSeededReadingByIdentityAndBook(t *testing.T) {
 func TestVocabularyBrowseMarksTheBooksEncounters(t *testing.T) {
 	store := NewStore()
 	store.SeedBookEncounters(OwnerID, BookID, "de", []SeededEncounter{{CanonicalLemma: "lesen", UPOS: "VERB", Count: 3}})
+	store.SeedBookEncounters(OwnerID, LemmaFlagBookID, "de", []SeededEncounter{{CanonicalLemma: "lesen", UPOS: "VERB", Count: 4}})
+	store.SeedBookEncounters("someone-else", BookID, "de", []SeededEncounter{{CanonicalLemma: "lesen", UPOS: "VERB", Count: 10}})
+	store.SeedBookEncounters(OwnerID, BookID, "it", []SeededEncounter{{CanonicalLemma: "lesen", UPOS: "VERB", Count: 20}})
 
-	page, err := store.ListVocabularyBrowsePage(t.Context(), OwnerID, "de", domain.VocabularyBrowseQuery{CurrentBookID: BookID, Page: 1})
-	require.NoError(t, err)
-	met := make(map[string]int64, len(page.Rows))
-	for _, row := range page.Rows {
-		met[row.CanonicalLemma] = row.EncounterCount
+	marks := func(query domain.VocabularyBrowseQuery) map[string]int64 {
+		page, err := store.ListVocabularyBrowsePage(t.Context(), OwnerID, "de", query)
+		require.NoError(t, err)
+		met := make(map[string]int64, len(page.Rows))
+		for _, row := range page.Rows {
+			met[row.CanonicalLemma] = row.EncounterCount
+		}
+		return met
 	}
-	require.Equal(t, map[string]int64{"gehen": 0, "haus": 0, "lesen": 3}, met, "only the word the reading gave shows a count")
+	require.Equal(t, map[string]int64{"gehen": 0, "haus": 0, "lesen": 3}, marks(domain.VocabularyBrowseQuery{CurrentBookID: BookID, Page: 1}), "only the word the reading gave shows a count")
+	require.Equal(t, int64(3), marks(domain.VocabularyBrowseQuery{BookIDs: []string{BookID}, Page: 1})["lesen"], "a selected Book keeps its own reading")
+	require.Equal(t, int64(4), marks(domain.VocabularyBrowseQuery{BookIDs: []string{LemmaFlagBookID}, Page: 1})["lesen"], "another selected Book shows its own reading")
+	require.Equal(t, int64(7), marks(domain.VocabularyBrowseQuery{Page: 1})["lesen"], "no selection sums every analyzed Book")
+	require.Equal(t, int64(7), marks(domain.VocabularyBrowseQuery{BookIDs: []string{BookID, LemmaFlagBookID}, Page: 1})["lesen"], "two selected Books are summed")
+}
+
+func TestVocabularyBrowseScopesTheFixtureLookupMark(t *testing.T) {
+	store := NewStore()
+	lookedUp := func(query domain.VocabularyBrowseQuery) int64 {
+		page, err := store.ListVocabularyBrowsePage(t.Context(), OwnerID, "de", query)
+		require.NoError(t, err)
+		for _, row := range page.Rows {
+			if row.CanonicalLemma == "lesen" {
+				return row.LookedUpCount
+			}
+		}
+		require.Failf(t, "row absent", "no lesen row in %+v", page.Rows)
+		return 0
+	}
+	assert.Equal(t, int64(3), lookedUp(domain.VocabularyBrowseQuery{CurrentBookID: BookID, Page: 1}), "the fixture Book's word list keeps its looked up mark")
+	assert.Equal(t, int64(3), lookedUp(domain.VocabularyBrowseQuery{Page: 1}), "all Books include the fixture Book's looked up mark")
+	assert.Equal(t, int64(3), lookedUp(domain.VocabularyBrowseQuery{BookIDs: []string{BookID, LemmaFlagBookID}, Page: 1}), "a selection including the fixture Book keeps its looked up mark")
+	assert.Zero(t, lookedUp(domain.VocabularyBrowseQuery{BookIDs: []string{LemmaFlagBookID}, Page: 1}), "a selection without the fixture Book has no looked up mark")
 }
 
 func TestIdentityEncountersAggregatesSeededReadingAcrossBooks(t *testing.T) {
