@@ -1,6 +1,6 @@
 # ADR 0146: Learners can discard Study items
 
-Status: **Accepted; implemented (#3037)** · Date: 2026-11-30 ·
+Status: **Accepted; implemented (#3037); §8 amended by [ADR 0208](0208-corpus-opens-on-a-vocabulary-view-across-books.md)** · Date: 2026-11-30 ·
 Author: Justin + OpenCode
 
 Amends [ADR 0136](0136-study-replaces-known-vocabulary-and-prepared-deck.md)
