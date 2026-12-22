@@ -262,12 +262,14 @@ func TestVocabularyComingUpView(t *testing.T) {
 		}
 		html := renderVocabularyView(t, view)
 		assert.Contains(t, html, "No words coming up in this Book match these filters.")
-		assert.Contains(t, html, `href="/de/corpus/vocabulary?book=book-1">Clear filters</a>`)
+		assert.Contains(t, html, `href="/de/corpus/vocabulary?book=book-1"`)
+		assert.Contains(t, html, `>Clear filters</a>`)
 		assert.Contains(t, html, "0 words in your German books · coming up · noun · Mature · starting with “zz”")
 
 		view.Address.Sort = "lemma"
 		html = renderVocabularyView(t, view)
-		assert.Contains(t, html, `href="/de/corpus/vocabulary?book=book-1&amp;sort=lemma">Clear filters</a>`, "Clear filters keeps the chosen dormant sort")
+		assert.Contains(t, html, `href="/de/corpus/vocabulary?book=book-1&amp;sort=lemma"`, "Clear filters keeps the chosen dormant sort")
+		assert.Contains(t, html, `>Clear filters</a>`)
 	})
 
 	t.Run("malformed or unoffered upcoming renders 400 with Show all words", func(t *testing.T) {

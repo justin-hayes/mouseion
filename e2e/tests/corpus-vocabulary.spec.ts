@@ -21,7 +21,7 @@ test('the Corpus view switch moves between Vocabulary and Concordance', async ({
   const views = page.getByRole('navigation', { name: 'Corpus views' });
   await expect(views.getByRole('link', { name: 'Vocabulary', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(views.getByRole('link', { name: 'Concordance', exact: true })).not.toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('link', { name: 'Discarded and Marked known', exact: true })).toHaveAttribute('href', '/de/corpus/held');
+  await expect(page.getByRole('link', { name: 'Discarded and Marked known', exact: true })).toHaveAttribute('href', '/de/corpus/held#study-discards-heading');
 
   const table = page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' });
   await expect(table).toBeVisible();
@@ -155,7 +155,7 @@ test('Vocabulary limits the list to selected Books by keyboard', async ({ page }
   const firstRow = selectedTable.locator('tr[data-book-word]').first();
   await expect(firstRow.locator('[data-occurrences]')).toContainText('In selected Books: 5');
   await expect(firstRow.locator('[data-occurrences-all]')).toContainText('All Books: 8');
-  await expect(firstRow.locator('[data-books]')).toContainText('Books: 2');
+  await expect(firstRow.locator('[data-books]')).toContainText('Books: 1');
 
   await replaced.locator('summary').focus();
   await page.keyboard.press('Enter');
@@ -210,9 +210,10 @@ test('Vocabulary filters combine, update the address and focus the results headi
   await expect(page.locator('#vocabulary-results-heading')).toHaveText('0 words in your German books · noun · Mature · starting with “zz”');
   await expect(page.getByText('No words match these filters.')).toBeVisible();
   const clear = page.getByRole('link', { name: 'Clear filters', exact: true });
-  await expect(clear).toHaveAttribute('href', '/de/corpus/vocabulary');
+  await expect(clear).toHaveAttribute('href', '/de/corpus/vocabulary#vocabulary-results-heading');
   await clear.click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
+  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
   await expect(page.locator('tr[data-book-word]')).toHaveCount(25);
 });
 
@@ -243,6 +244,7 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await routeMatch.check();
     await selector.getByRole('button', { name: 'Apply' }).click();
     await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match$/);
+    await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
     await expect(page.locator('details.vocabulary-books summary')).toHaveText('Route match: familiar German');
     await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state']);
     await expect(page.locator('tr[data-book-word]')).toHaveCount(3);
@@ -250,6 +252,7 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await expect(comingUp).toHaveAttribute('href', '/de/corpus/vocabulary?book=fixture-route-match&upcoming=1');
     await comingUp.click();
     await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match&upcoming=1$/);
+    await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
     await expect(page.locator('#vocabulary-results-heading')).toHaveText('2 words in your German books · coming up');
     await expect(page.locator('tr[data-book-word]')).toHaveCount(2);
     const activeComingUp = page.getByRole('link', { name: 'Coming up', exact: true });
@@ -258,12 +261,14 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await expect(page.locator('tr[data-book-word]').first().locator('[data-upcoming]')).toHaveText('coming up 3×');
     await activeComingUp.click();
     await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match$/);
+    await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
     await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words in your German books');
     await expect(page.locator('tr[data-book-word]')).toHaveCount(3);
     await expect(page.locator('[data-upcoming]')).toHaveCount(0);
     await page.locator('details.vocabulary-books summary').click();
     await page.locator('details.vocabulary-books').getByRole('link', { name: 'All Books' }).click();
-    await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
+    await expect(page).toHaveURL(/\/de\/corpus\/vocabulary(?:#vocabulary-results-heading)?$/);
+    await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
     await expect(page.locator('details.vocabulary-books summary')).toHaveText('All Books');
 
     const filter = page.locator('[data-vocabulary-filter]');
@@ -276,9 +281,21 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     expect(filteredURL.searchParams.get('q')).toBe('ha');
     expect(filteredURL.searchParams.get('state')).toBe('mature');
     expect(filteredURL.searchParams.getAll('pos')).toEqual(['NOUN']);
+    await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
     await expect(page.locator('#vocabulary-results-heading')).toHaveText('1 word in your German books · noun · Mature · starting with “ha”');
     await expect(page.locator('tr[data-book-word]')).toHaveCount(1);
     await expect(page.locator('tr[data-book-word] a')).toHaveText('Haus');
+
+    await filter.getByLabel('Lemma starts with').fill('zz');
+    await filter.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+    await expect(page.getByText('No words match these filters.')).toBeVisible();
+    const clear = page.getByRole('link', { name: 'Clear filters', exact: true });
+    await expect(clear).toHaveAttribute('href', '/de/corpus/vocabulary#vocabulary-results-heading');
+    await clear.click();
+    await expect(page).toHaveURL(/\/de\/corpus\/vocabulary(?:#vocabulary-results-heading)?$/);
+    await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+    await expect(page.locator('tr[data-book-word]')).toHaveCount(25);
 
     const views = page.getByRole('navigation', { name: 'Corpus views' });
     await views.getByRole('link', { name: 'Concordance', exact: true }).click();
@@ -320,8 +337,16 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
   }
 });
 
-test('choosing a sort marks it current and updates the address', async ({ page }) => {
+test('choosing a sort reorders the rows and updates the address', async ({ page }) => {
   await openVocabulary(page);
+  const lemmas = page.locator('tr[data-book-word] a.vocabulary-lemma-link');
+  const expectFirstThree = async (first: string, second: string, third: string) => {
+    await expect(lemmas.nth(0)).toHaveText(first);
+    await expect(lemmas.nth(1)).toHaveText(second);
+    await expect(lemmas.nth(2)).toHaveText(third);
+  };
+  await expectFirstThree('gehen', 'lesen', 'Haus');
+
   const sorts = page.getByRole('group', { name: 'Sort words' });
   await expect(sorts.getByRole('link', { name: 'Most frequent', exact: true })).toHaveAttribute('aria-current', 'true');
   await expect(sorts.getByRole('link', { name: 'In most Books', exact: true })).not.toHaveAttribute('aria-current', 'true');
@@ -333,18 +358,32 @@ test('choosing a sort marks it current and updates the address', async ({ page }
   const byBooks = page.getByRole('group', { name: 'Sort words' });
   await expect(byBooks.getByRole('link', { name: 'In most Books', exact: true })).toHaveAttribute('aria-current', 'true');
   await expect(byBooks.getByRole('link', { name: 'Most frequent', exact: true })).not.toHaveAttribute('aria-current', 'true');
+  await expectFirstThree('lesen', 'gehen', 'Haus');
 
   await byBooks.getByRole('link', { name: 'A–Z', exact: true }).click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?sort=lemma$/);
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
   const byLemma = page.getByRole('group', { name: 'Sort words' });
   await expect(byLemma.getByRole('link', { name: 'A–Z', exact: true })).toHaveAttribute('aria-current', 'true');
+  await expectFirstThree('gehen', 'Haus', 'lesen');
 
   await byLemma.getByRole('link', { name: 'Most frequent', exact: true }).click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
   const byDefault = page.getByRole('group', { name: 'Sort words' });
   await expect(byDefault.getByRole('link', { name: 'Most frequent', exact: true })).toHaveAttribute('aria-current', 'true');
+  await expectFirstThree('gehen', 'lesen', 'Haus');
+
+  await page.goto('/de/corpus/vocabulary?book=fixture-route-match');
+  await expect(lemmas).toHaveCount(3);
+  await expectFirstThree('gehen', 'lesen', 'Haus');
+  const selectedSorts = page.getByRole('group', { name: 'Sort words' });
+  await selectedSorts.getByRole('link', { name: 'In most Books', exact: true }).click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match&sort=books$/);
+  await expectFirstThree('gehen', 'Haus', 'lesen');
+  await page.getByRole('group', { name: 'Sort words' }).getByRole('link', { name: 'A–Z', exact: true }).click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match&sort=lemma$/);
+  await expectFirstThree('gehen', 'Haus', 'lesen');
 });
 
 test('Vocabulary Coming up turns on and off for one Started Book', async ({ page }) => {
@@ -445,4 +484,13 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
   await expect(page.locator('#vocabulary-results-heading')).toHaveText('1 word in your German books · noun · Mature · starting with “ha”');
   await expect(page.locator('tr[data-book-word]')).toHaveCount(1);
   await expectNoPageOverflow(page, '320px filtered vocabulary');
+
+  const longPrefix = 'donaudampfschifffahrtsgesellschaftskapitänsmützen'.repeat(3);
+  await page.goto('/de/corpus/vocabulary?q=' + encodeURIComponent(longPrefix));
+  await expect(page.locator('#vocabulary-results-heading')).toContainText(longPrefix);
+  await expectNoPageOverflow(page, '320px long prefix');
+
+  await page.goto('/it/corpus/vocabulary?book=fixture-edge-content');
+  await expect(page.locator('details.vocabulary-books summary')).toContainText('Donaudampfschifffahrtsgesellschaftskapitänsmütze');
+  await expectNoPageOverflow(page, '320px long Book title');
 });

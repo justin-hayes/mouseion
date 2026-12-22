@@ -133,7 +133,8 @@ func TestVocabularySortLinksMarkTheActiveOrder(t *testing.T) {
 		html := renderVocabularySortView(t, view)
 		require.Contains(t, html, `role="group" aria-label="Sort words"`)
 		mostFrequent := vocabularyAnchorForLabel(t, html, "Most frequent")
-		require.Contains(t, mostFrequent, `href="/de/corpus/vocabulary"`)
+		require.Contains(t, mostFrequent, `href="/de/corpus/vocabulary#vocabulary-results-heading"`)
+		require.Contains(t, mostFrequent, `hx-get="/de/corpus/vocabulary"`)
 		require.Contains(t, mostFrequent, `aria-current="true"`)
 		inMostBooks := vocabularyAnchorForLabel(t, html, "In most Books")
 		require.Contains(t, inMostBooks, `href="/de/corpus/vocabulary?sort=books"`)
@@ -147,7 +148,7 @@ func TestVocabularySortLinksMarkTheActiveOrder(t *testing.T) {
 		view := vocabularyView{Language: "de", Address: vocabularyAddress{Page: 2, Revision: "old", Sort: "lemma"}, Page: readyPage}
 		html := renderVocabularySortView(t, view)
 		mostFrequent := vocabularyAnchorForLabel(t, html, "Most frequent")
-		require.Contains(t, mostFrequent, `href="/de/corpus/vocabulary"`)
+		require.Contains(t, mostFrequent, `href="/de/corpus/vocabulary#vocabulary-results-heading"`)
 		require.NotContains(t, mostFrequent, `aria-current="true"`)
 		inMostBooks := vocabularyAnchorForLabel(t, html, "In most Books")
 		require.Contains(t, inMostBooks, `href="/de/corpus/vocabulary?sort=books"`)

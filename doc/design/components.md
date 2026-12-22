@@ -98,7 +98,7 @@ work without JavaScript. The Concordance link opens an empty search. The base
 address `/{language}/corpus` redirects `303`: to Concordance keeping its query
 when the query has a `term` parameter, otherwise to Vocabulary without its
 query. On Vocabulary, a **Discarded and Marked known** link sits below the view
-switch in every view state and opens `/{language}/corpus/held`.
+switch in every view state and opens `/{language}/corpus/held#study-discards-heading`.
 
 **Concordance** (Lesepult, `doc/design/redesign/designs/Corpus.dc.html` and
 `CorpusMobile.dc.html`) has three blocks:
@@ -166,7 +166,10 @@ four together mean none. The form carries the view's other parameters as
 hidden inputs except `page` and `rev`, so applying a filter starts page 1 and
 drops the stale revision. htmx replaces the whole view region, controls
 included, pushes the address and focuses `#vocabulary-results-heading`
-(`tabindex="-1"`); a withheld or error state focuses `#vocabulary-recovery`.
+(`tabindex="-1"`); without JavaScript a refined full-page response renders
+`autofocus` on the heading and a plain link that clears to the unfiltered page
+carries the `#vocabulary-results-heading` fragment, so filtering focuses the
+heading either way, and a withheld or error state focuses `#vocabulary-recovery`.
 Every link and the form also work without JavaScript. The results heading
 starts with `N words in your German books`, then appends each applied filter in
 order: ` · <parts of speech>` (the existing part-of-speech names in canonical
@@ -177,7 +180,10 @@ reusing the Forms found chip pattern: the active order carries
 `#vocabulary-workflow` with htmx, and changing the order keeps the other
 parameters except `page` and `rev`. The `sort` parameter is `occurrences`
 (default, omitted), `books` or `lemma`; any other value returns 400 with a
-**Show most frequent** recovery link that keeps the other filters. The table
+**Show most frequent** recovery link that keeps the other filters. While
+**Coming up** is on, the sort links are hidden and `sort` is ignored for the
+order, but the chosen sort stays dormant in the address and in links that keep
+Coming up so turning it off restores it; a row action's `back` omits it. The table
 has columns **Lemma**, **Part of speech**, **Occurrences**, **Books** and
 **Study state** without a selection, and **Lemma**, **Part of speech**, **In
 selected Books**, **All Books**, **Books** and **Study state** with one,
@@ -188,7 +194,8 @@ disclosure, expanding to show the part of speech and counts. Each row offers the
 word list's row controls with the same labels, accessible names and routes:
 **Restore** and **Mark as known for recognition** on a Discarded word, **Mark
 as known for recognition** on a Not yet introduced, In study or Mature word,
-**Unmark** on a Marked known word, and none on an Idiom. A row action posts to
+**Unmark** on a Marked known word. Vocabulary excludes Idioms, proper nouns and
+function words (ADR 0208 §2). A row action posts to
 the shared routes with `scope=row`, validates its `back` as a local
 `/{language}/corpus/vocabulary` in-language Vocabulary address with no
 fragment, checks the page and loaded revision, and returns to the same filters,

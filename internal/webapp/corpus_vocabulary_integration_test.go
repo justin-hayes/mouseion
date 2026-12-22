@@ -69,7 +69,7 @@ func vocabularyRowHTML(page, lemma string) string {
 
 func requireVocabularyHeldItemsLink(t *testing.T, body string) {
 	t.Helper()
-	link := `<a class="vocabulary-action-link" href="/de/corpus/held">Discarded and Marked known</a>`
+	link := `<a class="vocabulary-action-link" href="/de/corpus/held#study-discards-heading">Discarded and Marked known</a>`
 	require.Contains(t, body, link)
 	switchIndex := strings.Index(body, `aria-label="Corpus views"`)
 	require.NotEqual(t, -1, switchIndex, "the Corpus view switch is present")

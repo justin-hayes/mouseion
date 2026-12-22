@@ -361,7 +361,7 @@ func TestVocabularyHeaderShowsPeerViews(t *testing.T) {
 			otherLink := regexp.MustCompile(`<a class="corpus-tab" href="[^"]+">\s*` + test.otherLabel + `</a>`)
 			assert.True(t, otherLink.MatchString(html), "only the current view carries aria-current")
 			assert.NotContains(t, html, "/corpus/import", "the retired import surface is not linked")
-			heldLink := `<a class="vocabulary-action-link" href="/de/corpus/held">Discarded and Marked known</a>`
+			heldLink := `<a class="vocabulary-action-link" href="/de/corpus/held#study-discards-heading">Discarded and Marked known</a>`
 			if test.current == pageKindVocabulary {
 				assert.Contains(t, html, heldLink, "Vocabulary links to the held page")
 				assert.Greater(t, strings.Index(html, heldLink), strings.Index(html, `aria-label="Corpus views"`), "the held link sits below the view switch")

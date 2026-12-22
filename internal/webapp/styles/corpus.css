@@ -41,12 +41,14 @@ body.corpus-shell .vocabulary-page-header h1 {
 
 .vocabulary-books__summary {
   display: flex;
+  min-width: 0;
   min-height: 44px;
   align-items: center;
   cursor: pointer;
   color: var(--ink);
   font-size: 0.875rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .vocabulary-books__panel {
@@ -88,6 +90,7 @@ body.corpus-shell .vocabulary-page-header h1 {
 
 .vocabulary-books__option {
   display: flex;
+  min-width: 0;
   min-height: 44px;
   flex-wrap: wrap;
   align-items: center;

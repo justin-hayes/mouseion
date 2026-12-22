@@ -275,6 +275,9 @@ func TestVocabularyViewStatesRenderOwnMessages(t *testing.T) {
 		require.Equal(t, http.StatusConflict, status)
 		require.Contains(t, html, "Current evidence changed")
 		require.Contains(t, html, "Refresh words")
+		require.Contains(t, html, `feedback--error`, "a blocking failure uses error feedback")
+		require.Contains(t, html, `<a class="button" href="/de/corpus/vocabulary">Refresh words</a>`)
+		require.NotContains(t, html, `role="button"`, "navigation keeps native link semantics")
 		require.Contains(t, html, `href="/de/corpus/vocabulary"`)
 		require.NotContains(t, html, "revision-new")
 		require.NotContains(t, html, "rev=")
@@ -288,8 +291,9 @@ func TestVocabularyViewStatesRenderOwnMessages(t *testing.T) {
 		require.Equal(t, http.StatusNotFound, status)
 		require.Contains(t, html, "That page is not available")
 		require.Contains(t, html, "Page 4 is past the end of these results, which have 3.")
+		require.Contains(t, html, `feedback--error`)
 		require.Contains(t, html, `>First page</a>`)
-		require.Contains(t, html, `href="/de/corpus/vocabulary"`, "first page drops the revision")
+		require.Contains(t, html, `<a class="button" href="/de/corpus/vocabulary">First page</a>`, "first page drops the revision")
 		require.NotContains(t, html, "data-book-word")
 	})
 	t.Run("malformed page", func(t *testing.T) {
@@ -298,8 +302,9 @@ func TestVocabularyViewStatesRenderOwnMessages(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, status)
 		require.Contains(t, html, "That page is not available")
 		require.Contains(t, html, `Pages are numbered from 1, and &#34;abc&#34; is not a page number. No results were substituted.`)
+		require.Contains(t, html, `feedback--error`)
 		require.Contains(t, html, `>First page</a>`)
-		require.Contains(t, html, `href="/de/corpus/vocabulary"`, "first page drops the revision")
+		require.Contains(t, html, `<a class="button" href="/de/corpus/vocabulary">First page</a>`, "first page drops the revision")
 	})
 	t.Run("the last page is in range", func(t *testing.T) {
 		store := vocabularyStateStore{Store: fixtures.NewStore(), page: domain.VocabularyBrowsePage{
@@ -390,7 +395,7 @@ func TestVocabularyListPageShowsNoWordsState(t *testing.T) {
 	html := output.String()
 	assert.Contains(t, html, "No words match these filters.")
 	assert.Contains(t, html, "Clear filters")
-	assert.Contains(t, html, `href="/de/corpus/vocabulary"`)
+	assert.Contains(t, html, `href="/de/corpus/vocabulary#vocabulary-results-heading"`)
 	assert.Contains(t, html, `id="vocabulary-results-heading"`)
 	assert.NotContains(t, html, "Page 1 of")
 	assert.NotContains(t, html, "data-book-word")
@@ -444,7 +449,7 @@ func TestVocabularyBookSelectorRendersOptionsSummaryAndHiddenInputs(t *testing.T
 		`Not analyzed yet`,
 		`>Apply</button>`,
 		`>All Books</a>`,
-		`href="/de/corpus/vocabulary"`,
+		`href="/de/corpus/vocabulary#vocabulary-results-heading"`,
 		`<legend>Books</legend>`,
 	} {
 		assert.Contains(t, selector, want)

@@ -151,7 +151,8 @@ func TestVocabularyFilters(t *testing.T) {
 		emptyBody := empty.Body.String()
 		require.Equal(t, "0 words in your German books · verb · Mature · starting with “ha”", vocabularyFilterHeadingText(emptyBody))
 		require.Contains(t, emptyBody, "No words match these filters.")
-		require.Contains(t, emptyBody, `href="/de/corpus/vocabulary">Clear filters</a>`)
+		require.Contains(t, emptyBody, `href="/de/corpus/vocabulary#vocabulary-results-heading"`)
+		require.Contains(t, emptyBody, `>Clear filters</a>`)
 		assert.NotContains(t, emptyBody, "data-book-word")
 	})
 

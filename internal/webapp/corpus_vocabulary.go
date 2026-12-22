@@ -742,10 +742,34 @@ func (v vocabularyView) FocusRowMissing() bool {
 	return v.FocusRow != "" && !v.FocusRowFound
 }
 
-// vocabularyHeadingFocused gives the results heading focus when the row a
-// learner came from is gone. A found row focuses that row instead.
+// vocabularyHeadingFocused gives the results heading focus on a refined view
+// (a filter, sort, Book selection, Coming up or later page), or when the row a
+// learner came from is gone. A found row focuses that row instead. The server
+// renders the heading's autofocus for a plain full-page request, so filtering
+// focuses the heading without JavaScript too.
 func vocabularyHeadingFocused(view vocabularyView) bool {
-	return view.FocusRowMissing()
+	if view.FocusRow != "" {
+		return !view.FocusRowFound
+	}
+	return view.Filtered() || view.Address.Page > 1
+}
+
+// Filtered reports whether the Vocabulary address applies any filter, sort or
+// Book selection beyond the unfiltered first page.
+func (v vocabularyView) Filtered() bool {
+	return v.Address.Prefix != "" || v.Address.State != "" || len(v.Address.POS) > 0 ||
+		len(v.Address.Books) > 0 || v.Address.Sort != "" || v.Address.Upcoming
+}
+
+// vocabularyFocusLinkURL adds the results heading fragment to a link whose
+// target carries no applied parameter, so the heading takes focus after the
+// plain navigation without JavaScript. A link with a query is focused by the
+// server-rendered autofocus instead.
+func vocabularyFocusLinkURL(href string) string {
+	if strings.Contains(href, "?") {
+		return href
+	}
+	return href + "#vocabulary-results-heading"
 }
 
 // vocabularySubtitle says what the Vocabulary view is for, naming the study

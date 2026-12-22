@@ -173,6 +173,44 @@ func TestVocabularyFilterAddresses(t *testing.T) {
 	})
 }
 
+func TestVocabularyResultsHeadingFocus(t *testing.T) {
+	t.Parallel()
+	base := vocabularyView{Language: "de", Address: vocabularyAddress{Page: 1}}
+	require.False(t, vocabularyHeadingFocused(base), "the unfiltered first page does not steal focus")
+	for _, address := range []vocabularyAddress{
+		{Page: 1, Prefix: "ha"},
+		{Page: 1, State: "mature"},
+		{Page: 1, POS: []string{"NOUN"}},
+		{Page: 1, Books: []string{"book-1"}},
+		{Page: 1, Sort: "lemma"},
+		{Page: 1, Books: []string{"book-1"}, Upcoming: true},
+		{Page: 2},
+	} {
+		view := base
+		view.Address = address
+		require.True(t, vocabularyHeadingFocused(view), "%+v", address)
+	}
+	found := base
+	found.FocusRow, found.FocusRowFound = "NOUN:haus", true
+	found.Address.Prefix = "ha"
+	require.False(t, vocabularyHeadingFocused(found), "a found row takes focus instead of the heading")
+	missing := found
+	missing.FocusRowFound = false
+	require.True(t, vocabularyHeadingFocused(missing), "a missing row focuses the heading")
+
+	readyBook := []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true}}
+	store := vocabularyStateStore{Store: fixtures.NewStore(), page: domain.VocabularyBrowsePage{
+		Books: readyBook, AnalyzedBooks: 1, Total: 0, CorpusRevision: "loaded",
+	}}
+	status, html := renderVocabularyState(t, browseTestServices(store), "/de/corpus/vocabulary?q=zz")
+	require.Equal(t, http.StatusOK, status)
+	require.Regexp(t, `id="vocabulary-results-heading"[^>]* autofocus`, html, "a filtered plain request focuses the heading")
+	require.Contains(t, html, `href="/de/corpus/vocabulary#vocabulary-results-heading"`)
+	require.Contains(t, html, `hx-get="/de/corpus/vocabulary"`, "Clear filters swaps the workflow with the clean address")
+	require.Contains(t, html, `hx-target="#vocabulary-workflow"`)
+	require.Contains(t, html, `hx-swap="outerHTML"`)
+}
+
 func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 	t.Parallel()
 	readyBook := []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true}}
@@ -257,7 +295,8 @@ func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 			"/de/corpus/vocabulary?q=zz&state=mature&pos=NOUN")
 		require.Equal(t, http.StatusOK, status)
 		require.Contains(t, html, "No words match these filters.")
-		require.Contains(t, html, `href="/de/corpus/vocabulary">Clear filters</a>`)
+		require.Contains(t, html, `href="/de/corpus/vocabulary#vocabulary-results-heading"`)
+		require.Contains(t, html, `>Clear filters</a>`)
 		require.Contains(t, html, "0 words in your German books · noun · Mature · starting with “zz”")
 	})
 }

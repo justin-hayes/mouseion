@@ -665,6 +665,7 @@ button.book-words__apply {
   color: var(--muted);
   font-size: 0.875rem;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .book-words__summary:focus-visible {

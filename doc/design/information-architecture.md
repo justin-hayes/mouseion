@@ -176,7 +176,7 @@ per 100 Encounters by the word's Study state when the learner met it.
 
 ### Corpus
 
-The **Corpus** is the language as a whole: the analyzed Books in My Books in
+The **Corpus** is the language as a whole: the analyzed Books in Reading in
 that study language. It keeps its name and has two peer views under one
 heading, switched by two links (**Vocabulary**, **Concordance**) with
 `aria-current="page"` on the current one. **Vocabulary**
@@ -184,13 +184,13 @@ heading, switched by two links (**Vocabulary**, **Concordance**) with
 Books, 25 to a page, with Lemma, Part of speech, Occurrences, Books and Study
 state columns, ordered by **Most frequent** (the default `occurrences` order),
 **In most Books** or **A–Z**, and offers **Coming up** (which replaces the sort
-while it is on) when one Started Book with a current completed analysis is
-selected. Each row opens its word in Concordance carrying the
+while it is on, keeping the chosen sort dormant so turning it off restores it)
+when one Started Book with a current completed analysis is selected. Each row opens its word in Concordance carrying the
 Vocabulary origin (Books, filters, sort, page, row and revision); **Back to
 Vocabulary** returns to the same list and focuses the row, explaining a missing
 row and asking to **Refresh words** when the evidence changed. Below its view
-switch, Vocabulary links to the **Discarded and Marked known** page in every
-view state. **Concordance** (`/{language}/corpus/concordance`) is the search
+switch, Vocabulary links to the **Discarded and Marked known** page's Discarded
+section (`/{language}/corpus/held#study-discards-heading`) in every view state. **Concordance** (`/{language}/corpus/concordance`) is the search
 card, lemma card with Forms found, and hits. The base address
 `/{language}/corpus` redirects with `303`: to Concordance, keeping its query,
 when the query has a `term` parameter; otherwise to Vocabulary with its query

@@ -17,7 +17,7 @@ test('Corpus heading keeps the compact hierarchy and switches between the two vi
   const header = page.locator('.vocabulary-page-header');
   const heading = header.getByRole('heading', { name: 'Corpus', exact: true });
   await expect(heading).toBeVisible();
-  await expect(header.getByRole('link', { name: 'Discarded and Marked known', exact: true })).toHaveAttribute('href', '/de/corpus/held');
+  await expect(header.getByRole('link', { name: 'Discarded and Marked known', exact: true })).toHaveAttribute('href', '/de/corpus/held#study-discards-heading');
   const views = header.getByRole('navigation', { name: 'Corpus views' });
   await expect(views.getByRole('link', { name: 'Vocabulary', exact: true })).toHaveAttribute('href', '/de/corpus/vocabulary');
   await expect(views.getByRole('link', { name: 'Concordance', exact: true })).toHaveAttribute('href', '/de/corpus/concordance');
