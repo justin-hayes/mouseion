@@ -56,7 +56,7 @@ func TestVocabularyStaysInteractiveOnALargeLibrary(t *testing.T) {
 		require.Len(t, page.Rows, domain.VocabularyBrowsePageSize)
 		require.Equal(t, warm.Total, page.Total)
 	}
-	fastest := testutil.FastestRun(runs)
-	t.Log(testutil.BudgetVerdictLog("all-Books vocabulary list", fastest, repetitions, vocabularyBrowseScaleBudget))
-	assert.Less(t, fastest, vocabularyBrowseScaleBudget, "the all-Books Vocabulary list took %s", fastest)
+	median := testutil.MedianRun(runs)
+	t.Log(testutil.BudgetMedianVerdictLog("all-Books vocabulary list", median, repetitions, vocabularyBrowseScaleBudget))
+	assert.Less(t, median, vocabularyBrowseScaleBudget, "the all-Books Vocabulary list median took %s", median)
 }
