@@ -1,0 +1,313 @@
+//go:build integration
+
+package webapp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/auth"
+	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/fixtures"
+	"github.com/justin-hayes/mouseion/internal/persistence"
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/webauth"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// seedVocabularyBook creates an analyzed Book in language whose corpus holds
+// words with their occurrence counts and builds its Browse projection.
+func seedVocabularyBook(t *testing.T, ctx context.Context, store *persistence.PostgresStore, language, owner, suffix, title string, words ...testutil.CorpusWord) {
+	t.Helper()
+	book, source, corpus := seedAnalyzedBookIn(t, ctx, store, language, owner, suffix, title, nil)
+	unitID := domain.EPUBUnitID(0, suffix)
+	var runID string
+	require.NoError(t, store.Pool().QueryRow(ctx, `SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner, book.ID).Scan(&runID))
+	ordinal, offset := int64(0), int64(0)
+	for _, word := range words {
+		sentence := testutil.CorpusSentence(language, word)
+		for range max(word.Occurrences, 1) {
+			ordinal, offset = testutil.SeedCorpusSentence(t, ctx, store.Pool(), owner, corpus.ID, language, runID, unitID, ordinal, offset, sentence)
+		}
+	}
+	tx, err := store.Pool().Begin(ctx)
+	require.NoError(t, err)
+	require.NoError(t, persistence.BuildVocabularyBrowseCountsTx(ctx, tx, owner, book.ID, source.ID, runID, corpus.ID, language))
+	require.NoError(t, tx.Commit(ctx))
+}
+
+func newVocabularyWebapp(t *testing.T, store *persistence.PostgresStore, username string) (*Handler, []*http.Cookie) {
+	t.Helper()
+	authService := auth.New(store, time.Hour, time.Now)
+	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	cookies, _ := loginCookies(t, h, username, username+"-password")
+	return h, cookies
+}
+
+func vocabularyRowHTML(page, lemma string) string {
+	for _, row := range strings.Split(page, "<tr ")[1:] {
+		row, _, _ = strings.Cut(row, "</tr>")
+		if strings.Contains(row, "term="+url.QueryEscape(lemma)+"&amp;upos=") {
+			return row
+		}
+	}
+	return ""
+}
+
+func TestVocabularyListsWordsAcrossBooks(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openWebappIntegrationStore(t, ctx)
+	alice := createUpcomingAccount(t, ctx, store, "corpus-vocab-alice")
+	bob := createUpcomingAccount(t, ctx, store, "corpus-vocab-bob")
+	seedVocabularyBook(t, ctx, store, "de", alice.ID, "corpus-vocab-a", "Alice Book A", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	seedVocabularyBook(t, ctx, store, "de", alice.ID, "corpus-vocab-b", "Alice Book B", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	seedVocabularyBook(t, ctx, store, "it", alice.ID, "corpus-vocab-it", "Alice Italian Book",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 5},
+		testutil.CorpusWord{Lemma: "casa", UPOS: "NOUN", Occurrences: 2},
+	)
+	seedVocabularyBook(t, ctx, store, "de", bob.ID, "corpus-vocab-bob", "Bob German Book",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 4},
+		testutil.CorpusWord{Lemma: "geheim", UPOS: "NOUN", Occurrences: 1},
+	)
+	require.NoError(t, store.SetActiveStudyLanguage(ctx, alice.ID, "de"))
+	h, cookies := newVocabularyWebapp(t, store, "corpus-vocab-alice")
+
+	response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	body := response.Body.String()
+	row := vocabularyRowHTML(body, "haus")
+	require.NotEmpty(t, row, "the cross-Book lemma row is rendered")
+	assert.Contains(t, row, "Occurrences: </span>4<", "three occurrences in one Book and one in another total four")
+	assert.Contains(t, row, "Books: </span>2<", "the lemma appears in two Books")
+	assert.Contains(t, row, `href="/de/corpus/concordance?as=lemma&amp;page=1&amp;term=haus&amp;upos=NOUN"`, "the row opens exact lemma and POS in Concordance")
+	assert.NotContains(t, row, "from_", "row links carry no origin yet")
+	assert.NotContains(t, body, "casa", "words in another study language are absent")
+	assert.NotContains(t, body, "geheim", "words in another learner's Books are absent")
+	assert.Equal(t, 1, strings.Count(body, "data-book-word "), "the language's one identity is listed once")
+	assert.Contains(t, body, "1 word in your German books")
+}
+
+func TestVocabularyOrdersAndPages(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openWebappIntegrationStore(t, ctx)
+	owner := createUpcomingAccount(t, ctx, store, "corpus-vocab-order")
+	words := []testutil.CorpusWord{
+		{Lemma: "alpha", UPOS: "NOUN", Occurrences: 3},
+		{Lemma: "beta", UPOS: "NOUN", Occurrences: 3},
+		{Lemma: "gamma", UPOS: "NOUN", Occurrences: 2},
+		{Lemma: "gamma", UPOS: "VERB", Occurrences: 2},
+		{Lemma: "delta", UPOS: "NOUN", LexicalDiscriminator: "b", Occurrences: 1},
+		{Lemma: "delta", UPOS: "NOUN", LexicalDiscriminator: "a", Occurrences: 1},
+	}
+	for i := range 20 {
+		words = append(words, testutil.CorpusWord{Lemma: fmt.Sprintf("filler%02d", i), UPOS: "NOUN", Occurrences: 1})
+	}
+	seedVocabularyBook(t, ctx, store, "de", owner.ID, "corpus-vocab-order", "Ordered Book", words...)
+	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "de"))
+	h, cookies := newVocabularyWebapp(t, store, "corpus-vocab-order")
+
+	t.Run("orders by occurrences, lemma, part of speech and lexical discriminator across 25-row pages", func(t *testing.T) {
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Page 1 of 2")
+		assert.Equal(t, 25, strings.Count(body, "data-book-word "), "a page holds 25 rows")
+		order := []string{
+			browseRowElementID(browseRowKey("NOUN", "alpha", "")),
+			browseRowElementID(browseRowKey("NOUN", "beta", "")),
+			browseRowElementID(browseRowKey("NOUN", "gamma", "")),
+			browseRowElementID(browseRowKey("VERB", "gamma", "")),
+			browseRowElementID(browseRowKey("NOUN", "delta", "a")),
+			browseRowElementID(browseRowKey("NOUN", "delta", "b")),
+			browseRowElementID(browseRowKey("NOUN", "filler00", "")),
+			browseRowElementID(browseRowKey("NOUN", "filler18", "")),
+		}
+		last := -1
+		for _, id := range order {
+			at := strings.Index(body, id)
+			require.NotEqual(t, -1, at, "row %s is on the first page", id)
+			require.Greater(t, at, last, "row %s is after the previous row", id)
+			last = at
+		}
+		assert.NotContains(t, body, browseRowElementID(browseRowKey("NOUN", "filler19", "")), "the 26th row is on page 2")
+		assert.Regexp(t, `href="/de/corpus/vocabulary\?page=2&amp;rev=[0-9a-f]+"`, body, "the page link carries the loaded revision")
+
+		second := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?page=2", nil, cookies)
+		require.Equal(t, http.StatusOK, second.Code)
+		assert.Contains(t, second.Body.String(), "Page 2 of 2")
+		assert.Equal(t, 1, strings.Count(second.Body.String(), "data-book-word "))
+		assert.Contains(t, second.Body.String(), browseRowElementID(browseRowKey("NOUN", "filler19", "")))
+		assert.NotContains(t, second.Body.String(), browseRowElementID(browseRowKey("NOUN", "alpha", "")))
+	})
+
+	t.Run("malformed page returns 400 with a First page link and no rows", func(t *testing.T) {
+		for _, page := range []string{"abc", "0", "-3", "1.5"} {
+			response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?page="+page+"&rev=stale", nil, cookies)
+			require.Equal(t, http.StatusBadRequest, response.Code, page)
+			body := response.Body.String()
+			assert.Contains(t, body, "That page is not available", page)
+			assert.Contains(t, body, `>First page</a>`, page)
+			assert.Contains(t, body, `href="/de/corpus/vocabulary"`, page)
+			assert.NotContains(t, body, "data-book-word", page)
+		}
+	})
+
+	t.Run("a page past the end returns 404 with a First page link and no rows", func(t *testing.T) {
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?page=3", nil, cookies)
+		require.Equal(t, http.StatusNotFound, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Page 3 is past the end of these results, which have 2.")
+		assert.Contains(t, body, `>First page</a>`)
+		assert.Contains(t, body, `href="/de/corpus/vocabulary"`)
+		assert.NotContains(t, body, "data-book-word")
+	})
+
+	t.Run("a malformed page is refused before reading evidence", func(t *testing.T) {
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?page=abc", nil, cookies)
+		assert.Equal(t, http.StatusBadRequest, response.Code)
+	})
+}
+
+type vocabularyStubStore struct {
+	*fixtures.Store
+	page domain.VocabularyBrowsePage
+	err  error
+	wait bool
+}
+
+func (s vocabularyStubStore) ListVocabularyBrowsePage(ctx context.Context, _, language string, _ domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
+	if s.wait {
+		<-ctx.Done()
+		return domain.VocabularyBrowsePage{}, ctx.Err()
+	}
+	if s.err != nil {
+		return domain.VocabularyBrowsePage{}, s.err
+	}
+	page := s.page
+	page.Language = language
+	return page, nil
+}
+
+func newVocabularyFixtureSession(t *testing.T, base *fixtures.Store, deps StoreDependencies, timeout time.Duration) (http.Handler, []*http.Cookie) {
+	t.Helper()
+	authService := auth.New(fixtures.NewAuthStore(), time.Hour, time.Now)
+	services := Services{
+		Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour),
+		Store: deps, Analysis: fixtures.Analysis{Store: base}, SessionLifetime: time.Hour, InteractiveReadTimeout: timeout,
+	}
+	h := New(services)
+	cookies, _ := loginCookies(t, h, fixtures.Username, fixtures.Password)
+	return h, cookies
+}
+
+func TestVocabularyStates(t *testing.T) {
+	t.Parallel()
+	readyBook := []domain.VocabularyBrowseBook{{ID: fixtures.BookID, Title: "Der lange Weg nach Hause", HasCurrentAnalysis: true, HasVocabularyEvidence: true}}
+	row := domain.VocabularyBrowseRow{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, BookCount: 1}
+
+	t.Run("no Books in the language", func(t *testing.T) {
+		base := fixtures.NewStore()
+		stub := vocabularyStubStore{Store: base, page: domain.VocabularyBrowsePage{Rows: []domain.VocabularyBrowseRow{row}}}
+		h, cookies := newVocabularyFixtureSession(t, base, storeDependencies(stub), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "No Books in this study language yet. Add or sync a Book in this language to list its words here.")
+		assert.Contains(t, body, `href="/reading"`)
+		assert.NotContains(t, body, "data-book-word")
+	})
+
+	t.Run("no analyzed Books", func(t *testing.T) {
+		store := fixtures.NewStore()
+		require.NoError(t, store.SetVocabularyBrowseScenario(fixtures.VocabularyBrowseScenarioNoAnalysis))
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "No analyzed Books in this study language yet. Analyze a Book to list its words here.")
+		assert.Contains(t, body, `href="/reading"`)
+		assert.NotContains(t, body, "data-book-word")
+	})
+
+	t.Run("counts updating", func(t *testing.T) {
+		store := fixtures.NewStore()
+		require.NoError(t, store.SetVocabularyBrowseScenario(fixtures.VocabularyBrowseScenarioCountsUpdating))
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?page=2&rev=fixture-current-reading-vocabulary-v1", nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, `id="vocabulary-counts-status"`)
+		assert.Contains(t, body, "Updating vocabulary counts.")
+		assert.Contains(t, body, "Words are withheld until every currently analyzed Book in this study language has exact, ready counts. Refresh status to check again.")
+		assert.Contains(t, body, `href="/de/corpus/vocabulary?page=2"`)
+		assert.NotContains(t, body, "data-book-word")
+	})
+
+	t.Run("counts unavailable", func(t *testing.T) {
+		store := fixtures.NewStore()
+		require.NoError(t, store.SetVocabularyBrowseScenario(fixtures.VocabularyBrowseScenarioCountsUnavailable))
+		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, `id="vocabulary-counts-status"`)
+		assert.Contains(t, body, "Vocabulary counts unavailable.")
+		assert.Contains(t, body, "restart Mouseion")
+		assert.Contains(t, body, `href="/de/corpus/vocabulary"`)
+		assert.NotContains(t, body, "data-book-word")
+	})
+
+	t.Run("failed read", func(t *testing.T) {
+		base := fixtures.NewStore()
+		stub := vocabularyStubStore{Store: base, err: errors.New("database unavailable")}
+		h, cookies := newVocabularyFixtureSession(t, base, storeDependencies(stub), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?page=2&rev=rev-1", nil, cookies)
+		require.Equal(t, http.StatusInternalServerError, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Words could not be loaded")
+		assert.Contains(t, body, "Your search was not applied")
+		assert.Contains(t, body, `name="page" value="2"`)
+		assert.Contains(t, body, `name="rev" value="rev-1"`)
+		assert.Contains(t, body, "Retry")
+		assert.Contains(t, body, `>First page</a>`)
+		assert.NotContains(t, body, "data-book-word")
+	})
+
+	t.Run("timed out read", func(t *testing.T) {
+		base := fixtures.NewStore()
+		stub := vocabularyStubStore{Store: base, wait: true}
+		h, cookies := newVocabularyFixtureSession(t, base, storeDependencies(stub), 20*time.Millisecond)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?page=2", nil, cookies)
+		require.Equal(t, http.StatusGatewayTimeout, response.Code)
+		body := response.Body.String()
+		assert.Contains(t, body, "Words could not be loaded")
+		assert.Contains(t, body, "Retry")
+		assert.Contains(t, body, `name="page" value="2"`)
+	})
+
+	t.Run("changed revision", func(t *testing.T) {
+		base := fixtures.NewStore()
+		stub := vocabularyStubStore{Store: base, page: domain.VocabularyBrowsePage{
+			Books: readyBook, AnalyzedBooks: 1, Total: 1, CorpusRevision: "revision-new", Rows: []domain.VocabularyBrowseRow{row},
+		}}
+		h, cookies := newVocabularyFixtureSession(t, base, storeDependencies(stub), 0)
+		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?page=99&rev=revision-old", nil, cookies)
+		require.Equal(t, http.StatusConflict, response.Code, "a stale revision wins over a page past the end")
+		body := response.Body.String()
+		assert.Contains(t, body, "Current evidence changed")
+		assert.Contains(t, body, "Refresh words")
+		assert.Contains(t, body, `href="/de/corpus/vocabulary"`)
+		assert.NotContains(t, body, "revision-new")
+		assert.NotContains(t, body, "rev=")
+		assert.NotContains(t, body, "data-book-word")
+	})
+}

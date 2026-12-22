@@ -55,10 +55,11 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 	}
 	page := domain.VocabularyBrowsePage{Page: query.Page}
 	page.CurrentBookID = query.CurrentBookID
-	if query.CurrentBookID != BookID {
+	if query.CurrentBookID != "" && query.CurrentBookID != BookID {
 		return page, nil
 	}
 	page.Books = []domain.VocabularyBrowseBook{{ID: BookID, Title: "Der lange Weg nach Hause", HasCurrentAnalysis: true, HasVocabularyEvidence: true}}
+	page.AnalyzedBooks = 1
 	page.CorpusRevision = "fixture-current-reading-vocabulary-v1"
 	scenario := s.vocabularyBrowseScenario()
 	if fixtureVocabularyBrowseScenario(&page, scenario) {
@@ -67,14 +68,36 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 	if query.Prefix == "paging" {
 		return fixtureVocabularyBrowsePaging(page, query), nil
 	}
-	page.Total, page.InventoryTotal, page.ScopedInventoryTotal, page.Rows = fixtureVocabularyBrowseFilteredRows(s.markDiscardedVocabularyRows(owner, language, fixtureVocabularyBrowseRows()), query)
-	pageSize := int64(domain.VocabularyBrowsePageSize)
-	lastPage := max(1, int((page.Total+pageSize-1)/pageSize))
+	rows := fixtureVocabularyBrowseRows()
+	if query.CurrentBookID == "" {
+		rows = fixtureVocabularyBrowseAllRows()
+	}
+	total, inventoryTotal, scopedInventoryTotal, filtered := fixtureVocabularyBrowseFilteredRows(s.markDiscardedVocabularyRows(owner, language, rows), query)
+	page.Total, page.InventoryTotal, page.ScopedInventoryTotal = total, inventoryTotal, scopedInventoryTotal
+	pageSize := int(domain.VocabularyBrowsePageSize)
+	lastPage := max(1, (int(total)+pageSize-1)/pageSize)
 	if page.Page > lastPage {
 		page.Page = lastPage
 	}
+	start := min((page.Page-1)*pageSize, len(filtered))
+	end := min(start+pageSize, len(filtered))
+	page.Rows = filtered[start:end]
 	s.markEncounteredWords(ctx, owner, language, &page)
 	return page, nil
+}
+
+// fixtureVocabularyBrowseAllRows is the all-Books fixture: the representative
+// rows plus enough paging rows for the browser checks to page through the
+// all-Books Vocabulary list.
+func fixtureVocabularyBrowseAllRows() []domain.VocabularyBrowseRow {
+	rows := append([]domain.VocabularyBrowseRow(nil), fixtureVocabularyBrowseRows()...)
+	for i := range 23 {
+		rows = append(rows, domain.VocabularyBrowseRow{
+			CanonicalLemma: fmt.Sprintf("paging%02d", i), UPOS: "NOUN", OccurrenceCount: 1, AcrossBooksOccurrenceCount: 1, BookCount: 1,
+			StudyState: domain.VocabularyStudyNotIntroduced,
+		})
+	}
+	return rows
 }
 
 // markEncounteredWords sets the seeded Encounter count of each row, as the
@@ -99,6 +122,7 @@ func fixtureVocabularyBrowseScenario(page *domain.VocabularyBrowsePage, scenario
 	case VocabularyBrowseScenarioNoAnalysis:
 		page.Books[0].HasCurrentAnalysis, page.Books[0].HasVocabularyEvidence = false, false
 		page.BooksWithoutCurrentAnalysis = 1
+		page.AnalyzedBooks = 0
 	case VocabularyBrowseScenarioNoVocabulary:
 		page.Books[0].HasVocabularyEvidence = false
 	case VocabularyBrowseScenarioCountsUpdating:
@@ -144,9 +168,9 @@ func fixtureVocabularyBrowsePaging(page domain.VocabularyBrowsePage, query domai
 // looked up three times.
 func fixtureVocabularyBrowseRows() []domain.VocabularyBrowseRow {
 	return []domain.VocabularyBrowseRow{
-		{CanonicalLemma: "gehen", UPOS: "VERB", OccurrenceCount: 5, AcrossBooksOccurrenceCount: 8, StudyState: domain.VocabularyStudyNotIntroduced},
-		{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, AcrossBooksOccurrenceCount: 2, StudyState: domain.VocabularyStudyMature},
-		{CanonicalLemma: "lesen", UPOS: "VERB", OccurrenceCount: 3, AcrossBooksOccurrenceCount: 3, StudyState: domain.VocabularyStudyInStudy, LookedUpCount: 3},
+		{CanonicalLemma: "gehen", UPOS: "VERB", OccurrenceCount: 5, AcrossBooksOccurrenceCount: 8, BookCount: 2, StudyState: domain.VocabularyStudyNotIntroduced},
+		{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, AcrossBooksOccurrenceCount: 2, BookCount: 1, StudyState: domain.VocabularyStudyMature},
+		{CanonicalLemma: "lesen", UPOS: "VERB", OccurrenceCount: 3, AcrossBooksOccurrenceCount: 3, BookCount: 1, StudyState: domain.VocabularyStudyInStudy, LookedUpCount: 3},
 	}
 }
 

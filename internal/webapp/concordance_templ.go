@@ -51,7 +51,7 @@ func VocabularyConcordancePageView(user domain.User, csrf, language string, look
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = VocabularyPageHeader(corpusSubtitle(language)).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = VocabularyPageHeader(language, pageKindConcordance, corpusSubtitle(language)).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1358,7 +1358,7 @@ func VocabularySentenceStudyUnavailablePageView(user domain.User, csrf string, b
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = VocabularyPageHeader("").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = VocabularyPageHeader("", "", "").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -4232,7 +4232,7 @@ func VocabularyConcordanceErrorPageView(user domain.User, csrf, language string,
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = VocabularyPageHeader("").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = VocabularyPageHeader(language, pageKindConcordance, "").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -4492,7 +4492,7 @@ func VocabularyConcordanceChangedPageView(user domain.User, csrf, language strin
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = VocabularyPageHeader("").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = VocabularyPageHeader(language, pageKindConcordance, "").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

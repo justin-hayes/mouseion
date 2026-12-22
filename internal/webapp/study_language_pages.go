@@ -15,6 +15,7 @@ type studyLanguagePageKind string
 
 const (
 	pageKindCorpus        studyLanguagePageKind = "corpus"
+	pageKindVocabulary    studyLanguagePageKind = "vocabulary"
 	pageKindCorpusHeld    studyLanguagePageKind = "corpus-held"
 	pageKindConcordance   studyLanguagePageKind = "concordance"
 	pageKindSentenceStudy studyLanguagePageKind = "sentence-study"
@@ -39,6 +40,7 @@ type studyLanguagePage struct {
 // its retired prefixed addresses redirect there.
 var studyLanguagePages = map[studyLanguagePageKind]studyLanguagePage{
 	pageKindCorpus:        {Path: "corpus", Landing: pageKindConcordance},
+	pageKindVocabulary:    {Path: "corpus/vocabulary", Landing: pageKindVocabulary},
 	pageKindCorpusHeld:    {Path: "corpus/held", Landing: pageKindConcordance},
 	pageKindConcordance:   {Path: "corpus/concordance", Landing: pageKindConcordance},
 	pageKindSentenceStudy: {Path: "corpus/concordance/sentence", Landing: pageKindConcordance},
