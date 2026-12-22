@@ -57,6 +57,7 @@ func browseScaleViews(current, other, third, prefix string) []browseScaleView {
 		{"current reading", domain.VocabularyBrowseQuery{CurrentBookID: current, Page: 1}},
 		{"library", domain.VocabularyBrowseQuery{Page: 1}},
 		{"library most frequent", domain.VocabularyBrowseQuery{Sort: "occurrences", Page: 1}},
+		{"library most Books", domain.VocabularyBrowseQuery{Sort: "books", Page: 1}},
 		{"library NOUN", domain.VocabularyBrowseQuery{UPOS: []string{"NOUN"}, Page: 1}},
 		{"one Book", domain.VocabularyBrowseQuery{BookIDs: []string{other}, Page: 1}},
 		{"three Books most frequent", domain.VocabularyBrowseQuery{BookIDs: []string{current, other, third}, Sort: "occurrences", Page: 1}},

@@ -162,6 +162,33 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
   }
 });
 
+test('choosing a sort marks it current and updates the address', async ({ page }) => {
+  await openVocabulary(page);
+  const sorts = page.getByRole('group', { name: 'Sort words' });
+  await expect(sorts.getByRole('link', { name: 'Most frequent', exact: true })).toHaveAttribute('aria-current', 'true');
+  await expect(sorts.getByRole('link', { name: 'In most Books', exact: true })).not.toHaveAttribute('aria-current', 'true');
+  await expect(sorts.getByRole('link', { name: 'A–Z', exact: true })).not.toHaveAttribute('aria-current', 'true');
+
+  await sorts.getByRole('link', { name: 'In most Books', exact: true }).click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?sort=books$/);
+  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+  const byBooks = page.getByRole('group', { name: 'Sort words' });
+  await expect(byBooks.getByRole('link', { name: 'In most Books', exact: true })).toHaveAttribute('aria-current', 'true');
+  await expect(byBooks.getByRole('link', { name: 'Most frequent', exact: true })).not.toHaveAttribute('aria-current', 'true');
+
+  await byBooks.getByRole('link', { name: 'A–Z', exact: true }).click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?sort=lemma$/);
+  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+  const byLemma = page.getByRole('group', { name: 'Sort words' });
+  await expect(byLemma.getByRole('link', { name: 'A–Z', exact: true })).toHaveAttribute('aria-current', 'true');
+
+  await byLemma.getByRole('link', { name: 'Most frequent', exact: true }).click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
+  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+  const byDefault = page.getByRole('group', { name: 'Sort words' });
+  await expect(byDefault.getByRole('link', { name: 'Most frequent', exact: true })).toHaveAttribute('aria-current', 'true');
+});
+
 test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 320, height: 720 });

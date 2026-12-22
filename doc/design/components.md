@@ -77,6 +77,7 @@ The handoff's shared blocks, as built:
 | Quote card | One passage from a Book with what it is about beside it | Lookup or Highlight | Book detail |
 | Word table | A Book's words by Study state with a state filter, row vocabulary actions and current-page bulk Mark as known for recognition and Unmark; one-line rows that expand on compact screens. The Corpus Vocabulary view uses the same row pattern for words across Books without row actions yet | All states or one state; collapsed or expanded row; Marked known state; notice and Undo receipt | Book detail, Corpus (Vocabulary) |
 | Corpus view switch | Two plain links under the Corpus heading, Vocabulary and Concordance, with `aria-current="page"` on the current one | Current view; works without JavaScript; wraps at 320px | Corpus (Vocabulary, Concordance) |
+| Corpus sort links | Three chip links above the Vocabulary table order it by Most frequent, In most Books or A–Z, with `aria-current="true"` on the active order | Active order; works without JavaScript; wraps at 320px | Corpus (Vocabulary) |
 | Row actions menu | Hold a row's less common actions behind one 44px icon button | Closed or open; destructive items as red text | Reading rows |
 | Device card | One KOReader Device or Calibre library with its status, last contact in local time and Revoke | Active or Revoked; update notice; Revoke confirmation open or closed | Devices & sync |
 | Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
@@ -168,20 +169,26 @@ returns 404 with **Show all Books**, and selecting only unanalyzed Books says
 replaces the whole view region, controls included, pushes the address and
 focuses `#vocabulary-results-heading` (`tabindex="-1"`); a withheld or error
 state focuses `#vocabulary-recovery`. Every link also works as a plain link.
-The table has columns **Lemma**, **Part of speech**, **Occurrences**, **Books**
-and **Study state** without a selection, and **Lemma**, **Part of speech**,
-**In selected Books**, **All Books**, **Books** and **Study state** with a
-selection, where "Books" counts the selected Books containing the word and
-frequency uses the selected-Books count; on compact screens each row collapses
-like the Book word list's to the lemma, selected occurrence count, state dot
-and a 44px disclosure, expanding to show the part of speech and counts. Rows
-have no actions yet. A pager ("Page N of M", Previous/Next in
-`nav[aria-label="Word pages"]`) follows the table and keeps the selected
-Books. The view has explicit messages for no Books in the language, no
-analyzed Books, no words matching filters, counts updating, counts
-unavailable, a failed or timed-out read, a malformed or past-end page, and
-changed evidence; counts and errors reuse the Book word list wording, and the
-withheld states keep rows out of the page.
+Above the table sit the sort links **Most frequent**, **In most Books** and
+**A–Z** (Forms found chip pattern with `aria-current="true"` on the active
+order; htmx swaps the whole view and plain links work without JavaScript;
+changing the sort keeps every other parameter except `page` and `rev`,
+starting page 1 without a stale revision). The table has columns **Lemma**,
+**Part of speech**, **Occurrences**, **Books** and **Study state** without a
+selection, and **Lemma**, **Part of speech**, **In selected Books**, **All
+Books**, **Books** and **Study state** with a selection, where "Books" counts
+the selected Books containing the word and frequency uses the selected-Books
+count; the chosen sort orders by occurrences, Books or lemma, with ties by
+lemma, part of speech and lexical discriminator. On compact screens each row
+collapses like the Book word list's to the lemma, selected occurrence count,
+state dot and a 44px disclosure, expanding to show the part of speech and
+counts. Rows have no actions yet. A pager ("Page N of M", Previous/Next in
+`nav[aria-label="Word pages"]`) follows the table and keeps the selected Books
+and chosen sort. The view has explicit messages for no Books in the language,
+no analyzed Books, no words matching filters, counts updating, counts
+unavailable, a failed or timed-out read, a malformed or past-end page, a
+malformed sort and changed evidence; counts and errors reuse the Book word
+list wording, and the withheld states keep rows out of the page.
 
 Browse is the Book detail page's word table (see Book detail below): a Lemma starts
 with field and a native Study state `select`, with a Search button that applies

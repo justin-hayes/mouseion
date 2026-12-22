@@ -126,6 +126,9 @@ func TestVocabularyBooksSummaryAndClearURL(t *testing.T) {
 	}
 	assert.Equal(t, "2 Books", vocabularyBooksSummary(view))
 	assert.Equal(t, "/de/corpus/vocabulary", vocabularyClearBooksURL(view))
+	sorted := view
+	sorted.Address = vocabularyAddress{Books: []string{"book-1", "book-2"}, Page: 2, Revision: "old", Sort: "lemma"}
+	assert.Equal(t, "/de/corpus/vocabulary?sort=lemma", vocabularyClearBooksURL(sorted), "clearing Books keeps the chosen sort")
 	view.Address.Books = []string{"book-1"}
 	assert.Equal(t, "Alpha Book", vocabularyBooksSummary(view))
 	view.Address = vocabularyAddress{Page: 1}
@@ -145,6 +148,7 @@ func TestVocabularyViewURLs(t *testing.T) {
 	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2", vocabularyFirstPageURL(view), "first page drops page and revision and keeps the Books")
 	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2", vocabularyClearFiltersURL(view), "clear filters keeps the selected Books")
 	require.Equal(t, "/de/corpus/vocabulary", vocabularyClearBooksURL(view), "clearing Books drops page and revision")
+	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&sort=lemma", vocabularySortURL("lemma", view), "changing sort keeps the selected Books and drops page and revision")
 }
 
 func TestVocabularySummaryAndSubtitle(t *testing.T) {
@@ -152,7 +156,7 @@ func TestVocabularySummaryAndSubtitle(t *testing.T) {
 	assert.Equal(t, "1 word in your German books", vocabularySummary(vocabularyView{Language: "de", Page: domain.VocabularyBrowsePage{Total: 1}}))
 	assert.Equal(t, "1,204 words in your German books", vocabularySummary(vocabularyView{Language: "de", Page: domain.VocabularyBrowsePage{Total: 1204}}))
 	assert.Equal(t, "3 words", vocabularySummary(vocabularyView{Page: domain.VocabularyBrowsePage{Total: 3}}))
-	assert.Equal(t, "Every word in your German books, most frequent first.", vocabularySubtitle("de"))
+	assert.Equal(t, "Every word in your German books.", vocabularySubtitle("de"))
 	assert.Empty(t, vocabularySubtitle(""))
 }
 
@@ -485,6 +489,21 @@ func TestVocabularyBookSelectorRendersOptionsSummaryAndHiddenInputs(t *testing.T
 		}
 		assert.Contains(t, selector, `name="book" value="book-2" checked disabled`)
 		assert.Contains(t, selector, `<input type="hidden" name="book" value="book-2">`, "a disabled selected Book is still submitted")
+	})
+	t.Run("a non-default sort is carried as a hidden input", func(t *testing.T) {
+		sorted := view
+		sorted.Address.Sort = "lemma"
+		html := renderVocabularyView(t, sorted)
+		selector := html
+		if start := strings.Index(selector, `<details class="vocabulary-books">`); start >= 0 {
+			selector = selector[start:]
+			if end := strings.Index(selector, "</details>"); end >= 0 {
+				selector = selector[:end+len("</details>")]
+			}
+		}
+		assert.Contains(t, selector, `<input type="hidden" name="sort" value="lemma">`)
+		assert.NotContains(t, selector, `name="page"`)
+		assert.NotContains(t, selector, `name="rev"`)
 	})
 }
 
