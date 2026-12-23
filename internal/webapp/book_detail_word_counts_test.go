@@ -128,6 +128,18 @@ func TestBookDetailWordCountStates(t *testing.T) {
 					domain.VocabularyStudyDiscarded:     0,
 				}
 			}},
+			{name: "Book inventory zero with counts present", mutate: func(view *bookWordsView) {
+				view.Page.ScopedInventoryTotal = 0
+			}},
+			{name: "five-count sum zero with scoped inventory present", mutate: func(view *bookWordsView) {
+				view.Page.StudyStateCounts = map[domain.VocabularyStudyState]int64{
+					domain.VocabularyStudyNotIntroduced: 0,
+					domain.VocabularyStudyInStudy:       0,
+					domain.VocabularyStudyMature:        0,
+					domain.VocabularyStudyMarkedKnown:   0,
+					domain.VocabularyStudyDiscarded:     0,
+				}
+			}},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
