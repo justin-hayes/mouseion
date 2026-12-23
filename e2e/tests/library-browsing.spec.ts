@@ -139,7 +139,7 @@ test.describe('Reading collection browsing', () => {
     await expect(page.locator('link[rel="stylesheet"][href*="pico"]')).toHaveCount(0);
     await expect(page.locator('body')).toHaveClass(/reading-shell/);
     await expect(page.getByRole('heading', { level: 1, name: 'Der lange Weg nach Hause', exact: true })).toBeVisible();
-    const words = page.getByRole('region', { name: 'Words in this book' });
+    const words = page.getByRole('region', { name: 'Words in this book', exact: true });
     await expect(words).toBeVisible();
     expect(await words.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
     expect(await words.evaluate(node => getComputedStyle(node).borderTopStyle)).toBe('solid');
