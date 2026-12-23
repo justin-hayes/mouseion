@@ -16,9 +16,7 @@ import (
 // bookDetailView is the Book detail page: the Book, the analysis actions it
 // hosts, and the summary of its words by Study state.
 type bookDetailView struct {
-	Book          domain.MyBook
-	Language      string
-	LanguageLabel string
+	Book domain.MyBook
 	// Words is nil when the Book's language is empty, so no word card exists.
 	Words *bookWordSummaryView
 	// CanExportAnalysis offers the CoNLL-U download: the Book has a published
@@ -115,17 +113,13 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	adoptDetailLanguage(r.Context(), detail)
-	language, languageLabel := activeStudyLanguageForContext(r.Context())
-	if bookLanguage != "" {
-		language = bookLanguage
-	}
-	h.annotateBookToReadLanguage(r.Context(), owner.ID, language, &detail)
+	h.annotateBookToReadLanguage(r.Context(), owner.ID, bookLanguage, &detail)
 	books := []domain.MyBook{detail}
 	h.annotateSourceStructureUpdates(r.Context(), owner.ID, books)
 	detail = books[0]
 	h.loadBookSnapshotConvention(r.Context(), owner.ID, &detail)
 	h.loadUnmatchedVerseLayout(r.Context(), owner.ID, &detail)
-	view := bookDetailView{Book: detail, Language: language, LanguageLabel: languageLabel, CanExportAnalysis: h.services.Store.AnalysisExport != nil && analysisExportOffered(detail), Now: h.now(), Ready: h.readyLanguages(r.Context())}
+	view := bookDetailView{Book: detail, CanExportAnalysis: h.services.Store.AnalysisExport != nil && analysisExportOffered(detail), Now: h.now(), Ready: h.readyLanguages(r.Context())}
 	view.State = domain.ClassifyBookState(detail, view.Now, view.Ready)
 	if h.services.Store.PushProvenance != nil {
 		provenance, pushed, err := h.services.Store.PushProvenance.BookPushProvenance(r.Context(), owner.ID, detail.Book.ID)

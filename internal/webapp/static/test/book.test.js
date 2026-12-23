@@ -210,10 +210,7 @@ test("syncCarriedParams keeps a posting form's return address on the other lists
   const lookupsBack = { value: '/books/b1?lookups=2' };
   const readingDaysBack = { value: '/books/b1?reading_days=2' };
   const elsewhere = { value: '/de/corpus#study-known-marks-heading' };
-  const doc = fakeDoc([
-    fakeRegion('lookups', [], [], [lookupsBack]),
-    fakeRegion('reading-days', [], [], [readingDaysBack, elsewhere]),
-  ]);
+  const doc = fakeDoc([fakeRegion('lookups', [], [], [lookupsBack]), fakeRegion('reading-days', [], [], [readingDaysBack, elsewhere])]);
 
   assert.equal(syncCarriedParams(doc, bookLocation('?q=ha&page=2&rev=r1&lookups=4&highlights=3&reading_days=2')), 2);
 

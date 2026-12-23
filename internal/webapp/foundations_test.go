@@ -127,7 +127,7 @@ func TestVocabularyBrowseUsesOwnedStylesAndHasNoRetiredWorkflow(t *testing.T) {
 	t.Parallel()
 	var reading bytes.Buffer
 	words := bookWordSummaryView{BookID: "book-1", Language: "de", Page: domain.VocabularyBrowsePage{Books: []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Current Book", HasCurrentAnalysis: true}}}}
-	detail := bookDetailView{Book: domain.MyBook{Book: domain.Book{ID: "book-1", Title: "Current Book", LanguageTag: "de"}}, Language: "de", Words: &words}
+	detail := bookDetailView{Book: domain.MyBook{Book: domain.Book{ID: "book-1", Title: "Current Book", LanguageTag: "de"}}, Words: &words}
 	require.NoError(t, BookDetailPage(domain.User{Username: "learner"}, "csrf", detail, "", "").Render(context.Background(), &reading))
 	html := reading.String()
 	assert.Contains(t, html, `href="/static/app.css"`)
