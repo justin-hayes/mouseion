@@ -48,12 +48,12 @@ test('a Catalog search with no match offers to clear it', async ({ page }) => {
   await expect(page).not.toHaveURL(/q=zzzzzz/);
 });
 
-test('a Book word list with no match offers to widen the filter', async ({ page }) => {
+test('a Vocabulary prefix with no match offers to clear the filter', async ({ page }) => {
   await signIn(page);
-  await page.goto('/books/fixture-book?q=zzzz');
+  await page.goto('/de/corpus/vocabulary?book=fixture-book&q=zzzz');
   const words = page.locator('#vocabulary-workflow');
-  const state = await expectEmptyState(page, words, 'No words in this Book match this canonical-lemma prefix.');
-  const clear = state.getByRole('link', { name: 'Clear prefix' });
+  const state = await expectEmptyState(page, words, 'No words match these filters.');
+  const clear = state.getByRole('link', { name: 'Clear filters' });
   expect((await clear.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await clear.click();
   await expect(page).not.toHaveURL(/q=zzzz/);

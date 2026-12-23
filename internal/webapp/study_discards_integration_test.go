@@ -85,15 +85,14 @@ func TestStudyMarkedKnownWordIsHeldAndNotShownAsDiscarded(t *testing.T) {
 	assert.Contains(t, corpus, "Nothing is discarded.")
 	assert.NotContains(t, corpus, `id="study-discard-`)
 
-	// Shown as Marked known, not Discarded, in Words in this book (ADR 0206 §7).
+	// Counted as Marked known, not Discarded, in Words in this book (ADR 0206 §7).
 	books, err := s.store.ListMyBooks(s.ctx, s.owner.ID)
 	require.NoError(t, err)
 	require.NotEmpty(t, books)
 	book := getAs(t, s.h, bookDetailURL(books[0].ID), s.cookies).Body.String()
-	assert.Contains(t, book, `data-study-state>Marked known`)
-	assert.NotContains(t, book, `data-study-state>Not yet introduced`)
-	assert.NotContains(t, book, `data-study-state>Discarded`)
-	assert.NotContains(t, book, `/restore`)
+	assert.Contains(t, book, `<a href="/de/corpus/vocabulary?book=`+books[0].ID+`&amp;state=marked-known">Marked known, 1 word</a>`)
+	assert.Contains(t, book, `<span>Discarded, 0 words</span>`)
+	assert.NotContains(t, book, "/restore")
 
 	// The row is still held, and Restore refuses it.
 	discards := s.discards()

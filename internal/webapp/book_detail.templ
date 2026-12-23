@@ -12,13 +12,12 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// BookDetailPage is a Book's detail page (ADR 0136 §5) in the Lesepult layout
-// (doc/design/redesign/designs/Book.dc.html): the Book's title page with its
-// KOReader hint, a strip of key figures, then what was read, its Lookups, its
-// words and its Highlights in the main column, and Reading time, Document links
-// and Analysis in the side column. Its writes are the analysis actions, Unlink,
-// Restore on a Discarded word, Mark as known and Unmark on a word row, and the
-// word list's bulk Mark as known and Unmark.
+// BookDetailPage is a Book's detail page (ADR 0136 §5, ADR 0208 §5) in the
+// Lesepult layout (doc/design/redesign/designs/Book.dc.html): the Book's title
+// page with its KOReader hint, a strip of key figures, then what was read, its
+// Lookups, its words summary and its Highlights in the main column, and Reading
+// time, Document links and Analysis in the side column. Its writes are the
+// analysis actions and Unlink.
 templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message string, pageError string) {
 	@ShellLayout(myBookDisplayTitle(view.Book), &user, csrf, NavigationReading, shellStyleReading, shellParent{Href: myBookSearchURL(view.Book), Label: "Reading"}) {
 		<nav class="book-breadcrumb" aria-label="Breadcrumb">
@@ -29,9 +28,8 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 			<span class="book-breadcrumb__current" aria-current="page">{ myBookDisplayTitle(view.Book) }</span>
 		</nav>
 		@BookMoreActions(view.Book, view.State, csrf)
-		{{ notice := bookDetailNotice(message, view.KnownMark) }}
-		if notice != "" || view.KnownMark != nil {
-			@knownMarkReceipt(csrf, notice, view.KnownMark, "book-known-mark")
+		if message != "" {
+			@Feedback(FeedbackSuccess, "", message)
 		}
 		if pageError != "" {
 			@Feedback(FeedbackError, "Action needed", pageError)
@@ -43,7 +41,7 @@ templ BookDetailPage(user domain.User, csrf string, view bookDetailView, message
 				@BookProgress(view)
 				@BookLookups(view.Lookups, bookStudyLanguage(view.Book))
 				if view.Words != nil {
-					@BookWords(*view.Words)
+					@BookWordSummary(*view.Words)
 				}
 				@BookHighlights(view.Highlights)
 			</div>
@@ -326,18 +324,16 @@ templ BookDetailActions(book domain.MyBook, state domain.BookState, csrf string,
 	</section>
 }
 
-// BookWords is the table of a Book's words with their Study state, filtered
-// by canonical-lemma prefix and Study state. Its edits are Restore and Mark as
-// known on a Discarded word (ADR 0146 §8, ADR 0206 §6 §7), Mark as known on a
-// Not yet introduced, In study or Mature word, Unmark on a Marked known word,
-// and bulk Mark as known or Unmark for the checked rows of the current page
-// (ADR 0206 §8); other fixes start from a Wrong-word report.
-templ BookWords(view bookWordsView) {
-	<section id="vocabulary-workflow" class="book-card book-words" aria-labelledby="reading-browse-heading" data-book-list="words" data-select-page-region hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)">
+// BookWordSummary is Book detail's Words in this book card (ADR 0208 §5): the
+// Book's words in each Study state, the ten most frequent Not yet introduced
+// words, and links into Vocabulary with the Book selected. It makes no edits and
+// needs no JavaScript.
+templ BookWordSummary(view bookWordSummaryView) {
+	<section id="vocabulary-workflow" class="book-card book-words book-word-summary" aria-labelledby="reading-browse-heading">
 		<div class="book-words__header">
 			<div class="book-words__heading">
 				<h2 id="reading-browse-heading" class="book-card__title">Words in this book</h2>
-				if view.countsAvailable() {
+				if view.countsShown() {
 					<p class="book-words__lede numeric" data-lemma-count>{ readingCoverageCount(view.lemmaCount()) } lemmas</p>
 					<ul class="book-words__state-counts" aria-label="Words by Study state">
 						for _, option := range bookWordStateOptions {
@@ -353,94 +349,60 @@ templ BookWords(view bookWordsView) {
 							}
 						}
 					</ul>
-					<p class="book-words__lede">Counts include every occurrence of the current analysis. To fix a wrong word, report it from its Study card.</p>
 				}
 			</div>
-			if view.Problem == bookWordsReady && len(view.Page.Books) > 0 && view.Page.Books[0].HasCurrentAnalysis {
-				@bookWordsFilterForm(view)
-			}
 		</div>
-		<p id="vocabulary-pending" class="htmx-indicator book-words__notice book-words__pending" role="status">Loading words. The previous results remain visible until the request completes.</p>
-		switch view.Problem {
-			case bookWordsFailed, bookWordsTimedOut:
-				@bookWordsRecovery(view) {
-					@Feedback(FeedbackError, "Words could not be loaded", "Your search was not applied. Retry with this prefix or a shorter one. A failed request is not an empty result.")
-					<form method="get" action={ templ.SafeURL(bookDetailURL(view.BookID)) }>
-						<input type="hidden" name="q" value={ view.Query.Prefix }/>
-						if view.State != "" {
-							<input type="hidden" name="state" value={ view.State }/>
-						}
-						<input type="hidden" name="page" value={ fmt.Sprintf("%d", view.Query.Page) }/>
-						if view.Upcoming {
-							<input type="hidden" name="upcoming" value="1"/>
-						}
-						if view.Query.Revision != "" {
-							<input type="hidden" name="rev" value={ view.Query.Revision }/>
-						}
-						@bookDetailCarryInputs(view.Carry)
-						<button type="submit">Retry</button>
-					</form>
-					<a class="vocabulary-action-link" href={ templ.SafeURL(bookWordsFirstPageURL(view)) }>Clear search</a>
-					<p>The list does not report partial counts as complete.</p>
+		if view.failed() {
+			<div id="vocabulary-recovery" class="book-words__notice" aria-live="polite">
+				@Feedback(FeedbackError, "Words could not be loaded", "") {
+					<p><a class="vocabulary-action-link" href={ templ.SafeURL(bookDetailURL(view.BookID)) }>Try again</a></p>
 				}
-			case bookWordsChanged:
-				@bookWordsRecovery(view) {
-					@Feedback(FeedbackWarning, "Current evidence changed", "These results were not applied because this Book's words, order or counts changed since the page was shown. Refresh words keeps your filters, starts at page 1, and reads current evidence.")
-					<a role="button" href={ templ.SafeURL(bookWordsFirstPageURL(view)) }>Refresh words</a>
-				}
-			case bookWordsPageMalformed:
-				@bookWordsRecovery(view) {
-					@Feedback(FeedbackWarning, "That page is not available", fmt.Sprintf("Pages are numbered from 1, and %q is not a page number. No results were substituted.", view.RequestedPage))
-					<a role="button" href={ templ.SafeURL(bookWordsFirstPageURL(view)) }>First page</a>
-				}
-			case bookWordsStateMalformed:
-				@bookWordsRecovery(view) {
-					@Feedback(FeedbackWarning, "That Study state is not available", fmt.Sprintf("The list filters by Not yet introduced, In study, Mature, Marked known or Discarded, and %q is none of them. No results were substituted.", view.State))
-					<a role="button" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
-				}
-			case bookWordsUpcomingMalformed:
-				@bookWordsRecovery(view) {
-					@Feedback(FeedbackWarning, "The Coming up view is not available", fmt.Sprintf("The Coming up filter applies only to a Started Book with a completed analysis, with the value 1. %q cannot be applied here. No results were substituted.", view.RequestedUpcoming))
-					<a role="button" href={ templ.SafeURL(bookWordsUnfilteredURL(view)) }>Show all words</a>
-				}
-			case bookWordsPageOutOfRange:
-				@bookWordsRecovery(view) {
-					@Feedback(FeedbackWarning, "That page is not available", fmt.Sprintf("Page %d is past the end of these results, which have %d. No results were substituted.", view.Query.Page, bookWordsLastPage(view.Page)))
-					<a role="button" href={ templ.SafeURL(bookWordsFirstPageURL(view)) }>First page</a>
-				}
-			default:
-				@bookWordsResults(view)
+			</div>
+		} else if !view.hasCurrentAnalysis() {
+			<p class="book-words__notice" role="status">This Book has no current completed analysis, so its words cannot be listed yet. Use any analysis action shown under Analysis.</p>
+		} else if view.countsUnavailable() {
+			<div class="book-words__notice">
+				<p id="vocabulary-counts-status" role="alert"><strong>Vocabulary counts unavailable.</strong> Counts could not be rebuilt after repeated attempts. Refresh status only re-checks; it does not requeue failed work or rerun analysis. Ask your server operator to restart Mouseion to requeue missing durable count work.</p>
+				<p><a class="vocabulary-action-link" href={ templ.SafeURL(bookDetailURL(view.BookID)) }>Refresh status</a></p>
+			</div>
+			@bookWordSummaryLinks(view, false)
+		} else if view.countsUpdating() {
+			<div class="book-words__notice">
+				<p id="vocabulary-counts-status" role="status" aria-live="polite"><strong>Updating vocabulary counts.</strong> Words are withheld until every currently analyzed Book in this study language has exact, ready counts. Refresh status to check again.</p>
+				<p><a class="vocabulary-action-link" href={ templ.SafeURL(bookDetailURL(view.BookID)) }>Refresh status</a></p>
+			</div>
+			@bookWordSummaryLinks(view, false)
+		} else if view.noWords() {
+			<p class="book-words__notice" role="status">This Book has no words to list.</p>
+		} else {
+			if view.notIntroducedCount() == 0 {
+				<p class="book-words__notice" role="status">No words left to introduce in this Book.</p>
+			} else {
+				<h3 id="book-words-preview-heading" class="book-words__preview-heading">Most frequent, not yet introduced</h3>
+				<ol class="book-words__preview" aria-labelledby="book-words-preview-heading">
+					for _, row := range view.previewRows() {
+						{{ key := browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }}
+						{{ lemma := vocabularyBrowseRowLemma(view.Language, row) }}
+						<li class="book-words__preview-row" data-book-word-preview data-word={ key }>
+							<a class="vocabulary-lemma-link" href={ templ.SafeURL(view.rowOrigin(row).Apply(vocabularyConcordanceURL(view.Language, row.CanonicalLemma, row.UPOS))) }>{ lemma }</a>
+							<span class="book-word__pos-chip" title={ concordancePartOfSpeechName(row.UPOS) }>{ row.UPOS }</span>
+							<span class="book-words__preview-count numeric">{ readingCoverageCount(row.OccurrenceCount) }× in this book</span>
+						</li>
+					}
+				</ol>
+			}
+			@bookWordSummaryLinks(view, view.ComingUpAvailable)
 		}
 	</section>
 }
 
-// bookWordsFilterForm is the word list's filter: a canonical-lemma prefix and
-// a Study state, applied with Search. It is a plain GET form, so it works
-// without JavaScript; htmx swaps only the results, pushes the address, and
-// keeps the form in place.
-templ bookWordsFilterForm(view bookWordsView) {
-	<form method="get" action={ templ.SafeURL(bookDetailURL(view.BookID)) } class="book-words__filter" data-book-words-filter hx-get={ templ.SafeURL(bookDetailURL(view.BookID)) } hx-target="#vocabulary-browse-results" hx-select="#vocabulary-browse-results" hx-swap="outerHTML" hx-push-url="true" hx-sync="#vocabulary-workflow:replace" hx-config="timeout:9s" hx-indicator="#vocabulary-pending" hx-status:409="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false" hx-status:4xx="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false" hx-status:5xx="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false">
-		<label class="book-words__field" for="vocabulary-prefix">
-			Lemma starts with
-			<input id="vocabulary-prefix" type="search" name="q" value={ view.Prefix } autocomplete="off" spellcheck="false"/>
-		</label>
-		<label class="book-words__field" for="vocabulary-state">
-			Study state
-			<select id="vocabulary-state" name="state">
-				for _, option := range bookWordStateOptions {
-					<option value={ option.Value } selected?={ option.Value == view.State }>{ option.Label }</option>
-				}
-			</select>
-		</label>
-		if view.UpcomingAvailable {
-			<label class="book-words__field book-words__field--checkbox" for="vocabulary-upcoming">
-				<input id="vocabulary-upcoming" type="checkbox" name="upcoming" value="1" checked?={ view.Upcoming }/>
-				<span>Coming up</span>
-			</label>
+templ bookWordSummaryLinks(view bookWordSummaryView, comingUp bool) {
+	<div class="book-words__actions">
+		<a class="vocabulary-action-link" href={ templ.SafeURL(view.browseAllURL()) }>Browse all words</a>
+		if comingUp {
+			<a class="vocabulary-action-link" href={ templ.SafeURL(view.comingUpURL()) }>Coming up</a>
 		}
-		@bookDetailCarryInputs(view.Carry)
-		<button class="book-words__apply" type="submit">Search</button>
-	</form>
+	</div>
 }
 
 // bookDetailCarryInputs keeps the other lists' parameters in a list's GET
@@ -454,198 +416,6 @@ templ bookDetailCarryInputs(carry url.Values) {
 	}
 }
 
-templ bookWordsRecovery(view bookWordsView) {
-	<div id="vocabulary-recovery" aria-live="polite">
-		if view.Language != "" {
-			<p>Study language: { englishLanguageName(view.Language) }.</p>
-		}
-		{ children... }
-	</div>
-}
-
-templ bookWordsResults(view bookWordsView) {
-	{{ page := view.Page }}
-	if len(page.Books) == 0 || !page.Books[0].HasCurrentAnalysis {
-		<p class="book-words__notice" role="status">This Book has no current completed analysis, so its words cannot be listed yet. Use any analysis action shown under Analysis.</p>
-	} else {
-		<div id="vocabulary-browse-results" class="book-words__results">
-			if page.BrowseCountsUnavailable {
-				<div class="book-words__notice">
-					<p id="vocabulary-counts-status" role="alert"><strong>Vocabulary counts unavailable.</strong> Counts could not be rebuilt after repeated attempts. Refresh status only re-checks; it does not requeue failed work or rerun analysis. Ask your server operator to restart Mouseion to requeue missing durable count work.</p>
-					<p><a class="vocabulary-action-link" href={ templ.SafeURL(bookWordsRefreshURL(view)) }>Refresh status</a></p>
-				</div>
-			} else if page.BrowseCountsUpdating {
-				<div class="book-words__notice">
-					<p id="vocabulary-counts-status" role="status" aria-live="polite"><strong>Updating vocabulary counts.</strong> Words are withheld until every currently analyzed Book in this study language has exact, ready counts. Refresh status to check again.</p>
-					<p><a class="vocabulary-action-link" href={ templ.SafeURL(bookWordsRefreshURL(view)) }>Refresh status</a></p>
-				</div>
-			} else {
-				<h3 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1" autofocus?={ bookWordsHeadingFocused(view) }>{ bookWordsSummary(view) }</h3>
-				if view.FocusRowMissing() {
-					<p id="vocabulary-focus-row-missing" class="book-words__notice" role="status">The word you came from is no longer on this page. Your filters and page are restored; no other word was substituted.</p>
-				}
-				@bookWordsEmpty(view)
-				if page.Total > 0 {
-					@bookWordsBulkForm(view)
-					@bookWordsTable(view)
-					@BookWordsPager(view)
-				}
-			}
-			<div id="vocabulary-recovery" aria-live="polite"></div>
-		</div>
-	}
-}
-
-// bookWordsEmpty explains an empty list: an analysis with no eligible words, a
-// Book with none, or filters that match none, with the way to widen them.
-templ bookWordsEmpty(view bookWordsView) {
-	{{ page := view.Page }}
-	if page.Total == 0 {
-		<div class="book-words__notice">
-			if view.Upcoming {
-				@EmptyStateWithIcon(EmptyIconSearch, "", "No words coming up in this Book match these filters.") {
-					<a class="button button--outline" href={ templ.SafeURL(bookWordsUnfilteredURL(view)) }>Show all words</a>
-				}
-			} else {
-				switch  {
-					case page.InventoryTotal == 0:
-						@EmptyStateWithIcon(EmptyIconSearch, "", "No eligible vocabulary in this analysis.")
-					case page.ScopedInventoryTotal == 0:
-						@EmptyStateWithIcon(EmptyIconSearch, "", "No eligible words are in this Book.")
-					case view.Prefix != "" && view.State != "":
-						@EmptyStateWithIcon(EmptyIconSearch, "", fmt.Sprintf("No %s words in this Book match this canonical-lemma prefix. Clear or broaden a filter to see more.", bookWordStateLabel(view.State))) {
-							<a class="button button--outline" href={ templ.SafeURL(bookWordsClearPrefixURL(view)) }>Clear prefix</a>
-							<a class="button button--outline" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
-						}
-					case view.Prefix != "":
-						@EmptyStateWithIcon(EmptyIconSearch, "", "No words in this Book match this canonical-lemma prefix. Clear or broaden the prefix to see more.") {
-							<a class="button button--outline" href={ templ.SafeURL(bookWordsClearPrefixURL(view)) }>Clear prefix</a>
-						}
-					case view.State != "":
-						@EmptyStateWithIcon(EmptyIconSearch, "", fmt.Sprintf("No words in this Book are %s.", bookWordStateLabel(view.State))) {
-							<a class="button button--outline" href={ templ.SafeURL(bookWordsAllStatesURL(view)) }>Show all states</a>
-						}
-				}
-			}
-		</div>
-	}
-}
-
-// bookWordsBulkForm is the list's bulk Mark as known for recognition and Unmark
-// form (ADR 0206 §8). Each row checkbox names this form with its form
-// attribute, so the table keeps its own per-row forms without nesting forms.
-// Both buttons and the row checkboxes work without JavaScript; the select-page
-// checkbox ships hidden and static/book.js reveals it and selects the page's
-// rows.
-templ bookWordsBulkForm(view bookWordsView) {
-	<form id={ bookKnownMarkBulkFormID } class="book-words__bulk" method="post" action="/study/known-marks">
-		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
-		<input type="hidden" name="language" value={ view.Language }/>
-		<input type="hidden" name="scope" value="page"/>
-		<input type="hidden" name="back" value={ view.bulkBack() } data-book-list-back/>
-		<label class="book-words__select-page" data-book-select-page hidden>
-			<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
-			<span>Select all on this page</span>
-		</label>
-		<button class="button button--outline" type="submit">Mark as known for recognition</button>
-		<button class="button button--outline" type="submit" formaction="/study/known-marks/unmark">Unmark</button>
-	</form>
-}
-
-// bookWordsTable is one page of the word list as a table. On compact screens
-// each row is one line (lemma, count, state dot) that expands on tap to show
-// its part of speech, counts, state and actions; the disclosure in its last
-// cell is the no-JavaScript toggle. Explicit roles keep the table semantics
-// when the rows are laid out as a list.
-templ bookWordsTable(view bookWordsView) {
-	<div class="book-words__table-region" role="region" aria-labelledby="book-words-caption" tabindex="0">
-		<table class="book-words__table" role="table">
-			<caption id="book-words-caption" class="sr-only">Words by Study state</caption>
-			<thead role="rowgroup">
-				<tr role="row">
-					<th scope="col" role="columnheader">Lemma</th>
-					<th scope="col" role="columnheader">Part of speech</th>
-					<th scope="col" role="columnheader" class="book-words__number">In this book</th>
-					<th scope="col" role="columnheader" class="book-words__number">All books</th>
-					<th scope="col" role="columnheader">Study state</th>
-					<td class="book-words__toggle-cell" aria-hidden="true"></td>
-				</tr>
-			</thead>
-			<tbody role="rowgroup">
-				for _, row := range view.Rows {
-					{{ key := browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }}
-					{{ lemma := vocabularyBrowseRowLemma(view.Language, row.VocabularyBrowseRow) }}
-					<tr id={ browseRowElementID(key) } role="row" class="book-word" data-book-word tabindex="-1" autofocus?={ view.FocusRowFound && view.FocusRow == key }>
-						<th scope="row" role="rowheader" class="book-word__lemma" lang={ view.Language }>
-							if row.UPOS != "" {
-								<label class="book-word__select">
-									<input type="checkbox" class="select-checkbox" name="word" value={ key } form={ bookKnownMarkBulkFormID } data-book-word-select/>
-									<span class="sr-only" lang="en">{ view.selectLabel(row.VocabularyBrowseRow) }</span>
-								</label>
-							}
-							<a class="vocabulary-lemma-link" href={ templ.SafeURL(view.rowOrigin(row.VocabularyBrowseRow).Apply(vocabularyConcordanceURL(view.Language, row.CanonicalLemma, row.UPOS))) }>{ lemma }</a>
-							<span class="book-word__notes" lang="en">
-								if row.BareLemmaWithNumberedSibling {
-									<small>the source gives no homograph number</small>
-								}
-								if row.LookedUpCount > 0 {
-									<small data-looked-up>{ fmt.Sprintf("looked up %d×", row.LookedUpCount) }</small>
-								}
-								if row.EncounterCount > 0 {
-									<small data-met>{ fmt.Sprintf("met %d×", row.EncounterCount) }</small>
-								}
-								if view.Upcoming && row.UpcomingCount > 0 {
-									<small data-upcoming>{ fmt.Sprintf("coming up %d×", row.UpcomingCount) }</small>
-								}
-							</span>
-						</th>
-						<td role="cell" class="book-word__pos book-word__extra"><span class="book-word__pos-chip" title={ concordancePartOfSpeechName(row.UPOS) }>{ row.UPOS }</span></td>
-						<td role="cell" class="book-word__count book-words__number numeric" data-occurrences>
-							<span class="book-word__count-label">In this book: </span>{ readingCoverageCount(row.OccurrenceCount) }<span class="book-word__times" aria-hidden="true">×</span>
-						</td>
-						<td role="cell" class="book-word__all book-words__number book-word__extra numeric" data-occurrences-all>
-							<span class="book-word__count-label">All books: </span>{ readingCoverageCount(row.AcrossBooksOccurrenceCount) }
-						</td>
-						<td role="cell" class="book-word__state">
-							<span class={ "book-word__dot book-word__dot--" + bookWordStateClass(row.State) } aria-hidden="true"></span>
-							<span class="book-word__state-label" data-study-state>{ string(row.State) }</span>
-							if row.UPOS != "" {
-								@bookWordRestore(view, row)
-								switch row.State {
-									case bookWordNotIntroduced, bookWordInStudy, bookWordMature, bookWordDiscarded:
-										@bookWordMarkKnown(view, row)
-									case bookWordMarkedKnown:
-										@bookWordUnmark(view, row)
-								}
-							}
-						</td>
-						<td role="cell" class="book-words__toggle-cell">
-							<details class="book-word__toggle" data-book-word-toggle>
-								<summary><span class="sr-only">Details for { lemma }</span></summary>
-							</details>
-						</td>
-					</tr>
-				}
-			</tbody>
-		</table>
-	</div>
-}
-
-templ BookWordsPager(view bookWordsView) {
-	{{ page := view.Page }}
-	<div class="book-words__pager">
-		<p class="numeric">{ fmt.Sprintf("Page %d of %d", page.Page, bookWordsLastPage(page)) }</p>
-		<nav aria-label="Word pages">
-			if page.Page > 1 {
-				<a class="button--outline" href={ templ.SafeURL(bookWordsPageURL(page.Page-1, view)) } hx-get={ templ.SafeURL(bookWordsPageURL(page.Page-1, view)) } hx-target="#vocabulary-browse-results" hx-select="#vocabulary-browse-results" hx-swap="outerHTML" hx-push-url="true" hx-sync="#vocabulary-workflow:replace" hx-config="timeout:9s" hx-indicator="#vocabulary-pending" hx-status:409="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false" hx-status:4xx="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false" hx-status:5xx="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false">Previous</a>
-			}
-			if page.Page*domain.VocabularyBrowsePageSize < int(page.Total) {
-				<a class="button--outline" href={ templ.SafeURL(bookWordsPageURL(page.Page+1, view)) } hx-get={ templ.SafeURL(bookWordsPageURL(page.Page+1, view)) } hx-target="#vocabulary-browse-results" hx-select="#vocabulary-browse-results" hx-swap="outerHTML" hx-push-url="true" hx-sync="#vocabulary-workflow:replace" hx-config="timeout:9s" hx-indicator="#vocabulary-pending" hx-status:409="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false" hx-status:4xx="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false" hx-status:5xx="target:#vocabulary-recovery select:#vocabulary-recovery swap:outerHTML push:false">Next</a>
-			}
-		</nav>
-	</div>
-}
-
 // bookListPageLink is a Previous or Next link of a Book detail list that pages
 // only that list in place: htmx swaps the list's section, which target names,
 // and pushes the address. Without JavaScript the link loads the page at the
@@ -655,31 +425,6 @@ templ bookListPageLink(target, href, request string) {
 	<a class="button--outline" href={ templ.SafeURL(href) } hx-get={ templ.SafeURL(request) } hx-target={ target } hx-select={ target } hx-swap="outerHTML" hx-push-url="true" hx-sync={ target + ":replace" } hx-config="timeout:9s">
 		{ children... }
 	</a>
-}
-
-func bookWordsLastPage(page domain.VocabularyBrowsePage) int {
-	return vocabularyBrowseLastPage(page.Total)
-}
-
-// bookWordsSummary is the results heading: how many words the applied filters
-// keep, then the filters ("3 words in this Book · In study · starting with
-// “ha”").
-func bookWordsSummary(view bookWordsView) string {
-	noun := "words"
-	if view.Page.Total == 1 {
-		noun = "word"
-	}
-	summary := fmt.Sprintf("%s %s in this Book", readingCoverageCount(view.Page.Total), noun)
-	if view.Upcoming {
-		summary += " · coming up"
-	}
-	if view.State != "" {
-		summary += " · " + bookWordStateLabel(view.State)
-	}
-	if view.Prefix != "" {
-		summary += " · starting with “" + view.Prefix + "”"
-	}
-	return summary
 }
 
 // bookWordStateClass is a Study state's CSS modifier.
@@ -699,53 +444,6 @@ func bookWordStateClass(state bookWordState) string {
 	return "not-introduced"
 }
 
-// bookWordsHeadingFocused gives the results heading focus on a refined view, or
-// on a restore whose row is gone. A restore that found its row focuses that row
-// instead.
-func bookWordsHeadingFocused(view bookWordsView) bool {
-	if view.FocusRow != "" {
-		return !view.FocusRowFound
-	}
-	return view.Filtered() || view.Page.Page > 1
-}
-
 func bookDetailAuthor(book domain.MyBook) string {
 	return strings.TrimSpace(book.Book.Author)
-}
-
-// bookWordRestore is the Restore control of a Discarded word (ADR 0146 §8). It
-// posts to the same route as the Corpus page's Restore and names the word.
-templ bookWordRestore(view bookWordsView, row bookWordRow) {
-	if row.State == bookWordDiscarded && row.DiscardID != "" {
-		@studyRestoreForm("book-word-restore", view.CSRF, view.Language, row.DiscardID, view.restoreLabel(row.VocabularyBrowseRow), bookDetailURL(view.BookID))
-	}
-}
-
-// bookWordMarkKnown is the Mark as known for recognition control of a Not yet
-// introduced, In study, Mature or Discarded word (ADR 0206 §6, §7, ADR 0207
-// §1). It posts the row's identity to /study/known-marks and names the word on
-// its accessible name.
-templ bookWordMarkKnown(view bookWordsView, row bookWordRow) {
-	<form class="book-word-mark-known" method="post" action="/study/known-marks">
-		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
-		<input type="hidden" name="language" value={ view.Language }/>
-		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
-		<input type="hidden" name="scope" value="row"/>
-		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
-		<button class="button button--outline" type="submit" aria-label={ view.markKnownLabel(row.VocabularyBrowseRow) }>Mark as known for recognition</button>
-	</form>
-}
-
-// bookWordUnmark is the Unmark control of a Marked known word (ADR 0206 §5,
-// §7). It has the same shape as Mark as known, posting the row's identity to
-// /study/known-marks/unmark and naming the word on its accessible name.
-templ bookWordUnmark(view bookWordsView, row bookWordRow) {
-	<form class="book-word-unmark" method="post" action="/study/known-marks/unmark">
-		<input type="hidden" name="csrf_token" value={ view.CSRF }/>
-		<input type="hidden" name="language" value={ view.Language }/>
-		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
-		<input type="hidden" name="scope" value="row"/>
-		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
-		<button class="button button--outline" type="submit" aria-label={ view.unmarkLabel(row.VocabularyBrowseRow) }>Unmark</button>
-	</form>
 }

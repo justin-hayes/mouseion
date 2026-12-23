@@ -272,22 +272,13 @@ func TestStudyKnownMarkMarksAWordAndReturnsToTheCurrentListPosition(t *testing.T
 	assert.Equal(t, domain.StudyDiscardMarkedKnown, discards[0].Disposition)
 	assert.Equal(t, domain.WordItem("de", "haus", "NOUN", ""), discards[0].StudyItem)
 
+	// The returned Book word-list address now moves to Vocabulary.
 	page := performReadingRequest(t, h, http.MethodGet, location.RequestURI(), nil, cookies)
-	require.Equal(t, http.StatusOK, page.Code)
-	body := page.Body.String()
-	assert.Contains(t, body, "Marked Haus (noun) known everywhere in German.")
-	row := renderedBookWordRow(t, body, "haus")
-	assert.Contains(t, row, `data-study-state>Marked known</span>`)
-	assert.Contains(t, row, `book-word__dot--marked-known`)
-	assert.Contains(t, row, `action="/study/known-marks/unmark"`)
-	assert.Contains(t, row, `aria-label="Unmark Haus (noun)"`)
-
+	require.Equal(t, http.StatusSeeOther, page.Code)
+	assert.Equal(t, "/de/corpus/vocabulary?book="+fixtures.BookID+"&q=ha", page.Header().Get("Location"))
 	filtered := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?state=marked-known", nil, cookies)
-	require.Equal(t, http.StatusOK, filtered.Code)
-	filteredBody := filtered.Body.String()
-	assert.Contains(t, filteredBody, `data-study-state>Marked known</span>`)
-	assert.Contains(t, filteredBody, `1 word in this Book · Marked known`)
-	assert.Contains(t, filteredBody, `<option value="marked-known" selected>Marked known</option>`)
+	require.Equal(t, http.StatusSeeOther, filtered.Code)
+	assert.Equal(t, "/de/corpus/vocabulary?book="+fixtures.BookID+"&state=marked-known", filtered.Header().Get("Location"))
 
 	// A repeated tap is a no-op and changes nothing more.
 	again := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
@@ -331,13 +322,8 @@ func TestStudyKnownUnmarkUnmarksAWordAndReturnsToTheCurrentListPosition(t *testi
 	assert.Empty(t, fixtureDiscards(t, store), "the Marked known row is deleted")
 
 	page := performReadingRequest(t, h, http.MethodGet, location.RequestURI(), nil, cookies)
-	require.Equal(t, http.StatusOK, page.Code)
-	body := page.Body.String()
-	assert.Contains(t, body, "Unmarked Haus (noun); Study can offer it again.")
-	row := renderedBookWordRow(t, body, "haus")
-	assert.Contains(t, row, `data-study-state>Mature</span>`)
-	assert.Contains(t, row, `action="/study/known-marks"`)
-	assert.NotContains(t, row, `/study/known-marks/unmark`)
+	require.Equal(t, http.StatusSeeOther, page.Code)
+	assert.Equal(t, "/de/corpus/vocabulary?book="+fixtures.BookID+"&q=ha", page.Header().Get("Location"))
 
 	// A repeated Unmark changes nothing more.
 	again := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
@@ -381,19 +367,12 @@ func TestStudyKnownMarkUndoReversesTheBatchAndReturnsToTheList(t *testing.T) {
 	batchID := location.Query().Get("known_batch")
 	require.NotEmpty(t, batchID)
 
-	page := performReadingRequest(t, h, http.MethodGet, location.RequestURI(), nil, cookies)
-	require.Equal(t, http.StatusOK, page.Code)
-	body := page.Body.String()
-	assert.Contains(t, body, "Marked Haus (noun) known everywhere in German.")
-	assert.Contains(t, body, `id="book-known-mark-undo"`)
-	assert.Contains(t, body, `action="/study/known-marks/batches/`+batchID+`/undo"`)
-	assert.Contains(t, body, `name="back" value="/books/`+fixtures.BookID+`?q=ha&amp;rev=fixture-current-reading-vocabulary-v1&amp;row=NOUN%3Ahaus"`)
-
-	// The batch alone names what it did when the page has no message.
+	// Book detail no longer renders the known-mark receipt or Undo offer.
 	onlyBatch := performReadingRequest(t, h, http.MethodGet, "/books/"+fixtures.BookID+"?known_batch="+url.QueryEscape(batchID), nil, cookies)
 	require.Equal(t, http.StatusOK, onlyBatch.Code)
-	assert.Contains(t, onlyBatch.Body.String(), "Marked 1 word known.")
-	assert.Contains(t, onlyBatch.Body.String(), `action="/study/known-marks/batches/`+batchID+`/undo"`)
+	body := onlyBatch.Body.String()
+	assert.NotContains(t, body, "Marked 1 word known.", "Book detail ignores the batch notice")
+	assert.NotContains(t, body, `id="book-known-mark-undo"`)
 
 	undo := readingTestRequest(t, h, "/study/known-marks/batches/"+batchID+"/undo", knownMarkUndoForm(csrf, "de", back), cookies)
 	require.Equal(t, http.StatusSeeOther, undo.Code)
@@ -547,15 +526,17 @@ func TestStudyKnownMarkUndoReportsFailures(t *testing.T) {
 	}
 }
 
-// The Book detail page reports a failed Undo offer read as a server error.
-// The Book detail Undo offer is removed by #4391 (ADR 0208 §5).
-func TestBookDetailKnownMarkOfferReportsAFailedRead(t *testing.T) {
+// Book detail no longer reads the known-mark Undo offer, so a failed offer
+// read does not affect the page (ADR 0208 §5).
+func TestBookDetailIgnoresAKnownMarkOfferReadFailure(t *testing.T) {
 	t.Parallel()
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
 		services.Store.Study = knownMarkUndoStore{StudyStore: services.Store.Study, undoableErr: errors.New("database down")}
 	})
 	response := performReadingRequest(t, h, http.MethodGet, "/books/"+fixtures.BookID+"?known_batch=batch-1", nil, cookies)
-	assert.Equal(t, http.StatusInternalServerError, response.Code)
+	assert.Equal(t, http.StatusOK, response.Code)
+	assert.Contains(t, response.Body.String(), `id="book-detail-analysis"`)
+	assert.NotContains(t, response.Body.String(), `id="book-known-mark-undo"`)
 }
 
 func TestStudyKnownMarkRefusesABackThatIsNotAWordList(t *testing.T) {

@@ -51,7 +51,8 @@ func TestStudyCorpusListsMarkedKnownWordsNewestFirstAndUndoesAnUnmark(t *testing
 	buch := domain.WordItem("de", "buch", "NOUN", "")
 	markedAt := s.clock.Now()
 	firstLocation := s.markKnownFromBook(bookID, haus)
-	assert.Equal(t, bookDetailURL(bookID), firstLocation.Path)
+	assert.Equal(t, "/de/corpus/vocabulary", firstLocation.Path)
+	assert.Equal(t, []string{bookID}, firstLocation.Query()["book"])
 	assert.Equal(t, "Marked Haus (noun) known everywhere in German.", firstLocation.Query().Get("message"))
 	// Separate transactions take the database's own disposition time; wait a
 	// moment so the second mark is strictly newer.
@@ -59,7 +60,8 @@ func TestStudyCorpusListsMarkedKnownWordsNewestFirstAndUndoesAnUnmark(t *testing
 	s.clock.Advance(time.Hour)
 	secondMarkedAt := s.clock.Now()
 	secondLocation := s.markKnownFromBook(bookID, buch)
-	assert.Equal(t, bookDetailURL(bookID), secondLocation.Path)
+	assert.Equal(t, "/de/corpus/vocabulary", secondLocation.Path)
+	assert.Equal(t, []string{bookID}, secondLocation.Query()["book"])
 	assert.Equal(t, "Marked Buch (noun) known everywhere in German.", secondLocation.Query().Get("message"))
 
 	discards := s.discards()

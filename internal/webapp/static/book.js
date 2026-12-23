@@ -1,9 +1,10 @@
-// Book detail enhancements. Everything here is optional: without JavaScript
-// each compact word row opens with its own disclosure, the bulk form's row
-// checkboxes and both action buttons still post, every list's links already
-// carry the other lists' parameters, and the select-page checkbox is absent.
-// The word filter applies only with Search, so moving through the Study state
-// options never moves focus or sends a request.
+// Shared list enhancements for Book detail's paged lists, Vocabulary and the
+// held-items page. Everything here is optional: without JavaScript each compact
+// word row opens with its own disclosure, the bulk form's row checkboxes and
+// both action buttons still post, every list's links already carry the other
+// lists' parameters, and the select-page checkbox is absent. The Vocabulary
+// filter applies only with Search, so moving through its controls never moves
+// focus or sends a request.
 ((browserDocument, computedStyle, browserLocation) => {
   // On compact screens a word row is one line that expands on tap. A tap on
   // the row outside its links and controls toggles the row's disclosure, so
@@ -37,7 +38,6 @@
 
   // The query parameters each paged list owns, as in book_detail_lists.go.
   const LIST_PARAMS = {
-    words: ['q', 'state', 'upcoming', 'page', 'rev'],
     lookups: ['lookups'],
     highlights: ['highlights'],
     'reading-days': ['reading_days'],

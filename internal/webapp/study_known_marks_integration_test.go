@@ -17,19 +17,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// bookKnownMarkForm loads the Book detail word list and returns the rendered
-// row control's action and fields for word, so a test posts the form the list
-// actually rendered, bound to its current evidence revision.
+// bookKnownMarkForm loads the Vocabulary list with the Book selected and
+// returns the rendered row control's action and fields for word, so a test
+// posts the form the list actually rendered, bound to its current evidence
+// revision.
 func (s *studyHarness) bookKnownMarkForm(bookID string, word domain.StudyItem, wantAction string) (string, url.Values) {
 	s.t.Helper()
-	page := getAs(s.t, s.h, bookDetailURL(bookID), s.cookies).Body.String()
-	key := browseRowKey(word.UPOS, word.CanonicalLemma, word.LexicalDiscriminator)
-	action, fields := renderedFormFor(s.t, page, `name="word" value="`+key+`"`)
-	require.Equal(s.t, wantAction, action)
-	return action, fields
+	return s.vocabularyKnownMarkForm(bookID, nil, word, wantAction)
 }
 
-// bookBulkKnownMarkForm loads the Book detail word list and returns its
+// bookBulkKnownMarkForm loads the Book's Vocabulary list and returns its
 // rendered bulk form's fields with words checked, so a test posts the bulk
 // control the list rendered against the page and evidence revision it showed.
 func (s *studyHarness) bookBulkKnownMarkForm(bookID string, words []domain.StudyItem) url.Values {
@@ -40,11 +37,7 @@ func (s *studyHarness) bookBulkKnownMarkForm(bookID string, words []domain.Study
 // bookBulkKnownMarkFormAt is bookBulkKnownMarkForm for the list at query.
 func (s *studyHarness) bookBulkKnownMarkFormAt(bookID string, query url.Values, words []domain.StudyItem) url.Values {
 	s.t.Helper()
-	path := bookDetailURL(bookID)
-	if encoded := query.Encode(); encoded != "" {
-		path += "?" + encoded
-	}
-	page := getAs(s.t, s.h, path, s.cookies).Body.String()
+	page := getAs(s.t, s.h, vocabularyBookWordsURL(bookID, query), s.cookies).Body.String()
 	_, fields := renderedFormFor(s.t, page, `id="book-known-mark-bulk"`)
 	fields.Del("word")
 	for _, word := range words {

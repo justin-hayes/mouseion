@@ -208,7 +208,7 @@ func (h *Handler) bookKnownMarkPageCheck(r *http.Request, language, back string,
 	if bookLanguage := bookStudyLanguage(detail); bookLanguage != "" && bookLanguage != language {
 		return &knownMarkRefusal{http.StatusBadRequest, "This word list belongs to a Book in another language. Nothing was changed.", bookDetailURL(bookID), NavigationReading}
 	}
-	view, problem, _ := parseBookWordsRequest(values, language, bookID, bookWordsComingUpOfferOf(detail))
+	view, problem := parseBookWordsRequest(values, language, bookID, bookWordsComingUpOfferOf(detail))
 	fresh := bookWordsURL(bookID, view.Filter(), 1, "", "", nil)
 	if problem != bookWordsReady {
 		return &knownMarkRefusal{http.StatusBadRequest, "This word list's address is not valid. Nothing was changed.", bookDetailURL(bookID), NavigationReading}
@@ -448,7 +448,7 @@ func knownMarkUndoBack(back, language, studyBack string) (string, *knownMarkRefu
 	}
 	if bookBack, ok := safeBookDetailBack(back); ok {
 		if values, valid := strictKnownMarkBackQuery(bookBack); valid {
-			if _, problem, _ := parseBookWordsRequest(values, language, "", bookWordsComingUpOffered); problem == bookWordsReady {
+			if _, problem := parseBookWordsRequest(values, language, "", bookWordsComingUpOffered); problem == bookWordsReady {
 				return bookBack, nil
 			}
 		}

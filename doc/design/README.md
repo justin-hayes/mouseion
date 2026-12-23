@@ -69,7 +69,7 @@ and surface a material conflict rather than silently choosing one.
 - [`../features/reading-workflow.md`](../features/reading-workflow.md) — shipped
   To Read, Current reading, Device-driven reading state and Read history.
 - [`../features/vocabulary-browse-and-concordance.md`](../features/vocabulary-browse-and-concordance.md)
-  — the Book word list on Book detail, Concordance and Sentence study.
+  — Corpus Vocabulary across Books, Book detail's word summary, Concordance and Sentence study.
 - [`../features/study.md`](../features/study.md) — Study, the only vocabulary
   workflow.
 - [`../features/devices.md`](../features/devices.md) — Devices & sync,

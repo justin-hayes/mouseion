@@ -3,8 +3,10 @@ package webapp
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,14 +14,13 @@ import (
 )
 
 // bookDetailView is the Book detail page: the Book, the analysis actions it
-// hosts, and the list of its words by Study state with its Restore, Mark as
-// known, Unmark and bulk action forms.
+// hosts, and the summary of its words by Study state.
 type bookDetailView struct {
 	Book          domain.MyBook
 	Language      string
 	LanguageLabel string
-	// Words is nil when the Book's language is empty, so no word list exists.
-	Words *bookWordsView
+	// Words is nil when the Book's language is empty, so no word card exists.
+	Words *bookWordSummaryView
 	// CanExportAnalysis offers the CoNLL-U download: the Book has a published
 	// analysis.
 	CanExportAnalysis bool
@@ -52,9 +53,6 @@ type bookDetailView struct {
 	// State is the Book's state from the one classifier, read once per render
 	// so every part of the page agrees on it.
 	State domain.BookState
-	// KnownMark is the Mark or Unmark batch whose Undo the page still offers
-	// (ADR 0206 §8); nil when there is none or it is no longer undoable.
-	KnownMark *bookKnownMarkOffer
 }
 
 // bookKnownMarkOffer is the Undo offer of a Mark or Unmark batch on a Book's
@@ -79,32 +77,9 @@ func knownMarkBatchNotice(batch domain.StudyKnownMarkBatch) string {
 	return fmt.Sprintf("Marked %d %s known.", batch.Count, noun)
 }
 
-// bookDetailNotice is the notice the page shows above its columns: the
-// action's own message when present, else the Undo batch's.
-func bookDetailNotice(message string, offer *bookKnownMarkOffer) string {
-	if message != "" || offer == nil {
-		return message
-	}
-	return offer.Notice
-}
-
-// bookDetailBack is the Book detail page's current list address without the
-// one-time notice and batch parameters, so Undo returns to the list as it was.
-func bookDetailBack(r *http.Request) string {
-	query := r.URL.Query()
-	query.Del(knownBatchParam)
-	query.Del("message")
-	query.Del("error")
-	back := r.URL.Path
-	if encoded := query.Encode(); encoded != "" {
-		back += "?" + encoded
-	}
-	return back
-}
-
-// loadKnownMarkOffer reads the batch a Book detail page was asked to offer
-// Undo of. It is absent unless the batch is the learner's, in the Book's study
-// language, and no later Study action followed it (ADR 0206 §8).
+// loadKnownMarkOffer reads the batch a list page was asked to offer Undo of.
+// It is absent unless the batch is the learner's, in the page's study language,
+// and no later Study action followed it (ADR 0206 §8).
 func (h *Handler) loadKnownMarkOffer(ctx context.Context, owner, batchID, language string) (bookKnownMarkOffer, bool, error) {
 	batchID = strings.TrimSpace(batchID)
 	if batchID == "" {
@@ -122,18 +97,26 @@ func (h *Handler) loadKnownMarkOffer(ctx context.Context, owner, batchID, langua
 	}, true, nil
 }
 
-// bookDetailPage serves a Book's detail page (ADR 0136 §5). It replaces the
-// Reading working desk: its analysis actions and its word list's Restore, Mark
-// as known, Unmark and bulk actions are the page's writes.
+// bookDetailPage serves a Book's detail page (ADR 0136 §5, ADR 0208 §5). It
+// replaces the Reading working desk: its analysis actions are the page's writes,
+// and its Words in this book card summarises the Book's words with links into
+// Vocabulary. Old addresses that filtered the word list redirect to Vocabulary.
 func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	owner := user(r)
 	detail, ok := h.bookDetailWithChapter(w, r, owner.ID, r.PathValue("id"))
 	if !ok {
 		return
 	}
+	bookLanguage := bookStudyLanguage(detail)
+	if bookLanguage != "" {
+		if location, ok := bookDetailWordAddressRedirect(r, bookLanguage, detail.Book.ID); ok {
+			redirect(w, r, location)
+			return
+		}
+	}
 	adoptDetailLanguage(r.Context(), detail)
 	language, languageLabel := activeStudyLanguageForContext(r.Context())
-	if bookLanguage := bookStudyLanguage(detail); bookLanguage != "" {
+	if bookLanguage != "" {
 		language = bookLanguage
 	}
 	h.annotateBookToReadLanguage(r.Context(), owner.ID, language, &detail)
@@ -165,46 +148,71 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	view.ReadSpans = h.loadBookReadSpans(r, owner.ID, detail.Book.ID)
 	view.OlderCopyDevices = h.loadBookOlderCopyDevices(r, owner.ID, detail.Book.ID)
 	view.FeedHint = h.loadBookFeedHint(r, owner.ID, detail)
-	status := http.StatusOK
-	if language != "" {
-		words, wordsStatus := h.loadBookWords(r.Context(), r, owner.ID, language, detail.Book.ID, bookWordsComingUpOfferOf(detail))
-		view.Words, status = &words, wordsStatus
-	} else if query := r.URL.Query(); query.Has("upcoming") {
-		view.Words = &bookWordsView{
-			BookID: detail.Book.ID, RequestedUpcoming: upcomingQueryValue(query),
-			Problem: bookWordsUpcomingMalformed,
-		}
-		status = http.StatusBadRequest
+	if bookLanguage != "" {
+		summary := h.loadBookWordSummary(r.Context(), owner.ID, bookLanguage, detail.Book.ID, bookWordsComingUpOfferOf(detail))
+		view.Words = &summary
 	}
 	csrf := h.csrf(w, r)
 	query := r.URL.Query()
-	if view.Words != nil {
-		view.Words.CSRF = csrf
-		view.Words.Carry = bookDetailCarry(query, bookLookupsParams, bookHighlightsParams, bookReadingDaysParams)
-	}
-	view.Lookups.Carry = bookDetailCarry(query, bookWordsParams, bookHighlightsParams, bookReadingDaysParams)
-	view.Highlights.Carry = bookDetailCarry(query, bookWordsParams, bookLookupsParams, bookReadingDaysParams)
-	view.ReadingTime.Carry = bookDetailCarry(query, bookWordsParams, bookLookupsParams, bookHighlightsParams)
-	offer, offered, err := h.loadKnownMarkOffer(r.Context(), owner.ID, query.Get(knownBatchParam), language)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if offered {
-		offer.Back = bookDetailBack(r)
-		view.KnownMark = &offer
-	}
-	renderStatus(w, r, status, BookDetailPage(owner, csrf, view, knownMarkReceiptNotice(query, offered), query.Get("error")))
+	view.Lookups.Carry = bookDetailCarry(query, bookHighlightsParams, bookReadingDaysParams)
+	view.Highlights.Carry = bookDetailCarry(query, bookLookupsParams, bookReadingDaysParams)
+	view.ReadingTime.Carry = bookDetailCarry(query, bookLookupsParams, bookHighlightsParams)
+	renderStatus(w, r, http.StatusOK, BookDetailPage(owner, csrf, view, query.Get("message"), query.Get("error")))
 }
 
-// bookDetailWordKeys are the word-list state a retired working-desk address
-// carries over to the Book detail page.
-var bookDetailWordKeys = []string{"q", "rev", "row", "page"}
+// bookDetailWordAddress is the query keys that named the retired Book word
+// list. Any one present, even empty, sends the address to Vocabulary.
+var bookDetailWordAddress = []string{"q", "state", "upcoming", "page", "rev", "row"}
+
+// bookDetailWordAddressRedirect builds the Vocabulary address an old Book word
+// list address moves to: the Book selected plus every raw q, state and upcoming
+// value exactly as received. Page, revision, row and every other parameter are
+// dropped (ADR 0208 §5).
+func bookDetailWordAddressRedirect(r *http.Request, language, bookID string) (string, bool) {
+	query := r.URL.Query()
+	if !slices.ContainsFunc(bookDetailWordAddress, query.Has) {
+		return "", false
+	}
+	values := url.Values{}
+	values.Set("book", bookID)
+	for _, key := range []string{"q", "state", "upcoming"} {
+		for _, value := range query[key] {
+			values.Add(key, value)
+		}
+	}
+	return vocabularyURLFromValues(language, values), true
+}
+
+// loadBookWordSummary reads the Book's Not yet introduced words in the default
+// most-frequent order and the counts of all its Study states from the same
+// Vocabulary read. A failed or timed-out read leaves zero counts and a failed
+// problem, which the card reports without failing the rest of the page.
+func (h *Handler) loadBookWordSummary(ctx context.Context, owner, language, bookID string, comingUp bookWordsComingUpOffer) bookWordSummaryView {
+	view := bookWordSummaryView{
+		BookID: bookID, Language: language,
+		ComingUpAvailable: comingUp == bookWordsComingUpOffered,
+	}
+	address := vocabularyAddress{Books: []string{bookID}, State: string(domain.VocabularyStudyNotIntroduced)}
+	readCtx, cancel := context.WithTimeout(ctx, h.interactiveReadTimeout())
+	defer cancel()
+	page, err := h.services.Store.Reading.ListVocabularyBrowsePage(readCtx, owner, language, vocabularyQuery(language, address))
+	if err != nil {
+		log.Printf("mouseion: load Book word summary: %v", err)
+		if vocabularyBrowseErrorStatus(err, readCtx) == http.StatusGatewayTimeout {
+			view.Problem = bookWordsTimedOut
+		} else {
+			view.Problem = bookWordsFailed
+		}
+		return view
+	}
+	view.Page = page
+	return view
+}
 
 // redirectReadingToBookDetail moves the retired working-desk address
-// (/reading?reading={id}) to the named Book's detail page, keeping the
-// revision, row and page the word list still understands. It reports whether
-// the request named a Book; a request that does not belongs to Reading.
+// (/reading?reading={id}) to the named Book's detail page, keeping only q. It
+// reports whether the request named a Book; a request that does not belongs to
+// Reading.
 func redirectReadingToBookDetail(w http.ResponseWriter, r *http.Request) bool {
 	query := r.URL.Query()
 	bookID := strings.TrimSpace(query.Get("reading"))
@@ -212,15 +220,11 @@ func redirectReadingToBookDetail(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	location := bookDetailURL(bookID)
-	values := url.Values{}
-	for _, key := range bookDetailWordKeys {
-		// Page 1 is the default, so it adds nothing to the address.
-		if value := query.Get(key); value != "" && (key != "page" || value != "1") {
-			values.Set(key, value)
+	if values, ok := query["q"]; ok {
+		encoded := url.Values{"q": values}.Encode()
+		if encoded != "" {
+			location += "?" + encoded
 		}
-	}
-	if encoded := values.Encode(); encoded != "" {
-		location += "?" + encoded
 	}
 	redirect(w, r, location)
 	return true

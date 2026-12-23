@@ -590,6 +590,50 @@ body.reading-shell details.book-side-more > summary {
   color: var(--ink-blue);
 }
 
+.book-words__preview-heading {
+  margin: 0;
+  padding: 0 28px var(--space-2);
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.book-words__preview {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 28px;
+  list-style: none;
+}
+
+.book-words__preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+
+.book-words__preview-row:first-child {
+  border-top: 0;
+}
+
+.book-words__preview-count {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.book-words__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-top: 1px solid var(--line);
+  padding: var(--space-4) 28px;
+}
+
 .book-words__filter {
   display: flex;
   flex-wrap: wrap;
@@ -676,15 +720,6 @@ button.book-words__apply {
 .book-words__notice {
   margin: 0;
   padding: 0 28px var(--space-4);
-}
-
-/* The loading notice covers the results summary where it would otherwise
-   push the list down, so paging never moves the pager under the pointer. */
-.book-words__pending.htmx-request {
-  position: absolute;
-  z-index: 1;
-  inset-inline: 0;
-  background: var(--surface);
 }
 
 .book-words__summary {
@@ -1188,7 +1223,10 @@ button.book-words__apply {
 
   .book-words__notice,
   .book-words__summary,
-  .book-words__bulk {
+  .book-words__bulk,
+  .book-words__preview-heading,
+  .book-words__preview,
+  .book-words__actions {
     padding-inline: 18px;
   }
 

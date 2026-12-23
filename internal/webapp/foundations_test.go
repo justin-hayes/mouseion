@@ -3,10 +3,8 @@ package webapp
 import (
 	"bytes"
 	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -14,7 +12,6 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -126,33 +123,10 @@ func TestReadingPagesUseCompiledFoundationAndRetainMouseionStyles(t *testing.T) 
 	assert.NotContains(t, current.String(), "/reading/switch", "the Switch page is retired")
 }
 
-func renderBookWords(t *testing.T, language string, page domain.VocabularyBrowsePage, prefix string) string {
-	t.Helper()
-	var output bytes.Buffer
-	view := bookWordsView{BookID: page.CurrentBookID, Language: language, Prefix: prefix, Page: page, Query: domain.VocabularyBrowseQuery{Language: language, CurrentBookID: page.CurrentBookID, ReadingBookID: page.CurrentBookID, Prefix: prefix, Page: page.Page}}
-	for _, row := range page.Rows {
-		view.Rows = append(view.Rows, bookWordRow{VocabularyBrowseRow: row, State: bookWordNotIntroduced})
-	}
-	require.NoError(t, BookWords(view).Render(context.Background(), &output))
-	return output.String()
-}
-
-// loadBrowseForTest drives the Book word-list loader with a Book detail URL and
-// renders the result the way the Book detail page does.
-func loadBrowseForTest(t *testing.T, services Services, target, bookID string) (bookWordsView, int, string) {
-	t.Helper()
-	h := &Handler{services: services}
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
-	view, status := h.loadBookWords(request.Context(), request, "owner-1", "de", bookID, bookWordsComingUpOffered)
-	var output bytes.Buffer
-	require.NoError(t, BookWords(view).Render(context.Background(), &output))
-	return view, status, output.String()
-}
-
 func TestVocabularyBrowseUsesOwnedStylesAndHasNoRetiredWorkflow(t *testing.T) {
 	t.Parallel()
 	var reading bytes.Buffer
-	words := bookWordsView{BookID: "book-1", Language: "de", Query: domain.VocabularyBrowseQuery{Language: "de", CurrentBookID: "book-1"}, Page: domain.VocabularyBrowsePage{CurrentBookID: "book-1"}}
+	words := bookWordSummaryView{BookID: "book-1", Language: "de", Page: domain.VocabularyBrowsePage{Books: []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Current Book", HasCurrentAnalysis: true}}}}
 	detail := bookDetailView{Book: domain.MyBook{Book: domain.Book{ID: "book-1", Title: "Current Book", LanguageTag: "de"}}, Language: "de", Words: &words}
 	require.NoError(t, BookDetailPage(domain.User{Username: "learner"}, "csrf", detail, "", "").Render(context.Background(), &reading))
 	html := reading.String()
@@ -372,237 +346,6 @@ func TestVocabularyHeaderShowsPeerViews(t *testing.T) {
 	}
 }
 
-type studyProgressContextStore struct {
-	*fixtures.Store
-}
-
-func (studyProgressContextStore) ListStudyLanguages(context.Context, string) ([]domain.StudyLanguage, error) {
-	return []domain.StudyLanguage{{Language: "de", DisplayName: "German"}}, nil
-}
-
-func (studyProgressContextStore) ListStudyProgressLanguages(context.Context, string) ([]domain.StudyLanguage, error) {
-	return []domain.StudyLanguage{{Language: "de", DisplayName: "German"}}, nil
-}
-
-func (studyProgressContextStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
-	return nil, nil
-}
-
-func (studyProgressContextStore) GetCurrentReadingAcrossLanguages(context.Context, string) (domain.CurrentReading, error) {
-	return domain.CurrentReading{BookID: "book-1"}, nil
-}
-
-func (studyProgressContextStore) ListVocabularyBrowsePage(_ context.Context, _, _ string, query domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
-	return domain.VocabularyBrowsePage{Page: query.Page}, nil
-}
-
-func TestVocabularyBrowsePagerPreservesAppliedPrefixWithoutJavaScript(t *testing.T) {
-	t.Parallel()
-	var output bytes.Buffer
-	require.NoError(t, BookWordsPager(bookWordsView{Prefix: "haus", Page: domain.VocabularyBrowsePage{Page: 2, Total: 51, CurrentBookID: "book-1", ReadingBookID: "book-1"}}).Render(context.Background(), &output))
-	assert.Contains(t, output.String(), `href="/books/book-1?q=haus"`)
-	assert.Contains(t, output.String(), `href="/books/book-1?page=3&amp;q=haus"`)
-	assert.Contains(t, output.String(), `hx-get="/books/book-1?page=3&amp;q=haus"`)
-	assert.Contains(t, output.String(), `hx-push-url="true"`)
-}
-
-func TestVocabularyBrowseHasNoSelectionControls(t *testing.T) {
-	t.Parallel()
-	page := domain.VocabularyBrowsePage{
-		Page: 2, Total: 51, CurrentBookID: "book-1", ReadingBookID: "book-1", CorpusRevision: "rev-1",
-		Books: []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Current Book", HasCurrentAnalysis: true}},
-		Rows:  []domain.VocabularyBrowseRow{{CanonicalLemma: "haus", UPOS: "NOUN"}},
-	}
-	html := renderBookWords(t, "de", page, "ha")
-	assert.Contains(t, html, `id="vocabulary-workflow"`)
-	assert.Contains(t, html, `id="vocabulary-browse-results"`)
-	assert.Contains(t, html, `href="/de/corpus/concordance?`)
-	assert.Contains(t, html, `hx-select="#vocabulary-browse-results"`)
-	for _, retired := range []string{"Select</button>", "Remove</button>", "selected identities", "Browse selection", "Custom deck", "/corpus/selection", "/corpus/decks"} {
-		assert.NotContains(t, html, retired)
-	}
-}
-
-func TestVocabularyBrowseRendersScopedAndAcrossBookCountsAndDisplayLemma(t *testing.T) {
-	t.Parallel()
-	page := domain.VocabularyBrowsePage{
-		CurrentBookID: "book-1", Total: 2, InventoryTotal: 2, ScopedInventoryTotal: 2,
-		Books: []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Current Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true}},
-		Rows: []domain.VocabularyBrowseRow{
-			{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, AcrossBooksOccurrenceCount: 5},
-			{CanonicalLemma: "garten", UPOS: "NOUN", OccurrenceCount: 3, AcrossBooksOccurrenceCount: 3},
-			{CanonicalLemma: "gehen", UPOS: "VERB", OccurrenceCount: 1, AcrossBooksOccurrenceCount: 4},
-		},
-	}
-	html := renderBookWords(t, "de", page, "")
-	for _, want := range []string{
-		">In this book</th>", ">All books</th>",
-		`<span class="book-word__count-label">In this book: </span>2<`, `<span class="book-word__count-label">All books: </span>5<`,
-		`<span class="book-word__count-label">In this book: </span>3<`, `<span class="book-word__count-label">All books: </span>3<`,
-		">Haus</a>", ">gehen</a>",
-	} {
-		assert.Contains(t, html, want)
-	}
-	assert.NotContains(t, html, `name="lemma"`, "Browse is read-only and no longer posts selection changes")
-
-	assert.Contains(t, renderBookWords(t, "it", page, ""), ">haus</a>", "non-German noun display retains canonical casing")
-}
-
-func TestVocabularyBrowsePagerPreservesPrefixReadingScopeAndRevision(t *testing.T) {
-	t.Parallel()
-	page := domain.VocabularyBrowsePage{Page: 2, Total: 51, CurrentBookID: "current-book", ReadingBookID: "current-book", SelectedBooks: []string{"book-1", "book-2"}, SelectedUPOS: []string{"NOUN"}, Sort: "occurrences", CorpusRevision: "revision-1"}
-	link := bookWordsPageURL(3, bookWordsView{BookID: "current-book", Prefix: "Haus", State: "mature", Page: page})
-	for _, value := range []string{"q=Haus", "state=mature", "/books/current-book", "page=3", "rev=revision-1"} {
-		assert.Contains(t, link, value)
-	}
-	for _, obsolete := range []string{"book=", "pos=", "known=", "reserved=", "sort=", "all=", "reading="} {
-		assert.NotContains(t, link, obsolete)
-	}
-}
-
-func TestVocabularyBrowseRestartDropsOldRevisionAndObsoleteControls(t *testing.T) {
-	t.Parallel()
-	page := domain.VocabularyBrowsePage{CurrentBookID: "book-1", ReadingBookID: "book-1", SelectedBooks: []string{"book-1"}, SelectedUPOS: []string{"NOUN"}, Sort: "books"}
-	link := bookWordsPageURL(1, bookWordsView{BookID: "book-1", Prefix: "Haus", Page: page})
-	for _, value := range []string{"q=Haus", "/books/book-1"} {
-		assert.Contains(t, link, value)
-	}
-	for _, obsolete := range []string{"book=", "pos=", "known=", "reserved=", "sort="} {
-		assert.NotContains(t, link, obsolete)
-	}
-	assert.NotContains(t, link, "rev=")
-}
-
-type failedVocabularyBrowseStore struct{ studyProgressContextStore }
-
-func (failedVocabularyBrowseStore) ListVocabularyBrowsePage(context.Context, string, string, domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
-	return domain.VocabularyBrowsePage{}, errors.New("database unavailable")
-}
-
 func browseTestServices(store allStoreCapabilities) Services {
 	return Services{Store: storeDependencies(store)}
-}
-
-func TestVocabularyBrowseFailureOffersRetryWithAppliedControls(t *testing.T) {
-	t.Parallel()
-	_, status, html := loadBrowseForTest(t, browseTestServices(failedVocabularyBrowseStore{}), "/books/book-1?q=Haus&page=2", "book-1")
-
-	assert.Equal(t, http.StatusInternalServerError, status)
-	assert.Contains(t, html, `id="vocabulary-recovery"`)
-	for _, want := range []string{
-		"Words could not be loaded", "Your search was not applied", "Retry",
-		`name="q" value="Haus"`, `name="page" value="2"`,
-	} {
-		assert.Contains(t, html, want)
-	}
-	assert.NotContains(t, html, `name="book"`)
-}
-
-type timedOutVocabularyBrowseStore struct{ studyProgressContextStore }
-
-func (timedOutVocabularyBrowseStore) ListVocabularyBrowsePage(ctx context.Context, _, _ string, _ domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
-	<-ctx.Done()
-	return domain.VocabularyBrowsePage{}, ctx.Err()
-}
-
-func TestVocabularyBrowseTimeoutReturnsRecoverableGatewayTimeout(t *testing.T) {
-	t.Parallel()
-	services := browseTestServices(timedOutVocabularyBrowseStore{})
-	services.InteractiveReadTimeout = 100 * time.Millisecond
-	started := time.Now()
-	_, status, html := loadBrowseForTest(t, services, "/books/book-1?q=Haus&page=3", "book-1")
-
-	assert.Equal(t, http.StatusGatewayTimeout, status)
-	assert.Less(t, time.Since(started), 5*time.Second)
-	for _, want := range []string{"Retry", "shorter one", `name="q" value="Haus"`, `name="page" value="3"`} {
-		assert.Contains(t, html, want)
-	}
-}
-
-type changedVocabularyBrowseStore struct{ studyProgressContextStore }
-
-func (changedVocabularyBrowseStore) ListVocabularyBrowsePage(_ context.Context, _, _ string, query domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
-	return domain.VocabularyBrowsePage{Page: query.Page, CorpusRevision: "revision-new"}, nil
-}
-
-func TestVocabularyBrowseChangedEvidenceOffersRestartInsteadOfStalePage(t *testing.T) {
-	t.Parallel()
-	_, status, html := loadBrowseForTest(t, browseTestServices(changedVocabularyBrowseStore{}), "/books/book-1?q=Haus&page=2&rev=revision-old", "book-1")
-
-	assert.Equal(t, http.StatusConflict, status)
-	assert.Contains(t, html, `id="vocabulary-recovery"`)
-	assert.Contains(t, html, "Current evidence changed")
-	assert.Contains(t, html, "Refresh words")
-	assert.Contains(t, html, "/books/book-1")
-	assert.Contains(t, html, `q=Haus`)
-	assert.NotContains(t, html, "reserved=")
-	assert.NotContains(t, html, "revision-new")
-	assert.NotContains(t, html, "rev=")
-}
-
-func TestVocabularyBrowseRefusesToApplyARequestAfterCurrentBookChanges(t *testing.T) {
-	t.Parallel()
-	_, status, html := loadBrowseForTest(t, browseTestServices(changedVocabularyBrowseStore{}), "/reading?q=Haus&reading=book-1&page=2&rev=old-revision", "book-2")
-
-	assert.Equal(t, http.StatusConflict, status)
-	assert.Contains(t, html, "were not applied")
-	assert.Contains(t, html, "q=Haus")
-	assert.Contains(t, html, "/books/book-2")
-	assert.NotContains(t, html, "old-revision")
-}
-
-type totalVocabularyBrowseStore struct {
-	studyProgressContextStore
-	total int64
-}
-
-func (s totalVocabularyBrowseStore) ListVocabularyBrowsePage(_ context.Context, _, _ string, query domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
-	return domain.VocabularyBrowsePage{Page: query.Page, Total: s.total, Books: []domain.VocabularyBrowseBook{{ID: query.CurrentBookID, Title: "Current", HasCurrentAnalysis: true}}}, nil
-}
-
-// rowVocabularyBrowseStore answers every Browse read with one row, so the
-// restored focus row can be checked against a page that contains it.
-type rowVocabularyBrowseStore struct{ studyProgressContextStore }
-
-func (rowVocabularyBrowseStore) ListVocabularyBrowsePage(_ context.Context, _, _ string, query domain.VocabularyBrowseQuery) (domain.VocabularyBrowsePage, error) {
-	return domain.VocabularyBrowsePage{Page: query.Page, Rows: []domain.VocabularyBrowseRow{{UPOS: "NOUN", CanonicalLemma: "haus"}}}, nil
-}
-
-func TestVocabularyBrowseRestoresAFocusRowOnlyWhenThePageHasIt(t *testing.T) {
-	t.Parallel()
-	row := browseRowKey("NOUN", "haus", "")
-	view, status, _ := loadBrowseForTest(t, browseTestServices(rowVocabularyBrowseStore{}), "/books/book-1?q=ha&row="+url.QueryEscape(row), "book-1")
-	require.Equal(t, http.StatusOK, status)
-	assert.Equal(t, row, view.FocusRow)
-	assert.True(t, view.FocusRowFound, "the loaded page contains the named row")
-	assert.False(t, view.FocusRowMissing())
-
-	view, status, _ = loadBrowseForTest(t, browseTestServices(rowVocabularyBrowseStore{}), "/books/book-1?q=ha&row="+url.QueryEscape(browseRowKey("VERB", "gehen", "")), "book-1")
-	require.Equal(t, http.StatusOK, status)
-	assert.False(t, view.FocusRowFound, "a row the page lacks is not reported as found")
-	assert.True(t, view.FocusRowMissing())
-}
-
-func TestVocabularyBrowseExplainsMalformedAndOutOfRangePagesWithFirstPage(t *testing.T) {
-	t.Parallel()
-	for _, page := range []string{"abc", "0", "-3", "1.5"} {
-		_, status, html := loadBrowseForTest(t, browseTestServices(studyProgressContextStore{}), "/books/book-1?q=ha&page="+page, "book-1")
-		assert.Equal(t, http.StatusBadRequest, status, page)
-		assert.Contains(t, html, "That page is not available", page)
-		assert.Contains(t, html, `>First page</a>`, page)
-		assert.Contains(t, html, `href="/books/book-1?q=ha"`, page)
-		assert.NotContains(t, html, "Word list", page)
-	}
-	view, status, html := loadBrowseForTest(t, browseTestServices(totalVocabularyBrowseStore{total: 51}), "/books/book-1?page=4", "book-1")
-	assert.Equal(t, bookWordsPageOutOfRange, view.Problem)
-	assert.Equal(t, http.StatusNotFound, status)
-	assert.Contains(t, html, "Page 4 is past the end of these results, which have 3.")
-	assert.Contains(t, html, `>First page</a>`)
-	assert.NotContains(t, html, "Word list")
-	_, status, _ = loadBrowseForTest(t, browseTestServices(totalVocabularyBrowseStore{total: 51}), "/books/book-1?page=3", "book-1")
-	assert.Equal(t, http.StatusOK, status, "the last page is in range")
-	_, status, _ = loadBrowseForTest(t, browseTestServices(totalVocabularyBrowseStore{}), "/books/book-1", "book-1")
-	assert.Equal(t, http.StatusOK, status, "an empty first page is not out of range")
-	_, status, _ = loadBrowseForTest(t, browseTestServices(totalVocabularyBrowseStore{}), "/books/book-1?page=2", "book-1")
-	assert.Equal(t, http.StatusNotFound, status)
 }

@@ -158,12 +158,12 @@ VALUES($1,$2,$3,$4,$5,$6,$7,true)`,
 		assert.Contains(t, linked.Body.String(), fmt.Sprintf("%d %s in your German books · %s", want.count, noun, want.label))
 	}
 
-	// The old list's filters still apply to its table, but never change the
-	// summary counts above it.
+	// An old filtered Book word-list address moves to the same Vocabulary list.
 	filtered := getAs(t, s.h, bookDetailURL(book.ID)+"?state=mature", s.cookies)
-	require.Equal(t, http.StatusOK, filtered.Code, filtered.Body.String())
-	filteredBody := filtered.Body.String()
-	assert.Contains(t, filteredBody, "1 word in this Book · Mature")
-	assert.Contains(t, filteredBody, `<p class="book-words__lede numeric" data-lemma-count>9 lemmas</p>`)
-	assert.Contains(t, filteredBody, "Not yet introduced, 4 words", "the counts stay at the Book's total before filters")
+	require.Equal(t, http.StatusSeeOther, filtered.Code, filtered.Body.String())
+	location := filtered.Header().Get("Location")
+	assert.Equal(t, "/de/corpus/vocabulary?book="+book.ID+"&state=mature", location)
+	vocabulary := getAs(t, s.h, location, s.cookies)
+	require.Equal(t, http.StatusOK, vocabulary.Code, vocabulary.Body.String())
+	assert.Contains(t, vocabulary.Body.String(), "1 word in your German books · Mature")
 }

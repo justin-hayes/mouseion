@@ -126,6 +126,6 @@ difficulty score. Coverage is evidence, not a recommendation.
   word.
 - At narrow widths, preserve the reading order: identity and state, explanation,
   primary action, then supporting provenance. Tables must not force page-level
-  horizontal scrolling; the Book's word list becomes a list whose rows expand.
+  horizontal scrolling; the Vocabulary list becomes a list whose rows expand. Book detail's word summary reflows without horizontal scrolling and its links work without JavaScript.
 - Long-running analysis must remain understandable when a learner leaves and
   returns later.
