@@ -275,7 +275,7 @@ func TestSafeConcordanceReturnURLKeepsAValidVocabularyOrigin(t *testing.T) {
 
 func TestSafeConcordanceReturnURLStripsARetiredBookOrigin(t *testing.T) {
 	t.Parallel()
-	retired := "/de/corpus/concordance?term=haus&as=lemma&upos=NOUN&page=2&focus=occurrence-book-1-0-0&from_book=book-1&from_q=ha&from_state=mature&from_page=3&from_row=NOUN%3Ahaus&from_rev=rev-1&from_upcoming=1&from_vocabulary=1#occurrence-book-1-0-0"
+	retired := "/de/corpus/concordance?term=haus&as=lemma&upos=NOUN&page=2&focus=occurrence-book-1-0-0&from_book=book-1&from_q=ha&from_state=mature&from_page=3&from_row=NOUN%3Ahaus&from_rev=rev-1&from_upcoming=1&from_all=1&from_vocabulary=1#occurrence-book-1-0-0"
 	got := safeConcordanceReturnURL(retired, "de")
 	parsed, err := url.Parse(got)
 	require.NoError(t, err)

@@ -495,6 +495,7 @@ func stripRetiredBookOrigin(values url.Values) bool {
 		return false
 	}
 	stripOriginKeys(values)
+	values.Del(retiredOriginKeyAll)
 	return true
 }
 

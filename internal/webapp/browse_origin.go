@@ -18,7 +18,10 @@ import (
 // evidence. The retired Book word-list marker from_book is kept here so any
 // address carrying it is recognised and dropped whole.
 const (
-	originKeyBook       = "from_book"
+	originKeyBook = "from_book"
+	// retiredOriginKeyAll is the legacy Book-origin key documented beside the
+	// retired Book origin; it is stripped whenever from_book is present.
+	retiredOriginKeyAll = "from_all"
 	originKeyVocabulary = "from_vocabulary"
 	originKeyBooks      = "from_books"
 	originKeyPrefix     = "from_q"

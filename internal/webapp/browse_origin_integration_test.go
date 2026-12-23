@@ -99,7 +99,7 @@ func TestRetiredBookOriginIsDropped(t *testing.T) {
 		}{
 			{
 				name: "valid Book with Book origin filters",
-				raw:  baselinePath + "&from_book=" + bookID + "&from_q=ha&from_state=mature&from_page=2&from_row=NOUN%3Ahaus&from_rev=rev-1&from_upcoming=1",
+				raw:  baselinePath + "&from_book=" + bookID + "&from_q=ha&from_state=mature&from_page=2&from_row=NOUN%3Ahaus&from_rev=rev-1&from_upcoming=1&from_all=1",
 			},
 			{name: "empty Book", raw: baselinePath + "&from_book="},
 			{name: "repeated Book", raw: baselinePath + "&from_book=" + bookID + "&from_book=" + bookID},
@@ -191,6 +191,7 @@ func TestRetiredBookOriginIsDropped(t *testing.T) {
 					v.Set("from_row", "NOUN:haus")
 					v.Set("from_rev", "rev-1")
 					v.Set("from_upcoming", "1")
+					v.Set("from_all", "1")
 				},
 			},
 			{
@@ -267,6 +268,7 @@ func TestSentenceStudyReturnsToAConcordanceAddressWithARetiredBookOrigin(t *test
 	query.Set("from_row", "NOUN:haus")
 	query.Set("from_rev", "rev-1")
 	query.Set("from_upcoming", "1")
+	query.Set("from_all", "1")
 	retired.RawQuery = query.Encode()
 	studyQuery := studyURL.Query()
 	studyQuery.Set("return", retired.String())

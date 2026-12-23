@@ -154,7 +154,7 @@ func TestVocabularyOriginDropsMalformedValuesWhole(t *testing.T) {
 	}
 }
 
-func TestVocabularyOriginExtendsTheConcordanceReturnAllowList(t *testing.T) {
+func TestConcordanceReturnAllowListHandlesVocabularyAndRetiredBookOrigins(t *testing.T) {
 	t.Parallel()
 
 	values := url.Values{
