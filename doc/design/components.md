@@ -75,7 +75,7 @@ The handoff's shared blocks, as built:
 | Step progress | A preparing Book's three steps with percent and time elapsed | Waiting, running, done | Activity |
 | Key-figure strip | A Book's few real figures side by side in one bordered strip | Present figures only; 2 × 2 on compact screens | Book detail |
 | Quote card | One passage from a Book with what it is about beside it | Lookup or Highlight | Book detail |
-| Word table | The Corpus Vocabulary view's words across Books with a prefix, Study state, part of speech, Book selection and Coming up filter form; rows carry the Restore, Mark as known for recognition and Unmark row controls, row checkboxes and current-page bulk form, and return to the same list position. One-line rows that expand on compact screens | Collapsed or expanded row; Marked known state; notice and Undo receipt | Corpus (Vocabulary) |
+| Word table | The Corpus Vocabulary view's words across Books with a prefix, Study state, part of speech, Book selection and Coming up filter form; rows carry the Restore, Mark as known for recognition and Unmark row controls, row checkboxes and current-page bulk form, and return to the same list position. An old Book detail `/books/{id}` `back` is refused with `400` and Corpus current, and Restore from an old Book detail form lands on the held page's Discarded section. One-line rows that expand on compact screens | Collapsed or expanded row; Marked known state; notice and Undo receipt; refused old Book form | Corpus (Vocabulary) |
 | Book words summary | The Words in this book card on Book detail: "N lemmas" and one entry per Study state in the Vocabulary filter's order, naming each "<State label>, N words" ("1 word"); a positive count links to Vocabulary with the Book and that state and zero is plain text. Below, up to ten most frequent Not yet introduced words in the Vocabulary order with their part of speech and "N× in this book", each linked to Concordance with a Vocabulary origin, then **Browse all words** and (when offered) **Coming up**; no edits or reading marks. Counts, preview or links are withheld or replaced in no-analysis, updating, unavailable, no-words and failed states | Counts and preview; no Not yet introduced words; no words; no completed analysis; counts updating or unavailable; failed read with **Try again** | Book detail |
 | Corpus view switch | Two plain links under the Corpus heading, Vocabulary and Concordance, with `aria-current="page"` on the current one | Current view; works without JavaScript; wraps at 320px | Corpus (Vocabulary, Concordance) |
 | Corpus sort links | Three chip links above the Vocabulary table order it by Most frequent, In most Books or A–Z, with `aria-current="true"` on the active order | Active order; works without JavaScript; wraps at 320px | Corpus (Vocabulary) |
@@ -153,7 +153,9 @@ checkboxes and **Unmark** still post as a plain form. A returning Mark or
 Unmark shows a `known-mark-receipt`: success `Feedback` with the notice beside
 the shared batch **Undo** form (never inside `Feedback`). Restore, Unmark and
 Undo return to the page at their section's anchor; the former `/corpus` and
-`/corpus/concordance` return addresses are refused with 400.
+`/corpus/concordance` return addresses are refused with 400, and so is a Book
+detail `/books/{id}` on Mark, Unmark and Undo, while Restore from an old Book
+detail form still restores and lands on the Discarded section.
 
 **Vocabulary** (`/{language}/corpus/vocabulary`, new feature file
 `corpus_vocabulary.templ`, styles in `corpus.css`) is a card holding the list
@@ -204,9 +206,11 @@ sort, page, revision and row focus; the Vocabulary page renders the action's
 notice and **Undo** receipt above its results in every state (including
 withheld, 400, 404, 409 and failed responses) so Undo is never lost. A returned
 row takes focus; when the row is gone the page shows the Vocabulary
-missing-row message and focuses the results heading. Restore accepts
-`/books/{id}` or the same Vocabulary address and otherwise lands on the held
-page's Discarded section. A pager ("Page N of M", Previous/Next in
+missing-row message and focuses the results heading. Restore accepts the same
+Vocabulary address and otherwise lands on the held page's Discarded section,
+including for an old Book detail `/books/{id}` return address; Mark, Unmark
+and Undo refuse a Book detail `/books/{id}` `back` with 400 and the word-list
+refusal message, changing nothing. A pager ("Page N of M", Previous/Next in
 `nav[aria-label="Word pages"]`) follows the table and keeps applied filters,
 selected Books and chosen sort; Refresh status keeps filters, Books and page
 with the revision dropped. The view has explicit messages for no Books in the language, no

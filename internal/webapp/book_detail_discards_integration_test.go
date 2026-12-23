@@ -45,7 +45,7 @@ func TestBookDetailSummarisesADiscardedWordAndRestoreStillWorks(t *testing.T) {
 
 	restore := s.post(path, url.Values{"language": {"de"}, "return_to": {detail}})
 	require.Equal(t, http.StatusSeeOther, restore.Code)
-	assert.Equal(t, detail, restore.Header().Get("Location"), "Restore returns to the Book")
+	assert.Equal(t, "/de/corpus/held#study-discards-heading", restore.Header().Get("Location"), "Restore from an old Book detail form opens the held page")
 	assert.Empty(t, s.discards())
 	after := getAs(t, s.h, detail, s.cookies).Body.String()
 	assert.Contains(t, after, `<span>Discarded, 0 words</span>`)

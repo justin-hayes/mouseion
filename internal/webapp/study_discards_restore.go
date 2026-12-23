@@ -64,7 +64,7 @@ func (h *Handler) restoreStudyDiscard(w http.ResponseWriter, r *http.Request) {
 	returnTo := strings.TrimSpace(r.FormValue("return_to"))
 	// A Vocabulary Restore binds to the submitted list the same way a Mark or
 	// Unmark does: an invalid, unavailable or stale Vocabulary address restores
-	// nothing. Book detail and absent or other return addresses keep their
+	// nothing. A Book detail, absent or other return address keeps the
 	// held-page fallback (ADR 0208 §4; components, Word table).
 	if _, isVocabulary := safeVocabularyBack(returnTo, language); isVocabulary {
 		if _, _, refusal := h.vocabularyBackCheck(r, language, returnTo); refusal != nil {
@@ -76,21 +76,18 @@ func (h *Handler) restoreStudyDiscard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	// Book detail posts the same form and names its own page in return_to, so
-	// the learner lands back on it; the Vocabulary page does the same. Any
-	// other form lands on the held page's Discarded section (ADR 0208 §4).
+	// The Vocabulary page names itself in return_to so the learner lands back
+	// on it; an old Book detail form and any other form land on the held page's
+	// Discarded section (ADR 0208 §4, §5).
 	back := safeStudyDiscardReturnTo(returnTo, language)
 	redirect(w, r, back)
 }
 
-// safeStudyDiscardReturnTo is where Restore returns: the Book detail page or
-// the language's Vocabulary page when return_to names one, otherwise the held
-// page's Discarded section. Another language's or another page's address is
-// refused so return_to is never an open redirect.
+// safeStudyDiscardReturnTo is where Restore returns: the language's Vocabulary
+// page when return_to names one, otherwise the held page's Discarded section,
+// so an old Book detail address gets the same fallback. Another language's or
+// another page's address is refused so return_to is never an open redirect.
 func safeStudyDiscardReturnTo(raw, language string) string {
-	if len(raw) > len("/books/") && strings.HasPrefix(raw, "/books/") && !strings.ContainsAny(raw[len("/books/"):], "/?#\\") {
-		return raw
-	}
 	if back, ok := safeVocabularyBack(raw, language); ok {
 		return back
 	}
