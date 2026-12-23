@@ -209,7 +209,7 @@ func TestVocabularyComingUpView(t *testing.T) {
 				Rows: []domain.VocabularyBrowseRow{{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, BookCount: 1}},
 			},
 			Rows: []vocabularyRow{{
-				domain.VocabularyBrowseRow{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, BookCount: 1}, bookWordNotIntroduced,
+				domain.VocabularyBrowseRow{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, BookCount: 1}, studyStateNotIntroduced,
 			}},
 		}
 		html := renderVocabularyView(t, view)

@@ -25,8 +25,8 @@ func TestVocabularyBrowseRowShowsCitationHeadwordAndBareLemmaNote(t *testing.T) 
 	view := vocabularyView{
 		Language: "grc", Address: vocabularyAddress{Page: 1}, Page: page,
 		Rows: []vocabularyRow{
-			{VocabularyBrowseRow: page.Rows[0], State: bookWordNotIntroduced},
-			{VocabularyBrowseRow: page.Rows[1], State: bookWordNotIntroduced},
+			{VocabularyBrowseRow: page.Rows[0], State: studyStateNotIntroduced},
+			{VocabularyBrowseRow: page.Rows[1], State: studyStateNotIntroduced},
 		},
 	}
 	html := renderVocabularyView(t, view)

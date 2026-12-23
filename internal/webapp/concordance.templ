@@ -1051,20 +1051,12 @@ templ VocabularyConcordanceChangedRecovery(lookup domain.ConcordanceLookup, orig
 	</div>
 }
 
-// concordanceOriginReturn offers the way back to the Browse excursion this
-// lookup came from. Reading decides whether that excursion is still valid.
+// concordanceOriginReturn offers the way back to the Vocabulary excursion this
+// lookup came from. Vocabulary decides whether that excursion is still valid.
 templ concordanceOriginReturn(origin browseOrigin) {
 	if origin.Active() {
-		<p class="concordance-origin"><a id="concordance-origin-return" href={ templ.SafeURL(origin.ReturnURL()) }>{ concordanceOriginReturnLabel(origin) }</a></p>
+		<p class="concordance-origin"><a id="concordance-origin-return" href={ templ.SafeURL(origin.ReturnURL()) }>Back to Vocabulary</a></p>
 	}
-}
-
-// concordanceOriginReturnLabel names the list the return link opens.
-func concordanceOriginReturnLabel(origin browseOrigin) string {
-	if origin.Vocabulary {
-		return "Back to Vocabulary"
-	}
-	return "Back to book vocabulary"
 }
 
 // concordanceOriginFields keeps the Browse origin through a new search or a

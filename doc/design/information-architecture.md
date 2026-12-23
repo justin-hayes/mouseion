@@ -152,7 +152,9 @@ with Reading time, Linked documents and Analysis (recovery, updates, CoNLL-U
 download, Technical details). The summary shows the Book's word counts by
 Study state, the ten most frequent Not yet introduced words and links into
 Vocabulary with the Book selected; it makes no edits. Old addresses that
-filtered the retired Book word list redirect to Vocabulary. It is the only per-Book
+filtered the retired Book word list redirect to Vocabulary, and old Concordance
+or Sentence study links that carried the retired Book origin open normally
+without a return link to a word list. It is the only per-Book
 page; there is no separate analysis result page.
 
 ### Study
@@ -192,7 +194,11 @@ while it is on, keeping the chosen sort dormant so turning it off restores it)
 when one Started Book with a current completed analysis is selected. Each row opens its word in Concordance carrying the
 Vocabulary origin (Books, filters, sort, page, row and revision); **Back to
 Vocabulary** returns to the same list and focuses the row, explaining a missing
-row and asking to **Refresh words** when the evidence changed. Below its view
+row and asking to **Refresh words** when the evidence changed. A retired Book
+word-list origin (`from_book`) has no origin: its Concordance or Sentence study
+address opens normally without a return link to a word list, no link or form
+repeats its origin parameters, and Sentence study returns to the same
+Concordance lookup and page with every origin parameter stripped. Below its view
 switch, Vocabulary links to the **Discarded and Marked known** page's Discarded
 section (`/{language}/corpus/held#study-discards-heading`) in every view state. **Concordance** (`/{language}/corpus/concordance`) is the search
 card, lemma card with Forms found, and hits. The base address

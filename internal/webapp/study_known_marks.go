@@ -241,7 +241,7 @@ func (h *Handler) vocabularyBackCheck(r *http.Request, language, back string) (d
 // that is not a row of the loaded page.
 func knownMarkRowsRefusal(words []string, rows []domain.VocabularyBrowseRow, fresh string, navigation NavigationContext) *knownMarkRefusal {
 	for _, word := range words {
-		if !bookWordsHasRow(rows, word) {
+		if !browseRowsContainRow(rows, word) {
 			return &knownMarkRefusal{http.StatusConflict, "A selected word is not on this page of the list any more. Nothing was changed. Open the list again and choose the words there.", fresh, navigation}
 		}
 	}

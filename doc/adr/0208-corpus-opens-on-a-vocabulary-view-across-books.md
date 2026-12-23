@@ -1,6 +1,6 @@
 # ADR 0208: Corpus opens on a Vocabulary view across Books
 
-Status: **Accepted; implementation pending** · Date: 2026-12-22 · Author: Justin + OpenCode
+Status: **Accepted; implemented (#4342, #4388)** · Date: 2026-12-22 · Author: Justin + OpenCode
 
 The Vocabulary view (§§1–4, §6) is specified in
 [#4342](https://github.com/justin-hayes/mouseion/issues/4342).

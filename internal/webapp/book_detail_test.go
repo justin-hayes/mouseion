@@ -14,12 +14,12 @@ import (
 
 func TestBookWordStateNamesTheStoreStudyState(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, bookWordMature, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyMature}))
-	assert.Equal(t, bookWordInStudy, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyInStudy}))
-	assert.Equal(t, bookWordNotIntroduced, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyNotIntroduced}))
-	assert.Equal(t, bookWordDiscarded, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyDiscarded}))
-	assert.Equal(t, bookWordMarkedKnown, bookWordStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyMarkedKnown}))
-	assert.Equal(t, bookWordNotIntroduced, bookWordStateOf(domain.VocabularyBrowseRow{}))
+	assert.Equal(t, studyStateMature, studyStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyMature}))
+	assert.Equal(t, studyStateInStudy, studyStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyInStudy}))
+	assert.Equal(t, studyStateNotIntroduced, studyStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyNotIntroduced}))
+	assert.Equal(t, studyStateDiscarded, studyStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyDiscarded}))
+	assert.Equal(t, studyStateMarkedKnown, studyStateOf(domain.VocabularyBrowseRow{StudyState: domain.VocabularyStudyMarkedKnown}))
+	assert.Equal(t, studyStateNotIntroduced, studyStateOf(domain.VocabularyBrowseRow{}))
 }
 
 func TestKnownMarkBatchNoticeNamesWhatWasDone(t *testing.T) {

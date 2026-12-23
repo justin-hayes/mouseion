@@ -424,7 +424,6 @@ func TestBookDetailPreviewReturnsToVocabulary(t *testing.T) {
 	require.Equal(t, http.StatusOK, concordance.Code, concordance.Body.String())
 	concordanceBody := concordance.Body.String()
 	assert.Contains(t, concordanceBody, "Back to Vocabulary")
-	assert.NotContains(t, concordanceBody, "Back to book vocabulary")
 	backMatch := originBackPattern.FindStringSubmatch(concordanceBody)
 	require.Len(t, backMatch, 2)
 	back := html.UnescapeString(backMatch[1])

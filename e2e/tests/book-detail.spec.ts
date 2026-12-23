@@ -65,7 +65,6 @@ test('Book detail hosts its actions and summarises its words, and a preview word
   await expect(page).toHaveURL(/\/de\/corpus\/concordance\?/);
   const backToVocabulary = page.getByRole('link', { name: 'Back to Vocabulary' });
   await expect(backToVocabulary).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Back to book vocabulary' })).toHaveCount(0);
   await backToVocabulary.click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?.*book=fixture-book.*state=not-introduced/);
   await expect(page.locator('#vocabulary-results-heading')).toContainText('Not yet introduced');

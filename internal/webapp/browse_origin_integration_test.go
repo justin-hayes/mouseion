@@ -4,22 +4,14 @@ package webapp
 
 import (
 	"context"
-	"fmt"
 	"html"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/justin-hayes/mouseion/internal/auth"
-	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/justin-hayes/mouseion/internal/fixtures"
-	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
-	"github.com/justin-hayes/mouseion/internal/webauth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,138 +20,285 @@ var (
 	originBackPattern   = regexp.MustCompile(`id="concordance-origin-return" href="([^"]+)"`)
 	originStudyPattern  = regexp.MustCompile(`class="concordance-study-link"[^>]* href="([^"]+)"`)
 	originReturnPattern = regexp.MustCompile(`<a href="([^"]+)">Return to Concordance results</a>`)
+	originParamPattern  = regexp.MustCompile(`(?i)(?:href|action)="[^"]*from_|name="from_`)
 )
 
-// TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP walks a Reading
-// Browse excursion through exact Concordance lookup, a new search, Study, and
-// back, then shows each way the origin can stop being valid.
-func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T) {
+func assertRetiredOriginDropped(t *testing.T, body, label string) {
+	t.Helper()
+	assert.NotContains(t, body, `id="concordance-origin-return"`, label)
+	assert.NotRegexp(t, originParamPattern, body, label)
+}
+
+func assertSameReturnAddress(t *testing.T, want, got string) {
+	t.Helper()
+	wantURL, err := url.Parse(want)
+	require.NoError(t, err)
+	gotURL, err := url.Parse(got)
+	require.NoError(t, err)
+	assert.Equal(t, wantURL.Path, gotURL.Path)
+	assert.Equal(t, wantURL.Fragment, gotURL.Fragment)
+	assert.Equal(t, wantURL.Query(), gotURL.Query())
+	for key := range gotURL.Query() {
+		assert.False(t, strings.HasPrefix(key, "from_"), "return address repeats origin parameter %q", key)
+	}
+}
+
+func sentenceStudyMain(body string) string {
+	_, main, found := strings.Cut(body, "Return to Concordance results</a></p>")
+	if !found {
+		return ""
+	}
+	return main
+}
+
+func studyLink(t *testing.T, body string) string {
+	t.Helper()
+	match := originStudyPattern.FindStringSubmatch(body)
+	require.NotNil(t, match, "the Concordance page offers Study this sentence")
+	return html.UnescapeString(match[1])
+}
+
+func studyReturnLink(t *testing.T, body string) string {
+	t.Helper()
+	match := originReturnPattern.FindStringSubmatch(body)
+	require.NotNil(t, match, "Sentence study offers its return link")
+	return html.UnescapeString(match[1])
+}
+
+// TestRetiredBookOriginIsDropped covers the retired Book word-list origin: any
+// Concordance or Sentence study address carrying from_book (valid, empty,
+// repeated, unknown or beside other origin values) opens normally with the same
+// results, no origin return link and no origin parameter in any link or form.
+func TestRetiredBookOriginIsDropped(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
-	store, err := persistence.Open(ctx, databaseURL, persistence.WithObjectStore(testutil.Garage(t, ctx).Store(t)))
-	require.NoError(t, err)
-	testutil.Cleanup(t, "store", store.Close)
-
-	alice := createAccount(t, ctx, store, "origin-alice", "alice-password")
-	bob := createAccount(t, ctx, store, "origin-bob", "bob-password")
-	lemmas := make([]string, 30)
-	for i := range lemmas {
-		lemmas[i] = fmt.Sprintf("wort%02d", i)
+	store := openWebappIntegrationStore(t, ctx)
+	owner := createUpcomingAccount(t, ctx, store, "retired-origin")
+	words := make([]testutil.CorpusWord, 26)
+	for i := range words {
+		words[i] = testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"}
 	}
-	seed := func(owner, key, title string) (domain.Book, domain.SourceMaterial, domain.Corpus) {
-		book, source, corpus := seedMigrationAnalyzedBook(t, ctx, store, owner, key, title, []domain.LemmaOccurrence{{Language: "de", CanonicalLemma: "wort00", UPOS: "NOUN", OccurrenceCount: 1}})
-		seedBrowseEvidenceTokens(t, ctx, store, source, corpus, lemmas)
-		return book, source, corpus
-	}
-	first, _, _ := seed(alice.ID, "origin-first", "Erstes Buch")
-	second, _, _ := seed(alice.ID, "origin-second", "Zweites Buch")
-	bobBook, _, _ := seed(bob.ID, "origin-bob", "Bobs Buch")
-	for _, book := range []domain.Book{first, second} {
-		buildBrowseProjection(t, ctx, store, book.ID)
-	}
-	buildBrowseProjection(t, ctx, store, bobBook.ID)
-	// A second study language makes a deliberate switch possible.
-	seedWebappToReadBook(t, ctx, store, alice.ID, "Un libro", "Autrice", "it")
-	require.NoError(t, store.SetActiveStudyLanguage(ctx, alice.ID, "de"))
-	seedProjectionCurrent(t, ctx, store, alice.ID, first.ID)
+	book := seedWordList(t, ctx, store, owner.ID, "retired-origin", "Retired origin", words...)
+	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "de"))
+	h, cookies := newVocabularyWebapp(t, store, "retired-origin")
+	bookID := book.book.ID
 
-	authService := auth.New(store, time.Hour, time.Now)
-	h := New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: storeDependencies(store), Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
-	cookies, _ := loginCookies(t, h, "origin-alice", "alice-password")
-	bobCookies, _ := loginCookies(t, h, "origin-bob", "bob-password")
-	get := func(path string) *httptest.ResponseRecorder { return perform(t, h, http.MethodGet, path, nil, cookies) }
-	link := func(pattern *regexp.Regexp, body string) string {
-		t.Helper()
-		match := pattern.FindStringSubmatch(body)
-		require.NotNil(t, match, "no link matching %s", pattern)
-		return html.UnescapeString(match[1])
-	}
+	baselinePath := "/de/corpus/concordance?term=haus&as=lemma&upos=NOUN&page=1"
+	baseline := perform(t, h, http.MethodGet, baselinePath, nil, cookies)
+	require.Equal(t, http.StatusOK, baseline.Code, baseline.Body.String())
+	baselineBody := baseline.Body.String()
+	baselineHeading := concordanceHeadingText(baselineBody)
+	require.Equal(t, "Forms of haus · noun", baselineHeading)
+	baselineResults := lookupResults(baselineBody)
+	require.NotEmpty(t, baselineResults)
 
-	// The retired Book list address moves to Vocabulary, while a Book origin
-	// address still names its Book's former list until #4393 retires it.
-	retired := get(bookDetailURL(first.ID) + "?page=2")
-	require.Equal(t, http.StatusSeeOther, retired.Code)
-	assert.Equal(t, vocabularyURL("de", vocabularyAddress{Books: []string{first.ID}}), retired.Header().Get("Location"))
-	page, err := store.ListVocabularyBrowsePage(ctx, alice.ID, "de", domain.VocabularyBrowseQuery{CurrentBookID: first.ID, Sort: "occurrences", Page: 2})
-	require.NoError(t, err)
-	concordanceHref := browseOrigin{
-		BookID: first.ID, Page: 2, Revision: page.CorpusRevision, Row: "NOUN:wort26",
-	}.Apply(vocabularyConcordanceURL("de", "wort26", "NOUN"))
-	parsed, err := url.Parse(concordanceHref)
-	require.NoError(t, err)
-	assert.Equal(t, "lemma", parsed.Query().Get("as"))
-	assert.Equal(t, "NOUN", parsed.Query().Get("upos"))
-	assert.Equal(t, first.ID, parsed.Query().Get(originKeyBook))
-	assert.Equal(t, "2", parsed.Query().Get(originKeyPage))
-	assert.Equal(t, "NOUN:wort26", parsed.Query().Get(originKeyRow))
-	assert.NotEmpty(t, parsed.Query().Get(originKeyRevision))
-	assert.Empty(t, parsed.Query().Get("priority"), "the origin never supplies the captured priority")
-
-	exact := get(concordanceHref)
-	require.Equal(t, http.StatusOK, exact.Code)
-	assert.Equal(t, "Forms of wort26 · noun", concordanceHeadingText(exact.Body.String()))
-	back := link(originBackPattern, exact.Body.String())
-	assert.Contains(t, exact.Body.String(), "Back to book vocabulary")
-	backURL, err := url.Parse(back)
-	require.NoError(t, err)
-	assert.Equal(t, bookDetailURL(first.ID), backURL.Path)
-	assert.Equal(t, "2", backURL.Query().Get("page"))
-	assert.Equal(t, "NOUN:wort26", backURL.Query().Get("row"))
-
-	t.Run("a new independent search keeps the origin but not the exact identity", func(t *testing.T) {
-		search := url.Values{"term": {"wort27"}}
-		for key, value := range parsed.Query() {
-			if _, ok := map[string]bool{originKeyBook: true, originKeyPage: true, originKeyRow: true, originKeyRevision: true}[key]; ok {
-				search[key] = value
-			}
-		}
-		response := get("/de/corpus/concordance?" + search.Encode())
-		require.Equal(t, http.StatusOK, response.Code)
-		assert.Equal(t, back, link(originBackPattern, response.Body.String()))
-		assert.Contains(t, response.Body.String(), `name="from_book" value="`+first.ID+`"`, "the search form carries the origin separately from the typed term")
-	})
-
-	t.Run("Study returns to the applied Concordance state and Back leads to Vocabulary", func(t *testing.T) {
-		study := get(link(originStudyPattern, exact.Body.String()))
-		require.Equal(t, http.StatusOK, study.Code)
-		returned := link(originReturnPattern, study.Body.String())
-		assert.Contains(t, returned, "from_book="+first.ID)
-		assert.Contains(t, returned, "focus=occurrence-")
-		// A browser never sends the fragment; it only positions the page.
-		again := get(strings.SplitN(returned, "#", 2)[0])
-		require.Equal(t, http.StatusOK, again.Code)
-		assert.NotContains(t, again.Body.String(), "concordance-focus-missing")
-		assert.Equal(t, back, link(originBackPattern, again.Body.String()))
-
-		moved := get(back)
-		require.Equal(t, http.StatusSeeOther, moved.Code)
-		assert.Equal(t, vocabularyURL("de", vocabularyAddress{Books: []string{first.ID}}), moved.Header().Get("Location"))
-	})
-
-	t.Run("invalid or foreign origins are dropped and expose nothing", func(t *testing.T) {
-		for name, mutate := range map[string]func(url.Values){
-			"page zero":       func(v url.Values) { v.Set(originKeyPage, "0") },
-			"missing book":    func(v url.Values) { v.Del(originKeyBook) },
-			"oversized value": func(v url.Values) { v.Set(originKeyPrefix, string(make([]byte, maxOriginValueLength+1))) },
+	t.Run("Concordance addresses", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			raw  string
+		}{
+			{
+				name: "valid Book with Book origin filters",
+				raw:  baselinePath + "&from_book=" + bookID + "&from_q=ha&from_state=mature&from_page=2&from_row=NOUN%3Ahaus&from_rev=rev-1&from_upcoming=1&from_all=1",
+			},
+			{name: "empty Book", raw: baselinePath + "&from_book="},
+			{name: "repeated Book", raw: baselinePath + "&from_book=" + bookID + "&from_book=" + bookID},
+			{name: "unknown Book", raw: baselinePath + "&from_book=missing-book"},
+			{
+				name: "Book beside Vocabulary marker",
+				raw:  baselinePath + "&from_book=" + bookID + "&from_vocabulary=1&from_books=" + bookID + "&from_state=mature",
+			},
+			{name: "malformed encoding", raw: baselinePath + "&from_book=" + bookID + "&from_q=%ZZ"},
 		} {
-			values := parsed.Query()
-			mutate(values)
-			response := get("/de/corpus/concordance?" + values.Encode())
-			assert.Equal(t, http.StatusOK, response.Code, name)
-			assert.NotContains(t, response.Body.String(), "Back to book vocabulary", name)
+			t.Run(tc.name, func(t *testing.T) {
+				response := perform(t, h, http.MethodGet, tc.raw, nil, cookies)
+				require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+				body := response.Body.String()
+				assert.Equal(t, baselineHeading, concordanceHeadingText(body))
+				assert.Equal(t, baselineResults, lookupResults(body))
+				assertRetiredOriginDropped(t, body, tc.name)
+			})
 		}
-		// Another owner copying the results sees the lookup but no origin.
-		copied := perform(t, h, http.MethodGet, concordanceHref, nil, bobCookies)
-		assert.Equal(t, http.StatusOK, copied.Code)
-		assert.NotContains(t, copied.Body.String(), "Back to book vocabulary")
-		assert.NotContains(t, copied.Body.String(), first.ID)
-		// A return pointer at another owner's Book is not found, never opened.
-		foreign := perform(t, h, http.MethodGet, back, nil, bobCookies)
-		assert.Equal(t, http.StatusNotFound, foreign.Code)
-		assert.NotContains(t, foreign.Body.String(), "Erstes Buch")
-		assert.NotContains(t, foreign.Body.String(), `id="vocabulary-workflow"`)
 	})
+
+	baselineStudyHref := studyLink(t, baselineBody)
+	baselineStudy := perform(t, h, http.MethodGet, baselineStudyHref, nil, cookies)
+	require.Equal(t, http.StatusOK, baselineStudy.Code, baselineStudy.Body.String())
+	baselineStudyBody := baselineStudy.Body.String()
+	baselineReturn := studyReturnLink(t, baselineStudyBody)
+	baselineMain := sentenceStudyMain(baselineStudyBody)
+	require.NotEmpty(t, baselineMain)
+
+	studyWithBook := func(t *testing.T, mutate func(url.Values)) string {
+		t.Helper()
+		parsed, err := url.Parse(baselineStudyHref)
+		require.NoError(t, err)
+		query := parsed.Query()
+		mutate(query)
+		parsed.RawQuery = query.Encode()
+		return parsed.String()
+	}
+
+	t.Run("Sentence study addresses carrying a retired Book origin", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			mutate func(url.Values)
+		}{
+			{name: "valid Book", mutate: func(v url.Values) { v.Set("from_book", bookID) }},
+			{name: "empty Book", mutate: func(v url.Values) { v.Set("from_book", "") }},
+			{name: "repeated Book", mutate: func(v url.Values) { v.Add("from_book", bookID); v.Add("from_book", bookID) }},
+			{name: "unknown Book", mutate: func(v url.Values) { v.Set("from_book", "missing-book") }},
+			{name: "Book beside Vocabulary marker", mutate: func(v url.Values) {
+				v.Set("from_book", bookID)
+				v.Set("from_vocabulary", "1")
+				v.Set("from_books", bookID)
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				href := studyWithBook(t, tc.mutate)
+				response := perform(t, h, http.MethodGet, href, nil, cookies)
+				require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+				body := response.Body.String()
+				assert.Equal(t, baselineMain, sentenceStudyMain(body))
+				assert.Equal(t, baselineReturn, studyReturnLink(t, body))
+				assertRetiredOriginDropped(t, body, tc.name)
+			})
+		}
+		t.Run("malformed encoding", func(t *testing.T) {
+			response := perform(t, h, http.MethodGet, baselineStudyHref+"&from_book=%ZZ", nil, cookies)
+			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+			body := response.Body.String()
+			assert.Equal(t, baselineMain, sentenceStudyMain(body))
+			assert.Equal(t, baselineReturn, studyReturnLink(t, body))
+			assertRetiredOriginDropped(t, body, "malformed encoding")
+		})
+	})
+
+	t.Run("Sentence study returns through a Concordance address carrying a retired Book origin", func(t *testing.T) {
+		baselineURL, err := url.Parse(baselineReturn)
+		require.NoError(t, err)
+		for _, tc := range []struct {
+			name   string
+			mutate func(url.Values)
+		}{
+			{
+				name: "valid Book and filters",
+				mutate: func(v url.Values) {
+					v.Set("from_book", bookID)
+					v.Set("from_q", "ha")
+					v.Set("from_state", "mature")
+					v.Set("from_page", "2")
+					v.Set("from_row", "NOUN:haus")
+					v.Set("from_rev", "rev-1")
+					v.Set("from_upcoming", "1")
+					v.Set("from_all", "1")
+				},
+			},
+			{
+				name: "Book beside Vocabulary marker",
+				mutate: func(v url.Values) {
+					v.Set("from_book", bookID)
+					v.Set("from_vocabulary", "1")
+					v.Set("from_books", bookID)
+				},
+			},
+			{name: "empty Book", mutate: func(v url.Values) { v.Set("from_book", "") }},
+			{name: "repeated Book", mutate: func(v url.Values) { v.Add("from_book", bookID); v.Add("from_book", bookID) }},
+			{name: "unknown Book", mutate: func(v url.Values) { v.Set("from_book", "missing-book") }},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				retired := *baselineURL
+				query := baselineURL.Query()
+				tc.mutate(query)
+				retired.RawQuery = query.Encode()
+				href := studyWithBook(t, func(v url.Values) { v.Set("return", retired.String()) })
+				response := perform(t, h, http.MethodGet, href, nil, cookies)
+				require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+				body := response.Body.String()
+				assert.Equal(t, baselineMain, sentenceStudyMain(body))
+				returned := studyReturnLink(t, body)
+				assertSameReturnAddress(t, baselineReturn, returned)
+				assertRetiredOriginDropped(t, body, tc.name)
+			})
+		}
+	})
+}
+
+// TestSentenceStudyReturnsToAConcordanceAddressWithARetiredBookOrigin follows
+// Sentence study back through a Concordance address that still carries
+// from_book and other origin parameters: the return link opens the same lookup
+// and page with every origin parameter stripped.
+func TestSentenceStudyReturnsToAConcordanceAddressWithARetiredBookOrigin(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openWebappIntegrationStore(t, ctx)
+	owner := createUpcomingAccount(t, ctx, store, "retired-origin-page")
+	words := make([]testutil.CorpusWord, 26)
+	for i := range words {
+		words[i] = testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"}
+	}
+	book := seedWordList(t, ctx, store, owner.ID, "retired-origin-page", "Retired origin page", words...)
+	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "de"))
+	h, cookies := newVocabularyWebapp(t, store, "retired-origin-page")
+
+	page2Path := "/de/corpus/concordance?term=haus&as=lemma&upos=NOUN&page=2"
+	baseline := perform(t, h, http.MethodGet, page2Path, nil, cookies)
+	require.Equal(t, http.StatusOK, baseline.Code, baseline.Body.String())
+	baselineBody := baseline.Body.String()
+	require.Equal(t, "Forms of haus · noun", concordanceHeadingText(baselineBody))
+	require.Equal(t, 1, lookupRowCount(baselineBody))
+
+	studyHref := studyLink(t, baselineBody)
+	studyURL, err := url.Parse(studyHref)
+	require.NoError(t, err)
+	baselineReturn := studyURL.Query().Get("return")
+	baselineReturnURL, err := url.Parse(baselineReturn)
+	require.NoError(t, err)
+	assert.Equal(t, "2", baselineReturnURL.Query().Get("page"))
+	focus := baselineReturnURL.Query().Get("focus")
+	require.NotEmpty(t, focus)
+	assert.Equal(t, focus, baselineReturnURL.Fragment)
+
+	retired := *baselineReturnURL
+	query := baselineReturnURL.Query()
+	query.Set("from_book", book.book.ID)
+	query.Set("from_q", "ha")
+	query.Set("from_state", "mature")
+	query.Set("from_page", "2")
+	query.Set("from_row", "NOUN:haus")
+	query.Set("from_rev", "rev-1")
+	query.Set("from_upcoming", "1")
+	query.Set("from_all", "1")
+	retired.RawQuery = query.Encode()
+	studyQuery := studyURL.Query()
+	studyQuery.Set("return", retired.String())
+	studyURL.RawQuery = studyQuery.Encode()
+
+	study := perform(t, h, http.MethodGet, studyURL.String(), nil, cookies)
+	require.Equal(t, http.StatusOK, study.Code, study.Body.String())
+	returned := studyReturnLink(t, study.Body.String())
+	assertSameReturnAddress(t, baselineReturn, returned)
+
+	returnedURL, err := url.Parse(returned)
+	require.NoError(t, err)
+	assert.Equal(t, "haus", returnedURL.Query().Get("term"))
+	assert.Equal(t, "lemma", returnedURL.Query().Get("as"))
+	assert.Equal(t, "NOUN", returnedURL.Query().Get("upos"))
+	assert.Equal(t, "2", returnedURL.Query().Get("page"))
+	assert.Equal(t, focus, returnedURL.Query().Get("focus"))
+	assert.Equal(t, focus, returnedURL.Fragment)
+	for key := range returnedURL.Query() {
+		assert.False(t, strings.HasPrefix(key, "from_"), "return address repeats origin parameter %q", key)
+	}
+
+	followed := perform(t, h, http.MethodGet, strings.SplitN(returned, "#", 2)[0], nil, cookies)
+	require.Equal(t, http.StatusOK, followed.Code, followed.Body.String())
+	followedBody := followed.Body.String()
+	assert.Equal(t, "Forms of haus · noun", concordanceHeadingText(followedBody))
+	assert.Equal(t, 1, lookupRowCount(followedBody))
+	assert.Contains(t, followedBody, "Results 26–26")
+	assert.Contains(t, followedBody, `id="`+focus+`"`)
+	assertRetiredOriginDropped(t, followedBody, "followed return")
 }
 
 func returnWithParam(t *testing.T, raw, key, value string) string {

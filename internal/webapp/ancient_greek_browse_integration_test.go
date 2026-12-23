@@ -74,7 +74,7 @@ func TestVocabularyListsAncientGreekBook1Vocabulary(t *testing.T) {
 		Page:     page,
 	}
 	for _, row := range page.Rows {
-		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: bookWordStateOf(row)})
+		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: studyStateOf(row)})
 	}
 	html := renderVocabularyView(t, view)
 	assert.Contains(t, html, ">λόγος</a>", "the noun shows its citation headword")

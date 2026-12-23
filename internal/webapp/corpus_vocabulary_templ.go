@@ -991,7 +991,7 @@ func vocabularyFilterForm(view vocabularyView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		for _, option := range bookWordStateOptions {
+		for _, option := range studyStateOptions {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "<option value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -1702,9 +1702,9 @@ func vocabularyBulkForm(view vocabularyView, csrf string) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var69 string
-		templ_7745c5c3_Var69, templ_7745c5c3_Err = templruntime.NewAttributeExpression(bookKnownMarkBulkFormID).Resolve(ctx)
+		templ_7745c5c3_Var69, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vocabularyKnownMarkBulkFormID).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/corpus_vocabulary.templ`, Line: 306, Col: 35}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/corpus_vocabulary.templ`, Line: 306, Col: 41}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var69)
 		if templ_7745c5c3_Err != nil {
@@ -1862,9 +1862,9 @@ func vocabularyTable(view vocabularyView, csrf string) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var77 string
-				templ_7745c5c3_Var77, templ_7745c5c3_Err = templruntime.NewAttributeExpression(bookKnownMarkBulkFormID).Resolve(ctx)
+				templ_7745c5c3_Var77, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vocabularyKnownMarkBulkFormID).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/corpus_vocabulary.templ`, Line: 354, Col: 112}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/webapp/corpus_vocabulary.templ`, Line: 354, Col: 118}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var77)
 				if templ_7745c5c3_Err != nil {
@@ -2099,7 +2099,7 @@ func vocabularyTable(view vocabularyView, csrf string) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var91 = []any{"book-word__dot book-word__dot--" + bookWordStateClass(row.State)}
+				var templ_7745c5c3_Var91 = []any{"book-word__dot book-word__dot--" + studyStateClass(row.State)}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var91...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -2145,7 +2145,7 @@ func vocabularyTable(view vocabularyView, csrf string) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if row.UPOS != "" {
-				if row.State == bookWordDiscarded && row.DiscardID != "" {
+				if row.State == studyStateDiscarded && row.DiscardID != "" {
 					templ_7745c5c3_Err = studyRestoreForm("book-word-restore", csrf, view.Language, row.DiscardID, view.restoreLabel(row.VocabularyBrowseRow), view.markKnownBack(row.VocabularyBrowseRow)).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
@@ -2156,12 +2156,12 @@ func vocabularyTable(view vocabularyView, csrf string) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				switch row.State {
-				case bookWordNotIntroduced, bookWordInStudy, bookWordMature, bookWordDiscarded:
+				case studyStateNotIntroduced, studyStateInStudy, studyStateMature, studyStateDiscarded:
 					templ_7745c5c3_Err = vocabularyWordMarkKnown(view, row, csrf).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-				case bookWordMarkedKnown:
+				case studyStateMarkedKnown:
 					templ_7745c5c3_Err = vocabularyWordUnmark(view, row, csrf).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err

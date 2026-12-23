@@ -336,7 +336,7 @@ templ BookWordSummary(view bookWordSummaryView) {
 				if view.countsShown() {
 					<p class="book-words__lede numeric" data-lemma-count>{ readingCoverageCount(view.lemmaCount()) } lemmas</p>
 					<ul class="book-words__state-counts" aria-label="Words by Study state">
-						for _, option := range bookWordStateOptions {
+						for _, option := range studyStateOptions {
 							if option.Value != "" {
 								{{ count := view.Page.StudyStateCounts[domain.VocabularyStudyState(option.Value)] }}
 								<li>
@@ -427,18 +427,18 @@ templ bookListPageLink(target, href, request string) {
 	</a>
 }
 
-// bookWordStateClass is a Study state's CSS modifier.
-func bookWordStateClass(state bookWordState) string {
+// studyStateClass is a Study state's CSS modifier.
+func studyStateClass(state studyState) string {
 	switch state {
-	case bookWordMature:
+	case studyStateMature:
 		return "mature"
-	case bookWordInStudy:
+	case studyStateInStudy:
 		return "in-study"
-	case bookWordDiscarded:
+	case studyStateDiscarded:
 		return "discarded"
-	case bookWordMarkedKnown:
+	case studyStateMarkedKnown:
 		return "marked-known"
-	case bookWordNotIntroduced:
+	case studyStateNotIntroduced:
 		return "not-introduced"
 	}
 	return "not-introduced"

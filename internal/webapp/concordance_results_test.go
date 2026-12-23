@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -257,7 +256,7 @@ func TestSafeConcordanceReturnURLRejectsUnrelatedAndMalformedTargets(t *testing.
 		"/de/corpus/concordance?term=Haus&page=not-a-page&focus=x#x",
 		"/de/corpus/concordance?term=Haus&page=2&focus=x&next=https://example.com#x",
 		"/de/corpus/concordance?term=Haus&mode=surface&book=x&page=2&focus=x#x",
-		"/de/corpus/concordance?term=Haus&page=2&focus=x&from_book=b&from_page=0#x",
+		"/de/corpus/concordance?term=Haus&page=2&focus=x&from_q=ha#x",
 	} {
 		if got := safeConcordanceReturnURL(invalid, "de"); got != "/de/corpus/concordance" {
 			t.Errorf("unsafe return URL %q accepted as %q", invalid, got)
@@ -265,33 +264,45 @@ func TestSafeConcordanceReturnURLRejectsUnrelatedAndMalformedTargets(t *testing.
 	}
 }
 
-func TestSafeConcordanceReturnURLKeepsAValidBrowseOrigin(t *testing.T) {
+func TestSafeConcordanceReturnURLKeepsAValidVocabularyOrigin(t *testing.T) {
 	t.Parallel()
-	origin := browseOrigin{BookID: "book-1", Prefix: "ha", Page: 2, Row: "NOUN:haus", Revision: "rev-1"}
+	origin := browseOrigin{Vocabulary: true, Language: "de", Books: []string{"book-1"}, Prefix: "ha", Page: 2, Row: "NOUN:haus", Revision: "rev-1"}
 	valid := origin.Apply("/de/corpus/concordance?page=1&term=haus&focus=occurrence-book-1-0-0") + "#occurrence-book-1-0-0"
 	if got := safeConcordanceReturnURL(valid, "de"); got != valid {
 		t.Fatalf("return URL with origin = %q, want %q", got, valid)
 	}
 }
 
-func TestBrowseOriginParsingDropsMalformedOrPartialState(t *testing.T) {
+func TestSafeConcordanceReturnURLStripsARetiredBookOrigin(t *testing.T) {
 	t.Parallel()
-	complete := url.Values{originKeyBook: {"b"}, originKeyPage: {"3"}, originKeyRow: {"NOUN:haus"}}
-	origin := parseBrowseOrigin(complete)
-	if !origin.Active() || origin.Page != 3 || origin.Row != "NOUN:haus" {
-		t.Fatalf("complete origin parsed as %+v", origin)
+	retired := "/de/corpus/concordance?term=haus&as=lemma&upos=NOUN&page=2&focus=occurrence-book-1-0-0&from_book=book-1&from_q=ha&from_state=mature&from_page=3&from_row=NOUN%3Ahaus&from_rev=rev-1&from_upcoming=1&from_all=1&from_vocabulary=1#occurrence-book-1-0-0"
+	got := safeConcordanceReturnURL(retired, "de")
+	parsed, err := url.Parse(got)
+	require.NoError(t, err)
+	assert.Equal(t, "/de/corpus/concordance", parsed.Path)
+	assert.Equal(t, "occurrence-book-1-0-0", parsed.Fragment)
+	assert.Equal(t, "haus", parsed.Query().Get("term"))
+	assert.Equal(t, "lemma", parsed.Query().Get("as"))
+	assert.Equal(t, "NOUN", parsed.Query().Get("upos"))
+	assert.Equal(t, "2", parsed.Query().Get("page"))
+	assert.Equal(t, "occurrence-book-1-0-0", parsed.Query().Get("focus"))
+	for key := range parsed.Query() {
+		assert.False(t, strings.HasPrefix(key, "from_"), "return URL keeps origin parameter %q", key)
 	}
-	for name, mutate := range map[string]func(url.Values){
-		"no book":       func(v url.Values) { v.Del(originKeyBook) },
-		"page zero":     func(v url.Values) { v.Set(originKeyPage, "0") },
-		"page text":     func(v url.Values) { v.Set(originKeyPage, "x") },
-		"oversized row": func(v url.Values) { v.Set(originKeyRow, strings.Repeat("x", maxOriginValueLength+1)) },
+}
+
+func TestBrowseOriginDropsRetiredAndMalformedOrigins(t *testing.T) {
+	t.Parallel()
+	for name, values := range map[string]url.Values{
+		"retired Book origin":            {originKeyBook: {"b"}, originKeyPage: {"3"}, originKeyRow: {"NOUN:haus"}},
+		"retired Book beside Vocabulary": {originKeyBook: {"b"}, originKeyVocabulary: {"1"}},
+		"partial origin":                 {originKeyPage: {"3"}, originKeyRow: {"NOUN:haus"}},
+		"unknown state":                  {originKeyVocabulary: {"1"}, originKeyState: {"known"}},
+		"page zero":                      {originKeyVocabulary: {"1"}, originKeyPage: {"0"}},
+		"oversized row":                  {originKeyVocabulary: {"1"}, originKeyRow: {strings.Repeat("x", maxOriginValueLength+1)}},
 	} {
-		values := url.Values{}
-		maps.Copy(values, complete)
-		mutate(values)
 		if parseBrowseOrigin(values).Active() {
-			t.Errorf("%s: malformed origin was honored", name)
+			t.Errorf("%s: malformed or retired origin was honored", name)
 		}
 	}
 	if (browseOrigin{}).Apply("/x?a=1") != "/x?a=1" {

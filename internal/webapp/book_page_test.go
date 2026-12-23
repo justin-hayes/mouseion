@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -374,22 +373,11 @@ func TestBookAnalysisTechnicalDetailsShowTheActiveJobInUTC(t *testing.T) {
 	assert.Equal(t, PillBlue, bookAnalysisDotTone(book, domain.ClassifyBookState(book, since, nil), comprehensionView{}))
 }
 
-func TestBrowseOriginCarriesTheStudyStateFilter(t *testing.T) {
-	t.Parallel()
-	origin := parseBrowseOrigin(url.Values{originKeyBook: {"book"}, originKeyPrefix: {"ha"}, originKeyState: {"in-study"}, originKeyPage: {"2"}})
-	require.True(t, origin.Active())
-	assert.Equal(t, "in-study", origin.State)
-	assert.Equal(t, "in-study", origin.Values().Get(originKeyState))
-	assert.Equal(t, "/books/book?page=2&q=ha&state=in-study", origin.ReturnURL())
-	assert.False(t, parseBrowseOrigin(url.Values{originKeyBook: {"book"}, originKeyState: {"known"}}).Active(), "an unknown state drops the whole origin")
-	assert.True(t, safeConcordanceReturnKeys(url.Values{"term": {"haus"}, originKeyBook: {"book"}, originKeyState: {"mature"}}))
-}
-
 func TestLookupHeadWordFallsBackToTheMarkedText(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "Wort", lookupHeadWord(domain.BookLookup{Word: "Wort", Selection: "Wörter"}))
 	assert.Equal(t, "Wörter", lookupHeadWord(domain.BookLookup{Selection: "Wörter"}))
-	assert.Equal(t, "unknown", bookWordStateLabel("unknown"), "a value outside the filter is shown as it is")
+	assert.Equal(t, "unknown", studyStateLabel("unknown"), "a value outside the filter is shown as it is")
 }
 
 func TestBookAnalysisTechnicalDetailsNameAnOrphanedRun(t *testing.T) {

@@ -136,6 +136,14 @@ The held lists are no longer on the Concordance page; they have their own
 **Discarded and Marked known** page (`/{language}/corpus/held`), reached from
 Vocabulary (below its view switch, in every state) and Study.
 
+A retired Book word-list origin (`from_book`) is dropped: the Concordance
+results or Sentence study sentence open normally with no origin return link,
+no link or form repeats any `from_*` origin parameter, and Sentence study
+returns to the same Concordance lookup and page with every origin parameter
+stripped. A Vocabulary origin keeps its **Back to Vocabulary** link and hidden
+origin fields through searches, Forms found, Read by you, paging, refresh and
+Sentence study.
+
 ## Discarded and Marked known page
 
 The page's `h1` is "Discarded and Marked known", with a **Back to Corpus** link
