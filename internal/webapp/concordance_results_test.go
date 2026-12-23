@@ -257,6 +257,8 @@ func TestSafeConcordanceReturnURLRejectsUnrelatedAndMalformedTargets(t *testing.
 		"/de/corpus/concordance?term=Haus&page=2&focus=x&next=https://example.com#x",
 		"/de/corpus/concordance?term=Haus&mode=surface&book=x&page=2&focus=x#x",
 		"/de/corpus/concordance?term=Haus&page=2&focus=x&from_q=ha#x",
+		"/de/corpus/concordance?term=Haus&page=2&focus=x&from_book=%ZZ&next=%ZZ#x",
+		"/de/corpus/concordance?term=Haus&page=2&focus=x&from_book=book-1&next=%ZZ#x",
 	} {
 		if got := safeConcordanceReturnURL(invalid, "de"); got != "/de/corpus/concordance" {
 			t.Errorf("unsafe return URL %q accepted as %q", invalid, got)
@@ -275,19 +277,27 @@ func TestSafeConcordanceReturnURLKeepsAValidVocabularyOrigin(t *testing.T) {
 
 func TestSafeConcordanceReturnURLStripsARetiredBookOrigin(t *testing.T) {
 	t.Parallel()
-	retired := "/de/corpus/concordance?term=haus&as=lemma&upos=NOUN&page=2&focus=occurrence-book-1-0-0&from_book=book-1&from_q=ha&from_state=mature&from_page=3&from_row=NOUN%3Ahaus&from_rev=rev-1&from_upcoming=1&from_all=1&from_vocabulary=1#occurrence-book-1-0-0"
-	got := safeConcordanceReturnURL(retired, "de")
-	parsed, err := url.Parse(got)
-	require.NoError(t, err)
-	assert.Equal(t, "/de/corpus/concordance", parsed.Path)
-	assert.Equal(t, "occurrence-book-1-0-0", parsed.Fragment)
-	assert.Equal(t, "haus", parsed.Query().Get("term"))
-	assert.Equal(t, "lemma", parsed.Query().Get("as"))
-	assert.Equal(t, "NOUN", parsed.Query().Get("upos"))
-	assert.Equal(t, "2", parsed.Query().Get("page"))
-	assert.Equal(t, "occurrence-book-1-0-0", parsed.Query().Get("focus"))
-	for key := range parsed.Query() {
-		assert.False(t, strings.HasPrefix(key, "from_"), "return URL keeps origin parameter %q", key)
+	for name, retired := range map[string]string{
+		"valid origin":         "/de/corpus/concordance?term=haus&as=lemma&upos=NOUN&page=2&focus=occurrence-book-1-0-0&from_book=book-1&from_q=ha&from_state=mature&from_page=3&from_row=NOUN%3Ahaus&from_rev=rev-1&from_upcoming=1&from_all=1&from_vocabulary=1#occurrence-book-1-0-0",
+		"malformed Book value": "/de/corpus/concordance?term=haus&as=lemma&upos=NOUN&page=2&focus=occurrence-book-1-0-0&from_book=%ZZ#occurrence-book-1-0-0",
+		"valid Book beside malformed legacy values": "/de/corpus/concordance?term=haus&as=lemma&upos=NOUN&page=2&focus=occurrence-book-1-0-0&from_book=book-1&from_q=%ZZ&from_all=%ZZ#occurrence-book-1-0-0",
+		"malformed Book beside Vocabulary origin":   "/de/corpus/concordance?term=haus&as=lemma&upos=NOUN&page=2&focus=occurrence-book-1-0-0&from_book=%ZZ&from_vocabulary=1&from_books=book-1#occurrence-book-1-0-0",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := safeConcordanceReturnURL(retired, "de")
+			parsed, err := url.Parse(got)
+			require.NoError(t, err)
+			assert.Equal(t, "/de/corpus/concordance", parsed.Path)
+			assert.Equal(t, "occurrence-book-1-0-0", parsed.Fragment)
+			assert.Equal(t, "haus", parsed.Query().Get("term"))
+			assert.Equal(t, "lemma", parsed.Query().Get("as"))
+			assert.Equal(t, "NOUN", parsed.Query().Get("upos"))
+			assert.Equal(t, "2", parsed.Query().Get("page"))
+			assert.Equal(t, "occurrence-book-1-0-0", parsed.Query().Get("focus"))
+			for key := range parsed.Query() {
+				assert.False(t, strings.HasPrefix(key, "from_"), "return URL keeps origin parameter %q", key)
+			}
+		})
 	}
 }
 

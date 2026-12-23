@@ -109,6 +109,8 @@ func TestRetiredBookOriginIsDropped(t *testing.T) {
 				raw:  baselinePath + "&from_book=" + bookID + "&from_vocabulary=1&from_books=" + bookID + "&from_state=mature",
 			},
 			{name: "malformed encoding", raw: baselinePath + "&from_book=" + bookID + "&from_q=%ZZ"},
+			{name: "malformed Book", raw: baselinePath + "&from_book=%ZZ"},
+			{name: "malformed Book and legacy origins", raw: baselinePath + "&from_book=%ZZ&from_q=%ZZ&from_all=%ZZ"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				response := perform(t, h, http.MethodGet, tc.raw, nil, cookies)
@@ -171,6 +173,14 @@ func TestRetiredBookOriginIsDropped(t *testing.T) {
 			assert.Equal(t, baselineMain, sentenceStudyMain(body))
 			assert.Equal(t, baselineReturn, studyReturnLink(t, body))
 			assertRetiredOriginDropped(t, body, "malformed encoding")
+		})
+		t.Run("malformed encoding beside legacy origins", func(t *testing.T) {
+			response := perform(t, h, http.MethodGet, baselineStudyHref+"&from_book=%ZZ&from_q=%ZZ&from_all=%ZZ", nil, cookies)
+			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+			body := response.Body.String()
+			assert.Equal(t, baselineMain, sentenceStudyMain(body))
+			assert.Equal(t, baselineReturn, studyReturnLink(t, body))
+			assertRetiredOriginDropped(t, body, "malformed encoding beside legacy origins")
 		})
 	})
 
@@ -270,35 +280,68 @@ func TestSentenceStudyReturnsToAConcordanceAddressWithARetiredBookOrigin(t *test
 	query.Set("from_upcoming", "1")
 	query.Set("from_all", "1")
 	retired.RawQuery = query.Encode()
-	studyQuery := studyURL.Query()
-	studyQuery.Set("return", retired.String())
-	studyURL.RawQuery = studyQuery.Encode()
 
-	study := perform(t, h, http.MethodGet, studyURL.String(), nil, cookies)
-	require.Equal(t, http.StatusOK, study.Code, study.Body.String())
-	returned := studyReturnLink(t, study.Body.String())
-	assertSameReturnAddress(t, baselineReturn, returned)
-
-	returnedURL, err := url.Parse(returned)
-	require.NoError(t, err)
-	assert.Equal(t, "haus", returnedURL.Query().Get("term"))
-	assert.Equal(t, "lemma", returnedURL.Query().Get("as"))
-	assert.Equal(t, "NOUN", returnedURL.Query().Get("upos"))
-	assert.Equal(t, "2", returnedURL.Query().Get("page"))
-	assert.Equal(t, focus, returnedURL.Query().Get("focus"))
-	assert.Equal(t, focus, returnedURL.Fragment)
-	for key := range returnedURL.Query() {
-		assert.False(t, strings.HasPrefix(key, "from_"), "return address repeats origin parameter %q", key)
+	withRawOrigin := func(extra string) string {
+		base, fragment, hasFragment := strings.Cut(baselineReturn, "#")
+		separator := "&"
+		if !strings.Contains(base, "?") {
+			separator = "?"
+		}
+		if hasFragment {
+			return base + separator + extra + "#" + fragment
+		}
+		return base + separator + extra
 	}
 
-	followed := perform(t, h, http.MethodGet, strings.SplitN(returned, "#", 2)[0], nil, cookies)
-	require.Equal(t, http.StatusOK, followed.Code, followed.Body.String())
-	followedBody := followed.Body.String()
-	assert.Equal(t, "Forms of haus · noun", concordanceHeadingText(followedBody))
-	assert.Equal(t, 1, lookupRowCount(followedBody))
-	assert.Contains(t, followedBody, "Results 26–26")
-	assert.Contains(t, followedBody, `id="`+focus+`"`)
-	assertRetiredOriginDropped(t, followedBody, "followed return")
+	for _, tc := range []struct {
+		name     string
+		returnTo string
+	}{
+		{name: "encoded retired Book origin", returnTo: retired.String()},
+		{name: "malformed Book", returnTo: withRawOrigin("from_book=%ZZ")},
+		{
+			name:     "valid Book with malformed legacy origin",
+			returnTo: withRawOrigin("from_book=" + book.book.ID + "&from_q=%ZZ&from_all=%ZZ"),
+		},
+		{
+			name:     "malformed Book beside Vocabulary origin",
+			returnTo: withRawOrigin("from_book=%ZZ&from_vocabulary=1&from_books=" + book.book.ID),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			studyAddress, parseErr := url.Parse(studyHref)
+			require.NoError(t, parseErr)
+			studyQuery := studyAddress.Query()
+			studyQuery.Set("return", tc.returnTo)
+			studyAddress.RawQuery = studyQuery.Encode()
+
+			study := perform(t, h, http.MethodGet, studyAddress.String(), nil, cookies)
+			require.Equal(t, http.StatusOK, study.Code, study.Body.String())
+			returned := studyReturnLink(t, study.Body.String())
+			assertSameReturnAddress(t, baselineReturn, returned)
+
+			returnedURL, parseErr := url.Parse(returned)
+			require.NoError(t, parseErr)
+			assert.Equal(t, "haus", returnedURL.Query().Get("term"))
+			assert.Equal(t, "lemma", returnedURL.Query().Get("as"))
+			assert.Equal(t, "NOUN", returnedURL.Query().Get("upos"))
+			assert.Equal(t, "2", returnedURL.Query().Get("page"))
+			assert.Equal(t, focus, returnedURL.Query().Get("focus"))
+			assert.Equal(t, focus, returnedURL.Fragment)
+			for key := range returnedURL.Query() {
+				assert.False(t, strings.HasPrefix(key, "from_"), "return address repeats origin parameter %q", key)
+			}
+
+			followed := perform(t, h, http.MethodGet, strings.SplitN(returned, "#", 2)[0], nil, cookies)
+			require.Equal(t, http.StatusOK, followed.Code, followed.Body.String())
+			followedBody := followed.Body.String()
+			assert.Equal(t, "Forms of haus · noun", concordanceHeadingText(followedBody))
+			assert.Equal(t, 1, lookupRowCount(followedBody))
+			assert.Contains(t, followedBody, "Results 26–26")
+			assert.Contains(t, followedBody, `id="`+focus+`"`)
+			assertRetiredOriginDropped(t, followedBody, tc.name)
+		})
+	}
 }
 
 func returnWithParam(t *testing.T, raw, key, value string) string {

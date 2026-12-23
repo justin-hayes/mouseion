@@ -16,7 +16,8 @@ import (
 // lookup interpretation and captured priority, and it grants no authority:
 // every request that consumes it revalidates owner, language, commitment, and
 // evidence. The retired Book word-list marker from_book is kept here so any
-// address carrying it is recognised and dropped whole.
+// address carrying it is recognised and dropped whole, with the legacy key
+// from_all.
 const (
 	originKeyBook = "from_book"
 	// retiredOriginKeyAll is the legacy Book-origin key documented beside the
@@ -70,13 +71,6 @@ type browseOrigin struct {
 // Active reports whether this origin names the Vocabulary list. A direct
 // Concordance visit has none, and none is ever fabricated.
 func (o browseOrigin) Active() bool { return o.Vocabulary }
-
-// stripOriginKeys removes every Browse origin parameter from values.
-func stripOriginKeys(values url.Values) {
-	for _, key := range originKeys {
-		values.Del(key)
-	}
-}
 
 // hasOriginKeys reports whether a request carries any origin parameter.
 func hasOriginKeys(values url.Values) bool {
