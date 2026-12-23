@@ -27,6 +27,7 @@ func TestRunStartsServesAndStops(t *testing.T) {
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
 	t.Setenv("MOUSEION_DATABASE_URL", databaseURL)
 	t.Setenv("MOUSEION_NLP_ADDR", "127.0.0.1:1")
+	t.Setenv("MOUSEION_DATABASE_MAX_CONNS", "16")
 	useGarageS3Env(t, testutil.Garage(t, ctx))
 	addr := freeAddr(t)
 	t.Setenv("MOUSEION_HTTP_ADDR", addr)
