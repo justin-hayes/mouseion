@@ -530,6 +530,22 @@ func (h *contractHarness) SeedStudySentenceChange(_ *testing.T, owner, bookID st
 	}
 }
 
+// SeedStudyOccurrenceDependency changes the dependency of the occurrence at
+// sentenceOrdinal in the Book's current analysis.
+func (h *contractHarness) SeedStudyOccurrenceDependency(t *testing.T, owner, bookID string, sentenceOrdinal int64, dependency string) {
+	t.Helper()
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	occurrences := h.store.lemmaOccurrences[lemmaOccurrenceKey(owner, bookID)]
+	for i := range occurrences {
+		if occurrences[i].SentenceOrdinal == sentenceOrdinal {
+			occurrences[i].Dependency = dependency
+			return
+		}
+	}
+	require.FailNowf(t, "occurrence not found", "Book %s has no occurrence at sentence %d", bookID, sentenceOrdinal)
+}
+
 func (h *contractHarness) SeedBookDocumentDigest(_ *testing.T, owner, bookID, digest string) {
 	h.store.mu.Lock()
 	defer h.store.mu.Unlock()
