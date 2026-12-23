@@ -303,9 +303,9 @@ func loadServerConfig() (serverConfig, error) {
 	if strings.TrimSpace(os.Getenv("MOUSEION_COOKIE_SECURE")) != "" {
 		log.Print("mouseion: MOUSEION_COOKIE_SECURE is no longer read; set MOUSEION_PUBLIC_URL instead")
 	}
-	databaseURL := os.Getenv("MOUSEION_DATABASE_URL")
-	if databaseURL == "" {
-		return serverConfig{}, errors.New("MOUSEION_DATABASE_URL is required")
+	databaseURL, err := databaseURLFromEnv()
+	if err != nil {
+		return serverConfig{}, err
 	}
 	databaseMaxConns, err := databaseMaxConnsFromEnv()
 	if err != nil {
@@ -512,15 +512,25 @@ func checkObjectsAndReport(ctx context.Context, out io.Writer, objects objectsto
 // checkObjectsConfigFromEnv reads only the settings check-objects needs: the
 // database URL and the five object-store settings.
 func checkObjectsConfigFromEnv() (string, objectstore.S3Options, error) {
-	databaseURL := os.Getenv("MOUSEION_DATABASE_URL")
-	if databaseURL == "" {
-		return "", objectstore.S3Options{}, errors.New("MOUSEION_DATABASE_URL is required")
+	databaseURL, err := databaseURLFromEnv()
+	if err != nil {
+		return "", objectstore.S3Options{}, err
 	}
 	cfg, err := objectStoreConfigFromEnv()
 	if err != nil {
 		return "", objectstore.S3Options{}, err
 	}
 	return databaseURL, cfg, nil
+}
+
+// databaseURLFromEnv reads the required database URL without loading any other
+// server settings.
+func databaseURLFromEnv() (string, error) {
+	databaseURL := os.Getenv("MOUSEION_DATABASE_URL")
+	if databaseURL == "" {
+		return "", errors.New("MOUSEION_DATABASE_URL is required")
+	}
+	return databaseURL, nil
 }
 
 // acquisitionTempDirFromEnv resolves where acquisition streams Catalog files.

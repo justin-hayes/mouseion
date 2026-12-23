@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/objectstore"
 	"github.com/justin-hayes/mouseion/internal/objectstore/objectstoretest"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,11 +38,20 @@ func TestCheckObjectsConfigReadsOnlyDatabaseAndStoreSettings(t *testing.T) {
 	t.Setenv("MOUSEION_REQUEST_TIMING", "loud")
 
 	databaseURL, cfg, err := checkObjectsConfigFromEnv()
-
 	require.NoError(t, err)
-	assert.Equal(t, "postgres://mouseion@db/mouseion", databaseURL)
-	assert.Equal(t, "http://garage:3900", cfg.Endpoint)
-	assert.Equal(t, "mouseion", cfg.Bucket)
+
+	t.Run("reads the database URL", func(t *testing.T) {
+		require.Equal(t, "postgres://mouseion@db/mouseion", databaseURL)
+	})
+	t.Run("reads the object-store settings", func(t *testing.T) {
+		require.Equal(t, objectstore.S3Options{
+			Endpoint:        "http://garage:3900",
+			Bucket:          "mouseion",
+			Region:          "garage",
+			AccessKeyID:     "GK0123456789abcdef01234567",
+			SecretAccessKey: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		}, cfg)
+	})
 }
 
 func TestCheckObjectsConfigRequiresDatabaseURL(t *testing.T) {
@@ -76,19 +85,44 @@ func TestCheckObjectsAndReportSucceedsOnACompleteBucket(t *testing.T) {
 	err := checkObjectsAndReport(ctx, &out, fake, checkKeyLister{keys: []string{key}})
 
 	require.NoError(t, err)
-	assert.Equal(t, "checked 1 objects: 0 missing, 0 damaged\n", out.String())
+	require.Equal(t, "checked 1 objects: 0 missing, 0 damaged\n", out.String())
 }
 
 func TestCheckObjectsAndReportFailsWithProblems(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fake := objectstoretest.NewFake(time.Now)
 	missing := "library-files/" + strings.Repeat("b", 64)
-	var out bytes.Buffer
+	damaged := "sources/" + strings.Repeat("c", 64)
+	require.NoError(t, fake.Put(ctx, damaged, []byte("altered bytes")))
 
-	err := checkObjectsAndReport(ctx, &out, fake, checkKeyLister{keys: []string{missing}})
-
-	require.EqualError(t, err, "check-objects: 1 missing, 0 damaged")
-	assert.Equal(t, "missing "+missing+"\nchecked 1 objects: 1 missing, 0 damaged\n", out.String())
+	for _, tt := range []struct {
+		name    string
+		key     string
+		wantErr string
+		wantOut string
+	}{
+		{
+			name:    "missing object",
+			key:     missing,
+			wantErr: "check-objects: 1 missing, 0 damaged",
+			wantOut: "missing " + missing + "\nchecked 1 objects: 1 missing, 0 damaged\n",
+		},
+		{
+			name:    "damaged object",
+			key:     damaged,
+			wantErr: "check-objects: 0 missing, 1 damaged",
+			wantOut: "damaged " + damaged + "\nchecked 1 objects: 0 missing, 1 damaged\n",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			err := checkObjectsAndReport(ctx, &out, fake, checkKeyLister{keys: []string{tt.key}})
+			require.EqualError(t, err, tt.wantErr)
+			require.Equal(t, tt.wantOut, out.String())
+		})
+	}
 }
 
 func TestCheckObjectsAndReportReturnsCheckErrors(t *testing.T) {

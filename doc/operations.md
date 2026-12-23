@@ -382,8 +382,9 @@ bucket and intact. Run it after restoring a backup or moving to another store:
 docker compose run --rm --no-deps web check-objects
 ```
 
-It reads only `MOUSEION_DATABASE_URL` and the five `MOUSEION_S3_*` settings,
-and never changes anything: it runs no migrations, starts no River jobs and
+Of Mouseion's settings it reads only `MOUSEION_DATABASE_URL` and the five
+`MOUSEION_S3_*` settings, and never changes anything: it runs no migrations,
+starts no River jobs and
 writes no objects. It lists every distinct key referenced by
 `library_files.sha256`, `source_materials.content_object_key`,
 `source_content_revisions.content_object_key` and

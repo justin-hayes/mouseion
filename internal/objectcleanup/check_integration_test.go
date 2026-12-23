@@ -11,7 +11,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/download"
 	"github.com/justin-hayes/mouseion/internal/objectstore"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -83,15 +82,19 @@ func TestCheckObjectsPassesOnACompleteBucket(t *testing.T) {
 	f.putObject(t, unreferenced, []byte("unreferenced object"))
 
 	report, err := CheckObjects(f.ctx, f.objects, f.store)
-
 	require.NoError(t, err)
-	assert.Equal(t, 4, report.Checked)
-	assert.Empty(t, report.Missing)
-	assert.Empty(t, report.Damaged)
-	assert.False(t, report.Failed())
-	var out bytes.Buffer
-	require.NoError(t, WriteCheckReport(&out, report))
-	assert.Equal(t, "checked 4 objects: 0 missing, 0 damaged\n", out.String())
+
+	t.Run("reports every referenced object intact", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, CheckReport{Checked: 4}, report)
+		require.False(t, report.Failed())
+	})
+	t.Run("prints the complete-bucket summary", func(t *testing.T) {
+		t.Parallel()
+		var out bytes.Buffer
+		require.NoError(t, WriteCheckReport(&out, report))
+		require.Equal(t, "checked 4 objects: 0 missing, 0 damaged\n", out.String())
+	})
 }
 
 // newTwoPerKindFixture creates two referenced objects for each of the four
@@ -167,23 +170,30 @@ func TestCheckObjectsReportsEachKindOfFile(t *testing.T) {
 	}
 
 	report, err := CheckObjects(f.ctx, f.objects, f.store)
-
 	require.NoError(t, err)
-	assert.Equal(t, 8, report.Checked)
-	assert.ElementsMatch(t, missing, report.Missing)
-	assert.ElementsMatch(t, damaged, report.Damaged)
-	assert.True(t, report.Failed())
-	var out bytes.Buffer
-	require.NoError(t, WriteCheckReport(&out, report))
-	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
-	assert.Len(t, lines, 9)
-	for _, key := range missing {
-		assert.Contains(t, lines, "missing "+key)
-	}
-	for _, key := range damaged {
-		assert.Contains(t, lines, "damaged "+key)
-	}
-	assert.Contains(t, lines, "checked 8 objects: 4 missing, 4 damaged")
+
+	t.Run("reports every missing and damaged object", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, 8, report.Checked)
+		require.ElementsMatch(t, missing, report.Missing)
+		require.ElementsMatch(t, damaged, report.Damaged)
+		require.True(t, report.Failed())
+	})
+	t.Run("names every problem and prints the summary", func(t *testing.T) {
+		t.Parallel()
+		var out bytes.Buffer
+		require.NoError(t, WriteCheckReport(&out, report))
+		expected := make([]string, 0, len(missing)+len(damaged)+1)
+		for _, key := range missing {
+			expected = append(expected, "missing "+key)
+		}
+		for _, key := range damaged {
+			expected = append(expected, "damaged "+key)
+		}
+		expected = append(expected, "checked 8 objects: 4 missing, 4 damaged")
+		lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+		require.ElementsMatch(t, expected, lines)
+	})
 }
 
 func TestReferencedKeysAgreeWithTheSweep(t *testing.T) {
@@ -193,20 +203,35 @@ func TestReferencedKeysAgreeWithTheSweep(t *testing.T) {
 	f.putObject(t, unreferenced, []byte("unreferenced cover"))
 
 	keys, err := f.store.ReferencedObjectKeys(f.ctx)
-
 	require.NoError(t, err)
 	expected := []string{f.libraryKey, f.materialKey, f.revisionKey, f.coverKey}
-	assert.ElementsMatch(t, expected, keys)
-	for _, key := range keys {
-		referenced, err := f.store.ObjectReferenced(f.ctx, key)
+
+	t.Run("lists every referenced fixture object and no unreferenced one", func(t *testing.T) {
+		t.Parallel()
+		require.ElementsMatch(t, expected, keys)
+		require.NotContains(t, keys, unreferenced)
+	})
+	t.Run("every listed key is referenced", func(t *testing.T) {
+		t.Parallel()
+		var notReferenced []string
+		var lookupErr error
+		for _, key := range keys {
+			referenced, err := f.store.ObjectReferenced(f.ctx, key)
+			if err != nil {
+				lookupErr = err
+				break
+			}
+			if !referenced {
+				notReferenced = append(notReferenced, key)
+			}
+		}
+		require.NoError(t, lookupErr)
+		require.Empty(t, notReferenced)
+	})
+	t.Run("the unreferenced object is not referenced", func(t *testing.T) {
+		t.Parallel()
+		referenced, err := f.store.ObjectReferenced(f.ctx, unreferenced)
 		require.NoError(t, err)
-		assert.True(t, referenced, "listed key %s is referenced", key)
-	}
-	for _, key := range expected {
-		assert.Contains(t, keys, key, "referenced fixture object %s is listed", key)
-	}
-	assert.NotContains(t, keys, unreferenced)
-	referenced, err := f.store.ObjectReferenced(f.ctx, unreferenced)
-	require.NoError(t, err)
-	assert.False(t, referenced)
+		require.False(t, referenced)
+	})
 }

@@ -46,6 +46,12 @@ func CheckObjects(ctx context.Context, objects objectstore.Store, references Ref
 	if objects == nil || references == nil {
 		return CheckReport{}, errors.New("object check: objects and references are required")
 	}
+	// A missing bucket also reports ErrNotFound on Get, which would look like
+	// every key is missing. Check the bucket first so a store failure stops the
+	// check.
+	if err := objects.CheckBucket(ctx); err != nil {
+		return CheckReport{}, fmt.Errorf("object check: check bucket: %w", err)
+	}
 	keys, err := references.ReferencedObjectKeys(ctx)
 	if err != nil {
 		return CheckReport{}, fmt.Errorf("object check: list referenced keys: %w", err)
