@@ -90,7 +90,7 @@ func newGreekFixture(t *testing.T) *greekFixture {
 	}
 	f.store = &fakeStore{
 		occurrences: []domain.ConcordanceResultOccurrence{{
-			Surface: "λόγον", CanonicalLemma: "λόγοσ", UPOS: "NOUN", SentenceText: greekText,
+			Surface: "λόγον", CanonicalLemma: "λόγοσ", EffectiveLemma: "λόγοσ", UPOS: "NOUN", SentenceText: greekText,
 			BookID: otherBook, AnalysisRunID: "run-1", CorpusID: "corpus-1", SentenceOrdinal: 3, BookStartOffset: 300,
 		}},
 		citations: []string{"1.2"},
@@ -340,6 +340,7 @@ func stackedDico() []enrichment.LatinLSEntry {
 func latinFixture(t *testing.T, cited ...string) *greekFixture {
 	t.Helper()
 	f := newGreekFixture(t)
+	f.store.occurrences[0].EffectiveLemma = "dico"
 	f.store.material = domain.StudyMaterial{ID: "m1", Language: "la", CanonicalLemma: "dico", UPOS: "VERB", State: domain.StudyMaterialPending}
 	f.enricher.pass.CitedSenseIDs = cited
 	f.worker.Evidence.Lexical = &latinLexicon{entries: stackedDico()}

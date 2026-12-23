@@ -670,6 +670,69 @@ func TestWorkUsesOnlyOccurrencesOfTheFullIdentity(t *testing.T) {
 	assert.EqualValues(t, 3, store.ready.SentenceOrdinal, "another discriminator's sentence, and a corrected occurrence (which carries none), are not this word's")
 }
 
+// A separable verb's particle is never a word's Representative sentence, even
+// when it appears first; a free-adverb use of the same surface is chosen
+// instead (ADR 0180 §1, spec #4401).
+func TestWorkNeverChoosesASeparableParticle(t *testing.T) {
+	// The particle is the sentence's first token, so its dependency is read at
+	// ordinal zero.
+	const particleText = "Fort steht Anna nicht mit dem Haus."
+	particleTokens := []analyzer.Token{
+		{Surface: "Fort", RawLemma: "fort", CanonicalLemma: "fort", UPOS: "ADV", Dependency: domain.SeparablePrefixDependency, Head: 1, Location: analyzer.SourceLocation{StartOffset: 0, EndOffset: 4}},
+		{Surface: "steht", RawLemma: "stehen", CanonicalLemma: "stehen", UPOS: "VERB", Dependency: "root", Head: 1, Morphology: map[string]string{"VerbForm": "Fin", "Mood": "Ind", "Tense": "Pres", "Number": "Sing", "Person": "3"}, Location: analyzer.SourceLocation{StartOffset: 5, EndOffset: 10}},
+		{Surface: "Anna", RawLemma: "Anna", CanonicalLemma: "Anna", UPOS: "PROPN", Dependency: "nsubj", Head: 1, Location: analyzer.SourceLocation{StartOffset: 11, EndOffset: 15}},
+		{Surface: "nicht", RawLemma: "nicht", CanonicalLemma: "nicht", UPOS: "PART", Dependency: "advmod", Head: 1, Location: analyzer.SourceLocation{StartOffset: 16, EndOffset: 21}},
+		{Surface: "mit", RawLemma: "mit", CanonicalLemma: "mit", UPOS: "ADP", Dependency: "case", Head: 6, Location: analyzer.SourceLocation{StartOffset: 22, EndOffset: 25}},
+		{Surface: "dem", RawLemma: "der", CanonicalLemma: "der", UPOS: "DET", Dependency: "det", Head: 6, Location: analyzer.SourceLocation{StartOffset: 26, EndOffset: 29}},
+		{Surface: "Haus", RawLemma: "haus", CanonicalLemma: "haus", UPOS: "NOUN", Dependency: "obl", Head: 1, Location: analyzer.SourceLocation{StartOffset: 30, EndOffset: 34}},
+		{Surface: ".", RawLemma: ".", CanonicalLemma: ".", UPOS: "PUNCT", Dependency: "punct", Head: 1, Location: analyzer.SourceLocation{StartOffset: 34, EndOffset: 35}},
+	}
+	freeSentence := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "fort", UPOS: "ADV"})
+	freeTarget := len(freeSentence.Tokens) - 1
+	freeSentence.Tokens[freeTarget].Dependency = "advmod"
+	build := func(ordinal int64, text string, target int) domain.ConcordanceResultOccurrence {
+		item := occurrence(otherBook, text, ordinal)
+		item.Surface, item.CanonicalLemma, item.EffectiveLemma, item.UPOS = "fort", "fort", "fort", "ADV"
+		item.TokenOrdinal = int64(target)
+		return item
+	}
+	store := &fakeStore{
+		occurrences: []domain.ConcordanceResultOccurrence{
+			build(1, particleText, 0),
+			build(2, freeSentence.Text, freeTarget),
+		},
+		tokens: map[int64][]analyzer.Token{1: particleTokens, 2: freeSentence.Tokens},
+	}
+	worker := newWorker(store, &fakeEnricher{meaning: resolved()})
+	store.material.Language, store.material.CanonicalLemma, store.material.UPOS = "de", "fort", "ADV"
+	require.NoError(t, work(worker))
+	require.NotNil(t, store.ready, "omission %q", store.unpreparable)
+	assert.EqualValues(t, 2, store.ready.SentenceOrdinal, "the particle occurrence is skipped in favour of the free adverb")
+}
+
+// A word whose only occurrences are separable particles records the
+// sentence-quality omission without calling the provider; a skipped particle is
+// not treated as lying outside Read text (spec #4401).
+func TestWorkRecordsAnOmissionWhenEveryOccurrenceIsAParticle(t *testing.T) {
+	sentence := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "fort", UPOS: "ADV"})
+	target := len(sentence.Tokens) - 1
+	sentence.Tokens[target].Dependency = domain.SeparablePrefixDependency
+	only := occurrence(otherBook, sentence.Text, 1)
+	only.Surface, only.CanonicalLemma, only.EffectiveLemma, only.UPOS, only.TokenOrdinal = "fort", "fort", "fort", "ADV", int64(target)
+	store := &fakeStore{
+		occurrences: []domain.ConcordanceResultOccurrence{only},
+		tokens:      map[int64][]analyzer.Token{1: sentence.Tokens},
+	}
+	enricher := &fakeEnricher{meaning: resolved()}
+	worker := newWorker(store, enricher)
+	store.material.Language, store.material.CanonicalLemma, store.material.UPOS = "de", "fort", "ADV"
+	require.NoError(t, work(worker))
+	assert.Nil(t, store.ready)
+	assert.Equal(t, domain.StudyOmissionSentenceQuality, store.unpreparable, "the word has no suitable sentence, rather than waiting for Read text")
+	assert.Empty(t, store.readingEvidence, "a particle does not count as lying outside Read text")
+	assert.Empty(t, enricher.requests, "the provider is not called")
+}
+
 func TestWorkNeverChoosesARetiredOccurrence(t *testing.T) {
 	retired := occurrence(readingBook, goodText, 1)
 	store := &fakeStore{

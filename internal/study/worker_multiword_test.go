@@ -33,7 +33,7 @@ func cliticStore() *fakeStore {
 	tokens[2].Morphology = map[string]string{"VerbForm": "Fin", "Person": "3"}
 	return &fakeStore{
 		occurrences: []domain.ConcordanceResultOccurrence{{
-			Surface: "dire", CanonicalLemma: "dire", UPOS: "VERB", SentenceText: clitic, TokenOrdinal: 3,
+			Surface: "dire", CanonicalLemma: "dire", EffectiveLemma: "dire", UPOS: "VERB", SentenceText: clitic, TokenOrdinal: 3,
 			BookID: readingBook, AnalysisRunID: "run", CorpusID: "corpus", SentenceOrdinal: 1, BookStartOffset: 100,
 		}},
 		tokens:     map[int64][]analyzer.Token{1: tokens},
