@@ -1417,10 +1417,11 @@ type Querier interface {
 	// language, the token it was taken from in its own run, the same token in the
 	// Book's current analysis (found by the locator an Analysis update carries
 	// decisions by), the sentence holding it there, and that token's effective
-	// lemma, part of speech and exclusion. A token the current analysis does not
-	// hold has no row. A shared span (a Multiword token's words, ADR 0150) resolves
-	// to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
-	// to decide every refresh (ADR 0154).
+	// lemma, part of speech, dependency and exclusion. A token the current
+	// analysis does not hold has no row. A shared span (a Multiword token's words,
+	// ADR 0150) resolves to its first token, as GetStudyOccurrenceSentence does.
+	// Planning reads it once to decide every refresh (ADR 0154). The dependency is
+	// a persisted fact for Go to judge eligibility (ADR 0180 §2).
 	ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error)
 	// Every learner and Study language with a Book or Study progress, so the
 	// Study-day rollover makes a plan and plans each one: a Book-only language gets
