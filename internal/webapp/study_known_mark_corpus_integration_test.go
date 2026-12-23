@@ -20,7 +20,7 @@ import (
 // learner's seeded Book list, returning the rendered form's action and fields.
 func (s *studyHarness) markKnownFromBook(bookID string, word domain.StudyItem) *url.URL {
 	s.t.Helper()
-	action, fields := s.bookKnownMarkForm(bookID, nil, word, "/study/known-marks")
+	action, fields := s.bookKnownMarkForm(bookID, word, "/study/known-marks")
 	response := s.post(action, fields)
 	require.Equal(s.t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))

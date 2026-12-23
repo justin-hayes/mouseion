@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -18,26 +17,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var bookMatureFigurePattern = regexp.MustCompile(`data-comprehension-mature>([^<]+)</dd>`)
-
-func bookMatureFigure(t *testing.T, body string) string {
-	t.Helper()
-	match := bookMatureFigurePattern.FindStringSubmatch(body)
-	require.NotNil(t, match, "Book detail shows the Mature coverage figure")
-	return match[1]
-}
-
-// bookKnownMarkForm loads the Book detail word list (at query when given) and
-// returns the rendered row control's action and fields for word, so a test
-// posts the form the list actually rendered, bound to its current evidence
-// revision.
-func (s *studyHarness) bookKnownMarkForm(bookID string, query url.Values, word domain.StudyItem, wantAction string) (string, url.Values) {
+// bookKnownMarkForm loads the Book detail word list and returns the rendered
+// row control's action and fields for word, so a test posts the form the list
+// actually rendered, bound to its current evidence revision.
+func (s *studyHarness) bookKnownMarkForm(bookID string, word domain.StudyItem, wantAction string) (string, url.Values) {
 	s.t.Helper()
-	path := bookDetailURL(bookID)
-	if encoded := query.Encode(); encoded != "" {
-		path += "?" + encoded
-	}
-	page := getAs(s.t, s.h, path, s.cookies).Body.String()
+	page := getAs(s.t, s.h, bookDetailURL(bookID), s.cookies).Body.String()
 	key := browseRowKey(word.UPOS, word.CanonicalLemma, word.LexicalDiscriminator)
 	action, fields := renderedFormFor(s.t, page, `name="word" value="`+key+`"`)
 	require.Equal(s.t, wantAction, action)
@@ -68,6 +53,56 @@ func (s *studyHarness) bookBulkKnownMarkFormAt(bookID string, query url.Values, 
 	return fields
 }
 
+// vocabularyKnownMarkForm loads the Vocabulary list for Book (with the Book
+// selected and query applied) and returns the rendered row control's action
+// and fields for word, so a test posts the form the list actually rendered,
+// bound to its current evidence revision.
+func (s *studyHarness) vocabularyKnownMarkForm(bookID string, query url.Values, word domain.StudyItem, wantAction string) (string, url.Values) {
+	s.t.Helper()
+	page := getAs(s.t, s.h, vocabularyBookWordsURL(bookID, query), s.cookies).Body.String()
+	key := browseRowKey(word.UPOS, word.CanonicalLemma, word.LexicalDiscriminator)
+	action, fields := renderedFormFor(s.t, page, `name="word" value="`+key+`"`)
+	require.Equal(s.t, wantAction, action)
+	return action, fields
+}
+
+// vocabularyBulkKnownMarkForm loads the Book's Vocabulary list and returns its
+// rendered bulk form's fields with words checked, so a test posts the bulk
+// control the list rendered against the page and evidence revision it showed.
+func (s *studyHarness) vocabularyBulkKnownMarkForm(bookID string, words []domain.StudyItem) url.Values {
+	s.t.Helper()
+	page := getAs(s.t, s.h, vocabularyBookWordsURL(bookID, nil), s.cookies).Body.String()
+	_, fields := renderedFormFor(s.t, page, `id="book-known-mark-bulk"`)
+	fields.Del("word")
+	for _, word := range words {
+		fields.Add("word", browseRowKey(word.UPOS, word.CanonicalLemma, word.LexicalDiscriminator))
+	}
+	return fields
+}
+
+// vocabularyBookCoverage reads the Book's coverage counts from the durable
+// Vocabulary Browse inventory counts and Study progress the Reading and Book
+// pages show.
+func vocabularyBookCoverage(t *testing.T, s *studyHarness, bookID string) domain.MyBook {
+	t.Helper()
+	browse, err := s.store.ListMyBooksBrowse(s.ctx, s.owner.ID, "", "de", "", false, 0, 25)
+	require.NoError(t, err)
+	for _, book := range browse.Items {
+		if book.Book.ID == bookID {
+			return book
+		}
+	}
+	require.FailNow(t, "Book not found in the learner's books", bookID)
+	return domain.MyBook{}
+}
+
+// vocabularyBookMatureFigure is the Book's Mature coverage percentage as the
+// Book detail page's key figure shows it.
+func vocabularyBookMatureFigure(t *testing.T, s *studyHarness, bookID string) string {
+	t.Helper()
+	return myBookComprehension(vocabularyBookCoverage(t, s, bookID)).MatureText
+}
+
 // knownMarkEvidence reads the language's Study evidence page, where the
 // remaining mark and unmark events are listed newest first.
 func (s *studyHarness) knownMarkEvidence() string {
@@ -92,12 +127,12 @@ func (s *studyHarness) requireOneMarkEventReplacingDiscard() {
 	assert.Contains(s.t, body, "<td>Marked known (was Discarded)</td>")
 }
 
-// Marking a word in today's Daily plan from Words in this book removes its plan
-// entry with marked_known without replacing it, serves it no more that day or
-// the next, keeps its progress, shows Marked known on the row and in the state
-// filter, raises Book detail's coverage figure, and records one mark event
-// (ADR 0206 §3, §4, §7).
-func TestStudyMarkingAPlannedWordKnownFromWordsInThisBook(t *testing.T) {
+// Marking a word in today's Daily plan from Vocabulary with the Book selected
+// removes its plan entry with marked_known without replacing it, serves it no
+// more that day or the next, keeps its progress, shows Marked known on the row
+// and in the state filter, raises the Book's coverage figure, and records one
+// mark event (ADR 0206 §3, §4, §7).
+func TestStudyMarkingAPlannedWordKnownFromVocabulary(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
@@ -109,14 +144,15 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBook(t *testing.T) {
 	require.NotEmpty(t, books)
 	bookID := books[0].ID
 
-	before := bookMatureFigure(t, getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String())
+	before := vocabularyBookMatureFigure(t, s, bookID)
 	markedAt := s.clock.Now()
-	action, fields := s.bookKnownMarkForm(bookID, url.Values{"q": {card.CanonicalLemma}}, card.StudyItem, "/study/known-marks")
+	action, fields := s.vocabularyKnownMarkForm(bookID, url.Values{"q": {card.CanonicalLemma}}, card.StudyItem, "/study/known-marks")
 	response := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, bookDetailURL(bookID), location.Path)
+	assert.Equal(t, "/de/corpus/vocabulary", location.Path)
+	assert.Equal(t, bookID, location.Query().Get("book"))
 	assert.Equal(t, card.CanonicalLemma, location.Query().Get("q"), "the list position is preserved")
 	headword := lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)
 	notice := fmt.Sprintf("Marked %s (noun) known everywhere in German.", headword)
@@ -134,7 +170,7 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBook(t *testing.T) {
 	require.Equal(t, http.StatusOK, redirectPage.Code, redirectPage.Body.String())
 	body := redirectPage.Body.String()
 	assert.Contains(t, body, notice)
-	row := renderedBookWordRow(t, body, card.CanonicalLemma)
+	row := renderedVocabularyRow(t, body, card.CanonicalLemma)
 	assert.Contains(t, row, `data-study-state>Marked known</span>`)
 	assert.Contains(t, row, `action="/study/known-marks/unmark"`, "a Marked known row offers Unmark")
 
@@ -142,12 +178,12 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBook(t *testing.T) {
 	assert.NotEqual(t, card.ID, current.ID, "Today serves the other planned word")
 	assert.NotEqual(t, card.CanonicalLemma, current.CanonicalLemma)
 
-	filtered := getAs(t, s.h, bookDetailURL(bookID)+"?state=marked-known", s.cookies)
+	filtered := getAs(t, s.h, vocabularyBookWordsURL(bookID, url.Values{"state": {"marked-known"}}), s.cookies)
 	require.Equal(t, http.StatusOK, filtered.Code)
 	assert.Contains(t, filtered.Body.String(), `data-study-state>Marked known</span>`)
-	assert.Contains(t, filtered.Body.String(), "1 word in this Book · Marked known")
+	assert.Contains(t, filtered.Body.String(), "1 word in your German books · Marked known")
 
-	after := bookMatureFigure(t, getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String())
+	after := vocabularyBookMatureFigure(t, s, bookID)
 	counts := map[string]float64{"haus": 3, "buch": 2}
 	wantMature := fmt.Sprintf("%.1f%%", counts[card.CanonicalLemma]/5*100)
 	assert.NotEqual(t, before, after, "marking raises the Book's Mature coverage")
@@ -170,9 +206,10 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBook(t *testing.T) {
 	}
 }
 
-// Marking an In study word known from Words in this book holds it with its
-// progress kept and gives it no reviews on the next Study day (ADR 0206 §4).
-func TestStudyMarkingAnInStudyWordKnownFromWordsInThisBookGetsNoReviews(t *testing.T) {
+// Marking an In study word known from Vocabulary with the Book selected holds
+// it with its progress kept and gives it no reviews on the next Study day
+// (ADR 0206 §4).
+func TestStudyMarkingAnInStudyWordKnownFromVocabularyGetsNoReviews(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
@@ -184,7 +221,7 @@ func TestStudyMarkingAnInStudyWordKnownFromWordsInThisBookGetsNoReviews(t *testi
 	require.NotEmpty(t, books)
 	bookID := books[0].ID
 
-	action, fields := s.bookKnownMarkForm(bookID, nil, target.StudyItem, "/study/known-marks")
+	action, fields := s.vocabularyKnownMarkForm(bookID, nil, target.StudyItem, "/study/known-marks")
 	response := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	progress := s.progressByID(target.ID)
@@ -192,7 +229,8 @@ func TestStudyMarkingAnInStudyWordKnownFromWordsInThisBookGetsNoReviews(t *testi
 	assert.Equal(t, target.MaterialID, progress.MaterialID, "the material is kept")
 	assert.Equal(t, target.LearnedMeaning, progress.LearnedMeaning, "the Learned meaning is kept")
 	assert.True(t, target.Memory.Due.Equal(progress.Memory.Due))
-	assert.Contains(t, renderedBookWordRow(t, getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String(), "haus"), `data-study-state>Marked known</span>`)
+	list := getAs(t, s.h, vocabularyBookWordsURL(bookID, nil), s.cookies).Body.String()
+	assert.Contains(t, renderedVocabularyRow(t, list, "haus"), `data-study-state>Marked known</span>`)
 
 	s.clock.Set(berlinTime(t, 26, 9))
 	card := s.currentCard()
@@ -206,12 +244,12 @@ func TestStudyMarkingAnInStudyWordKnownFromWordsInThisBookGetsNoReviews(t *testi
 }
 
 // Discarding an In study word on its review, waiting a known duration, and
-// marking it known from Words in this book replaces its Discard: the row
-// shows Marked known and not Discarded, its coverage tokens count as covered
-// and stay in the total, the Corpus and overview count no Discard, and the
-// mark event records the replacement and the Discard's hold start
-// (ADR 0206 §3, §5, §6, §7).
-func TestStudyMarkingADiscardedWordKnownReplacesItsDiscard(t *testing.T) {
+// marking it known from Vocabulary with the Book selected replaces its
+// Discard: the row shows Marked known and not Discarded, its coverage tokens
+// count as covered and stay in the total, the Corpus and overview count no
+// Discard, and the mark event records the replacement and the Discard's hold
+// start (ADR 0206 §3, §5, §6, §7).
+func TestStudyMarkingADiscardedWordKnownFromVocabularyReplacesItsDiscard(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
@@ -236,36 +274,41 @@ func TestStudyMarkingADiscardedWordKnownReplacesItsDiscard(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, books)
 	bookID := books[0].ID
-	detail := bookDetailURL(bookID)
+	list := vocabularyBookWordsURL(bookID, nil)
 
-	discarded := getAs(t, s.h, detail, s.cookies).Body.String()
-	assert.Contains(t, discarded, `data-study-state>Discarded</span>`)
-	assert.Contains(t, discarded, `action="/study/discards/`+discards[0].ID+`/restore"`)
-	assert.Equal(t, "0.0%", bookMatureFigure(t, discarded))
-	assert.Contains(t, discarded, "0 of "+readingCoverageCount(total-occurrences)+" occurrences", "a Discarded word leaves the total")
+	discarded := getAs(t, s.h, list, s.cookies).Body.String()
+	discardedRow := renderedVocabularyRow(t, discarded, card.CanonicalLemma)
+	assert.Contains(t, discardedRow, `data-study-state>Discarded</span>`)
+	assert.Contains(t, discardedRow, `action="/study/discards/`+discards[0].ID+`/restore"`)
+	discardedCoverage := vocabularyBookCoverage(t, s, bookID)
+	assert.Equal(t, "0.0%", myBookComprehension(discardedCoverage).MatureText)
+	assert.Equal(t, "0 of "+readingCoverageCount(total-occurrences)+" occurrences", bookMatureOccurrencesText(discardedCoverage), "a Discarded word leaves the total")
 
 	// Wait a known duration; the Discard stays the start of the hold.
 	s.clock.Set(discardAt.Add(3 * time.Hour))
-	action, fields := s.bookKnownMarkForm(bookID, nil, card.StudyItem, "/study/known-marks")
+	action, fields := s.vocabularyKnownMarkForm(bookID, nil, card.StudyItem, "/study/known-marks")
 	response = s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
+	assert.Equal(t, "/de/corpus/vocabulary", location.Path)
+	assert.Equal(t, bookID, location.Query().Get("book"))
 	headword := lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)
 	notice := fmt.Sprintf("Marked %s (noun) known everywhere in German.", headword)
 	assert.Equal(t, notice, location.Query().Get("message"), "the notice wording is unchanged")
 
-	after := getAs(t, s.h, detail, s.cookies)
+	after := getAs(t, s.h, location.RequestURI(), s.cookies)
 	require.Equal(t, http.StatusOK, after.Code)
 	body := after.Body.String()
-	row := renderedBookWordRow(t, body, card.CanonicalLemma)
+	row := renderedVocabularyRow(t, body, card.CanonicalLemma)
 	assert.Contains(t, row, `data-study-state>Marked known</span>`)
 	assert.NotContains(t, row, `data-study-state>Discarded`)
 	assert.NotContains(t, row, `/restore`)
 	assert.Contains(t, row, `action="/study/known-marks/unmark"`, "a Marked known row offers Unmark")
+	covered := vocabularyBookCoverage(t, s, bookID)
 	wantMature := fmt.Sprintf("%.1f%%", float64(occurrences)/float64(total)*100)
-	assert.Equal(t, wantMature, bookMatureFigure(t, body), "Marked known tokens count as covered")
-	assert.Contains(t, body, readingCoverageCount(occurrences)+" of "+readingCoverageCount(total)+" occurrences", "the tokens stay in the total")
+	assert.Equal(t, wantMature, myBookComprehension(covered).MatureText, "Marked known tokens count as covered")
+	assert.Equal(t, readingCoverageCount(occurrences)+" of "+readingCoverageCount(total)+" occurrences", bookMatureOccurrencesText(covered), "the tokens stay in the total")
 
 	assert.Contains(t, s.detailsPage("de"), `aria-label="Discarded words in German, none"`)
 	assert.Contains(t, getAs(t, s.h, "/de/corpus/held", s.cookies).Body.String(), "Nothing is discarded.")
@@ -280,11 +323,11 @@ func TestStudyMarkingADiscardedWordKnownReplacesItsDiscard(t *testing.T) {
 	s.requireOneMarkEventReplacingDiscard()
 }
 
-// Marking a mixed page of a Book's words known marks every non-Discarded word
-// in one batch, skips the Discarded word with a count in the notice, and one
-// Undo restores every marked word's prior state while leaving the Discard
-// unchanged (ADR 0206 §6, §8).
-func TestStudyBulkMarkingWordsKnownSkipsADiscardedWordAndUndoesTheBatch(t *testing.T) {
+// Marking a mixed page of a Book's Vocabulary words known marks every
+// non-Discarded word in one batch, skips the Discarded word with a count in
+// the notice, and one Undo restores every marked word's prior state while
+// leaving the Discard unchanged (ADR 0206 §6, §8).
+func TestStudyBulkMarkingWordsKnownFromVocabularySkipsADiscardedWordAndUndoesTheBatch(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	lemmas := []string{"haus", "buch", "lesen", "gehen", "tisch", "fenster"}
@@ -326,12 +369,12 @@ func TestStudyBulkMarkingWordsKnownSkipsADiscardedWordAndUndoesTheBatch(t *testi
 	require.NoError(t, err)
 	require.Equal(t, domain.StudyDiscardDiscarded, discard.Disposition)
 	bookID := book.ID
-	detail := bookDetailURL(bookID)
-	before := getAs(t, s.h, detail, s.cookies).Body.String()
-	assert.Contains(t, renderedBookWordRow(t, before, matureLemma), `data-study-state>Mature</span>`)
-	assert.Contains(t, renderedBookWordRow(t, before, inStudyLemma), `data-study-state>In study</span>`)
-	assert.Contains(t, renderedBookWordRow(t, before, notIntroduced), `data-study-state>Not yet introduced</span>`)
-	assert.Contains(t, renderedBookWordRow(t, before, discardedLemma), `data-study-state>Discarded</span>`)
+	list := vocabularyBookWordsURL(bookID, nil)
+	before := getAs(t, s.h, list, s.cookies).Body.String()
+	assert.Contains(t, renderedVocabularyRow(t, before, matureLemma), `data-study-state>Mature</span>`)
+	assert.Contains(t, renderedVocabularyRow(t, before, inStudyLemma), `data-study-state>In study</span>`)
+	assert.Contains(t, renderedVocabularyRow(t, before, notIntroduced), `data-study-state>Not yet introduced</span>`)
+	assert.Contains(t, renderedVocabularyRow(t, before, discardedLemma), `data-study-state>Discarded</span>`)
 
 	words := []domain.StudyItem{
 		domain.WordItem("de", matureLemma, upos[matureLemma], ""),
@@ -339,11 +382,12 @@ func TestStudyBulkMarkingWordsKnownSkipsADiscardedWordAndUndoesTheBatch(t *testi
 		domain.WordItem("de", notIntroduced, upos[notIntroduced], ""),
 		domain.WordItem("de", discardedLemma, upos[discardedLemma], ""),
 	}
-	response := s.post("/study/known-marks", s.bookBulkKnownMarkForm(bookID, words))
+	response := s.post("/study/known-marks", s.vocabularyBulkKnownMarkForm(bookID, words))
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, bookDetailURL(bookID), location.Path)
+	assert.Equal(t, "/de/corpus/vocabulary", location.Path)
+	assert.Equal(t, bookID, location.Query().Get("book"))
 	assert.Equal(t, "Marked 3 words known. 1 Discarded word skipped", location.Query().Get("message"))
 	batchID := location.Query().Get("known_batch")
 	require.NotEmpty(t, batchID)
@@ -368,17 +412,18 @@ func TestStudyBulkMarkingWordsKnownSkipsADiscardedWordAndUndoesTheBatch(t *testi
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	assert.Contains(t, body, "Marked 3 words known. 1 Discarded word skipped")
-	assert.Contains(t, body, `id="book-known-mark-undo"`)
+	assert.Contains(t, body, `id="vocabulary-known-mark-undo"`)
 	for _, lemma := range []string{matureLemma, inStudyLemma, notIntroduced} {
-		assert.Contains(t, renderedBookWordRow(t, body, lemma), `data-study-state>Marked known</span>`, lemma)
+		assert.Contains(t, renderedVocabularyRow(t, body, lemma), `data-study-state>Marked known</span>`, lemma)
 	}
-	assert.Contains(t, renderedBookWordRow(t, body, discardedLemma), `data-study-state>Discarded</span>`)
+	assert.Contains(t, renderedVocabularyRow(t, body, discardedLemma), `data-study-state>Discarded</span>`)
 
-	undo := s.post("/study/known-marks/batches/"+batchID+"/undo", url.Values{"language": {"de"}, "back": {detail}})
+	undo := s.post("/study/known-marks/batches/"+batchID+"/undo", url.Values{"language": {"de"}, "back": {list}})
 	require.Equal(t, http.StatusSeeOther, undo.Code, undo.Body.String())
 	undoLocation, err := url.Parse(undo.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, bookDetailURL(bookID), undoLocation.Path)
+	assert.Equal(t, "/de/corpus/vocabulary", undoLocation.Path)
+	assert.Equal(t, bookID, undoLocation.Query().Get("book"))
 	assert.Equal(t, "Undone.", undoLocation.Query().Get("message"))
 	after := s.discards()
 	require.Len(t, after, 1, "Undo removes the marks and leaves the Discard")
@@ -386,17 +431,18 @@ func TestStudyBulkMarkingWordsKnownSkipsADiscardedWordAndUndoesTheBatch(t *testi
 	assert.Equal(t, domain.StudyDiscardDiscarded, after[0].Disposition)
 	assert.True(t, discardAt.Equal(after[0].DiscardedAt))
 
-	restored := getAs(t, s.h, detail, s.cookies).Body.String()
-	assert.Contains(t, renderedBookWordRow(t, restored, matureLemma), `data-study-state>Mature</span>`)
-	assert.Contains(t, renderedBookWordRow(t, restored, inStudyLemma), `data-study-state>In study</span>`)
-	assert.Contains(t, renderedBookWordRow(t, restored, notIntroduced), `data-study-state>Not yet introduced</span>`)
-	assert.Contains(t, renderedBookWordRow(t, restored, discardedLemma), `data-study-state>Discarded</span>`)
+	restored := getAs(t, s.h, list, s.cookies).Body.String()
+	assert.Contains(t, renderedVocabularyRow(t, restored, matureLemma), `data-study-state>Mature</span>`)
+	assert.Contains(t, renderedVocabularyRow(t, restored, inStudyLemma), `data-study-state>In study</span>`)
+	assert.Contains(t, renderedVocabularyRow(t, restored, notIntroduced), `data-study-state>Not yet introduced</span>`)
+	assert.Contains(t, renderedVocabularyRow(t, restored, discardedLemma), `data-study-state>Discarded</span>`)
 }
 
-// Marking a word in today's Daily plan known from Words in this book returns
-// to the list with the notice and Undo, and Undo reverses the mark, restoring
-// the plan entry in its original place and Today's card (ADR 0206 §8).
-func TestStudyMarkingAPlannedWordKnownFromWordsInThisBookCanBeUndone(t *testing.T) {
+// Marking a word in today's Daily plan known from Vocabulary with the Book
+// selected returns to the list with the notice and Undo, and Undo reverses the
+// mark, restoring the plan entry in its original place and Today's card
+// (ADR 0206 §8).
+func TestStudyMarkingAPlannedWordKnownFromVocabularyCanBeUndone(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
@@ -408,13 +454,15 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBookCanBeUndone(t *testing.
 	require.NoError(t, err)
 	require.NotEmpty(t, books)
 	bookID := books[0].ID
-	action, fields := s.bookKnownMarkForm(bookID, url.Values{"q": {card.CanonicalLemma}}, card.StudyItem, "/study/known-marks")
+	action, fields := s.vocabularyKnownMarkForm(bookID, url.Values{"q": {card.CanonicalLemma}}, card.StudyItem, "/study/known-marks")
 	back := fields.Get("back")
 
 	response := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
+	assert.Equal(t, "/de/corpus/vocabulary", location.Path)
+	assert.Equal(t, bookID, location.Query().Get("book"))
 	batchID := location.Query().Get("known_batch")
 	require.NotEmpty(t, batchID, "the redirect names the batch whose Undo the page offers")
 	headword := lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)
@@ -426,18 +474,20 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBookCanBeUndone(t *testing.
 	require.Equal(t, http.StatusOK, redirectPage.Code)
 	body := redirectPage.Body.String()
 	assert.Contains(t, body, notice)
-	assert.Contains(t, body, `id="book-known-mark-undo"`)
+	assert.Contains(t, body, `id="vocabulary-known-mark-undo"`)
 	assert.Contains(t, body, `action="/study/known-marks/batches/`+batchID+`/undo"`)
 	assert.Contains(t, body, `>Undo</button>`)
-	assert.Contains(t, body, `name="back" value="/books/`+bookID+`?q=`+card.CanonicalLemma)
+	assert.Contains(t, body, `name="back" value="/de/corpus/vocabulary?book=`+bookID+`&amp;q=`+card.CanonicalLemma)
+	undoAction, undoFields := renderedFormFor(t, body, `id="vocabulary-known-mark-undo"`)
+	assert.Equal(t, "/study/known-marks/batches/"+batchID+"/undo", undoAction)
+	assert.Equal(t, back, undoFields.Get("back"))
 
-	undo := s.post("/study/known-marks/batches/"+batchID+"/undo", url.Values{
-		"language": {"de"}, "back": {back},
-	})
+	undo := s.post(undoAction, undoFields)
 	require.Equal(t, http.StatusSeeOther, undo.Code, undo.Body.String())
 	undoLocation, err := url.Parse(undo.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, bookDetailURL(bookID), undoLocation.Path)
+	assert.Equal(t, "/de/corpus/vocabulary", undoLocation.Path)
+	assert.Equal(t, bookID, undoLocation.Query().Get("book"))
 	assert.Equal(t, card.CanonicalLemma, undoLocation.Query().Get("q"), "the list position is preserved")
 	assert.Equal(t, "Undone.", undoLocation.Query().Get("message"))
 	assert.Empty(t, undoLocation.Query().Get("known_batch"))
@@ -456,12 +506,12 @@ func TestStudyMarkingAPlannedWordKnownFromWordsInThisBookCanBeUndone(t *testing.
 	undonePage := getAs(t, s.h, undoLocation.RequestURI(), s.cookies)
 	require.Equal(t, http.StatusOK, undonePage.Code)
 	assert.Contains(t, undonePage.Body.String(), "Undone.")
-	assert.NotContains(t, undonePage.Body.String(), `id="book-known-mark-undo"`)
+	assert.NotContains(t, undonePage.Body.String(), `id="vocabulary-known-mark-undo"`)
 }
 
-// A graded review after a mark closes its Undo window: the Book detail page
+// A graded review after a mark closes its Undo window: the Vocabulary list
 // offers no Undo and posting the Undo is refused (ADR 0206 §8).
-func TestStudyMarkingAPlannedWordKnownUndoIsGoneAfterAGradedReview(t *testing.T) {
+func TestStudyMarkingAPlannedWordKnownFromVocabularyUndoIsGoneAfterAGradedReview(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
@@ -471,7 +521,7 @@ func TestStudyMarkingAPlannedWordKnownUndoIsGoneAfterAGradedReview(t *testing.T)
 	require.NoError(t, err)
 	require.NotEmpty(t, books)
 	bookID := books[0].ID
-	action, fields := s.bookKnownMarkForm(bookID, nil, card.StudyItem, "/study/known-marks")
+	action, fields := s.vocabularyKnownMarkForm(bookID, nil, card.StudyItem, "/study/known-marks")
 	response := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
@@ -486,14 +536,15 @@ func TestStudyMarkingAPlannedWordKnownUndoIsGoneAfterAGradedReview(t *testing.T)
 	require.NotEqual(t, card.ID, other.ID)
 	s.grade(other, "got-it")
 
-	after := getAs(t, s.h, bookDetailURL(bookID)+"?known_batch="+url.QueryEscape(batchID), s.cookies)
+	list := vocabularyBookWordsURL(bookID, url.Values{"known_batch": {batchID}})
+	after := getAs(t, s.h, list, s.cookies)
 	require.Equal(t, http.StatusOK, after.Code)
 	body := after.Body.String()
-	assert.NotContains(t, body, `id="book-known-mark-undo"`)
+	assert.NotContains(t, body, `id="vocabulary-known-mark-undo"`)
 	assert.NotContains(t, body, `/study/known-marks/batches/`+batchID+`/undo`)
 
 	undo := s.post("/study/known-marks/batches/"+batchID+"/undo", url.Values{
-		"language": {"de"}, "back": {bookDetailURL(bookID)},
+		"language": {"de"}, "back": {vocabularyURL("de", vocabularyAddress{Books: []string{bookID}})},
 	})
 	assert.Equal(t, http.StatusConflict, undo.Code)
 	assert.Len(t, s.discards(), 1, "the mark stands")
@@ -508,10 +559,11 @@ func (s *studyHarness) requireOneUnmarkEvent() {
 	assert.Equal(s.t, 2, strings.Count(body, "data-study-known-mark"))
 }
 
-// Unmarking an In study word from Words in this book lifts the hold, moves its
-// due date later by the time it was held, makes it due again at that new time,
-// shows In study on the row and records one unmark event (ADR 0206 §5, §7).
-func TestStudyUnmarkingAnInStudyWordFromWordsInThisBookShiftsItsDueAndResumesIt(t *testing.T) {
+// Unmarking an In study word from Vocabulary with the Book selected lifts the
+// hold, moves its due date later by the time it was held, makes it due again
+// at that new time, shows In study on the row and records one unmark event
+// (ADR 0206 §5, §7).
+func TestStudyUnmarkingAnInStudyWordFromVocabularyShiftsItsDueAndResumesIt(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
@@ -524,22 +576,22 @@ func TestStudyUnmarkingAnInStudyWordFromWordsInThisBookShiftsItsDueAndResumesIt(
 	require.NoError(t, err)
 	require.NotEmpty(t, books)
 	bookID := books[0].ID
-	back := bookDetailURL(bookID)
 
 	markedAt := s.clock.Now()
-	markAction, markFields := s.bookKnownMarkForm(bookID, nil, target.StudyItem, "/study/known-marks")
+	markAction, markFields := s.vocabularyKnownMarkForm(bookID, nil, target.StudyItem, "/study/known-marks")
 	marked := s.post(markAction, markFields)
 	require.Equal(t, http.StatusSeeOther, marked.Code, marked.Body.String())
 	assert.True(t, s.progressByID(target.ID).Held)
 
 	s.clock.Advance(30 * time.Hour)
 	unmarkedAt := s.clock.Now()
-	unmarkAction, unmarkFields := s.bookKnownMarkForm(bookID, nil, target.StudyItem, "/study/known-marks/unmark")
+	unmarkAction, unmarkFields := s.vocabularyKnownMarkForm(bookID, nil, target.StudyItem, "/study/known-marks/unmark")
 	response := s.post(unmarkAction, unmarkFields)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, back, location.Path)
+	assert.Equal(t, "/de/corpus/vocabulary", location.Path)
+	assert.Equal(t, bookID, location.Query().Get("book"))
 	headword := lemmadisplay.Format("de", target.CanonicalLemma, target.UPOS)
 	notice := fmt.Sprintf("Unmarked %s (noun); Study can offer it again.", headword)
 	assert.Equal(t, notice, location.Query().Get("message"))
@@ -554,7 +606,7 @@ func TestStudyUnmarkingAnInStudyWordFromWordsInThisBookShiftsItsDueAndResumesIt(
 
 	page := getAs(t, s.h, location.RequestURI(), s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
-	row := renderedBookWordRow(t, page.Body.String(), target.CanonicalLemma)
+	row := renderedVocabularyRow(t, page.Body.String(), target.CanonicalLemma)
 	assert.Contains(t, row, `data-study-state>In study</span>`)
 	assert.Contains(t, row, `action="/study/known-marks"`)
 	assert.Contains(t, row, `aria-label="Mark as known for recognition `+headword+` (noun)"`)

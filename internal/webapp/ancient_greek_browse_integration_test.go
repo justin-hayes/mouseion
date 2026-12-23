@@ -19,17 +19,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestAncientGreekBrowseListsBook1Vocabulary is the acceptance seam for the
-// third Ancient Greek slice: the Browse projection lists the imported Book's
-// vocabulary with citation headwords, keeps its homographs apart, labels a bare
-// lemma whose source gives no homograph number for it, and offers no proper
-// name. It reads the real PostgreSQL projection and renders it through the
-// Reading Browse component a learner sees.
+// TestVocabularyListsAncientGreekBook1Vocabulary is the acceptance seam for
+// the third Ancient Greek slice: the Browse projection lists the imported
+// Book's vocabulary with citation headwords, keeps its homographs apart, labels
+// a bare lemma whose source gives no homograph number for it, and offers no
+// proper name. It reads the real PostgreSQL projection and renders it through
+// the Vocabulary component a learner sees.
 //
 // Starting a Reading of Book 1 is the next slice (#2106), so this one drives
-// Browse through the projection and the component rather than through
+// Vocabulary through the projection and the component rather than through
 // /reading.
-func TestAncientGreekBrowseListsBook1Vocabulary(t *testing.T) {
+func TestVocabularyListsAncientGreekBook1Vocabulary(t *testing.T) {
 	t.Parallel()
 	ctx, store, _, _ := ancientGreekHarness(t)
 	learner := createAccount(t, ctx, store, "greek-browse-learner", "learner-password")
@@ -40,7 +40,7 @@ func TestAncientGreekBrowseListsBook1Vocabulary(t *testing.T) {
 	// The projection keeps δέω 1 and δέω 2 apart, carries the citation headword
 	// rather than the stored key, and flags the bare λόγος whose work also
 	// numbers it. No proper name reaches the eligible set.
-	page, err := store.ListVocabularyBrowsePage(ctx, learner.ID, "grc", domain.VocabularyBrowseQuery{CurrentBookID: registration.BookID, Page: 1})
+	page, err := store.ListVocabularyBrowsePage(ctx, learner.ID, "grc", domain.VocabularyBrowseQuery{BookIDs: []string{registration.BookID}, Page: 1})
 	require.NoError(t, err)
 	require.Equal(t, int64(5), page.Total)
 	require.Len(t, page.Rows, 5)
@@ -67,9 +67,16 @@ func TestAncientGreekBrowseListsBook1Vocabulary(t *testing.T) {
 
 	// The same facts render: the citation headword (with final ς) instead of the
 	// stored key, two δέω rows, and exactly one bare-lemma note.
-	page.CurrentBookID = registration.BookID
-	page.ReadingBookID = registration.BookID
-	html := renderBookWords(t, "grc", page, "")
+	view := vocabularyView{
+		Language: "grc",
+		Address:  vocabularyAddress{Books: []string{registration.BookID}},
+		Query:    domain.VocabularyBrowseQuery{Language: "grc", BookIDs: []string{registration.BookID}, Sort: "occurrences", Page: 1},
+		Page:     page,
+	}
+	for _, row := range page.Rows {
+		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: bookWordStateOf(row)})
+	}
+	html := renderVocabularyView(t, view)
 	assert.Contains(t, html, ">λόγος</a>", "the noun shows its citation headword")
 	assert.NotContains(t, html, ">λογοσ</a>", "the stored canonical key is never shown")
 	assert.Equal(t, 2, strings.Count(html, ">δέω</a>"), "both homographs are separate rows")

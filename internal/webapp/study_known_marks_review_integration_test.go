@@ -40,7 +40,7 @@ func TestStudyBookKnownMarkIsBoundToTheServedBookListPageAndRevision(t *testing.
 	tisch := domain.WordItem("de", "tisch", "NOUN", "")
 
 	t.Run("a stale revision refuses everything", func(t *testing.T) {
-		_, fields := s.bookKnownMarkForm(bookA.ID, nil, haus, "/study/known-marks")
+		_, fields := s.bookKnownMarkForm(bookA.ID, haus, "/study/known-marks")
 		back, err := url.Parse(fields.Get("back"))
 		require.NoError(t, err)
 		query := back.Query()
@@ -66,14 +66,14 @@ func TestStudyBookKnownMarkIsBoundToTheServedBookListPageAndRevision(t *testing.
 		assert.Empty(t, s.discards())
 	})
 	t.Run("a word from another Book against this Book's list writes nothing", func(t *testing.T) {
-		_, fields := s.bookKnownMarkForm(bookB.ID, nil, tisch, "/study/known-marks")
+		_, fields := s.bookKnownMarkForm(bookB.ID, tisch, "/study/known-marks")
 		fields.Set("word", browseRowKey(haus.UPOS, haus.CanonicalLemma, haus.LexicalDiscriminator))
 		response := s.post("/study/known-marks", fields)
 		assert.Equal(t, http.StatusConflict, response.Code)
 		assert.Empty(t, s.discards())
 	})
 	t.Run("a Book in another language is refused before writing", func(t *testing.T) {
-		_, fields := s.bookKnownMarkForm(italian.ID, nil, domain.WordItem("it", "casa", "NOUN", ""), "/study/known-marks")
+		_, fields := s.bookKnownMarkForm(italian.ID, domain.WordItem("it", "casa", "NOUN", ""), "/study/known-marks")
 		fields.Set("language", "de")
 		response := s.post("/study/known-marks", fields)
 		assert.Equal(t, http.StatusBadRequest, response.Code)
@@ -195,14 +195,14 @@ func TestStudyUnmarkRemarkUndoLeavesTheFirstMarksPlanTombstone(t *testing.T) {
 	require.False(t, afterFirst.RemovedAt.IsZero())
 	automaticTombstone := afterFirst.RemovedAt
 
-	action, fields := s.bookKnownMarkForm(bookID, nil, target.Item, "/study/known-marks/unmark")
+	action, fields := s.bookKnownMarkForm(bookID, target.Item, "/study/known-marks/unmark")
 	unmark := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, unmark.Code, unmark.Body.String())
 	afterUnmark := planItemForLemma(t, s.dayPlan("de", studyDay), target.Item.CanonicalLemma)
 	assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, afterUnmark.RemovedReason, "an Unmark leaves the first mark's tombstone")
 	assert.True(t, automaticTombstone.Equal(afterUnmark.RemovedAt))
 
-	action, fields = s.bookKnownMarkForm(bookID, nil, target.Item, "/study/known-marks")
+	action, fields = s.bookKnownMarkForm(bookID, target.Item, "/study/known-marks")
 	second := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, second.Code, second.Body.String())
 	secondLocation, err := url.Parse(second.Header().Get("Location"))
@@ -289,7 +289,7 @@ func TestStudyUndoingAnUnmarkRestoresTheMarkAndDueDate(t *testing.T) {
 
 	s.markKnownFromBook(bookID, target.StudyItem)
 	s.clock.Advance(30 * time.Hour)
-	action, fields := s.bookKnownMarkForm(bookID, nil, target.StudyItem, "/study/known-marks/unmark")
+	action, fields := s.bookKnownMarkForm(bookID, target.StudyItem, "/study/known-marks/unmark")
 	unmark := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, unmark.Code, unmark.Body.String())
 	shifted := s.progressByID(target.ID)
@@ -410,7 +410,7 @@ func TestStudyMaterialReservedBeforeAMarkIsNotPreparedUntilUnmarked(t *testing.T
 	assert.Zero(t, counts.Ready)
 	assert.Zero(t, s.provider.Calls(), "no provider is asked for a held word")
 
-	action, fields := s.bookKnownMarkForm(bookID, nil, haus, "/study/known-marks/unmark")
+	action, fields := s.bookKnownMarkForm(bookID, haus, "/study/known-marks/unmark")
 	unmark := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, unmark.Code, unmark.Body.String())
 	s.page()

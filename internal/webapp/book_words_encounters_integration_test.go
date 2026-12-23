@@ -91,7 +91,7 @@ func placeWholeUnit(t *testing.T, store *persistence.PostgresStore, owner, devic
 	return placeEncounterSpan(t, store, owner, device, lookupsDigest, runID, corpusID, unitID, 0, int64(len([]rune(lookupResolutionText))))
 }
 
-func TestWordListMarksTheWordsMetInTheBooksReading(t *testing.T) {
+func TestVocabularyMarksTheWordsMetInTheBooksReading(t *testing.T) {
 	t.Parallel()
 	s := newReadSpansSetup(t)
 	s.buildWordList(t)
@@ -108,7 +108,7 @@ func TestWordListMarksTheWordsMetInTheBooksReading(t *testing.T) {
 	assert.Empty(t, metMark(wordRow(page, "mir")), "a word outside the read text shows nothing")
 }
 
-func TestMetCountFollowsLemmaCorrectionsAndOccurrenceExclusions(t *testing.T) {
+func TestVocabularyMetCountFollowsLemmaCorrectionsAndOccurrenceExclusions(t *testing.T) {
 	t.Parallel()
 	s := newReadSpansSetup(t)
 	s.buildWordList(t)
@@ -137,7 +137,7 @@ func TestMetCountFollowsLemmaCorrectionsAndOccurrenceExclusions(t *testing.T) {
 	assert.Equal(t, "met 2×", metMark(wordRow(excluded, "see")), "only See's own occurrences remain")
 }
 
-func TestUnlinkingADocumentRemovesItsMetCountsAndRelinkingRestoresThem(t *testing.T) {
+func TestVocabularyUnlinkingADocumentRemovesItsMetCountsAndRelinkingRestoresThem(t *testing.T) {
 	t.Parallel()
 	s := newResolutionSetup(t)
 	s.buildWordList(t)
@@ -145,16 +145,16 @@ func TestUnlinkingADocumentRemovesItsMetCountsAndRelinkingRestoresThem(t *testin
 	placeWholeUnit(t, s.store, s.alice.ID, s.aliceDevice, s.runID, s.book.ID)
 	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.book.ID))
 
-	assert.Equal(t, "met 2×", metMark(wordRow(s.detail(t), "haus")))
+	assert.Equal(t, "met 2×", metMark(wordRow(s.words(t, ""), "haus")))
 
 	require.NoError(t, s.store.UnlinkDocument(t.Context(), s.alice.ID, s.book.ID, lookupsDigest))
-	assert.Empty(t, metMark(wordRow(s.detail(t), "haus")), "the Book no longer reads them")
+	assert.Empty(t, metMark(wordRow(s.words(t, ""), "haus")), "the Book no longer reads them")
 
 	require.NoError(t, s.store.LinkUnlinkedDocument(t.Context(), s.alice.ID, lookupsDigest, s.book.ID))
-	assert.Equal(t, "met 2×", metMark(wordRow(s.detail(t), "haus")), "unlinking moved no data")
+	assert.Equal(t, "met 2×", metMark(wordRow(s.words(t, ""), "haus")), "unlinking moved no data")
 }
 
-func TestANewAnalysisRunIgnoresEarlierPlacements(t *testing.T) {
+func TestVocabularyNewAnalysisRunIgnoresEarlierPlacements(t *testing.T) {
 	t.Parallel()
 	s := newReadSpansSetup(t)
 	s.buildWordList(t)
@@ -178,7 +178,7 @@ UPDATE read_span_placements SET analysis_run_id=$3, corpus_id=$4 WHERE read_span
 	assert.Equal(t, "met 2×", metMark(wordRow(s.words(t, ""), "haus")), "a placement in the current run counts")
 }
 
-func TestWordListCountsEachMemberOfAMultiwordToken(t *testing.T) {
+func TestVocabularyCountsEachMemberOfAMultiwordToken(t *testing.T) {
 	t.Parallel()
 	s := newLookupsSetup(t)
 	// "zum" is written as one token but analysed as the two words zu + dem
@@ -215,7 +215,7 @@ INSERT INTO document_links (owner_id, document_digest, book_id, how) VALUES ($1,
 	buildWordListForRun(t, s.store, s.alice.ID, fixture.book.ID, fixture.source.ID, fixture.runID)
 	placeEncounterSpan(t, s.store, s.alice.ID, s.aliceDevice, digest, fixture.runID, fixture.corpusID, fixture.unitID, 0, int64(len([]rune(text))))
 
-	page := getAs(t, s.h, bookDetailURL(fixture.book.ID), s.aliceCookies).Body.String()
+	page := getAs(t, s.h, vocabularyBookWordsURL(fixture.book.ID, nil), s.aliceCookies).Body.String()
 	assert.Equal(t, "met 1×", metMark(wordRow(page, "zu")))
 	assert.Equal(t, "met 1×", metMark(wordRow(page, "der")), "the second member counts too")
 	assert.Equal(t, "met 1×", metMark(wordRow(page, "haus")))
