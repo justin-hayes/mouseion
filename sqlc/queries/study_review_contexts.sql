@@ -33,10 +33,12 @@ SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
 -- holding it there, and the word's two meaning-change times: when a material
 -- refresh changed the Gloss and when a correction re-introduced the word. A
 -- context whose token the current analysis does not hold has empty current
--- fields. It also returns the word's Study-item identity and the current
--- token's effective lemma, part of speech and exclusion, read as Study material
--- reads them, so the caller can tell whether the token still belongs to the
--- word. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+-- fields. It also returns the word's Study-item identity and language and the
+-- current token's effective lemma, part of speech, dependency and exclusion,
+-- read as Study material reads them, so the caller can tell whether the token
+-- still belongs to the word and whether it is Eligible vocabulary (ADR 0180).
+-- Dependency and language are persisted facts; eligibility is judged in Go.
+-- One read decides every context (ADR 0154 §6, ADR 0157 §10).
 -- The current analyses of the contexts' Books are resolved once, up front
 -- (#3606): joined per context, the planner built the identity across every
 -- Book and probed the sentences of each.
@@ -71,10 +73,12 @@ SELECT c.id::text AS context_id,
        COALESCE(cur.end_offset, 0)::bigint AS current_end_offset,
        COALESCE(cur.sentence_text, '') AS current_sentence_text,
        p.item_kind,
+       p.language AS item_language,
        p.canonical_lemma AS item_lemma,
        p.upos AS item_upos,
        COALESCE(d.canonical_lemma, idt.canonical_lemma, '')::text AS effective_lemma,
        COALESCE(idt.upos, '')::text AS current_upos,
+       COALESCE(idt.dependency, '')::text AS current_dependency,
        COALESCE(d.excluded, false)::boolean AS excluded
   FROM study_review_context c
   JOIN study_progress p ON p.owner_id = c.owner_id AND p.id = c.progress_id
@@ -109,8 +113,8 @@ SELECT c.id::text AS context_id,
   -- when the span lost words. cur above is always the span's first word; the
   -- context's current token is this one, so relocating it keeps its word.
   LEFT JOIN LATERAL (
-    SELECT w.canonical_lemma, w.upos, w.token_ordinal
-      FROM (SELECT it.canonical_lemma, it.upos, it.token_ordinal,
+    SELECT w.canonical_lemma, w.upos, w.dependency, w.token_ordinal
+      FROM (SELECT it.canonical_lemma, it.upos, it.dependency, it.token_ordinal,
                    (row_number() OVER (ORDER BY it.token_ordinal) - 1) AS rank,
                    count(*) OVER () AS size
               FROM corpus_tokens it
