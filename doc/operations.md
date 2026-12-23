@@ -191,9 +191,10 @@ The overlay sets `MOUSEION_S3_ENDPOINT` to `https://$MOUSEION_S3_HOST`, so an
 `MOUSEION_S3_ENDPOINT` value in `.env` is ignored. `MOUSEION_S3_BUCKET`,
 `MOUSEION_S3_REGION`, `MOUSEION_S3_ACCESS_KEY_ID` and
 `MOUSEION_S3_SECRET_ACCESS_KEY` still apply. The bucket must already exist, and
-the key needs read and write permission on it. `web` passes the CA to the AWS
-SDK through `AWS_CA_BUNDLE`; do not replace it with `SSL_CERT_FILE`, which would
-change trust for every connection the container makes.
+the key needs read, write, list and delete permission on it (the orphan sweep
+lists and deletes objects). `web` passes the CA to the AWS SDK through
+`AWS_CA_BUNDLE`; do not replace it with `SSL_CERT_FILE`, which would change
+trust for every connection the container makes.
 
 With both overrides, list this one **last**:
 
@@ -216,9 +217,8 @@ default Garage.
    docker compose stop web
    ```
 
-2. Copy the bucket to the external store, preserving the keys, and verify the
-   copy against the source (for example, compare every object's key and
-   SHA-256).
+2. Copy the bucket to the external store, preserving the keys, and verify each
+   object's content hash against its key.
 
 3. Add the three external settings, the bucket, region and key settings, and
    `COMPOSE_FILE` to `.env`.
@@ -377,8 +377,11 @@ already exists there; to rotate the access key, create a new key instead, or
 start with fresh `garage-meta` and `garage-data` volumes.
 
 The five `MOUSEION_S3_*` settings are plain configuration: point them at your
-own S3-compatible store (for example, RustFS or an infrastructure store) to
-switch stores, then copy the bucket. The store uses only the portable S3 API
+own S3-compatible store (for example, RustFS or an infrastructure store). To
+move existing files, stop `web`, copy the bucket and verify it, then switch the
+settings and start `web`; Compose deployments can select
+`compose.external-s3.yaml` (see "External S3 store"). The store uses only the
+portable S3 API
 (PutObject, GetObject, HeadObject, HeadBucket, DeleteObject and ListObjectsV2)
 with path-style addressing; it configures no versioning, object lock,
 lifecycle rules or presigned URLs. When pointing at Compose's Garage,
@@ -391,10 +394,12 @@ HeadBucket and exits with a clear error naming the setting if it is unreachable
 or the key is wrong. The server's readiness endpoint (`/healthz`) does not probe
 the store, so a store outage after startup does not restart-loop the app.
 
-**Back up the bucket with the database.** Back up `garage-meta`,
-`garage-data` and the `db-data` volume (or a `pg_dump`) together: the database
-records only references to the objects. Leave the volumes alone otherwise;
-never edit files in them.
+**Back up the bucket with the database.** The database records only references
+to the objects, so their backups stand or fall together. With the bundled
+Garage, back up `garage-meta`, `garage-data` and the `db-data` volume (or a
+`pg_dump`) together; leave the volumes alone otherwise and never edit files in
+them. With an external S3 store, the store's operator owns its backups (see
+"External S3 store").
 
 **Book covers** live in the bucket under `covers/<sha256>` (the SHA-256 of the
 image bytes), referenced by the required `book_covers.bytes_object_key`
@@ -408,20 +413,22 @@ The object-store contract suite in
 `internal/objectstore/contract_test.go` is the check to run against a new
 S3-compatible store. Point it at the store with its test settings (the key
 needs read, write, list and delete on the bucket; each test confines itself to
-its own `test-*` prefix and removes its objects):
+its own `test-*` prefix and removes its objects). Add `AWS_CA_BUNDLE` when the
+store's certificate is signed by a private CA:
 
 ```sh
-MOUSEION_TEST_S3_ENDPOINT=https://store.example:3900 \
-MOUSEION_TEST_S3_BUCKET=mouseion \
-MOUSEION_TEST_S3_REGION=garage \
-MOUSEION_TEST_S3_ACCESS_KEY_ID=<key-id> \
-MOUSEION_TEST_S3_SECRET_ACCESS_KEY=<secret> \
-go test -tags integration -run TestS3ContractExternalStore ./internal/objectstore
+MOUSEION_TEST_S3_ENDPOINT="https://store.example:3900" \
+MOUSEION_TEST_S3_BUCKET="mouseion" \
+MOUSEION_TEST_S3_REGION="garage" \
+MOUSEION_TEST_S3_ACCESS_KEY_ID="<key-id>" \
+MOUSEION_TEST_S3_SECRET_ACCESS_KEY="<secret>" \
+AWS_CA_BUNDLE="<ca-file>" \
+go test -tags integration -count=1 -run TestS3ContractExternalStore ./internal/objectstore
 ```
 
 With none of those settings set, the test is skipped; if only some are set, it
-fails naming the missing ones. `TestS3Contract` runs the same suite against a
-disposable Garage container.
+fails naming the missing ones. `TestS3Contract` runs the same suite against the
+reusable Garage test container.
 
 ### Acquisition temporary directory
 

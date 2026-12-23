@@ -2,6 +2,7 @@ package objectstore
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"net/http"
@@ -75,7 +76,8 @@ func TestS3TrustsConfiguredCABundle(t *testing.T) {
 		store, err := NewS3(options)
 		require.NoError(t, err)
 		err = store.CheckBucket(context.Background())
-		require.Error(t, err)
+		var unknownAuthority x509.UnknownAuthorityError
+		require.ErrorAs(t, err, &unknownAuthority)
 	})
 
 	t.Run("trusted with the CA bundle", func(t *testing.T) {

@@ -5,6 +5,7 @@ package objectstore_test
 import (
 	"context"
 	"os"
+	"sort"
 	"strings"
 	"testing"
 
@@ -20,34 +21,36 @@ func TestS3Contract(t *testing.T) {
 
 func TestS3ContractExternalStore(t *testing.T) {
 	t.Parallel()
-	settings := []struct {
-		name  string
-		value string
-	}{
-		{name: "MOUSEION_TEST_S3_ENDPOINT", value: os.Getenv("MOUSEION_TEST_S3_ENDPOINT")},
-		{name: "MOUSEION_TEST_S3_BUCKET", value: os.Getenv("MOUSEION_TEST_S3_BUCKET")},
-		{name: "MOUSEION_TEST_S3_REGION", value: os.Getenv("MOUSEION_TEST_S3_REGION")},
-		{name: "MOUSEION_TEST_S3_ACCESS_KEY_ID", value: os.Getenv("MOUSEION_TEST_S3_ACCESS_KEY_ID")},
-		{name: "MOUSEION_TEST_S3_SECRET_ACCESS_KEY", value: os.Getenv("MOUSEION_TEST_S3_SECRET_ACCESS_KEY")},
-	}
+	endpoint := os.Getenv("MOUSEION_TEST_S3_ENDPOINT")
+	bucket := os.Getenv("MOUSEION_TEST_S3_BUCKET")
+	region := os.Getenv("MOUSEION_TEST_S3_REGION")
+	accessKeyID := os.Getenv("MOUSEION_TEST_S3_ACCESS_KEY_ID")
+	secretAccessKey := os.Getenv("MOUSEION_TEST_S3_SECRET_ACCESS_KEY")
 	var missing []string
-	for _, setting := range settings {
-		if setting.value == "" {
-			missing = append(missing, setting.name)
+	for name, value := range map[string]string{
+		"MOUSEION_TEST_S3_ENDPOINT":          endpoint,
+		"MOUSEION_TEST_S3_BUCKET":            bucket,
+		"MOUSEION_TEST_S3_REGION":            region,
+		"MOUSEION_TEST_S3_ACCESS_KEY_ID":     accessKeyID,
+		"MOUSEION_TEST_S3_SECRET_ACCESS_KEY": secretAccessKey,
+	} {
+		if value == "" {
+			missing = append(missing, name)
 		}
 	}
-	if len(missing) == len(settings) {
+	if len(missing) == 5 {
 		t.Skip("set MOUSEION_TEST_S3_ENDPOINT, MOUSEION_TEST_S3_BUCKET, MOUSEION_TEST_S3_REGION, MOUSEION_TEST_S3_ACCESS_KEY_ID and MOUSEION_TEST_S3_SECRET_ACCESS_KEY to run the contract against an external store")
 	}
 	if len(missing) > 0 {
+		sort.Strings(missing)
 		t.Fatalf("external S3 store contract is missing settings: %s", strings.Join(missing, ", "))
 	}
 	config := testutil.GarageConfig{
-		Endpoint:        settings[0].value,
-		Bucket:          settings[1].value,
-		Region:          settings[2].value,
-		AccessKeyID:     settings[3].value,
-		SecretAccessKey: settings[4].value,
+		Endpoint:        endpoint,
+		Bucket:          bucket,
+		Region:          region,
+		AccessKeyID:     accessKeyID,
+		SecretAccessKey: secretAccessKey,
 	}
 	runContract(t, config.Store)
 }
