@@ -143,7 +143,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	view.OlderCopyDevices = h.loadBookOlderCopyDevices(r, owner.ID, detail.Book.ID)
 	view.FeedHint = h.loadBookFeedHint(r, owner.ID, detail)
 	if bookLanguage != "" {
-		summary := h.loadBookWordSummary(r.Context(), owner.ID, bookLanguage, detail.Book.ID, bookComingUpOfferOf(detail))
+		summary := h.loadBookWordSummary(r.Context(), owner.ID, bookLanguage, detail.Book.ID, bookComingUpOfferOf(detail), vocabularyBookHasCurrentAnalysis(detail))
 		view.Words = &summary
 	}
 	csrf := h.csrf(w, r)
@@ -158,33 +158,78 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 // list. Any one present, even empty, sends the address to Vocabulary.
 var bookDetailWordAddress = []string{"q", "state", "upcoming", "page", "rev", "row"}
 
+// bookDetailWordPassThrough are the old word-list query keys the redirect
+// carries to Vocabulary unchanged.
+var bookDetailWordPassThrough = []string{"q", "state", "upcoming"}
+
+// rawQueryHasKey reports whether a raw query names any of the keys, keeping
+// pairs whose encoding ParseQuery would discard.
+func rawQueryHasKey(rawQuery string, keys []string) bool {
+	for part := range strings.SplitSeq(rawQuery, "&") {
+		if part == "" {
+			continue
+		}
+		if slices.Contains(keys, rawQueryPartKey(part)) {
+			return true
+		}
+	}
+	return false
+}
+
+// rawQueryPassThrough collects the named keys from a raw query: well-formed
+// pairs become values, and malformed pairs stay exactly as received so a page
+// that explains malformed parameters can still see them.
+func rawQueryPassThrough(rawQuery string, keys []string) (url.Values, []string) {
+	values := url.Values{}
+	var malformed []string
+	for part := range strings.SplitSeq(rawQuery, "&") {
+		if part == "" {
+			continue
+		}
+		key := rawQueryPartKey(part)
+		if !slices.Contains(keys, key) {
+			continue
+		}
+		rawKey, rawValue, _ := strings.Cut(part, "=")
+		decodedKey, keyErr := url.QueryUnescape(rawKey)
+		decodedValue, valueErr := url.QueryUnescape(rawValue)
+		if keyErr != nil || valueErr != nil || strings.Contains(part, ";") {
+			malformed = append(malformed, part)
+			continue
+		}
+		values.Add(decodedKey, decodedValue)
+	}
+	return values, malformed
+}
+
 // bookDetailWordAddressRedirect builds the Vocabulary address an old Book word
 // list address moves to: the Book selected plus every raw q, state and upcoming
 // value exactly as received. Page, revision, row and every other parameter are
 // dropped (ADR 0208 §5).
 func bookDetailWordAddressRedirect(r *http.Request, language, bookID string) (string, bool) {
-	query := r.URL.Query()
-	if !slices.ContainsFunc(bookDetailWordAddress, query.Has) {
+	if !rawQueryHasKey(r.URL.RawQuery, bookDetailWordAddress) {
 		return "", false
 	}
-	values := url.Values{}
+	values, malformed := rawQueryPassThrough(r.URL.RawQuery, bookDetailWordPassThrough)
 	values.Set("book", bookID)
-	for _, key := range []string{"q", "state", "upcoming"} {
-		for _, value := range query[key] {
-			values.Add(key, value)
-		}
+	location := vocabularyURLFromValues(language, values)
+	if len(malformed) > 0 {
+		location += "&" + strings.Join(malformed, "&")
 	}
-	return vocabularyURLFromValues(language, values), true
+	return location, true
 }
 
 // loadBookWordSummary reads the Book's Not yet introduced words in the default
 // most-frequent order and the counts of all its Study states from the same
 // Vocabulary read. A failed or timed-out read leaves zero counts and a failed
-// problem, which the card reports without failing the rest of the page.
-func (h *Handler) loadBookWordSummary(ctx context.Context, owner, language, bookID string, comingUp bookComingUpOffer) bookWordSummaryView {
+// problem, which the card reports without failing the rest of the page. The
+// loaded Book's analysis status is kept so no completed analysis still wins
+// over a failed read.
+func (h *Handler) loadBookWordSummary(ctx context.Context, owner, language, bookID string, comingUp bookComingUpOffer, hasCurrentAnalysis bool) bookWordSummaryView {
 	view := bookWordSummaryView{
 		BookID: bookID, Language: language,
-		ComingUpAvailable: comingUp == bookComingUpOffered,
+		HasCurrentAnalysis: hasCurrentAnalysis,
+		ComingUpAvailable:  comingUp == bookComingUpOffered,
 	}
 	address := vocabularyAddress{Books: []string{bookID}, State: string(domain.VocabularyStudyNotIntroduced)}
 	readCtx, cancel := context.WithTimeout(ctx, h.interactiveReadTimeout())
@@ -214,11 +259,14 @@ func redirectReadingToBookDetail(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	location := bookDetailURL(bookID)
-	if values, ok := query["q"]; ok {
-		encoded := url.Values{"q": values}.Encode()
-		if encoded != "" {
-			location += "?" + encoded
+	q, malformed := rawQueryPassThrough(r.URL.RawQuery, []string{"q"})
+	if encoded := q.Encode(); encoded != "" {
+		location += "?" + encoded
+		if len(malformed) > 0 {
+			location += "&" + strings.Join(malformed, "&")
 		}
+	} else if len(malformed) > 0 {
+		location += "?" + strings.Join(malformed, "&")
 	}
 	redirect(w, r, location)
 	return true

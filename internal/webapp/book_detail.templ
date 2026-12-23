@@ -352,14 +352,14 @@ templ BookWordSummary(view bookWordSummaryView) {
 				}
 			</div>
 		</div>
-		if view.failed() {
+		if !view.hasCurrentAnalysis() {
+			<p class="book-words__notice" role="status">This Book has no current completed analysis, so its words cannot be listed yet. Use any analysis action shown under Analysis.</p>
+		} else if view.failed() {
 			<div id="vocabulary-recovery" class="book-words__notice" aria-live="polite">
 				@Feedback(FeedbackError, "Words could not be loaded", "") {
 					<p><a class="vocabulary-action-link" href={ templ.SafeURL(bookDetailURL(view.BookID)) }>Try again</a></p>
 				}
 			</div>
-		} else if !view.hasCurrentAnalysis() {
-			<p class="book-words__notice" role="status">This Book has no current completed analysis, so its words cannot be listed yet. Use any analysis action shown under Analysis.</p>
 		} else if view.countsUnavailable() {
 			<div class="book-words__notice">
 				<p id="vocabulary-counts-status" role="alert"><strong>Vocabulary counts unavailable.</strong> Counts could not be rebuilt after repeated attempts. Refresh status only re-checks; it does not requeue failed work or rerun analysis. Ask your server operator to restart Mouseion to requeue missing durable count work.</p>

@@ -1343,8 +1343,9 @@ chosen span, checked them on Checklist pages and taught the Not-yet words on
 Primer cards (ADR 0178, ADR 0190, ADR 0191 §2). Retired by [ADR
 0196](doc/adr/0196-coming-up-is-retired.md) as too complex for its unproven
 value, and the Checklist by [ADR
-0197](doc/adr/0197-the-checklist-is-retired.md); the Book's **Words in this
-book** list, filtered to Coming up, shows the reading ahead. Its old addresses
+0197](doc/adr/0197-the-checklist-is-retired.md); Vocabulary's Coming up
+filter shows the reading ahead, and Book detail's **Words in this book**
+summary links to it with the Book selected. Its old addresses
 redirect to the language's Study page, recording nothing (ADR 0197 §5). Study's
 reading-driven new-word order and the New-word reason "Coming up N× in *Title*"
 are not this source and stay.

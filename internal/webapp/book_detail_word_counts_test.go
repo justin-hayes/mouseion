@@ -29,7 +29,7 @@ func bookDetailWordCountsView(counts map[domain.VocabularyStudyState]int64) book
 		StudyStateCounts: counts,
 	}
 	return bookWordSummaryView{
-		BookID: "book-1", Language: "de", Page: page, ComingUpAvailable: true,
+		BookID: "book-1", HasCurrentAnalysis: true, Language: "de", Page: page, ComingUpAvailable: true,
 	}
 }
 
@@ -106,7 +106,11 @@ func TestBookDetailWordCountStates(t *testing.T) {
 			mutate func(*bookWordSummaryView)
 		}{
 			{name: "no completed analysis", mutate: func(view *bookWordSummaryView) {
-				view.Page.Books[0].HasCurrentAnalysis = false
+				view.HasCurrentAnalysis = false
+			}},
+			{name: "no completed analysis with failed read", mutate: func(view *bookWordSummaryView) {
+				view.HasCurrentAnalysis = false
+				view.Problem = bookWordsFailed
 			}},
 			{name: "failed read", mutate: func(view *bookWordSummaryView) {
 				view.Problem = bookWordsFailed
@@ -162,6 +166,10 @@ func TestBookDetailWordCountStates(t *testing.T) {
 				case "counts updating", "counts unavailable":
 					assert.Contains(t, html, `href="/books/book-1">Refresh status</a>`)
 					assert.Contains(t, html, `href="/de/corpus/vocabulary?book=book-1">Browse all words</a>`)
+				case "no completed analysis", "no completed analysis with failed read":
+					assert.Contains(t, html, "This Book has no current completed analysis")
+					assert.NotContains(t, html, "Words could not be loaded")
+					assert.NotContains(t, html, "/de/corpus/vocabulary?book=book-1")
 				default:
 					assert.NotContains(t, html, "/de/corpus/vocabulary?book=book-1")
 				}

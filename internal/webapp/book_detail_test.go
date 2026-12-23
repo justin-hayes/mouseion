@@ -91,6 +91,7 @@ func TestRetiredWorkingDeskAddressesMoveToTheBookDetailPageOrServeReading(t *tes
 		"/reading?reading=" + fixtures.BookID + "&q=ha&page=2&rev=r1&row=NOUN%3Ahaus&state=mature&upcoming=1&all=1&snapshot=stale": "/books/" + fixtures.BookID + "?q=ha",
 		"/reading?reading=" + fixtures.BookID + "&q=&page=2":                                                                       "/books/" + fixtures.BookID + "?q=",
 		"/reading?reading=" + fixtures.BookID + "&q=ha&q=":                                                                         "/books/" + fixtures.BookID + "?q=ha&q=",
+		"/reading?reading=" + fixtures.BookID + "&q=%ZZ&page=2":                                                                    "/books/" + fixtures.BookID + "?q=%ZZ",
 	}
 	for address, want := range moved {
 		t.Run(address, func(t *testing.T) {
