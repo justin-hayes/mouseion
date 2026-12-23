@@ -421,7 +421,7 @@ func TestStudyMarkKnownUndoLeavesProductionAlone(t *testing.T) {
 
 		s.markKnownFromBook(bookID, word.StudyItem)
 		s.clock.Advance(30 * time.Minute)
-		action, fields := s.bookKnownMarkForm(bookID, nil, word.StudyItem, "/study/known-marks/unmark")
+		action, fields := s.bookKnownMarkForm(bookID, word.StudyItem, "/study/known-marks/unmark")
 		unmark := s.post(action, fields)
 		require.Equal(t, http.StatusSeeOther, unmark.Code, unmark.Body.String())
 		location, err := url.Parse(unmark.Header().Get("Location"))

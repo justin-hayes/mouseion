@@ -51,8 +51,13 @@ func rowFor(page, lemma string) string {
 
 // TestVocabularyReadingMarks checks that the Vocabulary view totals "looked up
 // N×" and "met N×" over the selected Books, or every analyzed Book with no
-// selection, matching the sum of what each Book's own word list shows
-// (ADR 0208 §§2, 6; spec #4342).
+// selection, against hand-checked totals for the seeded fixture (ADR 0208
+// §§2, 6; spec #4342):
+//   - Book 1 resolves two Haus Lookups and one Brücke Lookup, and its Read span
+//     covers its whole text (haus 2, see 2, brücke 1).
+//   - Book 2 resolves one Haus Lookup, and its Read span covers only its last
+//     sentence "Das Haus am See gefällt mir." (haus 1, see 1); Brücke and
+//     Regen have no marks.
 func TestVocabularyReadingMarks(t *testing.T) {
 	t.Parallel()
 	s := newReadSpansSetup(t)
@@ -96,41 +101,12 @@ func TestVocabularyReadingMarks(t *testing.T) {
 	require.NoError(t, s.store.ResolveBookLookups(t.Context(), s.alice.ID, secondBook.ID))
 
 	type marks struct{ lookedUp, met int64 }
-	wantBook1 := map[string]marks{
-		"haus":   {2, 2},
-		"see":    {0, 2},
-		"brücke": {1, 1},
-		"regen":  {0, 0},
-	}
-	detail := func(bookID string) string {
-		response := getAs(t, s.h, bookDetailURL(bookID), s.aliceCookies)
-		require.Equal(t, http.StatusOK, response.Code)
-		return response.Body.String()
-	}
-	book1Detail, book2Detail := detail(s.book.ID), detail(secondBook.ID)
 	rowMarks := func(page, lemma string) marks {
 		row := rowFor(page, lemma)
 		return marks{
 			lookedUp: readingMarkCount(t, row, "data-looked-up"),
 			met:      readingMarkCount(t, row, "data-met"),
 		}
-	}
-	for lemma, want := range wantBook1 {
-		got := rowMarks(book1Detail, lemma)
-		if lemma == "regen" {
-			assert.Empty(t, rowFor(book1Detail, lemma))
-			continue
-		}
-		assert.Equal(t, want, got, "Book 1's word list for %s", lemma)
-	}
-	wantBook2 := map[string]marks{
-		"haus":   {1, 1},
-		"see":    {0, 1},
-		"brücke": {0, 0},
-		"regen":  {0, 0},
-	}
-	for lemma, want := range wantBook2 {
-		assert.Equal(t, want, rowMarks(book2Detail, lemma), "Book 2's word list for %s", lemma)
 	}
 
 	vocabulary := func(query url.Values) string {
@@ -179,18 +155,6 @@ func TestVocabularyReadingMarks(t *testing.T) {
 				row := rowFor(page, lemma)
 				require.NotEmpty(t, row, "row for %s", lemma)
 				assert.Equal(t, want, rowMarks(page, lemma), "Vocabulary marks for %s", lemma)
-				var sum marks
-				if rowFor(book1Detail, lemma) != "" {
-					sum.lookedUp += rowMarks(book1Detail, lemma).lookedUp
-					sum.met += rowMarks(book1Detail, lemma).met
-				}
-				if rowFor(book2Detail, lemma) != "" {
-					sum.lookedUp += rowMarks(book2Detail, lemma).lookedUp
-					sum.met += rowMarks(book2Detail, lemma).met
-				}
-				if selection.name != "one selected Book" {
-					assert.Equal(t, want, sum, "%s totals the per-Book word lists for %s", selection.name, lemma)
-				}
 				if want.lookedUp == 0 {
 					assert.Empty(t, readingMark(row, "data-looked-up"), "zero shows no looked up mark for %s", lemma)
 				}

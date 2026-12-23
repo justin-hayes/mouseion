@@ -54,10 +54,10 @@ func zumLookup(at int64) lookupJSON {
 	return lookupJSON{Digest: lookupsDigest, Word: "zum", Selection: "zum", ContextBefore: "Er geht", ContextAfter: "Haus.", LookedUpAt: at}
 }
 
-// TestWordListCountsAMultiwordLookupTowardsItsWordWithAnIdentity holds that a
+// TestVocabularyCountsAMultiwordLookupTowardsItsWordWithAnIdentity holds that a
 // Lookup of zum, whose first word zu is no word, counts towards dem's identity
 // (der) once, though it was looked up twice, and towards nothing for zu.
-func TestWordListCountsAMultiwordLookupTowardsItsWordWithAnIdentity(t *testing.T) {
+func TestVocabularyCountsAMultiwordLookupTowardsItsWordWithAnIdentity(t *testing.T) {
 	t.Parallel()
 	s := multiwordLookupSetup(t, "multiword-lookups-adp", "ADP",
 		zumLookup(1790000001), zumLookup(1790000002),
@@ -78,11 +78,11 @@ func TestWordListCountsAMultiwordLookupTowardsItsWordWithAnIdentity(t *testing.T
 	})
 }
 
-// TestWordListCountsAMultiwordLookupTowardsEachWordAndFollowsDecisions holds
+// TestVocabularyCountsAMultiwordLookupTowardsEachWordAndFollowsDecisions holds
 // that a Lookup of zum counts once towards each of its two words, and that a
 // confirmed Occurrence exclusion on the token's span changes what it counts
-// towards, as it does on Book detail's Lookups list.
-func TestWordListCountsAMultiwordLookupTowardsEachWordAndFollowsDecisions(t *testing.T) {
+// towards, as it does on the Book's Lookups list.
+func TestVocabularyCountsAMultiwordLookupTowardsEachWordAndFollowsDecisions(t *testing.T) {
 	t.Parallel()
 	s := multiwordLookupSetup(t, "multiword-lookups-noun", "NOUN", zumLookup(1790000001))
 	before := s.words(t, "")

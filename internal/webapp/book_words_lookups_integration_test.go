@@ -38,14 +38,30 @@ func (s *resolutionSetup) buildWordList(t *testing.T) {
 	require.NoError(t, tx.Commit(t.Context()))
 }
 
+// vocabularyBookWordsURL is the German Vocabulary list of one Book's words at
+// query.
+func vocabularyBookWordsURL(bookID string, query url.Values) string {
+	values := vocabularyAddressValues(vocabularyAddress{Books: []string{bookID}})
+	for key, list := range query {
+		for _, value := range list {
+			values.Add(key, value)
+		}
+	}
+	return vocabularyURLFromValues("de", values)
+}
+
+// words serves the Book's words through Corpus Vocabulary with the Book
+// selected, at the query suffix (for example "q=ha" or "").
 func (s *resolutionSetup) words(t *testing.T, query string) string {
 	t.Helper()
-	response := getAs(t, s.h, bookDetailURL(s.book.ID)+query, s.aliceCookies)
+	values, err := url.ParseQuery(query)
+	require.NoError(t, err)
+	response := getAs(t, s.h, vocabularyBookWordsURL(s.book.ID, values), s.aliceCookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	return response.Body.String()
 }
 
-func TestWordListMarksLookedUpWordsByEffectiveIdentity(t *testing.T) {
+func TestVocabularyMarksLookedUpWordsByEffectiveIdentity(t *testing.T) {
 	t.Parallel()
 	s := newResolutionSetup(t)
 	status, body := s.postAsAlice(t, lookupBatchJSON(t,
@@ -72,7 +88,7 @@ func TestWordListMarksLookedUpWordsByEffectiveIdentity(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(page, "looked up"), "one mark per looked-up word")
 
 	// The prefix filter keeps the marks of the rows it shows.
-	filtered := s.words(t, "?q=ha")
+	filtered := s.words(t, "q=ha")
 	assert.Contains(t, wordRow(filtered, "haus"), "looked up 2×")
 	assert.NotContains(t, filtered, "looked up 1×")
 

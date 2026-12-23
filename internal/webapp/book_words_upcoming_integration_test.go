@@ -139,7 +139,7 @@ func createUpcomingAccount(t *testing.T, ctx context.Context, store *persistence
 	return createAccount(t, ctx, store, username, username+"-password")
 }
 
-func TestBookWordsUpcomingFilterOrdersAndMarksRows(t *testing.T) {
+func TestVocabularyUpcomingFilterOrdersAndMarksRows(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openWebappIntegrationStore(t, ctx)
@@ -152,13 +152,13 @@ func TestBookWordsUpcomingFilterOrdersAndMarksRows(t *testing.T) {
 	)
 	book.start(t, ctx, store, owner.ID)
 	h, cookies := newUpcomingWebapp(t, store, "upcoming-order")
-	detail := bookDetailURL(book.book.ID)
+	list := vocabularyURL("de", vocabularyAddress{Books: []string{book.book.ID}})
 
 	t.Run("filter off leaves the default order and marks", func(t *testing.T) {
-		defaultPage := perform(t, h, http.MethodGet, detail, nil, cookies)
+		defaultPage := perform(t, h, http.MethodGet, list, nil, cookies)
 		require.Equal(t, http.StatusOK, defaultPage.Code)
 		defaultBody := defaultPage.Body.String()
-		require.Contains(t, defaultBody, `name="upcoming"`, "a Started Book with a completed analysis offers the Coming up checkbox")
+		require.Contains(t, defaultBody, ">Coming up</a>", "a Started Book with a completed analysis offers the Coming up filter")
 		require.NotContains(t, defaultBody, `data-upcoming`, "filter off shows no coming up mark")
 		require.NotEmpty(t, wordRow(defaultBody, "beta"))
 		// Default Browse order: beta has two Book occurrences, alphabetically first
@@ -168,11 +168,12 @@ func TestBookWordsUpcomingFilterOrdersAndMarksRows(t *testing.T) {
 	})
 
 	t.Run("filter on orders by count then first occurrence and marks each row", func(t *testing.T) {
-		page := perform(t, h, http.MethodGet, detail+"?upcoming=1", nil, cookies)
+		page := perform(t, h, http.MethodGet, list+"&upcoming=1", nil, cookies)
 		require.Equal(t, http.StatusOK, page.Code)
 		body := page.Body.String()
-		require.Contains(t, body, "3 words in this Book · coming up")
-		require.Regexp(t, `id="vocabulary-upcoming"[^>]*checked`, body)
+		require.Contains(t, body, "3 words in your German books · coming up")
+		require.Contains(t, body, ">Coming up</a>")
+		require.Contains(t, body, `aria-current="true"`)
 		require.Contains(t, body, `autofocus`, "the filtered results heading is focused")
 		require.Contains(t, body, "from_upcoming=1", "the Concordance origin carries Coming up")
 		// Upcoming count first (beta 2), then earliest first occurrence, which puts
@@ -191,9 +192,9 @@ func TestBookWordsUpcomingFilterOrdersAndMarksRows(t *testing.T) {
 	})
 
 	t.Run("prefix combines with the filter", func(t *testing.T) {
-		prefixed := perform(t, h, http.MethodGet, detail+"?upcoming=1&q=z", nil, cookies)
+		prefixed := perform(t, h, http.MethodGet, list+"&upcoming=1&q=z", nil, cookies)
 		require.Equal(t, http.StatusOK, prefixed.Code)
-		require.Contains(t, prefixed.Body.String(), "1 word in this Book · coming up · starting with “z”")
+		require.Contains(t, prefixed.Body.String(), "1 word in your German books · coming up · starting with “z”")
 		require.Contains(t, wordRow(prefixed.Body.String(), "zeta"), "data-upcoming")
 		require.Empty(t, wordRow(prefixed.Body.String(), "alpha"))
 	})
@@ -272,7 +273,7 @@ func TestBookWordsUpcomingEligibilityAndMalformedLinks(t *testing.T) {
 	}
 }
 
-func TestBookWordsUpcomingEligibilityDuringReanalysis(t *testing.T) {
+func TestVocabularyUpcomingEligibilityDuringReanalysis(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openWebappIntegrationStore(t, ctx)
@@ -295,15 +296,74 @@ func TestBookWordsUpcomingEligibilityDuringReanalysis(t *testing.T) {
 			if tc.state != "" {
 				setNewerRunState(t, ctx, store, owner.ID, runID, tc.state)
 			}
-			detail := bookDetailURL(book.book.ID)
-			page := perform(t, h, http.MethodGet, detail, nil, cookies)
+			list := vocabularyURL("de", vocabularyAddress{Books: []string{book.book.ID}})
+			page := perform(t, h, http.MethodGet, list, nil, cookies)
 			require.Equal(t, http.StatusOK, page.Code)
-			require.Contains(t, page.Body.String(), `name="upcoming"`, "the checkbox remains during a newer "+tc.name+" run")
-			require.Contains(t, page.Body.String(), "Coming up")
-			filtered := perform(t, h, http.MethodGet, detail+"?upcoming=1", nil, cookies)
+			require.Contains(t, page.Body.String(), ">Coming up</a>", "the Coming up filter remains during a newer "+tc.name+" run")
+			filtered := perform(t, h, http.MethodGet, list+"&upcoming=1", nil, cookies)
 			require.Equal(t, http.StatusOK, filtered.Code)
-			require.Contains(t, filtered.Body.String(), "1 word in this Book · coming up")
+			require.Contains(t, filtered.Body.String(), "1 word in your German books · coming up")
 			require.Contains(t, wordRow(filtered.Body.String(), "reanalyse"), `<small data-upcoming>coming up 1×</small>`)
+		})
+	}
+}
+
+// TestVocabularyComingUpEligibility holds the shared Coming up offer rule over
+// Vocabulary: only a Started Book with a current completed analysis offers the
+// filter, while To Read, On hold, Read and unanalyzed Books do not (ADR 0208
+// §2).
+func TestVocabularyComingUpEligibility(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openWebappIntegrationStore(t, ctx)
+	owner := createUpcomingAccount(t, ctx, store, "vocabulary-upcoming-eligibility")
+	h, cookies := newVocabularyWebapp(t, store, "vocabulary-upcoming-eligibility")
+
+	started := seedWordList(t, ctx, store, owner.ID, "vocab-upcoming-started", "Vocabulary upcoming started",
+		testutil.CorpusWord{Lemma: "gehen", UPOS: "NOUN"})
+	started.start(t, ctx, store, owner.ID)
+	toRead := seedWordList(t, ctx, store, owner.ID, "vocab-upcoming-toread", "Vocabulary upcoming to read",
+		testutil.CorpusWord{Lemma: "lesen", UPOS: "NOUN"})
+	onHold := seedWordList(t, ctx, store, owner.ID, "vocab-upcoming-onhold", "Vocabulary upcoming on hold",
+		testutil.CorpusWord{Lemma: "stehen", UPOS: "NOUN"})
+	onHold.recordStatus(t, ctx, store, owner.ID, domain.BookStatusAbandoned)
+	read := seedWordList(t, ctx, store, owner.ID, "vocab-upcoming-read", "Vocabulary upcoming read",
+		testutil.CorpusWord{Lemma: "schreiben", UPOS: "NOUN"})
+	read.recordStatus(t, ctx, store, owner.ID, domain.BookStatusComplete)
+	noAnalysis := seedWordList(t, ctx, store, owner.ID, "vocab-upcoming-noanalysis", "Vocabulary upcoming no analysis",
+		testutil.CorpusWord{Lemma: "buch", UPOS: "NOUN"})
+	_, err := store.Pool().Exec(ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner.ID, noAnalysis.book.ID)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name    string
+		book    *seededWordList
+		offered bool
+	}{
+		{name: "Started analyzed", book: started, offered: true},
+		{name: "To Read", book: toRead},
+		{name: "On hold", book: onHold},
+		{name: "Read", book: read},
+		{name: "no analysis", book: noAnalysis},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			list := vocabularyURL("de", vocabularyAddress{Books: []string{tc.book.book.ID}})
+			page := perform(t, h, http.MethodGet, list, nil, cookies)
+			require.Equal(t, http.StatusOK, page.Code)
+			body := page.Body.String()
+			filtered := perform(t, h, http.MethodGet, list+"&upcoming=1", nil, cookies)
+			if tc.offered {
+				require.Contains(t, body, ">Coming up</a>")
+				require.Contains(t, body, "&amp;upcoming=1", "the filter link keeps the selected Book")
+				require.Equal(t, http.StatusOK, filtered.Code)
+				require.Contains(t, filtered.Body.String(), "1 word in your German books · coming up")
+				return
+			}
+			require.NotContains(t, body, ">Coming up</a>", "an ineligible Book offers no Coming up filter")
+			require.Equal(t, http.StatusBadRequest, filtered.Code)
+			require.Contains(t, filtered.Body.String(), "The Coming up view is not available")
+			require.Contains(t, filtered.Body.String(), `href="`+list+`"`, "the recovery link keeps the selected Book")
+			require.NotContains(t, filtered.Body.String(), "data-book-word")
 		})
 	}
 }
@@ -523,7 +583,7 @@ func TestBookWordsUpcomingPagesBeforePagingAndCarriesTheFilter(t *testing.T) {
 	})
 }
 
-func TestBookWordsUpcomingRevisionTracksReadingPositionAnchor(t *testing.T) {
+func TestVocabularyUpcomingRevisionTracksReadingPositionAnchor(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openWebappIntegrationStore(t, ctx)
@@ -536,16 +596,16 @@ func TestBookWordsUpcomingRevisionTracksReadingPositionAnchor(t *testing.T) {
 	)
 	book.start(t, ctx, store, owner.ID)
 	h, cookies := newUpcomingWebapp(t, store, "upcoming-anchor")
-	detail := bookDetailURL(book.book.ID)
+	list := vocabularyURL("de", vocabularyAddress{Books: []string{book.book.ID}})
 
-	initial := perform(t, h, http.MethodGet, detail+"?upcoming=1", nil, cookies)
+	initial := perform(t, h, http.MethodGet, list+"&upcoming=1", nil, cookies)
 	require.Equal(t, http.StatusOK, initial.Code)
 	revMatch := regexp.MustCompile(`from_rev=([0-9a-f]+)`).FindStringSubmatch(initial.Body.String())
 	require.Len(t, revMatch, 2)
 	oldRev := revMatch[1]
-	withRev := perform(t, h, http.MethodGet, detail+"?upcoming=1&rev="+oldRev, nil, cookies)
+	withRev := perform(t, h, http.MethodGet, list+"&upcoming=1&rev="+oldRev, nil, cookies)
 	require.Equal(t, http.StatusOK, withRev.Code)
-	plainBefore := perform(t, h, http.MethodGet, detail, nil, cookies)
+	plainBefore := perform(t, h, http.MethodGet, list, nil, cookies)
 	require.Equal(t, http.StatusOK, plainBefore.Code)
 	plainRevMatch := regexp.MustCompile(`from_rev=([0-9a-f]+)`).FindStringSubmatch(plainBefore.Body.String())
 	require.Len(t, plainRevMatch, 2)
@@ -554,18 +614,18 @@ func TestBookWordsUpcomingRevisionTracksReadingPositionAnchor(t *testing.T) {
 	book.anchorAt(t, ctx, store, owner.ID, 2, time.Now().UTC())
 	// The Upcoming text now starts at the second beta sentence, dropping zeta
 	// and the first beta.
-	fresh := perform(t, h, http.MethodGet, detail+"?upcoming=1", nil, cookies)
+	fresh := perform(t, h, http.MethodGet, list+"&upcoming=1", nil, cookies)
 	require.Equal(t, http.StatusOK, fresh.Code)
-	assert.Contains(t, fresh.Body.String(), "2 words in this Book · coming up")
+	assert.Contains(t, fresh.Body.String(), "2 words in your German books · coming up")
 	assert.Empty(t, wordRow(fresh.Body.String(), "zeta"))
 	assert.Contains(t, wordRow(fresh.Body.String(), "beta"), "<small data-upcoming>coming up 1×</small>")
 	assert.Contains(t, wordRow(fresh.Body.String(), "alpha"), "<small data-upcoming>coming up 1×</small>")
 
-	stale := perform(t, h, http.MethodGet, detail+"?upcoming=1&rev="+oldRev, nil, cookies)
+	stale := perform(t, h, http.MethodGet, list+"&upcoming=1&rev="+oldRev, nil, cookies)
 	assert.Equal(t, http.StatusConflict, stale.Code)
 	assert.Contains(t, stale.Body.String(), "Current evidence changed")
 	assert.Contains(t, stale.Body.String(), "Refresh words")
-	refreshMatch := regexp.MustCompile(`role="button" href="([^"]+)">Refresh words`).FindStringSubmatch(stale.Body.String())
+	refreshMatch := regexp.MustCompile(`class="button" href="([^"]+)">Refresh words`).FindStringSubmatch(stale.Body.String())
 	require.Len(t, refreshMatch, 2)
 	refresh, err := url.Parse(html.UnescapeString(refreshMatch[1]))
 	require.NoError(t, err)
@@ -573,7 +633,7 @@ func TestBookWordsUpcomingRevisionTracksReadingPositionAnchor(t *testing.T) {
 	assert.Empty(t, refresh.Query().Get("rev"))
 
 	// When Coming up is off, the Reading position anchor does not change rev.
-	plain := perform(t, h, http.MethodGet, detail+"?rev="+plainRev, nil, cookies)
+	plain := perform(t, h, http.MethodGet, list+"&rev="+plainRev, nil, cookies)
 	assert.Equal(t, http.StatusOK, plain.Code)
 	assert.NotEmpty(t, wordRow(plain.Body.String(), "zeta"))
 }
@@ -651,7 +711,7 @@ func TestBookWordsUpcomingConcordanceOriginRoundTrip(t *testing.T) {
 	}
 }
 
-func TestBookWordsUpcomingCountAgreesWithStudyNewWordReason(t *testing.T) {
+func TestVocabularyUpcomingCountAgreesWithStudyNewWordReason(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openWebappIntegrationStore(t, ctx)
@@ -698,8 +758,8 @@ SELECT s.unit_id, t.start_offset, t.end_offset
 	require.NoError(t, tx.Commit(ctx))
 
 	h, cookies := newUpcomingWebapp(t, store, "upcoming-agreement")
-	detail := bookDetailURL(book.book.ID)
-	page := perform(t, h, http.MethodGet, detail+"?upcoming=1", nil, cookies)
+	list := vocabularyURL("de", vocabularyAddress{Books: []string{book.book.ID}})
+	page := perform(t, h, http.MethodGet, list+"&upcoming=1", nil, cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	assert.Contains(t, wordRow(body, "haus"), "<small data-upcoming>coming up 2×</small>")
@@ -713,7 +773,7 @@ SELECT s.unit_id, t.start_offset, t.end_offset
 	assert.Contains(t, wordRow(body, "haus"), fmt.Sprintf("coming up %d×", reason.Count), "Browse agrees with the New-word reason")
 }
 
-func TestBookWordsUpcomingKeepsLookedUpAndMetMarks(t *testing.T) {
+func TestVocabularyUpcomingKeepsLookedUpAndMetMarks(t *testing.T) {
 	t.Parallel()
 	s := newReadSpansSetup(t)
 	seedProjectionCurrent(t, t.Context(), s.store, s.alice.ID, s.book.ID)
@@ -726,7 +786,7 @@ func TestBookWordsUpcomingKeepsLookedUpAndMetMarks(t *testing.T) {
 	s.resolve(t)
 	placeWholeUnit(t, s.store, s.alice.ID, s.aliceDevice, s.runID, s.book.ID)
 
-	page := getAs(t, s.h, bookDetailURL(s.book.ID)+"?upcoming=1", s.aliceCookies)
+	page := getAs(t, s.h, vocabularyBookWordsURL(s.book.ID, url.Values{"upcoming": {"1"}}), s.aliceCookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	haus := wordRow(page.Body.String(), "haus")
 	assert.Contains(t, haus, "data-upcoming>coming up")
