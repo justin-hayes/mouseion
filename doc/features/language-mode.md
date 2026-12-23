@@ -92,7 +92,7 @@ Learner-facing labels use **Language** and the language's English name, never
 
 ### Corpus (`/{language}/corpus`)
 
-- Opens Concordance; a Book's Browse is the word list on its detail page. The retired `/vocabulary` addresses redirect here.
+- Opens Corpus on Vocabulary; a Book's detail page summarises its words with links into Vocabulary with the Book selected. The retired `/vocabulary` addresses redirect here.
 - Scoped to the active language; the page's language `<select>` is removed.
 
 
@@ -105,8 +105,8 @@ Learner-facing labels use **Language** and the language's English name, never
 - A redirect never depends on a stored language. Unauthorized, non-member,
   and unavailable Books remain unavailable.
 
-- A Browse origin carried to Concordance or Study is validated against the
-  address's language and the live Browse evidence **before** anything is
+- A Vocabulary origin carried to Concordance or Study is validated against the
+  address's language and the live Vocabulary evidence **before** anything is
   restored; a stale origin is refused with an explanation and mutates nothing.
 - Language wins over stale commitment, evidence, or return restoration. References
   stay owner/language validated and grant no authorization.
@@ -122,7 +122,7 @@ Learner-facing labels use **Language** and the language's English name, never
 | State | Required presentation | Primary exit |
 |---|---|---|
 | No study languages yet | Empty Reading with Calibre CTA; switcher absent or empty | Add a Calibre library |
-| One study language | Sole language active; no switcher ambiguity | Browse |
+| One study language | Sole language active; no switcher ambiguity | Read |
 | Multiple study languages | Switcher lists them; the page's language scopes the page | Switch language |
 | Last study language leaves the set | Lazy reset to most-recently-activated remaining, else none | Switch |
 | New language arrives via a push | Appears in switcher marked "new"; open pages unchanged | Switch |

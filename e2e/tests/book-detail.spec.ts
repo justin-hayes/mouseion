@@ -1,4 +1,4 @@
-import { expect, expectSteady, openBookSide, Page, pagerTop, test } from '../support/test';
+import { expect, openBookSide, Page, test } from '../support/test';
 import { renderedTextContrast } from '../support/contrast';
 
 const detail = '/books/fixture-book';
@@ -18,10 +18,6 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/reading/);
 }
 
-function isCompact(projectName: string) {
-  return projectName.startsWith('compact');
-}
-
 async function expectNoPageOverflow(page: Page, label: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), label).toBe(true);
 }
@@ -30,7 +26,7 @@ test.afterEach(async ({ page, baseURL }) => {
   await setScenario(page, baseURL, '');
 });
 
-test('Book detail hosts the analysis actions and lists the Book words by Study state with Concordance links', async ({ page }) => {
+test('Book detail hosts its actions and summarises its words, and a preview word returns to Vocabulary', async ({ page }) => {
   const dark = test.info().project.name.endsWith('dark');
   await signIn(page);
   await page.goto('/reading');
@@ -51,28 +47,29 @@ test('Book detail hosts the analysis actions and lists the Book words by Study s
 
   const words = page.locator('#vocabulary-workflow');
   await expect(words.getByRole('heading', { name: 'Words in this book', exact: true })).toBeVisible();
-  const table = words.getByRole('table', { name: 'Words by Study state' });
-  await expect(table).toBeVisible();
-  // Compact screens lay the rows out as a list; the column headers stay in the table.
-  await expect(table.getByRole('columnheader', { name: 'Study state' })).toHaveCount(1);
-  await expect(table.locator('[data-study-state]')).toHaveText(['Not yet introduced', 'Mature', 'In study']);
-  await expect(words).not.toContainText(/\b(Known|Reserved|Unknown)\b/);
-  // A word the learner looked up while reading is marked with how often; the others are not.
-  await expect(table.locator('[data-looked-up]')).toHaveText(['looked up 3×']);
-  await expect(table.getByRole('row').filter({ hasText: 'lesen' }).locator('[data-looked-up]')).toBeVisible();
-  // The list holds its GET filter, its bulk form and a Mark as known form for each eligible row.
-  await expect(words.locator('form')).toHaveCount(5);
-  await expect(words.locator('form[method="post"]')).toHaveCount(4);
-  await expect(words.locator('form.book-words__bulk')).toHaveCount(1);
-  await expect(table.locator('input[data-book-word-select]')).toHaveCount(3);
-  await expect(table.locator('form.book-word-mark-known')).toHaveCount(3);
-  await expect(table.locator('form.book-word-mark-known button')).toHaveCount(3);
-  // Each row's only other control is its compact-screen disclosure.
-  await expect(table.locator('summary')).toHaveCount(3);
+  await expect(words.locator('[data-lemma-count]')).toHaveText('3 lemmas');
+  await expect(words.locator('form'), 'the summary has no forms').toHaveCount(0);
+  await expect(words.locator('[data-book-word-select]')).toHaveCount(0);
+  await expect(words.locator('[data-study-state]')).toHaveCount(0);
+  await expect(words.locator('[data-looked-up]')).toHaveCount(0);
+  await expect(words.locator('[data-met]')).toHaveCount(0);
 
-  await table.getByRole('link', { name: 'gehen' }).click();
-  await expect(page).toHaveURL(/\/corpus\/concordance\?/);
-  await expect(page.getByRole('link', { name: 'Back to book vocabulary' })).toHaveAttribute('href', /\/books\/fixture-book\?.*row=/);
+  await expect(words.getByRole('heading', { name: 'Most frequent, not yet introduced', exact: true })).toBeVisible();
+  const preview = words.locator('[data-book-word-preview]');
+  await expect(preview).toHaveCount(1);
+  await expect(preview).toContainText('gehen');
+  await expect(preview.locator('.book-word__pos-chip')).toHaveText('VERB');
+  await expect(preview).toContainText('3× in this book');
+
+  await preview.getByRole('link', { name: 'gehen', exact: true }).click();
+  await expect(page).toHaveURL(/\/de\/corpus\/concordance\?/);
+  const backToVocabulary = page.getByRole('link', { name: 'Back to Vocabulary' });
+  await expect(backToVocabulary).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to book vocabulary' })).toHaveCount(0);
+  await backToVocabulary.click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?.*book=fixture-book.*state=not-introduced/);
+  await expect(page.locator('#vocabulary-results-heading')).toContainText('Not yet introduced');
+  await expect(page.getByRole('row').filter({ hasText: 'gehen' })).toBeFocused();
 });
 
 test('Book detail shows word counts by Study state and opens a count in Vocabulary', async ({ page }) => {
@@ -96,7 +93,10 @@ test('Book detail shows word counts by Study state and opens a count in Vocabula
   await expect(counts.getByText('Discarded, 0 words', { exact: true })).toBeVisible();
   await expect(counts.getByRole('link', { name: /^Marked known,/ })).toHaveCount(0);
   await expect(counts.getByRole('link', { name: /^Discarded,/ })).toHaveCount(0);
-  await expectNoPageOverflow(page, 'Book detail word counts at 320px');
+  await expect(words.getByRole('link', { name: 'Browse all words', exact: true })).toHaveAttribute('href', '/de/corpus/vocabulary?book=fixture-book');
+  await expect(words.getByRole('link', { name: 'Coming up', exact: true })).toHaveAttribute('href', '/de/corpus/vocabulary?book=fixture-book&upcoming=1');
+  await expect(words.locator('[data-book-word-preview]')).toHaveCount(1);
+  await expectNoPageOverflow(page, 'Book detail word summary at 320px');
 
   await mature.click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&state=mature$/);
@@ -104,11 +104,19 @@ test('Book detail shows word counts by Study state and opens a count in Vocabula
   await expect(page.getByRole('row').filter({ hasText: 'Haus' })).toBeVisible();
 });
 
-test('Retired working-desk addresses move to the Book detail page or Reading', async ({ page }) => {
+test('Old Book word-list links open Vocabulary and retired Reading links still lead to the Book', async ({ page }) => {
   await signIn(page);
+  await page.goto(`${detail}?state=mature&page=2&rev=old&row=NOUN%3Ahaus`);
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&state=mature$/);
+  await expect(page.locator('#vocabulary-results-heading')).toContainText('1 word in your German books · Mature');
+  await expect(page.getByRole('row').filter({ hasText: 'Haus' })).toBeVisible();
+
+  await page.goto(`${detail}?q=ha&upcoming=1&page=2`);
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&q=ha&upcoming=1$/);
+
   await page.goto('/reading?reading=fixture-book&q=gehen&all=1&snapshot=stale-snapshot&page=1');
-  await expect(page).toHaveURL(/\/books\/fixture-book\?q=gehen$/);
-  await expect(page.locator('#vocabulary-workflow')).toBeVisible();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&q=gehen$/);
+
   for (const address of ['/reading?page=1', '/reading?q=ha&all=1&row=NOUN%3Ahaus', '/reading']) {
     await page.goto(address);
     await expect(page, address).toHaveURL(/\/reading(\?.*)?$/);
@@ -116,32 +124,40 @@ test('Retired working-desk addresses move to the Book detail page or Reading', a
   }
   const missing = await page.goto('/books/no-such-book');
   expect(missing?.status()).toBe(404);
+  const missingFiltered = await page.goto('/books/no-such-book?state=mature');
+  expect(missingFiltered?.status()).toBe(404);
 });
 
-test('Back to book vocabulary returns to the same Book detail page and row', async ({ page }) => {
-  await signIn(page);
-  await page.goto(`${detail}?q=ha`);
-  await page.locator('a.vocabulary-lemma-link').last().click();
-  await expect(page).toHaveURL(/\/corpus\/concordance\?/);
-  const back = page.getByRole('link', { name: 'Back to book vocabulary' });
-  await expect(back).toBeVisible();
+test('Book detail summary works without JavaScript', async ({ browser, baseURL }) => {
+  const noScriptContext = await browser.newContext({ baseURL, javaScriptEnabled: false });
+  const noScriptPage = await noScriptContext.newPage();
+  try {
+    await signIn(noScriptPage);
+    await noScriptPage.goto(detail);
+    const words = noScriptPage.locator('#vocabulary-workflow');
+    await expect(words.locator('[data-lemma-count]')).toHaveText('3 lemmas');
+    await expect(words.getByRole('heading', { name: 'Most frequent, not yet introduced', exact: true })).toBeVisible();
+    await expect(words.locator('[data-book-word-preview]')).toContainText('gehen');
+    await expect(words.locator('form')).toHaveCount(0);
 
-  // An independent search keeps the way back.
-  await page.locator('#concordance-term').fill('Haus');
-  await page.locator('#concordance-term').press('Enter');
-  await expect(page.getByRole('link', { name: 'Back to book vocabulary' })).toBeVisible();
+    await words.getByRole('link', { name: 'Not yet introduced, 1 word', exact: true }).click();
+    await expect(noScriptPage).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&state=not-introduced$/);
+    await expect(noScriptPage.locator('#vocabulary-results-heading')).toContainText('Not yet introduced');
+    await expect(noScriptPage.getByRole('row').filter({ hasText: 'gehen' })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Back to book vocabulary' }).click();
-  await expect(page).toHaveURL(/\/books\/fixture-book\?/);
-  await expect(page.locator('#vocabulary-workflow')).toBeVisible();
-  await expect(page.locator('tr[id^="browse-row-"]').last()).toBeFocused();
-
-  // Native history still works.
-  await page.goBack();
-  await expect(page).toHaveURL(/\/corpus\/concordance\?/);
+    await noScriptPage.goto(detail);
+    await noScriptPage.locator('[data-book-word-preview]').getByRole('link', { name: 'gehen', exact: true }).click();
+    await expect(noScriptPage).toHaveURL(/\/de\/corpus\/concordance\?/);
+    await noScriptPage.getByRole('link', { name: 'Back to Vocabulary' }).click();
+    await expect(noScriptPage).toHaveURL(/\/de\/corpus\/vocabulary\?.*book=fixture-book.*state=not-introduced/);
+    await expect(noScriptPage.getByRole('row').filter({ hasText: 'gehen' })).toBeFocused();
+    await expectNoPageOverflow(noScriptPage, 'no-script Book detail summary');
+  } finally {
+    await noScriptContext.close();
+  }
 });
 
-test('Book detail keeps its analysis details and word list within the viewport in every state', async ({ page, baseURL }) => {
+test('Book detail keeps its analysis details and word summary within the viewport in every state', async ({ page, baseURL }) => {
   test.setTimeout(90_000);
   await signIn(page);
   for (const scenario of ['', 'no-analysis', 'counts-updating', 'counts-unavailable'] as Scenario[]) {
@@ -159,7 +175,7 @@ test('Book detail keeps its analysis details and word list within the viewport i
   }
 });
 
-test('Book detail shows counts updating with Refresh status and withholds the words', async ({ page, baseURL }) => {
+test('Book detail shows counts updating and unavailable with Refresh status and Browse all words only', async ({ page, baseURL }) => {
   await setScenario(page, baseURL, 'counts-updating');
   await signIn(page);
   await page.goto(detail);
@@ -167,12 +183,14 @@ test('Book detail shows counts updating with Refresh status and withholds the wo
   const status = words.locator('#vocabulary-counts-status');
   await expect(status).toHaveAttribute('role', 'status');
   await expect(status).toContainText('Updating vocabulary counts.');
-  await expect(words.getByRole('table', { name: 'Words by Study state' })).toHaveCount(0);
-  await expect(words).not.toContainText('No eligible vocabulary in this analysis');
   await expect(words.locator('[data-lemma-count]')).toHaveCount(0);
   await expect(words.getByRole('list', { name: 'Words by Study state' })).toHaveCount(0);
+  await expect(words.locator('[data-book-word-preview]')).toHaveCount(0);
+  await expect(words.getByRole('link', { name: 'Coming up', exact: true })).toHaveCount(0);
+  await expect(words.getByRole('link', { name: 'Browse all words', exact: true })).toHaveAttribute('href', '/de/corpus/vocabulary?book=fixture-book');
   expect(await status.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
   await words.getByRole('link', { name: 'Refresh status', exact: true }).click();
+  await expect(page).toHaveURL(/\/books\/fixture-book$/);
   await openBookSide(page);
   await expect(page.locator('#book-detail-analysis')).toBeVisible();
 
@@ -181,102 +199,14 @@ test('Book detail shows counts updating with Refresh status and withholds the wo
   await expect(words.locator('#vocabulary-counts-status')).toHaveAttribute('role', 'alert');
   await expect(words.locator('#vocabulary-counts-status')).toContainText('Vocabulary counts unavailable.');
   await expect(words.locator('[data-lemma-count]')).toHaveCount(0);
-  await expect(words.getByRole('list', { name: 'Words by Study state' })).toHaveCount(0);
+  await expect(words.locator('[data-book-word-preview]')).toHaveCount(0);
+  await expect(words.getByRole('link', { name: 'Coming up', exact: true })).toHaveCount(0);
+  await expect(words.getByRole('link', { name: 'Browse all words', exact: true })).toBeVisible();
 
   await setScenario(page, baseURL, 'no-analysis');
   await page.goto(detail);
   await expect(words).toContainText('no current completed analysis');
-  await expect(words.getByRole('table')).toHaveCount(0);
   await expect(words.locator('[data-lemma-count]')).toHaveCount(0);
-  await expect(words.getByRole('list', { name: 'Words by Study state' })).toHaveCount(0);
-});
-
-test('Word list controls keep readable contrast and no page overflow in this colour scheme', async ({ page }) => {
-  await signIn(page);
-  await page.goto(`${detail}?q=paging`);
-  const prefix = page.locator('#vocabulary-prefix');
-  const state = page.locator('#vocabulary-state');
-  const search = page.locator('#vocabulary-workflow').getByRole('button', { name: 'Search', exact: true });
-  await expect(prefix).toBeVisible();
-  expect(await prefix.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
-  expect(await state.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
-  expect(await prefix.evaluate(renderedTextContrast, true)).toBeGreaterThanOrEqual(3);
-  expect(await search.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
-  await expectNoPageOverflow(page, 'word list');
-  if (isCompact(test.info().project.name)) {
-    expect((await search.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    expect((await state.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-  }
-});
-
-test('Word list works without JavaScript for prefix, paging and page recovery', async ({ browser, baseURL }) => {
-  const noScriptContext = await browser.newContext({ baseURL, javaScriptEnabled: false });
-  const noScriptPage = await noScriptContext.newPage();
-  try {
-    await signIn(noScriptPage);
-    await noScriptPage.goto(`${detail}?q=paging`);
-    const pages = noScriptPage.getByRole('navigation', { name: 'Word pages' });
-    await expect(noScriptPage.getByText('Page 1 of 2')).toBeVisible();
-    await pages.getByRole('link', { name: 'Next' }).click();
-    await expect(noScriptPage).toHaveURL(/page=2/);
-    await expect(noScriptPage.getByText('Page 2 of 2')).toBeVisible();
-    await expect(pages.getByRole('link', { name: 'Previous' })).toBeVisible();
-
-    const search = noScriptPage.getByRole('searchbox', { name: 'Lemma starts with' });
-    await search.fill('haus');
-    await search.press('Enter');
-    await expect(noScriptPage).toHaveURL(/\/books\/fixture-book\?q=haus/);
-    await expect(noScriptPage.locator('#vocabulary-results-heading')).toHaveText('1 word in this Book · starting with “haus”');
-    await expect(noScriptPage.locator('#vocabulary-results-heading')).toBeFocused();
-    await expect(noScriptPage.getByRole('row').filter({ hasText: 'haus' })).toContainText('Mature');
-    await expectNoPageOverflow(noScriptPage, 'no-script word list');
-
-    await noScriptPage.goto(`${detail}?q=zznotfound`);
-    await expect(noScriptPage.getByText('No words in this Book match this canonical-lemma prefix.')).toBeVisible();
-    await noScriptPage.getByRole('link', { name: 'Clear prefix' }).click();
-    await expect(noScriptPage.getByRole('searchbox', { name: 'Lemma starts with' })).toHaveValue('');
-
-    const malformed = await noScriptPage.goto(`${detail}?q=paging&page=abc`);
-    expect(malformed?.status()).toBe(400);
-    const recovery = noScriptPage.locator('#vocabulary-recovery');
-    await expect(recovery).toContainText('That page is not available');
-    await expect(noScriptPage.locator('#vocabulary-browse-results')).toHaveCount(0);
-    await recovery.getByText('First page', { exact: true }).click();
-    await expect(noScriptPage.getByText('Page 1 of 2')).toBeVisible();
-
-    const outOfRange = await noScriptPage.goto(`${detail}?q=paging&page=999`);
-    expect(outOfRange?.status()).toBe(404);
-    await expect(noScriptPage.locator('#vocabulary-recovery')).toContainText('That page is not available');
-  } finally {
-    await noScriptContext.close();
-  }
-});
-
-test('Word list keeps the page and controls while exploring a word on page two', async ({ page }) => {
-  await signIn(page);
-  await page.goto(`${detail}?q=paging`);
-  const filter = page.locator('#vocabulary-workflow form[data-book-words-filter]');
-  await filter.evaluate(element => element.setAttribute('data-stable-search', 'yes'));
-  await page.getByRole('navigation', { name: 'Word pages' }).getByRole('link', { name: 'Next' }).click();
-  await expect(page).toHaveURL(/page=2/);
-  await expect(page.getByText('Page 2 of 2')).toBeVisible();
-  await expect(filter).toHaveAttribute('data-stable-search', 'yes');
-  const row = page.getByRole('row').filter({ hasText: 'paging25' });
-  await expect(row.getByRole('link', { name: 'paging25' })).toBeVisible();
-  await expect(row.locator('form.book-word-mark-known button')).toHaveCount(1);
-});
-
-test('Word list pagination focuses the new results without moving the pager', async ({ page }) => {
-  await signIn(page);
-  await page.goto(`${detail}?q=paging`);
-  const pager = page.getByRole('navigation', { name: 'Word pages' });
-  for (const [direction, number] of [['Next', 2], ['Previous', 1]] as const) {
-    const link = pager.getByRole('link', { name: direction });
-    await link.scrollIntoViewIfNeeded();
-    const before = await pagerTop(page, 'Word pages');
-    await link.click();
-    await expect(page.getByText(`Page ${number} of 2`)).toBeVisible();
-    await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
-    await expectSteady(page, 'Word pages', before);
-  }
+  await expect(words.locator('[data-book-word-preview]')).toHaveCount(0);
+  await expect(words.getByRole('link', { name: 'Browse all words', exact: true })).toHaveCount(0);
 });

@@ -63,7 +63,7 @@ test.describe('migration and epistemic regression coverage', () => {
     await expectPostFormsCarryCSRF(page);
     await page.goto('/books/fixture-book');
     await expect(page.locator('#vocabulary-workflow')).toBeVisible();
-    await expectPostFormsCarryCSRF(page);
+    await expect(page.locator('[data-lemma-count]')).toHaveText('3 lemmas');
     const retiredJourneyRoute = await page.goto('/journey/fixture-book');
     expect(retiredJourneyRoute?.status()).toBe(404);
   });

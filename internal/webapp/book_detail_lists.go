@@ -6,14 +6,12 @@ import (
 	"slices"
 )
 
-// Book detail pages four lists in place: Words, Lookups, Highlights and
-// Reading days.
+// Book detail pages its Lookups, Highlights and Reading days in place.
 // Each owns its query parameters, and every link or form of one list carries
 // the others' parameters from the request, so paging one list keeps the
 // others where they are, with or without JavaScript. static/layout.js keeps
 // the carried parameters current after htmx pages a list in place.
 var (
-	bookWordsParams       = []string{"q", "state", "upcoming", "page", "rev"}
 	bookLookupsParams     = []string{"lookups"}
 	bookHighlightsParams  = []string{"highlights"}
 	bookReadingDaysParams = []string{"reading_days"}

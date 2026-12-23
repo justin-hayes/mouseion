@@ -11,14 +11,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func renderBookWordsCounts(t *testing.T, view bookWordsView) string {
+func renderBookWordSummary(t *testing.T, view bookWordSummaryView) string {
 	t.Helper()
 	var output bytes.Buffer
-	require.NoError(t, BookWords(view).Render(context.Background(), &output))
+	require.NoError(t, BookWordSummary(view).Render(context.Background(), &output))
 	return output.String()
 }
 
-func bookDetailWordCountsView(counts map[domain.VocabularyStudyState]int64) bookWordsView {
+func bookDetailWordCountsView(counts map[domain.VocabularyStudyState]int64) bookWordSummaryView {
 	var total int64
 	for _, count := range counts {
 		total += count
@@ -28,9 +28,8 @@ func bookDetailWordCountsView(counts map[domain.VocabularyStudyState]int64) book
 		Books:            []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true}},
 		StudyStateCounts: counts,
 	}
-	return bookWordsView{
-		BookID: "book-1", Language: "de", Page: page,
-		Query: domain.VocabularyBrowseQuery{Language: "de", CurrentBookID: "book-1", ReadingBookID: "book-1", Page: 1},
+	return bookWordSummaryView{
+		BookID: "book-1", Language: "de", Page: page, ComingUpAvailable: true,
 	}
 }
 
@@ -45,7 +44,7 @@ func TestBookDetailWordCountStates(t *testing.T) {
 			domain.VocabularyStudyMarkedKnown:   0,
 			domain.VocabularyStudyDiscarded:     1,
 		}
-		html := renderBookWordsCounts(t, bookDetailWordCountsView(counts))
+		html := renderBookWordSummary(t, bookDetailWordCountsView(counts))
 		require.Contains(t, html, `<p class="book-words__lede numeric" data-lemma-count>7 lemmas</p>`)
 		for _, want := range []struct {
 			state string
@@ -84,10 +83,13 @@ func TestBookDetailWordCountStates(t *testing.T) {
 			domain.VocabularyStudyMarkedKnown:   0,
 			domain.VocabularyStudyDiscarded:     0,
 		}
-		html := renderBookWordsCounts(t, bookDetailWordCountsView(counts))
+		html := renderBookWordSummary(t, bookDetailWordCountsView(counts))
 		require.Contains(t, html, `<p class="book-words__lede numeric" data-lemma-count>2 lemmas</p>`)
 		require.Contains(t, html, `<span>Not yet introduced, 0 words</span>`)
 		require.Contains(t, html, `<a href="/de/corpus/vocabulary?book=book-1&amp;state=in-study">In study, 2 words</a>`)
+		require.Contains(t, html, "No words left to introduce in this Book.", "the preview is replaced by a message")
+		require.Contains(t, html, `href="/de/corpus/vocabulary?book=book-1">Browse all words</a>`)
+		require.Contains(t, html, `href="/de/corpus/vocabulary?book=book-1&amp;upcoming=1">Coming up</a>`)
 		assert.NotContains(t, html, "state=not-introduced")
 	})
 
@@ -101,24 +103,24 @@ func TestBookDetailWordCountStates(t *testing.T) {
 		}
 		cases := []struct {
 			name   string
-			mutate func(*bookWordsView)
+			mutate func(*bookWordSummaryView)
 		}{
-			{name: "no completed analysis", mutate: func(view *bookWordsView) {
+			{name: "no completed analysis", mutate: func(view *bookWordSummaryView) {
 				view.Page.Books[0].HasCurrentAnalysis = false
 			}},
-			{name: "failed read", mutate: func(view *bookWordsView) {
+			{name: "failed read", mutate: func(view *bookWordSummaryView) {
 				view.Problem = bookWordsFailed
 			}},
-			{name: "timed out read", mutate: func(view *bookWordsView) {
+			{name: "timed out read", mutate: func(view *bookWordSummaryView) {
 				view.Problem = bookWordsTimedOut
 			}},
-			{name: "counts updating", mutate: func(view *bookWordsView) {
+			{name: "counts updating", mutate: func(view *bookWordSummaryView) {
 				view.Page.BrowseCountsUpdating = true
 			}},
-			{name: "counts unavailable", mutate: func(view *bookWordsView) {
+			{name: "counts unavailable", mutate: func(view *bookWordSummaryView) {
 				view.Page.BrowseCountsUnavailable = true
 			}},
-			{name: "Book with no words", mutate: func(view *bookWordsView) {
+			{name: "Book with no words", mutate: func(view *bookWordSummaryView) {
 				view.Page.ScopedInventoryTotal, view.Page.Total = 0, 0
 				view.Page.StudyStateCounts = map[domain.VocabularyStudyState]int64{
 					domain.VocabularyStudyNotIntroduced: 0,
@@ -128,10 +130,10 @@ func TestBookDetailWordCountStates(t *testing.T) {
 					domain.VocabularyStudyDiscarded:     0,
 				}
 			}},
-			{name: "Book inventory zero with counts present", mutate: func(view *bookWordsView) {
+			{name: "Book inventory zero with counts present", mutate: func(view *bookWordSummaryView) {
 				view.Page.ScopedInventoryTotal = 0
 			}},
-			{name: "five-count sum zero with scoped inventory present", mutate: func(view *bookWordsView) {
+			{name: "five-count sum zero with scoped inventory present", mutate: func(view *bookWordSummaryView) {
 				view.Page.StudyStateCounts = map[domain.VocabularyStudyState]int64{
 					domain.VocabularyStudyNotIntroduced: 0,
 					domain.VocabularyStudyInStudy:       0,
@@ -145,10 +147,24 @@ func TestBookDetailWordCountStates(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				view := bookDetailWordCountsView(positive)
 				tc.mutate(&view)
-				html := renderBookWordsCounts(t, view)
+				html := renderBookWordSummary(t, view)
 				assert.NotContains(t, html, "data-lemma-count")
 				assert.NotContains(t, html, "lemmas")
-				assert.NotContains(t, html, `/de/corpus/vocabulary?book=book-1`)
+				assert.NotContains(t, html, "data-book-word-preview")
+				assert.NotContains(t, html, "upcoming=1", "Coming up is withheld with the counts and preview")
+				switch tc.name {
+				case "failed read", "timed out read":
+					assert.Contains(t, html, "Words could not be loaded")
+					assert.Contains(t, html, `href="/books/book-1">Try again</a>`)
+					assert.NotContains(t, html, "Your search was not applied")
+					assert.NotContains(t, html, "Clear search")
+					assert.NotContains(t, html, "Prepare all words")
+				case "counts updating", "counts unavailable":
+					assert.Contains(t, html, `href="/books/book-1">Refresh status</a>`)
+					assert.Contains(t, html, `href="/de/corpus/vocabulary?book=book-1">Browse all words</a>`)
+				default:
+					assert.NotContains(t, html, "/de/corpus/vocabulary?book=book-1")
+				}
 			})
 		}
 	})

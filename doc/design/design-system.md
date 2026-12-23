@@ -316,7 +316,7 @@ Breakpoints are named by the layout pressure they resolve:
 - **Compact shell, below 768px** (`max-width: 47.99rem`, `styles/shell.css`).
   The four destinations leave the header for a bottom tab bar, and sub-pages
   (Book detail, Activity, Devices & sync) lead with a back link. Lists that are
-  tables on wide screens (the Book word list, the Devices documents) become
+  tables on wide screens (the Vocabulary list, the Devices documents) become
   one-line rows that expand on tap. See
   [`components.md`](components.md#application-shell).
 - **Compact content, up to 40rem.** Page headings, Book rows, the Current

@@ -56,18 +56,14 @@ func TestVocabularyComingUp(t *testing.T) {
 	vocabularyTarget := "/de/corpus/vocabulary?book=" + url.QueryEscape(book.book.ID) + "&upcoming=1"
 	bookTarget := bookDetailURL(book.book.ID) + "?upcoming=1"
 
-	t.Run("same words, counts and order as the Book word list Coming up filter", func(t *testing.T) {
+	t.Run("the retired Book Coming up address opens the same Vocabulary list", func(t *testing.T) {
 		vocabularyPage := perform(t, h, http.MethodGet, vocabularyTarget, nil, cookies)
 		require.Equal(t, http.StatusOK, vocabularyPage.Code)
 		bookPage := perform(t, h, http.MethodGet, bookTarget, nil, cookies)
-		require.Equal(t, http.StatusOK, bookPage.Code)
+		require.Equal(t, http.StatusSeeOther, bookPage.Code)
+		require.Equal(t, vocabularyTarget, bookPage.Header().Get("Location"))
 
 		vocabularyBody := vocabularyPage.Body.String()
-		bookBody := bookPage.Body.String()
-		require.Equal(t, vocabularyRenderedRowIDs(bookBody), vocabularyRenderedRowIDs(vocabularyBody),
-			"the Vocabulary list keeps the Book word list's Coming up order")
-		require.Equal(t, vocabularyUpcomingMarks(bookBody), vocabularyUpcomingMarks(vocabularyBody),
-			"each row shows the same coming up count")
 		require.Equal(t, []string{
 			browseRowElementID(browseRowKey("NOUN", "beta", "")),
 			browseRowElementID(browseRowKey("NOUN", "zeta", "")),

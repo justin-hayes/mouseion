@@ -228,7 +228,7 @@ occurrence, so a word looked up again at the same occurrence, whichever word was
 sent, is one card that takes its date, Device and strings from its newest
 Lookup. Each card shows the selection (or the word) emphasised in its context,
 the word when it differs, the Device and the date. Counts count each occurrence
-once too: the Book's word list "looked up N×" and the Study evidence page's
+once too: a Vocabulary row's "looked up N×" and the Study evidence page's
 Lookups. A dictionary retry therefore counts once, not twice.
 The section is absent when the Book has no listable Lookup, which includes
 every stored one being a resolved occurrence with no word. For a Book with a
@@ -602,7 +602,7 @@ analysed text gives nothing. A word in a unit the analysis leaves out gives
 nothing either, since the span has no piece there.
 
 Encounters use the same effective vocabulary identity as the rest of Mouseion,
-read as the Lookups and the word list read it: the Book's confirmed Lemma
+read as the Lookups and Vocabulary read it: the Book's confirmed Lemma
 corrections apply, an excluded occurrence gives no Encounter, and a word inside
 a person entity is not evidence unless a correction names it (ADR 0148). Each
 word of a Multiword token is an ordinary occurrence, and a decision on a shared
@@ -618,9 +618,10 @@ decide the Book's Read text: only sentences they cover entirely may be quoted by
 Study (ADR 0159). Encounters may choose the sentence that introduces a new
 word, the most recent Encounter first, and they never change the order,
 coverage, Study progress, scheduling or grading,
-and they are never evidence that a word is known (ADR 0156). The Book detail word list shows
-"met N×" beside "looked up N×" for a word the learner met in that Book; the mark
-is Book-scoped, absent when the count is 0, and display only. Once a Study card's
+and they are never evidence that a word is known (ADR 0156). A Corpus
+Vocabulary row shows "met N×" beside "looked up N×" for a word the learner met
+in the selected Books; the mark is scoped to the selected Books, absent when
+the count is 0, and display only. Book detail's preview carries neither mark. Once a Study card's
 answer is shown, a word card says "Met N× in your reading · last <age>" for the
 word's identity across all Books; the line is absent before the answer, on an
 Idiom's card and for a word met 0 times, and changes nothing in Study. A

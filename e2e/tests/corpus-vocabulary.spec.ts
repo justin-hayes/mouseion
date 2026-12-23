@@ -332,6 +332,13 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await expect(page.locator('.feedback--success')).toContainText('Undone.');
     await expect(page.getByRole('row').filter({ hasText: 'Haus' }).locator('[data-study-state]')).toHaveText('Mature');
     await expectNoPageOverflow(page, 'no-script vocabulary');
+
+    // The held page lists the empty Marked known words list with no select-page
+    // control without JavaScript.
+    await page.goto('/de/corpus/held');
+    await expect(page.locator('#study-known-marks')).toBeVisible();
+    await expect(page.locator('#study-known-marks-empty')).toContainText('No Marked known words.');
+    await expect(page.locator('#study-known-marks [data-book-select-page]')).toBeHidden();
   } finally {
     await context.close();
   }
@@ -493,4 +500,81 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
   await page.goto('/it/corpus/vocabulary?book=fixture-edge-content');
   await expect(page.locator('details.vocabulary-books summary')).toContainText('Donaudampfschifffahrtsgesellschaftskapitänsmütze');
   await expectNoPageOverflow(page, '320px long Book title');
+});
+
+test('Vocabulary rows mark the words looked up and met while reading', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/de/corpus/vocabulary?book=fixture-book');
+  const haus = page.getByRole('row').filter({ hasText: 'Haus' });
+  await expect(haus.locator('[data-met]')).toHaveText('met 2×');
+  const lesen = page.getByRole('row').filter({ hasText: 'lesen' });
+  await expect(lesen.locator('[data-met]')).toHaveText('met 5×');
+  await expect(lesen.locator('[data-looked-up]')).toHaveText('looked up 3×');
+  await expect(page.getByRole('row').filter({ hasText: 'gehen' }).locator('[data-met]')).toHaveCount(0);
+  await expectNoPageOverflow(page, 'Vocabulary reading marks');
+});
+
+test('Vocabulary filters Marked known, unmarks a row, and the held page unmarks and undoes', async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page);
+  await page.goto('/de/corpus/vocabulary?book=fixture-book');
+  const words = page.locator('#vocabulary-workflow');
+  const selectPage = words.getByRole('checkbox', { name: 'Select all on this page' });
+  await expect(selectPage).toBeVisible();
+  await selectPage.check();
+  await words.getByRole('button', { name: 'Mark as known for recognition', exact: true }).click();
+  await expect(page).toHaveURL(/known_batch=/);
+  await expect(page.locator('.feedback--success')).toContainText('Marked 3 words known');
+  const markedURL = page.url();
+  await expect(words.locator('[data-study-state]')).toHaveText(['Marked known', 'Marked known', 'Marked known']);
+
+  await page.goto('/de/corpus/vocabulary?book=fixture-book&state=marked-known');
+  await expect(page.locator('#vocabulary-workflow [data-study-state]')).toHaveText(['Marked known', 'Marked known', 'Marked known']);
+  const haus = page.getByRole('row').filter({ hasText: 'Haus' });
+  if (isCompact(test.info().project.name)) await haus.locator('details[data-book-word-toggle] > summary').click();
+  await haus.locator('form.book-word-unmark button').click();
+  await expect(page).toHaveURL(/known_batch=/);
+  await expect(page.locator('.feedback--success')).toContainText('Unmarked Haus (noun); Study can offer it again.');
+  await expect(page.locator('#vocabulary-workflow [data-study-state]')).toHaveText(['Marked known', 'Marked known']);
+
+  // A stale receipt address shows neither its old notice nor its Undo.
+  await page.goto(markedURL);
+  await expect(page.locator('.feedback--success')).toHaveCount(0);
+  await expect(page.locator('#vocabulary-known-mark-undo-button')).toHaveCount(0);
+
+  await page.goto('/de/corpus/held');
+  const knownMarks = page.locator('#study-known-marks');
+  await expect(knownMarks.getByRole('heading', { name: 'Marked known words' })).toBeVisible();
+  await expect(knownMarks.locator('.study-known-mark-entry')).toHaveCount(2);
+  await knownMarks.locator('.study-known-mark-entry form.study-known-mark__unmark button').first().click();
+  await expect(page).toHaveURL(/known_batch=/);
+  await expect(page.locator('.feedback--success')).toContainText('Unmarked ');
+  const corpusUndo = page.locator('#study-known-mark-undo-button');
+  await expect(corpusUndo).toBeVisible();
+  await expect(knownMarks.locator('.study-known-mark-entry')).toHaveCount(1);
+  await corpusUndo.click();
+  await expect(page).toHaveURL(url => !url.searchParams.has('known_batch'));
+  await expect(page.locator('.feedback--success')).toContainText('Undone.');
+  await expect(knownMarks.locator('.study-known-mark-entry')).toHaveCount(2);
+
+  const corpusSelectPage = knownMarks.getByRole('checkbox', { name: 'Select all on this page' });
+  await expect(corpusSelectPage).toBeVisible();
+  await corpusSelectPage.check();
+  for (const box of await knownMarks.locator('input[data-book-word-select]').all()) await expect(box).toBeChecked();
+  await knownMarks.getByRole('button', { name: 'Unmark', exact: true }).click();
+  await expect(page).toHaveURL(/known_batch=/);
+  await expect(page.locator('.feedback--success')).toContainText('Unmarked 2 words');
+  await expect(knownMarks.locator('.study-known-mark-entry')).toHaveCount(0);
+  await expect(page.locator('#study-known-marks-empty')).toContainText('No Marked known words.');
+});
+
+test('Vocabulary Coming up marks stay visible on a compact row without page overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await signIn(page);
+  await page.goto('/de/corpus/vocabulary?book=fixture-route-match&upcoming=1');
+  const marks = page.locator('tr[data-book-word] [data-upcoming]');
+  await expect(marks).toHaveText(['coming up 3×', 'coming up 2×']);
+  await expect(marks.first()).toBeVisible();
+  await expect(marks.last()).toBeVisible();
+  await expectNoPageOverflow(page, '320px Coming up marks');
 });

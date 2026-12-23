@@ -417,7 +417,7 @@ is Mature in Study or Marked known: at least 99%, at least 97% but below 99%, at
 95% but below 97%, or below 95%. Coverage counts word tokens by effective vocabulary identity, so
 confirmed Lemma corrections apply, excluded occurrences remain in the
 analyzable-token total, Discarded words leave it, and an Idiom changes nothing. A lighter second figure
-also counts words in study. It reads the Book's Browse
+also counts words in study. It reads the Book's Vocabulary
 count projection, the same per-Book counts Reading uses, and shows Updating
 instead of a band while that projection is not ready. It is evidence, not a
 reading recommendation.
@@ -1055,13 +1055,13 @@ _Avoid_: reread (as an action), reset, clear history.
 **Book detail**:
 The page for one Book in Reading, in the Book's own study language, at
 `/books/{id}`. It hosts the Book's analysis actions (retry, Analysis update and
-Source structure update), shows its Book language, and lists the Book's words
-as Mature, in study, not yet introduced, Marked known or Discarded, each linking
-to its Concordance. Restore and Mark as known for recognition on a Discarded
-word, Mark as known for recognition on a Not yet introduced, In study or Mature
-word, Unmark on a Marked known word, and the list's bulk Mark as known for
-recognition and Unmark for the checked rows of the current page are its
-vocabulary edits: other fixes start only from a Study report.
+Source structure update), shows its Book language, and summarises the Book's
+words: its counts for Not yet introduced, In study, Mature, Marked known and
+Discarded (each positive count opening Vocabulary with the Book and that
+state), its ten most frequent Not yet introduced words linking to Concordance
+with a Vocabulary origin, and links into Vocabulary with the Book selected. It
+offers no vocabulary edits; old filtered word-list addresses redirect to
+Vocabulary. Other fixes start only from a Study report.
 _Avoid_: working desk (the retired Reading surface), Reading page.
 
 **Reading history**:
@@ -1219,7 +1219,7 @@ One dictionary lookup the learner made while reading on a Device: the string
 looked up, the text selected, its surrounding context and its time. It resolves
 to an Annotation occurrence only when its linked Book is analysed and its
 context is found in one of that Book's sentences; otherwise it stays unresolved.
-It is evidence only: the Book's Lookups section shows it, the Book word list
+It is evidence only: the Book's Lookups section shows it, a Corpus Vocabulary row
 shows a word as "looked up N×", and the Study evidence page counts it in Lookups
 per 100 Encounters, but it never adds a word to Study, orders new words, chooses
 a sentence or changes scheduling, and is never evidence a word is known ([ADR
@@ -1445,7 +1445,7 @@ which the Checklist's Coming up source offered on a Primer card without any
 context (ADR 0178, ADR 0191). Retired by [ADR
 0196](doc/adr/0196-coming-up-is-retired.md) §1 and the Checklist by [ADR
 0197](doc/adr/0197-the-checklist-is-retired.md); reading-driven new words and
-the Book's Words in this book list cover the reading ahead.
+Vocabulary's Coming up filter cover the reading ahead.
 _Avoid_: pre-learning word, pre-read list, preview (an incipit), flashcard.
 
 **Primer card** (retired):

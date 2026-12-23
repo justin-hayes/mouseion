@@ -4,8 +4,9 @@ Status: **Canonical shipped route and navigation contract.** It follows the
 Lesepult redesign ([`redesign/`](redesign/README.md)) as implemented, and these
 decisions: the study language is carried by the address
 ([ADR 0131](../adr/0131-the-url-carries-the-study-language.md)); Study is the
-only vocabulary workflow and Book-scoped vocabulary lives on Book detail
-([ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md));
+only vocabulary workflow, Vocabulary is the full word list, and Book detail
+summarises its words ([ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md),
+[ADR 0208](../adr/0208-corpus-opens-on-a-vocabulary-view-across-books.md));
 OPDS catalog connections are retired and a learner's own books arrive by
 Calibre push ([ADR 0147](../adr/0147-retire-opds-catalog-connections.md),
 [ADR 0144](../adr/0144-push-from-calibre-and-serve-a-reading-feed.md)); a
@@ -146,10 +147,13 @@ the language filter, an empty state leads to the Catalog.
 **Book detail** (`/books/{id}`) is the page for one Book in Reading, under the
 Book's own study language. It shows the title page (Status pill, language,
 provenance, KOReader hint), the key-figure strip, What you've read,
-Lookups, the word list (Browse) with Study state, Highlights, and a side column
+Lookups, the **Words in this book** summary, Highlights, and a side column
 with Reading time, Linked documents and Analysis (recovery, updates, CoNLL-U
-download, Technical details). It is the only per-Book page; there is no
-separate analysis result page.
+download, Technical details). The summary shows the Book's word counts by
+Study state, the ten most frequent Not yet introduced words and links into
+Vocabulary with the Book selected; it makes no edits. Old addresses that
+filtered the retired Book word list redirect to Vocabulary. It is the only per-Book
+page; there is no separate analysis result page.
 
 ### Study
 
@@ -269,7 +273,9 @@ Reading (/reading; /{language}/reading redirects)
     onboarding checklist for a new learner
     Book detail (/books/{id})
         Lookups (?lookups=n), Highlights (?highlights=n), Reading days
-        (?reading_days=n), word list (q, state, page)
+        (?reading_days=n)
+        Words summary; old word-list addresses redirect to Vocabulary
+        with book=<id> (q, state, upcoming passed on; page, rev, row dropped)
         CoNLL-U download (/books/{id}/analysis.conllu)
 
 Study (/study)
@@ -338,7 +344,8 @@ to `/{language}/corpus/vocabulary` without its query.
 | `/{language}/reading` | `/reading?language={language}`, keeping the rest of the query (`301`) |
 | `/library`, `/{language}/library` (My Books) | `/reading` (with the language filter when prefixed; `301`) |
 | `/reading/switch`, `/{language}/reading/switch` | `/reading` |
-| `/{language}/reading?reading={book-id}` | That Book's detail page |
+| `/{language}/reading?reading={book-id}` | That Book's detail page, passing only `q` |
+| `/books/{id}` with any of `q`, `state`, `upcoming`, `page`, `rev`, `row` | `/{language}/corpus/vocabulary` with `book={id}`, cloning every `q`, `state` and `upcoming` value as received and dropping the rest (`303`); a Book without a language keeps its page and shows no words summary |
 | `/vocabulary` (and prefixed) | The final address of `/{language}/corpus`, in one hop with the same `term` rule |
 | `/vocabulary/concordance`, `/vocabulary/concordance/sentence` (and prefixed) | The matching Concordance or Sentence study page |
 | `/jobs`, `/jobs/{id}`, `/jobs/{id}/status` | Activity; a job's Book card (`/activity?done=all#activity-book-<id>`); an htmx poll gets `HX-Redirect` |
@@ -411,8 +418,10 @@ Any change to these needs a new ADR, not only a design-document edit:
 - one current analysis per Book and its ensure-once trigger
   ([ADR 0040](../adr/0040-one-current-analysis-per-book.md),
   [ADR 0049](../adr/0049-reading-intent-triggers-analysis.md));
-- Study as the only vocabulary workflow and Book detail as the home of a
-  Book's words ([ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md));
+- Study as the only vocabulary workflow and Vocabulary as the full word list,
+  with Book detail summarising a Book's words
+  ([ADR 0136](../adr/0136-study-replaces-known-vocabulary-and-prepared-deck.md),
+  [ADR 0208](../adr/0208-corpus-opens-on-a-vocabulary-view-across-books.md));
 - Calibre push and the Reading feed as the way a learner's own Books arrive
   and reach a Device ([ADR 0144](../adr/0144-push-from-calibre-and-serve-a-reading-feed.md),
   [ADR 0147](../adr/0147-retire-opds-catalog-connections.md));

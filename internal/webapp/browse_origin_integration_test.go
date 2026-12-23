@@ -75,13 +75,17 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 		require.NotNil(t, match, "no link matching %s", pattern)
 		return html.UnescapeString(match[1])
 	}
-	rowID := browseRowElementID(browseRowKey("NOUN", "wort26", ""))
 
-	// Browse page 2 → exact Concordance for one row.
-	browse := get(bookDetailURL(first.ID) + "?page=2")
-	require.Equal(t, http.StatusOK, browse.Code, browse.Header().Get("Location"))
-	assert.Contains(t, browse.Body.String(), "Page 2 of 2")
-	concordanceHref := link(regexp.MustCompile(`href="(/de/corpus/concordance\?[^"]*term=wort26[^"]*)"`), browse.Body.String())
+	// The retired Book list address moves to Vocabulary, while a Book origin
+	// address still names its Book's former list until #4393 retires it.
+	retired := get(bookDetailURL(first.ID) + "?page=2")
+	require.Equal(t, http.StatusSeeOther, retired.Code)
+	assert.Equal(t, vocabularyURL("de", vocabularyAddress{Books: []string{first.ID}}), retired.Header().Get("Location"))
+	page, err := store.ListVocabularyBrowsePage(ctx, alice.ID, "de", domain.VocabularyBrowseQuery{CurrentBookID: first.ID, Sort: "occurrences", Page: 2})
+	require.NoError(t, err)
+	concordanceHref := browseOrigin{
+		BookID: first.ID, Page: 2, Revision: page.CorpusRevision, Row: "NOUN:wort26",
+	}.Apply(vocabularyConcordanceURL("de", "wort26", "NOUN"))
 	parsed, err := url.Parse(concordanceHref)
 	require.NoError(t, err)
 	assert.Equal(t, "lemma", parsed.Query().Get("as"))
@@ -97,6 +101,11 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 	assert.Equal(t, "Forms of wort26 · noun", concordanceHeadingText(exact.Body.String()))
 	back := link(originBackPattern, exact.Body.String())
 	assert.Contains(t, exact.Body.String(), "Back to book vocabulary")
+	backURL, err := url.Parse(back)
+	require.NoError(t, err)
+	assert.Equal(t, bookDetailURL(first.ID), backURL.Path)
+	assert.Equal(t, "2", backURL.Query().Get("page"))
+	assert.Equal(t, "NOUN:wort26", backURL.Query().Get("row"))
 
 	t.Run("a new independent search keeps the origin but not the exact identity", func(t *testing.T) {
 		search := url.Values{"term": {"wort27"}}
@@ -111,7 +120,7 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 		assert.Contains(t, response.Body.String(), `name="from_book" value="`+first.ID+`"`, "the search form carries the origin separately from the typed term")
 	})
 
-	t.Run("Study returns to the applied Concordance state and Back restores the row", func(t *testing.T) {
+	t.Run("Study returns to the applied Concordance state and Back leads to Vocabulary", func(t *testing.T) {
 		study := get(link(originStudyPattern, exact.Body.String()))
 		require.Equal(t, http.StatusOK, study.Code)
 		returned := link(originReturnPattern, study.Body.String())
@@ -123,35 +132,9 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 		assert.NotContains(t, again.Body.String(), "concordance-focus-missing")
 		assert.Equal(t, back, link(originBackPattern, again.Body.String()))
 
-		restored := get(back)
-		require.Equal(t, http.StatusOK, restored.Code)
-		assert.Contains(t, restored.Body.String(), "Page 2 of 2")
-		assert.Regexp(t, `<tr id="`+rowID+`"[^>]* tabindex="-1" autofocus`, restored.Body.String())
-		assert.NotContains(t, restored.Body.String(), `<h3 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1" autofocus`)
-		assert.NotContains(t, restored.Body.String(), "vocabulary-focus-row-missing")
-	})
-
-	t.Run("a missing focus target alone explains and focuses the heading", func(t *testing.T) {
-		missingRow := get(returnWithParam(t, back, "row", "NOUN:fehlt"))
-		require.Equal(t, http.StatusOK, missingRow.Code)
-		assert.Contains(t, missingRow.Body.String(), "vocabulary-focus-row-missing")
-		assert.Contains(t, missingRow.Body.String(), `<h3 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1" autofocus`)
-		assert.NotContains(t, missingRow.Body.String(), `<tr id="`+rowID+`"[^>]* tabindex="-1" autofocus`)
-
-		missingOccurrence := get(returnWithFocus(t, strings.SplitN(link(originReturnPattern, get(link(originStudyPattern, exact.Body.String())).Body.String()), "#", 2)[0], "occurrence-gone"))
-		require.Equal(t, http.StatusOK, missingOccurrence.Code)
-		assert.Contains(t, missingOccurrence.Body.String(), "concordance-focus-missing")
-		assert.Regexp(t, `<h2 id="concordance-summary" class="corpus-lemma__heading" tabindex="-1" autofocus`, missingOccurrence.Body.String())
-	})
-
-	t.Run("malformed and out-of-range paging explain First page instead of clamping", func(t *testing.T) {
-		malformed := get(returnWithParam(t, back, "page", "abc"))
-		assert.Equal(t, http.StatusBadRequest, malformed.Code)
-		assert.Contains(t, malformed.Body.String(), "First page")
-		outOfRange := get(returnWithParam(t, back, "page", "9"))
-		assert.Equal(t, http.StatusNotFound, outOfRange.Code)
-		assert.Contains(t, outOfRange.Body.String(), "First page")
-		assert.NotContains(t, outOfRange.Body.String(), "No eligible vocabulary")
+		moved := get(back)
+		require.Equal(t, http.StatusSeeOther, moved.Code)
+		assert.Equal(t, vocabularyURL("de", vocabularyAddress{Books: []string{first.ID}}), moved.Header().Get("Location"))
 	})
 
 	t.Run("invalid or foreign origins are dropped and expose nothing", func(t *testing.T) {
@@ -177,51 +160,6 @@ func TestBrowseConcordanceStudyRoundTripRestoresOrExplainsOverHTTP(t *testing.T)
 		assert.NotContains(t, foreign.Body.String(), "Erstes Buch")
 		assert.NotContains(t, foreign.Body.String(), `id="vocabulary-workflow"`)
 	})
-
-	t.Run("changed evidence needs an explicit Refresh words that keeps the prefix", func(t *testing.T) {
-		changed := get(returnWithParam(t, returnWithParam(t, back, "q", "wort"), "rev", "stale-revision"))
-		require.Equal(t, http.StatusConflict, changed.Code)
-		assert.Contains(t, changed.Body.String(), "Refresh words")
-		assert.NotContains(t, changed.Body.String(), "browse-row-")
-		refresh := link(regexp.MustCompile(`role="button" href="([^"]+)">Refresh words`), changed.Body.String())
-		refreshed := get(refresh)
-		require.Equal(t, http.StatusOK, refreshed.Code)
-		refreshedURL, err := url.Parse(refresh)
-		require.NoError(t, err)
-		assert.Equal(t, bookDetailURL(first.ID), refreshedURL.Path)
-		assert.Equal(t, "wort", refreshedURL.Query().Get("q"))
-		assert.Empty(t, refreshedURL.Query().Get("page"), "refresh restarts at the first page")
-		assert.Empty(t, refreshedURL.Query().Get("rev"), "refresh drops the stale revision")
-		assert.Empty(t, refreshedURL.Query().Get("snapshot"), "refresh never carries a retired commitment token")
-		assert.Contains(t, refreshed.Body.String(), "Page 1 of 2")
-	})
-
-	t.Run("the Current reading never gates a Book's words", func(t *testing.T) {
-		withReading := get(back)
-		assert.Equal(t, http.StatusOK, withReading.Code)
-		assert.Contains(t, withReading.Body.String(), "Page 2 of 2")
-
-		seedProjectionCurrent(t, ctx, store, alice.ID, second.ID)
-		switched := get(back)
-		assert.Equal(t, http.StatusOK, switched.Code)
-		assert.Contains(t, switched.Body.String(), "Erstes Buch")
-		assert.NotContains(t, switched.Body.String(), "Zweites Buch", "another Book's controls and words are never transferred")
-	})
-
-	t.Run("a Book-addressed page runs in the Book's language", func(t *testing.T) {
-		response := get(back)
-		assert.Equal(t, http.StatusOK, response.Code)
-		stored, err := store.GetStoredActiveStudyLanguage(ctx, alice.ID)
-		require.NoError(t, err)
-		assert.Equal(t, "de", stored)
-		// Concordance names its language in the URL, so the page renders in it
-		// and the visit records it as the Last study language (ADR 0131).
-		concordance := get(concordanceHref)
-		assert.Equal(t, http.StatusOK, concordance.Code, concordanceHref)
-		stored, err = store.GetStoredActiveStudyLanguage(ctx, alice.ID)
-		require.NoError(t, err)
-		assert.Equal(t, "de", stored)
-	})
 }
 
 func returnWithParam(t *testing.T, raw, key, value string) string {
@@ -230,16 +168,6 @@ func returnWithParam(t *testing.T, raw, key, value string) string {
 	require.NoError(t, err)
 	query := parsed.Query()
 	query.Set(key, value)
-	parsed.RawQuery = query.Encode()
-	return parsed.String()
-}
-
-func returnWithFocus(t *testing.T, raw, focus string) string {
-	t.Helper()
-	parsed, err := url.Parse(raw)
-	require.NoError(t, err)
-	query := parsed.Query()
-	query.Set("focus", focus)
 	parsed.RawQuery = query.Encode()
 	return parsed.String()
 }

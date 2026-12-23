@@ -296,15 +296,15 @@ test.describe('responsive and theme regression coverage', () => {
     await expectNoPageOverflow(page);
   });
 
-  test('Vocabulary Browse owns responsive styling without retired workflow controls', async ({ page }) => {
+  test('Vocabulary owns responsive styling without retired workflow controls', async ({ page }) => {
     await signIn(page);
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto('/books/fixture-book');
-    await expect(page.locator('body')).toHaveClass('reading-shell');
+    await page.goto('/de/corpus/vocabulary');
+    await expect(page.locator('body')).toHaveClass('corpus-shell');
     await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
     await expect(page.getByRole('searchbox', { name: 'Lemma starts with' })).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Words by Study state' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Words across Books' })).toBeVisible();
     await expectNoPageOverflow(page);
     const firstResult = page.locator('tr[data-book-word]').first();
     const firstResultSize = await firstResult.boundingBox();
@@ -349,12 +349,13 @@ test.describe('responsive and theme regression coverage', () => {
     expect(markKnownBox!.width).toBeGreaterThanOrEqual(44);
     expect(markKnownBox!.height).toBeGreaterThanOrEqual(44);
 
-    await page.goto('/books/fixture-book?q=paging');
+    await page.goto('/de/corpus/vocabulary');
     const browsePageLinks = page.getByRole('navigation', { name: 'Word pages' }).getByRole('link');
     const pageLinkBoxes = await browsePageLinks.evaluateAll((nodes) => nodes.map((node) => {
       const box = node.getBoundingClientRect();
       return { width: box.width, height: box.height, text: node.textContent?.trim() };
     }));
+    expect(pageLinkBoxes.length).toBeGreaterThan(0);
     for (const box of pageLinkBoxes) {
       expect(box.width, box.text).toBeGreaterThanOrEqual(44);
       expect(box.height, box.text).toBeGreaterThanOrEqual(44);
@@ -837,7 +838,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(page.locator('#book-detail-summary')).toBeVisible();
     await openBookSide(page);
     await expect(page.locator('#book-detail-analysis')).toBeVisible();
-    await expect(page.locator('#vocabulary-prefix')).toBeVisible();
+    await expect(page.locator('#vocabulary-workflow')).toBeVisible();
     await expectNoPageOverflow(page);
   });
 

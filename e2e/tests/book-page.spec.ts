@@ -3,8 +3,8 @@ import { renderedTextContrast } from '../support/contrast';
 
 // The Lesepult Book page (doc/design/redesign/designs/Book.dc.html). The fixture
 // Book has a current Library file, so the Reading feed lists it; the lemma-flag
-// Book has none. The fixture Book's words are gehen (Not yet introduced), Haus
-// (Mature) and lesen (In study).
+// Book has none. The fixture Book's word summary counts gehen (Not yet
+// introduced), Haus (Mature) and lesen (In study).
 const detail = '/books/fixture-book';
 
 function isCompact(projectName: string) {
@@ -72,122 +72,6 @@ test('the key figures show only real figures, with In study as the share not yet
   await expect(bare.locator('[data-comprehension-mature]')).toHaveCount(0);
   await expect(bare.locator('[data-reading-time-total]')).toHaveText('1 h 35 min');
   await expectNoPageOverflow(page, 'key figures');
-});
-
-test('the Study state filter narrows the word list in place and keeps the address', async ({ page }) => {
-  await signIn(page);
-  await page.goto(detail);
-  const words = page.locator('#vocabulary-workflow');
-  const form = words.locator('form[data-book-words-filter]');
-  await form.evaluate(element => element.setAttribute('data-stable-filter', 'yes'));
-  // Choosing a state changes nothing until Search, so keyboard browsing of the options never moves focus.
-  const state = words.getByRole('combobox', { name: 'Study state' });
-  await state.focus();
-  await page.keyboard.press('ArrowDown');
-  await expect(state).toBeFocused();
-  await expect(page).toHaveURL(/\/books\/fixture-book$/);
-  await state.selectOption('mature');
-  await words.getByRole('button', { name: 'Search', exact: true }).click();
-  await expect(page).toHaveURL(/\/books\/fixture-book\?(q=&)?state=mature$/);
-  await expect(words.locator('[data-study-state]')).toHaveText(['Mature']);
-  await expect(page.locator('#vocabulary-results-heading')).toHaveText('1 word in this Book · Mature');
-  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
-  await expect(form, 'htmx swaps only the results').toHaveAttribute('data-stable-filter', 'yes');
-
-  // The prefix and the state combine, and an empty result says which filter to clear.
-  await words.getByRole('searchbox', { name: 'Lemma starts with' }).fill('ge');
-  await words.getByRole('button', { name: 'Search', exact: true }).click();
-  await expect(page).toHaveURL(/q=ge/);
-  await expect(page).toHaveURL(/state=mature/);
-  await expect(words).toContainText('No Mature words in this Book match this canonical-lemma prefix.');
-  await words.getByRole('link', { name: 'Show all states' }).click();
-  await expect(page).toHaveURL(/\/books\/fixture-book\?q=ge$/);
-  await expect(words.locator('[data-study-state]')).toHaveText(['Not yet introduced']);
-  await expect(words.getByRole('combobox', { name: 'Study state' })).toHaveValue('');
-
-  // A word opened from a filtered list returns to the same filter and row.
-  await page.goto(`${detail}?state=in-study`);
-  await words.getByRole('link', { name: 'lesen' }).click();
-  await expect(page).toHaveURL(/from_state=in-study/);
-  await page.getByRole('link', { name: 'Back to book vocabulary' }).click();
-  await expect(page).toHaveURL(/state=in-study/);
-  await expect(page.locator('tr[id^="browse-row-"]')).toBeFocused();
-  await expectNoPageOverflow(page, 'filtered word list');
-});
-
-test('the Study state filter works without JavaScript', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
-  const page = await context.newPage();
-  try {
-    await signIn(page);
-    await page.goto(detail);
-    const words = page.locator('#vocabulary-workflow');
-    await words.getByRole('combobox', { name: 'Study state' }).selectOption('in-study');
-    await expect(page).toHaveURL(/\/books\/fixture-book$/, { timeout: 1_000 });
-    await words.getByRole('button', { name: 'Search', exact: true }).click();
-    await expect(page).toHaveURL(/state=in-study/);
-    await expect(words.locator('[data-study-state]')).toHaveText(['In study']);
-    await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
-
-    const malformed = await page.goto(`${detail}?state=known`);
-    expect(malformed?.status()).toBe(400);
-    await expect(page.locator('#vocabulary-recovery')).toContainText('That Study state is not available');
-    await page.locator('#vocabulary-recovery').getByRole('button', { name: 'Show all states' }).click();
-    await expect(page.locator('#vocabulary-workflow [data-study-state]')).toHaveCount(3);
-  } finally {
-    await context.close();
-  }
-});
-
-test('the word table is a list of expandable rows on compact screens', async ({ page }) => {
-  await signIn(page);
-  await page.goto(detail);
-  const table = page.getByRole('table', { name: 'Words by Study state' });
-  const row = table.getByRole('row').filter({ hasText: 'Haus' });
-  const partOfSpeech = row.locator('.book-word__pos-chip');
-  const stateLabel = row.locator('[data-study-state]');
-  const toggle = row.locator('details[data-book-word-toggle] > summary');
-  if (!isCompact(test.info().project.name)) {
-    await expect(table.getByRole('columnheader', { name: 'All books' })).toBeVisible();
-    await expect(partOfSpeech).toBeVisible();
-    await expect(stateLabel).toBeVisible();
-    await expect(toggle).toBeHidden();
-    return;
-  }
-  // Collapsed: lemma, count and the state dot on one line.
-  await expect(row.getByRole('link', { name: 'Haus' })).toBeVisible();
-  await expect(row.locator('[data-occurrences]')).toContainText('2×');
-  await expect(partOfSpeech).toBeHidden();
-  expect(await stateLabel.evaluate(element => element.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
-  const summaryBox = await toggle.boundingBox();
-  expect(summaryBox?.width).toBeGreaterThanOrEqual(44);
-  expect(summaryBox?.height).toBeGreaterThanOrEqual(44);
-
-  // A tap on the row expands it; the chevron collapses it again.
-  await row.locator('[data-occurrences]').click();
-  await expect(partOfSpeech).toBeVisible();
-  await expect(stateLabel).toBeVisible();
-  await expect(row.locator('[data-occurrences-all]')).toContainText('All books: 2');
-  await toggle.click();
-  await expect(partOfSpeech).toBeHidden();
-  await expectNoPageOverflow(page, 'compact word list');
-});
-
-test('compact word rows expand with their own disclosure without JavaScript', async ({ browser, baseURL }) => {
-  test.skip(!isCompact(test.info().project.name), 'the rows are a list only on compact screens');
-  const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: { width: 375, height: 667 } });
-  const page = await context.newPage();
-  try {
-    await signIn(page);
-    await page.goto(detail);
-    const row = page.getByRole('row').filter({ hasText: 'lesen' });
-    await expect(row.locator('.book-word__pos-chip')).toBeHidden();
-    await row.locator('details[data-book-word-toggle] > summary').click();
-    await expect(row.locator('.book-word__pos-chip')).toBeVisible();
-    await expect(row.locator('[data-study-state]')).toHaveText('In study');
-  } finally {
-    await context.close();
-  }
 });
 
 test('Book detail offers no Remove control in More actions or the Analysis card', async ({ page }) => {
@@ -314,11 +198,11 @@ test('the Book page keeps readable contrast in this colour scheme', async ({ pag
   }
   const pill = page.locator('#book-detail-summary .status-pill');
   expect(await pill.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
-  const row = page.locator('tr[data-book-word]').first();
-  if (isCompact(test.info().project.name)) await row.locator('details[data-book-word-toggle] > summary').click();
-  const stateLabel = row.locator('[data-study-state]');
-  await expect(stateLabel).toBeVisible();
-  expect(await stateLabel.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
+  const preview = page.locator('.book-words__preview-row').first();
+  await expect(preview).toBeVisible();
+  expect(await preview.locator('.book-words__preview-count').evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
+  expect(await preview.locator('.vocabulary-lemma-link').evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
+  expect(await page.locator('.book-words__state-counts a').first().evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
 
   await page.goto('/books/fixture-lemma-flag-book');
   for (const sample of [page.locator('.book-quote__meta').first(), page.locator('.book-quote__text mark').first(), page.locator('.book-progress__total')]) {

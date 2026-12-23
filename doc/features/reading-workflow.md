@@ -111,15 +111,19 @@ study language, showing the others in neutral title order.
    plugin has sent Page visits for its linked documents (the sum of their
    durations as hours and minutes, also for a Previously read Book, nothing when
    there are none; see [Devices](devices.md)) with the Book's **Reading days**
-   (below), and lists the Book's words in a read-only table of the Book's words by
-   Study state, which a Study state filter can narrow ([Vocabulary Browse and
-   Concordance](vocabulary-browse-and-concordance.md)). A Book the Reading feed
+   (below), and summarises the Book's words for **Words in this book**: its
+   Study-state counts linking into Vocabulary, its ten most frequent Not yet
+   introduced words, and links into Vocabulary with the Book selected
+   ([Vocabulary Browse and Concordance](vocabulary-browse-and-concordance.md)). A Book the Reading feed
    lists (one with a Library file) says it is read in KOReader and arrives
    through the reading feed; while its pushed file is still being acquired it
    says it is not available for e-readers yet, and any other Book says nothing
    about e-readers. There is no in-app reader. `/reading?reading={bookID}`,
-   an address of the retired working desk, goes to that Book's detail page, and
-   the former `/library` address redirects to Reading. Remove from Reading is
+   an address of the retired working desk, goes to that Book's detail page with
+   only `q` passed on, and the former `/library` address redirects to Reading.
+   Book detail addresses with any old word-list parameter (`q`, `state`,
+   `upcoming`, `page`, `rev`, `row`) redirect to Vocabulary with the Book
+   selected. Remove from Reading is
    retired by [ADR 0167](../adr/0167-a-book-is-never-removed-from-reading.md):
    a Book, once it exists, stays in Reading for good.
 
@@ -383,8 +387,8 @@ display only: it never changes Study, an order or a bucket.
   Unresolved and not-yet-tried Lookups stay listed. The list drops the others
   before it pages, so a page stays full and "more" stays true only when another
   listed card follows. An imported classical word shows its citation headword,
-  as the word list does.
-- **Counts are per occurrence.** "looked up N×" on the Book's word list and the
+  as a Vocabulary row does.
+- **Counts are per occurrence.** "looked up N×" on a Vocabulary row and the
   Study evidence page's Lookup events count each occurrence once, however many
   times it was looked up; an evidence event takes the occurrence's newest
   Lookup time. Confirmed Lemma corrections and Occurrence exclusions apply to
@@ -398,8 +402,8 @@ display only: it never changes Study, an order or a bucket.
   count once per word (ADR 0177), and the Study evidence page's Lookup event
   takes the occurrence's newest Lookup time. A word with no identity counts
   towards nothing, and a confirmed Lemma correction or Occurrence exclusion
-  applies to each word, as it does on the list. "looked up N×" on the Book's
-  word list and the evidence page's Lookup events both read this one count.
+  applies to each word, as it does on the list. "looked up N×" on a
+  Vocabulary row and the evidence page's Lookup events both read this one count.
 - **Too rare to study.** A resolved word below the Study frequency floor
   (ADR 0160) that is not in study shows the neutral status badge "Too rare to
   study" beside it, titled "Used less than about once per million words of
@@ -487,12 +491,16 @@ later features ask whether a sentence is highlighted.
   focus and keyboard order follow document order.
 - Empty To Read, failed or stale analysis, unsupported-language, and recovery
   states retain a clear path back to Reading, Catalog, or the relevant retry.
-- The Book detail word list keeps its dependency states distinct and never
-  turns one into a successful zero: a Book with no completed analysis lists no
-  words and points to its analysis actions; **Updating vocabulary counts** and
-  **Vocabulary counts unavailable** (bounded retries exhausted) both offer a
+- The Book detail words summary keeps its states distinct and never turns one
+  into a successful zero: no completed analysis shows the present message with
+  no counts or links; **Updating vocabulary counts** and **Vocabulary counts
+  unavailable** (bounded retries exhausted) withhold counts and preview with a
   plain **Refresh status** link that only re-checks and never requeues work or
-  reruns analysis; a no-match prefix is retained with **Clear prefix**.
+  reruns analysis plus **Browse all words**; a failed or timed-out read says
+  **Words could not be loaded** with **Try again** and the page returns 200. A
+  Book with no words says so with no links; no Not yet introduced words keeps
+  the counts and links and says **No words left to introduce in this Book.**
+  Vocabulary keeps the matching filters, recovery and paging states above.
 - Compact and desktop layouts retain Book identity, status, and primary actions
   without page-level horizontal scrolling. Reduced-motion preferences are
   respected.
