@@ -827,6 +827,9 @@ type Querier interface {
 	// job.
 	LatestAnalysisRunAttempt(ctx context.Context, runID string) (LatestAnalysisRunAttemptRow, error)
 	LatestCorpusForSource(ctx context.Context, arg LatestCorpusForSourceParams) (LatestCorpusForSourceRow, error)
+	// A new kind of file must be added here and to ReferencedObjectKeys in
+	// object_references.sql, so the sweep keeps its objects and check-objects
+	// verifies them.
 	LibraryFileSHA256Referenced(ctx context.Context, sha256 string) (bool, error)
 	ListActiveBooks(ctx context.Context, owner string) ([]ListActiveBooksRow, error)
 	// Ambiguous documents (ADR 0143, spec #2873, spec #2908): a pushed Document
@@ -1836,6 +1839,8 @@ type Querier interface {
 	// lemma_mismatch for a word, which material preparation never sends again.
 	// Records one rejected occurrence. Recording it again changes nothing.
 	RecordStudyLemmaMismatch(ctx context.Context, arg RecordStudyLemmaMismatchParams) error
+	// A new kind of file must also be added to the reference checks above.
+	ReferencedObjectKeys(ctx context.Context) ([]string, error)
 	// ANALYZE has no query plan, so postgres-can-plan does not apply; sqlc/db-prepare
 	// still checks the statement.
 	// @sqlc-vet-disable postgres-can-plan
@@ -1959,8 +1964,15 @@ type Querier interface {
 	SkipOnboardingEreaderStep(ctx context.Context, arg SkipOnboardingEreaderStepParams) (int64, error)
 	// Only a Project Gutenberg snapshot can recognise Distributor text (ADR 0108).
 	SnapshotHasGutenbergHeader(ctx context.Context, arg SnapshotHasGutenbergHeaderParams) (bool, error)
-	// Object-reference checks for the unreferenced-object sweep (ADR 0199 §5).
-	// Each query reports whether any row of any owner names the full bucket key.
+	// Object-reference queries for the unreferenced-object sweep (ADR 0199 §5) and
+	// the check-objects command.
+	// Each reference query reports whether any row of any owner names the full
+	// bucket key.
+	//
+	// A new kind of file must be added to the reference checks and to
+	// ReferencedObjectKeys below, and to persistence.ObjectReferenced and
+	// persistence.ReferencedObjectKeys, so the sweep keeps its objects and
+	// check-objects verifies them.
 	SourceObjectKeyReferenced(ctx context.Context, objectKey string) (bool, error)
 	// The exact source evidence a confirmation reads before it re-extracts the
 	// retained bytes: the current revision and snapshot identity plus the retained

@@ -22,6 +22,40 @@ func (q *Queries) BookCoverObjectKeyReferenced(ctx context.Context, objectKey st
 	return exists, err
 }
 
+const referencedObjectKeys = `-- name: ReferencedObjectKeys :many
+SELECT key::text AS key FROM (
+    SELECT 'library-files/' || sha256 AS key FROM library_files
+    UNION
+    SELECT content_object_key AS key FROM source_materials
+    UNION
+    SELECT content_object_key AS key FROM source_content_revisions
+    UNION
+    SELECT bytes_object_key AS key FROM book_covers
+) AS referenced
+ORDER BY key
+`
+
+// A new kind of file must also be added to the reference checks above.
+func (q *Queries) ReferencedObjectKeys(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, referencedObjectKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sourceObjectKeyReferenced = `-- name: SourceObjectKeyReferenced :one
 
 SELECT EXISTS (
@@ -31,8 +65,15 @@ SELECT EXISTS (
 )
 `
 
-// Object-reference checks for the unreferenced-object sweep (ADR 0199 §5).
-// Each query reports whether any row of any owner names the full bucket key.
+// Object-reference queries for the unreferenced-object sweep (ADR 0199 §5) and
+// the check-objects command.
+// Each reference query reports whether any row of any owner names the full
+// bucket key.
+//
+// A new kind of file must be added to the reference checks and to
+// ReferencedObjectKeys below, and to persistence.ObjectReferenced and
+// persistence.ReferencedObjectKeys, so the sweep keeps its objects and
+// check-objects verifies them.
 func (q *Queries) SourceObjectKeyReferenced(ctx context.Context, objectKey string) (bool, error) {
 	row := q.db.QueryRow(ctx, sourceObjectKeyReferenced, objectKey)
 	var exists bool

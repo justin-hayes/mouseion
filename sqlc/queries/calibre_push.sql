@@ -230,6 +230,9 @@ SELECT state
  LIMIT 1;
 
 -- name: LibraryFileSHA256Referenced :one
+-- A new kind of file must be added here and to ReferencedObjectKeys in
+-- object_references.sql, so the sweep keeps its objects and check-objects
+-- verifies them.
 SELECT EXISTS (SELECT 1 FROM library_files WHERE sha256 = sqlc.arg('sha256'));
 
 -- name: GetBookPushProvenance :one
