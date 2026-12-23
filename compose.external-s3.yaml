@@ -1,0 +1,25 @@
+# Use an S3-compatible object store outside this stack, over verified TLS.
+#
+# Enable alongside the base file with:
+#   COMPOSE_FILE=compose.yaml:compose.external-s3.yaml
+# in .env, or pass both with -f. With the external PostgreSQL override, list
+# this file last:
+#   COMPOSE_FILE=compose.yaml:compose.external-db.yaml:compose.external-s3.yaml
+# Requires MOUSEION_S3_HOST, MOUSEION_S3_ADDRESS and MOUSEION_S3_CA_FILE; see
+# doc/operations.md.
+services:
+  garage: !reset null
+  garage-init: !reset null
+  web:
+    depends_on:
+      garage-init: !reset null
+    extra_hosts:
+      - "${MOUSEION_S3_HOST:?}:${MOUSEION_S3_ADDRESS:?}"
+    environment:
+      MOUSEION_S3_ENDPOINT: https://${MOUSEION_S3_HOST:?}
+      AWS_CA_BUNDLE: /etc/mouseion/s3-ca.crt
+    volumes:
+      - ${MOUSEION_S3_CA_FILE:?}:/etc/mouseion/s3-ca.crt:ro
+volumes:
+  garage-data: !reset null
+  garage-meta: !reset null

@@ -1,8 +1,13 @@
 package objectstore
 
 import (
+	"context"
+	"encoding/pem"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
@@ -51,6 +56,34 @@ func TestNewS3BuildsAStore(t *testing.T) {
 	store, err := NewS3(validS3Options())
 	require.NoError(t, err)
 	require.NotNil(t, store)
+}
+
+func TestS3TrustsConfiguredCABundle(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	caFile := filepath.Join(t.TempDir(), "ca.crt")
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	require.NoError(t, os.WriteFile(caFile, caPEM, 0o600))
+
+	options := validS3Options()
+	options.Endpoint = server.URL
+
+	t.Run("refused without the CA bundle", func(t *testing.T) {
+		t.Setenv("AWS_CA_BUNDLE", "")
+		store, err := NewS3(options)
+		require.NoError(t, err)
+		err = store.CheckBucket(context.Background())
+		require.Error(t, err)
+	})
+
+	t.Run("trusted with the CA bundle", func(t *testing.T) {
+		t.Setenv("AWS_CA_BUNDLE", caFile)
+		store, err := NewS3(options)
+		require.NoError(t, err)
+		require.NoError(t, store.CheckBucket(context.Background()))
+	})
 }
 
 type fakeAPIError struct{ code string }

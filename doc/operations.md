@@ -162,6 +162,78 @@ its backups; the bundled `db-data` volume backup applies only to the default
    volume (never use `docker compose down -v`). Keep the bundled `db-data`
    volume until the external server has been in use and backed up.
 
+### External S3 store
+
+The default stack includes a single-node Garage in the `garage` service. To
+keep Mouseion's files in an S3-compatible store outside the stack, over
+verified TLS, keep `compose.yaml` and select the override:
+
+```sh
+# in .env, or pass -f compose.yaml -f compose.external-s3.yaml to every command
+COMPOSE_FILE=compose.yaml:compose.external-s3.yaml
+```
+
+`compose.external-s3.yaml` resets the `garage` and `garage-init` services and
+the `garage-data` and `garage-meta` volumes, and connects `web` to the external
+store over verified TLS. It requires three settings; `docker compose config`
+fails naming any that is missing or empty:
+
+- `MOUSEION_S3_HOST` — the store's DNS name, used in the endpoint URL and in
+  `extra_hosts`. It must match the store certificate's DNS name.
+- `MOUSEION_S3_ADDRESS` — the store's IP address, mapped to `MOUSEION_S3_HOST`
+  in `web`'s `/etc/hosts`.
+- `MOUSEION_S3_CA_FILE` — host path to the PEM CA certificate that signed the
+  store certificate, bind-mounted read-only at `/etc/mouseion/s3-ca.crt`. The
+  `web` container runs as a non-root user, so the file must be readable by that
+  user (for example `chmod 644`).
+
+The overlay sets `MOUSEION_S3_ENDPOINT` to `https://$MOUSEION_S3_HOST`, so an
+`MOUSEION_S3_ENDPOINT` value in `.env` is ignored. `MOUSEION_S3_BUCKET`,
+`MOUSEION_S3_REGION`, `MOUSEION_S3_ACCESS_KEY_ID` and
+`MOUSEION_S3_SECRET_ACCESS_KEY` still apply. The bucket must already exist, and
+the key needs read and write permission on it. `web` passes the CA to the AWS
+SDK through `AWS_CA_BUNDLE`; do not replace it with `SSL_CERT_FILE`, which would
+change trust for every connection the container makes.
+
+With both overrides, list this one **last**:
+
+```sh
+COMPOSE_FILE=compose.yaml:compose.external-db.yaml:compose.external-s3.yaml
+```
+
+The other order fails, because the database overlay replaces `web`'s whole
+`depends_on` list. `GARAGE_RPC_SECRET` and `GARAGE_ADMIN_TOKEN` must still be
+set to any non-empty value, because Compose reads the base file first even when
+the overlay removes the Garage services. The external store's operator owns its
+backups; the bundled `garage-data` and `garage-meta` backups apply only to the
+default Garage.
+
+#### Moving existing files to an external store
+
+1. Stop `web` so no writes reach the bundled Garage:
+
+   ```sh
+   docker compose stop web
+   ```
+
+2. Copy the bucket to the external store, preserving the keys, and verify the
+   copy against the source (for example, compare every object's key and
+   SHA-256).
+
+3. Add the three external settings, the bucket, region and key settings, and
+   `COMPOSE_FILE` to `.env`.
+
+4. Start the stack against the external store:
+
+   ```sh
+   docker compose up -d
+   ```
+
+   The old `garage` and `garage-init` containers become orphans and their
+   volumes remain. Avoid `--remove-orphans` and never use `docker compose down
+   -v` until the old copy is no longer needed, so the bundled files can be
+   recovered if the copy is incomplete.
+
 ## Option B — run the processes manually
 
 ```sh
@@ -227,8 +299,11 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `MOUSEION_S3_REGION` | S3 signing region (required); must match the store's configured region (`garage` for the Compose Garage). Compose defaults to `garage`. |
 | `MOUSEION_S3_ACCESS_KEY_ID` | S3 access key ID (required). For Garage, use `GK` followed by 24 lowercase hex characters (`openssl rand -hex 12`). Compose passes it to Garage as `GARAGE_DEFAULT_ACCESS_KEY`. |
 | `MOUSEION_S3_SECRET_ACCESS_KEY` | S3 secret access key (required); for Garage, 64 lowercase hex characters (`openssl rand -hex 32`). Compose passes it to Garage as `GARAGE_DEFAULT_SECRET_KEY`. |
-| `GARAGE_RPC_SECRET` | Compose only, required: Garage's 32-byte hex RPC secret (`openssl rand -hex 32`). Keep it stable in `.env` across re-creates. |
-| `GARAGE_ADMIN_TOKEN` | Compose only, required: Garage's 32-byte hex admin API token (`openssl rand -hex 32`), used by Garage's health check. Keep it stable in `.env` across re-creates. |
+| `MOUSEION_S3_HOST` | Compose only with `compose.external-s3.yaml`, required: the external S3-compatible store's DNS name, used in the endpoint URL and mapped from `MOUSEION_S3_ADDRESS` via `extra_hosts`. It must match the store certificate's DNS name. |
+| `MOUSEION_S3_ADDRESS` | Compose only with `compose.external-s3.yaml`, required: the external store's IP address, mapped to `MOUSEION_S3_HOST` inside `web`. |
+| `MOUSEION_S3_CA_FILE` | Compose only with `compose.external-s3.yaml`, required: host path to the PEM CA certificate for the external store, bind-mounted read-only at `/etc/mouseion/s3-ca.crt` and passed to the AWS SDK as `AWS_CA_BUNDLE`. Must be readable by the container's non-root user. |
+| `GARAGE_RPC_SECRET` | Compose only, required: Garage's 32-byte hex RPC secret (`openssl rand -hex 32`). Keep it stable in `.env` across re-creates. Must stay non-empty with `compose.external-s3.yaml`, because Compose reads the base file first. |
+| `GARAGE_ADMIN_TOKEN` | Compose only, required: Garage's 32-byte hex admin API token (`openssl rand -hex 32`), used by Garage's health check. Keep it stable in `.env` across re-creates. Must stay non-empty with `compose.external-s3.yaml`, because Compose reads the base file first. |
 | `MOUSEION_NLP_ADDR` | Address of the NLP gRPC service; defaults to `localhost:50051`. |
 | `MOUSEION_NLP_WARM_LANGUAGES` | Comma-separated languages to provision, preload, and advertise (see below). The singular `MOUSEION_NLP_WARM_LANGUAGE` remains supported. |
 | `MOUSEION_ANALYSIS_JOB_TIMEOUT` | Maximum duration of one analysis job. |
@@ -331,7 +406,22 @@ learner's Book stays 404.
 
 The object-store contract suite in
 `internal/objectstore/contract_test.go` is the check to run against a new
-S3-compatible store.
+S3-compatible store. Point it at the store with its test settings (the key
+needs read, write, list and delete on the bucket; each test confines itself to
+its own `test-*` prefix and removes its objects):
+
+```sh
+MOUSEION_TEST_S3_ENDPOINT=https://store.example:3900 \
+MOUSEION_TEST_S3_BUCKET=mouseion \
+MOUSEION_TEST_S3_REGION=garage \
+MOUSEION_TEST_S3_ACCESS_KEY_ID=<key-id> \
+MOUSEION_TEST_S3_SECRET_ACCESS_KEY=<secret> \
+go test -tags integration -run TestS3ContractExternalStore ./internal/objectstore
+```
+
+With none of those settings set, the test is skipped; if only some are set, it
+fails naming the missing ones. `TestS3Contract` runs the same suite against a
+disposable Garage container.
 
 ### Acquisition temporary directory
 

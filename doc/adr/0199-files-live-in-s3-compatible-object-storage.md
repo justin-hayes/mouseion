@@ -142,3 +142,19 @@ Backups stay as they are until the owner's infrastructure store exists.
   tailnet, at an address that works both inside and outside Compose.
 - **A filesystem backend alongside S3.** Rejected: two production paths to keep
   correct, for no current deployment that needs them.
+
+---
+
+## Amendment (2026-12-23): external S3 stores are supported
+
+A Compose deployment may use an S3-compatible store outside the stack over
+verified TLS (`compose.external-s3.yaml`; see the
+[Operations Guide](../operations.md)), instead of the bundled `garage` service.
+The bundled Garage remains the default for a self-contained installation.
+
+The external store's certificate may come from a private CA, trusted by `web`
+through `AWS_CA_BUNDLE` from `MOUSEION_S3_CA_FILE`; trust is not widened for
+other connections. Backups of an external store belong to whoever runs that
+store; the `garage-data` and `garage-meta` volume backups apply only to the
+bundled default.
+
