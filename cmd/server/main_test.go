@@ -168,6 +168,47 @@ func TestLoadServerConfigReadsRequestTiming(t *testing.T) {
 	}
 }
 
+func TestLoadServerConfigReadsDatabaseMaxConns(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		value   string
+		want    int32
+		wantErr string
+	}{
+		{name: "unset keeps the pgx default", value: "", want: 0},
+		{name: "blank keeps the pgx default", value: "   ", want: 0},
+		{name: "minimum", value: "2", want: 2},
+		{name: "valid", value: " 12 ", want: 12},
+		{name: "maximum", value: "1000", want: 1000},
+		{name: "non-numeric stops startup", value: "many", wantErr: "MOUSEION_DATABASE_MAX_CONNS"},
+		{name: "one stops startup", value: "1", wantErr: "MOUSEION_DATABASE_MAX_CONNS"},
+		{name: "above the maximum stops startup", value: "1001", wantErr: "MOUSEION_DATABASE_MAX_CONNS"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+			useObjectStoreEnv(t)
+			t.Setenv("MOUSEION_DATABASE_MAX_CONNS", tc.value)
+
+			cfg, err := loadServerConfig()
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, cfg.databaseMaxConns)
+		})
+	}
+}
+
+func TestDatabaseMaxConnsOptions(t *testing.T) {
+	t.Run("unset adds no option", func(t *testing.T) {
+		assert.Empty(t, databaseMaxConnsOptions(0))
+	})
+	t.Run("a configured cap adds the option", func(t *testing.T) {
+		assert.Len(t, databaseMaxConnsOptions(12), 1)
+	})
+}
+
 func TestLoadServerConfigReadsPublicURL(t *testing.T) {
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://request.example/devices", http.NoBody)
 	for _, tc := range []struct {

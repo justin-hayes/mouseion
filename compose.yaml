@@ -131,6 +131,8 @@ services:
         condition: service_completed_successfully
     environment:
       MOUSEION_DATABASE_URL: postgres://mouseion:${MOUSEION_DB_PASSWORD:?Set MOUSEION_DB_PASSWORD in .env (copy .env.example) before starting the stack}@db:5432/mouseion?sslmode=disable
+      # Empty keeps pgx's CPU-count default.
+      MOUSEION_DATABASE_MAX_CONNS: ${MOUSEION_DATABASE_MAX_CONNS:-}
       MOUSEION_NLP_ADDR: nlp:50051
       MOUSEION_S3_ENDPOINT: ${MOUSEION_S3_ENDPOINT:-http://garage:3900}
       MOUSEION_S3_BUCKET: ${MOUSEION_S3_BUCKET:-mouseion}

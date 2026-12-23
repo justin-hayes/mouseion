@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -100,6 +101,8 @@ type serverConfig struct {
 	addr            string
 	publicAddress   webauth.PublicAddress
 	sessionLifetime time.Duration
+	// databaseMaxConns caps the pgx pool; zero uses pgx's CPU-count default.
+	databaseMaxConns int32
 	// acquisitionTempDir holds Catalog files while they are acquired. Empty
 	// uses the system temporary directory.
 	acquisitionTempDir string
@@ -148,7 +151,8 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	store, err := migrateAndOpenStore(signalCtx, cfg.databaseURL, cfg.requestTiming, persistence.WithObjectStore(objects))
+	options := append([]persistence.OpenOption{persistence.WithObjectStore(objects)}, databaseMaxConnsOptions(cfg.databaseMaxConns)...)
+	store, err := migrateAndOpenStore(signalCtx, cfg.databaseURL, cfg.requestTiming, options...)
 	if err != nil {
 		return err
 	}
@@ -292,6 +296,10 @@ func loadServerConfig() (serverConfig, error) {
 	if databaseURL == "" {
 		return serverConfig{}, errors.New("MOUSEION_DATABASE_URL is required")
 	}
+	databaseMaxConns, err := databaseMaxConnsFromEnv()
+	if err != nil {
+		return serverConfig{}, err
+	}
 	addr := os.Getenv("MOUSEION_HTTP_ADDR")
 	if addr == "" {
 		addr = ":8080"
@@ -315,6 +323,7 @@ func loadServerConfig() (serverConfig, error) {
 	return serverConfig{
 		requestTiming:        requestTiming,
 		databaseURL:          databaseURL,
+		databaseMaxConns:     databaseMaxConns,
 		addr:                 addr,
 		publicAddress:        publicAddress,
 		sessionLifetime:      24 * time.Hour,
@@ -324,6 +333,36 @@ func loadServerConfig() (serverConfig, error) {
 		riverSoftStopTimeout: defaultRiverSoftStopTimeout,
 		riverHardStopTimeout: defaultRiverHardStopTimeout,
 	}, nil
+}
+
+const (
+	databaseMaxConnsEnv = "MOUSEION_DATABASE_MAX_CONNS"
+	minDatabaseMaxConns = 2
+	maxDatabaseMaxConns = 1000
+)
+
+// databaseMaxConnsFromEnv reads MOUSEION_DATABASE_MAX_CONNS: unset or blank
+// keeps pgx's CPU-count default; otherwise it must be a whole number from 2
+// to 1000.
+func databaseMaxConnsFromEnv() (int32, error) {
+	raw := strings.TrimSpace(os.Getenv(databaseMaxConnsEnv))
+	if raw == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(raw, 10, 32)
+	if err != nil || n < minDatabaseMaxConns || n > maxDatabaseMaxConns {
+		return 0, fmt.Errorf("invalid %s: must be a whole number from %d to %d, got %q", databaseMaxConnsEnv, minDatabaseMaxConns, maxDatabaseMaxConns, raw)
+	}
+	return int32(n), nil
+}
+
+// databaseMaxConnsOptions caps the pool only when MOUSEION_DATABASE_MAX_CONNS
+// was configured.
+func databaseMaxConnsOptions(maxConns int32) []persistence.OpenOption {
+	if maxConns == 0 {
+		return nil
+	}
+	return []persistence.OpenOption{persistence.WithMaxConns(maxConns)}
 }
 
 // Environment variables of the S3-compatible object store (ADR 0199 §8).

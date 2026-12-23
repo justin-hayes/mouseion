@@ -116,6 +116,7 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | Variable | Purpose |
 | --- | --- |
 | `MOUSEION_DATABASE_URL` | PostgreSQL connection string (required). |
+| `MOUSEION_DATABASE_MAX_CONNS` | Optional cap on the server's PostgreSQL connection pool; a whole number from 2 to 1000. Unset or blank uses pgx's CPU-count default. A value outside the range or not a whole number stops startup. |
 | `MOUSEION_DB_PASSWORD` | Compose only, required: the PostgreSQL password shared by `db` and `web`. Compose refuses to start when it is unset or empty. |
 | `MOUSEION_DB_SHARED_BUFFERS` | Compose only: PostgreSQL's `shared_buffers` setting (`-c shared_buffers=…`) for the `db` service; defaults to `2GB`. |
 | `MOUSEION_DB_EFFECTIVE_CACHE_SIZE` | Compose only: PostgreSQL's `effective_cache_size` setting (`-c effective_cache_size=…`) for the `db` service; defaults to `8GB`. |

@@ -130,6 +130,12 @@ type OpenOption struct {
 	configure func(*PostgresStore)
 }
 
+// WithMaxConns caps the connection pool at maxConns connections instead of
+// pgx's CPU-count default.
+func WithMaxConns(maxConns int32) OpenOption {
+	return OpenOption{apply: func(cfg *pgxpool.Config) { cfg.MaxConns = maxConns }}
+}
+
 func Open(ctx context.Context, databaseURL string, opts ...OpenOption) (*PostgresStore, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
