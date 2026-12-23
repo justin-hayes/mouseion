@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -251,6 +252,48 @@ func bookWordStateLabel(value string) string {
 		}
 	}
 	return value
+}
+
+// lemmaCount is the sum of the Book's Study-state word counts, the number of
+// effective identities the summary describes.
+func (v bookWordsView) lemmaCount() int64 {
+	var total int64
+	for _, count := range v.Page.StudyStateCounts {
+		total += count
+	}
+	return total
+}
+
+// hasCurrentAnalysis reports whether the loaded page describes a Book with a
+// current completed analysis.
+func (v bookWordsView) hasCurrentAnalysis() bool {
+	return len(v.Page.Books) > 0 && v.Page.Books[0].HasCurrentAnalysis
+}
+
+// countsAvailable reports whether the summary may show the Book's exact Study
+// state counts: the read succeeded, the Book has a current completed analysis
+// with words, and its counts are ready.
+func (v bookWordsView) countsAvailable() bool {
+	return v.Problem == bookWordsReady && v.hasCurrentAnalysis() &&
+		!v.Page.BrowseCountsUpdating && !v.Page.BrowseCountsUnavailable &&
+		v.Page.ScopedInventoryTotal > 0 && v.lemmaCount() > 0
+}
+
+// bookWordStateCountLabel names one Study state's count on its summary link or
+// plain text ("Mature, 2 words", "In study, 1 word").
+func bookWordStateCountLabel(label string, count int64) string {
+	noun := "words"
+	if count == 1 {
+		noun = "word"
+	}
+	return fmt.Sprintf("%s, %s %s", label, readingCoverageCount(count), noun)
+}
+
+// bookWordStateCountURL is the Vocabulary list for this Book and one Study
+// state, built by Vocabulary's address builder so it carries only book and
+// state.
+func bookWordStateCountURL(view bookWordsView, state string) string {
+	return vocabularyURL(view.Language, vocabularyAddress{Books: []string{view.BookID}, State: state})
 }
 
 // vocabularyBrowseRowLemma is the learner-facing form of a word. An imported

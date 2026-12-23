@@ -86,17 +86,21 @@ type VocabularyBrowsePage struct {
 	Total                        int64
 	InventoryTotal               int64
 	ScopedInventoryTotal         int64
-	AnalyzedBooks                int64
-	ContributingBooks            int64
-	NoncontributingBooks         int64
-	BooksWithoutCurrentAnalysis  int64
-	BrowseCountsUpdating         bool
-	BrowseCountsUnavailable      bool
-	SelectedBooks                []string
-	SelectedUPOS                 []string
-	Sort                         string
-	CorpusRevision               string
-	Page                         int
+	// StudyStateCounts is how many effective identities in scope are in each
+	// Study state, before the prefix, Study state, part-of-speech and Coming up
+	// filters. Every Study state is present, including zeros.
+	StudyStateCounts            map[VocabularyStudyState]int64
+	AnalyzedBooks               int64
+	ContributingBooks           int64
+	NoncontributingBooks        int64
+	BooksWithoutCurrentAnalysis int64
+	BrowseCountsUpdating        bool
+	BrowseCountsUnavailable     bool
+	SelectedBooks               []string
+	SelectedUPOS                []string
+	Sort                        string
+	CorpusRevision              string
+	Page                        int
 }
 
 type VocabularyBrowseQuery struct {

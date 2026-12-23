@@ -102,7 +102,10 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 	if query.Page < 1 {
 		query.Page = 1
 	}
-	page := domain.VocabularyBrowsePage{Page: query.Page, SelectedBooks: query.BookIDs}
+	page := domain.VocabularyBrowsePage{
+		Page: query.Page, SelectedBooks: query.BookIDs,
+		StudyStateCounts: fixtureVocabularyStudyStateCounts(nil),
+	}
 	page.CurrentBookID = query.CurrentBookID
 	scenario := s.vocabularyBrowseScenario()
 	if query.CurrentBookID != "" {
@@ -214,6 +217,7 @@ func fixtureVocabularyBrowseBookStatuses(scope []domain.MyBook) ([]domain.Vocabu
 // requested order before filtering, paging and Coming up's own order.
 func (s *Store) fixtureVocabularyBrowsePageRows(owner, language string, query domain.VocabularyBrowseQuery, rows []domain.VocabularyBrowseRow, page domain.VocabularyBrowsePage, sortRows bool) domain.VocabularyBrowsePage {
 	marked := s.markDiscardedVocabularyRows(owner, language, rows)
+	page.StudyStateCounts = fixtureVocabularyStudyStateCounts(marked)
 	if sortRows {
 		marked = fixtureVocabularySortedRows(marked, query.Sort)
 	}
@@ -439,6 +443,7 @@ func fixtureVocabularyBrowsePaging(page domain.VocabularyBrowsePage, query domai
 	for i := range 26 {
 		all = append(all, domain.VocabularyBrowseRow{CanonicalLemma: fmt.Sprintf("paging%02d", i), UPOS: "NOUN", OccurrenceCount: 1, AcrossBooksOccurrenceCount: 1})
 	}
+	page.StudyStateCounts = fixtureVocabularyStudyStateCounts(all)
 	if query.Upcoming {
 		total, inventoryTotal, scopedInventoryTotal, filtered := fixtureVocabularyBrowseFilteredRows(all, query)
 		page.Total, page.InventoryTotal, page.ScopedInventoryTotal = total, inventoryTotal, scopedInventoryTotal
@@ -458,6 +463,28 @@ func fixtureVocabularyBrowsePaging(page domain.VocabularyBrowsePage, query domai
 	start := (page.Page - 1) * domain.VocabularyBrowsePageSize
 	page.Rows = all[start:min(start+domain.VocabularyBrowsePageSize, 26)]
 	return page
+}
+
+// fixtureVocabularyStudyStateCounts counts the given rows by Study state, with
+// every state present and an unknown state treated as Not yet introduced.
+func fixtureVocabularyStudyStateCounts(rows []domain.VocabularyBrowseRow) map[domain.VocabularyStudyState]int64 {
+	counts := map[domain.VocabularyStudyState]int64{
+		domain.VocabularyStudyNotIntroduced: 0,
+		domain.VocabularyStudyInStudy:       0,
+		domain.VocabularyStudyMature:        0,
+		domain.VocabularyStudyMarkedKnown:   0,
+		domain.VocabularyStudyDiscarded:     0,
+	}
+	for _, row := range rows {
+		state := row.StudyState
+		switch state {
+		case domain.VocabularyStudyNotIntroduced, domain.VocabularyStudyInStudy, domain.VocabularyStudyMature, domain.VocabularyStudyMarkedKnown, domain.VocabularyStudyDiscarded:
+		default:
+			state = domain.VocabularyStudyNotIntroduced
+		}
+		counts[state]++
+	}
+	return counts
 }
 
 // fixtureVocabularyBrowseRows returns the representative rows with mixed Study

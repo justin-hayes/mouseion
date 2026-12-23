@@ -75,6 +75,35 @@ test('Book detail hosts the analysis actions and lists the Book words by Study s
   await expect(page.getByRole('link', { name: 'Back to book vocabulary' })).toHaveAttribute('href', /\/books\/fixture-book\?.*row=/);
 });
 
+test('Book detail shows word counts by Study state and opens a count in Vocabulary', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(detail);
+  const words = page.locator('#vocabulary-workflow');
+  await expect(words.locator('[data-lemma-count]')).toHaveText('3 lemmas');
+  const counts = words.getByRole('list', { name: 'Words by Study state' });
+  await expect(counts.getByRole('link', { name: 'Not yet introduced, 1 word', exact: true })).toHaveAttribute(
+    'href',
+    '/de/corpus/vocabulary?book=fixture-book&state=not-introduced',
+  );
+  await expect(counts.getByRole('link', { name: 'In study, 1 word', exact: true })).toHaveAttribute(
+    'href',
+    '/de/corpus/vocabulary?book=fixture-book&state=in-study',
+  );
+  const mature = counts.getByRole('link', { name: 'Mature, 1 word', exact: true });
+  await expect(mature).toHaveAttribute('href', '/de/corpus/vocabulary?book=fixture-book&state=mature');
+  await expect(counts.getByText('Marked known, 0 words', { exact: true })).toBeVisible();
+  await expect(counts.getByText('Discarded, 0 words', { exact: true })).toBeVisible();
+  await expect(counts.getByRole('link', { name: /^Marked known,/ })).toHaveCount(0);
+  await expect(counts.getByRole('link', { name: /^Discarded,/ })).toHaveCount(0);
+  await expectNoPageOverflow(page, 'Book detail word counts at 320px');
+
+  await mature.click();
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&state=mature$/);
+  await expect(page.locator('#vocabulary-results-heading')).toContainText('1 word in your German books · Mature');
+  await expect(page.getByRole('row').filter({ hasText: 'Haus' })).toBeVisible();
+});
+
 test('Retired working-desk addresses move to the Book detail page or Reading', async ({ page }) => {
   await signIn(page);
   await page.goto('/reading?reading=fixture-book&q=gehen&all=1&snapshot=stale-snapshot&page=1');
@@ -140,6 +169,8 @@ test('Book detail shows counts updating with Refresh status and withholds the wo
   await expect(status).toContainText('Updating vocabulary counts.');
   await expect(words.getByRole('table', { name: 'Words by Study state' })).toHaveCount(0);
   await expect(words).not.toContainText('No eligible vocabulary in this analysis');
+  await expect(words.locator('[data-lemma-count]')).toHaveCount(0);
+  await expect(words.getByRole('list', { name: 'Words by Study state' })).toHaveCount(0);
   expect(await status.evaluate(renderedTextContrast)).toBeGreaterThanOrEqual(4.5);
   await words.getByRole('link', { name: 'Refresh status', exact: true }).click();
   await openBookSide(page);
@@ -149,11 +180,15 @@ test('Book detail shows counts updating with Refresh status and withholds the wo
   await page.goto(detail);
   await expect(words.locator('#vocabulary-counts-status')).toHaveAttribute('role', 'alert');
   await expect(words.locator('#vocabulary-counts-status')).toContainText('Vocabulary counts unavailable.');
+  await expect(words.locator('[data-lemma-count]')).toHaveCount(0);
+  await expect(words.getByRole('list', { name: 'Words by Study state' })).toHaveCount(0);
 
   await setScenario(page, baseURL, 'no-analysis');
   await page.goto(detail);
   await expect(words).toContainText('no current completed analysis');
   await expect(words.getByRole('table')).toHaveCount(0);
+  await expect(words.locator('[data-lemma-count]')).toHaveCount(0);
+  await expect(words.getByRole('list', { name: 'Words by Study state' })).toHaveCount(0);
 });
 
 test('Word list controls keep readable contrast and no page overflow in this colour scheme', async ({ page }) => {
