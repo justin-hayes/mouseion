@@ -123,7 +123,8 @@ particle `compound:prt` (`statt` is tagged `ADP`, the rest `ADV`). A
 prepositional or adverbial homograph such as *statt eines Autos*, *statt zu
 arbeiten* or *wider besseres Wissen* keeps the base verb. The German
 normalization version moved from 16 to 17, so Books analysed earlier are
-offered an Analysis update where eligible (ADR 0107).
+offered an Analysis update where eligible (ADR 0107); an update can end an
+open Study report (ADR 0135).
 
 ### ADVMod recovery
 
