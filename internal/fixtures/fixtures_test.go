@@ -491,10 +491,11 @@ func TestVocabularyBrowseComingUpFilterOrdersCountsAndShowsCounts(t *testing.T) 
 	})
 
 	t.Run("paging rows order by count then earliest first occurrence", func(t *testing.T) {
-		paging := domain.VocabularyBrowseQuery{Language: "de", CurrentBookID: BookID, ReadingBookID: BookID, Prefix: "paging", Page: 1, Upcoming: true}
+		paging := domain.VocabularyBrowseQuery{Language: "de", Prefix: "paging", Page: 1, Upcoming: true}
 		page := browse(t, paging)
 		require.Equal(t, int64(4), page.Total)
 		require.Equal(t, int64(26), page.InventoryTotal)
+		require.Equal(t, int64(26), page.ScopedInventoryTotal)
 		require.Len(t, page.Rows, 4)
 		require.Equal(t, []string{"paging02", "paging01", "paging00", "paging03"}, []string{
 			page.Rows[0].CanonicalLemma, page.Rows[1].CanonicalLemma, page.Rows[2].CanonicalLemma, page.Rows[3].CanonicalLemma,
@@ -569,14 +570,14 @@ func TestVocabularyBrowseScenariosSetTheWorkingDeskStates(t *testing.T) {
 }
 
 // TestVocabularyBrowsePagesTheFixtureAndClampsPages holds how Browse serves the
-// deliberately multi-page fixture and clamps pages: the "paging" prefix gives a
-// multi-page fixture, and an ordinary prefix filters the default rows and clamps
-// a stale page back into range.
+// deliberately multi-page all-Books fixture and clamps pages: the fixed seeded
+// scope has 26 identities, and an ordinary prefix filters the single Book's
+// default rows and clamps a stale page back into range.
 func TestVocabularyBrowsePagesTheFixtureAndClampsPages(t *testing.T) {
 	store := NewStore()
 	ctx := t.Context()
 	paging := func(page int) domain.VocabularyBrowseQuery {
-		return domain.VocabularyBrowseQuery{Language: "de", CurrentBookID: BookID, ReadingBookID: BookID, Prefix: "paging", Page: page}
+		return domain.VocabularyBrowseQuery{Language: "de", Page: page}
 	}
 	cases := []struct {
 		name      string
@@ -586,10 +587,10 @@ func TestVocabularyBrowsePagesTheFixtureAndClampsPages(t *testing.T) {
 		wantRows  int
 		wantFirst string
 	}{
-		{name: "the first page serves the leading fixture rows", query: paging(1), wantPage: 1, wantTotal: 26, wantRows: 25, wantFirst: "paging00"},
-		{name: "the second page serves the final fixture row", query: paging(2), wantPage: 2, wantTotal: 26, wantRows: 1, wantFirst: "paging25"},
-		{name: "a page beyond the fixture clamps to the last page", query: paging(99), wantPage: 2, wantTotal: 26, wantRows: 1, wantFirst: "paging25"},
-		{name: "a page below one becomes the first page", query: paging(0), wantPage: 1, wantTotal: 26, wantRows: 25, wantFirst: "paging00"},
+		{name: "the first page serves the leading fixture rows", query: paging(1), wantPage: 1, wantTotal: 26, wantRows: 25, wantFirst: "gehen"},
+		{name: "the second page serves the final fixture row", query: paging(2), wantPage: 2, wantTotal: 26, wantRows: 1, wantFirst: "paging22"},
+		{name: "a page beyond the fixture clamps to the last page", query: paging(99), wantPage: 2, wantTotal: 26, wantRows: 1, wantFirst: "paging22"},
+		{name: "a page below one becomes the first page", query: paging(0), wantPage: 1, wantTotal: 26, wantRows: 25, wantFirst: "gehen"},
 		{
 			name:      "an ordinary prefix filters the default rows and clamps the page",
 			query:     domain.VocabularyBrowseQuery{Language: "de", CurrentBookID: BookID, ReadingBookID: BookID, Prefix: "  GE ", Page: 5},

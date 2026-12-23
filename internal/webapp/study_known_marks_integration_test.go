@@ -687,6 +687,19 @@ func TestBookDetailMarkFormsAreRefused(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, undoable, "the refused Undo leaves the batch undoable")
 	})
+	t.Run("an Undo of a closed batch", func(t *testing.T) {
+		other := s.currentCard()
+		s.grade(other, "got-it")
+		_, undoable, err := s.store.StudyKnownMarkBatchUndoable(s.ctx, s.owner.ID, batchID)
+		require.NoError(t, err)
+		require.False(t, undoable, "a later Study action closes the Undo window")
+		refused(t, "/study/known-marks/batches/"+batchID+"/undo", url.Values{
+			"language": {"de"}, "back": {bookBack},
+		})
+		_, undoable, err = s.store.StudyKnownMarkBatchUndoable(s.ctx, s.owner.ID, batchID)
+		require.NoError(t, err)
+		assert.False(t, undoable, "the refused Undo leaves the batch closed")
+	})
 	require.True(t, s.progressByID(s.word("haus").ID).Held, "the word stays Marked known")
 	discards := s.discards()
 	require.Len(t, discards, 1)

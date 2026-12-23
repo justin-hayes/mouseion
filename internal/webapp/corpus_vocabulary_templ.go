@@ -1749,7 +1749,7 @@ func vocabularyBulkForm(view vocabularyView, csrf string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "\" data-book-list-back> <label class=\"book-words__select-page\" data-book-select-page hidden><input type=\"checkbox\" class=\"select-checkbox\" data-book-select-page-checkbox> <span>Select all on this page</span></label> <button class=\"button button--outline\" type=\"submit\">Mark as known for recognition</button> <button class=\"button button--outline\" type=\"submit\" formaction=\"/study/known-marks/unmark\">Unmark</button></form>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "\"> <label class=\"book-words__select-page\" data-book-select-page hidden><input type=\"checkbox\" class=\"select-checkbox\" data-book-select-page-checkbox> <span>Select all on this page</span></label> <button class=\"button button--outline\" type=\"submit\">Mark as known for recognition</button> <button class=\"button button--outline\" type=\"submit\" formaction=\"/study/known-marks/unmark\">Unmark</button></form>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2267,7 +2267,7 @@ func vocabularyWordMarkKnown(view vocabularyView, row vocabularyRow, csrf string
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 154, "\" data-book-list-back> <button class=\"button button--outline\" type=\"submit\" aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 154, "\"> <button class=\"button button--outline\" type=\"submit\" aria-label=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2360,7 +2360,7 @@ func vocabularyWordUnmark(view vocabularyView, row vocabularyRow, csrf string) t
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 160, "\" data-book-list-back> <button class=\"button button--outline\" type=\"submit\" aria-label=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 160, "\"> <button class=\"button button--outline\" type=\"submit\" aria-label=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

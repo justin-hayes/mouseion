@@ -653,7 +653,7 @@ type vocabularyView struct {
 	// named: the notice as success feedback and, while the batch is undoable,
 	// its Undo form. They render in every view state so Undo is never lost.
 	Notice string
-	Offer  *bookKnownMarkOffer
+	Offer  *knownMarkOffer
 	// FocusRow is the row a row action or Concordance return asks to focus,
 	// and FocusRowFound reports whether the loaded page still has it. A
 	// missing row focuses the results heading instead.

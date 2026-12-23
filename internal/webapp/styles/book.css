@@ -576,10 +576,17 @@ body.reading-shell details.book-side-more > summary {
 }
 
 .book-words__state-counts li {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
   overflow-wrap: anywhere;
 }
 
 .book-words__state-counts a {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
   color: var(--ink);
   font-weight: 500;
   text-decoration: underline;

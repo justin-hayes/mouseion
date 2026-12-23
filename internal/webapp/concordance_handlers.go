@@ -460,7 +460,8 @@ func safeConcordanceReturnURL(candidate, language string) string {
 	if parsed.Path != landing {
 		return landing
 	}
-	values, err := url.ParseQuery(parsed.RawQuery)
+	rawQuery, retiredBookOrigin := stripRetiredBookOriginQuery(parsed.RawQuery)
+	values, err := url.ParseQuery(rawQuery)
 	if err != nil {
 		return landing
 	}
@@ -468,7 +469,6 @@ func safeConcordanceReturnURL(candidate, language string) string {
 	if focus == "" || parsed.Fragment != focus || values.Get("term") == "" {
 		return landing
 	}
-	retiredBookOrigin := stripRetiredBookOrigin(values)
 	if !safeConcordanceReturnKeys(values) {
 		return landing
 	}
@@ -488,15 +488,46 @@ func safeConcordanceReturnURL(candidate, language string) string {
 	return parsed.String()
 }
 
-// stripRetiredBookOrigin removes every origin parameter from values when the
-// address carries the retired Book origin marker, reporting whether it did.
-func stripRetiredBookOrigin(values url.Values) bool {
-	if !values.Has(originKeyBook) {
-		return false
+// stripRetiredBookOriginQuery removes every origin query pair from a raw query
+// when it carries the retired Book word-list marker from_book, reporting
+// whether it did. The raw pairs are filtered before parsing so a malformed
+// value on from_book or a legacy origin key does not fail the rest of the
+// address.
+func stripRetiredBookOriginQuery(rawQuery string) (string, bool) {
+	if rawQuery == "" {
+		return rawQuery, false
 	}
-	stripOriginKeys(values)
-	values.Del(retiredOriginKeyAll)
-	return true
+	parts := strings.Split(rawQuery, "&")
+	hasBook := false
+	for _, part := range parts {
+		if rawQueryPartKey(part) == originKeyBook {
+			hasBook = true
+			break
+		}
+	}
+	if !hasBook {
+		return rawQuery, false
+	}
+	kept := make([]string, 0, len(parts))
+	for _, part := range parts {
+		key := rawQueryPartKey(part)
+		if key == originKeyBook || key == retiredOriginKeyAll || slices.Contains(originKeys, key) {
+			continue
+		}
+		kept = append(kept, part)
+	}
+	return strings.Join(kept, "&"), true
+}
+
+// rawQueryPartKey decodes one raw query pair's key, returning it unchanged
+// when its encoding is malformed.
+func rawQueryPartKey(part string) string {
+	rawKey, _, _ := strings.Cut(part, "=")
+	key, err := url.QueryUnescape(rawKey)
+	if err != nil {
+		return rawKey
+	}
+	return key
 }
 
 // safeConcordanceReturnKeys reports whether every key of a return URL is one a

@@ -135,9 +135,6 @@ func (s *Store) fixtureBookVocabularyBrowsePage(owner, language string, query do
 	if fixtureVocabularyBrowseScenario(&page, scenario) {
 		return page, nil
 	}
-	if query.Prefix == "paging" {
-		return fixtureVocabularyBrowsePaging(page, query), nil
-	}
 	return s.fixtureVocabularyBrowsePageRows(owner, language, query, fixtureVocabularyBrowseRows(), page, false), nil
 }
 
@@ -154,9 +151,6 @@ func (s *Store) libraryVocabularyBrowsePage(ctx context.Context, owner, language
 	page.CorpusRevision = "fixture-current-reading-vocabulary-v1"
 	if fixtureVocabularyBrowseScenario(&page, scenario) {
 		return page, nil
-	}
-	if query.Prefix == "paging" {
-		return fixtureVocabularyBrowsePaging(page, query), nil
 	}
 	rows := fixtureVocabularyBrowseRowsForScope(
 		fixtureVocabularyAnalyzedBookIDs(options),
@@ -286,6 +280,8 @@ type fixtureVocabularyBookWord struct {
 	LookedUpCount  int64
 }
 
+// fixtureVocabularyBookWords backs the library views and the Italian Current
+// Book's Coming up tie case, whose first four paging rows tie on count.
 func fixtureVocabularyBookWords() map[string][]fixtureVocabularyBookWord {
 	paging := make([]fixtureVocabularyBookWord, 0, 23)
 	for i := range 23 {
@@ -308,6 +304,7 @@ func fixtureVocabularyBookWords() map[string][]fixtureVocabularyBookWord {
 		LemmaFlagBookID: {
 			{CanonicalLemma: "lesen", UPOS: "VERB", Occurrences: 1, StudyState: domain.VocabularyStudyInStudy},
 		},
+		ItalianGoalBookID:  paging[:4],
 		routeDiffersBookID: paging,
 	}
 }
@@ -434,35 +431,6 @@ func fixtureVocabularyBrowseScenario(page *domain.VocabularyBrowsePage, scenario
 		return false
 	}
 	return true
-}
-
-// fixtureVocabularyBrowsePaging serves the deliberately multi-page fixture the
-// browser interaction checks page through.
-func fixtureVocabularyBrowsePaging(page domain.VocabularyBrowsePage, query domain.VocabularyBrowseQuery) domain.VocabularyBrowsePage {
-	all := make([]domain.VocabularyBrowseRow, 0, 26)
-	for i := range 26 {
-		all = append(all, domain.VocabularyBrowseRow{CanonicalLemma: fmt.Sprintf("paging%02d", i), UPOS: "NOUN", OccurrenceCount: 1, AcrossBooksOccurrenceCount: 1})
-	}
-	page.StudyStateCounts = fixtureVocabularyStudyStateCounts(all)
-	if query.Upcoming {
-		total, inventoryTotal, scopedInventoryTotal, filtered := fixtureVocabularyBrowseFilteredRows(all, query)
-		page.Total, page.InventoryTotal, page.ScopedInventoryTotal = total, inventoryTotal, scopedInventoryTotal
-		pageSize := int64(domain.VocabularyBrowsePageSize)
-		lastPage := max(1, int((total+pageSize-1)/pageSize))
-		page.Page = min(page.Page, lastPage)
-		start := (page.Page - 1) * domain.VocabularyBrowsePageSize
-		end := min(start+domain.VocabularyBrowsePageSize, len(filtered))
-		if start > len(filtered) {
-			start = len(filtered)
-		}
-		page.Rows = filtered[start:end]
-		return page
-	}
-	page.Total, page.InventoryTotal, page.ScopedInventoryTotal = 26, 26, 26
-	page.Page = min(page.Page, 2)
-	start := (page.Page - 1) * domain.VocabularyBrowsePageSize
-	page.Rows = all[start:min(start+domain.VocabularyBrowsePageSize, 26)]
-	return page
 }
 
 // fixtureVocabularyStudyStateCounts counts the given rows by Study state, with

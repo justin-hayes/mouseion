@@ -419,6 +419,10 @@ func TestStudyKnownMarkUndoRefusesAForgedForeignOrStaleBatch(t *testing.T) {
 	t.Run("a batch another Study action followed", func(t *testing.T) {
 		_ = mark("VERB:lesen")
 		assert.Equal(t, http.StatusConflict, readingTestRequest(t, h, path, knownMarkUndoForm(csrf, "de", back), cookies).Code)
+		closedBook := readingTestRequest(t, h, path, knownMarkUndoForm(csrf, "de", "/books/"+fixtures.BookID), cookies)
+		assert.Equal(t, http.StatusBadRequest, closedBook.Code)
+		assert.Contains(t, closedBook.Body.String(), "This form did not come from a word list in this language. Nothing was changed.")
+		assert.Contains(t, closedBook.Body.String(), `data-navigation-context="corpus"`)
 		// The Vocabulary page silently offers no Undo for the closed batch.
 		closed := performReadingRequest(t, h, http.MethodGet, back+"&known_batch="+url.QueryEscape(first), nil, cookies)
 		require.Equal(t, http.StatusOK, closed.Code)

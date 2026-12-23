@@ -165,6 +165,40 @@ func TestBookDetailWordSummaryStates(t *testing.T) {
 		assert.NotContains(t, card, "Coming up")
 	})
 
+	t.Run("no completed analysis outranks a failed or timed-out read", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			stub    func(*fixtures.Store) vocabularyStubStore
+			timeout time.Duration
+		}{
+			{name: "failed read", stub: func(base *fixtures.Store) vocabularyStubStore {
+				return vocabularyStubStore{Store: base, err: errors.New("database unavailable")}
+			}},
+			{name: "timed out read", stub: func(base *fixtures.Store) vocabularyStubStore {
+				return vocabularyStubStore{Store: base, wait: true}
+			}, timeout: 50 * time.Millisecond},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				base := fixtures.NewStore()
+				require.NoError(t, base.SetVocabularyBrowseScenario(fixtures.VocabularyBrowseScenarioNoAnalysis))
+				stub := tc.stub(base)
+				h, cookies := newVocabularyFixtureSession(t, base, storeDependencies(stub), tc.timeout)
+				response := perform(t, h, http.MethodGet, bookDetailURL(fixtures.BookID), nil, cookies)
+				require.Equal(t, http.StatusOK, response.Code)
+				body := response.Body.String()
+				assert.Contains(t, body, `id="book-detail-analysis"`, "the rest of the page renders")
+				card := bookSummaryCard(t, body)
+				assert.Contains(t, card, "This Book has no current completed analysis")
+				assert.NotContains(t, card, "Words could not be loaded")
+				assert.NotContains(t, card, `href="/books/fixture-book">Try again</a>`)
+				assert.NotContains(t, card, "data-lemma-count")
+				assert.NotContains(t, card, "data-book-word-preview")
+				assert.NotContains(t, card, "/de/corpus/vocabulary?book=")
+				assert.NotContains(t, card, "Coming up")
+			})
+		}
+	})
+
 	t.Run("counts updating shows its message, Refresh status and Browse all words only", func(t *testing.T) {
 		h, cookies, _, store := readingFixtureSession(t)
 		require.NoError(t, store.SetVocabularyBrowseScenario(fixtures.VocabularyBrowseScenarioCountsUpdating))
@@ -347,6 +381,35 @@ func TestBookDetailWordAddressesRedirect(t *testing.T) {
 		})
 	}
 
+	t.Run("malformed encodings still redirect and keep raw pass-through values", func(t *testing.T) {
+		for _, tc := range []struct {
+			raw  string
+			want string
+		}{
+			{raw: "?state=%ZZ", want: "/de/corpus/vocabulary?book=" + aliceBook + "&state=%ZZ"},
+			{raw: "?state=%ZZ&page=2", want: "/de/corpus/vocabulary?book=" + aliceBook + "&state=%ZZ"},
+			{raw: "?page=2&state=%ZZ", want: "/de/corpus/vocabulary?book=" + aliceBook + "&state=%ZZ"},
+			{raw: "?q=%ZZ&page=2", want: "/de/corpus/vocabulary?book=" + aliceBook + "&q=%ZZ"},
+			{raw: "?upcoming=%ZZ", want: "/de/corpus/vocabulary?book=" + aliceBook + "&upcoming=%ZZ"},
+			{raw: "?page=%ZZ", want: "/de/corpus/vocabulary?book=" + aliceBook},
+			{raw: "?state=known&q=%ZZ&page=2", want: "/de/corpus/vocabulary?book=" + aliceBook + "&state=known&q=%ZZ"},
+		} {
+			response := perform(t, h, http.MethodGet, bookDetailURL(aliceBook)+tc.raw, nil, cookies)
+			require.Equal(t, http.StatusSeeOther, response.Code, tc.raw)
+			assert.Equal(t, tc.want, response.Header().Get("Location"), tc.raw)
+		}
+	})
+
+	t.Run("Vocabulary explains a malformed state carried from Book detail", func(t *testing.T) {
+		response := perform(t, h, http.MethodGet, bookDetailURL(aliceBook)+"?state=%ZZ&page=2", nil, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		followed := perform(t, h, http.MethodGet, response.Header().Get("Location"), nil, cookies)
+		require.Equal(t, http.StatusBadRequest, followed.Code)
+		body := followed.Body.String()
+		assert.Contains(t, body, "That Study state is not available")
+		assert.Contains(t, body, "No results were substituted")
+	})
+
 	t.Run("an unknown Book is not found", func(t *testing.T) {
 		response := perform(t, h, http.MethodGet, "/books/missing?q=ha", nil, cookies)
 		assert.Equal(t, http.StatusNotFound, response.Code)
@@ -378,6 +441,7 @@ func TestBookDetailWordAddressesRedirect(t *testing.T) {
 			{raw: "/reading?reading=" + aliceBook + "&q=ha&state=mature&upcoming=1&page=2&rev=r1&row=NOUN%3Ahaus&all=1", want: bookDetailURL(aliceBook) + "?q=ha"},
 			{raw: "/reading?reading=" + aliceBook + "&q=", want: bookDetailURL(aliceBook) + "?q="},
 			{raw: "/reading?reading=" + aliceBook + "&q=ha&q=", want: bookDetailURL(aliceBook) + "?q=ha&q="},
+			{raw: "/reading?reading=" + aliceBook + "&q=%ZZ&page=2", want: bookDetailURL(aliceBook) + "?q=%ZZ"},
 		} {
 			response := perform(t, h, http.MethodGet, tc.raw, nil, cookies)
 			require.Equal(t, http.StatusSeeOther, response.Code, tc.raw)
@@ -389,6 +453,13 @@ func TestBookDetailWordAddressesRedirect(t *testing.T) {
 		next := perform(t, h, http.MethodGet, followed.Header().Get("Location"), nil, cookies)
 		require.Equal(t, http.StatusSeeOther, next.Code)
 		assert.Equal(t, expected(url.Values{"book": {aliceBook}, "q": {"ha"}}), next.Header().Get("Location"))
+
+		malformed := perform(t, h, http.MethodGet, "/reading?reading="+aliceBook+"&q=%ZZ&page=2", nil, cookies)
+		require.Equal(t, http.StatusSeeOther, malformed.Code)
+		require.Equal(t, bookDetailURL(aliceBook)+"?q=%ZZ", malformed.Header().Get("Location"))
+		malformedNext := perform(t, h, http.MethodGet, malformed.Header().Get("Location"), nil, cookies)
+		require.Equal(t, http.StatusSeeOther, malformedNext.Code)
+		assert.Equal(t, "/de/corpus/vocabulary?book="+aliceBook+"&q=%ZZ", malformedNext.Header().Get("Location"))
 	})
 }
 

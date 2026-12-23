@@ -54,11 +54,14 @@ const vocabularyKnownMarkBulkFormID = "vocabulary-known-mark-bulk"
 // the Book's words in each Study state and the first ten Not yet introduced
 // words, from one Vocabulary read.
 type bookWordSummaryView struct {
-	BookID            string
-	Language          string
-	Problem           bookWordsProblem
-	Page              domain.VocabularyBrowsePage
-	ComingUpAvailable bool
+	BookID string
+	// HasCurrentAnalysis is the loaded Book's analysis status, kept apart from
+	// the Vocabulary read so no completed analysis wins over a failed read.
+	HasCurrentAnalysis bool
+	Language           string
+	Problem            bookWordsProblem
+	Page               domain.VocabularyBrowsePage
+	ComingUpAvailable  bool
 }
 
 // vocabularyRowRestoreLabel names the word on its Restore control, with its
@@ -168,10 +171,10 @@ func (v bookWordSummaryView) lemmaCount() int64 {
 	return total
 }
 
-// hasCurrentAnalysis reports whether the loaded page describes a Book with a
-// current completed analysis.
+// hasCurrentAnalysis reports whether the loaded Book has a current completed
+// analysis, even when its Vocabulary read failed.
 func (v bookWordSummaryView) hasCurrentAnalysis() bool {
-	return len(v.Page.Books) > 0 && v.Page.Books[0].HasCurrentAnalysis
+	return v.HasCurrentAnalysis
 }
 
 // failed reports whether the one Vocabulary read failed or timed out.
@@ -191,19 +194,23 @@ func (v bookWordSummaryView) countsUpdating() bool {
 	return v.Problem == bookWordsReady && v.hasCurrentAnalysis() && v.Page.BrowseCountsUpdating
 }
 
+// countsReady reports whether the summary can trust its loaded Study state
+// counts: the read succeeded for an analyzed Book whose counts are not being
+// rebuilt or unavailable.
+func (v bookWordSummaryView) countsReady() bool {
+	return v.Problem == bookWordsReady && v.hasCurrentAnalysis() &&
+		!v.Page.BrowseCountsUpdating && !v.Page.BrowseCountsUnavailable
+}
+
 // noWords reports whether the analyzed Book has no words to list at all.
 func (v bookWordSummaryView) noWords() bool {
-	return v.Problem == bookWordsReady && v.hasCurrentAnalysis() &&
-		!v.Page.BrowseCountsUpdating && !v.Page.BrowseCountsUnavailable &&
-		(v.Page.ScopedInventoryTotal == 0 || v.lemmaCount() == 0)
+	return v.countsReady() && (v.Page.ScopedInventoryTotal == 0 || v.lemmaCount() == 0)
 }
 
 // countsShown reports whether the summary shows the Book's exact Study state
 // counts and its preview or empty-preview message.
 func (v bookWordSummaryView) countsShown() bool {
-	return v.Problem == bookWordsReady && v.hasCurrentAnalysis() &&
-		!v.Page.BrowseCountsUpdating && !v.Page.BrowseCountsUnavailable &&
-		v.Page.ScopedInventoryTotal > 0 && v.lemmaCount() > 0
+	return v.countsReady() && v.Page.ScopedInventoryTotal > 0 && v.lemmaCount() > 0
 }
 
 // notIntroducedCount is how many of the Book's words are Not yet introduced.

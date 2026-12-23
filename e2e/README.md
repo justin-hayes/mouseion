@@ -299,11 +299,12 @@ The procedure, durations, and clean-up are in the
   Finished Book status for every Book the manifest leaves Read, then a Reading
   Book status and a ten-minute Page visit for the `current` Book so it becomes
   the Current reading. It then asserts the `current` Book's title, a non-empty
-  Book vocabulary table, and the linked Document digest on its Book detail page
-  before capturing it. Reading is then captured in the light and dark color
-  schemes, once from the top (with the Current reading) and once for the Read
-  section, which must list exactly the Books the manifest leaves Read, and each
-  capture asserts every Book's bucket first.
+  Words in this book summary (lemma count and at least one Study-state count),
+  and the linked Document digest on its Book detail page before capturing it.
+  Reading is then captured in the light and dark color schemes, once from the
+  top (with the Current reading) and once for the Read section, which must list
+  exactly the Books the manifest leaves Read, and each capture asserts every
+  Book's bucket first.
 - The Concordance lookup types the lemma configured in the `concordance` block of
   `screenshot/manifest.json` into the Concordance form. The capture fails unless
   the analyzed corpus yields at least `minimumOccurrences` lines from at least
