@@ -15,10 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// knownMarkBookBack is the fixture Book's word list at its served evidence
-// revision, the list a Mark as known or Unmark form is bound to.
-var knownMarkBookBack = "/books/" + fixtures.BookID + "?rev=fixture-current-reading-vocabulary-v1"
-
 // knownMarkVocabularyBack is the fixture Book's Vocabulary list at its served
 // evidence revision, the list a Mark as known or Unmark form is bound to.
 var knownMarkVocabularyBack = "/de/corpus/vocabulary?book=" + fixtures.BookID + "&rev=fixture-current-reading-vocabulary-v1"
@@ -255,13 +251,14 @@ func TestStudyKnownMarkNoticeWording(t *testing.T) {
 func TestStudyKnownMarkMarksAWordAndReturnsToTheCurrentListPosition(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
-	back := "/books/" + fixtures.BookID + "?q=ha&rev=fixture-current-reading-vocabulary-v1&row=NOUN%3Ahaus"
+	back := "/de/corpus/vocabulary?book=" + fixtures.BookID + "&q=ha&rev=fixture-current-reading-vocabulary-v1&row=NOUN%3Ahaus"
 	response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, "/books/"+fixtures.BookID, location.Path)
+	assert.Equal(t, "/de/corpus/vocabulary", location.Path)
 	query := location.Query()
+	assert.Equal(t, fixtures.BookID, query.Get("book"))
 	assert.Equal(t, "ha", query.Get("q"))
 	assert.Equal(t, "fixture-current-reading-vocabulary-v1", query.Get("rev"))
 	assert.Equal(t, "NOUN:haus", query.Get("row"))
@@ -272,31 +269,24 @@ func TestStudyKnownMarkMarksAWordAndReturnsToTheCurrentListPosition(t *testing.T
 	assert.Equal(t, domain.StudyDiscardMarkedKnown, discards[0].Disposition)
 	assert.Equal(t, domain.WordItem("de", "haus", "NOUN", ""), discards[0].StudyItem)
 
-	// The returned Book word-list address now moves to Vocabulary.
-	page := performReadingRequest(t, h, http.MethodGet, location.RequestURI(), nil, cookies)
-	require.Equal(t, http.StatusSeeOther, page.Code)
-	assert.Equal(t, "/de/corpus/vocabulary?book="+fixtures.BookID+"&q=ha", page.Header().Get("Location"))
-	filtered := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?state=marked-known", nil, cookies)
-	require.Equal(t, http.StatusSeeOther, filtered.Code)
-	assert.Equal(t, "/de/corpus/vocabulary?book="+fixtures.BookID+"&state=marked-known", filtered.Header().Get("Location"))
-
 	// A repeated tap is a no-op and changes nothing more.
 	again := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
 	require.Equal(t, http.StatusSeeOther, again.Code)
 	assert.Len(t, fixtureDiscards(t, store), 1)
 }
 
-// A submitted Book word-list back is trimmed before validation and the
-// redirect uses that normalized value instead of falling back to Reading.
-func TestStudyKnownMarkRedirectUsesTrimmedBookBack(t *testing.T) {
+// A submitted Vocabulary back is trimmed before validation and the redirect
+// uses that normalized value instead of falling back to Reading.
+func TestStudyKnownMarkRedirectUsesTrimmedBack(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
-	back := "  /books/" + fixtures.BookID + "?rev=fixture-current-reading-vocabulary-v1  "
+	back := "  " + knownMarkVocabularyBack + "  "
 	response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, "/books/"+fixtures.BookID, location.Path)
+	assert.Equal(t, "/de/corpus/vocabulary", location.Path)
+	assert.Equal(t, fixtures.BookID, location.Query().Get("book"))
 	assert.Equal(t, "fixture-current-reading-vocabulary-v1", location.Query().Get("rev"))
 	require.Len(t, fixtureDiscards(t, store), 1)
 }
@@ -304,7 +294,7 @@ func TestStudyKnownMarkRedirectUsesTrimmedBookBack(t *testing.T) {
 func TestStudyKnownUnmarkUnmarksAWordAndReturnsToTheCurrentListPosition(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
-	back := "/books/" + fixtures.BookID + "?q=ha&rev=fixture-current-reading-vocabulary-v1&row=NOUN%3Ahaus"
+	back := "/de/corpus/vocabulary?book=" + fixtures.BookID + "&q=ha&rev=fixture-current-reading-vocabulary-v1&row=NOUN%3Ahaus"
 	marked := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
 	require.Equal(t, http.StatusSeeOther, marked.Code)
 	require.Len(t, fixtureDiscards(t, store), 1)
@@ -313,17 +303,14 @@ func TestStudyKnownUnmarkUnmarksAWordAndReturnsToTheCurrentListPosition(t *testi
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	location, err := url.Parse(response.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, "/books/"+fixtures.BookID, location.Path)
+	assert.Equal(t, "/de/corpus/vocabulary", location.Path)
 	query := location.Query()
+	assert.Equal(t, fixtures.BookID, query.Get("book"))
 	assert.Equal(t, "ha", query.Get("q"))
 	assert.Equal(t, "fixture-current-reading-vocabulary-v1", query.Get("rev"))
 	assert.Equal(t, "NOUN:haus", query.Get("row"))
 	assert.Equal(t, "Unmarked Haus (noun); Study can offer it again.", query.Get("message"))
 	assert.Empty(t, fixtureDiscards(t, store), "the Marked known row is deleted")
-
-	page := performReadingRequest(t, h, http.MethodGet, location.RequestURI(), nil, cookies)
-	require.Equal(t, http.StatusSeeOther, page.Code)
-	assert.Equal(t, "/de/corpus/vocabulary?book="+fixtures.BookID+"&q=ha", page.Header().Get("Location"))
 
 	// A repeated Unmark changes nothing more.
 	again := readingTestRequest(t, h, "/study/known-marks/unmark", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
@@ -353,13 +340,13 @@ func knownMarkUndoForm(csrf, language, back string) url.Values {
 	return url.Values{"csrf_token": {csrf}, "language": {language}, "back": {back}}
 }
 
-// Marking a word from Words in this book returns with the batch whose Undo the
-// page offers, and posting that Undo reverses it and returns to the list with
-// the notice "Undone." (ADR 0206 §8).
+// Marking a word from Vocabulary returns with the batch whose Undo the page
+// offers, and posting that Undo reverses it and returns to the list with the
+// notice "Undone." (ADR 0206 §8).
 func TestStudyKnownMarkUndoReversesTheBatchAndReturnsToTheList(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store := readingFixtureSession(t)
-	back := "/books/" + fixtures.BookID + "?q=ha&rev=fixture-current-reading-vocabulary-v1&row=NOUN%3Ahaus"
+	back := "/de/corpus/vocabulary?book=" + fixtures.BookID + "&q=ha&rev=fixture-current-reading-vocabulary-v1&row=NOUN%3Ahaus"
 	marked := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
 	require.Equal(t, http.StatusSeeOther, marked.Code)
 	location, err := url.Parse(marked.Header().Get("Location"))
@@ -378,7 +365,8 @@ func TestStudyKnownMarkUndoReversesTheBatchAndReturnsToTheList(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, undo.Code)
 	undoLocation, err := url.Parse(undo.Header().Get("Location"))
 	require.NoError(t, err)
-	assert.Equal(t, "/books/"+fixtures.BookID, undoLocation.Path)
+	assert.Equal(t, "/de/corpus/vocabulary", undoLocation.Path)
+	assert.Equal(t, fixtures.BookID, undoLocation.Query().Get("book"))
 	assert.Equal(t, "ha", undoLocation.Query().Get("q"))
 	assert.Equal(t, "fixture-current-reading-vocabulary-v1", undoLocation.Query().Get("rev"))
 	assert.Equal(t, "NOUN:haus", undoLocation.Query().Get("row"))
@@ -465,6 +453,8 @@ func TestStudyKnownMarkUndoValidatesBackBeforeWriting(t *testing.T) {
 		"/it/corpus/held#study-known-marks-heading",
 		"/de/corpus/vocabulary?book=%ZZ",
 		"https://evil.test/de/corpus/vocabulary",
+		"/books/" + fixtures.BookID,
+		"/books/" + fixtures.BookID + "?rev=fixture-current-reading-vocabulary-v1",
 	} {
 		t.Run(back, func(t *testing.T) {
 			response := readingTestRequest(t, h, path, knownMarkUndoForm(csrf, "de", back), cookies)
@@ -544,6 +534,8 @@ func TestStudyKnownMarkRefusesABackThatIsNotAWordList(t *testing.T) {
 	for _, back := range []string{
 		"https://evil.test/books/" + fixtures.BookID,
 		"//evil.test/books/" + fixtures.BookID,
+		"/books/" + fixtures.BookID,
+		"/books/" + fixtures.BookID + "?q=ha&rev=fixture-current-reading-vocabulary-v1",
 		"/books/" + fixtures.BookID + "/extra",
 		"/books/" + fixtures.BookID + "#fragment",
 		"/activity",
@@ -554,9 +546,12 @@ func TestStudyKnownMarkRefusesABackThatIsNotAWordList(t *testing.T) {
 		t.Run(back, func(t *testing.T) {
 			h, cookies, csrf, store := readingFixtureSession(t)
 			response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
-			require.Equal(t, http.StatusBadRequest, response.Code, "a Mark is bound to a Book's word list")
+			require.Equal(t, http.StatusBadRequest, response.Code, "a Mark is bound to a word list address")
 			assert.Empty(t, response.Header().Get("Location"))
 			assert.NotContains(t, response.Body.String(), "evil.test")
+			assert.Contains(t, response.Body.String(), "This form did not come from a word list in this language. Nothing was changed.")
+			assert.Contains(t, response.Body.String(), `data-navigation-context="corpus"`)
+			assert.Contains(t, response.Body.String(), `href="/de/corpus/held#study-known-marks-heading"`)
 			assert.Empty(t, fixtureDiscards(t, store))
 		})
 	}
@@ -578,68 +573,6 @@ func TestStudyKnownMarkRefusesABackThatIsNotAWordList(t *testing.T) {
 			assert.Contains(t, response.Body.String(), `id="known-mark-refused-back"`)
 			assert.Contains(t, response.Body.String(), `href="/de/corpus/held#study-known-marks-heading"`)
 			assert.Empty(t, fixtureDiscards(t, store))
-		}
-	})
-}
-
-// A Book list's Mark as known or Unmark is bound to the page and evidence
-// revision it came from (ADR 0206 §8): a stale revision, a word on another
-// page or filter, another learner's or missing Book, or a Book in another
-// language refuses the whole submission, mixed valid and invalid words
-// included, and nothing is written.
-func TestStudyKnownMarkIsBoundToTheBookListPageAndRevision(t *testing.T) {
-	t.Parallel()
-	book := "/books/" + fixtures.BookID
-	cases := map[string]struct {
-		back   string
-		words  []string
-		status int
-		says   string
-	}{
-		"a stale revision":              {book + "?rev=fixture-stale-revision", []string{"NOUN:haus"}, http.StatusConflict, "This word list changed since the page was loaded."},
-		"an older revision":             {book + "?rev=fixture-current-reading-vocabulary-v0", []string{"NOUN:haus"}, http.StatusConflict, "This word list changed since the page was loaded."},
-		"no revision":                   {book, []string{"NOUN:haus"}, http.StatusConflict, "This word list changed since the page was loaded."},
-		"a word another filter hides":   {book + "?q=ha&rev=fixture-current-reading-vocabulary-v1", []string{"NOUN:haus", "VERB:lesen"}, http.StatusConflict, "A selected word is not on this page"},
-		"a word the Book does not have": {knownMarkBookBack, []string{"NOUN:haus", "NOUN:nirgendwo"}, http.StatusConflict, "A selected word is not on this page"},
-		"a page past the list":          {book + "?page=9&rev=fixture-current-reading-vocabulary-v1", []string{"NOUN:haus"}, http.StatusConflict, "This word list changed"},
-		"a missing Book":                {"/books/missing-book?rev=fixture-current-reading-vocabulary-v1", []string{"NOUN:haus"}, http.StatusNotFound, "This Book is not in your library."},
-		"a malformed list address":      {book + "?state=bogus&rev=fixture-current-reading-vocabulary-v1", []string{"NOUN:haus"}, http.StatusBadRequest, "address is not valid."},
-	}
-	for name, tc := range cases {
-		for _, path := range []string{"/study/known-marks", "/study/known-marks/unmark"} {
-			t.Run(name+" "+path, func(t *testing.T) {
-				t.Parallel()
-				h, cookies, csrf, store := readingFixtureSession(t)
-				response := readingTestRequest(t, h, path, knownMarkFormWords(csrf, "de", tc.back, tc.words...), cookies)
-				require.Equal(t, tc.status, response.Code)
-				assert.Contains(t, response.Body.String(), tc.says)
-				assert.Contains(t, response.Body.String(), `id="known-mark-refused-back"`)
-				assert.Empty(t, fixtureDiscards(t, store), "nothing is written")
-			})
-		}
-	}
-	t.Run("a Book in another language", func(t *testing.T) {
-		t.Parallel()
-		h, cookies, csrf, store := readingFixtureSessionWith(t, func(services *Services) {
-			services.StudyAvailable = func(string) bool { return true }
-		})
-		response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "it", "NOUN:haus", knownMarkBookBack), cookies)
-		require.Equal(t, http.StatusBadRequest, response.Code)
-		assert.Contains(t, response.Body.String(), "belongs to a Book in another language")
-		assert.Empty(t, fixtureDiscards(t, store))
-	})
-	t.Run("a malformed query encoding in the Book address", func(t *testing.T) {
-		t.Parallel()
-		for _, back := range []string{
-			book + "?rev=fixture-current-reading-vocabulary-v1&page=%ZZ",
-			book + "?q=%ZZ&rev=fixture-current-reading-vocabulary-v1",
-		} {
-			h, cookies, csrf, store := readingFixtureSession(t)
-			response := readingTestRequest(t, h, "/study/known-marks", knownMarkForm(csrf, "de", "NOUN:haus", back), cookies)
-			require.Equal(t, http.StatusBadRequest, response.Code, back)
-			assert.Contains(t, response.Body.String(), "address is not valid. Nothing was changed.", back)
-			assert.Contains(t, response.Body.String(), `href="`+book+`"`, back)
-			assert.Empty(t, fixtureDiscards(t, store), back)
 		}
 	})
 }

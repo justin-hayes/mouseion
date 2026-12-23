@@ -6,15 +6,15 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Restore returns to the Book detail page when it names one, to the language's
-// Vocabulary page when it names that, and otherwise to the held page's
-// Discarded section (ADR 0208 §4).
+// Restore returns to the language's Vocabulary page when return_to names it,
+// and otherwise to the held page's Discarded section, including for an old
+// Book detail address (ADR 0208 §4, §5).
 func TestSafeStudyDiscardReturnTo(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
 		raw, language, want string
 	}{
-		"a Book detail page":            {"/books/book-1", "de", "/books/book-1"},
+		"an old Book detail page":       {"/books/book-1", "de", "/de/corpus/held#study-discards-heading"},
 		"an empty Book id":              {"/books/", "de", "/de/corpus/held#study-discards-heading"},
 		"the language's Vocabulary":     {"/de/corpus/vocabulary", "de", "/de/corpus/vocabulary"},
 		"Vocabulary with filters":       {"/de/corpus/vocabulary?book=book-1&page=2", "de", "/de/corpus/vocabulary?book=book-1&page=2"},

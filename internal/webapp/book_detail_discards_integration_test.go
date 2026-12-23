@@ -13,7 +13,7 @@ import (
 
 // Book detail's summary counts a Discarded word under Discarded and links it to
 // Vocabulary; it no longer carries a Restore control (ADR 0208 §5). The restore
-// endpoint still refuses a foreign or other-language request until #4392.
+// endpoint refuses a foreign or other-language request.
 func TestBookDetailSummarisesADiscardedWordAndRestoreStillWorks(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -45,7 +45,7 @@ func TestBookDetailSummarisesADiscardedWordAndRestoreStillWorks(t *testing.T) {
 
 	restore := s.post(path, url.Values{"language": {"de"}, "return_to": {detail}})
 	require.Equal(t, http.StatusSeeOther, restore.Code)
-	assert.Equal(t, detail, restore.Header().Get("Location"), "Restore returns to the Book")
+	assert.Equal(t, "/de/corpus/held#study-discards-heading", restore.Header().Get("Location"), "Restore from an old Book detail form opens the held page")
 	assert.Empty(t, s.discards())
 	after := getAs(t, s.h, detail, s.cookies).Body.String()
 	assert.Contains(t, after, `<span>Discarded, 0 words</span>`)

@@ -1093,8 +1093,10 @@ on one of its reviews in Today, and on its Production card.
   including Idioms and words no longer in any Book, each with **Restore**. The
   Corpus Vocabulary view shows Discarded beside Mature, in study and not yet
   introduced, with **Restore** and **Mark as known for recognition**; a
-  Vocabulary row's Restore returns to the same Vocabulary list position. Book
-  detail summarises Discarded as a count linking into Vocabulary and offers no
+  Vocabulary row's Restore returns to the same Vocabulary list position; an old
+  Book detail Restore form still restores the word and opens the held page's
+  Discarded section, ignoring its `/books/{id}` return address. Book detail
+  summarises Discarded as a count linking into Vocabulary and offers no
   vocabulary edits. Marking a Discarded word known replaces its Discard: the word
   becomes Marked known, and its hold starts when it was Discarded (ADR 0206
   §6); a Production entry already removed from today's plan stays removed.
@@ -1191,11 +1193,15 @@ into Vocabulary instead of offering the edit.
   row offers the same **Restore**, **Mark as known for recognition** and
   **Unmark** controls with the same labels, accessible names and routes, and a
   submitted `back` is validated as a local in-language Vocabulary address with
-  no fragment and checked against the page and evidence revision. After a row
-  action the learner returns to the same filters, page, loaded revision and row
-  focus; a row that is gone shows the Vocabulary missing-row message and focuses the
-  results heading; a refusal uses the Vocabulary word-list messages and
-  statuses with Corpus current and a link back to the Vocabulary list.
+  no fragment and checked against the page and evidence revision; a Mark,
+  Unmark or Undo form whose `back` is a retired Book detail `/books/{id}` is
+  refused with `400` and "This form did not come from a word list in this
+  language. Nothing was changed.", with Corpus current and nothing changed.
+  After a row action the learner returns to the same filters, page, loaded
+  revision and row focus; a row that is gone shows the Vocabulary missing-row
+  message and focuses the results heading; a refusal uses the Vocabulary
+  word-list messages and statuses with Corpus current and a link back to the
+  Vocabulary list.
 - **On the Discarded and Marked known page.** Below the Discarded list, the
   page's **Marked known words** section lists the language's Marked known words
   newest first by
@@ -1223,7 +1229,9 @@ into Vocabulary instead of offering the edit.
   replaced, the due-date shift an Unmark applied, and today's recognition Daily
   plan entries it removed or restored in place on the same Study day. Vocabulary
   and held-page Undo returns to the same list position and section; Book detail
-  shows only a plain message notice and offers no Undo. Undo of a
+  shows only a plain message notice and offers no Undo, and a Mark, Unmark or
+  Undo form whose `back` is a Book detail `/books/{id}` is refused with `400`
+  and the word-list refusal message, changing nothing. Undo of a
   mark restores only entries the receipt names whose plan kind is recognition,
   so an older receipt never reopens a Production entry; Production entries and
   Production progress, history and schedule are left alone.

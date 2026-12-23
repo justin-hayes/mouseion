@@ -614,3 +614,81 @@ func TestStudyUnmarkingAnInStudyWordFromVocabularyShiftsItsDueAndResumesIt(t *te
 	s.clearTodayPlan()
 	assert.Equal(t, target.ID, s.currentCard().ID, "the word is served again when its moved due date arrives")
 }
+
+// Mark, bulk Mark, Unmark and Undo forms left open from the retired Book word
+// list are refused before anything is written: each answers 400 with the
+// word-list refusal message and Corpus as the current destination, and leaves
+// the word, its progress, the held rows and the batch unchanged (ADR 0208 §5;
+// ADR 0206 §§7-9).
+func TestBookDetailMarkFormsAreRefused(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	s.take()
+	books, err := s.store.ListMyBooks(s.ctx, s.owner.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, books)
+	bookID := books[0].ID
+	bookBack := bookDetailURL(bookID)
+	haus := s.word("haus").StudyItem
+	buch := s.word("buch").StudyItem
+	hausKey := browseRowKey(haus.UPOS, haus.CanonicalLemma, haus.LexicalDiscriminator)
+	buchKey := browseRowKey(buch.UPOS, buch.CanonicalLemma, buch.LexicalDiscriminator)
+
+	markEvents := func() int {
+		return strings.Count(s.knownMarkEvidence(), "data-study-known-mark")
+	}
+	refused := func(t *testing.T, path string, form url.Values) {
+		t.Helper()
+		beforeProgress, beforeDiscards, beforeEvents := s.progress(), s.discards(), markEvents()
+		response := s.post(path, form)
+		require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())
+		body := response.Body.String()
+		assert.Empty(t, response.Header().Get("Location"))
+		assert.Contains(t, body, "This form did not come from a word list in this language. Nothing was changed.")
+		assert.Contains(t, body, `data-navigation-context="corpus"`)
+		assert.Contains(t, body, `id="known-mark-refused-back"`)
+		assert.Contains(t, body, `href="/de/corpus/held#study-known-marks-heading"`)
+		assert.Equal(t, beforeProgress, s.progress(), "the word and its progress are unchanged")
+		assert.Equal(t, beforeDiscards, s.discards(), "the held rows are unchanged")
+		assert.Equal(t, beforeEvents, markEvents(), "no mark or unmark event is recorded")
+	}
+
+	t.Run("a single Mark", func(t *testing.T) {
+		refused(t, "/study/known-marks", url.Values{
+			"language": {"de"}, "back": {bookBack}, "word": {hausKey}, "scope": {"row"},
+		})
+	})
+	t.Run("a bulk Mark", func(t *testing.T) {
+		refused(t, "/study/known-marks", url.Values{
+			"language": {"de"}, "back": {bookBack}, "word": {hausKey, buchKey}, "scope": {"page"},
+		})
+	})
+
+	markAction, markFields := s.vocabularyKnownMarkForm(bookID, nil, haus, "/study/known-marks")
+	marked := s.post(markAction, markFields)
+	require.Equal(t, http.StatusSeeOther, marked.Code, marked.Body.String())
+	markedLocation, err := url.Parse(marked.Header().Get("Location"))
+	require.NoError(t, err)
+	batchID := markedLocation.Query().Get("known_batch")
+	require.NotEmpty(t, batchID)
+	require.True(t, s.progressByID(s.word("haus").ID).Held, "the Vocabulary Mark holds the word")
+
+	t.Run("an Unmark", func(t *testing.T) {
+		refused(t, "/study/known-marks/unmark", url.Values{
+			"language": {"de"}, "back": {bookBack}, "word": {hausKey}, "scope": {"row"},
+		})
+	})
+	t.Run("an Undo", func(t *testing.T) {
+		refused(t, "/study/known-marks/batches/"+batchID+"/undo", url.Values{
+			"language": {"de"}, "back": {bookBack},
+		})
+		_, undoable, err := s.store.StudyKnownMarkBatchUndoable(s.ctx, s.owner.ID, batchID)
+		require.NoError(t, err)
+		assert.True(t, undoable, "the refused Undo leaves the batch undoable")
+	})
+	require.True(t, s.progressByID(s.word("haus").ID).Held, "the word stays Marked known")
+	discards := s.discards()
+	require.Len(t, discards, 1)
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, discards[0].Disposition)
+}
