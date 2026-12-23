@@ -13,6 +13,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestOpenWithMaxConnsCapsThePool(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, err := Open(ctx, integrationDatabase(t, ctx), WithMaxConns(3))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
+
+	assert.Equal(t, int32(3), store.Pool().Config().MaxConns)
+}
+
 func TestCreateFirstUserAndSessionIsAtomicAndOwnerReady(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

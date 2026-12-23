@@ -59,6 +59,21 @@ Postgres handles concurrent connections and row-level locking natively, matching
 
 ---
 
+## Amendment (2026-12-23): external PostgreSQL servers are supported
+
+A Compose deployment may use a PostgreSQL server outside the stack over
+verified TLS (`compose.external-db.yaml`; see the
+[Operations Guide](../operations.md)), instead of the bundled `db` service.
+The bundled PostgreSQL container remains the default for a self-contained
+installation.
+
+The external server's application login needs no superuser rights: it owns the
+`mouseion` database and runs the embedded migrations, and no more. Backups of
+an external server belong to whoever runs that server; the `db-data` volume
+backup applies only to the bundled default.
+
+---
+
 ## Related
 
 - [ADR 0001: Go core with shared libraries, Python as an ingest-time NLP producer](0001-go-core-python-nlp-service.md) — this ADR amends its §1 "persistence: SQLite."
