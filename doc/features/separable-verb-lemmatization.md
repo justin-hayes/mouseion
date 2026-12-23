@@ -1,6 +1,6 @@
 # German separable-verb lemmatization
 
-Status: Implemented · Date: 2026-09-12 · Updated: 2026-10-29
+Status: Implemented · Date: 2026-09-12 · Updated: 2026-12-23
 
 ## Motivation
 
@@ -110,6 +110,22 @@ punctuation between them (*… König durch und rief*) belongs to an earlier ver
 and is not reattached (ADR 0182, #3709). The German normalization version
 moved from 14 to 15 for this.
 
+A particle that closes a circumposition (*von … her*, *aus … heraus*,
+*über … hinweg*) and a predicative adjective after *haben*, *sein*, *werden*
+or *bleiben* are not reattached (ADR 0183, #3707). The German normalization
+version moved from 15 to 16 for this.
+
+The set also holds `heran`, `hervor`, `herbei`, `herüber`, `hinüber`, `umher`,
+`dar`, `statt`, `teil` and `wider`: *herantreten*, *hervortreten*,
+*herbeieilen*, *herüberkommen*, *hinüberblicken*, *umherreisen*, *darstellen*,
+*stattfinden*, *teilnehmen* and *widerspiegeln* reattach when Stanza tags the
+particle `compound:prt` (`statt` is tagged `ADP`, the rest `ADV`). A
+prepositional or adverbial homograph such as *statt eines Autos*, *statt zu
+arbeiten* or *wider besseres Wissen* keeps the base verb. The German
+normalization version moved from 16 to 17, so Books analysed earlier are
+offered an Analysis update where eligible (ADR 0107); an update can end an
+open Study report (ADR 0135).
+
 ### ADVMod recovery
 
 When Stanza tags a separated particle as an adverb, the verb token keeps the
@@ -185,6 +201,8 @@ its own word.
 
 - [ADR 0061: German separable-verb lemmatization from dependency data](../adr/0061-german-separable-verb-lemmatization.md)
 - [ADR 0113: Recover German separable verbs whose particle is parsed as an adverb](../adr/0113-german-advmod-separable-verb-recovery.md)
+- [ADR 0182: A German particle before its verb across a conjunction is not reattached](../adr/0182-german-particle-before-its-verb-across-a-conjunction-is-not-reattached.md)
+- [ADR 0183: Guard German separable-verb reattachment against circumpositions and predicative adjectives](../adr/0183-german-separable-verb-reattachment-guards.md)
 - [ADR 0060: Persist dependency parses in the normalized corpus](../adr/0060-persist-dependency-parses.md)
 - [ADR 0005: Vocabulary identity, normalization, and initial ranking defaults](../adr/0005-vocabulary-identity-normalization-ranking.md)
 - [Dependency Parse Foundation](dependency-parse-foundation.md)
