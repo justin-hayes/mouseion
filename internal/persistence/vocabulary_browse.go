@@ -273,7 +273,7 @@ WITH all_books AS (
     COALESCE((array_agg(headword ORDER BY (headword<>lower(headword) AND $2='la'),headword) FILTER (WHERE in_scope AND headword IS NOT NULL AND headword<>''))[1],'') AS headword,
     bool_or(bare_with_numbered_sibling) FILTER (WHERE in_scope) AS bare_with_numbered_sibling
   FROM (
-    SELECT bi.*, (sb.id IS NOT NULL AND (COALESCE(cardinality($5::text[]),0)=0 OR bi.upos=ANY($5::text[]))) AS in_scope
+    SELECT bi.*, (sb.id IS NOT NULL) AS in_scope
     FROM book_identities bi LEFT JOIN scope_books sb ON sb.id=bi.book_id
   ) scoped
   GROUP BY lemma,upos,discriminator
@@ -307,11 +307,19 @@ WITH all_books AS (
       AND sd.canonical_lemma=btrim(g.lemma) AND sd.upos=upper(btrim(g.upos))
       AND sd.lexical_discriminator=btrim(g.discriminator)) d ON true
   WHERE g.in_scope
+), study_state_counts AS MATERIALIZED (
+  SELECT count(*) FILTER (WHERE study_state='not-introduced')::bigint AS not_introduced,
+         count(*) FILTER (WHERE study_state='in-study')::bigint AS in_study,
+         count(*) FILTER (WHERE study_state='mature')::bigint AS mature,
+         count(*) FILTER (WHERE study_state='marked-known')::bigint AS marked_known,
+         count(*) FILTER (WHERE study_state='discarded')::bigint AS discarded
+  FROM annotated
 ), eligible AS (
   SELECT a.lemma,a.upos,a.discriminator,a.headword,a.bare_with_numbered_sibling,a.occurrences,a.across_books_occurrences,a.books,a.corrected,a.study_state,a.discard_id
   FROM annotated a
   WHERE ($3='' OR left(lower(a.lemma),length(lower($3)))=lower($3))
     AND ($10='' OR a.study_state=$10)
+    AND (COALESCE(cardinality($5::text[]),0)=0 OR a.upos=ANY($5::text[]))
 ), page_rows AS (
   SELECT * FROM eligible
   ORDER BY CASE WHEN $6='occurrences' THEN occurrences END DESC,
@@ -326,8 +334,10 @@ WITH all_books AS (
           (SELECT count(*)::bigint FROM identity_totals WHERE in_scope) AS scoped_total,
           CASE WHEN $8<>'' THEN (SELECT count(*)::bigint FROM book_identities WHERE book_id=$8)
                ELSE (SELECT count(*)::bigint FROM identity_totals) END AS inventory_total,
+          sc.not_introduced,sc.in_study,sc.mature,sc.marked_known,sc.discarded,
           NOT (SELECT ready OR failed FROM projection_status) AS browse_counts_updating,
           (SELECT failed FROM projection_status) AS browse_counts_unavailable
+   FROM study_state_counts sc
 ), coverage AS (
   SELECT count(*)::bigint AS total,
     count(*) FILTER (WHERE analyzed)::bigint AS analyzed,
@@ -356,7 +366,9 @@ WITH all_books AS (
   ) AS value
 )
 SELECT p.lemma,p.upos,p.discriminator,p.headword,p.bare_with_numbered_sibling,p.occurrences,p.across_books_occurrences,p.books,p.corrected,p.study_state,p.discard_id,
-   summary.total,summary.scoped_total,summary.inventory_total,coverage.analyzed,coverage.contributing,
+   summary.total,summary.scoped_total,summary.inventory_total,
+   summary.not_introduced,summary.in_study,summary.mature,summary.marked_known,summary.discarded,
+   coverage.analyzed,coverage.contributing,
    coverage.total-coverage.contributing,coverage.total-coverage.analyzed,
    summary.browse_counts_updating,summary.browse_counts_unavailable,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'title',title,'has_current_analysis',analyzed,
@@ -370,6 +382,7 @@ func readVocabularyBrowseRows(rows pgx.Rows, queryParams domain.VocabularyBrowse
 	result := domain.VocabularyBrowsePage{Page: queryParams.Page, SelectedBooks: queryParams.BookIDs, SelectedUPOS: queryParams.UPOS, Sort: queryParams.Sort}
 	var bookStatus []byte
 	var corpusRevision string
+	var notIntroduced, inStudy, mature, markedKnown, discarded int64
 	for rows.Next() {
 		var row domain.VocabularyBrowseRow
 		var lemma, pos, discriminator, headword *string
@@ -377,7 +390,9 @@ func readVocabularyBrowseRows(rows pgx.Rows, queryParams domain.VocabularyBrowse
 		var corrected, bareWithNumberedSibling *bool
 		var studyState, discardID *string
 		if err := rows.Scan(&lemma, &pos, &discriminator, &headword, &bareWithNumberedSibling, &occurrences, &acrossBooksOccurrences, &books, &corrected, &studyState, &discardID,
-			&result.Total, &result.ScopedInventoryTotal, &result.InventoryTotal, &result.AnalyzedBooks,
+			&result.Total, &result.ScopedInventoryTotal, &result.InventoryTotal,
+			&notIntroduced, &inStudy, &mature, &markedKnown, &discarded,
+			&result.AnalyzedBooks,
 			&result.ContributingBooks, &result.NoncontributingBooks, &result.BooksWithoutCurrentAnalysis, &result.BrowseCountsUpdating, &result.BrowseCountsUnavailable, &bookStatus, &corpusRevision); err != nil {
 			return domain.VocabularyBrowsePage{}, err
 		}
@@ -400,10 +415,23 @@ func readVocabularyBrowseRows(rows pgx.Rows, queryParams domain.VocabularyBrowse
 	if bookStatus == nil {
 		return domain.VocabularyBrowsePage{}, errors.New("query effective vocabulary browse: missing summary row")
 	}
+	result.StudyStateCounts = vocabularyStudyStateCounts(notIntroduced, inStudy, mature, markedKnown, discarded)
 	if err := json.Unmarshal(bookStatus, &result.Books); err != nil {
 		return domain.VocabularyBrowsePage{}, fmt.Errorf("decode vocabulary Book status: %w", err)
 	}
 	return result, nil
+}
+
+// vocabularyStudyStateCounts is the page's Study-state breakdown, with every
+// state present so a state with no words reads as zero.
+func vocabularyStudyStateCounts(notIntroduced, inStudy, mature, markedKnown, discarded int64) map[domain.VocabularyStudyState]int64 {
+	return map[domain.VocabularyStudyState]int64{
+		domain.VocabularyStudyNotIntroduced: notIntroduced,
+		domain.VocabularyStudyInStudy:       inStudy,
+		domain.VocabularyStudyMature:        mature,
+		domain.VocabularyStudyMarkedKnown:   markedKnown,
+		domain.VocabularyStudyDiscarded:     discarded,
+	}
 }
 
 func vocabularyBrowseUPOS(values []string) []string {

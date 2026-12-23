@@ -127,7 +127,8 @@ func seedVocabularyBudgetReadingMarks(t *testing.T, ctx context.Context, store *
 }
 
 // TestVocabularyStaysInteractiveOnALargeLibrary holds the all-Books Vocabulary
-// list to a warm median of at most two seconds on the deployed German library.
+// list and the one-Book Not-yet-introduced summary read to a warm median of at
+// most two seconds on the deployed German library.
 func TestVocabularyStaysInteractiveOnALargeLibrary(t *testing.T) {
 	if testing.Short() {
 		t.Skip("seeds a large library")
@@ -148,24 +149,39 @@ func TestVocabularyStaysInteractiveOnALargeLibrary(t *testing.T) {
 	require.Positive(t, warm.Rows[0].LookedUpCount, "the all-Books list includes the reading's Lookup marks")
 	require.Positive(t, warm.Rows[0].EncounterCount, "the all-Books list includes the reading's Encounter marks")
 
+	bookQuery := domain.VocabularyBrowseQuery{
+		Language: "de", BookIDs: []string{books[0]},
+		StudyState: domain.VocabularyStudyNotIntroduced, Sort: "occurrences", Page: 1,
+	}
+	bookWarm, err := store.ListVocabularyBrowsePage(ctx, owner.ID, "de", bookQuery)
+	require.NoError(t, err)
+	require.Len(t, bookWarm.Rows, domain.VocabularyBrowsePageSize)
+	require.Greater(t, bookWarm.Total, int64(domain.VocabularyBrowsePageSize))
+
 	repetitions, err := testutil.BudgetRepetitions()
 	require.NoError(t, err)
 	if os.Getenv(testutil.BudgetRepetitionsEnv) == "" {
 		// ADR 0208 §6 asks for a warm median, so the default measures at least
-		// three runs after the warm-up call above.
+		// three runs after the warm-up calls above.
 		repetitions = 3
 	}
-	runs := make([]time.Duration, repetitions)
-	for i := range runs {
-		started := time.Now()
-		page, err := store.ListVocabularyBrowsePage(ctx, owner.ID, "de", query)
-		runs[i] = time.Since(started)
-		t.Log(testutil.BudgetRunLog("all-Books vocabulary list", i+1, repetitions, runs[i]))
-		require.NoError(t, err)
-		require.Len(t, page.Rows, domain.VocabularyBrowsePageSize)
-		require.Equal(t, warm.Total, page.Total)
+	measure := func(what string, query domain.VocabularyBrowseQuery, wantTotal int64) time.Duration {
+		runs := make([]time.Duration, repetitions)
+		for i := range runs {
+			started := time.Now()
+			page, err := store.ListVocabularyBrowsePage(ctx, owner.ID, "de", query)
+			runs[i] = time.Since(started)
+			t.Log(testutil.BudgetRunLog(what, i+1, repetitions, runs[i]))
+			require.NoError(t, err)
+			require.Len(t, page.Rows, domain.VocabularyBrowsePageSize)
+			require.Equal(t, wantTotal, page.Total)
+		}
+		median := testutil.MedianRun(runs)
+		t.Log(testutil.BudgetMedianVerdictLog(what, median, repetitions, vocabularyBrowseScaleBudget))
+		return median
 	}
-	median := testutil.MedianRun(runs)
-	t.Log(testutil.BudgetMedianVerdictLog("all-Books vocabulary list", median, repetitions, vocabularyBrowseScaleBudget))
-	assert.LessOrEqual(t, median, vocabularyBrowseScaleBudget, "the all-Books Vocabulary list median took %s", median)
+	allBooksMedian := measure("all-Books vocabulary list", query, warm.Total)
+	bookMedian := measure("one-Book not-yet-introduced vocabulary list", bookQuery, bookWarm.Total)
+	assert.LessOrEqual(t, allBooksMedian, vocabularyBrowseScaleBudget, "the all-Books Vocabulary list median took %s", allBooksMedian)
+	assert.LessOrEqual(t, bookMedian, vocabularyBrowseScaleBudget, "the one-Book Vocabulary summary list median took %s", bookMedian)
 }

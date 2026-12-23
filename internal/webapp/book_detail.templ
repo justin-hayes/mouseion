@@ -337,8 +337,22 @@ templ BookWords(view bookWordsView) {
 		<div class="book-words__header">
 			<div class="book-words__heading">
 				<h2 id="reading-browse-heading" class="book-card__title">Words in this book</h2>
-				if view.Problem == bookWordsReady && view.Page.ScopedInventoryTotal > 0 && !view.Page.BrowseCountsUpdating && !view.Page.BrowseCountsUnavailable {
-					<p class="book-words__lede numeric">{ readingCoverageCount(view.Page.ScopedInventoryTotal) } lemmas · Mature words count as known</p>
+				if view.countsAvailable() {
+					<p class="book-words__lede numeric" data-lemma-count>{ readingCoverageCount(view.lemmaCount()) } lemmas</p>
+					<ul class="book-words__state-counts" aria-label="Words by Study state">
+						for _, option := range bookWordStateOptions {
+							if option.Value != "" {
+								{{ count := view.Page.StudyStateCounts[domain.VocabularyStudyState(option.Value)] }}
+								<li>
+									if count > 0 {
+										<a href={ templ.SafeURL(bookWordStateCountURL(view, option.Value)) }>{ bookWordStateCountLabel(option.Label, count) }</a>
+									} else {
+										<span>{ bookWordStateCountLabel(option.Label, count) }</span>
+									}
+								</li>
+							}
+						}
+					</ul>
 					<p class="book-words__lede">Counts include every occurrence of the current analysis. To fix a wrong word, report it from its Study card.</p>
 				}
 			</div>
