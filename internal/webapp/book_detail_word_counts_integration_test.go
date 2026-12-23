@@ -10,6 +10,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/persistence"
 	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -86,6 +87,8 @@ VALUES($1,$2,$3,$4,$5,$6,$7,true)`,
 	require.NoError(t, err)
 	tx, err := s.store.Pool().Begin(s.ctx)
 	require.NoError(t, err)
+	// Rolled back when an assertion aborts before the commit; a no-op after it.
+	testutil.Cleanup(t, "transaction", func() error { return txcleanup.Rollback(s.ctx, tx) })
 	require.NoError(t, persistence.BuildVocabularyBrowseCountsTx(s.ctx, tx, s.owner.ID, book.ID, sourceID, runID, corpusID, "de"))
 	require.NoError(t, tx.Commit(s.ctx))
 	// Another Book contains the shared word stadt.
@@ -141,22 +144,62 @@ VALUES($1,$2,$3,$4,$5,$6,$7,true)`,
 		{"discarded", "Discarded", 1},
 	}
 	for _, want := range states {
-		noun := "words"
-		if want.count == 1 {
-			noun = "word"
-		}
-		label := fmt.Sprintf("%s, %d %s", want.label, want.count, noun)
-		href := fmt.Sprintf("/de/corpus/vocabulary?book=%s&amp;state=%s", book.ID, want.state)
-		assert.Contains(t, body, `<a href="`+href+`">`+label+`</a>`, want.state)
-		list, err := s.store.ListVocabularyBrowsePage(s.ctx, s.owner.ID, "de", domain.VocabularyBrowseQuery{
-			BookIDs: []string{book.ID}, StudyState: domain.VocabularyStudyState(want.state), Sort: "occurrences", Page: 1,
+		t.Run(want.label+" count links to Vocabulary", func(t *testing.T) {
+			noun := "words"
+			if want.count == 1 {
+				noun = "word"
+			}
+			label := fmt.Sprintf("%s, %d %s", want.label, want.count, noun)
+			href := fmt.Sprintf("/de/corpus/vocabulary?book=%s&amp;state=%s", book.ID, want.state)
+			require.Contains(t, body, `<a href="`+href+`">`+label+`</a>`)
+			list, err := s.store.ListVocabularyBrowsePage(s.ctx, s.owner.ID, "de", domain.VocabularyBrowseQuery{
+				BookIDs: []string{book.ID}, StudyState: domain.VocabularyStudyState(want.state), Sort: "occurrences", Page: 1,
+			})
+			require.NoError(t, err)
+			require.Equal(t, want.count, list.Total, "the %s count opens a Vocabulary list of that many words", want.state)
+			require.Equal(t, wantCounts, list.StudyStateCounts, "the %s filter leaves the Study-state breakdown unchanged", want.state)
+			require.Equal(t, int64(9), list.ScopedInventoryTotal, "the %s filter leaves the scoped total unchanged", want.state)
+			linked := getAs(t, s.h, vocabularyURL("de", vocabularyAddress{Books: []string{book.ID}, State: want.state}), s.cookies)
+			require.Equal(t, http.StatusOK, linked.Code, want.state)
+			require.Contains(t, linked.Body.String(), fmt.Sprintf("%d %s in your German books · %s", want.count, noun, want.label))
 		})
-		require.NoError(t, err)
-		assert.Equal(t, want.count, list.Total, "the %s count opens a Vocabulary list of that many words", want.state)
-		linked := getAs(t, s.h, vocabularyURL("de", vocabularyAddress{Books: []string{book.ID}, State: want.state}), s.cookies)
-		require.Equal(t, http.StatusOK, linked.Code, want.state)
-		assert.Contains(t, linked.Body.String(), fmt.Sprintf("%d %s in your German books · %s", want.count, noun, want.label))
 	}
+
+	t.Run("filters leave the Study-state breakdown and scoped total unchanged", func(t *testing.T) {
+		s.markStarted(t, book)
+		cases := []struct {
+			name      string
+			query     domain.VocabularyBrowseQuery
+			wantTotal int64
+		}{
+			{
+				name:      "a prefix filter",
+				query:     domain.VocabularyBrowseQuery{BookIDs: []string{book.ID}, Prefix: "hau", Sort: "occurrences", Page: 1},
+				wantTotal: 1,
+			},
+			{
+				name:      "a part-of-speech filter",
+				query:     domain.VocabularyBrowseQuery{BookIDs: []string{book.ID}, UPOS: []string{"NOUN"}, Sort: "occurrences", Page: 1},
+				wantTotal: 7,
+			},
+			{
+				name:      "the Coming up filter",
+				query:     domain.VocabularyBrowseQuery{CurrentBookID: book.ID, ReadingBookID: book.ID, Upcoming: true, Sort: "occurrences", Page: 1},
+				wantTotal: -1,
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				filtered, err := s.store.ListVocabularyBrowsePage(s.ctx, s.owner.ID, "de", tc.query)
+				require.NoError(t, err)
+				if tc.wantTotal >= 0 {
+					require.Equal(t, tc.wantTotal, filtered.Total)
+				}
+				require.Equal(t, wantCounts, filtered.StudyStateCounts)
+				require.Equal(t, int64(9), filtered.ScopedInventoryTotal)
+			})
+		}
+	})
 
 	// An old filtered Book word-list address moves to the same Vocabulary list.
 	filtered := getAs(t, s.h, bookDetailURL(book.ID)+"?state=mature", s.cookies)
