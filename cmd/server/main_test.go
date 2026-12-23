@@ -170,12 +170,13 @@ func TestLoadServerConfigReadsRequestTiming(t *testing.T) {
 
 func TestLoadServerConfigReadsDatabaseMaxConns(t *testing.T) {
 	for _, tc := range []struct {
+		unset   bool
 		name    string
 		value   string
 		want    int32
 		wantErr string
 	}{
-		{name: "unset keeps the pgx default", value: "", want: 0},
+		{name: "unset keeps the pgx default", unset: true, want: 0},
 		{name: "blank keeps the pgx default", value: "   ", want: 0},
 		{name: "minimum", value: "2", want: 2},
 		{name: "valid", value: " 12 ", want: 12},
@@ -187,7 +188,14 @@ func TestLoadServerConfigReadsDatabaseMaxConns(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
 			useObjectStoreEnv(t)
-			t.Setenv("MOUSEION_DATABASE_MAX_CONNS", tc.value)
+			if tc.unset {
+				// t.Setenv records the prior value for restoration; Unsetenv
+				// leaves the setting absent for this subtest.
+				t.Setenv("MOUSEION_DATABASE_MAX_CONNS", "")
+				require.NoError(t, os.Unsetenv("MOUSEION_DATABASE_MAX_CONNS"))
+			} else {
+				t.Setenv("MOUSEION_DATABASE_MAX_CONNS", tc.value)
+			}
 
 			cfg, err := loadServerConfig()
 			if tc.wantErr != "" {
@@ -195,18 +203,9 @@ func TestLoadServerConfigReadsDatabaseMaxConns(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, cfg.databaseMaxConns)
+			require.Equal(t, tc.want, cfg.databaseMaxConns)
 		})
 	}
-}
-
-func TestDatabaseMaxConnsOptions(t *testing.T) {
-	t.Run("unset adds no option", func(t *testing.T) {
-		assert.Empty(t, databaseMaxConnsOptions(0))
-	})
-	t.Run("a configured cap adds the option", func(t *testing.T) {
-		assert.Len(t, databaseMaxConnsOptions(12), 1)
-	})
 }
 
 func TestLoadServerConfigReadsPublicURL(t *testing.T) {

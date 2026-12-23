@@ -101,7 +101,7 @@ type serverConfig struct {
 	addr            string
 	publicAddress   webauth.PublicAddress
 	sessionLifetime time.Duration
-	// databaseMaxConns caps the pgx pool; zero uses pgx's CPU-count default.
+	// databaseMaxConns caps the pgx pool; zero uses pgx's default sizing.
 	databaseMaxConns int32
 	// acquisitionTempDir holds Catalog files while they are acquired. Empty
 	// uses the system temporary directory.
@@ -151,7 +151,10 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	options := append([]persistence.OpenOption{persistence.WithObjectStore(objects)}, databaseMaxConnsOptions(cfg.databaseMaxConns)...)
+	options := []persistence.OpenOption{persistence.WithObjectStore(objects)}
+	if cfg.databaseMaxConns > 0 {
+		options = append(options, persistence.WithMaxConns(cfg.databaseMaxConns))
+	}
 	store, err := migrateAndOpenStore(signalCtx, cfg.databaseURL, cfg.requestTiming, options...)
 	if err != nil {
 		return err
@@ -342,7 +345,7 @@ const (
 )
 
 // databaseMaxConnsFromEnv reads MOUSEION_DATABASE_MAX_CONNS: unset or blank
-// keeps pgx's CPU-count default; otherwise it must be a whole number from 2
+// keeps pgx's default pool sizing; otherwise it must be a whole number from 2
 // to 1000.
 func databaseMaxConnsFromEnv() (int32, error) {
 	raw := strings.TrimSpace(os.Getenv(databaseMaxConnsEnv))
@@ -354,15 +357,6 @@ func databaseMaxConnsFromEnv() (int32, error) {
 		return 0, fmt.Errorf("invalid %s: must be a whole number from %d to %d, got %q", databaseMaxConnsEnv, minDatabaseMaxConns, maxDatabaseMaxConns, raw)
 	}
 	return int32(n), nil
-}
-
-// databaseMaxConnsOptions caps the pool only when MOUSEION_DATABASE_MAX_CONNS
-// was configured.
-func databaseMaxConnsOptions(maxConns int32) []persistence.OpenOption {
-	if maxConns == 0 {
-		return nil
-	}
-	return []persistence.OpenOption{persistence.WithMaxConns(maxConns)}
 }
 
 // Environment variables of the S3-compatible object store (ADR 0199 §8).

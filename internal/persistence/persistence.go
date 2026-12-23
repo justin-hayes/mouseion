@@ -131,7 +131,7 @@ type OpenOption struct {
 }
 
 // WithMaxConns caps the connection pool at maxConns connections instead of
-// pgx's CPU-count default.
+// pgx's default sizing.
 func WithMaxConns(maxConns int32) OpenOption {
 	return OpenOption{apply: func(cfg *pgxpool.Config) { cfg.MaxConns = maxConns }}
 }
