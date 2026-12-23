@@ -39,6 +39,19 @@ func requireStudyIneligible(t *testing.T, h Harness, owner, language string, ide
 	assert.Empty(t, read[identity], "an ineligible occurrence has no frequency form")
 }
 
+// studyOccurrenceAt returns the located reference to the occurrence at a
+// sentence ordinal in the same analysis run, using base for the run, Book,
+// corpus and unit the locator resolves.
+func studyOccurrenceAt(t *testing.T, h Harness, owner string, base domain.StudyOccurrenceRef, sentenceOrdinal int64) domain.StudyOccurrenceRef {
+	t.Helper()
+	ref := base
+	ref.SentenceOrdinal, ref.TokenOrdinal = sentenceOrdinal, 0
+	ref.UnitID, ref.StartOffset, ref.EndOffset = "", 0, 0
+	located, err := h.StudyCorrections().StudyOccurrenceLocator(owner, ref)
+	require.NoError(t, err)
+	return located
+}
+
 // studyEligibilityScenarios pin the occurrence eligibility rule in the Study
 // reads: an occurrence that domain does not count as vocabulary contributes
 // no candidate and no frequency form, while an eligible occurrence of the same
@@ -89,11 +102,12 @@ func studyEligibilityScenarios() []Scenario {
 			}})
 			requireStudyEligible(t, h, owner, Language, studyWord(Language, "gut", "ADV"), 1, "gut")
 		}},
-		{Name: "study occurrences list an ineligible occurrence while Study counts only the eligible one", Run: func(t *testing.T, h Harness) {
-			// ListStudyOccurrences follows the learner's corrections and
-			// exclusions, not the occurrence eligibility rule: PostgreSQL's
-			// concordance read lists an occurrence Study never counts. The
-			// fixtures store must not drop it from this read.
+		{Name: "study occurrences omit an ineligible occurrence while Study counts only the eligible one", Run: func(t *testing.T, h Harness) {
+			// ListStudyOccurrences and FindStudyOccurrences follow the learner's
+			// corrections and exclusions and the occurrence eligibility rule,
+			// as Study's counts do: a separable particle is not a valid
+			// occurrence of its lemma, so both reads leave it out and the
+			// correction check falls back to the free-adverb occurrence.
 			owner := h.Seeds().Owner()
 			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
 				{Surface: "gut", Lemma: "gut", UPOS: "ADV", Dependency: "advmod"},
@@ -102,8 +116,58 @@ func studyEligibilityScenarios() []Scenario {
 			identity := studyWord(Language, "gut", "ADV")
 			occurrences, err := h.StudyCorrections().ListStudyOccurrences(owner, identity)
 			require.NoError(t, err)
-			assert.Len(t, occurrences, 2, "an ineligible occurrence still resolves to the word")
+			require.Len(t, occurrences, 1, "the ineligible occurrence is left out")
+			free := occurrences[0]
+			assert.EqualValues(t, 0, free.SentenceOrdinal, "the free-adverb occurrence is returned")
+			particle := studyOccurrenceAt(t, h, owner, free, 1)
+			found, err := h.StudyCorrections().FindStudyOccurrences(owner, identity, particle)
+			require.NoError(t, err)
+			assert.Equal(t, []domain.StudyOccurrenceRef{free}, found, "the correction check leaves the particle out and returns the free-adverb occurrence")
+			found, err = h.StudyCorrections().FindStudyOccurrences(owner, identity, free)
+			require.NoError(t, err)
+			assert.Equal(t, []domain.StudyOccurrenceRef{free}, found, "a valid source is its own witness")
 			requireStudyEligible(t, h, owner, Language, identity, 1, "gut")
+		}},
+		{Name: "a separable particle is not a valid occurrence of its lemma", Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+				{Surface: "fort", Lemma: "fort", UPOS: "ADV", Dependency: "compound:prt"},
+				{Surface: "fort", Lemma: "fort", UPOS: "ADV", Dependency: "advmod"},
+			}})
+			identity := studyWord(Language, "fort", "ADV")
+			occurrences, err := h.StudyCorrections().ListStudyOccurrences(owner, identity)
+			require.NoError(t, err)
+			require.Len(t, occurrences, 1, "the particle occurrence is not a valid occurrence of its lemma")
+			free := occurrences[0]
+			assert.EqualValues(t, 1, free.SentenceOrdinal, "the free-adverb occurrence is returned")
+			particle := studyOccurrenceAt(t, h, owner, free, 0)
+			for _, source := range []domain.StudyOccurrenceRef{particle, free} {
+				found, err := h.StudyCorrections().FindStudyOccurrences(owner, identity, source)
+				require.NoError(t, err)
+				assert.Equal(t, []domain.StudyOccurrenceRef{free}, found, "the correction check leaves the particle out and returns the free-adverb occurrence")
+			}
+		}},
+		{Name: "a word with only particle occurrences has no valid occurrence", Run: func(t *testing.T, h Harness) {
+			owner := h.Seeds().Owner()
+			h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+				{Surface: "fort", Lemma: "fort", UPOS: "ADV", Dependency: "compound:prt"},
+				{Surface: "fort", Lemma: "fort", UPOS: "ADV", Dependency: "compound:prt"},
+				{Surface: "gut", Lemma: "gut", UPOS: "ADV", Dependency: "advmod"},
+			}})
+			fort := studyWord(Language, "fort", "ADV")
+			occurrences, err := h.StudyCorrections().ListStudyOccurrences(owner, fort)
+			require.NoError(t, err)
+			assert.Empty(t, occurrences, "a word with only particle occurrences has no valid occurrence")
+
+			anchor, err := h.StudyCorrections().ListStudyOccurrences(owner, studyWord(Language, "gut", "ADV"))
+			require.NoError(t, err)
+			require.Len(t, anchor, 1)
+			for _, ordinal := range []int64{0, 1} {
+				source := studyOccurrenceAt(t, h, owner, anchor[0], ordinal)
+				found, err := h.StudyCorrections().FindStudyOccurrences(owner, fort, source)
+				require.NoError(t, err)
+				assert.Empty(t, found, "the correction check also finds no valid occurrence")
+			}
 		}},
 		{Name: "study eligibility is judged on the corrected lemma, as PostgreSQL does", Run: func(t *testing.T, h Harness) {
 			// PostgreSQL reads a corrected occurrence under the decision's lemma
