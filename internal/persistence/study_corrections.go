@@ -235,8 +235,8 @@ func studyTokenDependency(occurrence domain.ConcordanceResultOccurrence, sentenc
 // StudyMaterialSentence is the current analysis's view of one current ready
 // Study material record: the occurrence it was prepared from, the same token in
 // the Book's current analysis found by its locator, the sentence holding it
-// there, and the token's effective lemma, part of speech and exclusion. A token
-// the current analysis does not hold has no entry.
+// there, and the token's effective lemma, part of speech, dependency and
+// exclusion. A token the current analysis does not hold has no entry.
 type StudyMaterialSentence struct {
 	Source, Current domain.StudyOccurrenceRef
 	// CurrentBookStartOffset is where the current occurrence sits in its Book's
@@ -245,13 +245,15 @@ type StudyMaterialSentence struct {
 	CurrentSentence        string
 	EffectiveLemma         string
 	UPOS                   domain.UPOS
+	Dependency             string
 	Excluded               bool
 }
 
 // ListStudyMaterialSentences reads every current ready Study material record of
 // the learner's words in the language with the facts that decide whether its
-// source occurrence still holds and what sentence now holds it (ADR 0154). It is
-// one set-based read, so planning never queries per word.
+// source occurrence still holds, what sentence now holds it, and the current
+// token's dependency for eligibility (ADR 0154, ADR 0180). It is one set-based
+// read, so planning never queries per word.
 func (s *PostgresStore) ListStudyMaterialSentences(ctx context.Context, owner, language string) (map[string]StudyMaterialSentence, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	rows, err := sqlcgen.New(s.pool).ListStudyMaterialCurrentSentences(ctx, sqlcgen.ListStudyMaterialCurrentSentencesParams{Owner: owner, Language: language})
@@ -275,6 +277,7 @@ func (s *PostgresStore) ListStudyMaterialSentences(ctx context.Context, owner, l
 			CurrentSentence:        row.CurrentSentenceText,
 			EffectiveLemma:         row.EffectiveLemma,
 			UPOS:                   domain.UPOS(row.Upos),
+			Dependency:             row.Dependency,
 			Excluded:               row.Excluded,
 		}
 	}
