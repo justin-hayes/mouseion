@@ -493,6 +493,39 @@
 {"language":"de","profile":"german-standard-post-1996","version":"16","raw":"O'Neill-like","canonical":"o'neill-like","note":"inherits the version 6 canonicalization rules"}
 {"language":"de","profile":"german-standard-post-1996","version":"16","raw":"Haß","canonical":"hass","note":"inherits the version 6 canonicalization rules"}
 {"language":"de","profile":"german-standard-post-1996","version":"16","raw":"Eßzimmer","canonical":"esszimmer","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"daß","canonical":"dass","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"muß","canonical":"muss","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"mußt","canonical":"musst","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"müßt","canonical":"müsst","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"fluß","canonical":"fluss","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"kuß","canonical":"kuss","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"nuß","canonical":"nuss","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"naß","canonical":"nass","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"schluß","canonical":"schluss","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"schloß","canonical":"schloss","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"thür","canonical":"tür","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"thüre","canonical":"türe","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"haß","canonical":"hass","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"eßzimmer","canonical":"esszimmer","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"Straße","canonical":"straße","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"Maße","canonical":"maße","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"Masse","canonical":"masse","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"Grüßen","canonical":"grüßen","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"Bub","canonical":"bub","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"  Daß  ","canonical":"dass","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"geleiten|leiten","canonical":"geleiten","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"  | geleiten | leiten ","canonical":"geleiten","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":" | ","canonical":"","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"Souveränität›","canonical":"souveränität","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"/oder","canonical":"oder","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"$Haus","canonical":"haus","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"Haus€","canonical":"haus","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"'Haus","canonical":"'haus","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"Haus’","canonical":"haus’","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"//","canonical":"//","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"O'Neill-like","canonical":"o'neill-like","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"Haß","canonical":"hass","note":"inherits the version 6 canonicalization rules"}
+{"language":"de","profile":"german-standard-post-1996","version":"17","raw":"Eßzimmer","canonical":"esszimmer","note":"inherits the version 6 canonicalization rules"}
 {"language":"fr","profile":"french","version":"10","raw":"abeillier","canonical":"abeillier","note":"spelling-variant table arrived in version 11"}
 {"language":"fr","profile":"french","version":"11","raw":"abeillier","canonical":"abeiller","note":"version 11 spelling-variant table"}
 {"language":"fr","profile":"french","version":"10","raw":"abime","canonical":"abime","note":"spelling-variant table arrived in version 11"}
