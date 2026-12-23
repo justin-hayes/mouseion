@@ -9,7 +9,7 @@ German separable-prefix set.
 
 - Source: [Die Leiden des jungen Werther — Band 1](https://www.gutenberg.org/ebooks/2407)
 - Sample SHA-256: `e066b0ee1c3fff0bfca6a7f4a45fedf0c9148e7bbea6106df19110aaf9865a1e`
-- Stanza version: `1.15.0`
+- Stanza version: `1.15.1`
 - Regenerate: `PYTHONPATH=nlp/src:gen/python .venv/bin/python nlp/scripts/measure_german_separable_verbs.py`
 - An unavailable Stanza German model causes the generator to print `SKIP`, exit with status 3, and write no report; this committed report is left unchanged.
 

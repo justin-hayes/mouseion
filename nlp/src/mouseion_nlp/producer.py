@@ -98,7 +98,9 @@ GERMAN_NORMALIZATION_PROFILE = "german-standard-post-1996"
 # earlier verb (ADR 0182).
 # Version 16 stops reattaching a circumposition's closing particle and a
 # predicative adjective to the verb (ADR 0183).
-GERMAN_NORMALIZATION_VERSION = "16"
+# Version 17 adds the separable prefixes *heran*, *hervor*, *herbei*, *herüber*,
+# *hinüber*, *umher*, *dar*, *statt*, *teil* and *wider*.
+GERMAN_NORMALIZATION_VERSION = "17"
 GREEK_NORMALIZATION_PROFILE = "modern-greek"
 # Version 5 retags a reviewed Modern Greek abbreviation as X when the analyzer
 # marks it Abbr=Yes or writes it with its full stop, so it is never vocabulary.
@@ -1961,6 +1963,7 @@ GERMAN_SEPARABLE_PREFIXES = frozenset(
         "aus",
         "auseinander",
         "bei",
+        "dar",
         "durch",
         "ein",
         "empor",
@@ -1970,17 +1973,22 @@ GERMAN_SEPARABLE_PREFIXES = frozenset(
         "frei",
         "gegen",
         "her",
+        "heran",
         "herab",
         "herauf",
         "heraus",
+        "herbei",
         "herein",
+        "herüber",
         "herum",
         "herunter",
+        "hervor",
         "hin",
         "hinab",
         "hinauf",
         "hinaus",
         "hinein",
+        "hinüber",
         "hinweg",
         "hinunter",
         "hinzu",
@@ -1990,8 +1998,11 @@ GERMAN_SEPARABLE_PREFIXES = frozenset(
         "mit",
         "nach",
         "nieder",
+        "statt",
+        "teil",
         "über",
         "um",
+        "umher",
         "umhin",
         "unter",
         "vor",
@@ -2001,6 +2012,7 @@ GERMAN_SEPARABLE_PREFIXES = frozenset(
         "vorüber",
         "weg",
         "weiter",
+        "wider",
         "wieder",
         "zu",
         "zurück",
