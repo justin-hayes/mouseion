@@ -39,9 +39,8 @@ func requireStudyIneligible(t *testing.T, h Harness, owner, language string, ide
 	assert.Empty(t, read[identity], "an ineligible occurrence has no frequency form")
 }
 
-// studyOccurrenceAt returns the located reference to the occurrence at a
-// sentence ordinal in the same analysis run, using base for the run, Book,
-// corpus and unit the locator resolves.
+// studyOccurrenceAt returns the reference to the occurrence at sentenceOrdinal
+// in base's analysis run, with the locator the store resolves for it.
 func studyOccurrenceAt(t *testing.T, h Harness, owner string, base domain.StudyOccurrenceRef, sentenceOrdinal int64) domain.StudyOccurrenceRef {
 	t.Helper()
 	ref := base

@@ -223,7 +223,8 @@ func effectiveStudyDiscriminator(occurrence domain.ConcordanceResultOccurrence, 
 }
 
 // studyTokenDependency is the dependency of the occurrence's token in the
-// loaded sentence, empty when the ordinal names no token.
+// loaded sentence, empty when the ordinal names no token; the other eligibility
+// checks still apply. It mirrors the discriminator check's bounds guard.
 func studyTokenDependency(occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence) string {
 	if occurrence.TokenOrdinal < 0 || occurrence.TokenOrdinal >= int64(len(sentence.Tokens)) {
 		return ""
