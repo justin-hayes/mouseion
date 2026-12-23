@@ -538,7 +538,7 @@ func (h *contractHarness) SeedStudyOccurrenceDependency(t *testing.T, owner, boo
 	defer h.store.mu.Unlock()
 	occurrences := h.store.lemmaOccurrences[lemmaOccurrenceKey(owner, bookID)]
 	for i := range occurrences {
-		if occurrences[i].SentenceOrdinal == sentenceOrdinal {
+		if occurrences[i].SentenceOrdinal == sentenceOrdinal && occurrences[i].TokenOrdinal == 0 {
 			occurrences[i].Dependency = dependency
 			return
 		}
