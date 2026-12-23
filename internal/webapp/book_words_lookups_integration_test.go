@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// wordRow is the HTML of the word list's row for the lemma (a NOUN), or "".
+// wordRow is the HTML of Vocabulary's row for the lemma (a NOUN), or "".
 func wordRow(page, lemma string) string {
 	for _, row := range strings.Split(page, "<tr ")[1:] {
 		row, _, _ = strings.Cut(row, "</tr>")
