@@ -7,15 +7,14 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// Book detail lists a Discarded word as Discarded, never In study, with a
-// Restore labelled by the word that is the same operation as the Corpus page's
-// (ADR 0146 §8).
-func TestBookDetailShowsADiscardedWordWithRestore(t *testing.T) {
+// Book detail's summary counts a Discarded word under Discarded and links it to
+// Vocabulary; it no longer carries a Restore control (ADR 0208 §5). The restore
+// endpoint refuses a foreign or other-language request.
+func TestBookDetailSummarisesADiscardedWordAndRestoreStillWorks(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.prepared()
@@ -29,12 +28,10 @@ func TestBookDetailShowsADiscardedWordWithRestore(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, books)
 	detail := bookDetailURL(books[0].ID)
-	headword := lemmadisplay.Format("de", card.CanonicalLemma, card.UPOS)
 
 	body := getAs(t, s.h, detail, s.cookies).Body.String()
-	assert.Contains(t, body, `data-study-state>Discarded`)
-	assert.Contains(t, body, `action="/study/discards/`+discards[0].ID+`/restore"`)
-	assert.Contains(t, body, `aria-label="Restore `+headword+` (noun)"`)
+	assert.Contains(t, body, `<a href="/de/corpus/vocabulary?book=`+books[0].ID+`&amp;state=discarded">Discarded, 1 word</a>`)
+	assert.NotContains(t, body, `action="/study/discards/`+discards[0].ID+`/restore"`)
 
 	other := createAccount(t, s.ctx, s.store, "other-learner", "other-password")
 	otherCookies, _ := loginCookies(t, s.h, other.Username, "other-password")
@@ -48,9 +45,10 @@ func TestBookDetailShowsADiscardedWordWithRestore(t *testing.T) {
 
 	restore := s.post(path, url.Values{"language": {"de"}, "return_to": {detail}})
 	require.Equal(t, http.StatusSeeOther, restore.Code)
-	assert.Equal(t, detail, restore.Header().Get("Location"), "Restore returns to the Book")
+	assert.Equal(t, "/de/corpus/held#study-discards-heading", restore.Header().Get("Location"), "Restore from an old Book detail form opens the held page")
 	assert.Empty(t, s.discards())
 	after := getAs(t, s.h, detail, s.cookies).Body.String()
-	assert.NotContains(t, after, "data-study-state>Discarded")
+	assert.Contains(t, after, `<span>Discarded, 0 words</span>`)
+	assert.NotContains(t, after, "state=discarded")
 	assert.NotContains(t, after, "/restore")
 }

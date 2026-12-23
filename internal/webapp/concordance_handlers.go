@@ -329,9 +329,9 @@ func parseConstructionOrigin(query url.Values) *domain.ConcordanceConstructionOr
 }
 
 // loadConcordanceBrowseContext resolves the study language against the learner's
-// languages and validates the origin pointer to an owned Book in that language.
-// It returns the language to render with even when it fails, so a failure page
-// keeps the requested scope.
+// languages and keeps a Vocabulary origin only when the language is one of
+// theirs. It returns the language to render with even when it fails, so a
+// failure page keeps the requested scope.
 func (h *Handler) loadConcordanceBrowseContext(ctx context.Context, u domain.User, requestedLanguage string, origin browseOrigin) (string, browseOrigin, error) {
 	// The URL's language is the source of truth even on the early failure path
 	// that runs before the language lists load, so a Vocabulary Back link
@@ -353,40 +353,11 @@ func (h *Handler) loadConcordanceBrowseContext(ctx context.Context, u domain.Use
 	}
 	if origin.Active() {
 		origin.Language = language
-		validated, err := h.validateConcordanceOrigin(ctx, u.ID, language, origin)
-		if err != nil {
-			return language, origin, err
+		if language == "" {
+			origin = browseOrigin{}
 		}
-		origin = validated
 	}
 	return language, origin, nil
-}
-
-// validateConcordanceOrigin validates the origin pointer to a Browse
-// excursion. A Book origin must name an owned Book in the study language, or
-// it is dropped; it never exposes another owner's Book and authorizes nothing.
-// A Vocabulary origin keeps its language for its return link; its Books are
-// validated when the learner returns to the Vocabulary view.
-func (h *Handler) validateConcordanceOrigin(ctx context.Context, owner, language string, origin browseOrigin) (browseOrigin, error) {
-	if origin.Vocabulary {
-		if language == "" {
-			return browseOrigin{}, nil
-		}
-		return origin, nil
-	}
-	if language == "" {
-		return origin, nil
-	}
-	detail, err := h.services.Store.Vocabulary.GetBookDetail(ctx, owner, origin.BookID)
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		return browseOrigin{}, nil
-	case err != nil:
-		return origin, err
-	case detail.Book.LanguageTag != language:
-		return browseOrigin{}, nil
-	}
-	return origin, nil
 }
 
 func (h *Handler) renderConcordanceFailure(w http.ResponseWriter, r *http.Request, status int, u domain.User, language string, lookup domain.ConcordanceLookup, origin browseOrigin, changed bool) {
@@ -475,6 +446,8 @@ func safeSentenceStudyReturnURL(candidate, language, bookID string) string {
 // study language; anything else returns to that language's Concordance landing.
 // A return path under the retired Vocabulary address is rewritten to its
 // successor, so an old Sentence study link keeps its saved search and focus.
+// A retired Book origin (from_book) is accepted and stripped of every origin
+// parameter, so Sentence study still returns to the same lookup and page.
 func safeConcordanceReturnURL(candidate, language string) string {
 	landing := studyLanguagePath(pageKindConcordance, language)
 	parsed, err := url.Parse(candidate)
@@ -487,7 +460,8 @@ func safeConcordanceReturnURL(candidate, language string) string {
 	if parsed.Path != landing {
 		return landing
 	}
-	values, err := url.ParseQuery(parsed.RawQuery)
+	rawQuery, retiredBookOrigin := stripRetiredBookOriginQuery(parsed.RawQuery)
+	values, err := url.ParseQuery(rawQuery)
 	if err != nil {
 		return landing
 	}
@@ -508,7 +482,52 @@ func safeConcordanceReturnURL(candidate, language string) string {
 	if values.Get("as") == domain.ConcordanceMatchConstruction && !safeConstructionReturn(values, language) {
 		return landing
 	}
+	if retiredBookOrigin {
+		parsed.RawQuery = values.Encode()
+	}
 	return parsed.String()
+}
+
+// stripRetiredBookOriginQuery removes every origin query pair from a raw query
+// when it carries the retired Book word-list marker from_book, reporting
+// whether it did. The raw pairs are filtered before parsing so a malformed
+// value on from_book or a legacy origin key does not fail the rest of the
+// address.
+func stripRetiredBookOriginQuery(rawQuery string) (string, bool) {
+	if rawQuery == "" {
+		return rawQuery, false
+	}
+	parts := strings.Split(rawQuery, "&")
+	hasBook := false
+	for _, part := range parts {
+		if rawQueryPartKey(part) == originKeyBook {
+			hasBook = true
+			break
+		}
+	}
+	if !hasBook {
+		return rawQuery, false
+	}
+	kept := make([]string, 0, len(parts))
+	for _, part := range parts {
+		key := rawQueryPartKey(part)
+		if key == originKeyBook || key == retiredOriginKeyAll || slices.Contains(originKeys, key) {
+			continue
+		}
+		kept = append(kept, part)
+	}
+	return strings.Join(kept, "&"), true
+}
+
+// rawQueryPartKey decodes one raw query pair's key, returning it unchanged
+// when its encoding is malformed.
+func rawQueryPartKey(part string) string {
+	rawKey, _, _ := strings.Cut(part, "=")
+	key, err := url.QueryUnescape(rawKey)
+	if err != nil {
+		return rawKey
+	}
+	return key
 }
 
 // safeConcordanceReturnKeys reports whether every key of a return URL is one a

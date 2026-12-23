@@ -231,7 +231,7 @@ func TestVocabularyBulkMarks(t *testing.T) {
 
 	page := getAs(t, s.h, "/de/corpus/vocabulary", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
-	_, bulk := renderedFormFor(t, page.Body.String(), `id="book-known-mark-bulk"`)
+	_, bulk := renderedFormFor(t, page.Body.String(), `id="vocabulary-known-mark-bulk"`)
 	require.Equal(t, "page", bulk.Get("scope"))
 	require.Equal(t, "de", bulk.Get("language"))
 	back, err := url.Parse(bulk.Get("back"))
@@ -325,7 +325,7 @@ func TestVocabularyBulkUnmark(t *testing.T) {
 
 	page := getAs(t, s.h, "/de/corpus/vocabulary", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
-	_, bulk := renderedFormFor(t, page.Body.String(), `id="book-known-mark-bulk"`)
+	_, bulk := renderedFormFor(t, page.Body.String(), `id="vocabulary-known-mark-bulk"`)
 	back, err := url.Parse(bulk.Get("back"))
 	require.NoError(t, err)
 	rev := back.Query().Get("rev")
@@ -388,7 +388,7 @@ func TestVocabularyBulkMarkRefusals(t *testing.T) {
 		t.Helper()
 		page := getAs(t, s.h, path, s.cookies)
 		require.Equal(t, http.StatusOK, page.Code, page.Body.String())
-		_, fields := renderedFormFor(t, page.Body.String(), `id="book-known-mark-bulk"`)
+		_, fields := renderedFormFor(t, page.Body.String(), `id="vocabulary-known-mark-bulk"`)
 		require.Equal(t, "page", fields.Get("scope"))
 		return fields
 	}

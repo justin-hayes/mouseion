@@ -19,8 +19,8 @@ import (
 
 const entityText = "Rosa besucht den Palazzo Madama."
 
-// newEntityVocabularySetup serves one owner with no analysed Books, so the word
-// list waits only for the Book a test analyses.
+// newEntityVocabularySetup serves one owner with no analysed Books, so
+// Vocabulary waits only for the Book a test analyses.
 func newEntityVocabularySetup(t *testing.T) *lookupsSetup {
 	t.Helper()
 	ctx := t.Context()
@@ -79,8 +79,8 @@ func analyzeEntityBook(t *testing.T, s *lookupsSetup, suffix string) analyzedBoo
 
 // TestPersonEntityWordsLeaveTheBooksVocabulary analyses a German Book whose
 // person name Rosa is tagged NOUN and whose place name contains the common word
-// Palazzo, then reads the Book's word list over HTTP: Rosa leaves the
-// vocabulary and Palazzo stays (ADR 0148 decision 5).
+// Palazzo, then reads Vocabulary with the Book selected over HTTP: Rosa leaves
+// the vocabulary and Palazzo stays (ADR 0148 decision 5).
 func TestPersonEntityWordsLeaveTheBooksVocabulary(t *testing.T) {
 	t.Parallel()
 	s := newEntityVocabularySetup(t)
@@ -100,8 +100,9 @@ func TestPersonEntityWordsLeaveTheBooksVocabulary(t *testing.T) {
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []string{"besuchen", "madama", "palazzo"}, lemmas, "the person name leaves the Book's vocabulary; the place name stays")
 
-	t.Run("the word list leaves the person name out", func(t *testing.T) {
-		response := getAs(t, s.h, bookDetailURL(fixture.book.ID), s.aliceCookies)
+	list := vocabularyURL("de", vocabularyAddress{Books: []string{fixture.book.ID}})
+	t.Run("Vocabulary leaves the person name out", func(t *testing.T) {
+		response := getAs(t, s.h, list, s.aliceCookies)
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		page := response.Body.String()
 		assert.Empty(t, wordRow(page, "rosa"), "the person name is not a word of the Book")
@@ -121,7 +122,7 @@ func TestPersonEntityWordsLeaveTheBooksVocabulary(t *testing.T) {
 			NormalizationVersion: "10",
 		}}))
 
-		response := getAs(t, s.h, bookDetailURL(fixture.book.ID), s.aliceCookies)
+		response := getAs(t, s.h, list, s.aliceCookies)
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		page := response.Body.String()
 		assert.NotEmpty(t, wordRow(page, "rose"), "the correction makes the word vocabulary evidence")

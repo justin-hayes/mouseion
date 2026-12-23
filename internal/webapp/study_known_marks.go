@@ -20,6 +20,48 @@ const knownBatchParam = "known_batch"
 // (ADR 0206 §6, §8).
 const knownMarkScopeField = "scope"
 
+// knownMarkOffer is the Undo offer of a Mark or Unmark batch on a Vocabulary
+// or held-items list page (ADR 0206 §8): the batch, its notice and the list
+// address Undo returns to.
+type knownMarkOffer struct {
+	BatchID  string
+	Language string
+	Notice   string
+	Back     string
+}
+
+// knownMarkBatchNotice names a batch when the page has no other notice.
+func knownMarkBatchNotice(batch domain.StudyKnownMarkBatch) string {
+	noun := "words"
+	if batch.Count == 1 {
+		noun = "word"
+	}
+	if batch.Action == domain.StudyKnownMarkActionUnmark {
+		return fmt.Sprintf("Unmarked %d %s.", batch.Count, noun)
+	}
+	return fmt.Sprintf("Marked %d %s known.", batch.Count, noun)
+}
+
+// loadKnownMarkOffer reads the batch a list page was asked to offer Undo of.
+// It is absent unless the batch is the learner's, in the page's study language,
+// and no later Study action followed it (ADR 0206 §8).
+func (h *Handler) loadKnownMarkOffer(ctx context.Context, owner, batchID, language string) (knownMarkOffer, bool, error) {
+	batchID = strings.TrimSpace(batchID)
+	if batchID == "" {
+		return knownMarkOffer{}, false, nil
+	}
+	batch, undoable, err := h.services.Store.Study.StudyKnownMarkBatchUndoable(ctx, owner, batchID)
+	if err != nil {
+		return knownMarkOffer{}, false, err
+	}
+	if !undoable || batch.ID == "" || batch.Language != language {
+		return knownMarkOffer{}, false, nil
+	}
+	return knownMarkOffer{
+		BatchID: batch.ID, Language: batch.Language, Notice: knownMarkBatchNotice(batch),
+	}, true, nil
+}
+
 // knownMarkSubmission is a validated Mark as known or Unmark form: the words
 // it names and the scope the form posted.
 type knownMarkSubmission struct {
@@ -41,15 +83,15 @@ type knownMarkRefusal struct {
 }
 
 // markStudyKnown records the learner's Mark as known on one word or the
-// checked words of one page of a Book's Words in this book list (ADR 0206 §3,
-// §4, §7, §8). The form is bound to the list it came from: back names the
-// Book, its filters, page and evidence revision, and every posted word must be
-// a row of that page at that revision in the Book's language, or nothing is
-// written. A row's own control posts scope=row and may replace the word's
-// Discard; the bulk control's Mark skips Discarded words even when one row is
-// checked. The redirect to back names the action's batch so the page offers
-// Undo when at least one word applied, and reports Discarded words skipped
-// even when nothing applied.
+// checked words of one page of the Vocabulary or held list (ADR 0206 §3, §4,
+// §7, §8; ADR 0208 §3). The form is bound to the list it came from: back names
+// the Vocabulary or held address, and every posted word must be a row of that
+// page at its revision in the list's language, or nothing is written. A row's
+// own control posts scope=row and may replace the word's Discard; the bulk
+// control's Mark skips Discarded words even when one row is checked. The
+// redirect to back names the action's batch so the page offers Undo when at
+// least one word applied, and reports Discarded words skipped even when nothing
+// applied.
 func (h *Handler) markStudyKnown(w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
 	if !ok {
@@ -68,13 +110,13 @@ func (h *Handler) markStudyKnown(w http.ResponseWriter, r *http.Request) {
 }
 
 // unmarkStudyKnown records the learner's Unmark on one word or the checked
-// words of one page of a Book's Words in this book list or the Corpus page's
-// Marked known words (ADR 0206 §5, §7, §8, §9). It binds the form to its list
-// as Mark as known does; the store applies only to posted Marked known words
-// and skips the rest. Unmarking ends the hold, moving a studied word's due date
-// later by the time it was held, and redirects back to the list with a notice
-// that Study can offer the word again and the action's batch so the page
-// offers Undo when at least one word applied.
+// words of one page of the Vocabulary or held list (ADR 0206 §5, §7, §8, §9;
+// ADR 0208 §3). It binds the form to its list as Mark as known does; the store
+// applies only to posted Marked known words and skips the rest. Unmarking ends
+// the hold, moving a studied word's due date later by the time it was held, and
+// redirects back to the list with a notice that Study can offer the word again
+// and the action's batch so the page offers Undo when at least one word
+// applied.
 func (h *Handler) unmarkStudyKnown(w http.ResponseWriter, r *http.Request) {
 	language, _, ok := h.studyForm(w, r)
 	if !ok {
@@ -110,32 +152,24 @@ func (h *Handler) readKnownMarkSubmission(r *http.Request, language, action stri
 		return knownMarkSubmission{}, &knownMarkRefusal{http.StatusBadRequest, "The form could not be read. Nothing was changed.", corpusBack, NavigationCorpus}
 	}
 	back := strings.TrimSpace(r.FormValue("back"))
-	bookBack, isBook := safeBookDetailBack(back)
 	vocabularyBack, isVocabulary := safeVocabularyBack(back, language)
 	heldBack, isHeld := safeCorpusKnownMarkBack(back, language)
 	switch {
-	case isBook, isVocabulary:
+	case isVocabulary:
 	case isHeld && action == domain.StudyKnownMarkActionUnmark:
 	default:
 		return knownMarkSubmission{}, &knownMarkRefusal{http.StatusBadRequest, "This form did not come from a word list in this language. Nothing was changed.", corpusBack, NavigationCorpus}
 	}
-	recovery, navigation, normalizedBack := corpusBack, NavigationCorpus, corpusBack
+	recovery, normalizedBack := corpusBack, corpusBack
 	switch {
-	case isBook:
-		recovery, navigation, normalizedBack = bookBack, NavigationReading, bookBack
 	case isVocabulary:
 		recovery, normalizedBack = vocabularyBack, vocabularyBack
 	case isHeld:
 		recovery, normalizedBack = heldBack, heldBack
 	}
-	items, scope, refusal := readKnownMarkWords(r, language, recovery, navigation)
+	items, scope, refusal := readKnownMarkWords(r, language, recovery, NavigationCorpus)
 	if refusal != nil {
 		return knownMarkSubmission{}, refusal
-	}
-	if isBook {
-		if refusal := h.bookKnownMarkPageCheck(r, language, bookBack, r.Form["word"]); refusal != nil {
-			return knownMarkSubmission{}, refusal
-		}
 	}
 	if isVocabulary {
 		if refusal := h.vocabularyKnownMarkPageCheck(r, language, vocabularyBack, r.Form["word"]); refusal != nil {
@@ -177,52 +211,6 @@ func readKnownMarkWords(r *http.Request, language, recovery string, navigation N
 		items = append(items, item)
 	}
 	return items, scope, nil
-}
-
-// bookKnownMarkPageCheck binds a Book list's Mark as known or Unmark to the
-// list it came from (ADR 0206 §8): the Book is the learner's and in the
-// form's language, back's filters, page and evidence revision still load, and
-// every posted word is a row of that page. Any mismatch refuses the whole
-// submission.
-func (h *Handler) bookKnownMarkPageCheck(r *http.Request, language, back string, words []string) *knownMarkRefusal {
-	parsed, err := url.Parse(back)
-	if err != nil {
-		return &knownMarkRefusal{http.StatusBadRequest, "This form did not come from a word list. Nothing was changed.", studyKnownMarksBack(language), NavigationCorpus}
-	}
-	bookID, unescapeErr := url.PathUnescape(strings.TrimPrefix(parsed.Path, "/books/"))
-	if unescapeErr != nil || bookID == "" {
-		return &knownMarkRefusal{http.StatusBadRequest, "This form did not come from a word list. Nothing was changed.", studyKnownMarksBack(language), NavigationCorpus}
-	}
-	values, queryErr := url.ParseQuery(parsed.RawQuery)
-	if queryErr != nil {
-		return &knownMarkRefusal{http.StatusBadRequest, "This word list's address is not valid. Nothing was changed.", bookDetailURL(bookID), NavigationReading}
-	}
-	owner := user(r).ID
-	detail, err := h.services.Store.MyBooks.GetBookDetail(r.Context(), owner, bookID)
-	if errors.Is(err, domain.ErrNotFound) {
-		return &knownMarkRefusal{http.StatusNotFound, "This Book is not in your library. Nothing was changed.", readingPagePath(r.Context()), NavigationReading}
-	}
-	if err != nil {
-		return &knownMarkRefusal{http.StatusInternalServerError, "The word list could not be checked. Nothing was changed. Go back and try again.", back, NavigationReading}
-	}
-	if bookLanguage := bookStudyLanguage(detail); bookLanguage != "" && bookLanguage != language {
-		return &knownMarkRefusal{http.StatusBadRequest, "This word list belongs to a Book in another language. Nothing was changed.", bookDetailURL(bookID), NavigationReading}
-	}
-	view, problem, _ := parseBookWordsRequest(values, language, bookID, bookWordsComingUpOfferOf(detail))
-	fresh := bookWordsURL(bookID, view.Filter(), 1, "", "", nil)
-	if problem != bookWordsReady {
-		return &knownMarkRefusal{http.StatusBadRequest, "This word list's address is not valid. Nothing was changed.", bookDetailURL(bookID), NavigationReading}
-	}
-	readCtx, cancel := context.WithTimeout(r.Context(), h.interactiveReadTimeout())
-	defer cancel()
-	page, problem, _ := h.loadBookWordsPage(readCtx, owner, language, view.Query)
-	if problem != bookWordsReady {
-		return &knownMarkRefusal{http.StatusServiceUnavailable, "The word list could not be loaded to check the selection. Nothing was changed. Go back and try again.", back, NavigationReading}
-	}
-	if problem, _ := bookWordsPageCheck(view.Query, page); problem != bookWordsReady || view.Query.Revision != page.CorpusRevision {
-		return &knownMarkRefusal{http.StatusConflict, "This word list changed since the page was loaded. Nothing was changed. Open the list again and choose the words there.", fresh, NavigationReading}
-	}
-	return knownMarkRowsRefusal(words, page.Rows, fresh, NavigationReading)
 }
 
 // vocabularyKnownMarkPageCheck binds a Vocabulary list's Mark as known or
@@ -291,12 +279,11 @@ func (h *Handler) vocabularyBackCheck(r *http.Request, language, back string) (d
 	return page, fresh, nil
 }
 
-// knownMarkRowsRefusal refuses a page submission naming any word that is not a
-// row of the loaded page, with Book detail and Vocabulary sharing one
-// membership check and message.
+// knownMarkRowsRefusal refuses a Vocabulary page submission naming any word
+// that is not a row of the loaded page.
 func knownMarkRowsRefusal(words []string, rows []domain.VocabularyBrowseRow, fresh string, navigation NavigationContext) *knownMarkRefusal {
 	for _, word := range words {
-		if !bookWordsHasRow(rows, word) {
+		if !browseRowsContainRow(rows, word) {
 			return &knownMarkRefusal{http.StatusConflict, "A selected word is not on this page of the list any more. Nothing was changed. Open the list again and choose the words there.", fresh, navigation}
 		}
 	}
@@ -391,8 +378,10 @@ func knownMarkReceiptNotice(query url.Values, offered bool) string {
 
 // undoStudyKnownMarkBatch reverses one Mark or Unmark batch while its Undo is
 // offered (ADR 0206 §8). A forged CSRF is 403 and an unserved language is 404;
-// a batch that is missing or another learner's is 404; a batch no later Study
-// action left undoable is 409. On success it returns to back with "Undone.".
+// a batch that is missing or another learner's is 404; a back that is not a
+// word list this learner can return to is refused before the batch's Undo state
+// is checked; a batch no later Study action left undoable is 409. On success it
+// returns to back with "Undone.".
 func (h *Handler) undoStudyKnownMarkBatch(w http.ResponseWriter, r *http.Request) {
 	language, ok := h.studyFormLanguage(w, r)
 	if !ok {
@@ -408,15 +397,15 @@ func (h *Handler) undoStudyKnownMarkBatch(w http.ResponseWriter, r *http.Request
 		http.NotFound(w, r)
 		return
 	}
-	if !undoable {
-		http.Error(w, "This action can no longer be undone.", http.StatusConflict)
-		return
-	}
 	back := strings.TrimSpace(r.FormValue("back"))
 	studyBack := studyLanguagePath(pageKindStudy, batch.Language)
 	normalizedBack, refusal := knownMarkUndoBack(back, batch.Language, studyBack)
 	if refusal != nil {
 		renderStatus(w, r, refusal.status, KnownMarkRefusedPage(user(r), h.csrf(w, r), *refusal))
+		return
+	}
+	if !undoable {
+		http.Error(w, "This action can no longer be undone.", http.StatusConflict)
 		return
 	}
 	if err := h.services.Store.Study.UndoStudyKnownMarkBatch(r.Context(), owner, batchID, h.now()); err != nil {
@@ -438,21 +427,13 @@ func (h *Handler) undoStudyKnownMarkBatch(w http.ResponseWriter, r *http.Request
 }
 
 // knownMarkUndoBack validates an Undo's back field before the write: the
-// Study page the batch came from, a Book detail word list, or the language's
-// Vocabulary or held page. Malformed query encoding, another language's
-// Corpus address and retired Corpus addresses are refused.
+// Study page the batch came from, or the language's Vocabulary or held page.
+// Malformed query encoding, another language's Corpus address, retired
+// addresses and a Book detail address are refused.
 func knownMarkUndoBack(back, language, studyBack string) (string, *knownMarkRefusal) {
 	refusal := &knownMarkRefusal{http.StatusBadRequest, "This form did not come from a word list in this language. Nothing was changed.", studyKnownMarksBack(language), NavigationCorpus}
 	if back == studyBack {
 		return back, nil
-	}
-	if bookBack, ok := safeBookDetailBack(back); ok {
-		if values, valid := strictKnownMarkBackQuery(bookBack); valid {
-			if _, problem, _ := parseBookWordsRequest(values, language, "", bookWordsComingUpOffered); problem == bookWordsReady {
-				return bookBack, nil
-			}
-		}
-		return "", refusal
 	}
 	if vocabularyBack, ok := safeVocabularyBack(back, language); ok {
 		if values, valid := strictKnownMarkBackQuery(vocabularyBack); valid {

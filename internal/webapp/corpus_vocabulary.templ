@@ -165,7 +165,7 @@ templ vocabularyFilterForm(view vocabularyView) {
 		<label class="book-words__field" for="vocabulary-state">
 			Study state
 			<select id="vocabulary-state" name="state">
-				for _, option := range bookWordStateOptions {
+				for _, option := range studyStateOptions {
 					<option value={ option.Value } selected?={ option.Value == view.Address.State }>{ option.Label }</option>
 				}
 			</select>
@@ -303,11 +303,11 @@ templ vocabularyEmpty(view vocabularyView) {
 // checkbox ships hidden and static/book.js reveals it and selects the page's
 // rows.
 templ vocabularyBulkForm(view vocabularyView, csrf string) {
-	<form id={ bookKnownMarkBulkFormID } class="book-words__bulk" method="post" action="/study/known-marks">
+	<form id={ vocabularyKnownMarkBulkFormID } class="book-words__bulk" method="post" action="/study/known-marks">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="scope" value="page"/>
-		<input type="hidden" name="back" value={ view.bulkBack() } data-book-list-back/>
+		<input type="hidden" name="back" value={ view.bulkBack() }/>
 		<label class="book-words__select-page" data-book-select-page hidden>
 			<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
 			<span>Select all on this page</span>
@@ -351,7 +351,7 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 						<th scope="row" role="rowheader" class="book-word__lemma" lang={ view.Language }>
 							if row.UPOS != "" {
 								<label class="book-word__select">
-									<input type="checkbox" class="select-checkbox" name="word" value={ key } form={ bookKnownMarkBulkFormID } data-book-word-select/>
+									<input type="checkbox" class="select-checkbox" name="word" value={ key } form={ vocabularyKnownMarkBulkFormID } data-book-word-select/>
 									<span class="sr-only" lang="en">{ view.selectLabel(row.VocabularyBrowseRow) }</span>
 								</label>
 							}
@@ -391,16 +391,16 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 							</td>
 						}
 						<td role="cell" class="book-word__state">
-							<span class={ "book-word__dot book-word__dot--" + bookWordStateClass(row.State) } aria-hidden="true"></span>
+							<span class={ "book-word__dot book-word__dot--" + studyStateClass(row.State) } aria-hidden="true"></span>
 							<span class="book-word__state-label" data-study-state>{ string(row.State) }</span>
 							if row.UPOS != "" {
-								if row.State == bookWordDiscarded && row.DiscardID != "" {
+								if row.State == studyStateDiscarded && row.DiscardID != "" {
 									@studyRestoreForm("book-word-restore", csrf, view.Language, row.DiscardID, view.restoreLabel(row.VocabularyBrowseRow), view.markKnownBack(row.VocabularyBrowseRow))
 								}
 								switch row.State {
-									case bookWordNotIntroduced, bookWordInStudy, bookWordMature, bookWordDiscarded:
+									case studyStateNotIntroduced, studyStateInStudy, studyStateMature, studyStateDiscarded:
 										@vocabularyWordMarkKnown(view, row, csrf)
-									case bookWordMarkedKnown:
+									case studyStateMarkedKnown:
 										@vocabularyWordUnmark(view, row, csrf)
 								}
 							}
@@ -427,7 +427,7 @@ templ vocabularyWordMarkKnown(view vocabularyView, row vocabularyRow, csrf strin
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
 		<input type="hidden" name="scope" value="row"/>
-		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
+		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) }/>
 		<button class="button button--outline" type="submit" aria-label={ view.markKnownLabel(row.VocabularyBrowseRow) }>Mark as known for recognition</button>
 	</form>
 }
@@ -441,7 +441,7 @@ templ vocabularyWordUnmark(view vocabularyView, row vocabularyRow, csrf string) 
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
 		<input type="hidden" name="scope" value="row"/>
-		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
+		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) }/>
 		<button class="button button--outline" type="submit" aria-label={ view.unmarkLabel(row.VocabularyBrowseRow) }>Unmark</button>
 	</form>
 }

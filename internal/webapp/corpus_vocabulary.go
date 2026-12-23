@@ -253,7 +253,7 @@ func parseVocabularyStateQuery(values url.Values) (string, bool) {
 	if len(values["state"]) > 1 {
 		return "", false
 	}
-	state, ok := bookWordStateFilterOf(values.Get("state"))
+	state, ok := studyStateFilterOf(values.Get("state"))
 	if !ok {
 		return "", false
 	}
@@ -404,7 +404,7 @@ func vocabularyComingUpOffered(address vocabularyAddress, options []domain.MyBoo
 	}
 	for _, option := range options {
 		if option.Book.ID == address.Books[0] {
-			return bookWordsComingUpOfferOf(option) == bookWordsComingUpOffered
+			return bookComingUpOfferOf(option) == bookComingUpOffered
 		}
 	}
 	return false
@@ -653,7 +653,7 @@ type vocabularyView struct {
 	// named: the notice as success feedback and, while the batch is undoable,
 	// its Undo form. They render in every view state so Undo is never lost.
 	Notice string
-	Offer  *bookKnownMarkOffer
+	Offer  *knownMarkOffer
 	// FocusRow is the row a row action or Concordance return asks to focus,
 	// and FocusRowFound reports whether the loaded page still has it. A
 	// missing row focuses the results heading instead.
@@ -664,7 +664,7 @@ type vocabularyView struct {
 // vocabularyRow is one word in the Vocabulary list with its Study state.
 type vocabularyRow struct {
 	domain.VocabularyBrowseRow
-	State bookWordState
+	State studyState
 }
 
 // restoreLabel names the word on its Restore control, with its part of speech
@@ -803,7 +803,7 @@ func vocabularySummary(view vocabularyView) string {
 		summary += " · " + strings.Join(names, ", ")
 	}
 	if view.Address.State != "" {
-		summary += " · " + bookWordStateLabel(view.Address.State)
+		summary += " · " + studyStateLabel(view.Address.State)
 	}
 	if prefix := strings.TrimSpace(view.Address.Prefix); prefix != "" {
 		summary += " · starting with “" + prefix + "”"
@@ -950,10 +950,10 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 	}
 	view.Rows = make([]vocabularyRow, 0, len(page.Rows))
 	for _, row := range page.Rows {
-		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: bookWordStateOf(row)})
+		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: studyStateOf(row)})
 	}
 	view.FocusRow = address.Row
-	view.FocusRowFound = bookWordsHasRow(page.Rows, view.FocusRow)
+	view.FocusRowFound = browseRowsContainRow(page.Rows, view.FocusRow)
 	return view, http.StatusOK
 }
 

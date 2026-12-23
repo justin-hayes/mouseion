@@ -561,8 +561,8 @@ func studyKnownMarksSection(csrf, language string, marks *studyKnownMarksView) t
 // knownMarkReceipt is the result of a Mark or Unmark on a list page (ADR 0206
 // §8, §9): the notice as success feedback and, while the batch is undoable,
 // its Undo form beside it, never inside the feedback. prefix names the page's
-// form and button ids, so Book detail and the held page each keep their own.
-func knownMarkReceipt(csrf, notice string, offer *bookKnownMarkOffer, prefix string) templ.Component {
+// form and button ids, so Vocabulary and the held page each keep their own.
+func knownMarkReceipt(csrf, notice string, offer *knownMarkOffer, prefix string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -617,10 +617,10 @@ func knownMarkReceipt(csrf, notice string, offer *bookKnownMarkOffer, prefix str
 }
 
 // knownMarkBatchUndoForm is the Undo of the Mark or Unmark batch a page was returned
-// from (ADR 0206 §8, §9). prefix names the page's form and button ids, so Book
-// detail and the held page each keep their own. It posts to the batch route
-// with the page address Undo returns to.
-func knownMarkBatchUndoForm(csrf string, offer bookKnownMarkOffer, prefix string) templ.Component {
+// from (ADR 0206 §8, §9). prefix names the page's form and button ids, so
+// Vocabulary and the held page each keep their own. It posts to the batch
+// route with the page address Undo returns to.
+func knownMarkBatchUndoForm(csrf string, offer knownMarkOffer, prefix string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {

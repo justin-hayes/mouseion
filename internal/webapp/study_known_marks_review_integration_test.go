@@ -23,84 +23,6 @@ func firstBookID(t *testing.T, s *studyHarness) string {
 	return books[0].ID
 }
 
-// A Book list's Mark as known and Unmark are bound to the Book, language,
-// filter, page and evidence revision the list was served at (ADR 0206 §8):
-// a stale revision, a word on another page or Book, another Book's language,
-// and a mixed valid/invalid batch refuse the whole submission and write
-// nothing.
-func TestStudyBookKnownMarkIsBoundToTheServedBookListPageAndRevision(t *testing.T) {
-	t.Parallel()
-	s := newStudyHarness(t)
-	bookA := s.seedBook("reading", studyWordPair()...)
-	bookB := s.seedBook("other", testutil.CorpusWord{Lemma: "tisch", UPOS: "NOUN", Occurrences: 1})
-	italian := s.seedBookIn("it", "italian", testutil.CorpusWord{Lemma: "casa", UPOS: "NOUN", Occurrences: 1})
-
-	haus := domain.WordItem("de", "haus", "NOUN", "")
-	buch := domain.WordItem("de", "buch", "NOUN", "")
-	tisch := domain.WordItem("de", "tisch", "NOUN", "")
-
-	t.Run("a stale revision refuses everything", func(t *testing.T) {
-		_, fields := s.bookKnownMarkForm(bookA.ID, nil, haus, "/study/known-marks")
-		back, err := url.Parse(fields.Get("back"))
-		require.NoError(t, err)
-		query := back.Query()
-		query.Set("rev", "stale-revision")
-		back.RawQuery = query.Encode()
-		fields.Set("back", back.String())
-		response := s.post("/study/known-marks", fields)
-		assert.Equal(t, http.StatusConflict, response.Code)
-		assert.Contains(t, response.Body.String(), "This word list changed since the page was loaded.")
-		assert.Empty(t, s.discards())
-	})
-	t.Run("a mixed batch with a word off the filtered page writes nothing", func(t *testing.T) {
-		fields := s.bookBulkKnownMarkFormAt(bookA.ID, url.Values{"q": {"haus"}}, []domain.StudyItem{haus, buch})
-		response := s.post("/study/known-marks", fields)
-		assert.Equal(t, http.StatusConflict, response.Code)
-		assert.Contains(t, response.Body.String(), "A selected word is not on this page of the list any more.")
-		assert.Empty(t, s.discards(), "the valid word in the mixed batch is not written")
-	})
-	t.Run("a mixed batch with an unknown word writes nothing", func(t *testing.T) {
-		fields := s.bookBulkKnownMarkForm(bookA.ID, []domain.StudyItem{haus, domain.WordItem("de", "nirgendwo", "NOUN", "")})
-		response := s.post("/study/known-marks", fields)
-		assert.Equal(t, http.StatusConflict, response.Code)
-		assert.Empty(t, s.discards())
-	})
-	t.Run("a word from another Book against this Book's list writes nothing", func(t *testing.T) {
-		_, fields := s.bookKnownMarkForm(bookB.ID, nil, tisch, "/study/known-marks")
-		fields.Set("word", browseRowKey(haus.UPOS, haus.CanonicalLemma, haus.LexicalDiscriminator))
-		response := s.post("/study/known-marks", fields)
-		assert.Equal(t, http.StatusConflict, response.Code)
-		assert.Empty(t, s.discards())
-	})
-	t.Run("a Book in another language is refused before writing", func(t *testing.T) {
-		_, fields := s.bookKnownMarkForm(italian.ID, nil, domain.WordItem("it", "casa", "NOUN", ""), "/study/known-marks")
-		fields.Set("language", "de")
-		response := s.post("/study/known-marks", fields)
-		assert.Equal(t, http.StatusBadRequest, response.Code)
-		assert.Contains(t, response.Body.String(), "belongs to a Book in another language.")
-		assert.Empty(t, s.discards())
-	})
-	t.Run("an empty bulk selection explains what to do", func(t *testing.T) {
-		fields := s.bookBulkKnownMarkForm(bookA.ID, nil)
-		response := s.post("/study/known-marks", fields)
-		assert.Equal(t, http.StatusBadRequest, response.Code)
-		assert.Contains(t, response.Body.String(), "Select at least one word.")
-		assert.Contains(t, response.Body.String(), `id="known-mark-refused-back"`)
-		assert.Empty(t, s.discards())
-	})
-	t.Run("more than a page of words is refused with a way back", func(t *testing.T) {
-		fields := s.bookBulkKnownMarkForm(bookA.ID, nil)
-		for i := range domain.VocabularyBrowsePageSize + 1 {
-			fields.Add("word", "NOUN:wort"+strconv.Itoa(i))
-		}
-		response := s.post("/study/known-marks", fields)
-		assert.Equal(t, http.StatusBadRequest, response.Code)
-		assert.Contains(t, response.Body.String(), "Select at most 25 words")
-		assert.Contains(t, response.Body.String(), `id="known-mark-refused-back"`)
-		assert.Empty(t, s.discards())
-	})
-}
-
 // A bulk Mark skips every Discarded row even when every checked row is
 // Discarded: it reports the skipped count without creating a batch or Undo,
 // and no row changes (ADR 0206 §6, §8).
@@ -130,7 +52,7 @@ func TestStudyBookBulkMarkReportsAllDiscardedRowsSkippedWithoutABatch(t *testing
 	lonePage := getAs(t, s.h, loneLocation.RequestURI(), s.cookies)
 	require.Equal(t, http.StatusOK, lonePage.Code)
 	assert.Contains(t, lonePage.Body.String(), "No words to mark. 1 Discarded word skipped")
-	assert.NotContains(t, lonePage.Body.String(), `id="book-known-mark-undo"`, "all-skipped offers no Undo")
+	assert.NotContains(t, lonePage.Body.String(), `id="vocabulary-known-mark-undo"`, "all-skipped offers no Undo")
 
 	response := s.post("/study/known-marks", s.bookBulkKnownMarkForm(bookID, words))
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
@@ -142,7 +64,7 @@ func TestStudyBookBulkMarkReportsAllDiscardedRowsSkippedWithoutABatch(t *testing
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
 	assert.Contains(t, body, "No words to mark. 2 Discarded words skipped")
-	assert.NotContains(t, body, `id="book-known-mark-undo"`, "all-skipped offers no Undo")
+	assert.NotContains(t, body, `id="vocabulary-known-mark-undo"`, "all-skipped offers no Undo")
 	stored := s.discards()
 	require.Len(t, stored, 2)
 	for _, discard := range stored {
@@ -166,11 +88,11 @@ func TestStudyBookMarkStaleReceiptShowsNoNoticeOrUndo(t *testing.T) {
 	require.NotEmpty(t, firstNotice)
 	s.markKnownFromBook(bookID, buch)
 
-	stale := getAs(t, s.h, bookDetailURL(bookID)+"?known_batch="+url.QueryEscape(firstBatch)+"&message="+url.QueryEscape(firstNotice), s.cookies)
+	stale := getAs(t, s.h, vocabularyBookWordsURL(bookID, url.Values{"known_batch": {firstBatch}, "message": {firstNotice}}), s.cookies)
 	require.Equal(t, http.StatusOK, stale.Code)
 	body := stale.Body.String()
 	assert.NotContains(t, body, firstNotice, "a stale receipt does not show its notice")
-	assert.NotContains(t, body, `id="book-known-mark-undo"`, "a stale receipt offers no Undo")
+	assert.NotContains(t, body, `id="vocabulary-known-mark-undo"`, "a stale receipt offers no Undo")
 	assert.Contains(t, body, `data-study-state>Marked known</span>`)
 }
 
@@ -195,14 +117,14 @@ func TestStudyUnmarkRemarkUndoLeavesTheFirstMarksPlanTombstone(t *testing.T) {
 	require.False(t, afterFirst.RemovedAt.IsZero())
 	automaticTombstone := afterFirst.RemovedAt
 
-	action, fields := s.bookKnownMarkForm(bookID, nil, target.Item, "/study/known-marks/unmark")
+	action, fields := s.bookKnownMarkForm(bookID, target.Item, "/study/known-marks/unmark")
 	unmark := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, unmark.Code, unmark.Body.String())
 	afterUnmark := planItemForLemma(t, s.dayPlan("de", studyDay), target.Item.CanonicalLemma)
 	assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, afterUnmark.RemovedReason, "an Unmark leaves the first mark's tombstone")
 	assert.True(t, automaticTombstone.Equal(afterUnmark.RemovedAt))
 
-	action, fields = s.bookKnownMarkForm(bookID, nil, target.Item, "/study/known-marks")
+	action, fields = s.bookKnownMarkForm(bookID, target.Item, "/study/known-marks")
 	second := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, second.Code, second.Body.String())
 	secondLocation, err := url.Parse(second.Header().Get("Location"))
@@ -211,7 +133,7 @@ func TestStudyUnmarkRemarkUndoLeavesTheFirstMarksPlanTombstone(t *testing.T) {
 	require.NotEmpty(t, secondBatch)
 
 	undo := s.post("/study/known-marks/batches/"+secondBatch+"/undo", url.Values{
-		"language": {"de"}, "back": {bookDetailURL(bookID)},
+		"language": {"de"}, "back": {fields.Get("back")},
 	})
 	require.Equal(t, http.StatusSeeOther, undo.Code, undo.Body.String())
 	undoLocation, err := url.Parse(undo.Header().Get("Location"))
@@ -222,7 +144,7 @@ func TestStudyUnmarkRemarkUndoLeavesTheFirstMarksPlanTombstone(t *testing.T) {
 	assert.True(t, automaticTombstone.Equal(afterUndo.RemovedAt), "the first mark's removal time stands")
 	assert.Equal(t, originalPosition, afterUndo.Position)
 	assert.Empty(t, s.discards())
-	page := getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String()
+	page := getAs(t, s.h, vocabularyBookWordsURL(bookID, nil), s.cookies).Body.String()
 	assert.Contains(t, renderedBookWordRow(t, page, target.Item.CanonicalLemma), `data-study-state>In study</span>`, "undoing the second mark leaves the word in study, not marked")
 }
 
@@ -262,7 +184,7 @@ func TestStudyUndoingAMarkRestoresItsEntryInPlaceWithAnotherCardShown(t *testing
 	assert.Equal(t, 1, afterMark.Remaining())
 
 	page := getAs(t, s.h, location.RequestURI(), s.cookies).Body.String()
-	undoAction, undoFields := renderedFormFor(t, page, `id="book-known-mark-undo"`)
+	undoAction, undoFields := renderedFormFor(t, page, `id="vocabulary-known-mark-undo"`)
 	undo := s.post(undoAction, undoFields)
 	require.Equal(t, http.StatusSeeOther, undo.Code, undo.Body.String())
 	restored := s.dayPlan("de", studyDay)
@@ -289,7 +211,7 @@ func TestStudyUndoingAnUnmarkRestoresTheMarkAndDueDate(t *testing.T) {
 
 	s.markKnownFromBook(bookID, target.StudyItem)
 	s.clock.Advance(30 * time.Hour)
-	action, fields := s.bookKnownMarkForm(bookID, nil, target.StudyItem, "/study/known-marks/unmark")
+	action, fields := s.bookKnownMarkForm(bookID, target.StudyItem, "/study/known-marks/unmark")
 	unmark := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, unmark.Code, unmark.Body.String())
 	shifted := s.progressByID(target.ID)
@@ -298,7 +220,7 @@ func TestStudyUndoingAnUnmarkRestoresTheMarkAndDueDate(t *testing.T) {
 	require.NoError(t, err)
 
 	page := getAs(t, s.h, location.RequestURI(), s.cookies).Body.String()
-	undoAction, undoFields := renderedFormFor(t, page, `id="book-known-mark-undo"`)
+	undoAction, undoFields := renderedFormFor(t, page, `id="vocabulary-known-mark-undo"`)
 	undo := s.post(undoAction, undoFields)
 	require.Equal(t, http.StatusSeeOther, undo.Code, undo.Body.String())
 	undoLocation, err := url.Parse(undo.Header().Get("Location"))
@@ -312,7 +234,7 @@ func TestStudyUndoingAnUnmarkRestoresTheMarkAndDueDate(t *testing.T) {
 	require.Len(t, discards, 1)
 	assert.Equal(t, domain.StudyDiscardMarkedKnown, discards[0].Disposition)
 	assert.Equal(t, target.StudyItem, discards[0].StudyItem)
-	bookPage := getAs(t, s.h, bookDetailURL(bookID), s.cookies).Body.String()
+	bookPage := getAs(t, s.h, vocabularyBookWordsURL(bookID, nil), s.cookies).Body.String()
 	assert.Contains(t, renderedBookWordRow(t, bookPage, target.CanonicalLemma), `data-study-state>Marked known</span>`)
 }
 
@@ -410,7 +332,7 @@ func TestStudyMaterialReservedBeforeAMarkIsNotPreparedUntilUnmarked(t *testing.T
 	assert.Zero(t, counts.Ready)
 	assert.Zero(t, s.provider.Calls(), "no provider is asked for a held word")
 
-	action, fields := s.bookKnownMarkForm(bookID, nil, haus, "/study/known-marks/unmark")
+	action, fields := s.bookKnownMarkForm(bookID, haus, "/study/known-marks/unmark")
 	unmark := s.post(action, fields)
 	require.Equal(t, http.StatusSeeOther, unmark.Code, unmark.Body.String())
 	s.page()

@@ -55,7 +55,7 @@ func TestVocabularyRowControlsByStudyState(t *testing.T) {
 		Page:     page,
 	}
 	for _, row := range rows {
-		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: bookWordStateOf(row)})
+		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: studyStateOf(row)})
 	}
 	var output bytes.Buffer
 	require.NoError(t, VocabularyListPageView(domain.User{Username: "learner"}, "csrf-token", view).Render(context.Background(), &output))
@@ -70,7 +70,7 @@ func TestVocabularyRowControlsByStudyState(t *testing.T) {
 		assert.Contains(t, row, `>Mark as known for recognition</button>`, lemma)
 		assert.Contains(t, row, `name="csrf_token" value="csrf-token"`, lemma)
 		assert.Contains(t, row, `name="language" value="de"`, lemma)
-		assert.Contains(t, row, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3A`+lemma+`" data-book-list-back`, lemma)
+		assert.Contains(t, row, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3A`+lemma+`"`, lemma)
 		assert.Contains(t, row, `<input type="hidden" name="scope" value="row">`, lemma)
 		assert.Equal(t, 1, strings.Count(row, "<form"), lemma)
 		assert.NotContains(t, row, `/restore`, lemma)
@@ -84,7 +84,7 @@ func TestVocabularyRowControlsByStudyState(t *testing.T) {
 	assert.Contains(t, discarded, `action="/study/known-marks"`)
 	assert.Contains(t, discarded, `name="word" value="VERB:weg"`)
 	assert.Contains(t, discarded, `aria-label="Mark as known for recognition weg (verb)"`)
-	assert.Contains(t, discarded, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aweg" data-book-list-back`)
+	assert.Contains(t, discarded, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aweg"`)
 	assert.Contains(t, discarded, `<input type="hidden" name="scope" value="row">`)
 	assert.Equal(t, 2, strings.Count(discarded, "<form"), "Restore and Mark as known sit side by side")
 
@@ -94,7 +94,7 @@ func TestVocabularyRowControlsByStudyState(t *testing.T) {
 	assert.Contains(t, marked, `action="/study/known-marks/unmark"`)
 	assert.Contains(t, marked, `name="word" value="VERB:klug"`)
 	assert.Contains(t, marked, `aria-label="Unmark klug (verb)"`)
-	assert.Contains(t, marked, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aklug" data-book-list-back`)
+	assert.Contains(t, marked, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aklug"`)
 	assert.Equal(t, 1, strings.Count(marked, "<form"))
 	assert.NotContains(t, marked, `action="/study/known-marks"`)
 	assert.NotContains(t, marked, `/restore`)
@@ -127,22 +127,22 @@ func TestVocabularyBulkFormAndRowCheckboxes(t *testing.T) {
 		Page:     page,
 	}
 	for _, row := range rows {
-		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: bookWordStateOf(row)})
+		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: studyStateOf(row)})
 	}
 	html := renderVocabularyView(t, view)
 
 	assert.Contains(t, html, `<section id="vocabulary-workflow"`)
 	assert.Contains(t, html, `data-select-page-region`)
-	assert.Contains(t, html, `<form id="book-known-mark-bulk" class="book-words__bulk" method="post" action="/study/known-marks">`)
+	assert.Contains(t, html, `<form id="vocabulary-known-mark-bulk" class="book-words__bulk" method="post" action="/study/known-marks">`)
 	assert.Contains(t, html, `>Mark as known for recognition</button>`)
 	assert.Contains(t, html, `formaction="/study/known-marks/unmark"`)
 	assert.Contains(t, html, `data-book-select-page hidden`)
 	assert.Contains(t, html, `data-book-select-page-checkbox`)
-	assert.Contains(t, html, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1" data-book-list-back`)
+	assert.Contains(t, html, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1"`)
 	assert.Contains(t, html, `<input type="hidden" name="scope" value="page">`)
-	assert.Contains(t, html, `type="checkbox" class="select-checkbox" name="word" value="VERB:essen" form="book-known-mark-bulk" data-book-word-select`)
+	assert.Contains(t, html, `type="checkbox" class="select-checkbox" name="word" value="VERB:essen" form="vocabulary-known-mark-bulk" data-book-word-select`)
 	assert.Contains(t, html, `Select essen (verb)`)
-	assert.Contains(t, html, `type="checkbox" class="select-checkbox" name="word" value="VERB:klug" form="book-known-mark-bulk" data-book-word-select`)
+	assert.Contains(t, html, `type="checkbox" class="select-checkbox" name="word" value="VERB:klug" form="vocabulary-known-mark-bulk" data-book-word-select`)
 	assert.Equal(t, 2, strings.Count(html, `data-book-word-select`), "one checkbox per word row; an Idiom row has none")
 	idiom := renderedVocabularyRow(t, html, "ins gras beissen")
 	assert.NotContains(t, idiom, `data-book-word-select`)
@@ -221,7 +221,7 @@ func TestVocabularyFocusRowOnReturn(t *testing.T) {
 	}
 	base := vocabularyView{
 		Language: "de", Address: vocabularyAddress{Page: 1, Revision: "rev-1", Row: "NOUN:haus"}, Page: page,
-		Rows: []vocabularyRow{{VocabularyBrowseRow: page.Rows[0], State: bookWordMature}},
+		Rows: []vocabularyRow{{VocabularyBrowseRow: page.Rows[0], State: studyStateMature}},
 	}
 
 	t.Run("a present row takes focus and the heading does not", func(t *testing.T) {

@@ -84,11 +84,11 @@ test.describe('native WebKit smoke journey', () => {
       await page.keyboard.press('Space');
       await expect(account).not.toHaveAttribute('open', '');
 
-      await page.goto('/books/fixture-book');
+      await page.goto('/de/corpus/vocabulary?book=fixture-book');
       const prefix = page.getByRole('searchbox', { name: 'Lemma starts with' });
       await prefix.fill('haus');
       await prefix.press('Enter');
-      await expect(page).toHaveURL(/\/books\/fixture-book\?q=haus/);
+      await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?.*q=haus/);
       await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
       // The native Study state select applies with Search, and a compact row opens with its native disclosure.
       await page.getByRole('combobox', { name: 'Study state' }).selectOption('mature');

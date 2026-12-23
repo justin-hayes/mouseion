@@ -34,7 +34,7 @@ type studyKnownMarksView struct {
 	Rows       []studyKnownMarkRow
 	LoadFailed bool
 	Notice     string
-	Offer      *bookKnownMarkOffer
+	Offer      *knownMarkOffer
 }
 
 // studyKnownMarkRows lists the language's Marked known words, newest first by

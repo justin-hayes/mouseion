@@ -66,16 +66,17 @@ The handoff's shared blocks, as built:
 | `StatusBadge` | Compactly identify a resource state that is not a Book state | Neutral, information, success, warning, danger | Devices & sync (Active, Revoked) |
 | `StatusPill` | Name a Book's state in one or two words with a dot in its state group's colour | Blue, green, neutral, amber, red, grey | Reading rows, Needs your attention, Book detail, Activity |
 | `Feedback` | Explain a result, degraded state or blocking error | Information, success, warning, error | Reading, Book detail, Catalog, Classical Work page, Corpus, Activity, Devices & sync |
-| `EmptyState` | Explain why a collection is empty and the next useful action | With or without a title or an action; one of six icons | Reading, Study overview, Activity, Devices & sync (and its documents tabs), Catalog, the Book word list, Corpus |
+| `EmptyState` | Explain why a collection is empty and the next useful action | With or without a title or an action; one of six icons | Reading, Study overview, Activity, Devices & sync (and its documents tabs), Catalog, Corpus |
 | `OnboardingChecklist` | Walk a new learner through three steps, each derived from real state | Step to do, done, skipped, locked; the next step is marked | Reading until all three steps are done (a skipped e-reader step counts) or a Book is started |
-| `ResponsiveTable` | Contain tabular overflow without page-level horizontal scrolling | Labelled focusable region | Classical Work page, Corpus (the Book word list and Activity's Technical details follow the same rules in their own markup) |
+| `ResponsiveTable` | Contain tabular overflow without page-level horizontal scrolling | Labelled focusable region | Classical Work page, Corpus (Vocabulary and Activity's Technical details follow the same rules in their own markup) |
 | `Confirmation` | Reveal consequences before submitting a consequential server action | Neutral or danger; copy stays workflow-specific | Reading rows, Analysis and Source structure updates, Devices & sync |
 | `ComprehensionBar` | Show how much of one Book the learner can read: Mature, then In study, the rest empty, with its figures | Ready only; updating and unavailable counts show no bar | Current reading hero; Book detail's key figures reuse its shares |
 | Simple progress | How far a Book is read, as one 6px bar beside "N% read" | With a position only | Reading rows |
 | Step progress | A preparing Book's three steps with percent and time elapsed | Waiting, running, done | Activity |
 | Key-figure strip | A Book's few real figures side by side in one bordered strip | Present figures only; 2 × 2 on compact screens | Book detail |
 | Quote card | One passage from a Book with what it is about beside it | Lookup or Highlight | Book detail |
-| Word table | A Book's words by Study state with a state filter, row vocabulary actions and current-page bulk Mark as known for recognition and Unmark; one-line rows that expand on compact screens. The Corpus Vocabulary view uses the same row pattern for words across Books with a prefix, Study state and part of speech filter form, the same Restore, Mark as known for recognition and Unmark row controls, row checkboxes and current-page bulk form, and return-to-the-same-list behavior | All states or one state; collapsed or expanded row; Marked known state; notice and Undo receipt | Book detail, Corpus (Vocabulary) |
+| Word table | The Corpus Vocabulary view's words across Books with a prefix, Study state, part of speech, Book selection and Coming up filter form; rows carry the Restore, Mark as known for recognition and Unmark row controls, row checkboxes and current-page bulk form, and return to the same list position. An old Book detail `/books/{id}` `back` is refused with `400` and Corpus current, and Restore from an old Book detail form lands on the held page's Discarded section. One-line rows that expand on compact screens | Collapsed or expanded row; Marked known state; notice and Undo receipt; refused old Book form | Corpus (Vocabulary) |
+| Book words summary | The Words in this book card on Book detail: "N lemmas" and one entry per Study state in the Vocabulary filter's order, naming each "<State label>, N words" ("1 word"); a positive count links to Vocabulary with the Book and that state and zero is plain text. Below, up to ten most frequent Not yet introduced words in the Vocabulary order with their part of speech and "N× in this book", each linked to Concordance with a Vocabulary origin, then **Browse all words** and (when offered) **Coming up**; no edits or reading marks. Counts, preview or links are withheld or replaced in no-analysis, updating, unavailable, no-words and failed states | Counts and preview; no Not yet introduced words; no words; no completed analysis; counts updating or unavailable; failed read with **Try again** | Book detail |
 | Corpus view switch | Two plain links under the Corpus heading, Vocabulary and Concordance, with `aria-current="page"` on the current one | Current view; works without JavaScript; wraps at 320px | Corpus (Vocabulary, Concordance) |
 | Corpus sort links | Three chip links above the Vocabulary table order it by Most frequent, In most Books or A–Z, with `aria-current="true"` on the active order | Active order; works without JavaScript; wraps at 320px | Corpus (Vocabulary) |
 | Row actions menu | Hold a row's less common actions behind one 44px icon button | Closed or open; destructive items as red text | Reading rows |
@@ -135,6 +136,14 @@ The held lists are no longer on the Concordance page; they have their own
 **Discarded and Marked known** page (`/{language}/corpus/held`), reached from
 Vocabulary (below its view switch, in every state) and Study.
 
+A retired Book word-list origin (`from_book`) is dropped: the Concordance
+results or Sentence study sentence open normally with no origin return link,
+no link or form repeats any `from_*` origin parameter, and Sentence study
+returns to the same Concordance lookup and page with every origin parameter
+stripped. A Vocabulary origin keeps its **Back to Vocabulary** link and hidden
+origin fields through searches, Forms found, Read by you, paging, refresh and
+Sentence study.
+
 ## Discarded and Marked known page
 
 The page's `h1` is "Discarded and Marked known", with a **Back to Corpus** link
@@ -152,7 +161,9 @@ checkboxes and **Unmark** still post as a plain form. A returning Mark or
 Unmark shows a `known-mark-receipt`: success `Feedback` with the notice beside
 the shared batch **Undo** form (never inside `Feedback`). Restore, Unmark and
 Undo return to the page at their section's anchor; the former `/corpus` and
-`/corpus/concordance` return addresses are refused with 400.
+`/corpus/concordance` return addresses are refused with 400, and so is a Book
+detail `/books/{id}` on Mark, Unmark and Undo, while Restore from an old Book
+detail form still restores and lands on the Discarded section.
 
 **Vocabulary** (`/{language}/corpus/vocabulary`, new feature file
 `corpus_vocabulary.templ`, styles in `corpus.css`) is a card holding the list
@@ -188,10 +199,10 @@ has columns **Lemma**, **Part of speech**, **Occurrences**, **Books** and
 **Study state** without a selection, and **Lemma**, **Part of speech**, **In
 selected Books**, **All Books**, **Books** and **Study state** with one,
 where "Books" counts selected Books containing the word and frequency uses the
-selected-Books count; on compact screens each row collapses like the Book word
-list's to the lemma, selected occurrence count, state dot and a 44px
-disclosure, expanding to show the part of speech and counts. Each row offers the Book
-word list's row controls with the same labels, accessible names and routes:
+selected-Books count; on compact screens each row collapses to the lemma, selected occurrence
+count, state dot and a 44px disclosure, expanding to show the part of speech
+and counts. Each row offers the same row controls with the same labels,
+accessible names and routes:
 **Restore** and **Mark as known for recognition** on a Discarded word, **Mark
 as known for recognition** on a Not yet introduced, In study or Mature word,
 **Unmark** on a Marked known word. Vocabulary excludes Idioms, proper nouns and
@@ -202,10 +213,12 @@ fragment, checks the page and loaded revision, and returns to the same filters,
 sort, page, revision and row focus; the Vocabulary page renders the action's
 notice and **Undo** receipt above its results in every state (including
 withheld, 400, 404, 409 and failed responses) so Undo is never lost. A returned
-row takes focus; when the row is gone the page shows the Book word list's
-missing-row message and focuses the results heading. Restore accepts
-`/books/{id}` or the same Vocabulary address and otherwise lands on the held
-page's Discarded section. A pager ("Page N of M", Previous/Next in
+row takes focus; when the row is gone the page shows the Vocabulary
+missing-row message and focuses the results heading. Restore accepts the same
+Vocabulary address and otherwise lands on the held page's Discarded section,
+including for an old Book detail `/books/{id}` return address; Mark, Unmark
+and Undo refuse a Book detail `/books/{id}` `back` with 400 and the word-list
+refusal message, changing nothing. A pager ("Page N of M", Previous/Next in
 `nav[aria-label="Word pages"]`) follows the table and keeps applied filters,
 selected Books and chosen sort; Refresh status keeps filters, Books and page
 with the revision dropped. The view has explicit messages for no Books in the language, no
@@ -214,16 +227,15 @@ analyzed Books, all selected Books unanalyzed, no words matching filters with **
 Books and sort), counts updating, counts unavailable, a failed or timed-out
 read with a Retry form preserving all parameters, changed evidence with
 Refresh words at first page keeping filters, and malformed or out-of-range
-pages and malformed sort; counts and errors reuse the Book word list wording,
-and the four withheld states keep rows out of the page. A malformed `state`
+pages and malformed sort; counts and errors use the Vocabulary wording, and
+the four withheld states keep rows out of the page. A malformed `state`
 returns 400 with **Show all states**, a malformed `pos` returns 400 with
 **Show all parts of speech**, and a malformed `page` returns 400 with **First
 page**; each recovery link keeps other valid filters, resets page 1 and drops
 `rev`.
 
-Browse is the Book detail page's word table (see Book detail below): a Lemma starts
-with field and a native Study state `select`, with a Search button that applies
-both without JavaScript, and Previous and Next paging links.
+Book detail shows the Words in this book summary (see Book detail below); its
+links open this Vocabulary view with the Book selected.
 
 ## Study session
 
@@ -442,10 +454,11 @@ will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discar
   the offer. There is no confirmation.
 - **Restore** is an outline button with an `aria-label` naming the item, in one
   shared form. It sits on the Discarded and Marked known page's **Discarded**
-  list, on a Discarded word's row on Book detail, where it returns to the Book,
-  and on a Discarded word's row in the Corpus Vocabulary view, where it returns
-  to the same Vocabulary list position. A Discarded word shows the state
-  **Discarded** on Book detail and Corpus Vocabulary, never In study.
+  list and on a Discarded word's row in the Corpus Vocabulary view, where it
+  returns to the same Vocabulary list position. Book detail summarises
+  Discarded words as a count linking to Vocabulary, never a word row. A
+  Discarded word shows the state **Discarded** on Corpus Vocabulary, never In
+  study.
 - The Discarded list is never shown as empty when its read failed: the section
   says the items could not be loaded and to reload to try again, and the rest of
   the page stays usable.
@@ -460,20 +473,16 @@ Mark as known for recognition, Unmark and Undo are one learner-claim workflow
   **Unmark**; a Discarded row offers **Restore** and **Mark as known for
   recognition** (which replaces the Discard). Corpus Vocabulary rows offer the
   same row controls with the same labels, accessible names and routes. Each row
-  on Book detail and in Corpus Vocabulary also has a `select-checkbox` checkbox
-  for the current page's bulk **Mark as known for recognition** and **Unmark**
-  form, with a select-page checkbox revealed only with JavaScript (at most 25
-  rows; an Idiom row has no checkbox). Bulk Mark skips Discarded words and the
-  notice says how many, and one Undo reverses exactly that batch. The Book
-  detail forms bind their submission to the Book, language, filters, page and
-  evidence revision shown, and Vocabulary row and bulk forms bind to the
-  Vocabulary list the same way, reading a local in-language Vocabulary address
+  in Corpus Vocabulary also has a `select-checkbox` checkbox for the current
+  page's bulk **Mark as known for recognition** and **Unmark** form, with a
+  select-page checkbox revealed only with JavaScript (at most 25 rows; an Idiom
+  row has no checkbox). Bulk Mark skips Discarded words and the notice says how
+  many, and one Undo reverses exactly that batch. Vocabulary row and bulk forms
+  bind to the Vocabulary list, reading a local in-language Vocabulary address
   with no fragment and validating 1 to 25 unique posted words against the
   current page and revision; a stale, off-page or foreign-batch submission
-  writes nothing and explains why. Vocabulary bulk forms reuse the Book word
-  list's form id and select-page hooks so `book.js` works unchanged. Vocabulary
-  marks, unmarks, restores and Undos accept the Vocabulary address and keep the
-  list position; restore's `return_to` also accepts a Book detail address.
+  writes nothing and explains why. Vocabulary marks, unmarks, restores and
+  Undos accept the Vocabulary address and keep the list position.
 - **Recognition only.** A Marked known word is held out of recognition Study;
   an active or eligible Production entry stays, including its Don't practise
   producing, Discard and Report controls, and Production progress, history and
@@ -481,16 +490,17 @@ Mark as known for recognition, Unmark and Undo are one learner-claim workflow
 - **Notices and receipts.** A list page shows the action's notice
   ("Marked *Haus* (noun) known everywhere in German.", "Marked 3 words known",
   "1 Discarded word skipped", "No words to mark") and its batch **Undo** form
-  beside it in a `known-mark-receipt`, never inside `Feedback`. Book detail,
-  the Discarded and Marked known page and Corpus Vocabulary render the receipt
-  in every state, including Vocabulary withheld, 400, 404, 409 and failed
-  pages, so Undo is never lost. A receipt only shows while its batch is
+  beside it in a `known-mark-receipt`, never inside `Feedback`. The Discarded
+  and Marked known page and Corpus Vocabulary render the receipt in every
+  state, including Vocabulary withheld, 400, 404, 409 and failed pages, so Undo
+  is never lost. Book detail has no word-list marks and shows only a plain
+  `message` notice. A receipt only shows while its batch is
   undoable; an unknown, foreign or stale batch shows no notice, no Undo and no
   error. A Mark that skipped every checked Discarded word reports the count and
   creates no batch or Undo. After a Vocabulary row action the list returns to
   the same filters, page, loaded revision and row focus; a row still present
-  takes focus, and a missing row shows the Book word list's missing-row message
-  with focus on the results heading.
+  takes focus, and a missing row shows the Vocabulary missing-row message with
+  focus on the results heading.
 - **Card Undo.** Marking known from a revealed Study card returns to Today with
   a `study-status` line "Marked *word* known." and an outline **Undo** form
   whose `back` is the Study page; it posts the batch Undo. The card's Undo is
@@ -1018,13 +1028,13 @@ states to these closed variants instead of constructing arbitrary class names.
   pill and the Study due chip are not live regions.
 - A responsive table's scroll container is keyboard-focusable, visibly
   focused and labelled by purpose.
-- After an HTMX swap the enhanced result regions (Reading results, the Book
-  word list, Concordance results) move focus to their results heading or
+- After an HTMX swap the enhanced result regions (Reading results, Corpus
+  Vocabulary, Concordance results) move focus to their results heading or
   summary; components never steal focus after a full-page response.
-- Book detail pages its Words, Lookups, Highlights and Reading days in place.
-  Paging one moves focus to its heading without scrolling and keeps the pager
-  where it was on screen. Every list's links and forms carry the other lists'
-  pages, so paging one never resets another.
+- Book detail pages its Lookups, Highlights and Reading days in place. Paging
+  one moves focus to its heading without scrolling and keeps the pager where
+  it was on screen. Every list's links and forms carry the other lists' pages,
+  so paging one never resets another.
 - Animation, colour and spatial alignment never provide the only way to
   understand or operate a control.
 
@@ -1037,7 +1047,7 @@ At the compact breakpoints:
   action;
 - action groups stack, and paired actions become equal-width buttons, without
   reordering document order;
-- tables either become one-line expandable rows (the Book word list, the
+- tables either become one-line expandable rows (the Vocabulary list, the
   Devices documents) or keep a labelled region that owns its overflow;
 - buttons remain native controls and may take the full width where the
   workflow requires it.
@@ -1294,15 +1304,15 @@ always a real link or button to an existing route. Use `EmptyStateWithIcon`
 with one of the `EmptyIcon` constants (book, check, search, list, device,
 pulse); `EmptyState` uses the list icon. An empty title leaves the heading out
 for a tab or list that has only its sentence (the Devices documents tabs and
-the Book word list). The partial adds no live region: a result region that
+the Vocabulary filter). The partial adds no live region: a result region that
 announces itself (the Reading filter) wraps it in its own `role="status"`.
 
 Where it is used: Reading (no Book in the language, no study language, a Needs
 action filter with nothing in it), Study (no Book yet, done for today),
 Activity (nothing running), Devices & sync (nothing connected, and each empty
-documents tab), Catalog (a search with no match, and the Calibre pointer) and
-the Book word list (no eligible word, a state or prefix that matches none), and
-Corpus (no study languages, not available as study context).
+documents tab), Catalog (a search with no match, and the Calibre pointer), Corpus (no
+study languages, not available as study context, and Vocabulary filters that
+match no word).
 
 ### `OnboardingChecklist`
 
@@ -1553,7 +1563,7 @@ Reference: `designs/ReadingAttention.dc.html`.
 hard, which of its words do I know, and is its analysis in order?
 
 Templates: `internal/webapp/book_detail.templ` (title page, key figures, What
-you've read, Analysis, word table), `book_lookups.templ`,
+you've read, Analysis, Words summary), `book_lookups.templ`,
 `book_highlights.templ`, `book_reading_time.templ`, and `DocumentLinksList` in
 `reading_position.templ`; styles in `internal/webapp/styles/book.css`; the
 optional enhancements in `static/book.js`. Design:
@@ -1596,26 +1606,27 @@ optional enhancements in `static/book.js`. Design:
   in Literata with the looked-up text in a `<mark>` on `--in-study-tint`; a
   Highlight card is the passage, its note, chapter, Device and date. On compact
   screens the word sits above the passage.
-- **Word table.** Columns Lemma, Part of speech, In this book, All books and
-  Study state (a dot in the state's colour, the word beside it). The filter is
-  a plain GET form applied with Search (choosing a state alone sends nothing,
-  so keyboard browsing of the options never moves focus); htmx swaps only the results, pushes the address and focuses the results
-  heading. Study state includes **Marked known** beside Not yet introduced, In
-  study, Mature and Discarded, each row has a `select-checkbox` and its row
-  control (Restore, Mark as known for recognition or Unmark; an Idiom offers
-  none), and the list
-  has one bulk **Mark as known for recognition** / **Unmark** form for the checked rows of the
-  page with a select-page checkbox revealed only with JavaScript; both rows and
-  bulk forms carry `data-book-list-back` so `book.js` keeps their return address
-  in step with the other lists' page parameters after htmx swaps. Corpus
-  Vocabulary reuses the same row checkboxes and bulk form for its current page
-  with a select-page checkbox revealed only with JavaScript. The receipt
-  above the columns renders the action's notice beside its **Undo** form only
-  while the batch is undoable. Below 768px the table keeps its semantics
-  through explicit ARIA roles while each row becomes one line (lemma, "N×",
-  the state dot, a 44px chevron); a tap on the row, or its native disclosure
-  without JavaScript, expands it to show the state, part of speech, all-books
-  count, Restore, Mark as known for recognition or Unmark.
+- **Words in this book summary.** "N lemmas" (the sum of the five Study-state
+  counts) and one entry for Not yet introduced, In study, Mature, Marked known
+  and Discarded in that order, each "<State label>, N words" ("1 word");
+  positive counts link to Vocabulary with `book` and `state`, zero counts are
+  plain text. Below, "Most frequent, not yet introduced" lists up to ten Not yet
+  introduced rows in Vocabulary order, each a learner-facing lemma (citation
+  headword for an imported classical identity), a part-of-speech chip and "N×
+  in this book", linked to Concordance with a Vocabulary origin (this Book,
+  Not yet introduced, page 1, row, evidence revision). **Browse all words**
+  opens Vocabulary with the Book selected; **Coming up** adds `upcoming=1` and
+  appears only for a Started Book with a current completed analysis. There is
+  no table, filter, checkbox, row action or reading mark. No completed analysis
+  shows the present message with no counts or links; counts updating or
+  unavailable show their message with **Refresh status** and **Browse all
+  words**; an analyzed Book with no words says "This Book has no words to
+  list."; no Not yet introduced words replaces the preview with "No words left
+  to introduce in this Book." while counts and links stay; a failed or timed-out
+  read says "Words could not be loaded" with **Try again** to the Book page and
+  the page still returns 200. A Book without a language shows no card. Below
+  768px the preview rows wrap without horizontal page scrolling, and all links
+  work without JavaScript.
 - **Side column.** Reading time (short local dates with bars against the
   longest day on the page, "A day starts at 5:00 Berlin time"), Linked
   documents (digest shortened to its first and last eight characters, Device,

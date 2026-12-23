@@ -14,13 +14,13 @@ import (
 
 func TestBookDetailCarryKeepsOnlyTheNamedListsParameters(t *testing.T) {
 	t.Parallel()
-	query := url.Values{"q": {"ha"}, "lookups": {"2", "3"}, "reading_days": {"4"}, "message": {"Saved"}}
-	carry := bookDetailCarry(query, bookLookupsParams, bookWordsParams)
-	assert.Equal(t, url.Values{"q": {"ha"}, "lookups": {"2", "3"}}, carry)
+	query := url.Values{"q": {"ha"}, "state": {"mature"}, "lookups": {"2", "3"}, "highlights": {"1"}, "reading_days": {"4"}, "message": {"Saved"}}
+	carry := bookDetailCarry(query, bookLookupsParams, bookHighlightsParams)
+	assert.Equal(t, url.Values{"lookups": {"2", "3"}, "highlights": {"1"}}, carry, "word list parameters are never carried")
 
 	carry["lookups"][0] = "9"
 	assert.Equal(t, "2", query.Get("lookups"), "the carry is a copy")
-	assert.Empty(t, bookDetailCarry(url.Values{}, bookWordsParams))
+	assert.Empty(t, bookDetailCarry(url.Values{}, bookLookupsParams))
 }
 
 func TestBookDetailAddressPutsTheListsOwnParametersOverTheCarried(t *testing.T) {
@@ -45,9 +45,6 @@ func TestBookListPageLinksCarryTheOtherLists(t *testing.T) {
 	assert.Equal(t, "/books/b1?highlights=2&lookups=3#book-detail-highlights", bookHighlightsPagerURL(highlights, 2))
 	assert.Equal(t, "/books/b1?lookups=3", bookHighlightsPageRequest(highlights, 1))
 	assert.Equal(t, "/books/b1#book-detail-highlights", bookHighlightsPageURL("b1", 1), "the Sentence study return stays plain")
-
-	words := bookWordsView{BookID: "b1", Prefix: "ha", Carry: url.Values{"lookups": {"3"}}}
-	assert.Equal(t, "/books/b1?lookups=3&page=2&q=ha", bookWordsPageURL(2, words))
 }
 
 func TestBookDetailListsCarryEachOthersPagesFromTheRequest(t *testing.T) {
@@ -58,15 +55,15 @@ func TestBookDetailListsCarryEachOthersPagesFromTheRequest(t *testing.T) {
 	}
 	h, cookies, _, _ := readingFixtureSessionWith(t, func(s *Services) { s.Store.ReadingTime = stub })
 
-	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?reading_days=2&lookups=3&q=zz&message=Saved", nil, cookies)
+	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?reading_days=2&lookups=3&message=Saved", nil, cookies)
 	require.Equal(t, http.StatusOK, response.Code)
 	body := response.Body.String()
 
-	next := "/books/" + fixtures.BookID + "?lookups=3&amp;q=zz&amp;reading_days=3"
-	assert.Contains(t, body, `href="`+next+`#book-detail-reading-time"`, "the Reading days page link carries Lookups and Words")
+	next := "/books/" + fixtures.BookID + "?lookups=3&amp;reading_days=3"
+	assert.Contains(t, body, `href="`+next+`#book-detail-reading-time"`, "the Reading days page link carries the Lookups page")
 	assert.Contains(t, body, `hx-get="`+next+`"`, "htmx requests it without the fragment")
 	assert.Contains(t, body, `hx-target="#book-detail-reading-time" hx-select="#book-detail-reading-time" hx-swap="outerHTML" hx-push-url="true"`)
-	assert.Contains(t, body, `<input type="hidden" name="lookups" value="3" data-carried>`, "the word filter carries the Lookups page")
-	assert.Contains(t, body, `<input type="hidden" name="reading_days" value="2" data-carried>`, "and the Reading days page")
+	assert.NotContains(t, body, "book-words__filter", "the retired word filter form is gone")
 	assert.NotContains(t, body, "message=Saved&amp;", "a one-time message is not carried")
+	assert.NotContains(t, body, `name="q"`, "the summary has no word filter")
 }

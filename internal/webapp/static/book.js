@@ -1,9 +1,10 @@
-// Book detail enhancements. Everything here is optional: without JavaScript
-// each compact word row opens with its own disclosure, the bulk form's row
-// checkboxes and both action buttons still post, every list's links already
-// carry the other lists' parameters, and the select-page checkbox is absent.
-// The word filter applies only with Search, so moving through the Study state
-// options never moves focus or sends a request.
+// Shared list enhancements for Book detail's paged lists, Vocabulary and the
+// held-items page. Everything here is optional: without JavaScript each compact
+// word row opens with its own disclosure, the bulk form's row checkboxes and
+// both action buttons still post, every list's links already carry the other
+// lists' parameters, and the select-page checkbox is absent. The Vocabulary
+// filter applies only with Search, so moving through its controls never moves
+// focus or sends a request.
 ((browserDocument, computedStyle, browserLocation) => {
   // On compact screens a word row is one line that expands on tap. A tap on
   // the row outside its links and controls toggles the row's disclosure, so
@@ -37,7 +38,6 @@
 
   // The query parameters each paged list owns, as in book_detail_lists.go.
   const LIST_PARAMS = {
-    words: ['q', 'state', 'upcoming', 'page', 'rev'],
     lookups: ['lookups'],
     highlights: ['highlights'],
     'reading-days': ['reading_days'],
@@ -67,41 +67,19 @@
     if (link.hasAttribute('hx-get')) link.setAttribute('hx-get', carryInto(link.getAttribute('hx-get'), keys, current, loc.href));
   }
 
-  function syncForm(doc, form, keys, current) {
-    for (const input of form.querySelectorAll('input[data-carried]')) input.remove();
-    const submit = form.querySelector('button[type="submit"]');
-    for (const key of keys) {
-      for (const value of current.getAll(key)) {
-        const carried = doc.createElement('input');
-        carried.type = 'hidden';
-        carried.name = key;
-        carried.value = value;
-        carried.dataset.carried = '';
-        if (submit) submit.before(carried);
-        else form.append(carried);
-      }
-    }
-  }
-
-  // Every link, GET form and posting form's return address of a paged list
-  // carries the other lists' parameters, rendered from the address the page
-  // loaded at. After htmx pages one list in place and pushes the new address,
-  // the other lists' links and forms would carry the old one, so they take the
-  // carried parameters from the current address instead: a Mark as known or
-  // Unmark returns to the other lists' pages the learner sees. Links and forms
-  // to other pages are left alone.
+  // Every link of a paged list carries the other lists' parameters, rendered
+  // from the address the page loaded at. After htmx pages one list in place
+  // and pushes the new address, the other lists' links would carry the old
+  // one, so they take the carried parameters from the current address instead.
+  // Links to other pages are left alone.
   function syncCarriedParams(doc, loc) {
     const current = new URLSearchParams(loc.search);
     let synced = 0;
     for (const region of doc.querySelectorAll('[data-book-list]')) {
       const keys = carriedParams(region.dataset.bookList);
       const links = Array.from(region.querySelectorAll('a[href]:not([href^="#"])')).filter((link) => onThisPage(link.getAttribute('href'), loc));
-      const forms = Array.from(region.querySelectorAll('form[method="get"]')).filter((form) => onThisPage(form.getAttribute('action'), loc));
-      const backs = Array.from(region.querySelectorAll('input[data-book-list-back]')).filter((input) => onThisPage(input.value, loc));
       for (const link of links) syncLink(link, keys, current, loc);
-      for (const form of forms) syncForm(doc, form, keys, current);
-      for (const input of backs) input.value = carryInto(input.value, keys, current, loc.href);
-      synced += links.length + forms.length + backs.length;
+      synced += links.length;
     }
     return synced;
   }

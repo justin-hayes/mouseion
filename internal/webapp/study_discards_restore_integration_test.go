@@ -107,3 +107,30 @@ func TestStudyRestoringDiscardedWordValidatesVocabularyReturnTo(t *testing.T) {
 	assert.Equal(t, validReturnTo, restored.Header().Get("Location"))
 	assert.Empty(t, s.discards())
 }
+
+// An old Book detail Restore form still restores its word, then opens the
+// held-items page's Discarded section instead of returning to Book detail
+// (ADR 0208 §4, §5; ADR 0146 §8).
+func TestRestoreFromBookDetailOpensHeldItems(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.prepared()
+	card := s.currentCard()
+	require.Equal(t, http.StatusSeeOther, s.post("/study/discards", s.discardForm(card)).Code)
+	discards := s.discards()
+	require.Len(t, discards, 1)
+
+	books, err := s.store.ListMyBooks(s.ctx, s.owner.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, books)
+
+	restore := s.post("/study/discards/"+discards[0].ID+"/restore", url.Values{
+		"language": {"de"}, "return_to": {bookDetailURL(books[0].ID)},
+	})
+	require.Equal(t, http.StatusSeeOther, restore.Code, restore.Body.String())
+	assert.Equal(t, "/de/corpus/held#study-discards-heading", restore.Header().Get("Location"))
+	assert.Empty(t, s.discards(), "the word is restored")
+	page := getAs(t, s.h, "/de/corpus/held", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), "Nothing is discarded.")
+}

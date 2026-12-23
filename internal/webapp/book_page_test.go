@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -238,14 +237,6 @@ func TestBookLanguageNameIsTheEnglishName(t *testing.T) {
 	})
 }
 
-func TestBookWordsRecoveryNamesTheStudyLanguageInEnglish(t *testing.T) {
-	t.Parallel()
-	var output bytes.Buffer
-	require.NoError(t, BookWords(bookWordsView{BookID: "book", Language: "fr", Problem: bookWordsFailed}).Render(t.Context(), &output))
-	require.Contains(t, output.String(), "Study language: French.")
-	require.NotContains(t, output.String(), "Study language: fr")
-}
-
 func TestBookAnalysisCardSaysTheStateAndKeepsCodesBehindTechnicalDetails(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
@@ -382,94 +373,11 @@ func TestBookAnalysisTechnicalDetailsShowTheActiveJobInUTC(t *testing.T) {
 	assert.Equal(t, PillBlue, bookAnalysisDotTone(book, domain.ClassifyBookState(book, since, nil), comprehensionView{}))
 }
 
-func TestBookWordsStateFilterIsARealFilter(t *testing.T) {
-	t.Parallel()
-	view, problem, status := parseBookWordsRequest(url.Values{"state": {"in-study"}, "q": {"ha"}}, "de", "book", bookWordsComingUpOffered)
-	assert.Equal(t, bookWordsReady, problem)
-	assert.Equal(t, http.StatusOK, status)
-	assert.Equal(t, domain.VocabularyStudyInStudy, view.Query.StudyState)
-	assert.True(t, view.Filtered())
-
-	marked, problem, status := parseBookWordsRequest(url.Values{"state": {"marked-known"}}, "de", "book", bookWordsComingUpOffered)
-	assert.Equal(t, bookWordsReady, problem)
-	assert.Equal(t, http.StatusOK, status)
-	assert.Equal(t, domain.VocabularyStudyMarkedKnown, marked.Query.StudyState)
-	assert.Equal(t, "Marked known", bookWordStateLabel("marked-known"))
-	require.Len(t, bookWordStateOptions, 6)
-	assert.Equal(t, bookWordStateOption{Value: "marked-known", Label: "Marked known"}, bookWordStateOptions[4], "Marked known follows Mature in the filter")
-
-	for _, malformed := range []string{"known", " mature", "Mature"} {
-		_, problem, status = parseBookWordsRequest(url.Values{"state": {malformed}}, "de", "book", bookWordsComingUpOffered)
-		assert.Equal(t, bookWordsStateMalformed, problem, malformed)
-		assert.Equal(t, http.StatusBadRequest, status, malformed)
-	}
-	assert.Equal(t, "In study", bookWordStateLabel("in-study"))
-	assert.Equal(t, "/books/book?state=mature", bookWordsClearPrefixURL(bookWordsView{BookID: "book", Prefix: "x", State: "mature"}))
-	assert.Equal(t, "/books/book?q=x", bookWordsAllStatesURL(bookWordsView{BookID: "book", Prefix: "x", State: "mature"}))
-	assert.Equal(t, "/books/book?q=x&state=mature", bookWordsFirstPageURL(bookWordsView{BookID: "book", Prefix: "x", State: "mature"}))
-}
-
-func TestBookWordsSummaryNamesTheAppliedFilters(t *testing.T) {
-	t.Parallel()
-	assert.Equal(t, "1 word in this Book", bookWordsSummary(bookWordsView{Page: domain.VocabularyBrowsePage{Total: 1}}))
-	assert.Equal(t, "1,204 words in this Book · In study · starting with “ha”", bookWordsSummary(bookWordsView{Prefix: "ha", State: "in-study", Page: domain.VocabularyBrowsePage{Total: 1204}}))
-}
-
-func TestBookDetailRefusesAnUnknownStudyStateWithAWayBack(t *testing.T) {
-	t.Parallel()
-	h, cookies, _, _ := readingFixtureSession(t)
-	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?state=known&q=ha", nil, cookies)
-	require.Equal(t, http.StatusBadRequest, response.Code)
-	body := response.Body.String()
-	assert.Contains(t, body, "That Study state is not available")
-	assert.Contains(t, body, "Not yet introduced, In study, Mature, Marked known or Discarded")
-	assert.Contains(t, body, `href="/books/`+fixtures.BookID+`?q=ha">Show all states</a>`)
-	assert.NotContains(t, body, `id="vocabulary-browse-results"`, "no results are substituted")
-}
-
-func TestBookDetailFiltersWordsByStudyState(t *testing.T) {
-	t.Parallel()
-	h, cookies, _, _ := readingFixtureSession(t)
-	response := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?state=mature", nil, cookies)
-	require.Equal(t, http.StatusOK, response.Code)
-	body := response.Body.String()
-	_, list, found := strings.Cut(body, `id="vocabulary-browse-results"`)
-	require.True(t, found)
-	assert.Contains(t, list, `data-study-state>Mature</span>`)
-	assert.NotContains(t, list, `data-study-state>In study</span>`)
-	assert.NotContains(t, list, `data-study-state>Not yet introduced</span>`)
-	assert.Contains(t, list, "1 word in this Book · Mature")
-	assert.Contains(t, list, `autofocus`, "a filtered view focuses the results heading")
-	assert.Contains(t, body, `<option value="mature" selected>Mature</option>`)
-	assert.Contains(t, list, "from_state=mature", "Concordance keeps the filter for the way back")
-
-	empty := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?state=discarded", nil, cookies)
-	require.Equal(t, http.StatusOK, empty.Code)
-	assert.Contains(t, empty.Body.String(), "No words in this Book are Discarded.")
-	assert.Contains(t, empty.Body.String(), ">Show all states</a>")
-
-	both := performReadingRequest(t, h, http.MethodGet, bookDetailURL(fixtures.BookID)+"?state=mature&q=ge", nil, cookies)
-	require.Equal(t, http.StatusOK, both.Code)
-	assert.Contains(t, both.Body.String(), "No Mature words in this Book match this canonical-lemma prefix.")
-	assert.Contains(t, both.Body.String(), ">Clear prefix</a>")
-}
-
-func TestBrowseOriginCarriesTheStudyStateFilter(t *testing.T) {
-	t.Parallel()
-	origin := parseBrowseOrigin(url.Values{originKeyBook: {"book"}, originKeyPrefix: {"ha"}, originKeyState: {"in-study"}, originKeyPage: {"2"}})
-	require.True(t, origin.Active())
-	assert.Equal(t, "in-study", origin.State)
-	assert.Equal(t, "in-study", origin.Values().Get(originKeyState))
-	assert.Equal(t, "/books/book?page=2&q=ha&state=in-study", origin.ReturnURL())
-	assert.False(t, parseBrowseOrigin(url.Values{originKeyBook: {"book"}, originKeyState: {"known"}}).Active(), "an unknown state drops the whole origin")
-	assert.True(t, safeConcordanceReturnKeys(url.Values{"term": {"haus"}, originKeyBook: {"book"}, originKeyState: {"mature"}}))
-}
-
 func TestLookupHeadWordFallsBackToTheMarkedText(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "Wort", lookupHeadWord(domain.BookLookup{Word: "Wort", Selection: "Wörter"}))
 	assert.Equal(t, "Wörter", lookupHeadWord(domain.BookLookup{Selection: "Wörter"}))
-	assert.Equal(t, "unknown", bookWordStateLabel("unknown"), "a value outside the filter is shown as it is")
+	assert.Equal(t, "unknown", studyStateLabel("unknown"), "a value outside the filter is shown as it is")
 }
 
 func TestBookAnalysisTechnicalDetailsNameAnOrphanedRun(t *testing.T) {

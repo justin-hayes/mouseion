@@ -814,7 +814,9 @@ test('Concordance disclosures, study return, and paging work across the 25-resul
     // The words are in the Book's own language, named on its title page.
     await expect(page.locator('[data-book-language="de"]')).toHaveText('German');
     await expect(page.getByRole('heading', { name: 'Known vocabulary', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('table', { name: 'Words by Study state' }).getByRole('row')).toHaveCount(4);
+    await expect(page.locator('[data-lemma-count]')).toHaveText('3 lemmas');
+    await expect(page.getByRole('heading', { name: 'Most frequent, not yet introduced', exact: true })).toBeVisible();
+    await expect(page.locator('[data-book-word-preview]')).toHaveCount(1);
     await page.goto('/reading');
     await expect(page.locator('#primary-goal-section')).toContainText('Der lange Weg nach Hause');
     const primaryNavigation = page.locator('nav.site-header__nav');

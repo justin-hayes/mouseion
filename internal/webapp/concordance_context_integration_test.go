@@ -58,10 +58,10 @@ func TestConcordanceWithoutALearnerLanguageRendersTheInvitation(t *testing.T) {
 	})
 }
 
-// TestConcordanceDropsAnOriginBookInAnotherStudyLanguage covers the origin
-// validation: a carried Browse origin that names the owner's Book in a
-// different study language is dropped rather than exposed.
-func TestConcordanceDropsAnOriginBookInAnotherStudyLanguage(t *testing.T) {
+// TestConcordanceDropsARetiredBookOrigin covers the retired Book origin: any
+// address carrying from_book opens normally without an origin pointer and
+// exposes nothing from the named Book.
+func TestConcordanceDropsARetiredBookOrigin(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	databaseURL, _ := testutil.Postgres(t, ctx, persistence.Migrate)
@@ -85,7 +85,8 @@ func TestConcordanceDropsAnOriginBookInAnotherStudyLanguage(t *testing.T) {
 	body := response.Body.String()
 	require.Equal(t, "Forms of gehen", concordanceHeadingText(body), "the lookup still renders")
 	t.Run("drops the origin pointer", func(t *testing.T) {
-		assert.NotContains(t, body, "Back to book vocabulary")
+		assert.NotContains(t, body, `id="concordance-origin-return"`)
+		assert.NotRegexp(t, `href="[^"]*from_`, body)
 	})
 	t.Run("exposes nothing from the other Book", func(t *testing.T) {
 		assert.NotContains(t, body, "Libro")

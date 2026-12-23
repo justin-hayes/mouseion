@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The Book detail breakdown reads each word's Study state from Postgres: a
+// The Book detail summary reads each word's Study state from Postgres: a
 // graded word on a day-scale schedule is Mature, a graded one that is not yet
 // is In study.
 func TestBookDetailShowsMatureAndInStudyWordsFromStudyProgress(t *testing.T) {
@@ -25,8 +25,10 @@ func TestBookDetailShowsMatureAndInStudyWordsFromStudyProgress(t *testing.T) {
 
 	body := getAs(t, s.h, bookDetailURL(bookID), s.cookies)
 	require.Equal(t, http.StatusOK, body.Code)
-	assert.Contains(t, body.Body.String(), `data-study-state>Mature</span>`)
-	assert.Contains(t, body.Body.String(), `data-study-state>In study</span>`)
+	html := body.Body.String()
+	assert.Contains(t, html, `<a href="/de/corpus/vocabulary?book=`+bookID+`&amp;state=mature">Mature, 1 word</a>`)
+	assert.Contains(t, html, `<a href="/de/corpus/vocabulary?book=`+bookID+`&amp;state=in-study">In study, 1 word</a>`)
+	assert.Contains(t, html, "No words left to introduce in this Book.")
 }
 
 // Retry posted from the Book detail page returns to it, not to Reading.

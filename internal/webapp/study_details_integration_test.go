@@ -93,7 +93,7 @@ func TestStudyDetailsPageShowsTheMarkedKnownCount(t *testing.T) {
 		domain.WordItem("de", "haus", "NOUN", ""),
 		domain.WordItem("de", "buch", "NOUN", ""),
 	} {
-		action, fields := s.bookKnownMarkForm(books[0].ID, nil, word, "/study/known-marks")
+		action, fields := s.bookKnownMarkForm(books[0].ID, word, "/study/known-marks")
 		response := s.post(action, fields)
 		require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	}

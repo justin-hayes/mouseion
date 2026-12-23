@@ -344,8 +344,8 @@ func TestVocabularyListPageRendersColumnsPagerAndConcordanceLinks(t *testing.T) 
 		},
 	}
 	view := vocabularyView{Language: "de", Address: vocabularyAddress{Page: 1}, Page: page, Rows: []vocabularyRow{
-		{VocabularyBrowseRow: page.Rows[0], State: bookWordNotIntroduced},
-		{VocabularyBrowseRow: page.Rows[1], State: bookWordMature},
+		{VocabularyBrowseRow: page.Rows[0], State: studyStateNotIntroduced},
+		{VocabularyBrowseRow: page.Rows[1], State: studyStateMature},
 	}}
 	var output bytes.Buffer
 	require.NoError(t, VocabularyListPageView(domain.User{Username: "learner"}, "csrf", view).Render(context.Background(), &output))
@@ -429,7 +429,7 @@ func TestVocabularyBookSelectorRendersOptionsSummaryAndHiddenInputs(t *testing.T
 		Address:     vocabularyAddress{Books: []string{"book-1"}, Page: 2, Revision: "rev-1"},
 		BookOptions: []domain.MyBook{analyzed, unanalyzed},
 		Page:        page,
-		Rows:        []vocabularyRow{{VocabularyBrowseRow: page.Rows[0], State: bookWordNotIntroduced}},
+		Rows:        []vocabularyRow{{VocabularyBrowseRow: page.Rows[0], State: studyStateNotIntroduced}},
 	}
 	html := renderVocabularyView(t, view)
 	selector := html
@@ -602,7 +602,7 @@ func TestVocabularySelectedBooksColumnsAndCounts(t *testing.T) {
 		Rows: []vocabularyRow{{
 			domain.VocabularyBrowseRow{
 				CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 4, AcrossBooksOccurrenceCount: 9, BookCount: 2,
-			}, bookWordNotIntroduced,
+			}, studyStateNotIntroduced,
 		}},
 	}
 	html := renderVocabularyView(t, view)

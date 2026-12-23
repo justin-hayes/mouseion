@@ -191,7 +191,8 @@ func TestStudyMarkKnownPreservesTodaysProduction(t *testing.T) {
 		location := s.markKnownFromBook(bookID, word.StudyItem)
 		batchID := location.Query().Get("known_batch")
 		require.NotEmpty(t, batchID)
-		assert.Equal(t, bookDetailURL(bookID), location.Path)
+		assert.Equal(t, "/de/corpus/vocabulary", location.Path)
+		assert.Equal(t, []string{bookID}, location.Query()["book"])
 		s.verifyMarkPreservesProductionAndGrades(t, word, productionEntry, reviewEntry, batchID, markAt, snap, gradeForm)
 	})
 
@@ -421,7 +422,7 @@ func TestStudyMarkKnownUndoLeavesProductionAlone(t *testing.T) {
 
 		s.markKnownFromBook(bookID, word.StudyItem)
 		s.clock.Advance(30 * time.Minute)
-		action, fields := s.bookKnownMarkForm(bookID, nil, word.StudyItem, "/study/known-marks/unmark")
+		action, fields := s.bookKnownMarkForm(bookID, word.StudyItem, "/study/known-marks/unmark")
 		unmark := s.post(action, fields)
 		require.Equal(t, http.StatusSeeOther, unmark.Code, unmark.Body.String())
 		location, err := url.Parse(unmark.Header().Get("Location"))
@@ -433,7 +434,7 @@ func TestStudyMarkKnownUndoLeavesProductionAlone(t *testing.T) {
 		snap.requireProductionStateUnchanged(t, s, word)
 
 		page := getAs(t, s.h, location.RequestURI(), s.cookies).Body.String()
-		undoAction, undoFields := renderedFormFor(t, page, `id="book-known-mark-undo"`)
+		undoAction, undoFields := renderedFormFor(t, page, `id="vocabulary-known-mark-undo"`)
 		undo := s.post(undoAction, undoFields)
 		require.Equal(t, http.StatusSeeOther, undo.Code, undo.Body.String())
 
@@ -599,7 +600,8 @@ func TestStudyMarkedKnownProductionDiscardTransitions(t *testing.T) {
 		require.Equal(t, domain.StudyDayPlanRemovedDiscarded, removed.RemovedReason)
 
 		markLocation := s.markKnownFromBook(bookID, word.StudyItem)
-		assert.Equal(t, bookDetailURL(bookID), markLocation.Path)
+		assert.Equal(t, "/de/corpus/vocabulary", markLocation.Path)
+		assert.Equal(t, []string{bookID}, markLocation.Query()["book"])
 		rows = s.discards()
 		require.Len(t, rows, 1)
 		assert.Equal(t, discarded.ID, rows[0].ID, "the single Book mark replaces the Discard")

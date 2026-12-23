@@ -102,7 +102,10 @@ func (s *Store) ListVocabularyBrowsePage(ctx context.Context, owner, language st
 	if query.Page < 1 {
 		query.Page = 1
 	}
-	page := domain.VocabularyBrowsePage{Page: query.Page, SelectedBooks: query.BookIDs}
+	page := domain.VocabularyBrowsePage{
+		Page: query.Page, SelectedBooks: query.BookIDs,
+		StudyStateCounts: fixtureVocabularyStudyStateCounts(nil),
+	}
 	page.CurrentBookID = query.CurrentBookID
 	scenario := s.vocabularyBrowseScenario()
 	if query.CurrentBookID != "" {
@@ -132,9 +135,6 @@ func (s *Store) fixtureBookVocabularyBrowsePage(owner, language string, query do
 	if fixtureVocabularyBrowseScenario(&page, scenario) {
 		return page, nil
 	}
-	if query.Prefix == "paging" {
-		return fixtureVocabularyBrowsePaging(page, query), nil
-	}
 	return s.fixtureVocabularyBrowsePageRows(owner, language, query, fixtureVocabularyBrowseRows(), page, false), nil
 }
 
@@ -151,9 +151,6 @@ func (s *Store) libraryVocabularyBrowsePage(ctx context.Context, owner, language
 	page.CorpusRevision = "fixture-current-reading-vocabulary-v1"
 	if fixtureVocabularyBrowseScenario(&page, scenario) {
 		return page, nil
-	}
-	if query.Prefix == "paging" {
-		return fixtureVocabularyBrowsePaging(page, query), nil
 	}
 	rows := fixtureVocabularyBrowseRowsForScope(
 		fixtureVocabularyAnalyzedBookIDs(options),
@@ -214,6 +211,7 @@ func fixtureVocabularyBrowseBookStatuses(scope []domain.MyBook) ([]domain.Vocabu
 // requested order before filtering, paging and Coming up's own order.
 func (s *Store) fixtureVocabularyBrowsePageRows(owner, language string, query domain.VocabularyBrowseQuery, rows []domain.VocabularyBrowseRow, page domain.VocabularyBrowsePage, sortRows bool) domain.VocabularyBrowsePage {
 	marked := s.markDiscardedVocabularyRows(owner, language, rows)
+	page.StudyStateCounts = fixtureVocabularyStudyStateCounts(marked)
 	if sortRows {
 		marked = fixtureVocabularySortedRows(marked, query.Sort)
 	}
@@ -282,6 +280,8 @@ type fixtureVocabularyBookWord struct {
 	LookedUpCount  int64
 }
 
+// fixtureVocabularyBookWords backs the library views and the Italian Current
+// Book's Coming up tie case, whose first four paging rows tie on count.
 func fixtureVocabularyBookWords() map[string][]fixtureVocabularyBookWord {
 	paging := make([]fixtureVocabularyBookWord, 0, 23)
 	for i := range 23 {
@@ -304,6 +304,7 @@ func fixtureVocabularyBookWords() map[string][]fixtureVocabularyBookWord {
 		LemmaFlagBookID: {
 			{CanonicalLemma: "lesen", UPOS: "VERB", Occurrences: 1, StudyState: domain.VocabularyStudyInStudy},
 		},
+		ItalianGoalBookID:  paging[:4],
 		routeDiffersBookID: paging,
 	}
 }
@@ -432,32 +433,26 @@ func fixtureVocabularyBrowseScenario(page *domain.VocabularyBrowsePage, scenario
 	return true
 }
 
-// fixtureVocabularyBrowsePaging serves the deliberately multi-page fixture the
-// browser interaction checks page through.
-func fixtureVocabularyBrowsePaging(page domain.VocabularyBrowsePage, query domain.VocabularyBrowseQuery) domain.VocabularyBrowsePage {
-	all := make([]domain.VocabularyBrowseRow, 0, 26)
-	for i := range 26 {
-		all = append(all, domain.VocabularyBrowseRow{CanonicalLemma: fmt.Sprintf("paging%02d", i), UPOS: "NOUN", OccurrenceCount: 1, AcrossBooksOccurrenceCount: 1})
+// fixtureVocabularyStudyStateCounts counts the given rows by Study state, with
+// every state present and an unknown state treated as Not yet introduced.
+func fixtureVocabularyStudyStateCounts(rows []domain.VocabularyBrowseRow) map[domain.VocabularyStudyState]int64 {
+	counts := map[domain.VocabularyStudyState]int64{
+		domain.VocabularyStudyNotIntroduced: 0,
+		domain.VocabularyStudyInStudy:       0,
+		domain.VocabularyStudyMature:        0,
+		domain.VocabularyStudyMarkedKnown:   0,
+		domain.VocabularyStudyDiscarded:     0,
 	}
-	if query.Upcoming {
-		total, inventoryTotal, scopedInventoryTotal, filtered := fixtureVocabularyBrowseFilteredRows(all, query)
-		page.Total, page.InventoryTotal, page.ScopedInventoryTotal = total, inventoryTotal, scopedInventoryTotal
-		pageSize := int64(domain.VocabularyBrowsePageSize)
-		lastPage := max(1, int((total+pageSize-1)/pageSize))
-		page.Page = min(page.Page, lastPage)
-		start := (page.Page - 1) * domain.VocabularyBrowsePageSize
-		end := min(start+domain.VocabularyBrowsePageSize, len(filtered))
-		if start > len(filtered) {
-			start = len(filtered)
+	for _, row := range rows {
+		state := row.StudyState
+		switch state {
+		case domain.VocabularyStudyNotIntroduced, domain.VocabularyStudyInStudy, domain.VocabularyStudyMature, domain.VocabularyStudyMarkedKnown, domain.VocabularyStudyDiscarded:
+		default:
+			state = domain.VocabularyStudyNotIntroduced
 		}
-		page.Rows = filtered[start:end]
-		return page
+		counts[state]++
 	}
-	page.Total, page.InventoryTotal, page.ScopedInventoryTotal = 26, 26, 26
-	page.Page = min(page.Page, 2)
-	start := (page.Page - 1) * domain.VocabularyBrowsePageSize
-	page.Rows = all[start:min(start+domain.VocabularyBrowsePageSize, 26)]
-	return page
+	return counts
 }
 
 // fixtureVocabularyBrowseRows returns the representative rows with mixed Study

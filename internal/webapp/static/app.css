@@ -8180,11 +8180,80 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+    min-width: 0;
   }
   .book-words__lede {
     margin: 0;
     color: var(--muted);
     font-size: 0.875rem;
+  }
+  .book-words__state-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    list-style: none;
+  }
+  .book-words__state-counts li {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+  .book-words__state-counts a {
+    display: inline-flex;
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+    color: var(--ink);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+  .book-words__state-counts a:hover {
+    color: var(--ink-blue);
+  }
+  .book-words__preview-heading {
+    margin: 0;
+    padding: 0 28px var(--space-2);
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .book-words__preview {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0 28px;
+    list-style: none;
+  }
+  .book-words__preview-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+    border-top: 1px solid var(--line);
+    padding: 8px 0;
+  }
+  .book-words__preview-row:first-child {
+    border-top: 0;
+  }
+  .book-words__preview-count {
+    margin-inline-start: auto;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .book-words__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    border-top: 1px solid var(--line);
+    padding: var(--space-4) 28px;
   }
   .book-words__filter {
     display: flex;
@@ -8262,12 +8331,6 @@
   .book-words__notice {
     margin: 0;
     padding: 0 28px var(--space-4);
-  }
-  .book-words__pending.htmx-request {
-    position: absolute;
-    z-index: 1;
-    inset-inline: 0;
-    background: var(--surface);
   }
   .book-words__summary {
     margin: 0;
@@ -8665,7 +8728,7 @@
     .book-words__field :is(input, select) {
       font-size: 0.9375rem;
     }
-    .book-words__notice, .book-words__summary, .book-words__bulk {
+    .book-words__notice, .book-words__summary, .book-words__bulk, .book-words__preview-heading, .book-words__preview, .book-words__actions {
       padding-inline: 18px;
     }
     .has-book-bulk .book-words__bulk {

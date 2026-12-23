@@ -69,6 +69,105 @@ func TestVocabularyBrowseBooksKeepsReadingStateForComingUp(t *testing.T) {
 	assert.True(t, current.Classification().AnalysisInEffect(), "the fixture Book keeps its current analysis so Coming up can be offered")
 }
 
+func TestVocabularyBrowseStudyStateCountsMatchSeededRows(t *testing.T) {
+	store := NewStore()
+	ctx := context.Background()
+	sum := func(counts map[domain.VocabularyStudyState]int64) int64 {
+		var total int64
+		for _, count := range counts {
+			total += count
+		}
+		return total
+	}
+	wantSingle := map[domain.VocabularyStudyState]int64{
+		domain.VocabularyStudyNotIntroduced: 1,
+		domain.VocabularyStudyInStudy:       1,
+		domain.VocabularyStudyMature:        1,
+		domain.VocabularyStudyMarkedKnown:   0,
+		domain.VocabularyStudyDiscarded:     0,
+	}
+
+	t.Run("single Book path counts its seeded rows", func(t *testing.T) {
+		page, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{
+			Language: "de", CurrentBookID: BookID, ReadingBookID: BookID, Page: 1,
+		})
+		require.NoError(t, err)
+		require.Equal(t, wantSingle, page.StudyStateCounts)
+		assert.Equal(t, page.ScopedInventoryTotal, sum(page.StudyStateCounts))
+	})
+
+	t.Run("selected Books path counts its seeded rows", func(t *testing.T) {
+		page, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{
+			Language: "de", BookIDs: []string{BookID}, Sort: "occurrences", Page: 1,
+		})
+		require.NoError(t, err)
+		require.Equal(t, wantSingle, page.StudyStateCounts)
+		assert.Equal(t, page.ScopedInventoryTotal, sum(page.StudyStateCounts))
+	})
+
+	t.Run("filters do not change counts", func(t *testing.T) {
+		page, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{
+			Language: "de", BookIDs: []string{BookID}, Prefix: "haus", StudyState: domain.VocabularyStudyMature, Page: 1,
+		})
+		require.NoError(t, err)
+		require.Len(t, page.Rows, 1)
+		require.Equal(t, wantSingle, page.StudyStateCounts)
+		assert.Equal(t, int64(3), page.ScopedInventoryTotal)
+		assert.Equal(t, page.ScopedInventoryTotal, sum(page.StudyStateCounts))
+	})
+
+	t.Run("all-Books scope counts its seeded rows before filters", func(t *testing.T) {
+		wantAll := map[domain.VocabularyStudyState]int64{
+			domain.VocabularyStudyNotIntroduced: 24,
+			domain.VocabularyStudyInStudy:       1,
+			domain.VocabularyStudyMature:        1,
+			domain.VocabularyStudyMarkedKnown:   0,
+			domain.VocabularyStudyDiscarded:     0,
+		}
+		cases := []struct {
+			name  string
+			query domain.VocabularyBrowseQuery
+		}{
+			{name: "no filter", query: domain.VocabularyBrowseQuery{Language: "de", Page: 1}},
+			{name: "prefix filter", query: domain.VocabularyBrowseQuery{Language: "de", Prefix: "paging", Page: 1}},
+			{name: "state filter", query: domain.VocabularyBrowseQuery{Language: "de", StudyState: domain.VocabularyStudyMature, Page: 1}},
+			{name: "part-of-speech filter", query: domain.VocabularyBrowseQuery{Language: "de", UPOS: []string{"NOUN"}, Page: 1}},
+			{name: "Coming up filter", query: domain.VocabularyBrowseQuery{Language: "de", Upcoming: true, Page: 1}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				page, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", tc.query)
+				require.NoError(t, err)
+				require.Equal(t, wantAll, page.StudyStateCounts)
+				assert.Equal(t, int64(26), page.ScopedInventoryTotal)
+				assert.Equal(t, page.ScopedInventoryTotal, sum(page.StudyStateCounts))
+			})
+		}
+	})
+
+	t.Run("withheld scenarios zero counts in both paths", func(t *testing.T) {
+		for _, scenario := range []string{
+			VocabularyBrowseScenarioNoAnalysis, VocabularyBrowseScenarioNoVocabulary,
+			VocabularyBrowseScenarioCountsUpdating, VocabularyBrowseScenarioCountsUnavailable,
+		} {
+			t.Run(scenario, func(t *testing.T) {
+				require.NoError(t, store.SetVocabularyBrowseScenario(scenario))
+				single, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{
+					Language: "de", CurrentBookID: BookID, ReadingBookID: BookID, Page: 1,
+				})
+				require.NoError(t, err)
+				assert.Zero(t, sum(single.StudyStateCounts), "single Book")
+				selected, err := store.ListVocabularyBrowsePage(ctx, OwnerID, "de", domain.VocabularyBrowseQuery{
+					Language: "de", BookIDs: []string{BookID}, Page: 1,
+				})
+				require.NoError(t, err)
+				assert.Zero(t, sum(selected.StudyStateCounts), "selected Books")
+				require.NoError(t, store.SetVocabularyBrowseScenario(VocabularyBrowseScenarioDefault))
+			})
+		}
+	})
+}
+
 func TestVocabularyBrowseComingUpServesTheSelectedStartedFixtureBook(t *testing.T) {
 	t.Parallel()
 	store := NewStore()
