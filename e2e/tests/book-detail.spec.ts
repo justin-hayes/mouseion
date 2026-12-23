@@ -150,6 +150,27 @@ test('Book detail summary works without JavaScript', async ({ browser, baseURL }
     await noScriptPage.getByRole('link', { name: 'Back to Vocabulary' }).click();
     await expect(noScriptPage).toHaveURL(/\/de\/corpus\/vocabulary\?.*book=fixture-book.*state=not-introduced/);
     await expect(noScriptPage.getByRole('row').filter({ hasText: 'gehen' })).toBeFocused();
+
+    // An old filtered Book-detail address redirects to Vocabulary without JavaScript.
+    await noScriptPage.goto(`${detail}?state=mature&page=2&rev=old&row=NOUN%3Ahaus`);
+    await expect(noScriptPage).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&state=mature$/);
+    await expect(noScriptPage.locator('#vocabulary-results-heading')).toContainText('1 word in your German books · Mature');
+    await expect(noScriptPage.getByRole('row').filter({ hasText: 'Haus' })).toBeVisible();
+
+    // Browse all words opens the Book's Vocabulary list without JavaScript.
+    await noScriptPage.goto(detail);
+    await noScriptPage.getByRole('link', { name: 'Browse all words', exact: true }).click();
+    await expect(noScriptPage).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book$/);
+    await expect(noScriptPage.locator('#vocabulary-results-heading')).toHaveText('3 words in your German books');
+    await expect(noScriptPage.getByRole('row').filter({ hasText: 'gehen' })).toBeVisible();
+
+    // Coming up opens the offered Coming up list without JavaScript.
+    await noScriptPage.goto(detail);
+    await noScriptPage.getByRole('link', { name: 'Coming up', exact: true }).click();
+    await expect(noScriptPage).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&upcoming=1$/);
+    await expect(noScriptPage.locator('#vocabulary-results-heading')).toHaveText('2 words in your German books · coming up');
+    await expect(noScriptPage.locator('tr[data-book-word]')).toHaveCount(2);
+
     await expectNoPageOverflow(noScriptPage, 'no-script Book detail summary');
   } finally {
     await noScriptContext.close();

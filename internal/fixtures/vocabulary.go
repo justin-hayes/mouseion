@@ -280,6 +280,8 @@ type fixtureVocabularyBookWord struct {
 	LookedUpCount  int64
 }
 
+// fixtureVocabularyBookWords backs the library views and the Italian Current
+// Book's Coming up tie case, whose first four paging rows tie on count.
 func fixtureVocabularyBookWords() map[string][]fixtureVocabularyBookWord {
 	paging := make([]fixtureVocabularyBookWord, 0, 23)
 	for i := range 23 {
@@ -302,6 +304,7 @@ func fixtureVocabularyBookWords() map[string][]fixtureVocabularyBookWord {
 		LemmaFlagBookID: {
 			{CanonicalLemma: "lesen", UPOS: "VERB", Occurrences: 1, StudyState: domain.VocabularyStudyInStudy},
 		},
+		ItalianGoalBookID:  paging[:4],
 		routeDiffersBookID: paging,
 	}
 }

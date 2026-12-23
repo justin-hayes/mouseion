@@ -4,6 +4,7 @@ package webapp
 
 import (
 	"context"
+	"fmt"
 	"html"
 	"net/http"
 	"net/url"
@@ -145,6 +146,66 @@ func TestVocabularyComingUp(t *testing.T) {
 		assert.Equal(t, book.book.ID, refresh.Query().Get("book"))
 		assert.Empty(t, refresh.Query().Get("rev"))
 	})
+}
+
+func TestVocabularyComingUpPagesBeforePagingAndCarriesTheFilter(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openWebappIntegrationStore(t, ctx)
+	owner := createUpcomingAccount(t, ctx, store, "corpus-vocab-upcoming-paging")
+	words := make([]testutil.CorpusWord, 0, 51)
+	for i := range 25 {
+		words = append(words, testutil.CorpusWord{Lemma: fmt.Sprintf("early%02d", i), UPOS: "NOUN"})
+	}
+	for i := range 26 {
+		words = append(words, testutil.CorpusWord{Lemma: fmt.Sprintf("late%02d", i), UPOS: "NOUN"})
+	}
+	book := seedWordList(t, ctx, store, owner.ID, "corpus-vocab-upcoming-paging", "Coming up paging", words...)
+	book.start(t, ctx, store, owner.ID)
+	book.anchorAt(t, ctx, store, owner.ID, 25, time.Now().UTC())
+	h, cookies := newVocabularyWebapp(t, store, "corpus-vocab-upcoming-paging")
+	upcomingTarget := vocabularyURL("de", vocabularyAddress{Books: []string{book.book.ID}, Upcoming: true})
+
+	first := perform(t, h, http.MethodGet, upcomingTarget, nil, cookies)
+	require.Equal(t, http.StatusOK, first.Code)
+	body := first.Body.String()
+	require.Contains(t, body, "26 words in your German books · coming up")
+	require.Contains(t, body, "Page 1 of 2")
+	require.Len(t, vocabularyRenderedRowIDs(body), 25)
+	require.Equal(t, 25, strings.Count(body, "data-upcoming>"), "every page 1 row is a kept upcoming word")
+	require.NotContains(t, body, "term=early", "no non-upcoming word reaches page 1")
+	require.NotEmpty(t, wordRow(body, "late00"))
+	require.Empty(t, wordRow(body, "late25"))
+
+	nextMatch := regexp.MustCompile(`<a[^>]*href="([^"]+)"[^>]*>Next</a>`).FindStringSubmatch(body)
+	require.Len(t, nextMatch, 2, "the Next link carries the filter")
+	next := html.UnescapeString(nextMatch[1])
+	nextURL, err := url.Parse(next)
+	require.NoError(t, err)
+	require.Equal(t, "1", nextURL.Query().Get("upcoming"))
+	require.Equal(t, "2", nextURL.Query().Get("page"))
+	require.Equal(t, book.book.ID, nextURL.Query().Get("book"))
+	require.NotEmpty(t, nextURL.Query().Get("rev"))
+
+	second := perform(t, h, http.MethodGet, next, nil, cookies)
+	require.Equal(t, http.StatusOK, second.Code)
+	secondBody := second.Body.String()
+	require.Contains(t, secondBody, "Page 2 of 2")
+	require.Contains(t, secondBody, "26 words in your German books · coming up")
+	require.Len(t, vocabularyRenderedRowIDs(secondBody), 1)
+	require.Equal(t, 1, strings.Count(secondBody, "data-upcoming>"))
+	require.NotContains(t, secondBody, "term=early")
+	require.NotEmpty(t, wordRow(secondBody, "late25"))
+	require.Empty(t, wordRow(secondBody, "late00"))
+
+	prevMatch := regexp.MustCompile(`<a[^>]*href="([^"]+)"[^>]*>Previous</a>`).FindStringSubmatch(secondBody)
+	require.Len(t, prevMatch, 2, "the Previous link carries the filter")
+	prev, err := url.Parse(html.UnescapeString(prevMatch[1]))
+	require.NoError(t, err)
+	require.Equal(t, "1", prev.Query().Get("upcoming"))
+	require.Equal(t, book.book.ID, prev.Query().Get("book"))
+	require.Empty(t, prev.Query().Get("page"), "page 1 is the default address")
+	require.NotEmpty(t, prev.Query().Get("rev"))
 }
 
 func TestVocabularyComingUpOffer(t *testing.T) {

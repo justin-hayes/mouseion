@@ -478,10 +478,17 @@ async function assertBookVocabulary(page: Page, book: ManifestBook): Promise<voi
     `vocabulary counts for ${book.title} to finish updating`,
   );
 
-  const table = page.getByRole('table', { name: 'Words by Study state' });
-  await expect(table.locator('tbody tr').first(), `a non-empty Book vocabulary table for ${book.title}`).toBeVisible({
+  const summary = page.locator('#vocabulary-workflow');
+  await expect(summary.getByRole('heading', { name: 'Words in this book', exact: true }), `the Words in this book summary for ${book.title}`).toBeVisible({
     timeout: COUNTS_TIMEOUT_MS,
   });
+  await expect(summary.locator('[data-lemma-count]'), `a non-empty Words in this book summary for ${book.title}`).toHaveText(/^[1-9][\d,]* lemmas$/, {
+    timeout: COUNTS_TIMEOUT_MS,
+  });
+  await expect(
+    summary.getByRole('list', { name: 'Words by Study state' }).getByRole('link').first(),
+    `a non-empty Study state count for ${book.title}`,
+  ).toBeVisible({ timeout: COUNTS_TIMEOUT_MS });
 }
 
 // Looks up the configured lemma as a learner would: type it into the
