@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -96,10 +97,12 @@ func main() {
 // dependency: the environment settings and the shutdown deadlines. Loading
 // the environment first stops a misconfiguration with no partial startup.
 type serverConfig struct {
-	databaseURL     string
-	addr            string
-	publicAddress   webauth.PublicAddress
-	sessionLifetime time.Duration
+	databaseURL string
+	// databaseMaxConns caps the pgx pool; 0 keeps pgx's CPU-based default.
+	databaseMaxConns int
+	addr             string
+	publicAddress    webauth.PublicAddress
+	sessionLifetime  time.Duration
 	// acquisitionTempDir holds Catalog files while they are acquired. Empty
 	// uses the system temporary directory.
 	acquisitionTempDir string
@@ -148,7 +151,12 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	store, err := migrateAndOpenStore(signalCtx, cfg.databaseURL, cfg.requestTiming, persistence.WithObjectStore(objects))
+	var storeOptions []persistence.OpenOption
+	if cfg.databaseMaxConns > 0 {
+		storeOptions = append(storeOptions, persistence.WithMaxConns(cfg.databaseMaxConns))
+	}
+	storeOptions = append(storeOptions, persistence.WithObjectStore(objects))
+	store, err := migrateAndOpenStore(signalCtx, cfg.databaseURL, cfg.requestTiming, storeOptions...)
 	if err != nil {
 		return err
 	}
@@ -292,6 +300,10 @@ func loadServerConfig() (serverConfig, error) {
 	if databaseURL == "" {
 		return serverConfig{}, errors.New("MOUSEION_DATABASE_URL is required")
 	}
+	databaseMaxConns, err := databaseMaxConnsFromEnv()
+	if err != nil {
+		return serverConfig{}, err
+	}
 	addr := os.Getenv("MOUSEION_HTTP_ADDR")
 	if addr == "" {
 		addr = ":8080"
@@ -315,6 +327,7 @@ func loadServerConfig() (serverConfig, error) {
 	return serverConfig{
 		requestTiming:        requestTiming,
 		databaseURL:          databaseURL,
+		databaseMaxConns:     databaseMaxConns,
 		addr:                 addr,
 		publicAddress:        publicAddress,
 		sessionLifetime:      24 * time.Hour,
@@ -324,6 +337,21 @@ func loadServerConfig() (serverConfig, error) {
 		riverSoftStopTimeout: defaultRiverSoftStopTimeout,
 		riverHardStopTimeout: defaultRiverHardStopTimeout,
 	}, nil
+}
+
+// databaseMaxConnsFromEnv reads MOUSEION_DATABASE_MAX_CONNS. Unset or blank
+// leaves pgx's CPU-based pool sizing; any other value must be a whole number
+// from 2 to 1000 so a typo cannot silently cap or uncap the pool.
+func databaseMaxConnsFromEnv() (int, error) {
+	raw := strings.TrimSpace(os.Getenv("MOUSEION_DATABASE_MAX_CONNS"))
+	if raw == "" {
+		return 0, nil
+	}
+	maxConns, err := strconv.Atoi(raw)
+	if err != nil || maxConns < 2 || maxConns > 1000 {
+		return 0, fmt.Errorf("invalid MOUSEION_DATABASE_MAX_CONNS %q: must be a whole number from 2 to 1000", raw)
+	}
+	return maxConns, nil
 }
 
 // Environment variables of the S3-compatible object store (ADR 0199 §8).

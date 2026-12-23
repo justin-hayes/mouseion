@@ -142,6 +142,42 @@ func TestLoadServerConfigWarnsWhenRetiredCookieSecureIsSet(t *testing.T) {
 	}
 }
 
+func TestLoadServerConfigReadsDatabaseMaxConns(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		value   string
+		unset   bool
+		want    int
+		wantErr string
+	}{
+		{name: "unset keeps pgx's default sizing", unset: true},
+		{name: "blank keeps pgx's default sizing", value: "  "},
+		{name: "minimum", value: "2", want: 2},
+		{name: "valid", value: "16", want: 16},
+		{name: "maximum", value: "1000", want: 1000},
+		{name: "not a number", value: "many", wantErr: "MOUSEION_DATABASE_MAX_CONNS"},
+		{name: "one is below the range", value: "1", wantErr: "MOUSEION_DATABASE_MAX_CONNS"},
+		{name: "1001 is above the range", value: "1001", wantErr: "MOUSEION_DATABASE_MAX_CONNS"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("MOUSEION_DATABASE_URL", "postgres://unused")
+			useObjectStoreEnv(t)
+			t.Setenv("MOUSEION_DATABASE_MAX_CONNS", tc.value)
+			if tc.unset {
+				require.NoError(t, os.Unsetenv("MOUSEION_DATABASE_MAX_CONNS"))
+			}
+
+			cfg, err := loadServerConfig()
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, cfg.databaseMaxConns)
+		})
+	}
+}
+
 func TestLoadServerConfigReadsRequestTiming(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

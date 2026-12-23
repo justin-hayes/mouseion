@@ -24,8 +24,10 @@ docker compose up -d --build
 `MOUSEION_S3_SECRET_ACCESS_KEY`, `GARAGE_RPC_SECRET` and `GARAGE_ADMIN_TOKEN`
 have no defaults: Compose stops with a message naming the variable if one is
 unset or empty, and nothing in the repository supplies them. Use letters and
-digits only for the database password, or URL-encode the value, because it is
-embedded in the web service's database URL.
+digits only for the bundled database password: `db` passes it verbatim to
+PostgreSQL. With the external PostgreSQL override, use a URL-safe password or
+URL-encode it in `MOUSEION_DB_PASSWORD` and create the role with the decoded
+password.
 
 `TS_AUTHKEY` also has no default: Compose stops with a message naming the
 variable if it is unset or empty. Create a non-ephemeral auth key in the tailnet
@@ -68,6 +70,97 @@ Open `https://mouseion.<tailnet>.ts.net`. A fresh installation presents
 first-account onboarding; afterwards, learners sign in with existing accounts.
 There is no administrator role and no public-registration setting
 ([ADR 0024](adr/0024-learner-owned-catalogs-no-admin.md)).
+
+### External PostgreSQL
+
+The default stack includes PostgreSQL in the `db` service. To use a PostgreSQL
+server outside the stack, keep `compose.yaml` and select the override:
+
+```sh
+# in .env, or pass -f compose.yaml -f compose.external-db.yaml to every command
+COMPOSE_FILE=compose.yaml:compose.external-db.yaml
+```
+
+`compose.external-db.yaml` resets the `db` service and `db-data` volume and
+connects `web` to the external server over verified TLS. It requires four
+settings; `docker compose config` fails naming any that is missing or empty:
+
+- `MOUSEION_DB_HOST` — the server's DNS name, used in the database URL and in
+  `extra_hosts`. It must match the server certificate's DNS name because the
+  URL uses `sslmode=verify-full`.
+- `MOUSEION_DB_ADDRESS` — the server's IP address, mapped to
+  `MOUSEION_DB_HOST` in `web`'s `/etc/hosts`.
+- `MOUSEION_DB_PASSWORD` — the password for user `mouseion`. It is embedded
+  unescaped in the database URL: use a URL-safe password (letters and digits
+  only), or URL-encode the password used to create the external role.
+- `MOUSEION_DB_CA_FILE` — host path to the PEM CA certificate that signed the
+  server certificate, bind-mounted read-only at `/etc/mouseion/db-ca.crt`. The
+  `web` container runs as a non-root user, so the file must be readable by that
+  user (for example `chmod 644`).
+
+The URL connects to port 5432 and database `mouseion` as login `mouseion` on
+the server. Create the login as a non-superuser that owns the database:
+
+```sql
+CREATE ROLE mouseion LOGIN NOSUPERUSER PASSWORD 'use-a-url-safe-password';
+CREATE DATABASE mouseion OWNER mouseion;
+```
+
+The login needs no superuser rights: it owns `mouseion` and runs the embedded
+migrations. On a shared server, set `MOUSEION_DATABASE_MAX_CONNS` to cap the
+`web` connection pool (see Configuration). The external server's operator owns
+its backups; the bundled `db-data` volume backup applies only to the default
+`db`.
+
+#### Moving an existing database to an external server
+
+1. Stop the web server so no writes occur:
+
+   ```sh
+   docker compose stop web
+   ```
+
+2. Dump the bundled database in custom format:
+
+   ```sh
+   docker compose exec -T db \
+     pg_dump -U mouseion -d mouseion -Fc > mouseion.dump
+   ```
+
+3. Create the non-superuser `mouseion` role and `mouseion` database on the
+   external server (above), then restore the dump as that owner over verified
+   TLS:
+
+   ```sh
+   PGSSLMODE=verify-full PGSSLROOTCERT=<ca-file> \
+     pg_restore --no-owner --no-privileges --exit-on-error \
+     -h <external-host> -U mouseion -d mouseion < mouseion.dump
+   ```
+
+4. Compare exact row counts in the bundled and external databases, including
+   River's tables, and confirm they agree. Run this query in both `psql`
+   sessions:
+
+   ```sql
+   SELECT schemaname, relname,
+          (xpath('/row/c/text()',
+            query_to_xml(format('SELECT count(*) AS c FROM %I.%I', schemaname, relname),
+                         false, true, '')))[1]::text::bigint AS rows
+   FROM pg_stat_user_tables
+   ORDER BY schemaname, relname;
+   ```
+
+5. Add the four external settings and `COMPOSE_FILE` to `.env`, then start
+   `web` and the stack against the external server, removing the now-orphaned
+   bundled `db` container:
+
+   ```sh
+   docker compose up -d --remove-orphans
+   ```
+
+   `--remove-orphans` removes only the old `db` container, not the `db-data`
+   volume (never use `docker compose down -v`). Keep the bundled `db-data`
+   volume until the external server has been in use and backed up.
 
 ## Option B — run the processes manually
 
@@ -116,7 +209,11 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | Variable | Purpose |
 | --- | --- |
 | `MOUSEION_DATABASE_URL` | PostgreSQL connection string (required). |
-| `MOUSEION_DB_PASSWORD` | Compose only, required: the PostgreSQL password shared by `db` and `web`. Compose refuses to start when it is unset or empty. |
+| `MOUSEION_DATABASE_MAX_CONNS` | Optional cap on the web server's PostgreSQL connection pool: a whole number from 2 to 1000. Unset or blank keeps pgx's default (the greater of 4 and the CPU count). Compose forwards it to `web`. It is a setting rather than a `pool_max_conns` URL parameter because startup migrations hand the same URL to lib/pq, which would send that parameter to the server. |
+| `MOUSEION_DB_PASSWORD` | Compose only, required: the PostgreSQL password for user `mouseion`, shared by `db` and `web` (and embedded in the external database URL when `compose.external-db.yaml` is used). Compose refuses to start when it is unset or empty. Use letters and digits only for the bundled `db`; with the external server, URL-encode the value in the URL if needed and create the role with the decoded password. |
+| `MOUSEION_DB_HOST` | Compose only with `compose.external-db.yaml`, required: the external PostgreSQL server's DNS name, used in the database URL and mapped from `MOUSEION_DB_ADDRESS` via `extra_hosts`. It must match the server certificate's DNS name. |
+| `MOUSEION_DB_ADDRESS` | Compose only with `compose.external-db.yaml`, required: the external PostgreSQL server's IP address, mapped to `MOUSEION_DB_HOST` inside `web`. |
+| `MOUSEION_DB_CA_FILE` | Compose only with `compose.external-db.yaml`, required: host path to the PEM CA certificate for the external server, bind-mounted read-only at `/etc/mouseion/db-ca.crt`. Must be readable by the container's non-root user. |
 | `MOUSEION_DB_SHARED_BUFFERS` | Compose only: PostgreSQL's `shared_buffers` setting (`-c shared_buffers=…`) for the `db` service; defaults to `2GB`. |
 | `MOUSEION_DB_EFFECTIVE_CACHE_SIZE` | Compose only: PostgreSQL's `effective_cache_size` setting (`-c effective_cache_size=…`) for the `db` service; defaults to `8GB`. |
 | `MOUSEION_DB_SHM_SIZE` | Compose only: the `db` service's `shm_size` (the container's `/dev/shm`, PostgreSQL's dynamic shared memory); defaults to `1g` (1 GiB). |

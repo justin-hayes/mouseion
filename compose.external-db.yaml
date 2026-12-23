@@ -1,0 +1,23 @@
+# Use a PostgreSQL server outside this stack, over verified TLS.
+#
+# Enable alongside the base file with:
+#   COMPOSE_FILE=compose.yaml:compose.external-db.yaml
+# in .env, or pass both with -f. Requires MOUSEION_DB_HOST,
+# MOUSEION_DB_ADDRESS, MOUSEION_DB_PASSWORD and MOUSEION_DB_CA_FILE; see
+# doc/operations.md.
+services:
+  db: !reset null
+  web:
+    depends_on: !override
+      nlp:
+        condition: service_started
+      garage-init:
+        condition: service_completed_successfully
+    extra_hosts:
+      - "${MOUSEION_DB_HOST:?}:${MOUSEION_DB_ADDRESS:?}"
+    environment:
+      MOUSEION_DATABASE_URL: postgres://mouseion:${MOUSEION_DB_PASSWORD:?}@${MOUSEION_DB_HOST:?}:5432/mouseion?sslmode=verify-full&sslrootcert=/etc/mouseion/db-ca.crt
+    volumes:
+      - ${MOUSEION_DB_CA_FILE:?}:/etc/mouseion/db-ca.crt:ro
+volumes:
+  db-data: !reset null

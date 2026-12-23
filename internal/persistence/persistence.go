@@ -130,6 +130,14 @@ type OpenOption struct {
 	configure func(*PostgresStore)
 }
 
+// WithMaxConns caps the pool at maxConns connections. Callers read it from
+// MOUSEION_DATABASE_MAX_CONNS; leaving it unset keeps pgx's CPU-based default.
+func WithMaxConns(maxConns int) OpenOption {
+	return OpenOption{apply: func(cfg *pgxpool.Config) {
+		cfg.MaxConns = int32(maxConns) //nolint:gosec // validated to 2..1000 from MOUSEION_DATABASE_MAX_CONNS
+	}}
+}
+
 func Open(ctx context.Context, databaseURL string, opts ...OpenOption) (*PostgresStore, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
