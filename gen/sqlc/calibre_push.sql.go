@@ -522,6 +522,9 @@ const libraryFileSHA256Referenced = `-- name: LibraryFileSHA256Referenced :one
 SELECT EXISTS (SELECT 1 FROM library_files WHERE sha256 = $1)
 `
 
+// A new kind of file must be added here and to ReferencedObjectKeys in
+// object_references.sql, so the sweep keeps its objects and check-objects
+// verifies them.
 func (q *Queries) LibraryFileSHA256Referenced(ctx context.Context, sha256 string) (bool, error) {
 	row := q.db.QueryRow(ctx, libraryFileSHA256Referenced, sha256)
 	var exists bool

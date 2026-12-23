@@ -373,6 +373,30 @@ run (River retries it) without deleting any referenced object, and it never
 deletes a key outside `library-files/<sha256>`, `sources/<sha256>` or
 `covers/<sha256>`.
 
+### Check objects
+
+`check-objects` proves every file the database references is present in the
+bucket and intact. Run it after restoring a backup or moving to another store:
+
+```sh
+docker compose run --rm --no-deps web check-objects
+```
+
+It reads only `MOUSEION_DATABASE_URL` and the five `MOUSEION_S3_*` settings,
+and never changes anything: it runs no migrations, starts no River jobs and
+writes no objects. It lists every distinct key referenced by
+`library_files.sha256`, `source_materials.content_object_key`,
+`source_content_revisions.content_object_key` and
+`book_covers.bytes_object_key`, reads each object and compares the SHA-256 of
+its bytes with its key
+([ADR 0199 §4](adr/0199-files-live-in-s3-compatible-object-storage.md)). An
+unreferenced object in the bucket is ignored. Each problem prints as
+`missing <key>` or `damaged <key>`, followed by the summary
+`checked N objects: M missing, D damaged`. It continues after a missing or
+damaged object, but a database or store failure stops the command with that
+error rather than reporting objects as missing. It exits 0 only when every
+referenced object is present and intact.
+
 ### Old Library file volume
 
 Library files — the EPUBs Calibre pushes and the classical device files

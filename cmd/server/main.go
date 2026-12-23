@@ -70,26 +70,33 @@ const (
 )
 
 func main() {
-	if len(os.Args) > 1 {
-		switch os.Args[1] {
-		case "healthcheck":
-			if err := runHealthcheck(context.Background()); err != nil {
-				log.Fatalf("healthcheck failed: %v", err)
-			}
-			return
-		case "wait-s3":
-			cfg, err := objectStoreConfigFromEnv()
-			if err != nil {
-				log.Fatal(err)
-			}
-			if err := waitForObjectStore(context.Background(), cfg, waitS3Timeout, waitS3Interval); err != nil {
-				log.Fatal(err)
-			}
-			return
-		}
-	}
-	if err := run(); err != nil {
+	if err := runCommand(os.Args[1:]); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// runCommand dispatches a server subcommand, or starts the server when no
+// subcommand is given.
+func runCommand(args []string) error {
+	if len(args) == 0 {
+		return run()
+	}
+	switch args[0] {
+	case "healthcheck":
+		if err := runHealthcheck(context.Background()); err != nil {
+			return fmt.Errorf("healthcheck failed: %w", err)
+		}
+		return nil
+	case "wait-s3":
+		cfg, err := objectStoreConfigFromEnv()
+		if err != nil {
+			return err
+		}
+		return waitForObjectStore(context.Background(), cfg, waitS3Timeout, waitS3Interval)
+	case "check-objects":
+		return runCheckObjects(context.Background(), os.Stdout)
+	default:
+		return run()
 	}
 }
 
@@ -462,6 +469,58 @@ func waitForObjectStore(ctx context.Context, cfg objectstore.S3Options, timeout,
 		case <-ticker.C:
 		}
 	}
+}
+
+// runCheckObjects verifies every object the database references without
+// changing the database or the bucket: it runs no migrations, starts no River
+// client and writes no object. It prints each missing or damaged object and a
+// summary, and returns an error when any problem is found.
+func runCheckObjects(ctx context.Context, out io.Writer) (err error) {
+	databaseURL, cfg, err := checkObjectsConfigFromEnv()
+	if err != nil {
+		return err
+	}
+	store, err := persistence.Open(ctx, databaseURL)
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer closeIntoResult("PostgreSQL store", store.Close, &err)
+	objects, err := newObjectStore(cfg)
+	if err != nil {
+		return err
+	}
+	return checkObjectsAndReport(ctx, out, objects, store)
+}
+
+// checkObjectsAndReport runs the object check and prints its report. It returns
+// an error when the check cannot run or when any referenced object is missing
+// or damaged.
+func checkObjectsAndReport(ctx context.Context, out io.Writer, objects objectstore.Store, references objectcleanup.ReferenceLister) error {
+	report, err := objectcleanup.CheckObjects(ctx, objects, references)
+	if err != nil {
+		return err
+	}
+	if err := objectcleanup.WriteCheckReport(out, report); err != nil {
+		return fmt.Errorf("write check report: %w", err)
+	}
+	if report.Failed() {
+		return fmt.Errorf("check-objects: %d missing, %d damaged", len(report.Missing), len(report.Damaged))
+	}
+	return nil
+}
+
+// checkObjectsConfigFromEnv reads only the settings check-objects needs: the
+// database URL and the five object-store settings.
+func checkObjectsConfigFromEnv() (string, objectstore.S3Options, error) {
+	databaseURL := os.Getenv("MOUSEION_DATABASE_URL")
+	if databaseURL == "" {
+		return "", objectstore.S3Options{}, errors.New("MOUSEION_DATABASE_URL is required")
+	}
+	cfg, err := objectStoreConfigFromEnv()
+	if err != nil {
+		return "", objectstore.S3Options{}, err
+	}
+	return databaseURL, cfg, nil
 }
 
 // acquisitionTempDirFromEnv resolves where acquisition streams Catalog files.

@@ -12,6 +12,11 @@ import (
 // Mouseion bucket (ADR 0199 §4): a Library file key by its SHA-256, and a
 // source or cover key by its reference column. A key outside those prefixes is
 // never referenced.
+//
+// A new kind of file must be added here and to ReferencedObjectKeys below, and
+// to the matching queries in sqlc/queries/object_references.sql and
+// calibre_push.sql, so the sweep keeps its objects and check-objects verifies
+// them.
 func (s *PostgresStore) ObjectReferenced(ctx context.Context, key string) (bool, error) {
 	switch {
 	case strings.HasPrefix(key, objectstore.PrefixLibraryFiles):
@@ -23,4 +28,13 @@ func (s *PostgresStore) ObjectReferenced(ctx context.Context, key string) (bool,
 	default:
 		return false, nil
 	}
+}
+
+// ReferencedObjectKeys returns every distinct full bucket key any database row
+// of any owner references, in key order. A new kind of file must be added here
+// and to ObjectReferenced above, and to the matching queries in
+// sqlc/queries/object_references.sql and calibre_push.sql, so check-objects
+// verifies it and the sweep keeps its objects.
+func (s *PostgresStore) ReferencedObjectKeys(ctx context.Context) ([]string, error) {
+	return s.queries().ReferencedObjectKeys(ctx)
 }
