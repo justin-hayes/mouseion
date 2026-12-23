@@ -55,6 +55,41 @@ func TestStudyMaterialCurrentSentencesResolveASharedSpanToItsFirstToken(t *testi
 	assert.Equal(t, "APPR", string(moved.UPOS))
 }
 
+// TestListStudyMaterialSentencesReturnsTheCurrentDependency holds that the
+// set-based material read returns the current token's persisted dependency, so
+// planning can judge occurrence eligibility in domain (ADR 0180 §§1-2).
+func TestListStudyMaterialSentencesReturnsTheCurrentDependency(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "study-material-dependency")
+	require.NoError(t, err)
+	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Particle", "study-material-dependency", []domain.ExtractedUnit{
+		concordanceUnit(0, "chapter", "Er schleppte den Sack fort.", 0, 27),
+	})
+	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{
+		{UnitID: "epub-unit-v1:0:chapter", Ordinal: 0, Text: "Er schleppte den Sack fort.", Start: 0, End: 27, Tokens: []concordanceToken{
+			{Surface: "fort", Lemma: "fort", Upos: "ADV", Dependency: domain.SeparablePrefixDependency, Head: 0, Morphology: map[string]string{}, Start: 22, End: 26},
+		}},
+	})
+	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, book.ID)
+	item := domain.StudyItem{Language: "de", CanonicalLemma: "fort", UPOS: "ADV"}
+	id, created, err := store.ReserveStudyMaterial(ctx, owner.ID, item)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, store.RecordStudyMaterialReady(ctx, owner.ID, id, domain.StudyMaterialReadyContent{
+		BookID: book.ID, AnalysisRunID: run, CorpusID: corpus,
+		Sentence: "Er schleppte den Sack fort.", TargetWord: "fort", Gloss: "away", SentenceTranslation: "He dragged the sack away.",
+		SentenceOrdinal: 0, TokenOrdinal: 0,
+	}))
+
+	sentences, err := store.ListStudyMaterialSentences(ctx, owner.ID, "de")
+	require.NoError(t, err)
+	found, ok := sentences[id]
+	require.True(t, ok)
+	assert.Equal(t, domain.SeparablePrefixDependency, found.Dependency)
+}
+
 func TestStudyMaterialRefreshShapeIsEnforcedByTheDatabase(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

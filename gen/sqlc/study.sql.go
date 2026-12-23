@@ -785,6 +785,7 @@ SELECT DISTINCT ON (m.id) m.id::text AS material_id,
        cs.sentence_text AS current_sentence_text,
        COALESCE(d.canonical_lemma, ct.canonical_lemma) AS effective_lemma,
        ct.upos AS upos,
+       ct.dependency AS dependency,
        COALESCE(d.excluded, false)::boolean AS excluded
   FROM study_material m
   JOIN corpus_tokens st ON st.owner_id = m.owner_id AND st.analysis_run_id = m.analysis_run_id
@@ -844,6 +845,7 @@ type ListStudyMaterialCurrentSentencesRow struct {
 	CurrentSentenceText    string
 	EffectiveLemma         string
 	Upos                   string
+	Dependency             string
 	Excluded               bool
 }
 
@@ -851,10 +853,11 @@ type ListStudyMaterialCurrentSentencesRow struct {
 // language, the token it was taken from in its own run, the same token in the
 // Book's current analysis (found by the locator an Analysis update carries
 // decisions by), the sentence holding it there, and that token's effective
-// lemma, part of speech and exclusion. A token the current analysis does not
-// hold has no row. A shared span (a Multiword token's words, ADR 0150) resolves
-// to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
-// to decide every refresh (ADR 0154).
+// lemma, part of speech, dependency and exclusion. A token the current
+// analysis does not hold has no row. A shared span (a Multiword token's words,
+// ADR 0150) resolves to its first token, as GetStudyOccurrenceSentence does.
+// Planning reads it once to decide every refresh (ADR 0154). The dependency is
+// a persisted fact for Go to judge eligibility (ADR 0180 §2).
 func (q *Queries) ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error) {
 	rows, err := q.db.Query(ctx, listStudyMaterialCurrentSentences, arg.Owner, arg.Language)
 	if err != nil {
@@ -885,6 +888,7 @@ func (q *Queries) ListStudyMaterialCurrentSentences(ctx context.Context, arg Lis
 			&i.CurrentSentenceText,
 			&i.EffectiveLemma,
 			&i.Upos,
+			&i.Dependency,
 			&i.Excluded,
 		); err != nil {
 			return nil, err
