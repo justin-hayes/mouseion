@@ -307,7 +307,7 @@ templ vocabularyBulkForm(view vocabularyView, csrf string) {
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="scope" value="page"/>
-		<input type="hidden" name="back" value={ view.bulkBack() } data-book-list-back/>
+		<input type="hidden" name="back" value={ view.bulkBack() }/>
 		<label class="book-words__select-page" data-book-select-page hidden>
 			<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
 			<span>Select all on this page</span>
@@ -427,7 +427,7 @@ templ vocabularyWordMarkKnown(view vocabularyView, row vocabularyRow, csrf strin
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
 		<input type="hidden" name="scope" value="row"/>
-		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
+		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) }/>
 		<button class="button button--outline" type="submit" aria-label={ view.markKnownLabel(row.VocabularyBrowseRow) }>Mark as known for recognition</button>
 	</form>
 }
@@ -441,7 +441,7 @@ templ vocabularyWordUnmark(view vocabularyView, row vocabularyRow, csrf string) 
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
 		<input type="hidden" name="scope" value="row"/>
-		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) } data-book-list-back/>
+		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) }/>
 		<button class="button button--outline" type="submit" aria-label={ view.unmarkLabel(row.VocabularyBrowseRow) }>Unmark</button>
 	</form>
 }

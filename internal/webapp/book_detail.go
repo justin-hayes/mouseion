@@ -2,7 +2,6 @@ package webapp
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -51,48 +50,6 @@ type bookDetailView struct {
 	// State is the Book's state from the one classifier, read once per render
 	// so every part of the page agrees on it.
 	State domain.BookState
-}
-
-// bookKnownMarkOffer is the Undo offer of a Mark or Unmark batch on a Book's
-// detail page (ADR 0206 §8): the batch, its notice and the list address Undo
-// returns to.
-type bookKnownMarkOffer struct {
-	BatchID  string
-	Language string
-	Notice   string
-	Back     string
-}
-
-// knownMarkBatchNotice names a batch when the page has no other notice.
-func knownMarkBatchNotice(batch domain.StudyKnownMarkBatch) string {
-	noun := "words"
-	if batch.Count == 1 {
-		noun = "word"
-	}
-	if batch.Action == domain.StudyKnownMarkActionUnmark {
-		return fmt.Sprintf("Unmarked %d %s.", batch.Count, noun)
-	}
-	return fmt.Sprintf("Marked %d %s known.", batch.Count, noun)
-}
-
-// loadKnownMarkOffer reads the batch a list page was asked to offer Undo of.
-// It is absent unless the batch is the learner's, in the page's study language,
-// and no later Study action followed it (ADR 0206 §8).
-func (h *Handler) loadKnownMarkOffer(ctx context.Context, owner, batchID, language string) (bookKnownMarkOffer, bool, error) {
-	batchID = strings.TrimSpace(batchID)
-	if batchID == "" {
-		return bookKnownMarkOffer{}, false, nil
-	}
-	batch, undoable, err := h.services.Store.Study.StudyKnownMarkBatchUndoable(ctx, owner, batchID)
-	if err != nil {
-		return bookKnownMarkOffer{}, false, err
-	}
-	if !undoable || batch.ID == "" || batch.Language != language {
-		return bookKnownMarkOffer{}, false, nil
-	}
-	return bookKnownMarkOffer{
-		BatchID: batch.ID, Language: batch.Language, Notice: knownMarkBatchNotice(batch),
-	}, true, nil
 }
 
 // bookDetailPage serves a Book's detail page (ADR 0136 §5, ADR 0208 §5). It

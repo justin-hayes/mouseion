@@ -63,7 +63,7 @@ func TestBookDetailListsCarryEachOthersPagesFromTheRequest(t *testing.T) {
 	assert.Contains(t, body, `href="`+next+`#book-detail-reading-time"`, "the Reading days page link carries the Lookups page")
 	assert.Contains(t, body, `hx-get="`+next+`"`, "htmx requests it without the fragment")
 	assert.Contains(t, body, `hx-target="#book-detail-reading-time" hx-select="#book-detail-reading-time" hx-swap="outerHTML" hx-push-url="true"`)
-	assert.NotContains(t, body, "data-carried", "the retired word filter form is gone")
+	assert.NotContains(t, body, "book-words__filter", "the retired word filter form is gone")
 	assert.NotContains(t, body, "message=Saved&amp;", "a one-time message is not carried")
 	assert.NotContains(t, body, `name="q"`, "the summary has no word filter")
 }

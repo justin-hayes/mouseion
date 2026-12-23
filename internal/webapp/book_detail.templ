@@ -406,12 +406,11 @@ templ bookWordSummaryLinks(view bookWordSummaryView, comingUp bool) {
 }
 
 // bookDetailCarryInputs keeps the other lists' parameters in a list's GET
-// form. static/layout.js replaces the data-carried inputs when htmx pages
-// another list in place.
+// form as hidden inputs, so the form works without JavaScript.
 templ bookDetailCarryInputs(carry url.Values) {
 	for _, key := range slices.Sorted(maps.Keys(carry)) {
 		for _, value := range carry[key] {
-			<input type="hidden" name={ key } value={ value } data-carried/>
+			<input type="hidden" name={ key } value={ value }/>
 		}
 	}
 }

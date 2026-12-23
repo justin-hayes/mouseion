@@ -20,6 +20,48 @@ const knownBatchParam = "known_batch"
 // (ADR 0206 §6, §8).
 const knownMarkScopeField = "scope"
 
+// knownMarkOffer is the Undo offer of a Mark or Unmark batch on a Vocabulary
+// or held-items list page (ADR 0206 §8): the batch, its notice and the list
+// address Undo returns to.
+type knownMarkOffer struct {
+	BatchID  string
+	Language string
+	Notice   string
+	Back     string
+}
+
+// knownMarkBatchNotice names a batch when the page has no other notice.
+func knownMarkBatchNotice(batch domain.StudyKnownMarkBatch) string {
+	noun := "words"
+	if batch.Count == 1 {
+		noun = "word"
+	}
+	if batch.Action == domain.StudyKnownMarkActionUnmark {
+		return fmt.Sprintf("Unmarked %d %s.", batch.Count, noun)
+	}
+	return fmt.Sprintf("Marked %d %s known.", batch.Count, noun)
+}
+
+// loadKnownMarkOffer reads the batch a list page was asked to offer Undo of.
+// It is absent unless the batch is the learner's, in the page's study language,
+// and no later Study action followed it (ADR 0206 §8).
+func (h *Handler) loadKnownMarkOffer(ctx context.Context, owner, batchID, language string) (knownMarkOffer, bool, error) {
+	batchID = strings.TrimSpace(batchID)
+	if batchID == "" {
+		return knownMarkOffer{}, false, nil
+	}
+	batch, undoable, err := h.services.Store.Study.StudyKnownMarkBatchUndoable(ctx, owner, batchID)
+	if err != nil {
+		return knownMarkOffer{}, false, err
+	}
+	if !undoable || batch.ID == "" || batch.Language != language {
+		return knownMarkOffer{}, false, nil
+	}
+	return knownMarkOffer{
+		BatchID: batch.ID, Language: batch.Language, Notice: knownMarkBatchNotice(batch),
+	}, true, nil
+}
+
 // knownMarkSubmission is a validated Mark as known or Unmark form: the words
 // it names and the scope the form posted.
 type knownMarkSubmission struct {

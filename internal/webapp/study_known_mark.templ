@@ -91,8 +91,8 @@ templ studyKnownMarksSection(csrf, language string, marks *studyKnownMarksView) 
 // knownMarkReceipt is the result of a Mark or Unmark on a list page (ADR 0206
 // §8, §9): the notice as success feedback and, while the batch is undoable,
 // its Undo form beside it, never inside the feedback. prefix names the page's
-// form and button ids, so Book detail and the held page each keep their own.
-templ knownMarkReceipt(csrf, notice string, offer *bookKnownMarkOffer, prefix string) {
+// form and button ids, so Vocabulary and the held page each keep their own.
+templ knownMarkReceipt(csrf, notice string, offer *knownMarkOffer, prefix string) {
 	<div id={ prefix + "-receipt" } class="known-mark-receipt">
 		if notice != "" {
 			@Feedback(FeedbackSuccess, "", notice)
@@ -104,10 +104,10 @@ templ knownMarkReceipt(csrf, notice string, offer *bookKnownMarkOffer, prefix st
 }
 
 // knownMarkBatchUndoForm is the Undo of the Mark or Unmark batch a page was returned
-// from (ADR 0206 §8, §9). prefix names the page's form and button ids, so Book
-// detail and the held page each keep their own. It posts to the batch route
-// with the page address Undo returns to.
-templ knownMarkBatchUndoForm(csrf string, offer bookKnownMarkOffer, prefix string) {
+// from (ADR 0206 §8, §9). prefix names the page's form and button ids, so
+// Vocabulary and the held page each keep their own. It posts to the batch
+// route with the page address Undo returns to.
+templ knownMarkBatchUndoForm(csrf string, offer knownMarkOffer, prefix string) {
 	<form id={ prefix + "-undo" } class="known-mark-undo" method="post" action={ "/study/known-marks/batches/" + offer.BatchID + "/undo" }>
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ offer.Language }/>
