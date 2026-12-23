@@ -14,9 +14,11 @@ import (
 
 // ListStudyReviewContexts returns the learner's Review contexts, oldest first:
 // all of a language's, or of one word when progressID is not empty. An unused
-// agreeing context whose sentence changed under an Analysis update or whose
-// Learned meaning changed after it was created is removed, so its occurrence
-// can be assessed again (ADR 0157 §10). A used context stays as history.
+// agreeing context whose sentence changed under an Analysis update, whose
+// Learned meaning changed after it was created, whose token no longer
+// identifies the word or whose token is not Eligible vocabulary is removed, so
+// its occurrence can be assessed again (ADR 0157 §10, ADR 0180 §1). A used
+// context stays as history.
 func (s *Store) ListStudyReviewContexts(_ context.Context, owner, language, progressID string) ([]domain.ReviewContext, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -68,9 +70,16 @@ func (s *Store) checkedReviewContextLocked(owner string, item domain.ReviewConte
 	if err != nil {
 		return true, item
 	}
-	current, err := s.studyOccurrenceSentenceLocked(owner, located)
-	if err != nil {
+	occurrence, ok := s.studyOccurrenceAtLocatorLocked(owner, located)
+	if !ok {
 		return true, item
+	}
+	if !s.reviewContextCurrentTokenUsableLocked(owner, item, occurrence) {
+		return true, item
+	}
+	current := domain.StudySentence{
+		Occurrence: studyOccurrenceRef(occurrence),
+		Text:       occurrence.SentenceText,
 	}
 	ref, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
 		Source: located, Current: current.Occurrence, Sentence: item.Sentence, CurrentSentence: current.Text,
@@ -87,10 +96,31 @@ func (s *Store) checkedReviewContextLocked(owner string, item domain.ReviewConte
 	return false, item
 }
 
+// reviewContextCurrentTokenUsableLocked reports whether the current token
+// still identifies the context's word and, for a word, is Eligible vocabulary
+// under the one domain rule (ADR 0157 §10, ADR 0180 §1). An Idiom's occurrence
+// is a matched word, never the headword, so eligibility leaves it alone. The
+// caller holds s.mu.
+func (s *Store) reviewContextCurrentTokenUsableLocked(owner string, item domain.ReviewContext, occurrence domain.LemmaReviewOccurrence) bool {
+	progress := s.progressByIDLocked(owner, item.ProgressID)
+	if progress == nil {
+		return false
+	}
+	word := progress.StudyItem
+	identity, resolves := s.resolvedStudyIdentityLocked(owner, occurrence.BookID, word.Language, occurrence)
+	if !domain.StudyOccurrenceIdentifies(word, !resolves, identity.CanonicalLemma, occurrence.UPOS) {
+		return false
+	}
+	if word.IsIdiom() {
+		return true
+	}
+	return domain.OccurrenceEligible(word.Language, identity.CanonicalLemma, occurrence.UPOS, occurrence.Dependency)
+}
+
 // applyReviewContextRulesLocked applies the store's scope and usability rules to one
 // context: keep reports whether the stored row stays, and visible whether the
-// read returns it. An unused agreeing context whose sentence or meaning changed
-// is removed. The caller holds s.mu.
+// read returns it. An unused agreeing context whose sentence, meaning, token
+// identity or eligibility changed is removed. The caller holds s.mu.
 func (s *Store) applyReviewContextRulesLocked(owner string, words, used map[string]bool, progressID string, item domain.ReviewContext) (kept domain.ReviewContext, keep, visible bool) {
 	if item.OwnerID != owner || !words[item.ProgressID] {
 		return item, true, false

@@ -190,6 +190,19 @@ func (s *Store) StudyOccurrenceSentence(_ context.Context, owner string, ref dom
 // studyOccurrenceSentenceLocked returns the token at an occurrence's locator
 // with the sentence holding it. The caller holds s.mu.
 func (s *Store) studyOccurrenceSentenceLocked(owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error) {
+	occurrence, ok := s.studyOccurrenceAtLocatorLocked(owner, ref)
+	if !ok {
+		return domain.StudySentence{}, errNotFound
+	}
+	return domain.StudySentence{
+		Occurrence: studyOccurrenceRef(occurrence),
+		Text:       occurrence.SentenceText,
+	}, nil
+}
+
+// studyOccurrenceAtLocatorLocked finds the seeded occurrence at a located
+// ref's token: the same Book, unit and source span. The caller holds s.mu.
+func (s *Store) studyOccurrenceAtLocatorLocked(owner string, ref domain.StudyOccurrenceRef) (domain.LemmaReviewOccurrence, bool) {
 	for key, occurrences := range s.lemmaOccurrences {
 		if !strings.HasPrefix(key, owner+"\x00") {
 			continue
@@ -199,17 +212,20 @@ func (s *Store) studyOccurrenceSentenceLocked(owner string, ref domain.StudyOccu
 				occurrence.StartOffset != ref.StartOffset || occurrence.EndOffset != ref.EndOffset {
 				continue
 			}
-			return domain.StudySentence{
-				Occurrence: domain.StudyOccurrenceRef{
-					BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
-					SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
-					UnitID: occurrence.SourceDocumentID, StartOffset: occurrence.StartOffset, EndOffset: occurrence.EndOffset,
-				},
-				Text: occurrence.SentenceText,
-			}, nil
+			return occurrence, true
 		}
 	}
-	return domain.StudySentence{}, errNotFound
+	return domain.LemmaReviewOccurrence{}, false
+}
+
+// studyOccurrenceRef is the occurrence a seeded lemma-review occurrence
+// names, with its locator.
+func studyOccurrenceRef(occurrence domain.LemmaReviewOccurrence) domain.StudyOccurrenceRef {
+	return domain.StudyOccurrenceRef{
+		BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
+		SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
+		UnitID: occurrence.SourceDocumentID, StartOffset: occurrence.StartOffset, EndOffset: occurrence.EndOffset,
+	}
 }
 
 // RelocateStudyMaterial names the occurrence a word's ready, current material

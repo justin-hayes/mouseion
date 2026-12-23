@@ -1508,10 +1508,12 @@ type Querier interface {
 	// holding it there, and the word's two meaning-change times: when a material
 	// refresh changed the Gloss and when a correction re-introduced the word. A
 	// context whose token the current analysis does not hold has empty current
-	// fields. It also returns the word's Study-item identity and the current
-	// token's effective lemma, part of speech and exclusion, read as Study material
-	// reads them, so the caller can tell whether the token still belongs to the
-	// word. One read decides every context (ADR 0154 §6, ADR 0157 §10).
+	// fields. It also returns the word's Study-item identity and language and the
+	// current token's effective lemma, part of speech, dependency and exclusion,
+	// read as Study material reads them, so the caller can tell whether the token
+	// still belongs to the word and whether it is Eligible vocabulary (ADR 0180).
+	// Dependency and language are persisted facts; eligibility is judged in Go.
+	// One read decides every context (ADR 0154 §6, ADR 0157 §10).
 	// The current analyses of the contexts' Books are resolved once, up front
 	// (#3606): joined per context, the planner built the identity across every
 	// Book and probed the sentences of each.
