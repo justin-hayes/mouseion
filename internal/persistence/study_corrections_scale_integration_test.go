@@ -12,6 +12,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// makeFrequentScaleWordEligible makes the scale library's frequent "der"
+// tokens adverbs in the test's own cloned database. The library stores them as
+// DET, which domain.OccurrenceEligible never counts as vocabulary, so a Study
+// read for "der" would drop every occurrence. A test that needs a frequent
+// Study word calls this first and uses "der" with UPOS ADV.
+func makeFrequentScaleWordEligible(t *testing.T, ctx context.Context, store *PostgresStore, owner string) {
+	t.Helper()
+	tag, err := store.Pool().Exec(ctx, `UPDATE corpus_tokens SET upos='ADV' WHERE owner_id=$1 AND language='de' AND canonical_lemma='der'`, owner)
+	require.NoError(t, err)
+	require.NotZero(t, tag.RowsAffected(), "the scale library holds frequent der tokens")
+}
+
 // TestStudyCorrectionCheckDecidesAsTheFullListingDoes holds that the check
 // reads what the full listing of a word's occurrences would decide from, across
 // decisions towards and away from the word, an exclusion, another part of
@@ -24,9 +36,10 @@ func TestStudyCorrectionCheckDecidesAsTheFullListingDoes(t *testing.T) {
 	require.NoError(t, err)
 	library := scaleLibrary{books: 3, units: 2, sentencesPerUnit: 100}
 	books := seedScaleLibrary(t, ctx, store, owner.ID, library)
+	makeFrequentScaleWordEligible(t, ctx, store, owner.ID)
 	bookIndex := 1
 	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, books[bookIndex])
-	der := domain.StudyItem{Language: "de", CanonicalLemma: "der", UPOS: "DET"}
+	der := domain.StudyItem{Language: "de", CanonicalLemma: "der", UPOS: "ADV"}
 	aufstehen := domain.StudyItem{Language: "de", CanonicalLemma: "aufstehen", UPOS: "VERB"}
 	occurrenceAt := func(sentence, token int64) domain.StudyOccurrenceRef {
 		unitIndex, within := sentence/int64(library.sentencesPerUnit), sentence%int64(library.sentencesPerUnit)

@@ -46,10 +46,11 @@ func TestStudyCorrectionWorkHoweverCommonTheWordIs(t *testing.T) {
 	ctx := context.Background()
 	databaseURL, owner := documentationScaleDatabase(t, ctx)
 	store := openIntegrationStore(t, ctx, databaseURL)
+	makeFrequentScaleWordEligible(t, ctx, store, owner)
 	books := scaleLibraryBooks(t, ctx, store, owner)
 	bookIndex := 5
 	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner, books[bookIndex])
-	der := domain.StudyItem{Language: "de", CanonicalLemma: "der", UPOS: "DET"}
+	der := domain.StudyItem{Language: "de", CanonicalLemma: "der", UPOS: "ADV"}
 	aufstehen := domain.StudyItem{Language: "de", CanonicalLemma: "aufstehen", UPOS: "VERB"}
 
 	// occurrenceAt names the token a sentence's token holds, the way a Study
