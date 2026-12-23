@@ -297,8 +297,8 @@ func TestStudyReportOnAReviewContextUsesTheContextTheCardShowed(t *testing.T) {
 	occurrence := domain.LemmaReviewOccurrence{
 		OwnerID: fixtures.OwnerID, BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
 		SourceDocumentID: "fixture-due-unit", StartOffset: 100, EndOffset: 104,
-		SentenceOrdinal: 7, TokenOrdinal: 1, Surface: "Wort", RawLemma: card.StudyItem.CanonicalLemma,
-		CanonicalLemma: card.StudyItem.CanonicalLemma, UPOS: card.StudyItem.UPOS, Dependency: "root", SentenceText: "Hier steht ein Wort.",
+		SentenceOrdinal: 7, TokenOrdinal: 1, Surface: "Wort", RawLemma: card.CanonicalLemma,
+		CanonicalLemma: card.CanonicalLemma, UPOS: card.UPOS, Dependency: "root", SentenceText: "Hier steht ein Wort.",
 	}
 	store.SeedLemmaReviewOccurrence(occurrence)
 	recSource := domain.StudyOccurrenceRef{
