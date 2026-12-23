@@ -4,7 +4,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -96,6 +98,31 @@ func TestWorkDiscardsARefreshWhoseOccurrenceNoLongerIdentifiesTheWord(t *testing
 			assert.Empty(t, enricher.requests, "no provider is asked")
 		})
 	}
+}
+
+// A refresh whose pinned occurrence is a separable verb's particle is discarded
+// as one that no longer identifies the word: no provider is called
+// (spec #4401).
+func TestWorkDiscardsARefreshWhoseOccurrenceIsAParticle(t *testing.T) {
+	sentence := testutil.GatePassingSentence("de", testutil.CorpusWord{Lemma: "fort", UPOS: "ADV"})
+	target := len(sentence.Tokens) - 1
+	sentence.Tokens[target].Dependency = domain.SeparablePrefixDependency
+	pinned := occurrence(otherBook, sentence.Text, 1)
+	pinned.Surface, pinned.CanonicalLemma, pinned.EffectiveLemma, pinned.UPOS, pinned.TokenOrdinal = "fort", "fort", "fort", "ADV", int64(target)
+	store := &fakeStore{
+		pinned:      pinned,
+		occurrences: []domain.ConcordanceResultOccurrence{pinned},
+		tokens:      map[int64][]analyzer.Token{1: sentence.Tokens},
+	}
+	enricher := &fakeEnricher{meaning: resolved()}
+	worker := refreshWorker(store)
+	worker.Enricher = enricher
+	store.material.Language, store.material.CanonicalLemma, store.material.UPOS = "de", "fort", "ADV"
+
+	require.NoError(t, work(worker))
+	assert.Equal(t, domain.StudyOmissionSentenceQuality, store.unpreparable, "the refresh is discarded")
+	assert.Nil(t, store.ready)
+	assert.Empty(t, enricher.requests, "no provider is asked")
 }
 
 // A word reported or discarded after its refresh was reserved keeps its earlier

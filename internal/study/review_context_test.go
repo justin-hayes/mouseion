@@ -162,6 +162,20 @@ func TestReviewContextWorkerPreparesFromTheCorpus(t *testing.T) {
 	assert.Equal(t, domain.LearnedMeaningAgrees, store.recorded[0].Agreement)
 }
 
+// A Review context is never prepared from a separable verb's particle
+// (spec #4401).
+func TestReviewContextWorkerNeverChoosesASeparableParticle(t *testing.T) {
+	worker, store, enricher := newReviewContextFixture()
+	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
+	target := int(store.occurrences[len(store.occurrences)-1].TokenOrdinal)
+	store.tokens[2][target].Dependency = domain.SeparablePrefixDependency
+
+	require.NoError(t, reviewContextWork(worker))
+	assert.Empty(t, store.recorded, "no Review context is stored for a particle occurrence")
+	assert.Empty(t, enricher.requests, "no provider is asked about a particle")
+	assert.Len(t, store.exhausted, 1, "a skipped particle does not count as outside Read text")
+}
+
 func TestReviewContextWorkerPreparesOneAheadInRankOrder(t *testing.T) {
 	worker, store, enricher := newReviewContextFixture()
 	// Listed in concordance order: same form first, then a different form.
