@@ -336,8 +336,10 @@ func knownMarkReceiptNotice(query url.Values, offered bool) string {
 
 // undoStudyKnownMarkBatch reverses one Mark or Unmark batch while its Undo is
 // offered (ADR 0206 §8). A forged CSRF is 403 and an unserved language is 404;
-// a batch that is missing or another learner's is 404; a batch no later Study
-// action left undoable is 409. On success it returns to back with "Undone.".
+// a batch that is missing or another learner's is 404; a back that is not a
+// word list this learner can return to is refused before the batch's Undo state
+// is checked; a batch no later Study action left undoable is 409. On success it
+// returns to back with "Undone.".
 func (h *Handler) undoStudyKnownMarkBatch(w http.ResponseWriter, r *http.Request) {
 	language, ok := h.studyFormLanguage(w, r)
 	if !ok {
@@ -353,15 +355,15 @@ func (h *Handler) undoStudyKnownMarkBatch(w http.ResponseWriter, r *http.Request
 		http.NotFound(w, r)
 		return
 	}
-	if !undoable {
-		http.Error(w, "This action can no longer be undone.", http.StatusConflict)
-		return
-	}
 	back := strings.TrimSpace(r.FormValue("back"))
 	studyBack := studyLanguagePath(pageKindStudy, batch.Language)
 	normalizedBack, refusal := knownMarkUndoBack(back, batch.Language, studyBack)
 	if refusal != nil {
 		renderStatus(w, r, refusal.status, KnownMarkRefusedPage(user(r), h.csrf(w, r), *refusal))
+		return
+	}
+	if !undoable {
+		http.Error(w, "This action can no longer be undone.", http.StatusConflict)
 		return
 	}
 	if err := h.services.Store.Study.UndoStudyKnownMarkBatch(r.Context(), owner, batchID, h.now()); err != nil {
