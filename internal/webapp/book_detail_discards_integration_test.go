@@ -13,7 +13,7 @@ import (
 
 // Book detail's summary counts a Discarded word under Discarded and links it to
 // Vocabulary; it no longer carries a Restore control (ADR 0208 §5). The restore
-// endpoint still refuses a foreign or other-language request until #4392.
+// endpoint refuses a foreign or other-language request.
 func TestBookDetailSummarisesADiscardedWordAndRestoreStillWorks(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
