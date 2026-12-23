@@ -119,8 +119,8 @@ func TestVocabularyBrowseRendersCrossBookOrderFromEvidenceProjection(t *testing.
 	view := vocabularyView{
 		Language: "de", Address: vocabularyAddress{Books: []string{current.ID}, Page: 1}, Page: page,
 		Rows: []vocabularyRow{
-			{VocabularyBrowseRow: page.Rows[0], State: bookWordStateOf(page.Rows[0])},
-			{VocabularyBrowseRow: page.Rows[1], State: bookWordStateOf(page.Rows[1])},
+			{VocabularyBrowseRow: page.Rows[0], State: studyStateOf(page.Rows[0])},
+			{VocabularyBrowseRow: page.Rows[1], State: studyStateOf(page.Rows[1])},
 		},
 	}
 	rendered := renderVocabularyView(t, view)

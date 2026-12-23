@@ -11,12 +11,12 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// Browse origin query keys. An origin is the Reading Browse excursion a
-// Concordance or Study page came from, either a Book's word list or the Corpus
-// Vocabulary view. It is carried beside, never inside, the lookup
-// interpretation and captured priority, and it grants no authority: every
-// request that consumes it revalidates owner, language, commitment, and
-// evidence.
+// Browse origin query keys. An origin is the Corpus Vocabulary excursion a
+// Concordance or Study page came from. It is carried beside, never inside, the
+// lookup interpretation and captured priority, and it grants no authority:
+// every request that consumes it revalidates owner, language, commitment, and
+// evidence. The retired Book word-list marker from_book is kept here so any
+// address carrying it is recognised and dropped whole.
 const (
 	originKeyBook       = "from_book"
 	originKeyVocabulary = "from_vocabulary"
@@ -43,16 +43,12 @@ var originKeys = []string{
 	originKeySort, originKeyPage, originKeyRow, originKeyRevision, originKeyState, originKeyUpcoming,
 }
 
-var vocabularyOnlyOriginKeys = []string{originKeyBooks, originKeyPOS, originKeySort}
-
-// browseOrigin names the Current reading Book or the Vocabulary list, the
-// applied Browse controls, the row the learner left from, and the live Browse
-// evidence revision at that time. The revision is the freshness guard. The study
-// language travels in the page's address and is supplied for return links.
+// browseOrigin names the Vocabulary list, the applied Browse controls, the
+// row the learner left from, and the live Browse evidence revision at that
+// time. The revision is the freshness guard. The study language travels in the
+// page's address and is supplied for return links.
 type browseOrigin struct {
-	BookID string
-	// Vocabulary marks a Vocabulary origin; BookID is then empty and Books is
-	// the selected Book ids.
+	// Vocabulary marks a Vocabulary origin; Books is the selected Book ids.
 	Vocabulary bool
 	Language   string
 	Books      []string
@@ -68,9 +64,16 @@ type browseOrigin struct {
 	Upcoming bool
 }
 
-// Active reports whether this origin names a Book or the Vocabulary list. A
-// direct Concordance visit has none, and none is ever fabricated.
-func (o browseOrigin) Active() bool { return o.BookID != "" || o.Vocabulary }
+// Active reports whether this origin names the Vocabulary list. A direct
+// Concordance visit has none, and none is ever fabricated.
+func (o browseOrigin) Active() bool { return o.Vocabulary }
+
+// stripOriginKeys removes every Browse origin parameter from values.
+func stripOriginKeys(values url.Values) {
+	for _, key := range originKeys {
+		values.Del(key)
+	}
+}
 
 // hasOriginKeys reports whether a request carries any origin parameter.
 func hasOriginKeys(values url.Values) bool {
@@ -97,18 +100,20 @@ func rawQueryHasOriginKey(rawQuery string) bool {
 }
 
 // parseBrowseOrigin reads a syntactically valid origin. Any malformed or
-// partial origin is dropped whole rather than repaired or partly honored.
+// partial origin is dropped whole rather than repaired or partly honored. The
+// retired Book word-list origin (from_book) always has no origin, whatever
+// other from_ values the address carries.
 func parseBrowseOrigin(values url.Values) browseOrigin {
 	if !originValuesWithinLength(values) {
+		return browseOrigin{}
+	}
+	if _, present := values[originKeyBook]; present {
 		return browseOrigin{}
 	}
 	if _, present := values[originKeyVocabulary]; present {
 		return parseVocabularyBrowseOrigin(values)
 	}
-	if slices.ContainsFunc(vocabularyOnlyOriginKeys, values.Has) {
-		return browseOrigin{}
-	}
-	return parseBookBrowseOrigin(values)
+	return browseOrigin{}
 }
 
 // originValuesWithinLength reports whether every carried origin value fits the
@@ -122,36 +127,6 @@ func originValuesWithinLength(values url.Values) bool {
 		}
 	}
 	return true
-}
-
-// parseBookBrowseOrigin reads the Book word-list form of an origin.
-func parseBookBrowseOrigin(values url.Values) browseOrigin {
-	origin := browseOrigin{
-		BookID: strings.TrimSpace(values.Get(originKeyBook)),
-		Prefix: values.Get(originKeyPrefix), Row: values.Get(originKeyRow), Revision: values.Get(originKeyRevision), Page: 1,
-		State: values.Get(originKeyState),
-	}
-	if _, ok := bookWordStateFilterOf(origin.State); !ok {
-		return browseOrigin{}
-	}
-	upcomingValues, upcomingPresent := values[originKeyUpcoming]
-	if upcomingPresent {
-		if len(upcomingValues) != 1 || upcomingValues[0] != "1" {
-			return browseOrigin{}
-		}
-		origin.Upcoming = true
-	}
-	if raw := values.Get(originKeyPage); raw != "" {
-		page, err := strconv.Atoi(raw)
-		if err != nil || page < 1 {
-			return browseOrigin{}
-		}
-		origin.Page = page
-	}
-	if !origin.Active() {
-		return browseOrigin{}
-	}
-	return origin
 }
 
 // singleOriginValue reads a single-valued origin field and reports whether it
@@ -174,10 +149,6 @@ func singleOriginValue(values url.Values, key string) (value string, present, va
 func parseVocabularyBrowseOrigin(values url.Values) browseOrigin {
 	marker, present, valid := singleOriginValue(values, originKeyVocabulary)
 	if !valid || !present || marker != "1" {
-		return browseOrigin{}
-	}
-	// A Vocabulary origin cannot also name a Book's word list.
-	if _, both := values[originKeyBook]; both {
 		return browseOrigin{}
 	}
 	books, ok := parseVocabularyOriginBooks(values)
@@ -219,7 +190,7 @@ func parseVocabularyOriginText(values url.Values, origin *browseOrigin) bool {
 	}
 	origin.Prefix = prefix
 	if statePresent {
-		state, ok := bookWordStateFilterOf(stateRaw)
+		state, ok := studyStateFilterOf(stateRaw)
 		if !ok {
 			return false
 		}
@@ -308,10 +279,7 @@ func (o browseOrigin) Values() url.Values {
 	if !o.Active() {
 		return url.Values{}
 	}
-	if o.Vocabulary {
-		return o.vocabularyValues()
-	}
-	return o.bookValues()
+	return o.vocabularyValues()
 }
 
 func (o browseOrigin) vocabularyValues() url.Values {
@@ -349,30 +317,6 @@ func (o browseOrigin) vocabularyValues() url.Values {
 	return values
 }
 
-func (o browseOrigin) bookValues() url.Values {
-	values := url.Values{}
-	values.Set(originKeyBook, o.BookID)
-	if o.Prefix != "" {
-		values.Set(originKeyPrefix, o.Prefix)
-	}
-	if o.Page > 1 {
-		values.Set(originKeyPage, strconv.Itoa(o.Page))
-	}
-	if o.Row != "" {
-		values.Set(originKeyRow, o.Row)
-	}
-	if o.Revision != "" {
-		values.Set(originKeyRevision, o.Revision)
-	}
-	if o.State != "" {
-		values.Set(originKeyState, o.State)
-	}
-	if o.Upcoming {
-		values.Set(originKeyUpcoming, "1")
-	}
-	return values
-}
-
 // Apply appends the origin to a local URL, keeping any fragment. An inactive
 // origin leaves the URL unchanged.
 func (o browseOrigin) Apply(raw string) string {
@@ -389,17 +333,17 @@ func (o browseOrigin) Apply(raw string) string {
 	return parsed.String()
 }
 
-// ReturnURL is Back to book vocabulary or Back to Vocabulary: the list page at
-// the Books, filters, sort, page, evidence revision and row the learner left
-// from. The page revalidates the evidence revision before showing anything.
+// ReturnURL is Back to Vocabulary: the list page at the Books, filters, sort,
+// page, evidence revision and row the learner left from. The page revalidates
+// the evidence revision before showing anything.
 func (o browseOrigin) ReturnURL() string {
-	if o.Vocabulary {
-		return vocabularyURL(o.Language, vocabularyAddress{
-			Books: o.Books, Page: max(o.Page, 1), Revision: o.Revision, Row: o.Row,
-			Prefix: o.Prefix, State: o.State, POS: o.POS, Sort: o.Sort, Upcoming: o.Upcoming,
-		})
+	if !o.Vocabulary {
+		return ""
 	}
-	return bookWordsURL(o.BookID, bookWordsFilter{Prefix: o.Prefix, State: o.State, Upcoming: o.Upcoming}, max(o.Page, 1), o.Revision, o.Row, nil)
+	return vocabularyURL(o.Language, vocabularyAddress{
+		Books: o.Books, Page: max(o.Page, 1), Revision: o.Revision, Row: o.Row,
+		Prefix: o.Prefix, State: o.State, POS: o.POS, Sort: o.Sort, Upcoming: o.Upcoming,
+	})
 }
 
 // browseRowKey identifies a Browse row by its effective identity. The lexical

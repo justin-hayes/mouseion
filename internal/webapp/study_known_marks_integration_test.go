@@ -38,7 +38,7 @@ func (s *studyHarness) bookBulkKnownMarkForm(bookID string, words []domain.Study
 func (s *studyHarness) bookBulkKnownMarkFormAt(bookID string, query url.Values, words []domain.StudyItem) url.Values {
 	s.t.Helper()
 	page := getAs(s.t, s.h, vocabularyBookWordsURL(bookID, query), s.cookies).Body.String()
-	_, fields := renderedFormFor(s.t, page, `id="book-known-mark-bulk"`)
+	_, fields := renderedFormFor(s.t, page, `id="vocabulary-known-mark-bulk"`)
 	fields.Del("word")
 	for _, word := range words {
 		fields.Add("word", browseRowKey(word.UPOS, word.CanonicalLemma, word.LexicalDiscriminator))
@@ -65,7 +65,7 @@ func (s *studyHarness) vocabularyKnownMarkForm(bookID string, query url.Values, 
 func (s *studyHarness) vocabularyBulkKnownMarkForm(bookID string, words []domain.StudyItem) url.Values {
 	s.t.Helper()
 	page := getAs(s.t, s.h, vocabularyBookWordsURL(bookID, nil), s.cookies).Body.String()
-	_, fields := renderedFormFor(s.t, page, `id="book-known-mark-bulk"`)
+	_, fields := renderedFormFor(s.t, page, `id="vocabulary-known-mark-bulk"`)
 	fields.Del("word")
 	for _, word := range words {
 		fields.Add("word", browseRowKey(word.UPOS, word.CanonicalLemma, word.LexicalDiscriminator))

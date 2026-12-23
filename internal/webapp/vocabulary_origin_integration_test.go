@@ -124,7 +124,6 @@ func TestVocabularyOriginRoundTrip(t *testing.T) {
 		require.Equal(t, http.StatusOK, concordance.Code, concordance.Body.String())
 		concordanceBody := concordance.Body.String()
 		assert.Contains(t, concordanceBody, "Back to Vocabulary")
-		assert.NotContains(t, concordanceBody, "Back to book vocabulary")
 		assert.Contains(t, concordanceHeadingText(concordanceBody), "filler22")
 		requireOriginHiddenFields(t, concordanceBody, parsedHref.Query())
 
@@ -259,7 +258,6 @@ func TestVocabularyOriginRoundTrip(t *testing.T) {
 		require.Equal(t, http.StatusOK, concordance.Code, concordance.Body.String())
 		concordanceBody := concordance.Body.String()
 		assert.Contains(t, concordanceBody, "Back to Vocabulary")
-		assert.NotContains(t, concordanceBody, "Back to book vocabulary")
 		requireOriginHiddenFields(t, concordanceBody, parsedHref.Query())
 		backMatch := originBackPattern.FindStringSubmatch(concordanceBody)
 		require.Len(t, backMatch, 2)
@@ -320,7 +318,6 @@ func TestVocabularyOriginRoundTrip(t *testing.T) {
 			assert.Contains(t, concordanceHeadingText(body), "haus", rawQuery)
 			assert.NotContains(t, body, `id="concordance-origin-return"`, rawQuery)
 			assert.NotContains(t, body, "Back to Vocabulary", rawQuery)
-			assert.NotContains(t, body, "Back to book vocabulary", rawQuery)
 		}
 	})
 
@@ -439,7 +436,6 @@ func TestVocabularyOriginRejected(t *testing.T) {
 			assert.Contains(t, concordanceHeadingText(body), "haus", "the Concordance page still works")
 			assert.NotContains(t, body, `id="concordance-origin-return"`)
 			assert.NotContains(t, body, "Back to Vocabulary")
-			assert.NotContains(t, body, "Back to book vocabulary")
 		})
 	}
 }

@@ -1512,7 +1512,7 @@ func BookWordSummary(view bookWordSummaryView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			for _, option := range bookWordStateOptions {
+			for _, option := range studyStateOptions {
 				if option.Value != "" {
 					count := view.Page.StudyStateCounts[domain.VocabularyStudyState(option.Value)]
 					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 135, "<li>")
@@ -2024,18 +2024,18 @@ func bookListPageLink(target, href, request string) templ.Component {
 	})
 }
 
-// bookWordStateClass is a Study state's CSS modifier.
-func bookWordStateClass(state bookWordState) string {
+// studyStateClass is a Study state's CSS modifier.
+func studyStateClass(state studyState) string {
 	switch state {
-	case bookWordMature:
+	case studyStateMature:
 		return "mature"
-	case bookWordInStudy:
+	case studyStateInStudy:
 		return "in-study"
-	case bookWordDiscarded:
+	case studyStateDiscarded:
 		return "discarded"
-	case bookWordMarkedKnown:
+	case studyStateMarkedKnown:
 		return "marked-known"
-	case bookWordNotIntroduced:
+	case studyStateNotIntroduced:
 		return "not-introduced"
 	}
 	return "not-introduced"

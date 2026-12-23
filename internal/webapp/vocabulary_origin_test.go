@@ -171,7 +171,14 @@ func TestVocabularyOriginExtendsTheConcordanceReturnAllowList(t *testing.T) {
 		"term": {"haus"}, "page": {"1"}, "focus": {"x"},
 		"from_vocabulary": {"1"}, "from_book": {"book"},
 	}
-	assert.Equal(t, "/de/corpus/concordance", safeConcordanceReturnURL("/de/corpus/concordance?"+malformed.Encode()+"#x", "de"))
+	stripped := safeConcordanceReturnURL("/de/corpus/concordance?"+malformed.Encode()+"#x", "de")
+	strippedURL, err := url.Parse(stripped)
+	require.NoError(t, err)
+	assert.Equal(t, "/de/corpus/concordance", strippedURL.Path)
+	assert.Equal(t, "haus", strippedURL.Query().Get("term"))
+	assert.Equal(t, "1", strippedURL.Query().Get("page"))
+	assert.False(t, strippedURL.Query().Has("from_vocabulary"))
+	assert.False(t, strippedURL.Query().Has("from_book"))
 }
 
 // A raw query that cannot be parsed drops the whole origin when any origin key

@@ -143,7 +143,7 @@ func (h *Handler) bookDetailPage(w http.ResponseWriter, r *http.Request) {
 	view.OlderCopyDevices = h.loadBookOlderCopyDevices(r, owner.ID, detail.Book.ID)
 	view.FeedHint = h.loadBookFeedHint(r, owner.ID, detail)
 	if bookLanguage != "" {
-		summary := h.loadBookWordSummary(r.Context(), owner.ID, bookLanguage, detail.Book.ID, bookWordsComingUpOfferOf(detail))
+		summary := h.loadBookWordSummary(r.Context(), owner.ID, bookLanguage, detail.Book.ID, bookComingUpOfferOf(detail))
 		view.Words = &summary
 	}
 	csrf := h.csrf(w, r)
@@ -181,10 +181,10 @@ func bookDetailWordAddressRedirect(r *http.Request, language, bookID string) (st
 // most-frequent order and the counts of all its Study states from the same
 // Vocabulary read. A failed or timed-out read leaves zero counts and a failed
 // problem, which the card reports without failing the rest of the page.
-func (h *Handler) loadBookWordSummary(ctx context.Context, owner, language, bookID string, comingUp bookWordsComingUpOffer) bookWordSummaryView {
+func (h *Handler) loadBookWordSummary(ctx context.Context, owner, language, bookID string, comingUp bookComingUpOffer) bookWordSummaryView {
 	view := bookWordSummaryView{
 		BookID: bookID, Language: language,
-		ComingUpAvailable: comingUp == bookWordsComingUpOffered,
+		ComingUpAvailable: comingUp == bookComingUpOffered,
 	}
 	address := vocabularyAddress{Books: []string{bookID}, State: string(domain.VocabularyStudyNotIntroduced)}
 	readCtx, cancel := context.WithTimeout(ctx, h.interactiveReadTimeout())

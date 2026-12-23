@@ -6,20 +6,19 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 )
 
-// bookWordsComingUpOffer reports whether a Book may offer the Coming up
+// bookComingUpOffer reports whether a Book may offer the Coming up
 // filter: it is Started and has a current completed analysis in effect.
-type bookWordsComingUpOffer bool
+type bookComingUpOffer bool
 
 const (
-	bookWordsComingUpUnavailable bookWordsComingUpOffer = false
-	bookWordsComingUpOffered     bookWordsComingUpOffer = true
+	bookComingUpUnavailable bookComingUpOffer = false
+	bookComingUpOffered     bookComingUpOffer = true
 )
 
 // bookWordsProblem names why the Book detail page could not show its word
@@ -32,23 +31,24 @@ const (
 	bookWordsTimedOut bookWordsProblem = "timed_out"
 )
 
-// bookWordState is where a word stands in Study (ADR 0136 §3). Mature and
+// studyState is where a word stands in Study (ADR 0136 §3). Mature and
 // Marked known are the claims of knowledge: Mature is earned by reviews and
 // Marked known is the learner's own claim (ADR 0206 §1).
-type bookWordState string
+type studyState string
 
 const (
-	bookWordMature        bookWordState = "Mature"
-	bookWordInStudy       bookWordState = "In study"
-	bookWordNotIntroduced bookWordState = "Not yet introduced"
-	bookWordDiscarded     bookWordState = "Discarded"
-	bookWordMarkedKnown   bookWordState = "Marked known"
+	studyStateMature        studyState = "Mature"
+	studyStateInStudy       studyState = "In study"
+	studyStateNotIntroduced studyState = "Not yet introduced"
+	studyStateDiscarded     studyState = "Discarded"
+	studyStateMarkedKnown   studyState = "Marked known"
 )
 
-// bookKnownMarkBulkFormID is the id of the list's bulk Mark as known and Unmark
-// form. Every row checkbox names it with the form attribute, so the table can
-// hold the per-row forms without nesting them inside another form.
-const bookKnownMarkBulkFormID = "book-known-mark-bulk"
+// vocabularyKnownMarkBulkFormID is the id of the Vocabulary list's bulk Mark
+// as known and Unmark form. Every row checkbox names it with the form
+// attribute, so the table can hold the per-row forms without nesting them
+// inside another form.
+const vocabularyKnownMarkBulkFormID = "vocabulary-known-mark-bulk"
 
 // bookWordSummaryView is Book detail's Words in this book card: the counts of
 // the Book's words in each Study state and the first ten Not yet introduced
@@ -101,46 +101,46 @@ func vocabularyRowSelectLabel(language string, row domain.VocabularyBrowseRow) s
 	return label
 }
 
-// bookWordStateOf is the Study state the store reports for a word of the list.
-func bookWordStateOf(row domain.VocabularyBrowseRow) bookWordState {
+// studyStateOf is the Study state the store reports for a word of the list.
+func studyStateOf(row domain.VocabularyBrowseRow) studyState {
 	switch row.StudyState {
 	case domain.VocabularyStudyMature:
-		return bookWordMature
+		return studyStateMature
 	case domain.VocabularyStudyInStudy:
-		return bookWordInStudy
+		return studyStateInStudy
 	case domain.VocabularyStudyNotIntroduced:
-		return bookWordNotIntroduced
+		return studyStateNotIntroduced
 	case domain.VocabularyStudyDiscarded:
-		return bookWordDiscarded
+		return studyStateDiscarded
 	case domain.VocabularyStudyMarkedKnown:
-		return bookWordMarkedKnown
+		return studyStateMarkedKnown
 	}
-	return bookWordNotIntroduced
+	return studyStateNotIntroduced
 }
 
-// bookWordStateOption is one choice of the word list's Study state filter: its
-// query value and its label.
-type bookWordStateOption struct {
+// studyStateOption is one choice of the Vocabulary list's Study state filter:
+// its query value and its label.
+type studyStateOption struct {
 	Value string
 	Label string
 }
 
-// bookWordStateOptions are the Study state filter's choices in the order the
+// studyStateOptions are the Study state filter's choices in the order the
 // filter lists them; the empty value keeps every word.
-var bookWordStateOptions = []bookWordStateOption{
+var studyStateOptions = []studyStateOption{
 	{Value: "", Label: "All states"},
-	{Value: string(domain.VocabularyStudyNotIntroduced), Label: string(bookWordNotIntroduced)},
-	{Value: string(domain.VocabularyStudyInStudy), Label: string(bookWordInStudy)},
-	{Value: string(domain.VocabularyStudyMature), Label: string(bookWordMature)},
-	{Value: string(domain.VocabularyStudyMarkedKnown), Label: string(bookWordMarkedKnown)},
-	{Value: string(domain.VocabularyStudyDiscarded), Label: string(bookWordDiscarded)},
+	{Value: string(domain.VocabularyStudyNotIntroduced), Label: string(studyStateNotIntroduced)},
+	{Value: string(domain.VocabularyStudyInStudy), Label: string(studyStateInStudy)},
+	{Value: string(domain.VocabularyStudyMature), Label: string(studyStateMature)},
+	{Value: string(domain.VocabularyStudyMarkedKnown), Label: string(studyStateMarkedKnown)},
+	{Value: string(domain.VocabularyStudyDiscarded), Label: string(studyStateDiscarded)},
 }
 
-// bookWordStateFilterOf reads the state query value. Only an empty value or
-// one of the filter's own values is valid; anything else is a malformed link,
+// studyStateFilterOf reads the state query value. Only an empty value or one
+// of the filter's own values is valid; anything else is a malformed link,
 // never silently widened to every state.
-func bookWordStateFilterOf(value string) (domain.VocabularyStudyState, bool) {
-	for _, option := range bookWordStateOptions {
+func studyStateFilterOf(value string) (domain.VocabularyStudyState, bool) {
+	for _, option := range studyStateOptions {
 		if option.Value == value {
 			return domain.VocabularyStudyState(value), true
 		}
@@ -148,9 +148,9 @@ func bookWordStateFilterOf(value string) (domain.VocabularyStudyState, bool) {
 	return "", false
 }
 
-// bookWordStateLabel is the label of a valid state filter value.
-func bookWordStateLabel(value string) string {
-	for _, option := range bookWordStateOptions {
+// studyStateLabel is the label of a valid state filter value.
+func studyStateLabel(value string) string {
+	for _, option := range studyStateOptions {
 		if option.Value == value {
 			return option.Label
 		}
@@ -280,16 +280,16 @@ func vocabularyBrowseLastPage(total int64) int {
 	return int((total + pageSize - 1) / pageSize)
 }
 
-// bookWordsComingUpOfferOf reports whether a Book has Upcoming text a learner
-// can filter its word list to: it is Started and has a current completed
+// bookComingUpOfferOf reports whether a Book has Upcoming text a learner can
+// filter its Vocabulary list to: it is Started and has a current completed
 // analysis in effect. A newer queued, running or failed run leaves the published
 // analysis in effect, so the Book keeps its Upcoming text.
-func bookWordsComingUpOfferOf(book domain.MyBook) bookWordsComingUpOffer {
+func bookComingUpOfferOf(book domain.MyBook) bookComingUpOffer {
 	classification := book.Classification()
 	if book.ReadingBucket == domain.ReadingBucketStarted && classification.AnalysisInEffect() && classification.Evidence == domain.BookAnalyzed {
-		return bookWordsComingUpOffered
+		return bookComingUpOffered
 	}
-	return bookWordsComingUpUnavailable
+	return bookComingUpUnavailable
 }
 
 // upcomingQueryValue is the raw upcoming query value shown in a malformed-link
@@ -298,9 +298,9 @@ func upcomingQueryValue(values url.Values) string {
 	return strings.Join(values["upcoming"], ", ")
 }
 
-// bookWordsHasRow reports whether the page still contains the row a Back to
-// book vocabulary request named.
-func bookWordsHasRow(rows []domain.VocabularyBrowseRow, focusRow string) bool {
+// browseRowsContainRow reports whether the page still contains the row a
+// Vocabulary return request named.
+func browseRowsContainRow(rows []domain.VocabularyBrowseRow, focusRow string) bool {
 	if focusRow == "" {
 		return false
 	}
@@ -371,37 +371,4 @@ func bookActionPath(r *http.Request, bookID string) string {
 		return returnTo
 	}
 	return readingPagePath(r.Context())
-}
-
-// bookWordsFilter is the word list's applied filters: the canonical-lemma
-// prefix, the Study state, empty for every state, and Coming up.
-type bookWordsFilter struct {
-	Prefix   string
-	State    string
-	Upcoming bool
-}
-
-// bookWordsURL is the Book detail page at one page of its word list under the
-// filter, carrying the other lists' parameters.
-func bookWordsURL(bookID string, filter bookWordsFilter, page int, revision, row string, carry url.Values) string {
-	values := url.Values{}
-	if filter.Prefix != "" {
-		values.Set("q", filter.Prefix)
-	}
-	if filter.State != "" {
-		values.Set("state", filter.State)
-	}
-	if filter.Upcoming {
-		values.Set("upcoming", "1")
-	}
-	if revision != "" {
-		values.Set("rev", revision)
-	}
-	if row != "" {
-		values.Set("row", row)
-	}
-	if page > 1 {
-		values.Set("page", strconv.Itoa(page))
-	}
-	return bookDetailAddress(bookID, values, carry, "")
 }
