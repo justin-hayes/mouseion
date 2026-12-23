@@ -119,6 +119,49 @@ func TestStudyCorrectionReintroducesAWordInNewMaterialAndKeepsItsProgress(t *tes
 	assert.Len(t, s.reviewLog(haus.ID), 2)
 }
 
+func TestStudyReintroducesAWordWhoseSentenceUsesAParticle(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.preparedBook(testutil.CorpusWord{Lemma: "fort", UPOS: "ADV", Occurrences: 2})
+	s.introduceAllGotIt()
+	fort := s.word("fort")
+	original := s.material(fort.MaterialID)
+	require.Equal(t, domain.StudyMaterialReady, original.State)
+
+	// The introducing sentence's occurrence is now tagged as a separable verb
+	// particle, so it is not a valid occurrence of the adverb.
+	tag, err := s.store.Pool().Exec(s.ctx, `
+UPDATE corpus_tokens SET dependency='compound:prt'
+ WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 AND sentence_ordinal=$4 AND token_ordinal=$5`,
+		s.owner.ID, original.AnalysisRunID, original.CorpusID, original.SentenceOrdinal, original.TokenOrdinal)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, tag.RowsAffected(), "exactly the introducing occurrence becomes a particle")
+
+	s.clock.Advance(24 * time.Hour)
+	page := s.page()
+	waiting := s.word("fort")
+	assert.True(t, waiting.Reintroducing, "material whose occurrence is ineligible is replaced")
+	assert.Equal(t, fort.MaterialID, waiting.MaterialID)
+	assert.Equal(t, fort.Memory, waiting.Memory, "the scheduling state is unchanged")
+	assert.Contains(t, s.detailsPage("de"), "waiting for a new sentence after a correction")
+	assert.NotContains(t, page, original.Sentence, "the particle sentence is not shown")
+
+	// Preparation takes the remaining free-adverb occurrence.
+	s.prepare("de")
+	s.page()
+	reintroduced := s.word("fort")
+	replacement := s.material(reintroduced.MaterialID)
+	assert.NotEqual(t, original.SentenceOrdinal, replacement.SentenceOrdinal, "the new material comes from the valid occurrence")
+	assert.Equal(t, domain.StudyMaterialReady, replacement.State)
+	assert.Equal(t, "fort", replacement.TargetWord)
+	assert.Equal(t, replacement.Gloss, reintroduced.LearnedMeaning, "the learned meaning is re-anchored to the new Gloss")
+	assert.True(t, reintroduced.Corrected(), "the card is marked as corrected")
+	assert.False(t, reintroduced.Reintroducing)
+	assert.Equal(t, fort.Memory, reintroduced.Memory, "the FSRS state, due time and counts are unchanged")
+	assert.Equal(t, fort.IntroducedAt, reintroduced.IntroducedAt)
+	assert.Len(t, s.reviewLog(fort.ID), 1, "the review history is kept")
+}
+
 // republish simulates an Analysis update that publishes a new run of the Book
 // under the same extraction: every sentence is copied with its ordinal shifted,
 // so only the token's place in its unit says it is the same occurrence.

@@ -20,11 +20,11 @@ import (
 
 // ListStudyOccurrences returns the occurrences that resolve to the word's
 // identity under current evidence: confirmed Lemma corrections, Occurrence
-// exclusions and the published analyses of the learner's Books. It reads the
-// same concordance Study material is prepared from, so a sentence Study could
-// show is exactly an occurrence listed here. An excluded occurrence, one in
-// speaker-label text, and one whose effective lexical discriminator is another
-// word's are not the identity's.
+// exclusions, the occurrence eligibility rule and the published analyses of
+// the learner's Books. An excluded occurrence, one in speaker-label text, one
+// whose effective lexical discriminator is another word's, and one
+// domain.OccurrenceEligible rejects (such as a separable particle) are not the
+// identity's.
 func (s *PostgresStore) ListStudyOccurrences(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error) {
 	if identity.IsIdiom() {
 		return nil, nil // an Idiom's occurrences are not words'; defined with Idiom material
@@ -87,7 +87,8 @@ func (s *PostgresStore) FindStudyOccurrences(ctx context.Context, owner string, 
 
 // studySourceOccurrence reads the introducing occurrence's token by key, in its
 // own run or at its locator in the Book's current run, and keeps it when it
-// resolves to the identity under the same rules the concordance applies.
+// resolves to the identity under the same rules the concordance applies,
+// including occurrence eligibility.
 func (s *PostgresStore) studySourceOccurrence(ctx context.Context, owner string, identity domain.StudyItem, source domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, error) {
 	if !validUUID(source.BookID) || !validUUID(source.AnalysisRunID) {
 		return nil, nil
@@ -200,6 +201,9 @@ func (s *PostgresStore) studyOccurrencesOnPage(ctx context.Context, owner string
 		if !ok || effectiveStudyDiscriminator(occurrence, sentence) != identity.LexicalDiscriminator {
 			continue
 		}
+		if !domain.OccurrenceEligible(identity.Language, occurrence.EffectiveLemma, occurrence.UPOS, studyTokenDependency(occurrence, sentence)) {
+			continue
+		}
 		refs = append(refs, domain.StudyOccurrenceRef{
 			BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
 			SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
@@ -216,6 +220,16 @@ func effectiveStudyDiscriminator(occurrence domain.ConcordanceResultOccurrence, 
 		return ""
 	}
 	return sentence.Tokens[occurrence.TokenOrdinal].LexicalDiscriminator
+}
+
+// studyTokenDependency is the dependency of the occurrence's token in the
+// loaded sentence, empty when the ordinal names no token; the other eligibility
+// checks still apply. It mirrors the discriminator check's bounds guard.
+func studyTokenDependency(occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence) string {
+	if occurrence.TokenOrdinal < 0 || occurrence.TokenOrdinal >= int64(len(sentence.Tokens)) {
+		return ""
+	}
+	return sentence.Tokens[occurrence.TokenOrdinal].Dependency
 }
 
 // StudyMaterialSentence is the current analysis's view of one current ready
