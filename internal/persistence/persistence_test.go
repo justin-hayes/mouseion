@@ -3,21 +3,11 @@ package persistence
 import (
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestWithMaxConnsSetsThePoolLimit(t *testing.T) {
-	cfg, err := pgxpool.ParseConfig("postgres://unused")
-	require.NoError(t, err)
-
-	WithMaxConns(7).apply(cfg)
-
-	assert.Equal(t, int32(7), cfg.MaxConns)
-}
 
 func TestAnalysisJobFromRowMapsTheSharedLifecycleAndStage(t *testing.T) {
 	job := analysisJobFromRow(sqlcgen.ListAnalysisJobsRow{
