@@ -6,7 +6,7 @@ pass ran ([#3438](https://github.com/justin-hayes/mouseion/issues/3438)) and
 migration 139 dropped the three Fluency tables and the Review-context seed
 reference, so Today no longer has an ungraded Fluency round; §5 amended by ADR
 0159; §8 and §15 amended 2026-12-06; decision 4 amended by ADR
-0165; §10 amended 2026-12-09; §11 amended 2026-12-14; §10's
+0165; §10 amended 2026-12-09 and 2026-12-24; §11 amended 2026-12-14; §10's
 Lookup-as-form-source line corrected by
 [ADR 0194](0194-lookups-are-evidence-only.md) §5; §16 stands** · Date: 2026-12-04 ·
 Author: Justin + OpenCode
@@ -415,3 +415,17 @@ Before this, only a re-introduction cleared such a context, indirectly, by
 advancing `corrected_at`. A Lemma correction that left the word's Study material
 alone, or a withdrawal, advanced nothing, so the context stayed and could be
 shown with its marked word belonging to another word.
+
+## Amendment (2026-12-24): an occurrence that is not an Eligible occurrence
+
+§10 is amended with a fourth event that invalidates an unused agreeing Review
+context (spec [#4401](https://github.com/justin-hayes/mouseion/issues/4401)):
+its current token is not an Eligible occurrence. That happens when
+[ADR 0180](0180-occurrence-eligibility-lives-in-domain.md) §1's
+`domain.OccurrenceEligible` rejects the token's language, effective lemma, part
+of speech and dependency, such as when it is a Separable particle. The context
+is removed on read, freeing its occurrence, as Study material is treated (ADR
+0154). The check sits beside `domain.StudyOccurrenceIdentifies`, which keeps
+its meaning and signature: a token can still identify the word and yet not be
+an Eligible occurrence. A used context stays as history, and a disagreeing
+context stays as evidence, as before.

@@ -72,8 +72,8 @@ func (s *Store) EnsureStudyDayPlan(ctx context.Context, owner, language string, 
 
 // planNewWords chooses the fixture plan's new-word entries under Acquiring: up
 // to the New words a day setting, in the fixture stream order, from words whose
-// current ready material is usable in Read text. The fixture has no idiom
-// switch, so Idioms are left out.
+// current ready material is usable in Read text on an Eligible occurrence. The
+// fixture has no idiom switch, so Idioms are left out.
 func (s *Store) planNewWords(_ context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyDayPlanItem, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -109,9 +109,10 @@ func (s *Store) readyNewWordCandidatesWithProgress(_ context.Context, owner, lan
 // orderedNewWordCandidatesLocked reads the fixture's eligible ready new-word
 // candidates in stream order and the set of their identities. The predicate is
 // the one new-word selection uses (ADR 0193 §3, §9; ADR 0156, ADR 0160):
-// current ready material usable in Read text, not held, discarded, withdrawn,
-// re-introducing, context-replaced or in study, above the frequency floor, and
-// a current Corpus candidate. The caller holds s.mu.
+// current ready material usable in Read text on an Eligible occurrence
+// (ADR 0180 §1), not held, discarded, withdrawn, re-introducing,
+// context-replaced or in study, above the frequency floor, and a current Corpus
+// candidate. The caller holds s.mu.
 //
 //nolint:funlen,gocognit // the candidate eligibility checks share one locked read.
 func (s *Store) orderedNewWordCandidatesLocked(owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyCandidate, map[domain.StudyItem]bool) {
@@ -167,7 +168,7 @@ func (s *Store) orderedNewWordCandidatesLocked(owner, language string, progress 
 		if books[item.BookID] {
 			position = domain.StudyMaterialPosition{BookID: item.BookID}
 		}
-		if !domain.StudyNewWordMaterialUsable(item, position, readText) {
+		if !domain.StudyNewWordMaterialUsable(item, position, readText) || !s.fixtureMaterialEligibleLocked(owner, item) {
 			continue
 		}
 		seen[identity] = true
@@ -909,14 +910,15 @@ func (s *Store) PresentStudyDayPlanNewWord(_ context.Context, owner, planID, ite
 }
 
 // resolveNewWordMaterialLocked finds the word's current ready material usable in
-// the fixture's whole-Book Read text. The caller holds s.mu.
+// the fixture's whole-Book Read text on an Eligible occurrence (ADR 0180 §1).
+// The caller holds s.mu.
 func (s *Store) resolveNewWordMaterialLocked(owner, language string, identity domain.StudyItem) (domain.StudyMaterial, bool) {
 	for _, item := range s.studyMaterial {
 		if item.OwnerID != owner || item.Language != language || item.StudyItem != identity ||
 			item.State != domain.StudyMaterialReady || s.studySuperseded[item.ID] || item.IsRefresh() {
 			continue
 		}
-		if s.fixtureMaterialInReadTextLocked(owner, language, item) {
+		if s.fixtureMaterialInReadTextLocked(owner, language, item) && s.fixtureMaterialEligibleLocked(owner, item) {
 			return cloneStudyMaterial(item), true
 		}
 	}

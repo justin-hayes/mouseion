@@ -700,8 +700,9 @@ func (h *postgresHarness) SeedBookAnalysis(t *testing.T, owner, bookID string) {
 
 // SeedStudySentenceChange publishes another analysis of the Book that keeps
 // every token's locator and gives the sentence at sentenceOrdinal new text, as
-// an Analysis update that changed the sentence boundaries does.
-func (h *postgresHarness) SeedStudySentenceChange(t *testing.T, owner, bookID string, sentenceOrdinal int64, sentence string) {
+// an Analysis update that changed the sentence boundaries does. An optional
+// dependency also changes the sentence's first token's dependency.
+func (h *postgresHarness) SeedStudySentenceChange(t *testing.T, owner, bookID string, sentenceOrdinal int64, sentence string, dependency ...string) {
 	t.Helper()
 	h.books++
 	var sourceID, language, current string
@@ -714,21 +715,9 @@ SELECT owner_id,$3,$4,unit_id,sentence_ordinal,sentence_text,start_offset,end_of
 	h.exec(t, `UPDATE corpus_sentences SET sentence_text = $4 WHERE owner_id = $1 AND analysis_run_id = $2 AND sentence_ordinal = $3`, owner, runID, sentenceOrdinal, sentence)
 	h.exec(t, `INSERT INTO corpus_tokens(owner_id,language,analysis_run_id,corpus_id,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword)
 SELECT owner_id,language,$3,$4,sentence_ordinal,token_ordinal,surface,raw_lemma,canonical_lemma,upos,dependency,head,morphology,start_offset,end_offset,lexical_discriminator,headword FROM corpus_tokens WHERE owner_id = $1 AND analysis_run_id = $2`, owner, current, runID, newCorpus)
-}
-
-// SeedStudyOccurrenceDependency changes the dependency of the token at
-// sentenceOrdinal in the Book's current analysis.
-func (h *postgresHarness) SeedStudyOccurrenceDependency(t *testing.T, owner, bookID string, sentenceOrdinal int64, dependency string) {
-	t.Helper()
-	var run string
-	require.NoError(t, h.store.Pool().QueryRow(h.ctx,
-		`SELECT analysis_run_id::text FROM book_current_analyses WHERE owner_id = $1 AND book_id = $2`,
-		owner, bookID).Scan(&run))
-	tag, err := h.store.Pool().Exec(h.ctx,
-		`UPDATE corpus_tokens SET dependency = $4 WHERE owner_id = $1 AND analysis_run_id = $2 AND sentence_ordinal = $3 AND token_ordinal = 0`,
-		owner, run, sentenceOrdinal, dependency)
-	require.NoError(t, err)
-	require.EqualValues(t, 1, tag.RowsAffected())
+	if len(dependency) > 0 && dependency[0] != "" {
+		h.exec(t, `UPDATE corpus_tokens SET dependency = $5 WHERE owner_id = $1 AND analysis_run_id = $2 AND sentence_ordinal = $3 AND token_ordinal = 0 AND corpus_id = $4`, owner, runID, sentenceOrdinal, newCorpus, dependency[0])
+	}
 }
 
 // reanalyse completes another run over the current run's content and snapshot

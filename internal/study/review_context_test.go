@@ -169,6 +169,7 @@ func TestReviewContextWorkerNeverChoosesASeparableParticle(t *testing.T) {
 	store.addOccurrence(2, "haeuser", map[string]string{"Number": "Plur", "Case": "Nom"})
 	target := int(store.occurrences[len(store.occurrences)-1].TokenOrdinal)
 	store.tokens[2][target].Dependency = domain.SeparablePrefixDependency
+	store.readText = []domain.StudyBookReadText{readUntil(otherBook, 150)}
 
 	require.NoError(t, reviewContextWork(worker))
 	assert.Empty(t, store.recorded, "no Review context is stored for a particle occurrence")

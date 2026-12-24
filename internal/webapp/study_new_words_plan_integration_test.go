@@ -127,6 +127,69 @@ func TestStudyNewWordsPerDaySettingShapesTodayPlanWithReviews(t *testing.T) {
 	})
 }
 
+// TestStudyTodayDoesNotIntroduceAReadyParticleMaterialBeforePlanningReplacesIt
+// holds that Today's plan selection and first presentation refuse a ready
+// new-word material whose current occurrence is a Separable particle, even
+// while another Eligible occurrence exists and the background planner has not
+// run; preparation then replaces the material from the Eligible occurrence
+// (ADR 0180 §1).
+func TestStudyTodayDoesNotIntroduceAReadyParticleMaterialBeforePlanningReplacesIt(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.preparedBook(testutil.CorpusWord{Lemma: "fort", UPOS: "ADV", Occurrences: 2})
+	material, err := s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, material, 1)
+	original := material[0]
+	require.Equal(t, domain.StudyMaterialReady, original.State)
+	plan, err := s.store.EnsureStudyDayPlan(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 1)
+	entry := plan.Items[0]
+	require.Equal(t, domain.StudyDayPlanNewWord, entry.Kind)
+	require.Equal(t, "fort", entry.Item.CanonicalLemma)
+
+	// The occurrence the ready material names becomes a Separable particle;
+	// the Book still holds another Eligible occurrence of the word.
+	tag, err := s.store.Pool().Exec(s.ctx, `
+UPDATE corpus_tokens SET dependency='compound:prt'
+ WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 AND sentence_ordinal=$4 AND token_ordinal=$5`,
+		s.owner.ID, original.AnalysisRunID, original.CorpusID, original.SentenceOrdinal, original.TokenOrdinal)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, tag.RowsAffected(), "exactly the material's occurrence becomes a Separable particle")
+	occurrences, err := s.store.ListStudyOccurrences(s.ctx, s.owner.ID, domain.WordItem("de", "fort", "ADV", ""))
+	require.NoError(t, err)
+	require.Len(t, occurrences, 1, "another Eligible occurrence of the word remains")
+
+	// The background planner has not run since the tag: the planned entry's
+	// first presentation refuses the Separable particle material, so Today
+	// neither introduces the word nor shows the stale card.
+	response := getAs(t, s.h, "/de/study", s.cookies)
+	assert.False(t, pageHasCard(response.Body.String()), "no card is served from the Separable particle material")
+	progress, err := s.store.ListStudyProgress(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, progress, "the word is not introduced from the particle material")
+	stored, err := s.store.GetStudyDayPlan(s.ctx, s.owner.ID, "de", domain.StudyDay(s.clock.Now()))
+	require.NoError(t, err)
+	require.Len(t, stored.Items, 1)
+	assert.True(t, stored.Items[0].ShownAt.IsZero(), "the refused entry stays unshown")
+	assert.True(t, stored.Items[0].Active())
+
+	// Running preparation replaces the material from the Eligible occurrence
+	// and Today then serves that replacement, never the stale material.
+	s.prepare("de")
+	material, err = s.store.ListCurrentStudyMaterial(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Len(t, material, 1)
+	replacement := material[0]
+	assert.NotEqual(t, original.ID, replacement.ID, "material from a Separable particle is replaced")
+	assert.NotEqual(t, original.SentenceOrdinal, replacement.SentenceOrdinal, "the replacement comes from another Eligible occurrence")
+	page := s.page()
+	require.True(t, pageHasCard(page), "the word is introduced from its Eligible occurrence")
+	assert.Contains(t, page, replacement.ID)
+	assert.NotContains(t, page, original.ID, "the stale Separable particle card is never served")
+}
+
 // TestStudyTodayServesNewWordsInStoredBlendOrder grades a review and checks
 // the next served card is the planned new word placed beside it.
 func TestStudyTodayServesNewWordsInStoredBlendOrder(t *testing.T) {

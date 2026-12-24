@@ -198,6 +198,37 @@ UPDATE study_material
    SET superseded_at = now(), updated_at = now()
  WHERE owner_id = sqlc.arg('owner') AND id = sqlc.arg('id') AND superseded_at IS NULL;
 
+-- name: SupersedeUnintroducedStudyMaterial :one
+-- Planning replaces material whose current occurrence is no longer an Eligible
+-- occurrence, but only while the word is still unintroduced: no Study progress
+-- row names its identity. A learner who started or graded it after planning
+-- read progress keeps its material for the correction check (spec #4401,
+-- ADR 0134 §6). The superseded record is kept for the review log. A missing,
+-- foreign or already superseded material returns no row.
+WITH target AS (
+  SELECT m.id, m.owner_id, m.item_kind, m.language, m.canonical_lemma, m.upos, m.lexical_discriminator
+    FROM study_material m
+   WHERE m.owner_id = sqlc.arg('owner') AND m.id = sqlc.arg('id')
+     AND m.superseded_at IS NULL
+   FOR UPDATE
+),
+introduced AS (
+  SELECT EXISTS (SELECT 1
+                   FROM study_progress p
+                   JOIN target t ON p.owner_id = t.owner_id AND p.item_kind = t.item_kind
+                    AND p.language = t.language AND p.canonical_lemma = t.canonical_lemma
+                    AND p.upos = t.upos AND p.lexical_discriminator = t.lexical_discriminator) AS present
+),
+updated AS (
+  UPDATE study_material m
+     SET superseded_at = now(), updated_at = now()
+    FROM target t, introduced i
+   WHERE m.owner_id = t.owner_id AND m.id = t.id AND NOT i.present
+  RETURNING m.id
+)
+SELECT (SELECT count(*) FROM updated) = 1 AS superseded
+  FROM target;
+
 -- name: SetStudyProgressWithdrawn :execrows
 UPDATE study_progress
    SET withdrawn_at = sqlc.narg('withdrawn_at')::timestamptz, withdrawn_reason = NULL, updated_at = now()

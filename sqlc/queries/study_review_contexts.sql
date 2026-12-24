@@ -36,7 +36,7 @@ SELECT c.id::text AS id, c.progress_id::text AS progress_id, p.item_kind,
 -- fields. It also returns the word's Study-item identity and language and the
 -- current token's effective lemma, part of speech, dependency and exclusion,
 -- read as Study material reads them, so the caller can tell whether the token
--- still belongs to the word and whether it is Eligible vocabulary (ADR 0180).
+-- still belongs to the word and whether it is an Eligible occurrence (ADR 0180).
 -- Dependency and language are persisted facts; eligibility is judged in Go.
 -- One read decides every context (ADR 0154 §6, ADR 0157 §10).
 -- The current analyses of the contexts' Books are resolved once, up front

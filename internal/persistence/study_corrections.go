@@ -53,9 +53,13 @@ func (s *PostgresStore) ListStudyOccurrences(ctx context.Context, owner string, 
 // FindStudyOccurrences returns what ReviewStudyEvidence needs of the word's
 // occurrences without listing them all: the introducing occurrence in the
 // Book's current analysis when it still resolves to the identity, found by key,
-// else the first occurrence of the identity that does. Its cost does not grow
-// with how often the word occurs (#2705). source should carry its locator, so
-// an occurrence an Analysis update re-published is found in its new run.
+// else the first Eligible occurrence of the identity. The source key keeps the
+// common case independent of how often the word occurs (#2705). When the source
+// does not resolve, the fallback scans Concordance pages and loads their
+// sentences until it finds one, so its cost can grow with the word's frequency;
+// SQL may not filter on eligibility (ADR 0180 §2). source should carry its
+// locator, so an occurrence an Analysis update re-published is found in its new
+// run.
 func (s *PostgresStore) FindStudyOccurrences(ctx context.Context, owner string, identity domain.StudyItem, source domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, error) {
 	if identity.IsIdiom() {
 		return nil, nil
@@ -201,7 +205,7 @@ func (s *PostgresStore) studyOccurrencesOnPage(ctx context.Context, owner string
 		if !ok || effectiveStudyDiscriminator(occurrence, sentence) != identity.LexicalDiscriminator {
 			continue
 		}
-		if !domain.OccurrenceEligible(identity.Language, occurrence.EffectiveLemma, occurrence.UPOS, studyTokenDependency(occurrence, sentence)) {
+		if !domain.OccurrenceEligible(identity.Language, occurrence.EffectiveLemma, occurrence.UPOS, sentence.TokenDependency(occurrence.TokenOrdinal)) {
 			continue
 		}
 		refs = append(refs, domain.StudyOccurrenceRef{
@@ -220,16 +224,6 @@ func effectiveStudyDiscriminator(occurrence domain.ConcordanceResultOccurrence, 
 		return ""
 	}
 	return sentence.Tokens[occurrence.TokenOrdinal].LexicalDiscriminator
-}
-
-// studyTokenDependency is the dependency of the occurrence's token in the
-// loaded sentence, empty when the ordinal names no token; the other eligibility
-// checks still apply. It mirrors the discriminator check's bounds guard.
-func studyTokenDependency(occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence) string {
-	if occurrence.TokenOrdinal < 0 || occurrence.TokenOrdinal >= int64(len(sentence.Tokens)) {
-		return ""
-	}
-	return sentence.Tokens[occurrence.TokenOrdinal].Dependency
 }
 
 // StudyMaterialSentence is the current analysis's view of one current ready
@@ -256,7 +250,7 @@ type StudyMaterialSentence struct {
 // read, so planning never queries per word.
 func (s *PostgresStore) ListStudyMaterialSentences(ctx context.Context, owner, language string) (map[string]StudyMaterialSentence, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	rows, err := sqlcgen.New(s.pool).ListStudyMaterialCurrentSentences(ctx, sqlcgen.ListStudyMaterialCurrentSentencesParams{Owner: owner, Language: language})
+	rows, err := s.queries().ListStudyMaterialCurrentSentences(ctx, sqlcgen.ListStudyMaterialCurrentSentencesParams{Owner: owner, Language: language})
 	if err != nil {
 		return nil, fmt.Errorf("list study material current sentences: %w", err)
 	}
@@ -324,6 +318,40 @@ func (s *PostgresStore) SupersedeStudyMaterial(ctx context.Context, owner, mater
 		}
 		return nil
 	})
+}
+
+// SupersedeUnintroducedStudyMaterial replaces a word's current Study material
+// after planning found its current occurrence is not an Eligible occurrence,
+// only while the word is still unintroduced: no Study progress row names its
+// identity. A learner who started or graded the word after planning read
+// progress keeps its material and this reports false, so the correction check
+// owns it (spec #4401, ADR 0134 §6). A refresh already preparing the same
+// sentence is discarded with the replaced material. A material that is
+// missing, foreign or already superseded is ErrNotFound.
+func (s *PostgresStore) SupersedeUnintroducedStudyMaterial(ctx context.Context, owner, materialID string) (bool, error) {
+	if !validUUID(materialID) {
+		return false, ErrNotFound
+	}
+	superseded := false
+	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		got, err := q.SupersedeUnintroducedStudyMaterial(ctx, sqlcgen.SupersedeUnintroducedStudyMaterialParams{Owner: owner, ID: materialID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("supersede unintroduced study material: %w", err)
+		}
+		superseded = got
+		if !superseded {
+			return nil
+		}
+		if err := q.DeleteStudyRefreshesOfMaterial(ctx, sqlcgen.DeleteStudyRefreshesOfMaterialParams{Owner: owner, Material: materialID}); err != nil {
+			return fmt.Errorf("discard refreshed study material: %w", err)
+		}
+		return nil
+	})
+	return superseded, err
 }
 
 // RestoreStudyMaterial returns a word whose material was replaced to that

@@ -722,6 +722,7 @@ func TestWorkRecordsAnOmissionWhenEveryOccurrenceIsAParticle(t *testing.T) {
 	store := &fakeStore{
 		occurrences: []domain.ConcordanceResultOccurrence{only},
 		tokens:      map[int64][]analyzer.Token{1: sentence.Tokens},
+		readText:    []domain.StudyBookReadText{readUntil(otherBook, 100)},
 	}
 	enricher := &fakeEnricher{meaning: resolved()}
 	worker := newWorker(store, enricher)

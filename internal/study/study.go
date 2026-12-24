@@ -89,6 +89,7 @@ type plannerRefreshStore interface {
 	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
 	RelocateStudyMaterial(ctx context.Context, owner, materialID string, ref domain.StudyOccurrenceRef) error
 	SupersedeStudyMaterial(ctx context.Context, owner, materialID string) error
+	SupersedeUnintroducedStudyMaterial(ctx context.Context, owner, materialID string) (bool, error)
 }
 
 // plannerMaterialStore reserves Study material and queues its preparation in
@@ -605,10 +606,28 @@ func (s *Service) refreshNotIntroducedMaterialItem(ctx context.Context, owner st
 		return true, nil
 	}
 	sentence := sentences[item.ID]
-	if unreadOutsideReadText(sentence, read) || onIneligibleOccurrence(item, sentence) {
+	if onIneligibleOccurrence(item, sentence) {
+		return s.supersedeIneligibleMaterial(ctx, owner, item.ID)
+	}
+	if unreadOutsideReadText(sentence, read) {
 		return false, s.supersedeNotIntroducedMaterial(ctx, owner, item.ID)
 	}
 	return s.refreshNotIntroducedOne(ctx, owner, item, sentence)
+}
+
+// supersedeIneligibleMaterial replaces a not-yet-introduced word's material
+// whose current occurrence is not an Eligible occurrence, keeping the material
+// when the learner introduced the word between the planner's progress snapshot
+// and this write, so the correction check owns it (ADR 0134 §6, ADR 0180 §1).
+func (s *Service) supersedeIneligibleMaterial(ctx context.Context, owner, materialID string) (bool, error) {
+	superseded, err := s.refresh.SupersedeUnintroducedStudyMaterial(ctx, owner, materialID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil // another request replaced it meanwhile
+	}
+	if err != nil {
+		return false, err
+	}
+	return !superseded, nil
 }
 
 // supersedeNotIntroducedMaterial replaces material whose occurrence no longer

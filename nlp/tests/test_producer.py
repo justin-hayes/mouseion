@@ -9659,6 +9659,7 @@ def test_german_added_prefix_homographs_keep_the_base_verb() -> None:
     )
     assert tokens[1].canonical_lemma == "bleiben"
     assert tokens[5].canonical_lemma == "statt"
+    assert tokens[7].canonical_lemma == "arbeiten"
 
     tokens = _separable_case(
         "Er handelte wider besseres Wissen.",

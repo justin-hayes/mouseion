@@ -104,7 +104,7 @@ func studyEligibilityScenarios() []Scenario {
 		{Name: "study occurrences omit an ineligible occurrence while Study counts only the eligible one", Run: func(t *testing.T, h Harness) {
 			// ListStudyOccurrences and FindStudyOccurrences follow the learner's
 			// corrections and exclusions and the occurrence eligibility rule,
-			// as Study's counts do: a separable particle is not a valid
+			// as Study's counts do: a Separable particle is not an Eligible
 			// occurrence of its lemma, so both reads leave it out and the
 			// correction check falls back to the free-adverb occurrence.
 			owner := h.Seeds().Owner()
@@ -136,14 +136,22 @@ func studyEligibilityScenarios() []Scenario {
 			identity := studyWord(Language, "fort", "ADV")
 			occurrences, err := h.StudyCorrections().ListStudyOccurrences(owner, identity)
 			require.NoError(t, err)
-			require.Len(t, occurrences, 1, "the particle occurrence is not a valid occurrence of its lemma")
+			require.Len(t, occurrences, 1, "the Separable particle is not an Eligible occurrence of its lemma")
 			free := occurrences[0]
 			assert.EqualValues(t, 1, free.SentenceOrdinal, "the free-adverb occurrence is returned")
 			particle := studyOccurrenceAt(t, h, owner, free, 0)
-			for _, source := range []domain.StudyOccurrenceRef{particle, free} {
-				found, err := h.StudyCorrections().FindStudyOccurrences(owner, identity, source)
-				require.NoError(t, err)
-				assert.Equal(t, []domain.StudyOccurrenceRef{free}, found, "the correction check leaves the particle out and returns the free-adverb occurrence")
+			for _, test := range []struct {
+				name   string
+				source domain.StudyOccurrenceRef
+			}{
+				{"the correction check replaces a particle source with the free-adverb occurrence", particle},
+				{"a valid source is its own witness", free},
+			} {
+				t.Run(test.name, func(t *testing.T) {
+					found, err := h.StudyCorrections().FindStudyOccurrences(owner, identity, test.source)
+					require.NoError(t, err)
+					require.Equal(t, []domain.StudyOccurrenceRef{free}, found, "the correction check leaves the Separable particle out and returns the free-adverb occurrence")
+				})
 			}
 		}},
 		{Name: "a word with only particle occurrences has no valid occurrence", Run: func(t *testing.T, h Harness) {
@@ -156,16 +164,24 @@ func studyEligibilityScenarios() []Scenario {
 			fort := studyWord(Language, "fort", "ADV")
 			occurrences, err := h.StudyCorrections().ListStudyOccurrences(owner, fort)
 			require.NoError(t, err)
-			assert.Empty(t, occurrences, "a word with only particle occurrences has no valid occurrence")
+			require.Empty(t, occurrences, "a word with only Separable particle occurrences has no Eligible occurrence")
 
 			anchor, err := h.StudyCorrections().ListStudyOccurrences(owner, studyWord(Language, "gut", "ADV"))
 			require.NoError(t, err)
 			require.Len(t, anchor, 1)
-			for _, ordinal := range []int64{0, 1} {
-				source := studyOccurrenceAt(t, h, owner, anchor[0], ordinal)
-				found, err := h.StudyCorrections().FindStudyOccurrences(owner, fort, source)
-				require.NoError(t, err)
-				assert.Empty(t, found, "the correction check also finds no valid occurrence")
+			for _, test := range []struct {
+				name    string
+				ordinal int64
+			}{
+				{"the correction check finds no Eligible occurrence for the first particle occurrence", 0},
+				{"the correction check finds no Eligible occurrence for the second particle occurrence", 1},
+			} {
+				t.Run(test.name, func(t *testing.T) {
+					source := studyOccurrenceAt(t, h, owner, anchor[0], test.ordinal)
+					found, err := h.StudyCorrections().FindStudyOccurrences(owner, fort, source)
+					require.NoError(t, err)
+					require.Empty(t, found, "the correction check also finds no Eligible occurrence")
+				})
 			}
 		}},
 		{Name: "study eligibility is judged on the corrected lemma, as PostgreSQL does", Run: func(t *testing.T, h Harness) {
