@@ -31,6 +31,15 @@ def test_standard_nlp_services_share_the_configured_model_caches() -> None:
     assert re.search(r"^  huggingface-data:\s*$", compose, re.MULTILINE)
 
 
+def test_compose_passes_the_idle_limit_to_the_nlp_service() -> None:
+    compose = COMPOSE_FILE.read_text(encoding="utf-8")
+
+    nlp = _service_block(compose, "nlp")
+    expected = "MOUSEION_NLP_IDLE_SECONDS: ${MOUSEION_NLP_IDLE_SECONDS:-300}"
+    assert nlp.count(expected) == 1
+    assert "MOUSEION_NLP_IDLE_SECONDS" not in _service_block(compose, "nlp-init")
+
+
 def test_nlp_waits_for_successful_model_provisioning() -> None:
     nlp = _service_block(COMPOSE_FILE.read_text(encoding="utf-8"), "nlp")
 

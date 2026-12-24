@@ -2,13 +2,15 @@
 
 The parent loads no models. Before listening it checks each configured language
 in a short-lived model process, then keeps at most one model process for the
-language being analysed. It imports neither Stanza, PyTorch nor transformers.
+language being analysed and stops it after an idle limit. It imports neither
+Stanza, PyTorch nor transformers.
 """
 
 from __future__ import annotations
 
 import contextlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -28,6 +30,18 @@ from .languages import LanguageDescriptor, configured_languages
 MODEL_PROCESS_START_TIMEOUT_SECONDS = 300.0
 MODEL_PROCESS_EXIT_WAIT_SECONDS = 5.0
 _CHANNEL_POLL_SECONDS = 0.05
+_IDLE_LIMIT_SETTING = "MOUSEION_NLP_IDLE_SECONDS"
+_DEFAULT_IDLE_LIMIT_SECONDS = 300
+
+
+def parse_idle_seconds(value: str | None) -> int:
+    """Parse MOUSEION_NLP_IDLE_SECONDS; unset means 300 seconds."""
+    if value is None:
+        return _DEFAULT_IDLE_LIMIT_SECONDS
+    stripped = value.strip()
+    if re.fullmatch(r"[0-9]+", stripped) and int(stripped) > 0:
+        return int(stripped)
+    raise ValueError(f"{_IDLE_LIMIT_SETTING} must be a positive whole number, got {value!r}")
 
 
 def _log_model_process(language: str, pid: int, *, reason: str | None = None) -> None:
@@ -96,7 +110,15 @@ class _ParentAnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer
 class NlpServer:
     """Small parent serving AnalyzerService while delegating models to one child."""
 
-    def __init__(self, model_process_command: Sequence[str] | None = None) -> None:
+    def __init__(
+        self,
+        model_process_command: Sequence[str] | None = None,
+        *,
+        idle_limit_seconds: float | None = None,
+    ) -> None:
+        if idle_limit_seconds is None:
+            idle_limit_seconds = parse_idle_seconds(os.environ.get(_IDLE_LIMIT_SETTING))
+        self._idle_limit_seconds = float(idle_limit_seconds)
         self._command = (
             tuple(model_process_command)
             if model_process_command is not None
@@ -110,6 +132,10 @@ class NlpServer:
         self._temp_dir: str | None = None
         self._socket_counter = 0
         self._stopped = False
+        self._last_analyze_end: float | None = None
+        self._idle_stop_event = threading.Event()
+        self._idle_wakeup = threading.Event()
+        self._idle_thread: threading.Thread | None = None
 
     def start(self, address: str | None = None) -> int:
         """Check every language, then bind, listen and return the bound port."""
@@ -126,6 +152,12 @@ class NlpServer:
                 raise RuntimeError(f"could not bind NLP gRPC server to {bind_address}")
             server.start()
             self._server = server
+            self._idle_thread = threading.Thread(
+                target=self._watch_idle,
+                name="nlp-idle-watch",
+                daemon=True,
+            )
+            self._idle_thread.start()
             display_address = bind_address
             if display_address.endswith(":0"):
                 display_address = f"{bind_address[:-1]}{port}"
@@ -140,6 +172,11 @@ class NlpServer:
         if self._stopped:
             return
         self._stopped = True
+        self._idle_stop_event.set()
+        self._idle_wakeup.set()
+        watcher = self._idle_thread
+        if watcher is not None and watcher is not threading.current_thread():
+            watcher.join(timeout=MODEL_PROCESS_EXIT_WAIT_SECONDS + 1.0)
         if self._server is not None:
             self._server.stop(grace=0)
         if self._process is not None:
@@ -183,27 +220,64 @@ class NlpServer:
             )
             raise RuntimeError("context.abort returned")
         with self._analyze_lock:
-            if not context.is_active():
-                self._abort_cancelled(context)
-            call = self._begin_call(context)
             try:
-                process = self._ensure_process(language, call)
-            except _AnalysisCancelledError:
-                self._complete_call(call)
-                self._abort_cancelled(context)
-            except ModelProcessError as error:
-                if self._complete_call(call) or not context.is_active():
+                if not context.is_active():
                     self._abort_cancelled(context)
-                context.abort(grpc.StatusCode.INTERNAL, f"analysis failed: {error}")
-                raise RuntimeError("context.abort returned") from error
-            if self._call_cancelled(call) or not context.is_active():
-                self._stop_process(process, "cancelled")
-                self._complete_call(call)
-                self._abort_cancelled(context)
-            forwarded = normalized_corpus_pb2.AnalyzeRequest()
-            forwarded.CopyFrom(request)
-            forwarded.language = language
-            return self._forward_analysis(process, forwarded, call, context)
+                call = self._begin_call(context)
+                try:
+                    process = self._ensure_process(language, call)
+                except _AnalysisCancelledError:
+                    self._complete_call(call)
+                    self._abort_cancelled(context)
+                except ModelProcessError as error:
+                    if self._complete_call(call) or not context.is_active():
+                        self._abort_cancelled(context)
+                    context.abort(grpc.StatusCode.INTERNAL, f"analysis failed: {error}")
+                    raise RuntimeError("context.abort returned") from error
+                if self._call_cancelled(call) or not context.is_active():
+                    self._stop_process(process, "cancelled")
+                    self._complete_call(call)
+                    self._abort_cancelled(context)
+                forwarded = normalized_corpus_pb2.AnalyzeRequest()
+                forwarded.CopyFrom(request)
+                forwarded.language = language
+                return self._forward_analysis(process, forwarded, call, context)
+            finally:
+                self._last_analyze_end = time.monotonic()
+                self._idle_wakeup.set()
+
+    def _idle_wait_timeout(self) -> float | None:
+        process = self._process
+        last_use = self._last_analyze_end
+        if process is None or last_use is None:
+            return None
+        return max(last_use + self._idle_limit_seconds - time.monotonic(), 0.0)
+
+    def _stop_if_idle(self) -> None:
+        if self._idle_stop_event.is_set():
+            return
+        with self._analyze_lock:
+            if self._idle_stop_event.is_set():
+                return
+            process = self._process
+            if process is None:
+                return
+            if process.popen.poll() is not None:
+                self._stop_process(process, None)
+                return
+            last_use = self._last_analyze_end
+            if last_use is not None and time.monotonic() - last_use >= self._idle_limit_seconds:
+                self._stop_process(process, "idle")
+
+    def _watch_idle(self) -> None:
+        while not self._idle_stop_event.is_set():
+            timeout = self._idle_wait_timeout()
+            if timeout is None:
+                self._idle_wakeup.wait()
+            else:
+                self._idle_wakeup.wait(timeout=timeout)
+            self._idle_wakeup.clear()
+            self._stop_if_idle()
 
     def _begin_call(self, context: grpc.ServicerContext) -> _AnalysisCall:
         call = _AnalysisCall()
@@ -461,9 +535,13 @@ def serve(
     address: str | None = None,
     *,
     model_process_command: Sequence[str] | None = None,
+    idle_limit_seconds: float | None = None,
 ) -> NoReturn:
     """Serve until terminated, using MOUSEION_NLP_ADDR when set."""
-    nlp_server = NlpServer(model_process_command=model_process_command)
+    nlp_server = NlpServer(
+        model_process_command=model_process_command,
+        idle_limit_seconds=idle_limit_seconds,
+    )
     try:
         nlp_server.start(address)
         nlp_server.wait_for_termination()

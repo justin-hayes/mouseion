@@ -17,7 +17,7 @@ import pytest
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
 from mouseion_nlp.languages import configured_languages
-from mouseion_nlp.server import NlpServer
+from mouseion_nlp.server import NlpServer, parse_idle_seconds
 
 HERE = Path(__file__).resolve().parent
 STUB_MODEL_PROCESS = HERE / "stub_model_process.py"
@@ -37,8 +37,11 @@ class RunningParent:
 
 
 @contextmanager
-def running_parent() -> Iterator[RunningParent]:
-    server = NlpServer(model_process_command=STUB_COMMAND)
+def running_parent(*, idle_limit_seconds: float | None = None) -> Iterator[RunningParent]:
+    server = NlpServer(
+        model_process_command=STUB_COMMAND,
+        idle_limit_seconds=idle_limit_seconds,
+    )
     port = server.start("127.0.0.1:0")
     address = f"127.0.0.1:{port}"
     channel = grpc.insecure_channel(address)
@@ -704,6 +707,117 @@ def test_completed_analysis_keeps_the_model_process(monkeypatch, capsys) -> None
         assert f"model process stopped for language 'de' (pid {first_pid})" not in logs
     finally:
         server.stop()
+
+
+def test_idle_model_process_is_stopped_and_started_again(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent(idle_limit_seconds=1.0) as parent:
+        capsys.readouterr()
+        first = _analyze(parent.stub)
+        first_pid = _model_pid(first)
+        assert _wait_until_exited(first_pid, timeout=5.0)
+        logs = capsys.readouterr().err
+        second = _analyze(parent.stub)
+        second_pid = _model_pid(second)
+        second_logs = capsys.readouterr().err
+        assert second_pid != first_pid
+        assert not _process_has_exited(second_pid)
+
+    assert _logged_stop_pids(logs, "de", "idle") == [first_pid]
+    assert f"model process started for language 'de' (pid {second_pid})" in second_logs
+
+
+def test_analysis_longer_than_the_idle_limit_is_not_stopped(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_SLEEP_SECONDS", "1.0")
+    with running_parent(idle_limit_seconds=0.4) as parent:
+        capsys.readouterr()
+        corpus = _analyze(parent.stub)
+        pid = _model_pid(corpus)
+        logs = capsys.readouterr().err
+        alive = not _process_has_exited(pid)
+
+    assert alive
+    assert _logged_stop_pids(logs, "de", "idle") == []
+
+
+def test_a_new_analysis_restarts_the_idle_limit(monkeypatch) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent(idle_limit_seconds=1.0) as parent:
+        first = _analyze(parent.stub)
+        pid = _model_pid(first)
+        time.sleep(0.6)
+        second = _analyze(parent.stub)
+        assert _model_pid(second) == pid
+        time.sleep(0.6)
+        alive = not _process_has_exited(pid)
+        assert _wait_until_exited(pid, timeout=5.0)
+
+    assert alive
+
+
+def test_capabilities_do_not_keep_the_model_process_alive(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent(idle_limit_seconds=0.5) as parent:
+        capsys.readouterr()
+        first = _analyze(parent.stub)
+        pid = _model_pid(first)
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and not _process_has_exited(pid):
+            parent.stub.GetCapabilities(normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=1.0)
+            time.sleep(0.05)
+        exited = _process_has_exited(pid)
+        logs = capsys.readouterr().err
+
+    assert exited
+    assert _logged_stop_pids(logs, "de", "idle") == [pid]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, 300),
+        ("60", 60),
+        (" 60 ", 60),
+        ("", None),
+        ("   ", None),
+        ("0", None),
+        ("-1", None),
+        ("1.5", None),
+        ("5m", None),
+        ("+60", None),
+    ],
+)
+def test_idle_seconds_setting(value: str | None, expected: int | None) -> None:
+    if expected is not None:
+        assert parse_idle_seconds(value) == expected
+        return
+
+    with pytest.raises(ValueError, match="MOUSEION_NLP_IDLE_SECONDS") as error:
+        parse_idle_seconds(value)
+    assert repr(value) in str(error.value)
+
+
+def test_invalid_idle_seconds_stops_the_server_before_the_startup_check(
+    monkeypatch, tmp_path
+) -> None:
+    start_file = tmp_path / "warmup-starts.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("MOUSEION_NLP_IDLE_SECONDS", "5m")
+    monkeypatch.setenv("STUB_WARMUP_START_FILE", str(start_file))
+
+    with pytest.raises(ValueError, match="MOUSEION_NLP_IDLE_SECONDS") as error:
+        NlpServer(model_process_command=STUB_COMMAND)
+
+    assert repr("5m") in str(error.value)
+    assert not start_file.exists()
+
+
+def test_explicit_idle_limit_bypasses_the_setting(monkeypatch) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("MOUSEION_NLP_IDLE_SECONDS", "5m")
+    server = NlpServer(model_process_command=STUB_COMMAND, idle_limit_seconds=60)
+    server.stop()
 
 
 def test_named_entity_recognition_is_advertised_only_for_german_italian_and_french() -> None:
