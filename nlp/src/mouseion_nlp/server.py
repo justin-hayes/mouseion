@@ -36,10 +36,9 @@ _IDLE_LIMIT_SETTING = "MOUSEION_NLP_IDLE_SECONDS"
 _DEFAULT_IDLE_LIMIT_SECONDS = 300
 _IDLE_WAIT_CAP_SECONDS = 60.0
 _TEMP_DIR_PREFIX = "mouseion-nlp-"
-# Short standard roots for private mkdtemp directories when TMPDIR is too long.
-_FALLBACK_TEMP_ROOTS = ("/tmp", "/var/tmp")  # noqa: S108
 _UNIX_SOCKET_PATH_LIMIT = 107
 _ABORT_RETURNED = "context.abort returned"
+_REASON_NOT_READY = "not ready"
 
 
 def parse_idle_seconds(value: str | None) -> int:
@@ -63,6 +62,14 @@ def _socket_path_fits(path: str) -> bool:
 
 def _temp_dir_fits(path: str) -> bool:
     return _socket_path_fits(os.path.join(path, "99999999.sock"))
+
+
+def _fallback_temp_roots() -> tuple[str, ...]:
+    """Return a short private root to try when TMPDIR is too long."""
+    home = os.path.expanduser("~")
+    if home and os.path.isabs(home) and os.path.isdir(home):
+        return (home,)
+    return ()
 
 
 def _model_process_log_line(language: str, pid: int, *, reason: str | None = None) -> str:
@@ -122,8 +129,11 @@ class _RpcExecutor(futures.Executor):
             return
         try:
             result = fn(*args, **kwargs)
-        except BaseException as exc:  # noqa: BLE001 - hand any handler failure to gRPC
+        except Exception as exc:  # noqa: BLE001 - hand any handler failure to gRPC
             future.set_exception(exc)
+        except BaseException as exc:
+            future.set_exception(exc)
+            raise
         else:
             future.set_result(result)
         finally:
@@ -664,7 +674,7 @@ class NlpServer:
         raise error
 
     def _raise_startup_timeout(self, process: _ModelProcess) -> NoReturn:
-        reason = self._stop_process(process, "not ready")
+        reason = self._stop_process(process, _REASON_NOT_READY)
         if reason == "cancelled":
             raise _AnalysisCancelledError
         if reason == "shutdown" or self._shutdown_requested:
@@ -777,15 +787,15 @@ class NlpServer:
             self._stop_process(process, "shutdown")
             raise
         except ModelProcessError:
-            self._stop_process(process, "not ready")
+            self._stop_process(process, _REASON_NOT_READY)
             raise
         except Exception as error:
-            self._stop_process(process, "not ready")
+            self._stop_process(process, _REASON_NOT_READY)
             raise ModelProcessError(
                 f"the model process for '{language}' could not start: {error}"
             ) from error
         except BaseException:
-            self._stop_process(process, "not ready")
+            self._stop_process(process, _REASON_NOT_READY)
             raise
         return process
 
@@ -899,7 +909,7 @@ class NlpServer:
         if _temp_dir_fits(candidate):
             return candidate
         self._remove_temp_dir(candidate)
-        for root in _FALLBACK_TEMP_ROOTS:
+        for root in _fallback_temp_roots():
             try:
                 candidate = tempfile.mkdtemp(prefix=_TEMP_DIR_PREFIX, dir=root)
             except OSError:
