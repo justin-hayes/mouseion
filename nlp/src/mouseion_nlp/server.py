@@ -98,20 +98,24 @@ class NlpServer:
         """Check every language, then bind, listen and return the bound port."""
         bind_address = address or os.environ.get("MOUSEION_NLP_ADDR", "[::]:50051")
         self._temp_dir = tempfile.mkdtemp(prefix="mouseion-nlp-")
-        self._run_startup_check()
-        server = grpc.server(futures.ThreadPoolExecutor())
-        normalized_corpus_pb2_grpc.add_AnalyzerServiceServicer_to_server(
-            _ParentAnalyzerServicer(self), server
-        )
-        port = server.add_insecure_port(bind_address)
-        if port == 0:
-            raise RuntimeError(f"could not bind NLP gRPC server to {bind_address}")
-        server.start()
-        self._server = server
-        display_address = bind_address
-        if display_address.endswith(":0"):
-            display_address = f"{bind_address[:-1]}{port}"
-        print(f"mouseion NLP gRPC server listening on {display_address}", flush=True)
+        try:
+            self._run_startup_check()
+            server = grpc.server(futures.ThreadPoolExecutor())
+            normalized_corpus_pb2_grpc.add_AnalyzerServiceServicer_to_server(
+                _ParentAnalyzerServicer(self), server
+            )
+            port = server.add_insecure_port(bind_address)
+            if port == 0:
+                raise RuntimeError(f"could not bind NLP gRPC server to {bind_address}")
+            server.start()
+            self._server = server
+            display_address = bind_address
+            if display_address.endswith(":0"):
+                display_address = f"{bind_address[:-1]}{port}"
+            print(f"mouseion NLP gRPC server listening on {display_address}", flush=True)
+        except BaseException:
+            self.stop()
+            raise
         return port
 
     def stop(self) -> None:

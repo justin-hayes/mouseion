@@ -41,7 +41,7 @@ section is the acceptance contract.
 
 1. **Deterministic Italian regression fixture, in default CI.** It proves the
    learner loop without a live model or database:
-   1. capability discovery exposes a warmed Italian pipeline as **Italian**;
+   1. capability discovery exposes an Italian pipeline whose startup check passed as **Italian**;
    2. the ready Italian capability is used for analysis and Italian Books
       become the learner's derived study language;
    3. Go consumes the Python/Stanza fixture with Italian contractions, accents,
@@ -297,7 +297,7 @@ vocabulary-identity policy. This section is the acceptance contract.
 
 1. **Deterministic Greek regression fixture, in default CI.** It proves the
    learner loop without a live model or database:
-   1. capability discovery exposes a warmed Greek pipeline as **Greek**;
+   1. capability discovery exposes a Greek pipeline whose startup check passed as **Greek**;
    2. a pushed or added Greek Book is admitted from capability identity, without
       an application language allowlist;
    3. chosen Greek Books derive Greek as a study language and can be selected as
@@ -546,7 +546,7 @@ contract.
 
 1. **Deterministic French regression fixture, in default CI.** It proves the
    full product loop without a live model or database:
-   1. capability discovery exposes a warmed French pipeline as **French**;
+   1. capability discovery exposes a French pipeline whose startup check passed as **French**;
    2. a pushed French Book is admitted from capability identity,
       without an application language allowlist;
    3. chosen French Books derive French as a study language, which can be the
