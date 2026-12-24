@@ -17,7 +17,7 @@ import threading
 import time
 from collections.abc import Sequence
 from concurrent import futures
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NoReturn
 
 import grpc
@@ -43,6 +43,20 @@ class ModelProcessError(RuntimeError):
     """A model process failed to start, load, or serve an analysis."""
 
 
+class _AnalysisCancelledError(Exception):
+    """The caller cancelled the analysis before it was forwarded."""
+
+
+@dataclass
+class _AnalysisCall:
+    """State shared between an Analyze handler and its cancellation callback."""
+
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    completed: bool = False
+    cancelled: bool = False
+    process: _ModelProcess | None = None
+
+
 @dataclass
 class _ModelProcess:
     language: str
@@ -51,6 +65,7 @@ class _ModelProcess:
     stub: normalized_corpus_pb2_grpc.AnalyzerServiceStub
     socket_path: str
     stop_reason: str | None = None
+    stop_lock: threading.Lock = field(default_factory=threading.Lock)
 
     @property
     def pid(self) -> int:
@@ -168,30 +183,111 @@ class NlpServer:
             )
             raise RuntimeError("context.abort returned")
         with self._analyze_lock:
+            if not context.is_active():
+                self._abort_cancelled(context)
+            call = self._begin_call(context)
             try:
-                process = self._ensure_process(language)
+                process = self._ensure_process(language, call)
+            except _AnalysisCancelledError:
+                self._complete_call(call)
+                self._abort_cancelled(context)
             except ModelProcessError as error:
+                if self._complete_call(call) or not context.is_active():
+                    self._abort_cancelled(context)
                 context.abort(grpc.StatusCode.INTERNAL, f"analysis failed: {error}")
                 raise RuntimeError("context.abort returned") from error
+            if self._call_cancelled(call) or not context.is_active():
+                self._stop_process(process, "cancelled")
+                self._complete_call(call)
+                self._abort_cancelled(context)
             forwarded = normalized_corpus_pb2.AnalyzeRequest()
             forwarded.CopyFrom(request)
             forwarded.language = language
-            try:
-                return process.stub.Analyze(forwarded)
-            except grpc.RpcError as error:
-                if error.code() == grpc.StatusCode.UNAVAILABLE and process.stop_reason is None:
-                    if self._wait_for_exit(process, MODEL_PROCESS_EXIT_WAIT_SECONDS):
-                        returncode = process.popen.returncode
-                        self._stop_process(process, None)
-                        context.abort(
-                            grpc.StatusCode.INTERNAL,
-                            f"analysis failed: the model process for '{language}' "
-                            f"exited with status {returncode}",
-                        )
-                        raise RuntimeError("context.abort returned") from error
-                    self._stop_process(process, "unavailable")
-                context.abort(error.code(), error.details() or "")
+            return self._forward_analysis(process, forwarded, call, context)
+
+    def _begin_call(self, context: grpc.ServicerContext) -> _AnalysisCall:
+        call = _AnalysisCall()
+        context.add_callback(lambda: self._cancel_call(call))
+        if call.cancelled or not context.is_active():
+            self._complete_call(call)
+            self._abort_cancelled(context)
+        return call
+
+    def _forward_analysis(
+        self,
+        process: _ModelProcess,
+        forwarded: normalized_corpus_pb2.AnalyzeRequest,
+        call: _AnalysisCall,
+        context: grpc.ServicerContext,
+    ) -> normalized_corpus_pb2.NormalizedCorpus:
+        try:
+            result = process.stub.Analyze(forwarded)
+        except grpc.RpcError as error:
+            cancelled = self._complete_call(call)
+            self._handle_forwarded_error(process, error, cancelled, context)
+        self._complete_call(call)
+        return result
+
+    def _handle_forwarded_error(
+        self,
+        process: _ModelProcess,
+        error: grpc.RpcError,
+        call_cancelled: bool,
+        context: grpc.ServicerContext,
+    ) -> NoReturn:
+        if (
+            not call_cancelled
+            and error.code() == grpc.StatusCode.UNAVAILABLE
+            and process.stop_reason is None
+        ):
+            if self._wait_for_exit(process, MODEL_PROCESS_EXIT_WAIT_SECONDS):
+                returncode = process.popen.returncode
+                self._stop_process(process, None)
+                context.abort(
+                    grpc.StatusCode.INTERNAL,
+                    f"analysis failed: the model process for '{process.language}' "
+                    f"exited with status {returncode}",
+                )
                 raise RuntimeError("context.abort returned") from error
+            self._stop_process(process, "unavailable")
+        context.abort(error.code(), error.details() or "")
+        raise RuntimeError("context.abort returned") from error
+
+    @staticmethod
+    def _abort_cancelled(context: grpc.ServicerContext) -> NoReturn:
+        context.abort(grpc.StatusCode.CANCELLED, "analysis cancelled")
+        raise RuntimeError("context.abort returned")
+
+    def _cancel_call(self, call: _AnalysisCall) -> None:
+        with call.lock:
+            if call.completed or call.cancelled:
+                return
+            call.cancelled = True
+            process = call.process
+        if process is not None:
+            self._stop_process(process, "cancelled")
+
+    @staticmethod
+    def _complete_call(call: _AnalysisCall) -> bool:
+        with call.lock:
+            call.completed = True
+            call.process = None
+            return call.cancelled
+
+    @staticmethod
+    def _call_cancelled(call: _AnalysisCall) -> bool:
+        with call.lock:
+            return call.cancelled
+
+    @staticmethod
+    def _attach_process_to_call(call: _AnalysisCall | None, process: _ModelProcess) -> bool:
+        if call is None:
+            return True
+        with call.lock:
+            if call.cancelled or call.completed:
+                return False
+            call.process = process
+            return True
 
     def _run_startup_check(self) -> None:
         for descriptor in self._descriptors:
@@ -239,7 +335,9 @@ class NlpServer:
         self._socket_counter += 1
         return os.path.join(self._temp_dir, f"{self._socket_counter}.sock")
 
-    def _start_process(self, language: str) -> _ModelProcess:
+    def _start_process(self, language: str, call: _AnalysisCall | None = None) -> _ModelProcess:
+        if call is not None and self._call_cancelled(call):
+            raise _AnalysisCancelledError
         socket_path = self._next_socket_path()
         command = [*self._command, socket_path, language]
         try:
@@ -265,8 +363,11 @@ class NlpServer:
         )
         self._process = process
         try:
+            if not self._attach_process_to_call(call, process):
+                self._stop_process(process, "cancelled")
+                raise _AnalysisCancelledError
             self._wait_until_ready(process)
-        except ModelProcessError:
+        except (ModelProcessError, _AnalysisCancelledError):
             raise
         except Exception as error:
             self._stop_process(process, "not ready")
@@ -283,6 +384,8 @@ class NlpServer:
             returncode = process.popen.poll()
             if returncode is not None:
                 self._stop_process(process, None)
+                if process.stop_reason == "cancelled":
+                    raise _AnalysisCancelledError
                 raise ModelProcessError(
                     f"the model process for '{process.language}' could not load its models "
                     f"(exit status {returncode})"
@@ -308,7 +411,7 @@ class NlpServer:
             return False
         return True
 
-    def _ensure_process(self, language: str) -> _ModelProcess:
+    def _ensure_process(self, language: str, call: _AnalysisCall | None = None) -> _ModelProcess:
         process = self._process
         if process is not None:
             if process.popen.poll() is not None:
@@ -318,34 +421,40 @@ class NlpServer:
                 self._stop_process(process, "language switch")
                 process = None
         if process is None:
-            process = self._start_process(language)
+            process = self._start_process(language, call)
+        elif not self._attach_process_to_call(call, process):
+            self._stop_process(process, "cancelled")
+            raise _AnalysisCancelledError
         return process
 
     def _stop_process(self, process: _ModelProcess, reason: str | None) -> None:
-        if process.stop_reason is not None:
-            return
-        popen = process.popen
-        if reason is None:
-            reason = f"exit status {popen.returncode}"
-        process.stop_reason = reason
-        if popen.poll() is None:
-            popen.terminate()
-            try:
-                popen.wait(timeout=MODEL_PROCESS_EXIT_WAIT_SECONDS)
-            except subprocess.TimeoutExpired:
-                popen.kill()
+        with process.stop_lock:
+            if process.stop_reason is not None:
+                return
+            popen = process.popen
+            if reason is None:
+                if popen.returncode is None:
+                    popen.poll()
+                reason = f"exit status {popen.returncode}"
+            process.stop_reason = reason
+            if popen.poll() is None:
+                popen.terminate()
+                try:
+                    popen.wait(timeout=MODEL_PROCESS_EXIT_WAIT_SECONDS)
+                except subprocess.TimeoutExpired:
+                    popen.kill()
+                    popen.wait()
+            else:
                 popen.wait()
-        else:
-            popen.wait()
-        if popen.stdin is not None:
-            with contextlib.suppress(OSError):
-                popen.stdin.close()
-        process.channel.close()
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(process.socket_path)
-        _log_model_process(process.language, process.pid, reason=reason)
-        if self._process is process:
-            self._process = None
+            if popen.stdin is not None:
+                with contextlib.suppress(OSError):
+                    popen.stdin.close()
+            process.channel.close()
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(process.socket_path)
+            _log_model_process(process.language, process.pid, reason=reason)
+            if self._process is process:
+                self._process = None
 
 
 def serve(
