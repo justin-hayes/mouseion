@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import pytest
 import stanza
+import torch
 from google.protobuf.json_format import MessageToDict
 from mouseion.v1 import normalized_corpus_pb2
 from stanza.pipeline.core import DownloadMethod
@@ -1782,6 +1783,7 @@ def test_pipeline_and_capability_model_version_use_language_configuration() -> N
         patch("mouseion_nlp.producer.model_config_for_language", return_value=config),
         patch("mouseion_nlp.producer.stanza.Pipeline") as pipeline,
     ):
+        pipeline.return_value.processors = {}
         from mouseion_nlp import producer as producer_module
 
         producer_module._stanza_pipeline.cache_clear()
@@ -1807,6 +1809,7 @@ def test_pipeline_and_capability_model_version_use_language_configuration() -> N
 
 def test_default_languages_build_the_pipeline_without_pretrain_paths() -> None:
     with patch("mouseion_nlp.producer.stanza.Pipeline") as pipeline:
+        pipeline.return_value.processors = {}
         from mouseion_nlp import producer as producer_module
 
         producer_module._stanza_pipeline.cache_clear()
@@ -5688,6 +5691,7 @@ def test_french_pipeline_builds_offline_with_the_combined_package() -> None:
         patch("mouseion_nlp.producer.model_config_for_language", return_value=config),
         patch("mouseion_nlp.producer.stanza.Pipeline") as pipeline,
     ):
+        pipeline.return_value.processors = {}
         from mouseion_nlp import producer as producer_module
 
         producer_module._stanza_pipeline.cache_clear()
@@ -9713,3 +9717,122 @@ def test_french_compound_merge_reads_token_text_not_document_offsets() -> None:
 
     assert [token.surface for token in sentence.tokens] == ["rendez-vous"]
     assert sentence.tokens[0].canonical_lemma == "rendez-vous"
+
+
+class _CharacterModelStandIn(torch.nn.Module):
+    def __init__(self, value: float) -> None:
+        super().__init__()
+        self.embedding = torch.nn.Embedding(2, 3)
+        with torch.no_grad():
+            self.embedding.weight.fill_(value)
+
+
+class _NamedEntityModelStandIn(torch.nn.Module):
+    def __init__(self, word_vectors: torch.Tensor, forward: float, backward: float) -> None:
+        super().__init__()
+        self.word_emb = torch.nn.Embedding(*word_vectors.shape)
+        with torch.no_grad():
+            self.word_emb.weight.copy_(word_vectors)
+        self.charmodel_forward = _CharacterModelStandIn(forward)
+        self.charmodel_backward = _CharacterModelStandIn(backward)
+
+
+class _PartOfSpeechModelStandIn(torch.nn.Module):
+    def __init__(self, forward: float, backward: float) -> None:
+        super().__init__()
+        self.charmodel_forward = _CharacterModelStandIn(forward)
+        self.charmodel_backward = _CharacterModelStandIn(backward)
+
+
+def _standin_pipeline(
+    *,
+    ner_model: torch.nn.Module | None = None,
+    pos_model: torch.nn.Module | None = None,
+    pretrain_vectors: list[torch.Tensor] | None = None,
+) -> SimpleNamespace:
+    processors: dict[str, Any] = {}
+    if ner_model is not None:
+        processors["ner"] = SimpleNamespace(trainer=SimpleNamespace(model=ner_model))
+    if pos_model is not None:
+        processors["pos"] = SimpleNamespace(trainer=SimpleNamespace(model=pos_model))
+    pretrains = {
+        str(index): SimpleNamespace(emb=vectors)
+        for index, vectors in enumerate(pretrain_vectors or [])
+    }
+    return SimpleNamespace(
+        processors=processors,
+        foundation_cache=SimpleNamespace(pretrains=pretrains),
+    )
+
+
+def _build_pipeline_from_standin(pipeline: Any, language: str = "de") -> Any:
+    producer_module._stanza_pipeline.cache_clear()
+    try:
+        with patch("mouseion_nlp.producer.stanza.Pipeline", return_value=pipeline):
+            return producer_module._stanza_pipeline(language)
+    finally:
+        producer_module._stanza_pipeline.cache_clear()
+
+
+def test_named_entity_model_shares_equal_weights() -> None:
+    vectors = torch.arange(12, dtype=torch.float32).reshape(3, 4)
+    ner_model = _NamedEntityModelStandIn(vectors, forward=1.0, backward=2.0)
+    pos_model = _PartOfSpeechModelStandIn(forward=1.0, backward=2.0)
+    pretrain_vectors = vectors.clone()
+    pipeline = _standin_pipeline(
+        ner_model=ner_model, pos_model=pos_model, pretrain_vectors=[pretrain_vectors]
+    )
+
+    assert _build_pipeline_from_standin(pipeline) is pipeline
+    assert ner_model.word_emb.weight.data_ptr() == pretrain_vectors.data_ptr()
+    assert ner_model.charmodel_forward is pos_model.charmodel_forward
+    assert ner_model.charmodel_backward is pos_model.charmodel_backward
+
+
+@pytest.mark.parametrize("case", ["word_value", "word_shape", "character_value"])
+def test_named_entity_model_keeps_unequal_weights(case: str) -> None:
+    vectors = torch.arange(12, dtype=torch.float32).reshape(3, 4)
+    pretrain_vectors = vectors.clone()
+    pos_forward = 1.0
+    if case == "word_value":
+        pretrain_vectors = vectors + 1
+    elif case == "word_shape":
+        pretrain_vectors = vectors.reshape(4, 3)
+    elif case == "character_value":
+        pos_forward = 9.0
+    ner_model = _NamedEntityModelStandIn(vectors, forward=1.0, backward=2.0)
+    pos_model = _PartOfSpeechModelStandIn(forward=pos_forward, backward=2.0)
+    original_word_pointer = ner_model.word_emb.weight.data_ptr()
+    original_forward = ner_model.charmodel_forward
+    original_backward = ner_model.charmodel_backward
+    pipeline = _standin_pipeline(
+        ner_model=ner_model, pos_model=pos_model, pretrain_vectors=[pretrain_vectors]
+    )
+
+    _build_pipeline_from_standin(pipeline)
+
+    if case in {"word_value", "word_shape"}:
+        assert ner_model.word_emb.weight.data_ptr() == original_word_pointer
+        assert ner_model.word_emb.weight.data_ptr() != pretrain_vectors.data_ptr()
+        assert ner_model.charmodel_forward is pos_model.charmodel_forward
+        assert ner_model.charmodel_backward is pos_model.charmodel_backward
+    else:
+        assert ner_model.word_emb.weight.data_ptr() == pretrain_vectors.data_ptr()
+        assert ner_model.charmodel_forward is original_forward
+        assert ner_model.charmodel_forward is not pos_model.charmodel_forward
+        assert ner_model.charmodel_backward is pos_model.charmodel_backward
+    assert original_backward is not pos_model.charmodel_backward
+
+
+@pytest.mark.parametrize("pipeline_kind", ["empty", "pos_only", "no_processors"])
+def test_pipeline_without_named_entities_is_left_alone(pipeline_kind: str) -> None:
+    pos_model = _PartOfSpeechModelStandIn(forward=1.0, backward=2.0)
+    pipeline: Any = SimpleNamespace(processors={})
+    if pipeline_kind == "pos_only":
+        pipeline.processors = {"pos": SimpleNamespace(trainer=SimpleNamespace(model=pos_model))}
+    elif pipeline_kind == "no_processors":
+        pipeline = SimpleNamespace()
+
+    assert _build_pipeline_from_standin(pipeline) is pipeline
+    if pipeline_kind == "pos_only":
+        assert pipeline.processors["pos"].trainer.model is pos_model

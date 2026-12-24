@@ -18,6 +18,7 @@ from typing import Any, NamedTuple
 from uuid import uuid4
 
 import stanza
+import torch
 from mouseion.v1 import normalized_corpus_pb2
 from stanza.pipeline.core import DownloadMethod
 from stanza.resources.common import DEFAULT_MODEL_DIR
@@ -3023,6 +3024,42 @@ def merge_german_ordinal_sentences(
     return merged
 
 
+def _share_named_entity_weights(pipeline: Any) -> None:
+    """Let a pipeline's named-entity model reuse equal weights it already holds.
+
+    A missing processor, trainer, model or attribute and an unequal weight are
+    all left alone silently: a future Stanza or model change only loses the
+    sharing and never breaks the pipeline.
+    """
+    processors = getattr(pipeline, "processors", {})
+    ner_model = getattr(getattr(processors.get("ner"), "trainer", None), "model", None)
+    if ner_model is None:
+        return
+
+    pretrains = getattr(getattr(pipeline, "foundation_cache", None), "pretrains", {})
+    weight = getattr(getattr(ner_model, "word_emb", None), "weight", None)
+    if weight is not None:
+        for pretrain in pretrains.values():
+            embedding = pretrain.emb
+            if embedding.shape == weight.shape and torch.equal(weight, embedding):
+                weight.data = embedding
+                break
+
+    pos_model = getattr(getattr(processors.get("pos"), "trainer", None), "model", None)
+    for attribute in ("charmodel_forward", "charmodel_backward"):
+        ner_charmodel = getattr(ner_model, attribute, None)
+        pos_charmodel = getattr(pos_model, attribute, None)
+        if ner_charmodel is None or pos_charmodel is None:
+            continue
+        ner_state = ner_charmodel.state_dict()
+        pos_state = pos_charmodel.state_dict()
+        if ner_state.keys() == pos_state.keys() and all(
+            torch.equal(ner_charmodel_state, pos_state.get(key))
+            for key, ner_charmodel_state in ner_state.items()
+        ):
+            setattr(ner_model, attribute, pos_charmodel)
+
+
 @cache
 def _stanza_pipeline(language: str) -> Any:
     config = model_config_for_language(language)
@@ -3056,7 +3093,9 @@ def _stanza_pipeline(language: str) -> Any:
         kwargs[f"{processor}_pretrain_path"] = str(
             stanza_pretrain_path(model_dir, config.language, package)
         )
-    return stanza.Pipeline(**kwargs)
+    pipeline = stanza.Pipeline(**kwargs)
+    _share_named_entity_weights(pipeline)
+    return pipeline
 
 
 def _default_pipeline_factory(language: str) -> Any:
