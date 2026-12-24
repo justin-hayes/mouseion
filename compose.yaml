@@ -105,6 +105,7 @@ services:
         condition: service_completed_successfully
     environment:
       MOUSEION_NLP_ADDR: "[::]:50051"
+      MOUSEION_NLP_IDLE_SECONDS: ${MOUSEION_NLP_IDLE_SECONDS-300}
       MOUSEION_NLP_WARM_LANGUAGES: ${MOUSEION_NLP_WARM_LANGUAGES:-de,it,el,fr}
       STANZA_RESOURCES_DIR: /opt/stanza_resources
       HF_HOME: /opt/huggingface

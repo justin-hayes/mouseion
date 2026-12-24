@@ -52,7 +52,8 @@ Compose starts:
 - `nlp-init` — a one-shot provisioner that downloads the configured Stanza
   models into the named `stanza-data` volume
 - `nlp` — the Stanza gRPC service on `:50051`, started only after provisioning
-  succeeds and its configured pipelines are warmed
+  succeeds; before listening it checks each configured language's capability
+  in a model process
 - `web` — the Go server on plain HTTP `:8080` inside the compose network; it
   publishes no host port and starts only after `garage-init` completes
   successfully.
@@ -257,7 +258,8 @@ export STANZA_RESOURCES_DIR="$PWD/.stanza_resources"
 export HF_HOME="$PWD/.huggingface"
 export MOUSEION_NLP_WARM_LANGUAGES=de,it,el,fr
 .venv/bin/python -m mouseion_nlp.provision
-# Start only after provisioning succeeds.
+# Start only after provisioning succeeds. Before listening, the server checks
+# each configured language in a short-lived model process.
 .venv/bin/python -m mouseion_nlp.server
 
 # 4. Go web server (separate terminal) — runs migrations, checks the bucket, starts River
@@ -305,7 +307,8 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `GARAGE_RPC_SECRET` | Compose only, required: Garage's 32-byte hex RPC secret (`openssl rand -hex 32`). Keep it stable in `.env` across re-creates. Must stay non-empty with `compose.external-s3.yaml`, because Compose reads the base file first. |
 | `GARAGE_ADMIN_TOKEN` | Compose only, required: Garage's 32-byte hex admin API token (`openssl rand -hex 32`), used by Garage's health check. Keep it stable in `.env` across re-creates. Must stay non-empty with `compose.external-s3.yaml`, because Compose reads the base file first. |
 | `MOUSEION_NLP_ADDR` | Address of the NLP gRPC service; defaults to `localhost:50051`. |
-| `MOUSEION_NLP_WARM_LANGUAGES` | Comma-separated languages to provision, preload, and advertise (see below). The singular `MOUSEION_NLP_WARM_LANGUAGE` remains supported. |
+| `MOUSEION_NLP_IDLE_SECONDS` | How long the NLP service keeps a model process loaded after the last analysis, in seconds: a positive whole number, default `300` (five minutes). Any other value, including empty, stops startup with an error naming the variable. Compose forwards it to `nlp`. |
+| `MOUSEION_NLP_WARM_LANGUAGES` | Comma-separated languages to provision, check at startup, and advertise (see below). The singular `MOUSEION_NLP_WARM_LANGUAGE` remains supported. |
 | `MOUSEION_ANALYSIS_JOB_TIMEOUT` | Maximum duration of one analysis job. |
 | `MOUSEION_DICTIONARY_INDEX` | Path to the optional read-only dictionary index (see below). |
 | `MOUSEION_DICTIONARY_HOST_DIR` | Compose only: host directory bind-mounted read-only at `/opt/mouseion/dictionary`. |
@@ -675,12 +678,37 @@ processor at the provisioned copy so Greek loads offline. The Hugging Face cache
 is checked on each run and repaired if a model is missing. Serving loads only
 local artifacts and never downloads models.
 
-The serving entry point (`python -m mouseion_nlp.server`) turns Hugging Face
-offline mode on (`HF_HUB_OFFLINE=1`, with `TRANSFORMERS_OFFLINE=1` as the
-fallback name) before Stanza imports `transformers`, so a Greek warm-up reads
-GreekBERT only from the provisioned cache and makes no Hub request. The
-`nlp-init` provisioner reads the configured language set without importing the
-serving entry point, so it keeps network access to download and repair models.
+The serving entry point (`python -m mouseion_nlp.server`) is a small parent
+process that loads no models. Before it listens, it checks each configured
+language in turn: it starts a model process (`python -m mouseion_nlp.model_process`)
+for that language, reads that language's capability with `GetCapabilities`, and
+stops it. A language whose models cannot load is reported not ready with an
+empty model version, normalization identity and Native tag scheme
+(`native_tag_scheme`), while the other configured
+languages stay available; no model process remains after the check. Each
+`Analyze` then starts or reuses the model process for its language, one at a
+time. `GetCapabilities` answers from the startup check's snapshot and does not
+keep a model process alive. `MOUSEION_NLP_IDLE_SECONDS` (default 300 seconds,
+five minutes) counts from the end of the last `Analyze`, whether it succeeded or
+failed; once it passes, the parent stops the model process and returns its
+memory to the system, and the next `Analyze` starts it again. An idle service
+holds under 100 MiB, analysing one language peaks at 2.5–3.1 GB, and the first
+analysis after a quiet period starts about 7–8 seconds later with model files
+in the disk cache. After the idle period, check the memory of a Compose
+deployment with:
+
+```sh
+docker compose exec nlp grep '^anon ' /sys/fs/cgroup/memory.stat
+```
+
+It must report under 100 MiB (104857600 bytes).
+
+The model process turns Hugging Face offline mode on (`HF_HUB_OFFLINE=1`, with
+`TRANSFORMERS_OFFLINE=1` as the fallback name) before Stanza imports
+`transformers`, so a Greek warm-up reads GreekBERT only from the provisioned
+cache and makes no Hub request. The `nlp-init` provisioner reads the configured
+language set without importing either serving module, so it keeps network
+access to download and repair models.
 
 The provisioned models carry their own third-party terms, and the default warm
 set includes non-commercial ones. The

@@ -84,7 +84,7 @@ flowchart LR
 | Process | Responsibility |
 | --- | --- |
 | Go server ([`cmd/server`](cmd/server)) | Web interface, Device and Calibre endpoints, authentication, domain logic, and River workers in one binary. Applies database migrations at startup. Embeds the Calibre and KOReader plugins and serves them as downloads. |
-| NLP service ([`nlp/`](nlp/src/mouseion_nlp)) | Long-lived gRPC server that keeps Stanza pipelines warm and returns tokenized, tagged, lemmatized, and parsed sentences with Multiword tokens and Named entities. A one-shot provisioner downloads models into a volume ([ADR 0063](doc/adr/0063-stanza-models-on-volume.md)). |
+| NLP service ([`nlp/`](nlp/src/mouseion_nlp)) | Long-lived gRPC server whose parent process loads no models: at startup it checks each configured language in a short-lived model process, then runs one language's models in a child model process started on demand and stopped when idle, returning tokenized, tagged, lemmatized, and parsed sentences with Multiword tokens and Named entities. A one-shot provisioner downloads models into a volume ([ADR 0063](doc/adr/0063-stanza-models-on-volume.md)). |
 | PostgreSQL | All learner state, the analyzed corpus, Device signals, Study progress, and the River job tables. |
 | Object store | S3-compatible bucket holding Library files (the EPUBs exactly as Calibre pushed or generated), source materials and Book covers, each keyed by its content hash ([ADR 0199](doc/adr/0199-files-live-in-s3-compatible-object-storage.md)). |
 | Dictionary index | Optional SQLite file derived at build time from Wiktionary and the classical lexica, mounted read-only ([ADR 0064](doc/adr/0064-dictionary-enrichment-provider.md)). |
@@ -645,9 +645,12 @@ vocabulary identity. That is why it depends on `analyzer`, `canonicalization`,
 | [`fixtures`](internal/fixtures) | In-memory data for the browser acceptance suite |
 | [`storecontract`](internal/storecontract), [`testutil`](internal/testutil), [`testwrite`](internal/testwrite) | Test support: store contract scenarios run against both the PostgreSQL store and the fixtures, and shared test helpers |
 
-The Python side is small: [`producer.py`](nlp/src/mouseion_nlp/producer.py)
-maps Stanza output to the Protobuf contract and applies the producer-side
-normalization, [`server.py`](nlp/src/mouseion_nlp/server.py) serves gRPC,
+The Python side is small: [`server.py`](nlp/src/mouseion_nlp/server.py) is the
+model-free parent that serves gRPC, checks configured languages at startup and
+manages the model process, [`model_process.py`](nlp/src/mouseion_nlp/model_process.py)
+runs one language's models in a child process started on demand and stopped
+when idle, [`producer.py`](nlp/src/mouseion_nlp/producer.py) maps Stanza output
+to the Protobuf contract and applies the producer-side normalization,
 [`model_config.py`](nlp/src/mouseion_nlp/model_config.py) selects models per
 language, and [`provision.py`](nlp/src/mouseion_nlp/provision.py) downloads
 them.

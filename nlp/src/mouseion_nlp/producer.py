@@ -23,24 +23,13 @@ from mouseion.v1 import normalized_corpus_pb2
 from stanza.pipeline.core import DownloadMethod
 from stanza.resources.common import DEFAULT_MODEL_DIR
 
+from .documents import SourceDocument
 from .french_spelling_variants import load_french_spelling_variants
 from .greek_doublets import greek_doublets
 from .greek_normalization import normalize_tagging_input
 from .greek_tables import GREEK_LEMMA_REPAIR_UPOS, greek_lemma_repair_key
 from .italian_tables import ITALIAN_APOSTROPHE_APOCOPES, ITALIAN_CONTRACTIONS
 from .model_config import model_config_for_language, stanza_pretrain_path
-
-
-@dataclass(frozen=True)
-class SourceDocument:
-    """Metadata and structural provenance for one analyzed document."""
-
-    id: str = "document"
-    source_identifier: str = ""
-    title: str = ""
-    chapter: str = ""
-    section: str = ""
-
 
 PipelineFactory = Callable[[str], Any]
 # Stanza's tokenizer callback hands each sentence as token texts, wrapping a
