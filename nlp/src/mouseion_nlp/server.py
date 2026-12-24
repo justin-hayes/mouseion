@@ -225,11 +225,6 @@ class NlpServer:
         except grpc.RpcError as error:
             cancelled = self._complete_call(call)
             self._handle_forwarded_error(process, error, cancelled, context)
-        except ValueError as error:
-            if self._call_cancelled(call) or not context.is_active():
-                self._complete_call(call)
-                self._abort_cancelled(context)
-            raise error
         self._complete_call(call)
         return result
 
