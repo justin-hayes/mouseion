@@ -100,8 +100,10 @@ def _watch_stdin_for_exit(on_eof: Callable[[], None]) -> threading.Thread:
                 sys.stdin.buffer.read()
         else:
             with contextlib.suppress(OSError):
-                while os.read(fd, 4096):
-                    pass
+                while True:
+                    chunk = os.read(fd, 4096)
+                    if not chunk:
+                        break
         on_eof()
 
     thread = threading.Thread(target=watch, name="model-process-eof-watch", daemon=True)
