@@ -13,7 +13,7 @@ transport and the `AnalyzerService` contract, on
 [ADR 0023](0023-nlp-capabilities.md) for the service's ownership of language
 capabilities, and on [ADR 0073](0073-modern-greek-language-support.md)'s
 "Offline provisioning of the accurate parser" for serving without network
-access. Supersedes no ADR.
+access. Supersedes no other ADR.
 
 ## Context
 
@@ -99,8 +99,8 @@ cache, against about 18 seconds of loading before. The Go application already
 tolerates the service being unavailable while it starts.
 
 The parent needs display names and supported features without Stanza. Names for
-`de`, `el`, `fr` and `it` come from a table in the NLP package, with the values
-Stanza gave them; any other configured code is shown as the code itself.
+`de`, `el`, `fr` and `it` come from a table in the NLP package, with the same
+values as before; any other configured code is shown as the code itself.
 
 ### §5 Failure, cancellation and shutdown
 
