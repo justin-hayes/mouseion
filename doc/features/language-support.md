@@ -11,9 +11,11 @@ Status: Implemented; French, Italian and Modern Greek guarded by opt-in pinned-m
 
 ## Runtime contract
 
-The NLP service is authoritative for language availability. It advertises only
-configured pipelines whose startup check passed, including their display names
-and supported features. Chosen-language Books, pushed or added from the Classical catalog,
+The NLP service is authoritative for language availability. Capability
+discovery reports every configured language, including one whose startup check
+failed with `ready=false`, with its display name and supported features; only
+languages whose startup check passed are offered for new analysis.
+Chosen-language Books, pushed or added from the Classical catalog,
 derive each learner's study-language set. The web application does not maintain
 a learner-selected language allowlist; the learner's active study language
 ([ADR 0050](../adr/0050-active-study-language.md)) is a context selection into
@@ -681,8 +683,8 @@ unchanged.
 
 ## Model cache and deployment
 
-`MOUSEION_NLP_WARM_LANGUAGES` selects which Stanza pipelines to provision, load,
-and advertise, and is the single setting that drives all three operations.
+`MOUSEION_NLP_WARM_LANGUAGES` selects which Stanza pipelines to provision,
+check at startup, and advertise, and is the single setting that drives all three operations.
 The Compose `nlp-init` service reuses the NLP image and provisions each
 configured language into the named `stanza-data` volume mounted at
 `STANZA_RESOURCES_DIR=/opt/stanza_resources` using the language's effective

@@ -308,7 +308,7 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `GARAGE_ADMIN_TOKEN` | Compose only, required: Garage's 32-byte hex admin API token (`openssl rand -hex 32`), used by Garage's health check. Keep it stable in `.env` across re-creates. Must stay non-empty with `compose.external-s3.yaml`, because Compose reads the base file first. |
 | `MOUSEION_NLP_ADDR` | Address of the NLP gRPC service; defaults to `localhost:50051`. |
 | `MOUSEION_NLP_IDLE_SECONDS` | How long the NLP service keeps a model process loaded after the last analysis, in seconds: a positive whole number, default `300` (five minutes). Any other value, including empty, stops startup with an error naming the variable. Compose forwards it to `nlp`. |
-| `MOUSEION_NLP_WARM_LANGUAGES` | Comma-separated languages to provision, preload, and advertise (see below). The singular `MOUSEION_NLP_WARM_LANGUAGE` remains supported. |
+| `MOUSEION_NLP_WARM_LANGUAGES` | Comma-separated languages to provision, check at startup, and advertise (see below). The singular `MOUSEION_NLP_WARM_LANGUAGE` remains supported. |
 | `MOUSEION_ANALYSIS_JOB_TIMEOUT` | Maximum duration of one analysis job. |
 | `MOUSEION_DICTIONARY_INDEX` | Path to the optional read-only dictionary index (see below). |
 | `MOUSEION_DICTIONARY_HOST_DIR` | Compose only: host directory bind-mounted read-only at `/opt/mouseion/dictionary`. |
@@ -683,7 +683,8 @@ process that loads no models. Before it listens, it checks each configured
 language in turn: it starts a model process (`python -m mouseion_nlp.model_process`)
 for that language, reads that language's capability with `GetCapabilities`, and
 stops it. A language whose models cannot load is reported not ready with an
-empty model version and normalization identity, while the other configured
+empty model version, normalization identity and Native tag scheme
+(`native_tag_scheme`), while the other configured
 languages stay available; no model process remains after the check. Each
 `Analyze` then starts or reuses the model process for its language, one at a
 time. `GetCapabilities` answers from the startup check's snapshot and does not

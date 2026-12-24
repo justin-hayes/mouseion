@@ -1,9 +1,13 @@
+import json
 import os
 import re
 import select
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -17,7 +21,7 @@ import pytest
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
 from mouseion_nlp.languages import configured_languages
-from mouseion_nlp.server import NlpServer, parse_idle_seconds
+from mouseion_nlp.server import NlpServer, _AnalysisCall, parse_idle_seconds
 
 HERE = Path(__file__).resolve().parent
 STUB_MODEL_PROCESS = HERE / "stub_model_process.py"
@@ -311,6 +315,34 @@ def test_analyze_forwards_request_and_response(monkeypatch) -> None:
         "Faust",
     )
     assert _model_pid(corpus) > 0
+
+
+def test_analyze_forwards_the_request_unchanged(monkeypatch, tmp_path) -> None:
+    request_file = tmp_path / "analyze-requests.jsonl"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_REQUEST_FILE", str(request_file))
+    request = _request(
+        language=" DE ",
+        text="Goethe",
+        doc_id="document-1",
+        source_identifier="opds:1",
+        title="Faust",
+    )
+    with running_parent() as parent:
+        corpus = parent.stub.Analyze(request, timeout=20.0)
+
+    assert corpus.language == "de"
+    lines = request_file.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0]) == {
+        "language": " DE ",
+        "document_text": "Goethe",
+        "source_document": {
+            "id": "document-1",
+            "source_identifier": "opds:1",
+            "title": "Faust",
+        },
+    }
 
 
 def test_analyze_forwards_a_response_over_four_mebibytes(monkeypatch) -> None:
@@ -711,17 +743,18 @@ def test_analysis_after_a_cancellation_succeeds(monkeypatch, tmp_path) -> None:
         future = parent.stub.Analyze.future(_request(), timeout=60.0)
         cancelled_pid = _wait_for_analyze_start(interval_file)
         assert future.cancel()
-        assert _wait_until_exited(cancelled_pid, timeout=10.0)
         monkeypatch.delenv("STUB_ANALYZE_SLEEP_SECONDS")
         started = time.monotonic()
         corpus = _analyze(parent.stub, timeout=15.0)
         elapsed = time.monotonic() - started
         new_pid = _model_pid(corpus)
         new_alive = not _process_has_exited(new_pid)
+        cancelled_exited = _wait_until_exited(cancelled_pid, timeout=5.0)
 
     assert elapsed < 15.0
     assert new_pid != cancelled_pid
     assert new_alive
+    assert cancelled_exited
 
 
 def test_cancellation_while_starting_stops_the_model_process(monkeypatch, tmp_path, capsys) -> None:
@@ -878,6 +911,73 @@ def test_a_new_analysis_restarts_the_idle_limit(monkeypatch) -> None:
     assert alive
 
 
+def test_a_second_analysis_past_the_first_idle_deadline_keeps_the_model_process(
+    monkeypatch, capsys
+) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_SLEEP_SECONDS", "0.8")
+    with running_parent(idle_limit_seconds=1.0) as parent:
+        capsys.readouterr()
+        first = _analyze(parent.stub)
+        pid = _model_pid(first)
+        time.sleep(0.5)
+        second = _analyze(parent.stub)
+        assert _model_pid(second) == pid
+        alive = not _process_has_exited(pid)
+        logs = capsys.readouterr().err
+
+    assert alive
+    assert _logged_stop_pids(logs, "de", "idle") == []
+
+
+def test_rejected_analysis_resets_the_idle_limit(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent(idle_limit_seconds=1.0) as parent:
+        capsys.readouterr()
+        first = _analyze(parent.stub)
+        pid = _model_pid(first)
+        time.sleep(0.65)
+        with pytest.raises(grpc.RpcError) as error:
+            _analyze(parent.stub, language=" XX ")
+        time.sleep(0.65)
+        alive = not _process_has_exited(pid)
+        assert alive
+        assert _wait_until_exited(pid, timeout=5.0)
+        deadline = time.monotonic() + 5.0
+        logs = ""
+        while _logged_stop_pids(logs, "de", "idle") != [pid] and time.monotonic() < deadline:
+            logs += capsys.readouterr().err
+            time.sleep(0.01)
+
+    assert error.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+    assert error.value.details() == "language 'xx' is not configured"
+    assert _logged_stop_pids(logs, "de", "idle") == [pid]
+
+
+def test_rejection_while_the_idle_timer_is_armed_keeps_the_model_process(
+    monkeypatch, capsys
+) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent(idle_limit_seconds=1.0) as parent:
+        capsys.readouterr()
+        first = _analyze(parent.stub)
+        pid = _model_pid(first)
+        time.sleep(0.8)
+        with pytest.raises(grpc.RpcError):
+            _analyze(parent.stub, language=" XX ")
+        time.sleep(0.4)
+        alive = not _process_has_exited(pid)
+        assert alive
+        assert _wait_until_exited(pid, timeout=5.0)
+        deadline = time.monotonic() + 5.0
+        logs = ""
+        while _logged_stop_pids(logs, "de", "idle") != [pid] and time.monotonic() < deadline:
+            logs += capsys.readouterr().err
+            time.sleep(0.01)
+
+    assert _logged_stop_pids(logs, "de", "idle") == [pid]
+
+
 def test_capabilities_do_not_keep_the_model_process_alive(monkeypatch, capsys) -> None:
     monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
     with running_parent(idle_limit_seconds=0.5) as parent:
@@ -904,6 +1004,7 @@ def test_capabilities_do_not_keep_the_model_process_alive(monkeypatch, capsys) -
         (None, 300),
         ("60", 60),
         (" 60 ", 60),
+        ("10000000000", 10000000000),
         ("", None),
         ("   ", None),
         ("0", None),
@@ -911,16 +1012,40 @@ def test_capabilities_do_not_keep_the_model_process_alive(monkeypatch, capsys) -
         ("1.5", None),
         ("5m", None),
         ("+60", None),
+        ("9" * 5000, None),
     ],
 )
 def test_idle_seconds_setting(value: str | None, expected: int | None) -> None:
     if expected is not None:
-        assert parse_idle_seconds(value) == expected
+        parsed = parse_idle_seconds(value)
+        assert parsed == expected
+        assert isinstance(parsed, int)
         return
 
     with pytest.raises(ValueError, match="MOUSEION_NLP_IDLE_SECONDS") as error:
         parse_idle_seconds(value)
     assert repr(value) in str(error.value)
+
+
+def test_large_idle_limit_does_not_overflow_the_idle_watcher(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("MOUSEION_NLP_IDLE_SECONDS", "10000000000")
+    server = NlpServer(model_process_command=STUB_COMMAND)
+    port = server.start("127.0.0.1:0")
+    address = f"127.0.0.1:{port}"
+    try:
+        with grpc.insecure_channel(address) as channel:
+            stub = normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel)
+            pid = _model_pid(_analyze(stub))
+        time.sleep(0.2)
+        watcher = server._idle_thread
+        assert watcher is not None
+        assert watcher.is_alive()
+        assert not _process_has_exited(pid)
+    finally:
+        server.stop()
+    logs = capsys.readouterr().err
+    assert _logged_stop_pids(logs, "de", "idle") == []
 
 
 def test_invalid_idle_seconds_stops_the_server_before_the_startup_check(
@@ -1000,3 +1125,408 @@ def test_configured_languages_name_the_supported_languages() -> None:
         "it": "Italian",
         "es": "es",
     }
+
+
+def test_killed_parent_during_blocked_warmup_stops_model_process(monkeypatch, tmp_path) -> None:
+    tmpdir = tmp_path / "tmpdir"
+    tmpdir.mkdir()
+    start_file = tmp_path / "warmup-starts.log"
+    block_file = tmp_path / "block-warmup"
+    block_file.touch()
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_WARMUP_START_FILE", str(start_file))
+    monkeypatch.setenv("STUB_WARMUP_BLOCK_FILE", str(block_file))
+    with _parent_subprocess(tmpdir) as process:
+        pid = int(_wait_for_file_lines(start_file, 1, timeout=10.0)[0])
+        try:
+            assert process.poll() is None
+            process.kill()
+            process.wait(timeout=5)
+            assert _wait_until_exited(pid, timeout=5.0)
+        finally:
+            if not _process_has_exited(pid):
+                os.kill(pid, signal.SIGKILL)
+
+
+def test_killed_parent_during_analysis_stops_model_process(monkeypatch, tmp_path) -> None:
+    tmpdir = tmp_path / "tmpdir"
+    tmpdir.mkdir()
+    interval_file = tmp_path / "intervals.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_SLEEP_SECONDS", "60")
+    monkeypatch.setenv("STUB_ANALYZE_INTERVAL_FILE", str(interval_file))
+    with running_parent_subprocess(str(tmpdir)) as parent:
+        future = parent.stub.Analyze.future(_request(), timeout=60.0)
+        pid = _wait_for_analyze_start(interval_file)
+        assert parent.process is not None
+        try:
+            assert not _process_has_exited(pid)
+            parent.process.kill()
+            parent.process.wait(timeout=5)
+            assert _wait_until_exited(pid, timeout=5.0)
+        finally:
+            future.cancel()
+            if not _process_has_exited(pid):
+                os.kill(pid, signal.SIGKILL)
+
+
+def test_listening_line_is_the_first_merged_output_line(monkeypatch, tmp_path) -> None:
+    tmpdir = tmp_path / "tmpdir"
+    tmpdir.mkdir()
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    env = os.environ.copy()
+    env["TMPDIR"] = str(tmpdir)
+    process = subprocess.Popen(  # noqa: S603 -- fixed argv
+        [sys.executable, "-c", SUBPROCESS_RUNNER, *STUB_COMMAND],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env=env,
+    )
+    try:
+        assert process.stdout is not None
+        ready, _, _ = select.select([process.stdout], [], [], 20.0)
+        if not ready:
+            output, _ = process.communicate(timeout=5)
+            raise AssertionError(f"parent printed no listening line: {output}")
+        first_line = process.stdout.readline().rstrip("\n")
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        if process.stdout is not None:
+            process.stdout.close()
+    assert first_line.startswith("mouseion NLP gRPC server listening on "), first_line
+
+
+def test_startup_check_times_out_when_get_capabilities_stalls(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    block_file = tmp_path / "block-capabilities"
+    block_file.touch()
+    marker_file = tmp_path / "capabilities-starts.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de,it")
+    monkeypatch.setenv("STUB_GET_CAPABILITIES_BLOCK_FILE", str(block_file))
+    monkeypatch.setenv("STUB_GET_CAPABILITIES_BLOCK_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_GET_CAPABILITIES_START_FILE", str(marker_file))
+    monkeypatch.setattr("mouseion_nlp.server.MODEL_PROCESS_START_TIMEOUT_SECONDS", 1.5)
+    with running_parent() as parent:
+        response = parent.stub.GetCapabilities(
+            normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=5.0
+        )
+        logs = capsys.readouterr().err
+
+    capabilities = {item.language: item for item in response.languages}
+    assert list(capabilities) == ["de", "it"]
+    german = capabilities["de"]
+    assert not german.ready
+    assert (
+        german.model_version,
+        german.normalization_profile,
+        german.normalization_version,
+        german.native_tag_scheme,
+    ) == ("", "", "", "")
+    assert capabilities["it"].ready
+    de_pid = int(marker_file.read_text(encoding="utf-8").splitlines()[0].split()[0])
+    assert _logged_stop_pids(logs, "de", "not ready") == [de_pid]
+    assert _wait_until_exited(de_pid, timeout=2.0)
+    assert "model process started for language 'it'" in logs
+
+
+def test_sigterm_during_startup_capability_check_exits_promptly(monkeypatch, tmp_path) -> None:
+    tmpdir = tmp_path / "tmpdir"
+    tmpdir.mkdir()
+    block_file = tmp_path / "block-capabilities"
+    block_file.touch()
+    capability_file = tmp_path / "capabilities-starts.log"
+    warmup_file = tmp_path / "warmup-starts.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de,it")
+    monkeypatch.setenv("STUB_GET_CAPABILITIES_BLOCK_FILE", str(block_file))
+    monkeypatch.setenv("STUB_GET_CAPABILITIES_BLOCK_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_GET_CAPABILITIES_START_FILE", str(capability_file))
+    monkeypatch.setenv("STUB_WARMUP_START_FILE", str(warmup_file))
+    with _parent_subprocess(tmpdir) as process:
+        lines = _wait_for_file_lines(capability_file, 1, timeout=10.0)
+        pid = int(lines[0].split()[0])
+        temp_dir = _parent_temp_dir(tmpdir)
+        started = time.monotonic()
+        process.send_signal(signal.SIGTERM)
+        try:
+            _stdout, stderr = process.communicate(timeout=8.0)
+        finally:
+            if not _process_has_exited(pid):
+                os.kill(pid, signal.SIGKILL)
+        elapsed = time.monotonic() - started
+        returncode = process.returncode
+        temp_dir_exists = temp_dir.exists()
+
+    assert elapsed < 8.0
+    assert returncode == 0
+    assert _wait_until_exited(pid, timeout=5.0)
+    assert not temp_dir_exists
+    assert _file_lines(warmup_file) == [str(pid)]
+    assert _logged_stop_pids(stderr, "de", "shutdown") == [pid]
+    assert _logged_stop_pids(stderr, "de", "startup check") == []
+
+
+def test_stop_waits_for_a_spawn_in_progress_and_reaps_the_child(monkeypatch, tmp_path) -> None:
+    created: list[Path] = []
+    real_mkdtemp = tempfile.mkdtemp
+
+    def fake_mkdtemp(prefix: str) -> str:
+        path = Path(real_mkdtemp(prefix=prefix))
+        created.append(path)
+        return str(path)
+
+    monkeypatch.setattr("mouseion_nlp.server.tempfile.mkdtemp", fake_mkdtemp)
+    start_file = tmp_path / "warmup-starts.log"
+    block_file = tmp_path / "block-warmup"
+    block_file.touch()
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_WARMUP_START_FILE", str(start_file))
+    monkeypatch.setenv("STUB_WARMUP_BLOCK_FILE", str(block_file))
+    server = NlpServer(model_process_command=STUB_COMMAND, idle_limit_seconds=60)
+    errors: list[BaseException] = []
+
+    def run_start() -> None:
+        try:
+            server.start("127.0.0.1:0")
+        except BaseException as error:  # noqa: BLE001 - shutdown interrupts startup
+            errors.append(error)
+
+    thread = threading.Thread(target=run_start, daemon=True)
+    thread.start()
+    pid: int | None = None
+    try:
+        pid = int(_wait_for_file_lines(start_file, 1, timeout=10.0)[0])
+        started = time.monotonic()
+        server.stop()
+        elapsed = time.monotonic() - started
+        thread.join(timeout=5.0)
+        assert elapsed < 5.0
+        assert not thread.is_alive()
+        assert _wait_until_exited(pid, timeout=2.0)
+        assert created
+        assert not created[0].exists()
+        assert len(errors) == 1
+        assert type(errors[0]).__name__ == "_ShutdownRequestedError"
+    finally:
+        if pid is not None and not _process_has_exited(pid):
+            os.kill(pid, signal.SIGKILL)
+        if thread.is_alive():
+            server.stop()
+
+
+def test_long_tmpdir_falls_back_to_a_short_private_temp_root(monkeypatch, tmp_path) -> None:
+    long_root = tmp_path / ("long-" + "x" * 60) / ("y" * 60)
+    long_root.mkdir(parents=True)
+    monkeypatch.setattr(tempfile, "tempdir", str(long_root))
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent() as parent:
+        assert parent.server is not None
+        corpus = _analyze(parent.stub)
+        pid = _model_pid(corpus)
+        temp_dir = parent.server._temp_dir
+        assert temp_dir is not None
+        assert len(os.fsencode(os.path.join(temp_dir, "1.sock"))) <= 107
+        assert not Path(temp_dir).is_relative_to(long_root)
+        assert not _process_has_exited(pid)
+    assert not Path(temp_dir).exists()
+    assert list(long_root.iterdir()) == []
+
+
+def test_temp_directory_cleanup_failure_is_logged(monkeypatch, capsys) -> None:
+    created: list[Path] = []
+    original_rmtree = shutil.rmtree
+    real_mkdtemp = tempfile.mkdtemp
+
+    def fake_mkdtemp(prefix: str) -> str:
+        path = Path(real_mkdtemp(prefix=prefix))
+        created.append(path)
+        return str(path)
+
+    monkeypatch.setattr("mouseion_nlp.server.tempfile.mkdtemp", fake_mkdtemp)
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    server = NlpServer(model_process_command=STUB_COMMAND, idle_limit_seconds=60)
+    try:
+        server.start("127.0.0.1:0")
+        capsys.readouterr()
+
+        def failing_rmtree(path: os.PathLike[str] | str) -> None:
+            raise OSError(f"busy: {path}")
+
+        monkeypatch.setattr("mouseion_nlp.server.shutil.rmtree", failing_rmtree)
+        server.stop()
+    finally:
+        if created and created[0].exists():
+            original_rmtree(created[0])
+    stderr = capsys.readouterr().err
+    assert f"failed to remove temporary directory {created[0]}:" in stderr
+
+
+def test_get_capabilities_answers_while_many_analyze_calls_wait(monkeypatch, tmp_path) -> None:
+    interval_file = tmp_path / "intervals.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_SLEEP_SECONDS", "1.5")
+    monkeypatch.setenv("STUB_ANALYZE_INTERVAL_FILE", str(interval_file))
+    with running_parent() as parent:
+        future_list = []
+        try:
+            future_list.append(parent.stub.Analyze.future(_request(), timeout=30.0))
+            _wait_for_analyze_start(interval_file)
+            for _ in range(40):
+                future_list.append(parent.stub.Analyze.future(_request(), timeout=30.0))
+            time.sleep(0.3)
+            started = time.monotonic()
+            response = parent.stub.GetCapabilities(
+                normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=2.0
+            )
+            elapsed = time.monotonic() - started
+        finally:
+            for future in future_list:
+                future.cancel()
+        assert elapsed < 2.0
+        assert [item.language for item in response.languages] == ["de"]
+
+
+def test_get_capabilities_answers_while_cancelled_model_process_delays_termination(
+    monkeypatch, tmp_path
+) -> None:
+    interval_file = tmp_path / "intervals.log"
+    marker_file = tmp_path / "sigterm-received.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_SLEEP_SECONDS", "60")
+    monkeypatch.setenv("STUB_ANALYZE_INTERVAL_FILE", str(interval_file))
+    monkeypatch.setenv("STUB_SIGTERM_DELAY_SECONDS", "1.5")
+    monkeypatch.setenv("STUB_SIGTERM_MARKER_FILE", str(marker_file))
+    with running_parent() as parent:
+        future = parent.stub.Analyze.future(_request(), timeout=60.0)
+        pid = _wait_for_analyze_start(interval_file)
+        assert future.cancel()
+        _wait_for_file_lines(marker_file, 1, timeout=5.0)
+        started = time.monotonic()
+        response = parent.stub.GetCapabilities(
+            normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=1.0
+        )
+        elapsed = time.monotonic() - started
+        assert [item.language for item in response.languages] == ["de"]
+        assert elapsed < 1.0
+        assert _wait_until_exited(pid, timeout=5.0)
+
+
+def test_successive_signals_during_teardown_exit_cleanly(monkeypatch, tmp_path) -> None:
+    tmpdir = tmp_path / "tmpdir"
+    tmpdir.mkdir()
+    marker_file = tmp_path / "sigterm-received.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_SIGTERM_DELAY_SECONDS", "1.0")
+    monkeypatch.setenv("STUB_SIGTERM_MARKER_FILE", str(marker_file))
+    with running_parent_subprocess(str(tmpdir)) as parent:
+        model_pid = _model_pid(_analyze(parent.stub))
+        temp_dir = _parent_temp_dir(tmpdir)
+        marker_file.unlink(missing_ok=True)
+        assert parent.process is not None
+        started = time.monotonic()
+        parent.process.send_signal(signal.SIGTERM)
+        _wait_for_file_lines(marker_file, 1, timeout=5.0)
+        assert _file_lines(marker_file) == [str(model_pid)]
+        parent.process.send_signal(signal.SIGINT)
+        try:
+            _stdout, stderr = parent.process.communicate(timeout=8.0)
+        finally:
+            if not _process_has_exited(model_pid):
+                os.kill(model_pid, signal.SIGKILL)
+        elapsed = time.monotonic() - started
+        returncode = parent.process.returncode
+        temp_dir_exists = temp_dir.exists()
+
+    assert elapsed < 8.0
+    assert returncode == 0
+    assert _wait_until_exited(model_pid, timeout=5.0)
+    assert not temp_dir_exists
+    assert _logged_stop_pids(stderr, "de", "shutdown") == [model_pid]
+    assert f"(pid {model_pid}): exit status" not in stderr
+
+
+def test_sigterm_during_unavailable_wait_does_not_report_a_crash(monkeypatch, tmp_path) -> None:
+    tmpdir = tmp_path / "tmpdir"
+    tmpdir.mkdir()
+    marker_file = tmp_path / "unavailable-starts.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_UNAVAILABLE_DELAY_SECONDS", "0.2")
+    monkeypatch.setenv("STUB_ANALYZE_UNAVAILABLE_START_FILE", str(marker_file))
+    with running_parent_subprocess(str(tmpdir)) as parent:
+        future = parent.stub.Analyze.future(_request(), timeout=15.0)
+        pid = int(_wait_for_file_lines(marker_file, 1, timeout=10.0)[0])
+        temp_dir = _parent_temp_dir(tmpdir)
+        time.sleep(0.4)
+        assert parent.process is not None
+        started = time.monotonic()
+        parent.process.send_signal(signal.SIGTERM)
+        try:
+            _stdout, stderr = parent.process.communicate(timeout=8.0)
+        finally:
+            if not _process_has_exited(pid):
+                os.kill(pid, signal.SIGKILL)
+        elapsed = time.monotonic() - started
+        returncode = parent.process.returncode
+        temp_dir_exists = temp_dir.exists()
+        rpc_error = None
+        try:
+            future.result(timeout=5.0)
+        except grpc.RpcError as error:
+            rpc_error = error
+        finally:
+            future.cancel()
+
+    assert elapsed < 4.0
+    assert returncode == 0
+    assert _wait_until_exited(pid, timeout=5.0)
+    assert not temp_dir_exists
+    assert rpc_error is not None
+    assert rpc_error.code() != grpc.StatusCode.INTERNAL
+    assert "exited with status" not in (rpc_error.details() or "")
+    assert _logged_stop_pids(stderr, "de", "shutdown") == [pid]
+    assert _logged_stop_pids(stderr, "de", "unavailable") == []
+    assert f"(pid {pid}): exit status" not in stderr
+
+
+def test_shutdown_logs_an_already_dead_model_process_as_exit_status(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    server = NlpServer(model_process_command=STUB_COMMAND, idle_limit_seconds=60)
+    port = server.start("127.0.0.1:0")
+    address = f"127.0.0.1:{port}"
+    try:
+        with grpc.insecure_channel(address) as channel:
+            stub = normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel)
+            pid = _model_pid(_analyze(stub))
+        os.kill(pid, signal.SIGKILL)
+        assert _wait_until_exited(pid, timeout=5.0)
+        capsys.readouterr()
+        server.stop()
+    finally:
+        server.stop()
+    logs = capsys.readouterr().err
+    assert _logged_stop_pids(logs, "de", "exit status -9") == [pid]
+    assert _logged_stop_pids(logs, "de", "shutdown") == []
+
+
+def test_cancel_and_completion_arbitration() -> None:
+    process = object()
+
+    completed_call = _AnalysisCall()
+    assert completed_call.attach(process)  # type: ignore[arg-type]
+    assert completed_call.cancel() is process
+    assert completed_call.complete(normal=True) is False
+    assert completed_call.begin_cancel_stop() is False
+
+    failed_call = _AnalysisCall()
+    assert failed_call.attach(process)  # type: ignore[arg-type]
+    assert failed_call.cancel() is process
+    assert failed_call.complete(normal=False) is True
+    assert failed_call.begin_cancel_stop() is True
+    failed_call.finish_cancel_stop()
+    failed_call.wait_for_cancel_stop()

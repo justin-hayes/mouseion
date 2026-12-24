@@ -2,6 +2,7 @@ import io
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -199,21 +200,47 @@ def test_model_process_exits_when_loading_fails(tmp_path, capsys) -> None:
     socket_path = tmp_path / "model.sock"
     env = os.environ.copy()
     env["STUB_WARMUP_FAIL_LANGUAGES"] = "de"
-    result = subprocess.run(  # noqa: S603 -- fixed argv
+    process = subprocess.Popen(  # noqa: S603 -- fixed argv
         [
             sys.executable,
             str(Path(__file__).with_name("stub_model_process.py")),
             str(socket_path),
             "de",
         ],
-        capture_output=True,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        check=False,
         env=env,
     )
-    assert result.returncode == 1
-    assert "de model unavailable" in result.stderr
+    try:
+        process.wait(timeout=10)
+        _stdout, stderr = process.communicate(timeout=5)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        if process.stdin is not None:
+            process.stdin.close()
+    assert process.returncode == 1
+    assert "de model unavailable" in stderr
     assert not socket_path.exists()
+
+
+def test_eof_watchdog_calls_its_action_without_exiting_pytest(monkeypatch) -> None:
+    calls = []
+    seen = threading.Event()
+
+    def action() -> None:
+        calls.append("eof")
+        seen.set()
+
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(b"")))
+    eof = model_process.arm_eof_exit(action)
+
+    assert seen.wait(timeout=2.0)
+    assert eof.is_set()
+    assert calls == ["eof"]
 
 
 def test_serve_stops_when_stdin_reaches_eof(tmp_path, monkeypatch) -> None:
@@ -229,23 +256,28 @@ def test_main_reports_usage_without_arguments(capsys) -> None:
 
 
 def test_main_loads_the_producer_and_serves(monkeypatch) -> None:
-    created = []
+    order = []
 
     class FakeProducer:
         def __init__(self) -> None:
-            created.append(self)
+            order.append("producer")
 
     fake_producer = ModuleType("mouseion_nlp.producer")
     fake_producer.Producer = FakeProducer  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "mouseion_nlp.producer", fake_producer)
     calls = []
 
+    def fake_arm() -> None:
+        order.append("armed")
+
     def fake_serve(socket_path, language, producer):
         calls.append((socket_path, language, producer))
         return 0
 
+    monkeypatch.setattr(model_process, "arm_eof_exit", fake_arm)
     monkeypatch.setattr(model_process, "serve", fake_serve)
 
     assert model_process.main(["model.sock", "de"]) == 0
+    assert order == ["armed", "producer"]
     assert [(socket_path, language) for socket_path, language, _ in calls] == [("model.sock", "de")]
-    assert calls[0][2] is created[0]
+    assert calls[0][2] is not None

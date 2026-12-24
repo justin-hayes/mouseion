@@ -9,12 +9,12 @@ input reaches end of file, so no model process outlives the parent.
 from __future__ import annotations
 
 import contextlib
+import os
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent import futures
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 # Offline mode must be on before Stanza imports transformers and huggingface_hub,
 # which read it once at import time. Keep this import above them.
@@ -22,34 +22,11 @@ from . import offline  # isort: skip  # noqa: F401
 import grpc
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
-from .languages import LanguageDescriptor, describe_language
+from .documents import SourceDocument
+from .languages import describe_language, language_capability
 
 if TYPE_CHECKING:
-    from .producer import Producer, SourceDocument
-
-
-@dataclass(frozen=True)
-class _RequestDocument:
-    """Request source-document fields the producer reads from an analysis."""
-
-    id: str = "document"
-    source_identifier: str = ""
-    title: str = ""
-    chapter: str = ""
-    section: str = ""
-
-
-def _capability(descriptor: LanguageDescriptor) -> normalized_corpus_pb2.LanguageCapability:
-    return normalized_corpus_pb2.LanguageCapability(
-        language=descriptor.language,
-        display_name=descriptor.display_name,
-        model_version=descriptor.model_version,
-        supported_features=list(descriptor.supported_features),
-        ready=descriptor.ready,
-        normalization_profile=descriptor.normalization_profile,
-        normalization_version=descriptor.normalization_version,
-        native_tag_scheme=descriptor.native_tag_scheme,
-    )
+    from .producer import Producer
 
 
 class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
@@ -77,7 +54,7 @@ class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
         context: grpc.ServicerContext,  # noqa: ARG002
     ) -> normalized_corpus_pb2.GetCapabilitiesResponse:
         return normalized_corpus_pb2.GetCapabilitiesResponse(
-            languages=[_capability(self._descriptor)]
+            languages=[language_capability(self._descriptor)]
         )
 
     def Analyze(  # noqa: N802
@@ -86,13 +63,10 @@ class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
         context: grpc.ServicerContext,
     ) -> normalized_corpus_pb2.NormalizedCorpus:
         source = request.source_document
-        document = cast(
-            "SourceDocument",
-            _RequestDocument(
-                id=source.id,
-                source_identifier=source.source_identifier,
-                title=source.title,
-            ),
+        document = SourceDocument(
+            id=source.id,
+            source_identifier=source.source_identifier,
+            title=source.title,
         )
         try:
             return self._producer.analyze(request.document_text, self._language, document)
@@ -112,11 +86,51 @@ def create_server(producer: Producer, language: str) -> grpc.Server:
     return server
 
 
-def _watch_stdin_eof(eof: threading.Event) -> None:
-    """Signal when the parent closes the process's standard input pipe."""
-    with contextlib.suppress(OSError, ValueError):
-        sys.stdin.buffer.read()
-    eof.set()
+_hard_eof_watchdog_armed = False
+
+
+def _watch_stdin_for_exit(on_eof: Callable[[], None]) -> threading.Thread:
+    """Call ``on_eof`` from a daemon thread when stdin reaches end of file."""
+
+    def watch() -> None:
+        try:
+            fd = sys.stdin.fileno()
+        except (AttributeError, OSError, ValueError):
+            with contextlib.suppress(OSError, ValueError):
+                sys.stdin.buffer.read()
+        else:
+            with contextlib.suppress(OSError):
+                while os.read(fd, 4096):
+                    pass
+        on_eof()
+
+    thread = threading.Thread(target=watch, name="model-process-eof-watch", daemon=True)
+    thread.start()
+    return thread
+
+
+def arm_eof_exit(on_eof: Callable[[], None] | None = None) -> threading.Event:
+    """Exit promptly when the parent closes this process's stdin pipe.
+
+    Armed before constructing a producer or warming a model so a parent killed
+    during a slow load or analysis does not leave the child behind. The hard
+    exit skips waiting for gRPC executor workers, which cannot be interrupted.
+    Tests pass ``on_eof`` to observe the trigger without exiting pytest.
+    """
+    global _hard_eof_watchdog_armed  # records the process-wide watchdog flag
+    if on_eof is None:
+        _hard_eof_watchdog_armed = True
+    eof = threading.Event()
+
+    def exit_on_eof() -> None:
+        eof.set()
+        if on_eof is None:
+            os._exit(0)
+        else:
+            on_eof()
+
+    _watch_stdin_for_exit(exit_on_eof)
+    return eof
 
 
 def serve(socket_path: str, language: str, producer: Producer) -> int:
@@ -135,8 +149,11 @@ def serve(socket_path: str, language: str, producer: Producer) -> int:
         print(f"could not bind model process socket {socket_path}", file=sys.stderr, flush=True)
         return 1
     server.start()
+    if _hard_eof_watchdog_armed:
+        # The armed watchdog exits the process on EOF; serve until it does.
+        threading.Event().wait()
     eof = threading.Event()
-    threading.Thread(target=_watch_stdin_eof, args=(eof,), daemon=True).start()
+    _watch_stdin_for_exit(eof.set)
     eof.wait()
     server.stop(grace=0).wait()
     return 0
@@ -153,6 +170,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 2
     socket_path, language = args
+    arm_eof_exit()
     from .producer import Producer
 
     return serve(socket_path, language, Producer())
