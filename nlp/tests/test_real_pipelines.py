@@ -217,6 +217,23 @@ def test_real_pipeline_records_a_person_and_a_place(
     assert {"PER", "LOC"} <= set(artifact.analysis.named_entity_labels)
 
 
+@pytest.mark.parametrize("language", ["de", "fr", "it"])
+@requires_provisioned_models
+def test_named_entity_weights_are_held_once(language: str) -> None:
+    from mouseion_nlp import producer as producer_module
+
+    with offline_pipeline(language):
+        pipeline = producer_module._stanza_pipeline(language)
+        ner_model = pipeline.processors["ner"].trainer.model
+        pos_model = pipeline.processors["pos"].trainer.model
+        pretrain_pointers = {
+            pretrain.emb.data_ptr() for pretrain in pipeline.foundation_cache.pretrains.values()
+        }
+        assert ner_model.word_emb.weight.data_ptr() in pretrain_pointers
+        assert ner_model.charmodel_forward is pos_model.charmodel_forward
+        assert ner_model.charmodel_backward is pos_model.charmodel_backward
+
+
 # Each sentence holds one contraction that Stanza's mwt expands into several words.
 
 
