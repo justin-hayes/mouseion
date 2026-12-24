@@ -14,7 +14,7 @@ def __getattr__(name: str) -> Any:
     """Import the producer on first use instead of when the package loads.
 
     Importing the producer imports Stanza and then ``transformers``. The
-    serving entry point must turn Hugging Face offline mode on before that (see
+    model process must turn Hugging Face offline mode on before that (see
     :mod:`mouseion_nlp.offline`), so the package initializer cannot import the
     producer eagerly.
     """

@@ -1,67 +1,142 @@
-"""Long-lived gRPC server for the Stanza analyzer."""
+"""Parent gRPC service for the Stanza analyzer.
+
+The parent loads no models. Before listening it checks each configured language
+in a short-lived model process, then keeps at most one model process for the
+language being analysed. It imports neither Stanza, PyTorch nor transformers.
+"""
 
 from __future__ import annotations
 
+import contextlib
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
+import threading
+from collections.abc import Sequence
 from concurrent import futures
+from dataclasses import dataclass
 from typing import NoReturn
 
-# Offline mode must be on before Stanza imports transformers and huggingface_hub,
-# which read it once at import time. Keep this import above them.
-from . import offline  # isort: skip  # noqa: F401
 import grpc
-import stanza
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
 from .languages import LanguageDescriptor, configured_languages
-from .producer import Producer, SourceDocument
+
+MODEL_PROCESS_STOP_TIMEOUT_SECONDS = 5.0
+_CHANNEL_POLL_SECONDS = 0.05
 
 
-class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
-    """Adapt gRPC analyzer requests to one warm Producer instance."""
+def _log_model_process(language: str, pid: int, *, reason: str | None = None) -> None:
+    """Write the one start or stop line for a model process to stderr."""
+    if reason is None:
+        line = f"model process started for language '{language}' (pid {pid})"
+    else:
+        line = f"model process stopped for language '{language}' (pid {pid}): {reason}"
+    print(line, file=sys.stderr, flush=True)
 
-    def __init__(
-        self,
-        producer: Producer | None = None,
-        languages: list[LanguageDescriptor] | None = None,
-    ) -> None:
-        self._producer = producer or Producer()
-        self._languages = languages if languages is not None else configured_languages()
 
-    def warmup(self, language: str) -> None:
-        """Load (and, on first run, download) the Stanza pipeline for a language.
+class ModelProcessError(RuntimeError):
+    """A model process failed to start, load, or serve an analysis."""
 
-        Called at server startup so the slow model download/load happens before
-        the server accepts analysis requests, instead of on the first Analyze
-        call (which could otherwise exceed the caller's RPC deadline).
-        """
-        descriptor = next(
-            (descriptor for descriptor in self._languages if descriptor.language == language), None
-        )
-        if descriptor is None:
-            raise ValueError(f"language '{language}' is not configured")
-        self._producer.warmup(language)
-        model_version = getattr(self._producer, "model_version", None)
-        descriptor.model_version = (
-            model_version(language) if model_version is not None else stanza.__version__
-        )
-        normalization_identity = getattr(self._producer, "normalization_identity", None)
-        if normalization_identity is not None:
-            (
-                descriptor.normalization_profile,
-                descriptor.normalization_version,
-            ) = normalization_identity(language)
-        native_tag_scheme = getattr(self._producer, "native_tag_scheme", None)
-        if native_tag_scheme is not None:
-            descriptor.native_tag_scheme = native_tag_scheme(language)
-        descriptor.ready = True
+
+@dataclass
+class _ModelProcess:
+    language: str
+    popen: subprocess.Popen[bytes]
+    channel: grpc.Channel
+    stub: normalized_corpus_pb2_grpc.AnalyzerServiceStub
+    socket_path: str
+    stop_reason: str | None = None
+
+    @property
+    def pid(self) -> int:
+        return self.popen.pid
+
+
+class _ParentAnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
+    """Expose the parent's capability snapshot and serialized Analyze calls."""
+
+    def __init__(self, parent: NlpServer) -> None:
+        self._parent = parent
 
     def GetCapabilities(  # noqa: N802
         self,
         request: normalized_corpus_pb2.GetCapabilitiesRequest,  # noqa: ARG002
         context: grpc.ServicerContext,  # noqa: ARG002
     ) -> normalized_corpus_pb2.GetCapabilitiesResponse:
+        return self._parent.capabilities()
+
+    def Analyze(  # noqa: N802
+        self,
+        request: normalized_corpus_pb2.AnalyzeRequest,
+        context: grpc.ServicerContext,
+    ) -> normalized_corpus_pb2.NormalizedCorpus:
+        return self._parent.analyze(request, context)
+
+
+class NlpServer:
+    """Small parent serving AnalyzerService while delegating models to one child."""
+
+    def __init__(self, model_process_command: Sequence[str] | None = None) -> None:
+        self._command = (
+            tuple(model_process_command)
+            if model_process_command is not None
+            else (sys.executable, "-m", "mouseion_nlp.model_process")
+        )
+        self._descriptors = configured_languages()
+        self._configured_codes = {descriptor.language for descriptor in self._descriptors}
+        self._analyze_lock = threading.Lock()
+        self._process: _ModelProcess | None = None
+        self._server: grpc.Server | None = None
+        self._temp_dir: str | None = None
+        self._socket_counter = 0
+        self._stopped = False
+
+    def start(self, address: str | None = None) -> int:
+        """Check every language, then bind, listen and return the bound port."""
+        bind_address = address or os.environ.get("MOUSEION_NLP_ADDR", "[::]:50051")
+        self._temp_dir = tempfile.mkdtemp(prefix="mouseion-nlp-")
+        try:
+            self._run_startup_check()
+            server = grpc.server(futures.ThreadPoolExecutor())
+            normalized_corpus_pb2_grpc.add_AnalyzerServiceServicer_to_server(
+                _ParentAnalyzerServicer(self), server
+            )
+            port = server.add_insecure_port(bind_address)
+            if port == 0:
+                raise RuntimeError(f"could not bind NLP gRPC server to {bind_address}")
+            server.start()
+            self._server = server
+            display_address = bind_address
+            if display_address.endswith(":0"):
+                display_address = f"{bind_address[:-1]}{port}"
+            print(f"mouseion NLP gRPC server listening on {display_address}", flush=True)
+        except BaseException:
+            self.stop()
+            raise
+        return port
+
+    def stop(self) -> None:
+        """Stop accepting calls, stop the model process and remove temporary files."""
+        if self._stopped:
+            return
+        self._stopped = True
+        if self._server is not None:
+            self._server.stop(grace=0)
+        if self._process is not None:
+            self._stop_process(self._process, "shutdown")
+        if self._temp_dir is not None:
+            shutil.rmtree(self._temp_dir, ignore_errors=True)
+            self._temp_dir = None
+
+    def wait_for_termination(self) -> None:
+        if self._server is not None:
+            self._server.wait_for_termination()
+
+    def capabilities(self) -> normalized_corpus_pb2.GetCapabilitiesResponse:
+        """Answer from the startup check's snapshot without taking the analyze turn."""
         return normalized_corpus_pb2.GetCapabilitiesResponse(
             languages=[
                 normalized_corpus_pb2.LanguageCapability(
@@ -74,80 +149,183 @@ class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
                     normalization_version=descriptor.normalization_version,
                     native_tag_scheme=descriptor.native_tag_scheme,
                 )
-                for descriptor in self._languages
+                for descriptor in self._descriptors
             ]
         )
 
-    def Analyze(  # noqa: N802
+    def analyze(
         self,
         request: normalized_corpus_pb2.AnalyzeRequest,
         context: grpc.ServicerContext,
     ) -> normalized_corpus_pb2.NormalizedCorpus:
-        source = request.source_document
-        try:
-            return self._producer.analyze(
-                request.document_text,
-                request.language,
-                SourceDocument(
-                    id=source.id,
-                    source_identifier=source.source_identifier,
-                    title=source.title,
-                ),
+        language = request.language.strip().lower()
+        if language not in self._configured_codes:
+            context.abort(
+                grpc.StatusCode.FAILED_PRECONDITION,
+                f"language '{language}' is not configured",
             )
-        except Exception as error:
-            context.abort(grpc.StatusCode.INTERNAL, f"analysis failed: {error}")
-            # abort never returns at runtime; grpc has no stubs, so its
-            # ServicerContext is Any here and mypy cannot see that.
+            raise RuntimeError("context.abort returned")
+        with self._analyze_lock:
+            try:
+                process = self._ensure_process(language)
+            except ModelProcessError as error:
+                context.abort(grpc.StatusCode.INTERNAL, f"analysis failed: {error}")
+                raise RuntimeError("context.abort returned") from error
+            forwarded = normalized_corpus_pb2.AnalyzeRequest()
+            forwarded.CopyFrom(request)
+            forwarded.language = language
+            try:
+                return process.stub.Analyze(forwarded)
+            except grpc.RpcError as error:
+                context.abort(error.code(), error.details() or "")
+                raise RuntimeError("context.abort returned") from error
+
+    def _run_startup_check(self) -> None:
+        for descriptor in self._descriptors:
+            language = descriptor.language
+            try:
+                process = self._start_process(language)
+                response = process.stub.GetCapabilities(
+                    normalized_corpus_pb2.GetCapabilitiesRequest()
+                )
+                capability = next(item for item in response.languages if item.language == language)
+                self._apply_capability(descriptor, capability)
+            except Exception as error:  # noqa: BLE001 - one broken language must not hide the others
+                print(
+                    f"failed startup check for language '{language}': {error}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                self._mark_not_ready(descriptor)
+            finally:
+                if self._process is not None:
+                    self._stop_process(self._process, "startup check")
+
+    @staticmethod
+    def _apply_capability(
+        descriptor: LanguageDescriptor,
+        capability: normalized_corpus_pb2.LanguageCapability,
+    ) -> None:
+        descriptor.model_version = capability.model_version
+        descriptor.normalization_profile = capability.normalization_profile
+        descriptor.normalization_version = capability.normalization_version
+        descriptor.native_tag_scheme = capability.native_tag_scheme
+        descriptor.ready = capability.ready
+
+    @staticmethod
+    def _mark_not_ready(descriptor: LanguageDescriptor) -> None:
+        descriptor.model_version = ""
+        descriptor.normalization_profile = ""
+        descriptor.normalization_version = ""
+        descriptor.native_tag_scheme = ""
+        descriptor.ready = False
+
+    def _next_socket_path(self) -> str:
+        if self._temp_dir is None:
+            raise RuntimeError("model process temp directory is not created")
+        self._socket_counter += 1
+        return os.path.join(self._temp_dir, f"{self._socket_counter}.sock")
+
+    def _start_process(self, language: str) -> _ModelProcess:
+        socket_path = self._next_socket_path()
+        command = [*self._command, socket_path, language]
+        try:
+            popen = subprocess.Popen(command, stdin=subprocess.PIPE)  # noqa: S603
+        except OSError as error:
+            raise ModelProcessError(
+                f"the model process for '{language}' could not start: {error}"
+            ) from error
+        _log_model_process(language, popen.pid)
+        channel = grpc.insecure_channel(
+            f"unix:{socket_path}",
+            options=[
+                ("grpc.max_receive_message_length", -1),
+                ("grpc.max_send_message_length", -1),
+            ],
+        )
+        process = _ModelProcess(
+            language=language,
+            popen=popen,
+            channel=channel,
+            stub=normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel),
+            socket_path=socket_path,
+        )
+        self._process = process
+        try:
+            self._wait_until_ready(process)
+        except ModelProcessError:
             raise
+        except Exception as error:
+            self._stop_process(process, "not ready")
+            raise ModelProcessError(
+                f"the model process for '{language}' could not start: {error}"
+            ) from error
+        return process
 
+    def _wait_until_ready(self, process: _ModelProcess) -> None:
+        ready = grpc.channel_ready_future(process.channel)
+        while process.popen.poll() is None:
+            try:
+                ready.result(timeout=_CHANNEL_POLL_SECONDS)
+                return
+            except grpc.FutureTimeoutError:
+                continue
+        self._stop_process(process, None)
+        raise ModelProcessError(
+            f"the model process for '{process.language}' could not load its models "
+            f"(exit status {process.popen.returncode})"
+        )
 
-def create_server(
-    producer: Producer | None = None,
-    languages: list[LanguageDescriptor] | None = None,
-) -> grpc.Server:
-    """Create a server with an injectable producer for tests."""
-    servicer = AnalyzerServicer(producer, languages)
-    server = grpc.server(futures.ThreadPoolExecutor())
-    normalized_corpus_pb2_grpc.add_AnalyzerServiceServicer_to_server(servicer, server)
-    server._servicer = servicer  # keep a reference for warmup
-    return server
+    def _ensure_process(self, language: str) -> _ModelProcess:
+        process = self._process
+        if process is not None:
+            if process.popen.poll() is not None:
+                self._stop_process(process, None)
+                process = None
+            elif process.language != language:
+                self._stop_process(process, "language switch")
+                process = None
+        if process is None:
+            process = self._start_process(language)
+        return process
 
-
-def warm_configured_languages(servicer: AnalyzerServicer) -> None:
-    """Attempt every configured warmup while preserving per-language state."""
-    for descriptor in servicer._languages:
-        language = descriptor.language
-        print(f"warming Stanza pipeline for language '{language}'…", flush=True)
-        try:
-            servicer.warmup(language)
-        except Exception as error:  # noqa: BLE001
-            print(
-                f"failed to warm Stanza pipeline for language '{language}': {error}",
-                file=sys.stderr,
-                flush=True,
-            )
+    def _stop_process(self, process: _ModelProcess, reason: str | None) -> None:
+        popen = process.popen
+        if reason is None:
+            reason = f"exit status {popen.returncode}"
+        process.stop_reason = reason
+        if popen.poll() is None:
+            popen.terminate()
+            try:
+                popen.wait(timeout=MODEL_PROCESS_STOP_TIMEOUT_SECONDS)
+            except subprocess.TimeoutExpired:
+                popen.kill()
+                popen.wait()
         else:
-            print(f"Stanza pipeline for language '{language}' warm", flush=True)
+            popen.wait()
+        if popen.stdin is not None:
+            with contextlib.suppress(OSError):
+                popen.stdin.close()
+        process.channel.close()
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(process.socket_path)
+        _log_model_process(process.language, process.pid, reason=reason)
+        if self._process is process:
+            self._process = None
 
 
-def serve(address: str | None = None) -> NoReturn:
+def serve(
+    address: str | None = None,
+    *,
+    model_process_command: Sequence[str] | None = None,
+) -> NoReturn:
     """Serve until terminated, using MOUSEION_NLP_ADDR when set."""
-    bind_address = address or os.environ.get("MOUSEION_NLP_ADDR", "[::]:50051")
-    server = create_server()
-    # Pre-warm the Stanza pipeline (downloads the model on first run and loads it
-    # into memory) BEFORE the server accepts analysis requests. Otherwise the
-    # first Analyze call pays the download+load cost and can exceed the caller's
-    # RPC deadline (observed as `DeadlineExceeded`).
-    warm_configured_languages(server._servicer)
-    port = server.add_insecure_port(bind_address)
-    if port == 0:
-        raise RuntimeError(f"could not bind NLP gRPC server to {bind_address}")
-    server.start()
-    display_address = bind_address
-    if display_address.endswith(":0"):
-        display_address = f"{bind_address[:-1]}{port}"
-    print(f"mouseion NLP gRPC server listening on {display_address}", flush=True)
-    server.wait_for_termination()
+    nlp_server = NlpServer(model_process_command=model_process_command)
+    try:
+        nlp_server.start(address)
+        nlp_server.wait_for_termination()
+    finally:
+        nlp_server.stop()
     raise RuntimeError("gRPC server stopped unexpectedly")
 
 
