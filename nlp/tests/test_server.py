@@ -165,6 +165,14 @@ def _wait_for_file_marker(path: Path, marker: str, timeout: float = 5.0) -> None
     raise AssertionError(f"{path} never contained {marker!r}")
 
 
+def _logged_stop_pids(logs: str, language: str, reason: str) -> list[int]:
+    pattern = (
+        rf"model process stopped for language '{re.escape(language)}' "
+        rf"\(pid (\d+)\): {re.escape(reason)}"
+    )
+    return [int(pid) for pid in re.findall(pattern, logs)]
+
+
 def test_parent_does_not_load_models() -> None:
     """A fresh interpreter importing the parent must not import the model stack."""
     script = "\n".join(
@@ -348,6 +356,151 @@ def test_a_process_that_died_between_calls_is_replaced(monkeypatch) -> None:
         second_pid = _model_pid(second)
         assert second_pid != first_pid
         assert not _process_has_exited(second_pid)
+
+
+def test_crash_during_analysis_fails_that_call_only(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_EXIT_CODE", "7")
+    with running_parent() as parent:
+        capsys.readouterr()
+        with pytest.raises(grpc.RpcError) as error:
+            _analyze(parent.stub)
+        logs = capsys.readouterr().err
+        monkeypatch.delenv("STUB_ANALYZE_EXIT_CODE")
+        second = _analyze(parent.stub)
+        second_pid = _model_pid(second)
+        assert not _process_has_exited(second_pid)
+
+    assert error.value.code() == grpc.StatusCode.INTERNAL
+    assert error.value.details() == (
+        "analysis failed: the model process for 'de' exited with status 7"
+    )
+    death_pids = _logged_stop_pids(logs, "de", "exit status 7")
+    assert len(death_pids) == 1
+    assert _wait_until_exited(death_pids[0], timeout=2.0)
+    assert second_pid != death_pids[0]
+
+
+def test_killed_model_process_reports_the_signal(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_SIGNAL", str(signal.SIGKILL))
+    with running_parent() as parent:
+        capsys.readouterr()
+        with pytest.raises(grpc.RpcError) as error:
+            _analyze(parent.stub)
+        logs = capsys.readouterr().err
+
+    assert error.value.code() == grpc.StatusCode.INTERNAL
+    assert error.value.details() == (
+        "analysis failed: the model process for 'de' exited with status -9"
+    )
+    death_pids = _logged_stop_pids(logs, "de", "exit status -9")
+    assert len(death_pids) == 1
+    assert _wait_until_exited(death_pids[0], timeout=2.0)
+
+
+def test_model_process_that_cannot_load_fails_the_call(monkeypatch) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_WARMUP_FAIL_LANGUAGES", "de")
+    with running_parent() as parent:
+        before = parent.stub.GetCapabilities(
+            normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=5.0
+        )
+        with pytest.raises(grpc.RpcError) as error:
+            _analyze(parent.stub)
+        after = parent.stub.GetCapabilities(
+            normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=5.0
+        )
+
+    assert error.value.code() == grpc.StatusCode.INTERNAL
+    assert error.value.details() == (
+        "analysis failed: the model process for 'de' could not load its models (exit status 1)"
+    )
+    assert before.SerializeToString(deterministic=True) == after.SerializeToString(
+        deterministic=True
+    )
+
+
+def test_model_process_that_never_becomes_ready_is_stopped(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_WARMUP_STUCK_LANGUAGES", "de")
+    monkeypatch.setattr("mouseion_nlp.server.MODEL_PROCESS_START_TIMEOUT_SECONDS", 3.0)
+    with running_parent() as parent:
+        capsys.readouterr()
+        with pytest.raises(grpc.RpcError) as error:
+            _analyze(parent.stub)
+        logs = capsys.readouterr().err
+
+    assert error.value.code() == grpc.StatusCode.INTERNAL
+    assert error.value.details() == (
+        "analysis failed: the model process for 'de' was not ready after 3 seconds"
+    )
+    stopped = _logged_stop_pids(logs, "de", "not ready")
+    assert len(stopped) == 1
+    assert _wait_until_exited(stopped[0], timeout=2.0)
+
+
+def test_startup_check_gives_up_on_a_stuck_language(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de,it")
+    monkeypatch.setenv("STUB_WARMUP_STUCK_LANGUAGES", "de")
+    monkeypatch.setattr("mouseion_nlp.server.MODEL_PROCESS_START_TIMEOUT_SECONDS", 3.0)
+    with running_parent() as parent:
+        response = parent.stub.GetCapabilities(
+            normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=5.0
+        )
+        logs = capsys.readouterr().err
+
+    capabilities = {item.language: item for item in response.languages}
+    assert list(capabilities) == ["de", "it"]
+    german = capabilities["de"]
+    assert not german.ready
+    assert german.display_name == "German"
+    assert (
+        german.model_version,
+        german.normalization_profile,
+        german.normalization_version,
+        german.native_tag_scheme,
+    ) == ("", "", "", "")
+    assert capabilities["it"].ready
+    assert capabilities["it"].model_version == "it-fixture-2"
+    stopped = _logged_stop_pids(logs, "de", "not ready")
+    assert len(stopped) == 1
+    assert _wait_until_exited(stopped[0], timeout=2.0)
+    assert "model process started for language 'it'" in logs
+
+
+def test_unconfigured_language_is_refused(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent() as parent:
+        first = _analyze(parent.stub)
+        first_pid = _model_pid(first)
+        capsys.readouterr()
+        with pytest.raises(grpc.RpcError) as error:
+            _analyze(parent.stub, language=" XX ")
+        logs = capsys.readouterr().err
+        assert not _process_has_exited(first_pid)
+        second = _analyze(parent.stub, language=" DE ")
+        assert _model_pid(second) == first_pid
+        assert second.language == "de"
+
+    assert error.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+    assert error.value.details() == "language 'xx' is not configured"
+    assert logs == ""
+
+
+def test_crashed_analysis_is_not_retried(monkeypatch, tmp_path) -> None:
+    counter_file = tmp_path / "analyze-requests.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_EXIT_CODE", "7")
+    monkeypatch.setenv("STUB_ANALYZE_COUNTER_FILE", str(counter_file))
+    with running_parent() as parent, pytest.raises(grpc.RpcError) as error:
+        _analyze(parent.stub)
+
+    assert error.value.code() == grpc.StatusCode.INTERNAL
+    assert error.value.details() == (
+        "analysis failed: the model process for 'de' exited with status 7"
+    )
+    assert len(counter_file.read_text(encoding="utf-8").splitlines()) == 1
 
 
 def test_model_process_exits_with_a_killed_parent(tmp_path, monkeypatch) -> None:

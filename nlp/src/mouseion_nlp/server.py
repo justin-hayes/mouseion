@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import Sequence
 from concurrent import futures
 from dataclasses import dataclass
@@ -24,7 +25,8 @@ from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
 from .languages import LanguageDescriptor, configured_languages
 
-MODEL_PROCESS_STOP_TIMEOUT_SECONDS = 5.0
+MODEL_PROCESS_START_TIMEOUT_SECONDS = 300.0
+MODEL_PROCESS_EXIT_WAIT_SECONDS = 5.0
 _CHANNEL_POLL_SECONDS = 0.05
 
 
@@ -177,6 +179,17 @@ class NlpServer:
             try:
                 return process.stub.Analyze(forwarded)
             except grpc.RpcError as error:
+                if error.code() == grpc.StatusCode.UNAVAILABLE and process.stop_reason is None:
+                    if self._wait_for_exit(process, MODEL_PROCESS_EXIT_WAIT_SECONDS):
+                        returncode = process.popen.returncode
+                        self._stop_process(process, None)
+                        context.abort(
+                            grpc.StatusCode.INTERNAL,
+                            f"analysis failed: the model process for '{language}' "
+                            f"exited with status {returncode}",
+                        )
+                        raise RuntimeError("context.abort returned") from error
+                    self._stop_process(process, "unavailable")
                 context.abort(error.code(), error.details() or "")
                 raise RuntimeError("context.abort returned") from error
 
@@ -264,17 +277,36 @@ class NlpServer:
 
     def _wait_until_ready(self, process: _ModelProcess) -> None:
         ready = grpc.channel_ready_future(process.channel)
-        while process.popen.poll() is None:
+        start_limit = MODEL_PROCESS_START_TIMEOUT_SECONDS
+        deadline = time.monotonic() + start_limit
+        while True:
+            returncode = process.popen.poll()
+            if returncode is not None:
+                self._stop_process(process, None)
+                raise ModelProcessError(
+                    f"the model process for '{process.language}' could not load its models "
+                    f"(exit status {returncode})"
+                )
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self._stop_process(process, "not ready")
+                raise ModelProcessError(
+                    f"the model process for '{process.language}' was not ready after "
+                    f"{start_limit:g} seconds"
+                )
             try:
-                ready.result(timeout=_CHANNEL_POLL_SECONDS)
+                ready.result(timeout=min(_CHANNEL_POLL_SECONDS, remaining))
                 return
             except grpc.FutureTimeoutError:
                 continue
-        self._stop_process(process, None)
-        raise ModelProcessError(
-            f"the model process for '{process.language}' could not load its models "
-            f"(exit status {process.popen.returncode})"
-        )
+
+    @staticmethod
+    def _wait_for_exit(process: _ModelProcess, timeout: float) -> bool:
+        try:
+            process.popen.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return False
+        return True
 
     def _ensure_process(self, language: str) -> _ModelProcess:
         process = self._process
@@ -290,6 +322,8 @@ class NlpServer:
         return process
 
     def _stop_process(self, process: _ModelProcess, reason: str | None) -> None:
+        if process.stop_reason is not None:
+            return
         popen = process.popen
         if reason is None:
             reason = f"exit status {popen.returncode}"
@@ -297,7 +331,7 @@ class NlpServer:
         if popen.poll() is None:
             popen.terminate()
             try:
-                popen.wait(timeout=MODEL_PROCESS_STOP_TIMEOUT_SECONDS)
+                popen.wait(timeout=MODEL_PROCESS_EXIT_WAIT_SECONDS)
             except subprocess.TimeoutExpired:
                 popen.kill()
                 popen.wait()
