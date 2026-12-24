@@ -829,6 +829,30 @@ func (s *Store) fixtureOccurrenceEligible(owner, language string, ref domain.Stu
 	return domain.OccurrenceEligible(language, effective.CanonicalLemma, occurrence.UPOS, occurrence.Dependency)
 }
 
+// fixtureMaterialEligibleLocked reports whether a ready material may serve a
+// new word: an Idiom is unaffected, and a Book occurrence the fixture holds must
+// be an Eligible occurrence under the learner's decisions (ADR 0180 §1). A
+// canned material whose occurrence the fixture holds no token data for stays as
+// it is. The caller holds s.mu.
+func (s *Store) fixtureMaterialEligibleLocked(owner string, item domain.StudyMaterial) bool {
+	if item.IsIdiom() {
+		return true
+	}
+	located, err := s.studyLocatorLocked(owner, item.Source())
+	if err != nil {
+		return true
+	}
+	occurrence, ok := s.studyOccurrenceAtLocatorLocked(owner, located)
+	if !ok {
+		return true
+	}
+	effectiveLemma := occurrence.CanonicalLemma
+	if corrected := s.lemmaCorrections[fixtureLemmaCorrectionKey(owner, occurrence.BookID, occurrence.AnalysisRunID, occurrence.StartOffset, occurrence.EndOffset)]; corrected != "" {
+		effectiveLemma = corrected
+	}
+	return domain.OccurrenceEligible(item.Language, effectiveLemma, occurrence.UPOS, occurrence.Dependency)
+}
+
 // fixtureOccurrenceHolds reports whether the occurrence at ref still resolves
 // to identity and is an Eligible occurrence under the learner's decisions. The
 // occurrence is found by its target token ordinal or span rank, not the first

@@ -561,6 +561,12 @@ cannot quietly delete the last end-to-end test of a feature.
   prepares a replacement from the same occurrence, keeping the schedule and the
   earlier card in use until it is ready; the card examines the new sentence and,
   when its meaning changed, notes that until answered.
+- **A sentence that uses a separable particle** — a ready new word whose
+  occurrence is a Separable particle is not planned or introduced before
+  preparation replaces its material from an Eligible occurrence, and a studied
+  word whose introducing occurrence becomes one is re-introduced with its
+  schedule kept before it is served; the stale particle card is never shown
+  (spec #4401, `TestStudyReintroducesAWordWhoseSentenceUsesAParticle`).
 - **Reports** — reporting a due card before answering holds the word without
   grading it, and Today advances; dismissing the report releases the word, due
   later by the time it was held. Reporting an unsuitable context replaces the
