@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import sys
@@ -12,6 +13,30 @@ from mouseion_nlp import model_process
 
 def _comma_list(name: str) -> set[str]:
     return {item.strip() for item in os.environ.get(name, "").split(",") if item.strip()}
+
+
+def _install_request_log() -> None:
+    path = os.environ.get("STUB_ANALYZE_REQUEST_FILE")
+    if not path:
+        return
+    original = model_process.AnalyzerServicer.Analyze
+
+    def logging_analyze(self, request, context):
+        source = request.source_document
+        record = {
+            "language": request.language,
+            "document_text": request.document_text,
+            "source_document": {
+                "id": source.id,
+                "source_identifier": source.source_identifier,
+                "title": source.title,
+            },
+        }
+        with open(path, "a", encoding="utf-8") as log:
+            log.write(json.dumps(record) + "\n")
+        return original(self, request, context)
+
+    model_process.AnalyzerServicer.Analyze = logging_analyze
 
 
 def _install_get_capabilities_block(language: str) -> None:
@@ -82,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
     model_process.arm_eof_exit()
     from stub_producer import StubProducer
 
+    _install_request_log()
     _install_get_capabilities_block(language)
     _install_unavailable_analyze()
     _install_delayed_sigterm()

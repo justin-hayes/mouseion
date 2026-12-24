@@ -12,6 +12,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from mouseion.v1 import normalized_corpus_pb2
+
 from .model_config import model_config_for_language
 
 SUPPORTED_FEATURES = ("tokenize", "pos", "lemma", "depparse")
@@ -65,3 +67,19 @@ def configured_languages() -> list[LanguageDescriptor]:
     if not codes:
         codes = ["de"]
     return [describe_language(code) for code in codes]
+
+
+def language_capability(
+    descriptor: LanguageDescriptor,
+) -> normalized_corpus_pb2.LanguageCapability:
+    """Return the gRPC capability message for one configured language descriptor."""
+    return normalized_corpus_pb2.LanguageCapability(
+        language=descriptor.language,
+        display_name=descriptor.display_name,
+        model_version=descriptor.model_version,
+        supported_features=list(descriptor.supported_features),
+        ready=descriptor.ready,
+        normalization_profile=descriptor.normalization_profile,
+        normalization_version=descriptor.normalization_version,
+        native_tag_scheme=descriptor.native_tag_scheme,
+    )

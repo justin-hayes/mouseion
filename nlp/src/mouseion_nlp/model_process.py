@@ -14,8 +14,7 @@ import sys
 import threading
 from collections.abc import Callable, Sequence
 from concurrent import futures
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 # Offline mode must be on before Stanza imports transformers and huggingface_hub,
 # which read it once at import time. Keep this import above them.
@@ -23,34 +22,11 @@ from . import offline  # isort: skip  # noqa: F401
 import grpc
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
-from .languages import LanguageDescriptor, describe_language
+from .documents import SourceDocument
+from .languages import describe_language, language_capability
 
 if TYPE_CHECKING:
-    from .producer import Producer, SourceDocument
-
-
-@dataclass(frozen=True)
-class _RequestDocument:
-    """Request source-document fields the producer reads from an analysis."""
-
-    id: str = "document"
-    source_identifier: str = ""
-    title: str = ""
-    chapter: str = ""
-    section: str = ""
-
-
-def _capability(descriptor: LanguageDescriptor) -> normalized_corpus_pb2.LanguageCapability:
-    return normalized_corpus_pb2.LanguageCapability(
-        language=descriptor.language,
-        display_name=descriptor.display_name,
-        model_version=descriptor.model_version,
-        supported_features=list(descriptor.supported_features),
-        ready=descriptor.ready,
-        normalization_profile=descriptor.normalization_profile,
-        normalization_version=descriptor.normalization_version,
-        native_tag_scheme=descriptor.native_tag_scheme,
-    )
+    from .producer import Producer
 
 
 class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
@@ -78,7 +54,7 @@ class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
         context: grpc.ServicerContext,  # noqa: ARG002
     ) -> normalized_corpus_pb2.GetCapabilitiesResponse:
         return normalized_corpus_pb2.GetCapabilitiesResponse(
-            languages=[_capability(self._descriptor)]
+            languages=[language_capability(self._descriptor)]
         )
 
     def Analyze(  # noqa: N802
@@ -87,13 +63,10 @@ class AnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
         context: grpc.ServicerContext,
     ) -> normalized_corpus_pb2.NormalizedCorpus:
         source = request.source_document
-        document = cast(
-            "SourceDocument",
-            _RequestDocument(
-                id=source.id,
-                source_identifier=source.source_identifier,
-                title=source.title,
-            ),
+        document = SourceDocument(
+            id=source.id,
+            source_identifier=source.source_identifier,
+            title=source.title,
         )
         try:
             return self._producer.analyze(request.document_text, self._language, document)

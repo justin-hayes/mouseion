@@ -11,7 +11,6 @@ from __future__ import annotations
 import contextlib
 import os
 import queue
-import re
 import shutil
 import signal
 import subprocess
@@ -27,7 +26,7 @@ from typing import Any, NoReturn
 import grpc
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
-from .languages import LanguageDescriptor, configured_languages
+from .languages import LanguageDescriptor, configured_languages, language_capability
 
 MODEL_PROCESS_START_TIMEOUT_SECONDS = 300.0
 MODEL_PROCESS_EXIT_WAIT_SECONDS = 5.0
@@ -35,6 +34,11 @@ _CHANNEL_POLL_SECONDS = 0.05
 _DEAD_PROCESS_POLL_SECONDS = 0.05
 _IDLE_LIMIT_SETTING = "MOUSEION_NLP_IDLE_SECONDS"
 _DEFAULT_IDLE_LIMIT_SECONDS = 300
+_IDLE_WAIT_CAP_SECONDS = 60.0
+_TEMP_DIR_PREFIX = "mouseion-nlp-"
+# Short standard roots for private mkdtemp directories when TMPDIR is too long.
+_FALLBACK_TEMP_ROOTS = ("/tmp", "/var/tmp")  # noqa: S108
+_UNIX_SOCKET_PATH_LIMIT = 107
 _ABORT_RETURNED = "context.abort returned"
 
 
@@ -43,9 +47,22 @@ def parse_idle_seconds(value: str | None) -> int:
     if value is None:
         return _DEFAULT_IDLE_LIMIT_SECONDS
     stripped = value.strip()
-    if re.fullmatch(r"[0-9]+", stripped) and int(stripped) > 0:
-        return int(stripped)
+    if stripped.isascii() and stripped.isdigit():
+        try:
+            seconds = int(stripped)
+        except ValueError:
+            seconds = 0
+        if seconds > 0:
+            return seconds
     raise ValueError(f"{_IDLE_LIMIT_SETTING} must be a positive whole number, got {value!r}")
+
+
+def _socket_path_fits(path: str) -> bool:
+    return len(os.fsencode(path)) <= _UNIX_SOCKET_PATH_LIMIT
+
+
+def _temp_dir_fits(path: str) -> bool:
+    return _socket_path_fits(os.path.join(path, "99999999.sock"))
 
 
 def _model_process_log_line(language: str, pid: int, *, reason: str | None = None) -> str:
@@ -254,7 +271,7 @@ class NlpServer:
     ) -> None:
         if idle_limit_seconds is None:
             idle_limit_seconds = parse_idle_seconds(os.environ.get(_IDLE_LIMIT_SETTING))
-        self._idle_limit_seconds = float(idle_limit_seconds)
+        self._idle_limit_seconds = idle_limit_seconds
         self._command = (
             tuple(model_process_command)
             if model_process_command is not None
@@ -285,7 +302,7 @@ class NlpServer:
     def start(self, address: str | None = None) -> int:
         """Check every language, then bind, listen and return the bound port."""
         bind_address = address or os.environ.get("MOUSEION_NLP_ADDR", "[::]:50051")
-        self._temp_dir = tempfile.mkdtemp(prefix="mouseion-nlp-")
+        self._temp_dir = self._create_temp_dir()
         with self._log_lock:
             self._log_buffer = []
         try:
@@ -380,19 +397,7 @@ class NlpServer:
     def capabilities(self) -> normalized_corpus_pb2.GetCapabilitiesResponse:
         """Answer from the startup check's snapshot without taking the analyze turn."""
         return normalized_corpus_pb2.GetCapabilitiesResponse(
-            languages=[
-                normalized_corpus_pb2.LanguageCapability(
-                    language=descriptor.language,
-                    display_name=descriptor.display_name,
-                    model_version=descriptor.model_version,
-                    supported_features=list(descriptor.supported_features),
-                    ready=descriptor.ready,
-                    normalization_profile=descriptor.normalization_profile,
-                    normalization_version=descriptor.normalization_version,
-                    native_tag_scheme=descriptor.native_tag_scheme,
-                )
-                for descriptor in self._descriptors
-            ]
+            languages=[language_capability(descriptor) for descriptor in self._descriptors]
         )
 
     def analyze(
@@ -401,14 +406,14 @@ class NlpServer:
         context: grpc.ServicerContext,
     ) -> normalized_corpus_pb2.NormalizedCorpus:
         language = request.language.strip().lower()
-        if language not in self._configured_codes:
-            context.abort(
-                grpc.StatusCode.FAILED_PRECONDITION,
-                f"language '{language}' is not configured",
-            )
-            raise RuntimeError(_ABORT_RETURNED)
         with self._analyze_lock:
             try:
+                if language not in self._configured_codes:
+                    context.abort(
+                        grpc.StatusCode.FAILED_PRECONDITION,
+                        f"language '{language}' is not configured",
+                    )
+                    raise RuntimeError(_ABORT_RETURNED)
                 if not context.is_active():
                     self._abort_cancelled(context)
                 call = self._begin_call(context)
@@ -445,10 +450,7 @@ class NlpServer:
             self._cancel_call(call)
             self._complete_and_wait(call, normal=False)
             self._abort_cancelled(context)
-        forwarded = normalized_corpus_pb2.AnalyzeRequest()
-        forwarded.CopyFrom(request)
-        forwarded.language = language
-        return self._forward_analysis(process, forwarded, call, context)
+        return self._forward_analysis(process, request, call, context)
 
     @staticmethod
     def _complete_and_wait(call: _AnalysisCall, *, normal: bool) -> None:
@@ -460,7 +462,12 @@ class NlpServer:
         last_use = self._last_analyze_end
         if process is None or last_use is None:
             return None
-        return max(last_use + self._idle_limit_seconds - time.monotonic(), 0.0)
+        elapsed = time.monotonic() - last_use
+        if elapsed >= self._idle_limit_seconds:
+            return 0.0
+        if elapsed + _IDLE_WAIT_CAP_SECONDS < self._idle_limit_seconds:
+            return _IDLE_WAIT_CAP_SECONDS
+        return max(float(self._idle_limit_seconds - elapsed), 0.0)
 
     def _stop_if_idle(self) -> None:
         if self._idle_stop_event.is_set():
@@ -499,12 +506,12 @@ class NlpServer:
     def _forward_analysis(
         self,
         process: _ModelProcess,
-        forwarded: normalized_corpus_pb2.AnalyzeRequest,
+        request: normalized_corpus_pb2.AnalyzeRequest,
         call: _AnalysisCall,
         context: grpc.ServicerContext,
     ) -> normalized_corpus_pb2.NormalizedCorpus:
         try:
-            result = process.analyzer_stub().Analyze(forwarded)
+            result = process.analyzer_stub().Analyze(request)
         except grpc.RpcError as error:
             self._complete_and_wait(call, normal=False)
             self._handle_forwarded_error(process, error, call, context)
@@ -728,6 +735,10 @@ class NlpServer:
         call: _AnalysisCall | None,
     ) -> _ModelProcess:
         socket_path = self._next_socket_path()
+        if not _socket_path_fits(socket_path):
+            raise ModelProcessError(
+                f"the model process socket path for '{language}' is too long: {socket_path}"
+            )
         start_limit = MODEL_PROCESS_START_TIMEOUT_SECONDS
         deadline = time.monotonic() + start_limit
         command = [*self._command, socket_path, language]
@@ -882,6 +893,23 @@ class NlpServer:
             self._log_model_process(process.language, process.pid, reason=reason)
             self._clear_process(process)
             return reason
+
+    def _create_temp_dir(self) -> str:
+        candidate = tempfile.mkdtemp(prefix=_TEMP_DIR_PREFIX)
+        if _temp_dir_fits(candidate):
+            return candidate
+        self._remove_temp_dir(candidate)
+        for root in _FALLBACK_TEMP_ROOTS:
+            try:
+                candidate = tempfile.mkdtemp(prefix=_TEMP_DIR_PREFIX, dir=root)
+            except OSError:
+                continue
+            if _temp_dir_fits(candidate):
+                return candidate
+            self._remove_temp_dir(candidate)
+        raise RuntimeError(
+            "could not create a private temporary directory short enough for model process sockets"
+        )
 
     @staticmethod
     def _remove_temp_dir(temp_dir: str) -> None:
