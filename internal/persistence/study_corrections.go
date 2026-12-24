@@ -320,6 +320,40 @@ func (s *PostgresStore) SupersedeStudyMaterial(ctx context.Context, owner, mater
 	})
 }
 
+// SupersedeUnintroducedStudyMaterial replaces a word's current Study material
+// after planning found its current occurrence is not an Eligible occurrence,
+// only while the word is still unintroduced: no Study progress row names its
+// identity. A learner who started or graded the word after planning read
+// progress keeps its material and this reports false, so the correction check
+// owns it (spec #4401, ADR 0134 §6). A refresh already preparing the same
+// sentence is discarded with the replaced material. A material that is
+// missing, foreign or already superseded is ErrNotFound.
+func (s *PostgresStore) SupersedeUnintroducedStudyMaterial(ctx context.Context, owner, materialID string) (bool, error) {
+	if !validUUID(materialID) {
+		return false, ErrNotFound
+	}
+	superseded := false
+	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		got, err := q.SupersedeUnintroducedStudyMaterial(ctx, sqlcgen.SupersedeUnintroducedStudyMaterialParams{Owner: owner, ID: materialID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("supersede unintroduced study material: %w", err)
+		}
+		superseded = got
+		if !superseded {
+			return nil
+		}
+		if err := q.DeleteStudyRefreshesOfMaterial(ctx, sqlcgen.DeleteStudyRefreshesOfMaterialParams{Owner: owner, Material: materialID}); err != nil {
+			return fmt.Errorf("discard refreshed study material: %w", err)
+		}
+		return nil
+	})
+	return superseded, err
+}
+
 // RestoreStudyMaterial returns a word whose material was replaced to that
 // material, ending any replacement it has: the word is reviewed in the record
 // it was introduced in again. Its progress and learned meaning were never

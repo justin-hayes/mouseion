@@ -2029,6 +2029,13 @@ type Querier interface {
 	// its current material is replaced, so the word has none and new material is
 	// prepared. The superseded record is kept for the review log.
 	SupersedeStudyMaterial(ctx context.Context, arg SupersedeStudyMaterialParams) (int64, error)
+	// Planning replaces material whose current occurrence is no longer an Eligible
+	// occurrence, but only while the word is still unintroduced: no Study progress
+	// row names its identity. A learner who started or graded it after planning
+	// read progress keeps its material for the correction check (spec #4401,
+	// ADR 0134 §6). The superseded record is kept for the review log. A missing,
+	// foreign or already superseded material returns no row.
+	SupersedeUnintroducedStudyMaterial(ctx context.Context, arg SupersedeUnintroducedStudyMaterialParams) (bool, error)
 	// Replaces a stale unshown new-word entry's identity in place, keeping its item
 	// row, position and marks (ADR 0193 §6).
 	SwapStudyDayPlanNewWordItem(ctx context.Context, arg SwapStudyDayPlanNewWordItemParams) (int64, error)
