@@ -12,6 +12,7 @@ import contextlib
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -59,6 +60,10 @@ class ModelProcessError(RuntimeError):
 
 class _AnalysisCancelledError(Exception):
     """The caller cancelled the analysis before it was forwarded."""
+
+
+class _ShutdownRequestedError(Exception):
+    """A shutdown signal interrupted the work in progress."""
 
 
 @dataclass
@@ -132,6 +137,7 @@ class NlpServer:
         self._temp_dir: str | None = None
         self._socket_counter = 0
         self._stopped = False
+        self._shutdown_event = threading.Event()
         self._last_analyze_end: float | None = None
         self._idle_stop_event = threading.Event()
         self._idle_wakeup = threading.Event()
@@ -172,22 +178,32 @@ class NlpServer:
         if self._stopped:
             return
         self._stopped = True
+        self._shutdown_event.set()
         self._idle_stop_event.set()
         self._idle_wakeup.set()
-        watcher = self._idle_thread
-        if watcher is not None and watcher is not threading.current_thread():
-            watcher.join(timeout=MODEL_PROCESS_EXIT_WAIT_SECONDS + 1.0)
         if self._server is not None:
             self._server.stop(grace=0)
         if self._process is not None:
             self._stop_process(self._process, "shutdown")
+        watcher = self._idle_thread
+        if watcher is not None and watcher is not threading.current_thread():
+            watcher.join(timeout=1.0)
         if self._temp_dir is not None:
             shutil.rmtree(self._temp_dir, ignore_errors=True)
             self._temp_dir = None
 
     def wait_for_termination(self) -> None:
-        if self._server is not None:
-            self._server.wait_for_termination()
+        """Block until the gRPC server stops or a shutdown signal is recorded."""
+        server = self._server
+        if server is None:
+            return
+        while not self._shutdown_event.is_set() and not self._stopped:
+            if not server.wait_for_termination(timeout=0.1):
+                return
+
+    def _request_shutdown(self) -> None:
+        """Record a signal's shutdown request; the main thread does the work."""
+        self._shutdown_event.set()
 
     def capabilities(self) -> normalized_corpus_pb2.GetCapabilitiesResponse:
         """Answer from the startup check's snapshot without taking the analyze turn."""
@@ -229,6 +245,10 @@ class NlpServer:
                 except _AnalysisCancelledError:
                     self._complete_call(call)
                     self._abort_cancelled(context)
+                except _ShutdownRequestedError:
+                    self._complete_call(call)
+                    context.abort(grpc.StatusCode.UNAVAILABLE, "server is shutting down")
+                    raise RuntimeError("context.abort returned") from None
                 except ModelProcessError as error:
                     if self._complete_call(call) or not context.is_active():
                         self._abort_cancelled(context)
@@ -365,6 +385,8 @@ class NlpServer:
 
     def _run_startup_check(self) -> None:
         for descriptor in self._descriptors:
+            if self._shutdown_event.is_set():
+                raise _ShutdownRequestedError
             language = descriptor.language
             try:
                 process = self._start_process(language)
@@ -373,6 +395,8 @@ class NlpServer:
                 )
                 capability = next(item for item in response.languages if item.language == language)
                 self._apply_capability(descriptor, capability)
+            except _ShutdownRequestedError:
+                raise
             except Exception as error:  # noqa: BLE001 - one broken language must not hide the others
                 print(
                     f"failed startup check for language '{language}': {error}",
@@ -410,6 +434,8 @@ class NlpServer:
         return os.path.join(self._temp_dir, f"{self._socket_counter}.sock")
 
     def _start_process(self, language: str, call: _AnalysisCall | None = None) -> _ModelProcess:
+        if self._shutdown_event.is_set():
+            raise _ShutdownRequestedError
         if call is not None and self._call_cancelled(call):
             raise _AnalysisCancelledError
         socket_path = self._next_socket_path()
@@ -441,7 +467,7 @@ class NlpServer:
                 self._stop_process(process, "cancelled")
                 raise _AnalysisCancelledError
             self._wait_until_ready(process)
-        except (ModelProcessError, _AnalysisCancelledError):
+        except (ModelProcessError, _AnalysisCancelledError, _ShutdownRequestedError):
             raise
         except Exception as error:
             self._stop_process(process, "not ready")
@@ -455,6 +481,9 @@ class NlpServer:
         start_limit = MODEL_PROCESS_START_TIMEOUT_SECONDS
         deadline = time.monotonic() + start_limit
         while True:
+            if self._shutdown_event.is_set():
+                self._stop_process(process, "shutdown")
+                raise _ShutdownRequestedError
             returncode = process.popen.poll()
             if returncode is not None:
                 self._stop_process(process, None)
@@ -505,6 +534,8 @@ class NlpServer:
         with process.stop_lock:
             if process.stop_reason is not None:
                 return
+            if reason is not None and self._shutdown_event.is_set():
+                reason = "shutdown"
             popen = process.popen
             if reason is None:
                 if popen.returncode is None:
@@ -542,11 +573,26 @@ def serve(
         model_process_command=model_process_command,
         idle_limit_seconds=idle_limit_seconds,
     )
+
+    def request_shutdown(_signum: int, _frame: object) -> None:
+        nlp_server._request_shutdown()
+
+    previous_handlers = {
+        signal_number: signal.signal(signal_number, request_shutdown)
+        for signal_number in (signal.SIGTERM, signal.SIGINT)
+    }
     try:
-        nlp_server.start(address)
+        try:
+            nlp_server.start(address)
+        except _ShutdownRequestedError:
+            raise SystemExit(0) from None
         nlp_server.wait_for_termination()
+        if nlp_server._shutdown_event.is_set():
+            raise SystemExit(0)
     finally:
         nlp_server.stop()
+        for signal_number, previous in previous_handlers.items():
+            signal.signal(signal_number, previous)
     raise RuntimeError("gRPC server stopped unexpectedly")
 
 

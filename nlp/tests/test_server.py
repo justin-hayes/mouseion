@@ -74,9 +74,9 @@ def _read_listening_line(process: subprocess.Popen[str], timeout: float = 20.0) 
 
 
 @contextmanager
-def running_parent_subprocess(tmpdir: str) -> Iterator[RunningParent]:
+def _parent_subprocess(tmpdir: Path) -> Iterator[subprocess.Popen[str]]:
     env = os.environ.copy()
-    env["TMPDIR"] = tmpdir
+    env["TMPDIR"] = str(tmpdir)
     process = subprocess.Popen(  # noqa: S603 -- fixed argv
         [sys.executable, "-c", SUBPROCESS_RUNNER, *STUB_COMMAND],
         stdout=subprocess.PIPE,
@@ -84,20 +84,9 @@ def running_parent_subprocess(tmpdir: str) -> Iterator[RunningParent]:
         text=True,
         env=env,
     )
-    channel = None
     try:
-        line = _read_listening_line(process)
-        address = line.removeprefix("mouseion NLP gRPC server listening on ").strip()
-        channel = grpc.insecure_channel(address)
-        yield RunningParent(
-            address=address,
-            channel=channel,
-            stub=normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel),
-            process=process,
-        )
+        yield process
     finally:
-        if channel is not None:
-            channel.close()
         if process.poll() is None:
             process.kill()
         process.wait(timeout=5)
@@ -105,6 +94,29 @@ def running_parent_subprocess(tmpdir: str) -> Iterator[RunningParent]:
             process.stdout.close()
         if process.stderr is not None:
             process.stderr.close()
+
+
+@contextmanager
+def running_parent_subprocess(tmpdir: str) -> Iterator[RunningParent]:
+    with _parent_subprocess(Path(tmpdir)) as process:
+        line = _read_listening_line(process)
+        address = line.removeprefix("mouseion NLP gRPC server listening on ").strip()
+        channel = grpc.insecure_channel(address)
+        try:
+            yield RunningParent(
+                address=address,
+                channel=channel,
+                stub=normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel),
+                process=process,
+            )
+        finally:
+            channel.close()
+
+
+def _parent_temp_dir(tmpdir: Path) -> Path:
+    temp_dirs = [path for path in tmpdir.iterdir() if path.name.startswith("mouseion-nlp-")]
+    assert len(temp_dirs) == 1, temp_dirs
+    return temp_dirs[0]
 
 
 def _request(
@@ -547,6 +559,112 @@ def test_model_process_exits_with_a_killed_parent(tmp_path, monkeypatch) -> None
         finally:
             if not _process_has_exited(model_pid):
                 os.kill(model_pid, signal.SIGKILL)
+
+
+@pytest.mark.parametrize(
+    "signal_number", [signal.SIGTERM, signal.SIGINT], ids=["SIGTERM", "SIGINT"]
+)
+def test_signal_stops_the_parent_and_model_process(
+    monkeypatch, tmp_path, signal_number: signal.Signals
+) -> None:
+    tmpdir = tmp_path / "tmpdir"
+    tmpdir.mkdir()
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent_subprocess(str(tmpdir)) as parent:
+        model_pid = _model_pid(_analyze(parent.stub))
+        temp_dir = _parent_temp_dir(tmpdir)
+        assert not _process_has_exited(model_pid)
+        assert parent.process is not None
+        started = time.monotonic()
+        parent.process.send_signal(signal_number)
+        try:
+            _stdout, stderr = parent.process.communicate(timeout=8.0)
+        finally:
+            if not _process_has_exited(model_pid):
+                os.kill(model_pid, signal.SIGKILL)
+        elapsed = time.monotonic() - started
+        returncode = parent.process.returncode
+        temp_dir_exists = temp_dir.exists()
+
+    assert elapsed < 8.0
+    assert returncode == 0
+    assert _wait_until_exited(model_pid, timeout=5.0)
+    assert not temp_dir_exists
+    assert _logged_stop_pids(stderr, "de", "shutdown") == [model_pid]
+    assert f"(pid {model_pid}): exit status" not in stderr
+    assert f"(pid {model_pid}): cancelled" not in stderr
+
+
+def test_sigterm_during_analysis_exits_promptly(monkeypatch, tmp_path) -> None:
+    tmpdir = tmp_path / "tmpdir"
+    tmpdir.mkdir()
+    interval_file = tmp_path / "intervals.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_SLEEP_SECONDS", "60")
+    monkeypatch.setenv("STUB_ANALYZE_INTERVAL_FILE", str(interval_file))
+    with running_parent_subprocess(str(tmpdir)) as parent:
+        temp_dir = _parent_temp_dir(tmpdir)
+        future = parent.stub.Analyze.future(_request(), timeout=60.0)
+        model_pid = _wait_for_analyze_start(interval_file)
+        assert not _process_has_exited(model_pid)
+        assert parent.process is not None
+        started = time.monotonic()
+        parent.process.send_signal(signal.SIGTERM)
+        try:
+            with pytest.raises(grpc.RpcError):
+                future.result(timeout=8.0)
+            remaining = max(8.0 - (time.monotonic() - started), 0.1)
+            _stdout, stderr = parent.process.communicate(timeout=remaining)
+        finally:
+            if not _process_has_exited(model_pid):
+                os.kill(model_pid, signal.SIGKILL)
+        elapsed = time.monotonic() - started
+        returncode = parent.process.returncode
+        temp_dir_exists = temp_dir.exists()
+
+    assert elapsed < 8.0
+    assert returncode == 0
+    assert _wait_until_exited(model_pid, timeout=5.0)
+    assert not temp_dir_exists
+    assert _logged_stop_pids(stderr, "de", "shutdown") == [model_pid]
+    assert f"(pid {model_pid}): exit status" not in stderr
+    assert f"(pid {model_pid}): cancelled" not in stderr
+    assert _logged_stop_pids(stderr, "de", "unavailable") == []
+
+
+def test_sigterm_during_the_startup_check_exits_promptly(monkeypatch, tmp_path) -> None:
+    tmpdir = tmp_path / "tmpdir"
+    tmpdir.mkdir()
+    start_file = tmp_path / "warmup-starts.log"
+    block_file = tmp_path / "block-warmup"
+    block_file.touch()
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de,it")
+    monkeypatch.setenv("STUB_WARMUP_START_FILE", str(start_file))
+    monkeypatch.setenv("STUB_WARMUP_BLOCK_FILE", str(block_file))
+    with _parent_subprocess(tmpdir) as process:
+        lines = _wait_for_file_lines(start_file, 1, timeout=10.0)
+        first_pid = int(lines[0])
+        temp_dir = _parent_temp_dir(tmpdir)
+        started = time.monotonic()
+        process.send_signal(signal.SIGTERM)
+        try:
+            _stdout, stderr = process.communicate(timeout=8.0)
+        finally:
+            if not _process_has_exited(first_pid):
+                os.kill(first_pid, signal.SIGKILL)
+        elapsed = time.monotonic() - started
+        returncode = process.returncode
+        temp_dir_exists = temp_dir.exists()
+        starts = _file_lines(start_file)
+
+    assert elapsed < 8.0
+    assert returncode == 0
+    assert _wait_until_exited(first_pid, timeout=5.0)
+    assert not temp_dir_exists
+    assert starts == [str(first_pid)]
+    assert "model process started for language 'it'" not in stderr
+    assert _logged_stop_pids(stderr, "de", "shutdown") == [first_pid]
+    assert _logged_stop_pids(stderr, "de", "startup check") == []
 
 
 def test_cancelled_analysis_stops_the_model_process(monkeypatch, tmp_path, capsys) -> None:
