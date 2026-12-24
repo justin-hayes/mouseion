@@ -165,6 +165,33 @@ def _wait_for_file_marker(path: Path, marker: str, timeout: float = 5.0) -> None
     raise AssertionError(f"{path} never contained {marker!r}")
 
 
+def _file_lines(path: Path) -> list[str]:
+    if not path.exists():
+        return []
+    return path.read_text(encoding="utf-8").splitlines()
+
+
+def _wait_for_file_lines(path: Path, count: int, timeout: float = 5.0) -> list[str]:
+    deadline = time.monotonic() + timeout
+    lines = _file_lines(path)
+    while len(lines) < count and time.monotonic() < deadline:
+        time.sleep(0.01)
+        lines = _file_lines(path)
+    if len(lines) < count:
+        raise AssertionError(f"{path} never had {count} lines")
+    return lines
+
+
+def _wait_for_analyze_start(path: Path, timeout: float = 10.0) -> int:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for line in _file_lines(path):
+            if line.startswith("start "):
+                return int(line.split()[1])
+        time.sleep(0.01)
+    raise AssertionError(f"{path} never recorded an analyze start")
+
+
 def _logged_stop_pids(logs: str, language: str, reason: str) -> list[int]:
     pattern = (
         rf"model process stopped for language '{re.escape(language)}' "
@@ -517,6 +544,166 @@ def test_model_process_exits_with_a_killed_parent(tmp_path, monkeypatch) -> None
         finally:
             if not _process_has_exited(model_pid):
                 os.kill(model_pid, signal.SIGKILL)
+
+
+def test_cancelled_analysis_stops_the_model_process(monkeypatch, tmp_path, capsys) -> None:
+    interval_file = tmp_path / "intervals.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_SLEEP_SECONDS", "60")
+    monkeypatch.setenv("STUB_ANALYZE_INTERVAL_FILE", str(interval_file))
+    with running_parent() as parent:
+        capsys.readouterr()
+        future = parent.stub.Analyze.future(_request(), timeout=60.0)
+        pid = _wait_for_analyze_start(interval_file)
+        assert future.cancel()
+        assert _wait_until_exited(pid, timeout=10.0)
+    logs = capsys.readouterr().err
+
+    assert _logged_stop_pids(logs, "de", "cancelled") == [pid]
+    assert f"(pid {pid}): exit status" not in logs
+
+
+def test_expired_deadline_stops_the_model_process(monkeypatch, tmp_path, capsys) -> None:
+    interval_file = tmp_path / "intervals.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_SLEEP_SECONDS", "60")
+    monkeypatch.setenv("STUB_ANALYZE_INTERVAL_FILE", str(interval_file))
+    with running_parent() as parent:
+        capsys.readouterr()
+        with pytest.raises(grpc.RpcError) as error:
+            parent.stub.Analyze(_request(), timeout=2.0)
+        pid = _wait_for_analyze_start(interval_file)
+        assert _wait_until_exited(pid, timeout=10.0)
+    logs = capsys.readouterr().err
+
+    assert error.value.code() == grpc.StatusCode.DEADLINE_EXCEEDED
+    assert _logged_stop_pids(logs, "de", "cancelled") == [pid]
+    assert f"(pid {pid}): exit status" not in logs
+
+
+def test_analysis_after_a_cancellation_succeeds(monkeypatch, tmp_path) -> None:
+    interval_file = tmp_path / "intervals.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_SLEEP_SECONDS", "60")
+    monkeypatch.setenv("STUB_ANALYZE_INTERVAL_FILE", str(interval_file))
+    with running_parent() as parent:
+        future = parent.stub.Analyze.future(_request(), timeout=60.0)
+        cancelled_pid = _wait_for_analyze_start(interval_file)
+        assert future.cancel()
+        assert _wait_until_exited(cancelled_pid, timeout=10.0)
+        monkeypatch.delenv("STUB_ANALYZE_SLEEP_SECONDS")
+        started = time.monotonic()
+        corpus = _analyze(parent.stub, timeout=15.0)
+        elapsed = time.monotonic() - started
+        new_pid = _model_pid(corpus)
+        new_alive = not _process_has_exited(new_pid)
+
+    assert elapsed < 15.0
+    assert new_pid != cancelled_pid
+    assert new_alive
+
+
+def test_cancellation_while_starting_stops_the_model_process(monkeypatch, tmp_path, capsys) -> None:
+    start_file = tmp_path / "warmup-starts.log"
+    block_file = tmp_path / "block-warmup"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_WARMUP_START_FILE", str(start_file))
+    monkeypatch.setenv("STUB_WARMUP_BLOCK_FILE", str(block_file))
+    with running_parent() as parent:
+        capsys.readouterr()
+        block_file.touch()
+        future = parent.stub.Analyze.future(_request(), timeout=60.0)
+        lines = _wait_for_file_lines(start_file, 2, timeout=10.0)
+        starting_pid = int(lines[-1])
+        assert future.cancel()
+        assert _wait_until_exited(starting_pid, timeout=10.0)
+    logs = capsys.readouterr().err
+
+    assert _logged_stop_pids(logs, "de", "cancelled") == [starting_pid]
+    assert f"(pid {starting_pid}): exit status" not in logs
+
+
+def test_cancellation_while_waiting_starts_nothing(monkeypatch, tmp_path, capsys) -> None:
+    interval_file = tmp_path / "intervals.log"
+    start_file = tmp_path / "warmup-starts.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de,it")
+    monkeypatch.setenv("STUB_ANALYZE_SLEEP_SECONDS", "2.0")
+    monkeypatch.setenv("STUB_ANALYZE_INTERVAL_FILE", str(interval_file))
+    monkeypatch.setenv("STUB_WARMUP_START_FILE", str(start_file))
+    with running_parent() as parent, ThreadPoolExecutor(max_workers=1) as pool:
+        capsys.readouterr()
+        startup_processes = len(_file_lines(start_file))
+        first = pool.submit(_analyze, parent.stub, language="de")
+        first_pid = _wait_for_analyze_start(interval_file)
+        second = parent.stub.Analyze.future(_request(language="it"), timeout=60.0)
+        time.sleep(0.5)
+        assert second.cancel()
+        first_result = first.result(timeout=15.0)
+        time.sleep(0.5)
+        logs = capsys.readouterr().err
+        starts = _file_lines(start_file)
+        first_alive = not _process_has_exited(first_pid)
+
+    assert _model_pid(first_result) == first_pid
+    assert first_alive
+    assert len(starts) == startup_processes + 1
+    assert starts[-1] == str(first_pid)
+    assert "model process started for language 'it'" not in logs
+    assert _logged_stop_pids(logs, "de", "language switch") == []
+    assert _logged_stop_pids(logs, "de", "cancelled") == []
+
+
+def test_expired_deadline_while_waiting_starts_nothing(monkeypatch, tmp_path, capsys) -> None:
+    interval_file = tmp_path / "intervals.log"
+    start_file = tmp_path / "warmup-starts.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de,it")
+    monkeypatch.setenv("STUB_ANALYZE_SLEEP_SECONDS", "2.0")
+    monkeypatch.setenv("STUB_ANALYZE_INTERVAL_FILE", str(interval_file))
+    monkeypatch.setenv("STUB_WARMUP_START_FILE", str(start_file))
+    with running_parent() as parent, ThreadPoolExecutor(max_workers=1) as pool:
+        capsys.readouterr()
+        startup_processes = len(_file_lines(start_file))
+        first = pool.submit(_analyze, parent.stub, language="de")
+        first_pid = _wait_for_analyze_start(interval_file)
+        with pytest.raises(grpc.RpcError) as error:
+            parent.stub.Analyze(_request(language="it"), timeout=0.5)
+        first_result = first.result(timeout=15.0)
+        time.sleep(0.5)
+        logs = capsys.readouterr().err
+        starts = _file_lines(start_file)
+        first_alive = not _process_has_exited(first_pid)
+
+    assert error.value.code() == grpc.StatusCode.DEADLINE_EXCEEDED
+    assert _model_pid(first_result) == first_pid
+    assert first_alive
+    assert len(starts) == startup_processes + 1
+    assert starts[-1] == str(first_pid)
+    assert "model process started for language 'it'" not in logs
+    assert _logged_stop_pids(logs, "de", "language switch") == []
+    assert _logged_stop_pids(logs, "de", "cancelled") == []
+
+
+def test_completed_analysis_keeps_the_model_process(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    server = NlpServer(model_process_command=STUB_COMMAND)
+    port = server.start("127.0.0.1:0")
+    address = f"127.0.0.1:{port}"
+    try:
+        capsys.readouterr()
+        with grpc.insecure_channel(address) as channel:
+            stub = normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel)
+            first = _analyze(stub)
+        first_pid = _model_pid(first)
+        with grpc.insecure_channel(address) as channel:
+            stub = normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel)
+            second = _analyze(stub)
+        second_pid = _model_pid(second)
+        logs = capsys.readouterr().err
+        assert first_pid == second_pid
+        assert not _process_has_exited(second_pid)
+        assert f"model process stopped for language 'de' (pid {first_pid})" not in logs
+    finally:
+        server.stop()
 
 
 def test_named_entity_recognition_is_advertised_only_for_german_italian_and_french() -> None:

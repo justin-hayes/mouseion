@@ -7,6 +7,8 @@ by environment variables read in the child process:
 
 - ``STUB_WARMUP_FAIL_LANGUAGES``: comma-separated codes whose warmup raises.
 - ``STUB_WARMUP_STUCK_LANGUAGES``: comma-separated codes whose warmup never finishes.
+- ``STUB_WARMUP_BLOCK_FILE``: block in warmup for every language while this path exists.
+- ``STUB_WARMUP_START_FILE``: append one line with the PID at the start of warmup.
 - ``STUB_WARMUP_SLEEP_SECONDS``: delay inside warmup (for a never-ready start).
 - ``STUB_ANALYZE_SLEEP_SECONDS``: delay inside Analyze.
 - ``STUB_ANALYZE_FAILURE``: error message whose exception aborts Analyze.
@@ -57,9 +59,15 @@ class StubProducer:
         return {"de": "stts", "el": "gdt", "fr": "", "it": "isdt"}.get(language, "")
 
     def warmup(self, language: str) -> None:
+        start_file = os.environ.get("STUB_WARMUP_START_FILE")
+        if start_file:
+            _append_line(start_file, f"{os.getpid()}\n")
         if language in _comma_list("STUB_WARMUP_FAIL_LANGUAGES"):
             raise RuntimeError(f"{language} model unavailable")
         if language in _comma_list("STUB_WARMUP_STUCK_LANGUAGES"):
+            time.sleep(60)
+        block_file = os.environ.get("STUB_WARMUP_BLOCK_FILE")
+        if block_file and os.path.exists(block_file):
             time.sleep(60)
         sleep = _seconds("STUB_WARMUP_SLEEP_SECONDS")
         if sleep > 0:
