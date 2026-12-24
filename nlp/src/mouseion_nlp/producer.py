@@ -3047,15 +3047,15 @@ def _share_named_entity_weights(pipeline: Any) -> None:
 
     pos_model = getattr(getattr(processors.get("pos"), "trainer", None), "model", None)
     for attribute in ("charmodel_forward", "charmodel_backward"):
-        ner_charmodel = getattr(ner_model, attribute, None)
-        pos_charmodel = getattr(pos_model, attribute, None)
-        if ner_charmodel is None or pos_charmodel is None:
+        ner_charmodel: Any = getattr(ner_model, attribute, None)
+        pos_charmodel: Any = getattr(pos_model, attribute, None)
+        if None in (ner_charmodel, pos_charmodel):
             continue
         ner_state = ner_charmodel.state_dict()
         pos_state = pos_charmodel.state_dict()
         if ner_state.keys() == pos_state.keys() and all(
-            torch.equal(ner_charmodel_state, pos_state.get(key))
-            for key, ner_charmodel_state in ner_state.items()
+            isinstance(value, torch.Tensor) and torch.equal(value, pos_state.get(key))
+            for key, value in ner_state.items()
         ):
             setattr(ner_model, attribute, pos_charmodel)
 
