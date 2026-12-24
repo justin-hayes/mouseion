@@ -53,9 +53,13 @@ func (s *PostgresStore) ListStudyOccurrences(ctx context.Context, owner string, 
 // FindStudyOccurrences returns what ReviewStudyEvidence needs of the word's
 // occurrences without listing them all: the introducing occurrence in the
 // Book's current analysis when it still resolves to the identity, found by key,
-// else the first occurrence of the identity that does. Its cost does not grow
-// with how often the word occurs (#2705). source should carry its locator, so
-// an occurrence an Analysis update re-published is found in its new run.
+// else the first Eligible occurrence of the identity. The source key keeps the
+// common case independent of how often the word occurs (#2705). When the source
+// does not resolve, the fallback scans Concordance pages and loads their
+// sentences until it finds one, so its cost can grow with the word's frequency;
+// SQL may not filter on eligibility (ADR 0180 §2). source should carry its
+// locator, so an occurrence an Analysis update re-published is found in its new
+// run.
 func (s *PostgresStore) FindStudyOccurrences(ctx context.Context, owner string, identity domain.StudyItem, source domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, error) {
 	if identity.IsIdiom() {
 		return nil, nil
@@ -201,7 +205,7 @@ func (s *PostgresStore) studyOccurrencesOnPage(ctx context.Context, owner string
 		if !ok || effectiveStudyDiscriminator(occurrence, sentence) != identity.LexicalDiscriminator {
 			continue
 		}
-		if !domain.OccurrenceEligible(identity.Language, occurrence.EffectiveLemma, occurrence.UPOS, studyTokenDependency(occurrence, sentence)) {
+		if !domain.OccurrenceEligible(identity.Language, occurrence.EffectiveLemma, occurrence.UPOS, sentence.TokenDependency(occurrence.TokenOrdinal)) {
 			continue
 		}
 		refs = append(refs, domain.StudyOccurrenceRef{
@@ -220,16 +224,6 @@ func effectiveStudyDiscriminator(occurrence domain.ConcordanceResultOccurrence, 
 		return ""
 	}
 	return sentence.Tokens[occurrence.TokenOrdinal].LexicalDiscriminator
-}
-
-// studyTokenDependency is the dependency of the occurrence's token in the
-// loaded sentence, empty when the ordinal names no token; the other eligibility
-// checks still apply. It mirrors the discriminator check's bounds guard.
-func studyTokenDependency(occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence) string {
-	if occurrence.TokenOrdinal < 0 || occurrence.TokenOrdinal >= int64(len(sentence.Tokens)) {
-		return ""
-	}
-	return sentence.Tokens[occurrence.TokenOrdinal].Dependency
 }
 
 // StudyMaterialSentence is the current analysis's view of one current ready

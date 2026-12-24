@@ -301,11 +301,7 @@ func TestStudyReportOnAReviewContextUsesTheContextTheCardShowed(t *testing.T) {
 		CanonicalLemma: card.CanonicalLemma, UPOS: card.UPOS, Dependency: "root", SentenceText: "Hier steht ein Wort.",
 	}
 	store.SeedLemmaReviewOccurrence(occurrence)
-	recSource := domain.StudyOccurrenceRef{
-		BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
-		SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
-		UnitID: occurrence.SourceDocumentID, StartOffset: occurrence.StartOffset, EndOffset: occurrence.EndOffset,
-	}
+	recSource := occurrence.StudyRef()
 	sentence, err := store.StudyOccurrenceSentence(t.Context(), fixtures.OwnerID, recSource)
 	require.NoError(t, err)
 	require.NoError(t, store.RecordStudyReviewContext(t.Context(), fixtures.OwnerID, domain.ReviewContextRecord{

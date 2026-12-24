@@ -150,6 +150,15 @@ type Token struct {
 	HeadUnprintedNode    string            `json:"HeadUnprintedNode,omitempty"`
 }
 
+// TokenDependency returns the dependency of the token at ordinal, or the empty
+// string when ordinal names no token of the sentence.
+func (s Sentence) TokenDependency(ordinal int64) string {
+	if ordinal < 0 || ordinal >= int64(len(s.Tokens)) {
+		return ""
+	}
+	return s.Tokens[ordinal].Dependency
+}
+
 // isSeparableParticle reports whether tokens[index] is a component of its head
 // verb's full canonical lemma rather than its own word. A compound:prt
 // dependent always is. An advmod dependent is too when the NLP producer

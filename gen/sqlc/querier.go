@@ -1416,12 +1416,14 @@ type Querier interface {
 	// For each of the owner's current ready Study material records in the study
 	// language, the token it was taken from in its own run, the same token in the
 	// Book's current analysis (found by the locator an Analysis update carries
-	// decisions by), the sentence holding it there, and that token's effective
-	// lemma, part of speech, dependency and exclusion. A token the current
-	// analysis does not hold has no row. A shared span (a Multiword token's words,
-	// ADR 0150) resolves to its first token, as GetStudyOccurrenceSentence does.
-	// Planning reads it once to decide every refresh (ADR 0154). The dependency is
-	// a persisted fact for Go to judge eligibility (ADR 0180 §2).
+	// decisions by), the sentence holding it there, and the material's target
+	// token's effective lemma, part of speech, dependency and exclusion. A token
+	// the current analysis does not hold has no row. The current occurrence ref
+	// resolves a shared span (a Multiword token's words, ADR 0150) to its first
+	// token, as GetStudyOccurrenceSentence does, while the identity facts belong to
+	// the material's target word at its source span rank. Planning reads it once to
+	// decide every refresh (ADR 0154). The dependency is a persisted fact for Go to
+	// judge eligibility (ADR 0180 §2).
 	ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error)
 	// Every learner and Study language with a Book or Study progress, so the
 	// Study-day rollover makes a plan and plans each one: a Book-only language gets
@@ -1511,7 +1513,7 @@ type Querier interface {
 	// fields. It also returns the word's Study-item identity and language and the
 	// current token's effective lemma, part of speech, dependency and exclusion,
 	// read as Study material reads them, so the caller can tell whether the token
-	// still belongs to the word and whether it is Eligible vocabulary (ADR 0180).
+	// still belongs to the word and whether it is an Eligible occurrence (ADR 0180).
 	// Dependency and language are persisted facts; eligibility is judged in Go.
 	// One read decides every context (ADR 0154 §6, ADR 0157 §10).
 	// The current analyses of the contexts' Books are resolved once, up front

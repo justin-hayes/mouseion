@@ -405,8 +405,10 @@ type Seeder interface {
 	// SeedStudySentenceChange publishes another analysis of the Book that keeps
 	// every token's locator (its unit and source span) and gives the sentence at
 	// sentenceOrdinal new text, as an Analysis update that changed the sentence
-	// boundaries does.
-	SeedStudySentenceChange(t *testing.T, owner, bookID string, sentenceOrdinal int64, sentence string)
+	// boundaries does. An optional dependency argument also changes the
+	// dependency of the sentence's first token, as an Analysis update that tags
+	// it a Separable particle does.
+	SeedStudySentenceChange(t *testing.T, owner, bookID string, sentenceOrdinal int64, sentence string, dependency ...string)
 	// SeedDismissedDocument marks the owner's already pushed Document digest
 	// dismissed, as dismissing an Unlinked document will.
 	SeedDismissedDocument(t *testing.T, owner, digest string)
@@ -421,25 +423,6 @@ type Seeder interface {
 // into Study for scenarios that are not about the plan's new-word selection.
 type studyWordSeeder interface {
 	SeedIntroducedStudyWord(t *testing.T, owner string, identity domain.StudyItem, materialID string, now time.Time) domain.StudyProgress
-}
-
-// studyOccurrenceDependencySeeder is the seeding seam a store adapter provides
-// to change one seeded occurrence's dependency, as an Analysis update that tags
-// it a separable particle does.
-type studyOccurrenceDependencySeeder interface {
-	SeedStudyOccurrenceDependency(t *testing.T, owner, bookID string, sentenceOrdinal int64, dependency string)
-}
-
-// seedStudyOccurrenceDependency changes the dependency of the occurrence at
-// sentenceOrdinal in the Book's current analysis through the adapter's seeding
-// seam.
-func seedStudyOccurrenceDependency(t *testing.T, h Harness, owner, bookID string, sentenceOrdinal int64, dependency string) {
-	t.Helper()
-	seeder, ok := h.Seeds().(studyOccurrenceDependencySeeder)
-	if !ok {
-		t.Fatalf("store adapter %T does not support seeding an occurrence dependency", h.Seeds())
-	}
-	seeder.SeedStudyOccurrenceDependency(t, owner, bookID, sentenceOrdinal, dependency)
 }
 
 // seedIntroducedStudyWord puts a word with ready material into Study, new and

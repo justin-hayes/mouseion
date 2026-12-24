@@ -444,7 +444,7 @@ func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, mater
 	if !ok || effectiveDiscriminator(occurrence, sentence) != material.LexicalDiscriminator {
 		return sentenceChoice{}, occurrence, false, nil
 	}
-	if !domain.OccurrenceEligible(material.Language, occurrence.EffectiveLemma, occurrence.UPOS, tokenDependency(sentence, occurrence.TokenOrdinal)) {
+	if !domain.OccurrenceEligible(material.Language, occurrence.EffectiveLemma, occurrence.UPOS, sentence.TokenDependency(occurrence.TokenOrdinal)) {
 		return sentenceChoice{}, occurrence, false, nil
 	}
 	if targetInsideNamedEntity(sentence, occurrence) {
@@ -1052,7 +1052,7 @@ func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence 
 	if effectiveDiscriminator(occurrence, sentence) != identity.LexicalDiscriminator || targetInsideNamedEntity(sentence, occurrence) {
 		return sentenceChoice{}, scoredSkipped, nil
 	}
-	if !domain.OccurrenceEligible(identity.Language, occurrence.EffectiveLemma, occurrence.UPOS, tokenDependency(sentence, occurrence.TokenOrdinal)) {
+	if !domain.OccurrenceEligible(identity.Language, occurrence.EffectiveLemma, occurrence.UPOS, sentence.TokenDependency(occurrence.TokenOrdinal)) {
 		return sentenceChoice{}, scoredSkipped, nil
 	}
 	quality := sentencequality.ScoreSentenceQuality(identity.Language, occurrence.Surface, occurrence.BookStartOffset, sentence, occurrence.TokenOrdinal)
@@ -1153,15 +1153,6 @@ func effectiveDiscriminator(occurrence domain.ConcordanceResultOccurrence, sente
 		return ""
 	}
 	return sentence.Tokens[occurrence.TokenOrdinal].LexicalDiscriminator
-}
-
-// tokenDependency is the dependency of the occurrence's token in the loaded
-// sentence, empty when the ordinal names no token.
-func tokenDependency(sentence analyzer.Sentence, ordinal int64) string {
-	if ordinal < 0 || ordinal >= int64(len(sentence.Tokens)) {
-		return ""
-	}
-	return sentence.Tokens[ordinal].Dependency
 }
 
 // bestChoice orders accepted sentences by descending GDEX score, descending

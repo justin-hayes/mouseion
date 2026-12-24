@@ -16,9 +16,9 @@ import (
 // all of a language's, or of one word when progressID is not empty. An unused
 // agreeing context whose sentence changed under an Analysis update, whose
 // Learned meaning changed after it was created, whose token no longer
-// identifies the word or whose token is not Eligible vocabulary is removed, so
-// its occurrence can be assessed again (ADR 0157 §10, ADR 0180 §1). A used
-// context stays as history.
+// identifies the word or whose token is not an Eligible occurrence (a
+// Separable particle) is removed, so its occurrence can be assessed again
+// (ADR 0157 §10, ADR 0180 §1). A used context stays as history.
 func (s *Store) ListStudyReviewContexts(_ context.Context, owner, language, progressID string) ([]domain.ReviewContext, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -78,7 +78,7 @@ func (s *Store) checkedReviewContextLocked(owner string, item domain.ReviewConte
 		return true, item
 	}
 	current := domain.StudySentence{
-		Occurrence: studyOccurrenceRef(occurrence),
+		Occurrence: occurrence.StudyRef(),
 		Text:       occurrence.SentenceText,
 	}
 	ref, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
@@ -97,10 +97,10 @@ func (s *Store) checkedReviewContextLocked(owner string, item domain.ReviewConte
 }
 
 // reviewContextCurrentTokenUsableLocked reports whether the current token
-// still identifies the context's word and, for a word, is Eligible vocabulary
-// under the one domain rule (ADR 0157 §10, ADR 0180 §1). An Idiom's occurrence
-// is a matched word, never the headword, so eligibility leaves it alone. The
-// caller holds s.mu.
+// still identifies the context's word and is an Eligible occurrence under the
+// one domain rule (ADR 0157 §10, ADR 0180 §1). Review contexts are words only
+// (ADR 0157 §13), so eligibility applies to every context. The caller holds
+// s.mu.
 func (s *Store) reviewContextCurrentTokenUsableLocked(owner string, item domain.ReviewContext, occurrence domain.LemmaReviewOccurrence) bool {
 	progress := s.progressByIDLocked(owner, item.ProgressID)
 	if progress == nil {
@@ -110,9 +110,6 @@ func (s *Store) reviewContextCurrentTokenUsableLocked(owner string, item domain.
 	identity, resolves := s.resolvedStudyIdentityLocked(owner, occurrence.BookID, word.Language, occurrence)
 	if !domain.StudyOccurrenceIdentifies(word, !resolves, identity.CanonicalLemma, occurrence.UPOS) {
 		return false
-	}
-	if word.IsIdiom() {
-		return true
 	}
 	return domain.OccurrenceEligible(word.Language, identity.CanonicalLemma, occurrence.UPOS, occurrence.Dependency)
 }

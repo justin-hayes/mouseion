@@ -18,7 +18,8 @@ import (
 // cannot refresh itself.
 // TestStudyMaterialCurrentSentencesResolveASharedSpanToItsFirstToken holds the
 // locator's first-word rule (ADR 0150): a Multiword token's words share one
-// span, so the occurrence the current analysis holds is the first of them.
+// span, so the current occurrence ref the analysis holds is the first of them,
+// while the identity facts belong to the material's target word.
 func TestStudyMaterialCurrentSentencesResolveASharedSpanToItsFirstToken(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -30,19 +31,19 @@ func TestStudyMaterialCurrentSentencesResolveASharedSpanToItsFirstToken(t *testi
 	})
 	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{
 		{UnitID: "epub-unit-v1:0:chapter", Ordinal: 0, Text: "zum Haus steht.", Start: 0, End: 15, Tokens: []concordanceToken{
-			{Surface: "zum", Lemma: "zu", Upos: "APPR", Dependency: "root", Head: 0, Morphology: map[string]string{}, Start: 0, End: 3},
+			{Surface: "zum", Lemma: "zu", Upos: "APPR", Dependency: "case", Head: 0, Morphology: map[string]string{}, Start: 0, End: 3},
 			{Surface: "zum", Lemma: "der", Upos: "ART", Dependency: "det", Head: 0, Morphology: map[string]string{}, Start: 0, End: 3},
 			{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "root", Head: 0, Morphology: map[string]string{}, Start: 4, End: 8},
 		}},
 	})
 	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, book.ID)
-	item := domain.StudyItem{Language: "de", CanonicalLemma: "zu", UPOS: "APPR"}
+	item := domain.StudyItem{Language: "de", CanonicalLemma: "der", UPOS: "ART"}
 	id, created, err := store.ReserveStudyMaterial(ctx, owner.ID, item)
 	require.NoError(t, err)
 	require.True(t, created)
 	require.NoError(t, store.RecordStudyMaterialReady(ctx, owner.ID, id, domain.StudyMaterialReadyContent{
 		BookID: book.ID, AnalysisRunID: run, CorpusID: corpus,
-		Sentence: "zum Haus steht.", TargetWord: "zum", Gloss: "to the", SentenceTranslation: "to the house stands.",
+		Sentence: "zum Haus steht.", TargetWord: "zum", Gloss: "the", SentenceTranslation: "to the house stands.",
 		SentenceOrdinal: 0, TokenOrdinal: 1,
 	}))
 
@@ -50,44 +51,52 @@ func TestStudyMaterialCurrentSentencesResolveASharedSpanToItsFirstToken(t *testi
 	require.NoError(t, err)
 	moved, ok := sentences[id]
 	require.True(t, ok)
-	assert.Equal(t, int64(0), moved.Current.TokenOrdinal, "the shared span resolves to its first token")
-	assert.Equal(t, "zu", moved.EffectiveLemma)
-	assert.Equal(t, "APPR", string(moved.UPOS))
+	assert.Equal(t, int64(0), moved.Current.TokenOrdinal, "the shared span resolves its occurrence ref to its first token")
+	assert.Equal(t, "der", moved.EffectiveLemma, "the identity facts belong to the material's target token")
+	assert.Equal(t, "ART", string(moved.UPOS))
+	assert.Equal(t, "det", moved.Dependency)
 }
 
 // TestListStudyMaterialSentencesReturnsTheCurrentDependency holds that the
-// set-based material read returns the current token's persisted dependency, so
-// planning can judge occurrence eligibility in domain (ADR 0180 §§1-2).
+// set-based material read returns the current token's persisted dependency
+// from a later analysis run, so planning can judge occurrence eligibility in
+// domain (ADR 0180 §§1-2).
 func TestListStudyMaterialSentencesReturnsTheCurrentDependency(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
 	owner, err := store.CreateUser(ctx, "study-material-dependency")
 	require.NoError(t, err)
-	book, source := createConcordanceBook(t, ctx, store, owner.ID, "Particle", "study-material-dependency", []domain.ExtractedUnit{
-		concordanceUnit(0, "chapter", "Er schleppte den Sack fort.", 0, 27),
-	})
-	insertConcordanceAnalysis(t, ctx, store, source, true, []concordanceSentence{
-		{UnitID: "epub-unit-v1:0:chapter", Ordinal: 0, Text: "Er schleppte den Sack fort.", Start: 0, End: 27, Tokens: []concordanceToken{
-			{Surface: "fort", Lemma: "fort", Upos: "ADV", Dependency: domain.SeparablePrefixDependency, Head: 0, Morphology: map[string]string{}, Start: 22, End: 26},
-		}},
-	})
-	corpus, run := currentSentenceStudyAnalysis(t, ctx, store, owner.ID, book.ID)
+	unit := domain.EPUBUnitID(0, "chapter")
+	units := []domain.ExtractedUnit{concordanceUnit(0, "chapter", "Er schleppte den Sack fort.", 0, 27)}
+	sentence := concordanceSentence{
+		UnitID: unit, Ordinal: 0, Text: "Er schleppte den Sack fort.", Start: 0, End: 27,
+		Tokens: []concordanceToken{
+			{Surface: "fort", Lemma: "fort", Upos: "ADV", Dependency: "advmod", Head: 0, Morphology: map[string]string{}, Start: 22, End: 26},
+		},
+	}
+	book := newUpcomingBook(t, ctx, store, owner.ID, "materialdependency", "", units, []concordanceSentence{sentence})
 	item := domain.StudyItem{Language: "de", CanonicalLemma: "fort", UPOS: "ADV"}
 	id, created, err := store.ReserveStudyMaterial(ctx, owner.ID, item)
 	require.NoError(t, err)
 	require.True(t, created)
 	require.NoError(t, store.RecordStudyMaterialReady(ctx, owner.ID, id, domain.StudyMaterialReadyContent{
-		BookID: book.ID, AnalysisRunID: run, CorpusID: corpus,
-		Sentence: "Er schleppte den Sack fort.", TargetWord: "fort", Gloss: "away", SentenceTranslation: "He dragged the sack away.",
+		BookID: book.book.ID, AnalysisRunID: book.runID, CorpusID: book.corpus,
+		Sentence: sentence.Text, TargetWord: "fort", Gloss: "away", SentenceTranslation: "He dragged the sack away.",
 		SentenceOrdinal: 0, TokenOrdinal: 0,
 	}))
+
+	// The current analysis is a later run with the same locator, sentence,
+	// lemma and part of speech, but the token is now a Separable particle.
+	sentence.Tokens[0].Dependency = domain.SeparablePrefixDependency
+	book.reanalyseAs([]concordanceSentence{sentence})
 
 	sentences, err := store.ListStudyMaterialSentences(ctx, owner.ID, "de")
 	require.NoError(t, err)
 	found, ok := sentences[id]
 	require.True(t, ok)
 	assert.Equal(t, domain.SeparablePrefixDependency, found.Dependency)
+	assert.Equal(t, book.runID, found.Current.AnalysisRunID, "the dependency comes from the last analysis run")
 }
 
 func TestStudyMaterialRefreshShapeIsEnforcedByTheDatabase(t *testing.T) {

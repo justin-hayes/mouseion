@@ -20,10 +20,9 @@ import (
 // context is included as evidence; the card shows only agreeing, unused ones.
 // An unused agreeing context is removed when its sentence changed under an
 // Analysis update, its Learned meaning changed after it was created, its token
-// no longer identifies the word or its current token is not Eligible
-// vocabulary, so its occurrence can be assessed again (ADR 0157 §10, ADR 0180
-// §1). A used context stays as
-// history.
+// no longer identifies the word or its current token is not an Eligible
+// occurrence (a Separable particle), so its occurrence can be assessed again
+// (ADR 0157 §10, ADR 0180 §1). A used context stays as history.
 func (s *PostgresStore) ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error) {
 	contexts, err := s.allStudyReviewContexts(ctx, owner, language, progressID)
 	if err != nil {
@@ -176,10 +175,10 @@ func (s *PostgresStore) allStudyReviewContexts(ctx context.Context, owner, langu
 // stored sentence no longer holds its token in the Book's current analysis,
 // when its agreement was judged against a Learned meaning that changed after it
 // was created, when its token no longer identifies the word or when its current
-// token is not Eligible vocabulary (ADR 0157 §10, ADR 0180 §1). Removing it
-// frees the occurrence to be assessed again. A used context is kept exactly as it was written, but where its
-// sentence sits in the Book's reading order is still derived on read, so a
-// Production card can keep it inside Read text.
+// token is not an Eligible occurrence (ADR 0157 §10, ADR 0180 §1). Removing it
+// frees the occurrence to be assessed again. A used context is kept exactly as
+// it was written, but where its sentence sits in the Book's reading order is
+// still derived on read, so a Production card can keep it inside Read text.
 func (s *PostgresStore) checkedStudyReviewContexts(ctx context.Context, owner, language, progressID string, contexts []domain.ReviewContext) ([]domain.ReviewContext, error) {
 	if len(contexts) == 0 {
 		return contexts, nil
@@ -235,8 +234,8 @@ func (s *PostgresStore) checkStudyReviewContext(ctx context.Context, owner strin
 		// current analysis does not hold the token at all, the token no
 		// longer belongs to the word (a Lemma correction, an Occurrence
 		// exclusion or an Analysis update changed its identity), or the token
-		// is not Eligible vocabulary (a separable verb particle). Either way
-		// the context is stale.
+		// is not an Eligible occurrence (a Separable particle). Either way the
+		// context is stale.
 		return true, s.removeStudyReviewContext(ctx, owner, item.ID)
 	}
 	ref, action := domain.ReviewStudySentence(current.evidence(item.Sentence))
@@ -297,13 +296,10 @@ func (row studyReviewContextSentence) identifies() bool {
 	return domain.StudyOccurrenceIdentifies(row.item, row.excluded, row.effectiveLemma, row.upos)
 }
 
-// eligible reports whether the current token is Eligible vocabulary for the
-// context's word, by the one domain rule (ADR 0180 §1). An Idiom's occurrence
-// is a matched word, not a vocabulary identity, so eligibility leaves it alone.
+// eligible reports whether the current token is an Eligible occurrence for the
+// context's word, by the one domain rule (ADR 0180 §1). Review contexts are
+// words only (ADR 0157 §13), so eligibility applies to every context.
 func (row studyReviewContextSentence) eligible() bool {
-	if row.item.IsIdiom() {
-		return true
-	}
 	return domain.OccurrenceEligible(row.item.Language, row.effectiveLemma, row.upos, row.dependency)
 }
 

@@ -631,8 +631,9 @@ func (s Study) currentStudyMaterial(ctx context.Context, owner, language string,
 }
 
 // refreshNotIntroducedMaterial supersedes the current material of a word not
-// yet in study whose sentence an Analysis update changed, so it is prepared
-// again like a new word. A word in study keeps its material here (ADR 0154 §3).
+// yet in study whose sentence an Analysis update changed or whose current
+// occurrence is not an Eligible occurrence, so it is prepared again like a new
+// word. A word in study keeps its material here (ADR 0154 §3).
 func (s Study) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial) ([]domain.StudyMaterial, error) {
 	inStudy := make(map[domain.StudyItem]struct{}, len(progress))
 	for _, item := range progress {
@@ -656,7 +657,8 @@ func (s Study) refreshNotIntroducedMaterial(ctx context.Context, owner string, p
 }
 
 // refreshMaterialIfSentenceChanged supersedes one word's material when the
-// sentence holding its token changed, reporting whether it did.
+// sentence holding its token changed or its current occurrence is no longer an
+// Eligible occurrence (ADR 0180 §1), reporting whether it did.
 func (s Study) refreshMaterialIfSentenceChanged(ctx context.Context, owner string, item domain.StudyMaterial) (bool, error) {
 	if item.State != domain.StudyMaterialReady || item.BookID == "" {
 		return false, nil
@@ -675,6 +677,9 @@ func (s Study) refreshMaterialIfSentenceChanged(ctx context.Context, owner strin
 	if err != nil {
 		return false, err
 	}
+	if replaced, err := s.supersedeIneligibleMaterial(ctx, owner, item, current); err != nil || replaced {
+		return replaced, err
+	}
 	ref, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
 		Source: located, Current: current.Occurrence,
 		Sentence: item.Sentence, CurrentSentence: current.Text,
@@ -688,6 +693,18 @@ func (s Study) refreshMaterialIfSentenceChanged(ctx context.Context, owner strin
 		}
 		return false, nil
 	case domain.StudyRefreshRefresh:
+	}
+	if err := s.Store.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return false, err
+	}
+	return true, nil
+}
+
+// supersedeIneligibleMaterial supersedes one word's material when its current
+// occurrence is not an Eligible occurrence, reporting whether it did.
+func (s Study) supersedeIneligibleMaterial(ctx context.Context, owner string, item domain.StudyMaterial, current domain.StudySentence) (bool, error) {
+	if s.Store.fixtureOccurrenceEligible(owner, item.Language, current.Occurrence) {
+		return false, nil
 	}
 	if err := s.Store.SupersedeStudyMaterial(ctx, owner, item.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return false, err
@@ -747,8 +764,9 @@ func (s Study) refreshOneWord(ctx context.Context, owner, language string, word 
 
 // fixtureRefreshTarget reports the changed sentence a word's material needs a
 // refresh from, unless its sentence is unchanged, the learner retired it, or
-// the occurrence no longer resolves to the word's identity. An unchanged
-// sentence moves the material onto the new analysis (ADR 0154).
+// the occurrence no longer resolves to the word's identity or is not an
+// Eligible occurrence (ADR 0180 §1). An unchanged sentence moves the material
+// onto the new analysis (ADR 0154).
 func (s Study) fixtureRefreshTarget(ctx context.Context, owner string, identity domain.StudyItem, existing domain.StudyMaterial) (domain.StudySentence, bool, error) {
 	located, err := s.Store.StudyOccurrenceLocator(ctx, owner, existing.Source())
 	if errors.Is(err, domain.ErrNotFound) {
@@ -764,6 +782,11 @@ func (s Study) fixtureRefreshTarget(ctx context.Context, owner string, identity 
 	if err != nil {
 		return domain.StudySentence{}, false, err
 	}
+	// The correction check owns an occurrence that no longer resolves to the
+	// word or is not an Eligible occurrence: no refresh is started from it.
+	if !s.Store.fixtureOccurrenceHolds(owner, identity, changed.Occurrence) {
+		return domain.StudySentence{}, false, nil
+	}
 	ref, action := domain.ReviewStudySentence(domain.StudySentenceEvidence{
 		Source: located, Current: changed.Occurrence, Sentence: existing.Sentence, CurrentSentence: changed.Text,
 	})
@@ -777,11 +800,6 @@ func (s Study) fixtureRefreshTarget(ctx context.Context, owner string, identity 
 		return domain.StudySentence{}, false, nil
 	case domain.StudyRefreshRefresh:
 	}
-	// The correction check owns an occurrence that no longer resolves to the
-	// word: no refresh is started from it.
-	if !s.Store.fixtureOccurrenceIdentifies(owner, identity, changed.Occurrence) {
-		return domain.StudySentence{}, false, nil
-	}
 	retired, err := s.Store.ListRetiredStudyOccurrencesOfWord(ctx, owner, identity)
 	if err != nil {
 		return domain.StudySentence{}, false, err
@@ -792,26 +810,41 @@ func (s Study) fixtureRefreshTarget(ctx context.Context, owner string, identity 
 	return changed, true, nil
 }
 
-// fixtureOccurrenceIdentifies reports whether the occurrence still
-// resolves to the identity under the learner's decisions. The caller holds no
-// lock; the helper takes it.
-func (s *Store) fixtureOccurrenceIdentifies(owner string, identity domain.StudyItem, ref domain.StudyOccurrenceRef) bool {
+// fixtureOccurrenceEligible reports whether the occurrence at ref is an
+// Eligible occurrence for language under the learner's decisions (ADR 0180
+// §1). The occurrence is found by its target token ordinal or span rank, not
+// the first token of a shared span. The caller holds no lock; the helper takes
+// it.
+func (s *Store) fixtureOccurrenceEligible(owner, language string, ref domain.StudyOccurrenceRef) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for key, occurrences := range s.lemmaOccurrences {
-		if !strings.HasPrefix(key, owner+"\x00") {
-			continue
-		}
-		for _, occurrence := range occurrences {
-			if occurrence.BookID != ref.BookID || occurrence.AnalysisRunID != ref.AnalysisRunID || occurrence.CorpusID != ref.CorpusID ||
-				occurrence.SentenceOrdinal != ref.SentenceOrdinal || occurrence.TokenOrdinal != ref.TokenOrdinal {
-				continue
-			}
-			effective, resolves := s.resolvedStudyIdentityLocked(owner, ref.BookID, identity.Language, occurrence)
-			return resolves && effective == identity
-		}
+	occurrence, ok := s.studyOccurrenceAtLocatorLocked(owner, ref)
+	if !ok {
+		return false
 	}
-	return false
+	effective, resolves := s.resolvedStudyIdentityLocked(owner, occurrence.BookID, language, occurrence)
+	if !resolves {
+		return false
+	}
+	return domain.OccurrenceEligible(language, effective.CanonicalLemma, occurrence.UPOS, occurrence.Dependency)
+}
+
+// fixtureOccurrenceHolds reports whether the occurrence at ref still resolves
+// to identity and is an Eligible occurrence under the learner's decisions. The
+// occurrence is found by its target token ordinal or span rank, not the first
+// token of a shared span. The caller holds no lock; the helper takes it.
+func (s *Store) fixtureOccurrenceHolds(owner string, identity domain.StudyItem, ref domain.StudyOccurrenceRef) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	occurrence, ok := s.studyOccurrenceAtLocatorLocked(owner, ref)
+	if !ok {
+		return false
+	}
+	effective, resolves := s.resolvedStudyIdentityLocked(owner, occurrence.BookID, identity.Language, occurrence)
+	if !resolves || effective != identity {
+		return false
+	}
+	return domain.OccurrenceEligible(identity.Language, effective.CanonicalLemma, occurrence.UPOS, occurrence.Dependency)
 }
 
 // applyFixtureRefresh reserves, prepares at once and completes one refresh.

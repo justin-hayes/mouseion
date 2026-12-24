@@ -340,17 +340,7 @@ func reviewContextFortOccurrence(t *testing.T, h Harness, owner string) (string,
 	found, err := h.LemmaReview().ListLemmaReviewOccurrences(owner, bookID, "fort")
 	require.NoError(t, err)
 	require.Len(t, found, 1)
-	return bookID, reviewContextOccurrenceRef(found[0])
-}
-
-// reviewContextOccurrenceRef is the occurrence ref a lemma-review occurrence
-// names, with its locator.
-func reviewContextOccurrenceRef(occurrence domain.LemmaReviewOccurrence) domain.StudyOccurrenceRef {
-	return domain.StudyOccurrenceRef{
-		BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
-		SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
-		UnitID: occurrence.SourceDocumentID, StartOffset: occurrence.StartOffset, EndOffset: occurrence.EndOffset,
-	}
+	return bookID, found[0].StudyRef()
 }
 
 // reviewContextParticleRecord builds a ready Review context for the adverb
@@ -376,7 +366,7 @@ func reviewContextParticleRemovedScenario(t *testing.T, h Harness) {
 	require.Len(t, storedReviewContexts(t, h, owner, word), 1, "the context is ready while the token is eligible")
 
 	// An Analysis update turns the token into a separable particle.
-	seedStudyOccurrenceDependency(t, h, owner, bookID, ref.SentenceOrdinal, domain.SeparablePrefixDependency)
+	h.Seeds().SeedStudySentenceChange(t, owner, bookID, ref.SentenceOrdinal, record.Sentence, domain.SeparablePrefixDependency)
 	assert.Empty(t, storedReviewContexts(t, h, owner, word), "an unused context on a separable particle is removed")
 
 	// The occurrence is assessable again: the unique occurrence index is free.
@@ -391,7 +381,8 @@ func reviewContextParticleUsedScenario(t *testing.T, h Harness) {
 	owner, progress := h.Seeds().Owner(), h.StudyProgress()
 	bookID, ref := reviewContextFortOccurrence(t, h, owner)
 	word := matureReviewContextWord(t, h, owner, studyWord(Language, "fort", "ADV"))
-	require.NoError(t, progress.RecordStudyReviewContext(owner, reviewContextParticleRecord(t, h, owner, word, ref)))
+	record := reviewContextParticleRecord(t, h, owner, word, ref)
+	require.NoError(t, progress.RecordStudyReviewContext(owner, record))
 	contexts := storedReviewContexts(t, h, owner, word)
 	require.Len(t, contexts, 1)
 	used := contexts[0]
@@ -405,7 +396,7 @@ func reviewContextParticleUsedScenario(t *testing.T, h Harness) {
 	}))
 
 	// An Analysis update turns the token into a separable particle.
-	seedStudyOccurrenceDependency(t, h, owner, bookID, ref.SentenceOrdinal, domain.SeparablePrefixDependency)
+	h.Seeds().SeedStudySentenceChange(t, owner, bookID, ref.SentenceOrdinal, record.Sentence, domain.SeparablePrefixDependency)
 
 	contexts = storedReviewContexts(t, h, owner, word)
 	require.Len(t, contexts, 1, "a used context on a separable particle stays as history")
@@ -422,7 +413,7 @@ func reviewContextIdentityChangeScenario(t *testing.T, h Harness) {
 	bookID := seedReviewBook(t, h)
 	word := matureReviewContextWord(t, h, owner, studyNoun("weg"))
 	occurrence := reviewOccurrence(t, h, bookID, 0)
-	record := reviewContextRecord(t, h, owner, word, reviewContextOccurrenceRef(occurrence))
+	record := reviewContextRecord(t, h, owner, word, occurrence.StudyRef())
 	require.NoError(t, progress.RecordStudyReviewContext(owner, record))
 	require.Len(t, storedReviewContexts(t, h, owner, word), 1)
 

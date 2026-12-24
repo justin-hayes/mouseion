@@ -34,7 +34,6 @@ func TestStudyReviewContextSentenceIsEligibleByTheCurrentToken(t *testing.T) {
 	t.Parallel()
 	word := domain.WordItem("de", "fort", "ADV", "")
 	stopword := domain.WordItem("fr", "pas", "ADV", "")
-	idiom := domain.IdiomItem("de", "mit dem haus")
 	for _, test := range []struct {
 		name   string
 		row    studyReviewContextSentence
@@ -43,7 +42,6 @@ func TestStudyReviewContextSentenceIsEligibleByTheCurrentToken(t *testing.T) {
 		{"an eligible token", studyReviewContextSentence{item: word, effectiveLemma: "fort", upos: "ADV", dependency: "advmod"}, true},
 		{"a separable particle", studyReviewContextSentence{item: word, effectiveLemma: "fort", upos: "ADV", dependency: domain.SeparablePrefixDependency}, false},
 		{"a vocabulary stopword", studyReviewContextSentence{item: stopword, effectiveLemma: "pas", upos: "ADV", dependency: "advmod"}, false},
-		{"an Idiom's word", studyReviewContextSentence{item: idiom, effectiveLemma: "fort", upos: "ADV", dependency: domain.SeparablePrefixDependency}, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
