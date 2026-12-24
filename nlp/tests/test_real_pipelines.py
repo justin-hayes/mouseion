@@ -224,8 +224,8 @@ def test_named_entity_weights_are_held_once(language: str) -> None:
 
     with offline_pipeline(language):
         pipeline = producer_module._stanza_pipeline(language)
-        ner_model = pipeline.processors["ner"].trainer.model
-        pos_model = pipeline.processors["pos"].trainer.model
+        ner_model = producer_module._processor_model(pipeline.processors, "ner")
+        pos_model = producer_module._processor_model(pipeline.processors, "pos")
         pretrain_pointers = {
             pretrain.emb.data_ptr() for pretrain in pipeline.foundation_cache.pretrains.values()
         }

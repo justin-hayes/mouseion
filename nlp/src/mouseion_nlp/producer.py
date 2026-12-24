@@ -8,7 +8,7 @@ import os
 import re
 import threading
 import unicodedata
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -3024,6 +3024,36 @@ def merge_german_ordinal_sentences(
     return merged
 
 
+def _processor_model(processors: Mapping[str, Any], name: str) -> Any:
+    processor = processors.get(name)
+    return getattr(getattr(processor, "trainer", None), "model", None)
+
+
+def _character_states_match(ner_state: Mapping[str, Any], pos_state: Mapping[str, Any]) -> bool:
+    if ner_state.keys() != pos_state.keys():
+        return False
+    return all(
+        isinstance(value, torch.Tensor)
+        and isinstance(pos_state[key], torch.Tensor)
+        and torch.equal(value, pos_state[key])
+        for key, value in ner_state.items()
+    )
+
+
+def _share_word_vectors(ner_model: Any, foundation_cache: Any) -> None:
+    weight = getattr(getattr(ner_model, "word_emb", None), "weight", None)
+    if weight is None:
+        return
+    pretrains = getattr(foundation_cache, "pretrains", None) or {}
+    for pretrain in pretrains.values():
+        embedding = getattr(pretrain, "emb", None)
+        if embedding is None:
+            continue
+        if embedding.shape == weight.shape and torch.equal(weight, embedding):
+            weight.data = embedding
+            return
+
+
 def _share_named_entity_weights(pipeline: Any) -> None:
     """Let a pipeline's named-entity model reuse equal weights it already holds.
 
@@ -3031,32 +3061,19 @@ def _share_named_entity_weights(pipeline: Any) -> None:
     all left alone silently: a future Stanza or model change only loses the
     sharing and never breaks the pipeline.
     """
-    processors = getattr(pipeline, "processors", {})
-    ner_model = getattr(getattr(processors.get("ner"), "trainer", None), "model", None)
+    processors = getattr(pipeline, "processors", None) or {}
+    ner_model = _processor_model(processors, "ner")
     if ner_model is None:
         return
 
-    pretrains = getattr(getattr(pipeline, "foundation_cache", None), "pretrains", {})
-    weight = getattr(getattr(ner_model, "word_emb", None), "weight", None)
-    if weight is not None:
-        for pretrain in pretrains.values():
-            embedding = pretrain.emb
-            if embedding.shape == weight.shape and torch.equal(weight, embedding):
-                weight.data = embedding
-                break
-
-    pos_model = getattr(getattr(processors.get("pos"), "trainer", None), "model", None)
+    _share_word_vectors(ner_model, getattr(pipeline, "foundation_cache", None))
+    pos_model = _processor_model(processors, "pos")
     for attribute in ("charmodel_forward", "charmodel_backward"):
-        ner_charmodel: Any = getattr(ner_model, attribute, None)
-        pos_charmodel: Any = getattr(pos_model, attribute, None)
-        if None in (ner_charmodel, pos_charmodel):
+        ner_charmodel = getattr(ner_model, attribute, None)
+        pos_charmodel = getattr(pos_model, attribute, None)
+        if ner_charmodel is None or pos_charmodel is None:
             continue
-        ner_state = ner_charmodel.state_dict()
-        pos_state = pos_charmodel.state_dict()
-        if ner_state.keys() == pos_state.keys() and all(
-            isinstance(value, torch.Tensor) and torch.equal(value, pos_state.get(key))
-            for key, value in ner_state.items()
-        ):
+        if _character_states_match(ner_charmodel.state_dict(), pos_charmodel.state_dict()):
             setattr(ner_model, attribute, pos_charmodel)
 
 
