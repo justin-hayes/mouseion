@@ -243,6 +243,40 @@ def test_configured_languages_defaults_to_german_when_the_setting_is_empty() -> 
         assert [descriptor.language for descriptor in configured_languages()] == ["de"]
 
 
+def test_configured_languages_do_not_load_stanza() -> None:
+    """Reading configured languages in a fresh interpreter must not load models."""
+    script = "\n".join(
+        [
+            "import os",
+            "import sys",
+            "os.environ['MOUSEION_NLP_WARM_LANGUAGES'] = 'de,el,fr,it'",
+            "from mouseion_nlp.languages import configured_languages",
+            "assert [d.language for d in configured_languages()] == ['de', 'el', 'fr', 'it']",
+            "leaked = [m for m in ('stanza', 'torch', 'transformers') if m in sys.modules]",
+            "assert not leaked, leaked",
+        ]
+    )
+
+    result = subprocess.run(  # noqa: S603 -- fixed argv, literal script
+        [sys.executable, "-c", script], capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_configured_languages_name_the_supported_languages() -> None:
+    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "de,el,fr,it,es"}, clear=True):
+        descriptors = configured_languages()
+
+    assert {descriptor.language: descriptor.display_name for descriptor in descriptors} == {
+        "de": "German",
+        "el": "Greek",
+        "fr": "French",
+        "it": "Italian",
+        "es": "es",
+    }
+
+
 def test_warmup_failure_does_not_mark_another_language_ready(capsys) -> None:
     class PartiallyFailingProducer(StubProducer):
         def warmup(self, language):

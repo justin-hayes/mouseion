@@ -1,9 +1,10 @@
 """Configured analysis languages and the public features their pipelines provide.
 
-Kept separate from :mod:`mouseion_nlp.server` so provisioning can read the
-configured language set without importing the serving process's offline model
-loading setup (:mod:`mouseion_nlp.offline`). Provisioning keeps network access
-to download the models the serving process later loads offline.
+Kept separate from :mod:`mouseion_nlp.server` so provisioning and the model-free
+NLP parent process can read the configured language set without importing the
+serving process's offline model loading setup (:mod:`mouseion_nlp.offline`) or
+Stanza. Provisioning keeps network access to download the models the serving
+process later loads offline.
 """
 
 from __future__ import annotations
@@ -11,12 +12,16 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from stanza.models.common.constant import lcode2lang
-
 from .model_config import model_config_for_language
 
 SUPPORTED_FEATURES = ("tokenize", "pos", "lemma", "depparse")
 NER_FEATURE = "ner"
+LANGUAGE_DISPLAY_NAMES = {
+    "de": "German",
+    "el": "Greek",
+    "fr": "French",
+    "it": "Italian",
+}
 
 
 @dataclass
@@ -41,6 +46,16 @@ def supported_features(language: str) -> tuple[str, ...]:
     return SUPPORTED_FEATURES
 
 
+def describe_language(language: str) -> LanguageDescriptor:
+    """Return one language's descriptor, with its display name and features."""
+    code = language.strip().lower()
+    return LanguageDescriptor(
+        language=code,
+        display_name=LANGUAGE_DISPLAY_NAMES.get(code, code),
+        supported_features=supported_features(code),
+    )
+
+
 def configured_languages() -> list[LanguageDescriptor]:
     """Return configured languages in stable code order, honoring the legacy setting."""
     configured = os.getenv("MOUSEION_NLP_WARM_LANGUAGES")
@@ -49,11 +64,4 @@ def configured_languages() -> list[LanguageDescriptor]:
     codes = sorted({code.strip().lower() for code in configured.split(",") if code.strip()})
     if not codes:
         codes = ["de"]
-    return [
-        LanguageDescriptor(
-            language=code,
-            display_name=lcode2lang.get(code, code),
-            supported_features=supported_features(code),
-        )
-        for code in codes
-    ]
+    return [describe_language(code) for code in codes]
