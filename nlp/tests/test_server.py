@@ -1,73 +1,178 @@
 import os
+import re
+import select
+import signal
 import subprocess
 import sys
+import time
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
 from unittest.mock import patch
 
 import grpc
 import pytest
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
-from mouseion_nlp.server import (
-    AnalyzerServicer,
-    configured_languages,
-    create_server,
-    warm_configured_languages,
+from mouseion_nlp.languages import configured_languages
+from mouseion_nlp.server import NlpServer
+
+HERE = Path(__file__).resolve().parent
+STUB_MODEL_PROCESS = HERE / "stub_model_process.py"
+STUB_COMMAND = [sys.executable, str(STUB_MODEL_PROCESS)]
+SUBPROCESS_RUNNER = (
+    "import sys; from mouseion_nlp.server import serve; serve(model_process_command=sys.argv[1:])"
 )
 
 
-class StubProducer:
-    def model_version(self, language):
-        return {
-            "de": "de-fixture-1",
-            "el": "el-fixture-accurate",
-            "fr": "fr-fixture-combined",
-            "it": "it-fixture-2",
-        }[language]
+@dataclass
+class RunningParent:
+    address: str
+    channel: grpc.Channel
+    stub: normalized_corpus_pb2_grpc.AnalyzerServiceStub
+    server: NlpServer | None = None
+    process: subprocess.Popen[str] | None = None
 
-    def normalization_identity(self, language):
-        return f"{language}-profile", "7"
 
-    def native_tag_scheme(self, language):
-        return {"de": "stts", "el": "gdt", "fr": "", "it": "isdt"}[language]
-
-    def warmup(self, language):
-        assert language in {"de", "el", "fr", "it"}
-
-    def analyze(self, text, language, document):
-        assert (text, language) == ("Goethe", "de")
-        assert (document.id, document.source_identifier, document.title) == (
-            "document-1",
-            "opds:1",
-            "Faust",
+@contextmanager
+def running_parent() -> Iterator[RunningParent]:
+    server = NlpServer(model_process_command=STUB_COMMAND)
+    port = server.start("127.0.0.1:0")
+    address = f"127.0.0.1:{port}"
+    channel = grpc.insecure_channel(address)
+    try:
+        yield RunningParent(
+            address=address,
+            channel=channel,
+            stub=normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel),
+            server=server,
         )
-        return normalized_corpus_pb2.NormalizedCorpus(
-            schema_version="1.1.0",
-            language=language,
-            source_documents=[
-                normalized_corpus_pb2.SourceDocument(id=document.id, title=document.title)
-            ],
+    finally:
+        channel.close()
+        server.stop()
+
+
+def _read_listening_line(process: subprocess.Popen[str], timeout: float = 20.0) -> str:
+    assert process.stdout is not None
+    ready, _, _ = select.select([process.stdout], [], [], timeout)
+    if not ready:
+        process.kill()
+        _, stderr = process.communicate(timeout=5)
+        raise AssertionError(f"parent did not print its listening line: {stderr}")
+    line = process.stdout.readline()
+    if not line:
+        _, stderr = process.communicate(timeout=5)
+        raise AssertionError(f"parent exited before listening: {stderr}")
+    line = line.rstrip("\n")
+    assert line.startswith("mouseion NLP gRPC server listening on "), line
+    return line
+
+
+@contextmanager
+def running_parent_subprocess(tmpdir: str) -> Iterator[RunningParent]:
+    env = os.environ.copy()
+    env["TMPDIR"] = tmpdir
+    process = subprocess.Popen(  # noqa: S603 -- fixed argv
+        [sys.executable, "-c", SUBPROCESS_RUNNER, *STUB_COMMAND],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+    channel = None
+    try:
+        line = _read_listening_line(process)
+        address = line.removeprefix("mouseion NLP gRPC server listening on ").strip()
+        channel = grpc.insecure_channel(address)
+        yield RunningParent(
+            address=address,
+            channel=channel,
+            stub=normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel),
+            process=process,
         )
+    finally:
+        if channel is not None:
+            channel.close()
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=5)
+        if process.stdout is not None:
+            process.stdout.close()
+        if process.stderr is not None:
+            process.stderr.close()
 
 
-def test_serving_import_turns_on_hugging_face_offline_mode_before_transformers_loads() -> None:
-    """Importing the serving module must switch offline mode on before Stanza.
+def _request(
+    language: str = "de",
+    text: str = "Goethe",
+    doc_id: str = "document-1",
+    source_identifier: str = "opds:1",
+    title: str = "Faust",
+) -> normalized_corpus_pb2.AnalyzeRequest:
+    return normalized_corpus_pb2.AnalyzeRequest(
+        language=language,
+        document_text=text,
+        source_document=normalized_corpus_pb2.SourceDocument(
+            id=doc_id, source_identifier=source_identifier, title=title
+        ),
+    )
 
-    ``huggingface_hub`` resolves its offline flag once, when it is imported, so
-    setting the environment in ``serve()`` would be too late. A fresh process
-    imports the serving module and then checks the flag huggingface_hub
-    captured, which is True only if the environment was set first.
-    """
+
+def _analyze(
+    stub: normalized_corpus_pb2_grpc.AnalyzerServiceStub,
+    *,
+    language: str = "de",
+    timeout: float = 20.0,
+) -> normalized_corpus_pb2.NormalizedCorpus:
+    return stub.Analyze(_request(language=language), timeout=timeout)
+
+
+def _model_pid(corpus: normalized_corpus_pb2.NormalizedCorpus) -> int:
+    return int(corpus.analysis.run_id)
+
+
+def _process_has_exited(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        return False
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return True
+    return stat.rsplit(")", 1)[1].split()[0] == "Z"
+
+
+def _wait_until_exited(pid: int, timeout: float = 5.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if _process_has_exited(pid):
+            return True
+        time.sleep(0.02)
+    return _process_has_exited(pid)
+
+
+def _wait_for_file_marker(path: Path, marker: str, timeout: float = 5.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if path.exists() and marker in path.read_text(encoding="utf-8"):
+            return
+        time.sleep(0.01)
+    raise AssertionError(f"{path} never contained {marker!r}")
+
+
+def test_parent_does_not_load_models() -> None:
+    """A fresh interpreter importing the parent must not import the model stack."""
     script = "\n".join(
         [
-            "import os",
-            "os.environ.pop('HF_HUB_OFFLINE', None)",
-            "os.environ.pop('TRANSFORMERS_OFFLINE', None)",
+            "import sys",
             "import mouseion_nlp.server",
-            "import huggingface_hub.constants",
-            "assert os.environ['HF_HUB_OFFLINE'] == '1'",
-            "assert os.environ['TRANSFORMERS_OFFLINE'] == '1'",
-            "assert huggingface_hub.constants.HF_HUB_OFFLINE is True",
-            "assert huggingface_hub.constants.is_offline_mode() is True",
+            "leaked = [name for name in ('stanza', 'torch', 'transformers') if name in sys.modules]",
+            "assert not leaked, leaked",
         ]
     )
 
@@ -78,146 +183,187 @@ def test_serving_import_turns_on_hugging_face_offline_mode_before_transformers_l
     assert result.returncode == 0, result.stderr
 
 
-def test_serving_import_forces_offline_mode_over_an_explicit_opt_out() -> None:
-    """An explicit HF_HUB_OFFLINE=0 must not keep serving online.
-
-    Serving loads only the provisioned cache (ADR 0073), so importing the
-    serving module overrides the flag; provisioning imports ``languages``
-    instead and keeps network access. A fresh process sets both flags to "0"
-    before the import, then checks what huggingface_hub captured.
-    """
-    script = "\n".join(
-        [
-            "import os",
-            "os.environ['HF_HUB_OFFLINE'] = '0'",
-            "os.environ['TRANSFORMERS_OFFLINE'] = '0'",
-            "import mouseion_nlp.server",
-            "import huggingface_hub.constants",
-            "assert os.environ['HF_HUB_OFFLINE'] == '1'",
-            "assert os.environ['TRANSFORMERS_OFFLINE'] == '1'",
-            "assert huggingface_hub.constants.HF_HUB_OFFLINE is True",
-            "assert huggingface_hub.constants.is_offline_mode() is True",
-        ]
-    )
-
-    result = subprocess.run(  # noqa: S603 -- fixed argv, literal script
-        [sys.executable, "-c", script], capture_output=True, text=True, check=False
-    )
-
-    assert result.returncode == 0, result.stderr
-
-
-def test_grpc_server_serves_a_normalized_corpus() -> None:
-    server = create_server(StubProducer())
-    port = server.add_insecure_port("127.0.0.1:0")
-    server.start()
-    try:
-        with grpc.insecure_channel(f"127.0.0.1:{port}") as channel:
-            stub = normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel)
-            corpus = stub.Analyze(
-                normalized_corpus_pb2.AnalyzeRequest(
-                    language="de",
-                    document_text="Goethe",
-                    source_document=normalized_corpus_pb2.SourceDocument(
-                        id="document-1", source_identifier="opds:1", title="Faust"
-                    ),
-                )
-            )
-        assert corpus.schema_version == "1.1.0"
-        assert corpus.source_documents[0].id == "document-1"
-    finally:
-        server.stop(None).wait()
-
-
-def test_analyze_aborts_and_raises_when_the_producer_fails() -> None:
-    class FailingProducer(StubProducer):
-        def analyze(self, *_args, **_kwargs):
-            raise RuntimeError("model failed")
-
-    class FakeContext:
-        def __init__(self) -> None:
-            self.aborted = []
-
-        def abort(self, code, details) -> None:
-            self.aborted.append((code, details))
-
-    servicer = AnalyzerServicer(FailingProducer())
-    context = FakeContext()
-    request = normalized_corpus_pb2.AnalyzeRequest(
-        language="de",
-        document_text="Goethe",
-        source_document=normalized_corpus_pb2.SourceDocument(id="document-1"),
-    )
-
-    with pytest.raises(RuntimeError, match="model failed"):
-        servicer.Analyze(request, context)  # type: ignore[arg-type]
-    assert context.aborted == [(grpc.StatusCode.INTERNAL, "analysis failed: model failed")]
-
-
-def test_grpc_server_reports_language_capabilities() -> None:
-    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "it, de, it"}, clear=False):
-        server = create_server(StubProducer())
-    server._servicer.warmup("de")
-    server._servicer.warmup("it")
-    port = server.add_insecure_port("127.0.0.1:0")
-    server.start()
-    try:
-        with grpc.insecure_channel(f"127.0.0.1:{port}") as channel:
-            stub = normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel)
-            response = stub.GetCapabilities(normalized_corpus_pb2.GetCapabilitiesRequest())
-        assert [capability.language for capability in response.languages] == ["de", "it"]
-        german, italian = response.languages
-        assert (german.display_name, german.model_version, german.ready) == (
-            "German",
-            "de-fixture-1",
-            True,
+def test_startup_check_reports_each_language(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de,el,it")
+    monkeypatch.setenv("STUB_WARMUP_FAIL_LANGUAGES", "el")
+    with running_parent() as parent:
+        response = parent.stub.GetCapabilities(
+            normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=5.0
         )
-        assert german.supported_features == ["tokenize", "pos", "lemma", "depparse", "ner"]
-        assert (german.normalization_profile, german.normalization_version) == ("de-profile", "7")
-        assert german.native_tag_scheme == "stts"
-        assert italian.supported_features == ["tokenize", "pos", "lemma", "depparse", "ner"]
-        assert italian.native_tag_scheme == "isdt"
-        assert (italian.display_name, italian.model_version, italian.ready) == (
-            "Italian",
-            "it-fixture-2",
-            True,
+        logs = capsys.readouterr().err
+
+    capabilities = {item.language: item for item in response.languages}
+    assert list(capabilities) == ["de", "el", "it"]
+
+    german = capabilities["de"]
+    assert (german.display_name, german.model_version, german.ready) == (
+        "German",
+        "de-fixture-1",
+        True,
+    )
+    assert (german.normalization_profile, german.normalization_version) == ("de-profile", "7")
+    assert german.native_tag_scheme == "stts"
+    assert german.supported_features == ["tokenize", "pos", "lemma", "depparse", "ner"]
+
+    italian = capabilities["it"]
+    assert (italian.display_name, italian.model_version, italian.ready) == (
+        "Italian",
+        "it-fixture-2",
+        True,
+    )
+    assert (italian.normalization_profile, italian.normalization_version) == ("it-profile", "7")
+    assert italian.native_tag_scheme == "isdt"
+
+    greek = capabilities["el"]
+    assert not greek.ready
+    assert greek.display_name == "Greek"
+    assert greek.supported_features == ["tokenize", "pos", "lemma", "depparse"]
+    assert (
+        greek.model_version,
+        greek.normalization_profile,
+        greek.normalization_version,
+        greek.native_tag_scheme,
+    ) == ("", "", "", "")
+
+    pids = {
+        int(match)
+        for match in re.findall(
+            r"model process (?:started|stopped) for language '[^']+' \(pid (\d+)\)", logs
         )
-    finally:
-        server.stop(None).wait()
+    }
+    assert len(pids) == 3
+    for pid in pids:
+        assert _wait_until_exited(pid, timeout=2.0), f"model process {pid} remained"
 
 
-def test_french_language_reports_no_native_tag_scheme() -> None:
-    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "fr"}, clear=True):
-        servicer = AnalyzerServicer(StubProducer())
-    servicer.warmup("fr")
+def test_analyze_forwards_request_and_response(monkeypatch) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent() as parent:
+        corpus = parent.stub.Analyze(
+            _request(
+                language="de",
+                text="Goethe",
+                doc_id="document-1",
+                source_identifier="opds:1",
+                title="Faust",
+            ),
+            timeout=20.0,
+        )
 
-    capability = servicer.GetCapabilities(None, None).languages[0]
-    assert capability.native_tag_scheme == ""
+    assert corpus.schema_version == "1.1.0"
+    assert corpus.language == "de"
+    assert [sentence.text for sentence in corpus.sentences] == ["Goethe"]
+    assert len(corpus.source_documents) == 1
+    document = corpus.source_documents[0]
+    assert (document.id, document.source_identifier, document.title) == (
+        "document-1",
+        "opds:1",
+        "Faust",
+    )
+    assert _model_pid(corpus) > 0
 
 
-def test_modern_greek_language_reports_the_gdt_native_tag_scheme() -> None:
-    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "el"}, clear=True):
-        servicer = AnalyzerServicer(StubProducer())
-    servicer.warmup("el")
+def test_analyze_forwards_a_response_over_four_mebibytes(monkeypatch) -> None:
+    response_bytes = 5 * 1024 * 1024
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_RESPONSE_BYTES", str(response_bytes))
+    with running_parent() as parent:
+        options = [("grpc.max_receive_message_length", -1)]
+        with grpc.insecure_channel(parent.address, options=options) as channel:
+            stub = normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel)
+            corpus = _analyze(stub, timeout=30.0)
 
-    capability = servicer.GetCapabilities(None, None).languages[0]
-    assert capability.native_tag_scheme == "gdt"
+    assert any(len(sentence.text) == response_bytes for sentence in corpus.sentences)
 
 
-def test_unready_language_reports_no_normalization_identity(capsys) -> None:
-    class FailingProducer(StubProducer):
-        def warmup(self, language):
-            raise RuntimeError("model unavailable")
+def test_analyze_forwards_the_analyzer_error(monkeypatch) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_FAILURE", "model failed")
+    with running_parent() as parent, pytest.raises(grpc.RpcError) as error:
+        _analyze(parent.stub)
 
-    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "de"}, clear=True):
-        servicer = AnalyzerServicer(FailingProducer())
-    warm_configured_languages(servicer)
+    assert error.value.code() == grpc.StatusCode.INTERNAL
+    assert error.value.details() == "analysis failed: model failed"
 
-    capability = servicer.GetCapabilities(None, None).languages[0]
-    assert not capability.ready
-    assert (capability.normalization_profile, capability.normalization_version) == ("", "")
-    assert capability.native_tag_scheme == ""
-    assert "model unavailable" in capsys.readouterr().err
+
+def test_second_analysis_reuses_the_model_process(monkeypatch) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent() as parent:
+        first = _analyze(parent.stub)
+        second = _analyze(parent.stub)
+        assert _model_pid(first) == _model_pid(second)
+        assert not _process_has_exited(_model_pid(second))
+
+
+def test_language_switch_replaces_the_model_process(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de,it")
+    with running_parent() as parent:
+        capsys.readouterr()
+        first = _analyze(parent.stub, language="de")
+        first_pid = _model_pid(first)
+        second = _analyze(parent.stub, language="it")
+        second_pid = _model_pid(second)
+        logs = capsys.readouterr().err
+
+    assert first_pid != second_pid
+    assert _wait_until_exited(first_pid, timeout=5.0)
+    stop_line = f"model process stopped for language 'de' (pid {first_pid}): language switch"
+    start_line = f"model process started for language 'it' (pid {second_pid})"
+    assert stop_line in logs
+    assert start_line in logs
+    assert logs.index(stop_line) < logs.index(start_line)
+
+
+def test_concurrent_analyses_take_turns(monkeypatch, tmp_path) -> None:
+    interval_file = tmp_path / "intervals.log"
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_ANALYZE_SLEEP_SECONDS", "1.0")
+    monkeypatch.setenv("STUB_ANALYZE_INTERVAL_FILE", str(interval_file))
+    with running_parent() as parent, ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(_analyze, parent.stub)
+        _wait_for_file_marker(interval_file, "start ")
+        capabilities = parent.stub.GetCapabilities(
+            normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=1.0
+        )
+        assert [item.language for item in capabilities.languages] == ["de"]
+        assert first.running()
+        second = pool.submit(_analyze, parent.stub)
+        first_result = first.result(timeout=15.0)
+        second_result = second.result(timeout=15.0)
+
+    assert _model_pid(first_result) == _model_pid(second_result)
+    events = [line.split()[0] for line in interval_file.read_text(encoding="utf-8").splitlines()]
+    assert events == ["start", "end", "start", "end"]
+
+
+def test_a_process_that_died_between_calls_is_replaced(monkeypatch) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent() as parent:
+        first = _analyze(parent.stub)
+        first_pid = _model_pid(first)
+        os.kill(first_pid, signal.SIGKILL)
+        assert _wait_until_exited(first_pid, timeout=5.0)
+        time.sleep(0.1)
+        second = _analyze(parent.stub)
+        second_pid = _model_pid(second)
+        assert second_pid != first_pid
+        assert not _process_has_exited(second_pid)
+
+
+def test_model_process_exits_with_a_killed_parent(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent_subprocess(str(tmp_path)) as parent:
+        response = _analyze(parent.stub)
+        model_pid = _model_pid(response)
+        assert not _process_has_exited(model_pid)
+        try:
+            assert parent.process is not None
+            parent.process.kill()
+            parent.process.wait(timeout=5)
+            assert _wait_until_exited(model_pid, timeout=5.0)
+        finally:
+            if not _process_has_exited(model_pid):
+                os.kill(model_pid, signal.SIGKILL)
 
 
 def test_named_entity_recognition_is_advertised_only_for_german_italian_and_french() -> None:
@@ -275,102 +421,3 @@ def test_configured_languages_name_the_supported_languages() -> None:
         "it": "Italian",
         "es": "es",
     }
-
-
-def test_warmup_failure_does_not_mark_another_language_ready(capsys) -> None:
-    class PartiallyFailingProducer(StubProducer):
-        def warmup(self, language):
-            if language == "de":
-                raise RuntimeError("model unavailable")
-
-    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "de,it"}, clear=True):
-        servicer = AnalyzerServicer(PartiallyFailingProducer())
-    warm_configured_languages(servicer)
-
-    capabilities = servicer.GetCapabilities(None, None).languages
-    assert [(item.language, item.ready) for item in capabilities] == [("de", False), ("it", True)]
-    assert capabilities[0].model_version == ""
-    assert capabilities[1].model_version == "it-fixture-2"
-    assert (
-        "failed to warm Stanza pipeline for language 'de': model unavailable"
-        in capsys.readouterr().err
-    )
-
-
-def test_greek_capability_uses_public_features_and_accurate_model_version() -> None:
-    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "el"}, clear=True):
-        servicer = AnalyzerServicer(StubProducer())
-
-    servicer.warmup("el")
-    capability = servicer.GetCapabilities(None, None).languages[0]
-
-    assert (capability.language, capability.display_name, capability.model_version) == (
-        "el",
-        "Greek",
-        "el-fixture-accurate",
-    )
-    assert capability.supported_features == ["tokenize", "pos", "lemma", "depparse"]
-    assert capability.ready
-
-
-def test_greek_warmup_failure_preserves_other_ready_languages(capsys) -> None:
-    class GreekFailingProducer(StubProducer):
-        def warmup(self, language):
-            if language == "el":
-                raise RuntimeError("GreekBERT unavailable")
-            super().warmup(language)
-
-    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "de,el,it"}, clear=True):
-        servicer = AnalyzerServicer(GreekFailingProducer())
-
-    warm_configured_languages(servicer)
-    capabilities = {
-        capability.language: capability
-        for capability in servicer.GetCapabilities(None, None).languages
-    }
-
-    assert capabilities["de"].ready
-    assert not capabilities["el"].ready
-    assert capabilities["it"].ready
-    assert capabilities["el"].model_version == ""
-    assert "GreekBERT unavailable" in capsys.readouterr().err
-
-
-def test_french_capability_uses_public_features_and_combined_model_version() -> None:
-    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "fr"}, clear=True):
-        servicer = AnalyzerServicer(StubProducer())
-
-    servicer.warmup("fr")
-    capability = servicer.GetCapabilities(None, None).languages[0]
-
-    assert (capability.language, capability.display_name, capability.model_version) == (
-        "fr",
-        "French",
-        "fr-fixture-combined",
-    )
-    assert capability.supported_features == ["tokenize", "pos", "lemma", "depparse", "ner"]
-    assert capability.ready
-
-
-def test_french_warmup_failure_preserves_other_ready_languages(capsys) -> None:
-    class FrenchFailingProducer(StubProducer):
-        def warmup(self, language):
-            if language == "fr":
-                raise RuntimeError("French model unavailable")
-            super().warmup(language)
-
-    with patch.dict(os.environ, {"MOUSEION_NLP_WARM_LANGUAGES": "de,it,el,fr"}, clear=True):
-        servicer = AnalyzerServicer(FrenchFailingProducer())
-
-    warm_configured_languages(servicer)
-    capabilities = {
-        capability.language: capability
-        for capability in servicer.GetCapabilities(None, None).languages
-    }
-
-    assert capabilities["de"].ready
-    assert capabilities["it"].ready
-    assert capabilities["el"].ready
-    assert not capabilities["fr"].ready
-    assert capabilities["fr"].model_version == ""
-    assert "French model unavailable" in capsys.readouterr().err

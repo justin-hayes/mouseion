@@ -1,10 +1,10 @@
 """Configured analysis languages and the public features their pipelines provide.
 
-Kept separate from :mod:`mouseion_nlp.server` so provisioning and the model-free
-NLP parent process can read the configured language set without importing the
-serving process's offline model loading setup (:mod:`mouseion_nlp.offline`) or
-Stanza. Provisioning keeps network access to download the models the serving
-process later loads offline.
+Kept separate from :mod:`mouseion_nlp.model_process` so provisioning and the
+model-free parent process (:mod:`mouseion_nlp.server`) can read the configured
+language set without importing the model process's offline model loading setup
+(:mod:`mouseion_nlp.offline`) or Stanza. Provisioning keeps network access to
+download the models the model process later loads offline.
 """
 
 from __future__ import annotations

@@ -12,7 +12,7 @@ Status: Implemented; French, Italian and Modern Greek guarded by opt-in pinned-m
 ## Runtime contract
 
 The NLP service is authoritative for language availability. It advertises only
-configured pipelines that warmed successfully, including their display names
+configured pipelines whose startup check passed, including their display names
 and supported features. Chosen-language Books, pushed or added from the Classical catalog,
 derive each learner's study-language set. The web application does not maintain
 a learner-selected language allowlist; the learner's active study language
@@ -24,9 +24,11 @@ the standard deployment.
 
 If discovery is unavailable, stored display-name references keep derived
 language labels legible, while sync and actions requiring a newly ready
-capability are unavailable. A failed pipeline warmup leaves that language not
-ready without hiding other successfully warmed languages or deleting existing
-Books and vocabulary.
+capability are unavailable. Before listening, the parent service checks each
+configured language in a model process; a failed check leaves that language not
+ready without hiding other successfully checked languages or deleting existing
+Books and vocabulary. Analyses then use at most one model process for the
+current language.
 
 ## Italian vertical
 
@@ -170,7 +172,7 @@ word onto another: *là*/*la*, *lì*/*li*, *dà*/*da*, *sé*/*se*, *né*/*ne*,
 | Representative sentences | Italian Representative sentences are ranked by the Italian GDEX overlay: a finite verb carrying `Person` morphology counts as having a subject, and the sentence-initial deictic openers *questo*, *quello*, *lì* and *allora* count against a candidate. It was measured against the generic rubric on the corpus and on real Italian books before switching on; the reviewed result and its limits are in the [evidence report](../evidence/italian-sentence-quality-overlay.md). `GateVersion` rose to 4 for that change and is 7 since the Modern Greek and French overlays; German scoring is unchanged. |
 | Idioms | *in bocca al lupo*, *per amor del cielo*, *essere d'accordo* and *voler dire* reach Study as Idiom candidates, and the 16 existing Italian matches still match. The dictionary derivation stores each headword word in its full form, so *far finta* and *fare finta* are one Idiom and an elision or contraction keeps its written form, while the matching words normalise the way the analysis tokenises text: *al* → *a il*, *d'accordo* → *d' accordo*. The ordered matcher stays, German and French headwords are unchanged, and Greek headwords take the Greek normalisation described under Greek vertical. |
 | Provisioning and provenance | `it` joins the Compose default `MOUSEION_NLP_WARM_LANGUAGES`. The provisioner fetches the pinned Stanza 1.15.1 artifacts (`tokenize,mwt,pos,lemma,depparse,ner`, NER package `fbk`) at the pinned manifest and Hugging Face revision and verifies their sha256, failing fatally on a mismatch. Serving is offline, and the marker records the Italian package selection and checksums. |
-| Failure isolation | A failed Italian warmup leaves `de`, `el` and `fr` ready, and stored Italian labels stay legible. |
+| Failure isolation | A failed Italian startup check leaves `de`, `el` and `fr` ready, and stored Italian labels stay legible. |
 
 ### Proposed validations
 
@@ -435,9 +437,9 @@ new word under the normal rules, including the Study frequency floor
 | Representative sentences | Representative sentences are ranked by the Greek GDEX overlay: a finite verb carrying `Person` morphology counts as having a subject, because Greek drops its subject pronouns and voice is never read; the weak object clitics never count as deixis, while a strong personal pronoun, the space and time adverbs *εδώ*, *εκεί*, *τότε*, *σήμερα*, *χθες* and *αύριο*, and the sentence-initial demonstratives *αυτός*, *αυτή* and *αυτό* do. It was measured against the generic rubric on the corpus and on real Greek books before switching on; the reviewed result and its limits are in the [evidence report](../evidence/greek-sentence-quality-overlay.md). `GateVersion` rose to 6 because acceptance and ranking changed, and is 7 since the French overlay; German and Italian scoring is unchanged. |
 | Verb forms | A Greek verb card shows the aorist, and the passive aorist where the dictionary records one, derived only from tagged dictionary forms in the shared index. A verb the dictionary records no aorist for keeps a card without one; nothing is invented. |
 | Analysis update | The producer's Greek normalization version is 16, so existing Greek Books are offered an Analysis update; German (17), Italian (14) and French (11) Books are offered one when analysed under an earlier version. The update carries the learner's Lemma corrections and Occurrence exclusions on unchanged words (ADR 0126). |
-| Offline serving | The serving process runs with Hugging Face offline mode on: `mouseion_nlp.server` imports `mouseion_nlp.offline` before Stanza, which sets `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`, overriding an explicit opt-out. Provisioning imports `mouseion_nlp.languages` and keeps network access; tests assert both. Serving therefore loads only the models `nlp-init` provisioned, honouring ADR 0073's no-egress promise. |
+| Offline serving | The model process runs with Hugging Face offline mode on: `mouseion_nlp.model_process` imports `mouseion_nlp.offline` before Stanza, which sets `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`, overriding an explicit opt-out; the parent `mouseion_nlp.server` imports no models. Provisioning imports `mouseion_nlp.languages` and keeps network access; tests assert both. Serving therefore loads only the models `nlp-init` provisioned, honouring ADR 0073's no-egress promise. |
 | Package selection | The running configuration is `tokenize: gdt`, `mwt: gdt`, `pos: gdt_nocharlm`, `lemma: gdt_nocharlm`, `depparse: gdt_greek-bert` (`nlp/src/mouseion_nlp/model_config.py`). ADR 0073's package block records `pos = gdt_nocharlm` as Stanza's `default_accurate`; that is inaccurate, because the pinned manifest's accurate default for POS is `gdt_greek-bert`. The #3942 measurement compared them on the corpus: POS `gdt_greek-bert` with lemma `gdt_nocharlm` moves UPOS matches from 620 to 626 (+0.8 pp) and lemma matches from 549 to 554 (+0.7 pp), below the report's 1 pp bar, and lemma `gud_nocharlm` moves lemma matches from 549 to 494 (−7.7 pp). The measurement therefore keeps `pos: gdt_nocharlm` and `lemma: gdt_nocharlm`, and this contract corrects ADR 0073's description while keeping its package decision ([evidence](../evidence/greek-package-measurement.md)). |
-| Failure isolation | A failed Greek warmup leaves the other configured languages ready, and stored Greek labels stay legible. |
+| Failure isolation | A failed Greek startup check leaves the other configured languages ready, and stored Greek labels stay legible. |
 
 ### Proposed validations
 
@@ -601,7 +603,7 @@ contract.
 | Verb forms | A verb card shows the past participle and, in parentheses, the auxiliary its conjugation table names: *venir* → *venu (être)*, *prendre* → *pris (avoir)*. A table that names both auxiliaries shows both in its order (*passer* → *passé (avoir/être)*). Kaikki tags the participle but names the auxiliary only in the compound-tense head (`avoir + past participle`, `être + past participle`); both are read from those tagged forms, so a verb missing either part shows no line and nothing is invented. On the pinned 2026-09-02 dump, the regenerated index carries the line on 7,265 French verb rows, 33 of them naming both auxiliaries; 3,343 entries tagged for a conjugation template carry no forms, and 31 carry only one part. Noun forms and the German and Italian lines are unchanged. |
 | Contextual Gloss and translation | Requests are labelled "French". A card succeeds only with a defensible contextual Gloss and sentence translation; otherwise the [ADR 0100](../adr/0100-retryable-provider-omissions-preparation.md) retryable omission applies. `Il s'en va…` gets a "go away/leave" contextual Gloss. |
 | Provisioning and provenance | `fr` joins the Compose default `MOUSEION_NLP_WARM_LANGUAGES`. The provisioner fetches the eight pinned artifacts (manifest `569db9d`, Hugging Face `caeb7742`) and verifies their sha256, failing fatally on a mismatch. The mechanism is generic, but only French uses it at launch. The marker records the French package selection and checksums, and serving is offline. The dictionary index records the Kaikki dump date (2026-09-02), extraction date (2026-10-03) and source hash. |
-| Failure isolation | A failed French warmup leaves `de`, `it` and `el` ready, and stored French labels stay legible. |
+| Failure isolation | A failed French startup check leaves `de`, `it` and `el` ready, and stored French labels stay legible. |
 
 French emits no Native tag. The pinned `fr/pos/combined_charlm.pt` XPOS
 vocabulary is empty (`<PAD>`, `<UNK>`, `<EMPTY>`, `<ROOT>`, with `_` ignored), so
@@ -713,7 +715,7 @@ For a manual launch, set persistent `STANZA_RESOURCES_DIR` and `HF_HOME`
 directories, set `MOUSEION_NLP_WARM_LANGUAGES`, and run
 `python -m mouseion_nlp.provision` before `python -m mouseion_nlp.server`.
 Rerun the provisioner after adding a language or upgrading Stanza. Missing or
-incompatible resources make only that language unavailable after startup.
+incompatible resources leave that language not ready after the startup check.
 Artifacts are downloaded at deployment time rather than baked or redistributed
 in the application image. Stanza is Apache-2.0, GreekBERT is MIT, and the UD
 Greek-GDT data used by the Stanza package is CC BY-NC-SA 3.0; operators should

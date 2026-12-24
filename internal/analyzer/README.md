@@ -35,7 +35,10 @@ wiring passes a `GRPCAnalyzer` to `analysis.NewClient`.
 
 Run the long-lived Python service with
 `PYTHONPATH=nlp/src:gen/python python -m mouseion_nlp.server`. It binds to
-`MOUSEION_NLP_ADDR` (default `[::]:50051`) and owns one `Producer`; Stanza
-pipelines are cached by language, so models stay warm
-across jobs. The service returns the same `NormalizedCorpus` protobuf used for
-persisted artifacts.
+`MOUSEION_NLP_ADDR` (default `[::]:50051`) and is a small parent process that
+loads no models. Before listening it checks each configured language's
+capability in a short-lived model process, then answers `GetCapabilities` from
+those results. An `Analyze` request starts or reuses one model process
+(`python -m mouseion_nlp.model_process`) for its language, which loads the
+Stanza pipeline for that language only. The service returns the same
+`NormalizedCorpus` protobuf used for persisted artifacts.

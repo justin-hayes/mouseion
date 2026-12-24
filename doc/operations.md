@@ -52,7 +52,8 @@ Compose starts:
 - `nlp-init` — a one-shot provisioner that downloads the configured Stanza
   models into the named `stanza-data` volume
 - `nlp` — the Stanza gRPC service on `:50051`, started only after provisioning
-  succeeds and its configured pipelines are warmed
+  succeeds; before listening it checks each configured language's capability
+  in a model process
 - `web` — the Go server on plain HTTP `:8080` inside the compose network; it
   publishes no host port and starts only after `garage-init` completes
   successfully.
@@ -257,7 +258,8 @@ export STANZA_RESOURCES_DIR="$PWD/.stanza_resources"
 export HF_HOME="$PWD/.huggingface"
 export MOUSEION_NLP_WARM_LANGUAGES=de,it,el,fr
 .venv/bin/python -m mouseion_nlp.provision
-# Start only after provisioning succeeds.
+# Start only after provisioning succeeds. Before listening, the server checks
+# each configured language in a short-lived model process.
 .venv/bin/python -m mouseion_nlp.server
 
 # 4. Go web server (separate terminal) — runs migrations, checks the bucket, starts River
@@ -675,12 +677,22 @@ processor at the provisioned copy so Greek loads offline. The Hugging Face cache
 is checked on each run and repaired if a model is missing. Serving loads only
 local artifacts and never downloads models.
 
-The serving entry point (`python -m mouseion_nlp.server`) turns Hugging Face
-offline mode on (`HF_HUB_OFFLINE=1`, with `TRANSFORMERS_OFFLINE=1` as the
-fallback name) before Stanza imports `transformers`, so a Greek warm-up reads
-GreekBERT only from the provisioned cache and makes no Hub request. The
-`nlp-init` provisioner reads the configured language set without importing the
-serving entry point, so it keeps network access to download and repair models.
+The serving entry point (`python -m mouseion_nlp.server`) is a small parent
+process that loads no models. Before it listens, it checks each configured
+language in turn: it starts a model process (`python -m mouseion_nlp.model_process`)
+for that language, reads that language's capability with `GetCapabilities`, and
+stops it. A language whose models cannot load is reported not ready with an
+empty model version and normalization identity, while the other configured
+languages stay available; no model process remains after the check. Each
+`Analyze` then starts or reuses the model process for its language, one at a
+time.
+
+The model process turns Hugging Face offline mode on (`HF_HUB_OFFLINE=1`, with
+`TRANSFORMERS_OFFLINE=1` as the fallback name) before Stanza imports
+`transformers`, so a Greek warm-up reads GreekBERT only from the provisioned
+cache and makes no Hub request. The `nlp-init` provisioner reads the configured
+language set without importing either serving module, so it keeps network
+access to download and repair models.
 
 The provisioned models carry their own third-party terms, and the default warm
 set includes non-commercial ones. The
