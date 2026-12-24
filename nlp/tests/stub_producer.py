@@ -6,6 +6,7 @@ The parent tests replace the model-process command with
 by environment variables read in the child process:
 
 - ``STUB_WARMUP_FAIL_LANGUAGES``: comma-separated codes whose warmup raises.
+- ``STUB_WARMUP_STUCK_LANGUAGES``: comma-separated codes whose warmup never finishes.
 - ``STUB_WARMUP_SLEEP_SECONDS``: delay inside warmup (for a never-ready start).
 - ``STUB_ANALYZE_SLEEP_SECONDS``: delay inside Analyze.
 - ``STUB_ANALYZE_FAILURE``: error message whose exception aborts Analyze.
@@ -58,6 +59,8 @@ class StubProducer:
     def warmup(self, language: str) -> None:
         if language in _comma_list("STUB_WARMUP_FAIL_LANGUAGES"):
             raise RuntimeError(f"{language} model unavailable")
+        if language in _comma_list("STUB_WARMUP_STUCK_LANGUAGES"):
+            time.sleep(60)
         sleep = _seconds("STUB_WARMUP_SLEEP_SECONDS")
         if sleep > 0:
             time.sleep(sleep)
