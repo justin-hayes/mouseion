@@ -716,7 +716,11 @@ def test_idle_model_process_is_stopped_and_started_again(monkeypatch, capsys) ->
         first = _analyze(parent.stub)
         first_pid = _model_pid(first)
         assert _wait_until_exited(first_pid, timeout=5.0)
-        logs = capsys.readouterr().err
+        logs = ""
+        deadline = time.monotonic() + 5.0
+        while _logged_stop_pids(logs, "de", "idle") != [first_pid] and time.monotonic() < deadline:
+            logs += capsys.readouterr().err
+            time.sleep(0.01)
         second = _analyze(parent.stub)
         second_pid = _model_pid(second)
         second_logs = capsys.readouterr().err
@@ -767,7 +771,10 @@ def test_capabilities_do_not_keep_the_model_process_alive(monkeypatch, capsys) -
             parent.stub.GetCapabilities(normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=1.0)
             time.sleep(0.05)
         exited = _process_has_exited(pid)
-        logs = capsys.readouterr().err
+        logs = ""
+        while _logged_stop_pids(logs, "de", "idle") != [pid] and time.monotonic() < deadline:
+            logs += capsys.readouterr().err
+            time.sleep(0.01)
 
     assert exited
     assert _logged_stop_pids(logs, "de", "idle") == [pid]
