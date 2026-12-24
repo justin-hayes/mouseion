@@ -6,6 +6,7 @@ package fixtures
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -15,8 +16,10 @@ import (
 // ListStudyOccurrences returns the occurrences that resolve to the word's
 // identity under current evidence: the analyzed Books' seeded occurrences with
 // the learner's corrections and exclusions applied, and the occurrence a
-// browser fixture seeds a candidate without a Book from. Selection eligibility
-// does not restrict this read, as it does not restrict PostgreSQL's.
+// browser fixture seeds a candidate without a Book from. An occurrence
+// domain.OccurrenceEligible rejects, such as a separable particle, does not
+// resolve to the identity; a seeded candidate source carries no token
+// dependency and stays as it is.
 func (s *Store) ListStudyOccurrences(_ context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -26,13 +29,9 @@ func (s *Store) ListStudyOccurrences(_ context.Context, owner string, identity d
 			continue
 		}
 		for _, occurrence := range s.lemmaOccurrences[lemmaOccurrenceKey(owner, book.BookID)] {
-			effective, resolves := s.resolvedStudyIdentityLocked(owner, book.BookID, identity.Language, occurrence)
-			if resolves && effective == identity {
-				refs = append(refs, domain.StudyOccurrenceRef{
-					BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
-					SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
-					UnitID: occurrence.SourceDocumentID, StartOffset: occurrence.StartOffset, EndOffset: occurrence.EndOffset,
-				})
+			effective, counts := s.effectiveStudyIdentityLocked(owner, book.BookID, identity.Language, occurrence)
+			if counts && effective == identity {
+				refs = append(refs, occurrence.StudyRef())
 			}
 		}
 	}
@@ -45,7 +44,8 @@ func (s *Store) ListStudyOccurrences(_ context.Context, owner string, identity d
 }
 
 // FindStudyOccurrences returns the occurrences that decide a correction check:
-// the source when it still resolves to the identity, else one valid occurrence.
+// the source when it still resolves to the identity, else one Eligible
+// occurrence.
 func (s *Store) FindStudyOccurrences(ctx context.Context, owner string, identity domain.StudyItem, source domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, error) {
 	valid, err := s.ListStudyOccurrences(ctx, owner, identity)
 	if err != nil {
@@ -188,6 +188,39 @@ func (s *Store) StudyOccurrenceSentence(_ context.Context, owner string, ref dom
 // studyOccurrenceSentenceLocked returns the token at an occurrence's locator
 // with the sentence holding it. The caller holds s.mu.
 func (s *Store) studyOccurrenceSentenceLocked(owner string, ref domain.StudyOccurrenceRef) (domain.StudySentence, error) {
+	occurrence, ok := s.studyOccurrenceAtLocatorLocked(owner, ref)
+	if !ok {
+		return domain.StudySentence{}, errNotFound
+	}
+	return domain.StudySentence{
+		Occurrence: occurrence.StudyRef(),
+		Text:       occurrence.SentenceText,
+	}, nil
+}
+
+// studyOccurrenceAtLocatorLocked finds the seeded occurrence at a located
+// ref's token: the same Book, unit and source span, selecting the target token
+// by its ordinal or, when the current span lacks that ordinal, its span rank
+// (clamped to the last word), matching the current-token query of a shared span
+// (ADR 0150). The caller holds s.mu.
+func (s *Store) studyOccurrenceAtLocatorLocked(owner string, ref domain.StudyOccurrenceRef) (domain.LemmaReviewOccurrence, bool) {
+	matches := s.studyOccurrencesAtLocatorLocked(owner, ref)
+	if len(matches) == 0 {
+		return domain.LemmaReviewOccurrence{}, false
+	}
+	sort.SliceStable(matches, func(i, j int) bool {
+		if matches[i].SentenceOrdinal != matches[j].SentenceOrdinal {
+			return matches[i].SentenceOrdinal < matches[j].SentenceOrdinal
+		}
+		return matches[i].TokenOrdinal < matches[j].TokenOrdinal
+	})
+	return occurrenceAtTargetToken(matches, ref.TokenOrdinal), true
+}
+
+// studyOccurrencesAtLocatorLocked returns the seeded occurrences at a located
+// ref's Book, unit and source span. The caller holds s.mu.
+func (s *Store) studyOccurrencesAtLocatorLocked(owner string, ref domain.StudyOccurrenceRef) []domain.LemmaReviewOccurrence {
+	var matches []domain.LemmaReviewOccurrence
 	for key, occurrences := range s.lemmaOccurrences {
 		if !strings.HasPrefix(key, owner+"\x00") {
 			continue
@@ -197,17 +230,31 @@ func (s *Store) studyOccurrenceSentenceLocked(owner string, ref domain.StudyOccu
 				occurrence.StartOffset != ref.StartOffset || occurrence.EndOffset != ref.EndOffset {
 				continue
 			}
-			return domain.StudySentence{
-				Occurrence: domain.StudyOccurrenceRef{
-					BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
-					SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
-					UnitID: occurrence.SourceDocumentID, StartOffset: occurrence.StartOffset, EndOffset: occurrence.EndOffset,
-				},
-				Text: occurrence.SentenceText,
-			}, nil
+			matches = append(matches, occurrence)
 		}
 	}
-	return domain.StudySentence{}, errNotFound
+	return matches
+}
+
+// occurrenceAtTargetToken selects the span occurrence at tokenOrdinal, or the
+// one at its rank when the current span lacks that ordinal, clamped to the last
+// word.
+func occurrenceAtTargetToken(matches []domain.LemmaReviewOccurrence, tokenOrdinal int64) domain.LemmaReviewOccurrence {
+	for _, occurrence := range matches {
+		if occurrence.TokenOrdinal == tokenOrdinal {
+			return occurrence
+		}
+	}
+	rank := 0
+	for _, occurrence := range matches {
+		if occurrence.TokenOrdinal < tokenOrdinal {
+			rank++
+		}
+	}
+	if rank >= len(matches) {
+		rank = len(matches) - 1
+	}
+	return matches[rank]
 }
 
 // RelocateStudyMaterial names the occurrence a word's ready, current material

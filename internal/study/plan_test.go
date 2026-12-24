@@ -131,6 +131,165 @@ func TestPlanningSupersedesMaterialOutsideReadTextAndPreparesAgain(t *testing.T)
 	})
 }
 
+// Ready material not yet introduced whose current occurrence is a separable
+// particle is superseded, and the word is prepared again like a new word
+// (ADR 0154 §2, ADR 0180 §1).
+func TestPlanningReplacesUnintroducedMaterialOnAParticle(t *testing.T) {
+	t.Parallel()
+	fort := domain.WordItem("de", "fort", "ADV", "")
+	material, sentence := materialAt(fort, "m1", 0, 10)
+	sentence.Dependency = domain.SeparablePrefixDependency
+	store := &planStore{
+		stream:    domain.StudyStream{Candidates: []domain.StudyCandidate{{StudyItem: fort, Occurrences: 1}}},
+		statuses:  acquiring(),
+		material:  []domain.StudyMaterial{material},
+		sentences: map[string]persistence.StudyMaterialSentence{"m1": sentence},
+		read:      []domain.StudyBookReadText{wholeBook("reading")},
+	}
+	service, client := newPlanner(t, store)
+
+	plan(t, service)
+
+	assert.Equal(t, []string{"m1"}, store.superseded, "the particle material is replaced")
+	assert.Equal(t, []string{"fort"}, store.lemmas(), "and prepared again like a new word")
+	assert.Len(t, client.jobs, 1)
+}
+
+// A word in study keeps its material even when its current occurrence is a
+// separable particle; its correction check owns it (ADR 0154 §3).
+func TestPlanningKeepsMaterialOfAWordInStudyOnAParticle(t *testing.T) {
+	t.Parallel()
+	fort := domain.WordItem("de", "fort", "ADV", "")
+	material, sentence := materialAt(fort, "m1", 0, 10)
+	sentence.Dependency = domain.SeparablePrefixDependency
+	store := &planStore{
+		stream:    domain.StudyStream{Candidates: []domain.StudyCandidate{{StudyItem: fort, Occurrences: 1}}},
+		statuses:  acquiring(),
+		progress:  []domain.StudyProgress{{StudyItem: fort, MaterialID: "m1"}},
+		material:  []domain.StudyMaterial{material},
+		sentences: map[string]persistence.StudyMaterialSentence{"m1": sentence},
+		read:      []domain.StudyBookReadText{wholeBook("reading")},
+	}
+	service, client := newPlanner(t, store)
+
+	plan(t, service)
+
+	assert.Empty(t, store.superseded, "a word in study is not superseded here")
+	assert.Empty(t, client.jobs)
+}
+
+// A word the learner starts between the planner's progress snapshot and the
+// conditional write keeps its particle material; the correction check owns it
+// (spec #4401).
+func TestPlanningKeepsMaterialOfAWordIntroducedDuringPlanningOnAParticle(t *testing.T) {
+	t.Parallel()
+	fort := domain.WordItem("de", "fort", "ADV", "")
+	material, sentence := materialAt(fort, "m1", 0, 10)
+	sentence.Dependency = domain.SeparablePrefixDependency
+	store := &planStore{
+		stream:            domain.StudyStream{Candidates: []domain.StudyCandidate{{StudyItem: fort, Occurrences: 1}}},
+		statuses:          acquiring(),
+		material:          []domain.StudyMaterial{material},
+		sentences:         map[string]persistence.StudyMaterialSentence{"m1": sentence},
+		read:              []domain.StudyBookReadText{wholeBook("reading")},
+		introducedAtWrite: []domain.StudyItem{fort},
+	}
+	service, client := newPlanner(t, store)
+
+	plan(t, service)
+
+	assert.Empty(t, store.superseded, "material of a word introduced meanwhile is kept")
+	assert.Empty(t, store.lemmas(), "the word is not prepared again as a new word")
+	assert.Empty(t, client.jobs)
+}
+
+// An Idiom's current occurrence being ineligible does not replace its material
+// here: occurrence eligibility judges vocabulary identities, not an Idiom's
+// matched words.
+func TestPlanningKeepsAnIdiomMaterialOnAParticle(t *testing.T) {
+	t.Parallel()
+	idiom := domain.IdiomItem("de", "mit dem haus")
+	material, sentence := materialAt(idiom, "m1", 0, 10)
+	sentence.Dependency = domain.SeparablePrefixDependency
+	store := &planStore{
+		statuses:  acquiring(),
+		material:  []domain.StudyMaterial{material},
+		sentences: map[string]persistence.StudyMaterialSentence{"m1": sentence},
+		read:      []domain.StudyBookReadText{wholeBook("reading")},
+	}
+	service, client := newPlanner(t, store)
+	service.WithIdioms(switchOn(&fakeIdiomIndex{}))
+
+	plan(t, service)
+
+	assert.Empty(t, store.superseded, "an Idiom keeps its material")
+	assert.Empty(t, client.jobs)
+}
+
+// Material whose occurrence the current analysis does not hold keeps today's
+// behaviour, even though the zero-value occurrence would fail eligibility.
+func TestPlanningKeepsMaterialTheCurrentAnalysisDoesNotHold(t *testing.T) {
+	t.Parallel()
+	fort := domain.WordItem("de", "fort", "ADV", "")
+	material, _ := materialAt(fort, "m1", 0, 10)
+	store := &planStore{
+		stream:   domain.StudyStream{Candidates: []domain.StudyCandidate{{StudyItem: fort, Occurrences: 1}}},
+		statuses: acquiring(),
+		material: []domain.StudyMaterial{material},
+		read:     []domain.StudyBookReadText{wholeBook("reading")},
+	}
+	service, client := newPlanner(t, store)
+
+	plan(t, service)
+
+	assert.Empty(t, store.superseded, "material the current analysis does not hold is kept")
+	assert.Empty(t, client.jobs)
+}
+
+// A failed particle material supersede fails planning so River retries it.
+func TestPlanningReportsAFailedParticleMaterialSupersede(t *testing.T) {
+	t.Parallel()
+	fort := domain.WordItem("de", "fort", "ADV", "")
+	material, sentence := materialAt(fort, "m1", 0, 10)
+	sentence.Dependency = domain.SeparablePrefixDependency
+	store := &planStore{
+		stream:       domain.StudyStream{Candidates: []domain.StudyCandidate{{StudyItem: fort, Occurrences: 1}}},
+		statuses:     acquiring(),
+		material:     []domain.StudyMaterial{material},
+		sentences:    map[string]persistence.StudyMaterialSentence{"m1": sentence},
+		read:         []domain.StudyBookReadText{wholeBook("reading")},
+		supersedeErr: errors.New("database down"),
+	}
+	service, _ := newPlanner(t, store)
+
+	err := service.PlanPreparation(t.Context(), "owner", "de")
+	require.Error(t, err, "planning fails so River retries")
+}
+
+// A particle material another request replaced meanwhile is dropped, and the
+// word is prepared again like any other new word; no error fails the plan.
+func TestPlanningDropsAWordWhoseParticleMaterialWasReplacedMeanwhile(t *testing.T) {
+	t.Parallel()
+	fort := domain.WordItem("de", "fort", "ADV", "")
+	material, sentence := materialAt(fort, "m1", 0, 10)
+	sentence.Dependency = domain.SeparablePrefixDependency
+	store := &planStore{
+		stream:       domain.StudyStream{Candidates: []domain.StudyCandidate{{StudyItem: fort, Occurrences: 1}}},
+		statuses:     acquiring(),
+		material:     []domain.StudyMaterial{material},
+		sentences:    map[string]persistence.StudyMaterialSentence{"m1": sentence},
+		read:         []domain.StudyBookReadText{wholeBook("reading")},
+		supersedeErr: domain.ErrNotFound,
+	}
+	service, client := newPlanner(t, store)
+
+	plan(t, service)
+
+	assert.Empty(t, store.superseded)
+	assert.Equal(t, []string{"fort"}, store.lemmas(), "the word is prepared again like a new word")
+	assert.Len(t, client.jobs, 1)
+}
+
 // A waiting word is not queued again while the language's Read text and current
 // analyses are unchanged; changed reading evidence queues it once more and the
 // retry counts as in progress (spec #3261, issues #3314, #3315).

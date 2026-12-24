@@ -48,11 +48,11 @@ const (
 	// Version 2 lowercases lemmas and applies the equivalence table. Version 3
 	// selects the first usable analyzer lemma alternative. Versions 4 and 5
 	// strip edge decoration after selection. Version 6 adds the complete
-	// pre-1996 mapping table (ADR 0065). Versions 7-16 changed only the
+	// pre-1996 mapping table (ADR 0065). Versions 7-17 changed only the
 	// producer's analysis, not the canonical-lemma rules, and apply the
 	// version 6 rules.
 	GermanProfileName    = "german-standard-post-1996"
-	GermanProfileVersion = "16"
+	GermanProfileVersion = "17"
 
 	// germanLanguage is the base language tag the profile serves.
 	germanLanguage = "de"
@@ -69,10 +69,10 @@ const (
 // germanHistoricalVersions are the earlier German profile versions that stay
 // registered so an analysis stamped with one can still be reproduced. Version 1
 // is not registered because the producer introduced the German profile at
-// version 2. Versions 7-15 changed only the producer's analysis and normalise
+// version 2. Versions 7-16 changed only the producer's analysis and normalise
 // identically to version 6 in Go; they stay registered so Lookup resolves every
 // German version the producer has stamped.
-var germanHistoricalVersions = []string{"2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"}
+var germanHistoricalVersions = []string{"2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"}
 
 // GermanPost1996Profile is the conservative German standard-orthography
 // profile. Version 6 adds explicit pre-1996 spelling equivalences; older

@@ -56,6 +56,8 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "legacy setting tombstones survive top-up and same or lower setting saves, and a raise restores them", Run: studyDayPlanSettingTombstonesSurviveScenario},
 		{Name: "a Study status change records the status and re-plans today's plan in one operation, preserving setting", Run: studyDayPlanStatusReplanScenario},
 		{Name: "the forecast reads recognition and Production reviews due on the next Study day under status, choice and eligibility", Run: studyDayPlanForecastScenario},
+		{Name: "a ready new-word material on a Separable particle is not planned while an Eligible occurrence exists", Run: studyDayPlanParticleMaterialNotPlannedScenario},
+		{Name: "a planned new word whose material's occurrence becomes a Separable particle is not presented", Run: studyDayPlanParticleMaterialNotPresentedScenario},
 	}
 }
 
@@ -659,6 +661,106 @@ func readyNewWordCandidate(t *testing.T, h Harness, owner string, identity domai
 		Gloss: "the " + identity.CanonicalLemma, SentenceTranslation: "Here stands the word.",
 		SentenceTranslationTargets: []string{"word"},
 	}))
+}
+
+// readyNewWordMaterialAt makes the word's current ready material from a seeded
+// occurrence, without requiring it to be an Eligible occurrence.
+func readyNewWordMaterialAt(t *testing.T, h Harness, owner string, identity domain.StudyItem, occurrence domain.LemmaReviewOccurrence) {
+	t.Helper()
+	materialID, created, err := h.Study().ReserveStudyMaterial(owner, identity)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, materialID, domain.StudyMaterialReadyContent{
+		BookID: occurrence.BookID, AnalysisRunID: occurrence.AnalysisRunID, CorpusID: occurrence.CorpusID,
+		SentenceOrdinal: occurrence.SentenceOrdinal, TokenOrdinal: occurrence.TokenOrdinal,
+		Sentence: occurrence.SentenceText, TargetWord: occurrence.Surface,
+		Gloss: "the " + identity.CanonicalLemma, SentenceTranslation: "Here stands the word.",
+		SentenceTranslationTargets: []string{"word"},
+	}))
+}
+
+// studyDayPlanParticleMaterialNotPlannedScenario holds that Today's plan does
+// not offer a ready new word whose material names a Separable particle, even
+// while another Eligible occurrence of the word exists.
+func studyDayPlanParticleMaterialNotPlannedScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	bookID := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+		{Surface: "fort", Lemma: "fort", UPOS: "ADV", Dependency: domain.SeparablePrefixDependency},
+		{Surface: "fort", Lemma: "fort", UPOS: "ADV", Dependency: "advmod"},
+	}})
+	occurrences, err := h.LemmaReview().ListLemmaReviewOccurrences(owner, bookID, "fort")
+	require.NoError(t, err)
+	require.NotEmpty(t, occurrences)
+	particle := occurrences[0]
+	for _, occurrence := range occurrences {
+		if occurrence.SentenceOrdinal == 0 {
+			particle = occurrence
+			break
+		}
+	}
+	if particle.SentenceOrdinal != 0 {
+		particle.Surface, particle.SentenceText, particle.SentenceOrdinal, particle.TokenOrdinal = "fort", "fort", 0, 0
+	}
+	identity := studyWord(Language, "fort", "ADV")
+	eligible, err := h.StudyCorrections().ListStudyOccurrences(owner, identity)
+	require.NoError(t, err)
+	require.Len(t, eligible, 1, "another Eligible occurrence of the word exists")
+	readyNewWordMaterialAt(t, h, owner, identity, particle)
+
+	plan, err := h.StudyDayPlan().EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	for _, item := range plan.Items {
+		assert.NotEqual(t, "fort", item.Item.CanonicalLemma, "a new word whose ready material names a Separable particle is not planned")
+	}
+	current, err := h.Study().ListCurrentStudyMaterial(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, current, 1, "the unplanned material stays current for preparation")
+	assert.Equal(t, domain.StudyMaterialReady, current[0].State)
+}
+
+// studyDayPlanParticleMaterialNotPresentedScenario holds that first
+// presentation refuses a planned new word whose material's occurrence the
+// current analysis tags a Separable particle, leaving the entry unshown and the
+// word unintroduced.
+func studyDayPlanParticleMaterialNotPresentedScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	bookID := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+		{Surface: "fort", Lemma: "fort", UPOS: "ADV", Dependency: "advmod"},
+		{Surface: "fort", Lemma: "fort", UPOS: "ADV", Dependency: "advmod"},
+	}})
+	occurrences, err := h.LemmaReview().ListLemmaReviewOccurrences(owner, bookID, "fort")
+	require.NoError(t, err)
+	require.Len(t, occurrences, 2)
+	identity := studyWord(Language, "fort", "ADV")
+	readyNewWordMaterialAt(t, h, owner, identity, occurrences[0])
+
+	planStore := h.StudyDayPlan()
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 1)
+	entry := plan.Items[0]
+	require.Equal(t, domain.StudyDayPlanNewWord, entry.Kind)
+
+	// A later analysis keeps the occurrence's locator, sentence, lemma and UPOS
+	// but tags it a Separable particle; another Eligible occurrence remains.
+	h.Seeds().SeedStudySentenceChange(t, owner, bookID, occurrences[0].SentenceOrdinal, occurrences[0].SentenceText, domain.SeparablePrefixDependency)
+	_, err = planStore.PresentStudyDayPlanNewWord(owner, plan.ID, entry.ID, now.Add(time.Minute))
+	require.ErrorIs(t, err, domain.ErrNotFound, "the material is not presented before preparation replaces it")
+	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	require.Len(t, stored.Items, 1)
+	assert.True(t, stored.Items[0].ShownAt.IsZero(), "the refused entry stays unshown")
+	progress, err := h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, progress, "refusing presentation introduces no word")
+	current, err := h.Study().ListCurrentStudyMaterial(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, current, 1, "the refused material stays current for preparation")
+	assert.Equal(t, domain.StudyMaterialReady, current[0].State)
 }
 
 func studyDayPlanNewWordsScenario(t *testing.T, h Harness) {

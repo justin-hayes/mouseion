@@ -89,6 +89,7 @@ type plannerRefreshStore interface {
 	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
 	RelocateStudyMaterial(ctx context.Context, owner, materialID string, ref domain.StudyOccurrenceRef) error
 	SupersedeStudyMaterial(ctx context.Context, owner, materialID string) error
+	SupersedeUnintroducedStudyMaterial(ctx context.Context, owner, materialID string) (bool, error)
 }
 
 // plannerMaterialStore reserves Study material and queues its preparation in
@@ -532,10 +533,11 @@ func (s *Service) studyHolds(ctx context.Context, owner, language string) (held,
 }
 
 // currentStudyMaterial reads the learner's current material, replacing that of a
-// word not yet introduced whose sentence an Analysis update changed or now lies
-// outside Read text, and starts a refresh for a word in study whose sentence
-// changed (ADR 0154). It reads every material's place in the current analysis
-// once, so planning costs one set-based read rather than two per word.
+// word not yet introduced whose sentence an Analysis update changed, now lies
+// outside Read text, or is no longer an eligible occurrence, and starts a
+// refresh for a word in study whose sentence changed (ADR 0154, ADR 0180). It
+// reads every material's place in the current analysis once, so planning costs
+// one set-based read rather than two per word.
 func (s *Service) currentStudyMaterial(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyMaterial, error) {
 	material, err := s.materialRead.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
@@ -560,16 +562,17 @@ func (s *Service) currentStudyMaterial(ctx context.Context, owner, language stri
 }
 
 // refreshNotIntroducedMaterial supersedes the current material of an item not
-// yet in study whose sentence lies outside Read text or an Analysis update
+// yet in study whose sentence lies outside Read text, whose current occurrence
+// is not an eligible occurrence (ADR 0180 §1), or that an Analysis update
 // changed, so it is prepared again like a new item, and moves one whose sentence
 // is unchanged onto the new analysis. A word's material outside Read text is
 // superseded and the word prepared again from Read text like any new word; an
-// Idiom is handled the same way (ADR 0159 §4). An item in study keeps its
-// material here and is refreshed separately (ADR 0154 §3); an Idiom is left as
-// it is while its language's switch is off (ADR 0154 §7). An occurrence the
-// stored material cannot locate, or one the current analysis no longer holds,
-// is left to the correction check. It returns the material that is still
-// current.
+// Idiom is handled the same way (ADR 0159 §4), but eligibility does not apply to
+// an Idiom's matched words. An item in study keeps its material here and is
+// refreshed separately (ADR 0154 §3); an Idiom is left as it is while its
+// language's switch is off (ADR 0154 §7). An occurrence the stored material
+// cannot locate, or one the current analysis no longer holds, is left to the
+// correction check. It returns the material that is still current.
 func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string, progress []domain.StudyProgress, material []domain.StudyMaterial, sentences map[string]persistence.StudyMaterialSentence, read readText) ([]domain.StudyMaterial, error) {
 	inStudy := make(map[domain.StudyItem]struct{}, len(progress))
 	for _, item := range progress {
@@ -595,21 +598,58 @@ func (s *Service) refreshNotIntroducedMaterial(ctx context.Context, owner string
 }
 
 // refreshNotIntroducedMaterialItem decides one current material: an item in
-// study or with its language's switch off keeps it, one outside Read text is
-// superseded and not kept, and one inside Read text follows its sentence change.
+// study or with its language's switch off keeps it, one outside Read text or on
+// an ineligible occurrence is superseded and not kept, and one inside Read text
+// follows its sentence change.
 func (s *Service) refreshNotIntroducedMaterialItem(ctx context.Context, owner string, item domain.StudyMaterial, inStudy map[domain.StudyItem]struct{}, sentences map[string]persistence.StudyMaterialSentence, read readText) (bool, error) {
 	if _, studied := inStudy[item.StudyItem]; studied || !s.refreshActive(item.StudyItem) {
 		return true, nil
 	}
 	sentence := sentences[item.ID]
+	if onIneligibleOccurrence(item, sentence) {
+		return s.supersedeIneligibleMaterial(ctx, owner, item.ID)
+	}
 	if unreadOutsideReadText(sentence, read) {
-		err := s.refresh.SupersedeStudyMaterial(ctx, owner, item.ID)
-		if err != nil && !errors.Is(err, domain.ErrNotFound) {
-			return false, err
-		}
-		return false, nil
+		return false, s.supersedeNotIntroducedMaterial(ctx, owner, item.ID)
 	}
 	return s.refreshNotIntroducedOne(ctx, owner, item, sentence)
+}
+
+// supersedeIneligibleMaterial replaces a not-yet-introduced word's material
+// whose current occurrence is not an Eligible occurrence, keeping the material
+// when the learner introduced the word between the planner's progress snapshot
+// and this write, so the correction check owns it (ADR 0134 §6, ADR 0180 §1).
+func (s *Service) supersedeIneligibleMaterial(ctx context.Context, owner, materialID string) (bool, error) {
+	superseded, err := s.refresh.SupersedeUnintroducedStudyMaterial(ctx, owner, materialID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil // another request replaced it meanwhile
+	}
+	if err != nil {
+		return false, err
+	}
+	return !superseded, nil
+}
+
+// supersedeNotIntroducedMaterial replaces material whose occurrence no longer
+// holds; another request having replaced it meanwhile is not an error.
+func (s *Service) supersedeNotIntroducedMaterial(ctx context.Context, owner, materialID string) error {
+	err := s.refresh.SupersedeStudyMaterial(ctx, owner, materialID)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
+// onIneligibleOccurrence reports whether the current analysis holds the
+// material's occurrence and domain refuses it as vocabulary, such as a
+// separable verb's particle (ADR 0180 §1). An occurrence the current analysis
+// does not hold is left to the correction check; an Idiom's occurrences are
+// matched words, not vocabulary identities.
+func onIneligibleOccurrence(item domain.StudyMaterial, sentence persistence.StudyMaterialSentence) bool {
+	if item.IsIdiom() || sentence.Current.BookID == "" {
+		return false
+	}
+	return !domain.OccurrenceEligible(item.Language, sentence.EffectiveLemma, sentence.UPOS, sentence.Dependency)
 }
 
 // unreadOutsideReadText reports whether the current analysis holds the

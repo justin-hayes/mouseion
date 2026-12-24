@@ -23,29 +23,47 @@ func (h *Handler) reconcileStudyCorrections(ctx context.Context, owner, language
 	if err := h.completeStudyMaterial(ctx, store, owner, language, now); err != nil {
 		return err
 	}
-	progress, err := h.keepIdiomsReviewable(ctx, owner, language)
-	if err != nil {
+	if _, err := h.keepIdiomsReviewable(ctx, owner, language); err != nil {
 		return err
 	}
-	// The word about to be shown is verified first. One that changed leaves the
+	// The word the plan will show is verified first. One that changed leaves the
 	// next in line to be checked, so every card shown has a valid sentence.
 	checked := map[string]bool{}
-	changed := false
 	for {
-		if changed {
-			if progress, err = store.ListStudyProgress(ctx, owner, language); err != nil {
-				return err
-			}
+		next, ok, err := h.nextStudyCorrectionWord(ctx, owner, language, now)
+		if err != nil || !ok {
+			return err
 		}
-		next, ok := domain.NextStudyReview(progress, now)
-		if !ok || checked[next.ID] {
+		if checked[next.ID] {
 			return nil
 		}
 		checked[next.ID] = true
-		if changed, err = h.reviewStudyWord(ctx, owner, next, now); err != nil || !changed {
+		changed, err := h.reviewStudyWord(ctx, owner, next, now)
+		if err != nil || !changed {
 			return err
 		}
 	}
+}
+
+// nextStudyCorrectionWord returns the word the day plan will show next when it
+// is a Study card whose introducing occurrence the correction check covers. A
+// Production card is chosen from Production progress and Review contexts, not
+// the word's introducing Study material.
+func (h *Handler) nextStudyCorrectionWord(ctx context.Context, owner, language string, now time.Time) (domain.StudyProgress, bool, error) {
+	plan, err := h.ensureStudyDayPlan(ctx, owner, language, now)
+	if err != nil {
+		return domain.StudyProgress{}, false, err
+	}
+	progress, err := h.services.Store.Study.ListStudyProgress(ctx, owner, language)
+	if err != nil {
+		return domain.StudyProgress{}, false, err
+	}
+	item, ok := domain.NextStudyDayPlanItem(plan, progress, now)
+	if !ok || isProductionPlanItem(item.Kind) {
+		return domain.StudyProgress{}, false, nil
+	}
+	next, ok := studyProgressForPlanItem(progress, item)
+	return next, ok, nil
 }
 
 // completeStudyMaterial applies a refresh prepared after an Analysis update

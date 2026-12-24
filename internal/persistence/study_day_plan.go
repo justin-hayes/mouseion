@@ -99,6 +99,8 @@ func (s *PostgresStore) planStudyDayNewWords(ctx context.Context, owner, languag
 // limit, for making a plan and for amending one later (ADR 0193 §3, §6, §9).
 // It is the one eligibility loader; orderedStudyNewWordCandidates reads the
 // same snapshot and carries each candidate's current material for presentation.
+// A word's ready material is usable only in Read text on an Eligible occurrence
+// (ADR 0180 §1).
 func (s *PostgresStore) readyNewWordCandidates(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyItem, error) {
 	ordered, eligible, _, err := s.orderedStudyNewWordCandidates(ctx, owner, language, progress, now)
 	if err != nil {
@@ -110,11 +112,12 @@ func (s *PostgresStore) readyNewWordCandidates(ctx context.Context, owner, langu
 // orderedStudyNewWordCandidates reads the eligible ready new-word candidates
 // in reading-driven order and the set of their identities (ADR 0193 §3, §9;
 // ADR 0156, ADR 0160). The predicate is the one new-word selection uses:
-// current ready material whose sentence lies in Read text, not held,
-// discarded, withdrawn, re-introducing, context-replaced or in study, above the
-// frequency floor, and still a current Corpus candidate. Idiom candidates join
-// in stream order when the idiom switch is on. The caller's transaction
-// supplies every read, so callers reuse one snapshot.
+// current ready material whose sentence lies in Read text and whose current
+// occurrence is an Eligible occurrence (ADR 0180 §1), not held, discarded,
+// withdrawn, re-introducing, context-replaced or in study, above the frequency
+// floor, and still a current Corpus candidate. Idiom candidates join in stream
+// order when the idiom switch is on. The caller's transaction supplies every
+// read, so callers reuse one snapshot.
 //
 //nolint:gocognit // the candidate eligibility checks share one snapshot read.
 func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyCandidate, map[domain.StudyItem]bool, map[domain.StudyItem]domain.StudyMaterial, error) {
@@ -122,7 +125,7 @@ func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	positions, err := s.ListStudyMaterialPositions(ctx, owner, language)
+	sentences, err := s.ListStudyMaterialSentences(ctx, owner, language)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -142,7 +145,7 @@ func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner
 		if blocked[identity] || item.State != domain.StudyMaterialReady || seen[identity] {
 			continue
 		}
-		if !domain.StudyNewWordMaterialUsable(item, positions[item.ID], readText) {
+		if !newWordMaterialUsable(item, sentences[item.ID], readText) {
 			continue
 		}
 		seen[identity] = true
@@ -1228,14 +1231,15 @@ func progressByIdentity(progress []domain.StudyProgress, identity domain.StudyIt
 }
 
 // resolveNewWordMaterial finds the word's current ready material that is usable
-// in Read text. ErrNotFound when there is none, failing closed rather than
-// showing a sentence outside Read text.
+// in Read text on an Eligible occurrence. ErrNotFound when there is none,
+// failing closed rather than showing a sentence outside Read text or a
+// Separable particle (ADR 0180 §1).
 func (s *PostgresStore) resolveNewWordMaterial(ctx context.Context, owner, language string, identity domain.StudyItem) (domain.StudyMaterial, error) {
 	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
 		return domain.StudyMaterial{}, err
 	}
-	positions, err := s.ListStudyMaterialPositions(ctx, owner, language)
+	sentences, err := s.ListStudyMaterialSentences(ctx, owner, language)
 	if err != nil {
 		return domain.StudyMaterial{}, err
 	}
@@ -1247,11 +1251,27 @@ func (s *PostgresStore) resolveNewWordMaterial(ctx context.Context, owner, langu
 		if planIdentity(item.StudyItem, language) != identity {
 			continue
 		}
-		if domain.StudyNewWordMaterialUsable(item, positions[item.ID], readText) {
+		if newWordMaterialUsable(item, sentences[item.ID], readText) {
 			return item, nil
 		}
 	}
 	return domain.StudyMaterial{}, ErrNotFound
+}
+
+// newWordMaterialUsable reports whether a current ready material can serve a
+// new word: its introducing sentence lies in Read text and, for a word, its
+// current occurrence is an Eligible occurrence (ADR 0180 §1). An Idiom's
+// occurrence is a matched word, not a vocabulary identity. A material the
+// current analysis does not hold has no sentence facts and fails closed.
+func newWordMaterialUsable(item domain.StudyMaterial, sentence StudyMaterialSentence, readText []domain.StudyBookReadText) bool {
+	if sentence.Current.BookID == "" {
+		return false
+	}
+	position := domain.StudyMaterialPosition{BookID: sentence.Current.BookID, BookStartOffset: sentence.CurrentBookStartOffset}
+	if !domain.StudyNewWordMaterialUsable(item, position, readText) {
+		return false
+	}
+	return item.IsIdiom() || domain.OccurrenceEligible(item.Language, sentence.EffectiveLemma, sentence.UPOS, sentence.Dependency)
 }
 
 // boundNewWordMaterial returns the material already bound to a new-word plan

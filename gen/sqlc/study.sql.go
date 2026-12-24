@@ -783,8 +783,9 @@ SELECT DISTINCT ON (m.id) m.id::text AS material_id,
        ct.end_offset::bigint AS current_end_offset,
        (csu.start_offset + ct.start_offset)::bigint AS current_book_start_offset,
        cs.sentence_text AS current_sentence_text,
-       COALESCE(d.canonical_lemma, ct.canonical_lemma) AS effective_lemma,
-       ct.upos AS upos,
+       COALESCE(d.canonical_lemma, target.canonical_lemma) AS effective_lemma,
+       target.upos AS upos,
+       target.dependency AS dependency,
        COALESCE(d.excluded, false)::boolean AS excluded
   FROM study_material m
   JOIN corpus_tokens st ON st.owner_id = m.owner_id AND st.analysis_run_id = m.analysis_run_id
@@ -805,10 +806,31 @@ SELECT DISTINCT ON (m.id) m.id::text AS material_id,
   JOIN corpus_tokens ct ON ct.owner_id = cs.owner_id AND ct.analysis_run_id = cs.analysis_run_id
    AND ct.corpus_id = cs.corpus_id AND ct.sentence_ordinal = cs.sentence_ordinal
    AND ct.start_offset = st.start_offset AND ct.end_offset = st.end_offset
+  -- The material's target word of a shared span (a Multiword token's words,
+  -- ADR 0150): the word at the source token's rank in the current span, or the
+  -- last one when the span lost words. ct above resolves the occurrence ref to
+  -- the span's first token; target supplies the identity facts. A shared span's
+  -- first word is always at rank 0, so a decision on it still applies below.
+  JOIN LATERAL (
+    SELECT w.canonical_lemma, w.upos, w.dependency, w.token_ordinal
+      FROM (SELECT it.canonical_lemma, it.upos, it.dependency, it.token_ordinal,
+                   (row_number() OVER (ORDER BY it.token_ordinal) - 1) AS rank,
+                   count(*) OVER () AS size
+              FROM corpus_tokens it
+             WHERE it.owner_id = ct.owner_id AND it.analysis_run_id = ct.analysis_run_id
+               AND it.corpus_id = ct.corpus_id AND it.sentence_ordinal = ct.sentence_ordinal
+               AND it.start_offset = ct.start_offset AND it.end_offset = ct.end_offset) w
+     WHERE w.rank = LEAST((SELECT count(*) FROM corpus_tokens sw
+                            WHERE sw.owner_id = st.owner_id AND sw.analysis_run_id = st.analysis_run_id
+                              AND sw.corpus_id = st.corpus_id AND sw.sentence_ordinal = st.sentence_ordinal
+                              AND sw.start_offset = st.start_offset AND sw.end_offset = st.end_offset
+                              AND sw.token_ordinal < st.token_ordinal), w.size - 1)
+  ) target ON true
   LEFT JOIN occurrence_lemma_corrections d ON d.owner_id = m.owner_id
    AND d.book_id = m.book_id AND d.analysis_run_id = ca.analysis_run_id AND d.corpus_id = ca.corpus_id
    AND d.source_document_id = cs.unit_id AND d.start_offset = ct.start_offset AND d.end_offset = ct.end_offset
    -- A decision on a shared span applies to its first word only (ADR 0150).
+   AND target.token_ordinal = ct.token_ordinal
    AND NOT EXISTS (SELECT 1 FROM corpus_tokens dw
      WHERE dw.owner_id = ct.owner_id AND dw.analysis_run_id = ct.analysis_run_id AND dw.corpus_id = ct.corpus_id
        AND dw.sentence_ordinal = ct.sentence_ordinal AND dw.start_offset = ct.start_offset AND dw.end_offset = ct.end_offset
@@ -844,17 +866,21 @@ type ListStudyMaterialCurrentSentencesRow struct {
 	CurrentSentenceText    string
 	EffectiveLemma         string
 	Upos                   string
+	Dependency             string
 	Excluded               bool
 }
 
 // For each of the owner's current ready Study material records in the study
 // language, the token it was taken from in its own run, the same token in the
 // Book's current analysis (found by the locator an Analysis update carries
-// decisions by), the sentence holding it there, and that token's effective
-// lemma, part of speech and exclusion. A token the current analysis does not
-// hold has no row. A shared span (a Multiword token's words, ADR 0150) resolves
-// to its first token, as GetStudyOccurrenceSentence does. Planning reads it once
-// to decide every refresh (ADR 0154).
+// decisions by), the sentence holding it there, and the material's target
+// token's effective lemma, part of speech, dependency and exclusion. A token
+// the current analysis does not hold has no row. The current occurrence ref
+// resolves a shared span (a Multiword token's words, ADR 0150) to its first
+// token, as GetStudyOccurrenceSentence does, while the identity facts belong to
+// the material's target word at its source span rank. Planning reads it once to
+// decide every refresh (ADR 0154). The dependency is a persisted fact for Go to
+// judge eligibility (ADR 0180 §2).
 func (q *Queries) ListStudyMaterialCurrentSentences(ctx context.Context, arg ListStudyMaterialCurrentSentencesParams) ([]ListStudyMaterialCurrentSentencesRow, error) {
 	rows, err := q.db.Query(ctx, listStudyMaterialCurrentSentences, arg.Owner, arg.Language)
 	if err != nil {
@@ -885,6 +911,7 @@ func (q *Queries) ListStudyMaterialCurrentSentences(ctx context.Context, arg Lis
 			&i.CurrentSentenceText,
 			&i.EffectiveLemma,
 			&i.Upos,
+			&i.Dependency,
 			&i.Excluded,
 		); err != nil {
 			return nil, err

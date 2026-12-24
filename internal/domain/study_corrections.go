@@ -23,6 +23,16 @@ type StudyOccurrenceRef struct {
 	StartOffset, EndOffset int64
 }
 
+// StudyRef names the occurrence as a Study occurrence reference, with the
+// locator an Analysis update carries decisions across runs by.
+func (o LemmaReviewOccurrence) StudyRef() StudyOccurrenceRef {
+	return StudyOccurrenceRef{
+		BookID: o.BookID, AnalysisRunID: o.AnalysisRunID, CorpusID: o.CorpusID,
+		SentenceOrdinal: o.SentenceOrdinal, TokenOrdinal: o.TokenOrdinal,
+		UnitID: o.SourceDocumentID, StartOffset: o.StartOffset, EndOffset: o.EndOffset,
+	}
+}
+
 // sameRun reports that the other ref is this occurrence in the same analysis
 // run: the same sentence and token ordinals.
 func (r StudyOccurrenceRef) sameRun(o StudyOccurrenceRef) bool {

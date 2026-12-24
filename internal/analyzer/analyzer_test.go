@@ -28,3 +28,22 @@ func TestFakeSatisfiesAnalyzerContract(t *testing.T) {
 		return fake
 	})
 }
+
+func TestSentenceTokenDependencyChecksTheOrdinalBounds(t *testing.T) {
+	t.Parallel()
+	sentence := analyzer.Sentence{Tokens: []analyzer.Token{{Dependency: "root"}}}
+	for _, test := range []struct {
+		name    string
+		ordinal int64
+		want    string
+	}{
+		{"the first token", 0, "root"},
+		{"a negative ordinal", -1, ""},
+		{"an ordinal past the last token", 1, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, test.want, sentence.TokenDependency(test.ordinal))
+		})
+	}
+}

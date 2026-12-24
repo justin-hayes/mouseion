@@ -21,6 +21,9 @@ func studyReviewContextScenarios() []Scenario {
 		{Name: "a report on a Review-context card retires its sentence for the next card", Run: reviewContextReportScenario},
 		{Name: "a retired sentence is never chosen as a Review context", Run: reviewContextRetiredSentenceScenario},
 		{Name: "a Mature review uses a word's Review contexts in rank order before age", Run: reviewContextRankOrderScenario},
+		{Name: "an unused Review context on a separable particle is removed", Run: reviewContextParticleRemovedScenario},
+		{Name: "a used Review context on a separable particle is kept", Run: reviewContextParticleUsedScenario},
+		{Name: "a Review context whose token a Lemma correction no longer identifies is removed", Run: reviewContextIdentityChangeScenario},
 	}
 }
 
@@ -324,4 +327,101 @@ func reviewContextRankOrderScenario(t *testing.T, h Harness) {
 	require.NotNil(t, card.Context)
 	assert.Equal(t, better.SentenceOrdinal, card.Context.SentenceOrdinal, "the lower step is used first, though it is newer")
 	assert.Equal(t, 1, card.Context.RankingStep)
+}
+
+// reviewContextFortOccurrence seeds a Book holding one eligible occurrence of
+// the adverb "fort" and returns its ref. A scenario turns its token into a
+// separable particle with an Analysis update.
+func reviewContextFortOccurrence(t *testing.T, h Harness, owner string) (string, domain.StudyOccurrenceRef) {
+	t.Helper()
+	bookID := h.Seeds().SeedBook(t, owner, BookSeed{Occurrences: []OccurrenceSeed{
+		{Surface: "fort", Lemma: "fort", UPOS: "ADV", Dependency: "advmod"},
+	}})
+	found, err := h.LemmaReview().ListLemmaReviewOccurrences(owner, bookID, "fort")
+	require.NoError(t, err)
+	require.Len(t, found, 1)
+	return bookID, found[0].StudyRef()
+}
+
+// reviewContextParticleRecord builds a ready Review context for the adverb
+// "fort" at the occurrence.
+func reviewContextParticleRecord(t *testing.T, h Harness, owner string, word domain.StudyProgress, ref domain.StudyOccurrenceRef) domain.ReviewContextRecord {
+	t.Helper()
+	record := reviewContextRecord(t, h, owner, word, ref)
+	record.TargetWord, record.Gloss, record.Form.Surface = "fort", "away", "fort"
+	return record
+}
+
+// reviewContextParticleRemovedScenario holds that an unused agreeing Review
+// context whose current token domain.OccurrenceEligible rejects (a separable
+// verb particle) is removed as stale, freeing its occurrence to be assessed
+// again (ADR 0157 §10, ADR 0180 §1-2).
+func reviewContextParticleRemovedScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, progress := h.Seeds().Owner(), h.StudyProgress()
+	bookID, ref := reviewContextFortOccurrence(t, h, owner)
+	word := matureReviewContextWord(t, h, owner, studyWord(Language, "fort", "ADV"))
+	record := reviewContextParticleRecord(t, h, owner, word, ref)
+	require.NoError(t, progress.RecordStudyReviewContext(owner, record))
+	require.Len(t, storedReviewContexts(t, h, owner, word), 1, "the context is ready while the token is eligible")
+
+	// An Analysis update turns the token into a separable particle.
+	h.Seeds().SeedStudySentenceChange(t, owner, bookID, ref.SentenceOrdinal, record.Sentence, domain.SeparablePrefixDependency)
+	assert.Empty(t, storedReviewContexts(t, h, owner, word), "an unused context on a separable particle is removed")
+
+	// The occurrence is assessable again: the unique occurrence index is free.
+	require.NoError(t, progress.RecordStudyReviewContext(owner, record))
+	assert.Empty(t, storedReviewContexts(t, h, owner, word))
+}
+
+// reviewContextParticleUsedScenario holds that a used Review context stays as
+// history even when its token becomes a separable particle (ADR 0157 §10).
+func reviewContextParticleUsedScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, progress := h.Seeds().Owner(), h.StudyProgress()
+	bookID, ref := reviewContextFortOccurrence(t, h, owner)
+	word := matureReviewContextWord(t, h, owner, studyWord(Language, "fort", "ADV"))
+	record := reviewContextParticleRecord(t, h, owner, word, ref)
+	require.NoError(t, progress.RecordStudyReviewContext(owner, record))
+	contexts := storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+	used := contexts[0]
+
+	due := word.Memory.Due
+	after := word.Memory
+	after.Due, after.Reps, after.LastReview = due.Add(24*time.Hour), after.Reps+1, due
+	require.NoError(t, progress.RecordStudyGrade(owner, domain.StudyGradeRecord{
+		ProgressID: word.ID, Grade: domain.StudyGradeGotIt, ReviewedAt: due, StudyDay: domain.StudyDay(due),
+		ExpectedReps: word.Memory.Reps, ContextKind: domain.ReviewContextReview, ReviewContextID: used.ID, After: after,
+	}))
+
+	// An Analysis update turns the token into a separable particle.
+	h.Seeds().SeedStudySentenceChange(t, owner, bookID, ref.SentenceOrdinal, record.Sentence, domain.SeparablePrefixDependency)
+
+	contexts = storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1, "a used context on a separable particle stays as history")
+	assert.Equal(t, used.ID, contexts[0].ID)
+	assert.True(t, contexts[0].Used)
+}
+
+// reviewContextIdentityChangeScenario holds that an unused agreeing Review
+// context whose token no longer identifies the word is removed, as both stores
+// apply StudyOccurrenceIdentifies (ADR 0157 §10).
+func reviewContextIdentityChangeScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, progress := h.Seeds().Owner(), h.StudyProgress()
+	bookID := seedReviewBook(t, h)
+	word := matureReviewContextWord(t, h, owner, studyNoun("weg"))
+	occurrence := reviewOccurrence(t, h, bookID, 0)
+	record := reviewContextRecord(t, h, owner, word, occurrence.StudyRef())
+	require.NoError(t, progress.RecordStudyReviewContext(owner, record))
+	require.Len(t, storedReviewContexts(t, h, owner, word), 1)
+
+	corrected := reviewProposal(h, bookID, "correct", "pfad", occurrence)
+	require.NoError(t, h.LemmaReview().PutLemmaDecisionProposal(corrected, previewProposal(t, h, corrected)))
+	assert.Empty(t, storedReviewContexts(t, h, owner, word), "a token that belongs to another lemma is removed")
+
+	// The occurrence is assessable again: the unique occurrence index is free.
+	require.NoError(t, progress.RecordStudyReviewContext(owner, record))
+	assert.Empty(t, storedReviewContexts(t, h, owner, word))
 }

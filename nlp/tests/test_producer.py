@@ -373,7 +373,7 @@ def test_german_normalization_preserves_modern_sharp_s_and_maps_historical_forms
         "esszimmer",
     ]
     assert artifact.normalization_profile.name == "german-standard-post-1996"
-    assert artifact.normalization_profile.version == "16"
+    assert artifact.normalization_profile.version == "17"
 
 
 def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
@@ -604,7 +604,7 @@ def test_german_separable_verbs_reattach_and_ignore_homographs() -> None:
     assert prepositional[1].canonical_lemma == "stehen"
     assert fixed[1].canonical_lemma == "bleiben"
     assert unknown[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "16"
+    assert artifact.normalization_profile.version == "17"
 
 
 def test_german_particle_before_verb_across_conjunction_is_not_reattached() -> None:
@@ -843,7 +843,7 @@ def test_german_recovers_separable_verb_when_particle_is_advmod() -> None:
     assert pre_verbal[1].canonical_lemma == "sehen"
     assert homograph[1].canonical_lemma == "stehen"
     assert other_homograph[1].canonical_lemma == "gehen"
-    assert artifact.normalization_profile.version == "16"
+    assert artifact.normalization_profile.version == "17"
 
 
 def _german_sentence(text: str, rows: list[tuple[str, str, str, int, str]]) -> Any:
@@ -9008,7 +9008,7 @@ def test_multiword_token_with_every_word_rejected_is_not_emitted() -> None:
 def test_normalization_versions_are_raised_for_native_tag_languages() -> None:
     producer = Producer(pipeline_factory=lambda _language: lambda _value: None)
 
-    assert producer.normalization_identity("de")[1] == "16"
+    assert producer.normalization_identity("de")[1] == "17"
     assert producer.normalization_identity("el")[1] == "16"
     assert producer.normalization_identity("fr")[1] == producer_module.FRENCH_NORMALIZATION_VERSION
     assert producer.normalization_identity("it") == ("italian", "14")
@@ -9500,6 +9500,179 @@ def test_german_recoveries_and_hin_verbs_still_reattach() -> None:
             spec.append(("sie", "sie", "PRON", 2, "obl"))
         spec.append((particle, particle, "ADV", 2, "compound:prt"))
         assert _separable_case(text, spec)[1].canonical_lemma == expected
+
+
+def test_german_added_prefixes_reattach() -> None:
+    cases = [
+        (
+            "Er trat an das Pult heran.",
+            [
+                ("Er", "er", "PRON", 2, "nsubj"),
+                ("trat", "treten", "VERB", 0, "root"),
+                ("an", "an", "ADP", 5, "case"),
+                ("das", "der", "DET", 5, "det"),
+                ("Pult", "Pult", "NOUN", 2, "obl"),
+                ("heran", "heran", "ADV", 2, "compound:prt"),
+            ],
+            1,
+            "herantreten",
+        ),
+        (
+            "Die Sonne trat hinter den Wolken hervor.",
+            [
+                ("Die", "der", "DET", 2, "det"),
+                ("Sonne", "Sonne", "NOUN", 3, "nsubj"),
+                ("trat", "treten", "VERB", 0, "root"),
+                ("hinter", "hinter", "ADP", 6, "case"),
+                ("den", "der", "DET", 6, "det"),
+                ("Wolken", "Wolke", "NOUN", 3, "obl"),
+                ("hervor", "hervor", "ADV", 3, "compound:prt"),
+            ],
+            2,
+            "hervortreten",
+        ),
+        (
+            "Die Kinder eilten herbei.",
+            [
+                ("Die", "der", "DET", 2, "det"),
+                ("Kinder", "Kind", "NOUN", 3, "nsubj"),
+                ("eilten", "eilen", "VERB", 0, "root"),
+                ("herbei", "herbei", "ADV", 3, "compound:prt"),
+            ],
+            2,
+            "herbeieilen",
+        ),
+        (
+            "Er kam herüber.",
+            [
+                ("Er", "er", "PRON", 2, "nsubj"),
+                ("kam", "kommen", "VERB", 0, "root"),
+                ("herüber", "herüber", "ADV", 2, "compound:prt"),
+            ],
+            1,
+            "herüberkommen",
+        ),
+        (
+            "Sie blickte hinüber.",
+            [
+                ("Sie", "sie", "PRON", 2, "nsubj"),
+                ("blickte", "blicken", "VERB", 0, "root"),
+                ("hinüber", "hinüber", "ADV", 2, "compound:prt"),
+            ],
+            1,
+            "hinüberblicken",
+        ),
+        (
+            "Er reiste umher.",
+            [
+                ("Er", "er", "PRON", 2, "nsubj"),
+                ("reiste", "reisen", "VERB", 0, "root"),
+                ("umher", "umher", "ADV", 2, "compound:prt"),
+            ],
+            1,
+            "umherreisen",
+        ),
+        (
+            "Er stellte es dar.",
+            [
+                ("Er", "er", "PRON", 2, "nsubj"),
+                ("stellte", "stellen", "VERB", 0, "root"),
+                ("es", "es", "PRON", 2, "obj"),
+                ("dar", "dar", "ADV", 2, "compound:prt"),
+            ],
+            1,
+            "darstellen",
+        ),
+        (
+            "Die Feier fand am Abend statt.",
+            [
+                ("Die", "der", "DET", 2, "det"),
+                ("Feier", "Feier", "NOUN", 3, "nsubj"),
+                ("fand", "finden", "VERB", 0, "root"),
+                ("am", "an", "ADP", 5, "case"),
+                ("Abend", "Abend", "NOUN", 3, "obl"),
+                ("statt", "statt", "ADP", 3, "compound:prt"),
+            ],
+            2,
+            "stattfinden",
+        ),
+        (
+            "Er nahm an der Sitzung teil.",
+            [
+                ("Er", "er", "PRON", 2, "nsubj"),
+                ("nahm", "nehmen", "VERB", 0, "root"),
+                ("an", "an", "ADP", 5, "case"),
+                ("der", "der", "DET", 5, "det"),
+                ("Sitzung", "Sitzung", "NOUN", 2, "obl"),
+                ("teil", "teil", "ADV", 2, "compound:prt"),
+            ],
+            1,
+            "teilnehmen",
+        ),
+        (
+            "Das Bild spiegelt die Zeit wider.",
+            [
+                ("Das", "der", "DET", 2, "det"),
+                ("Bild", "Bild", "NOUN", 3, "nsubj"),
+                ("spiegelt", "spiegeln", "VERB", 0, "root"),
+                ("die", "der", "DET", 5, "det"),
+                ("Zeit", "Zeit", "NOUN", 3, "obj"),
+                ("wider", "wider", "ADV", 3, "compound:prt"),
+            ],
+            2,
+            "widerspiegeln",
+        ),
+    ]
+    for text, spec, verb_index, expected in cases:
+        tokens = _separable_case(text, spec)
+        assert tokens[verb_index].canonical_lemma == expected
+
+
+def test_german_added_prefix_homographs_keep_the_base_verb() -> None:
+    tokens = _separable_case(
+        "Er kaufte statt eines Autos ein Rad.",
+        [
+            ("Er", "er", "PRON", 2, "nsubj"),
+            ("kaufte", "kaufen", "VERB", 0, "root"),
+            ("statt", "statt", "ADP", 5, "case"),
+            ("eines", "ein", "DET", 5, "det"),
+            ("Autos", "Auto", "NOUN", 2, "obl"),
+            ("ein", "ein", "DET", 7, "det"),
+            ("Rad", "Rad", "NOUN", 2, "obj"),
+        ],
+    )
+    assert tokens[1].canonical_lemma == "kaufen"
+    assert tokens[2].canonical_lemma == "statt"
+
+    tokens = _separable_case(
+        "Er blieb zu Hause, statt zu arbeiten.",
+        [
+            ("Er", "er", "PRON", 2, "nsubj"),
+            ("blieb", "bleiben", "VERB", 0, "root"),
+            ("zu", "zu", "ADP", 4, "case"),
+            ("Hause", "Haus", "NOUN", 2, "obl"),
+            (",", ",", "PUNCT", 2, "punct"),
+            ("statt", "statt", "ADP", 8, "mark"),
+            ("zu", "zu", "PART", 8, "mark"),
+            ("arbeiten", "arbeiten", "VERB", 2, "advcl"),
+        ],
+    )
+    assert tokens[1].canonical_lemma == "bleiben"
+    assert tokens[5].canonical_lemma == "statt"
+    assert tokens[7].canonical_lemma == "arbeiten"
+
+    tokens = _separable_case(
+        "Er handelte wider besseres Wissen.",
+        [
+            ("Er", "er", "PRON", 2, "nsubj"),
+            ("handelte", "handeln", "VERB", 0, "root"),
+            ("wider", "wider", "ADP", 2, "advmod"),
+            ("besseres", "gut", "ADJ", 5, "amod"),
+            ("Wissen", "Wissen", "NOUN", 2, "obl"),
+        ],
+    )
+    assert tokens[1].canonical_lemma == "handeln"
+    assert tokens[2].canonical_lemma == "wider"
 
 
 def test_french_compound_merge_takes_an_outside_governor_or_becomes_root() -> None:

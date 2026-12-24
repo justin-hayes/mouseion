@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
@@ -119,6 +120,55 @@ func TestStudyCorrectionReintroducesAWordInNewMaterialAndKeepsItsProgress(t *tes
 	assert.Len(t, s.reviewLog(haus.ID), 2)
 }
 
+func TestStudyReintroducesAWordWhoseSentenceUsesAParticle(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "fort", UPOS: "ADV", Occurrences: 2})
+	s.introduceAllGotIt()
+	fort := s.word("fort")
+	original := s.material(fort.MaterialID)
+	require.Equal(t, domain.StudyMaterialReady, original.State)
+
+	// A later Analysis update keeps the introducing occurrence's locator and
+	// tags it a Separable particle, so it is not an Eligible occurrence of the
+	// adverb in the Book's current analysis.
+	s.republish(bookID)
+	located, err := s.store.StudyOccurrenceLocator(s.ctx, s.owner.ID, original.Source())
+	require.NoError(t, err)
+	current, err := s.store.StudyOccurrenceSentence(s.ctx, s.owner.ID, located)
+	require.NoError(t, err)
+	tag, err := s.store.Pool().Exec(s.ctx, `
+UPDATE corpus_tokens SET dependency='compound:prt'
+ WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 AND sentence_ordinal=$4 AND token_ordinal=$5`,
+		s.owner.ID, current.Occurrence.AnalysisRunID, current.Occurrence.CorpusID, current.Occurrence.SentenceOrdinal, current.Occurrence.TokenOrdinal)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, tag.RowsAffected(), "exactly the introducing occurrence becomes a Separable particle in the current analysis")
+
+	s.clock.Advance(24 * time.Hour)
+	page := s.page()
+	waiting := s.word("fort")
+	assert.True(t, waiting.Reintroducing, "material whose occurrence is ineligible is replaced")
+	assert.Equal(t, fort.MaterialID, waiting.MaterialID)
+	assert.Equal(t, fort.Memory, waiting.Memory, "the scheduling state is unchanged")
+	assert.Contains(t, s.detailsPage("de"), "waiting for a new sentence after a correction")
+	assert.NotContains(t, page, original.Sentence, "the particle sentence is not shown")
+
+	// Preparation takes the remaining free-adverb occurrence.
+	s.prepare("de")
+	s.page()
+	reintroduced := s.word("fort")
+	replacement := s.material(reintroduced.MaterialID)
+	assert.NotEqual(t, original.SentenceOrdinal, replacement.SentenceOrdinal, "the new material comes from the valid occurrence")
+	assert.Equal(t, domain.StudyMaterialReady, replacement.State)
+	assert.Equal(t, "fort", replacement.TargetWord)
+	assert.Equal(t, replacement.Gloss, reintroduced.LearnedMeaning, "the learned meaning is re-anchored to the new Gloss")
+	assert.True(t, reintroduced.Corrected(), "the card is marked as corrected")
+	assert.False(t, reintroduced.Reintroducing)
+	assert.Equal(t, fort.Memory, reintroduced.Memory, "the FSRS state, due time and counts are unchanged")
+	assert.Equal(t, fort.IntroducedAt, reintroduced.IntroducedAt)
+	assert.Len(t, s.reviewLog(fort.ID), 1, "the review history is kept")
+}
+
 // republish simulates an Analysis update that publishes a new run of the Book
 // under the same extraction: every sentence is copied with its ordinal shifted,
 // so only the token's place in its unit says it is the same occurrence.
@@ -162,4 +212,80 @@ SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2 AN
 		s.owner.ID, newRun, newCorpus).Scan(&unitID))
 	s.seedWholeBookReadText(s.t, bookID, newRun, newCorpus, unitID)
 	return newRun
+}
+
+// TestStudyCorrectionCheckValidatesTheReturningWordBeforeItIsServed holds that
+// the correction check verifies the word the day plan actually selects: a
+// returning Again word ahead of an earlier-due fresh review. Its Introducing
+// occurrence became a Separable particle in the current analysis, so the stale
+// sentence is replaced before it is served and the fresh review follows.
+func TestStudyCorrectionCheckValidatesTheReturningWordBeforeItIsServed(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.sevenReviewsDue()
+	studyDay := "2026-11-26"
+	page := s.page()
+	plan := s.dayPlan("de", studyDay)
+	require.Len(t, plan.Items, 7)
+	firstLemma := plan.Items[0].Item.CanonicalLemma
+	first := s.progressByLemma(firstLemma)
+	original := s.material(first.MaterialID)
+	require.Equal(t, domain.StudyMaterialReady, original.State)
+
+	require.Equal(t, http.StatusSeeOther, s.gradePlanCardAs(page, "again").Code)
+	for i := 1; i <= 5; i++ {
+		page = s.page()
+		require.Equal(t, s.progressByLemma(plan.Items[i].Item.CanonicalLemma).ID, pageProgressID(t, page), "fresh plan entry %d", i)
+		require.Equal(t, http.StatusSeeOther, s.gradePlanCardAs(page, "got-it").Code)
+	}
+	plan = s.dayPlan("de", studyDay)
+	require.Equal(t, 6, plan.AnswerCount)
+	require.Equal(t, 2, plan.Remaining())
+	returning := s.progressByLemma(firstLemma)
+
+	// The returning word's introducing token becomes a Separable particle in
+	// the Book's current analysis while the last fresh review stays valid.
+	tag, err := s.store.Pool().Exec(s.ctx, `
+UPDATE corpus_tokens SET dependency='compound:prt'
+ WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 AND sentence_ordinal=$4 AND token_ordinal=$5`,
+		s.owner.ID, original.AnalysisRunID, original.CorpusID, original.SentenceOrdinal, original.TokenOrdinal)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, tag.RowsAffected(), "exactly the returning word's introducing occurrence becomes a Separable particle")
+
+	page = s.page()
+	returned := s.word(firstLemma)
+	assert.True(t, returned.Reintroducing, "the returning word's particle material is replaced")
+	assert.Equal(t, original.ID, returned.MaterialID)
+	assert.Equal(t, returning.Memory, returned.Memory, "the FSRS state is kept")
+	assert.NotContains(t, page, original.Sentence, "the stale Separable particle sentence is not served")
+	fresh := s.progressByLemma(plan.Items[6].Item.CanonicalLemma)
+	assert.Equal(t, fresh.ID, pageProgressID(t, page), "the fresh due review is served after the returning word is checked")
+}
+
+// TestStudyCorrectionCheckContinuesToTheNextPlannedWord holds that a word the
+// correction check changed leaves the next planned word checked too, so no card
+// with a stale Separable particle sentence is served.
+func TestStudyCorrectionCheckContinuesToTheNextPlannedWord(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.preparedBook(
+		testutil.CorpusWord{Lemma: "fort", UPOS: "ADV", Occurrences: 2},
+		testutil.CorpusWord{Lemma: "gut", UPOS: "ADV", Occurrences: 2},
+	)
+	s.introduceAllGotIt()
+	s.clock.Advance(24 * time.Hour)
+	for _, lemma := range []string{"fort", "gut"} {
+		material := s.material(s.word(lemma).MaterialID)
+		tag, err := s.store.Pool().Exec(s.ctx, `
+UPDATE corpus_tokens SET dependency='compound:prt'
+ WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 AND sentence_ordinal=$4 AND token_ordinal=$5`,
+			s.owner.ID, material.AnalysisRunID, material.CorpusID, material.SentenceOrdinal, material.TokenOrdinal)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, tag.RowsAffected(), "%s's introducing occurrence becomes a Separable particle", lemma)
+	}
+
+	_ = s.page()
+	for _, lemma := range []string{"fort", "gut"} {
+		assert.True(t, s.word(lemma).Reintroducing, "%s is re-introduced from another Eligible occurrence", lemma)
+	}
 }

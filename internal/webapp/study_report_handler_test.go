@@ -292,18 +292,22 @@ func TestStudyReportOnAReviewContextUsesTheContextTheCardShowed(t *testing.T) {
 	card := onlyDueStudyWord(t, store)
 	material, err := store.GetStudyMaterial(t.Context(), fixtures.OwnerID, card.MaterialID)
 	require.NoError(t, err)
-	recSource := domain.StudyOccurrenceRef{
-		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
-		SentenceOrdinal: material.SentenceOrdinal, TokenOrdinal: material.TokenOrdinal,
+	// The fixture's due word has no canned occurrence of its own, so seed one
+	// that identifies it and record the context on that occurrence.
+	occurrence := domain.LemmaReviewOccurrence{
+		OwnerID: fixtures.OwnerID, BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
+		SourceDocumentID: "fixture-due-unit", StartOffset: 100, EndOffset: 104,
+		SentenceOrdinal: 7, TokenOrdinal: 1, Surface: "Wort", RawLemma: card.CanonicalLemma,
+		CanonicalLemma: card.CanonicalLemma, UPOS: card.UPOS, Dependency: "root", SentenceText: "Hier steht ein Wort.",
 	}
-	located, err := store.StudyOccurrenceLocator(t.Context(), fixtures.OwnerID, recSource)
-	require.NoError(t, err)
-	sentence, err := store.StudyOccurrenceSentence(t.Context(), fixtures.OwnerID, located)
+	store.SeedLemmaReviewOccurrence(occurrence)
+	recSource := occurrence.StudyRef()
+	sentence, err := store.StudyOccurrenceSentence(t.Context(), fixtures.OwnerID, recSource)
 	require.NoError(t, err)
 	require.NoError(t, store.RecordStudyReviewContext(t.Context(), fixtures.OwnerID, domain.ReviewContextRecord{
 		ProgressID: card.ID, Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
-		BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
-		SentenceOrdinal: material.SentenceOrdinal, TokenOrdinal: material.TokenOrdinal,
+		BookID: recSource.BookID, AnalysisRunID: recSource.AnalysisRunID, CorpusID: recSource.CorpusID,
+		SentenceOrdinal: recSource.SentenceOrdinal, TokenOrdinal: recSource.TokenOrdinal,
 		Sentence: sentence.Text, TargetWord: "Weg", Gloss: material.Gloss, SentenceTranslation: material.SentenceTranslation,
 		Form: domain.StudyContextForm{Surface: "Weg"}, RankingStep: 1,
 	}))

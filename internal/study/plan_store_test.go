@@ -175,6 +175,10 @@ func (unexercisedSeamStore) SupersedeStudyMaterial(context.Context, string, stri
 	panic(unexercisedSeam("CorrectionStore.SupersedeStudyMaterial"))
 }
 
+func (unexercisedSeamStore) SupersedeUnintroducedStudyMaterial(context.Context, string, string) (bool, error) {
+	panic(unexercisedSeam("plannerRefreshStore.SupersedeUnintroducedStudyMaterial"))
+}
+
 func (unexercisedSeamStore) RelocateStudyMaterial(context.Context, string, string, domain.StudyOccurrenceRef) error {
 	panic(unexercisedSeam("CorrectionStore.RelocateStudyMaterial"))
 }
@@ -274,6 +278,9 @@ type planStore struct {
 	notReserved     bool
 	clearErr        error
 	supersedeErr    error
+	// introducedAtWrite are words whose progress a learner created after the
+	// planner read progress, before the conditional material write.
+	introducedAtWrite []domain.StudyItem
 }
 
 // reservedRefresh is a refresh the planner reserved.
@@ -371,6 +378,19 @@ func (s *planStore) SupersedeStudyMaterial(_ context.Context, _, id string) erro
 	}
 	s.superseded = append(s.superseded, id)
 	return nil
+}
+
+func (s *planStore) SupersedeUnintroducedStudyMaterial(_ context.Context, _, id string) (bool, error) {
+	if s.supersedeErr != nil {
+		return false, s.supersedeErr
+	}
+	for _, material := range s.material {
+		if material.ID == id && slices.Contains(s.introducedAtWrite, material.StudyItem) {
+			return false, nil
+		}
+	}
+	s.superseded = append(s.superseded, id)
+	return true, nil
 }
 
 func (s *planStore) RelocateStudyMaterial(_ context.Context, _, id string, ref domain.StudyOccurrenceRef) error {

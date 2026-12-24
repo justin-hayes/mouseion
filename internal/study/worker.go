@@ -412,9 +412,11 @@ const (
 
 // pinnedSentence prepares a refresh from the occurrence it was pinned to, now
 // in its new sentence. It applies the same quality gate, named-entity veto,
-// speaker-label restrictions, retired-sentence rule and lexical identity as a
-// Representative sentence, but never looks for another occurrence. A sentence
-// the provider rejected for the word (rejected) is not sent again.
+// speaker-label restrictions, retired-sentence rule, lexical identity and
+// eligibility as a Representative sentence, but never looks for another
+// occurrence. An occurrence the eligibility rule rejects no longer identifies
+// the word. A sentence the provider rejected for the word (rejected) is not
+// sent again.
 func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, material domain.StudyMaterial, rejected []domain.StudyOccurrenceRef) (sentenceChoice, domain.ConcordanceResultOccurrence, bool, error) {
 	occurrence, err := w.Store.GetStudyPinnedOccurrence(ctx, owner, material.Language, material.Source())
 	if errors.Is(err, domain.ErrNotFound) {
@@ -440,6 +442,9 @@ func (w *MaterialWorker) pinnedSentence(ctx context.Context, owner string, mater
 	}
 	sentence, ok := sentences[occurrence.SentenceOrdinal]
 	if !ok || effectiveDiscriminator(occurrence, sentence) != material.LexicalDiscriminator {
+		return sentenceChoice{}, occurrence, false, nil
+	}
+	if !domain.OccurrenceEligible(material.Language, occurrence.EffectiveLemma, occurrence.UPOS, sentence.TokenDependency(occurrence.TokenOrdinal)) {
 		return sentenceChoice{}, occurrence, false, nil
 	}
 	if targetInsideNamedEntity(sentence, occurrence) {
@@ -927,13 +932,14 @@ func (s *sentenceSearch) best() (sentenceChoice, bool, error) {
 	return sentenceChoice{}, false, nil
 }
 
-// scoreOccurrences keeps the occurrences of the word's full identity whose
-// sentence the gate accepts. An occurrence belongs to the identity only when
-// its effective lexical discriminator matches: a corrected occurrence carries
-// none, and any other carries its token's. A retired occurrence is skipped.
-// An occurrence outside Read text is skipped too, and counted as skippedOutsideRead
-// so the caller can tell a word waiting for the reading evidence to change from
-// one with no passing sentence (spec #3261, #3349).
+// scoreOccurrences keeps the occurrences of the word's full identity that are
+// eligible and whose sentence the gate accepts. An occurrence belongs to the
+// identity only when its effective lexical discriminator matches: a corrected
+// occurrence carries none, and any other carries its token's. An occurrence the
+// eligibility rule rejects is skipped as not this word's. A retired occurrence
+// is skipped. An occurrence outside Read text is skipped too, and counted as
+// skippedOutsideRead so the caller can tell a word waiting for the reading
+// evidence to change from one with no passing sentence (spec #3261, #3349).
 func (w *MaterialWorker) scoreOccurrences(ctx context.Context, owner string, identity domain.StudyItem, occurrences []domain.ConcordanceResultOccurrence, retired []domain.StudyOccurrenceRef, reader *idiomReader, read readText) ([]sentenceChoice, int, error) {
 	return scoreOccurrences(ctx, w.Store, owner, identity, occurrences, retired, reader, read)
 }
@@ -1032,17 +1038,21 @@ type scoredOccurrence int
 const (
 	// scoredAccepted is a gate-passing occurrence in Read text.
 	scoredAccepted scoredOccurrence = iota
-	// scoredSkipped is an occurrence that is not this word's, or whose sentence
-	// the gate rejects.
+	// scoredSkipped is an occurrence that is not this word's, is ineligible, or
+	// whose sentence the gate rejects.
 	scoredSkipped
 	// scoredOutsideRead is a gate-passing occurrence outside Read text.
 	scoredOutsideRead
 )
 
-// scoreOccurrence applies the full-identity check, the named-entity veto, the
-// sentence-quality gate and the no-spoiler rule to one occurrence.
+// scoreOccurrence applies the full-identity check, the eligibility rule, the
+// named-entity veto, the sentence-quality gate and the no-spoiler rule to one
+// occurrence.
 func scoreOccurrence(ctx context.Context, identity domain.StudyItem, occurrence domain.ConcordanceResultOccurrence, sentence analyzer.Sentence, effective []analyzer.Token, reader *idiomReader, read readText) (sentenceChoice, scoredOccurrence, error) {
 	if effectiveDiscriminator(occurrence, sentence) != identity.LexicalDiscriminator || targetInsideNamedEntity(sentence, occurrence) {
+		return sentenceChoice{}, scoredSkipped, nil
+	}
+	if !domain.OccurrenceEligible(identity.Language, occurrence.EffectiveLemma, occurrence.UPOS, sentence.TokenDependency(occurrence.TokenOrdinal)) {
 		return sentenceChoice{}, scoredSkipped, nil
 	}
 	quality := sentencequality.ScoreSentenceQuality(identity.Language, occurrence.Surface, occurrence.BookStartOffset, sentence, occurrence.TokenOrdinal)

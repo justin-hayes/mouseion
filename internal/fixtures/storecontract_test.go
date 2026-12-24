@@ -501,8 +501,9 @@ func (h *contractHarness) SeedBookAnalysis(_ *testing.T, owner, bookID string) {
 }
 
 // SeedStudySentenceChange publishes another analysis of the Book that keeps
-// every token's locator and gives the sentence at sentenceOrdinal new text.
-func (h *contractHarness) SeedStudySentenceChange(_ *testing.T, owner, bookID string, sentenceOrdinal int64, sentence string) {
+// every token's locator and gives the sentence at sentenceOrdinal new text. An
+// optional dependency also changes the sentence's first token's dependency.
+func (h *contractHarness) SeedStudySentenceChange(_ *testing.T, owner, bookID string, sentenceOrdinal int64, sentence string, dependency ...string) {
 	h.store.mu.Lock()
 	defer h.store.mu.Unlock()
 	if h.store.reanalyses == nil {
@@ -526,6 +527,9 @@ func (h *contractHarness) SeedStudySentenceChange(_ *testing.T, owner, bookID st
 		occurrences[i].AnalysisRunID, occurrences[i].CorpusID = runID, corpusID
 		if occurrences[i].SentenceOrdinal == sentenceOrdinal {
 			occurrences[i].SentenceText = sentence
+			if len(dependency) > 0 && dependency[0] != "" && occurrences[i].TokenOrdinal == 0 {
+				occurrences[i].Dependency = dependency[0]
+			}
 		}
 	}
 }
