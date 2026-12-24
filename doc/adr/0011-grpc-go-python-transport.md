@@ -1,6 +1,6 @@
 # ADR 0011: gRPC as the Go↔Python transport for the NLP service
 
-Status: **Accepted** · Date: 2026-08-21 · Author: Justin + Hermes
+Status: **Accepted; §1 amended by [ADR 0209](0209-nlp-service-runs-models-in-a-stopped-process.md)** · Date: 2026-08-21 · Author: Justin + Hermes
 
 ## Context
 
