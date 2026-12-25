@@ -36,7 +36,10 @@ are public, so downloading them needs no account.
 
 - The release version is one SemVer version shared by `web`, `nlp` and `chart`.
   The Git tag is `v<SemVer>`; the image tags and the chart's `version` and
-  `appVersion` are the same version without the `v`.
+  `appVersion` are the same version without the `v`. Release SemVer excludes
+  build metadata (`+...`), because that exact version is also the Docker image
+  tag and the chart's `version` and `appVersion`, and neither Docker tags nor
+  Helm versions accept `+`; numeric components have no leading zeros.
 - The dictionary changes separately, so it has its own version and is published
   separately. It is optional.
 - A published version never changes. The chart refers to every image by digest.
@@ -147,7 +150,11 @@ made by the node, not by these processes, and are not listed.
 ### §5 One web replica
 
 One web replica runs at a time, and its Deployment uses the `Recreate` strategy:
-the old Pod stops before the new one starts.
+on a Deployment update or upgrade, the old Pod stops before the new Pod starts.
+Deleting one Pod by hand can briefly overlap a same-version replacement while
+the old Pod terminates; that is safe because the replacement runs the same
+schema version and migrations are idempotent no-ops. No chart mechanism is added
+to lock across Pods.
 
 The reason is that migrations run inside the web server (§4). With overlapping
 Pods, a new version would change the schema while the old version was still

@@ -382,9 +382,11 @@ container-smoke:
 	env CONTAINER_SMOKE_WEB_IMAGE="$(CONTAINER_SMOKE_WEB_IMAGE)" CONTAINER_SMOKE_NLP_IMAGE="$(CONTAINER_SMOKE_NLP_IMAGE)" CONTAINER_SMOKE_BUILD="$(CONTAINER_SMOKE_BUILD)" tools/container-smoke.sh
 
 # Chart checks: Helm lint and render, Kubernetes 1.36 schema validation with
-# kubeconform, and the chart rules (Deployment and Service only, image
-# digests, restricted Pod security, no ServiceAccount token). The -only target
-# is the same check without the script's test, which `make check-tools` runs.
+# kubeconform, and the chart rules over parsed objects (Deployment and Service
+# only, image digests, restricted Pod security, no ServiceAccount token, one
+# replica with Recreate). Uses helm, kubeconform, kubectl and python3. The -only
+# target is the same check without the script's test, which `make check-tools`
+# runs.
 chart-check: tools
 	$(MISE_PATH) tools/chart-check_test.sh
 	$(MISE_PATH) tools/chart-check.sh
@@ -398,7 +400,7 @@ chart-check-only: tools
 # runs the web Pod against TLS PostgreSQL and a TLS object store reached by host
 # aliases, checks /readyz and /healthz through its Service and restarts the web
 # Pod to check migrations. Provisions real models, so it is heavy and not part
-# of preflight.
+# of plain preflight; PREFLIGHT_CHART_CLUSTER=1 adds it.
 chart-cluster-test: tools
 	$(MISE_PATH) tools/chart-cluster-test.sh
 
@@ -639,12 +641,13 @@ deadcode-only: go-tmp
 # can get CI's verdict locally before handoff. Add every new CI check to the
 # prerequisite list. A target whose script has a `*_test.sh` runs its test once
 # through `check-tools`, so preflight uses that check's `-only` variant and no
-# test runs twice. The integration, browser and container suites are separate
-# CI jobs that need a database, browsers or a Docker build with a real model
-# download, so they are opt-in: PREFLIGHT_INTEGRATION=1 adds `test-integration`
-# and `sqlc-vet` (which needs a database; plain `make preflight` does not run
-# it), PREFLIGHT_BROWSER=1 adds `browser-smoke`, and PREFLIGHT_CONTAINERS=1
-# adds `container-smoke`. The final
+# test runs twice. The integration, browser, container and chart-cluster suites
+# are separate CI jobs that need a database, browsers, or a Docker build with a
+# real model download or kind cluster, so they are opt-in:
+# PREFLIGHT_INTEGRATION=1 adds `test-integration` and `sqlc-vet` (which needs a
+# database; plain `make preflight` does not run it), PREFLIGHT_BROWSER=1 adds
+# `browser-smoke`, PREFLIGHT_CONTAINERS=1 adds `container-smoke`, and
+# PREFLIGHT_CHART_CLUSTER=1 adds `chart-cluster-test`. The final
 # `git diff --exit-code` reproduces CI's regeneration check, so run it on a
 # clean checkout (commit first); it fails on any diff, as CI does. The Commit
 # authors job is CI-only: it needs the pull request title, so run
@@ -653,9 +656,11 @@ deadcode-only: go-tmp
 PREFLIGHT_INTEGRATION ?= 0
 PREFLIGHT_BROWSER ?= 0
 PREFLIGHT_CONTAINERS ?= 0
+PREFLIGHT_CHART_CLUSTER ?= 0
 PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration sqlc-vet) \
 	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke) \
-	$(if $(filter 1 true yes,$(PREFLIGHT_CONTAINERS)),container-smoke)
+	$(if $(filter 1 true yes,$(PREFLIGHT_CONTAINERS)),container-smoke) \
+	$(if $(filter 1 true yes,$(PREFLIGHT_CHART_CLUSTER)),chart-cluster-test)
 
 preflight: tools check-adr-only actionlint check-codeowners-only check-workflow-permissions-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt chart-check-only coverage-js build deadcode-only check-dockerfiles-only check-go-mod-tidy-only check-forbidigo-exclusions-only check-template-clock-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
 	$(MISE_PATH) uv lock --project nlp --check

@@ -357,9 +357,11 @@ values.
   digest. `nlp.languages`, `nlp.idleSeconds`, `nlp.resources` and the
   `nlp.stanzaClaimName`/`nlp.huggingfaceClaimName` existing claims configure
   the NLP Deployment and its model-download init container.
-- `web.publicUrl` is the `https://` address Mouseion is reached at and becomes
-  `MOUSEION_PUBLIC_URL`. `web.hostAliases` maps database and object-store host
-  names to addresses when they are not in DNS.
+- `web.publicUrl` is the absolute `https://` address Mouseion is reached at
+  (with a host and no path, query or fragment; a trailing `/` is allowed) and
+  becomes `MOUSEION_PUBLIC_URL`. The schema rejects `http://` and malformed
+  values. `web.hostAliases` maps database and object-store host names to
+  addresses when they are not in DNS.
 - `web.caConfigMapName` names an existing ConfigMap with a `ca.crt` key,
   mounted read-only at `/etc/mouseion/ca/ca.crt`. The database URL uses
   `sslmode=verify-full` with that `sslrootcert` and port 5432, and sets
@@ -368,7 +370,10 @@ values.
 - `web.database.host`, `name` and `user`, with the name and key of an existing
   Secret holding the password, build the database URL at container start by
   expanding the Secret-backed password; the password appears in no value or
-  rendered manifest.
+  rendered manifest. The schema restricts `host` to letters, digits, dots and
+  hyphens, and `user`/`name` to a leading letter, digit or underscore followed
+  by letters, digits, underscores, dots and hyphens, so they cannot inject URI
+  delimiters; the URL always carries `sslmode=verify-full`.
 - `web.objectStore.endpoint`, `bucket`, `region` and `accessKeyId`, with the
   name and key of an existing Secret holding the secret access key, configure
   `MOUSEION_S3_*`.
