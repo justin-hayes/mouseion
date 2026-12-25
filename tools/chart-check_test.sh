@@ -467,8 +467,24 @@ else
   echo "ok   inherit-values.yaml omits image digests"
 fi
 copy_chart
-sed -i "0,/^    digest: \"\"\$/{s//    digest: $nlp_digest/}" "$work/chart/values.yaml"
-sed -i "0,/^    digest: \"\"\$/{s//    digest: $web_digest/}" "$work/chart/values.yaml"
+# Replace the first two default digests (nlp then web) whether they are empty
+# or already hold a release's digests, so this test also passes on the chart
+# the release workflow prepared.
+awk -v nlp="$nlp_digest" -v web="$web_digest" '
+  /^    digest:/ {
+    seen++
+    if (seen == 1) {
+      print "    digest: " nlp
+      next
+    }
+    if (seen == 2) {
+      print "    digest: " web
+      next
+    }
+  }
+  { print }
+' "$work/chart/values.yaml" > "$work/chart/values.yaml.tmp"
+mv "$work/chart/values.yaml.tmp" "$work/chart/values.yaml"
 if helm template mouseion "$work/chart" -f "$fixtures/inherit-values.yaml" \
   > "$work/inherit.yaml" 2> "$work/inherit.err"; then
   if grep -Fq -- "ghcr.io/justin-hayes/mouseion/nlp@$nlp_digest" "$work/inherit.yaml" &&

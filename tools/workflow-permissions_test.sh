@@ -61,6 +61,10 @@ jobs:
       contents: write
       packages: write
     steps: []
+  verify:
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps: []
 YAML
 write_workflow dictionary.yml <<'YAML'
 name: Dictionary
@@ -84,6 +88,44 @@ jobs:
     steps: []
 YAML
 run_check pass "release publish and dictionary publish may write packages"
+
+# The release verify job runs with no permissions; granting it packages or
+# contents write fails like any other release job.
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+permissions: {}
+jobs:
+  publish:
+    permissions:
+      contents: write
+      packages: write
+    steps: []
+  verify:
+    permissions:
+      packages: write
+    steps: []
+YAML
+expect_failure "release verify job may not write packages" \
+  "release.yml" "job verify permissions" "packages: write"
+
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+permissions: {}
+jobs:
+  publish:
+    permissions:
+      contents: write
+      packages: write
+    steps: []
+  verify:
+    permissions:
+      contents: write
+    steps: []
+YAML
+expect_failure "release verify job may not write contents" \
+  "release.yml" "job verify permissions" "contents: write"
 
 reset
 write_workflow ci.yml <<'YAML'
