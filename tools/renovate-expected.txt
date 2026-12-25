@@ -176,6 +176,7 @@ mise	mise.toml	protoc
 mise	mise.toml	shellcheck
 mise	mise.toml	sqlc
 mise	mise.toml	uv
+mise	mise.toml	yq
 npm	e2e/package.json	@playwright/test
 npm	e2e/package.json	@types/node
 npm	e2e/package.json	typescript

@@ -384,7 +384,7 @@ container-smoke:
 # Chart checks: Helm lint and render, Kubernetes 1.36 schema validation with
 # kubeconform, and the chart rules over parsed objects (Deployment and Service
 # only, image digests, restricted Pod security, no ServiceAccount token, one
-# replica with Recreate). Uses helm, kubeconform, kubectl and python3. The -only
+# replica with Recreate). Uses helm, kubeconform, yq and python3. The -only
 # target is the same check without the script's test, which `make check-tools`
 # runs.
 chart-check: tools
@@ -566,8 +566,8 @@ check-mise-bootstrap:
 	printf 'check-mise-bootstrap: bin/mise is the script mise %s generates\n' "$$pin"
 
 # Installs the standalone tools mise pins (ADR 0189): uv, Node, protoc, sqlc,
-# golangci-lint, Biome, ShellCheck, Tailwind, Helm, kubeconform, kind and
-# kubectl, from the committed mise.lock.
+# golangci-lint, Biome, ShellCheck, Tailwind, Helm, kubeconform, kind,
+# kubectl and yq, from the committed mise.lock.
 # A no-op once installed. Targets that run a mise tool depend on it and use
 # the recipe-local PATH below.
 #

@@ -15,15 +15,15 @@ web_digest="sha256:ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 # Use the installed mise tool paths when present, and skip when the chart tools
 # are absent: `make chart-check` installs them through its `tools` dependency.
 if ! command -v helm >/dev/null 2>&1 || ! command -v kubeconform >/dev/null 2>&1 ||
-  ! command -v kubectl >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+  ! command -v yq >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
   if [[ -x "$repo_root/bin/mise" ]]; then
     paths="$("$repo_root/bin/mise" bin-paths 2>/dev/null | tr '\n' ':')" || paths=""
     PATH="${paths}${PATH}"
   fi
 fi
 if ! command -v helm >/dev/null 2>&1 || ! command -v kubeconform >/dev/null 2>&1 ||
-  ! command -v kubectl >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
-  echo "skip chart-check tests: helm, kubeconform, kubectl and python3 are not installed (run make tools)"
+  ! command -v yq >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+  echo "skip chart-check tests: helm, kubeconform, yq and python3 are not installed (run make tools)"
   exit 0
 fi
 if [[ ! -f $script ]]; then
@@ -525,7 +525,7 @@ fi
 if ! helm template 12345 "$chart_src" -f "$fixtures/numeric-names-values.yaml" \
   > "$work/numeric.yaml" 2> "$work/render.err"; then
   fail "chart renders with numeric-looking names: $(<"$work/render.err")"
-elif ! kubectl create --dry-run=client --validate=false -o json -f "$work/numeric.yaml" \
+elif ! yq eval-all -o=json '[select(. != null)]' "$work/numeric.yaml" \
   > "$work/numeric.json" 2> "$work/render.err"; then
   fail "numeric-looking render converts to JSON: $(<"$work/render.err")"
 elif python3 - "$work/numeric.json" <<'PY'
@@ -533,17 +533,7 @@ import json
 import sys
 
 with open(sys.argv[1], encoding="utf-8") as handle:
-    text = handle.read()
-decoder = json.JSONDecoder()
-objects = []
-position = 0
-while position < len(text):
-    while position < len(text) and text[position].isspace():
-        position += 1
-    if position >= len(text):
-        break
-    obj, position = decoder.raw_decode(text, position)
-    objects.append(obj)
+    objects = json.load(handle)
 
 problems = []
 for obj in objects:

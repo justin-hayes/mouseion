@@ -20,10 +20,10 @@
 # Nothing in the chart or tracked files is modified; the render lives in a
 # temporary directory.
 #
-# Requires helm, kubeconform, kubectl and python3. kubectl converts the rendered
-# YAML to JSON (`kubectl create --dry-run=client -o json -f`) and python3
-# validates the parsed objects with the standard library, so the rules do not
-# depend on YAML indentation or quoting.
+# Requires helm, kubeconform, yq and python3. yq converts the rendered YAML to
+# one JSON array without contacting a cluster, and python3 validates the parsed
+# objects with the standard library, so the rules do not depend on YAML
+# indentation or quoting.
 #
 # Schemas come from yannh/kubernetes-json-schema at the commit pinned in
 # schema_commit, through the jsDelivr CDN, because raw.githubusercontent.com
@@ -45,7 +45,7 @@ schema_commit=d1c4696e4196b30341bd6831f1eaead0585ce936
 schema_location="https://cdn.jsdelivr.net/gh/yannh/kubernetes-json-schema@$schema_commit/{{ .NormalizedKubernetesVersion }}-standalone{{ .StrictSuffix }}/{{ .ResourceKind }}{{ .KindSuffix }}.json"
 schema_cache="${KUBECONFORM_CACHE_DIR:-$repo_root/.tmp/kubeconform-schema}"
 
-for tool in helm kubeconform kubectl python3; do
+for tool in helm kubeconform yq python3; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     printf 'chart-check: %s is required (run make tools)\n' "$tool" >&2
     exit 1
@@ -72,8 +72,12 @@ mkdir -p "$schema_cache"
 kubeconform -kubernetes-version "$kubernetes_version" -strict -summary \
   -cache "$schema_cache" -schema-location "$schema_location" "$rendered"
 
-if ! kubectl create --dry-run=client --validate=false -o json -f "$rendered" > "$objects"; then
-  printf 'chart-check: could not convert rendered YAML to JSON with kubectl\n' >&2
+# Documents holding only comments parse as null and create no object, so they
+# are dropped. explode resolves YAML aliases and merge keys, and the flag makes
+# explicit keys win over merged ones, as the YAML specification says.
+if ! yq eval-all --yaml-fix-merge-anchor-to-spec -o=json \
+  'explode(.) | [select(. != null)]' "$rendered" > "$objects"; then
+  printf 'chart-check: could not convert rendered YAML to JSON with yq\n' >&2
   exit 1
 fi
 
@@ -97,17 +101,10 @@ def fail(rule, label, message):
 
 
 with open(sys.argv[1], encoding="utf-8") as handle:
-    text = handle.read()
+    documents = json.load(handle)
 
-decoder = json.JSONDecoder()
 objects = []
-position = 0
-while position < len(text):
-    while position < len(text) and text[position].isspace():
-        position += 1
-    if position >= len(text):
-        break
-    obj, position = decoder.raw_decode(text, position)
+for obj in documents:
     if isinstance(obj, dict) and obj.get("kind") == "List":
         objects.extend(item for item in obj.get("items") or [] if isinstance(item, dict))
     else:
