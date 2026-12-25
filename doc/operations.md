@@ -295,7 +295,7 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `MOUSEION_HTTP_ADDR` | Web listen address; defaults to `:8080`. |
 | `MOUSEION_PUBLIC_URL` | Absolute `http` or `https` URL naming the address Mouseion is reached at, e.g. `https://mouseion.<tailnet>.ts.net`; optional. Must have a host and no credential, path, query or fragment (a trailing `/` is allowed). With `https://`, session, CSRF and theme cookies are `Secure` and `__Host-` prefixed, every response carries HSTS (`Strict-Transport-Security: max-age=31536000`), and the Devices page shows addresses on this origin. When unset or `http://`, addresses come from the request and no HTTPS hardening is applied (ADR 0201 §4–5). A set value that does not parse stops startup. |
 | `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files and health checks (`/healthz`) are skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. The value is matched ignoring case and surrounding whitespace, and a blank value means off. Any other value stops startup. While timing is on, the wrapper that captures the response status hides net/http's unexported hook that `http.MaxBytesReader` uses to close an HTTP/1 connection after an oversized body; the size limit still applies, so use timing as a diagnostic and turn it off afterwards. Compose does not forward it: add it to the `web` service environment to use it there. |
-| `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical catalog download streams its source EPUB before ingest; must already exist. Calibre pushes hold the uploaded EPUB in memory within their 100 MiB cap and need no temporary file. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
+| `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical catalog download streams its source EPUB before ingest; must already exist. Calibre pushes hold the uploaded EPUB in memory within their 100 MiB cap and need no temporary file. Empty uses the system temporary directory (`/tmp` in the images). Allow up to 512 MiB free per concurrent acquisition (see below). |
 | `MOUSEION_S3_ENDPOINT` | S3-compatible store base URL, including scheme (required). Compose defaults to `http://garage:3900`. |
 | `MOUSEION_S3_BUCKET` | Bucket holding every stored file (required). Compose defaults to `mouseion`. |
 | `MOUSEION_S3_REGION` | S3 signing region (required); must match the store's configured region (`garage` for the Compose Garage). Compose defaults to `garage`. |
@@ -445,11 +445,13 @@ writes no temporary file.
 
 Point it at a disk-backed directory. The file exists to keep large downloads
 out of memory, and a RAM-backed filesystem such as a `tmpfs` `/tmp` puts them
-back there. Under Compose the default is the container's own `/tmp`, which is
-on the container's writable layer unless you mount a `tmpfs` there. On a manual
-install, check `findmnt /tmp`; if it reports `tmpfs`, create a directory on
-disk and set the variable to it. A configured directory that is missing or not
-a directory stops startup.
+back there. The images use `/tmp` as their system temporary directory, and the
+web image sets `TMPDIR=/tmp`, so leaving the setting empty uses `/tmp` there;
+under Compose that is the container's own `/tmp`, which is on the container's
+writable layer unless you mount a `tmpfs` there. On a manual install, check
+`findmnt /tmp`; if it reports `tmpfs`, create a directory on disk and set the
+variable to it. A configured directory that is missing or not a directory
+stops startup.
 
 ### Object cleanup sweep
 

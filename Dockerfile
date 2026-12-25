@@ -17,5 +17,10 @@ RUN CGO_ENABLED=0 go build -o /out/mouseion-server ./cmd/server
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/mouseion-server /mouseion-server
+# Distroless's nonroot account is 65532:65532; name it explicitly so the
+# deployment can assert the image's user, and pin TMPDIR so acquisition files
+# use the writable /tmp mount under a read-only root filesystem.
+ENV TMPDIR=/tmp
+USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/mouseion-server"]

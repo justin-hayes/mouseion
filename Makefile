@@ -43,7 +43,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci mutation-new lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc sqlc-vet dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfiles check-dockerfiles-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-template-clock check-template-clock-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
+.PHONY: setup build test test-go test-js test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci mutation-new lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit container-smoke e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc sqlc-vet dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfiles check-dockerfiles-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-template-clock check-template-clock-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
 # Extra flags for `make lint-go`; CI adds a checkstyle report for SonarQube Cloud.
@@ -366,6 +366,21 @@ check-dockerfiles:
 check-dockerfiles-only:
 	tools/check-dockerfiles.sh
 
+# Container smoke test: builds the web and NLP images from the checkout unless
+# CONTAINER_SMOKE_BUILD=0 uses the supplied tags, then runs them with a
+# read-only root filesystem, all capabilities dropped and no privilege
+# escalation, checks web against disposable PostgreSQL and Garage (including
+# an upload over the in-memory EPUB limit), provisions and serves Italian NLP,
+# checks writes outside the allowed directories fail, and stops both cleanly.
+# The web image is tagged CONTAINER_SMOKE_WEB_IMAGE and the NLP image
+# CONTAINER_SMOKE_NLP_IMAGE. The release workflow reuses this interface.
+CONTAINER_SMOKE_WEB_IMAGE ?= mouseion-web:container-smoke
+CONTAINER_SMOKE_NLP_IMAGE ?= mouseion-nlp:container-smoke
+CONTAINER_SMOKE_BUILD ?= 1
+
+container-smoke:
+	env CONTAINER_SMOKE_WEB_IMAGE="$(CONTAINER_SMOKE_WEB_IMAGE)" CONTAINER_SMOKE_NLP_IMAGE="$(CONTAINER_SMOKE_NLP_IMAGE)" CONTAINER_SMOKE_BUILD="$(CONTAINER_SMOKE_BUILD)" tools/container-smoke.sh
+
 # go.mod and go.sum change only on purpose: fail when `go mod tidy` would
 # rewrite either, printing the diff. tools/go-mod-tidy-check.sh keeps the
 # working tree as it was (`go mod tidy -diff` never writes). The -only target
@@ -590,11 +605,12 @@ deadcode-only: go-tmp
 # can get CI's verdict locally before handoff. Add every new CI check to the
 # prerequisite list. A target whose script has a `*_test.sh` runs its test once
 # through `check-tools`, so preflight uses that check's `-only` variant and no
-# test runs twice. The integration and browser suites are separate CI jobs that
-# need a database and browsers, so they are opt-in: PREFLIGHT_INTEGRATION=1 adds
-# `test-integration` and `sqlc-vet` (which needs a database; plain
-# `make preflight` does not run it), and PREFLIGHT_BROWSER=1 adds
-# `browser-smoke`. The final
+# test runs twice. The integration, browser and container suites are separate
+# CI jobs that need a database, browsers or a Docker build with a real model
+# download, so they are opt-in: PREFLIGHT_INTEGRATION=1 adds `test-integration`
+# and `sqlc-vet` (which needs a database; plain `make preflight` does not run
+# it), PREFLIGHT_BROWSER=1 adds `browser-smoke`, and PREFLIGHT_CONTAINERS=1
+# adds `container-smoke`. The final
 # `git diff --exit-code` reproduces CI's regeneration check, so run it on a
 # clean checkout (commit first); it fails on any diff, as CI does. The Commit
 # authors job is CI-only: it needs the pull request title, so run
@@ -602,8 +618,10 @@ deadcode-only: go-tmp
 # Commit.
 PREFLIGHT_INTEGRATION ?= 0
 PREFLIGHT_BROWSER ?= 0
+PREFLIGHT_CONTAINERS ?= 0
 PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-integration sqlc-vet) \
-	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke)
+	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke) \
+	$(if $(filter 1 true yes,$(PREFLIGHT_CONTAINERS)),container-smoke)
 
 preflight: tools check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfiles-only check-go-mod-tidy-only check-forbidigo-exclusions-only check-template-clock-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
 	$(MISE_PATH) uv lock --project nlp --check
