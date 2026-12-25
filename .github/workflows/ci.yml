@@ -412,6 +412,29 @@ jobs:
           overwrite: true
           retention-days: 1
 
+  container-smoke:
+    name: Container smoke
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.build == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    steps:
+      - name: Fail when change detection failed
+        if: needs.changes.result != 'success'
+        run: exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Builds both images, provisions the Italian model and runs the server
+      # containers under the deployment's read-only, unprivileged settings. The
+      # runner already has Docker, curl and python3; no mise tools are needed.
+      - name: Run container smoke
+        run: make container-smoke
+
   # A squash merge credits every commit author other than the merger as a
   # co-author. A placeholder identity (agent@example.com, root@<container>)
   # then shows on the commit as whichever GitHub account has claimed that
