@@ -180,10 +180,11 @@ run_case "404 on a later page fails closed" 1 2 "404" \
   FAKE_LINK_1="$link_next" \
   FAKE_STATUS_2=404 \
   FAKE_BODY_2='{"errors":[{"code":"NAME_UNKNOWN"}]}'
-run_case "unsupported http pagination link fails closed" 1 1 "pagination" \
+# The insecure link is a fixture the helper must reject; no connection is made.
+run_case "unsupported insecure pagination link fails closed" 1 1 "pagination" \
   FAKE_STATUS_1=200 \
   FAKE_BODY_1='{"name":"justin-hayes/mouseion/dictionary","tags":[]}' \
-  FAKE_LINK_1='<http://ghcr.io/v2/justin-hayes/mouseion/dictionary/tags/list?last=x>; rel="next"' # NOSONAR: fixture the helper must reject; no connection is made
+  FAKE_LINK_1='<http://ghcr.io/v2/justin-hayes/mouseion/dictionary/tags/list?last=x>; rel="next"' # NOSONAR
 run_case "pagination link to another host fails closed" 1 1 "pagination" \
   FAKE_STATUS_1=200 \
   FAKE_BODY_1='{"name":"justin-hayes/mouseion/dictionary","tags":[]}' \
