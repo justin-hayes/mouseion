@@ -1,0 +1,47 @@
+serviceAccountName: mouseion
+nlp:
+  image:
+    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  resources: {}
+  languages:
+    - it
+  idleSeconds: 300
+  stanzaClaimName: mouseion-stanza
+  huggingfaceClaimName: mouseion-huggingface
+web:
+  image:
+    digest: sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+  publicUrl: https://mouseion.test
+  hostAliases:
+    - ip: 10.0.0.10
+      hostnames:
+        - db.mouseion.test
+        - s3.mouseion.test
+  caConfigMapName: mouseion-ca
+  database:
+    host: db.mouseion.test
+    name: mouseion
+    user: mouseion
+    passwordSecretName: mouseion-db-password
+    passwordSecretKey: password
+  objectStore:
+    endpoint: https://s3.mouseion.test
+    bucket: mouseion
+    region: garage
+    accessKeyId: GK0123456789abcdef01234567
+    secretAccessKeySecretName: mouseion-s3
+    secretAccessKeySecretKey: secret-access-key
+  llm:
+    enabled: true
+    model: gpt-test
+    baseUrl: https://llm.mouseion.test/v1
+    timeout: 45s
+    reasoningEffort: high
+    idiomReasoningEffort: medium
+    supportsReasoningEffort: true
+    idiomCardLanguages: it
+    apiKeySecretName: mouseion-llm-api-key
+    apiKeySecretKey: api-key
+dictionary:
+  image:
+    digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

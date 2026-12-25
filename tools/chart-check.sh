@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks a Mouseion chart without a cluster: Helm lint and render with the
 # fixture values, Kubernetes 1.36 strict schema validation with kubeconform,
-# and the chart rules:
+# and the chart rules (for the web and NLP Deployments and Services):
 #
 #   1. only Deployment and Service are rendered;
 #   2. every container image and image volume reference carries a sha256
@@ -9,10 +9,12 @@
 #   3. every Deployment Pod meets Kubernetes' restricted Pod Security level and
 #      sets automountServiceAccountToken: false;
 #   4. no Pod volume mounts a ServiceAccount token, and no Pod permits
-#      automounting one.
+#      automounting one;
+#   5. every Deployment runs one replica with the Recreate strategy.
 #
-# Usage: tools/chart-check.sh [CHART-DIR]
-# CHART-DIR defaults to deploy/chart. Fixtures live in tools/chart-fixtures/.
+# Usage: tools/chart-check.sh [CHART-DIR] [VALUES-FILE]
+# CHART-DIR defaults to deploy/chart and VALUES-FILE to
+# tools/chart-fixtures/valid-values.yaml. Fixtures live in tools/chart-fixtures/.
 # Nothing in the chart or repository is modified; the render lives in a
 # temporary directory.
 set -euo pipefail
@@ -20,7 +22,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 chart="${1:-$repo_root/deploy/chart}"
 fixtures="$repo_root/tools/chart-fixtures"
-values="$fixtures/valid-values.yaml"
+values="${2:-$fixtures/valid-values.yaml}"
 
 for tool in helm kubeconform; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -113,6 +115,109 @@ if ! awk '
       print "chart-check: rule 2 (image digest): no container images or image references found" > "/dev/stderr"
       bad = 1
     }
+    exit bad
+  }
+' "$rendered"; then
+  status=1
+fi
+
+# Rule 5: every Deployment runs one replica with the Recreate strategy.
+if ! awk '
+  function trim(s) {
+    sub(/^[[:space:]]+/, "", s)
+    sub(/[[:space:]]+$/, "", s)
+    return s
+  }
+  function keyval(s,   c) {
+    c = index(s, ":")
+    if (c == 0) {
+      key = ""
+      val = ""
+      return
+    }
+    key = trim(substr(s, 1, c - 1))
+    val = trim(substr(s, c + 1))
+    sub(/[[:space:]]+#.*$/, "", val)
+    if (val ~ /^".*"$/ || val ~ /^\047.*\047$/) val = substr(val, 2, length(val) - 2)
+  }
+  function check() {
+    if (kind != "Deployment") return
+    if (replicas != "1") {
+      printf "chart-check: rule 5 (single replica): Deployment %s has replicas %s, want 1\n", ((name == "") ? "<unnamed>" : name), ((replicas == "") ? "<unset>" : replicas) > "/dev/stderr"
+      bad = 1
+    }
+    if (strategy_type != "Recreate") {
+      printf "chart-check: rule 5 (single replica): Deployment %s strategy type is %s, want Recreate\n", ((name == "") ? "<unnamed>" : name), ((strategy_type == "") ? "<unset>" : strategy_type) > "/dev/stderr"
+      bad = 1
+    }
+  }
+  function reset() {
+    check()
+    kind = ""
+    name = ""
+    in_spec = 0
+    in_strategy = 0
+    replicas = ""
+    strategy_type = ""
+  }
+  BEGIN {
+    kind = ""
+    name = ""
+    in_spec = 0
+    in_strategy = 0
+    replicas = ""
+    strategy_type = ""
+    bad = 0
+  }
+  {
+    line = $0
+    sub(/\r$/, "", line)
+    if (line ~ /^---/) {
+      reset()
+      next
+    }
+    if (line ~ /^[[:space:]]*$/ || line ~ /^[[:space:]]*#/) next
+    match(line, /^[[:space:]]*/)
+    ind = RLENGTH
+
+    if (ind == 0) {
+      keyval(line)
+      if (key == "kind") {
+        kind = val
+      } else if (key == "spec") {
+        in_spec = 1
+        in_strategy = 0
+      } else {
+        in_spec = 0
+        in_strategy = 0
+      }
+      next
+    }
+    if (kind != "Deployment") next
+    if (!in_spec) {
+      if (ind == 2) {
+        keyval(line)
+        if (key == "name") name = val
+      }
+      next
+    }
+    if (ind == 2) {
+      keyval(line)
+      in_strategy = 0
+      if (key == "replicas") replicas = val
+      else if (key == "strategy") in_strategy = 1
+      next
+    }
+    if (in_strategy && ind == 4) {
+      keyval(line)
+      if (key == "type") strategy_type = val
+      else in_strategy = 0
+      next
+    }
+    next
+  }
+  END {
+    reset()
     exit bad
   }
 ' "$rendered"; then

@@ -8,3 +8,36 @@ nlp:
   idleSeconds: 300
   stanzaClaimName: mouseion-stanza
   huggingfaceClaimName: mouseion-huggingface
+web:
+  image:
+    digest: sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+  publicUrl: https://mouseion.test
+  hostAliases: []
+  caConfigMapName: mouseion-ca
+  database:
+    host: db.mouseion.test
+    name: mouseion
+    user: mouseion
+    passwordSecretName: mouseion-db-password
+    passwordSecretKey: password
+  objectStore:
+    endpoint: https://s3.mouseion.test
+    bucket: mouseion
+    region: garage
+    accessKeyId: GK0123456789abcdef01234567
+    secretAccessKeySecretName: mouseion-s3
+    secretAccessKeySecretKey: secret-access-key
+  llm:
+    enabled: false
+    model: ""
+    baseUrl: ""
+    timeout: ""
+    reasoningEffort: ""
+    idiomReasoningEffort: ""
+    supportsReasoningEffort: false
+    idiomCardLanguages: ""
+    apiKeySecretName: ""
+    apiKeySecretKey: ""
+dictionary:
+  image:
+    digest: ""
