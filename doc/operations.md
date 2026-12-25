@@ -10,7 +10,9 @@ Tailscale sidecar that serves it over HTTPS. The application is intended to be
 reachable only over a private network such as a Tailscale tailnet
 ([ADR 0009](adr/0009-home-lab-auth-corpus-isolation.md),
 [ADR 0201](adr/0201-mouseion-is-served-over-https.md)); do not expose it to the
-public internet.
+public internet. [ADR 0210](adr/0210-cluster-deployment-contract.md) records how
+Mouseion runs on a Kubernetes cluster: its packages, what the platform must
+supply, and every outbound connection.
 
 ## Option A — Docker Compose
 
