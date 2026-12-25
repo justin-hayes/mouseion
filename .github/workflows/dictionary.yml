@@ -147,6 +147,7 @@ jobs:
           dump="$RUNNER_TEMP/raw-wiktextract-data.jsonl.gz"
           meta="$RUNNER_TEMP/kaikki-dump.meta"
           curl --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' --tlsv1.2 \
             --output "$dump" \
             --write-out '%{http_code}\n%header{last-modified}\n' \
             'https://kaikki.org/dictionary/raw-wiktextract-data.jsonl.gz' \

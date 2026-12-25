@@ -33,7 +33,7 @@ LEWIS_SHORT_ATTRIBUTION: Final = (
 )
 PERSEUS_CREDIT: Final = (
     "Text provided under a CC BY-SA license by Perseus Digital Library, "
-    "http://www.perseus.tufts.edu, with funding from "
+    "http://www.perseus.tufts.edu, with funding from "  # NOSONAR: exact credit Perseus requires
     "The National Endowment for the Humanities."
 )
 PERSEUS_ACCESS_URL: Final = "https://github.com/PerseusDL/lexica/"
@@ -144,7 +144,8 @@ def _write_attribution(path: Path, text: str) -> None:
     _require_output_path(path, "--output")
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor = _open_trusted_path(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-    os.fchmod(descriptor, 0o644)
+    # The unprivileged web container reads this public file from the image.
+    os.fchmod(descriptor, 0o644)  # NOSONAR: must be world-readable
     with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
         handle.write(text)
 

@@ -183,7 +183,7 @@ run_case "404 on a later page fails closed" 1 2 "404" \
 run_case "unsupported http pagination link fails closed" 1 1 "pagination" \
   FAKE_STATUS_1=200 \
   FAKE_BODY_1='{"name":"justin-hayes/mouseion/dictionary","tags":[]}' \
-  FAKE_LINK_1='<http://ghcr.io/v2/justin-hayes/mouseion/dictionary/tags/list?last=x>; rel="next"'
+  FAKE_LINK_1='<http://ghcr.io/v2/justin-hayes/mouseion/dictionary/tags/list?last=x>; rel="next"' # NOSONAR: fixture the helper must reject; no connection is made
 run_case "pagination link to another host fails closed" 1 1 "pagination" \
   FAKE_STATUS_1=200 \
   FAKE_BODY_1='{"name":"justin-hayes/mouseion/dictionary","tags":[]}' \
