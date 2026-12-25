@@ -103,6 +103,13 @@ jobs:
       - name: Check CODEOWNERS coverage
         run: make check-codeowners-only
 
+      # Only the release and dictionary publishing jobs may grant packages:
+      # write, and only release publish may grant contents: write. The check
+      # and its fixtures are pure shell, so workflow-only changes run it
+      # without mise.
+      - name: Check workflow permissions
+        run: make check-workflow-permissions
+
       # mise.toml holds only min_version and a [tools] table of plain version
       # strings (ADR 0189 §2). The check is pure shell and awk, so it runs here
       # without mise, like the CODEOWNERS and ADR checks above.
