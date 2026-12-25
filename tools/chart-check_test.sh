@@ -65,6 +65,27 @@ expect_chart_check() {
   echo "ok   $name"
 }
 
+# expect_chart_check_values <pass|fail> <description> <chart-dir> <values-file> [needle...]
+expect_chart_check_values() {
+  local want=$1 name=$2 chart=$3 values=$4 got=pass
+  shift 4
+  if ! "$script" "$chart" "$values" > "$work/out" 2>&1; then got=fail; fi
+  if [[ $got != "$want" ]]; then
+    fail "$name: got $got, want $want"
+    sed 's/^/  /' "$work/out" >&2
+    return
+  fi
+  local needle
+  for needle in "$@"; do
+    if ! grep -Fq -- "$needle" "$work/out"; then
+      fail "$name: output does not name '$needle'"
+      sed 's/^/  /' "$work/out" >&2
+      return
+    fi
+  done
+  echo "ok   $name"
+}
+
 # expect_render_fail <description> <values-file> <needle>
 expect_render_fail() {
   local name=$1 values=$2 needle=$3
@@ -205,6 +226,12 @@ copy_chart
 sed -i 's#image: ghcr.io/justin-hayes/mouseion/web@.*#image: ghcr.io/justin-hayes/mouseion/web:latest#' \
   "$work/chart/templates/web-deployment.yaml"
 expect_chart_check fail "rule 2 rejects a web image without a digest" "$work/chart" "rule 2"
+
+copy_chart
+sed -i 's#reference: ghcr.io/justin-hayes/mouseion/dictionary@.*#reference: ghcr.io/justin-hayes/mouseion/dictionary:latest#' \
+  "$work/chart/templates/web-deployment.yaml"
+expect_chart_check_values fail "rule 2 rejects a dictionary image volume without a digest" \
+  "$work/chart" "$fixtures/dictionary-llm-values.yaml" "rule 2"
 
 # Rule 3: the Pod spec meets the restricted Pod Security Standard.
 copy_chart
@@ -399,7 +426,10 @@ else
   expect_rendered_absent "idiom card languages when LLM is disabled" "MOUSEION_IDIOM_CARD_LANGUAGES"
 fi
 
-# Rendering with the optional dictionary and LLM values keeps both features.
+# Rendering with the optional dictionary and LLM values keeps both features
+# and passes every chart-check rule and schema validation.
+expect_chart_check_values pass "chart-check passes with dictionary and LLM values" \
+  "$chart_src" "$fixtures/dictionary-llm-values.yaml"
 if ! helm template mouseion "$chart_src" -f "$fixtures/dictionary-llm-values.yaml" \
   > "$work/rendered.yaml" 2> "$work/render.err"; then
   fail "chart renders with dictionary and LLM values: $(<"$work/render.err")"

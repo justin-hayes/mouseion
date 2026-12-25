@@ -12,8 +12,9 @@
 #      automounting one;
 #   5. every Deployment runs one replica with the Recreate strategy.
 #
-# Usage: tools/chart-check.sh [CHART-DIR]
-# CHART-DIR defaults to deploy/chart. Fixtures live in tools/chart-fixtures/.
+# Usage: tools/chart-check.sh [CHART-DIR] [VALUES-FILE]
+# CHART-DIR defaults to deploy/chart and VALUES-FILE to
+# tools/chart-fixtures/valid-values.yaml. Fixtures live in tools/chart-fixtures/.
 # Nothing in the chart or repository is modified; the render lives in a
 # temporary directory.
 set -euo pipefail
@@ -21,7 +22,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 chart="${1:-$repo_root/deploy/chart}"
 fixtures="$repo_root/tools/chart-fixtures"
-values="$fixtures/valid-values.yaml"
+values="${2:-$fixtures/valid-values.yaml}"
 
 for tool in helm kubeconform; do
   if ! command -v "$tool" >/dev/null 2>&1; then
