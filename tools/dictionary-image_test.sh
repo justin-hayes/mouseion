@@ -78,12 +78,15 @@ set -euo pipefail
 args=("$@")
 url=${args[${#args[@]}-1]}
 output=""
+headers=""
 print_code=0
 status=200
 body=""
+link=""
 for ((i = 0; i < ${#args[@]}; i++)); do
   case "${args[i]}" in
     -o) output=${args[i + 1]} ;;
+    -D) headers=${args[i + 1]} ;;
     -w) print_code=1 ;;
   esac
 done
@@ -97,9 +100,19 @@ elif [[ $url == *"/tags/list"* ]]; then
   body=${FAKE_TAGS_BODY:-}
   if [[ -z $body ]]; then body='{"tags":[]}'; fi
   status=${FAKE_TAGS_STATUS:-200}
+  if [[ ${FAKE_TAGS_LINK:-} != "" && $url != *"last="* ]]; then
+    link=${FAKE_TAGS_LINK}
+  fi
+  if [[ ${FAKE_TAGS_PAGE2_BODY:-} != "" && $url == *"last="* ]]; then
+    body=${FAKE_TAGS_PAGE2_BODY}
+  fi
 else
   echo "unexpected curl invocation: $*" >&2
   exit 64
+fi
+if [[ -n $headers ]]; then
+  printf 'HTTP/1.1 %s OK\r\n' "$status" >"$headers"
+  if [[ -n $link ]]; then printf 'Link: %s\r\n' "$link" >>"$headers"; fi
 fi
 if [[ -n $output ]]; then
   printf '%s' "$body" >"$output"
@@ -143,6 +156,32 @@ expect_registry_case "malformed registry response fails" 1 "response" 200 \
   'not-json'
 expect_registry_case "registry token failure fails" 1 "token" 200 \
   '{"tags":[]}' 1
+
+expect_paginated_case() {
+  local name=$1 want=$2 needle=$3 page2=$4
+  local stderr_file=$work/stderr status=0
+  if ! env PATH="$fakebin:$PATH" \
+    GHCR_USERNAME=test-user GHCR_TOKEN=test-token \
+    FAKE_TAGS_STATUS=200 FAKE_TAGS_BODY='{"tags":["14-2026-12-24"]}' \
+    FAKE_TAGS_LINK='</v2/justin-hayes/mouseion/dictionary/tags/list?last=14-2026-12-24&n=1000>; rel="next"' \
+    FAKE_TAGS_PAGE2_BODY="$page2" \
+    "$script" require-absent ghcr.io justin-hayes/mouseion/dictionary 14-2026-12-25 \
+    >/dev/null 2>"$stderr_file"; then
+    status=1
+  fi
+  if [[ $status != "$want" ]]; then
+    fail "$name: status $status want $want: $(cat "$stderr_file")"
+  elif [[ -n $needle ]] && ! grep -Fq -- "$needle" "$stderr_file"; then
+    fail "$name: stderr did not name '$needle': $(cat "$stderr_file")"
+  else
+    pass "$name"
+  fi
+}
+
+expect_paginated_case "existing tag on a later page is refused" 1 "already exists" \
+  '{"tags":["14-2026-12-25"]}'
+expect_paginated_case "absent tag across pages is allowed" 0 "" \
+  '{"tags":["14-2026-12-23"]}'
 
 stderr_file=$work/stderr
 status=0

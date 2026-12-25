@@ -1029,7 +1029,10 @@ required `dump_date` as `YYYY-MM-DD`, optional `extraction_date` and
 generates `ATTRIBUTION` from the index metadata, computes the tag from the
 built metadata, refuses to overwrite an existing GHCR tag before building or
 pushing, tests the image with `internal/dictionary/image_test.go`, and pushes
-only that tag (never `latest`). The image is `FROM scratch` with
+only that tag (never `latest`). The workflow downloads the current Kaikki raw
+dump without verifying its date, so run it only when that dump matches the
+`dump_date` you enter: the input becomes the tag and the recorded metadata.
+The image is `FROM scratch` with
 world-readable `/dictionary-index.sqlite`, `/ATTRIBUTION`,
 `/licenses/CC-BY-SA-4.0.txt` and `/licenses/GFDL-1.3.txt`. The first
 publication creates a private GitHub package; make the dictionary package

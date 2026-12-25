@@ -96,15 +96,16 @@ PY
     ); then
       exit 1
     fi
-    if ! code=$(curl -sS -o "$work/tags.json" -w '%{http_code}' \
-      -H "Authorization: Bearer $token" \
-      "https://$registry/v2/$repository/tags/list?n=1000"); then
+    url="https://$registry/v2/$repository/tags/list?n=1000"
+    if ! code=$(curl -sS -D "$work/headers" -o "$work/tags.json" -w '%{http_code}' \
+      -H "Authorization: Bearer $token" "$url"); then
       echo "dictionary-image: registry tag query failed" >&2
       exit 1
     fi
-    case "$code" in
-      200)
-        if ! result=$(python3 - "$work/tags.json" "$tag" <<'PY'
+    while :; do
+      case "$code" in
+        200)
+          if ! result=$(python3 - "$work/tags.json" "$tag" "$work/headers" <<'PY'
 import json
 import sys
 
@@ -120,25 +121,63 @@ if tags is None:
     tags = []
 if not isinstance(tags, list):
     sys.exit("dictionary-image: registry tag response has no tag list")
-print("present" if sys.argv[2] in tags else "absent")
+if sys.argv[2] in tags:
+    print("present")
+    raise SystemExit(0)
+next_url = ""
+try:
+    with open(sys.argv[3], encoding="utf-8", errors="replace") as headers:
+        for line in headers:
+            if not line.lower().startswith("link:"):
+                continue
+            for part in line.split(":", 1)[1].split(","):
+                if "next" not in part:
+                    continue
+                start = part.find("<")
+                end = part.find(">")
+                if start != -1 and end > start:
+                    next_url = part[start + 1 : end].strip()
+                    break
+except OSError as error:
+    sys.exit(f"dictionary-image: cannot read registry headers: {error}")
+print(f"absent:{next_url}")
 PY
-        ); then
+          ); then
+            exit 1
+          fi
+          if [[ $result == present ]]; then
+            echo "dictionary-image: tag $tag already exists in $registry/$repository; refusing to overwrite" >&2
+            exit 1
+          fi
+          next=${result#absent:}
+          if [[ -z $next ]]; then
+            echo "dictionary-image: tag $tag does not exist in $registry/$repository"
+            exit 0
+          fi
+          case "$next" in
+            http://* | https://*) url=$next ;;
+            /*) url="https://$registry$next" ;;
+            *)
+              echo "dictionary-image: unsupported registry pagination link $next" >&2
+              exit 1
+              ;;
+          esac
+          if ! code=$(curl -sS -D "$work/headers" -o "$work/tags.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url"); then
+            echo "dictionary-image: registry tag query failed" >&2
+            exit 1
+          fi
+          ;;
+        404)
+          echo "dictionary-image: package $registry/$repository does not exist yet; tag $tag is absent"
+          exit 0
+          ;;
+        *)
+          echo "dictionary-image: unexpected registry status $code querying tags" >&2
           exit 1
-        fi
-        if [[ $result == present ]]; then
-          echo "dictionary-image: tag $tag already exists in $registry/$repository; refusing to overwrite" >&2
-          exit 1
-        fi
-        echo "dictionary-image: tag $tag does not exist in $registry/$repository"
-        ;;
-      404)
-        echo "dictionary-image: package $registry/$repository does not exist yet; tag $tag is absent"
-        ;;
-      *)
-        echo "dictionary-image: unexpected registry status $code querying tags" >&2
-        exit 1
-        ;;
-    esac
+          ;;
+      esac
+    done
     ;;
   *)
     usage

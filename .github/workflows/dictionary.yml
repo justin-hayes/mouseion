@@ -25,6 +25,12 @@ on:
 # No workflow-level grants: the one publishing job declares only what it uses.
 permissions: {}
 
+# Serialise manual publications so two dispatches cannot both pass the
+# absent-tag check before either pushes.
+concurrency:
+  group: dictionary-publish
+  cancel-in-progress: false
+
 jobs:
   publish:
     name: Publish dictionary image
