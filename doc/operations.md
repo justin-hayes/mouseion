@@ -52,8 +52,11 @@ Compose starts:
 - `nlp-init` — a one-shot provisioner that downloads the configured Stanza
   models into the named `stanza-data` volume
 - `nlp` — the Stanza gRPC service on `:50051`, started only after provisioning
-  succeeds; before listening it checks each configured language's capability
-  in a model process
+  succeeds. It listens first, exposes the standard gRPC health service (the
+  empty name for liveness, `mouseion.v1.AnalyzerService` for readiness), and
+  checks each configured language's capability in a model process; readiness
+  reports when that check completes and `Analyze`/`GetCapabilities` return
+  `UNAVAILABLE` until then
 - `web` — the Go server on plain HTTP `:8080` inside the compose network; it
   publishes no host port and starts only after `garage-init` completes
   successfully.
@@ -258,8 +261,9 @@ export STANZA_RESOURCES_DIR="$PWD/.stanza_resources"
 export HF_HOME="$PWD/.huggingface"
 export MOUSEION_NLP_WARM_LANGUAGES=de,it,el,fr
 .venv/bin/python -m mouseion_nlp.provision
-# Start only after provisioning succeeds. Before listening, the server checks
-# each configured language in a short-lived model process.
+# Start only after provisioning succeeds. The server listens first, then checks
+# each configured language in a short-lived model process; readiness reports
+# when that check completes and calls return UNAVAILABLE until then.
 .venv/bin/python -m mouseion_nlp.server
 
 # 4. Go web server (separate terminal) — runs migrations, checks the bucket, starts River
@@ -679,23 +683,28 @@ is checked on each run and repaired if a model is missing. Serving loads only
 local artifacts and never downloads models.
 
 The serving entry point (`python -m mouseion_nlp.server`) is a small parent
-process that loads no models. Before it listens, it checks each configured
-language in turn: it starts a model process (`python -m mouseion_nlp.model_process`)
-for that language, reads that language's capability with `GetCapabilities`, and
-stops it. A language whose models cannot load is reported not ready with an
-empty model version, normalization identity and Native tag scheme
-(`native_tag_scheme`), while the other configured
-languages stay available; no model process remains after the check. Each
-`Analyze` then starts or reuses the model process for its language, one at a
-time. `GetCapabilities` answers from the startup check's snapshot and does not
-keep a model process alive. `MOUSEION_NLP_IDLE_SECONDS` (default 300 seconds,
-five minutes) counts from the end of the last `Analyze`, whether it succeeded or
-failed; once it passes, the parent stops the model process and returns its
-memory to the system, and the next `Analyze` starts it again. An idle service
-holds under 100 MiB, analysing one language peaks at 2.5–3.1 GB, and the first
-analysis after a quiet period starts about 7–8 seconds later with model files
-in the disk cache. After the idle period, check the memory of a Compose
-deployment with:
+process that loads no models. It binds and listens first, exposing the standard
+gRPC health service: the empty service name reports liveness and is serving as
+soon as it listens, and `mouseion.v1.AnalyzerService` reports readiness. It
+then checks each configured language in turn: it starts a model process
+(`python -m mouseion_nlp.model_process`) for that language, reads that
+language's capability with `GetCapabilities`, and stops it. Readiness becomes
+serving when the check completes, even if a language failed its check or a
+model process was stopped for idleness; until then, `Analyze` and
+`GetCapabilities` return `UNAVAILABLE`. A language whose models cannot load is
+reported not ready with an empty model version, normalization identity and
+Native tag scheme (`native_tag_scheme`), while the other configured languages
+stay available; no model process remains after the check. During shutdown both
+health services report not serving. Each `Analyze` then starts or reuses the
+model process for its language, one at a time. `GetCapabilities` answers from
+the startup check's snapshot and does not keep a model process alive.
+`MOUSEION_NLP_IDLE_SECONDS` (default 300 seconds, five minutes) counts from the
+end of the last `Analyze`, whether it succeeded or failed; once it passes, the
+parent stops the model process and returns its memory to the system, and the
+next `Analyze` starts it again. An idle service holds under 100 MiB, analysing
+one language peaks at 2.5–3.1 GB, and the first analysis after a quiet period
+starts about 7–8 seconds later with model files in the disk cache. After the
+idle period, check the memory of a Compose deployment with:
 
 ```sh
 docker compose exec nlp grep '^anon ' /sys/fs/cgroup/memory.stat

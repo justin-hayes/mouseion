@@ -18,6 +18,7 @@ from unittest.mock import patch
 
 import grpc
 import pytest
+from grpc_health.v1 import health_pb2, health_pb2_grpc
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
 from mouseion_nlp.languages import configured_languages
@@ -29,6 +30,7 @@ STUB_COMMAND = [sys.executable, str(STUB_MODEL_PROCESS)]
 SUBPROCESS_RUNNER = (
     "import sys; from mouseion_nlp.server import serve; serve(model_process_command=sys.argv[1:])"
 )
+ANALYZER_SERVICE = "mouseion.v1.AnalyzerService"
 
 
 @dataclass
@@ -36,6 +38,7 @@ class RunningParent:
     address: str
     channel: grpc.Channel
     stub: normalized_corpus_pb2_grpc.AnalyzerServiceStub
+    health: health_pb2_grpc.HealthStub
     server: NlpServer | None = None
     process: subprocess.Popen[str] | None = None
 
@@ -54,11 +57,48 @@ def running_parent(*, idle_limit_seconds: float | None = None) -> Iterator[Runni
             address=address,
             channel=channel,
             stub=normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel),
+            health=health_pb2_grpc.HealthStub(channel),
             server=server,
         )
     finally:
         channel.close()
         server.stop()
+
+
+def _health_status(
+    health: health_pb2_grpc.HealthStub,
+    service: str,
+    *,
+    timeout: float = 5.0,
+) -> int:
+    response = health.Check(
+        health_pb2.HealthCheckRequest(service=service),
+        timeout=timeout,
+    )
+    return int(response.status)
+
+
+def _wait_for_health_status(
+    health: health_pb2_grpc.HealthStub,
+    service: str,
+    expected: int,
+    *,
+    timeout: float = 20.0,
+) -> None:
+    deadline = time.monotonic() + timeout
+    last_error: grpc.RpcError | None = None
+    while time.monotonic() < deadline:
+        try:
+            status = _health_status(health, service, timeout=1.0)
+        except grpc.RpcError as error:
+            last_error = error
+        else:
+            if status == expected:
+                return
+        time.sleep(0.02)
+    raise AssertionError(
+        f"health status for {service!r} never became {expected}; last error: {last_error}"
+    )
 
 
 def _read_listening_line(process: subprocess.Popen[str], timeout: float = 20.0) -> str:
@@ -106,11 +146,45 @@ def running_parent_subprocess(tmpdir: str) -> Iterator[RunningParent]:
         line = _read_listening_line(process)
         address = line.removeprefix("mouseion NLP gRPC server listening on ").strip()
         channel = grpc.insecure_channel(address)
+        health = health_pb2_grpc.HealthStub(channel)
         try:
+            _wait_for_health_status(
+                health,
+                ANALYZER_SERVICE,
+                health_pb2.HealthCheckResponse.SERVING,
+            )
             yield RunningParent(
                 address=address,
                 channel=channel,
                 stub=normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel),
+                health=health,
+                process=process,
+            )
+        finally:
+            channel.close()
+
+
+@contextmanager
+def _starting_parent(tmp_path: Path, monkeypatch) -> Iterator[RunningParent]:
+    tmpdir = tmp_path / "tmpdir"
+    tmpdir.mkdir()
+    start_file = tmp_path / "warmup-starts.log"
+    block_file = tmp_path / "block-warmup"
+    block_file.touch()
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    monkeypatch.setenv("STUB_WARMUP_START_FILE", str(start_file))
+    monkeypatch.setenv("STUB_WARMUP_BLOCK_FILE", str(block_file))
+    with _parent_subprocess(tmpdir) as process:
+        line = _read_listening_line(process)
+        address = line.removeprefix("mouseion NLP gRPC server listening on ").strip()
+        channel = grpc.insecure_channel(address)
+        try:
+            _wait_for_file_lines(start_file, 1, timeout=10.0)
+            yield RunningParent(
+                address=address,
+                channel=channel,
+                stub=normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel),
+                health=health_pb2_grpc.HealthStub(channel),
                 process=process,
             )
         finally:
@@ -235,6 +309,114 @@ def test_parent_does_not_load_models() -> None:
     )
 
     assert result.returncode == 0, result.stderr
+
+
+def test_health_reports_starting_before_the_check_finishes(monkeypatch, tmp_path) -> None:
+    with _starting_parent(tmp_path, monkeypatch) as parent:
+        assert _health_status(parent.health, "") == health_pb2.HealthCheckResponse.SERVING
+        assert (
+            _health_status(parent.health, ANALYZER_SERVICE)
+            == health_pb2.HealthCheckResponse.NOT_SERVING
+        )
+
+
+def test_calls_before_readiness_return_unavailable(monkeypatch, tmp_path) -> None:
+    with _starting_parent(tmp_path, monkeypatch) as parent:
+        with pytest.raises(grpc.RpcError) as capabilities_error:
+            parent.stub.GetCapabilities(normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=5.0)
+        with pytest.raises(grpc.RpcError) as analyze_error:
+            _analyze(parent.stub, timeout=5.0)
+
+    for error in (capabilities_error, analyze_error):
+        assert error.value.code() == grpc.StatusCode.UNAVAILABLE
+        assert error.value.details() == "NLP service is starting"
+
+
+def test_ready_reports_serving_and_answers_calls(monkeypatch) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent() as parent:
+        assert _health_status(parent.health, "") == health_pb2.HealthCheckResponse.SERVING
+        assert (
+            _health_status(parent.health, ANALYZER_SERVICE)
+            == health_pb2.HealthCheckResponse.SERVING
+        )
+        capabilities = parent.stub.GetCapabilities(
+            normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=5.0
+        )
+        corpus = _analyze(parent.stub)
+
+    assert [item.language for item in capabilities.languages] == ["de"]
+    assert capabilities.languages[0].ready
+    assert corpus.language == "de"
+
+
+def test_failed_language_does_not_make_the_service_unready(monkeypatch) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de,el")
+    monkeypatch.setenv("STUB_WARMUP_FAIL_LANGUAGES", "el")
+    with running_parent() as parent:
+        assert (
+            _health_status(parent.health, ANALYZER_SERVICE)
+            == health_pb2.HealthCheckResponse.SERVING
+        )
+        capabilities = parent.stub.GetCapabilities(
+            normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=5.0
+        )
+        corpus = _analyze(parent.stub)
+
+    items = {item.language: item for item in capabilities.languages}
+    assert items["de"].ready
+    assert not items["el"].ready
+    assert corpus.language == "de"
+
+
+def test_idle_model_process_stop_keeps_the_service_ready(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    with running_parent(idle_limit_seconds=1.0) as parent:
+        capsys.readouterr()
+        pid = _model_pid(_analyze(parent.stub))
+        assert _wait_until_exited(pid, timeout=5.0)
+        deadline = time.monotonic() + 5.0
+        logs = ""
+        while _logged_stop_pids(logs, "de", "idle") != [pid] and time.monotonic() < deadline:
+            logs += capsys.readouterr().err
+            time.sleep(0.01)
+        assert _health_status(parent.health, "") == health_pb2.HealthCheckResponse.SERVING
+        assert (
+            _health_status(parent.health, ANALYZER_SERVICE)
+            == health_pb2.HealthCheckResponse.SERVING
+        )
+        capabilities = parent.stub.GetCapabilities(
+            normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=5.0
+        )
+
+    assert _logged_stop_pids(logs, "de", "idle") == [pid]
+    assert [item.language for item in capabilities.languages] == ["de"]
+    assert capabilities.languages[0].ready
+
+
+def test_shutdown_marks_health_not_serving_and_cleans_up(monkeypatch) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    server = NlpServer(model_process_command=STUB_COMMAND, idle_limit_seconds=60)
+    port = server.start("127.0.0.1:0")
+    address = f"127.0.0.1:{port}"
+    temp_dir = server._temp_dir
+    assert temp_dir is not None
+    channel = grpc.insecure_channel(address)
+    try:
+        stub = normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel)
+        health = health_pb2_grpc.HealthStub(channel)
+        assert _health_status(health, "") == health_pb2.HealthCheckResponse.SERVING
+        assert _health_status(health, ANALYZER_SERVICE) == health_pb2.HealthCheckResponse.SERVING
+        pid = _model_pid(_analyze(stub))
+        server.stop()
+        assert server.health_status("") == health_pb2.HealthCheckResponse.NOT_SERVING
+        assert server.health_status(ANALYZER_SERVICE) == health_pb2.HealthCheckResponse.NOT_SERVING
+    finally:
+        channel.close()
+        server.stop()
+
+    assert _wait_until_exited(pid, timeout=5.0)
+    assert not Path(temp_dir).exists()
 
 
 def test_startup_check_reports_each_language(monkeypatch, capsys) -> None:

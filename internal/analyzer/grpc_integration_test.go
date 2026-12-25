@@ -17,6 +17,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/health/grpc_health_v1"
 )
 
 func TestGRPCAnalyzerRealPythonServer(t *testing.T) {
@@ -64,6 +66,8 @@ func TestGRPCAnalyzerRealPythonServer(t *testing.T) {
 			t.Errorf("close gRPC analyzer: %v", err)
 		}
 	})
+	healthClient := grpc_health_v1.NewHealthClient(analyzer.conn)
+	require.NoError(t, waitForAnalyzerServing(ctx, healthClient))
 	result, err := analyzer.Analyze(ctx, AnalyzeRequest{Language: "de", Document: SourceDocument{ID: "real-grpc", Text: "Das Haus ist groß."}})
 	require.NoError(t, err, "real gRPC analysis: %v", err)
 	assert.Equal(t, "de", result.Language)
@@ -73,4 +77,25 @@ func TestGRPCAnalyzerRealPythonServer(t *testing.T) {
 	require.Len(t, capabilities.Languages, 1)
 	assert.Equal(t, "de", capabilities.Languages[0].Language)
 	assert.True(t, capabilities.Languages[0].Ready)
+}
+
+func waitForAnalyzerServing(ctx context.Context, client grpc_health_v1.HealthClient) error {
+	for {
+		response, err := client.Check(
+			ctx,
+			&grpc_health_v1.HealthCheckRequest{Service: "mouseion.v1.AnalyzerService"},
+			grpc.WaitForReady(true),
+		)
+		if err != nil {
+			return err
+		}
+		if response.GetStatus() == grpc_health_v1.HealthCheckResponse_SERVING {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
