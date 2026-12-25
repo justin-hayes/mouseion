@@ -1,6 +1,6 @@
 # ADR 0101: Ancient Greek cards from source evidence, with an optional evidence-assisted provider pass
 
-Status: **Accepted; implemented (#2168–#2172)** · Date: 2026-10-17 · Author: Justin + opencode · Amended by [ADR 0104](0104-compact-lsj-definition-outline.md), [ADR 0105](0105-greek-evidence-assisted-pass-always-on.md) and [ADR 0133](0133-per-language-card-policy.md) (lookup rule and dictionary entry display per card policy) and [ADR 0168](0168-ancient-greek-noun-forms-line.md) (Kaikki supplies the noun forms line; LSJ stays the only meaning evidence)
+Status: **Accepted; implemented (#2168–#2172)** · Date: 2026-10-17 · Author: Justin + opencode · Amended by [ADR 0104](0104-compact-lsj-definition-outline.md), [ADR 0105](0105-greek-evidence-assisted-pass-always-on.md) and [ADR 0133](0133-per-language-card-policy.md) (lookup rule and dictionary entry display per card policy) and [ADR 0168](0168-ancient-greek-noun-forms-line.md) (Kaikki supplies the noun forms line; LSJ stays the only meaning evidence) and [ADR 0211](0211-dictionary-publication-rights.md) (LSJ cleared for the published dictionary index; real files allowed only in its manual workflow)
 
 Amended 2026-11-28 by [issue #2808](https://github.com/justin-hayes/mouseion/issues/2808) (part of [#2805](https://github.com/justin-hayes/mouseion/issues/2805)): the unused Greek unit import (`ancientgreek.Import`) was deleted, so the pinned translation is no longer "imported by the existing Greek operator command". The live path is Classical preparation.
 
@@ -120,6 +120,15 @@ and LSJ in the Perseus digitisation, each with its pin and CC BY-SA 4.0
 attribution. Greek decks are for personal use only, and public release stays
 out of scope (#2054, #2056). The review of LSJ's territorial rights and extra
 licence wording is needed before any redistribution, not before personal use.
+
+> **Amended (2026-12-25) by [ADR 0211](0211-dictionary-publication-rights.md).**
+> That review is recorded there and clears LSJ for publication in the
+> dictionary index image. The pinned LSJ source may enter the manual
+> `.github/workflows/dictionary.yml` publication workflow, which checks out
+> `PerseusDL/lexica@56061ca127f4a2844980baffc5f2b6d1332897b3` into the runner's
+> temporary directory; it still never enters the repository or default CI,
+> which use synthetic fixtures. Greek decks remain personal use only, and
+> public release of Greek decks remains out of scope.
 
 **Evidence-assisted provider pass (opt-in).** The deck specification records
 whether a Greek preparation uses this pass. It is off by default and offered

@@ -1,0 +1,190 @@
+name: Publish dictionary image
+
+# Manually publish the dictionary index as its own scratch image
+# (ghcr.io/justin-hayes/mouseion/dictionary), tagged <index format>-<dump date>.
+# All three cleared sources (Wiktionary via Kaikki, LSJ and Lewis & Short from
+# the pinned PerseusDL/lexica revision) are derived by make dictionary-index.
+# The workflow refuses an existing GHCR tag before building or pushing, tests
+# the built image, prints the pushed digest, and never publishes `latest`.
+on:
+  workflow_dispatch:
+    inputs:
+      dump_date:
+        description: Kaikki/Wiktextract dump date (YYYY-MM-DD)
+        required: true
+        type: string
+      extraction_date:
+        description: Extraction date recorded in the index (YYYY-MM-DD); defaults to today (UTC)
+        required: false
+        type: string
+      wiktextract_commit:
+        description: Wiktextract commit recorded in the index; defaults to unknown
+        required: false
+        type: string
+
+# No workflow-level grants: the one publishing job declares only what it uses.
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish dictionary image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A manual run publishes the branch or tag the operator selected.
+          ref: ${{ github.ref }}
+
+      - name: Validate inputs
+        env:
+          INPUT_DUMP_DATE: ${{ inputs.dump_date }}
+          INPUT_EXTRACTION_DATE: ${{ inputs.extraction_date }}
+          INPUT_WIKTEXTRACT_COMMIT: ${{ inputs.wiktextract_commit }}
+        run: |
+          if [[ ! "$INPUT_DUMP_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "dump_date must be YYYY-MM-DD, got '$INPUT_DUMP_DATE'" >&2
+            exit 1
+          fi
+          if [[ -n "$INPUT_EXTRACTION_DATE" && ! "$INPUT_EXTRACTION_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "extraction_date must be YYYY-MM-DD when set, got '$INPUT_EXTRACTION_DATE'" >&2
+            exit 1
+          fi
+          {
+            echo "DICTIONARY_INPUT_DUMP_DATE=$INPUT_DUMP_DATE"
+            echo "DICTIONARY_INPUT_EXTRACTION_DATE=$INPUT_EXTRACTION_DATE"
+            echo "DICTIONARY_INPUT_WIKTEXTRACT_COMMIT=$INPUT_WIKTEXTRACT_COMMIT"
+          } >> "$GITHUB_ENV"
+
+      # make setup installs the tools pinned in mise.lock (ADR 0189) and the
+      # locked Python environment from nlp/uv.lock.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+
+      - name: Install the locked Python environment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: make setup
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # The real LSJ and Lewis & Short files enter CI only in this manual
+      # publication workflow, into the runner's temporary directory; they
+      # never enter the repository or any other CI job.
+      - name: Check out the pinned PerseusDL/lexica sources
+        env:
+          PERSEUS_LEXICA_PIN: 56061ca127f4a2844980baffc5f2b6d1332897b3
+        run: |
+          git init "$RUNNER_TEMP/perseus-lexica"
+          git -C "$RUNNER_TEMP/perseus-lexica" fetch --depth 1 \
+            https://github.com/PerseusDL/lexica.git "$PERSEUS_LEXICA_PIN"
+          git -C "$RUNNER_TEMP/perseus-lexica" checkout --detach FETCH_HEAD
+          test -d "$RUNNER_TEMP/perseus-lexica/CTS_XML_TEI/perseus/pdllex/grc/lsj"
+          test -d "$RUNNER_TEMP/perseus-lexica/CTS_XML_TEI/perseus/pdllex/lat/ls"
+
+      - name: Build the cleared dictionary index
+        run: |
+          context="$RUNNER_TEMP/dictionary-context"
+          mkdir -p "$context"
+          lexica="$RUNNER_TEMP/perseus-lexica/CTS_XML_TEI/perseus/pdllex"
+          args=(
+            "DICTIONARY_DUMP_DATE=$DICTIONARY_INPUT_DUMP_DATE"
+            "DICTIONARY_OUTPUT=$context/dictionary-index.sqlite"
+            "DICTIONARY_LSJ_DIR=$lexica/grc/lsj"
+            "DICTIONARY_LS_DIR=$lexica/lat/ls"
+          )
+          if [[ -n "$DICTIONARY_INPUT_EXTRACTION_DATE" ]]; then
+            args+=("DICTIONARY_EXTRACTION_DATE=$DICTIONARY_INPUT_EXTRACTION_DATE")
+          fi
+          if [[ -n "$DICTIONARY_INPUT_WIKTEXTRACT_COMMIT" ]]; then
+            args+=("DICTIONARY_WIKTEXTRACT_COMMIT=$DICTIONARY_INPUT_WIKTEXTRACT_COMMIT")
+          fi
+          make dictionary-index "${args[@]}"
+          chmod 0644 "$context/dictionary-index.sqlite"
+
+      - name: Compute the image tag and refuse an existing release
+        id: tag
+        env:
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=$(tools/dictionary-image.sh tag \
+            "$RUNNER_TEMP/dictionary-context/dictionary-index.sqlite")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Dictionary image tag: $tag"
+          tools/dictionary-image.sh require-absent \
+            ghcr.io justin-hayes/mouseion/dictionary "$tag"
+
+      - name: Generate attribution and stage the image context
+        run: |
+          context="$RUNNER_TEMP/dictionary-context"
+          PYTHONPATH=nlp/src:gen/python .venv/bin/python \
+            nlp/scripts/render_dictionary_attribution.py \
+            --index "$context/dictionary-index.sqlite" \
+            --output "$context/ATTRIBUTION"
+          PYTHONPATH=nlp/src:gen/python .venv/bin/python \
+            nlp/scripts/render_dictionary_attribution.py \
+            --index "$context/dictionary-index.sqlite" \
+            --check "$context/ATTRIBUTION"
+          cp -R deploy/dictionary/licenses "$context/licenses"
+          find "$context/licenses" -type f -exec chmod 0644 {} +
+          chmod 0755 "$context/licenses"
+          chmod 0644 "$context/ATTRIBUTION" "$context/dictionary-index.sqlite"
+
+      - name: Build the dictionary index image
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          docker build --platform linux/amd64 \
+            -f deploy/dictionary/Dockerfile \
+            -t "ghcr.io/justin-hayes/mouseion/dictionary:$TAG" \
+            "$RUNNER_TEMP/dictionary-context"
+
+      - name: Test the dictionary index image
+        env:
+          MOUSEION_DICTIONARY_IMAGE: ghcr.io/justin-hayes/mouseion/dictionary:${{ steps.tag.outputs.tag }}
+        run: |
+          go test -count=1 -run TestDictionaryImagePublishesClearedSources ./internal/dictionary
+
+      - name: Push the dictionary image
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/justin-hayes/mouseion/dictionary:$TAG"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
+          docker push "$image"
+          pushed=$(docker inspect --format='{{index .RepoDigests 0}}' "$image")
+          digest=${pushed#*@}
+          if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "unexpected pushed digest: $pushed" >&2
+            exit 1
+          fi
+          reference="ghcr.io/justin-hayes/mouseion/dictionary@$digest"
+          {
+            echo "## Dictionary image published"
+            echo ""
+            echo "- Tag: \`ghcr.io/justin-hayes/mouseion/dictionary:$TAG\`"
+            echo "- Digest: \`$digest\`"
+            echo "- Pull: \`$reference\`"
+            echo ""
+            echo "The first publication creates a private package; make the dictionary package public once in its GitHub package settings so anonymous pulls work."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Published $reference"
