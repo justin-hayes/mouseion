@@ -15,14 +15,28 @@
 # Usage: tools/chart-check.sh [CHART-DIR] [VALUES-FILE]
 # CHART-DIR defaults to deploy/chart and VALUES-FILE to
 # tools/chart-fixtures/valid-values.yaml. Fixtures live in tools/chart-fixtures/.
-# Nothing in the chart or repository is modified; the render lives in a
+# Nothing in the chart or tracked files is modified; the render lives in a
 # temporary directory.
+#
+# Schemas come from yannh/kubernetes-json-schema at the commit pinned in
+# schema_commit, through the jsDelivr CDN, because raw.githubusercontent.com
+# rate limits CI runners. Downloads are kept in KUBECONFORM_CACHE_DIR (default:
+# the ignored .tmp/kubeconform-schema), so later runs need no network for them.
+# Cache entries are keyed by URL, so a new pin never reads old schemas; delete
+# the directory if an interrupted download leaves a damaged entry. To validate
+# another Kubernetes version, change kubernetes_version and, if the pinned
+# commit lacks that version, schema_commit.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 chart="${1:-$repo_root/deploy/chart}"
 fixtures="$repo_root/tools/chart-fixtures"
 values="${2:-$fixtures/valid-values.yaml}"
+kubernetes_version=1.36.0
+schema_commit=d1c4696e4196b30341bd6831f1eaead0585ce936
+# The path after the commit is kubeconform's own default layout.
+schema_location="https://cdn.jsdelivr.net/gh/yannh/kubernetes-json-schema@$schema_commit/{{ .NormalizedKubernetesVersion }}-standalone{{ .StrictSuffix }}/{{ .ResourceKind }}{{ .KindSuffix }}.json"
+schema_cache="${KUBECONFORM_CACHE_DIR:-$repo_root/.tmp/kubeconform-schema}"
 
 for tool in helm kubeconform; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -46,7 +60,9 @@ status=0
 
 helm lint "$chart" -f "$values"
 helm template mouseion "$chart" -f "$values" > "$rendered"
-kubeconform -kubernetes-version 1.36.0 -strict -summary "$rendered"
+mkdir -p "$schema_cache"
+kubeconform -kubernetes-version "$kubernetes_version" -strict -summary \
+  -cache "$schema_cache" -schema-location "$schema_location" "$rendered"
 
 # Rule 1: only Deployment and Service may be rendered.
 if ! awk '
