@@ -294,8 +294,13 @@ jobs:
             cat "$versions" >&2 || true
             exit 1
           fi
-          latest=$(jq -c 'if type == "array" then (sort_by(.updated_at // .created_at // "") | last) else empty end' "$versions")
-          if [[ -z "$latest" || "$latest" == null ]]; then
+          if ! jq -e 'type == "array"' "$versions" > /dev/null; then
+            echo "::error::Dictionary package versions response is not an array." >&2
+            cat "$versions" >&2 || true
+            exit 1
+          fi
+          latest=$(jq -c 'sort_by(.updated_at // .created_at // "") | last' "$versions")
+          if [[ "$latest" == null ]]; then
             echo "No dictionary package versions exist; omitting the dictionary digest."
             exit 0
           fi
