@@ -368,6 +368,74 @@ YAML
 expect_failure "write-all fails" \
   "release.yml" "job publish permissions" "write-all"
 
+# Unsupported YAML permission forms must fail instead of slipping past the
+# audit: quoted keys, flow mappings with quoted keys, and multiline flow maps.
+reset
+write_workflow ci.yml <<'YAML'
+name: CI
+permissions: {}
+jobs:
+  ci:
+    permissions:
+      "packages": write
+    steps: []
+YAML
+expect_failure "quoted packages key in a job permissions block fails" \
+  "ci.yml" "quoted mapping key"
+
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+"permissions":
+  packages: write
+jobs:
+  publish:
+    permissions: {}
+    steps: []
+YAML
+expect_failure "quoted top-level permissions key fails" \
+  "release.yml" "quoted mapping key"
+
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+permissions: {}
+jobs:
+  publish:
+    permissions: {
+      contents: write,
+      packages: write
+    }
+    steps: []
+YAML
+expect_failure "multiline flow permissions mapping fails" \
+  "release.yml" "multiline or malformed permissions flow mapping"
+
+reset
+write_workflow ci.yml <<'YAML'
+name: CI
+permissions: {}
+jobs:
+  ci:
+    permissions:
+      { "packages": write }
+    steps: []
+YAML
+expect_failure "flow mapping inside a block permissions form fails" \
+  "ci.yml" "unsupported permissions mapping syntax"
+
+reset
+write_workflow ci.yml <<'YAML'
+name: CI
+permissions: {}
+jobs:
+  ci:
+    permissions: { "packages": write }
+    steps: []
+YAML
+expect_failure "quoted key in an inline permissions flow mapping fails" \
+  "ci.yml" "quoted permissions key"
+
 # The repository's own workflows must pass.
 if "$script" "$repo_root/.github/workflows" > /dev/null 2> "$work/stderr"; then
   echo "ok   repository workflows pass"

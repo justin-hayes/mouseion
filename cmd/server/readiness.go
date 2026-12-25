@@ -53,12 +53,13 @@ func (s *readinessState) handleReadyz(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), readinessPingTimeout)
 	defer cancel()
-	if err := s.ping(ctx); err != nil {
-		http.Error(w, "database unavailable", http.StatusServiceUnavailable)
-		return
-	}
+	pingErr := s.ping(ctx)
 	if s.isShuttingDown() {
 		http.Error(w, "shutting down", http.StatusServiceUnavailable)
+		return
+	}
+	if pingErr != nil || ctx.Err() != nil {
+		http.Error(w, "database unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	http.Error(w, "ok", http.StatusOK)

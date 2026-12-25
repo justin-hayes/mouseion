@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "mouseion.fullname" . }}-web
+  name: {{ printf "%s-web" (include "mouseion.fullname" .) | quote }}
   labels:
     {{- include "mouseion.webLabels" . | nindent 4 }}
 spec:
@@ -16,7 +16,7 @@ spec:
       labels:
         {{- include "mouseion.webLabels" . | nindent 8 }}
     spec:
-      serviceAccountName: {{ required "serviceAccountName is required" .Values.serviceAccountName }}
+      serviceAccountName: {{ required "serviceAccountName is required" .Values.serviceAccountName | quote }}
       automountServiceAccountToken: false
       {{- with .Values.web.hostAliases }}
       hostAliases:
@@ -35,15 +35,15 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: web
-          image: ghcr.io/justin-hayes/mouseion/web@{{ required "web.image.digest is required" .Values.web.image.digest }}
+        - name: "web"
+          image: {{ printf "ghcr.io/justin-hayes/mouseion/web@%s" (required "web.image.digest is required" .Values.web.image.digest) | quote }}
           imagePullPolicy: IfNotPresent
           env:
             - name: MOUSEION_DB_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ required "web.database.passwordSecretName is required" .Values.web.database.passwordSecretName }}
-                  key: {{ required "web.database.passwordSecretKey is required" .Values.web.database.passwordSecretKey }}
+                  name: {{ required "web.database.passwordSecretName is required" .Values.web.database.passwordSecretName | quote }}
+                  key: {{ required "web.database.passwordSecretKey is required" .Values.web.database.passwordSecretKey | quote }}
             - name: MOUSEION_DATABASE_URL
               value: "postgres://{{ required "web.database.user is required" .Values.web.database.user }}:$(MOUSEION_DB_PASSWORD)@{{ required "web.database.host is required" .Values.web.database.host }}:5432/{{ required "web.database.name is required" .Values.web.database.name }}?sslmode=verify-full&sslrootcert=/etc/mouseion/ca/ca.crt"
             - name: MOUSEION_DATABASE_MAX_CONNS
@@ -63,13 +63,13 @@ spec:
             - name: MOUSEION_S3_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef:
-                  name: {{ required "web.objectStore.secretAccessKeySecretName is required" .Values.web.objectStore.secretAccessKeySecretName }}
-                  key: {{ required "web.objectStore.secretAccessKeySecretKey is required" .Values.web.objectStore.secretAccessKeySecretKey }}
+                  name: {{ required "web.objectStore.secretAccessKeySecretName is required" .Values.web.objectStore.secretAccessKeySecretName | quote }}
+                  key: {{ required "web.objectStore.secretAccessKeySecretKey is required" .Values.web.objectStore.secretAccessKeySecretKey | quote }}
             - name: AWS_CA_BUNDLE
-              value: /etc/mouseion/ca/ca.crt
+              value: "/etc/mouseion/ca/ca.crt"
             {{- if .Values.dictionary.image.digest }}
             - name: MOUSEION_DICTIONARY_INDEX
-              value: /opt/mouseion/dictionary/dictionary-index.sqlite
+              value: "/opt/mouseion/dictionary/dictionary-index.sqlite"
             {{- end }}
             {{- if .Values.web.llm.enabled }}
             - name: MOUSEION_LLM_ENABLED
@@ -79,8 +79,8 @@ spec:
             - name: MOUSEION_LLM_API_KEY
               valueFrom:
                 secretKeyRef:
-                  name: {{ required "web.llm.apiKeySecretName is required" .Values.web.llm.apiKeySecretName }}
-                  key: {{ required "web.llm.apiKeySecretKey is required" .Values.web.llm.apiKeySecretKey }}
+                  name: {{ required "web.llm.apiKeySecretName is required" .Values.web.llm.apiKeySecretName | quote }}
+                  key: {{ required "web.llm.apiKeySecretKey is required" .Values.web.llm.apiKeySecretKey | quote }}
             {{- with .Values.web.llm.baseUrl }}
             - name: MOUSEION_LLM_BASE_URL
               value: {{ . | quote }}
@@ -138,28 +138,28 @@ spec:
               drop:
                 - ALL
           volumeMounts:
-            - name: ca
+            - name: "ca"
               mountPath: /etc/mouseion/ca
               readOnly: true
-            - name: tmp
+            - name: "tmp"
               mountPath: /tmp
             {{- if .Values.dictionary.image.digest }}
-            - name: dictionary
+            - name: "dictionary"
               mountPath: /opt/mouseion/dictionary
               readOnly: true
             {{- end }}
       volumes:
-        - name: ca
+        - name: "ca"
           configMap:
-            name: {{ required "web.caConfigMapName is required" .Values.web.caConfigMapName }}
+            name: {{ required "web.caConfigMapName is required" .Values.web.caConfigMapName | quote }}
             items:
-              - key: ca.crt
-                path: ca.crt
-        - name: tmp
+              - key: "ca.crt"
+                path: "ca.crt"
+        - name: "tmp"
           emptyDir: {}
         {{- if .Values.dictionary.image.digest }}
-        - name: dictionary
+        - name: "dictionary"
           image:
-            reference: ghcr.io/justin-hayes/mouseion/dictionary@{{ .Values.dictionary.image.digest }}
+            reference: {{ printf "ghcr.io/justin-hayes/mouseion/dictionary@%s" .Values.dictionary.image.digest | quote }}
             pullPolicy: IfNotPresent
         {{- end }}

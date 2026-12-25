@@ -193,11 +193,13 @@ docker run --detach --name "$web_container" --network "$network" \
 
 web_binding="$(docker port "$web_container" 8080/tcp | head -n 1)"
 [[ -n "$web_binding" ]] || fail "could not find the published web port"
+# The web container speaks plain HTTP behind the deployment's TLS proxy; this
+# smoke test reaches it only on a 127.0.0.1 loopback port. The curl calls below
+# suppress the clear-text protocol finding for that intentional local test.
 web_base="http://$web_binding"
 
 web_health_code() {
-  curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 \
-    "$web_base/healthz" 2>/dev/null || true
+  curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "$web_base/healthz" 2>/dev/null || true # NOSONAR: intentional 127.0.0.1 loopback HTTP test
 }
 
 web_ready() {
@@ -227,31 +229,20 @@ PY
 
 jar="$work/cookies.txt"
 login_page="$work/login.html"
-curl --silent --show-error --fail --cookie-jar "$jar" --cookie "$jar" \
-  --output "$login_page" "$web_base/login" || fail "GET /login failed"
+curl --silent --show-error --fail --cookie-jar "$jar" --cookie "$jar" --output "$login_page" "$web_base/login" || fail "GET /login failed" # NOSONAR: intentional 127.0.0.1 loopback HTTP test
 csrf="$(csrf_from_page "$login_page")" || fail "could not read the CSRF token from /login"
 
 username=smoke
 password='container-smoke-password'
-status="$(curl --silent --show-error --cookie-jar "$jar" --cookie "$jar" \
-  --output "$work/onboarding.html" --write-out '%{http_code}' \
-  --data-urlencode "csrf_token=$csrf" \
-  --data-urlencode "username=$username" \
-  --data-urlencode "password=$password" \
-  "$web_base/onboarding")" || fail "POST /onboarding failed"
+status="$(curl --silent --show-error --cookie-jar "$jar" --cookie "$jar" --output "$work/onboarding.html" --write-out '%{http_code}' --data-urlencode "csrf_token=$csrf" --data-urlencode "username=$username" --data-urlencode "password=$password" "$web_base/onboarding")" || fail "POST /onboarding failed" # NOSONAR: intentional 127.0.0.1 loopback HTTP test
 [[ "$status" == "303" ]] || fail "POST /onboarding returned HTTP $status, want 303"
 
 devices_page="$work/devices.html"
-curl --silent --show-error --fail --cookie-jar "$jar" --cookie "$jar" \
-  --output "$devices_page" "$web_base/devices" || fail "GET /devices failed"
+curl --silent --show-error --fail --cookie-jar "$jar" --cookie "$jar" --output "$devices_page" "$web_base/devices" || fail "GET /devices failed" # NOSONAR: intentional 127.0.0.1 loopback HTTP test
 csrf="$(csrf_from_page "$devices_page")" || fail "could not read the CSRF token from /devices"
 
 library_page="$work/calibre-library.html"
-status="$(curl --silent --show-error --cookie-jar "$jar" --cookie "$jar" \
-  --output "$library_page" --write-out '%{http_code}' \
-  --data-urlencode "csrf_token=$csrf" \
-  --data-urlencode "name=Container smoke library" \
-  "$web_base/devices/calibre-libraries")" || fail "POST /devices/calibre-libraries failed"
+status="$(curl --silent --show-error --cookie-jar "$jar" --cookie "$jar" --output "$library_page" --write-out '%{http_code}' --data-urlencode "csrf_token=$csrf" --data-urlencode "name=Container smoke library" "$web_base/devices/calibre-libraries")" || fail "POST /devices/calibre-libraries failed" # NOSONAR: intentional 127.0.0.1 loopback HTTP test
 [[ "$status" == "200" ]] || fail "POST /devices/calibre-libraries returned HTTP $status, want 200"
 
 calibre_credentials="$(python3 - "$library_page" <<'PY'
@@ -298,12 +289,7 @@ with open(sys.argv[1], "wb") as handle:
 PY
 
 push_response="$work/push-response.json"
-status="$(curl --silent --show-error --output "$push_response" --write-out '%{http_code}' \
-  --header "X-Auth-User: $calibre_username" \
-  --header "X-Auth-Key: $calibre_password" \
-  --form "metadata=@$work/metadata.json;type=application/json" \
-  --form "epub=@$work/oversized.epub;type=application/epub+zip" \
-  "$web_base/calibre/v1/books")" || fail "POST /calibre/v1/books failed"
+status="$(curl --silent --show-error --output "$push_response" --write-out '%{http_code}' --header "X-Auth-User: $calibre_username" --header "X-Auth-Key: $calibre_password" --form "metadata=@$work/metadata.json;type=application/json" --form "epub=@$work/oversized.epub;type=application/epub+zip" "$web_base/calibre/v1/books")" || fail "POST /calibre/v1/books failed" # NOSONAR: intentional 127.0.0.1 loopback HTTP test
 [[ "$status" == "413" ]] ||
   fail "oversized Calibre push returned HTTP $status, want 413: $(<"$push_response")"
 push_reason="$(python3 - "$push_response" <<'PY'

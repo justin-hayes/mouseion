@@ -37,6 +37,7 @@ registry_name="mouseion-chart-registry-${suffix}"
 context="kind-${cluster_name}"
 image_ref="localhost:${registry_port}/justin-hayes/mouseion/nlp:cluster-test"
 web_image_ref="localhost:${registry_port}/justin-hayes/mouseion/web:cluster-test"
+dictionary_image_ref="localhost:${registry_port}/justin-hayes/mouseion/dictionary:cluster-test"
 
 cleanup() {
   local status=$?
@@ -55,6 +56,7 @@ cleanup() {
   docker rm --force "$registry_name" >/dev/null 2>&1 || true
   docker image rm "$image_ref" >/dev/null 2>&1 || true
   docker image rm "$web_image_ref" >/dev/null 2>&1 || true
+  docker image rm "$dictionary_image_ref" >/dev/null 2>&1 || true
   if [[ -n $work && -d $work ]]; then
     # The model caches are written by UID 10001, so remove their contents from
     # a root container before removing the host-owned work directory.
@@ -286,6 +288,66 @@ web_digest_line="$(docker image inspect --format '{{range .RepoDigests}}{{printl
 [[ -n $web_digest_line ]] || fail "could not read the pushed manifest digest for $web_image_ref"
 web_digest="${web_digest_line#*@}"
 log "pushed web image digest is $web_digest"
+
+log "creating a synthetic dictionary index and scratch image build context"
+dictionary_context="$work/dictionary-context"
+mkdir -p "$dictionary_context"
+python3 - "$dictionary_context/dictionary-index.sqlite" <<'PY'
+import sqlite3
+import sys
+
+path = sys.argv[1]
+connection = sqlite3.connect(path)
+try:
+    connection.executescript(
+        """
+        CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE entries (language TEXT NOT NULL, lemma TEXT NOT NULL, upos TEXT NOT NULL, senses_json TEXT NOT NULL, gender TEXT NOT NULL, article TEXT NOT NULL, plural TEXT NOT NULL, ipa TEXT NOT NULL, principal_parts TEXT NOT NULL, h_status TEXT NOT NULL, PRIMARY KEY(language, lemma, upos));
+        CREATE TABLE greek_entries (headword TEXT NOT NULL, upos TEXT NOT NULL, etymology_number TEXT NOT NULL, senses_json TEXT NOT NULL);
+        CREATE TABLE greek_noun_forms (headword TEXT NOT NULL, etymology_number TEXT NOT NULL, genitives_json TEXT NOT NULL, genders_json TEXT NOT NULL, plural_only INTEGER NOT NULL);
+        CREATE TABLE greek_adjective_forms (headword TEXT NOT NULL, etymology_number TEXT NOT NULL, feminines_json TEXT NOT NULL, neuters_json TEXT NOT NULL);
+        CREATE TABLE greek_verb_forms (headword TEXT NOT NULL, etymology_number TEXT NOT NULL, future TEXT NOT NULL, aorist TEXT NOT NULL, perfect_active TEXT NOT NULL, perfect_middle_passive TEXT NOT NULL, aorist_passive TEXT NOT NULL);
+        CREATE TABLE german_adjectival_nouns (weak TEXT NOT NULL, masculine TEXT NOT NULL, female_equivalent INTEGER NOT NULL);
+        """
+    )
+    connection.executemany(
+        "INSERT INTO metadata (key, value) VALUES (?, ?)",
+        (
+            ("provider_version", "chart-cluster-test-v1"),
+            ("index_format", "16"),
+            ("dump_date", "2026-12-25"),
+            ("extraction_date", "2026-12-25"),
+        ),
+    )
+    connection.commit()
+finally:
+    connection.close()
+PY
+cat > "$dictionary_context/ATTRIBUTION" <<'EOF'
+Mouseion synthetic dictionary index attribution
+================================================
+
+This file accompanies the synthetic dictionary index built by
+tools/chart-cluster-test.sh for the chart cluster test. The index carries the
+schema tables an index format 16 opens with and no source dictionary data; the
+licence files under /licenses are the repository's committed dictionary licence
+texts.
+EOF
+cp -R "$repo_root/deploy/dictionary/licenses" "$dictionary_context/licenses"
+chmod 0644 "$dictionary_context/dictionary-index.sqlite" "$dictionary_context/ATTRIBUTION"
+chmod -R a+rX "$dictionary_context/licenses"
+
+log "building dictionary image $dictionary_image_ref"
+docker build --file "$repo_root/deploy/dictionary/Dockerfile" \
+  --tag "$dictionary_image_ref" "$dictionary_context"
+
+log "pushing $dictionary_image_ref to the local registry"
+docker push "$dictionary_image_ref"
+dictionary_digest_line="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$dictionary_image_ref" |
+  grep -E "^localhost:${registry_port}/justin-hayes/mouseion/dictionary@sha256:[a-f0-9]{64}$" | head -n 1 || true)"
+[[ -n $dictionary_digest_line ]] || fail "could not read the pushed manifest digest for $dictionary_image_ref"
+dictionary_digest="${dictionary_digest_line#*@}"
+log "pushed dictionary image digest is $dictionary_digest"
 
 mapfile -t generated_secrets < <(python3 - <<'PY'
 import secrets
@@ -644,6 +706,9 @@ web:
         - s3.mouseion.test
   objectStore:
     accessKeyId: $s3_access_key
+dictionary:
+  image:
+    digest: $dictionary_digest
 EOF
 
 log "upgrading the chart with the web image, TLS platform values and host aliases"
@@ -663,6 +728,28 @@ web_ready="$(k -n "$namespace" get pod "$web_pod" \
   -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')"
 [[ $web_ready == "True" ]] || fail "web Pod $web_pod Ready status is '$web_ready', want True"
 log "web Pod $web_pod is Ready against TLS PostgreSQL and the TLS object store"
+
+dictionary_env="$(k -n "$namespace" get deployment/${release}-web \
+  -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="MOUSEION_DICTIONARY_INDEX")].value}')"
+[[ $dictionary_env == "/opt/mouseion/dictionary/dictionary-index.sqlite" ]] ||
+  fail "web Deployment MOUSEION_DICTIONARY_INDEX is '$dictionary_env', want /opt/mouseion/dictionary/dictionary-index.sqlite"
+dictionary_mount="$(k -n "$namespace" get deployment/${release}-web \
+  -o jsonpath='{.spec.template.spec.containers[0].volumeMounts[?(@.name=="dictionary")].mountPath}')"
+[[ $dictionary_mount == "/opt/mouseion/dictionary" ]] ||
+  fail "web Deployment dictionary mountPath is '$dictionary_mount', want /opt/mouseion/dictionary"
+dictionary_read_only="$(k -n "$namespace" get deployment/${release}-web \
+  -o jsonpath='{.spec.template.spec.containers[0].volumeMounts[?(@.name=="dictionary")].readOnly}')"
+[[ $dictionary_read_only == "true" ]] ||
+  fail "web Deployment dictionary volumeMount is not readOnly"
+dictionary_reference="$(k -n "$namespace" get deployment/${release}-web \
+  -o jsonpath='{.spec.template.spec.volumes[?(@.name=="dictionary")].image.reference}')"
+[[ $dictionary_reference == "ghcr.io/justin-hayes/mouseion/dictionary@${dictionary_digest}" ]] ||
+  fail "web Deployment dictionary image reference is '$dictionary_reference', want ghcr.io/justin-hayes/mouseion/dictionary@${dictionary_digest}"
+web_logs="$(k -n "$namespace" logs "$web_pod" --tail=500)"
+if ! grep -Fq -- "dictionary index loaded" <<<"$web_logs"; then
+  fail "web Pod $web_pod did not log that the dictionary index loaded"
+fi
+log "web Pod $web_pod mounted and loaded the synthetic dictionary index"
 
 check_web_service() {
   if ! k -n "$namespace" exec -i deployment/${release}-nlp -- \
@@ -736,7 +823,10 @@ fi
 if ! grep -Fq -- "mouseion web server listening" <<<"$web_logs"; then
   fail "replacement web Pod did not log that the server is listening"
 fi
-log "replacement web Pod logged no migration failure"
+if ! grep -Fq -- "dictionary index loaded" <<<"$web_logs"; then
+  fail "replacement web Pod did not log that the dictionary index loaded"
+fi
+log "replacement web Pod logged no migration failure and loaded the dictionary index"
 
 check_web_service
 log "web Service still answers /readyz and /healthz after the restart"

@@ -125,6 +125,30 @@ func TestReadyzTimesOutASlowPing(t *testing.T) {
 	})
 }
 
+func TestReadyzTreatsPingReturningNilAfterDeadlineAsUnavailable(t *testing.T) {
+	t.Parallel()
+	ready := newReadiness(func(context.Context) error {
+		time.Sleep(readinessPingTimeout + 100*time.Millisecond)
+		return nil
+	})
+	ready.markReady()
+
+	started := time.Now()
+	recorder := requestReadyz(t, ready)
+	elapsed := time.Since(started)
+
+	t.Run("it returns database unavailable", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
+		require.Equal(t, "database unavailable\n", recorder.Body.String())
+		require.Equal(t, "text/plain; charset=utf-8", recorder.Header().Get("Content-Type"))
+	})
+	t.Run("it finishes within the deadline allowance", func(t *testing.T) {
+		t.Parallel()
+		require.Less(t, elapsed, 2*time.Second)
+	})
+}
+
 func TestReadyzReportsShuttingDown(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -163,6 +187,33 @@ func TestReadyzReportsShuttingDownIfShutdownBeginsDuringPing(t *testing.T) {
 		close(pingStarted)
 		<-releasePing
 		return nil
+	})
+	ready.markReady()
+
+	recorder := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil)
+		ready.handleReadyz(recorder, request)
+	}()
+	<-pingStarted
+	ready.beginShutdown()
+	close(releasePing)
+	<-done
+
+	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
+	require.Equal(t, "shutting down\n", recorder.Body.String())
+}
+
+func TestReadyzReportsShuttingDownIfPingFailsAfterShutdownBegins(t *testing.T) {
+	t.Parallel()
+	pingStarted := make(chan struct{})
+	releasePing := make(chan struct{})
+	ready := newReadiness(func(context.Context) error {
+		close(pingStarted)
+		<-releasePing
+		return errors.New("ping failed")
 	})
 	ready.markReady()
 

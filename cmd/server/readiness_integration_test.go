@@ -29,12 +29,11 @@ func TestReadyzFailsWhenDatabaseStopsAcceptingConnections(t *testing.T) {
 	addr := freeAddr(t)
 	t.Setenv("MOUSEION_HTTP_ADDR", addr)
 
-	done := make(chan error, 1)
-	go func() { done <- run() }()
+	server := startServerRun(t)
 	health := "http://" + addr + "/healthz"
 	ready := "http://" + addr + "/readyz"
-	waitForReady(t, done, health)
-	waitForReady(t, done, ready)
+	waitForReady(t, server, health)
+	waitForReady(t, server, ready)
 
 	var databaseName string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT current_database()`).Scan(&databaseName))
@@ -67,5 +66,5 @@ func TestReadyzFailsWhenDatabaseStopsAcceptingConnections(t *testing.T) {
 		status, probeErr := probe(ready)
 		return probeErr == nil && status == http.StatusOK
 	}, 5*time.Second, 50*time.Millisecond, "readiness should recover once the database accepts connections")
-	stopWithSigterm(t, done)
+	stopWithSigterm(t, server)
 }

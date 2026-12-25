@@ -56,9 +56,10 @@ attribution, any extra terms, and the publish decision.
 
 ### LSJ — publish
 
-- **Licence:** CC BY-SA 4.0, as recorded in the `PerseusDL/lexica` README.
-  The ADR 0101 review of territorial rights and extra licence wording found
-  no extra terms recorded in the repository and clears publication.
+- **Licence:** CC BY-SA 4.0, as recorded in the `PerseusDL/lexica` README for
+  `CTS_XML_TEI/perseus/pdllex/grc/lsj` at the pinned revision. The ADR 0101
+  review of territorial rights and extra licence wording is completed by the
+  restrictions recorded below; publication is cleared subject to them.
 - **Source at pinned revision:**
   `PerseusDL/lexica@56061ca127f4a2844980baffc5f2b6d1332897b3`, directory
   `CTS_XML_TEI/perseus/pdllex/grc/lsj` (`grc.lsj.perseus-eng*.xml`); the pin
@@ -66,15 +67,33 @@ attribution, any extra terms, and the publish decision.
 - **Required attribution:** `Ancient Greek dictionary entry: LSJ
   (Liddell-Scott-Jones, A Greek-English Lexicon) in the PerseusDL/lexica
   digitisation (CC BY-SA 4.0)`, with the pin. The attribution file carries
-  `Source: lsj` and `Pinned revision: PerseusDL/lexica@<lsj_pin>`.
-- **Extra terms:** none beyond CC BY-SA 4.0 (share-alike).
+  `Source: lsj` and `Pinned revision: PerseusDL/lexica@<lsj_pin>`. It also
+  credits Perseus with the README's exact wording:
+  `Text provided under a CC BY-SA license by Perseus Digital Library, http://www.perseus.tufts.edu, with funding from The National Endowment for the Humanities.`
+  and `Data accessed from https://github.com/PerseusDL/lexica/ <date of access>.`
+  The access date is the index metadata's `extraction_date`, falling back to
+  `generated_at` and then `dump_date`.
+- **Extra terms:** beyond CC BY-SA 4.0 (share-alike), the README requires
+  leaving the Perseus availability statement intact and offering Perseus any
+  modifications made, and asks that the source file-header information be
+  included where available. The generated `ATTRIBUTION` reproduces the exact
+  credit and access statement above without altering it, carries an
+  `Availability statement: left intact` line, records that any modifications
+  are offered to Perseus at `https://github.com/PerseusDL/lexica/issues` (the
+  repository's issue channel), and includes the `<fileDesc>`/`<sourceDesc>`
+  header attribution for the pinned LSJ XML: `A Greek-English Lexicon`
+  (Machine readable text), Henry George Liddell and Robert Scott, revised and
+  augmented by Sir Henry Stuart Jones with Roderick McKenzie, Clarendon Press,
+  Oxford, 1940, ISBN `0198642261`. The derived index and `ATTRIBUTION` are
+  produced by that generator, satisfying these terms.
 - **Decision:** publish, in the dictionary index image only. Greek decks
   remain personal-use only and public release of Greek decks remains out of
   scope under ADR 0101.
 
 ### Lewis & Short — publish
 
-- **Licence:** CC BY-SA 4.0, as recorded in the `PerseusDL/lexica` README.
+- **Licence:** CC BY-SA 4.0, as recorded in the `PerseusDL/lexica` README for
+  `CTS_XML_TEI/perseus/pdllex/lat/ls` at the pinned revision.
 - **Source at pinned revision:**
   `PerseusDL/lexica@56061ca127f4a2844980baffc5f2b6d1332897b3`, directory
   `CTS_XML_TEI/perseus/pdllex/lat/ls` (`lat.ls.perseus-eng1.xml`, SHA-256
@@ -82,8 +101,25 @@ attribution, any extra terms, and the publish decision.
 - **Required attribution:** `Latin dictionary entry: Lewis & Short, A Latin
   Dictionary, in the PerseusDL/lexica digitisation (CC BY-SA 4.0)`, with the
   pin. The attribution file carries `Source: lewis-short` and `Pinned revision:
-  PerseusDL/lexica@<ls_pin>`.
-- **Extra terms:** none beyond CC BY-SA 4.0 (share-alike).
+  PerseusDL/lexica@<ls_pin>`. It also credits Perseus with the README's exact
+  wording:
+  `Text provided under a CC BY-SA license by Perseus Digital Library, http://www.perseus.tufts.edu, with funding from The National Endowment for the Humanities.`
+  and `Data accessed from https://github.com/PerseusDL/lexica/ <date of access>.`
+  The access date is the index metadata's `extraction_date`, falling back to
+  `generated_at` and then `dump_date`.
+- **Extra terms:** beyond CC BY-SA 4.0 (share-alike), the README requires
+  leaving the Perseus availability statement intact and offering Perseus any
+  modifications made, and asks that the source file-header information be
+  included where available. The generated `ATTRIBUTION` reproduces the exact
+  credit and access statement above without altering it, carries an
+  `Availability statement: left intact` line, records that any modifications
+  are offered to Perseus at `https://github.com/PerseusDL/lexica/issues` (the
+  repository's issue channel), and includes the `<fileDesc>`/`<sourceDesc>`
+  header attribution for the pinned Lewis & Short XML: `A Latin Dictionary`
+  (founded on Andrews' edition of Freund's Latin dictionary), Charlton T.
+  Lewis and Charles Short, Clarendon Press, Oxford, 1879, ISBN `0198642016`.
+  The derived index and `ATTRIBUTION` are produced by that generator,
+  satisfying these terms.
 - **Decision:** publish.
 
 ### Packaging, attribution and licence texts
@@ -96,10 +132,14 @@ attribution, any extra terms, and the publish decision.
   plus the fixed notices above. Every source present in the index must have a
   `Source:` line (`Source: wiktionary`, `Source: lsj`, `Source: lewis-short`);
   generation and verification fail when a present source has no notice or
-  line. The Go image test opens the index from the built image with
+  line. For LSJ and Lewis & Short, each notice also ships the exact Perseus
+  credit with NEH funding, the access URL and date (`extraction_date`,
+  falling back to `generated_at` then `dump_date`), the intact availability
+  statement, the modification offer and the file-header attribution described
+  above. The Go image test opens the index from the built image with
   `dictionary.OpenIndex` and checks the cleared sources, languages and
-  attribution lines; the Python tests cover generation and missing-line
-  failure.
+  attribution lines; the Python tests cover generation, missing-line failure
+  and exact Perseus terms.
 - **Licence texts:** official CC BY-SA 4.0 and GFDL 1.3 texts are committed
   under `deploy/dictionary/licenses/` and copied to `/licenses/` in the image.
   The texts were fetched on 2026-12-25 from

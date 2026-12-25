@@ -22,7 +22,12 @@ from grpc_health.v1 import health_pb2, health_pb2_grpc
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
 from mouseion_nlp.languages import configured_languages
-from mouseion_nlp.server import NlpServer, _AnalysisCall, parse_idle_seconds
+from mouseion_nlp.server import (
+    NlpServer,
+    _AnalysisCall,
+    _ShutdownRequestedError,
+    parse_idle_seconds,
+)
 
 HERE = Path(__file__).resolve().parent
 STUB_MODEL_PROCESS = HERE / "stub_model_process.py"
@@ -418,6 +423,42 @@ def test_shutdown_marks_health_not_serving_and_cleans_up(monkeypatch) -> None:
 
     assert _wait_until_exited(pid, timeout=5.0)
     assert not Path(temp_dir).exists()
+
+
+def test_shutdown_requested_during_startup_completion_keeps_health_not_serving(
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
+    server = NlpServer(model_process_command=STUB_COMMAND, idle_limit_seconds=60)
+    requested = threading.Event()
+    published_after_shutdown: list[int] = []
+    original_set_health_status = server._set_health_status
+
+    def record_health_status(service: str, status: int) -> None:
+        if requested.is_set() and service == ANALYZER_SERVICE:
+            published_after_shutdown.append(status)
+        original_set_health_status(service, status)
+
+    monkeypatch.setattr(server, "_set_health_status", record_health_status)
+
+    class RequestShutdownOnReadiness(threading.Event):
+        def set(self) -> None:
+            super().set()
+            requested.set()
+            server._request_shutdown()
+
+    server._ready = RequestShutdownOnReadiness()
+    try:
+        with pytest.raises(_ShutdownRequestedError):
+            server.start("127.0.0.1:0")
+    finally:
+        server.stop()
+
+    assert not server.is_ready()
+    assert server.health_status("") == health_pb2.HealthCheckResponse.NOT_SERVING
+    assert server.health_status(ANALYZER_SERVICE) == health_pb2.HealthCheckResponse.NOT_SERVING
+    assert health_pb2.HealthCheckResponse.SERVING not in published_after_shutdown
+    assert server._temp_dir is None
 
 
 def test_startup_check_reports_each_language(monkeypatch, capsys) -> None:

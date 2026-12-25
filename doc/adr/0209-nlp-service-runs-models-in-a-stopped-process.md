@@ -1,6 +1,6 @@
 # ADR 0209: The NLP service runs models in a process it stops when idle
 
-Status: **Accepted; implementation follows [#4409](https://github.com/justin-hayes/mouseion/issues/4409)** · Date: 2026-12-24 · Author: Justin + OpenCode · §4 amended 2026-12-25 by [#1130](https://github.com/justin-hayes/mouseion/issues/1130)
+Status: **Accepted; implementation follows [#4409](https://github.com/justin-hayes/mouseion/issues/4409); §4 amended by [ADR 0212](0212-nlp-readiness-health-service.md)** · Date: 2026-12-24 · Author: Justin + OpenCode
 
 Specified in [#4409](https://github.com/justin-hayes/mouseion/issues/4409).
 
@@ -83,22 +83,10 @@ change.
 
 ### §4 Readiness is checked at startup
 
-Amended 2026-12-25 by [#1130](https://github.com/justin-hayes/mouseion/issues/1130).
-
-The parent binds and listens before it checks the configured languages, so a
-client can connect while the check runs. It exposes the standard gRPC health
-service (`grpc.health.v1.Health`). The empty service name reports liveness and
-is `SERVING` as soon as the process listens. `mouseion.v1.AnalyzerService`
-reports readiness: it starts `NOT_SERVING`, becomes `SERVING` when the startup
-check finishes, and becomes `NOT_SERVING` during shutdown. Until readiness is
-set, `Analyze` and `GetCapabilities` return `UNAVAILABLE`. A language that
-failed its check, or a model process stopped for being idle, does not make the
-service unready.
-
-The parent starts a model process for each configured language in turn, reads
-that language's capability from it with `GetCapabilities`, and stops it. A
-language is ready only if this succeeds, so "ready" still means the models
-loaded.
+Before it listens, the parent starts a model process for each configured
+language in turn, reads that language's capability from it with
+`GetCapabilities`, and stops it. A language is ready only if this succeeds, so
+"ready" still means the models loaded.
 
 If the check fails, the language is reported not ready, with empty model
 version, normalization identity and Native tag scheme, as before, and the other

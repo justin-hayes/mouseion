@@ -93,12 +93,22 @@ fi
 expect_pass "set is idempotent" \
   "$script" set "$work/chart" "$version" "$web_digest" "$nlp_digest"
 
+copy_chart
+expect_pass "set accepts a prerelease version" \
+  "$script" set "$work/chart" "2.1.0-rc.1" "$web_digest" "$nlp_digest"
+
 # Invalid inputs fail before the chart is modified.
 copy_chart
 cp "$work/chart/Chart.yaml" "$work/original-Chart.yaml"
 cp "$work/chart/values.yaml" "$work/original-values.yaml"
 expect_fail "set rejects a version with a leading v" "version" \
   "$script" set "$work/chart" "v$version" "$web_digest" "$nlp_digest"
+expect_fail "set rejects a version with build metadata" "version" \
+  "$script" set "$work/chart" "$version+build.1" "$web_digest" "$nlp_digest"
+expect_fail "set rejects a leading-zero numeric component" "version" \
+  "$script" set "$work/chart" "01.2.3" "$web_digest" "$nlp_digest"
+expect_fail "set rejects an empty prerelease identifier" "version" \
+  "$script" set "$work/chart" "1.2.3-alpha..1" "$web_digest" "$nlp_digest"
 expect_fail "set rejects a malformed web digest" "web digest" \
   "$script" set "$work/chart" "$version" "sha256:123" "$nlp_digest"
 expect_fail "set rejects a malformed NLP digest" "nlp digest" \

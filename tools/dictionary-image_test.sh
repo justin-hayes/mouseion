@@ -149,7 +149,11 @@ expect_registry_case "absent package is allowed" 0 "" 404 \
 expect_registry_case "existing tag is refused" 1 "already exists" 200 \
   '{"name":"justin-hayes/mouseion/dictionary","tags":["14-2026-12-25","14-2026-12-24"]}'
 expect_registry_case "an empty tag list is allowed" 0 "" 200 \
+  '{"name":"justin-hayes/mouseion/dictionary","tags":[]}'
+expect_registry_case "null tags fails closed" 1 "tag list" 200 \
   '{"name":"justin-hayes/mouseion/dictionary","tags":null}'
+expect_registry_case "missing tags fails closed" 1 "no tags list" 200 \
+  '{"name":"justin-hayes/mouseion/dictionary"}'
 expect_registry_case "unexpected registry status fails" 1 "500" 500 \
   '{"errors":[{"code":"UNKNOWN"}]}'
 expect_registry_case "malformed registry response fails" 1 "response" 200 \

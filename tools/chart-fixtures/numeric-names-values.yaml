@@ -1,0 +1,43 @@
+serviceAccountName: "12345"
+nlp:
+  image:
+    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  resources: {}
+  languages:
+    - it
+  idleSeconds: 300
+  stanzaClaimName: "12345"
+  huggingfaceClaimName: "12345"
+web:
+  image:
+    digest: sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+  publicUrl: https://mouseion.test
+  hostAliases: []
+  caConfigMapName: "12345"
+  database:
+    host: "12345"
+    name: "12345"
+    user: "12345"
+    passwordSecretName: "12345"
+    passwordSecretKey: "12345"
+  objectStore:
+    endpoint: https://s3.mouseion.test
+    bucket: "12345"
+    region: "12345"
+    accessKeyId: "12345"
+    secretAccessKeySecretName: "12345"
+    secretAccessKeySecretKey: "12345"
+  llm:
+    enabled: false
+    model: ""
+    baseUrl: ""
+    timeout: ""
+    reasoningEffort: ""
+    idiomReasoningEffort: ""
+    supportsReasoningEffort: false
+    idiomCardLanguages: ""
+    apiKeySecretName: ""
+    apiKeySecretKey: ""
+dictionary:
+  image:
+    digest: ""

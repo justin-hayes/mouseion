@@ -5,7 +5,8 @@
 #   tools/chart-release.sh set CHART-DIR VERSION WEB-DIGEST NLP-DIGEST
 #   tools/chart-release.sh check CHART-DIR VERSION WEB-DIGEST NLP-DIGEST
 #
-# set validates VERSION (SemVer without a leading v) and both sha256 digests,
+# set validates VERSION (registry-safe SemVer without a leading v, build
+# metadata or leading zeros on numeric components) and both sha256 digests,
 # then writes VERSION into CHART-DIR/Chart.yaml version and appVersion and the
 # digests into CHART-DIR/values.yaml nlp.image.digest and web.image.digest.
 # Every other default is left unchanged and nothing is committed.
@@ -41,11 +42,11 @@ case $command in
     ;;
 esac
 
-semver_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+semver_re='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
 digest_re='^sha256:[0-9a-f]{64}$'
 
 if [[ ! "$version" =~ $semver_re ]]; then
-  printf "chart-release: version '%s' is not SemVer without a leading v\n" "$version" >&2
+  printf "chart-release: version '%s' is not registry-safe SemVer without a leading v (no build metadata or leading zeros)\n" "$version" >&2
   exit 1
 fi
 if [[ ! "$web_digest" =~ $digest_re ]]; then

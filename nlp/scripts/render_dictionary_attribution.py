@@ -10,6 +10,7 @@ notice or the attribution file lacks a source's line.
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 import sys
 from collections.abc import Iterable
@@ -29,6 +30,24 @@ LSJ_ATTRIBUTION: Final = (
 LEWIS_SHORT_ATTRIBUTION: Final = (
     "Latin dictionary entry: Lewis & Short, A Latin Dictionary, "
     "in the PerseusDL/lexica digitisation (CC BY-SA 4.0)"
+)
+PERSEUS_CREDIT: Final = (
+    "Text provided under a CC BY-SA license by Perseus Digital Library, "
+    "http://www.perseus.tufts.edu, with funding from "
+    "The National Endowment for the Humanities."
+)
+PERSEUS_ACCESS_URL: Final = "https://github.com/PerseusDL/lexica/"
+PERSEUS_MODIFICATIONS_URL: Final = "https://github.com/PerseusDL/lexica/issues"
+LSJ_FILE_HEADER: Final = (
+    "File header: A Greek-English Lexicon (Machine readable text); "
+    "Henry George Liddell and Robert Scott; revised and augmented by "
+    "Sir Henry Stuart Jones with Roderick McKenzie; Clarendon Press, Oxford, 1940; "
+    "ISBN 0198642261"
+)
+LEWIS_SHORT_FILE_HEADER: Final = (
+    "File header: A Latin Dictionary (founded on Andrews' edition of Freund's "
+    "Latin dictionary); Charlton T. Lewis and Charles Short; Clarendon Press, Oxford, 1879; "
+    "ISBN 0198642016"
 )
 HEADER: Final = """\
 Mouseion dictionary index attribution
@@ -85,10 +104,54 @@ def present_sources(connection: sqlite3.Connection, metadata: dict[str, str]) ->
     return sources
 
 
+def _check_path_components(path: Path, label: str) -> None:
+    if ".." in path.parts:
+        raise AttributionError(f"{label} path must not contain '..': {path}")
+    if path.is_symlink():
+        raise AttributionError(f"{label} path must not be a symlink: {path}")
+    if path.parent.exists() and (path.parent.is_symlink() or not path.parent.is_dir()):
+        raise AttributionError(f"{label} parent must be a directory: {path.parent}")
+
+
+def _require_regular_file(path: Path, label: str) -> None:
+    _check_path_components(path, label)
+    if not path.exists():
+        raise AttributionError(f"{label} file not found: {path}")
+    if not path.is_file():
+        raise AttributionError(f"{label} path must be a regular file: {path}")
+
+
+def _require_output_path(path: Path, label: str) -> None:
+    _check_path_components(path, label)
+    if path.exists() and not path.is_file():
+        raise AttributionError(f"{label} path must be a regular file: {path}")
+
+
+def _open_trusted_path(path: Path, flags: int, mode: int = 0o600) -> int:
+    # Operator-supplied maintainer build CLI paths, not LLM or network input;
+    # callers validate them above and O_NOFOLLOW refuses symlink swaps.
+    return os.open(path, flags | os.O_NOFOLLOW, mode)  # NOSONAR
+
+
+def _read_trusted_text(path: Path, label: str) -> str:
+    _require_regular_file(path, label)
+    descriptor = _open_trusted_path(path, os.O_RDONLY)
+    with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
+        return handle.read()
+
+
+def _write_attribution(path: Path, text: str) -> None:
+    _require_output_path(path, "--output")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = _open_trusted_path(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    os.fchmod(descriptor, 0o644)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
 def read_index(path: Path) -> tuple[dict[str, str], list[str]]:
     """Read an index's metadata and the sources it contains."""
-    if not path.is_file():
-        raise AttributionError(f"index file not found: {path}")
+    _require_regular_file(path, "index")
     uri = f"file:{path.resolve().as_posix()}?mode=ro"
     try:
         connection = sqlite3.connect(uri, uri=True)
@@ -101,6 +164,14 @@ def read_index(path: Path) -> tuple[dict[str, str], list[str]]:
 
 def _metadata_value(metadata: dict[str, str], key: str) -> str:
     return metadata.get(key, "").strip() or "unknown"
+
+
+def _access_date(metadata: dict[str, str]) -> str:
+    for key in ("extraction_date", "generated_at", "dump_date"):
+        value = metadata.get(key, "").strip()
+        if value:
+            return value
+    return "unknown"
 
 
 def _wiktionary_notice(metadata: dict[str, str]) -> str:
@@ -121,16 +192,29 @@ def _wiktionary_notice(metadata: dict[str, str]) -> str:
     )
 
 
-def _pinned_notice(metadata: dict[str, str], source: str, attribution: str, pin_key: str) -> str:
+def _pinned_notice(
+    metadata: dict[str, str],
+    source: str,
+    attribution: str,
+    pin_key: str,
+    file_header: str,
+) -> str:
     pin = metadata.get(pin_key, "").strip()
     if not pin:
         raise AttributionError(
             f"source '{source}' is present in the index but metadata has no {pin_key}"
         )
+    access_date = _access_date(metadata)
     return "\n".join(
         (
             f"Source: {source}",
             f"Attribution: {attribution}",
+            PERSEUS_CREDIT,
+            f"Data accessed from {PERSEUS_ACCESS_URL} {access_date}.",
+            "Availability statement: left intact (reproduced unchanged above)",
+            "Modifications: any modifications are offered to Perseus Digital Library at "
+            f"{PERSEUS_MODIFICATIONS_URL}",
+            file_header,
             "Licence: CC BY-SA 4.0",
             f"Pinned revision: PerseusDL/lexica@{pin}",
             "Licence text: licenses/CC-BY-SA-4.0.txt",
@@ -142,9 +226,15 @@ def _notice(metadata: dict[str, str], source: str) -> str:
     if source == WIKTIONARY:
         return _wiktionary_notice(metadata)
     if source == LSJ:
-        return _pinned_notice(metadata, LSJ, LSJ_ATTRIBUTION, "lsj_pin")
+        return _pinned_notice(metadata, LSJ, LSJ_ATTRIBUTION, "lsj_pin", LSJ_FILE_HEADER)
     if source == LEWIS_SHORT:
-        return _pinned_notice(metadata, LEWIS_SHORT, LEWIS_SHORT_ATTRIBUTION, "ls_pin")
+        return _pinned_notice(
+            metadata,
+            LEWIS_SHORT,
+            LEWIS_SHORT_ATTRIBUTION,
+            "ls_pin",
+            LEWIS_SHORT_FILE_HEADER,
+        )
     raise AttributionError(f"index source '{source}' has no attribution notice")
 
 
@@ -181,13 +271,14 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        metadata, sources = read_index(args.index)
         if args.output is not None:
-            args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_text(render_attribution(metadata, sources), encoding="utf-8")
-            args.output.chmod(0o644)
+            _require_output_path(args.output, "--output")
+            metadata, sources = read_index(args.index)
+            _write_attribution(args.output, render_attribution(metadata, sources))
         else:
-            verify_attribution(metadata, sources, args.check.read_text(encoding="utf-8"))
+            metadata, sources = read_index(args.index)
+            attribution_text = _read_trusted_text(args.check, "--check")
+            verify_attribution(metadata, sources, attribution_text)
     except (AttributionError, OSError) as error:
         print(f"render_dictionary_attribution: {error}", file=sys.stderr)
         return 1

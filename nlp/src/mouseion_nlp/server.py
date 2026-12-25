@@ -362,10 +362,7 @@ class NlpServer:
             print(f"mouseion NLP gRPC server listening on {display_address}", flush=True)
             self._flush_startup_logs()
             self._run_startup_check()
-            if self._shutdown_requested:
-                raise _ShutdownRequestedError
-            self._ready.set()
-            self._set_health_status(_ANALYZER_SERVICE_NAME, health_pb2.HealthCheckResponse.SERVING)
+            self._publish_readiness()
             self._idle_thread = threading.Thread(
                 target=self._watch_idle,
                 name="nlp-idle-watch",
@@ -376,6 +373,36 @@ class NlpServer:
             self.stop()
             raise
         return port
+
+    def _publish_readiness(self) -> None:
+        """Publish readiness unless a shutdown request wins the race."""
+        signals = {signal.SIGINT, signal.SIGTERM}
+        previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, signals)
+        try:
+            with self._stop_lock:
+                if self._stopped or self._shutdown_requested:
+                    raise _ShutdownRequestedError
+                self._ready.set()
+                if self._stopped or self._shutdown_requested:
+                    self._rollback_readiness()
+                    raise _ShutdownRequestedError
+                self._set_health_status(
+                    _ANALYZER_SERVICE_NAME, health_pb2.HealthCheckResponse.SERVING
+                )
+        finally:
+            # Deliver a shutdown signal that arrived during publication before
+            # the readiness decision becomes final.
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+        with self._stop_lock:
+            if self._stopped or self._shutdown_requested:
+                self._rollback_readiness()
+                raise _ShutdownRequestedError
+
+    def _rollback_readiness(self) -> None:
+        """Withdraw readiness after shutdown was requested during publication."""
+        self._ready.clear()
+        self._set_health_status(_OVERALL_HEALTH_SERVICE, health_pb2.HealthCheckResponse.NOT_SERVING)
+        self._set_health_status(_ANALYZER_SERVICE_NAME, health_pb2.HealthCheckResponse.NOT_SERVING)
 
     def stop(self) -> None:
         """Mark health not serving, stop calls and models, and remove temporary files."""

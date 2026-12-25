@@ -10,15 +10,19 @@ on:
   workflow_dispatch:
     inputs:
       dump_date:
-        description: Kaikki/Wiktextract dump date (YYYY-MM-DD)
+        description: Kaikki/Wiktextract dump date (YYYY-MM-DD, UTC calendar date; must match the dump Last-Modified date)
+        required: true
+        type: string
+      dump_sha256:
+        description: SHA-256 of the Kaikki dump file (64 lowercase hex characters)
         required: true
         type: string
       extraction_date:
-        description: Extraction date recorded in the index (YYYY-MM-DD); defaults to today (UTC)
+        description: Extraction date recorded in the index (YYYY-MM-DD, UTC calendar date); defaults to today (UTC)
         required: false
         type: string
       wiktextract_commit:
-        description: Wiktextract commit recorded in the index; defaults to unknown
+        description: Wiktextract commit recorded in the index (7-64 hex characters); defaults to unknown
         required: false
         type: string
 
@@ -48,24 +52,50 @@ jobs:
           ref: ${{ github.ref }}
 
       - name: Validate inputs
+        id: inputs
         env:
           INPUT_DUMP_DATE: ${{ inputs.dump_date }}
+          INPUT_DUMP_SHA256: ${{ inputs.dump_sha256 }}
           INPUT_EXTRACTION_DATE: ${{ inputs.extraction_date }}
           INPUT_WIKTEXTRACT_COMMIT: ${{ inputs.wiktextract_commit }}
         run: |
-          if [[ ! "$INPUT_DUMP_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-            echo "dump_date must be YYYY-MM-DD, got '$INPUT_DUMP_DATE'" >&2
-            exit 1
-          fi
-          if [[ -n "$INPUT_EXTRACTION_DATE" && ! "$INPUT_EXTRACTION_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-            echo "extraction_date must be YYYY-MM-DD when set, got '$INPUT_EXTRACTION_DATE'" >&2
-            exit 1
-          fi
+          set -euo pipefail
+          python3 - "$INPUT_DUMP_DATE" "$INPUT_DUMP_SHA256" \
+            "$INPUT_EXTRACTION_DATE" "$INPUT_WIKTEXTRACT_COMMIT" <<'PY'
+          import datetime
+          import re
+          import sys
+
+
+          def require_date(name, value, required):
+              if not value:
+                  if required:
+                      sys.exit(f"{name} is required")
+                  return
+              if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+                  sys.exit(f"{name} must be YYYY-MM-DD, got '{value}'")
+              try:
+                  datetime.date(int(value[0:4]), int(value[5:7]), int(value[8:10]))
+              except ValueError as error:
+                  sys.exit(f"{name} is not a real UTC calendar date: {value} ({error})")
+
+
+          dump_date, dump_sha256, extraction_date, wiktextract_commit = sys.argv[1:5]
+          require_date("dump_date", dump_date, True)
+          require_date("extraction_date", extraction_date, False)
+          if not re.fullmatch(r"[0-9a-f]{64}", dump_sha256):
+              sys.exit(f"dump_sha256 must be 64 lowercase hex characters, got '{dump_sha256}'")
+          if wiktextract_commit and not re.fullmatch(r"[0-9a-fA-F]{7,64}", wiktextract_commit):
+              sys.exit(
+                  f"wiktextract_commit must be 7-64 hex characters when set, got '{wiktextract_commit}'"
+              )
+          PY
           {
-            echo "DICTIONARY_INPUT_DUMP_DATE=$INPUT_DUMP_DATE"
-            echo "DICTIONARY_INPUT_EXTRACTION_DATE=$INPUT_EXTRACTION_DATE"
-            echo "DICTIONARY_INPUT_WIKTEXTRACT_COMMIT=$INPUT_WIKTEXTRACT_COMMIT"
-          } >> "$GITHUB_ENV"
+            echo "dump_date=$INPUT_DUMP_DATE"
+            echo "dump_sha256=$INPUT_DUMP_SHA256"
+            echo "extraction_date=$INPUT_EXTRACTION_DATE"
+            echo "wiktextract_commit=$INPUT_WIKTEXTRACT_COMMIT"
+          } >> "$GITHUB_OUTPUT"
 
       # make setup installs the tools pinned in mise.lock (ADR 0189) and the
       # locked Python environment from nlp/uv.lock.
@@ -104,22 +134,80 @@ jobs:
           test -d "$RUNNER_TEMP/perseus-lexica/CTS_XML_TEI/perseus/pdllex/grc/lsj"
           test -d "$RUNNER_TEMP/perseus-lexica/CTS_XML_TEI/perseus/pdllex/lat/ls"
 
-      - name: Build the cleared dictionary index
+      # Bind the index to the exact weekly dump date and bytes: download from
+      # the fixed Kaikki URL and accept only a response whose Last-Modified UTC
+      # calendar date equals dump_date and whose file SHA-256 equals
+      # dump_sha256. Fail before building the index or image on any mismatch.
+      - name: Download and verify the Kaikki dump
+        env:
+          DUMP_DATE: ${{ steps.inputs.outputs.dump_date }}
+          DUMP_SHA256: ${{ steps.inputs.outputs.dump_sha256 }}
         run: |
+          set -euo pipefail
+          dump="$RUNNER_TEMP/raw-wiktextract-data.jsonl.gz"
+          meta="$RUNNER_TEMP/kaikki-dump.meta"
+          curl --silent --show-error --location \
+            --output "$dump" \
+            --write-out '%{http_code}\n%header{last-modified}\n' \
+            'https://kaikki.org/dictionary/raw-wiktextract-data.jsonl.gz' \
+            > "$meta"
+          status=$(sed -n '1p' "$meta")
+          last_modified=$(sed -n '2p' "$meta")
+          if [[ "$status" != 200 ]]; then
+            echo "Kaikki dump download failed with HTTP ${status}." >&2
+            exit 1
+          fi
+          python3 - "$last_modified" "$DUMP_DATE" <<'PY'
+          import datetime
+          import email.utils
+          import sys
+
+          raw = sys.argv[1].strip()
+          if not raw:
+              sys.exit("Kaikki dump response has no Last-Modified header")
+          try:
+              parsed = email.utils.parsedate_to_datetime(raw)
+          except (TypeError, ValueError) as error:
+              sys.exit(f"cannot parse Kaikki dump Last-Modified header {raw!r}: {error}")
+          if parsed is None:
+              sys.exit(f"cannot parse Kaikki dump Last-Modified header: {raw!r}")
+          if parsed.tzinfo is None:
+              parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+          actual = parsed.astimezone(datetime.timezone.utc).date().isoformat()
+          if actual != sys.argv[2]:
+              sys.exit(
+                  f"Kaikki dump Last-Modified date {actual} does not match dump_date {sys.argv[2]}"
+              )
+          PY
+          actual_sha256=$(sha256sum "$dump" | awk '{print $1}')
+          if [[ "$actual_sha256" != "$DUMP_SHA256" ]]; then
+            echo "Kaikki dump SHA-256 ${actual_sha256} does not match dump_sha256 ${DUMP_SHA256}." >&2
+            exit 1
+          fi
+
+      - name: Build the cleared dictionary index
+        env:
+          DUMP_DATE: ${{ steps.inputs.outputs.dump_date }}
+          EXTRACTION_DATE: ${{ steps.inputs.outputs.extraction_date }}
+          WIKTEXTRACT_COMMIT: ${{ steps.inputs.outputs.wiktextract_commit }}
+        run: |
+          set -euo pipefail
           context="$RUNNER_TEMP/dictionary-context"
           mkdir -p "$context"
           lexica="$RUNNER_TEMP/perseus-lexica/CTS_XML_TEI/perseus/pdllex"
+          dump="$RUNNER_TEMP/raw-wiktextract-data.jsonl.gz"
           args=(
-            "DICTIONARY_DUMP_DATE=$DICTIONARY_INPUT_DUMP_DATE"
+            "DICTIONARY_DUMP_DATE=$DUMP_DATE"
             "DICTIONARY_OUTPUT=$context/dictionary-index.sqlite"
             "DICTIONARY_LSJ_DIR=$lexica/grc/lsj"
             "DICTIONARY_LS_DIR=$lexica/lat/ls"
+            "KAIKKI_INPUT=$dump"
           )
-          if [[ -n "$DICTIONARY_INPUT_EXTRACTION_DATE" ]]; then
-            args+=("DICTIONARY_EXTRACTION_DATE=$DICTIONARY_INPUT_EXTRACTION_DATE")
+          if [[ -n "$EXTRACTION_DATE" ]]; then
+            args+=("DICTIONARY_EXTRACTION_DATE=$EXTRACTION_DATE")
           fi
-          if [[ -n "$DICTIONARY_INPUT_WIKTEXTRACT_COMMIT" ]]; then
-            args+=("DICTIONARY_WIKTEXTRACT_COMMIT=$DICTIONARY_INPUT_WIKTEXTRACT_COMMIT")
+          if [[ -n "$WIKTEXTRACT_COMMIT" ]]; then
+            args+=("DICTIONARY_WIKTEXTRACT_COMMIT=$WIKTEXTRACT_COMMIT")
           fi
           make dictionary-index "${args[@]}"
           chmod 0644 "$context/dictionary-index.sqlite"
