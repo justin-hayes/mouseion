@@ -1,0 +1,341 @@
+#!/usr/bin/env bash
+# Tests tools/workflow-permissions.sh against fixture workflow directories.
+set -euo pipefail
+
+script="$(cd "$(dirname "$0")" && pwd)/workflow-permissions.sh"
+repo_root="$(cd "$(dirname "$0")/.." && pwd)"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+# reset creates an empty fixture workflow directory.
+reset() {
+  rm -rf "$work/workflows"
+  mkdir -p "$work/workflows"
+}
+
+# write_workflow <name> writes stdin to $work/workflows/<name>.
+write_workflow() {
+  local file=$1
+  cat > "$work/workflows/$file"
+}
+
+# run_check <pass|fail> <description>
+run_check() {
+  local want=$1 name=$2 got=pass
+  "$script" "$work/workflows" > /dev/null 2> "$work/stderr" || got=fail
+  if [[ "$got" != "$want" ]]; then
+    echo "FAIL: $name: got $got, want $want" >&2
+    sed 's/^/  /' "$work/stderr" >&2
+    failures=$((failures + 1))
+  fi
+}
+
+# expect_failure <description> <needle>...
+expect_failure() {
+  local name=$1 needle
+  shift
+  run_check fail "$name"
+  for needle in "$@"; do
+    if ! grep -Fq -- "$needle" "$work/stderr"; then
+      echo "FAIL: $name: stderr does not name '$needle'" >&2
+      sed 's/^/  /' "$work/stderr" >&2
+      failures=$((failures + 1))
+    fi
+  done
+}
+
+# The release and dictionary publishing jobs are the only ones allowed to
+# grant packages: write; only the release publishing job may write contents.
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions: {}
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps: []
+YAML
+write_workflow dictionary.yml <<'YAML'
+name: Dictionary
+on: workflow_dispatch
+permissions: {}
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps: []
+YAML
+write_workflow ci.yml <<'YAML'
+name: CI
+permissions: {}
+jobs:
+  ci:
+    permissions:
+      contents: read
+    steps: []
+YAML
+run_check pass "release publish and dictionary publish may write packages"
+
+reset
+write_workflow ci.yml <<'YAML'
+name: CI
+permissions: {}
+jobs:
+  ci:
+    permissions:
+      contents: read
+      issues: write
+    steps: []
+YAML
+write_workflow no-permissions.yml <<'YAML'
+name: No permissions block
+jobs:
+  job:
+    steps: []
+YAML
+run_check pass "read-only, absent and unrelated write grants pass"
+
+reset
+write_workflow ci.yml <<'YAML'
+name: CI
+permissions: {}
+jobs:
+  ci:
+    permissions:
+      contents: read
+      # packages: write
+    steps:
+      - run: echo "contents: write" # not a permission grant
+YAML
+run_check pass "comments never count as permission grants"
+
+# Workflow-level permissions apply to every job, so neither allowlisted file
+# may grant packages or contents write there.
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+permissions:
+  packages: write
+jobs:
+  publish:
+    permissions:
+      contents: write
+      packages: write
+    steps: []
+YAML
+expect_failure "workflow-level packages write fails even in release.yml" \
+  "release.yml" "workflow-level permissions" "packages: write"
+
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+permissions: { contents: write }
+jobs:
+  publish:
+    permissions:
+      contents: write
+      packages: write
+    steps: []
+YAML
+expect_failure "inline workflow-level contents write fails" \
+  "release.yml" "workflow-level permissions" "contents: write"
+
+reset
+write_workflow ci.yml <<'YAML'
+name: CI
+on: pull_request
+permissions:
+  contents: write
+jobs:
+  ci:
+    permissions:
+      contents: read
+    steps: []
+YAML
+expect_failure "top-level workflow contents write in another workflow fails" \
+  "ci.yml" "workflow-level permissions" "contents: write"
+
+# Any other workflow or job that grants write fails.
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+permissions: {}
+jobs:
+  publish:
+    permissions:
+      contents: write
+      packages: write
+    steps: []
+YAML
+write_workflow ci.yml <<'YAML'
+name: CI
+permissions: {}
+jobs:
+  ci:
+    permissions:
+      contents: read
+      packages: write
+    steps: []
+YAML
+expect_failure "packages write in another workflow fails" \
+  "ci.yml" "job ci permissions" "packages: write"
+
+reset
+write_workflow ci.yml <<'YAML'
+name: CI
+permissions: {}
+jobs:
+  ci:
+    permissions:
+      contents: write
+    steps: []
+YAML
+expect_failure "contents write in another workflow fails" \
+  "ci.yml" "job ci permissions" "contents: write"
+
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+permissions: {}
+jobs:
+  publish:
+    permissions:
+      contents: write
+      packages: write
+    steps: []
+  other:
+    permissions:
+      contents: read
+      packages: write
+    steps: []
+YAML
+expect_failure "packages write in another release job fails" \
+  "release.yml" "job other permissions" "packages: write"
+
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+permissions: {}
+jobs:
+  other:
+    permissions:
+      contents: write
+      packages: read
+    steps: []
+YAML
+expect_failure "contents write in another release job fails" \
+  "release.yml" "job other permissions" "contents: write"
+
+# The dictionary publishing job may write packages but not release contents.
+reset
+write_workflow dictionary.yml <<'YAML'
+name: Dictionary
+permissions: {}
+jobs:
+  publish:
+    permissions:
+      contents: write
+      packages: write
+    steps: []
+YAML
+expect_failure "dictionary publish may not write contents" \
+  "dictionary.yml" "job publish permissions" "contents: write"
+
+reset
+write_workflow dictionary.yml <<'YAML'
+name: Dictionary
+permissions: {}
+jobs:
+  other:
+    permissions:
+      packages: write
+    steps: []
+YAML
+expect_failure "dictionary only allows packages write in job publish" \
+  "dictionary.yml" "job other permissions" "packages: write"
+
+# Both .yml and .yaml are scanned, quoted values and trailing comments are
+# parsed, and inline permission mappings get the same checks.
+reset
+write_workflow ci.yaml <<'YAML'
+name: CI
+permissions: {}
+jobs:
+  ci:
+    permissions:
+      packages: write
+    steps: []
+YAML
+expect_failure "yaml workflow extension is scanned" \
+  "ci.yaml" "job ci permissions" "packages: write"
+
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+permissions: {}
+jobs:
+  publish:
+    permissions: { contents: "write", packages: 'write' } # release notes
+    steps: []
+YAML
+run_check pass "quoted inline release publish permissions pass"
+
+reset
+write_workflow ci.yml <<'YAML'
+name: CI
+permissions: {}
+jobs:
+  ci:
+    permissions: { packages: write }
+    steps: []
+YAML
+expect_failure "inline packages write in another workflow fails" \
+  "ci.yml" "job ci permissions" "packages: write"
+
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+permissions: {}
+jobs:
+  publish:
+    permissions:
+      contents: write
+      packages: "write" # notes and packages
+    steps: []
+YAML
+run_check pass "quoted block values and trailing comments pass"
+
+reset
+write_workflow release.yml <<'YAML'
+name: Release
+permissions: {}
+jobs:
+  publish:
+    permissions: write-all
+    steps: []
+YAML
+expect_failure "write-all fails" \
+  "release.yml" "job publish permissions" "write-all"
+
+# The repository's own workflows must pass.
+if "$script" "$repo_root/.github/workflows" > /dev/null 2> "$work/stderr"; then
+  echo "ok   repository workflows pass"
+else
+  echo "FAIL repository workflows do not pass" >&2
+  sed 's/^/  /' "$work/stderr" >&2
+  failures=$((failures + 1))
+fi
+
+if ((failures > 0)); then
+  exit 1
+fi
+echo "workflow-permissions: all cases pass"

@@ -26,6 +26,8 @@ github-actions	.github/workflows/dictionary.yml	ubuntu
 github-actions	.github/workflows/golden-gates.yml	actions/cache
 github-actions	.github/workflows/golden-gates.yml	actions/checkout
 github-actions	.github/workflows/golden-gates.yml	ubuntu
+github-actions	.github/workflows/release.yml	actions/checkout
+github-actions	.github/workflows/release.yml	ubuntu
 github-actions	.github/workflows/sonarqube.yml	SonarSource/sonarqube-scan-action
 github-actions	.github/workflows/sonarqube.yml	actions/cache
 github-actions	.github/workflows/sonarqube.yml	actions/checkout

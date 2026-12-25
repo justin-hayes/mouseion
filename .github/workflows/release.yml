@@ -1,0 +1,220 @@
+name: Release
+
+# Version tags publish the web and NLP images to GitHub Container Registry and
+# record both image digests in the GitHub Release. Only the publish job writes:
+# workflow-level permissions stay empty, the job may write packages for the
+# pushes and contents for release notes. A published version is never
+# overwritten and no latest tag is pushed; see doc/operations.md.
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+# No workflow-level grants: only the publishing job writes packages/contents.
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Validate release tag
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Release tag '${TAG}' is not a SemVer version tag v<major>.<minor>.<patch>." >&2
+            exit 1
+          fi
+          version="${TAG#v}"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+- ]]; then
+            prerelease=true
+          else
+            prerelease=false
+          fi
+          {
+            echo "tag=${TAG}"
+            echo "version=${version}"
+            echo "prerelease=${prerelease}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Log in to GitHub Container Registry
+        env:
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      # Refuse an existing version in either package before building, pushing
+      # or touching release notes. Query the registry v2 tag list with a token
+      # scoped to pull the package; a 404 package is absent, and any other
+      # registry error fails so the run never guesses.
+      - name: Refuse an already published version
+        env:
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for package in web nlp; do
+            repo="justin-hayes/mouseion/${package}"
+            token_response="$RUNNER_TEMP/ghcr-token-${package}.json"
+            token_status=$(curl --silent --show-error \
+              --user "${ACTOR}:${GH_TOKEN}" \
+              --output "$token_response" \
+              --write-out '%{http_code}' \
+              "https://ghcr.io/token?service=ghcr.io&scope=repository:${repo}:pull")
+            case "$token_status" in
+              200) ;;
+              404)
+                echo "GHCR package ${repo} does not exist yet; version ${VERSION} is absent."
+                continue
+                ;;
+              *)
+                echo "::error::GHCR token request for ${repo} failed with HTTP ${token_status}." >&2
+                cat "$token_response" >&2 || true
+                exit 1
+                ;;
+            esac
+            token=$(jq -r '.token // empty' "$token_response")
+            if [[ -z "$token" ]]; then
+              echo "::error::GHCR token response for ${repo} has no token." >&2
+              exit 1
+            fi
+            page=0
+            next_url="https://ghcr.io/v2/${repo}/tags/list?n=1000"
+            while [[ -n "$next_url" ]]; do
+              headers="$RUNNER_TEMP/ghcr-tags-${package}-${page}.headers"
+              body="$RUNNER_TEMP/ghcr-tags-${package}-${page}.json"
+              tags_status=$(curl --silent --show-error \
+                --header "Authorization: Bearer ${token}" \
+                --header 'Accept: application/json' \
+                --dump-header "$headers" \
+                --output "$body" \
+                --write-out '%{http_code}' \
+                "$next_url")
+              if [[ "$tags_status" == 404 && "$page" -eq 0 ]]; then
+                echo "GHCR package ${repo} does not exist yet; version ${VERSION} is absent."
+                break
+              fi
+              if [[ "$tags_status" != 200 ]]; then
+                echo "::error::Listing tags for ${repo} failed with HTTP ${tags_status}." >&2
+                cat "$body" >&2 || true
+                exit 1
+              fi
+              result=$(jq -r --arg version "$VERSION" \
+                'if ((.tags // []) | index($version)) then "found" else "absent" end' "$body")
+              if [[ "$result" == found ]]; then
+                echo "::error::Version ${VERSION} already exists in ghcr.io/${repo}; refusing to overwrite it. Publish a new version instead." >&2
+                exit 1
+              fi
+              next_url=$(awk '/^[Ll][Ii][Nn][Kk]:/ { line=$0; sub(/\r$/, "", line); sub(/^[^:]*:[ \t]*/, "", line); count=split(line, links, ","); for (i=1; i<=count; i++) if (links[i] ~ /rel="?next"?/ && match(links[i], /<[^>]+>/)) { print substr(links[i], RSTART+1, RLENGTH-2); exit } }' "$headers")
+              if [[ "$next_url" == /* ]]; then
+                next_url="https://ghcr.io${next_url}"
+              fi
+              page=$((page + 1))
+            done
+            echo "Version ${VERSION} is not published in ${repo}."
+          done
+
+      - name: Build images for linux/amd64
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 \
+            --tag "ghcr.io/justin-hayes/mouseion/web:${VERSION}" .
+          docker build --platform linux/amd64 \
+            --tag "ghcr.io/justin-hayes/mouseion/nlp:${VERSION}" \
+            nlp
+
+      - name: Run container smoke on the built images
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          make container-smoke \
+            CONTAINER_SMOKE_WEB_IMAGE="ghcr.io/justin-hayes/mouseion/web:${VERSION}" \
+            CONTAINER_SMOKE_NLP_IMAGE="ghcr.io/justin-hayes/mouseion/nlp:${VERSION}" \
+            CONTAINER_SMOKE_BUILD=0
+
+      - name: Push images and capture digests
+        id: push
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          web_repo="ghcr.io/justin-hayes/mouseion/web"
+          nlp_repo="ghcr.io/justin-hayes/mouseion/nlp"
+          docker push "${web_repo}:${VERSION}"
+          docker push "${nlp_repo}:${VERSION}"
+
+          digest_of() {
+            local ref=$1 repo=$2 repo_digest
+            repo_digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" \
+              | grep -F "${repo}@" | head -n 1 || true)
+            printf '%s' "${repo_digest##*@}"
+          }
+
+          web_digest=$(digest_of "${web_repo}:${VERSION}" "$web_repo")
+          nlp_digest=$(digest_of "${nlp_repo}:${VERSION}" "$nlp_repo")
+          for digest in "$web_digest" "$nlp_digest"; do
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Could not read a pushed image digest; got '${digest}'." >&2
+              exit 1
+            fi
+          done
+          {
+            echo "web_digest=${web_digest}"
+            echo "nlp_digest=${nlp_digest}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create or update the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          WEB_DIGEST: ${{ steps.push.outputs.web_digest }}
+          NLP_DIGEST: ${{ steps.push.outputs.nlp_digest }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$WEB_DIGEST" =~ ^sha256:[0-9a-f]{64}$ || ! "$NLP_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Missing or malformed pushed image digests (web='${WEB_DIGEST}', nlp='${NLP_DIGEST}')." >&2
+            exit 1
+          fi
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "Published from tag \`${TAG}\`."
+            echo
+            echo "## Images"
+            echo
+            echo "ghcr.io/justin-hayes/mouseion/web@${WEB_DIGEST}"
+            echo "ghcr.io/justin-hayes/mouseion/nlp@${NLP_DIGEST}"
+          } > "$notes"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --title "Mouseion ${TAG}" \
+              --notes-file "$notes" \
+              --prerelease="$PRERELEASE"
+          else
+            gh release create "$TAG" \
+              --title "Mouseion ${TAG}" \
+              --notes-file "$notes" \
+              --prerelease="$PRERELEASE" \
+              --verify-tag
+          fi

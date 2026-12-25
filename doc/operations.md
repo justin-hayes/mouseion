@@ -282,6 +282,38 @@ no TLS, and there is no plain-HTTP listener on the tailnet. The Python
 environment is created by `make setup`; see the
 [development guide](development.md).
 
+## Published releases
+
+Each release is published to the GitHub Container Registry under
+`ghcr.io/justin-hayes/mouseion`
+([ADR 0210](adr/0210-cluster-deployment-contract.md) §1):
+
+| Package | Contents | Version |
+| --- | --- | --- |
+| `ghcr.io/justin-hayes/mouseion/web` | Web server image | Release version |
+| `ghcr.io/justin-hayes/mouseion/nlp` | NLP service image | Release version |
+| `ghcr.io/justin-hayes/mouseion/chart` | Helm chart | Release version |
+| `ghcr.io/justin-hayes/mouseion/dictionary` | Dictionary index with its attribution and licence texts | `<index format>-<dump date>` |
+
+The `web`, `nlp` and `chart` packages share one SemVer release version. The
+dictionary changes separately and has its own version.
+
+Pushing a version tag `v<SemVer>` runs the release workflow. It validates the
+tag, refuses a version that already exists in either image package, builds both
+images for `linux/amd64`, runs `make container-smoke` against those built
+images, pushes both images, and creates or updates the GitHub Release titled
+`Mouseion <tag>` with both image digests recorded under `## Images`. Only the
+workflow's `publish` job may write packages or release contents. The images are
+tagged with the release version without the leading `v`.
+
+No `latest` tag is published. A published version is never overwritten: fix a
+bad release by publishing a new version.
+
+The first publication creates each package as private. GitHub Container
+Registry cannot change package visibility from the workflow; the operator makes
+each package public once in its package settings. Public packages are required
+for anonymous pulls by digest.
+
 ## Configuration
 
 Compose reads these from `.env`; see [`.env.example`](../.env.example).
