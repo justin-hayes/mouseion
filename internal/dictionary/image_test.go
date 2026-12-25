@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,23 +36,21 @@ func TestDictionaryImagePublishesClearedSources(t *testing.T) {
 	indexPath := copyDictionaryImagePath(t, container, "/dictionary-index.sqlite")
 	index, err := OpenIndex(t.Context(), indexPath)
 	require.NoError(t, err)
-	t.Cleanup(func() {
-		if closeErr := index.Close(); closeErr != nil {
-			t.Errorf("close dictionary image index: %v", closeErr)
-		}
-	})
+	testutil.Cleanup(t, "close dictionary image index", index.Close)
 
 	// ADR 0211 clears all three sources, so every one is present and the
 	// languages are closed to the cleared set.
 	t.Run("wiktionary entries cover every cleared language", func(t *testing.T) {
 		for _, language := range []string{"de", "it", "el", "fr"} {
-			count := dictionaryImageCount(
-				t,
-				index,
-				`SELECT COUNT(*) FROM entries WHERE language = ?`,
-				language,
-			)
-			require.Positive(t, count, "Wiktionary entries for %s", language)
+			t.Run(language, func(t *testing.T) {
+				count := dictionaryImageCount(
+					t,
+					index,
+					`SELECT COUNT(*) FROM entries WHERE language = ?`,
+					language,
+				)
+				require.Positive(t, count, "Wiktionary entries for %s", language)
+			})
 		}
 		unexpected := dictionaryImageCount(
 			t,
@@ -80,7 +80,9 @@ func TestDictionaryImagePublishesClearedSources(t *testing.T) {
 			lines[strings.TrimSpace(line)] = true
 		}
 		for _, source := range []string{"wiktionary", "lsj", "lewis-short"} {
-			require.True(t, lines["Source: "+source], "attribution line for %s", source)
+			t.Run(source, func(t *testing.T) {
+				require.True(t, lines["Source: "+source], "attribution line for %s", source)
+			})
 		}
 		require.Contains(t, attribution, "PerseusDL/lexica@"+dictionaryImagePin)
 		for _, key := range []string{
@@ -89,9 +91,11 @@ func TestDictionaryImagePublishesClearedSources(t *testing.T) {
 			"wiktextract_commit",
 			"source_sha256",
 		} {
-			if value := dictionaryImageMetadataValue(t, index, key); value != "" {
-				require.Contains(t, attribution, value, "attribution metadata %s", key)
-			}
+			t.Run(key, func(t *testing.T) {
+				if value := dictionaryImageMetadataValue(t, index, key); value != "" {
+					require.Contains(t, attribution, value, "attribution metadata %s", key)
+				}
+			})
 		}
 	})
 
@@ -114,14 +118,16 @@ func createDictionaryImageContainer(t *testing.T, image string) string {
 	require.NoError(t, command.Run(), "docker create %s: %s", image, stderr.String())
 	container := strings.TrimSpace(stdout.String())
 	require.NotEmpty(t, container)
-	t.Cleanup(func() {
+	testutil.Cleanup(t, "remove dictionary image container", func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		//nolint:gosec // container comes from the docker create above.
 		cleanup := exec.CommandContext(ctx, "docker", "rm", "--force", container)
-		if output, err := cleanup.CombinedOutput(); err != nil {
-			t.Errorf("remove dictionary image container %s: %v: %s", container, err, output)
+		output, err := cleanup.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("remove dictionary image container %s: %w: %s", container, err, output)
 		}
+		return nil
 	})
 	return container
 }

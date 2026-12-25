@@ -249,9 +249,17 @@ func TestMiddlewareSkipsHealthEndpoints(t *testing.T) {
 	})
 	t.Run("both health handlers still run without a recorder", func(t *testing.T) {
 		t.Parallel()
-		for _, path := range []string{"/healthz", "/readyz"} {
-			require.True(t, called[path], path)
-			require.False(t, instrumented[path], path)
+		for _, tc := range []struct {
+			name string
+			path string
+		}{
+			{name: "healthz", path: "/healthz"},
+			{name: "readyz", path: "/readyz"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				require.True(t, called[tc.path], tc.path)
+				require.False(t, instrumented[tc.path], tc.path)
+			})
 		}
 	})
 }
