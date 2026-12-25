@@ -96,9 +96,10 @@ its target.
 - `AWS_CA_BUNDLE` makes the object store client trust the platform's certificate
   authority. It affects only the AWS SDK. `SSL_CERT_FILE` is not used, because it
   would change trust for every connection.
-- Blocking the two Classical hosts makes preparing a new Classical Book fail and
-  affects nothing else. `MOUSEION_ACQUISITION_TEMP_DIR` changes only where the
-  download is staged.
+- Blocking the two Classical hosts for the web server makes preparing a new
+  Classical Book fail and affects nothing else in it. The NLP init container
+  needs `raw.githubusercontent.com` separately.
+  `MOUSEION_ACQUISITION_TEMP_DIR` changes only where the download is staged.
 - The image's `healthcheck` subcommand (`cmd/server`, Go `net/http`) requests
   `/healthz` on the loopback address and port of `MOUSEION_HTTP_ADDR`. It never
   leaves the container, and only Compose uses it.
@@ -132,8 +133,8 @@ made by the node, not by these processes, and are not listed.
   certificate and host name against the platform's certificate authority
   (`sslrootcert`). The chart offers no weaker mode.
 - Production sets `MOUSEION_DATABASE_MAX_CONNS=10`, which caps the web server's
-  connection pool. River's job listener takes one connection out of the pool and
-  keeps it, so a connection limit on the database login must allow for more
+  connection pool. River's job listener (`riverpgxv5`) takes one connection out
+  of the pool and keeps it, so a connection limit on the database login must allow for more
   than ten.
 - Migrations run inside the web server at startup, before it serves:
   `migrateAndOpenStore` in `cmd/server/main.go` calls `persistence.Migrate`,
