@@ -296,7 +296,7 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `TS_AUTHKEY` | Compose only, required for the Tailscale sidecar: a tailnet auth key. Compose refuses to start when it is unset or empty. The tailnet must have MagicDNS and HTTPS certificates enabled. |
 | `MOUSEION_HTTP_ADDR` | Web listen address; defaults to `:8080`. |
 | `MOUSEION_PUBLIC_URL` | Absolute `http` or `https` URL naming the address Mouseion is reached at, e.g. `https://mouseion.<tailnet>.ts.net`; optional. Must have a host and no credential, path, query or fragment (a trailing `/` is allowed). With `https://`, session, CSRF and theme cookies are `Secure` and `__Host-` prefixed, every response carries HSTS (`Strict-Transport-Security: max-age=31536000`), and the Devices page shows addresses on this origin. When unset or `http://`, addresses come from the request and no HTTPS hardening is applied (ADR 0201 §4–5). A set value that does not parse stops startup. |
-| `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files and health checks (`/healthz`) are skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. The value is matched ignoring case and surrounding whitespace, and a blank value means off. Any other value stops startup. While timing is on, the wrapper that captures the response status hides net/http's unexported hook that `http.MaxBytesReader` uses to close an HTTP/1 connection after an oversized body; the size limit still applies, so use timing as a diagnostic and turn it off afterwards. Compose does not forward it: add it to the `web` service environment to use it there. |
+| `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files and the exact health paths `/healthz` and `/readyz` are skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. The value is matched ignoring case and surrounding whitespace, and a blank value means off. Any other value stops startup. While timing is on, the wrapper that captures the response status hides net/http's unexported hook that `http.MaxBytesReader` uses to close an HTTP/1 connection after an oversized body; the size limit still applies, so use timing as a diagnostic and turn it off afterwards. Compose does not forward it: add it to the `web` service environment to use it there. |
 | `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical catalog download streams its source EPUB before ingest; must already exist. Calibre pushes hold the uploaded EPUB in memory within their 100 MiB cap and need no temporary file. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
 | `MOUSEION_S3_ENDPOINT` | S3-compatible store base URL, including scheme (required). Compose defaults to `http://garage:3900`. |
 | `MOUSEION_S3_BUCKET` | Bucket holding every stored file (required). Compose defaults to `mouseion`. |
@@ -328,6 +328,19 @@ in dictionary evidence and the source sentence
 ([ADR 0079](adr/0079-contextual-glosses-require-llm.md)). Without a provider,
 Study material is unavailable rather than silently degraded.
 
+### Health endpoints
+
+`GET /healthz` is the liveness endpoint. It answers 200 with `ok` as soon as the
+HTTP server is listening and probes no dependency. The image's `healthcheck`
+subcommand and Compose's health check continue to probe it.
+
+`GET /readyz` is the readiness endpoint. It answers 200 with `ok` only after
+startup has finished and while the PostgreSQL database answers a ping within one
+second. Otherwise it answers 503 with a plain reason: `starting` before startup
+finishes, `shutting down` once shutdown begins (before the HTTP server drains),
+or `database unavailable` when the ping fails or times out. It does not check
+the NLP service or the object store.
+
 ### Collecting request timing
 
 Request timing is opt-in (`MOUSEION_REQUEST_TIMING`; see the table above) and
@@ -351,9 +364,10 @@ grep 'mouseion: ' "mouseion-timing-$(date +%F).log"
 ```
 
 The `web` service keeps its json-file log at up to 50 MB per file and five
-files, so timing can stay on without filling the disk; health checks (`/healthz`)
-and static files are skipped. Remove the setting and recreate `web` after saving
-the log to turn timing off, and note the diagnostic caveats in the
+files, so timing can stay on without filling the disk; the exact health paths
+`/healthz` and `/readyz` and static files are skipped. Remove the setting and
+recreate `web` after saving the log to turn timing off, and note the diagnostic
+caveats in the
 `MOUSEION_REQUEST_TIMING` row above.
 
 ### Object storage
@@ -396,8 +410,9 @@ lifecycle rules or presigned URLs. When pointing at Compose's Garage,
 
 At startup, after opening the database, `web` checks the bucket with
 HeadBucket and exits with a clear error naming the setting if it is unreachable
-or the key is wrong. The server's readiness endpoint (`/healthz`) does not probe
-the store, so a store outage after startup does not restart-loop the app.
+or the key is wrong. Neither health endpoint (`/healthz` liveness, `/readyz`
+readiness) probes the store, so a store outage after startup does not
+restart-loop the app.
 
 **Back up the bucket with the database.** The database records only references
 to the objects, so their backups stand or fall together. With the bundled

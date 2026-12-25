@@ -92,13 +92,21 @@ func TestReadinessDoesNotDependOnObjectStore(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- run() }()
 	health := "http://" + addr + "/healthz"
+	ready := "http://" + addr + "/readyz"
 	waitForReady(t, done, health)
+	waitForReady(t, done, ready)
 
 	stub.Close()
-	response, err := http.Get(health) //nolint:noctx,gosec // the test's own loopback listener, and the request has its own timeout
-	require.NoError(t, err)
-	defer func() { require.NoError(t, response.Body.Close()) }()
-	require.Equal(t, http.StatusOK, response.StatusCode, "readiness still answers after the store goes away")
+	t.Run("readiness still answers after the object store goes away", func(t *testing.T) {
+		status, err := probe(ready)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, status)
+	})
+	t.Run("liveness still answers after the object store goes away", func(t *testing.T) {
+		status, err := probe(health)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, status)
+	})
 
 	stopWithSigterm(t, done)
 }

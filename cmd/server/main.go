@@ -168,6 +168,7 @@ func run() (err error) {
 		return err
 	}
 	defer closeIntoResult("PostgreSQL store", store.Close, &err)
+	ready := newReadiness(store.Ping)
 	// Verify the bucket before the web server serves or runs River jobs
 	// (ADR 0199 §8).
 	if err := checkObjectStoreBucket(signalCtx, objects, cfg.objectStore); err != nil {
@@ -218,13 +219,13 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	mux := newServerHandler(cfg, store, handler, preparation, deps.capabilities, libraryFiles)
+	mux := newServerHandler(cfg, store, handler, preparation, deps.capabilities, libraryFiles, ready)
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.addr)
 	if err != nil {
 		return err
 	}
 	log.Print("mouseion web server listening")
-	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, mux), listener, cfg.httpShutdownTimeout)
+	return serveUntilShutdown(signalCtx, newHTTPServer(cfg.addr, mux), listener, cfg.httpShutdownTimeout, ready)
 }
 
 // startupResult turns a startup step cancelled by a shutdown signal into a
@@ -248,13 +249,19 @@ type workerStopper interface {
 // On cancellation it stops accepting requests and drains the HTTP server; the
 // caller stops the workers afterwards. A shutdown that ctx initiated returns
 // nil; http.ErrServerClosed is not an error.
-func serveUntilShutdown(ctx context.Context, srv *http.Server, listener net.Listener, httpTimeout time.Duration) error {
+func serveUntilShutdown(ctx context.Context, srv *http.Server, listener net.Listener, httpTimeout time.Duration, ready *readinessState) error {
 	serveErr := make(chan error, 1)
+	if ready != nil {
+		ready.markReady()
+	}
 	go func() { serveErr <- srv.Serve(listener) }()
 	select {
 	case err := <-serveErr:
 		return serveResult(err)
 	case <-ctx.Done():
+	}
+	if ready != nil {
+		ready.beginShutdown()
 	}
 	log.Print("shutdown signal received; stopping")
 	// ctx is already cancelled; the drain gets its own deadline.
@@ -912,11 +919,12 @@ func buildWebHandler(ctx context.Context, cfg serverConfig, store *persistence.P
 }
 
 // newServerHandler assembles the server's top-level handler: the outer mux
-// with the liveness route, static files, the Device protocols, the Reading
-// feed and the web application, wrapped with request timing and with HSTS
-// when the public URL is https:// (ADR 0201 §5).
-func newServerHandler(cfg serverConfig, store *persistence.PostgresStore, webHandler http.Handler, preparation readingintent.Preparation, capabilities analyzer.CapabilityProvider, libraryFiles libraryfile.Store) http.Handler {
+// with the liveness and readiness routes, static files, the Device protocols,
+// the Reading feed and the web application, wrapped with request timing and
+// with HSTS when the public URL is https:// (ADR 0201 §5).
+func newServerHandler(cfg serverConfig, store *persistence.PostgresStore, webHandler http.Handler, preparation readingintent.Preparation, capabilities analyzer.CapabilityProvider, libraryFiles libraryfile.Store, ready *readinessState) http.Handler {
 	mux := newServerMux()
+	mux.HandleFunc("GET /readyz", ready.handleReadyz)
 	mux.Handle("/static/", webapp.StaticHandler())
 	// Device protocols sit outside the session-authenticated web handler: they
 	// take a Device credential in headers and never the session cookie.

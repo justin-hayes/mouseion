@@ -60,7 +60,7 @@ func TestShutdownLeavesNoJobRunning(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		// The sequence run follows: serve and drain, then the one staged stop.
-		err := serveUntilShutdown(signalCtx, newHTTPServer(listener.Addr().String(), http.NotFoundHandler()), listener, defaultHTTPShutdownTimeout)
+		err := serveUntilShutdown(signalCtx, newHTTPServer(listener.Addr().String(), http.NotFoundHandler()), listener, defaultHTTPShutdownTimeout, nil)
 		stopRiverClient(client, &err, defaultRiverSoftStopTimeout, defaultRiverHardStopTimeout)
 		done <- err
 	}()
