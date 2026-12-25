@@ -121,6 +121,7 @@ def _read_listening_line(process: subprocess.Popen[str], timeout: float = 20.0) 
 def _parent_subprocess(tmpdir: Path) -> Iterator[subprocess.Popen[str]]:
     env = os.environ.copy()
     env["TMPDIR"] = str(tmpdir)
+    env["MOUSEION_NLP_ADDR"] = "127.0.0.1:0"
     process = subprocess.Popen(  # noqa: S603 -- fixed argv
         [sys.executable, "-c", SUBPROCESS_RUNNER, *STUB_COMMAND],
         stdout=subprocess.PIPE,
@@ -1358,6 +1359,7 @@ def test_listening_line_is_the_first_merged_output_line(monkeypatch, tmp_path) -
     monkeypatch.setenv("MOUSEION_NLP_WARM_LANGUAGES", "de")
     env = os.environ.copy()
     env["TMPDIR"] = str(tmpdir)
+    env["MOUSEION_NLP_ADDR"] = "127.0.0.1:0"
     process = subprocess.Popen(  # noqa: S603 -- fixed argv
         [sys.executable, "-c", SUBPROCESS_RUNNER, *STUB_COMMAND],
         stdout=subprocess.PIPE,
