@@ -314,6 +314,51 @@ Registry cannot change package visibility from the workflow; the operator makes
 each package public once in its package settings. Public packages are required
 for anonymous pulls by digest.
 
+### Cluster chart values
+
+The chart in [`deploy/chart`](../deploy/chart) and the published
+`oci://ghcr.io/justin-hayes/mouseion/chart` package run the web server and the
+NLP service as one-replica Deployments with their Services, and create nothing
+else; the platform supplies the ServiceAccount, cache claims, Secrets, CA
+ConfigMap, host aliases, PostgreSQL, object store and route
+([ADR 0210](adr/0210-cluster-deployment-contract.md) §2). Its strict schema
+rejects every value it does not define, including any password placed in
+values.
+
+- `serviceAccountName` names the platform ServiceAccount; both Pods disable
+  ServiceAccount token automounting.
+- `nlp.image.digest` and `web.image.digest` select the images by `sha256`
+  digest. `nlp.languages`, `nlp.idleSeconds`, `nlp.resources` and the
+  `nlp.stanzaClaimName`/`nlp.huggingfaceClaimName` existing claims configure
+  the NLP Deployment and its model-download init container.
+- `web.publicUrl` is the `https://` address Mouseion is reached at and becomes
+  `MOUSEION_PUBLIC_URL`. `web.hostAliases` maps database and object-store host
+  names to addresses when they are not in DNS.
+- `web.caConfigMapName` names an existing ConfigMap with a `ca.crt` key,
+  mounted read-only at `/etc/mouseion/ca/ca.crt`. The database URL uses
+  `sslmode=verify-full` with that `sslrootcert` and port 5432, and sets
+  `MOUSEION_DATABASE_MAX_CONNS=10`. The object store client trusts the same
+  certificate authority through `AWS_CA_BUNDLE` (never `SSL_CERT_FILE`).
+- `web.database.host`, `name` and `user`, with the name and key of an existing
+  Secret holding the password, build the database URL at container start by
+  expanding the Secret-backed password; the password appears in no value or
+  rendered manifest.
+- `web.objectStore.endpoint`, `bucket`, `region` and `accessKeyId`, with the
+  name and key of an existing Secret holding the secret access key, configure
+  `MOUSEION_S3_*`.
+- `web.llm` is off by default. When enabled it requires `model` and the name
+  and key of an existing Secret holding the API key, and maps the optional
+  base URL, timeout, reasoning settings and Idiom-card languages.
+- `dictionary.image.digest` is optional. When set, the dictionary image is
+  mounted read-only at `/opt/mouseion/dictionary` and
+  `MOUSEION_DICTIONARY_INDEX` points at
+  `/opt/mouseion/dictionary/dictionary-index.sqlite`; when empty both are
+  omitted.
+
+The web server runs migrations at startup, so its Deployment replaces the old
+Pod rather than overlapping replicas; `/healthz` is the startup and liveness
+probe and `/readyz` is the readiness probe (ADR 0210 §4–5).
+
 ## Configuration
 
 Compose reads these from `.env`; see [`.env.example`](../.env.example).

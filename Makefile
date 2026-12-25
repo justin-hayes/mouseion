@@ -392,10 +392,13 @@ chart-check: tools
 chart-check-only: tools
 	$(MISE_PATH) tools/chart-check.sh
 
-# Builds the NLP image, pushes it to a local registry, installs the chart into
-# a disposable kind cluster whose namespace enforces Kubernetes' restricted Pod
-# Security level, and waits for the NLP Pod to serve Italian. Provisions real
-# models, so it is heavy and not part of preflight.
+# Builds the NLP and web images, pushes them to a local registry, installs the
+# chart into a disposable kind cluster whose namespace enforces Kubernetes'
+# restricted Pod Security level, waits for the NLP Pod to serve Italian, then
+# runs the web Pod against TLS PostgreSQL and a TLS object store reached by host
+# aliases, checks /readyz and /healthz through its Service and restarts the web
+# Pod to check migrations. Provisions real models, so it is heavy and not part
+# of preflight.
 chart-cluster-test: tools
 	$(MISE_PATH) tools/chart-cluster-test.sh
 
