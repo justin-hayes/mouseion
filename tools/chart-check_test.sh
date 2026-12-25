@@ -203,6 +203,10 @@ expect_env_secret() {
 
 copy_chart
 expect_chart_check pass "valid chart passes all checks" "$work/chart"
+# An unreachable proxy blocks downloads, so this passes only from the cache the
+# case above filled.
+HTTPS_PROXY=http://127.0.0.1:1 expect_chart_check pass \
+  "a repeated run reads schemas from the cache" "$work/chart"
 
 # Rule 1: only Deployment and Service may be rendered.
 copy_chart
