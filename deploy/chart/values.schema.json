@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["serviceAccountName", "nlp"],
+  "properties": {
+    "serviceAccountName": {
+      "type": "string"
+    },
+    "nlp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image",
+        "resources",
+        "languages",
+        "idleSeconds",
+        "stanzaClaimName",
+        "huggingfaceClaimName"
+      ],
+      "properties": {
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["digest"],
+          "properties": {
+            "digest": {
+              "type": "string",
+              "pattern": "^(|sha256:[a-f0-9]{64})$"
+            }
+          }
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requests": {
+              "$ref": "#/definitions/resourceList"
+            },
+            "limits": {
+              "$ref": "#/definitions/resourceList"
+            }
+          }
+        },
+        "languages": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["de", "el", "fr", "it"]
+          }
+        },
+        "idleSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stanzaClaimName": {
+          "type": "string"
+        },
+        "huggingfaceClaimName": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "resourceList": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cpu": {
+          "type": "string"
+        },
+        "memory": {
+          "type": "string"
+        },
+        "ephemeral-storage": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

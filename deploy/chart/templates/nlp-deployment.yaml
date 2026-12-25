@@ -1,0 +1,117 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mouseion.fullname" . }}-nlp
+  labels:
+    {{- include "mouseion.nlpLabels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "mouseion.nlpLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "mouseion.nlpLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ required "serviceAccountName is required" .Values.serviceAccountName }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: provision
+          image: ghcr.io/justin-hayes/mouseion/nlp@{{ required "nlp.image.digest is required" .Values.nlp.image.digest }}
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "mouseion_nlp.provision"]
+          env:
+            - name: STANZA_RESOURCES_DIR
+              value: /opt/stanza_resources
+            - name: HF_HOME
+              value: /opt/huggingface
+            - name: MOUSEION_NLP_WARM_LANGUAGES
+              value: {{ join "," .Values.nlp.languages | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            {{- toYaml .Values.nlp.resources | nindent 12 }}
+          volumeMounts:
+            - name: stanza-cache
+              mountPath: /opt/stanza_resources
+            - name: huggingface-cache
+              mountPath: /opt/huggingface
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: nlp
+          image: ghcr.io/justin-hayes/mouseion/nlp@{{ required "nlp.image.digest is required" .Values.nlp.image.digest }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: STANZA_RESOURCES_DIR
+              value: /opt/stanza_resources
+            - name: HF_HOME
+              value: /opt/huggingface
+            - name: MOUSEION_NLP_WARM_LANGUAGES
+              value: {{ join "," .Values.nlp.languages | quote }}
+            - name: MOUSEION_NLP_IDLE_SECONDS
+              value: {{ .Values.nlp.idleSeconds | quote }}
+            - name: MOUSEION_NLP_ADDR
+              value: "[::]:50051"
+          ports:
+            - name: grpc
+              containerPort: 50051
+              protocol: TCP
+          startupProbe:
+            grpc:
+              port: 50051
+              service: mouseion.v1.AnalyzerService
+            periodSeconds: 10
+            failureThreshold: 60
+            timeoutSeconds: 5
+          livenessProbe:
+            grpc:
+              port: 50051
+              service: ""
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 5
+          readinessProbe:
+            grpc:
+              port: 50051
+              service: mouseion.v1.AnalyzerService
+            periodSeconds: 5
+            failureThreshold: 3
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            {{- toYaml .Values.nlp.resources | nindent 12 }}
+          volumeMounts:
+            - name: stanza-cache
+              mountPath: /opt/stanza_resources
+            - name: huggingface-cache
+              mountPath: /opt/huggingface
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: stanza-cache
+          persistentVolumeClaim:
+            claimName: {{ required "nlp.stanzaClaimName is required" .Values.nlp.stanzaClaimName }}
+        - name: huggingface-cache
+          persistentVolumeClaim:
+            claimName: {{ required "nlp.huggingfaceClaimName is required" .Values.nlp.huggingfaceClaimName }}
+        - name: tmp
+          emptyDir: {}

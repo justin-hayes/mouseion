@@ -1,0 +1,10 @@
+serviceAccountName: ""
+nlp:
+  image:
+    digest: ""
+  resources: {}
+  languages:
+    - de
+  idleSeconds: 300
+  stanzaClaimName: ""
+  huggingfaceClaimName: ""
