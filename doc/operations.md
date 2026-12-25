@@ -299,20 +299,39 @@ The `web`, `nlp` and `chart` packages share one SemVer release version. The
 dictionary changes separately and has its own version.
 
 Pushing a version tag `v<SemVer>` runs the release workflow. It validates the
-tag, refuses a version that already exists in either image package, builds both
-images for `linux/amd64`, runs `make container-smoke` against those built
-images, pushes both images, and creates or updates the GitHub Release titled
-`Mouseion <tag>` with both image digests recorded under `## Images`. Only the
-workflow's `publish` job may write packages or release contents. The images are
-tagged with the release version without the leading `v`.
+tag, refuses a version that already exists in any of the three packages (`web`,
+`nlp` or `chart`), builds both images for `linux/amd64`, runs
+`make container-smoke` against those built images, pushes both images, and
+creates or updates the GitHub Release titled `Mouseion <tag>`. Only the
+workflow's `publish` job may write packages or release contents.
+
+After pushing the images, the same job writes the release version (without the
+leading `v`) into the chart's `version` and `appVersion`, writes both pushed
+image digests into the chart's default values, runs `make chart-check`, renders
+the chart with [`tools/chart-fixtures/inherit-values.yaml`](../tools/chart-fixtures/inherit-values.yaml)
+to assert it carries exactly those two digests, packages it as
+`chart-<version>.tgz` and pushes it to `oci://ghcr.io/justin-hayes/mouseion`.
+The chart is pulled as `oci://ghcr.io/justin-hayes/mouseion/chart --version
+<version>`. The job records the chart digest and, when a dictionary package
+version exists, the latest dictionary digest under `## Dictionary`, alongside
+`## Images` and `## Chart`, in the GitHub Release. The workspace chart edits
+are never committed. The images and chart are tagged with the release version
+without the leading `v`.
+
+A final `verify` job has no GitHub token permissions: it anonymously clones the
+tagged public repository for the locked tools, anonymously pulls the published
+chart, and renders it with the same inherit-values fixture to assert its
+version, `appVersion` and exactly the two image digests recorded in the
+release. Anonymous download therefore requires the packages to be public.
 
 No `latest` tag is published. A published version is never overwritten: fix a
 bad release by publishing a new version.
 
 The first publication creates each package as private. GitHub Container
 Registry cannot change package visibility from the workflow; the operator makes
-each package public once in its package settings. Public packages are required
-for anonymous pulls by digest.
+each package public once in its package settings, including the `chart`
+package before the `verify` job's anonymous pull can succeed. Public packages
+are required for anonymous pulls by digest or chart version.
 
 ### Cluster chart values
 
