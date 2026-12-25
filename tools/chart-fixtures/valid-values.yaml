@@ -1,0 +1,10 @@
+serviceAccountName: mouseion
+nlp:
+  image:
+    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  resources: {}
+  languages:
+    - it
+  idleSeconds: 300
+  stanzaClaimName: mouseion-stanza
+  huggingfaceClaimName: mouseion-huggingface

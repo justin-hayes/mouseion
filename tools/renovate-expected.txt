@@ -160,6 +160,10 @@ mise	mise.toml	biome
 mise	mise.toml	github:go-gremlins/gremlins
 mise	mise.toml	github:tailwindlabs/tailwindcss
 mise	mise.toml	golangci-lint
+mise	mise.toml	helm
+mise	mise.toml	kind
+mise	mise.toml	kubeconform
+mise	mise.toml	kubectl
 mise	mise.toml	node
 mise	mise.toml	protoc
 mise	mise.toml	shellcheck

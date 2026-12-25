@@ -43,7 +43,7 @@ DICTIONARY_LS_PIN ?= $(DICTIONARY_LSJ_PIN)
 DICTIONARY_LS_ARGS := $(if $(strip $(DICTIONARY_LS_DIR)),--ls-dir "$(DICTIONARY_LS_DIR)" --ls-pin "$(DICTIONARY_LS_PIN)",)
 export GOTMPDIR := $(CURDIR)/.tmp/go
 
-.PHONY: setup build test test-go test-js test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci mutation-new lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit container-smoke e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc sqlc-vet dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfiles check-dockerfiles-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-template-clock check-template-clock-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
+.PHONY: setup build test test-go test-js test-go-integration go-test-clean test-integration test-budget coverage coverage-python coverage-js coverage-new coverage-new-ci mutation-new lint lint-go python-complexity vuln gen templ templ-if-installed check-templ-fmt dev clean go-tmp browser-smoke browser-smoke-webkit container-smoke chart-check chart-check-only chart-cluster-test e2e-typecheck screenshot-my-books screenshot-my-books-clean sqlc sqlc-vet dictionary-index frontend-css check-frontend-css check-frontend-css-sources check-classical-epub check-dockerfiles check-dockerfiles-only check-go-mod-tidy check-go-mod-tidy-only check-forbidigo-exclusions check-forbidigo-exclusions-only check-template-clock check-template-clock-only check-adr check-adr-only actionlint check-tools check-shellcheck check-shellcheck-only check-codeowners check-codeowners-only check-mise-bootstrap check-mise-config check-mise-config-only check-mise-lock tools check-migrations check-migrations-only adrs calibre-plugin-check koreader-plugin-setup koreader-plugin-check deadcode deadcode-only python-test-preflight french-golden italian-golden greek-golden classical-manifest verify-classical-manifest construction-release-check study-frequency-tables verify-study-frequency-tables preflight
 
 GOLANGCI_LINT ?= golangci-lint
 # Extra flags for `make lint-go`; CI adds a checkstyle report for SonarQube Cloud.
@@ -381,6 +381,24 @@ CONTAINER_SMOKE_BUILD ?= 1
 container-smoke:
 	env CONTAINER_SMOKE_WEB_IMAGE="$(CONTAINER_SMOKE_WEB_IMAGE)" CONTAINER_SMOKE_NLP_IMAGE="$(CONTAINER_SMOKE_NLP_IMAGE)" CONTAINER_SMOKE_BUILD="$(CONTAINER_SMOKE_BUILD)" tools/container-smoke.sh
 
+# Chart checks: Helm lint and render, Kubernetes 1.36 schema validation with
+# kubeconform, and the chart rules (Deployment and Service only, image
+# digests, restricted Pod security, no ServiceAccount token). The -only target
+# is the same check without the script's test, which `make check-tools` runs.
+chart-check: tools
+	$(MISE_PATH) tools/chart-check_test.sh
+	$(MISE_PATH) tools/chart-check.sh
+
+chart-check-only: tools
+	$(MISE_PATH) tools/chart-check.sh
+
+# Builds the NLP image, pushes it to a local registry, installs the chart into
+# a disposable kind cluster whose namespace enforces Kubernetes' restricted Pod
+# Security level, and waits for the NLP Pod to serve Italian. Provisions real
+# models, so it is heavy and not part of preflight.
+chart-cluster-test: tools
+	$(MISE_PATH) tools/chart-cluster-test.sh
+
 # go.mod and go.sum change only on purpose: fail when `go mod tidy` would
 # rewrite either, printing the diff. tools/go-mod-tidy-check.sh keeps the
 # working tree as it was (`go mod tidy -diff` never writes). The -only target
@@ -531,7 +549,8 @@ check-mise-bootstrap:
 	printf 'check-mise-bootstrap: bin/mise is the script mise %s generates\n' "$$pin"
 
 # Installs the standalone tools mise pins (ADR 0189): uv, Node, protoc, sqlc,
-# golangci-lint, Biome, ShellCheck and Tailwind, from the committed mise.lock.
+# golangci-lint, Biome, ShellCheck, Tailwind, Helm, kubeconform, kind and
+# kubectl, from the committed mise.lock.
 # A no-op once installed. Targets that run a mise tool depend on it and use
 # the recipe-local PATH below.
 #
@@ -623,7 +642,7 @@ PREFLIGHT_OPT_IN := $(if $(filter 1 true yes,$(PREFLIGHT_INTEGRATION)),test-inte
 	$(if $(filter 1 true yes,$(PREFLIGHT_BROWSER)),browser-smoke) \
 	$(if $(filter 1 true yes,$(PREFLIGHT_CONTAINERS)),container-smoke)
 
-preflight: tools check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt coverage-js build deadcode-only check-dockerfiles-only check-go-mod-tidy-only check-forbidigo-exclusions-only check-template-clock-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
+preflight: tools check-adr-only actionlint check-codeowners-only check-mise-bootstrap check-mise-config-only check-mise-lock check-migrations-only check-tools check-shellcheck-only check-frontend-css check-templ-fmt chart-check-only coverage-js build deadcode-only check-dockerfiles-only check-go-mod-tidy-only check-forbidigo-exclusions-only check-template-clock-only test-go verify-classical-manifest check-classical-epub coverage-python lint templ gen sqlc verify-study-frequency-tables vuln $(PREFLIGHT_OPT_IN)
 	$(MISE_PATH) uv lock --project nlp --check
 	git diff --exit-code
 
