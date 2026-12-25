@@ -384,7 +384,9 @@ values.
   mounted read-only at `/opt/mouseion/dictionary` and
   `MOUSEION_DICTIONARY_INDEX` points at
   `/opt/mouseion/dictionary/dictionary-index.sqlite`; when empty both are
-  omitted.
+  omitted. The chart cluster test (`make chart-cluster-test`) builds a scratch
+  dictionary image from a tiny synthetic index and verifies the web Pod loads
+  it.
 
 The web server runs migrations at startup, so its Deployment replaces the old
 Pod rather than overlapping replicas; `/healthz` is the startup and liveness
