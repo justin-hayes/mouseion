@@ -7,3 +7,6 @@ FROM scratch
 COPY dictionary-index.sqlite /dictionary-index.sqlite
 COPY ATTRIBUTION /ATTRIBUTION
 COPY licenses /licenses
+# The image runs no process; a non-root numeric user keeps scanners and any
+# accidental exec from defaulting to root.
+USER 65532:65532
