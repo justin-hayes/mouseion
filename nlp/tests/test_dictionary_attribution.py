@@ -21,6 +21,28 @@ def load_script():
 
 
 PIN = "56061ca127f4a2844980baffc5f2b6d1332897b3"
+PERSEUS_CREDIT = (
+    "Text provided under a CC BY-SA license by Perseus Digital Library, "
+    "http://www.perseus.tufts.edu, with funding from "
+    "The National Endowment for the Humanities."
+)
+PERSEUS_ACCESS_URL = "https://github.com/PerseusDL/lexica/"
+MODIFICATIONS_LINE = (
+    "Modifications: any modifications are offered to Perseus Digital Library at "
+    "https://github.com/PerseusDL/lexica/issues"
+)
+AVAILABILITY_LINE = "Availability statement: left intact (reproduced unchanged above)"
+LSJ_FILE_HEADER = (
+    "File header: A Greek-English Lexicon (Machine readable text); "
+    "Henry George Liddell and Robert Scott; revised and augmented by "
+    "Sir Henry Stuart Jones with Roderick McKenzie; Clarendon Press, Oxford, 1940; "
+    "ISBN 0198642261"
+)
+LEWIS_SHORT_FILE_HEADER = (
+    "File header: A Latin Dictionary (founded on Andrews' edition of Freund's "
+    "Latin dictionary); Charlton T. Lewis and Charles Short; Clarendon Press, Oxford, 1879; "
+    "ISBN 0198642016"
+)
 ALL_METADATA = {
     "index_format": "14",
     "provider_version": "dump=2026-12-25;extraction=2026-12-26;wiktextract=abc123",
@@ -99,6 +121,10 @@ def line_set(text: str) -> set[str]:
     return {line.strip() for line in text.splitlines()}
 
 
+def line_count(text: str, expected: str) -> int:
+    return sum(1 for line in text.splitlines() if line.strip() == expected)
+
+
 def test_attribution_names_every_source_attribution_and_pin(tmp_path: Path) -> None:
     module = load_script()
     index = write_index(tmp_path / "dictionary.sqlite", dict(ALL_METADATA))
@@ -116,14 +142,26 @@ def test_attribution_names_every_source_attribution_and_pin(tmp_path: Path) -> N
         "derived data remains share-alike"
     ) in lines
     assert "Pinned source: Kaikki.org Wiktextract enwiktionary JSONL" in lines
-    assert "2026-12-25" in text
-    assert "2026-12-26" in text
-    assert "abc123" in text
-    assert "deadbeef" in text
-    assert f"PerseusDL/lexica@{PIN}" in text
-    assert text.count(f"PerseusDL/lexica@{PIN}") == 2
-    assert "CC BY-SA 4.0" in text
-    assert "GFDL 1.3" in text
+    assert "Dump date: 2026-12-25" in lines
+    assert "Extraction date: 2026-12-26" in lines
+    assert "Wiktextract commit: abc123" in lines
+    assert "Source SHA-256: deadbeef" in lines
+    pinned_line = f"Pinned revision: PerseusDL/lexica@{PIN}"
+    assert pinned_line in lines
+    assert line_count(text, pinned_line) == 2
+    assert PERSEUS_CREDIT in lines
+    assert line_count(text, PERSEUS_CREDIT) == 2
+    assert f"Data accessed from {PERSEUS_ACCESS_URL} 2026-12-26." in lines
+    assert line_count(text, f"Data accessed from {PERSEUS_ACCESS_URL} 2026-12-26.") == 2
+    assert AVAILABILITY_LINE in lines
+    assert line_count(text, AVAILABILITY_LINE) == 2
+    assert MODIFICATIONS_LINE in lines
+    assert line_count(text, MODIFICATIONS_LINE) == 2
+    assert LSJ_FILE_HEADER in lines
+    assert LEWIS_SHORT_FILE_HEADER in lines
+    assert "Licence: CC BY-SA 4.0" in lines
+    assert "Licence: CC BY-SA 4.0 or GFDL 1.3 (Wikimedia Terms of Use §7)" in lines
+    assert "Licence text: licenses/CC-BY-SA-4.0.txt" in lines
     assert stat.S_IMODE(output.stat().st_mode) == 0o644
 
 
@@ -200,3 +238,114 @@ def test_missing_index_fails_clearly(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert module.main(["--index", str(tmp_path / "missing.sqlite"), "--output", str(output)]) == 1
     assert not output.exists()
     assert "missing.sqlite" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("metadata", "expected"),
+    [
+        (
+            {
+                "extraction_date": "2026-12-26",
+                "generated_at": "2026-12-27",
+                "dump_date": "2026-12-25",
+                "lsj_pin": PIN,
+                "ls_pin": PIN,
+            },
+            "2026-12-26",
+        ),
+        (
+            {
+                "generated_at": "2026-12-27",
+                "dump_date": "2026-12-25",
+                "lsj_pin": PIN,
+                "ls_pin": PIN,
+            },
+            "2026-12-27",
+        ),
+        ({"dump_date": "2026-12-25", "lsj_pin": PIN, "ls_pin": PIN}, "2026-12-25"),
+    ],
+)
+def test_access_date_comes_from_index_metadata(
+    tmp_path: Path, metadata: dict[str, str], expected: str
+) -> None:
+    module = load_script()
+    index = write_index(tmp_path / "dictionary.sqlite", metadata)
+    output = tmp_path / "ATTRIBUTION"
+
+    assert module.main(["--index", str(index), "--output", str(output)]) == 0
+
+    lines = line_set(output.read_text(encoding="utf-8"))
+    assert f"Data accessed from {PERSEUS_ACCESS_URL} {expected}." in lines
+
+
+def test_rejects_directory_index(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    module = load_script()
+    index = tmp_path / "index-dir"
+    index.mkdir()
+    output = tmp_path / "ATTRIBUTION"
+
+    assert module.main(["--index", str(index), "--output", str(output)]) == 1
+    assert not output.exists()
+    assert "regular file" in capsys.readouterr().err
+
+
+def test_rejects_symlink_index(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    module = load_script()
+    real = write_index(tmp_path / "dictionary.sqlite", dict(ALL_METADATA))
+    link = tmp_path / "dictionary-link.sqlite"
+    link.symlink_to(real)
+    output = tmp_path / "ATTRIBUTION"
+
+    assert module.main(["--index", str(link), "--output", str(output)]) == 1
+    assert not output.exists()
+    assert "symlink" in capsys.readouterr().err
+
+
+def test_rejects_parent_traversal_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = load_script()
+    index = write_index(tmp_path / "dictionary.sqlite", dict(ALL_METADATA))
+    output = tmp_path / "sub" / ".." / "ATTRIBUTION"
+
+    assert module.main(["--index", str(index), "--output", str(output)]) == 1
+    assert ".." in capsys.readouterr().err
+
+
+def test_rejects_directory_or_symlink_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = load_script()
+    index = write_index(tmp_path / "dictionary.sqlite", dict(ALL_METADATA))
+
+    directory = tmp_path / "output-dir"
+    directory.mkdir()
+    assert module.main(["--index", str(index), "--output", str(directory)]) == 1
+    assert "regular file" in capsys.readouterr().err
+
+    target = tmp_path / "target"
+    target.write_text("original", encoding="utf-8")
+    link = tmp_path / "output-link"
+    link.symlink_to(target)
+    assert module.main(["--index", str(index), "--output", str(link)]) == 1
+    assert "symlink" in capsys.readouterr().err
+    assert target.read_text(encoding="utf-8") == "original"
+
+
+def test_rejects_directory_or_symlink_check(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = load_script()
+    index = write_index(tmp_path / "dictionary.sqlite", dict(ALL_METADATA))
+    attribution = tmp_path / "ATTRIBUTION"
+    assert module.main(["--index", str(index), "--output", str(attribution)]) == 0
+
+    directory = tmp_path / "check-dir"
+    directory.mkdir()
+    assert module.main(["--index", str(index), "--check", str(directory)]) == 1
+    assert "regular file" in capsys.readouterr().err
+
+    link = tmp_path / "ATTRIBUTION-link"
+    link.symlink_to(attribution)
+    assert module.main(["--index", str(index), "--check", str(link)]) == 1
+    assert "symlink" in capsys.readouterr().err

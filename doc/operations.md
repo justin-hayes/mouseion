@@ -1121,13 +1121,17 @@ licence review clearing all three sources for publication.
 The index contains Wiktionary-derived data from [Kaikki.org](https://kaikki.org/)
 under the source's dual CC BY-SA 4.0 / GFDL terms, and LSJ and Lewis & Short
 from `PerseusDL/lexica` under CC BY-SA 4.0. ADR 0211 clears all three sources
-for publication in this image. `ATTRIBUTION` is generated from the index
-metadata plus the fixed source notices and carries a `Source:` line for every
-source present in the index (`Source: wiktionary`, `Source: lsj`,
-`Source: lewis-short`); generation and checks fail if a source line is
-missing. Preserve the generated metadata, attribution, and licence texts when
-shipping or sharing it; derived dictionary data remains subject to the
-share-alike requirements.
+for publication in this image and records the Perseus README terms for LSJ and
+Lewis & Short. `ATTRIBUTION` is generated from the index metadata plus the
+fixed source notices and carries a `Source:` line for every source present in
+the index (`Source: wiktionary`, `Source: lsj`, `Source: lewis-short`);
+generation and checks fail if a source line is missing. For LSJ and Lewis &
+Short it reproduces the exact Perseus credit with National Endowment for the
+Humanities funding, the access URL and access date from the index metadata,
+the intact availability statement, the offer of modifications to Perseus, and
+the source file-header attribution. Preserve the generated metadata,
+attribution, and licence texts when shipping or sharing it; derived dictionary
+data remains subject to the share-alike requirements.
 
 ## HTTPS cutover
 
