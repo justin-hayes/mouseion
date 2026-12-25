@@ -7,8 +7,10 @@
 #    fails;
 #  - contents: write may appear only in the job-level permissions block of the
 #    publish job in .github/workflows/release.yml (for GitHub Release notes).
-# All other write scopes and read-only permissions are allowed. Pure bash and
-# awk, so CI's changes job can run it without mise.
+# All other write scopes and read-only permissions are allowed. Unsupported
+# YAML permission syntax (quoted mapping keys, multiline flow mappings,
+# anchors/tags and other unexpected forms) is rejected rather than ignored.
+# Pure bash and awk, so CI's changes job can run it without mise.
 #
 # Usage: tools/workflow-permissions.sh [WORKFLOWS_DIR]
 # WORKFLOWS_DIR defaults to this script's repository .github/workflows.
@@ -43,9 +45,14 @@ for workflow in "${workflows[@]}"; do
       sub(/[ \t]+$/, "", s)
       return s
     }
-    function unquote(s) {
+    function unquote(s,   c) {
       s = trim(s)
-      gsub(/^["\047]+|["\047]+$/, "", s)
+      if (length(s) >= 2) {
+        c = substr(s, 1, 1)
+        if ((c == "\"" || c == "\047") && substr(s, length(s), 1) == c) {
+          return substr(s, 2, length(s) - 2)
+        }
+      }
       return s
     }
     # strip_comment removes a YAML comment outside quotes: # at start or after
@@ -72,13 +79,17 @@ for workflow in "${workflows[@]}"; do
       printf "workflow-permissions: %s: %s: %s\n", file, where, message > "/dev/stderr"
       bad = 1
     }
-    function check_permission(kind, job, key, value) {
-      value = unquote(value)
-      if (value == "write-all") {
+    function check_permission(kind, job, key, value,   normalized) {
+      normalized = unquote(value)
+      if (normalized == "write-all") {
         violation(kind, job, "uses write-all; list only the needed permissions")
         return
       }
-      if (value != "write") return
+      if (normalized != "read" && normalized != "write" && normalized != "none") {
+        violation(kind, job, "uses unsupported permission value \"" normalized "\" for " key)
+        return
+      }
+      if (normalized != "write") return
       if (key == "packages") {
         if (kind == "job" && job == "publish" && (base == "release.yml" || base == "dictionary.yml")) return
         violation(kind, job, "grants packages: write; only job publish in release.yml and dictionary.yml may")
@@ -87,30 +98,71 @@ for workflow in "${workflows[@]}"; do
         violation(kind, job, "grants contents: write; only job publish in release.yml may")
       }
     }
-    function parse_permissions_value(kind, job, value,   body, n, parts, i, part, colon, key, val) {
+    function has_mapping_syntax(value) {
+      return index(value, "{") || index(value, "}") || index(value, "[") || index(value, "]") ||
+        index(value, "&") || index(value, "*") || index(value, "!") ||
+        index(value, "|") || index(value, ">")
+    }
+    function parse_flow_permissions(kind, job, value,   body, n, parts, i, part, colon, key, val) {
       value = trim(value)
-      if (value == "" || value == "{}" || value == "read-all") return
+      if (value == "{}" || value == "read-all") return
       if (value == "write-all") {
         violation(kind, job, "uses permissions: write-all; list only the needed permissions")
         return
       }
-      if (substr(value, 1, 1) == "{" && substr(value, length(value), 1) == "}") {
-        body = substr(value, 2, length(value) - 2)
-        n = split(body, parts, ",")
-        for (i = 1; i <= n; i++) {
-          part = trim(parts[i])
-          if (part == "") continue
-          colon = index(part, ":")
-          if (colon == 0) continue
-          key = unquote(substr(part, 1, colon - 1))
-          val = unquote(substr(part, colon + 1))
-          check_permission(kind, job, key, val)
+      if (substr(value, 1, 1) != "{" || substr(value, length(value), 1) != "}") {
+        if (substr(value, 1, 1) == "{" || substr(value, length(value), 1) == "}") {
+          violation(kind, job, "uses an unsupported multiline or malformed permissions flow mapping")
+        } else {
+          violation(kind, job, "uses an unsupported permissions value")
         }
+        return
       }
+      body = substr(value, 2, length(value) - 2)
+      if (has_mapping_syntax(body)) {
+        violation(kind, job, "uses an unsupported nested permissions flow mapping")
+        return
+      }
+      n = split(body, parts, ",")
+      for (i = 1; i <= n; i++) {
+        part = trim(parts[i])
+        if (part == "") continue
+        colon = index(part, ":")
+        if (colon == 0) {
+          violation(kind, job, "uses an unsupported permissions flow mapping entry")
+          continue
+        }
+        key = trim(substr(part, 1, colon - 1))
+        val = trim(substr(part, colon + 1))
+        if (key !~ /^[A-Za-z0-9_-]+$/) {
+          violation(kind, job, "uses an unsupported or quoted permissions key in a flow mapping")
+          continue
+        }
+        if (val == "" || has_mapping_syntax(val)) {
+          violation(kind, job, "uses an unsupported permission value for " key)
+          continue
+        }
+        check_permission(kind, job, key, val)
+      }
+    }
+    function parse_block_entry(kind, job, content,   colon, key, val) {
+      if (content !~ /^[A-Za-z0-9_-]+[ \t]*:/) {
+        violation(kind, job, "uses unsupported permissions mapping syntax")
+        return
+      }
+      colon = index(content, ":")
+      key = trim(substr(content, 1, colon - 1))
+      val = trim(substr(content, colon + 1))
+      if (val == "" || has_mapping_syntax(val)) {
+        violation(kind, job, "uses an unsupported permission value for " key)
+        return
+      }
+      check_permission(kind, job, key, val)
     }
     BEGIN {
       in_jobs = 0; job_indent = -1; current_job = ""
       perm_indent = -1; perm_kind = ""; perm_job = ""
+      block_indent = -1
       bad = 0
     }
     {
@@ -120,31 +172,62 @@ for workflow in "${workflows[@]}"; do
       ind = RLENGTH
       content = strip_comment(substr(line, ind + 1))
       sub(/[ \t]+$/, "", content)
+
+      # Skip contents of block scalars (`run: |`, descriptions, etc.).
+      if (block_indent >= 0) {
+        if (content == "" || ind > block_indent) next
+        block_indent = -1
+      }
       if (content == "" || content ~ /^#/) next
 
-      # Track top-level sections; only keys inside jobs are job definitions.
-      if (ind == 0 && content ~ /^[A-Za-z0-9_-]+:/) {
-        section = content
-        sub(/:.*/, "", section)
-        section = unquote(trim(section))
-        if (section == "jobs") {
-          in_jobs = 1; job_indent = -1; current_job = ""
-        } else {
-          in_jobs = 0; job_indent = -1; current_job = ""
-        }
-        perm_indent = -1
+      # Quoted mapping keys are valid YAML but not supported by this audit;
+      # rejecting them prevents `"permissions":` or `"packages":` bypasses.
+      if (content ~ /^"[^"]*"[ \t]*:/ || content ~ /^\047[^\047]*\047[ \t]*:/) {
+        if (in_jobs && current_job != "") violation("job", current_job, "uses an unsupported quoted mapping key")
+        else violation("workflow", "", "uses an unsupported quoted mapping key")
+        next
       }
 
-      # The first mapping key under jobs sets the job indentation; later keys at
-      # that indentation start a new job.
+      # Track top-level sections; only keys inside jobs are job definitions.
+      if (ind == 0) {
+        if (content ~ /^[A-Za-z0-9_-]+[ \t]*:/) {
+          section = content
+          sub(/[ \t]*:.*/, "", section)
+          if (section == "jobs") {
+            value = content
+            sub(/^jobs[ \t]*:/, "", value)
+            if (trim(value) != "") {
+              violation("workflow", "", "uses an unsupported inline or flow jobs mapping")
+            }
+            in_jobs = 1; job_indent = -1; current_job = ""
+          } else {
+            in_jobs = 0; job_indent = -1; current_job = ""
+          }
+          perm_indent = -1
+        }
+      }
+
+      # The first mapping key under jobs sets the job indentation; later keys
+      # at that indentation start a new job. Flow/inline job definitions are
+      # rejected because their nested permissions are not audited.
       if (in_jobs) {
-        if (job_indent == -1 && ind > 0 && content ~ /^[^:]+:/) {
+        if (job_indent == -1 && ind > 0) {
+          if (content !~ /^[A-Za-z0-9_.-]+[ \t]*:/) {
+            violation("job", "", "uses unsupported jobs mapping syntax")
+            next
+          }
           job_indent = ind
         }
-        if (job_indent >= 0 && ind == job_indent && content ~ /^[^:]+:/) {
-          job = content
-          sub(/:.*/, "", job)
-          current_job = unquote(trim(job))
+        if (job_indent >= 0 && ind == job_indent) {
+          if (content !~ /^[A-Za-z0-9_.-]+[ \t]*:/) {
+            violation("job", "", "uses unsupported job mapping syntax")
+            next
+          }
+          colon = index(content, ":")
+          current_job = trim(substr(content, 1, colon - 1))
+          if (trim(substr(content, colon + 1)) != "") {
+            violation("job", current_job, "uses an unsupported inline job mapping")
+          }
           perm_indent = -1
           next
         }
@@ -153,31 +236,31 @@ for workflow in "${workflows[@]}"; do
       # Entries of an open permissions mapping are indented under its key.
       if (perm_indent >= 0) {
         if (ind > perm_indent) {
-          if (content ~ /^[A-Za-z0-9_-]+:/) {
-            key = content
-            sub(/:.*/, "", key)
-            val = content
-            sub(/^[^:]*:/, "", val)
-            check_permission(perm_kind, perm_job, unquote(trim(key)), val)
-          }
+          parse_block_entry(perm_kind, perm_job, content)
           next
         }
         perm_indent = -1
       }
 
-      if (content ~ /^permissions:[ \t]*/) {
+      if (content ~ /^permissions[ \t]*:/) {
         if (ind == 0 || !in_jobs) {
           kind = "workflow"; job = ""
         } else {
           kind = "job"; job = current_job
         }
-        val = content
-        sub(/^permissions:[ \t]*/, "", val)
-        if (trim(val) == "") {
+        value = content
+        sub(/^permissions[ \t]*:[ \t]*/, "", value)
+        value = trim(value)
+        if (value == "") {
           perm_indent = ind; perm_kind = kind; perm_job = job
         } else {
-          parse_permissions_value(kind, job, val)
+          parse_flow_permissions(kind, job, value)
         }
+        next
+      }
+
+      if (content ~ /:[ \t]*[|>][0-9+-]*$/) {
+        block_indent = ind
       }
     }
     END { exit bad ? 1 : 0 }
