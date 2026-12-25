@@ -1189,19 +1189,28 @@ server address is fixed.
 
 ## Upgrading from v2.0.0
 
-The release after v2.0.0 retires `MOUSEION_SECRET`: it is read by nothing, so
+v2.1.0, the release after v2.0.0, retires `MOUSEION_SECRET`: it is read by nothing, so
 an existing `.env` line is harmless and can be deleted at leisure. It also
 retires `MOUSEION_COOKIE_SECURE`, replaced by `MOUSEION_PUBLIC_URL`, and serves
 HTTPS through the Tailscale sidecar (see “HTTPS cutover”).
 
-This release no longer copies files into the object store at startup, so it
-requires that the previous object-storage release already did. Before
-deploying it:
+v2.1.0 no longer copies files into the object store at startup, so it
+requires that the previous object-storage release already did. That release
+was never tagged: it is commit `32d2f32a9` (#4235) on `main`. A v2.0.0
+deployment cannot go straight to v2.1.0. Before deploying v2.1.0:
 
-1. Deploy the previous object-storage release first: the release whose
-   startup backfill copies the inline source and cover `bytea` and the old
-   `library-files` volume into the bucket. Start it and let the backfill run
-   to completion.
+1. Take a database backup, then deploy the previous object-storage release.
+   Its startup backfill copies the inline source and cover `bytea` and the old
+   `library-files` volume into the bucket:
+
+   ```sh
+   git fetch origin
+   git checkout 32d2f32a9
+   ```
+
+   Set the `MOUSEION_S3_*` key pair and the Garage secrets in `.env` as that
+   commit's `.env.example` describes, then run `docker compose up -d --build`
+   and wait for the web log to report `object store backfill complete`.
 2. Verify the backfill: every `source_materials` and
    `source_content_revisions` row has a `content_object_key`, every
    `book_covers` row has a `bytes_object_key`, every Library file row has an
