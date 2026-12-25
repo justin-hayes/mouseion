@@ -110,9 +110,12 @@ def test_attribution_names_every_source_attribution_and_pin(tmp_path: Path) -> N
     lines = line_set(text)
     for source in ("wiktionary", "lsj", "lewis-short"):
         assert f"Source: {source}" in lines
-    assert "Wiktionary contributors; CC BY-SA 4.0 / GFDL" in text
-    assert "Wiktextract" in text
-    assert "Kaikki.org" in text
+    assert (
+        "Attribution: Wiktionary contributors; CC BY-SA 4.0 / GFDL; "
+        "extracted by Wiktextract and published by Kaikki.org; "
+        "derived data remains share-alike"
+    ) in lines
+    assert "Pinned source: Kaikki.org Wiktextract enwiktionary JSONL" in lines
     assert "2026-12-25" in text
     assert "2026-12-26" in text
     assert "abc123" in text
