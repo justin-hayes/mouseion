@@ -223,29 +223,44 @@ func TestMiddlewareSummaryMode(t *testing.T) {
 	})
 }
 
-func TestMiddlewareSkipsHealthz(t *testing.T) {
+func TestMiddlewareSkipsHealthEndpoints(t *testing.T) {
 	t.Parallel()
-	called, instrumented := false, false
+	called := map[string]bool{}
+	instrumented := map[string]bool{}
 	lines := serve(t, Summary, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" {
-			called, instrumented = true, FromContext(r.Context()) != nil
+		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+			called[r.URL.Path] = true
+			instrumented[r.URL.Path] = FromContext(r.Context()) != nil
 		}
 		writeBody(w)
 	},
 		newRequest(http.MethodGet, "/healthz"),
-		newRequest(http.MethodGet, "/de/study"),
+		newRequest(http.MethodGet, "/readyz"),
 		newRequest(http.MethodGet, "/healthz/extra"),
+		newRequest(http.MethodGet, "/readyz/extra"),
+		newRequest(http.MethodGet, "/de/study"),
 	)
-	t.Run("health checks log nothing and other paths still log", func(t *testing.T) {
+	t.Run("health endpoints log nothing and other paths still log", func(t *testing.T) {
 		t.Parallel()
-		require.Len(t, lines, 2)
-		require.Contains(t, lines[0], "request GET /de/study id=")
-		require.Contains(t, lines[1], "request GET /healthz/extra id=")
+		require.Len(t, lines, 3)
+		require.Contains(t, lines[0], "request GET /healthz/extra id=")
+		require.Contains(t, lines[1], "request GET /readyz/extra id=")
+		require.Contains(t, lines[2], "request GET /de/study id=")
 	})
-	t.Run("the health handler still runs without a recorder", func(t *testing.T) {
+	t.Run("both health handlers still run without a recorder", func(t *testing.T) {
 		t.Parallel()
-		require.True(t, called)
-		require.False(t, instrumented)
+		for _, tc := range []struct {
+			name string
+			path string
+		}{
+			{name: "healthz", path: "/healthz"},
+			{name: "readyz", path: "/readyz"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				require.True(t, called[tc.path], tc.path)
+				require.False(t, instrumented[tc.path], tc.path)
+			})
+		}
 	})
 }
 

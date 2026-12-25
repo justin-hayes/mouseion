@@ -91,6 +91,10 @@ flowchart LR
 | Calibre plugin ([`calibre-plugin/`](calibre-plugin)) | Pushes a Book's metadata, cover and EPUB from a Calibre library with that library's revocable credential. |
 | KOReader plugin ([`koreader/`](koreader)) | Runs on the learner's e-reader and sends Lookups, Highlights, Page visits, Read spans and Book statuses with the Device credential. |
 
+[ADR 0210](doc/adr/0210-cluster-deployment-contract.md) records how the web
+server and NLP service run on a cluster: the published packages, what the chart
+and the platform each supply, and every outbound connection.
+
 Other commands in [`cmd/`](cmd) are development and release tools:
 [`cmd/fixtureserver`](cmd/fixtureserver) serves the browser acceptance
 fixture, [`cmd/classicalmanifest`](cmd/classicalmanifest) generates and

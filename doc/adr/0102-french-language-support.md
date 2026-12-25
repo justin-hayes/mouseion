@@ -1,6 +1,6 @@
 # ADR 0102: French language support
 
-Status: **Accepted; implemented (#2156); vocabulary-identity section amended by [ADR 0186](0186-italian-vocabulary-identity.md) §1 and [ADR 0187](0187-french-vocabulary-identity.md); target-anchoring section amended by [ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md)** · Date: 2026-10-17 · Author: Justin + opencode
+Status: **Accepted; implemented (#2156); vocabulary-identity section amended by [ADR 0186](0186-italian-vocabulary-identity.md) §1 and [ADR 0187](0187-french-vocabulary-identity.md); target-anchoring section amended by [ADR 0198](0198-a-card-anchors-on-its-own-occurrence.md); rights section amended by [ADR 0211](0211-dictionary-publication-rights.md)** · Date: 2026-10-17 · Author: Justin + opencode
 
 Tracked by [#2157](https://github.com/justin-hayes/mouseion/issues/2157) under
 [#2156](https://github.com/justin-hayes/mouseion/issues/2156). Builds on
@@ -289,6 +289,17 @@ Stanza model notices conflict, the `newswiki` character-model corpus is
 unidentified, the CoNLL17 source deposit carries CC BY-NC-SA 4.0, and
 Wiktionary text is reused under CC BY-SA 4.0 or GFDL. Redistribution, and
 public or commercial use, remain unsupported.
+
+> **Amended (2026-12-25) by [ADR 0211](0211-dictionary-publication-rights.md).**
+> The Wiktionary text's CC BY-SA 4.0 / GFDL terms are accepted for publishing
+> the derived dictionary index image. In this section, "No third-party licence
+> question is declared resolved" and "Redistribution, and public or commercial
+> use, remain unsupported" no longer apply to the Wiktionary-derived dictionary
+> index: it is published with attribution and the CC BY-SA 4.0 and GFDL 1.3
+> licence texts. The Stanza, `newswiki`, CoNLL17, model and treebank terms and
+> the rest of the deployment remain unchanged: those resources are still not
+> redistributed, and public or commercial use of the deployment remains
+> unsupported. The list of unresolved model and treebank terms stands.
 
 ## Consequences
 

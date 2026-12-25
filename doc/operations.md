@@ -10,7 +10,9 @@ Tailscale sidecar that serves it over HTTPS. The application is intended to be
 reachable only over a private network such as a Tailscale tailnet
 ([ADR 0009](adr/0009-home-lab-auth-corpus-isolation.md),
 [ADR 0201](adr/0201-mouseion-is-served-over-https.md)); do not expose it to the
-public internet.
+public internet. [ADR 0210](adr/0210-cluster-deployment-contract.md) records how
+Mouseion runs on a Kubernetes cluster: its packages, what the platform must
+supply, and every outbound connection.
 
 ## Option A — Docker Compose
 
@@ -52,8 +54,11 @@ Compose starts:
 - `nlp-init` — a one-shot provisioner that downloads the configured Stanza
   models into the named `stanza-data` volume
 - `nlp` — the Stanza gRPC service on `:50051`, started only after provisioning
-  succeeds; before listening it checks each configured language's capability
-  in a model process
+  succeeds. It listens first, exposes the standard gRPC health service (the
+  empty name for liveness, `mouseion.v1.AnalyzerService` for readiness), and
+  checks each configured language's capability in a model process; readiness
+  reports when that check completes and `Analyze`/`GetCapabilities` return
+  `UNAVAILABLE` until then
 - `web` — the Go server on plain HTTP `:8080` inside the compose network; it
   publishes no host port and starts only after `garage-init` completes
   successfully.
@@ -258,8 +263,9 @@ export STANZA_RESOURCES_DIR="$PWD/.stanza_resources"
 export HF_HOME="$PWD/.huggingface"
 export MOUSEION_NLP_WARM_LANGUAGES=de,it,el,fr
 .venv/bin/python -m mouseion_nlp.provision
-# Start only after provisioning succeeds. Before listening, the server checks
-# each configured language in a short-lived model process.
+# Start only after provisioning succeeds. The server listens first, then checks
+# each configured language in a short-lived model process; readiness reports
+# when that check completes and calls return UNAVAILABLE until then.
 .venv/bin/python -m mouseion_nlp.server
 
 # 4. Go web server (separate terminal) — runs migrations, checks the bucket, starts River
@@ -275,6 +281,116 @@ on `localhost`; a tailnet deployment requires a TLS proxy in front and an
 no TLS, and there is no plain-HTTP listener on the tailnet. The Python
 environment is created by `make setup`; see the
 [development guide](development.md).
+
+## Published releases
+
+Each release is published to the GitHub Container Registry under
+`ghcr.io/justin-hayes/mouseion`
+([ADR 0210](adr/0210-cluster-deployment-contract.md) §1):
+
+| Package | Contents | Version |
+| --- | --- | --- |
+| `ghcr.io/justin-hayes/mouseion/web` | Web server image | Release version |
+| `ghcr.io/justin-hayes/mouseion/nlp` | NLP service image | Release version |
+| `ghcr.io/justin-hayes/mouseion/chart` | Helm chart | Release version |
+| `ghcr.io/justin-hayes/mouseion/dictionary` | Dictionary index with its attribution and licence texts | `<index format>-<dump date>` |
+
+The `web`, `nlp` and `chart` packages share one SemVer release version. The
+dictionary changes separately and has its own version.
+
+Pushing a version tag `v<SemVer>` runs the release workflow. Releasable tags
+are registry-safe SemVer without build metadata: `v<major>.<minor>.<patch>`
+with optional prerelease identifiers, no leading zeros on numeric components,
+and no `+` build metadata, because Docker tags and the chart
+`version`/`appVersion` share the exact version without the leading `v`. The
+workflow validates the tag, refuses a version that already exists in any of
+the three packages (`web`, `nlp` or `chart`) through the authenticated GHCR tag
+check (which fails closed on malformed or unexpected registry responses),
+builds both images for `linux/amd64`, runs `make container-smoke` against
+those built images, pushes both images, and creates or updates the GitHub
+Release titled `Mouseion <tag>`. Only the workflow's `publish` job may write
+packages or release contents.
+
+After pushing the images, the same job writes the release version (without the
+leading `v`) into the chart's `version` and `appVersion`, writes both pushed
+image digests into the chart's default values, runs `make chart-check`, renders
+the chart with [`tools/chart-fixtures/inherit-values.yaml`](../tools/chart-fixtures/inherit-values.yaml)
+to assert it carries exactly those two digests, packages it as
+`chart-<version>.tgz` and pushes it to `oci://ghcr.io/justin-hayes/mouseion`.
+The chart is pulled as `oci://ghcr.io/justin-hayes/mouseion/chart --version
+<version>`. The job records the chart digest and, when a tagged dictionary
+package version exists, the most recently updated dictionary version's digest
+under `## Dictionary` (versions without a `<index format>-<dump date>` tag are
+ignored), alongside `## Images` and `## Chart`, in the GitHub Release. The
+workspace chart edits are never committed. The images and chart are tagged
+with the release version without the leading `v`.
+
+A final `verify` job has no GitHub token permissions: it anonymously clones the
+tagged public repository for the locked tools, anonymously pulls the published
+chart, and renders it with the same inherit-values fixture to assert its
+version, `appVersion` and exactly the two image digests recorded in the
+release. Anonymous download therefore requires the packages to be public.
+
+No `latest` tag is published. A published version is never overwritten: fix a
+bad release by publishing a new version.
+
+The first publication creates each package as private. GitHub Container
+Registry cannot change package visibility from the workflow; the operator makes
+each package public once in its package settings, including the `chart`
+package before the `verify` job's anonymous pull can succeed. Public packages
+are required for anonymous pulls by digest or chart version.
+
+### Cluster chart values
+
+The chart in [`deploy/chart`](../deploy/chart) and the published
+`oci://ghcr.io/justin-hayes/mouseion/chart` package run the web server and the
+NLP service as one-replica Deployments with their Services, and create nothing
+else; the platform supplies the ServiceAccount, cache claims, Secrets, CA
+ConfigMap, host aliases, PostgreSQL, object store and route
+([ADR 0210](adr/0210-cluster-deployment-contract.md) §2). Its strict schema
+rejects every value it does not define, including any password placed in
+values.
+
+- `serviceAccountName` names the platform ServiceAccount; both Pods disable
+  ServiceAccount token automounting.
+- `nlp.image.digest` and `web.image.digest` select the images by `sha256`
+  digest. `nlp.languages`, `nlp.idleSeconds`, `nlp.resources` and the
+  `nlp.stanzaClaimName`/`nlp.huggingfaceClaimName` existing claims configure
+  the NLP Deployment and its model-download init container.
+- `web.publicUrl` is the absolute `https://` address Mouseion is reached at
+  (with a host and no path, query or fragment; a trailing `/` is allowed) and
+  becomes `MOUSEION_PUBLIC_URL`. The schema rejects `http://` and malformed
+  values. `web.hostAliases` maps database and object-store host names to
+  addresses when they are not in DNS.
+- `web.caConfigMapName` names an existing ConfigMap with a `ca.crt` key,
+  mounted read-only at `/etc/mouseion/ca/ca.crt`. The database URL uses
+  `sslmode=verify-full` with that `sslrootcert` and port 5432, and sets
+  `MOUSEION_DATABASE_MAX_CONNS=10`. The object store client trusts the same
+  certificate authority through `AWS_CA_BUNDLE` (never `SSL_CERT_FILE`).
+- `web.database.host`, `name` and `user`, with the name and key of an existing
+  Secret holding the password, build the database URL at container start by
+  expanding the Secret-backed password; the password appears in no value or
+  rendered manifest. The schema restricts `host` to letters, digits, dots and
+  hyphens, and `user`/`name` to a leading letter, digit or underscore followed
+  by letters, digits, underscores, dots and hyphens, so they cannot inject URI
+  delimiters; the URL always carries `sslmode=verify-full`.
+- `web.objectStore.endpoint`, `bucket`, `region` and `accessKeyId`, with the
+  name and key of an existing Secret holding the secret access key, configure
+  `MOUSEION_S3_*`.
+- `web.llm` is off by default. When enabled it requires `model` and the name
+  and key of an existing Secret holding the API key, and maps the optional
+  base URL, timeout, reasoning settings and Idiom-card languages.
+- `dictionary.image.digest` is optional. When set, the dictionary image is
+  mounted read-only at `/opt/mouseion/dictionary` and
+  `MOUSEION_DICTIONARY_INDEX` points at
+  `/opt/mouseion/dictionary/dictionary-index.sqlite`; when empty both are
+  omitted. The chart cluster test (`make chart-cluster-test`) builds a scratch
+  dictionary image from a tiny synthetic index and verifies the web Pod loads
+  it.
+
+The web server runs migrations at startup, so its Deployment replaces the old
+Pod rather than overlapping replicas; `/healthz` is the startup and liveness
+probe and `/readyz` is the readiness probe (ADR 0210 §4–5).
 
 ## Configuration
 
@@ -294,8 +410,8 @@ Compose reads these from `.env`; see [`.env.example`](../.env.example).
 | `TS_AUTHKEY` | Compose only, required for the Tailscale sidecar: a tailnet auth key. Compose refuses to start when it is unset or empty. The tailnet must have MagicDNS and HTTPS certificates enabled. |
 | `MOUSEION_HTTP_ADDR` | Web listen address; defaults to `:8080`. |
 | `MOUSEION_PUBLIC_URL` | Absolute `http` or `https` URL naming the address Mouseion is reached at, e.g. `https://mouseion.<tailnet>.ts.net`; optional. Must have a host and no credential, path, query or fragment (a trailing `/` is allowed). With `https://`, session, CSRF and theme cookies are `Secure` and `__Host-` prefixed, every response carries HSTS (`Strict-Transport-Security: max-age=31536000`), and the Devices page shows addresses on this origin. When unset or `http://`, addresses come from the request and no HTTPS hardening is applied (ADR 0201 §4–5). A set value that does not parse stops startup. |
-| `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files and health checks (`/healthz`) are skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. The value is matched ignoring case and surrounding whitespace, and a blank value means off. Any other value stops startup. While timing is on, the wrapper that captures the response status hides net/http's unexported hook that `http.MaxBytesReader` uses to close an HTTP/1 connection after an oversized body; the size limit still applies, so use timing as a diagnostic and turn it off afterwards. Compose does not forward it: add it to the `web` service environment to use it there. |
-| `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical catalog download streams its source EPUB before ingest; must already exist. Calibre pushes hold the uploaded EPUB in memory within their 100 MiB cap and need no temporary file. Empty uses the system temporary directory. Allow up to 512 MiB free per concurrent acquisition (see below). |
+| `MOUSEION_REQUEST_TIMING` | Opt-in request timing log; unset or `off` installs nothing. `summary` logs one `mouseion: request METHOD PATH status=… total=… db=… queries=… slowest=… repeats=…` line per HTTP request (static files and the exact health paths `/healthz` and `/readyz` are skipped; only the `answer` and `run` query parameters are logged). `queries` adds one line per database query (name, duration, rows). Query arguments are never logged. The value is matched ignoring case and surrounding whitespace, and a blank value means off. Any other value stops startup. While timing is on, the wrapper that captures the response status hides net/http's unexported hook that `http.MaxBytesReader` uses to close an HTTP/1 connection after an oversized body; the size limit still applies, so use timing as a diagnostic and turn it off afterwards. Compose does not forward it: add it to the `web` service environment to use it there. |
+| `MOUSEION_ACQUISITION_TEMP_DIR` | Directory where a Classical catalog download streams its source EPUB before ingest; must already exist. Calibre pushes hold the uploaded EPUB in memory within their 100 MiB cap and need no temporary file. Empty uses the system temporary directory (`/tmp` in the images). Allow up to 512 MiB free per concurrent acquisition (see below). |
 | `MOUSEION_S3_ENDPOINT` | S3-compatible store base URL, including scheme (required). Compose defaults to `http://garage:3900`. |
 | `MOUSEION_S3_BUCKET` | Bucket holding every stored file (required). Compose defaults to `mouseion`. |
 | `MOUSEION_S3_REGION` | S3 signing region (required); must match the store's configured region (`garage` for the Compose Garage). Compose defaults to `garage`. |
@@ -326,6 +442,19 @@ in dictionary evidence and the source sentence
 ([ADR 0079](adr/0079-contextual-glosses-require-llm.md)). Without a provider,
 Study material is unavailable rather than silently degraded.
 
+### Health endpoints
+
+`GET /healthz` is the liveness endpoint. It answers 200 with `ok` as soon as the
+HTTP server is listening and probes no dependency. The image's `healthcheck`
+subcommand and Compose's health check continue to probe it.
+
+`GET /readyz` is the readiness endpoint. It answers 200 with `ok` only after
+startup has finished and while the PostgreSQL database answers a ping within one
+second. Otherwise it answers 503 with a plain reason: `starting` before startup
+finishes, `shutting down` once shutdown begins (before the HTTP server drains),
+or `database unavailable` when the ping fails or times out. It does not check
+the NLP service or the object store.
+
 ### Collecting request timing
 
 Request timing is opt-in (`MOUSEION_REQUEST_TIMING`; see the table above) and
@@ -349,9 +478,10 @@ grep 'mouseion: ' "mouseion-timing-$(date +%F).log"
 ```
 
 The `web` service keeps its json-file log at up to 50 MB per file and five
-files, so timing can stay on without filling the disk; health checks (`/healthz`)
-and static files are skipped. Remove the setting and recreate `web` after saving
-the log to turn timing off, and note the diagnostic caveats in the
+files, so timing can stay on without filling the disk; the exact health paths
+`/healthz` and `/readyz` and static files are skipped. Remove the setting and
+recreate `web` after saving the log to turn timing off, and note the diagnostic
+caveats in the
 `MOUSEION_REQUEST_TIMING` row above.
 
 ### Object storage
@@ -394,8 +524,9 @@ lifecycle rules or presigned URLs. When pointing at Compose's Garage,
 
 At startup, after opening the database, `web` checks the bucket with
 HeadBucket and exits with a clear error naming the setting if it is unreachable
-or the key is wrong. The server's readiness endpoint (`/healthz`) does not probe
-the store, so a store outage after startup does not restart-loop the app.
+or the key is wrong. Neither health endpoint (`/healthz` liveness, `/readyz`
+readiness) probes the store, so a store outage after startup does not
+restart-loop the app.
 
 **Back up the bucket with the database.** The database records only references
 to the objects, so their backups stand or fall together. With the bundled
@@ -445,11 +576,13 @@ writes no temporary file.
 
 Point it at a disk-backed directory. The file exists to keep large downloads
 out of memory, and a RAM-backed filesystem such as a `tmpfs` `/tmp` puts them
-back there. Under Compose the default is the container's own `/tmp`, which is
-on the container's writable layer unless you mount a `tmpfs` there. On a manual
-install, check `findmnt /tmp`; if it reports `tmpfs`, create a directory on
-disk and set the variable to it. A configured directory that is missing or not
-a directory stops startup.
+back there. The images use `/tmp` as their system temporary directory, and the
+web image sets `TMPDIR=/tmp`, so leaving the setting empty uses `/tmp` there;
+under Compose that is the container's own `/tmp`, which is on the container's
+writable layer unless you mount a `tmpfs` there. On a manual install, check
+`findmnt /tmp`; if it reports `tmpfs`, create a directory on disk and set the
+variable to it. A configured directory that is missing or not a directory
+stops startup.
 
 ### Object cleanup sweep
 
@@ -679,23 +812,28 @@ is checked on each run and repaired if a model is missing. Serving loads only
 local artifacts and never downloads models.
 
 The serving entry point (`python -m mouseion_nlp.server`) is a small parent
-process that loads no models. Before it listens, it checks each configured
-language in turn: it starts a model process (`python -m mouseion_nlp.model_process`)
-for that language, reads that language's capability with `GetCapabilities`, and
-stops it. A language whose models cannot load is reported not ready with an
-empty model version, normalization identity and Native tag scheme
-(`native_tag_scheme`), while the other configured
-languages stay available; no model process remains after the check. Each
-`Analyze` then starts or reuses the model process for its language, one at a
-time. `GetCapabilities` answers from the startup check's snapshot and does not
-keep a model process alive. `MOUSEION_NLP_IDLE_SECONDS` (default 300 seconds,
-five minutes) counts from the end of the last `Analyze`, whether it succeeded or
-failed; once it passes, the parent stops the model process and returns its
-memory to the system, and the next `Analyze` starts it again. An idle service
-holds under 100 MiB, analysing one language peaks at 2.5–3.1 GB, and the first
-analysis after a quiet period starts about 7–8 seconds later with model files
-in the disk cache. After the idle period, check the memory of a Compose
-deployment with:
+process that loads no models. It binds and listens first, exposing the standard
+gRPC health service: the empty service name reports liveness and is serving as
+soon as it listens, and `mouseion.v1.AnalyzerService` reports readiness. It
+then checks each configured language in turn: it starts a model process
+(`python -m mouseion_nlp.model_process`) for that language, reads that
+language's capability with `GetCapabilities`, and stops it. Readiness becomes
+serving when the check completes, even if a language failed its check or a
+model process was stopped for idleness; until then, `Analyze` and
+`GetCapabilities` return `UNAVAILABLE`. A language whose models cannot load is
+reported not ready with an empty model version, normalization identity and
+Native tag scheme (`native_tag_scheme`), while the other configured languages
+stay available; no model process remains after the check. During shutdown both
+health services report not serving. Each `Analyze` then starts or reuses the
+model process for its language, one at a time. `GetCapabilities` answers from
+the startup check's snapshot and does not keep a model process alive.
+`MOUSEION_NLP_IDLE_SECONDS` (default 300 seconds, five minutes) counts from the
+end of the last `Analyze`, whether it succeeded or failed; once it passes, the
+parent stops the model process and returns its memory to the system, and the
+next `Analyze` starts it again. An idle service holds under 100 MiB, analysing
+one language peaks at 2.5–3.1 GB, and the first analysis after a quiet period
+starts about 7–8 seconds later with model files in the disk cache. After the
+idle period, check the memory of a Compose deployment with:
 
 ```sh
 docker compose exec nlp grep '^anon ' /sys/fs/cgroup/memory.stat
@@ -931,8 +1069,13 @@ only Xenophon citations, and records the revision pin (`DICTIONARY_LSJ_PIN`,
 default commit `56061ca…`) in the index metadata. It also records whether a
 numbered entry is a phrase sub-entry or a cross-reference stub filed under a
 bare word's key, so such a sub-entry never counts as a homograph when the bare
-lemma is looked up. An index built before this format must be rebuilt. The real
-LSJ files never enter the repository or CI; both use synthetic fixtures.
+lemma is looked up. Lewis & Short is derived from the same pinned revision
+with `DICTIONARY_LS_DIR` pointing at its `lat/ls` directory and
+`DICTIONARY_LS_PIN` defaulting to that commit. An index built before this
+format must be rebuilt. The real LSJ and Lewis & Short files never enter the
+repository or CI, which use synthetic fixtures, except the manual dictionary
+publication workflow described below; it checks the pinned revision out into
+the runner's temporary directory.
 
 The command writes `dictionary/dictionary-index.sqlite` atomically with mode
 `0644`. The web container runs as an unprivileged user, so the artifact must be
@@ -953,10 +1096,49 @@ exists but is unreadable is a fatal startup error. Refreshing the index needs no
 database migration. Its SQLite metadata records the dump date, UTC extraction
 date, Wiktextract commit, source-file sha256, source, license, and attribution.
 
+The published dictionary image is
+`ghcr.io/justin-hayes/mouseion/dictionary`, tagged
+`<index format>-<dump date>` (for example `14-2026-12-25`). Publication is
+manual through `.github/workflows/dictionary.yml` (`workflow_dispatch` inputs:
+required `dump_date` as a real UTC calendar date `YYYY-MM-DD`, required
+`dump_sha256` as 64 lowercase hex characters, optional `extraction_date` as a
+real UTC calendar date and `wiktextract_commit` as 7-64 hex characters when
+set). The workflow downloads `raw-wiktextract-data.jsonl.gz` from the fixed
+Kaikki URL into the runner's temporary directory, verifies that the HTTP
+`Last-Modified` UTC calendar date equals `dump_date` and the file SHA-256
+equals `dump_sha256`, and passes that verified file as `KAIKKI_INPUT` to
+`make dictionary-index`; a metadata or checksum mismatch fails before the
+index or image is built. It also checks out the pinned
+`PerseusDL/lexica@56061ca127f4a2844980baffc5f2b6d1332897b3` revision, runs
+`make dictionary-index` with both the LSJ and Lewis & Short directories,
+generates `ATTRIBUTION` from the index metadata, computes the tag from the
+built metadata, refuses to overwrite an existing GHCR tag via the shared
+registry check before building or pushing, tests the image with
+`internal/dictionary/image_test.go`, and pushes only that tag (never
+`latest`). The verified dump's date and source SHA-256 become the recorded
+index metadata and dump date in the tag.
+The image is `FROM scratch` with
+world-readable `/dictionary-index.sqlite`, `/ATTRIBUTION`,
+`/licenses/CC-BY-SA-4.0.txt` and `/licenses/GFDL-1.3.txt`. The first
+publication creates a private GitHub package; make the dictionary package
+public once in its package settings so anonymous pulls work.
+[ADR 0211](adr/0211-dictionary-publication-rights.md) records the maintainer
+licence review clearing all three sources for publication.
+
 The index contains Wiktionary-derived data from [Kaikki.org](https://kaikki.org/)
-under the source's dual CC BY-SA 4.0 / GFDL terms. Preserve the generated
-metadata and attribution when shipping or sharing it; derived dictionary data
-remains subject to the share-alike requirements.
+under the source's dual CC BY-SA 4.0 / GFDL terms, and LSJ and Lewis & Short
+from `PerseusDL/lexica` under CC BY-SA 4.0. ADR 0211 clears all three sources
+for publication in this image and records the Perseus README terms for LSJ and
+Lewis & Short. `ATTRIBUTION` is generated from the index metadata plus the
+fixed source notices and carries a `Source:` line for every source present in
+the index (`Source: wiktionary`, `Source: lsj`, `Source: lewis-short`);
+generation and checks fail if a source line is missing. For LSJ and Lewis &
+Short it reproduces the exact Perseus credit with National Endowment for the
+Humanities funding, the access URL and access date from the index metadata,
+the intact availability statement, the offer of modifications to Perseus, and
+the source file-header attribution. Preserve the generated metadata,
+attribution, and licence texts when shipping or sharing it; derived dictionary
+data remains subject to the share-alike requirements.
 
 ## HTTPS cutover
 

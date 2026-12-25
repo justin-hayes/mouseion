@@ -1,6 +1,6 @@
 # ADR 0209: The NLP service runs models in a process it stops when idle
 
-Status: **Accepted; implementation follows [#4409](https://github.com/justin-hayes/mouseion/issues/4409)** · Date: 2026-12-24 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4409](https://github.com/justin-hayes/mouseion/issues/4409); §4 amended by [ADR 0212](0212-nlp-readiness-health-service.md)** · Date: 2026-12-24 · Author: Justin + OpenCode
 
 Specified in [#4409](https://github.com/justin-hayes/mouseion/issues/4409).
 

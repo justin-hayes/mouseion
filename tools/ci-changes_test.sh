@@ -328,6 +328,8 @@ gated() {
 }
 
 gated ci build yes
+gated container-smoke build yes
+gated chart build yes
 gated golangci go yes
 gated koreader-plugin lua yes
 gated integration go yes
@@ -340,10 +342,10 @@ gated renovate-extract build yes
 gated renovate-extract browser yes
 
 guards=$(grep -c 'Fail when change detection failed' "$workflow" || true)
-if [[ "$guards" -eq 8 ]]; then
-  echo "ok   eight guarded jobs fail when change detection failed"
+if [[ "$guards" -eq 10 ]]; then
+  echo "ok   ten guarded jobs fail when change detection failed"
 else
-  echo "FAIL expected 8 change-detection guard steps, found $guards"
+  echo "FAIL expected 10 change-detection guard steps, found $guards"
   failures=$((failures + 1))
 fi
 

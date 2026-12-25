@@ -53,7 +53,7 @@ func startTestServer(t *testing.T, ctx context.Context) (url string, done <-chan
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	result := make(chan error, 1)
-	go func() { result <- serveUntilShutdown(ctx, srv, listener, defaultHTTPShutdownTimeout) }()
+	go func() { result <- serveUntilShutdown(ctx, srv, listener, defaultHTTPShutdownTimeout, nil) }()
 	return "http://" + listener.Addr().String(), result
 }
 
@@ -95,7 +95,7 @@ func TestServeUntilShutdownClosesHandlersThatOutlastTheDrain(t *testing.T) {
 	}))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serveUntilShutdown(ctx, srv, listener, httpTimeout) }()
+	go func() { done <- serveUntilShutdown(ctx, srv, listener, httpTimeout, nil) }()
 	probeErr := make(chan error, 1)
 	go func() {
 		_, err := probe("http://" + listener.Addr().String())
@@ -120,7 +120,7 @@ func TestServeUntilShutdownReportsAServeFailure(t *testing.T) {
 	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	require.NoError(t, listener.Close())
-	err = serveUntilShutdown(context.Background(), newHTTPServer(listener.Addr().String(), http.NotFoundHandler()), listener, defaultHTTPShutdownTimeout)
+	err = serveUntilShutdown(context.Background(), newHTTPServer(listener.Addr().String(), http.NotFoundHandler()), listener, defaultHTTPShutdownTimeout, nil)
 	require.ErrorIs(t, err, net.ErrClosed)
 }
 

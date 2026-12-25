@@ -1,0 +1,467 @@
+name: Release
+
+# Version tags publish the web and NLP images and the Helm chart to GitHub
+# Container Registry and record their digests in the GitHub Release. Only the
+# publish job writes: workflow-level permissions stay empty, the job may write
+# packages for the pushes and contents for release notes; the final verify job
+# has no permissions and downloads the chart anonymously. A published version
+# is never overwritten and no latest tag is pushed; see doc/operations.md.
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+# No workflow-level grants: only the publishing job writes packages/contents.
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish images and chart
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      packages: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      web_digest: ${{ steps.push.outputs.web_digest }}
+      nlp_digest: ${{ steps.push.outputs.nlp_digest }}
+    steps:
+      - name: Validate release tag
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Release tag '${TAG}' is not a registry-safe SemVer version tag v<major>.<minor>.<patch> (no build metadata or leading zeros)." >&2
+            exit 1
+          fi
+          version="${TAG#v}"
+          if [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)- ]]; then
+            prerelease=true
+          else
+            prerelease=false
+          fi
+          {
+            echo "tag=${TAG}"
+            echo "version=${version}"
+            echo "prerelease=${prerelease}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Log in to GitHub Container Registry
+        env:
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      # Refuse an existing version in any of the three packages before
+      # building, pushing or touching release notes. The shared helper queries
+      # the registry v2 tag list with a package pull token; a first-page 404
+      # means the package is absent, while malformed responses, failed later
+      # pages and any other registry error fail closed.
+      - name: Refuse an already published version
+        env:
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for package in web nlp chart; do
+            tools/ghcr-tag-absent.sh \
+              ghcr.io "justin-hayes/mouseion/${package}" "$VERSION"
+          done
+
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6) for
+      # the chart checks and Helm packaging; no version is pinned here.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+
+      - name: Build images for linux/amd64
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 \
+            --tag "ghcr.io/justin-hayes/mouseion/web:${VERSION}" .
+          docker build --platform linux/amd64 \
+            --file nlp/Dockerfile \
+            --tag "ghcr.io/justin-hayes/mouseion/nlp:${VERSION}" \
+            .
+
+      - name: Run container smoke on the built images
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          make container-smoke \
+            CONTAINER_SMOKE_WEB_IMAGE="ghcr.io/justin-hayes/mouseion/web:${VERSION}" \
+            CONTAINER_SMOKE_NLP_IMAGE="ghcr.io/justin-hayes/mouseion/nlp:${VERSION}" \
+            CONTAINER_SMOKE_BUILD=0
+
+      - name: Push images and capture digests
+        id: push
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          web_repo="ghcr.io/justin-hayes/mouseion/web"
+          nlp_repo="ghcr.io/justin-hayes/mouseion/nlp"
+          docker push "${web_repo}:${VERSION}"
+          docker push "${nlp_repo}:${VERSION}"
+
+          digest_of() {
+            local ref=$1 repo=$2 repo_digest
+            repo_digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" \
+              | grep -F "${repo}@" | head -n 1 || true)
+            printf '%s' "${repo_digest##*@}"
+          }
+
+          web_digest=$(digest_of "${web_repo}:${VERSION}" "$web_repo")
+          nlp_digest=$(digest_of "${nlp_repo}:${VERSION}" "$nlp_repo")
+          for digest in "$web_digest" "$nlp_digest"; do
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Could not read a pushed image digest; got '${digest}'." >&2
+              exit 1
+            fi
+          done
+          {
+            echo "web_digest=${web_digest}"
+            echo "nlp_digest=${nlp_digest}"
+          } >> "$GITHUB_OUTPUT"
+
+      # Edit the chart in the workspace only: the tagged commit stays the
+      # source, and the chart package records this release's version and the
+      # exact digests pushed above as its default values.
+      - name: Update the chart version and image digests
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          WEB_DIGEST: ${{ steps.push.outputs.web_digest }}
+          NLP_DIGEST: ${{ steps.push.outputs.nlp_digest }}
+        run: |
+          set -euo pipefail
+          tools/chart-release.sh set deploy/chart "$VERSION" "$WEB_DIGEST" "$NLP_DIGEST"
+
+      - name: Check the release chart
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          WEB_DIGEST: ${{ steps.push.outputs.web_digest }}
+          NLP_DIGEST: ${{ steps.push.outputs.nlp_digest }}
+        run: |
+          set -euo pipefail
+          make chart-check
+          tools/chart-release.sh check deploy/chart "$VERSION" "$WEB_DIGEST" "$NLP_DIGEST"
+
+      # helm package names the archive chart-<version>.tgz and helm push to
+      # oci://ghcr.io/justin-hayes/mouseion publishes the chart repository
+      # oci://ghcr.io/justin-hayes/mouseion/chart.
+      - name: Package and push the chart
+        id: chart
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          packages="$RUNNER_TEMP/chart-package"
+          mkdir -p "$packages"
+          helm package deploy/chart --destination "$packages"
+          package="${packages}/chart-${VERSION}.tgz"
+          if [[ ! -f "$package" ]]; then
+            echo "::error::helm package did not produce ${package}." >&2
+            exit 1
+          fi
+          printf '%s\n' "$GH_TOKEN" | helm registry login ghcr.io --username "$ACTOR" --password-stdin
+          if ! push_output=$(helm push "$package" oci://ghcr.io/justin-hayes/mouseion 2>&1); then
+            printf '%s\n' "$push_output" >&2
+            exit 1
+          fi
+          printf '%s\n' "$push_output"
+          chart_digest=$(printf '%s\n' "$push_output" | awk '/^Digest:[[:space:]]*/ { print $2; exit }')
+          if [[ -z "$chart_digest" ]]; then
+            chart_digest=$(printf '%s\n' "$push_output" | grep -oE 'sha256:[0-9a-f]{64}' | head -n 1 || true)
+          fi
+          if [[ ! "$chart_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not read the pushed chart digest from helm push output (got '${chart_digest}')." >&2
+            exit 1
+          fi
+          helm registry logout ghcr.io >/dev/null 2>&1 || true
+          echo "chart_digest=${chart_digest}" >> "$GITHUB_OUTPUT"
+
+      # The dictionary is published separately on its own schedule. Select the
+      # most recently updated package version carrying a dictionary tag
+      # (<index format>-<dump date>); untagged versions are ignored. A missing
+      # package or no tagged versions omits the section instead of failing the
+      # release; malformed responses fail closed.
+      - name: Discover the current dictionary digest
+        id: dictionary
+        env:
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          versions="$RUNNER_TEMP/dictionary-versions.json"
+          status=$(curl --silent --show-error \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header 'Accept: application/vnd.github+json' \
+            --header 'X-GitHub-Api-Version: 2022-11-28' \
+            --output "$versions" \
+            --write-out '%{http_code}' \
+            'https://api.github.com/users/justin-hayes/packages/container/mouseion%2Fdictionary/versions?per_page=100')
+          if [[ "$status" == 404 ]]; then
+            echo "No dictionary package exists yet; omitting the dictionary digest."
+            exit 0
+          fi
+          if [[ "$status" != 200 ]]; then
+            echo "::error::Listing dictionary package versions failed with HTTP ${status}." >&2
+            cat "$versions" >&2 || true
+            exit 1
+          fi
+          if ! latest=$(jq -c '
+            if type != "array" then error("versions response is not an array") else . end
+            | if (all(.[]; type == "object") | not) then error("versions response contains a non-object entry") else . end
+            | [
+                .[]
+                | (.metadata? // {}) as $metadata
+                | if ($metadata | type) != "object" then error("version metadata is not an object") else . end
+                | ($metadata.container? // {}) as $container
+                | if ($container | type) != "object" then error("version container metadata is not an object") else . end
+                | (if ($container | has("tags")) then $container.tags else [] end) as $raw_tags
+                | (if $raw_tags == null then [] else $raw_tags end) as $tags
+                | if ($tags | type) != "array" then error("version container tags is not a list") else . end
+                | if (all($tags[]; type == "string") | not) then error("version container tag is not a string") else . end
+                | [ $tags[] | select(test("^[0-9]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$")) ] as $matching
+                | select(($matching | length) > 0)
+                | {
+                    name: (.name // ""),
+                    tag: $matching[0],
+                    updated: (.updated_at // .created_at // "")
+                  }
+              ]
+            | sort_by(.updated) | last // empty
+          ' "$versions"); then
+            echo "::error::Dictionary package versions response is malformed." >&2
+            cat "$versions" >&2 || true
+            exit 1
+          fi
+          if [[ -z "$latest" ]]; then
+            echo "No tagged dictionary package versions exist; omitting the dictionary digest."
+            exit 0
+          fi
+          version_name=$(jq -r '.name // empty' <<< "$latest")
+          tag=$(jq -r '.tag // empty' <<< "$latest")
+          if [[ -z "$tag" ]]; then
+            echo "::error::Selected dictionary package version has no dictionary tag." >&2
+            exit 1
+          fi
+          digest=""
+          if [[ "$version_name" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            digest="$version_name"
+          else
+            repo="justin-hayes/mouseion/dictionary"
+            token_file="$RUNNER_TEMP/dictionary-token.json"
+            token_status=$(curl --silent --show-error \
+              --user "${ACTOR}:${GH_TOKEN}" \
+              --output "$token_file" \
+              --write-out '%{http_code}' \
+              "https://ghcr.io/token?service=ghcr.io&scope=repository:${repo}:pull")
+            if [[ "$token_status" != 200 ]]; then
+              echo "::error::GHCR token request for ${repo} failed with HTTP ${token_status}." >&2
+              cat "$token_file" >&2 || true
+              exit 1
+            fi
+            if ! token=$(jq -r '.token // empty' "$token_file"); then
+              echo "::error::GHCR token response for ${repo} is malformed." >&2
+              cat "$token_file" >&2 || true
+              exit 1
+            fi
+            if [[ -z "$token" ]]; then
+              echo "::error::GHCR token response for ${repo} has no token." >&2
+              exit 1
+            fi
+            headers="$RUNNER_TEMP/dictionary-manifest.headers"
+            manifest_status=$(curl --silent --show-error --head \
+              --header "Authorization: Bearer ${token}" \
+              --header 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+              --dump-header "$headers" \
+              --output /dev/null \
+              --write-out '%{http_code}' \
+              "https://ghcr.io/v2/${repo}/manifests/${tag}")
+            if [[ "$manifest_status" != 200 ]]; then
+              echo "::error::Reading the latest dictionary manifest failed with HTTP ${manifest_status}." >&2
+              exit 1
+            fi
+            digest=$(awk 'BEGIN { IGNORECASE = 1 } /^docker-content-digest:/ { gsub(/\r/, "", $2); print $2; exit }' "$headers")
+          fi
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not determine the latest dictionary digest (version name '${version_name}', tag '${tag}')." >&2
+            exit 1
+          fi
+          {
+            echo "digest=${digest}"
+            echo "tag=${tag}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Latest tagged dictionary version: ${tag} (${digest})"
+
+      - name: Create or update the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          WEB_DIGEST: ${{ steps.push.outputs.web_digest }}
+          NLP_DIGEST: ${{ steps.push.outputs.nlp_digest }}
+          CHART_DIGEST: ${{ steps.chart.outputs.chart_digest }}
+          DICTIONARY_DIGEST: ${{ steps.dictionary.outputs.digest }}
+          DICTIONARY_TAG: ${{ steps.dictionary.outputs.tag }}
+        run: |
+          set -euo pipefail
+          for pair in "web:${WEB_DIGEST}" "nlp:${NLP_DIGEST}" "chart:${CHART_DIGEST}"; do
+            name=${pair%%:*}
+            digest=${pair#*:}
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Missing or malformed ${name} digest '${digest}'." >&2
+              exit 1
+            fi
+          done
+          if [[ -n "$DICTIONARY_DIGEST" && ! "$DICTIONARY_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Malformed dictionary digest '${DICTIONARY_DIGEST}'." >&2
+            exit 1
+          fi
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "Published from tag \`${TAG}\`."
+            echo
+            echo "## Images"
+            echo
+            echo "ghcr.io/justin-hayes/mouseion/web@${WEB_DIGEST}"
+            echo "ghcr.io/justin-hayes/mouseion/nlp@${NLP_DIGEST}"
+            echo
+            echo "## Chart"
+            echo
+            echo "ghcr.io/justin-hayes/mouseion/chart@${CHART_DIGEST}"
+            echo "ghcr.io/justin-hayes/mouseion/chart:${VERSION}"
+          } > "$notes"
+          if [[ -n "$DICTIONARY_DIGEST" ]]; then
+            {
+              echo
+              echo "## Dictionary"
+              echo
+              echo "ghcr.io/justin-hayes/mouseion/dictionary@${DICTIONARY_DIGEST}"
+              if [[ -n "$DICTIONARY_TAG" ]]; then
+                echo "ghcr.io/justin-hayes/mouseion/dictionary:${DICTIONARY_TAG}"
+              fi
+            } >> "$notes"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --title "Mouseion ${TAG}" \
+              --notes-file "$notes" \
+              --prerelease="$PRERELEASE"
+          else
+            gh release create "$TAG" \
+              --title "Mouseion ${TAG}" \
+              --notes-file "$notes" \
+              --prerelease="$PRERELEASE" \
+              --verify-tag
+          fi
+
+  verify:
+    name: Verify the published chart
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {}
+    steps:
+      # No checkout action: this job has no token scopes, so it clones the
+      # public tagged tools anonymously and installs them from mise.lock.
+      - name: Check out the tagged tools anonymously
+        env:
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.publish.outputs.tag }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Release tag '${TAG}' is not a registry-safe SemVer version tag v<major>.<minor>.<patch> (no build metadata or leading zeros)." >&2
+            exit 1
+          fi
+          git -c credential.helper= clone --depth 1 --branch "$TAG" \
+            "https://github.com/${REPO}.git" repo
+
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('repo/mise.lock', 'repo/bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('repo/mise.lock', 'repo/bin/mise') }}-
+
+      - name: Install mise tools
+        working-directory: repo
+        env:
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+
+      # Anonymous proof of the published package: no helm registry login and
+      # an empty Docker config. The package must be public, and the chart
+      # defaults must render exactly the digests recorded in the release.
+      - name: Pull and verify the published chart anonymously
+        working-directory: repo
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          WEB_DIGEST: ${{ needs.publish.outputs.web_digest }}
+          NLP_DIGEST: ${{ needs.publish.outputs.nlp_digest }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Expected release version output '${VERSION}' is not registry-safe SemVer." >&2
+            exit 1
+          fi
+          for pair in "web:${WEB_DIGEST}" "nlp:${NLP_DIGEST}"; do
+            name=${pair%%:*}
+            digest=${pair#*:}
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Missing or malformed ${name} digest '${digest}'." >&2
+              exit 1
+            fi
+          done
+          pull_dir="$RUNNER_TEMP/pulled-chart"
+          mkdir -p "$pull_dir"
+          DOCKER_CONFIG="$RUNNER_TEMP/empty-docker-config"
+          export DOCKER_CONFIG
+          mkdir -p "$DOCKER_CONFIG"
+          helm pull oci://ghcr.io/justin-hayes/mouseion/chart \
+            --version "$VERSION" --destination "$pull_dir"
+          tools/chart-release.sh check "$pull_dir/chart-${VERSION}.tgz" \
+            "$VERSION" "$WEB_DIGEST" "$NLP_DIGEST"

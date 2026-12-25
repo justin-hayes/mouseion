@@ -57,6 +57,8 @@ func TestHSTSFollowsThePublicURLScheme(t *testing.T) {
 	httpAddress, err := webauth.ParsePublicAddress("http://mouseion.example.ts.net")
 	require.NoError(t, err)
 
+	ready := newReadiness(func(context.Context) error { return nil })
+	ready.markReady()
 	routes := []struct {
 		name       string
 		method     string
@@ -64,6 +66,7 @@ func TestHSTSFollowsThePublicURLScheme(t *testing.T) {
 		wantStatus int
 	}{
 		{name: "health check", method: http.MethodGet, path: "/healthz", wantStatus: http.StatusOK},
+		{name: "readiness check", method: http.MethodGet, path: "/readyz", wantStatus: http.StatusOK},
 		{name: "web page", method: http.MethodGet, path: "/login", wantStatus: http.StatusOK},
 		{name: "unknown web path", method: http.MethodGet, path: "/does-not-exist", wantStatus: http.StatusNotFound},
 		{name: "static file", method: http.MethodGet, path: "/static/app.css", wantStatus: http.StatusOK},
@@ -88,7 +91,7 @@ func TestHSTSFollowsThePublicURLScheme(t *testing.T) {
 		t.Run(mode.name, func(t *testing.T) {
 			modeCfg := cfg
 			modeCfg.publicAddress = mode.publicAddress
-			handler := newServerHandler(modeCfg, store, webHandler, preparation, deps.capabilities, libraryFiles)
+			handler := newServerHandler(modeCfg, store, webHandler, preparation, deps.capabilities, libraryFiles, ready)
 			for _, route := range routes {
 				t.Run(route.name, func(t *testing.T) {
 					recorder := httptest.NewRecorder()

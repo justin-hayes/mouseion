@@ -4,11 +4,15 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -32,11 +36,10 @@ func TestRunStartsServesAndStops(t *testing.T) {
 	addr := freeAddr(t)
 	t.Setenv("MOUSEION_HTTP_ADDR", addr)
 
-	done := make(chan error, 1)
-	go func() { done <- run() }()
+	server := startServerRun(t)
 
-	waitForReady(t, done, "http://"+addr+"/healthz")
-	stopWithSigterm(t, done)
+	waitForReady(t, server, "http://"+addr+"/healthz")
+	stopWithSigterm(t, server)
 }
 
 func TestRunFailsWhenObjectStoreBucketCheckFails(t *testing.T) {
@@ -89,18 +92,25 @@ func TestReadinessDoesNotDependOnObjectStore(t *testing.T) {
 	addr := freeAddr(t)
 	t.Setenv("MOUSEION_HTTP_ADDR", addr)
 
-	done := make(chan error, 1)
-	go func() { done <- run() }()
+	server := startServerRun(t)
 	health := "http://" + addr + "/healthz"
-	waitForReady(t, done, health)
+	ready := "http://" + addr + "/readyz"
+	waitForReady(t, server, health)
+	waitForReady(t, server, ready)
 
 	stub.Close()
-	response, err := http.Get(health) //nolint:noctx,gosec // the test's own loopback listener, and the request has its own timeout
-	require.NoError(t, err)
-	defer func() { require.NoError(t, response.Body.Close()) }()
-	require.Equal(t, http.StatusOK, response.StatusCode, "readiness still answers after the store goes away")
+	t.Run("readiness still answers after the object store goes away", func(t *testing.T) {
+		status, err := probe(ready)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, status)
+	})
+	t.Run("liveness still answers after the object store goes away", func(t *testing.T) {
+		status, err := probe(health)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, status)
+	})
 
-	stopWithSigterm(t, done)
+	stopWithSigterm(t, server)
 }
 
 func useGarageS3Env(t *testing.T, garage testutil.GarageConfig) {
@@ -112,7 +122,7 @@ func useGarageS3Env(t *testing.T, garage testutil.GarageConfig) {
 	t.Setenv("MOUSEION_S3_SECRET_ACCESS_KEY", garage.SecretAccessKey)
 }
 
-func waitForReady(t *testing.T, done <-chan error, health string) {
+func waitForReady(t *testing.T, server *serverRun, health string) {
 	t.Helper()
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
@@ -120,8 +130,8 @@ func waitForReady(t *testing.T, done <-chan error, health string) {
 	defer deadline.Stop()
 	for {
 		select {
-		case err := <-done:
-			t.Fatalf("run returned before it served: %v", err)
+		case <-server.exited:
+			t.Fatalf("run returned before it served: %v", server.resultErr())
 		case <-ticker.C:
 			response, err := http.Get(health) //nolint:noctx,gosec // the test's own loopback listener, and the request has its own timeout
 			if err != nil {
@@ -138,15 +148,66 @@ func waitForReady(t *testing.T, done <-chan error, health string) {
 	}
 }
 
-func stopWithSigterm(t *testing.T, done <-chan error) {
+type serverRun struct {
+	exited chan struct{}
+	mu     sync.Mutex
+	result error
+
+	stopOnce sync.Once
+	stopErr  error
+}
+
+// startServerRun starts run() in the background and registers a checked
+// cleanup that stops it with SIGTERM even when the test fails early.
+func startServerRun(t *testing.T) *serverRun {
 	t.Helper()
-	require.NoError(t, syscall.Kill(os.Getpid(), syscall.SIGTERM))
-	select {
-	case err := <-done:
-		require.NoError(t, err, "a signal shutdown is not a failed run")
-	case <-time.After(15 * time.Second):
-		t.Fatal("run did not return after the shutdown signal")
-	}
+	started := &serverRun{exited: make(chan struct{})}
+	// Keep a signal handler registered so a SIGTERM sent just as run()
+	// returns cannot terminate the test binary.
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
+	t.Cleanup(func() { signal.Stop(signals) })
+	go func() {
+		err := run()
+		started.mu.Lock()
+		started.result = err
+		started.mu.Unlock()
+		close(started.exited)
+	}()
+	testutil.Cleanup(t, "shutdown web server", started.stop)
+	return started
+}
+
+func (r *serverRun) resultErr() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.result
+}
+
+func (r *serverRun) stop() error {
+	r.stopOnce.Do(func() {
+		select {
+		case <-r.exited:
+		default:
+			if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+				r.stopErr = fmt.Errorf("send SIGTERM: %w", err)
+				return
+			}
+			select {
+			case <-r.exited:
+			case <-time.After(15 * time.Second):
+				r.stopErr = errors.New("run did not return after the shutdown signal")
+				return
+			}
+		}
+		r.stopErr = r.resultErr()
+	})
+	return r.stopErr
+}
+
+func stopWithSigterm(t *testing.T, server *serverRun) {
+	t.Helper()
+	require.NoError(t, server.stop(), "a signal shutdown is not a failed run")
 }
 
 // freeAddr reserves a loopback address and releases it, so run binds a port

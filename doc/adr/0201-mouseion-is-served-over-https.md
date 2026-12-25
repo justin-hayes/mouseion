@@ -1,6 +1,6 @@
 # ADR 0201: Mouseion is served over HTTPS
 
-Status: **Accepted** · Date: 2026-12-18 · Author: Justin + OpenCode
+Status: **Accepted; §3 amended by [ADR 0210](0210-cluster-deployment-contract.md)** · Date: 2026-12-18 · Author: Justin + OpenCode
 
 Supersedes the TLS clause of [ADR 0009](0009-home-lab-auth-corpus-isolation.md)
 §4 (plain HTTP over the tailnet) and settles its first open question. The
@@ -68,6 +68,10 @@ web container. Tailscale obtains and renews the Let's Encrypt certificate.
 - Like every publicly trusted certificate, the `ts.net` certificate is recorded
   in public Certificate Transparency logs, which reveal the machine name
   `mouseion` and the tailnet's name. Neither grants access; this is accepted.
+
+*Amended 2026-12-25 by [ADR 0210](0210-cluster-deployment-contract.md) §6:* the
+sidecar is the Compose deployment. In a cluster, the platform's gateway ending
+TLS in front of the web server is another valid TLS proxy under §2.
 
 ### 4. `MOUSEION_PUBLIC_URL` names the address Mouseion is reached at
 

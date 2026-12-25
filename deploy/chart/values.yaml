@@ -1,0 +1,43 @@
+serviceAccountName: ""
+nlp:
+  image:
+    digest: ""
+  resources: {}
+  languages:
+    - de
+  idleSeconds: 300
+  stanzaClaimName: ""
+  huggingfaceClaimName: ""
+web:
+  image:
+    digest: ""
+  publicUrl: ""
+  hostAliases: []
+  caConfigMapName: ""
+  database:
+    host: ""
+    name: ""
+    user: ""
+    passwordSecretName: ""
+    passwordSecretKey: ""
+  objectStore:
+    endpoint: ""
+    bucket: ""
+    region: ""
+    accessKeyId: ""
+    secretAccessKeySecretName: ""
+    secretAccessKeySecretKey: ""
+  llm:
+    enabled: false
+    model: ""
+    baseUrl: ""
+    timeout: ""
+    reasoningEffort: ""
+    idiomReasoningEffort: ""
+    supportsReasoningEffort: false
+    idiomCardLanguages: ""
+    apiKeySecretName: ""
+    apiKeySecretKey: ""
+dictionary:
+  image:
+    digest: ""

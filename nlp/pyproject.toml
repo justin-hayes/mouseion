@@ -6,6 +6,7 @@ license = "AGPL-3.0-only"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "grpcio==1.86.0",
+    "grpcio-health-checking==1.86.0",
     "huggingface-hub==2.8.0",
     "protobuf==7.37.0",
     "stanza==1.15.1",
@@ -132,14 +133,16 @@ no_implicit_optional = true
 warn_unused_ignores = true
 
 # The runtime dependencies below ship no py.typed marker. Stanza has no stub
-# package; for grpc and google.protobuf we use these per-module overrides rather
-# than the types-* stub packages, whose versions track the runtime majors. This
-# is not a global ignore_missing_imports: the generated protobuf .pyi stubs
-# still type the request and response messages.
+# package; for grpc, grpc_health and google.protobuf we use these per-module
+# overrides rather than the types-* stub packages, whose versions track the
+# runtime majors. This is not a global ignore_missing_imports: the generated
+# protobuf .pyi stubs still type the request and response messages.
 [[tool.mypy.overrides]]
 module = [
     "grpc",
     "grpc.*",  # gen/python's *_pb2_grpc.py imports grpc._utilities
+    "grpc_health",
+    "grpc_health.*",
     "google.protobuf",
     "google.protobuf.*",  # the generated .pyi stubs import these
     "stanza",
