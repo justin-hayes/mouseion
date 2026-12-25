@@ -1,9 +1,10 @@
 """Parent gRPC service for the Stanza analyzer.
 
-The parent loads no models. Before listening it checks each configured language
-in a short-lived model process, then keeps at most one model process for the
-language being analysed and stops it after an idle limit. It imports neither
-Stanza, PyTorch nor transformers.
+The parent loads no models. It listens first, exposes the standard gRPC health
+service, checks each configured language in a short-lived model process, and
+reports readiness once that check finishes. It keeps at most one model process
+for the language being analysed and stops it after an idle limit. It imports
+neither Stanza, PyTorch nor transformers.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import Any, NoReturn
 
 import grpc
+from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
 
 from .languages import LanguageDescriptor, configured_languages, language_capability
@@ -39,6 +41,9 @@ _TEMP_DIR_PREFIX = "mouseion-nlp-"
 _UNIX_SOCKET_PATH_LIMIT = 107
 _ABORT_RETURNED = "context.abort returned"
 _REASON_NOT_READY = "not ready"
+_OVERALL_HEALTH_SERVICE = ""
+_ANALYZER_SERVICE_NAME = "mouseion.v1.AnalyzerService"
+_SERVICE_STARTING_MESSAGE = "NLP service is starting"
 
 
 def parse_idle_seconds(value: str | None) -> int:
@@ -249,17 +254,33 @@ class _ModelProcess:
         return True
 
 
+class _HealthCheckContext:
+    """Minimal ServicerContext for reading HealthServicer status without an RPC."""
+
+    code: grpc.StatusCode | None = None
+
+    def set_code(self, code: grpc.StatusCode) -> None:
+        self.code = code
+
+
 class _ParentAnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer):
     """Expose the parent's capability snapshot and serialized Analyze calls."""
 
     def __init__(self, parent: NlpServer) -> None:
         self._parent = parent
 
+    def _require_ready(self, context: grpc.ServicerContext) -> None:
+        if self._parent.is_ready():
+            return
+        context.abort(grpc.StatusCode.UNAVAILABLE, _SERVICE_STARTING_MESSAGE)
+        raise RuntimeError(_ABORT_RETURNED)
+
     def GetCapabilities(  # noqa: N802
         self,
         request: normalized_corpus_pb2.GetCapabilitiesRequest,  # noqa: ARG002
-        context: grpc.ServicerContext,  # noqa: ARG002
+        context: grpc.ServicerContext,
     ) -> normalized_corpus_pb2.GetCapabilitiesResponse:
+        self._require_ready(context)
         return self._parent.capabilities()
 
     def Analyze(  # noqa: N802
@@ -267,6 +288,7 @@ class _ParentAnalyzerServicer(normalized_corpus_pb2_grpc.AnalyzerServiceServicer
         request: normalized_corpus_pb2.AnalyzeRequest,
         context: grpc.ServicerContext,
     ) -> normalized_corpus_pb2.NormalizedCorpus:
+        self._require_ready(context)
         return self._parent.analyze(request, context)
 
 
@@ -308,49 +330,66 @@ class NlpServer:
         self._idle_thread: threading.Thread | None = None
         self._stop_queue: queue.Queue[tuple[_AnalysisCall, _ModelProcess]] = queue.Queue()
         self._stop_worker: threading.Thread | None = None
+        self._ready = threading.Event()
+        self._health: health.HealthServicer | None = None
 
     def start(self, address: str | None = None) -> int:
-        """Check every language, then bind, listen and return the bound port."""
+        """Bind and listen, check every language, and return the bound port."""
         bind_address = address or os.environ.get("MOUSEION_NLP_ADDR", "[::]:50051")
         self._temp_dir = self._create_temp_dir()
         with self._log_lock:
             self._log_buffer = []
         try:
-            self._run_startup_check()
-            if self._shutdown_requested:
-                raise _ShutdownRequestedError
+            health_servicer = health.HealthServicer()
+            self._health = health_servicer
+            self._set_health_status(_OVERALL_HEALTH_SERVICE, health_pb2.HealthCheckResponse.SERVING)
+            self._set_health_status(
+                _ANALYZER_SERVICE_NAME, health_pb2.HealthCheckResponse.NOT_SERVING
+            )
             server = grpc.server(thread_pool=_RpcExecutor())
             normalized_corpus_pb2_grpc.add_AnalyzerServiceServicer_to_server(
                 _ParentAnalyzerServicer(self), server
             )
+            health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
             port = server.add_insecure_port(bind_address)
             if port == 0:
                 raise RuntimeError(f"could not bind NLP gRPC server to {bind_address}")
             server.start()
             self._server = server
+            display_address = bind_address
+            if display_address.endswith(":0"):
+                display_address = f"{bind_address[:-1]}{port}"
+            print(f"mouseion NLP gRPC server listening on {display_address}", flush=True)
+            self._flush_startup_logs()
+            self._run_startup_check()
+            if self._shutdown_requested:
+                raise _ShutdownRequestedError
+            self._ready.set()
+            self._set_health_status(_ANALYZER_SERVICE_NAME, health_pb2.HealthCheckResponse.SERVING)
             self._idle_thread = threading.Thread(
                 target=self._watch_idle,
                 name="nlp-idle-watch",
                 daemon=True,
             )
             self._idle_thread.start()
-            display_address = bind_address
-            if display_address.endswith(":0"):
-                display_address = f"{bind_address[:-1]}{port}"
-            print(f"mouseion NLP gRPC server listening on {display_address}", flush=True)
-            self._flush_startup_logs()
         except BaseException:
             self.stop()
             raise
         return port
 
     def stop(self) -> None:
-        """Stop accepting calls, stop the model process and remove temporary files."""
+        """Mark health not serving, stop calls and models, and remove temporary files."""
         with self._stop_lock:
             if self._stopped:
                 return
             self._stopped = True
             self._shutdown_requested = True
+            self._set_health_status(
+                _OVERALL_HEALTH_SERVICE, health_pb2.HealthCheckResponse.NOT_SERVING
+            )
+            self._set_health_status(
+                _ANALYZER_SERVICE_NAME, health_pb2.HealthCheckResponse.NOT_SERVING
+            )
             self._idle_stop_event.set()
             self._idle_wakeup.set()
             self._flush_startup_logs()
@@ -388,6 +427,27 @@ class NlpServer:
     def shutdown_requested(self) -> bool:
         """Return whether shutdown was requested by a signal or stop()."""
         return self._shutdown_requested
+
+    def is_ready(self) -> bool:
+        """Return whether the startup check has finished."""
+        return self._ready.is_set()
+
+    def health_status(self, service: str) -> int:
+        """Return the standard health status recorded for a service."""
+        health_servicer = self._health
+        if health_servicer is None:
+            return health_pb2.HealthCheckResponse.SERVICE_UNKNOWN
+        response = health_servicer.Check(
+            health_pb2.HealthCheckRequest(service=service),
+            _HealthCheckContext(),
+        )
+        return int(response.status)
+
+    def _set_health_status(self, service: str, status: int) -> None:
+        health_servicer = self._health
+        if health_servicer is None:
+            return
+        health_servicer.set(service, status)
 
     def _flush_startup_logs(self) -> None:
         with self._log_lock:

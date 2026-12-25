@@ -170,6 +170,7 @@ npm	e2e/package.json	@types/node
 npm	e2e/package.json	typescript
 pep621	nlp/pyproject.toml	diff-cover
 pep621	nlp/pyproject.toml	grpcio
+pep621	nlp/pyproject.toml	grpcio-health-checking
 pep621	nlp/pyproject.toml	grpcio-tools
 pep621	nlp/pyproject.toml	huggingface-hub
 pep621	nlp/pyproject.toml	mypy
