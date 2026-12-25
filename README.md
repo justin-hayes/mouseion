@@ -321,9 +321,12 @@ Bundled third-party assets keep their own licenses, recorded beside them in
 0BSD, and Literata and Commissioner under the SIL Open Font License. The
 compiled stylesheet includes output of Tailwind CSS and daisyUI, both under MIT,
 which are used only at build time. The optional dictionary index is not
-distributed with the source; when built, it holds Wiktionary-derived data under
-CC BY-SA 4.0 / GFDL and LSJ and Lewis & Short data under CC BY-SA 4.0, as
-described in the [operations guide](doc/operations.md#dictionary-index).
+distributed with the source. It is published separately as the
+`ghcr.io/justin-hayes/mouseion/dictionary` image with its attribution and
+licence texts, and holds Wiktionary-derived data under CC BY-SA 4.0 / GFDL and
+LSJ and Lewis & Short data under CC BY-SA 4.0, as described in the
+[operations guide](doc/operations.md#dictionary-index) and
+[ADR 0211](doc/adr/0211-dictionary-publication-rights.md).
 
 The language models, treebanks, dictionaries and texts a deployment provisions
 or imports are not covered by the AGPL and keep their own terms. Some are

@@ -991,8 +991,13 @@ only Xenophon citations, and records the revision pin (`DICTIONARY_LSJ_PIN`,
 default commit `56061ca…`) in the index metadata. It also records whether a
 numbered entry is a phrase sub-entry or a cross-reference stub filed under a
 bare word's key, so such a sub-entry never counts as a homograph when the bare
-lemma is looked up. An index built before this format must be rebuilt. The real
-LSJ files never enter the repository or CI; both use synthetic fixtures.
+lemma is looked up. Lewis & Short is derived from the same pinned revision
+with `DICTIONARY_LS_DIR` pointing at its `lat/ls` directory and
+`DICTIONARY_LS_PIN` defaulting to that commit. An index built before this
+format must be rebuilt. The real LSJ and Lewis & Short files never enter the
+repository or CI, which use synthetic fixtures, except the manual dictionary
+publication workflow described below; it checks the pinned revision out into
+the runner's temporary directory.
 
 The command writes `dictionary/dictionary-index.sqlite` atomically with mode
 `0644`. The web container runs as an unprivileged user, so the artifact must be
@@ -1013,10 +1018,38 @@ exists but is unreadable is a fatal startup error. Refreshing the index needs no
 database migration. Its SQLite metadata records the dump date, UTC extraction
 date, Wiktextract commit, source-file sha256, source, license, and attribution.
 
+The published dictionary image is
+`ghcr.io/justin-hayes/mouseion/dictionary`, tagged
+`<index format>-<dump date>` (for example `14-2026-12-25`). Publication is
+manual through `.github/workflows/dictionary.yml` (`workflow_dispatch` inputs:
+required `dump_date` as `YYYY-MM-DD`, optional `extraction_date` and
+`wiktextract_commit`). It checks out the pinned
+`PerseusDL/lexica@56061ca127f4a2844980baffc5f2b6d1332897b3` revision, runs
+`make dictionary-index` with both the LSJ and Lewis & Short directories,
+generates `ATTRIBUTION` from the index metadata, computes the tag from the
+built metadata, refuses to overwrite an existing GHCR tag before building or
+pushing, tests the image with `internal/dictionary/image_test.go`, and pushes
+only that tag (never `latest`). The workflow downloads the current Kaikki raw
+dump without verifying its date, so run it only when that dump matches the
+`dump_date` you enter: the input becomes the tag and the recorded metadata.
+The image is `FROM scratch` with
+world-readable `/dictionary-index.sqlite`, `/ATTRIBUTION`,
+`/licenses/CC-BY-SA-4.0.txt` and `/licenses/GFDL-1.3.txt`. The first
+publication creates a private GitHub package; make the dictionary package
+public once in its package settings so anonymous pulls work.
+[ADR 0211](adr/0211-dictionary-publication-rights.md) records the maintainer
+licence review clearing all three sources for publication.
+
 The index contains Wiktionary-derived data from [Kaikki.org](https://kaikki.org/)
-under the source's dual CC BY-SA 4.0 / GFDL terms. Preserve the generated
-metadata and attribution when shipping or sharing it; derived dictionary data
-remains subject to the share-alike requirements.
+under the source's dual CC BY-SA 4.0 / GFDL terms, and LSJ and Lewis & Short
+from `PerseusDL/lexica` under CC BY-SA 4.0. ADR 0211 clears all three sources
+for publication in this image. `ATTRIBUTION` is generated from the index
+metadata plus the fixed source notices and carries a `Source:` line for every
+source present in the index (`Source: wiktionary`, `Source: lsj`,
+`Source: lewis-short`); generation and checks fail if a source line is
+missing. Preserve the generated metadata, attribution, and licence texts when
+shipping or sharing it; derived dictionary data remains subject to the
+share-alike requirements.
 
 ## HTTPS cutover
 

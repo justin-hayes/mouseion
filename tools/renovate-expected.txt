@@ -19,6 +19,10 @@ github-actions	.github/workflows/ci.yml	ghcr.io/renovatebot/renovate
 github-actions	.github/workflows/ci.yml	ubuntu
 github-actions	.github/workflows/dependency-review.yml	actions/dependency-review-action
 github-actions	.github/workflows/dependency-review.yml	ubuntu
+github-actions	.github/workflows/dictionary.yml	actions/cache
+github-actions	.github/workflows/dictionary.yml	actions/checkout
+github-actions	.github/workflows/dictionary.yml	actions/setup-go
+github-actions	.github/workflows/dictionary.yml	ubuntu
 github-actions	.github/workflows/golden-gates.yml	actions/cache
 github-actions	.github/workflows/golden-gates.yml	actions/checkout
 github-actions	.github/workflows/golden-gates.yml	ubuntu
