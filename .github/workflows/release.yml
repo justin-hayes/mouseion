@@ -38,12 +38,12 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Release tag '${TAG}' is not a SemVer version tag v<major>.<minor>.<patch>." >&2
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Release tag '${TAG}' is not a registry-safe SemVer version tag v<major>.<minor>.<patch> (no build metadata or leading zeros)." >&2
             exit 1
           fi
           version="${TAG#v}"
-          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+- ]]; then
+          if [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)- ]]; then
             prerelease=true
           else
             prerelease=false
@@ -66,75 +66,20 @@ jobs:
           printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
 
       # Refuse an existing version in any of the three packages before
-      # building, pushing or touching release notes. Query the registry v2 tag
-      # list with a token scoped to pull the package; a 404 package is absent,
-      # and any other registry error fails so the run never guesses.
+      # building, pushing or touching release notes. The shared helper queries
+      # the registry v2 tag list with a package pull token; a first-page 404
+      # means the package is absent, while malformed responses, failed later
+      # pages and any other registry error fail closed.
       - name: Refuse an already published version
         env:
-          ACTOR: ${{ github.actor }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           for package in web nlp chart; do
-            repo="justin-hayes/mouseion/${package}"
-            token_response="$RUNNER_TEMP/ghcr-token-${package}.json"
-            token_status=$(curl --silent --show-error \
-              --user "${ACTOR}:${GH_TOKEN}" \
-              --output "$token_response" \
-              --write-out '%{http_code}' \
-              "https://ghcr.io/token?service=ghcr.io&scope=repository:${repo}:pull")
-            case "$token_status" in
-              200) ;;
-              404)
-                echo "GHCR package ${repo} does not exist yet; version ${VERSION} is absent."
-                continue
-                ;;
-              *)
-                echo "::error::GHCR token request for ${repo} failed with HTTP ${token_status}." >&2
-                cat "$token_response" >&2 || true
-                exit 1
-                ;;
-            esac
-            token=$(jq -r '.token // empty' "$token_response")
-            if [[ -z "$token" ]]; then
-              echo "::error::GHCR token response for ${repo} has no token." >&2
-              exit 1
-            fi
-            page=0
-            next_url="https://ghcr.io/v2/${repo}/tags/list?n=1000"
-            while [[ -n "$next_url" ]]; do
-              headers="$RUNNER_TEMP/ghcr-tags-${package}-${page}.headers"
-              body="$RUNNER_TEMP/ghcr-tags-${package}-${page}.json"
-              tags_status=$(curl --silent --show-error \
-                --header "Authorization: Bearer ${token}" \
-                --header 'Accept: application/json' \
-                --dump-header "$headers" \
-                --output "$body" \
-                --write-out '%{http_code}' \
-                "$next_url")
-              if [[ "$tags_status" == 404 && "$page" -eq 0 ]]; then
-                echo "GHCR package ${repo} does not exist yet; version ${VERSION} is absent."
-                break
-              fi
-              if [[ "$tags_status" != 200 ]]; then
-                echo "::error::Listing tags for ${repo} failed with HTTP ${tags_status}." >&2
-                cat "$body" >&2 || true
-                exit 1
-              fi
-              result=$(jq -r --arg version "$VERSION" \
-                'if ((.tags // []) | index($version)) then "found" else "absent" end' "$body")
-              if [[ "$result" == found ]]; then
-                echo "::error::Version ${VERSION} already exists in ghcr.io/${repo}; refusing to overwrite it. Publish a new version instead." >&2
-                exit 1
-              fi
-              next_url=$(awk '/^[Ll][Ii][Nn][Kk]:/ { line=$0; sub(/\r$/, "", line); sub(/^[^:]*:[ \t]*/, "", line); count=split(line, links, ","); for (i=1; i<=count; i++) if (links[i] ~ /rel="?next"?/ && match(links[i], /<[^>]+>/)) { print substr(links[i], RSTART+1, RLENGTH-2); exit } }' "$headers")
-              if [[ "$next_url" == /* ]]; then
-                next_url="https://ghcr.io${next_url}"
-              fi
-              page=$((page + 1))
-            done
-            echo "Version ${VERSION} is not published in ${repo}."
+            tools/ghcr-tag-absent.sh \
+              ghcr.io "justin-hayes/mouseion/${package}" "$VERSION"
           done
 
       # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6) for
@@ -165,8 +110,9 @@ jobs:
           docker build --platform linux/amd64 \
             --tag "ghcr.io/justin-hayes/mouseion/web:${VERSION}" .
           docker build --platform linux/amd64 \
+            --file nlp/Dockerfile \
             --tag "ghcr.io/justin-hayes/mouseion/nlp:${VERSION}" \
-            nlp
+            .
 
       - name: Run container smoke on the built images
         env:
@@ -267,9 +213,11 @@ jobs:
           helm registry logout ghcr.io >/dev/null 2>&1 || true
           echo "chart_digest=${chart_digest}" >> "$GITHUB_OUTPUT"
 
-      # The dictionary is published separately on its own schedule. Add its
-      # latest digest when a package version exists; a missing package or no
-      # versions omits the section instead of failing the release.
+      # The dictionary is published separately on its own schedule. Select the
+      # most recently updated package version carrying a dictionary tag
+      # (<index format>-<dump date>); untagged versions are ignored. A missing
+      # package or no tagged versions omits the section instead of failing the
+      # release; malformed responses fail closed.
       - name: Discover the current dictionary digest
         id: dictionary
         env:
@@ -294,22 +242,47 @@ jobs:
             cat "$versions" >&2 || true
             exit 1
           fi
-          if ! jq -e 'type == "array"' "$versions" > /dev/null; then
-            echo "::error::Dictionary package versions response is not an array." >&2
+          if ! latest=$(jq -c '
+            if type != "array" then error("versions response is not an array") else . end
+            | if (all(.[]; type == "object") | not) then error("versions response contains a non-object entry") else . end
+            | [
+                .[]
+                | (.metadata? // {}) as $metadata
+                | if ($metadata | type) != "object" then error("version metadata is not an object") else . end
+                | ($metadata.container? // {}) as $container
+                | if ($container | type) != "object" then error("version container metadata is not an object") else . end
+                | (if ($container | has("tags")) then $container.tags else [] end) as $raw_tags
+                | (if $raw_tags == null then [] else $raw_tags end) as $tags
+                | if ($tags | type) != "array" then error("version container tags is not a list") else . end
+                | if (all($tags[]; type == "string") | not) then error("version container tag is not a string") else . end
+                | [ $tags[] | select(test("^[0-9]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$")) ] as $matching
+                | select(($matching | length) > 0)
+                | {
+                    name: (.name // ""),
+                    tag: $matching[0],
+                    updated: (.updated_at // .created_at // "")
+                  }
+              ]
+            | sort_by(.updated) | last // empty
+          ' "$versions"); then
+            echo "::error::Dictionary package versions response is malformed." >&2
             cat "$versions" >&2 || true
             exit 1
           fi
-          latest=$(jq -c 'sort_by(.updated_at // .created_at // "") | last' "$versions")
-          if [[ "$latest" == null ]]; then
-            echo "No dictionary package versions exist; omitting the dictionary digest."
+          if [[ -z "$latest" ]]; then
+            echo "No tagged dictionary package versions exist; omitting the dictionary digest."
             exit 0
           fi
           version_name=$(jq -r '.name // empty' <<< "$latest")
-          tag=$(jq -r '.metadata.container.tags[0] // empty' <<< "$latest")
+          tag=$(jq -r '.tag // empty' <<< "$latest")
+          if [[ -z "$tag" ]]; then
+            echo "::error::Selected dictionary package version has no dictionary tag." >&2
+            exit 1
+          fi
           digest=""
           if [[ "$version_name" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             digest="$version_name"
-          elif [[ -n "$tag" ]]; then
+          else
             repo="justin-hayes/mouseion/dictionary"
             token_file="$RUNNER_TEMP/dictionary-token.json"
             token_status=$(curl --silent --show-error \
@@ -322,7 +295,11 @@ jobs:
               cat "$token_file" >&2 || true
               exit 1
             fi
-            token=$(jq -r '.token // empty' "$token_file")
+            if ! token=$(jq -r '.token // empty' "$token_file"); then
+              echo "::error::GHCR token response for ${repo} is malformed." >&2
+              cat "$token_file" >&2 || true
+              exit 1
+            fi
             if [[ -z "$token" ]]; then
               echo "::error::GHCR token response for ${repo} has no token." >&2
               exit 1
@@ -349,7 +326,7 @@ jobs:
             echo "digest=${digest}"
             echo "tag=${tag}"
           } >> "$GITHUB_OUTPUT"
-          echo "Latest dictionary version: ${tag:-$digest} (${digest})"
+          echo "Latest tagged dictionary version: ${tag} (${digest})"
 
       - name: Create or update the GitHub Release
         env:
@@ -431,8 +408,8 @@ jobs:
           GIT_TERMINAL_PROMPT: '0'
         run: |
           set -euo pipefail
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Release tag '${TAG}' is not a SemVer version tag v<major>.<minor>.<patch>." >&2
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Release tag '${TAG}' is not a registry-safe SemVer version tag v<major>.<minor>.<patch> (no build metadata or leading zeros)." >&2
             exit 1
           fi
           git -c credential.helper= clone --depth 1 --branch "$TAG" \
@@ -467,8 +444,8 @@ jobs:
           NLP_DIGEST: ${{ needs.publish.outputs.nlp_digest }}
         run: |
           set -euo pipefail
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Expected release version output '${VERSION}' is not SemVer." >&2
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Expected release version output '${VERSION}' is not registry-safe SemVer." >&2
             exit 1
           fi
           for pair in "web:${WEB_DIGEST}" "nlp:${NLP_DIGEST}"; do

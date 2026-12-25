@@ -298,12 +298,18 @@ Each release is published to the GitHub Container Registry under
 The `web`, `nlp` and `chart` packages share one SemVer release version. The
 dictionary changes separately and has its own version.
 
-Pushing a version tag `v<SemVer>` runs the release workflow. It validates the
-tag, refuses a version that already exists in any of the three packages (`web`,
-`nlp` or `chart`), builds both images for `linux/amd64`, runs
-`make container-smoke` against those built images, pushes both images, and
-creates or updates the GitHub Release titled `Mouseion <tag>`. Only the
-workflow's `publish` job may write packages or release contents.
+Pushing a version tag `v<SemVer>` runs the release workflow. Releasable tags
+are registry-safe SemVer without build metadata: `v<major>.<minor>.<patch>`
+with optional prerelease identifiers, no leading zeros on numeric components,
+and no `+` build metadata, because Docker tags and the chart
+`version`/`appVersion` share the exact version without the leading `v`. The
+workflow validates the tag, refuses a version that already exists in any of
+the three packages (`web`, `nlp` or `chart`) through the authenticated GHCR tag
+check (which fails closed on malformed or unexpected registry responses),
+builds both images for `linux/amd64`, runs `make container-smoke` against
+those built images, pushes both images, and creates or updates the GitHub
+Release titled `Mouseion <tag>`. Only the workflow's `publish` job may write
+packages or release contents.
 
 After pushing the images, the same job writes the release version (without the
 leading `v`) into the chart's `version` and `appVersion`, writes both pushed
@@ -312,11 +318,12 @@ the chart with [`tools/chart-fixtures/inherit-values.yaml`](../tools/chart-fixtu
 to assert it carries exactly those two digests, packages it as
 `chart-<version>.tgz` and pushes it to `oci://ghcr.io/justin-hayes/mouseion`.
 The chart is pulled as `oci://ghcr.io/justin-hayes/mouseion/chart --version
-<version>`. The job records the chart digest and, when a dictionary package
-version exists, the latest dictionary digest under `## Dictionary`, alongside
-`## Images` and `## Chart`, in the GitHub Release. The workspace chart edits
-are never committed. The images and chart are tagged with the release version
-without the leading `v`.
+<version>`. The job records the chart digest and, when a tagged dictionary
+package version exists, the most recently updated dictionary version's digest
+under `## Dictionary` (versions without a `<index format>-<dump date>` tag are
+ignored), alongside `## Images` and `## Chart`, in the GitHub Release. The
+workspace chart edits are never committed. The images and chart are tagged
+with the release version without the leading `v`.
 
 A final `verify` job has no GitHub token permissions: it anonymously clones the
 tagged public repository for the locked tools, anonymously pulls the published
@@ -1086,16 +1093,23 @@ The published dictionary image is
 `ghcr.io/justin-hayes/mouseion/dictionary`, tagged
 `<index format>-<dump date>` (for example `14-2026-12-25`). Publication is
 manual through `.github/workflows/dictionary.yml` (`workflow_dispatch` inputs:
-required `dump_date` as `YYYY-MM-DD`, optional `extraction_date` and
-`wiktextract_commit`). It checks out the pinned
+required `dump_date` as a real UTC calendar date `YYYY-MM-DD`, required
+`dump_sha256` as 64 lowercase hex characters, optional `extraction_date` as a
+real UTC calendar date and `wiktextract_commit` as 7-64 hex characters when
+set). The workflow downloads `raw-wiktextract-data.jsonl.gz` from the fixed
+Kaikki URL into the runner's temporary directory, verifies that the HTTP
+`Last-Modified` UTC calendar date equals `dump_date` and the file SHA-256
+equals `dump_sha256`, and passes that verified file as `KAIKKI_INPUT` to
+`make dictionary-index`; a metadata or checksum mismatch fails before the
+index or image is built. It also checks out the pinned
 `PerseusDL/lexica@56061ca127f4a2844980baffc5f2b6d1332897b3` revision, runs
 `make dictionary-index` with both the LSJ and Lewis & Short directories,
 generates `ATTRIBUTION` from the index metadata, computes the tag from the
-built metadata, refuses to overwrite an existing GHCR tag before building or
-pushing, tests the image with `internal/dictionary/image_test.go`, and pushes
-only that tag (never `latest`). The workflow downloads the current Kaikki raw
-dump without verifying its date, so run it only when that dump matches the
-`dump_date` you enter: the input becomes the tag and the recorded metadata.
+built metadata, refuses to overwrite an existing GHCR tag via the shared
+registry check before building or pushing, tests the image with
+`internal/dictionary/image_test.go`, and pushes only that tag (never
+`latest`). The verified dump's date and source SHA-256 become the recorded
+index metadata and dump date in the tag.
 The image is `FROM scratch` with
 world-readable `/dictionary-index.sqlite`, `/ATTRIBUTION`,
 `/licenses/CC-BY-SA-4.0.txt` and `/licenses/GFDL-1.3.txt`. The first
