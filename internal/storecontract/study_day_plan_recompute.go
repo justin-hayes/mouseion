@@ -456,3 +456,30 @@ func studyDayPlanForecastScenario(t *testing.T, h Harness) {
 	assert.Len(t, progress, 4, "haus, weg, buch and tisch")
 	assert.Len(t, production, 2, "weg and tisch have Production progress; first attempt buch does not")
 }
+
+// studyDayPlanForecastNoChoiceBandScenario covers the frequency path for a due
+// Production review with no choice: the embedded German table puts koffer in
+// the Production band (about Zipf 4.2) and zisterne below it (about 2.7).
+func studyDayPlanForecastNoChoiceBandScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	productionStore := h.StudyProduction()
+	koffer := matureProductionPlanWord(t, h, owner, "koffer")
+	zisterne := matureProductionPlanWord(t, h, owner, "zisterne")
+	// Both words have an overdue Production review still outstanding and no
+	// Production choice.
+	for _, word := range []domain.StudyProgress{koffer, zisterne} {
+		require.NoError(t, productionStore.RecordStudyProductionGrade(owner, domain.StudyProductionGradeRecord{
+			ProgressID: word.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
+			ReviewedAt: now.Add(-2 * time.Hour), StudyDay: domain.StudyDay(now),
+			After: domain.StudyMemory{
+				State: domain.StudyStateReview, Due: now.Add(-time.Hour), Stability: 5,
+				Difficulty: 5, ScheduledDays: 1, Reps: 1, LastReview: now.Add(-2 * time.Hour),
+			},
+		}))
+	}
+	forecast, err := h.StudyDayPlan().StudyReviewForecast(owner, Language, now)
+	require.NoError(t, err)
+	assert.Equal(t, 1, forecast, "koffer is in the Production band and zisterne is below it")
+}

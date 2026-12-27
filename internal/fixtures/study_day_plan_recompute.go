@@ -179,14 +179,9 @@ func (s *Store) StudyReviewForecast(_ context.Context, owner, language string, n
 	}
 	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
 	table := s.StudyFrequencyTable(language)
+	identities := domain.StudyForecastFormsNeeded(progress, production, choices, status, now)
 	forms := map[domain.StudyItem][]string{}
-	if table != nil {
-		identities := make([]domain.StudyItem, 0, len(progress))
-		for _, word := range progress {
-			if domain.StudyProductionEligible(word, domain.StudyProductionEligibility{Choice: domain.StudyProductionInclude}) {
-				identities = append(identities, word.StudyItem)
-			}
-		}
+	if table != nil && len(identities) > 0 {
 		forms = s.studyFrequencyFormsLocked(owner, language, identities)
 	}
 	return domain.StudyTomorrowReviewForecast(progress, production, choices, forms, table, status, now), nil
