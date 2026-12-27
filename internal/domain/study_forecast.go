@@ -59,6 +59,43 @@ func StudyProductionForecast(progress []StudyProgress, production []ProductionPr
 	return count
 }
 
+// StudyForecastFormsNeeded returns the Study items whose Corpus forms the
+// forecast needs, in progress order: none while the language is Paused;
+// otherwise each word whose Production progress StudyProductionReviewDue admits
+// at the start of the next Study day, that has no Production choice
+// (ADR 0192 §3), and that meets the other Production eligibility conditions.
+// The word is asked with an include choice so eligibility ignores frequency;
+// the caller reads the forms to decide the band. A word with an include choice
+// needs no forms, and an exclude choice never practises production.
+func StudyForecastFormsNeeded(progress []StudyProgress, production []ProductionProgress, choices map[StudyItem]StudyProductionChoice, status StudyStatus, now time.Time) []StudyItem {
+	if status == StudyStatusPaused {
+		return nil
+	}
+	tomorrowStart := NextStudyDayStart(now)
+	productionByProgress := make(map[string]ProductionProgress, len(production))
+	for _, item := range production {
+		productionByProgress[item.ProgressID] = item
+	}
+	var needed []StudyItem
+	for _, word := range progress {
+		if choices[word.StudyItem] != "" {
+			continue
+		}
+		if !StudyProductionEligible(word, StudyProductionEligibility{Choice: StudyProductionInclude}) {
+			continue
+		}
+		item, ok := productionByProgress[word.ID]
+		if !ok {
+			continue
+		}
+		if _, due := StudyProductionReviewDue(item, tomorrowStart); !due {
+			continue
+		}
+		needed = append(needed, word.StudyItem)
+	}
+	return needed
+}
+
 // StudyTomorrowReviewForecast is tomorrow's forecast line count: recognition
 // reviews plus Production reviews due on the next Study day (ADR 0193 §9).
 func StudyTomorrowReviewForecast(progress []StudyProgress, production []ProductionProgress, choices map[StudyItem]StudyProductionChoice, forms map[StudyItem][]string, table StudyFrequencyTable, status StudyStatus, now time.Time) int {
