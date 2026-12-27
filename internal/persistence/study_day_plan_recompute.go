@@ -168,14 +168,9 @@ func (s *PostgresStore) StudyReviewForecast(ctx context.Context, owner, language
 	}
 	status := domain.StudyStatusOf(statuses, language)
 	table := s.StudyFrequencyTable(language)
+	identities := domain.StudyForecastFormsNeeded(progress, production, choices, status, now)
 	forms := map[domain.StudyItem][]string{}
-	if table != nil {
-		identities := make([]domain.StudyItem, 0, len(progress))
-		for _, word := range progress {
-			if domain.StudyProductionEligible(word, domain.StudyProductionEligibility{Choice: domain.StudyProductionInclude}) {
-				identities = append(identities, word.StudyItem)
-			}
-		}
+	if table != nil && len(identities) > 0 {
 		forms, err = s.ListStudyFrequencyForms(ctx, owner, language, identities)
 		if err != nil {
 			return 0, err
