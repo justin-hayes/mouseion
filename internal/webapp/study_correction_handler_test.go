@@ -52,10 +52,6 @@ func TestStudyCountAwaitingMaterialNamesAwaitingWords(t *testing.T) {
 			word: correction,
 		},
 		{
-			name: "a withdrawn word whose occurrences remain waits for a usable sentence",
-			word: correction,
-		},
-		{
 			name: "a word withdrawn for having no suitable context says so",
 			word: func() domain.StudyProgress {
 				word := correction
@@ -158,9 +154,7 @@ func TestStudyListWithdrawnWordsNamesEachWordsState(t *testing.T) {
 			h := &Handler{}
 			got, err := h.listWithdrawnWords(t.Context(), store, "owner", "de", []domain.StudyProgress{test.word})
 			require.NoError(t, err)
-			require.Equal(t, test.want.Withdrawn, got.Withdrawn)
-			require.Equal(t, test.want.WaitingForSentence, got.WaitingForSentence)
-			require.Equal(t, test.want.NoSuitableContext, got.NoSuitableContext)
+			require.Equal(t, test.want, got)
 		})
 	}
 }

@@ -41,7 +41,7 @@ func TestStudyForecastReadsOnlyTheFormsItNeeds(t *testing.T) {
 		s := newStudyHarness(t)
 		s.seedMatureWord("de", "koffer")
 		s.seedMatureWord("de", "zisterne")
-		work, _ := measureStudyForecast(t, s)
+		work := measureStudyForecast(t, s)
 		require.Zero(t, statementCalls(work, "ListStudyFrequencyForms"))
 	})
 
@@ -51,14 +51,14 @@ func TestStudyForecastReadsOnlyTheFormsItNeeds(t *testing.T) {
 		s.seedMatureWord("de", "koffer")
 		s.seedDueProductionReview(s.progressByLemma("koffer"), s.clock.Now().Add(-time.Hour))
 		s.setStatus(domain.StudyStatusPaused)
-		work, _ := measureStudyForecast(t, s)
+		work := measureStudyForecast(t, s)
 		require.Zero(t, statementCalls(work, "ListStudyFrequencyForms"))
 	})
 
 	t.Run("the number of other Mature words does not grow the forms read", func(t *testing.T) {
 		t.Parallel()
-		few, _ := forecastWithOtherMatureWords(t, fewOtherMatureWords)
-		many, _ := forecastWithOtherMatureWords(t, manyOtherMatureWords)
+		few := forecastWithOtherMatureWords(t, fewOtherMatureWords)
+		many := forecastWithOtherMatureWords(t, manyOtherMatureWords)
 
 		require.Equal(t, int64(1), statementCalls(few, "ListStudyFrequencyForms"),
 			"the forecast reads the due word's forms once beside 10 other Mature words")
@@ -77,16 +77,15 @@ func TestStudyForecastReadsOnlyTheFormsItNeeds(t *testing.T) {
 }
 
 // measureStudyForecast measures one StudyReviewForecast call and returns the
-// work it did and the forecast count.
-func measureStudyForecast(t *testing.T, s *studyHarness) (testutil.DatabaseWork, int) {
+// work it did.
+func measureStudyForecast(t *testing.T, s *studyHarness) testutil.DatabaseWork {
 	t.Helper()
-	var forecast int
 	var err error
 	work := testutil.MeasureDatabaseWork(t, s.ctx, s.store.Pool(), func() {
-		forecast, err = s.store.StudyReviewForecast(s.ctx, s.owner.ID, "de", s.clock.Now())
+		_, err = s.store.StudyReviewForecast(s.ctx, s.owner.ID, "de", s.clock.Now())
 	})
 	require.NoError(t, err)
-	return work, forecast
+	return work
 }
 
 // forecastWithOtherMatureWords gives one Mature word with a due no-choice
@@ -94,7 +93,7 @@ func measureStudyForecast(t *testing.T, s *studyHarness) (testutil.DatabaseWork,
 // review, seeds a Book so the frequency query has a word to look up, and
 // measures the forecast. Each count gets its own harness, so measurements
 // share no database.
-func forecastWithOtherMatureWords(t *testing.T, others int) (testutil.DatabaseWork, int) {
+func forecastWithOtherMatureWords(t *testing.T, others int) testutil.DatabaseWork {
 	t.Helper()
 	s := newStudyHarness(t)
 	now := s.clock.Now()
