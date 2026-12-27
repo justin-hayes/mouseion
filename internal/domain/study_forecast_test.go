@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestStudyForecastCountsReviewsDueOnTheNextStudyDayOrEarlier(t *testing.T) {
@@ -168,11 +169,29 @@ func TestStudyForecastFormsNeeded(t *testing.T) {
 			production: []ProductionProgress{productionReview(third, dueAt), productionReview(first, dueAt), productionReview(second, dueAt)},
 			status:     StudyStatusAcquiring, want: []StudyItem{first.StudyItem, second.StudyItem, third.StudyItem},
 		},
+		{
+			name: "mixed eligibilities return only needed identities in progress order",
+			progress: []StudyProgress{
+				notDue, marked, noProduction, needed, include, exclude,
+			},
+			production: []ProductionProgress{
+				productionReview(notDue, afterNextDay),
+				productionReview(marked, dueAt),
+				productionReview(needed, dueAt),
+				productionReview(include, dueAt),
+				productionReview(exclude, dueAt),
+			},
+			choices: map[StudyItem]StudyProductionChoice{
+				include.StudyItem: StudyProductionInclude,
+				exclude.StudyItem: StudyProductionExclude,
+			},
+			status: StudyStatusAcquiring, want: []StudyItem{marked.StudyItem, needed.StudyItem},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, StudyForecastFormsNeeded(tc.progress, tc.production, tc.choices, tc.status, now))
+			require.Equal(t, tc.want, StudyForecastFormsNeeded(tc.progress, tc.production, tc.choices, tc.status, now))
 		})
 	}
 }
