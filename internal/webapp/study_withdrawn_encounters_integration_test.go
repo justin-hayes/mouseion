@@ -53,6 +53,8 @@ func TestStudyTodayLooksUpNoWithdrawnWords(t *testing.T) {
 	require.Equal(t, http.StatusOK, statusCode)
 	require.Zero(t, statementCalls(work, "ListVocabularyConcordance"),
 		"Today looks up no withdrawn words")
+	require.Zero(t, statementCalls(work, "ListStudyDiscards"),
+		"Today makes no discard read for new-word counts")
 	require.Zero(t, statementCalls(work, "ListReadSpanEncounterOccurrences"),
 		"Today reads no Read-span Encounter occurrences")
 	require.Zero(t, statementCalls(work, "ListReadSpanEncounterPiecesForBooks"),
