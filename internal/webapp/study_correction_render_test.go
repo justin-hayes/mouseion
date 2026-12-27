@@ -38,7 +38,7 @@ func TestStudyDetailsPageRendersTheCorrectionNotices(t *testing.T) {
 	})
 	t.Run("Today leaves the notices to details", func(t *testing.T) {
 		t.Parallel()
-		today := renderStudyPage(t, studyPageView{Language: "de", Available: true, WaitingForSentence: []string{"Haus"}, Withdrawn: []string{"Baum"}, NoSuitableContext: []string{"Weg"}})
+		today := renderStudyPage(t, studyPageView{Language: "de", Available: true})
 		require.NotContains(t, today, `id="study-waiting-sentence"`)
 		require.NotContains(t, today, `id="study-withdrawn"`)
 		require.NotContains(t, today, `id="study-no-suitable-context"`)
