@@ -11,8 +11,9 @@ import (
 type studyFormsReadKey struct{}
 
 // studyFormsRead is the Corpus surface forms one Study page render has read,
-// by identity. Today applies the Study frequency floor (ADR 0160) to the words
-// taken but not introduced, and to Production eligibility, and each read walks
+// by identity. Today applies the Study frequency floor (ADR 0160, decision 5:
+// only new words are affected) to the words taken but not introduced, and uses
+// frequency evidence for the Production band (ADR 0192 §3). Each read walks
 // those words' Corpus forms, the page's heaviest statement on a large library
 // (#2707). Reading each word's forms once keeps the page within its
 // database-work budget. read records every identity asked for, so a word with

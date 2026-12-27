@@ -48,8 +48,10 @@ func TestStudyTodayCountsNoNewWordMaterial(t *testing.T) {
 		statusCode = response.Code
 	})
 	require.Equal(t, http.StatusOK, statusCode)
-	require.Zero(t, statementCalls(work, "ListStudyDiscards"),
-		"Today makes no discard read for new-word counts")
-	require.Equal(t, int64(1), statementCalls(work, "ListCurrentStudyMaterial"),
-		"Today reads the current Study material once, for the source notices")
+	t.Run("Today makes no discard read for new-word counts", func(t *testing.T) {
+		require.Zero(t, statementCalls(work, "ListStudyDiscards"))
+	})
+	t.Run("Today reads the current Study material once, for the source notices", func(t *testing.T) {
+		require.Equal(t, int64(1), statementCalls(work, "ListCurrentStudyMaterial"))
+	})
 }

@@ -51,14 +51,18 @@ func TestStudyTodayLooksUpNoWithdrawnWords(t *testing.T) {
 		statusCode = response.Code
 	})
 	require.Equal(t, http.StatusOK, statusCode)
-	require.Zero(t, statementCalls(work, "ListVocabularyConcordance"),
-		"Today looks up no withdrawn words")
-	require.Zero(t, statementCalls(work, "ListStudyDiscards"),
-		"Today makes no discard read for new-word counts")
-	require.Zero(t, statementCalls(work, "ListReadSpanEncounterOccurrences"),
-		"Today reads no Read-span Encounter occurrences")
-	require.Zero(t, statementCalls(work, "ListReadSpanEncounterPiecesForBooks"),
-		"Today reads no Read-span Encounter pieces")
+	t.Run("Today looks up no withdrawn words", func(t *testing.T) {
+		require.Zero(t, statementCalls(work, "ListVocabularyConcordance"))
+	})
+	t.Run("Today makes no discard read for new-word counts", func(t *testing.T) {
+		require.Zero(t, statementCalls(work, "ListStudyDiscards"))
+	})
+	t.Run("Today reads no Read-span Encounter occurrences", func(t *testing.T) {
+		require.Zero(t, statementCalls(work, "ListReadSpanEncounterOccurrences"))
+	})
+	t.Run("Today reads no Read-span Encounter pieces", func(t *testing.T) {
+		require.Zero(t, statementCalls(work, "ListReadSpanEncounterPiecesForBooks"))
+	})
 
 	// The notices are rendered by Study details (ADR 0195 §2): Buch still has
 	// a library occurrence and waits for a sentence, Baum has none and is

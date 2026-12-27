@@ -564,7 +564,9 @@ func TestStudyListWithdrawnWordsNamesWithdrawnWords(t *testing.T) {
 	words, err := h.listWithdrawnWords(t.Context(), study, "owner", "de", progress)
 	require.NoError(t, err)
 	formatted := func(lemma string) string { return lemmadisplay.Format("de", lemma, "NOUN") }
-	assert.Equal(t, []string{formatted("buch")}, words.NoSuitableContext)
-	assert.Equal(t, []string{formatted("haus")}, words.Withdrawn, "no occurrence is left")
-	assert.Equal(t, []string{formatted("wald")}, words.WaitingForSentence, "an occurrence remains")
+	require.Equal(t, studyWithdrawnWords{
+		NoSuitableContext:  []string{formatted("buch")},
+		Withdrawn:          []string{formatted("haus")},
+		WaitingForSentence: []string{formatted("wald")},
+	}, words)
 }
