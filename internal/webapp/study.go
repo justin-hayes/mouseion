@@ -79,7 +79,7 @@ type studyDayPlanEnsurer interface {
 // the Study store embeds it so wiring still passes one value to every family.
 type studySessionBatchStore interface {
 	studySessionStore
-	studyNewWordCountsStore
+	studyCurrentMaterialStore
 	studyNewWordsPerDayStore
 	StudyReportStore
 	studyProductionChoiceStore
@@ -106,8 +106,8 @@ type studyCorrectedOccurrenceStore interface {
 	FindStudyOccurrences(ctx context.Context, owner string, identity domain.StudyItem, source domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, error)
 }
 
-// studyCurrentMaterialStore is the language's current Study material, which an
-// idle page counts and a batch offer chooses from.
+// studyCurrentMaterialStore is the language's current Study material, which
+// Study details counts and Today's source notices read.
 type studyCurrentMaterialStore interface {
 	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
 }
@@ -174,15 +174,11 @@ type studyPageView struct {
 	// its pin and licence (ADR 0138 §3), followed by the Wiktionary notice when
 	// the language shows Wiktionary-derived data.
 	SourceNotices []string
-	Counts        domain.StudyMaterialCounts
 	// IdiomsInStudy is true when the learner still holds an Idiom item in the
 	// language that Study can offer: an Idiom already in study keeps being
 	// reviewed after an operator turns the switch off, and its card still shows
 	// a Wiktionary headword. A discarded Idiom is held and left out.
 	IdiomsInStudy bool
-	// IdiomCounts is the part of Counts that is Idioms, so the page can count
-	// words and Idioms each by name.
-	IdiomCounts domain.StudyMaterialCounts
 	// Card is the word to show now, if one is due.
 	Card *studyCardView
 	// Production is the Production card to show now, if one is chosen: a
@@ -369,9 +365,9 @@ type studyCardReason struct {
 }
 
 // study serves /{language}/study. Opening it asks for Study material to be
-// prepared ahead of the new words Today will offer. It then shows the card
-// that is due, or the day's New-word batch, and reports how many words are
-// ready and being prepared. It never calls a provider.
+// prepared ahead of the new words Today will offer. It then serves the day's
+// next card or a receipt for the last action, returning to the overview when
+// nothing is left to serve. It never calls a provider.
 func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language, label := activeStudyLanguageForContext(r.Context())
@@ -569,21 +565,15 @@ func (h *Handler) studyHeldCount(ctx context.Context, store studyOpenReportsStor
 	return len(held), nil
 }
 
-// loadStudyCounts reads the learner's Study progress, the material counts the
-// page shows, Idioms included, and the language's Study status.
-func (h *Handler) loadStudyCounts(r *http.Request, store studySessionBatchStore, owner string, view *studyPageView) ([]domain.StudyProgress, error) {
+// loadStudyProgressAndStatus reads the learner's Study progress, whether they
+// hold Idioms, and the language's Study status.
+func (h *Handler) loadStudyProgressAndStatus(r *http.Request, store studySessionBatchStore, owner string, view *studyPageView) ([]domain.StudyProgress, error) {
 	ctx := r.Context()
 	progress, err := store.ListStudyProgress(ctx, owner, view.Language)
 	if err != nil {
 		return nil, err
 	}
 	view.IdiomsInStudy = studyHoldsIdioms(progress)
-	counts, idiomCounts, err := h.newWordMaterialCounts(r, store, owner, view.Language, progress)
-	if err != nil {
-		return nil, err
-	}
-	view.IdiomCounts = idiomCounts
-	view.Counts = counts
 	if err := h.loadStudyStatus(r, store, owner, view); err != nil {
 		return nil, err
 	}
@@ -638,7 +628,7 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err != nil {
 		return err
 	}
-	progress, err := h.loadStudyCounts(r, store, owner, view)
+	progress, err := h.loadStudyProgressAndStatus(r, store, owner, view)
 	if err != nil {
 		return err
 	}
