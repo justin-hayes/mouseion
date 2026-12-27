@@ -13,13 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestStudyTodayWithdrawnWordsSkipReadSpanEncounterHistory holds that Today's
-// withdrawn-word notes read no Read-span encounter history. A withdrawn word
-// whose lemma still has an occurrence in a Read span is listed as waiting for
-// a sentence, and one with no occurrence is listed as withdrawn, while the
-// Today render makes no ListReadSpanEncounterOccurrences or
+// TestStudyTodayLooksUpNoWithdrawnWords holds that Today looks up no withdrawn
+// words. A withdrawn word whose lemma still has an occurrence in a Read span
+// is listed as waiting for a sentence, and one with no occurrence is listed as
+// withdrawn, on Study details; the Today render makes no
+// ListVocabularyConcordance, ListReadSpanEncounterOccurrences or
 // ListReadSpanEncounterPiecesForBooks call.
-func TestStudyTodayWithdrawnWordsSkipReadSpanEncounterHistory(t *testing.T) {
+func TestStudyTodayLooksUpNoWithdrawnWords(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	now := s.clock.Now()
@@ -51,10 +51,12 @@ func TestStudyTodayWithdrawnWordsSkipReadSpanEncounterHistory(t *testing.T) {
 		statusCode = response.Code
 	})
 	require.Equal(t, http.StatusOK, statusCode)
+	require.Zero(t, statementCalls(work, "ListVocabularyConcordance"),
+		"Today looks up no withdrawn words")
 	require.Zero(t, statementCalls(work, "ListReadSpanEncounterOccurrences"),
-		"Today's withdrawn-word notes read no Read-span Encounter occurrences")
+		"Today reads no Read-span Encounter occurrences")
 	require.Zero(t, statementCalls(work, "ListReadSpanEncounterPiecesForBooks"),
-		"Today's withdrawn-word notes read no Read-span Encounter pieces")
+		"Today reads no Read-span Encounter pieces")
 
 	// The notices are rendered by Study details (ADR 0195 §2): Buch still has
 	// a library occurrence and waits for a sentence, Baum has none and is

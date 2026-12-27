@@ -33,9 +33,72 @@ func reviewableWord(identity domain.StudyItem) domain.StudyProgress {
 	}
 }
 
-func TestStudyNoteCorrectionsNamesEachWordsState(t *testing.T) {
+func TestStudyCountAwaitingMaterialNamesAwaitingWords(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	haus := domain.WordItem("de", "haus", "NOUN", "")
+	weg := domain.WordItem("de", "weg", "NOUN", "")
+	correction := reviewableWord(haus)
+	correction.Withdrawn = true
+
+	tests := []struct {
+		name        string
+		word        domain.StudyProgress
+		wantFirst   int
+		wantReintro int
+	}{
+		{
+			name: "a withdrawn word with no occurrence left",
+			word: correction,
+		},
+		{
+			name: "a withdrawn word whose occurrences remain waits for a usable sentence",
+			word: correction,
+		},
+		{
+			name: "a word withdrawn for having no suitable context says so",
+			word: func() domain.StudyProgress {
+				word := correction
+				word.WithdrawnReason = domain.StudyWithdrawnNoSuitableContext
+				return word
+			}(),
+		},
+		{
+			name: "a word waiting for its re-introduced material",
+			word: func() domain.StudyProgress {
+				word := reviewableWord(weg)
+				word.Reintroducing = true
+				return word
+			}(),
+			wantReintro: 1,
+		},
+		{
+			name: "a migrated word waiting for its first material",
+			word: func() domain.StudyProgress {
+				word := reviewableWord(weg)
+				word.Reintroducing, word.AwaitingFirstMaterial = true, true
+				return word
+			}(),
+			wantFirst: 1,
+		},
+		{
+			name: "an ordinary word is no correction notice",
+			word: reviewableWord(weg),
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			h := &Handler{}
+			firstMaterial, reintroducing := h.countAwaitingMaterial([]domain.StudyProgress{test.word}, now)
+			require.Equal(t, test.wantFirst, firstMaterial)
+			require.Equal(t, test.wantReintro, reintroducing)
+		})
+	}
+}
+
+func TestStudyListWithdrawnWordsNamesEachWordsState(t *testing.T) {
+	t.Parallel()
 	haus := domain.WordItem("de", "haus", "NOUN", "")
 	weg := domain.WordItem("de", "weg", "NOUN", "")
 	correction := reviewableWord(haus)
@@ -45,18 +108,18 @@ func TestStudyNoteCorrectionsNamesEachWordsState(t *testing.T) {
 		name     string
 		word     domain.StudyProgress
 		occurred []domain.StudyOccurrenceRef
-		want     studyPageView
+		want     studyWithdrawnWords
 	}{
 		{
 			name: "a withdrawn word with no occurrence left",
 			word: correction,
-			want: studyPageView{Language: "de", Withdrawn: []string{"Haus"}},
+			want: studyWithdrawnWords{Withdrawn: []string{"Haus"}},
 		},
 		{
 			name:     "a withdrawn word whose occurrences remain waits for a usable sentence",
 			word:     correction,
 			occurred: []domain.StudyOccurrenceRef{{BookID: "b", AnalysisRunID: "r", CorpusID: "c", SentenceOrdinal: 1, TokenOrdinal: 0}},
-			want:     studyPageView{Language: "de", WaitingForSentence: []string{"Haus"}},
+			want:     studyWithdrawnWords{WaitingForSentence: []string{"Haus"}},
 		},
 		{
 			name: "a word withdrawn for having no suitable context says so",
@@ -65,7 +128,7 @@ func TestStudyNoteCorrectionsNamesEachWordsState(t *testing.T) {
 				word.WithdrawnReason = domain.StudyWithdrawnNoSuitableContext
 				return word
 			}(),
-			want: studyPageView{Language: "de", NoSuitableContext: []string{"Haus"}},
+			want: studyWithdrawnWords{NoSuitableContext: []string{"Haus"}},
 		},
 		{
 			name: "a word waiting for its re-introduced material",
@@ -74,7 +137,6 @@ func TestStudyNoteCorrectionsNamesEachWordsState(t *testing.T) {
 				word.Reintroducing = true
 				return word
 			}(),
-			want: studyPageView{Language: "de", Reintroducing: 1},
 		},
 		{
 			name: "a migrated word waiting for its first material",
@@ -83,12 +145,10 @@ func TestStudyNoteCorrectionsNamesEachWordsState(t *testing.T) {
 				word.Reintroducing, word.AwaitingFirstMaterial = true, true
 				return word
 			}(),
-			want: studyPageView{Language: "de", FirstMaterial: 1},
 		},
 		{
 			name: "an ordinary word is no correction notice",
 			word: reviewableWord(weg),
-			want: studyPageView{Language: "de"},
 		},
 	}
 	for _, test := range tests {
@@ -96,25 +156,22 @@ func TestStudyNoteCorrectionsNamesEachWordsState(t *testing.T) {
 			t.Parallel()
 			store := &correctionNoticeStore{occurrences: map[domain.StudyItem][]domain.StudyOccurrenceRef{test.word.StudyItem: test.occurred}}
 			h := &Handler{}
-			view := studyPageView{Language: "de"}
-			require.NoError(t, h.noteCorrections(t.Context(), store, "owner", &view, []domain.StudyProgress{test.word}, now))
-			require.Equal(t, test.want.Withdrawn, view.Withdrawn)
-			require.Equal(t, test.want.WaitingForSentence, view.WaitingForSentence)
-			require.Equal(t, test.want.NoSuitableContext, view.NoSuitableContext)
-			require.Equal(t, test.want.Reintroducing, view.Reintroducing)
-			require.Equal(t, test.want.FirstMaterial, view.FirstMaterial)
+			got, err := h.listWithdrawnWords(t.Context(), store, "owner", "de", []domain.StudyProgress{test.word})
+			require.NoError(t, err)
+			require.Equal(t, test.want.Withdrawn, got.Withdrawn)
+			require.Equal(t, test.want.WaitingForSentence, got.WaitingForSentence)
+			require.Equal(t, test.want.NoSuitableContext, got.NoSuitableContext)
 		})
 	}
 }
 
-func TestStudyNoteCorrectionsReturnsAFailedOccurrenceRead(t *testing.T) {
+func TestStudyListWithdrawnWordsReturnsAFailedOccurrenceRead(t *testing.T) {
 	t.Parallel()
 	word := reviewableWord(domain.WordItem("de", "haus", "NOUN", ""))
 	word.Withdrawn = true
 	store := &correctionNoticeStore{err: errCorrectionNoticeStore}
 	h := &Handler{}
-	view := studyPageView{Language: "de"}
-	err := h.noteCorrections(t.Context(), store, "owner", &view, []domain.StudyProgress{word}, time.Now())
+	_, err := h.listWithdrawnWords(t.Context(), store, "owner", "de", []domain.StudyProgress{word})
 	require.ErrorIs(t, err, errCorrectionNoticeStore)
 }
 
