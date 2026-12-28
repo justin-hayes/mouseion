@@ -79,7 +79,7 @@ type studyDayPlanEnsurer interface {
 // the Study store embeds it so wiring still passes one value to every family.
 type studySessionBatchStore interface {
 	studySessionStore
-	studyNewWordCountsStore
+	studyCurrentMaterialStore
 	studyNewWordsPerDayStore
 	StudyReportStore
 	studyProductionChoiceStore
@@ -106,8 +106,8 @@ type studyCorrectedOccurrenceStore interface {
 	FindStudyOccurrences(ctx context.Context, owner string, identity domain.StudyItem, source domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, error)
 }
 
-// studyCurrentMaterialStore is the language's current Study material, which an
-// idle page counts and a batch offer chooses from.
+// studyCurrentMaterialStore is the language's current Study material, which
+// Study details counts and Today's source notices read.
 type studyCurrentMaterialStore interface {
 	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
 }
@@ -174,15 +174,11 @@ type studyPageView struct {
 	// its pin and licence (ADR 0138 §3), followed by the Wiktionary notice when
 	// the language shows Wiktionary-derived data.
 	SourceNotices []string
-	Counts        domain.StudyMaterialCounts
 	// IdiomsInStudy is true when the learner still holds an Idiom item in the
 	// language that Study can offer: an Idiom already in study keeps being
 	// reviewed after an operator turns the switch off, and its card still shows
 	// a Wiktionary headword. A discarded Idiom is held and left out.
 	IdiomsInStudy bool
-	// IdiomCounts is the part of Counts that is Idioms, so the page can count
-	// words and Idioms each by name.
-	IdiomCounts domain.StudyMaterialCounts
 	// Card is the word to show now, if one is due.
 	Card *studyCardView
 	// Production is the Production card to show now, if one is chosen: a
@@ -203,19 +199,13 @@ type studyPageView struct {
 	// links on to the overview with today's completion message (ADR 0195 §1).
 	FinishedReceiptOnly bool
 	// Reintroducing is how many due reviews wait for new Study material after a
-	// correction; Withdrawn names the words a correction left with no valid
-	// occurrence. Their progress is kept.
+	// correction. Their progress is kept.
 	Reintroducing int
 	// FirstMaterial is how many due reviews of words migrated from Known
 	// vocabulary wait for their first Study material.
 	FirstMaterial int
 	// Held is how many words are held by an open Wrong-word report.
-	Held      int
-	Withdrawn []string
-	// NoSuitableContext names the words withdrawn because every context was
-	// reported as unsuitable or fails the sentence-quality gate (ADR 0135 §3).
-	// Their progress is kept, and they return when a new Book provides a context.
-	NoSuitableContext []string
+	Held int
 	// Reported is the card the learner has just reported as an unsuitable
 	// context, shown once more in place of the next card.
 	Reported *studyReportedView
@@ -232,11 +222,19 @@ type studyPageView struct {
 	// ProductionChoiceUndo is the Undo offer of the "Don't practise producing"
 	// choice the learner has just made, shown above the next card.
 	ProductionChoiceUndo *studyProductionChoiceUndoView
-	// WaitingForSentence names the words a correction left with valid
-	// occurrences but no usable sentence yet, so their replacement material
-	// could not be prepared. They stay out of Today, and return when the
-	// evidence changes.
-	WaitingForSentence []string
+}
+
+// studyWithdrawnWords are the words a correction or report took out of Today,
+// as the Study details page lists them (ADR 0195 §2). Withdrawn names the
+// words a correction left with no valid occurrence; NoSuitableContext names
+// the words withdrawn because every context was reported as unsuitable or
+// fails the sentence-quality gate (ADR 0135 §3), and their progress is kept,
+// returning when a new Book provides a context; WaitingForSentence names the
+// words a correction left with valid occurrences but no usable sentence yet,
+// so their replacement material could not be prepared. They stay out of Today,
+// and return when the evidence changes.
+type studyWithdrawnWords struct {
+	Withdrawn, NoSuitableContext, WaitingForSentence []string
 }
 
 // cardFace is what a graded card and a reported card present alike: the
@@ -367,9 +365,9 @@ type studyCardReason struct {
 }
 
 // study serves /{language}/study. Opening it asks for Study material to be
-// prepared ahead of the new words Today will offer. It then shows the card
-// that is due, or the day's New-word batch, and reports how many words are
-// ready and being prepared. It never calls a provider.
+// prepared ahead of the new words Today will offer. It then serves the day's
+// next card or a receipt for the last action, returning to the overview when
+// nothing is left to serve. It never calls a provider.
 func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 	owner := user(r).ID
 	language, label := activeStudyLanguageForContext(r.Context())
@@ -510,33 +508,45 @@ func (h *Handler) prepareStudyView(r *http.Request, store studySessionBatchStore
 	return h.loadStudyProductionChoiceUndo(r, owner, view)
 }
 
-// noteCorrections records the words a correction left waiting for new
+// countAwaitingMaterial counts the words waiting for their first material and
+// those being re-introduced, from Study progress and the clock. A withdrawn
+// word counts in neither.
+func (h *Handler) countAwaitingMaterial(progress []domain.StudyProgress, now time.Time) (firstMaterial, reintroducing int) {
+	for _, item := range progress {
+		switch {
+		case domain.StudyAwaitsMaterial(item, now) && item.AwaitingFirstMaterial:
+			firstMaterial++
+		case domain.StudyAwaitsMaterial(item, now):
+			reintroducing++
+		}
+	}
+	return firstMaterial, reintroducing
+}
+
+// listWithdrawnWords classifies the words a correction left waiting for new
 // material, waiting for a usable sentence, or withdrawn. A word the study job
 // could not prepare new material for is withdrawn from Today either way; it is
 // reported as withdrawn only when no valid occurrence of it is left.
-func (h *Handler) noteCorrections(ctx context.Context, store studyCorrectedOccurrenceStore, owner string, view *studyPageView, progress []domain.StudyProgress, now time.Time) error {
+func (h *Handler) listWithdrawnWords(ctx context.Context, store studyCorrectedOccurrenceStore, owner, language string, progress []domain.StudyProgress) (studyWithdrawnWords, error) {
+	var words studyWithdrawnWords
 	for _, item := range progress {
 		switch {
 		case item.Withdrawn && item.WithdrawnReason == domain.StudyWithdrawnNoSuitableContext:
-			view.NoSuitableContext = append(view.NoSuitableContext, lemmadisplay.Format(view.Language, item.CanonicalLemma, item.UPOS))
+			words.NoSuitableContext = append(words.NoSuitableContext, lemmadisplay.Format(language, item.CanonicalLemma, item.UPOS))
 		case item.Withdrawn:
 			occurrences, err := store.FindStudyOccurrences(ctx, owner, item.StudyItem, domain.StudyOccurrenceRef{})
 			if err != nil {
-				return err
+				return studyWithdrawnWords{}, err
 			}
-			word := lemmadisplay.Format(view.Language, item.CanonicalLemma, item.UPOS)
+			word := lemmadisplay.Format(language, item.CanonicalLemma, item.UPOS)
 			if len(occurrences) == 0 {
-				view.Withdrawn = append(view.Withdrawn, word)
+				words.Withdrawn = append(words.Withdrawn, word)
 			} else {
-				view.WaitingForSentence = append(view.WaitingForSentence, word)
+				words.WaitingForSentence = append(words.WaitingForSentence, word)
 			}
-		case domain.StudyAwaitsMaterial(item, now) && item.AwaitingFirstMaterial:
-			view.FirstMaterial++
-		case domain.StudyAwaitsMaterial(item, now):
-			view.Reintroducing++
 		}
 	}
-	return nil
+	return words, nil
 }
 
 // studyHeldCount is how many words an open Wrong-word report holds, read
@@ -555,21 +565,15 @@ func (h *Handler) studyHeldCount(ctx context.Context, store studyOpenReportsStor
 	return len(held), nil
 }
 
-// loadStudyCounts reads the learner's Study progress, the material counts the
-// page shows, Idioms included, and the language's Study status.
-func (h *Handler) loadStudyCounts(r *http.Request, store studySessionBatchStore, owner string, view *studyPageView) ([]domain.StudyProgress, error) {
+// loadStudyProgressAndStatus reads the learner's Study progress, whether they
+// hold Idioms, and the language's Study status.
+func (h *Handler) loadStudyProgressAndStatus(r *http.Request, store studySessionBatchStore, owner string, view *studyPageView) ([]domain.StudyProgress, error) {
 	ctx := r.Context()
 	progress, err := store.ListStudyProgress(ctx, owner, view.Language)
 	if err != nil {
 		return nil, err
 	}
 	view.IdiomsInStudy = studyHoldsIdioms(progress)
-	counts, idiomCounts, err := h.newWordMaterialCounts(r, store, owner, view.Language, progress)
-	if err != nil {
-		return nil, err
-	}
-	view.IdiomCounts = idiomCounts
-	view.Counts = counts
 	if err := h.loadStudyStatus(r, store, owner, view); err != nil {
 		return nil, err
 	}
@@ -624,7 +628,7 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err != nil {
 		return err
 	}
-	progress, err := h.loadStudyCounts(r, store, owner, view)
+	progress, err := h.loadStudyProgressAndStatus(r, store, owner, view)
 	if err != nil {
 		return err
 	}
@@ -654,9 +658,9 @@ func (h *Handler) loadStudyTodayBody(r *http.Request, store studySessionBatchSto
 		return err
 	}
 	view.Held = held
-	if err := h.noteCorrections(ctx, store, owner, view, progress, now); err != nil {
-		return err
-	}
+	firstMaterial, reintroducing := h.countAwaitingMaterial(progress, now)
+	view.FirstMaterial += firstMaterial
+	view.Reintroducing += reintroducing
 	if view.Reported != nil {
 		// The reported card is shown with Undo; it is not a new card.
 		return nil

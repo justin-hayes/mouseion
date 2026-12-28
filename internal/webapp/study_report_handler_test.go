@@ -536,21 +536,22 @@ func TestStudyReportedCardIsShownOnlyForItsOwnOpenUndoableReport(t *testing.T) {
 	})
 }
 
-// noteCorrectionsStore answers the occurrence read noteCorrections makes for a
-// withdrawn word.
-type noteCorrectionsStore struct {
+// listWithdrawnWordsStore answers the occurrence read listWithdrawnWords makes
+// for a withdrawn word.
+type listWithdrawnWordsStore struct {
 	occurrences map[string][]domain.StudyOccurrenceRef
 }
 
-func (s noteCorrectionsStore) FindStudyOccurrences(_ context.Context, _ string, item domain.StudyItem, _ domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, error) {
+func (s listWithdrawnWordsStore) FindStudyOccurrences(_ context.Context, _ string, item domain.StudyItem, _ domain.StudyOccurrenceRef) ([]domain.StudyOccurrenceRef, error) {
 	return s.occurrences[item.CanonicalLemma], nil
 }
 
-// Today names a word withdrawn with no suitable context as such, and a word
-// withdrawn by a correction as gone or waiting, by whether an occurrence remains.
-func TestStudyNoteCorrectionsNamesWithdrawnWords(t *testing.T) {
+// Study details names a word withdrawn with no suitable context as such, and a
+// word withdrawn by a correction as gone or waiting, by whether an occurrence
+// remains.
+func TestStudyListWithdrawnWordsNamesWithdrawnWords(t *testing.T) {
 	t.Parallel()
-	study := noteCorrectionsStore{occurrences: map[string][]domain.StudyOccurrenceRef{
+	study := listWithdrawnWordsStore{occurrences: map[string][]domain.StudyOccurrenceRef{
 		"wald": {{BookID: "book", AnalysisRunID: "run", CorpusID: "corpus"}},
 	}}
 	h := &Handler{}
@@ -559,11 +560,13 @@ func TestStudyNoteCorrectionsNamesWithdrawnWords(t *testing.T) {
 		{StudyItem: domain.WordItem("de", "haus", "NOUN", ""), Withdrawn: true},
 		{StudyItem: domain.WordItem("de", "wald", "NOUN", ""), Withdrawn: true},
 	}
-	view := &studyPageView{Language: "de"}
 
-	require.NoError(t, h.noteCorrections(t.Context(), study, "owner", view, progress, time.Now()))
+	words, err := h.listWithdrawnWords(t.Context(), study, "owner", "de", progress)
+	require.NoError(t, err)
 	formatted := func(lemma string) string { return lemmadisplay.Format("de", lemma, "NOUN") }
-	assert.Equal(t, []string{formatted("buch")}, view.NoSuitableContext)
-	assert.Equal(t, []string{formatted("haus")}, view.Withdrawn, "no occurrence is left")
-	assert.Equal(t, []string{formatted("wald")}, view.WaitingForSentence, "an occurrence remains")
+	require.Equal(t, studyWithdrawnWords{
+		NoSuitableContext:  []string{formatted("buch")},
+		Withdrawn:          []string{formatted("haus")},
+		WaitingForSentence: []string{formatted("wald")},
+	}, words)
 }

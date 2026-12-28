@@ -83,8 +83,9 @@ func (h *Handler) studyDetails(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	corrections := studyPageView{Language: language}
-	if err := h.noteCorrections(r.Context(), h.services.Store.Study, owner, &corrections, progress, h.now()); err != nil {
+	firstMaterial, reintroducing := h.countAwaitingMaterial(progress, h.now())
+	withdrawn, err := h.listWithdrawnWords(r.Context(), h.services.Store.Study, owner, language, progress)
+	if err != nil {
 		fail(w, err)
 		return
 	}
@@ -111,12 +112,12 @@ func (h *Handler) studyDetails(w http.ResponseWriter, r *http.Request) {
 		KnownMarksUnavailable: row.KnownMarksUnavailable,
 		Counts:                counts,
 		IdiomCounts:           idiomCounts,
-		WaitingForSentence:    corrections.WaitingForSentence,
-		NoSuitableContext:     corrections.NoSuitableContext,
-		Withdrawn:             corrections.Withdrawn,
-		Reintroducing:         corrections.Reintroducing,
+		WaitingForSentence:    withdrawn.WaitingForSentence,
+		NoSuitableContext:     withdrawn.NoSuitableContext,
+		Withdrawn:             withdrawn.Withdrawn,
+		Reintroducing:         reintroducing,
 		WaitingWords:          facts.WaitingWords,
-		FirstMaterial:         corrections.FirstMaterial,
+		FirstMaterial:         firstMaterial,
 		Held:                  held,
 		SourceNotices:         sourceNotices,
 		Notice:                studyDetailsNotice(r.URL.Query(), label, status, setting),

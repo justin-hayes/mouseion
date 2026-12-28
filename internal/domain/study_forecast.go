@@ -34,11 +34,7 @@ func StudyProductionForecast(progress []StudyProgress, production []ProductionPr
 	if status == StudyStatusPaused {
 		return 0
 	}
-	tomorrowStart := NextStudyDayStart(now)
-	productionByProgress := make(map[string]ProductionProgress, len(production))
-	for _, item := range production {
-		productionByProgress[item.ProgressID] = item
-	}
+	dueByProgress := studyProductionDueByProgress(progress, production, now)
 	count := 0
 	for _, word := range progress {
 		eligibility := StudyProductionEligibility{
@@ -48,15 +44,63 @@ func StudyProductionForecast(progress []StudyProgress, production []ProductionPr
 		if !StudyProductionEligible(word, eligibility) {
 			continue
 		}
+		if _, due := dueByProgress[word.ID]; due {
+			count++
+		}
+	}
+	return count
+}
+
+// StudyForecastFormsNeeded returns the Study items whose Corpus forms the
+// forecast needs, in progress order: none while the language is Paused;
+// otherwise each word whose Production progress StudyProductionReviewDue admits
+// at the start of the next Study day, that has no Production choice
+// (ADR 0192 §3), and that meets the other Production eligibility conditions.
+// The word is asked with an include choice so eligibility ignores frequency;
+// the caller reads the forms to decide the band. A word with an include choice
+// needs no forms, and an exclude choice never practises production.
+func StudyForecastFormsNeeded(progress []StudyProgress, production []ProductionProgress, choices map[StudyItem]StudyProductionChoice, status StudyStatus, now time.Time) []StudyItem {
+	if status == StudyStatusPaused {
+		return nil
+	}
+	dueByProgress := studyProductionDueByProgress(progress, production, now)
+	var needed []StudyItem
+	for _, word := range progress {
+		if choices[word.StudyItem] != "" {
+			continue
+		}
+		if !StudyProductionEligible(word, StudyProductionEligibility{Choice: StudyProductionInclude}) {
+			continue
+		}
+		if _, due := dueByProgress[word.ID]; !due {
+			continue
+		}
+		needed = append(needed, word.StudyItem)
+	}
+	return needed
+}
+
+// studyProductionDueByProgress maps each word's ID to its Production progress
+// when StudyProductionReviewDue admits that progress at the start of the next
+// Study day. Words without Production progress and progress not yet due are
+// absent.
+func studyProductionDueByProgress(progress []StudyProgress, production []ProductionProgress, now time.Time) map[string]ProductionProgress {
+	tomorrowStart := NextStudyDayStart(now)
+	productionByProgress := make(map[string]ProductionProgress, len(production))
+	for _, item := range production {
+		productionByProgress[item.ProgressID] = item
+	}
+	dueByProgress := make(map[string]ProductionProgress, len(progress))
+	for _, word := range progress {
 		item, ok := productionByProgress[word.ID]
 		if !ok {
 			continue
 		}
 		if _, due := StudyProductionReviewDue(item, tomorrowStart); due {
-			count++
+			dueByProgress[word.ID] = item
 		}
 	}
-	return count
+	return dueByProgress
 }
 
 // StudyTomorrowReviewForecast is tomorrow's forecast line count: recognition
