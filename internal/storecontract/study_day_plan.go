@@ -41,7 +41,7 @@ func studyDayPlanScenarios() []Scenario {
 	return []Scenario{
 		{Name: "a daily plan is made idempotently, kept empty when nothing is due, and read in position order", Run: studyDayPlanMakeScenario},
 		{Name: "a daily plan answer completes its entry on Got it, counts Again without completing it, and counts each committed answer once", Run: studyDayPlanCompletionScenario},
-		{Name: "a plan answer naming a replaced material is stale and records nothing", Run: studyDayPlanStaleMaterialAnswerScenario},
+		{Name: "a plan answer naming an unknown or another word's material records nothing, while one naming the same word's earlier material counts", Run: studyDayPlanStaleMaterialAnswerScenario},
 		{Name: "plan entries leave for their reason, and a same-day Discard undo restores one in its place", Run: studyDayPlanRemovalScenario},
 		{Name: "a §7 removal and a same-day undo re-spread the active unshown entries without moving reviews or history", Run: studyDayPlanRemovalRespreadScenario},
 		{Name: "a Discard undone on the next Study day leaves the old plan unchanged", Run: studyDayPlanNextDayUndoScenario},
@@ -191,14 +191,22 @@ func studyDayPlanStaleMaterialAnswerScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
 	now := studyReportDay
-	progress := dueReviewProgress(t, h, owner, now, "haus")
-	require.Len(t, progress, 1)
-	word := progress[0]
-	planStore, progressStore := h.StudyDayPlan(), h.StudyProgress()
+	progress := dueReviewProgress(t, h, owner, now, "haus", "buch")
+	require.Len(t, progress, 2)
+	var word, other domain.StudyProgress
+	for _, item := range progress {
+		switch item.CanonicalLemma {
+		case "haus":
+			word = item
+		case "buch":
+			other = item
+		}
+	}
+	planStore, progressStore, corrections := h.StudyDayPlan(), h.StudyProgress(), h.StudyCorrections()
 	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
 	require.NoError(t, err)
-	require.Len(t, plan.Items, 1)
-	item := plan.Items[0]
+	require.Len(t, plan.Items, 2)
+	item := planEntry(t, plan, "haus")
 	logsBefore, err := progressStore.ListStudyReviewLog(owner, word.ID)
 	require.NoError(t, err)
 	after := domain.StudyMemory{
@@ -211,21 +219,40 @@ func studyDayPlanStaleMaterialAnswerScenario(t *testing.T, h Harness) {
 		PlanID: plan.ID, PlanItemID: item.ID, PlanItemKind: item.Kind,
 	}
 	require.ErrorIs(t, progressStore.RecordStudyGrade(owner, stale), domain.ErrStudyStale)
+	anotherWord := stale
+	anotherWord.MaterialID = other.MaterialID
+	require.ErrorIs(t, progressStore.RecordStudyGrade(owner, anotherWord), domain.ErrStudyStale)
 	logsAfter, err := progressStore.ListStudyReviewLog(owner, word.ID)
 	require.NoError(t, err)
-	assert.Len(t, logsAfter, len(logsBefore), "a stale-material grade writes no log")
+	assert.Len(t, logsAfter, len(logsBefore), "an unknown or another word's material writes no log")
 	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Equal(t, 0, stored.AnswerCount, "a stale-material grade counts no answer")
-	assert.True(t, planEntryByID(t, stored, item.ID).Active(), "a stale-material grade completes nothing")
+	assert.Equal(t, 0, stored.AnswerCount, "an unknown or another word's material counts no answer")
+	assert.True(t, planEntryByID(t, stored, item.ID).Active(), "an unknown or another word's material completes nothing")
 
-	fresh := stale
-	fresh.MaterialID = word.MaterialID
-	require.NoError(t, progressStore.RecordStudyGrade(owner, fresh))
+	// The word moves onto refreshed material of the same word: the answer
+	// naming the earlier material the card showed counts and logs that material.
+	shownMaterial := word.MaterialID
+	require.NoError(t, corrections.SupersedeStudyMaterial(owner, shownMaterial))
+	replacement, created, err := h.Study().ReserveStudyMaterial(owner, word.StudyItem)
+	require.NoError(t, err)
+	require.True(t, created)
+	content := studyReadyContent()
+	content.Gloss = "a home"
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, replacement, content))
+	require.NoError(t, corrections.CompleteStudyReintroductions(owner, Language, now))
+	refreshed := stale
+	refreshed.MaterialID = shownMaterial
+	require.NoError(t, progressStore.RecordStudyGrade(owner, refreshed))
+	logsAfter, err = progressStore.ListStudyReviewLog(owner, word.ID)
+	require.NoError(t, err)
+	require.Len(t, logsAfter, len(logsBefore)+1, "the same-word earlier material grades once")
+	assert.Equal(t, shownMaterial, logsAfter[len(logsAfter)-1].MaterialID, "the review log names the material shown")
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Equal(t, 1, stored.AnswerCount, "the matching material grades and counts")
+	assert.Equal(t, 1, stored.AnswerCount, "the same-word earlier material grades and counts")
 	assert.False(t, planEntryByID(t, stored, item.ID).Active())
+	assert.True(t, planEntry(t, stored, "buch").Active(), "the other word's entry is untouched")
 }
 
 func studyDayPlanRemovalRespreadScenario(t *testing.T, h Harness) {
