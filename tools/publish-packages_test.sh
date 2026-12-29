@@ -2,8 +2,9 @@
 # Tests tools/publish-packages.sh with fake docker, helm, make and registry
 # responses on PATH: a normal publication in order, refusal of an existing
 # version before anything is built or pushed, a failed smoke test that pushes
-# nothing, a missing image digest that stops before the chart push, and a
-# missing chart digest.
+# nothing, a missing image digest that stops before the chart push, a missing
+# chart digest, kept web and NLP digests, main-build revision labels and chart
+# annotations, and a release without either.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,6 +17,9 @@ version="2.1.2"
 web_digest="sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 nlp_digest="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 chart_digest="sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+kept_web_digest="sha256:1111111111111111111111111111111111111111111111111111111111111111"
+kept_nlp_digest="sha256:2222222222222222222222222222222222222222222222222222222222222222"
+commit="0123456789abcdef0123456789abcdef01234567"
 
 pass() {
   echo "ok   $*"
@@ -108,14 +112,21 @@ log=${FAKE_LOG:?}
 case ${1:-} in
   build)
     tag=""
+    labels=""
     previous=""
     for arg in "$@"; do
       if [[ $previous == "--tag" ]]; then
         tag=$arg
       fi
+      if [[ $previous == "--label" ]]; then
+        labels+=" label=$arg"
+      fi
       previous=$arg
     done
-    printf 'docker build %s\n' "$tag" >>"$log"
+    printf 'docker build %s%s\n' "$tag" "$labels" >>"$log"
+    ;;
+  pull)
+    printf 'docker pull %s\n' "${2:-}" >>"$log"
     ;;
   push)
     printf 'docker push %s\n' "${2:-}" >>"$log"
@@ -294,12 +305,24 @@ chmod +x "$fakebin/curl" "$fakebin/docker" "$fakebin/make" "$fakebin/helm"
 
 make_repo() {
   rm -rf "$work/repo"
-  mkdir -p "$work/repo/tools" "$work/repo/deploy"
+  mkdir -p "$work/repo/tools" "$work/repo/deploy" "$work/repo/migrations"
   cp "$script_src" "$work/repo/tools/publish-packages.sh"
   cp "$repo_root/tools/ghcr-tag-absent.sh" "$work/repo/tools/ghcr-tag-absent.sh"
   cp "$repo_root/tools/chart-release.sh" "$work/repo/tools/chart-release.sh"
   cp -R "$repo_root/tools/chart-fixtures" "$work/repo/tools/chart-fixtures"
   cp -R "$repo_root/deploy/chart" "$work/repo/deploy/chart"
+  : > "$work/repo/migrations/000001_initialize.up.sql"
+  : > "$work/repo/migrations/000002_add_table.up.sql"
+  : > "$work/repo/migrations/000002_add_table.down.sql"
+  cat > "$work/repo/go.mod" <<'GOMOD'
+module example.com/mouseion
+
+go 1.25
+
+require (
+	github.com/riverqueue/river v0.51.3
+)
+GOMOD
   chmod +x "$work/repo/tools/publish-packages.sh" \
     "$work/repo/tools/ghcr-tag-absent.sh" \
     "$work/repo/tools/chart-release.sh"
@@ -362,6 +385,33 @@ assert_log_empty_of_commands() {
     fail "$name: unexpected build/push calls: $(cat "$log")"
   else
     pass "$name"
+  fi
+}
+
+assert_annotation() {
+  local name=$1 key=$2 want=$3
+  if grep -qx "  ${key}: \"${want}\"" "$work/repo/deploy/chart/Chart.yaml"; then
+    pass "$name"
+  else
+    fail "$name: chart lacks ${key}: \"${want}\": $(cat "$work/repo/deploy/chart/Chart.yaml")"
+  fi
+}
+
+assert_no_annotations() {
+  local name=$1
+  if grep -q '^annotations:' "$work/repo/deploy/chart/Chart.yaml"; then
+    fail "$name: chart unexpectedly has annotations: $(cat "$work/repo/deploy/chart/Chart.yaml")"
+  else
+    pass "$name"
+  fi
+}
+
+assert_output_digest() {
+  local name=$1 key=$2 want=$3
+  if grep -qx "${key}=${want}" "$github_output"; then
+    pass "$name"
+  else
+    fail "$name: GITHUB_OUTPUT lacks ${key}=${want}: $(cat "$github_output")"
   fi
 }
 
@@ -504,6 +554,146 @@ if [[ -s $github_output ]]; then
 else
   pass "missing chart digest writes no outputs"
 fi
+
+echo "== a release publishes without revision labels or chart annotations"
+make_repo
+reset_case
+if run_script; then
+  status=0
+else
+  status=$?
+fi
+expect_status "release publication without main-build inputs succeeds" 0 "$status"
+assert_log_lacks "release publication adds no image revision label" \
+  "label=org.opencontainers.image.revision"
+assert_log_lacks "release publication pulls no image" "docker pull "
+assert_no_annotations "release chart has no main-build annotations"
+
+echo "== a main build keeps an existing web digest"
+make_repo
+reset_case
+if run_script "COMMIT=$commit" "WEB_DIGEST=$kept_web_digest"; then
+  status=0
+else
+  status=$?
+fi
+expect_status "kept web digest succeeds" 0 "$status"
+assert_log_lacks "kept web digest skips building the web image" "docker build $web_image"
+assert_log_lacks "kept web digest skips pushing the web image" "docker push $web_image"
+assert_log_lacks "kept web digest skips inspecting the web image" "docker image inspect $web_image"
+assert_log_has "kept web digest pulls the web image by digest" \
+  "docker pull ghcr.io/justin-hayes/mouseion/web@$kept_web_digest"
+assert_log_has "kept web digest builds the NLP image" "docker build $nlp_image"
+assert_log_has "kept web digest labels the built NLP image" \
+  "docker build $nlp_image label=org.opencontainers.image.revision=$commit"
+assert_log_has "kept web digest smokes the kept web image by digest" \
+  "make container-smoke CONTAINER_SMOKE_WEB_IMAGE=ghcr.io/justin-hayes/mouseion/web@$kept_web_digest CONTAINER_SMOKE_NLP_IMAGE=$nlp_image CONTAINER_SMOKE_BUILD=0"
+assert_order "kept web digest pulls before smoke" \
+  "docker pull ghcr.io/justin-hayes/mouseion/web@$kept_web_digest" \
+  "make container-smoke"
+assert_output_digest "kept web digest writes the kept web digest" web_digest "$kept_web_digest"
+assert_output_digest "kept web digest writes the pushed NLP digest" nlp_digest "$nlp_digest"
+if grep -Fq "    digest: $kept_web_digest" "$work/repo/deploy/chart/values.yaml"; then
+  pass "kept web digest writes the kept digest into the chart"
+else
+  fail "chart defaults lack the kept web digest: $(cat "$work/repo/deploy/chart/values.yaml")"
+fi
+assert_annotation "kept web digest chart records the commit" \
+  io.github.justin-hayes.mouseion/commit "$commit"
+assert_annotation "kept web digest chart records the app migration count" \
+  io.github.justin-hayes.mouseion/app-migrations 2
+assert_annotation "kept web digest chart records the River version" \
+  io.github.justin-hayes.mouseion/river-version v0.51.3
+
+echo "== a main build keeps an existing NLP digest"
+make_repo
+reset_case
+if run_script "COMMIT=$commit" "NLP_DIGEST=$kept_nlp_digest"; then
+  status=0
+else
+  status=$?
+fi
+expect_status "kept NLP digest succeeds" 0 "$status"
+assert_log_lacks "kept NLP digest skips building the NLP image" "docker build $nlp_image"
+assert_log_lacks "kept NLP digest skips pushing the NLP image" "docker push $nlp_image"
+assert_log_lacks "kept NLP digest skips inspecting the NLP image" "docker image inspect $nlp_image"
+assert_log_has "kept NLP digest pulls the NLP image by digest" \
+  "docker pull ghcr.io/justin-hayes/mouseion/nlp@$kept_nlp_digest"
+assert_log_has "kept NLP digest builds the web image" "docker build $web_image"
+assert_log_has "kept NLP digest labels the built web image" \
+  "docker build $web_image label=org.opencontainers.image.revision=$commit"
+assert_log_has "kept NLP digest smokes the kept NLP image by digest" \
+  "make container-smoke CONTAINER_SMOKE_WEB_IMAGE=$web_image CONTAINER_SMOKE_NLP_IMAGE=ghcr.io/justin-hayes/mouseion/nlp@$kept_nlp_digest CONTAINER_SMOKE_BUILD=0"
+assert_order "kept NLP digest pulls before smoke" \
+  "docker pull ghcr.io/justin-hayes/mouseion/nlp@$kept_nlp_digest" \
+  "make container-smoke"
+assert_output_digest "kept NLP digest writes the pushed web digest" web_digest "$web_digest"
+assert_output_digest "kept NLP digest writes the kept NLP digest" nlp_digest "$kept_nlp_digest"
+if grep -Fq "    digest: $kept_nlp_digest" "$work/repo/deploy/chart/values.yaml"; then
+  pass "kept NLP digest writes the kept digest into the chart"
+else
+  fail "chart defaults lack the kept NLP digest: $(cat "$work/repo/deploy/chart/values.yaml")"
+fi
+assert_annotation "kept NLP digest chart records the commit" \
+  io.github.justin-hayes.mouseion/commit "$commit"
+assert_annotation "kept NLP digest chart records the app migration count" \
+  io.github.justin-hayes.mouseion/app-migrations 2
+assert_annotation "kept NLP digest chart records the River version" \
+  io.github.justin-hayes.mouseion/river-version v0.51.3
+
+echo "== a main build labels both images and annotates the chart"
+make_repo
+reset_case
+if run_script "COMMIT=$commit"; then
+  status=0
+else
+  status=$?
+fi
+expect_status "main build with both images succeeds" 0 "$status"
+assert_log_has "main build labels the web image" \
+  "docker build $web_image label=org.opencontainers.image.revision=$commit"
+assert_log_has "main build labels the NLP image" \
+  "docker build $nlp_image label=org.opencontainers.image.revision=$commit"
+assert_log_lacks "main build pulls no image" "docker pull "
+assert_output_digest "main build writes the pushed web digest" web_digest "$web_digest"
+assert_output_digest "main build writes the pushed NLP digest" nlp_digest "$nlp_digest"
+assert_annotation "main build chart records the commit" \
+  io.github.justin-hayes.mouseion/commit "$commit"
+assert_annotation "main build chart records the app migration count" \
+  io.github.justin-hayes.mouseion/app-migrations 2
+assert_annotation "main build chart records the River version" \
+  io.github.justin-hayes.mouseion/river-version v0.51.3
+
+echo "== invalid main-build inputs fail before building or pushing"
+make_repo
+reset_case
+if run_script "COMMIT=not-a-commit"; then
+  status=0
+else
+  status=$?
+fi
+expect_status "invalid commit fails publication" 1 "$status"
+if grep -Fq "COMMIT" "$work/out"; then
+  pass "invalid commit names COMMIT"
+else
+  fail "invalid commit output lacks COMMIT: $(cat "$work/out")"
+fi
+assert_log_empty_of_commands "invalid commit does not build or push"
+
+make_repo
+reset_case
+if run_script "WEB_DIGEST=sha256:123"; then
+  status=0
+else
+  status=$?
+fi
+expect_status "invalid kept digest fails publication" 1 "$status"
+if grep -Fq "WEB_DIGEST" "$work/out"; then
+  pass "invalid kept digest names WEB_DIGEST"
+else
+  fail "invalid kept digest output lacks WEB_DIGEST: $(cat "$work/out")"
+fi
+assert_log_empty_of_commands "invalid kept digest does not build or push"
 
 if ((failures > 0)); then
   printf '%s publish-packages test(s) failed\n' "$failures" >&2
