@@ -370,7 +370,8 @@ test.describe('responsive and theme regression coverage', () => {
       expect(box.height, box.text).toBeGreaterThanOrEqual(44);
     }
 
-    const selectPageBox = await page.locator('[data-book-select-page]').boundingBox();
+    await expect(page.locator('[data-book-select-page]:visible')).toHaveCount(1);
+    const selectPageBox = await page.locator('[data-book-select-page]:visible').boundingBox();
     expect(selectPageBox).not.toBeNull();
     expect(selectPageBox!.height).toBeGreaterThanOrEqual(44);
     const rowSelectBox = await page.locator('label.book-word__select').first().boundingBox();
@@ -435,6 +436,37 @@ test.describe('responsive and theme regression coverage', () => {
     expect(zoomedMarkKnownBox).not.toBeNull();
     expect(zoomedMarkKnownBox!.width).toBeGreaterThanOrEqual(44);
     expect(zoomedMarkKnownBox!.height).toBeGreaterThanOrEqual(44);
+
+    // The bulk bar, its polite count and the compact select-all fit at 200% text
+    // and keep contrast in both themes.
+    await page.locator('tr[data-book-word] input[data-book-word-select]').first().check();
+    const bulkBar = page.locator('#vocabulary-known-mark-bulk');
+    await expect(bulkBar).toBeVisible();
+    const bulkCount = bulkBar.locator('[data-book-bulk-count]');
+    await expect(bulkCount).toBeVisible();
+    await expect(bulkCount).toHaveText('1 selected');
+    const zoomedSelectAll = page.locator('[data-book-select-page-compact]');
+    await expect(zoomedSelectAll).toBeVisible();
+    const zoomedSelectAllBox = (await zoomedSelectAll.boundingBox())!;
+    expect(zoomedSelectAllBox.height).toBeGreaterThanOrEqual(44);
+    expect(zoomedSelectAllBox.x).toBeGreaterThanOrEqual(-1);
+    expect(zoomedSelectAllBox.x + zoomedSelectAllBox.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+    for (const theme of ['light', 'dark'] as const) {
+      await page.locator('html').evaluate((node, value) => node.setAttribute('data-theme', value), theme);
+      await expectNoPageOverflow(page);
+      expect(await textContrast(bulkCount), `bulk count ${theme}`).toBeGreaterThanOrEqual(4.5);
+      const bulkButtons = await bulkBar.getByRole('button').evaluateAll((nodes) => nodes.map((node) => {
+        const box = node.getBoundingClientRect();
+        return { left: box.left, right: box.right, width: box.width, height: box.height };
+      }));
+      for (const box of bulkButtons) {
+        expect(box.left).toBeGreaterThanOrEqual(-1);
+        expect(box.right).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+      expect(await textContrast(bulkBar.getByRole('button', { name: 'Mark known for recognition', exact: true })), `bulk action ${theme}`).toBeGreaterThanOrEqual(4.5);
+    }
 
     await expect(page.locator('body')).not.toContainText('Browse selection');
     await expect(page.locator('body')).not.toContainText('Custom deck');
