@@ -309,9 +309,7 @@ with the version without the leading `v`. That shared script refuses a version
 that already exists in any of the three packages (`web`, `nlp` or `chart`)
 through the authenticated GHCR tag check (which fails closed on malformed or
 unexpected registry responses), builds both images for `linux/amd64`, runs
-`make container-smoke` against those built images, and pushes both images.
-After it returns their digests, the workflow discovers the current dictionary
-digest and creates or updates the GitHub Release titled `Mouseion <tag>`. Only
+`make container-smoke` against those built images, and pushes both images. Only
 the workflow's `publish` job may write packages or release contents.
 
 The script writes the release version (without the leading `v`) into the
@@ -321,13 +319,14 @@ chart's default values, runs `make chart-check`, renders the chart with
 to assert it carries exactly those two digests, packages it as
 `chart-<version>.tgz` and pushes it to `oci://ghcr.io/justin-hayes/mouseion`.
 The chart is pulled as `oci://ghcr.io/justin-hayes/mouseion/chart --version
-<version>`. The script records `web_digest`, `nlp_digest` and `chart_digest`
-for the workflow, which records the chart digest and, when a tagged dictionary
-package version exists, the most recently updated dictionary version's digest
-under `## Dictionary` (versions without a `<index format>-<dump date>` tag are
-ignored), alongside `## Images` and `## Chart`, in the GitHub Release. The
-workspace chart edits are never committed. The images and chart are tagged
-with the release version without the leading `v`.
+<version>`. The script returns `web_digest`, `nlp_digest` and `chart_digest` to
+the workflow, which then discovers the current dictionary digest and creates or
+updates the GitHub Release titled `Mouseion <tag>`. The release records the
+chart digest and, when a tagged dictionary package version exists, the most
+recently updated dictionary version's digest under `## Dictionary` (versions
+without a `<index format>-<dump date>` tag are ignored), alongside `## Images`
+and `## Chart`. The workspace chart edits are never committed. The images and
+chart are tagged with the release version without the leading `v`.
 
 A final `verify` job has no GitHub token permissions: it anonymously clones the
 tagged public repository for the locked tools, then calls
