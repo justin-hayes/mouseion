@@ -75,7 +75,7 @@ The handoff's shared blocks, as built:
 | Step progress | A preparing Book's three steps with percent and time elapsed | Waiting, running, done | Activity |
 | Key-figure strip | A Book's few real figures side by side in one bordered strip | Present figures only; 2 × 2 on compact screens | Book detail |
 | Quote card | One passage from a Book with what it is about beside it | Lookup or Highlight | Book detail |
-| Word table | The Corpus Vocabulary view's words across Books with one filter bar (prefix, Study state, Books control, part of speech, Search) and the Coming up filter; rows carry the Restore, Mark known and Unmark row controls in their own last Action column (headed for screen readers only), row checkboxes and current-page bulk Mark known / Unmark form, and return to the same list position. An old Book detail `/books/{id}` `back` is refused with `400` and Corpus current, and Restore from an old Book detail form lands on the held page's Discarded section. One-line rows that expand on compact screens, showing actions only when opened | Collapsed or expanded row; Marked known state; notice and Undo receipt; refused old Book form | Corpus (Vocabulary) |
+| Word table | The Corpus Vocabulary view's words across Books with one filter bar (prefix, Study state, Books control, part of speech, Search) and the Coming up filter; rows carry the Restore, Mark known and Unmark row controls in their own last Action column (headed for screen readers only), row checkboxes and current-page bulk Mark known / Unmark bar that appears only when rows are ticked (served visible for no-JavaScript use) with a polite selected count and a select-all checkbox in the Lemma heading (in the results line on compact screens), and return to the same list position. An old Book detail `/books/{id}` `back` is refused with `400` and Corpus current, and Restore from an old Book detail form lands on the held page's Discarded section. One-line rows that expand on compact screens, showing actions only when opened | Collapsed or expanded row; Marked known state; notice and Undo receipt; refused old Book form | Corpus (Vocabulary) |
 | Book words summary | The Words in this book card on Book detail: "N lemmas" and one entry per Study state in the Vocabulary filter's order, naming each "<State label>, N words" ("1 word"); a positive count links to Vocabulary with the Book and that state and zero is plain text. Below, up to ten most frequent Not yet introduced words in the Vocabulary order with their part of speech and "N× in this book", each linked to Concordance with a Vocabulary origin, then **Browse all words** and (when offered) **Coming up**; no edits or reading marks. Counts, preview or links are withheld or replaced in no-analysis, updating, unavailable, no-words and failed states | Counts and preview; no Not yet introduced words; no words; no completed analysis; counts updating or unavailable; failed read with **Try again** | Book detail |
 | Corpus view switch | Two plain links under the Corpus heading, Vocabulary and Concordance, with `aria-current="page"` on the current one | Current view; works without JavaScript; wraps at 320px | Corpus (Vocabulary, Concordance) |
 | Corpus sort links | Three chip links at the end of the Vocabulary results line order it by Most frequent, In most Books or A–Z under a visible **Sort** label, with `aria-current="true"` on the active order | Active order; works without JavaScript; wraps at 320px | Corpus (Vocabulary) |
@@ -235,13 +235,26 @@ counts, state label and actions. Each row offers the same row controls with the
 same routes in its **Action** column:
 **Restore** and **Mark known** on a Discarded word, **Mark known** on a Not
 yet introduced, In study or Mature word, **Unmark** on a Marked known word.
-The row actions are quiet text buttons in `--ink-blue`, with no border, a
-blue-tint hover, the standard focus ring and a 44px target; they are always
-visible on wide screens and shown when a compact row opens. Their accessible
-names contain the visible label and keep "for recognition" ("Mark known for
-recognition Haus (noun)"); the bulk **Mark known** button's accessible name is
-"Mark known for recognition". Study cards keep **Mark as known for
-recognition** (ADR 0213 §1). Vocabulary excludes Idioms, proper nouns and
+Between the results line and the table sits the current-page bulk **Mark
+known** / **Unmark** form. The page is served with the bar visible and its
+count hidden, so bulk marking works without JavaScript. With JavaScript it is
+hidden while nothing is ticked, appears once a row is ticked with a polite
+`role="status"` count ("3 selected") beside the buttons, and hides again at
+zero; if it hides while focus is inside it, focus moves to the results heading.
+**Select all on this page** is a checkbox in the **Lemma** column heading with
+visually hidden text and, on compact screens where the headings are out of
+sight, the same control in the results line with visible text; only one is
+displayed at a time, both stay in step, and both are revealed only with
+JavaScript. It is checked when every row is ticked, indeterminate when some
+are and unchecked when none are, and the bar, count and checkboxes refresh on
+load, after an htmx swap, on history restore and on `pageshow` (at most 25
+rows; an Idiom row has no checkbox). The row actions are quiet text buttons in
+`--ink-blue`, with no border, a blue-tint hover, the standard focus ring and a
+44px target; they are always visible on wide screens and shown when a compact
+row opens. Their accessible names contain the visible label and keep "for
+recognition" ("Mark known for recognition Haus (noun)"); the bulk **Mark
+known** button's accessible name is "Mark known for recognition". Study cards
+keep **Mark as known for recognition** (ADR 0213 §1). Vocabulary excludes Idioms, proper nouns and
 function words (ADR 0208 §2). A row action posts to
 the shared routes with `scope=row`, validates its `back` as a local
 `/{language}/corpus/vocabulary` in-language Vocabulary address with no
@@ -519,15 +532,23 @@ Undo are one learner-claim workflow (ADR 0206, ADR 0207, ADR 0213 §1;
   **Action** column with the accessible names above and the same routes. Each
   row in Corpus Vocabulary also has a `select-checkbox` checkbox for the
   current page's bulk **Mark known** (accessible name "Mark known for
-  recognition") and **Unmark** form, with a
-  select-page checkbox revealed only with JavaScript (at most 25 rows; an Idiom
-  row has no checkbox). Bulk Mark skips Discarded words and the notice says how
-  many, and one Undo reverses exactly that batch. Vocabulary row and bulk forms
-  bind to the Vocabulary list, reading a local in-language Vocabulary address
-  with no fragment and validating 1 to 25 unique posted words against the
-  current page and revision; a stale, off-page or foreign-batch submission
-  writes nothing and explains why. Vocabulary marks, unmarks, restores and
-  Undos accept the Vocabulary address and keep the list position.
+  recognition") and **Unmark** form. That bar is served visible with its count
+  hidden, so it works without JavaScript; with JavaScript it is hidden until a
+  row is ticked, shows a polite `role="status"` count ("3 selected") and hides
+  again at zero (moving focus to the results heading if focus was inside it).
+  **Select all on this page** is revealed with JavaScript in the **Lemma**
+  column heading with visually hidden text, and in the results line with
+  visible text on compact screens; one is displayed at a time, both stay in
+  step in the unchecked, indeterminate and checked states, and the bar, count
+  and checkboxes refresh on load, after an htmx swap, on history restore and on
+  `pageshow` (at most 25 rows; an Idiom row has no checkbox). Bulk Mark skips
+  Discarded words and the notice says how many, and one Undo reverses exactly
+  that batch. Vocabulary row and bulk forms bind to the Vocabulary list,
+  reading a local in-language Vocabulary address with no fragment and
+  validating 1 to 25 unique posted words against the current page and
+  revision; a stale, off-page or foreign-batch submission writes nothing and
+  explains why. Vocabulary marks, unmarks, restores and Undos accept the
+  Vocabulary address and keep the list position.
 - **Recognition only.** A Marked known word is held out of recognition Study;
   an active or eligible Production entry stays, including its Don't practise
   producing, Discard and Report controls, and Production progress, history and

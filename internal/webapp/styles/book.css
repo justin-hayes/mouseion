@@ -650,6 +650,21 @@ body.reading-shell details.book-side-more > summary {
   padding: 0 28px var(--space-3);
 }
 
+.book-words__bulk[hidden] {
+  display: none;
+}
+
+.book-words__bulk-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.book-words__bulk-count[hidden] {
+  display: none;
+}
+
 .book-words__select-page {
   display: flex;
   align-items: center;
@@ -659,6 +674,18 @@ body.reading-shell details.book-side-more > summary {
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
+}
+
+.book-words__select-page--heading {
+  display: inline-flex;
+  margin-inline-end: var(--space-1);
+  vertical-align: middle;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.book-words__select-page--compact {
+  display: none;
 }
 
 .book-words__select-page[hidden] {
@@ -1169,10 +1196,12 @@ body.reading-shell details.book-side-more > summary {
     padding-inline: 18px;
   }
 
-  /* The select-page row wraps on compact screens; keep the bulk bar's height
-     stable when JavaScript reveals it after an htmx swap. */
-  .has-book-bulk .book-words__bulk {
-    min-height: calc(44px * 2 + var(--space-2) + var(--space-3));
+  .book-words__select-page--heading {
+    display: none;
+  }
+
+  .book-words__select-page--compact {
+    display: flex;
   }
 
   .book-words__table-region {

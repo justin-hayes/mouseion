@@ -412,7 +412,8 @@ func TestVocabularyListPageRendersColumnsPagerAndConcordanceLinks(t *testing.T) 
 		`hx-target="#vocabulary-workflow"`, `hx-select="#vocabulary-workflow"`, `hx-swap="outerHTML"`,
 		`hx-push-url="true"`, `hx-sync="#vocabulary-workflow:replace"`, `hx-indicator="#vocabulary-pending"`,
 		`hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)"`,
-		`<th scope="col" role="columnheader">Lemma</th>`,
+		`<th scope="col" role="columnheader"><label class="book-words__select-page book-words__select-page--heading"`,
+		`<span class="sr-only">Select all on this page</span></label> Lemma</th>`,
 		`<th scope="col" role="columnheader">Part of speech</th>`,
 		`<th scope="col" role="columnheader" class="book-words__number">Occurrences</th>`,
 		`<th scope="col" role="columnheader" class="book-words__number">Books</th>`,
@@ -708,7 +709,8 @@ func TestVocabularySelectedBooksColumnsAndCounts(t *testing.T) {
 	}
 	html := renderVocabularyView(t, view)
 	for _, want := range []string{
-		`<th scope="col" role="columnheader">Lemma</th>`,
+		`<th scope="col" role="columnheader"><label class="book-words__select-page book-words__select-page--heading"`,
+		`<span class="sr-only">Select all on this page</span></label> Lemma</th>`,
 		`<th scope="col" role="columnheader">Part of speech</th>`,
 		`<th scope="col" role="columnheader" class="book-words__number">In selected Books</th>`,
 		`<th scope="col" role="columnheader" class="book-words__number">All Books</th>`,

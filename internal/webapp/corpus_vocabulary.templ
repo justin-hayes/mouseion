@@ -228,6 +228,12 @@ templ vocabularyResults(view vocabularyView, csrf string) {
 			<div id="vocabulary-results" class="vocabulary-results">
 				<div class="book-words__results-line">
 					<h2 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1" autofocus?={ vocabularyHeadingFocused(view) }>{ vocabularySummary(view) }<span class="sr-only">{ vocabularyAppliedFilters(view) }</span></h2>
+					if page.Total > 0 {
+						<label class="book-words__select-page book-words__select-page--compact" data-book-select-page data-book-select-page-compact hidden>
+							<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
+							<span>Select all on this page</span>
+						</label>
+					}
 					<div class="book-words__results-controls">
 						@vocabularyComingUpFilter(view)
 						if !view.Address.Upcoming {
@@ -310,22 +316,19 @@ templ vocabularyEmpty(view vocabularyView) {
 
 // vocabularyBulkForm is the Vocabulary list's bulk Mark known and Unmark form
 // (ADR 0208 §3; ADR 0206 §8; ADR 0213 §1; decisions G8). It
-// reuses the Book word list's form id, return field and select-page hooks so
-// static/book.js works unchanged; each row checkbox names this form with its
-// form attribute, so the table keeps its per-row forms without nesting forms.
-// Both buttons and the row checkboxes work without JavaScript; the select-page
-// checkbox ships hidden and static/book.js reveals it and selects the page's
-// rows.
+// reuses the Book word list's form id, return field and select-page hooks; each
+// row checkbox names this form with its form attribute, so the table keeps its
+// per-row forms without nesting forms. Both buttons and the row checkboxes work
+// without JavaScript: the bar is served visible and its count hidden. The
+// data-book-bulk-track marker turns on hiding, counting and the select-page
+// checkboxes' state in static/book.js; the held page's bar lacks it.
 templ vocabularyBulkForm(view vocabularyView, csrf string) {
-	<form id={ vocabularyKnownMarkBulkFormID } class="book-words__bulk" method="post" action="/study/known-marks">
+	<form id={ vocabularyKnownMarkBulkFormID } class="book-words__bulk" method="post" action="/study/known-marks" data-book-bulk-track>
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
 		<input type="hidden" name="scope" value="page"/>
 		<input type="hidden" name="back" value={ view.bulkBack() }/>
-		<label class="book-words__select-page" data-book-select-page hidden>
-			<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
-			<span>Select all on this page</span>
-		</label>
+		<p class="book-words__bulk-count" role="status" data-book-bulk-count hidden></p>
 		<button class="button button--outline" type="submit" aria-label="Mark known for recognition">Mark known</button>
 		<button class="button button--outline" type="submit" formaction="/study/known-marks/unmark">Unmark</button>
 	</form>
@@ -345,7 +348,13 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 			<caption id="vocabulary-words-caption" class="sr-only">Words across Books</caption>
 			<thead role="rowgroup">
 				<tr role="row">
-					<th scope="col" role="columnheader">Lemma</th>
+					<th scope="col" role="columnheader">
+						<label class="book-words__select-page book-words__select-page--heading" data-book-select-page data-book-select-page-heading hidden>
+							<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
+							<span class="sr-only">Select all on this page</span>
+						</label>
+						Lemma
+					</th>
 					<th scope="col" role="columnheader">Part of speech</th>
 					if selected {
 						<th scope="col" role="columnheader" class="book-words__number">In selected Books</th>

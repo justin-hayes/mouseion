@@ -34,7 +34,7 @@ test('the Corpus view switch moves between Vocabulary and Concordance', async ({
 
   const table = page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' });
   await expect(table).toBeVisible();
-  await expect(table.getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'Occurrences', 'Books', 'Study state', 'Action']);
+  await expect(table.getByRole('columnheader')).toHaveText(['Select all on this page Lemma', 'Part of speech', 'Occurrences', 'Books', 'Study state', 'Action']);
   await expect(page.locator('#vocabulary-results-heading')).toHaveText('26 words · Page 1 of 2');
   await expect(page.locator('tr[data-book-word]')).toHaveCount(25);
   await expect(table.locator('[data-study-state]').first()).toHaveText('Not yet introduced');
@@ -129,15 +129,63 @@ test('Vocabulary bulk marks the checked page and Undoes it', async ({ page }) =>
   await openVocabulary(page);
   const words = page.locator('#vocabulary-workflow');
   const table = words.getByRole('table', { name: 'Words across Books' });
+  const bar = words.locator('#vocabulary-known-mark-bulk');
+  const count = bar.locator('[role="status"]');
   const selectPage = words.getByRole('checkbox', { name: 'Select all on this page' });
-  await expect(selectPage).toBeVisible();
-  await selectPage.check();
   const rowBoxes = table.locator('input[data-book-word-select]');
   await expect(rowBoxes).toHaveCount(25);
-  for (const box of await rowBoxes.all()) await expect(box).toBeChecked();
+  await expect(selectPage).toBeVisible();
+  await expect(bar).toBeHidden();
+  await expect(count).toBeHidden();
 
-  const bulkMark = words.getByRole('button', { name: 'Mark known for recognition', exact: true });
+  await rowBoxes.first().check();
+  await expect(bar).toBeVisible();
+  await expect(count).toBeVisible();
+  await expect(count).toHaveText('1 selected');
+  await expect(selectPage).not.toBeChecked();
+  await expect(selectPage).toHaveJSProperty('indeterminate', true);
+
+  await rowBoxes.first().uncheck();
+  await expect(bar).toBeHidden();
+  await expect(count).toBeHidden();
+  await expect(selectPage).not.toBeChecked();
+  await expect(selectPage).toHaveJSProperty('indeterminate', false);
+
+  await selectPage.check();
+  for (const box of await rowBoxes.all()) await expect(box).toBeChecked();
+  await expect(selectPage).toBeChecked();
+  await expect(selectPage).toHaveJSProperty('indeterminate', false);
+  await expect(count).toHaveText('25 selected');
+
+  await rowBoxes.first().uncheck();
+  await expect(selectPage).not.toBeChecked();
+  await expect(selectPage).toHaveJSProperty('indeterminate', true);
+  await expect(count).toHaveText('24 selected');
+
+  await selectPage.check();
+  await expect(count).toHaveText('25 selected');
+  await selectPage.uncheck();
+  for (const box of await rowBoxes.all()) await expect(box).not.toBeChecked();
+  await expect(selectPage).not.toBeChecked();
+  await expect(selectPage).toHaveJSProperty('indeterminate', false);
+  await expect(bar).toBeHidden();
+
+  await rowBoxes.first().check();
+  await expect(bar).toBeVisible();
+  const bulkMark = bar.getByRole('button', { name: 'Mark known for recognition', exact: true });
   await expect(bulkMark).toHaveText('Mark known');
+  await bulkMark.focus();
+  await expect(bulkMark).toBeFocused();
+  await rowBoxes.first().evaluate((box: HTMLInputElement) => {
+    box.checked = false;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
+  await expect(bar).toBeHidden();
+
+  await selectPage.check();
+  for (const box of await rowBoxes.all()) await expect(box).toBeChecked();
+  await expect(count).toHaveText('25 selected');
   await bulkMark.click();
   await expect(page).toHaveURL(/known_batch=/);
   await expect(page.locator('.feedback--success')).toContainText('Marked 25 words known');
@@ -238,7 +286,7 @@ test('Vocabulary limits the list to selected Books by keyboard', async ({ page }
   await expect(replaced.locator(':scope > summary')).toHaveText('Route match: familiar German');
   await expect(replaced.locator(':scope > summary')).toHaveAccessibleName('Books: Route match: familiar German');
   const selectedTable = page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' });
-  await expect(selectedTable.getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state', 'Action']);
+  await expect(selectedTable.getByRole('columnheader')).toHaveText(['Select all on this page Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state', 'Action']);
   await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words · Page 1 of 1');
   const firstRow = selectedTable.locator('tr[data-book-word]').first();
   await expect(firstRow.locator('[data-occurrences]')).toContainText('In selected Books: 5');
@@ -267,7 +315,7 @@ test('Vocabulary limits the list to selected Books by keyboard', async ({ page }
   const allBooks = page.locator('details.vocabulary-books');
   await expect(allBooks.locator(':scope > summary')).toHaveText('All analyzed Books (8)');
   await expect(allBooks.locator(':scope > summary')).toHaveAccessibleName('Books: All analyzed Books (8)');
-  await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'Occurrences', 'Books', 'Study state', 'Action']);
+  await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Select all on this page Lemma', 'Part of speech', 'Occurrences', 'Books', 'Study state', 'Action']);
 });
 
 test('Vocabulary choosing a second Book with Coming up on turns Coming up off', async ({ page }) => {
@@ -280,7 +328,7 @@ test('Vocabulary choosing a second Book with Coming up on turns Coming up off', 
   await page.locator('[data-vocabulary-filter]').getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page.locator('details.vocabulary-books > summary')).toHaveText('2 Books');
   await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words · Page 1 of 1');
-  await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state', 'Action']);
+  await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Select all on this page Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state', 'Action']);
   await expect.poll(() => new URL(page.url()).searchParams.getAll('book').sort()).toEqual(['fixture-book', 'fixture-route-match']);
   await expect.poll(() => new URL(page.url()).searchParams.has('upcoming')).toBe(false);
 });
@@ -397,7 +445,7 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     expect(new URL(page.url()).searchParams.getAll('book')).toEqual(['fixture-route-match']);
     await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
     await expect(page.locator('details.vocabulary-books > summary')).toHaveText('Route match: familiar German');
-    await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state', 'Action']);
+    await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Select all on this page Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state', 'Action']);
     await expect(page.locator('tr[data-book-word]')).toHaveCount(3);
     const comingUp = page.getByRole('link', { name: 'Coming up', exact: true });
     await expect(comingUp).toHaveAttribute('href', '/de/corpus/vocabulary?book=fixture-route-match&upcoming=1');
@@ -472,11 +520,15 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
 
     const bulk = page.locator('#vocabulary-workflow');
     const table = bulk.getByRole('table', { name: 'Words across Books' });
-    await expect(bulk.locator('[data-book-select-page]')).toBeHidden();
+    const bulkForm = page.locator('#vocabulary-known-mark-bulk');
+    await expect(bulkForm).toBeVisible();
+    await expect(bulkForm.locator('[data-book-bulk-count]')).toBeHidden();
+    await expect(bulk.locator('[data-book-select-page]')).toHaveCount(2);
+    await expect(bulk.locator('[data-book-select-page]:visible')).toHaveCount(0);
     await expect(table.locator('input[data-book-word-select]')).toHaveCount(25);
     await table.getByRole('checkbox', { name: 'Select Haus (noun)' }).check();
     await table.getByRole('checkbox', { name: 'Select lesen (verb)' }).check();
-    const bulkMark = bulk.getByRole('button', { name: 'Mark known for recognition', exact: true });
+    const bulkMark = bulkForm.getByRole('button', { name: 'Mark known for recognition', exact: true });
     await expect(bulkMark).toHaveText('Mark known');
     await bulkMark.click();
     await expect(page).toHaveURL(/known_batch=/);
@@ -692,6 +744,25 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
   await expect(row.locator('.book-word__all')).toContainText('Books: 2');
   await expectNoPageOverflow(page, '320px expanded row');
 
+  const bulkBar = page.locator('#vocabulary-known-mark-bulk');
+  await page.locator('input[data-book-word-select]').first().check();
+  await expect(bulkBar).toBeVisible();
+  await expect(bulkBar.locator('[data-book-bulk-count]')).toHaveText('1 selected');
+  await expectNoPageOverflow(page, '320px bulk bar');
+  for (const control of await bulkBar.locator('button').all()) {
+    const box = (await control.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(321);
+  }
+  const compactSelectAll = page.locator('[data-book-select-page-compact]');
+  await expect(compactSelectAll).toBeVisible();
+  const compactSelectAllBox = (await compactSelectAll.boundingBox())!;
+  expect(compactSelectAllBox.x).toBeGreaterThanOrEqual(0);
+  expect(compactSelectAllBox.x + compactSelectAllBox.width).toBeLessThanOrEqual(321);
+  expect(compactSelectAllBox.height).toBeGreaterThanOrEqual(44);
+  await page.locator('input[data-book-word-select]').first().uncheck();
+  await expect(bulkBar).toBeHidden();
+
   const pager = page.getByRole('navigation', { name: 'Word pages' });
   await pager.scrollIntoViewIfNeeded();
   for (const link of await pager.getByRole('link').all()) {
@@ -786,6 +857,8 @@ test('Vocabulary filters Marked known, unmarks a row, and the held page unmarks 
   await expect(page.locator('.feedback--success')).toContainText('Undone.');
   await expect(knownMarks.locator('.study-known-mark-entry')).toHaveCount(2);
 
+  await expect(knownMarks.locator('#study-known-mark-bulk')).toBeVisible();
+  await expect(knownMarks.locator('#study-known-mark-bulk [data-book-bulk-count]')).toHaveCount(0);
   const corpusSelectPage = knownMarks.getByRole('checkbox', { name: 'Select all on this page' });
   await expect(corpusSelectPage).toBeVisible();
   await corpusSelectPage.check();
