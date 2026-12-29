@@ -51,6 +51,28 @@ test('the Corpus view switch moves between Vocabulary and Concordance', async ({
   await expect(page.locator('#vocabulary-results-heading')).toBeVisible();
 });
 
+test('every Corpus page header and language selector fits 320px without sideways scrolling', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 320, height: 720 });
+  for (const destination of [
+    { path: '/de/corpus/vocabulary', header: '.vocabulary-page-header', name: 'Vocabulary' },
+    { path: '/de/corpus/concordance?term=Haus', header: '.vocabulary-page-header', name: 'Concordance' },
+    { path: '/de/corpus/concordance/sentence?book=fixture-book&run=fixture-run&corpus=fixture-corpus&unit=fixture-concordance-unit&sentence=0&target=1&target_surface=Haus', header: '.page-header', name: 'Sentence study' },
+    { path: '/de/corpus/held', header: '.page-header', name: 'Discarded and Marked known' },
+  ]) {
+    await page.goto(destination.path);
+    const header = page.locator(destination.header);
+    const language = header.getByLabel('Study language');
+    await expect(language, destination.name).toBeVisible();
+    await expect(header.getByText('Study language', { exact: true }), destination.name).toBeVisible();
+    const box = (await language.boundingBox())!;
+    expect(box.x, destination.name).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, destination.name).toBeLessThanOrEqual(321);
+    expect(box.height, destination.name).toBeGreaterThanOrEqual(44);
+    await expectNoPageOverflow(page, `320px ${destination.name}`);
+  }
+});
+
 test('changing language from each Corpus page opens that page in the chosen language', async ({ page }) => {
   await signIn(page);
   const chooseItalian = async (expected: RegExp, name: string) => {
@@ -373,6 +395,15 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await expect(page.locator('#study-known-marks')).toBeVisible();
     await expect(page.locator('#study-known-marks-empty')).toContainText('No Marked known words.');
     await expect(page.locator('#study-known-marks [data-book-select-page]')).toBeHidden();
+
+    // Without JavaScript the visible Study language selector still switches
+    // through the no-script Switch language button.
+    await page.goto('/de/corpus/vocabulary');
+    await expect(page.locator('main').getByLabel('Study language')).toBeVisible();
+    await page.locator('main').getByLabel('Study language').selectOption('it');
+    await page.getByRole('button', { name: 'Switch language' }).click();
+    await expect(page).toHaveURL(/\/it\/corpus\/vocabulary$/);
+    await expect(page.locator('main').getByLabel('Study language')).toHaveValue('it');
   } finally {
     await context.close();
   }

@@ -66,8 +66,12 @@ func TestCorpusPagesCarryTheirOwnLanguageSelector(t *testing.T) {
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, alice.ID, "de"))
 
 	authService := auth.New(store, time.Hour, time.Now)
-	newHandler := func(deps StoreDependencies) *Handler {
-		return New(Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: deps, Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour})
+	newHandler := func(deps StoreDependencies, configure ...func(*Services)) *Handler {
+		services := Services{Clock: time.Now, Auth: authService, WebAuth: webauth.New(authService, webauth.PublicAddress{}, time.Hour), Store: deps, Analysis: fixtures.Analysis{}, SessionLifetime: time.Hour}
+		for _, apply := range configure {
+			apply(&services)
+		}
+		return New(services)
 	}
 	h := newHandler(storeDependencies(store))
 	cookies, _ := loginCookies(t, h, "corpus-selector-alice", "alice-password")
@@ -178,6 +182,14 @@ WHERE cai.book_id=$1`, book.ID).Scan(&runID, &corpusID, &unitID))
 	})
 
 	t.Run("Study pages keep the selector once in the top bar", func(t *testing.T) {
+		t.Run("/de/study", func(t *testing.T) {
+			unavailable := newHandler(storeDependencies(store), func(services *Services) {
+				services.StudyAvailable = func(string) bool { return false }
+			})
+			response := getAs(t, unavailable, "/de/study", cookies)
+			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+			requireSelector(t, response.Body.String(), "/de/study", "study", false)
+		})
 		for path, kind := range map[string]string{
 			"/de/study/evidence": "study-evidence",
 			"/de/study/reports":  "study-reports",
