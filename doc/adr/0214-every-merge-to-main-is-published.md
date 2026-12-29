@@ -6,8 +6,8 @@ Specified in [#4454](https://github.com/justin-hayes/mouseion/issues/4454).
 
 Amends [ADR 0210](0210-cluster-deployment-contract.md) §1: a main build shares
 one version for the chart and the images it builds, and its chart may point to
-an earlier web or NLP image by digest (§1, §2). Tagged releases and the rest of
-ADR 0210 are unchanged.
+an earlier web or NLP image by digest (§1 and §2 below). Tagged releases and
+the rest of ADR 0210 are unchanged.
 
 ## Context
 
