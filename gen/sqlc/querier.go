@@ -58,17 +58,20 @@ type Querier interface {
 	// form never updates yesterday's entry.
 	AnswerStudyDayPlanItem(ctx context.Context, arg AnswerStudyDayPlanItemParams) (int64, error)
 	// The production log records the sentence used as the review log does: the
-	// word's Study material always, and the Review context a Review-context
-	// sentence came from. A context is written only when it belongs to the word.
+	// material the card showed (the word's earlier material after a refresh, or
+	// its current material), and the Review context a Review-context sentence came
+	// from. A context is written only when it belongs to the word.
 	// No row means the Production progress is not the learner's.
 	// created_at is stamped at write time under the Study action lock, not at
 	// transaction start (now()), so a concurrent grade that acquires the lock after
 	// a mark is ordered after it for the Undo later-action check (ADR 0206 §8).
 	AppendStudyProductionReviewLog(ctx context.Context, arg AppendStudyProductionReviewLogParams) (int64, error)
-	// The review log records the kind of card shown and, for a Review-context card,
-	// the context itself. A context is written only when it belongs to the word,
-	// agrees with its Learned meaning and is unused: marking it used is the same
-	// append. No row means the context was already used or was not the word's.
+	// The review log records the material the card showed (which may be an
+	// earlier material after a refresh), the kind of card shown and, for a
+	// Review-context card, the context itself. A context is written only when it
+	// belongs to the word, agrees with its Learned meaning and is unused: marking
+	// it used is the same append. No row means the context was already used or was
+	// not the word's.
 	// created_at is stamped at write time under the Study action lock, not at
 	// transaction start (now()), so a concurrent grade that acquires the lock after
 	// a mark is ordered after it for the Undo later-action check (ADR 0206 §8).

@@ -14,19 +14,19 @@ import (
 
 const appendStudyProductionReviewLog = `-- name: AppendStudyProductionReviewLog :execrows
 INSERT INTO study_production_review_log (owner_id, production_id, material_id, grade, reviewed_at, study_day, state_before, state_after, context_kind, review_context_id, created_at)
-SELECT pp.owner_id, pp.id, p.material_id, $1, $2,
-       $3::date, $4::jsonb, $5::jsonb,
-       $6, $7::uuid, clock_timestamp()
+SELECT pp.owner_id, pp.id, $1, $2, $3,
+       $4::date, $5::jsonb, $6::jsonb,
+       $7, $8::uuid, clock_timestamp()
   FROM study_production_progress pp
-  JOIN study_progress p ON p.owner_id = pp.owner_id AND p.id = pp.progress_id
- WHERE pp.owner_id = $8 AND pp.id = $9
-   AND ($7::uuid IS NULL
+ WHERE pp.owner_id = $9 AND pp.id = $10
+   AND ($8::uuid IS NULL
         OR EXISTS (SELECT 1 FROM study_review_context c
-                    WHERE c.owner_id = pp.owner_id AND c.id = $7::uuid
+                    WHERE c.owner_id = pp.owner_id AND c.id = $8::uuid
                       AND c.progress_id = pp.progress_id AND c.agreement = 'agrees'))
 `
 
 type AppendStudyProductionReviewLogParams struct {
+	Material      string
 	Grade         string
 	ReviewedAt    time.Time
 	StudyDay      pgtype.Date
@@ -39,14 +39,16 @@ type AppendStudyProductionReviewLogParams struct {
 }
 
 // The production log records the sentence used as the review log does: the
-// word's Study material always, and the Review context a Review-context
-// sentence came from. A context is written only when it belongs to the word.
+// material the card showed (the word's earlier material after a refresh, or
+// its current material), and the Review context a Review-context sentence came
+// from. A context is written only when it belongs to the word.
 // No row means the Production progress is not the learner's.
 // created_at is stamped at write time under the Study action lock, not at
 // transaction start (now()), so a concurrent grade that acquires the lock after
 // a mark is ordered after it for the Undo later-action check (ADR 0206 §8).
 func (q *Queries) AppendStudyProductionReviewLog(ctx context.Context, arg AppendStudyProductionReviewLogParams) (int64, error) {
 	result, err := q.db.Exec(ctx, appendStudyProductionReviewLog,
+		arg.Material,
 		arg.Grade,
 		arg.ReviewedAt,
 		arg.StudyDay,

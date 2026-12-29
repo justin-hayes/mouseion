@@ -379,9 +379,13 @@ its card is answered Got it; a grade is recorded on the plan day's entry and
 increments the plan's answer count in the same transaction. An answer
 after 05:00 counts on the new day's plan only when a matching active same-kind
 entry is still answerable; an old batch-introduction form carries no plan
-identity and is refused without recording anything. A form whose card's reps,
-material or sentence context changed since it was shown records nothing and
-redirects.
+identity and is refused without recording anything. An answer counts for the
+card shown when the word's material was refreshed to another material of the
+same word, and the review log names that material. A form still records nothing
+and redirects when its entry was completed or removed, its recorded-answer count
+differs, its word is held or withdrawn, the word's current material was
+superseded by a report or correction, the material it names is unknown or
+belongs to another word, or its sentence context changed since it was shown.
 
 An entry leaves the plan with a reason when its word is Discarded
 (`discarded`), held by a Wrong-word report (`held`), withdrawn by a correction
@@ -423,10 +427,14 @@ word is unanswerable is skipped when serving, so no unservable card is shown.
 
 An answer at 04:59 belongs to the Study day ending; a card rendered before
 05:00 and answered after it counts towards the new Study day. After 05:00 the
-next card comes from the new day's plan: the answer is recorded on that plan's
-matching entry when it still passes the card's stale checks, and otherwise the
-learner returns to today's card without recording anything. The old plan ends
-as it stands, with unfinished entries kept as history.
+next card comes from the new day's plan: the answer counts for the card shown on
+that plan's matching entry when the word's material was refreshed to another
+material of the same word, and otherwise still records nothing when the entry
+was completed or removed, the recorded-answer count differs, the word is held or
+withdrawn, its current material was superseded by a report or correction, the
+material is unknown or belongs to another word, or the sentence context
+changed; the learner returns to today's card without recording anything. The
+old plan ends as it stands, with unfinished entries kept as history.
 
 ### Reviews
 
