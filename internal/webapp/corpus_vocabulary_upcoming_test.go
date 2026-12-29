@@ -205,7 +205,7 @@ func TestVocabularyComingUpView(t *testing.T) {
 			BookOptions:       []domain.MyBook{startedAnalyzedVocabularyBook("book-1", "Started Book")},
 			UpcomingAvailable: true,
 			Page: domain.VocabularyBrowsePage{
-				Language: "de", Books: readyBook, AnalyzedBooks: 1, Total: 2, Page: 2, CorpusRevision: "rev-1",
+				Language: "de", Books: readyBook, AnalyzedBooks: 1, Total: 26, Page: 2, CorpusRevision: "rev-1",
 				Rows: []domain.VocabularyBrowseRow{{CanonicalLemma: "haus", UPOS: "NOUN", OccurrenceCount: 2, BookCount: 1}},
 			},
 			Rows: []vocabularyRow{{
@@ -214,6 +214,9 @@ func TestVocabularyComingUpView(t *testing.T) {
 		}
 		html := renderVocabularyView(t, view)
 		assert.Contains(t, html, `class="corpus-form"`)
+		assert.Contains(t, html, `role="group" aria-label="Filter words"`)
+		assert.NotContains(t, html, `>Filter</p>`, "the Filter label is visibly gone")
+		assert.Contains(t, html, `>Sort</p>`, "the Sort label stays visible")
 		link := vocabularyAnchorForLabel(t, html, "Coming up")
 		assert.Contains(t, link, `href="/de/corpus/vocabulary?book=book-1&amp;sort=lemma&amp;upcoming=1"`, "turning it on drops page and rev and carries the dormant sort")
 		assert.NotContains(t, link, `aria-current`)
@@ -235,7 +238,7 @@ func TestVocabularyComingUpView(t *testing.T) {
 		require.Len(t, backMatch, 2)
 		assert.NotContains(t, backMatch[1], `sort=`, "row actions that keep Coming up omit sort")
 		assert.Contains(t, html, `<small data-upcoming>coming up 2×</small>`)
-		assert.Contains(t, html, "2 words in your German books · coming up")
+		assert.Equal(t, "26 words · Page 2 of 2 · coming up", vocabularyHeadingText(html))
 	})
 
 	t.Run("the link is absent when the offer is unavailable", func(t *testing.T) {
@@ -264,7 +267,7 @@ func TestVocabularyComingUpView(t *testing.T) {
 		assert.Contains(t, html, "No words coming up in this Book match these filters.")
 		assert.Contains(t, html, `href="/de/corpus/vocabulary?book=book-1"`)
 		assert.Contains(t, html, `>Clear filters</a>`)
-		assert.Contains(t, html, "0 words in your German books · coming up · noun · Mature · starting with “zz”")
+		assert.Equal(t, "0 words · coming up · noun · Mature · starting with “zz”", vocabularyHeadingText(html))
 
 		view.Address.Sort = "lemma"
 		html = renderVocabularyView(t, view)

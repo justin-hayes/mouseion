@@ -130,6 +130,61 @@ body:is(.corpus-shell, .reading-shell) #vocabulary-browse-results > p {
   max-width: var(--mouseion-width-data);
 }
 
+/* The results heading shares one line with the Coming up and sort chips, which
+ * sit at its end and wrap below it when the line runs short. */
+body:is(.corpus-shell, .reading-shell) .book-words__results-line {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mouseion-space-2) var(--mouseion-space-4);
+  margin-block: 0 var(--mouseion-space-3);
+  padding-inline: 28px;
+}
+
+body:is(.corpus-shell, .reading-shell) .book-words__results-line .book-words__summary {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+body:is(.corpus-shell, .reading-shell) .book-words__results-controls {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mouseion-space-2) var(--mouseion-space-4);
+  margin-inline-start: auto;
+}
+
+body:is(.corpus-shell, .reading-shell) .book-words__results-controls .corpus-forms {
+  flex: 0 1 auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mouseion-space-2);
+  max-width: 100%;
+  margin: 0;
+}
+
+body:is(.corpus-shell, .reading-shell) .book-words__results-controls .corpus-forms__list {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline: 0;
+  padding: 0;
+  overflow-x: visible;
+}
+
+body:is(.corpus-shell, .reading-shell) .book-words__results-controls a.corpus-form {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
 body:is(.corpus-shell, .reading-shell) .vocabulary-sorts {
   margin-block: 0 var(--mouseion-space-3);
 }
@@ -173,6 +228,12 @@ body:is(.corpus-shell, .reading-shell) .vocabulary-callout {
   max-width: var(--mouseion-width-data);
   padding: var(--mouseion-space-3) var(--mouseion-space-4);
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  body:is(.corpus-shell, .reading-shell) .book-words__results-line {
+    padding-inline: 18px;
+  }
 }
 
 @media (max-width: 40rem) {
