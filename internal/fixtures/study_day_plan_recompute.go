@@ -13,16 +13,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// readyNewWordCandidates returns the fixture store's ready, usable new-word
-// candidates in stream order, without the setting's limit.
-func (s *Store) readyNewWordCandidates(ctx context.Context, owner, language string, now time.Time) ([]domain.StudyItem, error) {
-	progress, err := s.ListStudyProgress(ctx, owner, language)
-	if err != nil {
-		return nil, err
-	}
-	return s.readyNewWordCandidatesWithProgress(ctx, owner, language, progress, now)
-}
-
 func (s *Store) findStudyDayPlanOfDayLocked(owner, language, studyDay string) *domain.StudyDayPlan {
 	for i := range s.studyDayPlans {
 		plan := &s.studyDayPlans[i]

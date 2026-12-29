@@ -184,16 +184,6 @@ func defaultStudyNewWordsPerDayFor(s *Store, owner, language string) domain.Stud
 	return domain.DefaultStudyNewWordsPerDay
 }
 
-// readyNewWordCandidatesWithProgress is the fixture store's ready, usable
-// new-word candidates in stream order, without the setting's limit. The
-// caller supplies the progress snapshot.
-func (s *Store) readyNewWordCandidatesWithProgress(_ context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyItem, error) {
-	s.mu.Lock()
-	ordered, eligible := s.orderedNewWordCandidatesLocked(owner, language, progress, now)
-	s.mu.Unlock()
-	return domain.EligibleStudyDayNewWordCandidates(ordered, eligible), nil
-}
-
 // orderedNewWordCandidatesLocked reads the fixture's eligible ready new-word
 // candidates in stream order and the set of their identities. The predicate is
 // the one new-word selection uses (ADR 0193 §3, §9; ADR 0156, ADR 0160):

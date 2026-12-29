@@ -105,13 +105,3 @@ func removeActiveUnshownNewWordsUntil(items *[]StudyDayPlanItem, target int, now
 	}
 	return changed
 }
-
-func maxStudyDayPlanPosition(items []StudyDayPlanItem) int64 {
-	var maxPosition int64
-	for _, item := range items {
-		if item.Position > maxPosition {
-			maxPosition = item.Position
-		}
-	}
-	return maxPosition
-}
