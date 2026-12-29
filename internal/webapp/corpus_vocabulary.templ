@@ -215,13 +215,17 @@ templ vocabularyResults(view vocabularyView, csrf string) {
 			@vocabularySelectedBooksUnanalyzed(view)
 		} else {
 			<div id="vocabulary-results" class="vocabulary-results">
-				<h2 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1" autofocus?={ vocabularyHeadingFocused(view) }>{ vocabularySummary(view) }</h2>
+				<div class="book-words__results-line">
+					<h2 id="vocabulary-results-heading" class="book-words__summary" tabindex="-1" autofocus?={ vocabularyHeadingFocused(view) }>{ vocabularySummary(view) }<span class="sr-only">{ vocabularyAppliedFilters(view) }</span></h2>
+					<div class="book-words__results-controls">
+						@vocabularyComingUpFilter(view)
+						if !view.Address.Upcoming {
+							@vocabularySortLinks(view)
+						}
+					</div>
+				</div>
 				if view.FocusRowMissing() {
 					<p id="vocabulary-focus-row-missing" class="book-words__notice" role="status">The word you came from is no longer on this page. Your filters and page are restored; no other word was substituted.</p>
-				}
-				@vocabularyComingUpFilter(view)
-				if !view.Address.Upcoming {
-					@vocabularySortLinks(view)
 				}
 				@vocabularyEmpty(view)
 				if page.Total > 0 {
@@ -242,7 +246,6 @@ templ vocabularyComingUpFilter(view vocabularyView) {
 	if view.UpcomingAvailable {
 		{{ href := vocabularyUpcomingURL(view) }}
 		<div class="corpus-forms vocabulary-upcoming">
-			<p class="corpus-forms__label">Filter</p>
 			<div class="corpus-forms__list" role="group" aria-label="Filter words">
 				<a class="corpus-form" href={ templ.SafeURL(href) } { vocabularyUpcomingChipAttributes(href, view.Address.Upcoming)... }>Coming up</a>
 			</div>
@@ -371,7 +374,7 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 								}
 							</span>
 						</th>
-						<td role="cell" class="book-word__pos book-word__extra"><span class="book-word__pos-chip" title={ concordancePartOfSpeechName(row.UPOS) }>{ row.UPOS }</span></td>
+						<td role="cell" class="book-word__pos book-word__extra"><span class="book-word__pos-chip">{ capitalized(concordancePartOfSpeechName(row.UPOS)) }</span></td>
 						if selected {
 							<td role="cell" class="book-word__count book-words__number numeric" data-occurrences>
 								<span class="book-word__count-label">In selected Books: </span>{ readingCoverageCount(row.OccurrenceCount) }<span class="book-word__times" aria-hidden="true">×</span>
@@ -449,7 +452,7 @@ templ vocabularyWordUnmark(view vocabularyView, row vocabularyRow, csrf string) 
 templ VocabularyPager(view vocabularyView) {
 	{{ page := view.Page }}
 	<div class="book-words__pager">
-		<p class="numeric">{ fmt.Sprintf("Page %d of %d", page.Page, vocabularyBrowseLastPage(page.Total)) }</p>
+		<p class="numeric">{ vocabularyPagerSummary(page) }</p>
 		<nav aria-label="Word pages">
 			if page.Page > 1 {
 				{{ previous := vocabularyPageURL(page.Page-1, view) }}

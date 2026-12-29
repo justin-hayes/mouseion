@@ -35,7 +35,7 @@ test('the Corpus view switch moves between Vocabulary and Concordance', async ({
   const table = page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' });
   await expect(table).toBeVisible();
   await expect(table.getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'Occurrences', 'Books', 'Study state']);
-  await expect(page.locator('#vocabulary-results-heading')).toHaveText('26 words in your German books');
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('26 words · Page 1 of 2');
   await expect(page.locator('tr[data-book-word]')).toHaveCount(25);
   await expect(table.locator('[data-study-state]').first()).toHaveText('Not yet introduced');
   await expect(page.locator('#vocabulary-workflow')).not.toContainText(/\b(Known|Reserved|Unknown)\b/);
@@ -147,17 +147,17 @@ test('Vocabulary bulk marks the checked page and Undoes it', async ({ page }) =>
 test('Vocabulary pages in place with focus and opens a word in Concordance', async ({ page }) => {
   await openVocabulary(page);
   const pager = page.getByRole('navigation', { name: 'Word pages' });
-  await expect(page.getByText('Page 1 of 2')).toBeVisible();
+  await expect(page.getByText('Showing 1–25 of 26 words · Page 1 of 2')).toBeVisible();
   await pager.getByRole('link', { name: 'Next' }).click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?page=2&rev=/);
-  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  await expect(page.getByText('Showing 26 of 26 words · Page 2 of 2')).toBeVisible();
   await expect(page.locator('tr[data-book-word]')).toHaveCount(1);
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
   await expect(pager.getByRole('link', { name: 'Next' })).toHaveCount(0);
 
   await pager.getByRole('link', { name: 'Previous' }).click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?rev=/);
-  await expect(page.getByText('Page 1 of 2')).toBeVisible();
+  await expect(page.getByText('Showing 1–25 of 26 words · Page 1 of 2')).toBeVisible();
   await expect(page.locator('tr[data-book-word]')).toHaveCount(25);
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
 
@@ -178,7 +178,7 @@ test('Vocabulary pages in place with focus and opens a word in Concordance', asy
   await back.click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?/);
   await expect(page.getByRole('row').filter({ hasText: 'Haus' })).toBeFocused();
-  await expect(page.locator('#vocabulary-results-heading')).toHaveText('26 words in your German books');
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('26 words · Page 1 of 2');
 });
 
 test('Vocabulary limits the list to selected Books by keyboard', async ({ page }) => {
@@ -207,7 +207,7 @@ test('Vocabulary limits the list to selected Books by keyboard', async ({ page }
   await expect(replaced.locator('summary')).toHaveText('Route match: familiar German');
   const selectedTable = page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' });
   await expect(selectedTable.getByRole('columnheader')).toHaveText(['Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state']);
-  await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words in your German books');
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words · Page 1 of 1');
   const firstRow = selectedTable.locator('tr[data-book-word]').first();
   await expect(firstRow.locator('[data-occurrences]')).toContainText('In selected Books: 5');
   await expect(firstRow.locator('[data-occurrences-all]')).toContainText('All Books: 8');
@@ -250,7 +250,7 @@ test('Vocabulary filters combine, update the address and focus the results headi
   expect(url.searchParams.getAll('pos')).toEqual(['NOUN']);
   const heading = page.locator('#vocabulary-results-heading');
   await expect(heading).toBeFocused();
-  await expect(heading).toHaveText('1 word in your German books · noun · Mature · starting with “ha”');
+  await expect(heading).toHaveText('1 word · Page 1 of 1 · noun · Mature · starting with “ha”');
   await expect(page.locator('tr[data-book-word]')).toHaveCount(1);
   await expect(page.locator('tr[data-book-word] a')).toHaveText('Haus');
 
@@ -263,7 +263,7 @@ test('Vocabulary filters combine, update the address and focus the results headi
   await applied.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page).toHaveURL(/q=zz/);
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
-  await expect(page.locator('#vocabulary-results-heading')).toHaveText('0 words in your German books · noun · Mature · starting with “zz”');
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('0 words · noun · Mature · starting with “zz”');
   await expect(page.getByText('No words match these filters.')).toBeVisible();
   const clear = page.getByRole('link', { name: 'Clear filters', exact: true });
   await expect(clear).toHaveAttribute('href', '/de/corpus/vocabulary#vocabulary-results-heading');
@@ -288,10 +288,10 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     const pager = page.getByRole('navigation', { name: 'Word pages' });
     await pager.getByRole('link', { name: 'Next' }).click();
     await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?page=2&rev=/);
-    await expect(page.getByText('Page 2 of 2')).toBeVisible();
+    await expect(page.getByText('Showing 26 of 26 words · Page 2 of 2')).toBeVisible();
     await expect(page.locator('tr[data-book-word]')).toHaveCount(1);
     await pager.getByRole('link', { name: 'Previous' }).click();
-    await expect(page.getByText('Page 1 of 2')).toBeVisible();
+    await expect(page.getByText('Showing 1–25 of 26 words · Page 1 of 2')).toBeVisible();
     await expect(page.locator('tr[data-book-word]')).toHaveCount(25);
 
     const selector = page.locator('details.vocabulary-books');
@@ -309,7 +309,7 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await comingUp.click();
     await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match&upcoming=1$/);
     await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
-    await expect(page.locator('#vocabulary-results-heading')).toHaveText('2 words in your German books · coming up');
+    await expect(page.locator('#vocabulary-results-heading')).toHaveText('2 words · Page 1 of 1 · coming up');
     await expect(page.locator('tr[data-book-word]')).toHaveCount(2);
     const activeComingUp = page.getByRole('link', { name: 'Coming up', exact: true });
     await expect(activeComingUp).toHaveAttribute('aria-current', 'true');
@@ -318,7 +318,7 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await activeComingUp.click();
     await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match$/);
     await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
-    await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words in your German books');
+    await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words · Page 1 of 1');
     await expect(page.locator('tr[data-book-word]')).toHaveCount(3);
     await expect(page.locator('[data-upcoming]')).toHaveCount(0);
     await page.locator('details.vocabulary-books summary').click();
@@ -338,7 +338,7 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     expect(filteredURL.searchParams.get('state')).toBe('mature');
     expect(filteredURL.searchParams.getAll('pos')).toEqual(['NOUN']);
     await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
-    await expect(page.locator('#vocabulary-results-heading')).toHaveText('1 word in your German books · noun · Mature · starting with “ha”');
+    await expect(page.locator('#vocabulary-results-heading')).toHaveText('1 word · Page 1 of 1 · noun · Mature · starting with “ha”');
     await expect(page.locator('tr[data-book-word]')).toHaveCount(1);
     await expect(page.locator('tr[data-book-word] a')).toHaveText('Haus');
 
@@ -461,7 +461,7 @@ test('choosing a sort reorders the rows and updates the address', async ({ page 
 test('Vocabulary Coming up turns on and off for one Started Book', async ({ page }) => {
   await signIn(page);
   await page.goto('/de/corpus/vocabulary?book=fixture-route-match');
-  await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words in your German books');
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words · Page 1 of 1');
   const comingUp = page.getByRole('link', { name: 'Coming up', exact: true });
   await expect(comingUp).toHaveAttribute('href', '/de/corpus/vocabulary?book=fixture-route-match&upcoming=1');
   await expect(comingUp).not.toHaveAttribute('aria-current', 'true');
@@ -469,7 +469,7 @@ test('Vocabulary Coming up turns on and off for one Started Book', async ({ page
 
   await comingUp.click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match&upcoming=1$/);
-  await expect(page.locator('#vocabulary-results-heading')).toHaveText('2 words in your German books · coming up');
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('2 words · Page 1 of 1 · coming up');
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
   const active = page.getByRole('link', { name: 'Coming up', exact: true });
   await expect(active).toHaveAttribute('aria-current', 'true');
@@ -482,7 +482,7 @@ test('Vocabulary Coming up turns on and off for one Started Book', async ({ page
 
   await active.click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match$/);
-  await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words in your German books');
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words · Page 1 of 1');
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
   await expect(page.locator('tr[data-book-word]')).toHaveCount(3);
   await expect(page.locator('[data-upcoming]')).toHaveCount(0);
@@ -493,7 +493,7 @@ test('Vocabulary Coming up breaks a tie by earliest occurrence in the fixture pa
   await signIn(page);
   await page.goto('/it/corpus/vocabulary?book=fixture-italian-goal&q=paging&upcoming=1');
   await expect(page.locator('#vocabulary-results-heading')).toHaveText(
-    '4 words in your Italian books · coming up · starting with “paging”',
+    '4 words · Page 1 of 1 · coming up · starting with “paging”',
   );
   const rows = page.locator('tr[data-book-word]');
   await expect(rows).toHaveCount(4);
@@ -560,6 +560,7 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
   await expect(row.locator('.book-word__count')).toContainText('×');
   await row.locator('summary').click();
   await expect(row.locator('.book-word__pos')).toBeVisible();
+  await expect(row.locator('.book-word__pos-chip')).toHaveText('Verb');
   await expect(row.locator('.book-word__all')).toContainText('Books: 2');
   await expectNoPageOverflow(page, '320px expanded row');
 
@@ -571,7 +572,7 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
     expect(box.x + box.width).toBeLessThanOrEqual(321);
   }
   await pager.getByRole('link', { name: 'Next' }).click();
-  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  await expect(page.getByText('Showing 26 of 26 words · Page 2 of 2')).toBeVisible();
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
   await expectNoPageOverflow(page, '320px page 2');
 
@@ -581,7 +582,7 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
   await filter.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?/);
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
-  await expect(page.locator('#vocabulary-results-heading')).toHaveText('1 word in your German books · noun · Mature · starting with “ha”');
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('1 word · Page 1 of 1 · noun · Mature · starting with “ha”');
   await expect(page.locator('tr[data-book-word]')).toHaveCount(1);
   await expectNoPageOverflow(page, '320px filtered vocabulary');
 

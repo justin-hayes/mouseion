@@ -5,7 +5,6 @@ package webapp
 import (
 	"context"
 	"fmt"
-	"html"
 	"net/http"
 	"strings"
 	"testing"
@@ -16,18 +15,7 @@ import (
 )
 
 func vocabularyFilterHeadingText(body string) string {
-	const marker = `<h2 id="vocabulary-results-heading"`
-	at := strings.Index(body, marker)
-	if at < 0 {
-		return ""
-	}
-	rest := body[at:]
-	rest = rest[strings.Index(rest, ">")+1:]
-	end := strings.Index(rest, "</h2>")
-	if end < 0 {
-		return ""
-	}
-	return html.UnescapeString(rest[:end])
+	return vocabularyHeadingText(body)
 }
 
 func TestVocabularyFilters(t *testing.T) {
@@ -55,8 +43,8 @@ func TestVocabularyFilters(t *testing.T) {
 		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?q=ha", nil, cookies)
 		require.Equal(t, http.StatusOK, response.Code)
 		body := response.Body.String()
-		require.Equal(t, "1 word in your German books · starting with “ha”", vocabularyFilterHeadingText(body))
-		require.Contains(t, body, "Page 1 of 1")
+		require.Equal(t, "1 word · Page 1 of 1 · starting with “ha”", vocabularyFilterHeadingText(body))
+		require.Contains(t, body, "Showing 1 of 1 word · Page 1 of 1")
 		require.Equal(t, 1, strings.Count(body, "data-book-word "))
 		require.NotEmpty(t, vocabularyRowHTML(body, "haus"))
 		assert.Empty(t, vocabularyRowHTML(body, "heim"), "the prefix does not widen to the other lemma")
@@ -67,8 +55,8 @@ func TestVocabularyFilters(t *testing.T) {
 		mature := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?state=mature", nil, cookies)
 		require.Equal(t, http.StatusOK, mature.Code)
 		matureBody := mature.Body.String()
-		require.Equal(t, "1 word in your German books · Mature", vocabularyFilterHeadingText(matureBody))
-		require.Contains(t, matureBody, "Page 1 of 1")
+		require.Equal(t, "1 word · Page 1 of 1 · Mature", vocabularyFilterHeadingText(matureBody))
+		require.Contains(t, matureBody, "Showing 1 of 1 word · Page 1 of 1")
 		require.NotEmpty(t, vocabularyRowHTML(matureBody, "haus"))
 		assert.Empty(t, vocabularyRowHTML(matureBody, "heim"))
 		assert.Empty(t, vocabularyRowHTML(matureBody, "gehen"))
@@ -76,7 +64,7 @@ func TestVocabularyFilters(t *testing.T) {
 		study := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?state=in-study", nil, cookies)
 		require.Equal(t, http.StatusOK, study.Code)
 		studyBody := study.Body.String()
-		require.Equal(t, "1 word in your German books · In study", vocabularyFilterHeadingText(studyBody))
+		require.Equal(t, "1 word · Page 1 of 1 · In study", vocabularyFilterHeadingText(studyBody))
 		require.NotEmpty(t, vocabularyRowHTML(studyBody, "heim"))
 		assert.Empty(t, vocabularyRowHTML(studyBody, "haus"))
 	})
@@ -85,26 +73,26 @@ func TestVocabularyFilters(t *testing.T) {
 		verb := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?pos=VERB", nil, cookies)
 		require.Equal(t, http.StatusOK, verb.Code)
 		verbBody := verb.Body.String()
-		require.Equal(t, "1 word in your German books · verb", vocabularyFilterHeadingText(verbBody))
-		require.Contains(t, verbBody, "Page 1 of 1")
+		require.Equal(t, "1 word · Page 1 of 1 · verb", vocabularyFilterHeadingText(verbBody))
+		require.Contains(t, verbBody, "Showing 1 of 1 word · Page 1 of 1")
 		require.NotEmpty(t, vocabularyRowHTML(verbBody, "gehen"))
 		assert.Empty(t, vocabularyRowHTML(verbBody, "haus"))
 
 		adjective := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?pos=ADJ", nil, cookies)
 		require.Equal(t, http.StatusOK, adjective.Code)
-		require.Equal(t, "1 word in your German books · adjective", vocabularyFilterHeadingText(adjective.Body.String()))
+		require.Equal(t, "1 word · Page 1 of 1 · adjective", vocabularyFilterHeadingText(adjective.Body.String()))
 		require.NotEmpty(t, vocabularyRowHTML(adjective.Body.String(), "schnell"))
 
 		adverb := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?pos=ADV", nil, cookies)
 		require.Equal(t, http.StatusOK, adverb.Code)
-		require.Equal(t, "1 word in your German books · adverb", vocabularyFilterHeadingText(adverb.Body.String()))
+		require.Equal(t, "1 word · Page 1 of 1 · adverb", vocabularyFilterHeadingText(adverb.Body.String()))
 		require.NotEmpty(t, vocabularyRowHTML(adverb.Body.String(), "bald"))
 
 		nouns := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?pos=NOUN", nil, cookies)
 		require.Equal(t, http.StatusOK, nouns.Code)
 		nounBody := nouns.Body.String()
-		require.Equal(t, "32 words in your German books · noun", vocabularyFilterHeadingText(nounBody))
-		require.Contains(t, nounBody, "Page 1 of 2")
+		require.Equal(t, "32 words · Page 1 of 2 · noun", vocabularyFilterHeadingText(nounBody))
+		require.Contains(t, nounBody, "Showing 1–25 of 32 words · Page 1 of 2")
 		require.Equal(t, 25, strings.Count(nounBody, "data-book-word "))
 		require.NotEmpty(t, vocabularyRowHTML(nounBody, "filler00"))
 		require.Regexp(t, `href="/de/corpus/vocabulary\?page=2&amp;pos=NOUN&amp;rev=[0-9a-f]+"`, nounBody,
@@ -115,8 +103,8 @@ func TestVocabularyFilters(t *testing.T) {
 		both := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?pos=VERB&pos=NOUN&pos=VERB", nil, cookies)
 		require.Equal(t, http.StatusOK, both.Code)
 		bothBody := both.Body.String()
-		require.Equal(t, "33 words in your German books · noun, verb", vocabularyFilterHeadingText(bothBody))
-		require.Contains(t, bothBody, "Page 1 of 2")
+		require.Equal(t, "33 words · Page 1 of 2 · noun, verb", vocabularyFilterHeadingText(bothBody))
+		require.Contains(t, bothBody, "Showing 1–25 of 33 words · Page 1 of 2")
 		require.NotEmpty(t, vocabularyRowHTML(bothBody, "gehen"))
 		require.NotEmpty(t, vocabularyRowHTML(bothBody, "haus"))
 		assert.Empty(t, vocabularyRowHTML(bothBody, "schnell"))
@@ -124,8 +112,8 @@ func TestVocabularyFilters(t *testing.T) {
 		all := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?pos=ADV&pos=VERB&pos=NOUN&pos=ADJ", nil, cookies)
 		require.Equal(t, http.StatusOK, all.Code)
 		allBody := all.Body.String()
-		require.Equal(t, "35 words in your German books", vocabularyFilterHeadingText(allBody))
-		require.Contains(t, allBody, "Page 1 of 2")
+		require.Equal(t, "35 words · Page 1 of 2", vocabularyFilterHeadingText(allBody))
+		require.Contains(t, allBody, "Showing 1–25 of 35 words · Page 1 of 2")
 		require.NotEmpty(t, vocabularyRowHTML(allBody, "gehen"))
 		require.NotEmpty(t, vocabularyRowHTML(allBody, "bald"))
 	})
@@ -134,22 +122,22 @@ func TestVocabularyFilters(t *testing.T) {
 		combined := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?q=ha&state=mature&pos=NOUN", nil, cookies)
 		require.Equal(t, http.StatusOK, combined.Code)
 		combinedBody := combined.Body.String()
-		require.Equal(t, "1 word in your German books · noun · Mature · starting with “ha”", vocabularyFilterHeadingText(combinedBody))
-		require.Contains(t, combinedBody, "Page 1 of 1")
+		require.Equal(t, "1 word · Page 1 of 1 · noun · Mature · starting with “ha”", vocabularyFilterHeadingText(combinedBody))
+		require.Contains(t, combinedBody, "Showing 1 of 1 word · Page 1 of 1")
 		require.NotEmpty(t, vocabularyRowHTML(combinedBody, "haus"))
 
 		fillers := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?q=f&state=not-introduced&pos=NOUN", nil, cookies)
 		require.Equal(t, http.StatusOK, fillers.Code)
 		fillersBody := fillers.Body.String()
-		require.Equal(t, "30 words in your German books · noun · Not yet introduced · starting with “f”", vocabularyFilterHeadingText(fillersBody))
-		require.Contains(t, fillersBody, "Page 1 of 2")
+		require.Equal(t, "30 words · Page 1 of 2 · noun · Not yet introduced · starting with “f”", vocabularyFilterHeadingText(fillersBody))
+		require.Contains(t, fillersBody, "Showing 1–25 of 30 words · Page 1 of 2")
 		require.Equal(t, 25, strings.Count(fillersBody, "data-book-word "))
 		require.Regexp(t, `href="/de/corpus/vocabulary\?page=2&amp;pos=NOUN&amp;q=f&amp;rev=[0-9a-f]+&amp;state=not-introduced"`, fillersBody)
 
 		empty := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?q=ha&state=mature&pos=VERB", nil, cookies)
 		require.Equal(t, http.StatusOK, empty.Code)
 		emptyBody := empty.Body.String()
-		require.Equal(t, "0 words in your German books · verb · Mature · starting with “ha”", vocabularyFilterHeadingText(emptyBody))
+		require.Equal(t, "0 words · verb · Mature · starting with “ha”", vocabularyFilterHeadingText(emptyBody))
 		require.Contains(t, emptyBody, "No words match these filters.")
 		require.Contains(t, emptyBody, `href="/de/corpus/vocabulary#vocabulary-results-heading"`)
 		require.Contains(t, emptyBody, `>Clear filters</a>`)

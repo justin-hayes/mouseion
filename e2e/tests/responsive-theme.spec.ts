@@ -427,6 +427,35 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
   });
 
+  test('Vocabulary results line wraps a long prefix at 200% text in both themes', async ({ page }) => {
+    await signIn(page);
+    await page.setViewportSize({ width: 320, height: 812 });
+    const longPrefix = 'donaudampfschifffahrtsgesellschaftskapitänsmützen'.repeat(3);
+    await page.goto('/de/corpus/vocabulary?q=' + encodeURIComponent(longPrefix));
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const viewportWidth = await page.evaluate(() => window.innerWidth);
+    for (const theme of ['light', 'dark'] as const) {
+      await page.locator('html').evaluate((node, value) => node.setAttribute('data-theme', value), theme);
+      const heading = page.locator('#vocabulary-results-heading');
+      await expect(heading).toBeVisible();
+      await expect(heading).toContainText(longPrefix);
+      await expect(page.getByRole('group', { name: 'Sort words' })).toBeVisible();
+      await expectNoPageOverflow(page);
+      const boxes = await page.locator('.book-words__results-line').locator('h2, a.corpus-form').evaluateAll((nodes) => nodes.map((node) => {
+        const box = node.getBoundingClientRect();
+        return { left: box.left, right: box.right, text: node.textContent?.trim() };
+      }));
+      expect(boxes.length).toBeGreaterThan(0);
+      for (const box of boxes) {
+        expect(box.left, box.text).toBeGreaterThanOrEqual(-1);
+        expect(box.right, box.text).toBeLessThanOrEqual(viewportWidth + 1);
+      }
+      expect(await textContrast(heading)).toBeGreaterThanOrEqual(4.5);
+      expect(await textContrast(page.locator('.vocabulary-sorts .corpus-forms__label'))).toBeGreaterThanOrEqual(4.5);
+      expect(await textContrast(page.locator('.vocabulary-sorts a.corpus-form').first())).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   test('Concordance and occurrence review use owned styles at compact, desktop, dark, and 200% text size', async ({ page }) => {
     await signIn(page);
     // Runs at the project's viewport and scheme; the 200% text pass below is the
