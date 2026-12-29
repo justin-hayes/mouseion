@@ -1,10 +1,13 @@
 package webapp
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"testing"
@@ -267,6 +270,87 @@ type failingEnqueueStudy struct {
 
 func (s failingEnqueueStudy) EnqueueStudyPreparation(context.Context, string, string) error {
 	return s.err
+}
+
+// countingEnqueueStudy counts the best-effort preparation requests a handler
+// makes through the Study service seam.
+type countingEnqueueStudy struct {
+	Study
+	calls int
+}
+
+func (s *countingEnqueueStudy) EnqueueStudyPreparation(context.Context, string, string) error {
+	s.calls++
+	return nil
+}
+
+// New words a day queues preparation only when the saved value changes: saving
+// the same value asks for nothing, and a change asks once. A raise shows the
+// next-Study-day notice while a same or lower value starts today.
+func TestStudyNewWordsPerDayQueuesPreparationOnlyForAChangedSetting(t *testing.T) {
+	t.Parallel()
+	var study *countingEnqueueStudy
+	h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+		study = &countingEnqueueStudy{Study: services.Study}
+		services.Study = study
+	})
+	save := func(value string) *httptest.ResponseRecorder {
+		return readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {value},
+		}, cookies)
+	}
+	savedValue := func() domain.StudyNewWordsPerDay {
+		saved, err := store.StudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		return saved
+	}
+
+	same := save("10")
+	require.Equal(t, http.StatusSeeOther, same.Code)
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day", same.Header().Get("Location"), "saving the same value starts today, not tomorrow")
+	assert.Zero(t, study.calls, "saving the same value queues no preparation")
+	assert.Equal(t, domain.StudyNewWordsPerDay(10), savedValue())
+
+	lowered := save("5")
+	require.Equal(t, http.StatusSeeOther, lowered.Code)
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day", lowered.Header().Get("Location"))
+	assert.Equal(t, 1, study.calls, "changing the setting queues one preparation")
+	assert.Equal(t, domain.StudyNewWordsPerDay(5), savedValue())
+
+	require.Equal(t, http.StatusSeeOther, save("5").Code)
+	assert.Equal(t, 1, study.calls, "saving the same lowered value queues nothing")
+
+	raised := save("20")
+	require.Equal(t, http.StatusSeeOther, raised.Code)
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day-next-day", raised.Header().Get("Location"))
+	assert.Equal(t, 2, study.calls, "raising the setting queues one preparation")
+	assert.Equal(t, domain.StudyNewWordsPerDay(20), savedValue())
+}
+
+// A failed best-effort preparation enqueue after the setting is saved is
+// logged for the operator while the request still returns to Study details.
+//
+//nolint:paralleltest // it captures the process-wide log output.
+func TestStudyNewWordsPerDayLogsAFailedBestEffortEnqueue(t *testing.T) {
+	h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+		fixtureStore, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		services.Study = failingEnqueueStudy{Study: fixtures.Study{Store: fixtureStore}, err: errors.New("queue unavailable")}
+	})
+	var logs bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	response := readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {"20"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day-next-day", response.Header().Get("Location"))
+	assert.Contains(t, logs.String(), "mouseion: enqueue study preparation: queue unavailable")
+	saved, err := store.StudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyNewWordsPerDay(20), saved)
 }
 
 // With New words a day 0 the fixture plan holds no new word; a fresh plan with
