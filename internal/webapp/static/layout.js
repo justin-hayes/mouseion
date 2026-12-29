@@ -38,11 +38,11 @@
     return true;
   }
 
-  // The account menu, the background activity popover and each Book's actions
-  // menu are native disclosures. Escape and a click elsewhere also close them,
-  // and Escape returns focus to the summary.
+  // The account menu, the background activity popover, each Book's actions
+  // menu and the Vocabulary Books panel are native disclosures. Escape and a
+  // click elsewhere also close them, and Escape returns focus to the summary.
   function openMenus(doc) {
-    return doc.querySelectorAll('.site-header__account[open], .activity-popover[open], .row-menu[open]');
+    return doc.querySelectorAll('.site-header__account[open], .activity-popover[open], .row-menu[open], .vocabulary-books[open]');
   }
 
   function closeMenusOnEscape(doc, evt) {
@@ -57,7 +57,13 @@
 
   function closeMenusOnOutsideClick(doc, evt) {
     for (const menu of openMenus(doc)) {
-      if (!menu.contains(evt.target)) menu.removeAttribute('open');
+      if (menu.contains(evt.target)) continue;
+      // A submit button in the menu's own form submits the menu's fields
+      // (the Vocabulary filter's Search applies ticked Books); closing the
+      // disclosure first would drop them from the submission.
+      const submit = evt.target?.closest?.('button[type="submit"], input[type="submit"]');
+      if (submit && menu.closest?.('form')?.contains(evt.target)) continue;
+      menu.removeAttribute('open');
     }
   }
 

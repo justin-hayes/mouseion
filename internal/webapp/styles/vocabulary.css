@@ -41,77 +41,6 @@ body:is(.corpus-shell, .reading-shell) .vocabulary-scope {
   overflow-wrap: anywhere;
 }
 
-body:is(.corpus-shell, .reading-shell) .vocabulary-filter {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1fr) auto;
-  align-items: end;
-  gap: var(--mouseion-space-2) var(--mouseion-space-4);
-  margin-block: var(--mouseion-space-4);
-  border-block: 1px solid var(--line);
-  padding-block: var(--mouseion-space-3);
-}
-
-body:is(.corpus-shell, .reading-shell) .vocabulary-filter > label:first-of-type,
-body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .input {
-  grid-column: 1;
-}
-
-body:is(.corpus-shell, .reading-shell) .vocabulary-filter > label:first-of-type {
-  margin: 0;
-  font-weight: 600;
-}
-
-body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .input {
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-}
-
-body:is(.corpus-shell, .reading-shell) .vocabulary-filter > p {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--mouseion-font-size-metadata);
-}
-
-body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .vocabulary-exclusions {
-  max-width: 72ch;
-  color: var(--ink);
-}
-
-body:is(.corpus-shell, .reading-shell) .vocabulary-applied-query {
-  margin-block: var(--mouseion-space-2);
-  color: var(--muted);
-  font-size: var(--mouseion-font-size-metadata);
-}
-
-body:is(.corpus-shell, .reading-shell) .vocabulary-filter > label:has(input[type="checkbox"]) {
-  grid-column: 1;
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  gap: var(--mouseion-space-2);
-  margin: 0;
-  line-height: 1.5;
-  cursor: pointer;
-}
-
-/* Keep the native checkbox glyph compact; the associated label is the target. */
-body:is(.corpus-shell, .reading-shell) .vocabulary-filter input[type="checkbox"] {
-  flex: 0 0 auto;
-  width: 1.25rem;
-  height: 1.25rem;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--ink-blue);
-}
-
-body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .btn {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  min-width: 6rem;
-}
-
 body:is(.corpus-shell, .reading-shell) #vocabulary-browse-results > p {
   max-width: var(--mouseion-width-data);
 }
@@ -226,19 +155,6 @@ body:is(.corpus-shell, .reading-shell) .vocabulary-callout {
   body:is(.corpus-shell, .reading-shell) > #main-content > .vocabulary-page-header {
     align-items: flex-start;
     gap: var(--mouseion-space-1) var(--mouseion-space-3);
-  }
-
-  body:is(.corpus-shell, .reading-shell) .vocabulary-filter {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  body:is(.corpus-shell, .reading-shell) .vocabulary-filter > :is(label, .input, p, .btn) {
-    grid-column: 1;
-    grid-row: auto;
-  }
-
-  body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .btn {
-    width: 100%;
   }
 
   body:is(.corpus-shell, .reading-shell) #vocabulary-browse-results > section[aria-label="Vocabulary pages"] {

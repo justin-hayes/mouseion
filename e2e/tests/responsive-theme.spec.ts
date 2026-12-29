@@ -348,13 +348,13 @@ test.describe('responsive and theme regression coverage', () => {
     const firstResultSize = await firstResult.boundingBox();
     expect(firstResultSize).not.toBeNull();
     expect(firstResultSize!.height).toBeGreaterThanOrEqual(44);
-    expect(await textContrast(page.locator('.book-words__filter button'))).toBeGreaterThanOrEqual(4.5);
+    expect(await textContrast(page.locator('[data-vocabulary-filter]').getByRole('button', { name: 'Search', exact: true }))).toBeGreaterThanOrEqual(4.5);
     expect(await textContrast(page.locator('#vocabulary-prefix'))).toBeGreaterThanOrEqual(4.5);
 
     const addFirstResult = firstResult.getByRole('button', { name: 'Select', exact: true });
     if (await addFirstResult.count()) await addFirstResult.click();
 
-    const browseControls = page.locator('.book-words__filter input[type="search"], .book-words__filter select, .book-words__filter button, #vocabulary-browse-results td button, #vocabulary-browse-results tbody th a, #vocabulary-browse-results tbody summary');
+    const browseControls = page.locator('[data-vocabulary-filter] input[type="search"], [data-vocabulary-filter] select, [data-vocabulary-filter] button, [data-vocabulary-filter] summary:visible, #vocabulary-workflow td button, #vocabulary-workflow tbody th a, #vocabulary-workflow tbody summary');
     // A compact row hides its state forms until its disclosure opens, so only
     // rendered controls are measured here; the row's own controls are measured
     // open below.
@@ -410,7 +410,7 @@ test.describe('responsive and theme regression coverage', () => {
     expect(await page.locator('#vocabulary-prefix').evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
 
     await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'dark'));
-    await expect.poll(() => textContrast(page.locator('.book-words__filter button'))).toBeGreaterThanOrEqual(4.5);
+    await expect.poll(() => textContrast(page.locator('[data-vocabulary-filter]').getByRole('button', { name: 'Search', exact: true }))).toBeGreaterThanOrEqual(4.5);
     await expect.poll(() => textContrast(page.locator('#vocabulary-prefix'))).toBeGreaterThanOrEqual(4.5);
     expect(await page.locator('#vocabulary-prefix').evaluate(renderedTextContrast, true)).toBeGreaterThanOrEqual(3);
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
@@ -453,6 +453,30 @@ test.describe('responsive and theme regression coverage', () => {
       expect(await textContrast(heading)).toBeGreaterThanOrEqual(4.5);
       expect(await textContrast(page.locator('.vocabulary-sorts .corpus-forms__label'))).toBeGreaterThanOrEqual(4.5);
       expect(await textContrast(page.locator('.vocabulary-sorts a.corpus-form').first())).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test('Vocabulary filter bar and open Books panel fit 200% text in both themes', async ({ page }) => {
+    await signIn(page);
+    await page.setViewportSize({ width: 320, height: 812 });
+    await page.goto('/de/corpus/vocabulary');
+    const filter = page.locator('[data-vocabulary-filter]');
+    const selector = filter.locator('details.vocabulary-books');
+    await selector.locator(':scope > summary').click();
+    await expect(selector).toHaveAttribute('open', '');
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const viewportWidth = await page.evaluate(() => window.innerWidth);
+    for (const theme of ['light', 'dark'] as const) {
+      await page.locator('html').evaluate((node, value) => node.setAttribute('data-theme', value), theme);
+      await expectNoPageOverflow(page, `${theme} 200% filter bar and Books panel`);
+      const controls = filter.locator('input[type="search"]:visible, select:visible, button:visible, summary:visible, input[type="checkbox"]:visible');
+      for (const control of await controls.all()) {
+        const box = (await control.boundingBox())!;
+        expect(box.x, `${theme} ${await control.textContent()}`).toBeGreaterThanOrEqual(-1);
+        expect(box.x + box.width, `${theme} ${await control.textContent()}`).toBeLessThanOrEqual(viewportWidth + 1);
+      }
+      expect(await textContrast(filter.getByRole('button', { name: 'Search', exact: true }))).toBeGreaterThanOrEqual(4.5);
+      expect(await textContrast(selector.locator(':scope > summary'))).toBeGreaterThanOrEqual(4.5);
     }
   });
 

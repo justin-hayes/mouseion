@@ -411,12 +411,17 @@ func vocabularyComingUpOffered(address vocabularyAddress, options []domain.MyBoo
 	return false
 }
 
-// vocabularyBooksSummary is the Book selector's summary: all Books when none
-// is selected, the Book title for one, or the count for several.
+// vocabularyBooksSummary is the Books control's summary: the analyzed Book
+// count when none is selected (or a plain "No analyzed Books" when there are
+// none), the Book title for one, or the count for several.
 func vocabularyBooksSummary(view vocabularyView) string {
 	switch len(view.Address.Books) {
 	case 0:
-		return "All Books"
+		analyzed := len(vocabularyAnalyzedBookOptions(view.BookOptions))
+		if analyzed == 0 {
+			return "No analyzed Books"
+		}
+		return fmt.Sprintf("All analyzed Books (%d)", analyzed)
 	case 1:
 		if title := vocabularySelectedBookTitle(view, view.Address.Books[0]); title != "" {
 			return title
@@ -425,6 +430,41 @@ func vocabularyBooksSummary(view vocabularyView) string {
 	default:
 		return strconv.Itoa(len(view.Address.Books)) + " Books"
 	}
+}
+
+// vocabularyAnalyzedBookOptions returns the Book options with a current
+// completed analysis, keeping the store's title-then-id order.
+func vocabularyAnalyzedBookOptions(options []domain.MyBook) []domain.MyBook {
+	analyzed := make([]domain.MyBook, 0, len(options))
+	for _, option := range options {
+		if vocabularyBookHasCurrentAnalysis(option) {
+			analyzed = append(analyzed, option)
+		}
+	}
+	return analyzed
+}
+
+// vocabularyUnanalyzedBookOptions returns the Book options without a current
+// completed analysis, keeping the store's title-then-id order.
+func vocabularyUnanalyzedBookOptions(options []domain.MyBook) []domain.MyBook {
+	unanalyzed := make([]domain.MyBook, 0, len(options))
+	for _, option := range options {
+		if !vocabularyBookHasCurrentAnalysis(option) {
+			unanalyzed = append(unanalyzed, option)
+		}
+	}
+	return unanalyzed
+}
+
+// vocabularyUnanalyzedBookSelected reports whether a selected Book has no
+// current completed analysis, so its nested disclosure opens to show it.
+func vocabularyUnanalyzedBookSelected(view vocabularyView) bool {
+	for _, option := range view.BookOptions {
+		if !vocabularyBookHasCurrentAnalysis(option) && vocabularyBookSelected(view.Address, option.Book.ID) {
+			return true
+		}
+	}
+	return false
 }
 
 // vocabularySelectedBookTitle finds the title of the one selected Book.
@@ -572,14 +612,14 @@ func vocabularyPOSSelected(address vocabularyAddress, upos string) bool {
 	return slices.Contains(canonicalVocabularyUPOS(address.POS), upos)
 }
 
-// vocabularyFilterCarry keeps the other views' parameters in the Vocabulary
-// filter form, except the form's own filters, page and revision. Later tickets
-// add sort, Book selection and Coming up to the address and they are carried
-// automatically.
+// vocabularyFilterCarry keeps the parameters the Vocabulary filter form does
+// not itself hold: the chosen sort and the Coming up filter. Book selection is
+// carried by the Books checkboxes and the form's own q, state and pos fields
+// submit themselves; page, revision and row focus start over on every submit.
 func vocabularyFilterCarry(address vocabularyAddress) url.Values {
 	values := vocabularyAddressValues(address)
-	for _, own := range []string{"page", "pos", "q", "rev", "state"} {
-		values.Del(own)
+	for _, drop := range []string{"book", "page", "pos", "q", "rev", "row", "state"} {
+		values.Del(drop)
 	}
 	return values
 }
