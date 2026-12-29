@@ -152,7 +152,9 @@ func TestStudyDetailsChangingSettingsReturnsWithMessage(t *testing.T) {
 	// The overview row has no status form, so every status post returns here.
 	response = s.post("/study/status", url.Values{"language": {"de"}, "status": {"acquiring"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/details?saved=status", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/details?saved=status-next-day", response.Header().Get("Location"))
+	page = getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
+	assert.Contains(t, page, "German is now Acquiring. New cards start with your next Study day.")
 }
 
 // Opening Study details never shows Checklist figures, even when Today has

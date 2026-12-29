@@ -179,7 +179,7 @@ func TestStudyTodayMaintainingPlansProductionWhilePausedHoldsNone(t *testing.T) 
 	})
 }
 
-func TestStudyTodayPausingTombstonesUnshownProductionAndUnpausingRestoresIt(t *testing.T) {
+func TestStudyTodayPausingTombstonesUnshownProductionAndUnpausingAddsNothing(t *testing.T) {
 	t.Parallel()
 	s := newPlanProductionHarness(t, []string{"haus"}, map[string]float64{"haus": 4.2})
 	s.seedProductionWords("haus")
@@ -199,11 +199,19 @@ func TestStudyTodayPausingTombstonesUnshownProductionAndUnpausingRestoresIt(t *t
 
 	s.clock.Advance(time.Minute)
 	require.NoError(t, s.store.SetStudyLanguageStatus(s.ctx, s.owner.ID, "de", domain.StudyStatusMaintaining, s.clock.Now()))
-	restored := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
-	require.Len(t, restored.Items, 1)
-	assert.True(t, restored.Items[0].RemovedAt.IsZero(), "unpausing restores an eligible status entry")
-	assert.Empty(t, restored.Items[0].RemovedReason)
-	assert.Equal(t, 1, restored.Remaining())
+	still := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	require.Len(t, still.Items, 1)
+	assert.Equal(t, paused.Items, still.Items, "returning from Paused restores nothing that day")
+	assert.Equal(t, 0, still.Remaining())
+
+	// The next Study day's plan follows the new status: Maintaining holds
+	// Production entries.
+	s.clock.Set(berlinTime(t, 26, 6))
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	next := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	require.Len(t, planProductionItems(next), 1)
+	assert.Equal(t, domain.StudyDayPlanFirstProduction, planProductionItems(next)[0].Kind)
+	assert.Equal(t, 1, next.Remaining())
 }
 
 func TestStudyTodayFinishingRequiresProductionEntries(t *testing.T) {

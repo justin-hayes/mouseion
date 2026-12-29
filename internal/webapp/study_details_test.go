@@ -257,6 +257,10 @@ func TestStudyDetailsNoticeComesOnlyFromAllowlistedSavedState(t *testing.T) {
 			query: url.Values{"saved": {"status"}},
 			want:  "German is now Paused.",
 		},
+		"a saved status-next-day says new cards start with the next Study day": {
+			query: url.Values{"saved": {"status-next-day"}},
+			want:  "German is now Paused. New cards start with your next Study day.",
+		},
 		"a saved new-words setting names the persisted value": {
 			query: url.Values{"saved": {"new-words-per-day"}},
 			want:  "German: New words a day is now 20.",
@@ -300,7 +304,9 @@ func TestStudyStatusFormReturnsToDetails(t *testing.T) {
 		"csrf_token": {csrf}, "language": {"de"}, "status": {"acquiring"},
 	}, cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/details?saved=status", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/details?saved=status-next-day", response.Header().Get("Location"))
+	page = getAs(t, h, response.Header().Get("Location"), cookies).Body.String()
+	assert.Contains(t, page, "German is now Acquiring. New cards start with your next Study day.")
 }
 
 // Opening Study details prepares nothing, records nothing, and keeps the Last

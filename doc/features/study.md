@@ -180,29 +180,29 @@ Today.
 Each study language Study serves has a **Study status**: Acquiring, Maintaining
 or Paused ([ADR 0145](../adr/0145-each-study-language-has-a-study-status-and-priority.md)).
 The learner chooses it on the language's Study details page, and a message
-names the language and its new status. A language never chosen is Acquiring, so
+names the language and its new status; a move back towards Acquiring says that
+new cards start with the next Study day. A language never chosen is Acquiring, so
 nothing changes until the learner chooses. A status is the learner's own and
 never adds a study language: the set stays derived from Books and Study progress,
 and a chosen status is kept when the language's last Book is removed and is there
 when a Book of that language returns. A language Study does not serve has no
-control and refuses a status. Choosing a status changes no progress or material; the status decides what is prepared (see Preparation), and choosing Acquiring queues planning at once. Choosing a status saves it and, in one transaction, ensures and amends today's plan; when no plan exists yet it is made under the new status. Choosing the same status again changes nothing in the plan.
+control and refuses a status. Choosing a status changes no progress or material; the status decides what is prepared (see Preparation), and choosing Acquiring queues planning at once. Choosing a status saves it and, in one transaction, amends today's plan when the day's plan already holds an entry; a day with no plan, or a plan that has never held an entry, is not touched here and follows the ordinary plan-making and first-fill rules. Choosing the same status again changes nothing in the plan.
 
-Changing status mid-day re-plans the rest of the day: only entries not yet shown
-are recomputed. Recognition reviews and shown or completed entries never move or
+Changing status mid-day only lightens today: only entries not yet shown are
+checked. Recognition reviews and shown or completed entries never move or
 leave, and every removed entry is a tombstone with reason `status` that keeps
 its position and history and writes no grade. Switching to Maintaining removes
 unshown new words. Switching to Paused removes unshown new words and unshown
 Production entries, while Production cards already shown remain answerable.
-Switching back to Acquiring restores status-tombstoned new words in original
-position order while they are still ready candidates, then fills up to New
-words a day from the ready candidates in reading order, restoring a ready
-candidate's own `setting` tombstone instead of duplicating it. Unpausing or switching to Maintaining from Paused restores
-status-tombstoned Production entries that were in today's plan while their word
-still practises production and has a usable Production cue, fills unused
-first-attempt slots up to five from ready candidates in the first-attempt order,
-and never adds a Production review that was not in the morning plan. After any
-status change the active unshown new-word and Production entries are re-spread
-around reviews and shown entries using the shared spread rule.
+Moving back towards Acquiring (Paused to Maintaining or Acquiring, Maintaining
+to Acquiring) changes no entry today: it adds no new word and no First
+Production attempt, and nothing removed that day by a status change returns;
+the next Study day's plan follows the new status. After a status change that
+removes entries, the active unshown new-word and Production entries are
+re-spread around reviews and shown entries using the shared spread rule. A move
+back towards Acquiring returns to Study details with a message that new cards
+start with the next Study day; other status choices keep the message naming the
+language and its new status.
 
 A **Paused** language sits in a group after the other served languages and
 before those Study does not serve. The group is
@@ -213,8 +213,8 @@ Study tab's due chip leaves it out: the chip is the total incomplete entries of
 today's plans over Acquiring and Maintaining languages, and is absent when none
 are left. Its daily plan holds recognition reviews only while it stays Paused;
 pausing tombstones today's unshown new words and Production entries with reason
-`status`, while cards already shown remain answerable (see above for what
-returning restores).
+`status`, while cards already shown remain answerable (returning to Maintaining
+or Acquiring restores nothing that day; see above).
 
 ### Study order
 
@@ -309,14 +309,11 @@ lookup overriding the floor, and no backlog brake.
 There is no topping up. Once a plan holds an entry it adds nothing before its
 first card or after it; active and completed new-word entries count towards the
 setting, an entry removed for a §7 reason keeps its slot and is never replaced,
-and a `setting` tombstone keeps its slot and stays removed. A plan that has
-never held an entry is filled once under the rule above (ADR 0193 A4) and then
-followed like any other plan. A `status` tombstone frees its slot, and a
-candidate already holding one is restored in that row by a status re-plan;
-otherwise a ready candidate is added, and the unseen entries are spread again
-with recognition reviews, shown entries and history positions left in place.
-Material that becomes ready after the first card of the day has been shown adds
-nothing. Rollover and passive Study pages only make a missing plan.
+and a `setting` or `status` tombstone keeps its slot and stays removed. A plan
+that has never held an entry is filled once under the rule above (ADR 0193 A4)
+and then followed like any other plan. Material that becomes ready after the
+first card of the day has been shown adds nothing. Rollover and passive Study
+pages only make a missing plan.
 
 A planned new word whose material stops being usable before it is shown (its
 current material is gone, superseded or no longer ready, its sentence has left
@@ -340,7 +337,8 @@ usable sentence: *include* choices first, then highest language frequency, then
 the deterministic Study key; a language without frequency data admits only
 include-choice words. A first attempt answered Again stays the same entry. The
 cap counts completed rows and tombstones when the plan is recomputed, and
-restores the same row on a choice undo, setting or status change.
+restores the same row on a choice undo or setting change; a status change
+restores no status-tombstoned entry.
 
 Reviews and new words and Production entries are blended when the plan is made:
 recognition reviews are anchors in due order; new-word, production-review and
@@ -358,13 +356,13 @@ reviews and every shown, completed or removed entry keep their exact positions
 and relative order; each movable kind keeps its order. An old dense or exhausted
 gap overflows into the next feasible gap, and entries with no gap left are
 appended after the last fixed entry; anchors are never renumbered. A candidate
-whose identity already has a `setting`- or `status`-tombstoned entry in the plan
-restores that same row instead of creating a duplicate. A `setting` tombstone
-keeps its slot under the setting: saving the same, a lower or a raised setting
-leaves it removed, and raising the setting restores nothing lowering removed
-that day; a status re-plan restores it under the ordinary rules. A `status`
-tombstone frees its slot and restores in its own row; a new word removed for
-another reason keeps occupying its slot and is never replaced.
+whose identity already has a `setting`-tombstoned entry in the plan restores
+that same row instead of creating a duplicate. A `setting` tombstone keeps its
+slot under the setting: saving the same or a lower setting, raising the setting,
+and a status change leave it removed, and raising restores nothing lowering
+removed that day. A `status` tombstone stays removed that day: a status change
+never restores it, and a new word removed for another reason keeps occupying
+its slot and is never replaced.
 
 ### Tomorrow's forecast
 

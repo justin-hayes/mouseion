@@ -337,9 +337,9 @@ func TestRecomputeStudyDayPlanForSettingDoesNotRaiseAfterAStatusCycleAndLowerSet
 	plan := StudyDayPlan{Language: "de", Items: items}
 
 	// Start at 10, switch to Maintaining, lower to 5, resume Acquiring, then
-	// raise to 10 again: the status restore is unchanged, and the raise adds
-	// nothing to a plan that holds entries.
-	maintaining, err := RecomputeStudyDayPlanForStatus(plan, StudyStatusAcquiring, StudyStatusMaintaining, 10, nil, nil, now)
+	// raise to 10: resuming restores nothing today and raising adds nothing to
+	// a plan that holds entries.
+	maintaining, err := RecomputeStudyDayPlanForStatus(plan, StudyStatusAcquiring, StudyStatusMaintaining, now)
 	require.NoError(t, err)
 	for _, item := range planNewWordItemsForTest(maintaining) {
 		require.Equal(t, StudyDayPlanRemovedStatus, item.RemovedReason)
@@ -347,29 +347,32 @@ func TestRecomputeStudyDayPlanForSettingDoesNotRaiseAfterAStatusCycleAndLowerSet
 	lowered, err := RecomputeStudyDayPlanForSetting(maintaining, 5, StudyStatusMaintaining, now)
 	require.NoError(t, err)
 	assert.Equal(t, maintaining, lowered, "a setting change under Maintaining amends nothing")
-	candidates := make([]StudyItem, 0, 10)
-	for i := 1; i <= 10; i++ {
-		lemma := "n" + string(rune('0'+i))
-		if i == 10 {
-			lemma = "n10"
-		}
-		candidates = append(candidates, WordItem("de", lemma, "NOUN", ""))
-	}
-	acquiring, err := RecomputeStudyDayPlanForStatus(lowered, StudyStatusMaintaining, StudyStatusAcquiring, 5, candidates, nil, now)
+	acquiring, err := RecomputeStudyDayPlanForStatus(lowered, StudyStatusMaintaining, StudyStatusAcquiring, now)
 	require.NoError(t, err)
-	assert.Equal(t, 5, countSettingNewWords(acquiring.Items))
+	assert.Equal(t, lowered, acquiring, "resuming Acquiring restores nothing today")
+	activeAfterResume := 0
+	for _, item := range planNewWordItemsForTest(acquiring) {
+		if item.Active() {
+			activeAfterResume++
+		}
+	}
+	assert.Equal(t, 0, activeAfterResume, "resuming adds no new words today")
 
 	raised, err := RecomputeStudyDayPlanForSetting(acquiring, 10, StudyStatusAcquiring, now)
 	require.NoError(t, err)
-	activeAfterRaise := 0
-	for _, item := range planNewWordItemsForTest(raised) {
+	assert.Equal(t, acquiring, raised, "raising adds nothing after a status cycle")
+	assert.Equal(t, 0, activeAfterRaiseCount(raised), "raising adds no new words to a held plan")
+	assert.Len(t, planNewWordItemsForTest(raised), 10, "no duplicate new-word entries appear")
+}
+
+func activeAfterRaiseCount(plan StudyDayPlan) int {
+	active := 0
+	for _, item := range planNewWordItemsForTest(plan) {
 		if item.Active() {
-			activeAfterRaise++
+			active++
 		}
 	}
-	assert.Equal(t, 5, activeAfterRaise, "raising adds nothing after a status cycle")
-	assert.Equal(t, acquiring, raised)
-	assert.Len(t, planNewWordItemsForTest(raised), 10, "no duplicate new-word entries appear")
+	return active
 }
 
 func TestRecomputeStudyDayPlanForSettingLeavesLegacySettingTombstonesOnSameOrLowerSave(t *testing.T) {
