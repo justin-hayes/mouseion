@@ -223,6 +223,26 @@ else
   fi
 fi
 
+# A scheme-prefixed repository override uses that scheme and registry.
+rm -rf "$work/state"
+mkdir -p "$work/state"
+if env -u GHCR_USERNAME -u GHCR_TOKEN PATH="$fakebin:$PATH" \
+  FAKE_STATE="$work/state" \
+  PUBLISHED_CHART_REPOSITORY=http://127.0.0.1:5000/team/chart \
+  "$script" >"$work/stdout" 2>"$work/stderr"; then
+  fail "scheme override case unexpectedly succeeded with no matching tags"
+else
+  if [[ -s "$work/stdout" ]]; then
+    fail "scheme override case printed stdout [$(cat "$work/stdout")]"
+  elif ! grep -Fxq -- "http://127.0.0.1:5000/token?service=127.0.0.1:5000&scope=repository:team/chart:pull" "$work/state/urls"; then
+    fail "scheme override case did not query the token endpoint: $(cat "$work/state/urls")"
+  elif ! grep -Fxq -- "http://127.0.0.1:5000/v2/team/chart/tags/list?n=1000" "$work/state/urls"; then
+    fail "scheme override case did not query the tag list: $(cat "$work/state/urls")"
+  else
+    pass "scheme-prefixed repository override is queried"
+  fi
+fi
+
 if ((failures > 0)); then
   echo "published-chart_test: $failures failure(s)" >&2
   exit 1
