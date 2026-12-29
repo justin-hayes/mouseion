@@ -48,12 +48,13 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "an Unsuitable-context report on a Review context removes the plan entry without replacing material", Run: studyDayPlanReviewContextReportScenario},
 		{Name: "a daily plan holds ready new words up to the setting, spread with reviews, and none at zero or under a fresh Maintaining or Paused plan", Run: studyDayPlanNewWordsScenario},
 		{Name: "a planned new word is presented once, keeps its progress and material on a repeat, and completes on Got it", Run: studyDayPlanNewWordAnswerScenario},
-		{Name: "a daily plan tops up new words only before it starts, swaps a stale unshown new word in place after it starts, and leaves a stale entry with no candidate unshown", Run: studyDayPlanNewWordTopUpAndSwapScenario},
-		{Name: "top-up and raising do not replace a new word removed for a §7 reason", Run: studyDayPlanTopUpAfterRemovalScenario},
+		{Name: "a daily plan that has never held an entry is filled once when ready words reach New words a day or no material is being prepared", Run: studyDayPlanFirstFillOnceScenario},
+		{Name: "a daily plan that holds an entry never grows, swaps a stale unshown new word in place after it starts, and leaves a stale entry with no candidate unshown", Run: studyDayPlanStaleSwapScenario},
+		{Name: "a daily plan that holds an entry never grows, and raising the setting never replaces a new word removed for a §7 reason", Run: studyDayPlanFixedAfterRemovalScenario},
 		{Name: "a Production exclude leaves today's plan entry ineligible, a same-day undo restores it, and fresh include, other reasons, a lapse and a later day leave guards intact", Run: studyDayPlanProductionIneligibleScenario},
-		{Name: "a New words a day change re-plans today's unshown new words, restoring setting tombstones and re-spreading without moving reviews or shown entries", Run: studyDayPlanSettingRecomputeScenario},
-		{Name: "raising New words a day after a status cycle and lowered setting refills the status-tombstoned slots", Run: studyDayPlanSettingRaisesAfterStatusCycleScenario},
-		{Name: "legacy setting tombstones survive top-up and same or lower setting saves, and a raise restores them", Run: studyDayPlanSettingTombstonesSurviveScenario},
+		{Name: "lowering New words a day removes unshown new words from the end, while raising or saving the same setting changes nothing and restores nothing", Run: studyDayPlanSettingRecomputeScenario},
+		{Name: "raising New words a day after a status cycle adds nothing to a plan that holds entries", Run: studyDayPlanSettingRaisesAfterStatusCycleScenario},
+		{Name: "legacy setting tombstones survive same, lower and raised setting saves and the fixed plan never fills them", Run: studyDayPlanSettingTombstonesSurviveScenario},
 		{Name: "a Study status change records the status and re-plans today's plan in one operation, preserving setting", Run: studyDayPlanStatusReplanScenario},
 		{Name: "the forecast reads recognition and Production reviews due on the next Study day under status, choice and eligibility", Run: studyDayPlanForecastScenario},
 		{Name: "the forecast counts a due Production review with no choice only when its frequency is in the Production band", Run: studyDayPlanForecastNoChoiceBandScenario},
@@ -343,13 +344,13 @@ func studyDayPlanRemovalRespreadScenario(t *testing.T, h Harness) {
 	}
 }
 
-func studyDayPlanTopUpAfterRemovalScenario(t *testing.T, h Harness) {
+func studyDayPlanFixedAfterRemovalScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
 	now := studyReportDay
 	planStore, settings := h.StudyDayPlan(), h.StudyLanguageSettings()
 	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 5, now))
-	lemmas := []string{"haus", "buch", "tisch", "kind", "wasser", "zeit"}
+	lemmas := []string{"haus", "buch", "tisch", "kind", "wasser"}
 	for _, lemma := range lemmas {
 		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
 	}
@@ -361,37 +362,18 @@ func studyDayPlanTopUpAfterRemovalScenario(t *testing.T, h Harness) {
 	removeAt := now.Add(time.Minute)
 	require.NoError(t, planStore.RemoveStudyDayPlanItem(owner, plan.ID, removedEntry.ID, domain.StudyDayPlanRemovedDiscarded, removeAt))
 
-	// The §7 removal keeps its setting slot: top-up adds no sixth word and
-	// does not restore the removed one.
-	topped, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(2*time.Minute))
+	// More material becomes ready, and raising the setting adds nothing to a
+	// plan that already holds an entry. The §7 removal keeps its setting slot.
+	afterRemoval, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Len(t, planNewWordEntries(topped), 5, "top-up never replaces a §7-removed new word")
-	assert.Equal(t, 5, topped.PlannedNewWords())
-	assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, planEntryByID(t, topped, removedEntry.ID).RemovedReason)
-	assert.Equal(t, 4, planActiveNewWordCount(topped))
-
-	// Raising the setting adds the next ready candidate beyond the kept slot
-	// and still never replaces the removed word.
-	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 10, now.Add(3*time.Minute)))
-	raised, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	readyNewWordCandidate(t, h, owner, studyNoun("zeit"))
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 10, now.Add(2*time.Minute)))
+	raised, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(3*time.Minute))
 	require.NoError(t, err)
+	assert.Len(t, planNewWordEntries(raised), 5, "a plan holding an entry never grows")
 	assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, planEntryByID(t, raised, removedEntry.ID).RemovedReason)
-	assert.Equal(t, 5, planActiveNewWordCount(raised), "the next candidate fills the raised slot")
-	assert.Equal(t, 6, raised.PlannedNewWords())
-	existingIDs := map[string]bool{}
-	for _, entry := range newWords {
-		existingIDs[entry.ID] = true
-	}
-	added := 0
-	for _, entry := range planNewWordEntries(raised) {
-		if existingIDs[entry.ID] {
-			continue
-		}
-		added++
-		assert.True(t, entry.Active())
-		assert.NotEqual(t, removedEntry.Item, entry.Item, "the added candidate is not the removed word")
-	}
-	assert.Equal(t, 1, added, "raising adds the next ready candidate")
+	assert.Equal(t, 4, planActiveNewWordCount(raised))
+	assert.Equal(t, afterRemoval.Items, raised.Items)
 }
 
 func studyDayPlanReviewContextReportScenario(t *testing.T, h Harness) {
@@ -670,10 +652,9 @@ func studyDayPlanCompletionScenario(t *testing.T, h Harness) {
 	assert.Empty(t, counts, "a finished plan is absent from the grouped count")
 }
 
-// readyNewWordCandidate seeds an analyzed Book with one occurrence of identity,
-// its Read text, and ready Study material from that occurrence, so the new-word
-// planner can choose it.
-func readyNewWordCandidate(t *testing.T, h Harness, owner string, identity domain.StudyItem) {
+// newWordCandidateRef seeds an analyzed Book with one occurrence of identity
+// and returns the occurrence the new-word planner can use.
+func newWordCandidateRef(t *testing.T, h Harness, owner string, identity domain.StudyItem) domain.StudyOccurrenceRef {
 	t.Helper()
 	h.Seeds().SeedBook(t, owner, BookSeed{
 		Language: identity.Language,
@@ -685,19 +666,50 @@ func readyNewWordCandidate(t *testing.T, h Harness, owner string, identity domai
 	refs, err := h.StudyCorrections().ListStudyOccurrences(owner, identity)
 	require.NoError(t, err)
 	require.NotEmpty(t, refs, "the seeded Book has the candidate's occurrence")
-	ref := refs[0]
+	return refs[0]
+}
+
+// readyNewWordContent builds ready material content from ref.
+func readyNewWordContent(t *testing.T, h Harness, owner string, identity domain.StudyItem, ref domain.StudyOccurrenceRef) domain.StudyMaterialReadyContent {
+	t.Helper()
 	sentence, err := h.StudyCorrections().StudyOccurrenceSentence(owner, ref)
 	require.NoError(t, err)
-	materialID, created, err := h.Study().ReserveStudyMaterial(owner, identity)
-	require.NoError(t, err)
-	require.True(t, created)
-	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, materialID, domain.StudyMaterialReadyContent{
+	return domain.StudyMaterialReadyContent{
 		BookID: ref.BookID, AnalysisRunID: ref.AnalysisRunID, CorpusID: ref.CorpusID,
 		SentenceOrdinal: ref.SentenceOrdinal, TokenOrdinal: ref.TokenOrdinal,
 		Sentence: sentence.Text, TargetWord: identity.CanonicalLemma,
 		Gloss: "the " + identity.CanonicalLemma, SentenceTranslation: "Here stands the word.",
 		SentenceTranslationTargets: []string{"word"},
-	}))
+	}
+}
+
+// pendingNewWordCandidate seeds an analyzed Book and an unsettled pending
+// material for identity, returning the material ID and its occurrence.
+func pendingNewWordCandidate(t *testing.T, h Harness, owner string, identity domain.StudyItem) (string, domain.StudyOccurrenceRef) {
+	t.Helper()
+	ref := newWordCandidateRef(t, h, owner, identity)
+	materialID, created, err := h.Study().ReserveStudyMaterial(owner, identity)
+	require.NoError(t, err)
+	require.True(t, created)
+	return materialID, ref
+}
+
+// settleNewWordCandidate marks a pending material ready from ref.
+func settleNewWordCandidate(t *testing.T, h Harness, owner string, identity domain.StudyItem, materialID string, ref domain.StudyOccurrenceRef) {
+	t.Helper()
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, materialID, readyNewWordContent(t, h, owner, identity, ref)))
+}
+
+// readyNewWordCandidate seeds an analyzed Book with one occurrence of identity,
+// its Read text, and ready Study material from that occurrence, so the new-word
+// planner can choose it.
+func readyNewWordCandidate(t *testing.T, h Harness, owner string, identity domain.StudyItem) {
+	t.Helper()
+	ref := newWordCandidateRef(t, h, owner, identity)
+	materialID, created, err := h.Study().ReserveStudyMaterial(owner, identity)
+	require.NoError(t, err)
+	require.True(t, created)
+	settleNewWordCandidate(t, h, owner, identity, materialID, ref)
 }
 
 // readyNewWordMaterialAt makes the word's current ready material from a seeded
@@ -978,62 +990,88 @@ func currentMaterialID(t *testing.T, h Harness, owner string, identity domain.St
 	return ""
 }
 
-func studyDayPlanNewWordTopUpAndSwapScenario(t *testing.T, h Harness) {
+func studyDayPlanFirstFillOnceScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	planStore, settings := h.StudyDayPlan(), h.StudyLanguageSettings()
+	haus := studyNoun("haus")
+	hausMaterial, hausRef := pendingNewWordCandidate(t, h, owner, haus)
+
+	// A pending material that is not waiting on reading blocks the fill: the
+	// plan has never held an entry, stays empty and is not finished.
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	assert.Empty(t, plan.Items, "a never-held plan waits while material is being prepared")
+	assert.Equal(t, "2026-11-25", plan.StudyDay)
+	again, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(time.Second))
+	require.NoError(t, err)
+	assert.Equal(t, plan.ID, again.ID)
+	assert.Empty(t, again.Items)
+
+	// Once no material is being prepared, the plan is filled once with the
+	// ready word, up to the setting.
+	settleNewWordCandidate(t, h, owner, haus, hausMaterial, hausRef)
+	filled, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(2*time.Second))
+	require.NoError(t, err)
+	require.Len(t, filled.Items, 1)
+	assert.Equal(t, haus, filled.Items[0].Item)
+	assert.Equal(t, domain.StudyDayPlanNewWord, filled.Items[0].Kind)
+	assert.Equal(t, Language, filled.Items[0].Item.Language)
+	assert.Equal(t, int64(0), filled.Items[0].Position)
+	assert.False(t, filled.Finished(), "one active entry is not finished")
+
+	// Later ready material adds nothing once the plan holds an entry.
+	readyNewWordCandidate(t, h, owner, studyNoun("buch"))
+	after, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(3*time.Second))
+	require.NoError(t, err)
+	assert.Equal(t, filled.Items, after.Items, "a plan that has held an entry never grows")
+
+	// Ready words reaching New words a day fill the plan even while another
+	// candidate's material is still pending.
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, "it", 5, now))
+	libro := studyWord("it", "libro", "NOUN")
+	_, _ = pendingNewWordCandidate(t, h, owner, libro)
+	waiting, err := planStore.EnsureStudyDayPlan(owner, "it", now)
+	require.NoError(t, err)
+	assert.Empty(t, waiting.Items, "the pending word is still being prepared")
+	for _, lemma := range []string{"casa", "acqua", "tempo", "giorno", "notte"} {
+		readyNewWordCandidate(t, h, owner, studyWord("it", lemma, "NOUN"))
+	}
+	filledIt, err := planStore.EnsureStudyDayPlan(owner, "it", now.Add(time.Second))
+	require.NoError(t, err)
+	require.Len(t, filledIt.Items, 5, "ready words reaching the setting fill the plan")
+	for _, item := range filledIt.Items {
+		assert.NotEqual(t, libro, item.Item, "the pending word is not planned")
+	}
+}
+
+func studyDayPlanStaleSwapScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
 	now := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	haus, buch, hund := studyNoun("haus"), studyNoun("buch"), studyNoun("hund")
 	readyNewWordCandidate(t, h, owner, haus)
+	readyNewWordCandidate(t, h, owner, buch)
 	planStore := h.StudyDayPlan()
 	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
 	require.NoError(t, err)
-	require.Len(t, plan.Items, 1)
-	assert.Equal(t, haus, plan.Items[0].Item)
+	require.Len(t, plan.Items, 2)
+	assert.Equal(t, haus, planEntry(t, plan, "haus").Item)
+	assert.Equal(t, buch, planEntry(t, plan, "buch").Item)
 
-	// More material becomes ready before the plan starts: top-up adds it.
-	readyNewWordCandidate(t, h, owner, buch)
-	topped, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(time.Minute))
-	require.NoError(t, err)
-	require.Len(t, topped.Items, 2)
-	assert.Equal(t, 2, topped.PlannedNewWords())
-	assert.Equal(t, int64(0), topped.Items[0].Position)
-	assert.Equal(t, int64(1)<<32, topped.Items[1].Position)
-
-	// A status-tombstoned new-word row whose candidate is eligible again is
-	// restored in place by the top-up, freeing its slot.
-	buchEntry := planEntry(t, topped, "buch")
-	require.NoError(t, planStore.RemoveStudyDayPlanItem(owner, plan.ID, buchEntry.ID, domain.StudyDayPlanRemovedStatus, now.Add(90*time.Second)))
-	restored, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(100*time.Second))
-	require.NoError(t, err)
-	require.Len(t, restored.Items, 2)
-	restoredBuch := planEntry(t, restored, "buch")
-	assert.Equal(t, buchEntry.ID, restoredBuch.ID, "the removed row is restored")
-	assert.True(t, restoredBuch.RemovedAt.IsZero())
-	assert.Equal(t, 2, restored.PlannedNewWords())
-
-	// A zero setting or a non-Acquiring status adds nothing.
-	require.NoError(t, h.StudyLanguageSettings().SetStudyNewWordsPerDay(owner, Language, 0, now.Add(110*time.Second)))
-	zeroSetting, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(111*time.Second))
-	require.NoError(t, err)
-	assert.Len(t, zeroSetting.Items, 2, "a zero setting tops up nothing")
-	require.NoError(t, h.StudyLanguageSettings().SetStudyNewWordsPerDay(owner, Language, domain.DefaultStudyNewWordsPerDay, now.Add(112*time.Second)))
-	require.NoError(t, h.StudyLanguageSettings().SetStudyLanguageStatus(owner, Language, domain.StudyStatusMaintaining, now.Add(113*time.Second)))
-	maintaining, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(114*time.Second))
-	require.NoError(t, err)
-	assert.Len(t, maintaining.Items, 2, "Maintaining tops up nothing")
-	require.NoError(t, h.StudyLanguageSettings().SetStudyLanguageStatus(owner, Language, domain.StudyStatusAcquiring, now.Add(115*time.Second)))
-
-	// Once the plan has started, more ready material adds nothing.
-	require.NoError(t, planStore.StartStudyDayPlan(owner, plan.ID, now.Add(2*time.Minute)))
+	// More ready material adds nothing before the plan starts.
 	readyNewWordCandidate(t, h, owner, hund)
-	started, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(3*time.Minute))
+	fixed, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(time.Minute))
 	require.NoError(t, err)
-	assert.Len(t, started.Items, 2, "no top-up once the plan has started")
+	require.Len(t, fixed.Items, 2, "a plan that holds entries never grows")
+	assert.Equal(t, plan.Items, fixed.Items)
 
 	// A stale unshown new word is swapped in place for the next ready
 	// candidate, even after the plan started.
+	require.NoError(t, planStore.StartStudyDayPlan(owner, plan.ID, now.Add(2*time.Minute)))
 	require.NoError(t, h.StudyCorrections().SupersedeStudyMaterial(owner, currentMaterialID(t, h, owner, haus)))
-	hausEntry := planEntry(t, started, "haus")
+	hausEntry := planEntry(t, fixed, "haus")
 	swapped, didSwap, err := planStore.SwapStaleStudyDayPlanNewWord(owner, plan.ID, hausEntry.ID, now.Add(4*time.Minute))
 	require.NoError(t, err)
 	require.True(t, didSwap)
@@ -1053,7 +1091,7 @@ func studyDayPlanNewWordTopUpAndSwapScenario(t *testing.T, h Harness) {
 
 	// A stale entry with no ready candidate is left unshown and unfinished.
 	require.NoError(t, h.StudyCorrections().SupersedeStudyMaterial(owner, currentMaterialID(t, h, owner, buch)))
-	buchEntry = planEntry(t, stored, "buch")
+	buchEntry := planEntry(t, stored, "buch")
 	unchanged, didSwap, err := planStore.SwapStaleStudyDayPlanNewWord(owner, plan.ID, buchEntry.ID, now.Add(6*time.Minute))
 	require.NoError(t, err)
 	assert.False(t, didSwap)

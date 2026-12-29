@@ -358,10 +358,6 @@ func (h *contractHarness) RemoveStudyDayPlanItem(owner, planID, itemID string, r
 	return h.store.RemoveStudyDayPlanItem(context.Background(), owner, planID, itemID, reason, now)
 }
 
-func (h *contractHarness) TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
-	return h.store.TopUpStudyDayPlanNewWords(context.Background(), owner, planID, now)
-}
-
 func (h *contractHarness) SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {
 	return h.store.SwapStaleStudyDayPlanNewWord(context.Background(), owner, planID, itemID, now)
 }

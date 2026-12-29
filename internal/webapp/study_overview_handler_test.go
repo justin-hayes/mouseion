@@ -315,6 +315,6 @@ func TestStudyOverviewLeavesTodayOnThePrefixedRoute(t *testing.T) {
 	assert.Contains(t, overview.Body.String(), `data-navigation-context="study"`)
 
 	today := getAs(t, h, "/de/study", cookies)
-	require.Equal(t, http.StatusSeeOther, today.Code, "Today with nothing left redirects to the overview")
-	assert.Equal(t, "/study", today.Header().Get("Location"))
+	require.Equal(t, http.StatusOK, today.Code, "a plan that has never held an entry stays on Today's ordinary empty state")
+	assert.Contains(t, today.Body.String(), `id="study-idle"`)
 }

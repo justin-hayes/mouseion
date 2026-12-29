@@ -592,29 +592,6 @@ func (q *Queries) RestoreIneligibleStudyDayPlanProductionItems(ctx context.Conte
 	return result.RowsAffected(), nil
 }
 
-const restoreRemovedStudyDayPlanItem = `-- name: RestoreRemovedStudyDayPlanItem :execrows
-UPDATE study_day_plan_item
-   SET removed_at = NULL, removed_reason = NULL
- WHERE owner_id = $1 AND plan_id = $2::uuid AND id = $3::uuid
-   AND shown_at IS NULL AND completed_at IS NULL AND removed_at IS NOT NULL
-`
-
-type RestoreRemovedStudyDayPlanItemParams struct {
-	Owner string
-	Plan  string
-	Item  string
-}
-
-// Restores one removed unshown plan entry in its place, used by a new-word
-// top-up when a candidate already has a removed row in the plan (ADR 0193 §6).
-func (q *Queries) RestoreRemovedStudyDayPlanItem(ctx context.Context, arg RestoreRemovedStudyDayPlanItemParams) (int64, error) {
-	result, err := q.db.Exec(ctx, restoreRemovedStudyDayPlanItem, arg.Owner, arg.Plan, arg.Item)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const restoreStudyDayPlanItem = `-- name: RestoreStudyDayPlanItem :execrows
 UPDATE study_day_plan_item
    SET removed_at = NULL, removed_reason = NULL

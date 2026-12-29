@@ -237,18 +237,25 @@ func TestStudyNewWordsPerDayFormPersistsAndRePlansToday(t *testing.T) {
 	}
 	require.Equal(t, 10, countNewWords(planBefore))
 
-	// Save 20: it persists and raises today's plan to twenty new words,
-	// returning to Study details with a message derived from the saved value.
+	// Save 20: it persists, changes nothing in today's plan, and returns to
+	// Study details with the next-day message derived from the saved value.
+	s.clearPlanJobs()
 	response := s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"20"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/details?saved=new-words-per-day", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day-next-day", response.Header().Get("Location"))
+	assert.Equal(t, 1, s.planJobsFor("de"), "changing the setting queues Study preparation")
 	saved, err := s.store.StudyNewWordsPerDay(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyNewWordsPerDay(20), saved)
-	assert.Equal(t, 20, countNewWords(s.dayPlan("de", domain.StudyDay(now))), "today's plan takes the raised setting")
+	assert.Equal(t, 10, countNewWords(s.dayPlan("de", domain.StudyDay(now))), "raising leaves today's plan unchanged")
 	details := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
-	assert.Contains(t, details, "German: New words a day is now 20.")
+	assert.Contains(t, details, "German: New words a day is now 20. The extra words start with your next Study day.")
 	assert.Contains(t, details, `<option value="20" selected>20</option>`)
+
+	// Saving the same value queues nothing.
+	s.clearPlanJobs()
+	require.Equal(t, http.StatusSeeOther, s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"20"}}).Code)
+	assert.Zero(t, s.planJobsFor("de"), "saving the same setting queues no preparation")
 
 	// Invalid, foreign and unsupported input is refused.
 	for _, bad := range []string{"", "7", "-5", "31", "ten"} {
@@ -263,6 +270,81 @@ func TestStudyNewWordsPerDayFormPersistsAndRePlansToday(t *testing.T) {
 	next, err := s.store.EnsureStudyDayPlan(s.ctx, s.owner.ID, "de", s.clock.Now())
 	require.NoError(t, err)
 	assert.Equal(t, 20, countNewWords(next), "the next day's plan takes the new setting")
+}
+
+func TestStudyFirstPlanOfANewLanguageIsFilledOnce(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor(studyWindowWords...)}))
+	lemmaA, lemmaB := studyWindowWords[0], studyWindowWords[1]
+	s.seedBook("first", testutil.CorpusWord{Lemma: lemmaA, UPOS: "NOUN", Occurrences: 1}, testutil.CorpusWord{Lemma: lemmaB, UPOS: "NOUN", Occurrences: 1})
+	require.NoError(t, s.planner.PlanPreparation(s.ctx, s.owner.ID, "de"))
+	counts, err := s.store.CountStudyMaterial(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	require.Equal(t, 2, counts.Preparing, "the words' material is still being prepared")
+	studyDay := domain.StudyDay(s.clock.Now())
+
+	// While material is being prepared, the never-held plan stays empty and
+	// Today shows its ordinary empty state instead of redirecting as finished.
+	page := getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), `id="study-idle"`)
+	assert.Contains(t, page.Body.String(), "Nothing to study right now.")
+	empty := s.dayPlan("de", studyDay)
+	assert.Empty(t, empty.Items)
+	assert.False(t, empty.Finished(), "a plan with no entry rows is not finished")
+	assert.True(t, empty.StartedAt.IsZero(), "an empty page does not start the session")
+
+	// Once no material is being prepared, opening Study fills the plan once.
+	s.prepareKeepingPlan()
+	page = getAs(t, s.h, "/de/study", s.cookies)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), "Show answer", "the filled plan serves its first card")
+	filled := s.dayPlan("de", studyDay)
+	entries := newWordEntries(filled)
+	require.Len(t, entries, 2, "the ready words fill the plan")
+	planned := map[string]bool{}
+	for _, entry := range entries {
+		planned[entry.Item.CanonicalLemma] = true
+	}
+	assert.True(t, planned[lemmaA])
+	assert.True(t, planned[lemmaB])
+	assert.False(t, filled.StartedAt.IsZero(), "serving a card starts the plan")
+
+	// Later material adds nothing because the plan has held an entry.
+	lemmaC := studyWindowWords[2]
+	s.seedBook("later", testutil.CorpusWord{Lemma: lemmaC, UPOS: "NOUN", Occurrences: 1})
+	s.prepareKeepingPlan()
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	later := s.dayPlan("de", studyDay)
+	assert.Len(t, newWordEntries(later), 2, "later material adds nothing to a filled first plan")
+	for _, entry := range later.Items {
+		assert.NotEqual(t, lemmaC, entry.Item.CanonicalLemma)
+	}
+
+	t.Run("material waiting for more reading does not count as being prepared", func(t *testing.T) {
+		t.Parallel()
+		s := newStudyHarness(t)
+		s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor(studyWindowWords...)}))
+		unread := studyWindowWords[0]
+		read := studyWindowWords[1]
+		unreadBook := s.seedBook("unread", testutil.CorpusWord{Lemma: unread, UPOS: "NOUN", Occurrences: 1})
+		s.clearBookReadText(t, unreadBook)
+		s.seedBook("read", testutil.CorpusWord{Lemma: read, UPOS: "NOUN", Occurrences: 1})
+		s.startStudy()
+
+		material := s.materialByLemma()
+		require.Equal(t, domain.StudyMaterialPending, material[unread].State)
+		require.NotEmpty(t, material[unread].ReadingEvidenceFingerprint, "the unread word waits on the current reading evidence")
+		require.Equal(t, domain.StudyMaterialReady, material[read].State)
+
+		page := getAs(t, s.h, "/de/study", s.cookies)
+		require.Equal(t, http.StatusOK, page.Code)
+		plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		entries := newWordEntries(plan)
+		require.Len(t, entries, 1, "the ready word fills the never-held plan while the other waits for reading")
+		assert.Equal(t, read, entries[0].Item.CanonicalLemma)
+	})
 }
 
 func TestStudyNewWordIntroductionAgainAndGotItAndDiscardUndo(t *testing.T) {

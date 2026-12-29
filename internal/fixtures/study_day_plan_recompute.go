@@ -122,39 +122,18 @@ func statusReplanReads(previous, status domain.StudyStatus) (newWords, productio
 	return false, false
 }
 
-// recomputeStudyDayPlanForSetting amends the fixture learner's today plan for a
-// New words a day change from previous to value, if one exists (ADR 0193 §6,
-// §9; ADR 0204 §4).
-func (s *Store) recomputeStudyDayPlanForSetting(ctx context.Context, owner, language string, previous, value domain.StudyNewWordsPerDay, now time.Time) error {
+// recomputeStudyDayPlanForSetting lowers the fixture learner's today plan for a
+// New words a day change to value, if one exists (ADR 0193 A1, §9).
+func (s *Store) recomputeStudyDayPlanForSetting(_ context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
 	studyDay := domain.StudyDay(now)
-	var (
-		needCandidates bool
-		status         domain.StudyStatus
-	)
-	s.mu.Lock()
-	plan := s.findStudyDayPlanOfDayLocked(owner, language, studyDay)
-	if plan == nil {
-		s.mu.Unlock()
-		return nil
-	}
-	status = domain.StudyStatusOf(s.studyStatuses[owner], language)
-	needCandidates = status == domain.StudyStatusAcquiring
-	s.mu.Unlock()
-	var candidates []domain.StudyItem
-	if needCandidates {
-		var err error
-		candidates, err = s.readyNewWordCandidates(ctx, owner, language, now)
-		if err != nil {
-			return err
-		}
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	plan = s.findStudyDayPlanOfDayLocked(owner, language, studyDay)
+	plan := s.findStudyDayPlanOfDayLocked(owner, language, studyDay)
 	if plan == nil {
 		return nil
 	}
-	updated, err := domain.RecomputeStudyDayPlanForSetting(*plan, candidates, previous, value, status, now)
+	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
+	updated, err := domain.RecomputeStudyDayPlanForSetting(*plan, value, status, now)
 	if err != nil {
 		return err
 	}

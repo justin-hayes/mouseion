@@ -222,6 +222,7 @@ func TestStudyKnownMarkCardOffersUndoOnTodayAndUndoesToStudy(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
 	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	seedFixtureDueReviewOccurrence(store, "fixture-due-0")
 	card := onlyDueStudyWord(t, store)
 	showStudyReview(t, store, card, clock.Now())
 

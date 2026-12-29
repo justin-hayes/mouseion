@@ -39,38 +39,32 @@ func studyDayPlanSettingRecomputeScenario(t *testing.T, h Harness) {
 	for _, lemma := range []string{"haus", "buch", "tisch", "kind", "wasser"} {
 		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
 	}
-	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 0, now))
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 5, now))
 	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
 	require.NoError(t, err)
-	require.Len(t, plan.Items, 1, "setting zero plans only the due review")
-	review := plan.Items[0]
-	require.Equal(t, domain.StudyDayPlanReview, review.Kind)
-
-	// Raising the setting adds ready candidates in reading order.
-	at := now.Add(time.Minute)
-	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 5, at))
-	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
-	require.NoError(t, err)
-	assert.Equal(t, 5, planActiveNewWordCount(stored), "raising adds ready candidates up to the setting")
-	assert.Equal(t, review.ID, stored.Items[0].ID)
-	assert.Equal(t, review.Position, stored.Items[0].Position, "a review never moves")
+	require.Equal(t, 5, planActiveNewWordCount(plan))
+	var newWords []domain.StudyDayPlanItem
+	for _, item := range planNewWordEntries(plan) {
+		if item.Active() {
+			newWords = append(newWords, item)
+		}
+	}
+	require.Len(t, newWords, 5)
+	shown := newWords[0]
+	shownAt := now.Add(time.Minute)
+	require.NoError(t, planStore.ShowStudyDayPlanItem(owner, plan.ID, shown.ID, shownAt))
 
 	// A shown new word counts towards the setting and keeps its place when the
 	// setting is lowered to zero: every unshown new word leaves from the end.
-	newWords := planNewWordEntries(stored)
-	shown := newWords[0]
-	shownAt := at.Add(time.Minute)
-	require.NoError(t, planStore.ShowStudyDayPlanItem(owner, plan.ID, shown.ID, shownAt))
-	lowerAt := at.Add(2 * time.Minute)
+	lowerAt := now.Add(2 * time.Minute)
 	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 0, lowerAt))
-	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
 	assert.Equal(t, 1, planActiveNewWordCount(stored), "the shown entry counts and stays")
 	byID := map[string]domain.StudyDayPlanItem{}
 	for _, item := range stored.Items {
 		byID[item.ID] = item
 	}
-	assert.Equal(t, review.Position, byID[review.ID].Position, "the review keeps its position")
 	assert.Equal(t, shown.Position, byID[shown.ID].Position, "the shown new word keeps its position")
 	kept := planEntryByID(t, stored, shown.ID)
 	assert.True(t, kept.Active(), "the shown new word stays active")
@@ -96,23 +90,12 @@ func studyDayPlanSettingRecomputeScenario(t *testing.T, h Harness) {
 		}
 	}
 
-	// Raising again restores the setting-tombstoned rows rather than inserting
-	// duplicate entries for the same identities.
+	// Raising again changes nothing and restores no setting-tombstoned row.
 	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 5, lowerAt.Add(time.Minute)))
-	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	raised, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Equal(t, 5, planActiveNewWordCount(stored))
-	seenIdentities := map[domain.StudyItem]bool{}
-	restoredIDs := []string{}
-	for _, item := range planNewWordEntries(stored) {
-		assert.False(t, seenIdentities[item.Item], "no duplicate new-word identity after raising")
-		seenIdentities[item.Item] = true
-		if item.RemovedAt.IsZero() && item.ID != shown.ID {
-			restoredIDs = append(restoredIDs, item.ID)
-		}
-	}
-	require.Len(t, restoredIDs, 4)
-	assert.ElementsMatch(t, removedIDs, restoredIDs, "raising restores the existing tombstoned rows")
+	assert.Equal(t, 1, planActiveNewWordCount(raised), "raising restores nothing lowered that day")
+	assert.Equal(t, stored.Items, raised.Items, "raising changes nothing in a plan that holds an entry")
 
 	// A fresh Paused plan holds no new words; the setting is still saved.
 	casa := studyNoun("casa")
@@ -145,7 +128,7 @@ func studyDayPlanSettingRaisesAfterStatusCycleScenario(t *testing.T, h Harness) 
 	require.Equal(t, 10, planActiveNewWordCount(plan))
 
 	// Start at 10, switch to Maintaining, lower to 5, resume Acquiring, then
-	// raise to 10: the five status tombstones must not block the raise.
+	// raise back to 10: raising adds nothing to a plan that holds entries.
 	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatusMaintaining, now.Add(time.Minute)))
 	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
@@ -159,10 +142,11 @@ func studyDayPlanSettingRaisesAfterStatusCycleScenario(t *testing.T, h Harness) 
 	require.NoError(t, err)
 	assert.Equal(t, 5, planActiveNewWordCount(stored))
 	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 10, now.Add(4*time.Minute)))
-	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	raised, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Equal(t, 10, planActiveNewWordCount(stored), "raising to ten refills the five status-tombstoned slots")
-	assert.Len(t, planNewWordEntries(stored), 10, "no duplicate entry is created")
+	assert.Equal(t, 5, planActiveNewWordCount(raised), "raising adds nothing to a held plan")
+	assert.Equal(t, stored.Items, raised.Items, "raising changes nothing")
+	assert.Len(t, planNewWordEntries(raised), 10, "no duplicate entry is created")
 }
 
 func studyDayPlanSettingTombstonesSurviveScenario(t *testing.T, h Harness) {
@@ -182,7 +166,8 @@ func studyDayPlanSettingTombstonesSurviveScenario(t *testing.T, h Harness) {
 	}
 	withTombstones, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	require.Equal(t, 5, withTombstones.PlannedNewWords(), "legacy setting tombstones keep their slots")
+	require.Len(t, withTombstones.Items, 5, "legacy setting tombstones keep their rows")
+	assert.Equal(t, 0, planActiveNewWordCount(withTombstones))
 
 	// Saving the same setting keeps the legacy tombstones removed and adds no
 	// replacements, even though the plan is below the setting.
@@ -198,31 +183,22 @@ func studyDayPlanSettingTombstonesSurviveScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	assert.Equal(t, withTombstones.Items, lowered.Items, "lowering leaves legacy setting tombstones alone")
 
-	// More ready candidates arrive; top-up cannot fill or restore the slots the
-	// setting tombstones already cover.
+	// More ready candidates arrive; the fixed plan cannot fill or restore the
+	// slots the setting tombstones already cover.
 	for _, lemma := range []string{"zeit", "tag", "jahr", "hand", "welt"} {
 		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
 	}
-	topped, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, now.Add(30*time.Second))
+	fixed, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(30*time.Second))
 	require.NoError(t, err)
-	assert.Equal(t, withTombstones.Items, topped.Items, "top-up leaves setting tombstones that cover the setting alone")
-	assert.Equal(t, 0, planActiveNewWordCount(topped))
+	assert.Equal(t, withTombstones.Items, fixed.Items, "a plan that holds an entry never grows")
+	assert.Equal(t, 0, planActiveNewWordCount(fixed))
 
-	// Raising the setting restores the eligible tombstones in place and fills
-	// the free slots from ready candidates.
+	// Raising the setting restores nothing and adds no free slots.
 	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 20, now.Add(40*time.Second)))
 	raised, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Equal(t, 10, planActiveNewWordCount(raised))
-	assert.Equal(t, 10, raised.PlannedNewWords())
-	byID := map[string]domain.StudyDayPlanItem{}
-	for _, item := range raised.Items {
-		byID[item.ID] = item
-	}
-	for _, entry := range planNewWordEntries(withTombstones) {
-		assert.True(t, byID[entry.ID].Active(), "raising restores legacy setting tombstone %s in its row", entry.Item.CanonicalLemma)
-		assert.Equal(t, entry.Position, byID[entry.ID].Position, "a restored tombstone keeps its position")
-	}
+	assert.Equal(t, 0, planActiveNewWordCount(raised))
+	assert.Equal(t, withTombstones.Items, raised.Items, "raising restores no legacy setting tombstone")
 }
 
 func planEntryByID(t *testing.T, plan domain.StudyDayPlan, id string) domain.StudyDayPlanItem {

@@ -254,7 +254,7 @@ func TestStudyDayPlanRemainingAndFinished(t *testing.T) {
 	assert.Equal(t, 0, plan.Remaining())
 
 	empty := StudyDayPlan{}
-	assert.True(t, empty.Finished())
+	assert.False(t, empty.Finished(), "a plan with no entry rows has never held an entry and is not finished")
 }
 
 func TestSameStudyDayUsesTheStudyDayBoundary(t *testing.T) {

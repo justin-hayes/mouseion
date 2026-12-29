@@ -126,12 +126,6 @@ type studyDayPlanPresenter interface {
 	PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
 }
 
-// studyDayPlanTopUpper tops today's plan up to New words a day, for a handler
-// built with the store alone.
-type studyDayPlanTopUpper interface {
-	TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error)
-}
-
 // studyDayPlanSwapper swaps a stale planned new-word entry at its turn, for a
 // handler built with the store alone.
 type studyDayPlanSwapper interface {
@@ -194,6 +188,10 @@ type studyPageView struct {
 	// Forecast is tomorrow's forecast line count: recognition and Production
 	// reviews due on the next Study day (ADR 0193 §9).
 	Forecast int
+	// PlanEmpty is true when today's plan has never held an entry (no entry
+	// rows), so Today shows its ordinary empty state rather than the finished
+	// redirect (ADR 0193 A4).
+	PlanEmpty bool
 	// Status is the language's Study status (ADR 0145). Under Maintaining or
 	// Paused Today's plan holds no new words.
 	Status domain.StudyStatus
@@ -384,7 +382,7 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		view.FinishedReceiptOnly = studyFinishedReceiptOnly(view)
-		if view.Remaining == 0 && !studyFinishedViewKept(view) {
+		if view.Remaining == 0 && !view.PlanEmpty && !studyFinishedViewKept(view) {
 			redirect(w, r, "/study")
 			return
 		}
@@ -626,10 +624,7 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err != nil {
 		return err
 	}
-	plan, err = h.topUpStudyDayPlanNewWords(ctx, owner, plan, now)
-	if err != nil {
-		return err
-	}
+	view.PlanEmpty = !plan.HasHeldEntry()
 	view.Forecast, err = h.studyReviewForecast(ctx, store, owner, view.Language, now)
 	if err != nil {
 		return err
@@ -924,22 +919,6 @@ func (h *Handler) loadStudyPlanCard(r *http.Request, store studySessionBatchStor
 	}
 	view.Card.PlanKind = string(item.Kind)
 	return nil
-}
-
-// topUpStudyDayPlanNewWords tops today's plan up to New words a day through the
-// Study service when there is one, else through the store. A started plan tops
-// up nothing.
-func (h *Handler) topUpStudyDayPlanNewWords(ctx context.Context, owner string, plan domain.StudyDayPlan, now time.Time) (domain.StudyDayPlan, error) {
-	if plan.ID == "" || !plan.StartedAt.IsZero() {
-		return plan, nil
-	}
-	if h.services.Study != nil {
-		return h.services.Study.TopUpStudyDayPlanNewWords(ctx, owner, plan.ID, now)
-	}
-	if store, ok := h.services.Store.Study.(studyDayPlanTopUpper); ok && store != nil {
-		return store.TopUpStudyDayPlanNewWords(ctx, owner, plan.ID, now)
-	}
-	return plan, nil
 }
 
 // swapStaleStudyDayPlanNewWord swaps a stale unshown new-word entry at its turn

@@ -99,6 +99,18 @@ func studyFixtureSessionWith(t *testing.T, configure func(*Services)) (http.Hand
 	return h, cookies, csrf, fixtureStore, clock
 }
 
+// seedFixtureDueReviewOccurrence gives one of SeedDueStudyReviews' synthetic
+// due words the occurrence its material names, so Today's correction check
+// does not withdraw it.
+func seedFixtureDueReviewOccurrence(store *fixtures.Store, lemma string) {
+	store.SeedLemmaReviewOccurrence(domain.LemmaReviewOccurrence{
+		OwnerID: fixtures.OwnerID, BookID: fixtures.BookID, CorpusID: "fixture-corpus", AnalysisRunID: fixtures.ResultRunID,
+		SourceDocumentID: "fixture-unit", StartOffset: 100, EndOffset: 200,
+		SentenceOrdinal: 1, TokenOrdinal: 1,
+		Surface: lemma, RawLemma: lemma, CanonicalLemma: lemma, UPOS: "NOUN", SentenceText: "Hier steht ein Wort.",
+	})
+}
+
 // fixtureActiveNewWord returns the fixture learner's first active planned
 // new-word entry for today and the progress row Today presented for it.
 func fixtureActiveNewWord(t *testing.T, store *fixtures.Store, clock *testutil.ManualClock) (domain.StudyDayPlanItem, domain.StudyProgress) {

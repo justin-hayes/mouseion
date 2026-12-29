@@ -22,12 +22,11 @@ func (s *PostgresStore) txStore(tx pgx.Tx) *PostgresStore {
 	}
 }
 
-// recomputeStudyDayPlanForSettingTx amends today's plan for a New words a day
-// change from previous to value in the caller's transaction, after the setting
-// write. A day with no plan has nothing to amend. It loads today's plan under
-// its row lock, reads one snapshot for the candidates, and applies the domain
-// recomputation.
-func (s *PostgresStore) recomputeStudyDayPlanForSettingTx(ctx context.Context, q *sqlcgen.Queries, tx pgx.Tx, owner, language string, previous, value domain.StudyNewWordsPerDay, now time.Time) error {
+// recomputeStudyDayPlanForSettingTx lowers today's new words for a New words a
+// day change to value in the caller's transaction, after the setting write. A
+// day with no plan has nothing to amend. It loads today's plan under its row
+// lock and applies the domain recomputation, which only lowers.
+func (s *PostgresStore) recomputeStudyDayPlanForSettingTx(ctx context.Context, q *sqlcgen.Queries, tx pgx.Tx, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
 	day, err := studyDayDate(domain.StudyDay(now))
 	if err != nil {
 		return err
@@ -51,18 +50,7 @@ func (s *PostgresStore) recomputeStudyDayPlanForSettingTx(ctx context.Context, q
 		return err
 	}
 	status := domain.StudyStatusOf(statuses, language)
-	var candidates []domain.StudyItem
-	if status == domain.StudyStatusAcquiring {
-		progress, err := txStore.ListStudyProgress(ctx, owner, language)
-		if err != nil {
-			return err
-		}
-		candidates, err = txStore.readyNewWordCandidates(ctx, owner, language, progress, now)
-		if err != nil {
-			return err
-		}
-	}
-	updated, err := domain.RecomputeStudyDayPlanForSetting(plan, candidates, previous, value, status, now)
+	updated, err := domain.RecomputeStudyDayPlanForSetting(plan, value, status, now)
 	if err != nil {
 		return err
 	}
