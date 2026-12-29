@@ -26,7 +26,7 @@ const {
 
 const ACTIVE = { active: true };
 const CLICKED = { clicked: true };
-const MENU_SELECTOR = '.site-header__account[open], .activity-popover[open], .row-menu[open]';
+const MENU_SELECTOR = '.site-header__account[open], .activity-popover[open], .row-menu[open], .vocabulary-books[open]';
 
 function fakeButton() {
   return {
@@ -124,6 +124,57 @@ test('closeMenusOnOutsideClick closes only the menus the click is outside', () =
   const outside = fakeMenu();
   closeMenusOnOutsideClick(menuDoc([inside, outside]), { target: CLICKED });
   assert.equal(inside.openRemoved, false);
+  assert.equal(outside.openRemoved, true);
+});
+
+function fakeBooksPanel({ focusedInPanel = false, clickedInPanel = false } = {}) {
+  const summary = {
+    focused: false,
+    focus() {
+      this.focused = true;
+    },
+  };
+  const panel = { panel: true };
+  return {
+    summary,
+    panel,
+    openRemoved: false,
+    contains(node) {
+      return (focusedInPanel && node === panel) || (clickedInPanel && node === CLICKED);
+    },
+    removeAttribute(name) {
+      if (name === 'open') this.openRemoved = true;
+    },
+    querySelector(selector) {
+      return selector === 'summary' ? summary : null;
+    },
+  };
+}
+
+function booksPanelDoc(panel) {
+  return {
+    activeElement: panel.panel,
+    querySelectorAll(selector) {
+      assert.equal(selector, MENU_SELECTOR);
+      return [panel];
+    },
+  };
+}
+
+test('closeMenusOnEscape closes the open Vocabulary Books panel and returns focus to its summary', () => {
+  const panel = fakeBooksPanel({ focusedInPanel: true });
+  assert.equal(closeMenusOnEscape(booksPanelDoc(panel), { key: 'Escape' }), true);
+  assert.equal(panel.openRemoved, true);
+  assert.equal(panel.summary.focused, true);
+});
+
+test('closeMenusOnOutsideClick closes the Vocabulary Books panel only when the click is outside it', () => {
+  const inside = fakeBooksPanel({ clickedInPanel: true });
+  closeMenusOnOutsideClick(booksPanelDoc(inside), { target: CLICKED });
+  assert.equal(inside.openRemoved, false);
+
+  const outside = fakeBooksPanel();
+  closeMenusOnOutsideClick(booksPanelDoc(outside), { target: CLICKED });
   assert.equal(outside.openRemoved, true);
 });
 

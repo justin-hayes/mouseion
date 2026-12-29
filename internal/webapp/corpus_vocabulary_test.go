@@ -135,25 +135,41 @@ func TestVocabularySelectedBooksValidation(t *testing.T) {
 
 func TestVocabularyBooksSummaryAndClearURL(t *testing.T) {
 	t.Parallel()
-	options := []domain.MyBook{
-		{Book: domain.Book{ID: "book-1", Title: "Alpha Book"}},
-		{Book: domain.Book{ID: "book-2", Title: "Beta Book"}},
-	}
+	analyzedA := analyzedVocabularyBook("book-1", "Alpha Book")
+	analyzedB := analyzedVocabularyBook("book-2", "Beta Book")
+	unanalyzed := domain.MyBook{Book: domain.Book{ID: "book-3", Title: "Gamma Book", LanguageTag: "de", OwnerID: "owner-1"}}
+	options := []domain.MyBook{analyzedA, analyzedB, unanalyzed}
 	view := vocabularyView{
 		Language:    "de",
 		Address:     vocabularyAddress{Books: []string{"book-1", "book-2"}, Page: 2, Revision: "old"},
 		BookOptions: options,
-		Page:        domain.VocabularyBrowsePage{Books: []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Alpha Book"}, {ID: "book-2", Title: "Beta Book"}}},
 	}
 	assert.Equal(t, "2 Books", vocabularyBooksSummary(view))
-	assert.Equal(t, "/de/corpus/vocabulary", vocabularyClearBooksURL(view))
-	sorted := view
-	sorted.Address = vocabularyAddress{Books: []string{"book-1", "book-2"}, Page: 2, Revision: "old", Sort: "lemma"}
-	assert.Equal(t, "/de/corpus/vocabulary?sort=lemma", vocabularyClearBooksURL(sorted), "clearing Books keeps the chosen sort")
+
+	cleared := view
+	cleared.Address = vocabularyAddress{
+		Books: []string{"book-1", "book-2"}, Page: 2, Revision: "old",
+		Prefix: "ha", State: "mature", POS: []string{"NOUN"}, Sort: "lemma", Upcoming: true,
+	}
+	assert.Equal(t, "/de/corpus/vocabulary?pos=NOUN&q=ha&sort=lemma&state=mature", vocabularyClearBooksURL(cleared),
+		"clearing Books clears only the selection, resets page and drops revision and Coming up while keeping other applied parameters")
+
 	view.Address.Books = []string{"book-1"}
-	assert.Equal(t, "Alpha Book", vocabularyBooksSummary(view))
-	view.Address = vocabularyAddress{Page: 1}
-	assert.Equal(t, "All Books", vocabularyBooksSummary(view))
+	assert.Equal(t, "Alpha Book", vocabularyBooksSummary(view), "one selected analyzed Book reads its title")
+	view.Address.Books = []string{"book-3"}
+	assert.Equal(t, "Gamma Book", vocabularyBooksSummary(view), "one selected unanalyzed Book reads its title")
+
+	all := view
+	all.Address = vocabularyAddress{Page: 1}
+	assert.Equal(t, "All analyzed Books (2)", vocabularyBooksSummary(all), "no selection counts the analyzed Books")
+
+	noAnalyzed := view
+	noAnalyzed.Address = vocabularyAddress{Page: 1}
+	noAnalyzed.BookOptions = []domain.MyBook{unanalyzed}
+	assert.Equal(t, "No analyzed Books", vocabularyBooksSummary(noAnalyzed))
+	noOptions := noAnalyzed
+	noOptions.BookOptions = nil
+	assert.Equal(t, "No analyzed Books", vocabularyBooksSummary(noOptions), "no options at all also reads No analyzed Books")
 }
 
 func TestVocabularyViewURLs(t *testing.T) {
@@ -510,77 +526,84 @@ func TestVocabularyBookSelectorRendersOptionsSummaryAndHiddenInputs(t *testing.T
 		Rows:        []vocabularyRow{{VocabularyBrowseRow: page.Rows[0], State: studyStateNotIntroduced}},
 	}
 	html := renderVocabularyView(t, view)
-	selector := html
-	if start := strings.Index(selector, `<details class="vocabulary-books">`); start >= 0 {
-		selector = selector[start:]
-		if end := strings.Index(selector, "</details>"); end >= 0 {
-			selector = selector[:end+len("</details>")]
-		}
-	} else {
-		t.Fatalf("the Book selector is missing")
-	}
 	for _, want := range []string{
-		`<summary class="vocabulary-books__summary">Alpha Book</summary>`,
+		`aria-label="Books: Alpha Book"`,
+		`<span class="vocabulary-books__summary-text">Alpha Book</span>`,
 		`name="book" value="book-1" checked`,
-		`name="book" value="book-2" disabled`,
+		`name="book" value="book-2"`,
 		`<span class="vocabulary-books__title">Beta Book</span>`,
 		`Not analyzed yet`,
-		`>Apply</button>`,
+		`Not analyzed yet (1)`,
+		`>Apply books</button>`,
 		`>All Books</a>`,
 		`href="/de/corpus/vocabulary#vocabulary-results-heading"`,
 		`<legend>Books</legend>`,
 	} {
-		assert.Contains(t, selector, want)
+		assert.Contains(t, html, want)
 	}
-	assert.Less(t, strings.Index(selector, "Alpha Book"), strings.Index(selector, "Beta Book"), "options stay in title order")
-	assert.NotContains(t, selector, `name="page"`, "the selector form starts a changed selection at page 1")
-	assert.NotContains(t, selector, `name="rev"`, "the selector form drops the stale revision")
-	assert.NotContains(t, selector, `name="upcoming"`, "the selector form drops Coming up")
+	assert.Contains(t, html, `<details class="vocabulary-books__unanalyzed">`, "the unanalyzed disclosure is closed without a selected unanalyzed Book")
+	assert.Less(t, strings.Index(html, `<span class="vocabulary-books__title">Alpha Book</span>`), strings.Index(html, `<span class="vocabulary-books__title">Beta Book</span>`), "options stay in title order")
+	assert.NotContains(t, html, `name="page"`, "the filter form starts a changed selection at page 1")
+	assert.NotContains(t, html, `name="rev"`, "the filter form drops the stale revision")
+	assert.NotContains(t, html, `name="row"`, "the filter form drops any row focus")
+	assert.NotContains(t, html, `name="upcoming"`, "the filter form omits Coming up unless it is on")
 
 	t.Run("two selected Books summarise by count", func(t *testing.T) {
 		selected := view
 		selected.Address.Books = []string{"book-1", "book-2"}
 		html := renderVocabularyView(t, selected)
-		assert.Contains(t, html, `<summary class="vocabulary-books__summary">2 Books</summary>`)
+		assert.Contains(t, html, `aria-label="Books: 2 Books"`)
+		assert.Contains(t, html, `<span class="vocabulary-books__summary-text">2 Books</span>`)
 		assert.Contains(t, html, `aria-label="Vocabulary"`)
 	})
-	t.Run("no selected Books summarise as all Books", func(t *testing.T) {
+	t.Run("no selected Books summarise the analyzed Books", func(t *testing.T) {
 		all := view
 		all.Address.Books = nil
 		all.Address.Page = 1
 		all.Address.Revision = ""
 		html := renderVocabularyView(t, all)
-		assert.Contains(t, html, `<summary class="vocabulary-books__summary">All Books</summary>`)
+		assert.Contains(t, html, `aria-label="Books: All analyzed Books (1)"`)
+		assert.Contains(t, html, `<span class="vocabulary-books__summary-text">All analyzed Books (1)</span>`)
 		assert.NotContains(t, html, `name="book" value="book-1" checked`)
 	})
-	t.Run("a selected unanalyzed Book stays selected when Apply submits the form", func(t *testing.T) {
+	t.Run("no analyzed Books reads so and keeps the unanalyzed disclosure", func(t *testing.T) {
+		none := view
+		none.Address = vocabularyAddress{Page: 1}
+		none.BookOptions = []domain.MyBook{unanalyzed}
+		html := renderVocabularyView(t, none)
+		assert.Contains(t, html, `aria-label="Books: No analyzed Books"`)
+		assert.Contains(t, html, `<span class="vocabulary-books__summary-text">No analyzed Books</span>`)
+		assert.Contains(t, html, `Not analyzed yet (1)`)
+	})
+	t.Run("the unanalyzed disclosure is absent when every Book is analyzed", func(t *testing.T) {
+		onlyAnalyzed := view
+		onlyAnalyzed.Address = vocabularyAddress{Page: 1}
+		onlyAnalyzed.BookOptions = []domain.MyBook{analyzed}
+		html := renderVocabularyView(t, onlyAnalyzed)
+		assert.NotContains(t, html, `vocabulary-books__unanalyzed`)
+		assert.NotContains(t, html, `Not analyzed yet`)
+	})
+	t.Run("a selected unanalyzed Book stays selected and opens its disclosure", func(t *testing.T) {
 		selected := view
 		selected.Address = vocabularyAddress{Books: []string{"book-2"}, Page: 2, Revision: "rev-1"}
 		html := renderVocabularyView(t, selected)
-		selector := html
-		if start := strings.Index(selector, `<details class="vocabulary-books">`); start >= 0 {
-			selector = selector[start:]
-			if end := strings.Index(selector, "</details>"); end >= 0 {
-				selector = selector[:end+len("</details>")]
-			}
-		}
-		assert.Contains(t, selector, `name="book" value="book-2" checked disabled`)
-		assert.Contains(t, selector, `<input type="hidden" name="book" value="book-2">`, "a disabled selected Book is still submitted")
+		assert.Contains(t, html, `aria-label="Books: Beta Book"`)
+		assert.Regexp(t, `details class="vocabulary-books__unanalyzed"[^>]*open`, html,
+			"the unanalyzed disclosure opens when it holds a selected Book")
+		assert.Contains(t, html, `name="book" value="book-2" checked disabled`)
+		assert.Contains(t, html, `<input type="hidden" name="book" value="book-2">`, "a disabled selected Book is still submitted")
 	})
-	t.Run("a non-default sort is carried as a hidden input", func(t *testing.T) {
+	t.Run("a non-default sort and Coming up are carried as hidden inputs", func(t *testing.T) {
 		sorted := view
 		sorted.Address.Sort = "lemma"
+		sorted.Address.Upcoming = true
 		html := renderVocabularyView(t, sorted)
-		selector := html
-		if start := strings.Index(selector, `<details class="vocabulary-books">`); start >= 0 {
-			selector = selector[start:]
-			if end := strings.Index(selector, "</details>"); end >= 0 {
-				selector = selector[:end+len("</details>")]
-			}
-		}
-		assert.Contains(t, selector, `<input type="hidden" name="sort" value="lemma">`)
-		assert.NotContains(t, selector, `name="page"`)
-		assert.NotContains(t, selector, `name="rev"`)
+		assert.Contains(t, html, `<input type="hidden" name="sort" value="lemma">`)
+		assert.Contains(t, html, `<input type="hidden" name="upcoming" value="1">`)
+		assert.Less(t, strings.Index(html, `name="sort"`), strings.Index(html, `name="upcoming"`), "carried inputs stay in canonical key order")
+		assert.NotContains(t, html, `name="page"`)
+		assert.NotContains(t, html, `name="rev"`)
+		assert.NotContains(t, html, `name="row"`)
 	})
 }
 

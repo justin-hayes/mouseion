@@ -120,42 +120,144 @@ body.corpus-shell #main-content > .page-header .page-header__actions {
   max-width: 100%;
 }
 
-/* Book selector in the Corpus Vocabulary view: a native disclosure of the
-   learner's Books with an Apply GET form. Everything wraps or stacks on compact
-   screens so no control creates sideways scrolling. */
-.vocabulary-books {
-  margin: 0 28px var(--space-3);
+/* The Vocabulary filter bar: one native GET form with the lemma prefix,
+   Study state, Books disclosure, part of speech checks and Search. Wide screens
+   give it five columns, 64rem and below two, and 40rem and below one. */
+body.corpus-shell .vocabulary-view {
+  overflow: visible;
 }
 
-.vocabulary-books__summary {
+body.corpus-shell .vocabulary-filter {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) 28px;
+}
+
+body.corpus-shell .vocabulary-filter__field {
   display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+body.corpus-shell .vocabulary-filter__field :is(input[type="search"], select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-3);
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+body.corpus-shell .vocabulary-filter__submit {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+@media (max-width: 64rem) {
+  body.corpus-shell .vocabulary-filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  body.corpus-shell .vocabulary-filter {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-3) 18px;
+  }
+}
+
+/* The Books control is a native disclosure styled as a field, with one marker
+   at the end. Its panel floats over the table on wide screens; at 40rem and
+   below it stays in flow at the field's width. */
+.vocabulary-books {
+  position: relative;
+  min-width: 0;
+}
+
+.vocabulary-books > summary {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
   min-height: 44px;
   align-items: center;
-  cursor: pointer;
+  gap: var(--space-2);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-3);
   color: var(--ink);
+  background: var(--surface);
   font-size: 0.875rem;
   font-weight: 600;
-  overflow-wrap: anywhere;
+}
+
+.vocabulary-books > summary::before {
+  display: none;
+}
+
+.vocabulary-books > summary::after {
+  box-sizing: border-box;
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 0.5rem;
+  margin-inline-start: auto;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  content: "";
+  transform: rotate(45deg);
+  transition: transform 120ms ease;
+}
+
+.vocabulary-books[open] > summary::after {
+  transform: rotate(135deg);
+}
+
+.vocabulary-books__summary-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .vocabulary-books__panel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-2) var(--space-4);
-  min-width: 0;
-  padding-bottom: var(--space-3);
+  position: absolute;
+  z-index: 20;
+  inset-inline-start: 0;
+  top: calc(100% + var(--space-1));
+  box-sizing: border-box;
+  width: min(22rem, calc(100vw - 2rem));
+  max-height: min(24rem, calc(100vh - 8rem));
+  overflow-y: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-popover);
 }
 
-.vocabulary-books__form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2);
-  min-width: 0;
-  max-width: 100%;
-  margin: 0;
+.vocabulary-books:not([open]) > .vocabulary-books__panel {
+  display: none;
 }
 
 .vocabulary-books__options {
@@ -211,21 +313,54 @@ body.corpus-shell #main-content > .page-header .page-header__actions {
   font-size: 0.75rem;
 }
 
+.vocabulary-books__unanalyzed {
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-2);
+}
+
+.vocabulary-books__unanalyzed > summary {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.vocabulary-books__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
 .vocabulary-books__apply,
 .vocabulary-books__all {
   min-height: 44px;
 }
 
-@media (max-width: 40rem) {
-  .vocabulary-books {
-    margin: 0 18px var(--space-3);
+@media (prefers-reduced-motion: reduce) {
+  .vocabulary-books > summary::after {
+    transition: none;
   }
+}
 
-  .vocabulary-books__panel,
-  .vocabulary-books__form,
-  .vocabulary-books__options {
+@media (forced-colors: active) {
+  .vocabulary-books > summary::after {
+    border-color: CanvasText;
+  }
+}
+
+@media (max-width: 40rem) {
+  .vocabulary-books__panel {
+    position: static;
     width: 100%;
-    flex: 1 1 100%;
+    max-width: 100%;
+    max-height: none;
+    overflow: visible;
+    margin-top: var(--space-1);
+    box-shadow: none;
   }
 
   .vocabulary-books__option {
@@ -278,34 +413,52 @@ body.corpus-shell #main-content > .page-header .page-header__actions {
   padding: 0 28px var(--space-4);
 }
 
-/* The Vocabulary filter's part-of-speech checkboxes share one row and wrap on
-   compact screens; each label keeps its 44px target and never scrolls the page. */
+/* The filter bar's part-of-speech checkboxes wrap inside their column; each
+   label keeps its 44px target and never scrolls the page. */
 body.corpus-shell .vocabulary-filter__pos {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  min-width: 0;
   margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 body.corpus-shell .vocabulary-filter__pos legend {
-  margin: 0;
+  margin: 0 0 var(--space-1);
   padding: 0;
   font: inherit;
 }
 
 body.corpus-shell .vocabulary-filter__checks {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-3);
 }
 
 body.corpus-shell .vocabulary-filter__check {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: var(--space-1);
   margin: 0;
   color: var(--ink);
   font-size: 0.875rem;
   font-weight: 500;
   letter-spacing: 0;
+  cursor: pointer;
+}
+
+body.corpus-shell .vocabulary-filter__check input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--ink-blue);
 }
 
 /* Search card */

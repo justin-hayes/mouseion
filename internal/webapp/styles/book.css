@@ -641,65 +641,6 @@ body.reading-shell details.book-side-more > summary {
   padding: var(--space-4) 28px;
 }
 
-.book-words__filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2);
-  margin: 0;
-}
-
-.book-words__field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.book-words__field :is(input, select) {
-  min-height: 44px;
-  border-radius: var(--radius-md);
-  padding: 0 var(--space-3);
-  color: var(--ink);
-  background: var(--surface);
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 400;
-}
-
-.book-words__field input {
-  width: 200px;
-}
-
-.book-words__field--checkbox {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 44px;
-  color: var(--ink);
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.book-words__field--checkbox input[type="checkbox"] {
-  width: 1.25rem;
-  height: 1.25rem;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--ink-blue);
-}
-
-button.book-words__apply {
-  min-height: 44px;
-  border-radius: var(--radius-md);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
 .book-words__bulk {
   display: flex;
   flex-wrap: wrap;
@@ -1217,20 +1158,6 @@ button.book-words__apply {
     align-items: stretch;
     gap: 10px;
     padding: var(--space-4) 18px 10px;
-  }
-
-  .book-words__filter,
-  .book-words__field,
-  .book-words__field :is(input, select) {
-    width: 100%;
-  }
-
-  .book-words__filter > * {
-    flex: 1 1 100%;
-  }
-
-  .book-words__field :is(input, select) {
-    font-size: 0.9375rem;
   }
 
   .book-words__notice,

@@ -5476,65 +5476,6 @@
     background: var(--surface);
     overflow-wrap: anywhere;
   }
-  body:is(.corpus-shell, .reading-shell) .vocabulary-filter {
-    display: grid;
-    grid-template-columns: minmax(12rem, 1fr) auto;
-    align-items: end;
-    gap: var(--mouseion-space-2) var(--mouseion-space-4);
-    margin-block: var(--mouseion-space-4);
-    border-block: 1px solid var(--line);
-    padding-block: var(--mouseion-space-3);
-  }
-  body:is(.corpus-shell, .reading-shell) .vocabulary-filter > label:first-of-type, body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .input {
-    grid-column: 1;
-  }
-  body:is(.corpus-shell, .reading-shell) .vocabulary-filter > label:first-of-type {
-    margin: 0;
-    font-weight: 600;
-  }
-  body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .input {
-    width: 100%;
-    min-width: 0;
-    margin: 0;
-  }
-  body:is(.corpus-shell, .reading-shell) .vocabulary-filter > p {
-    grid-column: 1 / -1;
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--mouseion-font-size-metadata);
-  }
-  body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .vocabulary-exclusions {
-    max-width: 72ch;
-    color: var(--ink);
-  }
-  body:is(.corpus-shell, .reading-shell) .vocabulary-applied-query {
-    margin-block: var(--mouseion-space-2);
-    color: var(--muted);
-    font-size: var(--mouseion-font-size-metadata);
-  }
-  body:is(.corpus-shell, .reading-shell) .vocabulary-filter > label:has(input[type="checkbox"]) {
-    grid-column: 1;
-    display: flex;
-    min-height: 44px;
-    align-items: center;
-    gap: var(--mouseion-space-2);
-    margin: 0;
-    line-height: 1.5;
-    cursor: pointer;
-  }
-  body:is(.corpus-shell, .reading-shell) .vocabulary-filter input[type="checkbox"] {
-    flex: 0 0 auto;
-    width: 1.25rem;
-    height: 1.25rem;
-    margin: 0;
-    padding: 0;
-    accent-color: var(--ink-blue);
-  }
-  body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .btn {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    min-width: 6rem;
-  }
   body:is(.corpus-shell, .reading-shell) #vocabulary-browse-results > p {
     max-width: var(--mouseion-width-data);
   }
@@ -5629,16 +5570,6 @@
     body:is(.corpus-shell, .reading-shell) > #main-content > .vocabulary-page-header {
       align-items: flex-start;
       gap: var(--mouseion-space-1) var(--mouseion-space-3);
-    }
-    body:is(.corpus-shell, .reading-shell) .vocabulary-filter {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    body:is(.corpus-shell, .reading-shell) .vocabulary-filter > :is(label, .input, p, .btn) {
-      grid-column: 1;
-      grid-row: auto;
-    }
-    body:is(.corpus-shell, .reading-shell) .vocabulary-filter > .btn {
-      width: 100%;
     }
     body:is(.corpus-shell, .reading-shell) #vocabulary-browse-results > section[aria-label="Vocabulary pages"] {
       align-items: flex-start;
@@ -5919,36 +5850,124 @@
     align-items: center;
     max-width: 100%;
   }
-  .vocabulary-books {
-    margin: 0 28px var(--space-3);
+  body.corpus-shell .vocabulary-view {
+    overflow: visible;
   }
-  .vocabulary-books__summary {
+  body.corpus-shell .vocabulary-filter {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: end;
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+    margin: 0;
+    padding: var(--space-3) 28px;
+  }
+  body.corpus-shell .vocabulary-filter__field {
     display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  body.corpus-shell .vocabulary-filter__field :is(input[type="search"], select) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    border: 1px solid var(--control-line);
+    border-radius: var(--radius-md);
+    padding: 0 var(--space-3);
+    color: var(--ink);
+    background: var(--surface);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 400;
+  }
+  body.corpus-shell .vocabulary-filter__submit {
+    width: 100%;
+    min-height: 44px;
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  @media (max-width: 64rem) {
+    body.corpus-shell .vocabulary-filter {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 40rem) {
+    body.corpus-shell .vocabulary-filter {
+      grid-template-columns: minmax(0, 1fr);
+      padding: var(--space-3) 18px;
+    }
+  }
+  .vocabulary-books {
+    position: relative;
+    min-width: 0;
+  }
+  .vocabulary-books > summary {
+    display: flex;
+    box-sizing: border-box;
+    width: 100%;
     min-width: 0;
     min-height: 44px;
     align-items: center;
-    cursor: pointer;
+    gap: var(--space-2);
+    border: 1px solid var(--control-line);
+    border-radius: var(--radius-md);
+    padding: 0 var(--space-3);
     color: var(--ink);
+    background: var(--surface);
     font-size: 0.875rem;
     font-weight: 600;
-    overflow-wrap: anywhere;
+  }
+  .vocabulary-books > summary::before {
+    display: none;
+  }
+  .vocabulary-books > summary::after {
+    box-sizing: border-box;
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    flex: 0 0 0.5rem;
+    margin-inline-start: auto;
+    border-top: 1.5px solid currentColor;
+    border-right: 1.5px solid currentColor;
+    content: "";
+    transform: rotate(45deg);
+    transition: transform 120ms ease;
+  }
+  .vocabulary-books[open] > summary::after {
+    transform: rotate(135deg);
+  }
+  .vocabulary-books__summary-text {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .vocabulary-books__panel {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: var(--space-2) var(--space-4);
-    min-width: 0;
-    padding-bottom: var(--space-3);
+    position: absolute;
+    z-index: 20;
+    inset-inline-start: 0;
+    top: calc(100% + var(--space-1));
+    box-sizing: border-box;
+    width: min(22rem, calc(100vw - 2rem));
+    max-height: min(24rem, calc(100vh - 8rem));
+    overflow-y: auto;
+    padding: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-popover);
   }
-  .vocabulary-books__form {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--space-2);
-    min-width: 0;
-    max-width: 100%;
-    margin: 0;
+  .vocabulary-books:not([open]) > .vocabulary-books__panel {
+    display: none;
   }
   .vocabulary-books__options {
     display: flex;
@@ -5996,16 +6015,47 @@
     color: var(--muted);
     font-size: 0.75rem;
   }
+  .vocabulary-books__unanalyzed {
+    margin-top: var(--space-2);
+    border-top: 1px solid var(--line);
+    padding-top: var(--space-2);
+  }
+  .vocabulary-books__unanalyzed > summary {
+    display: flex;
+    align-items: center;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .vocabulary-books__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
   .vocabulary-books__apply, .vocabulary-books__all {
     min-height: 44px;
   }
-  @media (max-width: 40rem) {
-    .vocabulary-books {
-      margin: 0 18px var(--space-3);
+  @media (prefers-reduced-motion: reduce) {
+    .vocabulary-books > summary::after {
+      transition: none;
     }
-    .vocabulary-books__panel, .vocabulary-books__form, .vocabulary-books__options {
+  }
+  @media (forced-colors: active) {
+    .vocabulary-books > summary::after {
+      border-color: CanvasText;
+    }
+  }
+  @media (max-width: 40rem) {
+    .vocabulary-books__panel {
+      position: static;
       width: 100%;
-      flex: 1 1 100%;
+      max-width: 100%;
+      max-height: none;
+      overflow: visible;
+      margin-top: var(--space-1);
+      box-shadow: none;
     }
     .vocabulary-books__option {
       align-items: flex-start;
@@ -6048,28 +6098,45 @@
     padding: 0 28px var(--space-4);
   }
   body.corpus-shell .vocabulary-filter__pos {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
+    min-width: 0;
     margin: 0;
+    padding: 0;
+    border: 0;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
   }
   body.corpus-shell .vocabulary-filter__pos legend {
-    margin: 0;
+    margin: 0 0 var(--space-1);
     padding: 0;
     font: inherit;
   }
   body.corpus-shell .vocabulary-filter__checks {
     display: flex;
+    min-width: 0;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1) var(--space-3);
   }
   body.corpus-shell .vocabulary-filter__check {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    gap: var(--space-1);
     margin: 0;
     color: var(--ink);
     font-size: 0.875rem;
     font-weight: 500;
     letter-spacing: 0;
+    cursor: pointer;
+  }
+  body.corpus-shell .vocabulary-filter__check input[type="checkbox"] {
+    flex: 0 0 auto;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--ink-blue);
   }
   body.corpus-shell .concordance-query {
     display: flex;
@@ -8391,58 +8458,6 @@
     border-top: 1px solid var(--line);
     padding: var(--space-4) 28px;
   }
-  .book-words__filter {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--space-2);
-    margin: 0;
-  }
-  .book-words__field {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    color: var(--muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-  .book-words__field :is(input, select) {
-    min-height: 44px;
-    border-radius: var(--radius-md);
-    padding: 0 var(--space-3);
-    color: var(--ink);
-    background: var(--surface);
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 400;
-  }
-  .book-words__field input {
-    width: 200px;
-  }
-  .book-words__field--checkbox {
-    flex-direction: row;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: 44px;
-    color: var(--ink);
-    font-size: 0.875rem;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .book-words__field--checkbox input[type="checkbox"] {
-    width: 1.25rem;
-    height: 1.25rem;
-    min-height: 0;
-    margin: 0;
-    padding: 0;
-    accent-color: var(--ink-blue);
-  }
-  button.book-words__apply {
-    min-height: 44px;
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
   .book-words__bulk {
     display: flex;
     flex-wrap: wrap;
@@ -8858,15 +8873,6 @@
       align-items: stretch;
       gap: 10px;
       padding: var(--space-4) 18px 10px;
-    }
-    .book-words__filter, .book-words__field, .book-words__field :is(input, select) {
-      width: 100%;
-    }
-    .book-words__filter > * {
-      flex: 1 1 100%;
-    }
-    .book-words__field :is(input, select) {
-      font-size: 0.9375rem;
     }
     .book-words__notice, .book-words__summary, .book-words__bulk, .book-words__preview-heading, .book-words__preview, .book-words__actions {
       padding-inline: 18px;

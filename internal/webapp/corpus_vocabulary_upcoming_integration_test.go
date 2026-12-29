@@ -437,8 +437,8 @@ func TestVocabularyComingUpReplacesSort(t *testing.T) {
 		off := vocabularyAnchorForLabel(t, body, "Coming up")
 		require.Contains(t, off, `href="/de/corpus/vocabulary?`+strings.ReplaceAll(bookQuery, "&", "&amp;")+`&amp;sort=lemma"`,
 			"turning it off restores the chosen sort")
-		assert.GreaterOrEqual(t, strings.Count(body, `name="sort" value="lemma"`), 2,
-			"the filter form and Book selector carry the dormant sort")
+		assert.Equal(t, 1, strings.Count(body, `name="sort" value="lemma"`),
+			"the single filter form carries the dormant sort")
 
 		empty := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?"+bookQuery+"&q=zzz&sort=lemma&upcoming=1", nil, cookies)
 		require.Equal(t, http.StatusOK, empty.Code, empty.Body.String())
