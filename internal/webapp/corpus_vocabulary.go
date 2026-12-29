@@ -501,8 +501,7 @@ type vocabularyInput struct {
 }
 
 // vocabularyAddressFormInputs lists an address's query parameters as hidden
-// inputs, omitting the named keys. The selector omits book, page, rev and
-// upcoming so changing Books starts at page 1 and drops the Coming up filter.
+// inputs, omitting the named keys.
 func vocabularyAddressFormInputs(address vocabularyAddress, omit ...string) []vocabularyInput {
 	values := vocabularyAddressValues(address)
 	for _, key := range omit {

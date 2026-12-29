@@ -168,18 +168,6 @@ test('closeMenusOnEscape closes the open Vocabulary Books panel and returns focu
   assert.equal(panel.summary.focused, true);
 });
 
-test('closeMenusOnOutsideClick leaves a Books panel open for its form submit button', () => {
-  const submitTarget = { closest: (selector) => (selector.includes('type="submit"') ? {} : null) };
-  const form = { contains: (node) => node === submitTarget };
-  const panel = fakeBooksPanel();
-  panel.closest = (selector) => (selector === 'form' ? form : null);
-  closeMenusOnOutsideClick(booksPanelDoc(panel), { target: submitTarget });
-  assert.equal(panel.openRemoved, false);
-  // A link in the same form still closes the panel.
-  closeMenusOnOutsideClick(booksPanelDoc(panel), { target: { closest: () => null } });
-  assert.equal(panel.openRemoved, true);
-});
-
 test('closeMenusOnOutsideClick closes the Vocabulary Books panel only when the click is outside it', () => {
   const inside = fakeBooksPanel({ clickedInPanel: true });
   closeMenusOnOutsideClick(booksPanelDoc(inside), { target: CLICKED });

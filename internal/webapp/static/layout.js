@@ -57,13 +57,7 @@
 
   function closeMenusOnOutsideClick(doc, evt) {
     for (const menu of openMenus(doc)) {
-      if (menu.contains(evt.target)) continue;
-      // A submit button in the menu's own form submits the menu's fields
-      // (the Vocabulary filter's Search applies ticked Books); closing the
-      // disclosure first would drop them from the submission.
-      const submit = evt.target?.closest?.('button[type="submit"], input[type="submit"]');
-      if (submit && menu.closest?.('form')?.contains(evt.target)) continue;
-      menu.removeAttribute('open');
+      if (!menu.contains(evt.target)) menu.removeAttribute('open');
     }
   }
 
