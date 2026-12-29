@@ -1,19 +1,32 @@
 package webapp
 
-// VocabularyPageHeader titles the Corpus destination. Both peer views show the
-// two-link switch beneath the heading, with aria-current on the view in hand;
-// the subtitle, when given, says what the view is for.
+// VocabularyPageHeader titles the Corpus destination. The study language
+// selector sits at the end of the title row (ADR 0213 §2); both peer views show
+// the two-link switch beneath it, with aria-current on the view in hand; the
+// subtitle, when given, says what the view is for, and Discarded and Marked
+// known sits at the end of that same row on Vocabulary.
 templ VocabularyPageHeader(language string, current studyLanguagePageKind, subtitle string) {
 	<header class="vocabulary-page-header">
-		<h1>Corpus</h1>
+		<div class="vocabulary-page-header__title-row">
+			<h1>Corpus</h1>
+			if showStudyLanguagePicker(shellViewFromContext(ctx), NavigationCorpus) {
+				<div class="vocabulary-page-header__language">
+					@ActiveStudyLanguageSwitcher(shellViewFromContext(ctx), NavigationCorpus)
+				</div>
+			}
+		</div>
 		if current == pageKindVocabulary || current == pageKindConcordance {
 			@corpusViewSwitch(language, current)
 		}
-		if subtitle != "" {
-			<p class="vocabulary-page-header__subtitle">{ subtitle }</p>
-		}
-		if current == pageKindVocabulary {
-			<p class="vocabulary-page-header__held"><a class="vocabulary-action-link" href={ templ.SafeURL(studyLanguagePath(pageKindCorpusHeld, language) + "#" + studyDiscardsFragment) }>Discarded and Marked known</a></p>
+		if subtitle != "" || current == pageKindVocabulary {
+			<div class="vocabulary-page-header__subtitle-row">
+				if subtitle != "" {
+					<p class="vocabulary-page-header__subtitle">{ subtitle }</p>
+				}
+				if current == pageKindVocabulary {
+					<p class="vocabulary-page-header__held"><a class="vocabulary-action-link" href={ templ.SafeURL(studyLanguagePath(pageKindCorpusHeld, language) + "#" + studyDiscardsFragment) }>Discarded and Marked known</a></p>
+				}
+			</div>
 		}
 	</header>
 }

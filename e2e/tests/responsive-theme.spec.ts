@@ -65,7 +65,7 @@ test.describe('responsive and theme regression coverage', () => {
     await page.route(/\.woff2(?:\?|$)/, (route) => route.abort());
     await signIn(page);
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/de/corpus');
+    await page.goto('/de/study/reports');
 
     const header = page.locator('.site-header');
     const language = page.getByLabel('Study language');
@@ -92,6 +92,42 @@ test.describe('responsive and theme regression coverage', () => {
     await expect44pxTouchTargets(shellControls);
     await expect(page.locator('.site-header__navigation .site-nav__link')).toHaveCount(4);
     await expect(page.locator('.site-header__account > summary')).toBeVisible();
+  });
+
+  test('Corpus page header carries its language selector and label at 200% text in both themes', async ({ page }) => {
+    await signIn(page);
+    const pages = [
+      { path: '/de/corpus/vocabulary', header: '.vocabulary-page-header', name: 'Vocabulary' },
+      { path: '/de/corpus/concordance?term=Haus', header: '.vocabulary-page-header', name: 'Concordance' },
+      { path: '/de/corpus/concordance/sentence?book=fixture-book&run=fixture-run&corpus=fixture-corpus&unit=fixture-concordance-unit&sentence=0&target=1&target_surface=Haus', header: '.page-header', name: 'Sentence study' },
+      { path: '/de/corpus/held', header: '.page-header', name: 'Discarded and Marked known' },
+    ];
+    for (const destination of pages) {
+      await page.goto(destination.path);
+      await expect(page.locator('header.site-header').getByLabel('Study language'), destination.name).toHaveCount(0);
+      const header = page.locator(destination.header);
+      const language = header.getByLabel('Study language');
+      await expect(language, destination.name).toHaveCount(1);
+      await expect(language, destination.name).toBeVisible();
+      const label = header.locator('.site-header__language-label');
+      await expect(label, destination.name).toBeVisible();
+      await expect(label, destination.name).toHaveText('Study language');
+      const labelBox = (await label.boundingBox())!;
+      expect(labelBox.width, destination.name).toBeGreaterThan(20);
+      expect(labelBox.height, destination.name).toBeGreaterThan(8);
+      const selectBox = (await language.boundingBox())!;
+      expect(selectBox.height, destination.name).toBeGreaterThanOrEqual(44);
+      expect(await textContrast(label), `${destination.name} label`).toBeGreaterThanOrEqual(4.5);
+      expect(await textContrast(language), `${destination.name} select`).toBeGreaterThanOrEqual(4.5);
+      expect(await boundaryContrast(language), `${destination.name} select boundary`).toBeGreaterThanOrEqual(3);
+
+      await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+      await expectNoPageOverflow(page);
+      const zoomed = (await language.boundingBox())!;
+      expect(zoomed.x, `${destination.name} at 200%`).toBeGreaterThanOrEqual(-1);
+      expect(zoomed.x + zoomed.width, `${destination.name} at 200%`).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+      await page.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
+    }
   });
 
   test('measures rendered RGB and modern colors over the actual translucent backdrop', async ({ page }) => {
@@ -234,7 +270,9 @@ test.describe('responsive and theme regression coverage', () => {
       await noScriptPage.getByRole('button', { name: 'Sign in' }).click();
       await expect(noScriptPage).toHaveURL(/\/reading/);
       await noScriptPage.goto('/de/corpus');
-      await expect(noScriptPage.getByLabel('Study language')).toBeVisible();
+      await expect(noScriptPage.locator('header.site-header').getByLabel('Study language')).toHaveCount(0);
+      await expect(noScriptPage.locator('main').getByLabel('Study language')).toBeVisible();
+      await expect(noScriptPage.locator('.vocabulary-page-header').getByText('Study language', { exact: true })).toBeVisible();
       await expect(noScriptPage.getByRole('button', { name: 'Switch language' })).toBeVisible();
       await noScriptPage.getByLabel('Study language').selectOption('it');
       await noScriptPage.getByRole('button', { name: 'Switch language' }).click();
@@ -552,7 +590,7 @@ test.describe('responsive and theme regression coverage', () => {
 
     for (const [path, current] of [
       ['/reading', 'Reading'],
-      ['/de/corpus', 'Corpus'],
+      ['/de/study/reports', 'Study'],
       ['/catalogs', 'Catalog'],
     ] as const) {
       await page.goto(path);
@@ -560,9 +598,12 @@ test.describe('responsive and theme regression coverage', () => {
       const destinations = navigation.locator('.site-header__navigation a');
       await expect(destinations).toHaveCount(4);
       await expect(destinations).toHaveText(['Reading', /^Study(?: \d+)?$/, 'Corpus', 'Catalog']);
-      await expect(navigation.getByRole('link', { name: current, exact: true })).toHaveAttribute('aria-current', 'page');
-      // Only per-language pages carry the picker; the Catalog and job status
-      // have no page language (ADR 0131).
+      const currentLink = current === 'Study'
+        ? navigation.getByRole('link', { name: /^Study/ })
+        : navigation.getByRole('link', { name: current, exact: true });
+      await expect(currentLink).toHaveAttribute('aria-current', 'page');
+      // Only per-language pages carry the picker in the top bar; the Catalog
+      // and job status have no page language (ADR 0131, ADR 0213 §2).
       if (!path.startsWith('/de/')) await expect(navigation.getByLabel('Study language')).toHaveCount(0);
       else await expect(navigation.getByLabel('Study language')).toBeVisible();
 
@@ -590,7 +631,7 @@ test.describe('responsive and theme regression coverage', () => {
       }
     }
 
-    await page.goto('/de/corpus');
+    await page.goto('/de/study/reports');
     const account = page.locator('.site-header__account');
     await page.evaluate(() => {
       const language = document.querySelector<HTMLSelectElement>('#active-study-language')!;
@@ -613,7 +654,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expectNoPageOverflow(page);
 
     await page.setViewportSize({ width: 768, height: 800 });
-    await page.goto('/de/corpus');
+    await page.goto('/de/study/reports');
     await expect(account.locator('.site-header__avatar')).toBeVisible();
     const standardLanguage = await page.getByLabel('Study language').evaluate((select: HTMLSelectElement) => {
       const option = new Option('Modern Greek (el)', 'el-fixture');
@@ -629,7 +670,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expectNoPageOverflow(page);
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/de/corpus');
+    await page.goto('/de/study/reports');
     await expect(page.locator('.site-header__avatar')).toBeVisible();
     const languageSelect = page.getByLabel('Study language');
     const labelGeometry = await languageSelect.evaluate((select: HTMLSelectElement) => {

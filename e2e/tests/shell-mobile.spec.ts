@@ -76,8 +76,13 @@ test('the sections are a bottom tab bar below 768px and in the header from 768px
     expect(Math.abs(box.top - boxes[0].top)).toBeLessThan(1);
   }
 
-  // The header keeps the wordmark, study language, pill (icon and count) and
-  // account on one row.
+  // Corpus carries the study language in its page header, not the top bar.
+  await expect(page.locator('header.site-header').getByLabel('Study language')).toHaveCount(0);
+  await expect(page.locator('.vocabulary-page-header').getByLabel('Study language')).toBeVisible();
+
+  // The header keeps the wordmark, study language (on a Study page), pill (icon
+  // and count) and account on one row.
+  await page.goto('/de/study/reports');
   const header = page.getByRole('banner');
   await expect(header.getByRole('link', { name: 'Mouseion', exact: true })).toBeVisible();
   await expect(page.getByLabel('Study language')).toBeVisible();

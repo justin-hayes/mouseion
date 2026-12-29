@@ -34,11 +34,15 @@ Concordance and Sentence study stay per-language pages at `/{language}/study`,
 address redirects to the same page under the learner's last study language, and
 `/study` (without a language) is the Study overview of every language. A learner
 with no study language sees the Reading empty state, which says how to begin,
-and every other unprefixed per-language page redirects to it. The header's
-language switcher (`GET /study-language?lang=…`) goes to the same kind of page
-in the chosen language. Reading has no active study language, so the switcher is
-not shown there; the Catalog, a Book's own pages, Activity and Devices have none
-either. The retired `/known-vocab`, `/vocabulary/import` and import status
+and every other unprefixed per-language page redirects to it. The language
+switcher (`GET /study-language?lang=…`) goes to the same kind of page in the
+chosen language. On Corpus pages (Vocabulary, Concordance, Sentence study and
+Discarded and Marked known) it sits once beside the page title with its “Study
+language” label visible and is not in the top bar; other per-language pages keep
+it in the header with the label visually hidden (ADR 0213 §2). Reading has no
+active study language, so the switcher is not shown there; the Catalog, a
+Book's own pages, Activity and Devices have none either. The retired
+`/known-vocab`, `/vocabulary/import` and import status
 routes no longer exist; the `/{language}/vocabulary` addresses redirect to
 Corpus.
 
