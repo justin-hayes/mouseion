@@ -380,7 +380,7 @@ func vocabularyWorkflowBody(view vocabularyView, csrf string) templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = Feedback(FeedbackError, "The Coming up view is not available", fmt.Sprintf("The Coming up filter applies only to a Started Book with a completed analysis, with the value 1. %q cannot be applied here. No results were substituted.", view.RequestedUpcoming)).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = Feedback(FeedbackError, "The Coming up view is not available", fmt.Sprintf("The Coming up filter takes only the value 1. %q cannot be applied here. No results were substituted.", view.RequestedUpcoming)).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

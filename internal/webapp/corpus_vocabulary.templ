@@ -65,7 +65,7 @@ templ vocabularyWorkflowBody(view vocabularyView, csrf string) {
 			}
 		case vocabularyUpcomingMalformed:
 			@vocabularyRecovery(view) {
-				@Feedback(FeedbackError, "The Coming up view is not available", fmt.Sprintf("The Coming up filter applies only to a Started Book with a completed analysis, with the value 1. %q cannot be applied here. No results were substituted.", view.RequestedUpcoming))
+				@Feedback(FeedbackError, "The Coming up view is not available", fmt.Sprintf("The Coming up filter takes only the value 1. %q cannot be applied here. No results were substituted.", view.RequestedUpcoming))
 				<a class="button" href={ templ.SafeURL(vocabularyUpcomingRecoveryURL(view)) }>Show all words</a>
 			}
 		case vocabularyPageOutOfRange:
