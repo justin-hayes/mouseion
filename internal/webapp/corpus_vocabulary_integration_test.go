@@ -290,7 +290,7 @@ func TestVocabularyListsWordsAcrossBooks(t *testing.T) {
 	assert.NotContains(t, body, "casa", "words in another study language are absent")
 	assert.NotContains(t, body, "geheim", "words in another learner's Books are absent")
 	assert.Equal(t, 1, strings.Count(body, "data-book-word "), "the language's one identity is listed once")
-	assert.Contains(t, body, "1 word in your German books")
+	assert.Equal(t, "1 word · Page 1 of 1", vocabularyHeadingText(body))
 }
 
 func TestVocabularySelectedBooks(t *testing.T) {
@@ -323,7 +323,7 @@ func TestVocabularySelectedBooks(t *testing.T) {
 	assert.Contains(t, body, `<th scope="col" role="columnheader" class="book-words__number">In selected Books</th>`)
 	assert.Contains(t, body, `<th scope="col" role="columnheader" class="book-words__number">All Books</th>`)
 	assert.Contains(t, body, `<th scope="col" role="columnheader" class="book-words__number">Books</th>`)
-	assert.Contains(t, body, "4 words in your German books")
+	assert.Equal(t, "4 words · Page 1 of 1", vocabularyHeadingText(body))
 
 	common := vocabularyRowHTML(body, "common")
 	require.NotEmpty(t, common, "a word shared by the selected Books is listed")
@@ -420,14 +420,14 @@ func TestVocabularyBookAddresses(t *testing.T) {
 		require.Equal(t, http.StatusOK, first.Code)
 		firstBody := first.Body.String()
 		assert.Equal(t, 25, strings.Count(firstBody, "data-book-word "))
-		assert.Contains(t, firstBody, "Page 1 of 2")
+		assert.Contains(t, firstBody, "Showing 1–25 of 26 words · Page 1 of 2")
 		nextHref := `href="/de/corpus/vocabulary?book=` + url.QueryEscape(aliceBook) + `&amp;page=2&amp;rev=`
 		assert.Contains(t, firstBody, nextHref, "the pager keeps the selected Book")
 
 		second := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?book="+url.QueryEscape(aliceBook)+"&page=2", nil, cookies)
 		require.Equal(t, http.StatusOK, second.Code)
 		secondBody := second.Body.String()
-		assert.Contains(t, secondBody, "Page 2 of 2")
+		assert.Contains(t, secondBody, "Showing 26 of 26 words · Page 2 of 2")
 		assert.Equal(t, 1, strings.Count(secondBody, "data-book-word "))
 		assert.Contains(t, secondBody, `href="/de/corpus/vocabulary?book=`+url.QueryEscape(aliceBook)+`&amp;rev=`, "Previous keeps the selected Book")
 		assert.NotContains(t, secondBody, "wort24", "page 2 does not repeat page 1")
@@ -481,7 +481,7 @@ func TestVocabularyOrdersAndPages(t *testing.T) {
 		response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary", nil, cookies)
 		require.Equal(t, http.StatusOK, response.Code)
 		body := response.Body.String()
-		assert.Contains(t, body, "Page 1 of 2")
+		assert.Contains(t, body, "Showing 1–25 of 26 words · Page 1 of 2")
 		assert.Equal(t, 25, strings.Count(body, "data-book-word "), "a page holds 25 rows")
 		order := []string{
 			browseRowElementID(browseRowKey("NOUN", "alpha", "")),
@@ -505,7 +505,7 @@ func TestVocabularyOrdersAndPages(t *testing.T) {
 
 		second := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?page=2", nil, cookies)
 		require.Equal(t, http.StatusOK, second.Code)
-		assert.Contains(t, second.Body.String(), "Page 2 of 2")
+		assert.Contains(t, second.Body.String(), "Showing 26 of 26 words · Page 2 of 2")
 		assert.Equal(t, 1, strings.Count(second.Body.String(), "data-book-word "))
 		assert.Contains(t, second.Body.String(), browseRowElementID(browseRowKey("NOUN", "filler19", "")))
 		assert.NotContains(t, second.Body.String(), browseRowElementID(browseRowKey("NOUN", "alpha", "")))

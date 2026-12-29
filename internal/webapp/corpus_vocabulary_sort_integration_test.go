@@ -105,7 +105,7 @@ func TestVocabularySorts(t *testing.T) {
 			first := perform(t, h, http.MethodGet, target, nil, cookies)
 			require.Equal(t, http.StatusOK, first.Code)
 			require.Equal(t, tc.page1, vocabularyRenderedRowIDs(first.Body.String()))
-			require.Contains(t, first.Body.String(), "Page 1 of 2")
+			require.Contains(t, first.Body.String(), "Showing 1–25 of 27 words · Page 1 of 2")
 			nextPattern := `href="/de/corpus/vocabulary\?page=2&amp;rev=[0-9a-f]+`
 			if tc.sort != "" {
 				nextPattern += `&amp;sort=` + tc.sort
@@ -119,7 +119,7 @@ func TestVocabularySorts(t *testing.T) {
 			second := perform(t, h, http.MethodGet, secondTarget, nil, cookies)
 			require.Equal(t, http.StatusOK, second.Code)
 			require.Equal(t, tc.page2, vocabularyRenderedRowIDs(second.Body.String()))
-			require.Contains(t, second.Body.String(), "Page 2 of 2")
+			require.Contains(t, second.Body.String(), "Showing 26–27 of 27 words · Page 2 of 2")
 		})
 	}
 

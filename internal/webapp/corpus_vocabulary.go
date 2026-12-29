@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -781,34 +782,63 @@ func vocabularySubtitle(studyLanguage string) string {
 	return "Every word in your " + englishLanguageName(studyLanguage) + " books."
 }
 
-// vocabularySummary is the results heading: how many words the list holds,
-// then each applied filter in the order parts of speech, Study state, prefix.
+// vocabularySummary is the results heading's visible text: how many words the
+// list holds and, once it holds any, the current page out of the last.
 func vocabularySummary(view vocabularyView) string {
 	noun := "words"
 	if view.Page.Total == 1 {
 		noun = "word"
 	}
 	summary := readingCoverageCount(view.Page.Total) + " " + noun
-	if view.Language != "" {
-		summary += " in your " + englishLanguageName(view.Language) + " books"
+	if view.Page.Total == 0 {
+		return summary
 	}
+	page := view.Page.Page
+	if page < 1 {
+		page = max(view.Address.Page, 1)
+	}
+	return fmt.Sprintf("%s · Page %d of %d", summary, page, vocabularyBrowseLastPage(view.Page.Total))
+}
+
+// vocabularyAppliedFilters is the results heading's visually hidden text: each
+// applied filter in the order coming up, parts of speech, Study state, prefix.
+func vocabularyAppliedFilters(view vocabularyView) string {
+	var summary strings.Builder
 	if view.Address.Upcoming {
-		summary += " · coming up"
+		summary.WriteString(" · coming up")
 	}
 	if pos := canonicalVocabularyUPOS(view.Address.POS); len(pos) > 0 {
 		names := make([]string, 0, len(pos))
 		for _, upos := range pos {
 			names = append(names, concordancePartOfSpeechName(domain.UPOS(upos)))
 		}
-		summary += " · " + strings.Join(names, ", ")
+		summary.WriteString(" · " + strings.Join(names, ", "))
 	}
 	if view.Address.State != "" {
-		summary += " · " + studyStateLabel(view.Address.State)
+		summary.WriteString(" · " + studyStateLabel(view.Address.State))
 	}
 	if prefix := strings.TrimSpace(view.Address.Prefix); prefix != "" {
-		summary += " · starting with “" + prefix + "”"
+		summary.WriteString(" · starting with “" + prefix + "”")
 	}
-	return summary
+	return summary.String()
+}
+
+// vocabularyPagerSummary names the rows on this page, the total and the page
+// position, using a single row number when the page holds one word.
+func vocabularyPagerSummary(page domain.VocabularyBrowsePage) string {
+	noun := "words"
+	if page.Total == 1 {
+		noun = "word"
+	}
+	pageSize := int64(domain.VocabularyBrowsePageSize)
+	first := int64(page.Page-1)*pageSize + 1
+	last := min(int64(page.Page)*pageSize, page.Total)
+	rows := readingCoverageCount(first)
+	if first != last {
+		rows += "–" + readingCoverageCount(last)
+	}
+	return fmt.Sprintf("Showing %s of %s %s · Page %d of %d",
+		rows, readingCoverageCount(page.Total), noun, page.Page, vocabularyBrowseLastPage(page.Total))
 }
 
 // vocabularyPageCheck refuses a page whose evidence changed or whose number

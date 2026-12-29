@@ -78,7 +78,7 @@ The handoff's shared blocks, as built:
 | Word table | The Corpus Vocabulary view's words across Books with a prefix, Study state, part of speech, Book selection and Coming up filter form; rows carry the Restore, Mark as known for recognition and Unmark row controls, row checkboxes and current-page bulk form, and return to the same list position. An old Book detail `/books/{id}` `back` is refused with `400` and Corpus current, and Restore from an old Book detail form lands on the held page's Discarded section. One-line rows that expand on compact screens | Collapsed or expanded row; Marked known state; notice and Undo receipt; refused old Book form | Corpus (Vocabulary) |
 | Book words summary | The Words in this book card on Book detail: "N lemmas" and one entry per Study state in the Vocabulary filter's order, naming each "<State label>, N words" ("1 word"); a positive count links to Vocabulary with the Book and that state and zero is plain text. Below, up to ten most frequent Not yet introduced words in the Vocabulary order with their part of speech and "N× in this book", each linked to Concordance with a Vocabulary origin, then **Browse all words** and (when offered) **Coming up**; no edits or reading marks. Counts, preview or links are withheld or replaced in no-analysis, updating, unavailable, no-words and failed states | Counts and preview; no Not yet introduced words; no words; no completed analysis; counts updating or unavailable; failed read with **Try again** | Book detail |
 | Corpus view switch | Two plain links under the Corpus heading, Vocabulary and Concordance, with `aria-current="page"` on the current one | Current view; works without JavaScript; wraps at 320px | Corpus (Vocabulary, Concordance) |
-| Corpus sort links | Three chip links above the Vocabulary table order it by Most frequent, In most Books or A–Z, with `aria-current="true"` on the active order | Active order; works without JavaScript; wraps at 320px | Corpus (Vocabulary) |
+| Corpus sort links | Three chip links at the end of the Vocabulary results line order it by Most frequent, In most Books or A–Z under a visible **Sort** label, with `aria-current="true"` on the active order | Active order; works without JavaScript; wraps at 320px | Corpus (Vocabulary) |
 | Row actions menu | Hold a row's less common actions behind one 44px icon button | Closed or open; destructive items as red text | Reading rows |
 | Device card | One KOReader Device or Calibre library with its status, last contact in local time and Revoke | Active or Revoked; update notice; Revoke confirmation open or closed | Devices & sync |
 | Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
@@ -182,14 +182,18 @@ included, pushes the address and focuses `#vocabulary-results-heading`
 carries the `#vocabulary-results-heading` fragment, so filtering focuses the
 heading either way, and a withheld or error state focuses `#vocabulary-recovery`.
 Every link and the form also work without JavaScript. The results heading
-starts with `N words in your German books`, then appends each applied filter in
-order: ` · <parts of speech>` (the existing part-of-speech names in canonical
-order, comma-separated), ` · <state>` and ` · starting with “<prefix>”`. Above
-the table sit the sort links **Most frequent**, **In most Books** and **A–Z**,
+reads `N words · Page X of Y` (`1 word` for one; `0 words` with no page part),
+then each applied filter follows as visually hidden text inside it in order:
+` · coming up`, ` · <parts of speech>` (the existing part-of-speech names in
+canonical order, comma-separated), ` · <state>` and ` · starting with “<prefix>”`.
+At the end of the results line sit the **Coming up** chip and the sort links
+**Most frequent**, **In most Books** and **A–Z** under a visible **Sort** label
+(no visible **Filter** label; the Coming up group stays named **Filter words**),
 reusing the Forms found chip pattern: the active order carries
 `aria-current="true"`, each is a plain link that also swaps
 `#vocabulary-workflow` with htmx, and changing the order keeps the other
-parameters except `page` and `rev`. The `sort` parameter is `occurrences`
+parameters except `page` and `rev`; the line wraps on narrow screens. The
+`sort` parameter is `occurrences`
 (default, omitted), `books` or `lemma`; any other value returns 400 with a
 **Show most frequent** recovery link that keeps the other filters. While
 **Coming up** is on, the sort links are hidden and `sort` is ignored for the
@@ -218,10 +222,11 @@ missing-row message and focuses the results heading. Restore accepts the same
 Vocabulary address and otherwise lands on the held page's Discarded section,
 including for an old Book detail `/books/{id}` return address; Mark, Unmark
 and Undo refuse a Book detail `/books/{id}` `back` with 400 and the word-list
-refusal message, changing nothing. A pager ("Page N of M", Previous/Next in
-`nav[aria-label="Word pages"]`) follows the table and keeps applied filters,
-selected Books and chosen sort; Refresh status keeps filters, Books and page
-with the revision dropped. The view has explicit messages for no Books in the language, no
+refusal message, changing nothing. A pager (`Showing 1–25 of 42 words · Page 1 of 2`,
+a single row number when the page holds one row, and `word` when the total is
+1, with Previous/Next in `nav[aria-label="Word pages"]`) follows the table and
+keeps applied filters, selected Books and chosen sort; Refresh status keeps
+filters, Books and page with the revision dropped. The view has explicit messages for no Books in the language, no
 analyzed Books, all selected Books unanalyzed, no words matching filters with **Clear filters** (drops `q`,
 `state`, `pos` and `upcoming`, resets page 1 and drops `rev`, keeping selected
 Books and sort), counts updating, counts unavailable, a failed or timed-out
