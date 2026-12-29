@@ -141,12 +141,12 @@ func TestStudyDetailsChangingSettingsReturnsWithMessage(t *testing.T) {
 
 	response = s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"20"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/details?saved=new-words-per-day", response.Header().Get("Location"))
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day-next-day", response.Header().Get("Location"))
 	saved, err := s.store.StudyNewWordsPerDay(s.ctx, s.owner.ID, "de")
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyNewWordsPerDay(20), saved)
 	page = getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
-	assert.Contains(t, page, "German: New words a day is now 20.")
+	assert.Contains(t, page, "German: New words a day is now 20. The extra words start with your next Study day.")
 	assert.Contains(t, page, `<option value="20" selected>20</option>`)
 
 	// The overview row has no status form, so every status post returns here.

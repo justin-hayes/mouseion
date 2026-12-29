@@ -158,6 +158,11 @@ func (s *Store) StudyPlacement(_ context.Context, _ string, item domain.StudyIte
 func (s *Store) StudyReadText(_ context.Context, owner, language string) ([]domain.StudyBookReadText, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.studyReadTextLocked(owner, language), nil
+}
+
+// studyReadTextLocked is StudyReadText for a caller holding s.mu.
+func (s *Store) studyReadTextLocked(owner, language string) []domain.StudyBookReadText {
 	var readText []domain.StudyBookReadText
 	for _, book := range s.books {
 		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" {
@@ -168,7 +173,7 @@ func (s *Store) StudyReadText(_ context.Context, owner, language string) ([]doma
 			Ranges: []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}},
 		})
 	}
-	return readText, nil
+	return readText
 }
 
 // ListStudyCandidatesAmong is ListStudyCandidates for the given identities only.
@@ -914,12 +919,6 @@ func (s Study) EnsureStudyDayPlan(ctx context.Context, owner, language string, n
 // fixture store.
 func (s Study) PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error) {
 	return s.Store.PresentStudyDayPlanNewWord(ctx, owner, planID, itemID, now)
-}
-
-// TopUpStudyDayPlanNewWords tops today's fixture plan up to New words a day
-// through the fixture store.
-func (s Study) TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
-	return s.Store.TopUpStudyDayPlanNewWords(ctx, owner, planID, now)
 }
 
 // SwapStaleStudyDayPlanNewWord swaps an unshown stale planned new-word entry

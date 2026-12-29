@@ -1,10 +1,13 @@
 package webapp
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"testing"
@@ -184,18 +187,26 @@ func TestStudyNewWordsPerDayFormPersistsValidatedSettings(t *testing.T) {
 	assert.Contains(t, page.Body.String(), `action="/study/new-words-per-day"`)
 	assert.NotContains(t, getAs(t, h, "/de/study", cookies).Body.String(), `action="/study/new-words-per-day"`, "Today no longer shows the form")
 
+	previous := domain.DefaultStudyNewWordsPerDay
 	for _, option := range []domain.StudyNewWordsPerDay{0, 5, 10, 20, 30} {
 		response := readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
 			"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {strconv.Itoa(int(option))},
 		}, cookies)
 		require.Equal(t, http.StatusSeeOther, response.Code)
-		require.Equal(t, "/de/study/details?saved=new-words-per-day", response.Header().Get("Location"))
+		saved := "new-words-per-day"
+		message := "German: New words a day is now " + strconv.Itoa(int(option)) + "."
+		if option > previous {
+			saved = "new-words-per-day-next-day"
+			message += " The extra words start with your next Study day."
+		}
+		assert.Equal(t, "/de/study/details?saved="+saved, response.Header().Get("Location"))
 		got, err := store.StudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de")
 		require.NoError(t, err)
 		assert.Equal(t, option, got)
 		page := getAs(t, h, response.Header().Get("Location"), cookies).Body.String()
-		assert.Contains(t, page, "German: New words a day is now "+strconv.Itoa(int(option))+".")
+		assert.Contains(t, page, message)
 		assert.Contains(t, page, fmt.Sprintf(`<option value="%d" selected>%d</option>`, option, option))
+		previous = option
 	}
 
 	for _, bad := range []string{"", "7", "-5", "31", "ten"} {
@@ -208,6 +219,138 @@ func TestStudyNewWordsPerDayFormPersistsValidatedSettings(t *testing.T) {
 		"csrf_token": {csrf}, "language": {"la"}, "new_words_per_day": {"20"},
 	}, cookies)
 	assert.Equal(t, http.StatusNotFound, foreign.Code, "a language the learner does not study is not found")
+}
+
+// A failed read of the effective previous setting reports an error, and a
+// failed best-effort preparation enqueue still saves the setting and returns
+// to Study details.
+func TestStudyNewWordsPerDayReportsAReadFailureAndQueuesBestEffort(t *testing.T) {
+	t.Parallel()
+	t.Run("previous setting read fails", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, _, _ := studyFixtureSessionWith(t, func(services *Services) {
+			services.Store.Study = newWordsReadFailureStore{StudyStore: services.Store.Study, err: errors.New("setting unavailable")}
+		})
+		response := readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {"20"},
+		}, cookies)
+		assert.Equal(t, http.StatusInternalServerError, response.Code)
+	})
+	t.Run("preparation enqueue fails after the setting is saved", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+			fixtureStore, ok := services.Store.Study.(*fixtures.Store)
+			require.True(t, ok)
+			services.Study = failingEnqueueStudy{Study: fixtures.Study{Store: fixtureStore}, err: errors.New("queue unavailable")}
+		})
+		response := readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {"20"},
+		}, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study/details?saved=new-words-per-day-next-day", response.Header().Get("Location"))
+		saved, err := store.StudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		assert.Equal(t, domain.StudyNewWordsPerDay(20), saved)
+	})
+}
+
+type newWordsReadFailureStore struct {
+	StudyStore
+	err error
+}
+
+func (s newWordsReadFailureStore) StudyNewWordsPerDay(context.Context, string, string) (domain.StudyNewWordsPerDay, error) {
+	return 0, s.err
+}
+
+type failingEnqueueStudy struct {
+	Study
+	err error
+}
+
+func (s failingEnqueueStudy) EnqueueStudyPreparation(context.Context, string, string) error {
+	return s.err
+}
+
+// countingEnqueueStudy counts the best-effort preparation requests a handler
+// makes through the Study service seam.
+type countingEnqueueStudy struct {
+	Study
+	calls int
+}
+
+func (s *countingEnqueueStudy) EnqueueStudyPreparation(context.Context, string, string) error {
+	s.calls++
+	return nil
+}
+
+// New words a day queues preparation only when the saved value changes: saving
+// the same value asks for nothing, and a change asks once. A raise shows the
+// next-Study-day notice while a same or lower value starts today.
+func TestStudyNewWordsPerDayQueuesPreparationOnlyForAChangedSetting(t *testing.T) {
+	t.Parallel()
+	var study *countingEnqueueStudy
+	h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+		study = &countingEnqueueStudy{Study: services.Study}
+		services.Study = study
+	})
+	save := func(value string) *httptest.ResponseRecorder {
+		return readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {value},
+		}, cookies)
+	}
+	savedValue := func() domain.StudyNewWordsPerDay {
+		saved, err := store.StudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		return saved
+	}
+
+	same := save("10")
+	require.Equal(t, http.StatusSeeOther, same.Code)
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day", same.Header().Get("Location"), "saving the same value starts today, not tomorrow")
+	assert.Zero(t, study.calls, "saving the same value queues no preparation")
+	assert.Equal(t, domain.StudyNewWordsPerDay(10), savedValue())
+
+	lowered := save("5")
+	require.Equal(t, http.StatusSeeOther, lowered.Code)
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day", lowered.Header().Get("Location"))
+	assert.Equal(t, 1, study.calls, "changing the setting queues one preparation")
+	assert.Equal(t, domain.StudyNewWordsPerDay(5), savedValue())
+
+	require.Equal(t, http.StatusSeeOther, save("5").Code)
+	assert.Equal(t, 1, study.calls, "saving the same lowered value queues nothing")
+
+	raised := save("20")
+	require.Equal(t, http.StatusSeeOther, raised.Code)
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day-next-day", raised.Header().Get("Location"))
+	assert.Equal(t, 2, study.calls, "raising the setting queues one preparation")
+	assert.Equal(t, domain.StudyNewWordsPerDay(20), savedValue())
+}
+
+// A failed best-effort preparation enqueue after the setting is saved is
+// logged for the operator while the request still returns to Study details.
+//
+//nolint:paralleltest // it captures the process-wide log output.
+func TestStudyNewWordsPerDayLogsAFailedBestEffortEnqueue(t *testing.T) {
+	h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+		fixtureStore, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		services.Study = failingEnqueueStudy{Study: fixtures.Study{Store: fixtureStore}, err: errors.New("queue unavailable")}
+	})
+	var logs bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	response := readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {"20"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day-next-day", response.Header().Get("Location"))
+	assert.Contains(t, logs.String(), "mouseion: enqueue study preparation: queue unavailable")
+	saved, err := store.StudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyNewWordsPerDay(20), saved)
 }
 
 // With New words a day 0 the fixture plan holds no new word; a fresh plan with
@@ -225,11 +368,13 @@ func TestStudyNewWordsPerDaySetsTheNextPlansIntake(t *testing.T) {
 		"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {"0"},
 	}, cookies).Code)
 	empty := getAs(t, h, "/de/study", cookies)
-	require.Equal(t, http.StatusSeeOther, empty.Code)
-	assert.Equal(t, "/study", empty.Header().Get("Location"))
+	require.Equal(t, http.StatusOK, empty.Code, "a plan that has never held an entry shows the ordinary empty state")
+	assert.Contains(t, empty.Body.String(), `id="study-idle"`)
+	assert.Contains(t, empty.Body.String(), "Nothing to study right now.")
 	plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
 	require.NoError(t, err)
 	assert.Zero(t, plan.RemainingNewWords(), "setting 0 plans no new words")
+	assert.False(t, plan.HasHeldEntry())
 }
 
 // Today counts only the words the new-word stream could still introduce: a

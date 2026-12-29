@@ -275,8 +275,6 @@ type StudyStore interface { //nolint:interfacebloat // the Study stream and Stud
 
 // StudyDayPlanStore is the daily plan surface under test (ADR 0193 §2, §5,
 // §11): idempotent making, reading in position order, and the start/show marks.
-//
-//nolint:interfacebloat // one seam over daily plan making, amendment, presentation and forecast.
 type StudyDayPlanStore interface {
 	EnsureStudyDayPlan(owner, language string, now time.Time) (domain.StudyDayPlan, error)
 	GetStudyDayPlan(owner, language, studyDay string) (domain.StudyDayPlan, error)
@@ -284,7 +282,6 @@ type StudyDayPlanStore interface {
 	StartStudyDayPlan(owner, planID string, now time.Time) error
 	ShowStudyDayPlanItem(owner, planID, itemID string, now time.Time) error
 	RemoveStudyDayPlanItem(owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error
-	TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error)
 	SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error)
 	PresentStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
 	// SetStudyStatusAndReplan records the Study status and amends today's plan

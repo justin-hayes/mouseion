@@ -55,8 +55,9 @@ cards: its recognition reviews in due order, its Production cards under
 Acquiring or Maintaining, and, under Acquiring, its planned new words up to
 **New words a day**, spread evenly among the reviews, with each entry completed
 in the same transaction as its answer ([ADR 0193](../adr/0193-one-daily-session-works-from-a-daily-plan.md)).
-Today finishes once the plan has no incomplete entries, planned new words and
-Production entries included. The Checklist is retired ([ADR
+Today finishes once the plan has held an entry and has no incomplete entries,
+planned new words and Production entries included. A plan that has never held
+an entry is not finished: it shows the ordinary empty state until it is filled. The Checklist is retired ([ADR
 0197](../adr/0197-the-checklist-is-retired.md)): its landing address,
 Most-common page, Confirm form and every earlier Priming, Screening and
 Coming-up page and form address redirect to the language's Study page and
@@ -115,9 +116,11 @@ status paragraph only when the query names an allowlisted activity and the
 language matches one of its own served rows, using that row's English label:
 `<Label>: today's study is complete.` or `<Label>: no reported words left.`.
 The language never comes from raw query
-text. Opening a language's Study page when its plan has nothing left to serve
-redirects silently to `/study`; actionable offers (a reported card, a discard,
-Mark as known for recognition or Production-choice Undo) still render so the learner can act
+text. Opening a language's Study page when its plan has held an entry and has
+nothing left to serve redirects silently to `/study`; a plan that has never
+held an entry stays on Today's ordinary empty state, and actionable offers (a
+reported card, a discard, Mark as known for recognition or Production-choice
+Undo) still render so the learner can act
 before the overview redirect. End session is a plain link to `/study` and adds
 no message.
 
@@ -246,11 +249,21 @@ the language, the overview included. The Study details page is the exception:
 opening it makes no plan. The Study tab's due chip also makes a
 missing plan for every served language, Paused ones included, when any page
 renders it. Making it is idempotent: a language has at most one plan for a
-Study day, and an existing plan, even an empty one, is returned unchanged.
-Under Acquiring or Maintaining a plan holds the day's recognition reviews, due
-Production reviews and first Production attempts; under Acquiring it also holds
-planned new words up to **New words a day**. Under Paused it holds recognition
-reviews only.
+Study day, and an existing plan that already holds an entry is returned
+unchanged. A plan that has never held an entry (it has no `study_day_plan_item`
+row, not even a removed one) is filled once when its ready usable new words
+reach **New words a day** or no usable new-word material is being prepared
+(ADR 0193 A4); material waiting for more reading does not count as being
+prepared, and neither ready, held, discarded, withdrawn nor unpreparable
+material does. It fills the plan with up to **New words a day** ready usable
+candidates under Acquiring and spreads them as plan creation does; if nothing
+can be planned the plan stays empty and is checked again on a later ensure. Opening a
+page that makes the plan performs this check, while a setting or Study status
+change does not. Once a plan holds any entry it never grows except for Undo, an
+Again return and the stale new-word swap. Under Acquiring or Maintaining a plan
+holds the day's recognition reviews, due Production reviews and first
+Production attempts; under Acquiring it also holds planned new words up to
+**New words a day**. Under Paused it holds recognition reviews only.
 
 The plan holds the day's recognition reviews and, under Acquiring, up to **New
 words a day** new-word entries. Reviews are every recognition review due at the
@@ -261,19 +274,25 @@ prior-day relearning repeat due by the day's start and a prior-day graded
 learning card whose repeat the boundary caps (an Again just before 05:00).
 Held, withdrawn, re-introducing, context-replaced, new words and learning cards
 graded today are left out. A review that becomes due or is added later in the
-day is not added to the plan. Reading during the day does not change the plan.
+day is not added to the plan. Reading during the day does not change a plan
+that holds an entry; it can still fill a plan that has never held one.
 Plans are kept as history.
 
 New-word entries come from the language's **New words a day** setting
 (`0`, `5`, `10`, `20` or `30`; default `10`). The setting is shown on the
 language's Study details page as a
 plain labelled `<select>` form (`POST /study/new-words-per-day`) in every Study
-status and works without JavaScript. Changing it saves the setting and
-immediately re-plans today as well as shaping future plans: raising it adds the
-next ready candidates up to the setting, and lowering it removes unshown
-new-word entries from the end with reason `setting`. Entries already shown or
-completed count towards the setting and are never moved. Under Acquiring, the
-plan takes up to the setting's number of new-word entries in reading-driven
+status and works without JavaScript. Changing it saves the setting, lowers
+today's unshown new-word entries from the end with reason `setting` when the
+new value is lower, and shapes future plans; raising it changes nothing in a
+plan that has held an entry and restores nothing lowering removed that day.
+Entries already shown or completed count towards the setting and are never
+moved. Saving a value different from the effective previous one queues Study
+preparation best-effort; saving the same value queues nothing. A raise returns
+to Study details with *Language*: New words a day is now *N*. The extra words
+start with your next Study day. A lower or unchanged value keeps the ordinary
+setting message. Under Acquiring, the plan takes up to the setting's number of
+new-word entries in reading-driven
 stream order (ADR 0156) from candidates whose current ready Study material is
 usable and fully in Read text. Held, discarded, withdrawn, re-introducing,
 context-replaced and in-study words are left out; the Study frequency floor
@@ -287,17 +306,14 @@ hold no new words; changing the setting under them saves it for later without
 adding new words to today's plan. There is no preparation-window cutoff, no
 lookup overriding the floor, and no backlog brake.
 
-While the plan has not started (no card has been shown), opening Today tops its
-new words up to **New words a day** from candidates whose material has since
-become ready. The top-up never exceeds the setting: active and completed new-word
-entries count, an entry removed for a §7 reason keeps its slot and is never
-replaced, and a `setting` tombstone keeps its slot and stays removed. A
-`status` tombstone stays removed and never comes back through top-up; otherwise
-a ready candidate is added, and the unseen entries are spread again with
-recognition reviews, shown entries and history positions left in place. Material that
-becomes ready after the first card of the day has been shown adds nothing;
-making the plan, the overview, the due chip and other pages never top it up.
-Rollover and passive Study pages only make a missing plan.
+There is no topping up. Once a plan holds an entry it adds nothing before its
+first card or after it; active and completed new-word entries count towards the
+setting, an entry removed for a §7 reason keeps its slot and is never replaced,
+and a `setting` or `status` tombstone keeps its slot and stays removed. A plan
+that has never held an entry is filled once under the rule above (ADR 0193 A4)
+and then followed like any other plan. Material that becomes ready after the
+first card of the day has been shown adds nothing. Rollover and passive Study
+pages only make a missing plan.
 
 A planned new word whose material stops being usable before it is shown (its
 current material is gone, superseded or no longer ready, its sentence has left
@@ -339,14 +355,12 @@ the rest of the session using the same tie order and rule. Recognition
 reviews and every shown, completed or removed entry keep their exact positions
 and relative order; each movable kind keeps its order. An old dense or exhausted
 gap overflows into the next feasible gap, and entries with no gap left are
-appended after the last fixed entry; anchors are never renumbered. A candidate
-whose identity already has a `setting`-tombstoned entry in the plan restores
-that same row instead of creating a duplicate. A `setting` tombstone keeps its
-slot under the setting: saving the same or a lower setting and top-up leave it
-removed, while raising the setting restores it under the ordinary rules. A
-`status` tombstone stays removed that day: a status change never restores it,
-and a new word removed for another reason keeps occupying its slot and is never
-replaced.
+appended after the last fixed entry; anchors are never renumbered. A `setting`
+tombstone keeps its slot under the setting: saving the same or a lower setting,
+raising the setting, and a status change leave it removed, and raising restores
+nothing lowering removed that day. A `status` tombstone stays removed that day: a status change
+never restores it, and a new word removed for another reason keeps occupying
+its slot and is never replaced.
 
 ### Tomorrow's forecast
 
@@ -603,21 +617,26 @@ old plan ends as it stands, with unfinished entries kept as history.
 
 Today counts how many of the daily plan's entries are still incomplete, counting
 an entry answered Again once; an entry that left the plan is not counted. It is
-finished once every entry still in the plan is complete, Production entries
-included, including the same-day repeats the plan's reviews cause: a card
-answered Again returns after five further answers, before the next entry in
-plan order, or at once when none is left, so a session ends only on a Got it.
-It stays finished for the rest of the Study day, even if more material becomes
-ready or another review comes due. New-word entries are part of the plan and
-its finish line: one answered Again stays incomplete until its repeat is
-complete, and one answered Got it is complete.
+finished once the plan has held an entry and every entry still in the plan is
+complete, Production entries included, including the same-day repeats the
+plan's reviews cause: a card answered Again returns after five further answers,
+before the next entry in plan order, or at once when none is left, so a session
+ends only on a Got it. A plan with no entry rows has never held an entry and is
+not finished; it shows Today's ordinary empty state instead of redirecting to
+the overview. It stays finished for the rest of the Study day, even if more
+material becomes ready or another review comes due. New-word entries are part
+of the plan and its finish line: one answered Again stays incomplete until its
+repeat is complete, and one answered Got it is complete.
 
 Completing the last incomplete entry redirects the answer directly to the
 Study overview with today's completion message (`/study?finished=today&language=<code>`).
-There is no Done page: Today's finished state and its links are gone. Opening
-a language's Study page when its plan has nothing left to serve returns
-silently to `/study`; a valid reported card, discard Undo, Mark as known for recognition Undo
-or Production-choice Undo still renders first so the learner can act.
+There is no Done page: Today's finished state and its links are gone. A plan
+with no entry rows has never held an entry and is not finished, so opening
+Today shows its ordinary empty state instead of redirecting. Opening a
+language's Study page when a plan that has held an entry has nothing left to
+serve returns silently to `/study`; a valid reported card, discard Undo, Mark as
+known for recognition Undo or Production-choice Undo still renders first so the
+learner can act.
 A finished receipt-only Today page offers a plain **Back to Study overview**
 link to the overview's today completion message while keeping its Undo
 reachable. A held word's notice is not an actionable offer: with the plan
@@ -637,26 +656,30 @@ completion.
   the language's Study details page in every Study status as a labelled native
   select form with **Save** (`POST /study/new-words-per-day`) that returns to
   the details page with a message, and changes the next daily plan as well as
-  re-planning today's unseen new words immediately (raising adds ready
-  candidates and restores eligible `setting` tombstones, lowering removes
-  unshown entries from the end with reason `setting`). Entries already shown
-  count and stay. Saving the same or a lower setting leaves existing `setting`
-  tombstones removed; they keep their slots and are never replaced. Invalid or
-  missing values are refused with 400, unsupported or foreign languages with
-  404, and the form is CSRF-checked.
+  lowering today's unseen new words immediately (lowering removes unshown
+  entries from the end with reason `setting`). Raising changes nothing in a
+  plan that has held an entry and restores nothing lowering removed that day;
+  its return message says the extra words start with the next Study day.
+  Entries already shown count and stay. Saving the same, a lower or a raised
+  setting leaves existing `setting` tombstones removed; they keep their slots
+  and are never replaced. A changed value queues Study preparation
+  best-effort; the same value queues nothing. Invalid or missing values are
+  refused with 400, unsupported or foreign languages with 404, and the form is
+  CSRF-checked.
 - **Planning.** Under Acquiring, making the day's plan takes up to the setting's
   number of new-word entries from ready, usable Study material in the
   reading-driven stream order, after the rules in [The daily plan](#the-daily-plan).
   Under Maintaining and Paused a fresh plan holds no new words. The old fixed
   batches of 10, the 3-batch daily cap, the backlog brake, carry-over of taken
   words, and the batch summary are retired.
-- **Top-up and stale material.** Until the first card of the day is shown,
-  Today tops the plan's new words up to the setting from material that has since
-  become ready. A planned new word whose material stops being usable before it
-  is shown is swapped at its turn for the next ready candidate, in place; with
-  no candidate it stays unshown and unfinished and is retried later. Nothing
-  else adds entries, and material becoming ready after the first card is shown
-  adds nothing except a stale replacement.
+- **First plan and stale material.** A plan that has never held an entry is
+  filled once when its ready usable new words reach the setting or no
+  new-word material is being prepared; material waiting for more reading is
+  not being prepared. Until then it is not finished and Today shows its
+  ordinary empty state. Once a plan holds an entry it never grows. A planned
+  new word whose material stops being usable before it is shown is swapped at
+  its turn for the next ready candidate, in place; with no candidate it stays
+  unshown and unfinished and is retried later. Nothing else adds entries.
 - **Presentation and answers.** Today serves planned new words blended with the
   reviews. The first presentation binds the word's progress and material, and a
   repeat or Show answer reveal keeps that binding. A new word's first appearance

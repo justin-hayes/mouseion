@@ -265,6 +265,10 @@ func TestStudyDetailsNoticeComesOnlyFromAllowlistedSavedState(t *testing.T) {
 			query: url.Values{"saved": {"new-words-per-day"}},
 			want:  "German: New words a day is now 20.",
 		},
+		"a saved raised new-words setting says the extra words start next Study day": {
+			query: url.Values{"saved": {"new-words-per-day-next-day"}},
+			want:  "German: New words a day is now 20. The extra words start with your next Study day.",
+		},
 		"another saved value gets no notice": {
 			query: url.Values{"saved": {"<script>alert(1)</script>"}},
 		},

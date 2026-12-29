@@ -107,10 +107,6 @@ func (unexercisedSeamStore) EnsureStudyDayPlan(context.Context, string, string, 
 	panic(unexercisedSeam("studyDayPlanStore.EnsureStudyDayPlan"))
 }
 
-func (unexercisedSeamStore) TopUpStudyDayPlanNewWords(context.Context, string, string, time.Time) (domain.StudyDayPlan, error) {
-	panic(unexercisedSeam("studyDayPlanStore.TopUpStudyDayPlanNewWords"))
-}
-
 func (unexercisedSeamStore) SwapStaleStudyDayPlanNewWord(context.Context, string, string, string, time.Time) (domain.StudyDayPlanItem, bool, error) {
 	panic(unexercisedSeam("studyDayPlanStore.SwapStaleStudyDayPlanNewWord"))
 }

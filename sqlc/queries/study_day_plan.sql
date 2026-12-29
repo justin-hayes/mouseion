@@ -221,14 +221,6 @@ UPDATE study_day_plan_item
  WHERE owner_id = sqlc.arg('owner') AND plan_id = sqlc.arg('plan')::uuid AND id = sqlc.arg('id')::uuid
    AND kind <> 'review' AND shown_at IS NULL AND completed_at IS NULL AND removed_at IS NULL;
 
--- name: RestoreRemovedStudyDayPlanItem :execrows
--- Restores one removed unshown plan entry in its place, used by a new-word
--- top-up when a candidate already has a removed row in the plan (ADR 0193 §6).
-UPDATE study_day_plan_item
-   SET removed_at = NULL, removed_reason = NULL
- WHERE owner_id = sqlc.arg('owner') AND plan_id = sqlc.arg('plan')::uuid AND id = sqlc.arg('item')::uuid
-   AND shown_at IS NULL AND completed_at IS NULL AND removed_at IS NOT NULL;
-
 -- name: SwapStudyDayPlanNewWordItem :execrows
 -- Replaces a stale unshown new-word entry's identity in place, keeping its item
 -- row, position and marks (ADR 0193 §6).

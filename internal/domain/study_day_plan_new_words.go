@@ -24,8 +24,7 @@ func PlanStudyDayNewWords(ordered []StudyCandidate, eligibleReady map[StudyItem]
 
 // EligibleStudyDayNewWordCandidates returns the distinct ready, eligible
 // candidates in reading-driven stream order (ADR 0156), without the setting's
-// limit, so a later recomputation can add the next ready candidates (ADR 0193
-// §6, §9).
+// limit (ADR 0193 §3, §9).
 func EligibleStudyDayNewWordCandidates(ordered []StudyCandidate, eligibleReady map[StudyItem]bool) []StudyItem {
 	identities := make([]StudyItem, 0, len(ordered))
 	seen := make(map[StudyItem]bool, len(ordered))
@@ -84,104 +83,29 @@ func StudyNewWordProgressExcluded(p StudyProgress, now time.Time) bool {
 	return p.StudyContextReplaced(now) || StudyNewWordProgressBlocks(p)
 }
 
-// StudyDayPlanNewWordsTopUpAllowed reports whether the plan may be topped up
-// with new words at now (ADR 0193 §6): the plan has not started, the language
-// is Acquiring and the setting is above zero. The plan's status lives with its
-// language; a caller that only has the plan's items and the candidate list
-// still uses this guard before loading candidates.
-func StudyDayPlanNewWordsTopUpAllowed(plan StudyDayPlan, status StudyStatus, setting StudyNewWordsPerDay) bool {
-	return plan.StartedAt.IsZero() && status == StudyStatusAcquiring && setting > 0
+// StudyDayPlanCanFillNewWords reports whether a plan that has never held an
+// entry may be filled with new words now (ADR 0193 A4): an empty plan (no
+// entry row) is filled when the ready usable candidates reach New words a day,
+// or no new-word material is being prepared. A zero setting or a plan that
+// already holds any entry adds nothing.
+func StudyDayPlanCanFillNewWords(plan StudyDayPlan, readyCandidates int, setting StudyNewWordsPerDay, preparing bool) bool {
+	if plan.HasHeldEntry() || setting <= 0 {
+		return false
+	}
+	return readyCandidates >= int(setting) || !preparing
 }
 
-// PlannedNewWords is how many new-word entries hold a slot in the plan under
-// New words a day for a top-up: active and completed entries both count, so
-// does an entry removed for a §7 reason, which keeps its slot and is never
-// replaced, and so does a setting tombstone, which keeps its slot and stays
-// removed (ADR 0193 §3, §6, §7; ADR 0204 §4). A status tombstone frees its
-// slot. A word marked known is counted here only so nothing replaces it; an
-// explicit setting change does not count it (ADR 0206 §4,
-// RecomputeStudyDayPlanForSetting).
-func (p StudyDayPlan) PlannedNewWords() int {
-	count := 0
-	for _, item := range p.Items {
-		if item.Kind == StudyDayPlanNewWord && item.RemovedReason != StudyDayPlanRemovedStatus {
-			count++
+// StudyNewWordMaterialPreparing reports whether any usable candidate material
+// is being prepared: a pending record that is not waiting on the current
+// reading evidence. Material waiting for more reading is not being prepared
+// (ADR 0193 A4).
+func StudyNewWordMaterialPreparing(materials []StudyMaterial, readingEvidence string) bool {
+	for _, material := range materials {
+		if material.State == StudyMaterialPending && !material.WaitingOnReading(readingEvidence) {
+			return true
 		}
 	}
-	return count
-}
-
-// TopUpStudyDayPlanNewWords tops a plan's new-word entries up to setting from
-// the eligible ready candidates in reading-driven order (ADR 0193 §6; ADR 0204
-// §4). It counts every new-word slot, including completed entries, entries
-// removed for a §7 reason and setting tombstones, so it never exceeds the
-// setting and never replaces a removed new word. A candidate whose
-// status-tombstoned row is still in the plan is restored in that row; a
-// setting tombstone stays removed and keeps its slot; otherwise a new entry is
-// added. The entries are then re-spread by RespreadStudyDayPlanItems, which
-// freezes the plan's recognition reviews and shown or completed entries. It
-// reports whether the plan changed; the caller's plan is not modified.
-//
-//nolint:gocognit // one pass counts, restores or adds candidates, then re-spreads the plan.
-func TopUpStudyDayPlanNewWords(plan StudyDayPlan, ordered []StudyCandidate, eligible map[StudyItem]bool, setting StudyNewWordsPerDay) (StudyDayPlan, bool, error) {
-	if setting <= 0 || plan.PlannedNewWords() >= int(setting) {
-		return plan, false, nil
-	}
-	items := append([]StudyDayPlanItem(nil), plan.Items...)
-	byIdentity := make(map[StudyItem]int)
-	maxPosition := int64(-1)
-	for i, item := range items {
-		if item.Position > maxPosition {
-			maxPosition = item.Position
-		}
-		if item.Kind != StudyDayPlanNewWord {
-			continue
-		}
-		identity := planItemIdentity(item.Item, plan.Language)
-		if _, exists := byIdentity[identity]; !exists {
-			byIdentity[identity] = i
-		}
-	}
-	count := plan.PlannedNewWords()
-	seen := make(map[StudyItem]bool, len(ordered))
-	nextPosition := maxPosition + 1
-	changed := false
-	for _, candidate := range ordered {
-		if count >= int(setting) {
-			break
-		}
-		identity := planItemIdentity(candidate.StudyItem, plan.Language)
-		if seen[identity] || !eligible[identity] {
-			continue
-		}
-		seen[identity] = true
-		if index, exists := byIdentity[identity]; exists {
-			item := &items[index]
-			restorable := item.RemovedReason == StudyDayPlanRemovedStatus
-			if item.RemovedAt.IsZero() || !restorable || !item.CompletedAt.IsZero() || !item.ShownAt.IsZero() {
-				continue
-			}
-			item.RemovedAt, item.RemovedReason = time.Time{}, ""
-			count++
-			changed = true
-			continue
-		}
-		items = append(items, StudyDayPlanItem{
-			Position: nextPosition, Kind: StudyDayPlanNewWord, Item: identity,
-		})
-		nextPosition++
-		count++
-		changed = true
-	}
-	if !changed {
-		return plan, false, nil
-	}
-	respread, err := RespreadStudyDayPlanItems(items)
-	if err != nil {
-		return plan, false, err
-	}
-	plan.Items = respread
-	return plan, true, nil
+	return false
 }
 
 // StudyDayPlanNewWordStale reports whether a planned new-word entry is stale

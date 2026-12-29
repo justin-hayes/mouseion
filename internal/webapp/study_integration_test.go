@@ -534,10 +534,10 @@ func TestStudyOpeningTodayQueuesOnePlanningJobAndSettlesTheStream(t *testing.T) 
 	// Opening the page queues one planning job and never calls a provider or
 	// plans: no River client is running yet, so any planning or provider call
 	// here would be the request making it. With no material ready, the plan
-	// has nothing left to serve and Today returns to the overview.
+	// has never held an entry and Today shows its ordinary empty state.
 	page := getAs(t, s.h, "/de/study", s.cookies)
-	require.Equal(t, http.StatusSeeOther, page.Code)
-	assert.Equal(t, "/study", page.Header().Get("Location"))
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), `id="study-idle"`)
 	t.Run("a page request never calls a provider", func(t *testing.T) { require.Zero(t, s.provider.Calls()) })
 	t.Run("a page request reserves no material; the planning job does", func(t *testing.T) { require.Empty(t, s.lemmasByReservation()) })
 	t.Run("a page request queues one planning job", func(t *testing.T) { require.Equal(t, 1, s.planJobs()) })

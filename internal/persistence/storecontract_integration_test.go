@@ -517,10 +517,6 @@ func (h *postgresHarness) RemoveStudyDayPlanItem(owner, planID, itemID string, r
 	return h.store.RemoveStudyDayPlanItem(h.ctx, owner, planID, itemID, reason, now)
 }
 
-func (h *postgresHarness) TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
-	return h.store.TopUpStudyDayPlanNewWords(h.ctx, owner, planID, now)
-}
-
 func (h *postgresHarness) SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {
 	return h.store.SwapStaleStudyDayPlanNewWord(h.ctx, owner, planID, itemID, now)
 }

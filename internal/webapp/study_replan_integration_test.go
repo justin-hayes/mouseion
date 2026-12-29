@@ -139,53 +139,16 @@ func assertUnshownEntryMoved(t *testing.T, before, after domain.StudyDayPlan, la
 	assert.True(t, moved, label)
 }
 
-func TestStudyNewWordsPerDayMidDayChangeRePlansUnshownEntries(t *testing.T) {
+func TestStudyNewWordsPerDayLoweringShortensTodayAndRaisingStartsTomorrow(t *testing.T) {
 	t.Parallel()
 	s := newReplanHarness(t)
 	studyDay := domain.StudyDay(s.clock.Now())
-
-	page := s.page()
-	require.Equal(t, http.StatusSeeOther, s.gradePlanCard(page).Code)
-	page = s.page()
-	require.Contains(t, page, `id="study-forecast"`)
-	require.Contains(t, page, "reviews tomorrow")
-	beforeRaise := s.dayPlan("de", studyDay)
-	require.NotEmpty(t, replanShownEntries(beforeRaise), "the served new word is marked shown")
-
-	// Raise New words a day from 10 to 20: the plan adds ready candidates and
-	// re-spreads, while reviews and the shown entry never move.
-	response := s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"20"}})
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study/details?saved=new-words-per-day", response.Header().Get("Location"))
-	saved, err := s.store.StudyNewWordsPerDay(s.ctx, s.owner.ID, "de")
-	require.NoError(t, err)
-	assert.Equal(t, domain.StudyNewWordsPerDay(20), saved)
-	raised := s.dayPlan("de", studyDay)
-	assert.Equal(t, 20, planNonRemovedNewWordCount(raised), "raising fills the plan up to the setting")
-	assertFixedEntriesKeepPlaces(t, beforeRaise, raised)
-	assertPlanPositionsUnique(t, raised)
-	newIdentities := map[domain.StudyItem]bool{}
-	for _, item := range raised.Items {
-		if item.Kind == domain.StudyDayPlanNewWord && item.RemovedAt.IsZero() {
-			assert.False(t, newIdentities[item.Item], "raising creates no duplicate identity")
-			newIdentities[item.Item] = true
-		}
-	}
-	beforePositions := map[string]int64{}
-	for _, item := range replanActiveNewWordItems(beforeRaise) {
-		beforePositions[item.ID] = item.Position
-	}
-	moved := false
-	for _, item := range replanActiveNewWordItems(raised) {
-		if old, ok := beforePositions[item.ID]; ok && item.ShownAt.IsZero() && item.Position != old {
-			moved = true
-		}
-	}
-	assert.True(t, moved, "the unshown part is re-spread")
+	require.Equal(t, http.StatusOK, getAs(t, s.h, "/de/study", s.cookies).Code)
+	beforeLower := s.dayPlan("de", studyDay)
+	require.Equal(t, 10, planNonRemovedNewWordCount(beforeLower))
 
 	// Lower New words a day to 5: unshown entries leave from the end with
-	// reason setting, and the shown entry counts towards the setting.
-	beforeLower := raised
+	// reason setting, and the unshown part is re-spread.
 	var unshown []domain.StudyDayPlanItem
 	for _, item := range replanActiveNewWordItems(beforeLower) {
 		if item.ShownAt.IsZero() {
@@ -193,13 +156,16 @@ func TestStudyNewWordsPerDayMidDayChangeRePlansUnshownEntries(t *testing.T) {
 		}
 	}
 	sort.Slice(unshown, func(i, j int) bool { return unshown[i].Position > unshown[j].Position })
-	require.GreaterOrEqual(t, len(unshown), 15)
+	require.Len(t, unshown, 10)
 	expectedRemoved := map[string]bool{}
-	for _, item := range unshown[:15] {
+	for _, item := range unshown[:5] {
 		expectedRemoved[item.ID] = true
 	}
-	response = s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"5"}})
+	response := s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"5"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day", response.Header().Get("Location"))
+	details := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
+	assert.Contains(t, details, "German: New words a day is now 5.")
 	lowered := s.dayPlan("de", studyDay)
 	assert.Equal(t, 5, planNonRemovedNewWordCount(lowered), "lowering removes unshown entries to the setting")
 	assertFixedEntriesKeepPlaces(t, beforeLower, lowered)
@@ -215,8 +181,29 @@ func TestStudyNewWordsPerDayMidDayChangeRePlansUnshownEntries(t *testing.T) {
 		assert.Equal(t, domain.StudyDayPlanRemovedSetting, item.RemovedReason)
 		assert.Equal(t, replanPlanItem(t, beforeLower, item.ID).Position, item.Position, "removal keeps its position")
 	}
-	assert.Equal(t, 15, removed)
-	assert.Contains(t, s.page(), fmt.Sprintf("%d reviews left today.", lowered.Remaining()))
+	assert.Equal(t, 5, removed)
+
+	// Raising New words a day to 10 again changes nothing today and gets
+	// nothing back that lowering removed; the details page says the extra
+	// words start with the next Study day.
+	beforeRaise := lowered
+	response = s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"10"}})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day-next-day", response.Header().Get("Location"))
+	details = getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
+	assert.Contains(t, details, "German: New words a day is now 10. The extra words start with your next Study day.")
+	raised := s.dayPlan("de", studyDay)
+	assert.Equal(t, 5, planNonRemovedNewWordCount(raised), "raising restores nothing lowered that day")
+	assert.Equal(t, beforeRaise.Items, raised.Items, "raising changes nothing in a plan that holds an entry")
+	assert.Equal(t, beforeRaise.Remaining(), raised.Remaining(), "today's remaining count does not grow on raise")
+	assert.Contains(t, s.page(), fmt.Sprintf("%d reviews left today.", raised.Remaining()))
+
+	// The next Study day's plan takes the raised setting.
+	s.clock.Set(s.clock.Now().Add(24 * time.Hour))
+	s.clearTodayPlan()
+	next, err := s.store.EnsureStudyDayPlan(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	assert.Equal(t, 10, planNonRemovedNewWordCount(next), "the raised number applies to the next day's plan")
 }
 
 func TestStudyNewWordsPerDayDoesNotReplaceADiscardedNewWord(t *testing.T) {
@@ -250,11 +237,12 @@ func TestStudyNewWordsPerDayDoesNotReplaceADiscardedNewWord(t *testing.T) {
 	}
 	assert.Equal(t, 1, removed)
 
-	// Raising to 20 adds the next ten ready candidates, not a replacement for
-	// the Discarded slot.
+	// Raising to 20 adds nothing to a plan that holds an entry, and never
+	// replaces the Discarded slot.
 	require.Equal(t, http.StatusSeeOther, s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"20"}}).Code)
 	raised := s.dayPlan("de", studyDay)
-	assert.Len(t, replanNewWordItems(raised), 20)
+	assert.Equal(t, same.Items, raised.Items, "raising changes nothing in a plan that holds an entry")
+	assert.Len(t, replanNewWordItems(raised), 10)
 	identities := map[domain.StudyItem]bool{}
 	for _, item := range replanNewWordItems(raised) {
 		assert.False(t, identities[item.Item], "raising creates no duplicate identity")
