@@ -94,18 +94,18 @@ func (s *PostgresStore) fillEmptyStudyDayPlanNewWordsTx(ctx context.Context, q *
 	if err != nil {
 		return plan, err
 	}
+	readyCount := len(domain.EligibleStudyDayNewWordCandidates(ordered, eligible))
+	if readyCount == 0 {
+		return plan, nil
+	}
 	preparing, err := txStore.newWordCandidateMaterialPreparing(ctx, owner, language, progress, now)
 	if err != nil {
 		return plan, err
 	}
-	readyCount := len(domain.EligibleStudyDayNewWordCandidates(ordered, eligible))
 	if !domain.StudyDayPlanCanFillNewWords(plan, readyCount, limit, preparing) {
 		return plan, nil
 	}
 	newWords := domain.PlanStudyDayNewWords(ordered, eligible, limit)
-	if len(newWords) == 0 {
-		return plan, nil
-	}
 	planned := domain.SpreadStudyDayPlanItems(nil, newWords, nil, nil)
 	plan.Items = make([]domain.StudyDayPlanItem, 0, len(planned))
 	for _, item := range planned {
@@ -259,15 +259,22 @@ func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	blocked, err := s.newWordBlockedIdentities(ctx, owner, language, progress, now)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// Without unblocked ready material there is no candidate, so the Corpus is
+	// not read: an empty plan is checked again on every page (ADR 0193 A4).
+	if !slices.ContainsFunc(material, func(item domain.StudyMaterial) bool {
+		return item.State == domain.StudyMaterialReady && !blocked[planIdentity(item.StudyItem, language)]
+	}) {
+		return nil, map[domain.StudyItem]bool{}, map[domain.StudyItem]domain.StudyMaterial{}, nil
+	}
 	sentences, err := s.ListStudyMaterialSentences(ctx, owner, language)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	readText, err := s.StudyReadText(ctx, owner, language)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	blocked, err := s.newWordBlockedIdentities(ctx, owner, language, progress, now)
 	if err != nil {
 		return nil, nil, nil, err
 	}

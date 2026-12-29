@@ -46,9 +46,18 @@ test.describe('Study details page', () => {
 
       await page.getByRole('combobox', { name: 'New words a day' }).selectOption('20');
       await page.getByRole('button', { name: 'Save' }).click();
-      await expect(page).toHaveURL(/\/de\/study\/details\?saved=new-words-per-day$/);
-      await expect(page.locator('#study-details-notice')).toHaveText('German: New words a day is now 20.');
+      await expect(page).toHaveURL(/\/de\/study\/details\?saved=new-words-per-day-next-day$/);
+      await expect(page.locator('#study-details-notice')).toHaveText('German: New words a day is now 20. The extra words start with your next Study day.');
       await expect(page.getByRole('combobox', { name: 'New words a day' })).toHaveValue('20');
+
+      await page.getByRole('combobox', { name: 'New words a day' }).selectOption('5');
+      await page.getByRole('button', { name: 'Save' }).click();
+      await expect(page).toHaveURL(/\/de\/study\/details\?saved=new-words-per-day$/);
+      await expect(page.locator('#study-details-notice')).toHaveText('German: New words a day is now 5.');
+
+      await page.getByRole('group', { name: 'German Study status: Paused' }).getByRole('button', { name: 'Acquiring' }).click();
+      await expect(page).toHaveURL(/\/de\/study\/details\?saved=status-next-day$/);
+      await expect(page.locator('#study-details-notice')).toHaveText('German is now Acquiring. New cards start with your next Study day.');
     } finally {
       await context.close();
     }
