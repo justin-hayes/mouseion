@@ -10,10 +10,9 @@ language selector, which it calls the shell picker.
 
 ## Context
 
-Every row of Corpus's Vocabulary view repeats a wide **Mark as known for
-recognition** button. The words that matter for safety, "for recognition", are
-the same on each row, and the repetition crowds the list the learner is
-scanning.
+Every row of Corpus's Vocabulary view whose word isn't Marked known repeats a
+wide **Mark as known for recognition** button. The repetition crowds the list
+the learner is scanning.
 
 The study language selector sits in the top bar on every per-language page.
 There it is far from the page it changes, and it crowds the navigation and the
@@ -36,7 +35,9 @@ status, its scope and its effect don't change.
 Vocabulary, Concordance, Sentence study, and Discarded and Marked known show
 the study language selector beside the page title and not in the top bar, in
 every state in which they show it today. A page that shows no selector today,
-such as the "Nothing was changed" page after a refused mark, gains none.
+such as the "Nothing was changed" page after a refused mark, gains none. The
+selector appears once per page. Its "Study language" label is visible beside
+the page title and stays visually hidden in the top bar.
 
 Other per-language pages keep the selector in the top bar. Choosing a language
 still lands where ADR 0131 says, and the address stays the only source of a
@@ -44,7 +45,7 @@ page's language.
 
 ## Consequences
 
-- Mature rows keep their button, as ADR 0206 §7 gives every word row one.
+- Mature rows keep their button, as ADR 0206 §7 provides.
 - The selector's place differs between Corpus and Study.
 
 ## Alternatives considered
