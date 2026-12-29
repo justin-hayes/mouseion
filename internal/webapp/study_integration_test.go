@@ -161,6 +161,9 @@ type studyHarness struct {
 	// planner is the Study service the planning job runs, so a test can run a
 	// plan at a chosen point instead of waiting on River.
 	planner *study.Service
+	// prepareAhead is the wired prepare-ahead worker, so a test can run the job
+	// at a chosen point without starting a River client.
+	prepareAhead *study.StudyPrepareAheadWorker
 	// weakerContextForms names the surfaces whose context sentences
 	// addContextSentence makes score lower on quality (see weakenSentence).
 	weakerContextForms map[string]bool
@@ -328,6 +331,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	workers := river.NewWorkers()
 	planWorker := study.AddPlanWorker(workers)
 	rolloverWorker := study.AddDayRolloverWorker(workers)
+	prepareAheadWorker := study.AddStudyPrepareAheadWorker(workers)
 	withdrawnWorker := study.AddWithdrawnReviewWorker(workers)
 	var evidence *study.SourceEvidence
 	if options.evidence != nil {
@@ -354,6 +358,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	studyService := study.NewService(store, client, clock.Func()).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithReviewContexts(options.reviewContexts)
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
+	prepareAheadWorker.Planner = studyService
 	withdrawnWorker.Reviewer = studyService
 	preparation := newPreparationWorkers(t, store, config, planWorker, materialWorker, reviewContextWorker)
 	preparation.withdrawn = rivertest.NewWorker(t, riverpgxv5.New(store.Pool()), config, withdrawnWorker)
@@ -373,7 +378,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 		owner = createAccount(t, ctx, store, "study-learner", "study-password")
 	}
 	cookies, _ := loginCookies(t, h, owner.Username, "study-password")
-	return &studyHarness{t: t, ctx: ctx, store: store, h: h, cookies: cookies, owner: owner, provider: provider, client: client, clock: clock, preparation: preparation, planner: studyService}
+	return &studyHarness{t: t, ctx: ctx, store: store, h: h, cookies: cookies, owner: owner, provider: provider, client: client, clock: clock, preparation: preparation, planner: studyService, prepareAhead: prepareAheadWorker}
 }
 
 // seedBook gives the learner an analyzed German Book whose analysis holds each
