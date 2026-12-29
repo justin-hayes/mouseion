@@ -22,22 +22,20 @@ func (s *Store) StudyLanguageStatuses(_ context.Context, owner string) (map[stri
 }
 
 // SetStudyLanguageStatus records the language's Study status. Pausing removes
-// today's unshown Production plan entries with reason status; unpausing or
-// changing the status restores eligible removed entries.
+// today's unshown Production plan entries; moving back towards Acquiring
+// restores nothing that day (ADR 0193 §6; the 2026-12-29 amendment A2).
 func (s *Store) SetStudyLanguageStatus(_ context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
 	if _, ok := domain.ParseStudyStatus(string(status)); !ok {
 		return fmt.Errorf("set Study status: unknown status %q", status)
 	}
+	language = canonicalization.NormalizeLanguage(language)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.setStudyStatusLocked(owner, language, status)
-	normalized := canonicalization.NormalizeLanguage(language)
-	studyDay := domain.StudyDay(now)
-	if status == domain.StudyStatusPaused {
-		s.pauseProductionPlanItemsLocked(owner, normalized, studyDay, now)
+	if status != domain.StudyStatusPaused {
 		return nil
 	}
-	s.restoreStatusProductionPlanItemsLocked(owner, normalized, studyDay)
+	s.pauseProductionPlanItemsLocked(owner, language, domain.StudyDay(now), now)
 	return nil
 }
 
@@ -73,55 +71,6 @@ func pauseProductionPlanItem(item *domain.StudyDayPlanItem, now time.Time) {
 	}
 	item.RemovedAt = now.UTC()
 	item.RemovedReason = domain.StudyDayPlanRemovedStatus
-}
-
-// restoreStatusProductionPlanItemsLocked restores eligible status-removed
-// Production entries of the day's plan. The caller holds s.mu.
-func (s *Store) restoreStatusProductionPlanItemsLocked(owner, language, studyDay string) {
-	progress := s.listStudyProgressLocked(owner, language)
-	byIdentity := make(map[domain.StudyItem]domain.StudyProgress, len(progress))
-	for _, word := range progress {
-		byIdentity[planItemIdentity(word.StudyItem)] = word
-	}
-	for i := range s.studyDayPlans {
-		plan := &s.studyDayPlans[i]
-		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
-			continue
-		}
-		for j := range plan.Items {
-			s.restoreStatusPlanItemLocked(&plan.Items[j], owner, language, byIdentity)
-		}
-	}
-}
-
-func (s *Store) restoreStatusPlanItemLocked(item *domain.StudyDayPlanItem, owner, language string, byIdentity map[domain.StudyItem]domain.StudyProgress) {
-	if !studyDayPlanItemIsProduction(*item) || item.RemovedReason != domain.StudyDayPlanRemovedStatus || !item.CompletedAt.IsZero() {
-		return
-	}
-	word, ok := byIdentity[planItemIdentity(item.Item)]
-	if !ok || !domain.StudyProductionEligible(word, s.productionEligibilityForPlanLocked(owner, language, word.StudyItem)) {
-		return
-	}
-	item.RemovedAt = time.Time{}
-	item.RemovedReason = ""
-}
-
-func (s *Store) productionEligibilityForPlanLocked(owner, language string, identity domain.StudyItem) domain.StudyProductionEligibility {
-	choice := domain.StudyProductionChoice("")
-	if record := s.studyProductionChoiceForItemLocked(owner, identity); record != nil {
-		choice = record.Choice
-	}
-	eligibility := domain.StudyProductionEligibility{Choice: choice}
-	if choice != "" {
-		return eligibility
-	}
-	table := s.StudyFrequencyTable(language)
-	if table == nil {
-		return eligibility
-	}
-	forms := s.studyFrequencyFormsLocked(owner, language, []domain.StudyItem{identity})
-	eligibility.FrequencyMass = domain.StudyFrequencyTotal(identity, forms[identity], table)
-	return eligibility
 }
 
 // StudyLanguageLastStudied returns each study language's latest recognition or

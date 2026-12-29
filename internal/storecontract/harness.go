@@ -287,8 +287,9 @@ type StudyDayPlanStore interface {
 	TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error)
 	SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error)
 	PresentStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
-	// SetStudyStatusAndReplan records the Study status and ensures and amends
-	// today's plan in one operation (ADR 0193 §3, §6, §9).
+	// SetStudyStatusAndReplan records the Study status and amends today's plan
+	// for the change in one operation when the plan already holds an entry
+	// (ADR 0193 §3, §6, §9).
 	SetStudyStatusAndReplan(owner, language string, status domain.StudyStatus, now time.Time) error
 	// StudyReviewForecast counts tomorrow's recognition and Production reviews
 	// due on the next Study day (ADR 0193 §9).

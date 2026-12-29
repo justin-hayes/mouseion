@@ -54,7 +54,7 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "a New words a day change re-plans today's unshown new words, restoring setting tombstones and re-spreading without moving reviews or shown entries", Run: studyDayPlanSettingRecomputeScenario},
 		{Name: "raising New words a day after a status cycle and lowered setting refills the status-tombstoned slots", Run: studyDayPlanSettingRaisesAfterStatusCycleScenario},
 		{Name: "legacy setting tombstones survive top-up and same or lower setting saves, and a raise restores them", Run: studyDayPlanSettingTombstonesSurviveScenario},
-		{Name: "a Study status change records the status and re-plans today's plan in one operation, preserving setting", Run: studyDayPlanStatusReplanScenario},
+		{Name: "a Study status change records the status and only removes unshown entries today, preserving setting", Run: studyDayPlanStatusReplanScenario},
 		{Name: "the forecast reads recognition and Production reviews due on the next Study day under status, choice and eligibility", Run: studyDayPlanForecastScenario},
 		{Name: "the forecast counts a due Production review with no choice only when its frequency is in the Production band", Run: studyDayPlanForecastNoChoiceBandScenario},
 		{Name: "a ready new-word material on a Separable particle is not planned while an Eligible occurrence exists", Run: studyDayPlanParticleMaterialNotPlannedScenario},

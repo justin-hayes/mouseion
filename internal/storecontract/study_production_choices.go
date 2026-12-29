@@ -530,15 +530,16 @@ func studyDayPlanProductionIneligibleScenario(t *testing.T, h Harness) {
 	haus := matureProductionPlanWord(t, h, owner, "haus")
 	buch := matureProductionPlanWord(t, h, owner, "buch")
 	tisch := matureProductionPlanWord(t, h, owner, "tisch")
+	extra := matureProductionPlanWord(t, h, owner, "extra")
 
-	for _, word := range []domain.StudyProgress{weg, haus, buch, tisch} {
+	for _, word := range []domain.StudyProgress{weg, haus, buch, tisch, extra} {
 		change, err := choiceStore.SetStudyProductionChoice(owner, Language, word.ID, domain.StudyProductionInclude, at)
 		require.NoError(t, err)
 		require.True(t, change.Changed)
 	}
 	plan, err := planStore.EnsureStudyDayPlan(owner, Language, at)
 	require.NoError(t, err)
-	require.Len(t, plan.Items, 4)
+	require.Len(t, plan.Items, 5)
 	positions := map[string]int64{}
 	itemIDs := map[string]string{}
 	for _, item := range plan.Items {
@@ -612,7 +613,7 @@ func studyDayPlanProductionIneligibleScenario(t *testing.T, h Harness) {
 	assert.Equal(t, positions["weg"], excluded.Position)
 	assert.True(t, excluded.CompletedAt.IsZero(), "exclude fakes no grade")
 	assert.True(t, shownAt.Equal(excluded.ShownAt), "exclude keeps the shown mark")
-	assert.Equal(t, 2, stored.Remaining(), "a removed entry no longer counts; the completed entry counts as finished")
+	assert.Equal(t, 3, stored.Remaining(), "a removed entry no longer counts; the completed entry counts as finished")
 	progressAfterExclude, err := productionStore.ListStudyProduction(owner, Language)
 	require.NoError(t, err)
 	assert.Equal(t, productionBefore, progressAfterExclude, "exclude keeps Production progress")
@@ -627,7 +628,7 @@ func studyDayPlanProductionIneligibleScenario(t *testing.T, h Harness) {
 	assert.Empty(t, restored.RemovedReason)
 	assert.Equal(t, positions["weg"], restored.Position)
 	assert.True(t, shownAt.Equal(restored.ShownAt))
-	assert.Equal(t, 3, stored.Remaining(), "the restored entry counts again")
+	assert.Equal(t, 4, stored.Remaining(), "the restored entry counts again")
 	choices, err := choiceStore.ListStudyProductionChoices(owner, Language)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyProductionInclude, choices[weg.StudyItem], "undo restores the previous include")
@@ -643,26 +644,32 @@ func studyDayPlanProductionIneligibleScenario(t *testing.T, h Harness) {
 	require.NoError(t, err)
 	stillRemoved := planEntry(t, stored, "weg")
 	assert.Equal(t, domain.StudyDayPlanRemovedIneligible, stillRemoved.RemovedReason, "a fresh include does not restore a tombstone")
-	assert.Equal(t, 2, stored.Remaining())
+	assert.Equal(t, 3, stored.Remaining())
+	showAt := excludeAgainAt.Add(time.Minute)
+	require.NoError(t, planStore.ShowStudyDayPlanItem(owner, plan.ID, itemIDs["buch"], showAt))
+	require.NoError(t, planStore.ShowStudyDayPlanItem(owner, plan.ID, itemIDs["tisch"], showAt))
 
 	// Another removal reason stays on a choice undo, even though the restored
-	// include makes tisch eligible again.
+	// include makes extra eligible again. Pausing removes extra (unshown)
+	// while buch and tisch are shown and stay active.
 	pauseAt := excludeAgainAt.Add(2 * time.Minute)
 	require.NoError(t, h.StudyLanguageSettings().SetStudyLanguageStatus(owner, Language, domain.StudyStatusPaused, pauseAt))
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntry(t, stored, "tisch").RemovedReason)
-	tischExclude, err := choiceStore.SetStudyProductionChoice(owner, Language, tisch.ID, domain.StudyProductionExclude, pauseAt.Add(time.Minute))
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntry(t, stored, "extra").RemovedReason)
+	assert.True(t, planEntry(t, stored, "buch").Active(), "a shown Production entry stays")
+	assert.True(t, planEntry(t, stored, "tisch").Active(), "a shown Production entry stays")
+	extraExclude, err := choiceStore.SetStudyProductionChoice(owner, Language, extra.ID, domain.StudyProductionExclude, pauseAt.Add(time.Minute))
 	require.NoError(t, err)
-	require.True(t, tischExclude.Changed)
-	require.NoError(t, choiceStore.UndoStudyProductionChoice(owner, Language, productionChoiceReceipt(tischExclude), pauseAt.Add(2*time.Minute)))
+	require.True(t, extraExclude.Changed)
+	require.NoError(t, choiceStore.UndoStudyProductionChoice(owner, Language, productionChoiceReceipt(extraExclude), pauseAt.Add(2*time.Minute)))
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntry(t, stored, "tisch").RemovedReason, "undo never clears another removal reason")
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntry(t, stored, "extra").RemovedReason, "undo never clears another removal reason")
 	require.NoError(t, h.StudyLanguageSettings().SetStudyLanguageStatus(owner, Language, domain.StudyStatusMaintaining, pauseAt.Add(3*time.Minute)))
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	require.True(t, planEntry(t, stored, "tisch").Active(), "unpausing restores its status entry")
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntry(t, stored, "extra").RemovedReason, "returning from Paused leaves its status entry removed")
 
 	// A recognition lapse tombstones the active Production entry ineligible in
 	// the grade's transaction, and an undo while the word is not Mature leaves

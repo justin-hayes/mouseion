@@ -145,7 +145,8 @@ func studyDayPlanSettingRaisesAfterStatusCycleScenario(t *testing.T, h Harness) 
 	require.Equal(t, 10, planActiveNewWordCount(plan))
 
 	// Start at 10, switch to Maintaining, lower to 5, resume Acquiring, then
-	// raise to 10: the five status tombstones must not block the raise.
+	// raise to 10: resuming adds nothing today, so the status tombstones stay
+	// until the setting recomputation fills ready candidates.
 	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatusMaintaining, now.Add(time.Minute)))
 	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
@@ -157,11 +158,11 @@ func studyDayPlanSettingRaisesAfterStatusCycleScenario(t *testing.T, h Harness) 
 	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatusAcquiring, now.Add(3*time.Minute)))
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Equal(t, 5, planActiveNewWordCount(stored))
+	assert.Equal(t, 0, planActiveNewWordCount(stored), "resuming Acquiring restores no status tombstone today")
 	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 10, now.Add(4*time.Minute)))
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Equal(t, 10, planActiveNewWordCount(stored), "raising to ten refills the five status-tombstoned slots")
+	assert.Equal(t, 10, planActiveNewWordCount(stored), "raising to ten fills ready candidates into the raised plan")
 	assert.Len(t, planNewWordEntries(stored), 10, "no duplicate entry is created")
 }
 
@@ -247,8 +248,15 @@ func studyDayPlanStatusReplanScenario(t *testing.T, h Harness) {
 		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
 	}
 	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 5, now))
+
+	// A status change with no plan records the status and makes no plan.
+	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatusPaused, now))
+	_, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.ErrorIs(t, err, domain.ErrNotFound, "a status change makes no plan")
+	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatusAcquiring, now))
+
 	reviewed := matureProductionPlanWord(t, h, owner, "review")
-	_, err := h.StudyProductionChoices().SetStudyProductionChoice(owner, Language, reviewed.ID, domain.StudyProductionInclude, now)
+	_, err = h.StudyProductionChoices().SetStudyProductionChoice(owner, Language, reviewed.ID, domain.StudyProductionInclude, now)
 	require.NoError(t, err)
 	require.NoError(t, h.StudyProduction().RecordStudyProductionGrade(owner, domain.StudyProductionGradeRecord{
 		ProgressID: reviewed.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
@@ -304,17 +312,17 @@ func studyDayPlanStatusReplanScenario(t *testing.T, h Harness) {
 	value, err := settings.StudyNewWordsPerDay(owner, Language)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StudyNewWordsPerDay(5), value, "the status change keeps New words a day")
+	maintained := stored
 
-	// Maintaining -> Acquiring: the status tombstone restores the same row
-	// without duplicating it; Production stays.
+	// Maintaining -> Acquiring adds and restores nothing today: the status
+	// tombstone stays and every entry keeps its position and state.
 	restoreAt := maintainAt.Add(time.Minute)
 	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatusAcquiring, restoreAt))
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Len(t, planNewWordEntries(stored), 2, "the restored row is reused, never duplicated")
-	restoredNew := planEntry(t, stored, unshownNew.Item.CanonicalLemma)
-	assert.True(t, restoredNew.Active(), "the ready status tombstone is restored")
-	assert.Equal(t, unshownNew.ID, restoredNew.ID, "the same row returns")
+	assert.Equal(t, maintained.Items, stored.Items, "moving back to Acquiring leaves today's plan unchanged")
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntry(t, stored, unshownNew.Item.CanonicalLemma).RemovedReason)
+	assert.True(t, planEntry(t, stored, shownNew.Item.CanonicalLemma).Active())
 	assert.True(t, planEntry(t, stored, "firstb").Active())
 
 	// Acquiring -> Paused: unshown new words and unshown Production leave with
@@ -329,13 +337,14 @@ func studyDayPlanStatusReplanScenario(t *testing.T, h Harness) {
 	assert.True(t, planEntry(t, stored, shownNew.Item.CanonicalLemma).Active(), "a shown new word stays")
 	assert.True(t, planEntry(t, stored, "firsta").Active(), "a shown Production card stays")
 	assert.True(t, planEntry(t, stored, "weg").Active(), "recognition reviews stay")
+	paused := stored
 
 	// One more first-attempt candidate arrives while Paused.
 	lateFirst := matureProductionPlanWord(t, h, owner, "firstc")
 	_, err = h.StudyProductionChoices().SetStudyProductionChoice(owner, Language, lateFirst.ID, domain.StudyProductionInclude, pauseAt.Add(time.Minute))
 	require.NoError(t, err)
 	// A due Production review for a word absent from the morning plan must not
-	// be synthesised on unpausing.
+	// be synthesised when returning from Paused.
 	lateDue := matureProductionPlanWord(t, h, owner, "latedue")
 	_, err = h.StudyProductionChoices().SetStudyProductionChoice(owner, Language, lateDue.ID, domain.StudyProductionInclude, pauseAt.Add(time.Minute))
 	require.NoError(t, err)
@@ -348,17 +357,17 @@ func studyDayPlanStatusReplanScenario(t *testing.T, h Harness) {
 		},
 	}))
 
-	// Paused -> Maintaining: eligible Production entries restore, the unused
-	// first-attempt slot fills, and no Production review is synthesised; no new
-	// words are added under Maintaining.
+	// Paused -> Maintaining restores nothing: the morning Production entries
+	// stay tombstones, no first-attempt slot fills and no Production review is
+	// synthesised.
 	unpauseAt := pauseAt.Add(2 * time.Minute)
 	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatusMaintaining, unpauseAt))
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.True(t, planEntry(t, stored, "review").Active(), "the morning Production review restores")
-	assert.True(t, planEntry(t, stored, "firstb").Active(), "the morning first attempt restores")
-	assert.True(t, planEntry(t, stored, "firsta").Active())
-	assert.True(t, planEntry(t, stored, "firstc").Active(), "an unused first-attempt slot fills from a ready candidate")
+	assert.Equal(t, paused.Items, stored.Items, "moving from Paused to Maintaining leaves today's plan unchanged")
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntry(t, stored, "review").RemovedReason)
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntry(t, stored, "firstb").RemovedReason)
+	assert.False(t, hasPlanEntryForLemma(stored, "firstc"), "an unused first-attempt slot does not fill")
 	assert.False(t, hasPlanEntryForLemma(stored, "latedue"), "no Production review is synthesised for a morning-absent word")
 	for _, item := range planNewWordEntries(stored) {
 		if item.ID == shownNew.ID {
@@ -368,25 +377,52 @@ func studyDayPlanStatusReplanScenario(t *testing.T, h Harness) {
 		assert.False(t, item.Active(), "Maintaining holds no active unshown new words")
 	}
 	assert.True(t, planEntry(t, stored, "weg").Active(), "recognition reviews stay")
+	maintainedAgain := stored
 
-	// Maintaining -> Paused -> Acquiring restores both Production and new
-	// words, with the first-attempt cap respected.
+	// Maintaining -> Paused -> Acquiring restores nothing either; the plan
+	// keeps its tombstones and adds no entry.
 	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatusPaused, unpauseAt.Add(time.Minute)))
+	pausedAgain, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, maintainedAgain.Items, pausedAgain.Items, "pausing again leaves today's plan unchanged")
 	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, Language, domain.StudyStatusAcquiring, unpauseAt.Add(2*time.Minute)))
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.True(t, planEntry(t, stored, "review").Active())
-	assert.True(t, planEntry(t, stored, unshownNew.Item.CanonicalLemma).Active())
-	assert.True(t, planEntry(t, stored, "firstb").Active())
-	assert.True(t, planEntry(t, stored, "firstc").Active())
+	assert.Equal(t, pausedAgain.Items, stored.Items, "moving to Acquiring restores nothing today")
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntry(t, stored, "review").RemovedReason)
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntry(t, stored, unshownNew.Item.CanonicalLemma).RemovedReason)
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntry(t, stored, "firstb").RemovedReason)
+	assert.True(t, planEntry(t, stored, "firsta").Active())
+	assert.True(t, planEntry(t, stored, shownNew.Item.CanonicalLemma).Active())
 	var firstProductionCount int
 	for _, item := range stored.Items {
 		if item.Kind == domain.StudyDayPlanFirstProduction {
 			firstProductionCount++
 		}
 	}
-	assert.LessOrEqual(t, firstProductionCount, domain.FirstProductionsPerDay, "the first-attempt cap counts completed and tombstoned rows")
+	assert.Equal(t, 2, firstProductionCount, "no first-production entry is restored or added")
 	assert.Len(t, planNewWordEntries(stored), 2, "new words restore without duplicates")
+	assert.False(t, hasPlanEntryForLemma(stored, "firstc"))
+	assert.False(t, hasPlanEntryForLemma(stored, "latedue"))
+
+	// A zero-item plan is not amended by either status path, and a status path
+	// with no plan makes none.
+	emptyPlan, err := planStore.EnsureStudyDayPlan(owner, "it", now)
+	require.NoError(t, err)
+	require.Empty(t, emptyPlan.Items)
+	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, "it", domain.StudyStatusMaintaining, now.Add(time.Minute)))
+	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, "it", domain.StudyStatusAcquiring, now.Add(2*time.Minute)))
+	afterEmpty, err := planStore.GetStudyDayPlan(owner, "it", "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, emptyPlan, afterEmpty, "a zero-item plan is not amended by a status change")
+	require.NoError(t, settings.SetStudyLanguageStatus(owner, "fr", domain.StudyStatusPaused, now))
+	_, err = planStore.GetStudyDayPlan(owner, "fr", "2026-11-25")
+	require.ErrorIs(t, err, domain.ErrNotFound, "a standalone status change makes no plan")
+
+	// The next Study day's plan follows the status left by the changes.
+	nextPlan, err := planStore.EnsureStudyDayPlan(owner, Language, now.AddDate(0, 0, 1))
+	require.NoError(t, err)
+	assert.Equal(t, 2, planActiveNewWordCount(nextPlan), "the next plan takes new words under Acquiring")
 }
 
 func hasPlanEntryForLemma(plan domain.StudyDayPlan, lemma string) bool {
