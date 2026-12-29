@@ -215,9 +215,10 @@ type StudyReviewLog struct {
 // computed for it. ExpectedReps is the number of grades the learner saw
 // recorded when the card was shown, so a repeated tap of the same card is
 // rejected rather than graded twice. MaterialID is the material the learner was
-// shown: when it is set, a grade for a card whose material was replaced since
-// is ErrStudyStale. ContextKind and ReviewContextID say which sentence the card
-// showed.
+// shown: when it is set, a grade naming a material the learner does not have or
+// that belongs to another word is ErrStudyStale, while one naming the same word
+// counts even after a refresh moved the word onto another material.
+// ContextKind and ReviewContextID say which sentence the card showed.
 type StudyGradeRecord struct {
 	ProgressID      string
 	ExpectedReps    int64

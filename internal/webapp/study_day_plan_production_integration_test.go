@@ -3,6 +3,7 @@
 package webapp
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -319,6 +320,69 @@ func planItemByID(plan domain.StudyDayPlan, id string) *domain.StudyDayPlanItem 
 		}
 	}
 	return nil
+}
+
+func TestStudyProductionAnswerAfterARefreshCountsForTheCardShown(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarnessWith(t, studyHarnessOptions{capabilities: readyGerman(), dictionary: germanFormsIndex(t)})
+	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": productionBandTable}))
+	s.clock.Set(berlinTime(t, 25, 9))
+	book := s.seedBook("production", testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	word := s.seedProductionWordFor("haus", "a building", "Here stands the house in the sentence.")
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	require.Contains(t, page, `id="study-production-heading"`)
+	form := productionGradeForm(t, page, "got-it")
+	shownMaterial := form.Get("material")
+	require.NotEmpty(t, shownMaterial)
+	original := s.material(shownMaterial)
+
+	// An Analysis update changes the word's sentence while its Production card
+	// is on screen; preparation refreshes the word's material.
+	const refreshedSentence = "Gestern war Anna mit dem haus da."
+	s.provider.answerGloss(refreshedSentence, "a house (gloss)")
+	newRun := s.republish(book.ID)
+	s.changeSentenceText(newRun, original.Sentence, refreshedSentence)
+	var newCorpus, unitID string
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+SELECT corpus_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`,
+		s.owner.ID, newRun).Scan(&newCorpus))
+	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 LIMIT 1`,
+		s.owner.ID, newRun, newCorpus).Scan(&unitID))
+	s.seedWholeBookReadText(t, book.ID, newRun, newCorpus, unitID)
+	s.prepareKeepingPlan()
+	s.page()
+	refreshed := s.progressByID(word.ID)
+	require.NotEqual(t, shownMaterial, refreshed.MaterialID, "the word moved onto refreshed material")
+	require.Equal(t, refreshedSentence, s.material(refreshed.MaterialID).Sentence)
+
+	// A post naming an unknown material records nothing first.
+	unknown := productionGradeForm(t, page, "got-it")
+	unknown.Set("material", "00000000-0000-4000-8000-0000000000aa")
+	require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", unknown).Code)
+	assert.Equal(t, 0, s.dayPlan("de", domain.StudyDay(s.clock.Now())).AnswerCount, "an unknown material records nothing")
+	assert.Empty(t, s.productionLog(word.ID), "an unknown material writes no production log")
+
+	// A failed material read is reported and records nothing.
+	base := s.h.services.Store.Study
+	s.h.services.Store.Study = failingMaterialReadStore{StudyStore: base, err: errors.New("material unavailable")}
+	failed := s.post("/study/production/grades", form)
+	s.h.services.Store.Study = base
+	require.Equal(t, http.StatusInternalServerError, failed.Code)
+	assert.Empty(t, s.productionLog(word.ID), "a failed material read records nothing")
+
+	// The answer posted for the material the card showed counts once and the
+	// production log names that material.
+	response := s.post("/study/production/grades", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	assert.Equal(t, 1, plan.AnswerCount, "the Production answer counts for the card shown")
+	for _, item := range plan.Items {
+		assert.False(t, item.CompletedAt.IsZero(), "the Production answer completes the card shown")
+	}
+	logs := s.productionLog(word.ID)
+	require.Len(t, logs, 1)
+	assert.Equal(t, shownMaterial, logs[0].MaterialID, "the production log names the material shown")
 }
 
 func TestStudyTodayProductionStaleAndDuplicatePostsWriteNothing(t *testing.T) {

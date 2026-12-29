@@ -552,7 +552,8 @@ func studyDayPlanProductionIneligibleScenario(t *testing.T, h Harness) {
 
 	// Complete haus's first attempt: its completed entry and Production
 	// progress must survive every later removal, undo and lapse. A grade naming
-	// a replaced material is stale first.
+	// an unknown or another word's material is stale first; one naming haus's
+	// earlier material after a refresh counts and logs the material shown.
 	prodAt := at.Add(2 * time.Minute)
 	stale := domain.StudyProductionGradeRecord{
 		ProgressID: haus.ID, ExpectedReps: 0, MaterialID: "00000000-0000-4000-8000-0000000000aa",
@@ -560,12 +561,32 @@ func studyDayPlanProductionIneligibleScenario(t *testing.T, h Harness) {
 		PlanID: plan.ID, PlanItemID: itemIDs["haus"], PlanItemKind: domain.StudyDayPlanFirstProduction,
 	}
 	require.ErrorIs(t, productionStore.RecordStudyProductionGrade(owner, stale), domain.ErrStudyStale)
+	anotherWord := stale
+	anotherWord.MaterialID = weg.MaterialID
+	require.ErrorIs(t, productionStore.RecordStudyProductionGrade(owner, anotherWord), domain.ErrStudyStale)
 	storedStale, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Equal(t, 0, storedStale.AnswerCount, "a stale-material Production grade counts no answer")
+	assert.Equal(t, 0, storedStale.AnswerCount, "an unknown or another word's material Production grade counts no answer")
 	assert.True(t, planEntry(t, storedStale, "haus").Active())
+
+	shownMaterial := haus.MaterialID
+	require.NoError(t, h.StudyCorrections().SupersedeStudyMaterial(owner, shownMaterial))
+	replacement, created, err := h.Study().ReserveStudyMaterial(owner, haus.StudyItem)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, replacement, studyReadyContent()))
+	require.NoError(t, h.StudyCorrections().CompleteStudyReintroductions(owner, Language, at))
+	listed, err := progressStore.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	var moved domain.StudyProgress
+	for _, item := range listed {
+		if item.ID == haus.ID {
+			moved = item
+		}
+	}
+	require.NotEqual(t, shownMaterial, moved.MaterialID, "haus moved onto replacement material before the answer")
 	require.NoError(t, productionStore.RecordStudyProductionGrade(owner, domain.StudyProductionGradeRecord{
-		ProgressID: haus.ID, ExpectedReps: 0, MaterialID: haus.MaterialID, Grade: domain.StudyGradeGotIt,
+		ProgressID: haus.ID, ExpectedReps: 0, MaterialID: shownMaterial, Grade: domain.StudyGradeGotIt,
 		ReviewedAt: prodAt, StudyDay: "2026-11-25", After: productionAfter(prodAt, 1),
 		PlanID: plan.ID, PlanItemID: itemIDs["haus"], PlanItemKind: domain.StudyDayPlanFirstProduction,
 	}))
@@ -575,6 +596,7 @@ func studyDayPlanProductionIneligibleScenario(t *testing.T, h Harness) {
 	logsBefore, err := productionStore.ListStudyProductionReviewLog(owner, productionBefore[0].ID)
 	require.NoError(t, err)
 	require.Len(t, logsBefore, 1)
+	assert.Equal(t, shownMaterial, logsBefore[0].MaterialID, "the production log names the material shown")
 	require.Len(t, productionBefore, 1)
 
 	// Exclude weg: its shown entry leaves with reason ineligible, keeping its

@@ -156,12 +156,18 @@ type studyCardStore interface {
 	studyFrequencyStore
 }
 
+// studyMaterialReadStore reads one Study material for a card's answer check.
+type studyMaterialReadStore interface {
+	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
+}
+
 // studyCardGradeStore is what grading a card takes: the learner's progress
 // above the floor and the grade write.
 type studyCardGradeStore interface {
 	studyProgressStore
 	studyFrequencyStore
 	studyDayPlanReadStore
+	studyMaterialReadStore
 	RecordStudyGrade(ctx context.Context, owner string, record domain.StudyGradeRecord) error
 }
 
@@ -1668,8 +1674,7 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 		http.NotFound(w, r)
 		return
 	}
-	if form.materialID != "" && current.MaterialID != form.materialID {
-		redirect(w, r, back)
+	if !h.acceptStudyAnswerMaterial(w, r, store, owner, *current, form.materialID, back) {
 		return
 	}
 	// The answer belongs to the Study day of the server clock that captures it.
@@ -1713,6 +1718,43 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	default:
 		fail(w, err)
 	}
+}
+
+// studyMaterialNamesWord reports whether the supplied material belongs to the
+// learner and names the same word identity as the progress row: an answer
+// counts for the card shown after a refresh moves the word onto another
+// material of the same word. An unknown, foreign or another word's material
+// reports false.
+func studyMaterialNamesWord(ctx context.Context, store studyMaterialReadStore, owner string, current domain.StudyProgress, materialID string) (bool, error) {
+	material, err := store.GetStudyMaterial(ctx, owner, materialID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return material.StudyItem == current.StudyItem, nil
+}
+
+// acceptStudyAnswerMaterial handles the material a card's answer names: no
+// material, the word's current material, or another material of the same word
+// after a refresh may answer. An unknown or another word's material redirects
+// back without recording, and a failed material read is reported. It reports
+// whether the answer may continue.
+func (h *Handler) acceptStudyAnswerMaterial(w http.ResponseWriter, r *http.Request, store studyMaterialReadStore, owner string, current domain.StudyProgress, materialID, back string) bool {
+	if materialID == "" || current.MaterialID == materialID {
+		return true
+	}
+	names, err := studyMaterialNamesWord(r.Context(), store, owner, current, materialID)
+	if err != nil {
+		fail(w, err)
+		return false
+	}
+	if !names {
+		redirect(w, r, back)
+		return false
+	}
+	return true
 }
 
 // studyPlanAnswerTarget is the daily plan entry a shared-route answer (grade,

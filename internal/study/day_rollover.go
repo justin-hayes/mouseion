@@ -109,7 +109,7 @@ func (s *Service) PlanDayRollover(ctx context.Context) error {
 			return fmt.Errorf("plan study day rollover review contexts: %w", err)
 		}
 		if err := s.enqueueCoalescedPlan(ctx, target.Owner, target.Language); err != nil {
-			return err
+			return fmt.Errorf("enqueue study day rollover planning: %w", err)
 		}
 		if err := s.EnqueueWithdrawnReview(ctx, target.Owner, target.Language); err != nil {
 			return err
@@ -142,8 +142,8 @@ func (s *Service) enqueueCoalescedPlan(ctx context.Context, owner, language stri
 		return err
 	}
 	defer func() { err = errors.Join(err, txcleanup.Rollback(ctx, tx)) }()
-	if err := insertCoalescedPlan(ctx, s.material, tx, owner, language, s.now); err != nil {
-		return fmt.Errorf("enqueue study day rollover planning: %w", err)
+	if err := s.insertCoalescedPlan(ctx, tx, owner, language); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }

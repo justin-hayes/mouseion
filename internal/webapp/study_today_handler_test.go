@@ -1,6 +1,8 @@
 package webapp
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,6 +14,36 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// failingMaterialReadStore fails every Study material read, so a handler's
+// error branch for the material check is tested.
+type failingMaterialReadStore struct {
+	StudyStore
+	err error
+}
+
+func (s failingMaterialReadStore) GetStudyMaterial(context.Context, string, string) (domain.StudyMaterial, error) {
+	return domain.StudyMaterial{}, s.err
+}
+
+// A grade naming a material the page's pre-check must read reports a store
+// failure instead of recording the answer or redirecting back.
+func TestStudyGradeReportsAFailedMaterialRead(t *testing.T) {
+	t.Parallel()
+	var card domain.StudyProgress
+	h, cookies, csrf, _, _ := studyFixtureSessionWith(t, func(services *Services) {
+		store, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, services.Clock())
+		card = onlyDueStudyWord(t, store)
+		services.Store.Study = failingMaterialReadStore{StudyStore: store, err: errors.New("material unavailable")}
+	})
+	response := readingTestRequest(t, h, "/study/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {"00000000-0000-4000-8000-0000000000aa"}, "grade": {"got-it"},
+	}, cookies)
+	require.Equal(t, http.StatusInternalServerError, response.Code)
+}
 
 // panicStudy fails loudly when code that must not prepare Study material
 // touches the Study service: the embedded nil interface panics on any call.
