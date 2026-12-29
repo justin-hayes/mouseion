@@ -361,9 +361,10 @@ func TestVocabularyComingUpLoadSetsAvailabilityAndRequestedValue(t *testing.T) {
 	assert.Equal(t, "0", view.RequestedUpcoming)
 	assert.Equal(t, vocabularyUpcomingMalformed, view.Problem)
 
-	unoffered := newTestGetRequest("/de/corpus/vocabulary?upcoming=1")
-	_, status = h.loadVocabularyView(unoffered.Context(), unoffered, "owner-1", "de")
+	unoffered := newTestGetRequest("/de/corpus/vocabulary?upcoming=1&page=2&rev=old")
+	unofferedView, status := h.loadVocabularyView(unoffered.Context(), unoffered, "owner-1", "de")
 	require.Equal(t, http.StatusSeeOther, status)
+	assert.Equal(t, "/de/corpus/vocabulary", unofferedView.Redirect)
 }
 
 func TestVocabularyComingUpRenderingHelpers(t *testing.T) {

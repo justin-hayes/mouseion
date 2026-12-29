@@ -232,8 +232,9 @@ the four withheld states keep rows out of the page. A malformed `state`
 returns 400 with **Show all states**, a malformed `pos` returns 400 with
 **Show all parts of speech**, and a malformed `page` returns 400 with **First
 page**; each recovery link keeps other valid filters, resets page 1 and drops
-`rev`. Any `upcoming` value other than `1` returns 400 with **Show all words**
-dropping `upcoming`, resetting page 1 and dropping `rev`, while a valid
+`rev`. Any `upcoming` value other than exactly `1`, or a repeated value,
+returns 400 with **Show all words** dropping `upcoming`, resetting page 1 and
+dropping `rev`, while a valid
 `upcoming=1` when Coming up is not offered redirects `303` to the same address
 without `upcoming`, `page` and `rev`, keeping every other parameter including
 receipt parameters, the chosen sort and row.
