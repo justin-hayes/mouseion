@@ -150,6 +150,7 @@ body:is(.corpus-shell, .reading-shell) .book-words__results-controls {
 body:is(.corpus-shell, .reading-shell) .book-words__results-controls .corpus-forms {
   flex: 0 1 auto;
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--mouseion-space-2);
   max-width: 100%;
@@ -159,9 +160,15 @@ body:is(.corpus-shell, .reading-shell) .book-words__results-controls .corpus-for
 body:is(.corpus-shell, .reading-shell) .book-words__results-controls .corpus-forms__list {
   flex-wrap: wrap;
   min-width: 0;
+  max-width: 100%;
   margin-inline: 0;
   padding: 0;
   overflow-x: visible;
+}
+
+body:is(.corpus-shell, .reading-shell) .book-words__results-controls a.corpus-form {
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
 body:is(.corpus-shell, .reading-shell) .vocabulary-sorts {

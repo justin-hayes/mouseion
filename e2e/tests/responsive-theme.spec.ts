@@ -391,7 +391,7 @@ test.describe('responsive and theme regression coverage', () => {
 
   test('Vocabulary results line wraps a long prefix at 200% text in both themes', async ({ page }) => {
     await signIn(page);
-    await page.setViewportSize({ width: 375, height: 812 });
+    await page.setViewportSize({ width: 320, height: 812 });
     const longPrefix = 'donaudampfschifffahrtsgesellschaftskapitänsmützen'.repeat(3);
     await page.goto('/de/corpus/vocabulary?q=' + encodeURIComponent(longPrefix));
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
@@ -402,7 +402,7 @@ test.describe('responsive and theme regression coverage', () => {
       await expect(heading).toBeVisible();
       await expect(heading).toContainText(longPrefix);
       await expect(page.getByRole('group', { name: 'Sort words' })).toBeVisible();
-      await expectNoPageOverflow(page, `Vocabulary results line at 200% text in ${theme}`);
+      await expectNoPageOverflow(page);
       const boxes = await page.locator('.book-words__results-line').locator('h2, a.corpus-form').evaluateAll((nodes) => nodes.map((node) => {
         const box = node.getBoundingClientRect();
         return { left: box.left, right: box.right, text: node.textContent?.trim() };
