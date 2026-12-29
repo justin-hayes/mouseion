@@ -24,10 +24,6 @@ namespace="mouseion-test"
 platform_namespace="mouseion-platform-test"
 release="mouseion"
 web_timeout="10m"
-published_web_tag=""
-published_nlp_tag=""
-published_web_ref=""
-published_nlp_ref=""
 
 for tool in docker kind kubectl helm python3 openssl curl; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -65,12 +61,8 @@ cleanup() {
   kind delete cluster --name "$cluster_name" >/dev/null 2>&1 || true
   docker rm --force "$registry_name" >/dev/null 2>&1 || true
   local ref
-  for ref in "$image_ref" "$web_image_ref" "$dictionary_image_ref" \
-    "$published_web_tag" "$published_nlp_tag" \
-    "$published_web_ref" "$published_nlp_ref"; do
-    if [[ -n $ref ]]; then
-      docker image rm "$ref" >/dev/null 2>&1 || true
-    fi
+  for ref in "$image_ref" "$web_image_ref" "$dictionary_image_ref"; do
+    docker image rm "$ref" >/dev/null 2>&1 || true
   done
   if [[ -n $work && -d $work ]]; then
     # The model caches are written by UID 10001, so remove their contents from
@@ -705,35 +697,20 @@ registry_has_manifest() {
 ensure_published_image() {
   local component=$1 digest=$2
   local repo="justin-hayes/mouseion/${component}"
-  local public_ref="ghcr.io/${repo}@${digest}"
-  local local_tag="localhost:${registry_port}/${repo}:published-chart"
-  if [[ $component == nlp ]]; then
-    published_nlp_ref=$public_ref
-    published_nlp_tag=$local_tag
-  else
-    published_web_ref=$public_ref
-    published_web_tag=$local_tag
-  fi
   if registry_has_manifest "$repo" "$digest"; then
     log "published $component image $digest is already in the local registry"
     return 0
   fi
   log "copying published $component image $digest into the local registry"
-  if ! docker pull "$public_ref" >/dev/null; then
-    fail "could not pull published $component image $public_ref"
+  # Not docker pull, tag and push: a push may rewrite the manifest and change
+  # the digest the chart names.
+  if ! "$repo_root/tools/copy-registry-image.sh" "https://ghcr.io/${repo}" \
+    "http://127.0.0.1:${registry_port}/${repo}" "$digest"; then
+    fail "could not copy published $component image ghcr.io/${repo}@${digest} into the local registry"
   fi
-  docker tag "$public_ref" "$local_tag"
-  if ! docker push "$local_tag" >/dev/null; then
-    fail "could not push published $component image $local_tag to the local registry"
-  fi
-  local pushed_line pushed_digest
-  pushed_line="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$local_tag" |
-    grep -E "^localhost:${registry_port}/${repo}@sha256:[a-f0-9]{64}$" | head -n 1 || true)"
-  [[ -n $pushed_line ]] || fail "could not read the pushed manifest digest for $local_tag"
-  pushed_digest="${pushed_line#*@}"
-  [[ $pushed_digest == "$digest" ]] ||
-    fail "published $component image digest changed while copying: pushed $pushed_digest, chart expects $digest"
-  log "copied published $component image with digest $pushed_digest into the local registry"
+  registry_has_manifest "$repo" "$digest" ||
+    fail "published $component image $digest is not in the local registry after copying"
+  log "copied published $component image with digest $digest into the local registry"
 }
 
 ensure_published_image nlp "$published_nlp_digest"
